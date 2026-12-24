@@ -442,6 +442,7 @@ namespace perlin::gpu {
         for (int c = 0; c < 4; c++)
             handProjection[c * 4 + 2] *= 0.125f;
         ++frameStamp;
+        frameUniformsReady = 0;
         // Only approved pipelines enter this cache, for this frame alone.
         recentPipelines.clear();
 

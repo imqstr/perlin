@@ -297,10 +297,19 @@ namespace perlin::gpu {
         };
         struct UniformSlot {
             jshader::UniformDecl decl;
-            bool perDraw = false;
             bool known = false;
             bool resolved = false;
             const void* entry = nullptr;
+        };
+        // Programs declare mostly the same uniforms, so each is evaluated once per frame.
+        struct FrameUniform {
+            jshader::UniformDecl decl;
+            const void* entry = nullptr;
+            size_t values = 0;
+        };
+        // Neighbouring uniforms in the shared values and in the registers of a program, in floats.
+        struct FrameRun {
+            size_t values = 0, target = 0, count = 0;
         };
         struct Program {
             conduit::shader_handle vs, fs, tc, te, gs;
@@ -308,7 +317,8 @@ namespace perlin::gpu {
             int regs = 0;
             std::vector<SamplerBind> samplers;
             PackSamplerSlots<kTextureSlots> samplerSlots;
-            std::vector<UniformSlot> frameSlots, drawSlots;
+            std::vector<FrameRun> frameRuns;
+            std::vector<UniformSlot> drawSlots;
             std::vector<int> attachments;
             uint32_t silentMask = 0;
             std::shared_ptr<jshader::ProgramSource> source;
@@ -436,7 +446,9 @@ namespace perlin::gpu {
         std::string MergeHlslSamplers(const std::string& src, const std::vector<SamplerBind>& binds,
                                       const jshader::ProgramSource* source) const;
         conduit::pipeline_handle PipelineFor(Program& p, const PipeState& state);
-        void FillUniforms(Program& p, const jshader::PackDrawState& draw, bool perDrawOnly);
+        void AddFrameUniform(Program& p, const jshader::UniformDecl& decl);
+        void EvaluateFrameUniforms();
+        void FillDrawUniforms(Program& p, const jshader::PackDrawState& draw);
         bool BindUniforms(conduit::command_list& list, Program& p, const jshader::PackDrawState& draw,
                           bool bind = true);
         enum class DepthSampling { Pack, BaseOnly };
@@ -562,6 +574,9 @@ namespace perlin::gpu {
         jshader::FrameTracker tracker;
         jshader::CustomUniforms custom;
         jshader::FrameState frameState;
+        std::vector<FrameUniform> frameUniforms;
+        std::vector<float> frameUniformValues;
+        size_t frameUniformsReady = 0;
         std::string name;
         std::string lastError;
         bool tessellationFailed = false;

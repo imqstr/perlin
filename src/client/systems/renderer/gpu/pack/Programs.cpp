@@ -147,7 +147,7 @@ namespace perlin::gpu {
                                                           "modelViewMatrix",  "modelViewMatrixInverse",
                                                           "projectionMatrix", "projectionMatrixInverse",
                                                           "normalMatrix",     "textureMatrix"};
-            slot.perDraw = d.name.starts_with("iris_") || perDraw.contains(d.name);
+            const bool drawValue = d.name.starts_with("iris_") || perDraw.contains(d.name);
             if (!slot.known && loggedMissing.insert(progName + ":" + d.name).second)
                 Log("jshader", "{}: unknown uniform '{}' (left at 0)", progName.c_str(), d.name.c_str());
             if (d.reg < 0 || d.regs < 0 || d.reg > regs || d.regs > regs - d.reg) {
@@ -155,10 +155,13 @@ namespace perlin::gpu {
                 p.valid = false;
                 continue;
             }
-            if (slot.perDraw)
+            if (drawValue) {
                 p.dynamicRegisters.include(d.reg, d.regs);
-            p.anyPerDraw = p.anyPerDraw || slot.perDraw;
-            (slot.perDraw ? p.drawSlots : p.frameSlots).push_back(std::move(slot));
+                p.anyPerDraw = true;
+                p.drawSlots.push_back(std::move(slot));
+            } else if (slot.known && d.regs > 0 && d.regs <= 256) {
+                AddFrameUniform(p, d);
+            }
         }
         p.frameRegs.assign(static_cast<size_t>(std::max(1, p.regs)) * 4, 0.0f);
         p.drawRegs = p.frameRegs;

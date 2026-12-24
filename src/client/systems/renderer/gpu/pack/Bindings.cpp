@@ -41,13 +41,54 @@
 
 namespace perlin::gpu {
     using namespace pack_detail;
-    void JavaPack::FillUniforms(Program& p, const jshader::PackDrawState& draw, bool perDrawOnly) {
+    void JavaPack::AddFrameUniform(Program& p, const jshader::UniformDecl& decl) {
+        const size_t count = static_cast<size_t>(decl.regs) * 4;
+        auto known = std::ranges::find_if(frameUniforms, [&](const FrameUniform& u) {
+            const jshader::UniformDecl& d = u.decl;
+            return d.name == decl.name && d.type == decl.type && d.arrayCount == decl.arrayCount &&
+                   d.regs == decl.regs && d.regsPerElement == decl.regsPerElement &&
+                   d.components == decl.components;
+        });
+        if (known == frameUniforms.end()) {
+            known = frameUniforms.insert(known, {decl, table.Lookup(decl.name), frameUniformValues.size()});
+            frameUniformValues.resize(frameUniformValues.size() + count);
+        }
+        const size_t target = static_cast<size_t>(decl.reg) * 4;
+        if (!p.frameRuns.empty()) {
+            FrameRun& last = p.frameRuns.back();
+            if (last.values + last.count == known->values && last.target + last.count == target) {
+                last.count += count;
+                return;
+            }
+        }
+        p.frameRuns.push_back({known->values, target, count});
+    }
+
+    void JavaPack::EvaluateFrameUniforms() {
+        const jshader::PackDrawState draw;
+        jshader::UniformTable::Context ctx;
+        ctx.frame = &frameState;
+        ctx.draw = &draw;
+        float natural[256 * 4];
+        for (; frameUniformsReady < frameUniforms.size(); ++frameUniformsReady) {
+            const FrameUniform& u = frameUniforms[frameUniformsReady];
+            std::fill_n(natural, u.decl.regs * 4, 0.0f);
+            int comps = 0;
+            if (u.entry)
+                jshader::UniformTable::EvaluateLookup(u.entry, ctx, natural);
+            else
+                table.Evaluate(u.decl.name, ctx, natural, comps);
+            jshader::PackUniform(u.decl, natural, frameUniformValues.data() + u.values);
+        }
+    }
+
+    void JavaPack::FillDrawUniforms(Program& p, const jshader::PackDrawState& draw) {
         jshader::UniformTable::Context ctx;
         ctx.frame = &frameState;
         ctx.draw = &draw;
         // Declared arrays can span the full 256-register program limit.
         float natural[256 * 4];
-        for (UniformSlot& s : perDrawOnly ? p.drawSlots : p.frameSlots) {
+        for (UniformSlot& s : p.drawSlots) {
             // Unknown slots are zeroed at program creation. Only clear the portion
             // the declaration may consume, including array and matrix padding.
             if (!s.known || s.decl.regs <= 0 || s.decl.regs > 256)
@@ -62,7 +103,7 @@ namespace perlin::gpu {
                 comps = jshader::UniformTable::EvaluateLookup(s.entry, ctx, natural);
             else
                 table.Evaluate(s.decl.name, ctx, natural, comps);
-            float* dst = (perDrawOnly ? p.drawRegs : p.frameRegs).data() + s.decl.reg * 4;
+            float* dst = p.drawRegs.data() + s.decl.reg * 4;
             jshader::PackUniform(s.decl, natural, dst);
         }
     }
@@ -74,14 +115,17 @@ namespace perlin::gpu {
             p.haveDraw = false;
             p.uniformReady = false;
             p.uniformReuse.clear();
-            FillUniforms(p, jshader::PackDrawState(), false);
+            EvaluateFrameUniforms();
+            for (const FrameRun& run : p.frameRuns)
+                std::memcpy(p.frameRegs.data() + run.target, frameUniformValues.data() + run.values,
+                            run.count * sizeof(float));
             p.drawRegs = p.frameRegs;
         }
         if (p.anyPerDraw) {
             jshader::PackDrawState draw = drawIn;
             draw.alphaTestRef = p.alphaRef;
             if (!p.haveDraw || std::memcmp(&p.lastDraw, &draw, sizeof(jshader::PackDrawState)) != 0) {
-                FillUniforms(p, draw, true);
+                FillDrawUniforms(p, draw);
                 p.lastDraw = draw;
                 p.haveDraw = true;
                 p.uniformReady = false;
