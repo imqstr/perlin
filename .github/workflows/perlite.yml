@@ -182,7 +182,9 @@ jobs:
             "PERLITE_LLD_LINK=lld-link" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           }
 
+      # Homebrew has no built ccache for Intel Macs any more, and building it takes longer than Perlite.
       - name: Set up ccache
+        if: matrix.name != 'macos-x64'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           save: ${{ github.ref == 'refs/heads/main' }}
@@ -219,8 +221,10 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             extra+=("-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOS_DEPLOYMENT_TARGET" "-DOPENSSL_ROOT_DIR=$GITHUB_WORKSPACE/ossl-mac")
           fi
-          python tools/ci/retry_configure.py -- cmake -S perlite -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache "${extra[@]}"
+          if command -v ccache > /dev/null; then
+            extra+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+          fi
+          python tools/ci/retry_configure.py -- cmake -S perlite -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "${extra[@]}"
 
       - name: Save dependency cache
         if: steps.cpm-cache.outputs.cache-hit != 'true'
@@ -357,6 +361,7 @@ jobs:
           path: pkg
           pattern: perlite-*
           merge-multiple: true
+          skip-decompress: true
       - name: Publish the packages that were built
         run: |
           set -euo pipefail
