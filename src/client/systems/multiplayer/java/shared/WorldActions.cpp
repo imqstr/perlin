@@ -88,9 +88,15 @@ namespace perlin {
         const auto raw = reader.Get(x, y, z);
         if (!raw || !java::ContextualBlock(*raw))
             return;
-        const auto key = java::LegacyAppearanceKey(*raw, [&](int dx, int dy, int dz) {
-            return reader.Get(x + dx, y + dy, z + dz).value_or(0);
-        });
+        const auto joins = game.javaSession->Protocol() == java::Version::Release1122
+                               ? physics::java189::Connects1122
+                               : physics::java189::Connects;
+        const auto key = java::LegacyAppearanceKey(
+            *raw,
+            [&](int dx, int dy, int dz) {
+                return reader.Get(x + dx, y + dy, z + dz).value_or(0);
+            },
+            joins);
         auto found = play.appearanceCache.find(key);
         uint16_t mapped;
         if (found != play.appearanceCache.end())

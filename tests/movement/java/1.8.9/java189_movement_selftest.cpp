@@ -1,10 +1,13 @@
 #include "world/movement/java/1.8.9/Collision.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
+#include "world/movement/java/1.8.9/Selection.hpp"
+#include "world/movement/java/1.12.2/Collision.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.20.1/Pistons.hpp"
 #include "network/java/JavaMovement.hpp"
 #include <gtest/gtest.h>
 #include "../PlayerRig.hpp"
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -903,6 +906,89 @@ namespace {
 
         return difference == 0;
     }
+}
+
+// The values of the next tests were read from the 1.8.9 client.
+TEST(JavaPhysics, FencesWallsAndPanesJoinLikeTheClient) {
+    const auto joined = [](int id) {
+        std::vector<int> others;
+        for (int other = 1; other < 256; ++other)
+            if (Connects(id, other))
+                others.push_back(other);
+        return others;
+    };
+    for (const int id : {85, 139}) {
+        const auto others = joined(id);
+        for (const int other : {1, 52, 88, 107, 120, 165, 174})
+            EXPECT_TRUE(std::ranges::contains(others, other)) << id << " joins " << other;
+        for (const int other : {18, 20, 46, 86, 89, 91, 103, 138, 166, 169})
+            EXPECT_FALSE(std::ranges::contains(others, other)) << id << " does not join " << other;
+    }
+    const auto pane = joined(101);
+    for (const int other : {1, 18, 20, 46, 88, 89, 95, 102, 103, 161, 174})
+        EXPECT_TRUE(std::ranges::contains(pane, other)) << "a pane joins " << other;
+    for (const int other : {52, 85, 120, 138, 165, 166})
+        EXPECT_FALSE(std::ranges::contains(pane, other)) << "a pane does not join " << other;
+
+    const auto tntToTheWest = [](int x, int y, int z) -> uint16_t {
+        return x == -1 && y == 0 && z == 0 ? 46 << 4 : 0;
+    };
+    EXPECT_EQ(LegacyCollision(85 << 4, 0, 0, 0, tntToTheWest).boxes.front().x0, .375);
+    EXPECT_EQ(perlin::physics::java1122::Collision(85 << 4, 0, 0, 0, tntToTheWest).boxes.front().x0, 0)
+        << "1.12.2 keeps its own rule";
+}
+
+TEST(JavaPhysics, PistonHeadShaftsAreNotCentered) {
+    const auto air = [](int, int, int) -> uint16_t {
+        return 0;
+    };
+    const Box shafts[] = {{.25, .375, .25, .75, .625, 1},
+                          {.25, .375, 0, .75, .625, .75},
+                          {.375, .25, .25, .625, .75, 1},
+                          {0, .375, .25, .75, .625, .75}};
+    for (int face = 2; face < 6; ++face) {
+        const auto state = static_cast<uint16_t>(34 << 4 | face);
+        const auto shape = LegacyCollision(state, 0, 0, 0, air);
+        ASSERT_EQ(shape.boxes.size(), 2u);
+        EXPECT_TRUE(SameVolume({shape.boxes[1]}, {shafts[face - 2]})) << "face " << face;
+    }
+}
+
+TEST(JavaPhysics, AimsAtTheBoxesOfTheClient) {
+    const auto aim = [](int id, int meta, std::map<std::array<int, 3>, uint16_t> near = {}) {
+        return SelectionBoxes(static_cast<uint16_t>(id << 4 | meta), 0, 0, 0,
+                              [&](int x, int y, int z) -> uint16_t {
+                                  const auto found = near.find({x, y, z});
+                                  return found == near.end() ? 0 : found->second;
+                              });
+    };
+    struct Sample {
+        const char* name;
+        std::vector<Box> aimed;
+        Box expected;
+    };
+    const uint16_t stone = 1 << 4;
+    const Sample samples[] = {
+        {"chest", aim(54, 2), {.0625, 0, .0625, .9375, .875, .9375}},
+        {"double chest", aim(54, 2, {{{1, 0, 0}, 54 << 4}}), {.0625, 0, .0625, 1, .875, .9375}},
+        {"farmland", aim(60, 0), {0, 0, 0, 1, .9375, 1}},
+        {"open gate", aim(107, 4), {0, 0, .375, 1, 1, .625}},
+        {"fence corner", aim(85, 0, {{{-1, 0, 0}, stone}, {{0, 0, 1}, stone}}), {0, 0, .375, .625, 1, 1}},
+        {"straight wall",
+         aim(139, 0, {{{-1, 0, 0}, stone}, {{1, 0, 0}, stone}}),
+         {0, 0, .3125, 1, .8125, .6875}},
+        {"pressed button", aim(77, 9), {0, .375, .3125, .0625, .625, .6875}},
+        {"tall grass", aim(31, 1), {0.5f - 0.4f, 0, 0.5f - 0.4f, 0.5f + 0.4f, 0.8f, 0.5f + 0.4f}},
+        {"rising rail", aim(66, 2), {0, 0, 0, 1, .625, 1}},
+        {"cauldron", aim(118, 0), {0, 0, 0, 1, 1, 1}},
+        {"wall skull", aim(144, 3), {.25, .25, 0, .75, .75, .5}},
+    };
+    for (const auto& sample : samples) {
+        ASSERT_EQ(sample.aimed.size(), 1u) << sample.name;
+        EXPECT_TRUE(SameVolume(sample.aimed, {sample.expected})) << sample.name;
+    }
+    for (const int id : {0, 9, 11, 36, 51})
+        EXPECT_TRUE(aim(id, 0).empty()) << id << " cannot be aimed at";
 }
 
 TEST(JavaPhysics, PistonCollisionShapes) {

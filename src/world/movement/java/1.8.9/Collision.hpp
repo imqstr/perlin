@@ -6,7 +6,9 @@
 #include <cstdint>
 
 namespace perlin::physics::java189 {
-    template <class Get> BlockShape LegacyCollision(uint16_t state, int x, int y, int z, const Get& get) {
+    template <class Get>
+    BlockShape LegacyCollision(uint16_t state, int x, int y, int z, const Get& get,
+                               ConnectionRule joins = Connects) {
         BlockShape s;
         const int id = BlockId(state), m = Meta(state);
         s.isAir = id == 0;
@@ -129,7 +131,7 @@ namespace perlin::physics::java189 {
         }
         if (Fence(id) || id == 139 || Pane(id)) {
             const auto connects = [&](int other) {
-                return Connects(id, other);
+                return joins(id, other);
             };
             bool west = connects(adjacent(-1, 0)), east = connects(adjacent(1, 0)),
                  north = connects(adjacent(0, -1)), south = connects(adjacent(0, 1));
@@ -190,7 +192,7 @@ namespace perlin::physics::java189 {
                 break;
             }
             break;
-        case 34: { // Piston head plate and its central shaft.
+        case 34: { // Piston head plate and its shaft, which 1.8.9 does not center on the sides.
             switch (m & 7) {
             case 0:
                 add(0, 0, 0, 1, .25, 1);
@@ -202,19 +204,19 @@ namespace perlin::physics::java189 {
                 break;
             case 2:
                 add(0, 0, 0, 1, 1, .25);
-                add(.375, .375, .25, .625, .625, 1);
+                add(.25, .375, .25, .75, .625, 1);
                 break;
             case 3:
                 add(0, 0, .75, 1, 1, 1);
-                add(.375, .375, 0, .625, .625, .75);
+                add(.25, .375, 0, .75, .625, .75);
                 break;
             case 4:
                 add(0, 0, 0, .25, 1, 1);
-                add(.25, .375, .375, 1, .625, .625);
+                add(.375, .25, .25, .625, .75, 1);
                 break;
             case 5:
                 add(.75, 0, 0, 1, 1, 1);
-                add(0, .375, .375, .75, .625, .625);
+                add(0, .375, .25, .75, .625, .75);
                 break;
             default:
                 break;

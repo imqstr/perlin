@@ -158,6 +158,7 @@ namespace perlin::physics::java189 {
         switch (id) {
         case 52:
         case 88:
+        case 120:
         case 165:
         case 166:
         case 174:
@@ -226,7 +227,51 @@ namespace perlin::physics::java189 {
             return true;
         }
     }
+    using ConnectionRule = bool (*)(int id, int other);
+    // Whether a fence, wall or pane joins another block. Fences and walls need an opaque material and a full
+    // cube (Block.isFullCube), so they join slime and packed ice, but not TNT or glowstone. Panes need a full
+    // block (Block.isFullBlock).
     constexpr bool Connects(int id, int other) {
+        if (Pane(id)) {
+            switch (other) {
+            case 18:
+            case 20:
+            case 88:
+            case 95:
+            case 161:
+            case 174:
+                return true;
+            case 138:
+                return false;
+            default:
+                return Pane(other) || OpaqueCube(other);
+            }
+        }
+        switch (other) {
+        case 46:
+        case 86:
+        case 89:
+        case 91:
+        case 103:
+        case 138:
+        case 166:
+        case 169:
+            return false;
+        case 52:
+        case 88:
+        case 120:
+        case 165:
+        case 174:
+            return true;
+        default:
+            break;
+        }
+        if (id == 139)
+            return other == 139 || Gate(other) || OpaqueCube(other);
+        return (Fence(other) && ((other == 113) == (id == 113))) || Gate(other) || OpaqueCube(other);
+    }
+    // The approximation used for 1.12.2, which joins blocks by the shape of their faces.
+    constexpr bool Connects1122(int id, int other) {
         if (Pane(id))
             return Pane(other) || other == 20 || other == 95 || OpaqueCube(other);
         if (other == 86 || other == 91 || other == 166)
