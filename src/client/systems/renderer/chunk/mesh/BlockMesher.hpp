@@ -118,13 +118,19 @@ namespace perlin::mesh_detail {
         }
     };
 
+    static constexpr uint8_t kFluidKind = 0x30, kPureFluid = 0x80;
+    constexpr int FluidKind(uint8_t fluid) {
+        return (fluid & kFluidKind) >> 4;
+    }
+
     struct BlockCache {
         std::vector<uint16_t> cells;
         std::vector<uint8_t> solid;
         std::vector<uint8_t> biome;
         std::vector<uint8_t> grassBiomes;
         std::vector<uint16_t> liquid;
-        // The kind and the depth of the liquid in a cell. Empty without liquids.
+        // The kind and the depth of the liquid in a cell, and whether it holds nothing else. Empty without
+        // liquids.
         std::vector<uint8_t> fluid;
         bool liquidLayer = false;
         bool bubbleColumns = false;
@@ -162,6 +168,27 @@ namespace perlin::mesh_detail {
                 all &= half[0] & half[1];
             }
             return all == kSolid;
+        }
+        // Whether a row holds nothing but liquid that has the same liquid on every side.
+        bool Submerged(int y, int z) const {
+            if (fluid.empty() || y <= yBase || y >= yBase + yRows - 1)
+                return false;
+            const uint8_t* row = &fluid[Idx(0, y, z)];
+            if (!(row[0] & kPureFluid))
+                return false;
+            constexpr uint64_t kEvery = 0x0101010101010101ull;
+            const auto differs = [&](ptrdiff_t offset, uint8_t mask) {
+                uint64_t half[2];
+                std::memcpy(half, row + offset, sizeof(half));
+                const uint64_t same = kEvery * (row[0] & mask);
+                return (((half[0] ^ same) | (half[1] ^ same)) & (kEvery * mask)) != 0;
+            };
+            if (differs(0, kPureFluid | kFluidKind))
+                return false;
+            for (const ptrdiff_t offset : {-1, 1, -18, 18, -18 * 18, 18 * 18})
+                if (differs(offset, kFluidKind))
+                    return false;
+            return true;
         }
         using Snapshot = std::array<std::optional<Chunk>, 9>;
         void FillRaw(const Snapshot& snapshot, int yLo, int yHi, bool blendGrass);
@@ -210,9 +237,6 @@ namespace perlin::mesh_detail {
     const ModelEntry* ModelFor(BlockLibrary* library, uint16_t id);
     int LiquidKind(BlockLibrary* library, uint16_t id);
     bool IsLiquidId(BlockLibrary* library, uint16_t id);
-    constexpr int FluidKind(uint8_t fluid) {
-        return fluid >> 4;
-    }
     bool IsTranslucentId(BlockLibrary* library, uint16_t id);
     uint16_t ColumnWater(const BlockCache& cache, BlockLibrary* library, int x, int y, int z);
     bool IsLeafBlock(uint16_t id);

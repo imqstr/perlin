@@ -133,6 +133,32 @@ TEST_F(LiquidSurface, IsHiddenWhenNothingCanLookUnderTheCeiling) {
     EXPECT_TRUE(Top(4, 0, 4)) << "the open corner shows the surface";
 }
 
+TEST_F(LiquidSurface, ASeaHasFacesOnlyWhereItEnds) {
+    const uint16_t flowing =
+        BlockRegistry::Instance().Intern("minecraft:lava", {{"liquid_depth", int32_t{3}}});
+    for (int x = 0; x < 16; ++x)
+        for (int z = 0; z < 16; ++z)
+            for (int y = 0; y < 5; ++y)
+                level.SetBlock(x, y, z, y == 2 && z == 3 ? flowing : lava);
+    level.SetBlock(8, 2, 8, glass);
+    level.SetLiquid(3, 2, 12, lava);
+    level.SetBlock(3, 2, 12, glass);
+    const auto hasFace = [this](int x, int y, int z) {
+        return Find(x, y, z, [](const Vertex&) {
+                   return true;
+               }) != nullptr;
+    };
+    for (const auto lighting : {TerrainLighting::Java, TerrainLighting::BedrockStyle}) {
+        Build(lighting);
+        EXPECT_FALSE(hasFace(8, 2, 5));
+        EXPECT_FALSE(hasFace(8, 1, 3)) << "lava of another depth hides it as well";
+        EXPECT_TRUE(North(8, 2, 9)) << "the glass shows the lava behind it";
+        EXPECT_FALSE(hasFace(3, 2, 13)) << "the glass here stands in lava";
+        EXPECT_TRUE(Top(8, 4, 5));
+        EXPECT_TRUE(West(0, 2, 5)) << "no chunk is next to it";
+    }
+}
+
 TEST_F(LiquidSurface, ShowsTheStillTextureBehindGlass) {
     level.SetBlock(4, 0, 4, lava);
     level.SetBlock(4, 0, 3, glass);

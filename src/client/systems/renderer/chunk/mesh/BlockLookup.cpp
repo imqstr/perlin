@@ -537,6 +537,17 @@ namespace perlin::mesh_detail {
         return static_cast<uint8_t>(kind ? kind << 4 | std::clamp(GeomFor(id).liquidDepth, 0, 15) : 0);
     }
 
+    // Whether a liquid block is drawn as a liquid and nothing else.
+    static bool PureLiquid(BlockLibrary* library, uint16_t id) {
+        const BlockAppearance& look = *LookupApp(library, id);
+        const GeomInfo& shape = GeomFor(id);
+        return look.shape == BlockAppearance::Shape::Cube && (look.top | look.side | look.bottom) != 0 &&
+               SpecialKind(id) == 0 && !IsDoorId(id) && !ModelFor(library, id) &&
+               shape.plant == PlantPlacement::None && !shape.chorusArms && shape.cakeBites < 0 &&
+               !(shape.stair || shape.fence || shape.wall || shape.fire || shape.endPortal ||
+                 shape.endGateway || shape.scaffolding);
+    }
+
     void BlockCache::Classify(BlockLibrary* library) {
         struct Look {
             uint16_t id = 0;
@@ -577,6 +588,8 @@ namespace perlin::mesh_detail {
                     look = {id, filled, static_cast<uint8_t>(filled ? 1 : 0xFF), FluidOf(library, id)};
                     if (look.fluid && fluid.empty())
                         fluid.assign(n, 0);
+                    if (look.fluid && PureLiquid(library, id))
+                        look.fluid |= kPureFluid;
                 }
                 last = look;
             }

@@ -233,6 +233,8 @@ namespace perlin {
                     (Empty(&cache.cells[rowIndex]) ||
                      (!materials && !cache.bubbleColumns && cache.Buried(y, z))))
                     continue;
+                if (textured && !materials && cache.Submerged(y, z))
+                    continue;
                 for (int x = 0; x < 16; x++) {
                     const uint16_t here = cache.cells[rowIndex + static_cast<size_t>(x)];
                     bool liquidPass = true;
