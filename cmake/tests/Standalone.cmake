@@ -44,6 +44,7 @@ add_library(perlin_standalone STATIC ${PERLIN_MOVEMENT_SYSTEM_SOURCES}
     src/client/systems/renderer/Environment.cpp
     src/client/systems/renderer/Fog.cpp
     src/client/systems/renderer/gpu/device/GpuFeatures.cpp
+    src/client/systems/renderer/gpu/device/SafeMode.cpp
     src/client/screen/ScreenManager.cpp
     src/util/GamePerformance.cpp
     src/util/Paths.cpp

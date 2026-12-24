@@ -59,6 +59,7 @@ if(NOT TARGET perlin_gpu)
         terrain/Culling.cpp
         terrain/GpuChunkCull.cpp
         device/GpuFeatures.cpp
+        device/SafeMode.cpp
         context/RenderContextRhi.cpp
         passes/Resources.cpp
         passes/DrawCommands.cpp

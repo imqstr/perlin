@@ -1,4 +1,6 @@
+#include "../support/TempDirectory.hpp"
 #include "client/systems/renderer/gpu/device/GpuFeatures.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
 
 #include <gtest/gtest.h>
 
@@ -105,4 +107,22 @@ TEST(GpuFeatures, FollowTheAdapter) {
     p.safeMode = 2;
     GpuFeatures::Choose(p, on);
     EXPECT_FALSE(on[GpuFeatures::GpuUi]) << "safe mode 2 drops batched ui";
+}
+
+TEST(SafeMode, ForgetsAResetAfterThreeDays) {
+    using namespace std::chrono_literals;
+    perlin::test::TempDirectory directory;
+    const auto& data = directory.Path();
+    const auto now = std::filesystem::file_time_type::clock::now();
+    const auto after = [&](std::chrono::hours passed) {
+        return perlin::gpu::CountedResets(data, now + passed);
+    };
+    EXPECT_EQ(after(0h), 0) << "nothing happened yet";
+    perlin::gpu::RecordReset(data);
+    EXPECT_EQ(after(1h), 1);
+    EXPECT_EQ(after(80h), 0) << "one reset does not slow the game down for good";
+    perlin::gpu::RecordReset(data);
+    EXPECT_EQ(after(1h), 2);
+    EXPECT_EQ(after(80h), 1) << "several resets count longer";
+    EXPECT_EQ(after(1000h), 0);
 }

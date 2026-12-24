@@ -45,7 +45,6 @@
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include <fstream>
 #include <iterator>
 #include <cstdlib>
 #include <memory>
@@ -422,18 +421,10 @@ bool AppPlatform_SDL::Initialize() {
 #endif
     StartupProgress(perlin::ui::StartupStage::Window);
     ApplyWindowIcon(window);
-    {
-        std::ifstream marker(perlin::paths::DataDir() + "/gpu-hang.txt");
-        perlin::gpu::CrashDiagnostics() = marker.good() || SDL_getenv("PERLIN_GPU_DIAG") != nullptr;
-    }
+    perlin::gpu::CrashDiagnostics() =
+        perlin::gpu::CountedResets(perlin::paths::DataDir()) > 0 || SDL_getenv("PERLIN_GPU_DIAG") != nullptr;
     perlin::gpu::GpuLostHandler() = [] {
-        const std::string path = perlin::paths::DataDir() + "/gpu-hang.txt";
-        int count = 0;
-        {
-            std::ifstream in(path);
-            in >> count;
-        }
-        std::ofstream(path, std::ios::trunc) << (count + 1);
+        perlin::gpu::RecordReset(perlin::paths::DataDir());
         SDL_ShowSimpleMessageBox(
             SDL_MESSAGEBOX_ERROR, "Perlin",
             "The graphics driver stopped responding and reset the GPU.\nPerlin will close. The next launch uses "

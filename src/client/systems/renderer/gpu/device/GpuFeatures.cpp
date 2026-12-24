@@ -9,7 +9,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 
 namespace perlin::gpu {
 
@@ -118,9 +117,7 @@ namespace perlin::gpu {
         p.compute = features.compute_dispatch && features.indexed_indirect;
         p.firstInstance = features.draw_indirect_first_instance;
         {
-            int hangs = 0;
-            std::ifstream in(std::filesystem::path(dataDir) / "gpu-hang.txt");
-            in >> hangs;
+            const int hangs = CountedResets(dataDir);
             if (hangs > 0 && !envSet("PERLIN_GPU_RESET")) {
                 SafeModeLevel() = hangs;
                 p.safeMode = hangs;

@@ -315,8 +315,7 @@ namespace perlin {
         // GpuFeatures::Init runs after device creation.
         if (const char* reset = PERLIN_ENV("PERLIN_GPU_RESET");
             !reset || !*reset || std::strcmp(reset, "0") == 0) {
-            int hangs = 0;
-            std::ifstream(paths::DataDir() + "/gpu-hang.txt") >> hangs;
+            const int hangs = gpu::CountedResets(paths::DataDir());
             if (hangs > 0)
                 gpu::SafeModeLevel().store(hangs);
         }
