@@ -106,7 +106,7 @@ namespace perlin::server {
     void PrepareWorlds(const std::string& blockDataDir) {
         LoadGameData(blockDataDir);
         // Its noise, biome and feature tables stay for the worlds to come.
-        CreateTerrainBackend({});
+        CreateTerrainBackend({}, kOverworld);
     }
 
     LocalWorld::LocalWorld() = default;
