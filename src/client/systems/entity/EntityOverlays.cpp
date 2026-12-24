@@ -290,8 +290,6 @@ namespace perlin::entity {
     void EntityRenderer::DrawLines(const FrameIn& in) {
         if (lines.empty())
             return;
-        std::vector<UiVertex> vertices;
-        std::vector<uint32_t> indices;
         const double pixel = in.pixelScale > 0.0f ? in.pixelScale : 0.002;
         size_t lineIndex = 0;
         std::vector<Line> pieces;
@@ -321,6 +319,8 @@ namespace perlin::entity {
         }
         if (outlineFirstPiece == static_cast<size_t>(-1))
             outlineFirstPiece = pieces.size();
+        std::vector<UiVertex> vertices;
+        vertices.reserve(pieces.size() * 4);
         double halfWidth = in.lineWidthPx * 0.5 * pixel;
         // Classic selection uses twelve line primitives at native resolution.
         // Our world pipeline submits triangles, so expand each edge by half a
@@ -368,21 +368,17 @@ namespace perlin::entity {
             const glm::vec3 p0 = thin ? a : a - along * halfA;
             const glm::vec3 p1 = thin ? b : b + along * halfB;
             const glm::vec3 sideA = sideDir * halfA, sideB = sideDir * halfB;
-            const uint32_t base = static_cast<uint32_t>(vertices.size());
             const uint32_t endColour = l.colourEnd ? l.colourEnd : l.colour;
             vertices.push_back({(p0 - sideA).x, (p0 - sideA).y, (p0 - sideA).z, l.colour, 0.0f, 0.0f});
             vertices.push_back({(p0 + sideA).x, (p0 + sideA).y, (p0 + sideA).z, l.colour, 0.0f, 0.0f});
             vertices.push_back({(p1 + sideB).x, (p1 + sideB).y, (p1 + sideB).z, endColour, 0.0f, 0.0f});
             vertices.push_back({(p1 - sideB).x, (p1 - sideB).y, (p1 - sideB).z, endColour, 0.0f, 0.0f});
-            for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
-                indices.push_back(base + i);
         }
         lines.clear();
         if (vertices.empty())
             return;
         const uint32_t mesh =
-            renderer->UiCreateFrameMesh(vertices.data(), static_cast<uint32_t>(vertices.size()),
-                                        indices.data(), static_cast<uint32_t>(indices.size()));
+            renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
         if (!mesh)
             return;
         pendingMeshes.push_back(mesh);
