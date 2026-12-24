@@ -6,6 +6,7 @@
 #include "support/LoopbackClient.hpp"
 
 #include "network/session/Session.hpp"
+#include "server/player/component/Effects.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
 #include <filesystem>
@@ -286,6 +287,15 @@ int main() {
         CHECK(a->EffectLevel(10) == 2 && a->EffectLevel(22) == 2 && a->EffectLevel(12) == 1);
     } else
         CHECK(false);
+    // Dying of an effect ends all the effects while they are being counted down.
+    a->ClearEffects();
+    a->SetFood(5, 0);
+    a->SetHealth(1.0f);
+    a->AddEffect(1, 0, 200);
+    a->AddEffect(20, 0, 61);
+    a->AddEffect(5, 0, 200);
+    alice.Settle(30);
+    CHECK(a->Dead() && a->Get<player::Effects>().active.empty());
     server.Stop();
     if (g_failed)
         return 1;
