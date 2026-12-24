@@ -3,6 +3,8 @@
 #include "world/level/levelgen/Generator.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <utility>
 
 namespace perlin::server::bedrock {
     namespace {
@@ -46,15 +48,15 @@ namespace perlin::server::bedrock {
         return height = static_cast<int16_t>(y + 1);
     }
 
-    RegionView::RegionView(ChunkPos destinationChunk, ChunkPos sourceChunk, const ChunkColumn* const* columns,
-                           ChunkColumn& column, RawSurface& surface)
-        : destination(destinationChunk), source(sourceChunk), region(columns), out(column),
-          rawSurface(surface), water(blocks.Id("minecraft:water")), bedrock(blocks.Id("minecraft:bedrock")) {
+    RegionView::RegionView(ChunkPos centerChunk, ChunkPos sourceChunk, const ChunkColumn* const* columns,
+                           RawSurface& surface)
+        : center(centerChunk), source(sourceChunk), region(columns), rawSurface(surface),
+          bedrock(blocks.Id("minecraft:bedrock")) {
         changedTop.fill(kUnknown);
     }
 
     const ChunkColumn& RegionView::Raw(int x, int z) const {
-        return ColumnAt(destination, region, x, z);
+        return ColumnAt(center, region, x, z);
     }
 
     BlockId RegionView::Get(const IVec3& p) const {
@@ -76,15 +78,19 @@ namespace perlin::server::bedrock {
         changed.insert_or_assign(Key(p), block);
         int16_t& top = changedTop[Column(p.x, p.z)];
         top = std::max(top, static_cast<int16_t>(p.y + 1));
-        if ((p.x >> 4) != destination.x || (p.z >> 4) != destination.z) {
-            return;
+        const int dx = (p.x >> 4) - source.x, dz = (p.z >> 4) - source.z;
+        if (std::abs(dx) <= 1 && std::abs(dz) <= 1) {
+            written.chunks[SourceBlocks::Slot(dx, dz)].push_back({static_cast<int16_t>(p.y),
+                                                                  static_cast<uint8_t>(p.x & 15),
+                                                                  static_cast<uint8_t>(p.z & 15), block});
         }
-        const int x = p.x & 15, z = p.z & 15;
-        out.Set(x, p.y, z, Blocks::Runtime(block));
-        const uint16_t liquid = (block & kFloodedBit) ? water : BlockRegistry::kAir;
-        if (out.GetLiquid(x, p.y, z) != liquid) {
-            out.SetLiquid(x, p.y, z, liquid);
+    }
+
+    SourceBlocks RegionView::TakeBlocks() {
+        for (auto& chunk : written.chunks) {
+            chunk.shrink_to_fit();
         }
+        return std::move(written);
     }
 
     int RegionView::Surface(int x, int z) const {

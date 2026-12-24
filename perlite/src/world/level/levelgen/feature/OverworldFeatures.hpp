@@ -1,5 +1,6 @@
 #pragma once
 #include "world/level/chunk/Chunk.hpp"
+#include "world/level/levelgen/ChunkCache.hpp"
 #include "world/level/levelgen/feature/Features.hpp"
 
 #include <array>
@@ -32,9 +33,14 @@ namespace perlin::server::bedrock {
         }
 
     private:
+        SourceBlocks BlocksOf(ChunkPos source, ChunkPos center, const ChunkColumn* const region[],
+                              RawSurface& surface) const;
+
         uint32_t seed;
+        BlockId water;
         std::pair<uint32_t, uint32_t> multipliers;
         std::vector<Rule> rules;
         std::array<size_t, 3> passEnds{}; // underground, surface, flowers
+        mutable ChunkCache<SourceBlocks> sources{1024};
     };
 }

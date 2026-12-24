@@ -24,12 +24,25 @@ namespace perlin::server::bedrock {
         std::array<int16_t, kSide * kSide> heights;
     };
 
-    // The world as one source chunk decorates it: undecorated terrain under the source's own blocks. Those
-    // that fall in the destination chunk are written there.
+    // The blocks that one source chunk decorates with, in the order it writes them, by the chunk they fall in:
+    // its own and the eight around it, row by row (z, then x).
+    struct SourceBlocks {
+        struct Write {
+            int16_t y;
+            uint8_t x, z;
+            BlockId block;
+        };
+        std::array<std::vector<Write>, 9> chunks;
+        static size_t Slot(int dx, int dz) {
+            return static_cast<size_t>((dz + 1) * 3 + dx + 1);
+        }
+    };
+
+    // The world as one source chunk decorates it: undecorated terrain under the source's own blocks.
     class RegionView final : public BlockView {
     public:
-        RegionView(ChunkPos destination, ChunkPos source, const ChunkColumn* const* region, ChunkColumn& out,
-                   RawSurface& surface);
+        // `region` holds the undecorated chunks around `center`.
+        RegionView(ChunkPos center, ChunkPos source, const ChunkColumn* const* region, RawSurface& surface);
         BlockId Get(const IVec3& p) const override;
         void Set(const IVec3& p, BlockId block);
         static bool Contains(const IVec3& p) {
@@ -38,6 +51,8 @@ namespace perlin::server::bedrock {
         // One above the highest solid block.
         int Surface(int x, int z) const;
         const ChunkColumn& Raw(int x, int z) const;
+
+        SourceBlocks TakeBlocks();
 
         const Blocks& blocks = Blocks::Get();
         bool Air(const IVec3& p) const {
@@ -61,13 +76,13 @@ namespace perlin::server::bedrock {
         uint32_t Key(const IVec3& p) const {
             return static_cast<uint32_t>(Column(p.x, p.z)) * kHeight + static_cast<uint32_t>(p.y - kMinY);
         }
-        ChunkPos destination, source;
+        ChunkPos center, source;
         const ChunkColumn* const* region;
-        ChunkColumn& out;
         RawSurface& rawSurface;
+        SourceBlocks written;
         std::unordered_map<uint32_t, BlockId> changed;
         std::array<int16_t, kSide * kSide> changedTop; // one above the highest change of a column
-        BlockId water, bedrock;
+        BlockId bedrock;
     };
 
     // A set of block names, whatever their states.

@@ -152,8 +152,8 @@ namespace perlin::server::bedrock {
     };
 
     OverworldFeatures::OverworldFeatures(int64_t worldSeed)
-        : seed(static_cast<uint32_t>(worldSeed)), multipliers(LargeFeatureMultipliers(seed)),
-          rules(UndergroundRules()) {
+        : seed(static_cast<uint32_t>(worldSeed)), water(Blocks::Get().Id("water")),
+          multipliers(LargeFeatureMultipliers(seed)), rules(UndergroundRules()) {
         passEnds[0] = rules.size();
         std::ranges::move(SurfaceRules(), std::back_inserter(rules));
         passEnds[1] = rules.size();
@@ -161,29 +161,41 @@ namespace perlin::server::bedrock {
         passEnds[2] = rules.size();
     }
 
+    SourceBlocks OverworldFeatures::BlocksOf(ChunkPos source, ChunkPos center,
+                                             const ChunkColumn* const region[], RawSurface& surface) const {
+        RegionView view(center, source, region, surface);
+        SourcePass pass{view, source, DecorationSeed(seed, multipliers, source.x, source.z)};
+        const auto biomes =
+            region[DecorationSlot(source.x - center.x, source.z - center.z)]->DecorationBiomes();
+        size_t first = 0;
+        for (const size_t end : passEnds) {
+            for (const uint8_t biome : biomes) {
+                for (size_t i = first; i < end; ++i) {
+                    if (rules[i].biomes.test(biome)) {
+                        pass.Run(rules[i], biome);
+                    }
+                }
+            }
+            first = end;
+        }
+        return view.TakeBlocks();
+    }
+
     void OverworldFeatures::Decorate(ChunkPos pos, const ChunkColumn* const region[],
                                      ChunkColumn& out) const {
         RawSurface surface(pos, region);
-        // Veins reach up to two chunks east and south of their source, everything else only one.
-        for (int dz = -2; dz <= 1; ++dz) {
-            for (int dx = -2; dx <= 1; ++dx) {
-                const bool oresOnly = dx == -2 || dz == -2;
+        for (int dz = -1; dz <= 1; ++dz) {
+            for (int dx = -1; dx <= 1; ++dx) {
                 const ChunkPos source{pos.x + dx, pos.z + dz};
-                RegionView view(pos, source, region, out, surface);
-                SourcePass pass{view, source, DecorationSeed(seed, multipliers, source.x, source.z)};
-                const auto biomes = region[DecorationSlot(dx, dz)]->DecorationBiomes();
-                size_t first = 0;
-                for (const size_t end : passEnds) {
-                    for (const uint8_t biome : biomes) {
-                        for (size_t i = first; i < end; ++i) {
-                            const Rule& rule = rules[i];
-                            if (rule.biomes.test(biome) &&
-                                (!oresOnly || std::holds_alternative<Ore>(rule.feature))) {
-                                pass.Run(rule, biome);
-                            }
-                        }
+                const auto written = sources.Get(source.x, source.z, [&] {
+                    return BlocksOf(source, pos, region, surface);
+                });
+                for (const auto& [y, x, z, block] : written->chunks[SourceBlocks::Slot(-dx, -dz)]) {
+                    out.Set(x, y, z, Blocks::Runtime(block));
+                    const uint16_t liquid = (block & kFloodedBit) ? water : BlockRegistry::kAir;
+                    if (out.GetLiquid(x, y, z) != liquid) {
+                        out.SetLiquid(x, y, z, liquid);
                     }
-                    first = end;
                 }
             }
         }
