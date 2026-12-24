@@ -132,7 +132,12 @@ namespace perlin {
                 renderer->UiDestroyTexture(scopeTexture);
             if (bedrockScopeTexture)
                 renderer->UiDestroyTexture(bedrockScopeTexture);
+            if (fireTexture)
+                renderer->UiDestroyTexture(fireTexture);
+            if (fireMesh)
+                renderer->UiDestroyMesh(fireMesh);
         }
+        fireTexture = fireMesh = 0;
         scopeTexture = bedrockScopeTexture = 0;
         skinTexture = 0;
         glintTexture = 0;

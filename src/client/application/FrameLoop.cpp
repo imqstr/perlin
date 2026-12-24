@@ -290,6 +290,7 @@ namespace perlin {
                 ? std::chrono::duration<double, std::milli>(Clock::now() - entityStart).count()
                 : 0;
         levelPass.RenderHand(f, stage(), death.IsOpen());
+        levelPass.RenderFire(f, stage());
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
             Log("render", "first game frame: HUD initialization");

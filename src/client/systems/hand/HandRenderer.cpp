@@ -1131,4 +1131,37 @@ namespace perlin {
                               1.0f - Lerp(in.partial, offHand.oHeight, offHand.height));
         (this->*pass.steps.hands)(pass, swings, equip);
     }
+
+    void HandRenderer::RenderFire(const hand::ScreenFire& fire, int side, const std::vector<uint8_t>& frame) {
+        if (!renderer)
+            return;
+        if (!fireTexture || frame != fireFrame) {
+            const bool sameSize = fireTexture && frame.size() == fireFrame.size();
+            if (!sameSize ||
+                !renderer->UiUpdateTexture(fireTexture, 0, 0, side, side, frame.data(), side * 4)) {
+                if (fireTexture)
+                    renderer->UiDestroyTexture(fireTexture);
+                fireTexture = renderer->UiCreateTexture(side, side, frame.data(), false);
+            }
+            fireFrame = frame;
+        }
+        if (fireMesh)
+            renderer->UiDestroyMesh(fireMesh);
+        fireMesh = renderer->UiCreateFrameQuadMesh(fire.vertices.data(),
+                                                   static_cast<uint32_t>(fire.vertices.size()));
+        if (!fireTexture || !fireMesh)
+            return;
+        UiDraw draw;
+        draw.material = DrawMaterial::Particle;
+        draw.mesh = fireMesh;
+        draw.texture = fireTexture;
+        std::copy_n(&fire.model[0][0], 16, draw.model);
+        draw.premultiplied = false;
+        draw.blend = 1;
+        draw.alphaCutoff = fire.alphaCutoff;
+        draw.depthWrite = false;
+        draw.depthFunc = DepthFunc::Always;
+        draw.blockLight = 15;
+        renderer->UiSubmit(UiLayer::Hand, draw);
+    }
 }

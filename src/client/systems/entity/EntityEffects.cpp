@@ -163,7 +163,7 @@ namespace perlin::entity {
 
     void EntityRenderer::DrawParticles(const FrameIn& in) {
         const bool haveCustom = in.dataParticles && in.dataParticles->Count() > 0;
-        const bool haveFire = !shadowOnlyPass && (in.screenFire || (in.fire && !in.fire->empty()));
+        const bool haveFire = !shadowOnlyPass && in.fire && !in.fire->empty();
         if (!renderer || ((!in.particles || in.particles->empty()) && !haveCustom && !haveFire)) {
             if (particleIdleFrames < 120 && ++particleIdleFrames == 120) {
                 particleBatchPool.Clear();
@@ -336,34 +336,6 @@ namespace perlin::entity {
                             depth += 0.03f;
                         }
                     }
-
-                if (in.screenFire) {
-                    const std::string name = "textures/blocks/fire_1";
-                    if (const int frames = FlipbookFrames(name); frames > 0) {
-                        const auto toWorld = [&](const glm::vec3& v) {
-                            return right * v.x + up * v.y + forward * -v.z;
-                        };
-                        for (int copy = 0; copy < 2; copy++) {
-                            const float side = static_cast<float>(copy * 2 - 1);
-                            const glm::mat4 place =
-                                glm::translate(glm::mat4(1.0f), glm::vec3(-side * 0.24f, -0.3f, 0.0f)) *
-                                glm::rotate(glm::mat4(1.0f), side * 10.0f * kDeg, glm::vec3(0, 1, 0));
-                            const glm::mat3 turn(place);
-                            particle::CustomQuad q;
-                            q.texture = name;
-                            q.blend = 3;
-                            q.abgr = 0xE6FFFFFFu;
-                            q.centre =
-                                in.camera + glm::dvec3(toWorld(glm::vec3(place * glm::vec4(0, 0, -0.5f, 1))));
-                            q.right = toWorld(turn * glm::vec3(0.5f, 0, 0));
-                            q.up = toWorld(turn * glm::vec3(0, 0.5f, 0));
-                            frameRows(frames, q.v0, q.v1);
-                            q.u0 = 1.0f;
-                            q.u1 = 0.0f;
-                            custom.push_back(std::move(q));
-                        }
-                    }
-                }
             }
             // Views refer to the completed custom vector, which is not
             // modified while grouping/submitting. Same lexical batch order.
@@ -404,14 +376,11 @@ namespace perlin::entity {
                 StyleFromMaterial(draw, materials.Get(),
                                   keyPair.second == 1
                                       ? "particles_add"
-                                      : (keyPair.second >= 2 ? "particles_blend" : "particles_alpha"));
+                                      : (keyPair.second == 2 ? "particles_blend" : "particles_alpha"));
                 draw.alphaCutoff = keyPair.second == 0 ? 0.5f : 0.02f;
-
-                if (keyPair.second == 3)
-                    draw.depth = false;
                 draw.emissive = 2;
                 draw.shadowOnly = shadowOnlyPass;
-                submit(keyPair.second == 3 ? UiLayer::WorldLate : UiLayer::World, draw, b);
+                submit(UiLayer::World, draw, b);
             }
         }
         for (auto& [tile, b] : batches) {

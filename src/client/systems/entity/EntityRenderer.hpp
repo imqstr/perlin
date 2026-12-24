@@ -179,8 +179,6 @@ namespace perlin::entity {
                 bool soul = false;
             };
             const std::vector<FireSprite>* fire = nullptr;
-
-            bool screenFire = false;
             particle::DataWorld dataWorld;
             std::function<bool(int, std::vector<uint8_t>&)> tilePixels;
             struct MapView {

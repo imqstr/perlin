@@ -4,6 +4,7 @@
 #include "client/systems/hand/HandMotion.hpp"
 #include "client/systems/hand/HandRules.hpp"
 #include "client/systems/hand/JavaHandPose.hpp"
+#include "client/systems/hand/ScreenFire.hpp"
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
@@ -57,6 +58,8 @@ namespace perlin {
             return use.scoping;
         }
         void RenderScope(int width, int height, float partial, bool bedrockAnimations);
+        // `frame` is the flame texture of this tick: a square of RGBA pixels.
+        void RenderFire(const hand::ScreenFire& fire, int side, const std::vector<uint8_t>& frame);
         void Tick(const TickIn& in, const HandSettings& settings);
         void Swing(const HandSettings& settings);
         void SwingOffhand() {
@@ -362,6 +365,8 @@ namespace perlin {
         float scopeScale = 0.5f, oScopeScale = 0.5f;
         uint32_t scopeTexture = 0;
         uint32_t bedrockScopeTexture = 0;
+        uint32_t fireTexture = 0, fireMesh = 0;
+        std::vector<uint8_t> fireFrame;
         bool BuildSpyglassModel(Model& model);
         int glintWidth = 64;
         uint64_t skinSerialUploaded = ~0ull;

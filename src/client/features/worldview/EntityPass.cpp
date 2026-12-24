@@ -4,7 +4,6 @@
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
 #include "client/features/worldview/BlockOutline.hpp"
-#include "client/features/worldview/LocalPlayerView.hpp"
 #include "client/features/worldview/ParticleBlockCache.hpp"
 #include "client/features/worldview/SleepingBed.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
@@ -564,10 +563,6 @@ namespace perlin::worldview {
             fireSprites.push_back(sprite);
         }
         ein.fire = &fireSprites;
-        const bool playerEffects = !live || live->Camera().PlayerEffectsEnabled();
-        const bool detachedPlayerEffects =
-            f.cameraDetached && live && live->Camera().PoseActive() && playerEffects;
-        ein.screenFire = localPlayerBurns(f) && playerEffects && (ein.firstPerson || detachedPlayerEffects);
         ein.particles = &particleQuads;
         ein.dataParticles = (!customDensity || (amount && options.packParticles)) ? &dataParticles : nullptr;
         // Only lighting is needed after simulation. The collision cache is local to this pass.

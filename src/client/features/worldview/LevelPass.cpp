@@ -1,5 +1,6 @@
 #include "client/features/worldview/LevelPass.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
+#include "client/features/worldview/LocalPlayerView.hpp"
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/entity/ArmSkin.hpp"
@@ -68,6 +69,12 @@ namespace perlin::worldview {
         }
     }
 
+    bool LevelPass::OwnEyes(const FrameContext& f) const {
+        return !f.bedrockSleepTime &&
+               (!replayCtl.Playing() || replayCtl.cameraMode == replay::CameraMode::Follow) &&
+               camera.mode == PerspectiveMode::FirstPerson && !f.cameraDetached;
+    }
+
     void LevelPass::RenderHand(FrameContext& f, const Stage& stage, bool deathOpen) {
         auto& dt = f.dt;
         auto& live = f.live;
@@ -80,9 +87,7 @@ namespace perlin::worldview {
         const bool preview = stage.loop.preview;
         auto& handSky = stage.loop.handSky;
         auto& handBlock = stage.loop.handBlock;
-        if ((live || preview) && !f.bedrockSleepTime &&
-            (!replayCtl.Playing() || replayCtl.cameraMode == replay::CameraMode::Follow) &&
-            camera.mode == PerspectiveMode::FirstPerson && !f.cameraDetached && options.showHud &&
+        if ((live || preview) && OwnEyes(f) && options.showHud &&
             interaction::SessionGameMode(live) != ui::GameMode::Spectator && !deathOpen &&
             !uiAssets.VanillaRoot().empty()) {
             const auto resources = entityRenderer.Resources();
@@ -224,5 +229,20 @@ namespace perlin::worldview {
                 handRenderer.RenderScope(sw, sh, partial, handFrame.bedrockAnimations);
             }
         }
+    }
+
+    void LevelPass::RenderFire(const FrameContext& f, const Stage& stage) {
+        if (!OwnEyes(f) || !localPlayerBurns(f) || (f.live && !f.live->Camera().PlayerEffectsEnabled()))
+            return;
+        const BlockLibrary& blocks = stage.levelRenderer.Blocks();
+        const BlockAppearance* flames = blocks.LookByName("minecraft:fire");
+        std::vector<uint8_t> frame;
+        if (!flames || flames->bottom == 0 || !blocks.TilePixels(flames->bottom, frame))
+            return;
+        const auto fire =
+            options.BedrockRendering()
+                ? hand::bedrockScreenFire(camera.RelativeView(), camera.yaw - 90.0f, -camera.pitch)
+                : hand::javaScreenFire();
+        handRenderer.RenderFire(fire, blocks.OwnTilePx(), frame);
     }
 }

@@ -41,8 +41,12 @@ namespace perlin::worldview {
 
         void RenderLevel(FrameContext& f, const Stage& stage);
         void RenderHand(FrameContext& f, const Stage& stage, bool deathOpen);
+        void RenderFire(const FrameContext& f, const Stage& stage);
 
     private:
+        // Whether the picture is seen through the player's own eyes.
+        bool OwnEyes(const FrameContext& f) const;
+
         ui::UiAssets& uiAssets;
         ModHost& modHost;
         replay::Studio& replayStudio;
