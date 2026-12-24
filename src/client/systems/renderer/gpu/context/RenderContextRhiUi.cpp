@@ -15,9 +15,9 @@
 #include <optional>
 #include <type_traits>
 #include <utility>
-#include "util/AndroidPerformance.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
+#include "util/Platform.hpp"
 
 namespace perlin {
     namespace {
@@ -302,11 +302,7 @@ namespace perlin {
         UiPage page;
         // The usual minimum reserves 6 MiB of vertices and 4 MiB of indices,
         // even for the first tiny mesh. Large individual meshes must still fit.
-        uint32_t divisor = 1;
-#ifdef __ANDROID__
-        if (platform::LowMemoryAndroid())
-            divisor = 4;
-#endif
+        constexpr uint32_t divisor = platform::kOs == platform::Os::Android ? 4 : 1;
         const uint32_t vCap = std::max(kUiPageVerts / divisor, vertices);
         const uint32_t iCap = std::max(kUiPageIndices / divisor, indices);
         if (!page.vb.Create(gpu.Dev(), vCap, sizeof(UiVertex), conduit::buffer_usage::vertex,
