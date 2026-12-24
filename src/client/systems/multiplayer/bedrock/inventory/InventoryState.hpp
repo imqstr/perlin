@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -119,7 +120,7 @@ namespace perlin::bedrock {
         session::ItemStackInfo ConvertItemStack(const proto::ItemV4& raw);
         void StoreInventoryItems(proto::WindowIDVarint window,
                                  const std::optional<proto::FullContainerName>& container, int firstSlot,
-                                 const std::vector<proto::ItemV4>& items, bool whole);
+                                 std::span<const proto::ItemV4> items, bool whole);
         bool RecipeBookUsesUnlocks() const;
         bool RecipeOutputUnlocked(const RecipeInfo& recipe) const;
         InvSnapshot CaptureInventory() const;

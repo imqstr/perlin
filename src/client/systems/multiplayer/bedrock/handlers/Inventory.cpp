@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <span>
 #include <string_view>
 #include <unordered_set>
 #include "util/Log.hpp"
@@ -46,7 +47,7 @@ namespace perlin {
 
     void bedrock::InventoryState::StoreInventoryItems(WindowIDVarint window,
                                                       const std::optional<FullContainerName>& container,
-                                                      int firstSlot, const std::vector<ItemV4>& items,
+                                                      int firstSlot, std::span<const ItemV4> items,
                                                       bool whole) {
         if (firstSlot < 0 || firstSlot >= inventory::kMaxContainerSlots)
             return;
@@ -213,7 +214,7 @@ namespace perlin {
         });
         game.On<InventorySlotPacket>([&game](const InventorySlotPacket& p) {
             game.inventoryState.StoreInventoryItems(p.windowId, p.container, static_cast<int>(p.slot),
-                                                    std::vector<ItemV4>{p.item}, false);
+                                                    {&p.item, 1}, false);
         });
 
         game.On<InventoryTransactionPacket>([&game](const InventoryTransactionPacket& p) {
@@ -256,7 +257,7 @@ namespace perlin {
                     continue;
                 }
                 game.inventoryState.StoreInventoryItems(w, std::nullopt, static_cast<int>(a.slot),
-                                                        std::vector<ItemV4>{a.newItem}, false);
+                                                        {&a.newItem, 1}, false);
             }
         });
 
