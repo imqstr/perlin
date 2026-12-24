@@ -54,7 +54,23 @@ namespace perlin {
                  << " north=" << name(0, 1, -1) << " south=" << name(0, 1, 1) << " before=(" << before.x
                  << "," << before.y << "," << before.z << ") beforeVel=(" << before.vx << "," << before.vy
                  << "," << before.vz << ") yaw=" << r.yaw
-                 << " speed=" << r.orders.get<physics::Attributes>().speed;
+                 << " speed=" << r.orders.get<physics::Attributes>().speed
+                 << " pitch=" << r.orders.get<movement::Look>().pitch
+                 << " lookY=" << r.orders.get<movement::LookHeight>().y;
+            const auto flag = [&line](const char* what, bool on) {
+                if (on)
+                    line << ' ' << what;
+            };
+            flag("flying", r.orders.has<movement::Flying>());
+            flag("wasFlying", r.orders.has<movement::WasFlying>());
+            flag("gliding", r.orders.has<movement::Gliding>());
+            flag("swimming", r.orders.has<movement::Swimming>());
+            flag("crawling", r.orders.has<movement::Crawling>());
+            flag("lowCeiling", r.orders.has<movement::ForcedSneak>());
+            flag("wasInWater", before.inWater);
+            flag("inWater", after.inWater);
+            if (r.before.has<movement::StuckInBlock>())
+                line << " stuck=" << r.before.get<movement::StuckInBlock>().multiplier.y;
             std::cout << line.str() << std::endl;
         }
     }
@@ -204,7 +220,9 @@ namespace perlin {
             return false;
         if (!movement::agrees(predicted->after.get<physics::State>(), motion)) {
             ++correctionReplays;
-            if (PERLIN_ENV("PERLIN_BLOCK_DEBUG") || correctionReplays <= 40 || correctionReplays % 100 == 0)
+            constexpr int kLogged = 400;
+            if (PERLIN_ENV("PERLIN_BLOCK_DEBUG") || correctionReplays <= kLogged ||
+                correctionReplays % 100 == 0)
                 LogMismatch(session.NetLevel(), *predicted, motion);
             const physics::State shown = state, shownPrevious = previous;
             movement::place(predicted->after.edit<physics::State>(), motion);
