@@ -13,9 +13,9 @@
 #include <algorithm>
 #include <array>
 #include <deque>
-#include <set>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace perlin::server {
     namespace {
@@ -64,14 +64,16 @@ namespace perlin::server {
             const ChunkManager* world = dimensions.Loaded(dimension);
             if (!world)
                 continue;
-            std::set<std::pair<int, int>> nearby;
+            std::vector<std::pair<int, int>> nearby;
             for (const Session* s : players.In(dimension)) {
                 const int cx = static_cast<int>(std::floor(s->X())) >> 4;
                 const int cz = static_cast<int>(std::floor(s->Z())) >> 4;
                 for (int dx = -radius; dx <= radius; dx++)
                     for (int dz = -radius; dz <= radius; dz++)
-                        nearby.insert({cx + dx, cz + dz});
+                        nearby.emplace_back(cx + dx, cz + dz);
             }
+            std::ranges::sort(nearby);
+            nearby.erase(std::ranges::unique(nearby).begin(), nearby.end());
             const DimensionRange range = RangeOf(dimension);
             for (const auto& [cx, cz] : nearby) {
                 const ChunkColumn* column = world->Column(cx, cz);
