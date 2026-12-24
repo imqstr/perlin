@@ -221,10 +221,12 @@ namespace perlin::server {
                     const size_t at = static_cast<size_t>(std::ranges::find(wanted, q) - wanted.begin());
                     region[DecorationSlot(dx, dz)] = raws[at].get();
                 }
-            const ChunkColumn* middle = region[DecorationSlot(0, 0)];
-            if (!middle)
+            // Stopped before every neighbour was made.
+            if (std::ranges::any_of(region, [](const ChunkColumn* c) {
+                    return !c;
+                }))
                 continue;
-            columns[i] = middle->Clone();
+            columns[i] = region[DecorationSlot(0, 0)]->Clone();
             backend->Decorate(batch[i], region, columns[i]);
         }
     }
