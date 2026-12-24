@@ -9,7 +9,6 @@
 
 namespace perlin::report {
     namespace {
-        // The server answers for this many at once.
         constexpr size_t kKept = 50;
         constexpr size_t kNoteLimit = 200;
 
@@ -48,27 +47,15 @@ namespace perlin::report {
         }
     }
 
-    std::string AskForAnswers(const std::vector<std::string>& ids) {
-        json::Value list = json::Value::MakeArray();
-        for (const std::string& id : ids)
-            list.Push(json::Value(id));
-        json::Value question = json::Value::MakeObject();
-        question.Set("ids", std::move(list));
-        return question.Dump();
-    }
-
-    std::optional<Answers> ReadAnswers(int status, std::string_view body) {
+    std::optional<Answers> ReadAnswers(int status, std::string_view file) {
         json::Value root;
         std::string error;
-        if (status != 200 || !json::Value::Parse(std::string(body), root, error))
+        if (status != 200 || !json::Value::Parse(std::string(file), root, error) || !root.IsObject())
             return std::nullopt;
-        const json::Value* answers = root.Find("answers");
-        if (!answers || !answers->IsObject())
-            return std::nullopt;
-        Answers read;
-        for (const auto& [id, answer] : answers->ObjectOrEmpty())
-            read[id] = ReadAnswer(answer);
-        return read;
+        Answers answers;
+        for (const auto& [id, answer] : root.ObjectOrEmpty())
+            answers[id] = ReadAnswer(answer);
+        return answers;
     }
 
     bool HasFix(const Past& past, const Setup& setup) {
@@ -162,13 +149,6 @@ namespace perlin::report {
             if (IsNews(past, setup))
                 past.read = changed = true;
         return changed;
-    }
-
-    std::vector<std::string> History::Ids() const {
-        std::vector<std::string> ids;
-        for (const Past& past : reports)
-            ids.push_back(past.id);
-        return ids;
     }
 
     std::vector<Past> History::News(const Setup& setup) const {

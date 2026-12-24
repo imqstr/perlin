@@ -22,8 +22,7 @@ namespace perlin::report {
     };
     using Answers = std::map<std::string, Answer, std::less<>>;
 
-    std::string AskForAnswers(const std::vector<std::string>& ids);
-    std::optional<Answers> ReadAnswers(int status, std::string_view body);
+    std::optional<Answers> ReadAnswers(int status, std::string_view file);
 
     struct Past {
         std::string id, title;
@@ -50,7 +49,6 @@ namespace perlin::report {
         bool Take(const Answers& answers);
         bool MarkRead(const Setup& setup);
 
-        std::vector<std::string> Ids() const;
         std::vector<Past> News(const Setup& setup) const;
         const std::vector<Past>& Reports() const {
             return reports;

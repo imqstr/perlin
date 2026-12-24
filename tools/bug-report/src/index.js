@@ -1,6 +1,5 @@
-import { MAX_ANSWER_BYTES, mayAnswer, readAnswer, readIds } from "./answers.js";
 import { MAX_BODY_BYTES, Rejected, discordMessage, readReport, threadName } from "./report.js";
-export { Answers } from "./answers.js";
+import { networksOf } from "./limits.js";
 export { Limits } from "./limits.js";
 
 const ONLY_FORUMS_HAVE_THREADS = 220003;
@@ -30,36 +29,16 @@ async function deliver(env, report, logs, id) {
     return answer.ok;
 }
 
-function checkSize(request, most) {
+async function accept(request, env) {
+    if (new URL(request.url).pathname !== "/report") throw new Rejected(404, "not_found");
+    if (request.method !== "POST") throw new Rejected(405, "post_only");
     const size = Number(request.headers.get("content-length"));
     if (!size) throw new Rejected(411, "length_required");
-    if (size > most) throw new Rejected(413, "too_large");
-}
-
-// The game asks what became of its reports with POST, a developer answers them with PUT.
-async function answers(request, env) {
-    const answering = request.method === "PUT";
-    if (!answering && request.method !== "POST") throw new Rejected(405, "post_only");
-    if (answering && !(await mayAnswer(request, env.ANSWER_TOKEN))) throw new Rejected(403, "forbidden");
-    checkSize(request, MAX_ANSWER_BYTES);
-    let question;
-    try {
-        question = (await request.json()) ?? {};
-    } catch {
-        throw new Rejected(400, "invalid_json");
-    }
-    const ids = readIds(question.ids);
-    const answer = answering ? readAnswer(question) : undefined;
-    const kept = env.ANSWERS.get(env.ANSWERS.idFromName("all"));
-    const found = await kept.fetch("https://answers/", { method: "POST", body: JSON.stringify({ ids, answer }) });
-    return Response.json(answering ? {} : { answers: await found.json() });
-}
-
-async function accept(request, env) {
-    if (request.method !== "POST") throw new Rejected(405, "post_only");
-    checkSize(request, MAX_BODY_BYTES);
+    if (size > MAX_BODY_BYTES) throw new Rejected(413, "too_large");
     const address = request.headers.get("cf-connecting-ip");
     if (!address) throw new Rejected(400, "no_address");
+    const { success } = await env.FLOOD.limit({ key: networksOf(address).own });
+    if (!success) throw new Rejected(429, "too_many");
     let form;
     try {
         form = await request.formData();
@@ -81,13 +60,6 @@ async function accept(request, env) {
     return Response.json({ id }, { status: 201 });
 }
 
-async function route(request, env) {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/report") return accept(request, env);
-    if (pathname === "/answers") return answers(request, env);
-    throw new Rejected(404, "not_found");
-}
-
 export default {
     async fetch(request, env) {
         const cors = {
@@ -99,7 +71,7 @@ export default {
         if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
         let response;
         try {
-            response = await route(request, env);
+            response = await accept(request, env);
         } catch (error) {
             const known = error instanceof Rejected;
             response = Response.json({ error: known ? error.message : "failed" }, { status: known ? error.status : 500 });

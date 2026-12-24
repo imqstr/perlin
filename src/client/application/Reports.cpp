@@ -57,7 +57,7 @@ namespace perlin {
             if (const auto answers = reportAnswers.get(); answers && reportHistory.Take(*answers))
                 services::SaveHistory(reportHistory, paths::DataDir());
         } catch (const std::exception& error) {
-            LogError("report", "could not ask about the reports: {}", error.what());
+            LogError("report", "could not get the answers to reports: {}", error.what());
         }
     }
 
@@ -79,13 +79,11 @@ namespace perlin {
         if (!IsPlayed(args))
             return;
         if (reportSetup.hasReports) {
-            auto question = std::make_shared<std::packaged_task<std::optional<report::Answers>()>>(
-                [ids = reportHistory.Ids()] {
-                    return services::AskAnswers(ids);
-                });
-            reportAnswers = question->get_future();
-            if (!tasks.Run([question] {
-                    (*question)();
+            auto fetch = std::make_shared<std::packaged_task<std::optional<report::Answers>()>>(
+                services::FetchAnswers);
+            reportAnswers = fetch->get_future();
+            if (!tasks.Run([fetch] {
+                    (*fetch)();
                 }))
                 reportAnswers = {};
         }

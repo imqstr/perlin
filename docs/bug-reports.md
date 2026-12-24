@@ -12,13 +12,15 @@ Players report bugs and ideas from the game. "Report Issues" is in the pause men
 
 ## Answers
 
-The game remembers the reports this installation has sent in `reports.json`: number, title, kind, time and the last answer. When it starts and there are any, it asks the report server what became of them. It sends the numbers and nothing else. Without a sent report it asks nothing, and neither do runs with `--headless` or `--hidden`.
+The game remembers the reports this installation has sent in `reports.json`: number, title, kind, time and the last answer. When it starts and there are any, it downloads the file with all answers and looks for its own numbers in it. It does not send the numbers. Without a sent report it downloads nothing, and neither do runs with `--headless` or `--hidden`.
+
+The file is `answers.json` on the branch `report-answers` of this repository. CMake sets its address in `PERLIN_REPORT_ANSWERS_URL`. Only people who can push to the repository can change it, and no flood of requests to the report server can take it down.
 
 The title screen then shows news once: a fix that is in the running build, a question, or that it is not a bug. A fix that is not in this build yet waits for the automatic update. Where Perlin does not update by itself, the player is told to update. "Being worked on" is only shown in "My Reports", which opens from the report form. "Still Broken" and "Answer" open the form with the number of the old report.
 
 Only reports sent from the game can be answered, because the game does not know who wrote an issue on GitHub. The [report server](../tools/bug-report/README.md#answer-a-report) describes how to answer.
 
-An answer is plain text of at most 200 characters. The game opens no link and runs nothing because of it, and it ignores answers to numbers it did not ask for.
+An answer is plain text of at most 200 characters. The game opens no link and runs nothing because of it, and it ignores the answers to reports of others.
 
 ## Crash reports
 

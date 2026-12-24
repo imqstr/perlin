@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { firstBuildWith, readCommand } from "../../tools/bug-report/answer.mjs";
-import worker, { Answers, Limits } from "../../tools/bug-report/src/index.js";
+import { firstBuildWith, readCommand, withAnswer } from "../../tools/bug-report/answer.mjs";
+import worker, { Limits } from "../../tools/bug-report/src/index.js";
+import { networksOf } from "../../tools/bug-report/src/limits.js";
 
 const REPORT = { title: "Boat sinks", description: "It sinks on ice.", version: "1.0.1860", game: "Bedrock 1.26.70" };
 
-let env, sent, forum, discordStatus;
+let env, sent, forum, discordStatus, flooding;
 
 beforeEach(() => {
     const stored = new Map();
@@ -14,23 +15,18 @@ beforeEach(() => {
         WEB_ORIGIN: "https://theperlinproject.github.io",
         PER_HOUR: 3,
         PER_DAY: 10,
+        NEAR_PER_HOUR: 10,
+        NEAR_PER_DAY: 30,
+        TOTAL_PER_HOUR: 40,
         TOTAL_PER_DAY: 200,
         DISCORD_WEBHOOK: "https://discord.test/hook",
     };
     let last = Promise.resolve();
     const blockConcurrencyWhile = (work) => (last = last.then(work));
     const limits = new Limits({ storage, blockConcurrencyWhile }, env);
-    const reach = (object) => ({ idFromName: (name) => name, get: () => ({ fetch: (url, init) => object.fetch(new Request(url, init)) }) });
-    env.LIMITS = reach(limits);
-    const kept = new Map();
-    env.ANSWERS = reach(new Answers({
-        storage: {
-            get: async (key) => kept.get(key),
-            put: async (key, value) => void kept.set(key, value),
-            delete: async (key) => kept.delete(key),
-        },
-    }));
-    env.ANSWER_TOKEN = "secret";
+    env.LIMITS = { idFromName: (name) => name, get: () => ({ fetch: (url, init) => limits.fetch(new Request(url, init)) }) };
+    flooding = false;
+    env.FLOOD = { limit: async () => ({ success: !flooding }) };
     sent = [];
     forum = true;
     discordStatus = 200;
@@ -151,62 +147,49 @@ test("answers never show the webhook", async () => {
     assert.deepEqual([500, "failed"], [answer.status, answer.error]);
 });
 
-async function askAnswers(question, { method = "POST", token } = {}) {
-    const body = typeof question === "string" ? question : JSON.stringify(question);
-    const headers = { "content-type": "application/json", "content-length": String(body.length) };
-    if (token) headers.authorization = `Bearer ${token}`;
-    const response = await worker.fetch(new Request("https://reports.test/answers", { method, body, headers }), env);
-    return { status: response.status, ...(await response.json()) };
-}
-const answer = (question, token = "secret") => askAnswers(question, { method: "PUT", token });
-
-test("a player learns what became of a report", async () => {
-    const { id } = await send();
-    assert.deepEqual(await askAnswers({ ids: [id] }), { status: 200, answers: {} });
-    assert.equal((await answer({ ids: [id], state: "fixed", build: 2101, note: " It floats\nnow. " })).status, 200);
-    assert.deepEqual((await askAnswers({ ids: [id, "ABCDEF"] })).answers, { [id]: { state: "fixed", build: 2101, note: "It floats now." } });
-    await answer({ ids: [id], state: "working", build: 2101 });
-    assert.deepEqual((await askAnswers({ ids: [id] })).answers, { [id]: { state: "working" } });
-    await answer({ ids: [id], state: "none" });
-    assert.deepEqual((await askAnswers({ ids: [id] })).answers, {});
+test("an address cannot change its network", async () => {
+    for (let i = 1; i <= 3; i++) assert.equal((await send(numbered(i), { address: `2001:db8:1:2::${i}` })).status, 201);
+    assert.equal((await send(numbered(4), { address: "2001:0DB8:0001:0002:ffff:1:2:3" })).error, "too_many");
+    assert.equal((await send(numbered(5), { address: "2001:db8:1:3::1" })).status, 201);
 });
 
-test("one answer goes to everybody who reported the same", async () => {
-    await answer({ ids: ["AAAAAA", "BBBBBB"], state: "not_a_bug" });
-    assert.deepEqual(Object.keys((await askAnswers({ ids: ["AAAAAA", "BBBBBB", "CCCCCC"] })).answers), ["AAAAAA", "BBBBBB"]);
+test("a neighbourhood has its own limit", async () => {
+    env.NEAR_PER_HOUR = 4;
+    for (let i = 1; i <= 4; i++) assert.equal((await send(numbered(i), { address: `2001:db8:1:${i}::1` })).status, 201);
+    assert.equal((await send(numbered(5), { address: "2001:db8:1:5::1" })).error, "too_many");
+    assert.equal((await send(numbered(6), { address: "2001:db8:2:5::1" })).status, 201);
+    for (let i = 1; i <= 4; i++) assert.equal((await send(numbered(10 + i), { address: `203.0.113.${i}` })).status, 201);
+    assert.equal((await send(numbered(15), { address: "203.0.113.5" })).error, "too_many");
 });
 
-test("a note is plain text on one line", async () => {
-    await answer({ ids: ["AAAAAA"], state: "needs_info", note: "a\u202eb\u0007 \r\n c" });
-    assert.equal((await askAnswers({ ids: ["AAAAAA"] })).answers.AAAAAA.note, "a b c");
+test("a flood leaves room for the rest of the day", async () => {
+    env.TOTAL_PER_HOUR = 2;
+    for (const address of ["192.0.2.1", "198.51.100.1"]) assert.equal((await send(numbered(address), { address })).status, 201);
+    assert.equal((await send(numbered(3), { address: "203.0.113.1" })).error, "busy");
+    const later = Date.now() + 61 * 60 * 1000;
+    const now = Date.now;
+    Date.now = () => later;
+    try {
+        assert.equal((await send(numbered(4), { address: "203.0.113.1" })).status, 201);
+    } finally {
+        Date.now = now;
+    }
 });
 
-test("a website cannot answer", async () => {
-    const response = await worker.fetch(new Request("https://reports.test/answers", { method: "OPTIONS" }), env);
-    assert.equal(response.headers.get("access-control-allow-methods"), "POST");
+test("a flood is stopped before it is read or counted", async () => {
+    flooding = true;
+    env.LIMITS = { idFromName: () => assert.fail("counted") };
+    assert.deepEqual([429, "too_many"], [(await send("not json")).status, (await send("not json")).error]);
+    assert.equal(sent.length, 0);
 });
 
-test("only developers answer", async () => {
-    const question = { ids: ["AAAAAA"], state: "fixed" };
-    for (const token of [undefined, "", "wrong", "secrets"]) assert.equal((await askAnswers(question, { method: "PUT", token })).status, 403);
-    delete env.ANSWER_TOKEN;
-    assert.equal((await answer(question, "undefined")).status, 403);
-    assert.deepEqual((await askAnswers({ ids: ["AAAAAA"] })).answers, {});
-});
-
-test("bad questions and answers are refused", async () => {
-    const many = Array.from({ length: 51 }, (_, i) => i.toString(16).toUpperCase().padStart(6, "0"));
-    for (const ids of [undefined, "AAAAAA", [], ["aaaaaa"], ["AAAAAAA"], ["AAAAAAAI"], ["../AAA"], ["__proto__"], [5], many]) assert.equal((await askAnswers({ ids })).error, "invalid_ids");
-    assert.equal((await askAnswers("no json")).error, "invalid_json");
-    assert.equal((await askAnswers("null")).error, "invalid_ids");
-    assert.equal((await askAnswers({ ids: ["AAAAAA"], more: "x".repeat(5000) })).error, "too_large");
-    const refusals = [
-        [{ state: "done" }, "invalid_state"],
-        [{ state: "fixed", build: -1 }, "invalid_build"],
-        [{ state: "fixed", build: "7" }, "invalid_build"],
-        [{ state: "fixed", note: "x".repeat(201) }, "too_long_note"],
-    ];
-    for (const [wrong, error] of refusals) assert.equal((await answer({ ids: ["AAAAAA"], ...wrong })).error, error);
+test("networks of all kinds of addresses", () => {
+    const networks = (address) => Object.values(networksOf(address));
+    assert.deepEqual(networks("203.0.113.7"), ["203.0.113.7", "203.0.113"]);
+    assert.deepEqual(networks("2001:db8::1"), ["2001:db8:0:0", "2001:db8:0"]);
+    assert.deepEqual(networks("2001:0db8:00a0:0000:1:2:3:4"), ["2001:db8:a0:0", "2001:db8:a0"]);
+    assert.deepEqual(networks("::1"), ["0:0:0:0", "0:0:0"]);
+    assert.deepEqual(networks("fe80::"), ["fe80:0:0:0", "fe80:0:0"]);
 });
 
 test("the command finds the first build with a fix", () => {
@@ -216,9 +199,17 @@ test("the command finds the first build with a fix", () => {
 });
 
 test("the command knows its words", () => {
-    assert.deepEqual(readCommand(["fixed", "7k3qf2", "ABCDEF", "--commit", "797b670"]), { verb: "fixed", ids: ["7K3QF2", "ABCDEF"], commit: "797b670" });
-    assert.deepEqual(readCommand(["needs-info", "ABCDEF", "--note", "Which server?"]), { verb: "needs-info", ids: ["ABCDEF"], note: "Which server?" });
-    for (const wrong of [[], ["fixed"], ["done", "ABCDEF"], ["fixed", "ABCDEF"], ["working", "ABCDEF", "--commit", "797b670"], ["fixed", "ABCDEF", "--commit", "--all"], ["toString", "ABCDEF"]]) {
+    assert.deepEqual(readCommand(["fixed", "7k3qf2ab", "ABCDEF", "--commit", "797b670"]), { verb: "fixed", ids: ["7K3QF2AB", "ABCDEF"], commit: "797b670", note: undefined });
+    assert.deepEqual(readCommand(["needs-info", "ABCDEF", "--note", " Which\u202e\n server? "]), { verb: "needs-info", ids: ["ABCDEF"], commit: undefined, note: "Which server?" });
+    for (const wrong of [[], ["fixed"], ["done", "ABCDEF"], ["fixed", "ABCDEF"], ["working", "ABCDEF", "--commit", "797b670"], ["fixed", "ABCDEF", "--commit", "--all"], ["toString", "ABCDEF"], ["working", "../../x"], ["working", "ABCDEF", "--note", "x".repeat(201)]]) {
         assert.throws(() => readCommand(wrong));
     }
+});
+
+test("an answer replaces the old one and old answers go", () => {
+    const before = { AAAAAA: { state: "working", at: "2026-12-01" }, BBBBBB: { state: "fixed", build: 7, at: "2025-12-24" }, CCCCCC: { state: "fixed", at: "2025-12-26" } };
+    const after = withAnswer(before, { verb: "fixed", ids: ["DDDDDDDD", "AAAAAA"], build: 9, note: "Done." }, "2026-12-25");
+    const answer = { state: "fixed", build: 9, note: "Done.", at: "2026-12-25" };
+    assert.deepEqual(after, { AAAAAA: answer, CCCCCC: before.CCCCCC, DDDDDDDD: answer });
+    assert.deepEqual(Object.keys(withAnswer(after, { verb: "clear", ids: ["AAAAAA", "CCCCCC"] }, "2026-12-25")), ["DDDDDDDD"]);
 });

@@ -29,7 +29,7 @@ namespace {
 
     TEST(ReportHistory, RemembersReportsAcrossStarts) {
         History history = Sent();
-        EXPECT_THAT(history.Ids(), ElementsAre("BBBBBBBB", "AAAAAAAA")) << "the newest comes first";
+        EXPECT_EQ(history.Reports().front().id, "BBBBBBBB") << "the newest comes first";
         EXPECT_TRUE(history.Take({{"AAAAAAAA", kFixed}}));
         const History read = History::FromJson(history.ToJson());
         EXPECT_EQ(read.Reports(), history.Reports());
@@ -71,32 +71,32 @@ namespace {
         EXPECT_TRUE(NewsOf(history, kNewBuild).empty()) << "the developers took the answers back";
     }
 
-    TEST(ReportHistory, KeepsAsManyAsTheServerAnswers) {
+    TEST(ReportHistory, KeepsTheNewest) {
         History history;
         for (int i = 0; i < 60; ++i)
             history.Add(std::to_string(i), {Kind::Bug, "Title", "Text", {}}, i);
-        EXPECT_EQ(history.Ids().size(), 50u);
-        EXPECT_EQ(history.Ids().front(), "59");
+        EXPECT_EQ(history.Reports().size(), 50u);
+        EXPECT_EQ(history.Reports().front().id, "59");
     }
 
-    TEST(ReportHistory, ReadsTheAnswersOfTheServer) {
-        EXPECT_EQ(AskForAnswers({"AAAAAAAA", "7K3QF2"}), R"({"ids":["AAAAAAAA","7K3QF2"]})");
-        const auto answers =
-            ReadAnswers(200, R"({"answers":{"AAAAAAAA":{"state":"fixed","build":101,"note":"It floats now."},
-                    "7K3QF2":{"state":"needs_info"}}})");
+    TEST(ReportHistory, ReadsTheFileWithTheAnswers) {
+        const auto answers = ReadAnswers(200, R"({
+ "7K3QF2": {"state": "needs_info", "at": "2026-12-25"},
+ "AAAAAAAA": {"state": "fixed", "build": 101, "note": "It floats now.", "at": "2026-12-25"}
+})");
         ASSERT_TRUE(answers);
         EXPECT_EQ(*answers, (Answers{{"7K3QF2", {Progress::NeedsInfo}}, {"AAAAAAAA", kFixed}}));
-        EXPECT_EQ(ReadAnswers(200, R"({"answers":{}})"), Answers{});
+        EXPECT_EQ(ReadAnswers(200, "{}"), Answers{});
     }
 
     TEST(ReportHistory, StrangeAnswersDoNoHarm) {
-        for (const char* body : {"", "[]", "{", "null", R"({"answers":[]})", R"({"error":"failed"})"})
-            EXPECT_FALSE(ReadAnswers(200, body)) << body;
-        EXPECT_FALSE(ReadAnswers(500, R"({"answers":{}})"));
+        for (const char* file : {"", "[]", "{", "null", "404: Not Found"})
+            EXPECT_FALSE(ReadAnswers(200, file)) << file;
+        EXPECT_FALSE(ReadAnswers(404, "{}"));
         const std::string longNote(5000, 'x');
         const auto answers =
-            ReadAnswers(200, R"({"answers":{"AAAAAAAA":{"state":"exploded","build":-5,"note":")" + longNote +
-                                 R"("},"BBBBBBBB":{"state":7,"build":1e300,"note":[]},"CCCCCCCC":5}})");
+            ReadAnswers(200, R"({"AAAAAAAA":{"state":"exploded","build":-5,"note":")" + longNote +
+                                 R"("},"BBBBBBBB":{"state":7,"build":1e300,"note":[]},"CCCCCCCC":5})");
         ASSERT_TRUE(answers);
         EXPECT_EQ(answers->at("AAAAAAAA").progress, Progress::Sent);
         EXPECT_EQ(answers->at("AAAAAAAA").build, 0);

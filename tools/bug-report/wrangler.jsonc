@@ -4,20 +4,21 @@
     "compatibility_date": "2026-12-01",
     "workers_dev": false,
     "preview_urls": false,
-    "durable_objects": {
-        "bindings": [
-            { "name": "LIMITS", "class_name": "Limits" },
-            { "name": "ANSWERS", "class_name": "Answers" }
-        ]
-    },
+    "durable_objects": { "bindings": [{ "name": "LIMITS", "class_name": "Limits" }] },
     "migrations": [
         { "tag": "v1", "new_sqlite_classes": ["Limits"] },
-        { "tag": "v2", "new_sqlite_classes": ["Answers"] }
+        { "tag": "v2", "new_sqlite_classes": ["Answers"] },
+        { "tag": "v3", "deleted_classes": ["Answers"] }
     ],
+    // Slows a flood before reports are read. It is not exact, the counting in src/limits.js is.
+    "ratelimits": [{ "name": "FLOOD", "namespace_id": "2601", "simple": { "limit": 6, "period": 60 } }],
     "vars": {
         "WEB_ORIGIN": "https://theperlinproject.github.io",
         "PER_HOUR": 3,
         "PER_DAY": 10,
+        "NEAR_PER_HOUR": 10,
+        "NEAR_PER_DAY": 30,
+        "TOTAL_PER_HOUR": 40,
         "TOTAL_PER_DAY": 200
     }
 }

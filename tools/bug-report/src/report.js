@@ -29,7 +29,7 @@ export class Rejected extends Error {
     }
 }
 
-export function clean(value, limit, name) {
+function clean(value, limit, name) {
     if (typeof value !== "string") throw new Rejected(400, `invalid_${name}`);
     const text = value.replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁦-⁩]/g, " ").trim();
     if (text.length > limit) throw new Rejected(400, `too_long_${name}`);

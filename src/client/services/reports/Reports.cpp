@@ -16,6 +16,9 @@
 #ifndef PERLIN_BUG_REPORT_URL
 #define PERLIN_BUG_REPORT_URL ""
 #endif
+#ifndef PERLIN_REPORT_ANSWERS_URL
+#define PERLIN_REPORT_ANSWERS_URL ""
+#endif
 #ifndef PERLIN_REPORT_COMMIT
 #define PERLIN_REPORT_COMMIT ""
 #endif
@@ -30,14 +33,13 @@ namespace perlin::services {
         constexpr const char* kStoredFile = "crash-report.stored";
         constexpr const char* kHistoryFile = "crash-reports.json";
         constexpr const char* kReportsFile = "reports.json";
-        constexpr int kTimeoutSeconds = 20, kQuestionSeconds = 10;
+        constexpr int kTimeoutSeconds = 20, kAnswerSeconds = 10;
 
         struct Address {
             std::string host, path;
         };
-        std::optional<Address> ServerAddress() {
+        std::optional<Address> Split(std::string_view address) {
             constexpr std::string_view scheme = "https://";
-            constexpr std::string_view address = PERLIN_BUG_REPORT_URL;
             const size_t path = address.find('/', scheme.size());
             if (!address.starts_with(scheme) || path == std::string_view::npos)
                 return std::nullopt;
@@ -93,7 +95,7 @@ namespace perlin::services {
     }
 
     report::Outcome SendReport(const report::Report& report) {
-        const auto server = ServerAddress();
+        const auto server = Split(PERLIN_BUG_REPORT_URL);
         if (!server)
             return {{}, report::Failure::Gone};
         const report::Form form = report::Encode(report);
@@ -109,19 +111,17 @@ namespace perlin::services {
         return outcome;
     }
 
-    std::optional<report::Answers> AskAnswers(const std::vector<std::string>& ids) {
-        const auto server = ServerAddress();
-        if (!server || ids.empty())
+    // Everybody gets the same file, so nobody learns whose reports they are.
+    std::optional<report::Answers> FetchAnswers() {
+        const auto file = Split(PERLIN_REPORT_ANSWERS_URL);
+        if (!file)
             return std::nullopt;
-        const std::string path = server->path.substr(0, server->path.rfind('/') + 1) + "answers";
-        const http::Response answer =
-            http::Request(server->host, 443, true, "POST", path, report::AskForAnswers(ids),
-                          "application/json", {{"User-Agent", "Perlin"}}, kQuestionSeconds);
+        const http::Response answer = http::Request(file->host, 443, true, "GET", file->path, {}, {},
+                                                    {{"User-Agent", "Perlin"}}, kAnswerSeconds);
         auto answers = report::ReadAnswers(answer.status, answer.body);
-        if (answers)
-            Log("report", "{} of {} reports are answered", answers->size(), ids.size());
-        else
-            LogWarn("report", "could not ask about the reports (status {}) {}", answer.status, answer.error);
+        if (!answers)
+            LogWarn("report", "could not get the answers to reports (status {}) {}", answer.status,
+                    answer.error);
         return answers;
     }
 
