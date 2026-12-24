@@ -421,7 +421,35 @@ namespace perlin {
             conduit::color_mask mask = conduit::color_mask::all;
             conduit::blend_op alphaOp = conduit::blend_op::add;
             bool alphaToCoverage = false;
+            bool operator==(const DrawState&) const = default;
         };
+
+        struct UiBindingKey {
+            conduit::texture_handle texture, glint;
+            gpu::SamplerKind sampler = gpu::SamplerKind::LinearRepeat;
+            gpu::SamplerKind glintSampler = gpu::SamplerKind::LinearRepeat;
+            View view = View::Gui;
+            DrawState state;
+            bool operator==(const UiBindingKey&) const = default;
+            size_t Slot() const {
+                uint64_t h = uint64_t{texture.value} << 32 | glint.value;
+                for (const auto part :
+                     {static_cast<uint32_t>(view), static_cast<uint32_t>(state.program),
+                      static_cast<uint32_t>(state.cull), static_cast<uint32_t>(state.dstColor),
+                      static_cast<uint32_t>(state.depthOp), uint32_t{state.depthWrite}})
+                    h = (h ^ part) * 0x9E3779B97F4A7C15ull;
+                return h >> 54;
+            }
+        };
+        struct UiBinding {
+            UiBindingKey key;
+            uint64_t frame = ~0ull, textureEpoch = 0, uniformRevision = 0;
+            conduit::pipeline_handle pipeline;
+            conduit::bind_group_handle textures;
+            uint32_t uniformChunk = 0, uniformOffset = 0;
+        };
+        std::array<UiBinding, 1024> uiBindings;
+        bool PrepareUi(const UiBindingKey& key, DrawCall& out);
 
         struct Source {
             conduit::buffer_handle buffer;
@@ -767,9 +795,9 @@ namespace perlin {
 
         void PlanViews(const FrameParams& params);
         bool Prepare(View view, const DrawState& state, DrawCall& out);
-        void Push(View view, const DrawCall& templ, const Source& vertices, const Source* indices,
-                  conduit::index_type indexType, uint32_t first, uint32_t count,
-                  const conduit::rect* scissor = nullptr);
+        DrawCall& Push(View view, const DrawCall& templ, const Source& vertices, const Source* indices,
+                       conduit::index_type indexType, uint32_t first, uint32_t count,
+                       const conduit::rect* scissor = nullptr);
         void Submit(View view, const DrawState& state, const Source& vertices, const Source* indices,
                     conduit::index_type indexType, uint32_t first, uint32_t count,
                     const conduit::rect* scissor = nullptr);

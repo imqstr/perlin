@@ -587,6 +587,7 @@ namespace perlin {
     bool RenderContext_rhi::ResolvePrograms() {
         uni.ForgetBinders();
         uniformCache.clear();
+        uiBindings.fill({});
         emptyUniform = {};
         softwareRayTracing = packActive && softwareRayRequested && !javaActive;
         if (softwareRayTracing) {
@@ -781,6 +782,7 @@ namespace perlin {
         gpu.Shutdown();
         initialized = false;
         uniformCache.clear();
+        uiBindings.fill({});
         emptyUniform = {};
         bound = {};
         lightmapValid = false;

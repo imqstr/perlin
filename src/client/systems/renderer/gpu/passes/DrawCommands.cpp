@@ -209,10 +209,11 @@ namespace perlin {
         return bool(dc.textures);
     }
 
-    void RenderContext_rhi::Push(View view, const DrawCall& templ, const Source& vertices,
-                                 const Source* indices, conduit::index_type indexType, uint32_t first,
-                                 uint32_t count, const conduit::rect* scissor) {
-        DrawCall dc = templ;
+    RenderContext_rhi::DrawCall& RenderContext_rhi::Push(View view, const DrawCall& templ,
+                                                         const Source& vertices, const Source* indices,
+                                                         conduit::index_type indexType, uint32_t first,
+                                                         uint32_t count, const conduit::rect* scissor) {
+        DrawCall& dc = views[static_cast<size_t>(view)].draws.emplace_back(templ);
         dc.vertices = vertices.buffer;
         dc.vertexOffset = vertices.offset;
         if (indices) {
@@ -226,7 +227,7 @@ namespace perlin {
             dc.scissor = true;
             dc.rect = *scissor;
         }
-        views[static_cast<size_t>(view)].draws.push_back(dc);
+        return dc;
     }
 
     bool RenderContext_rhi::CountedIndirect() const {

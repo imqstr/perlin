@@ -873,11 +873,6 @@ namespace perlin {
 
         const glm::mat4 modelMatrix = glm::make_mat4(draw.model);
 
-        BindTexture("s_uiTex", texture ? texture->handle : gpu.White2D(),
-                    texture ? texture->sampler : gpu::SamplerKind::LinearRepeat);
-        if (glint)
-            BindTexture("s_uiGlint", glintRec->handle, glintRec->sampler);
-
         const bool world = layer == UiLayer::World || layer == UiLayer::WorldLate;
         const bool entityView =
             world || layer == UiLayer::Hand || layer == UiLayer::Doll || layer == UiLayer::HudDoll;
@@ -904,16 +899,16 @@ namespace perlin {
         }
 
         if (!Instanced(program)) {
+            BindTexture("s_uiTex", texture ? texture->handle : gpu.White2D(),
+                        texture ? texture->sampler : gpu::SamplerKind::LinearRepeat);
             SetTransform(modelMatrix);
             Submit(view, state, vertices, &indices, conduit::index_type::u32, first, count, scissor);
             return;
         }
         state.layout = gpu::VertexLayout::UiInstanced;
         const gpu::RingSlice slot = gpu.Ring(sizeof(gpu::UiInstance), sizeof(gpu::UiInstance));
-        if (!slot.data) {
-            ResetBindings();
+        if (!slot.data)
             return;
-        }
         gpu::UiInstance inst{};
         for (int r = 0; r < 4; r++)
             for (int c = 0; c < 4; c++)
@@ -942,10 +937,20 @@ namespace perlin {
             worldBounds[3] = mesh.bounds[3] * scale;
         }
         std::memcpy(slot.data, &inst, sizeof(inst));
+        UiBindingKey bindings;
+        bindings.texture = texture ? texture->handle : gpu.White2D();
+        if (texture)
+            bindings.sampler = texture->sampler;
+        if (glint) {
+            bindings.glint = glintRec->handle;
+            bindings.glintSampler = glintRec->sampler;
+        }
+        bindings.view = view;
+        bindings.state = state;
         DrawCall dc;
-        if (Prepare(view, state, dc)) {
-            Push(view, dc, vertices, &indices, conduit::index_type::u32, first, count, scissor);
-            DrawCall& queued = views[static_cast<size_t>(view)].draws.back();
+        if (PrepareUi(bindings, dc)) {
+            DrawCall& queued =
+                Push(view, dc, vertices, &indices, conduit::index_type::u32, first, count, scissor);
             queued.instances = slot.buffer;
             queued.instanceOffset = slot.offset;
             queued.cullable = world && worldBounds[3] >= 0.0f && !draw.scissor;
@@ -958,7 +963,47 @@ namespace perlin {
                 (draw.depthFunc == DepthFunc::Less || draw.depthFunc == DepthFunc::LessEqual);
             queued.afterOpaque = view == View::Entity && !queued.reorderable && draw.depth && !draw.scissor;
         }
+    }
+
+    bool RenderContext_rhi::PrepareUi(const UiBindingKey& key, DrawCall& out) {
+        const int program = ProgramIndex(key.state.program);
+        const size_t slot = key.Slot();
+        UiBinding* store = &uiBindings[slot];
+        for (size_t i = 0; i < 4; ++i) {
+            UiBinding& known = uiBindings[(slot + i) % uiBindings.size()];
+            if (known.frame != gpu.FrameNumber()) {
+                store = &known;
+                break;
+            }
+            if (known.key != key)
+                continue;
+            store = &known;
+            if (known.textureEpoch != gpu.TextureLifetimeEpoch() ||
+                known.uniformRevision != uni.Revision(uni.For(gpu.ProgramInfo(program), program)))
+                break;
+            out.pipeline = known.pipeline;
+            out.textures = known.textures;
+            out.uniformChunk = known.uniformChunk;
+            out.uniformOffset = known.uniformOffset;
+            out.builtinInstances = out.builtinUiOffsets = true;
+            ResetBindings();
+            return true;
+        }
+        BindTexture("s_uiTex", key.texture, key.sampler);
+        if (key.glint)
+            BindTexture("s_uiGlint", key.glint, key.glintSampler);
+        const bool ready = Prepare(key.view, key.state, out);
         ResetBindings();
+        if (ready && builtinPrograms[static_cast<size_t>(key.state.program)])
+            *store = {key,
+                      gpu.FrameNumber(),
+                      gpu.TextureLifetimeEpoch(),
+                      uni.Revision(uni.For(gpu.ProgramInfo(program), program)),
+                      out.pipeline,
+                      out.textures,
+                      out.uniformChunk,
+                      out.uniformOffset};
+        return ready;
     }
 
     void RenderContext_rhi::DrawHudCursor(const ui::CursorLayers& layers) {
