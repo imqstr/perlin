@@ -112,10 +112,10 @@ namespace perlin {
         generation.fetch_add(1, std::memory_order_acq_rel);
     }
 
-    void LightRegistry::ClearCustom() {
+    void LightRegistry::ReplaceCustom(Levels emission, Levels opacity) {
         std::unique_lock lock(mutex);
-        customEmission.clear();
-        customOpacity.clear();
+        customEmission = std::move(emission);
+        customOpacity = std::move(opacity);
         for (auto& slot : memo)
             slot.store(kUnresolved, std::memory_order_relaxed);
         generation.fetch_add(1, std::memory_order_acq_rel);

@@ -57,7 +57,8 @@ namespace perlin {
         void SetDerivedOpacity(OpacityFn fn);
         void SetOcclusion(OcclusionFn fn);
         void SetCustom(const std::string& name, int emission, int opacity);
-        void ClearCustom();
+        using Levels = std::unordered_map<std::string, int>;
+        void ReplaceCustom(Levels emission, Levels opacity);
         bool ReplacePluginRules(const std::string& owner, std::vector<PluginLightRule> rules);
         void SetPluginFullbright(const std::string& owner, bool enabled);
         void DropPluginLighting(const std::string& owner);
@@ -125,7 +126,7 @@ namespace perlin {
         std::vector<Rule> emissionRules, opacityRules;
         std::unordered_map<std::string, size_t> emissionExact, opacityExact;
         std::unordered_map<std::string, int> packEmission, packOpacity;
-        std::unordered_map<std::string, int> customEmission, customOpacity;
+        Levels customEmission, customOpacity;
         PluginLighting pluginLighting;
         std::atomic<bool> pluginFullbright{false};
         std::atomic<uint64_t> pluginEpoch{0};

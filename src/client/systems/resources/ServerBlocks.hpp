@@ -40,6 +40,8 @@ namespace perlin {
         std::string json;
         std::string geometry;
         float miningHardness = 0.0f;
+
+        bool operator==(const CustomBlockDef&) const = default;
     };
 
     struct CustomItemDef : items::ItemDefinition {
@@ -53,7 +55,9 @@ namespace perlin {
     public:
         static ServerBlocks& Instance();
 
-        void Add(CustomBlockDef def);
+        using Collisions = std::unordered_map<std::string, CustomBlockCollision>;
+        // The blocks of the server. What was built stays when a server defines the same ones again.
+        void Replace(std::vector<CustomBlockDef> defs, Collisions collisions);
         std::optional<float> MiningHardness(const std::string& name) const;
 
         void Want(const std::string& name, int chunkX, int chunkZ);
@@ -89,7 +93,7 @@ namespace perlin {
         std::unordered_set<std::string> wanted, built;
         std::unordered_set<int64_t> waitingSet;
         std::vector<std::pair<int, int>> waiting;
-        std::unordered_map<std::string, CustomBlockCollision> collisions;
+        Collisions collisions;
         std::atomic<uint64_t> collisionRevision{0};
         std::unordered_map<std::string, CustomItemDef> items;
     };

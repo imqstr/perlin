@@ -8,14 +8,24 @@ namespace perlin {
         return instance;
     }
 
-    void ServerBlocks::Add(CustomBlockDef def) {
+    void ServerBlocks::Replace(std::vector<CustomBlockDef> defs, Collisions newCollisions) {
         std::lock_guard lock(mutex);
-        index[def.name] = all.size();
-        built.erase(def.name);
-
-        wanted.insert(def.name);
-        pending.push_back(def);
-        all.push_back(std::move(def));
+        waiting.clear();
+        waitingSet.clear();
+        collisions = std::move(newCollisions);
+        collisionRevision.fetch_add(1, std::memory_order_release);
+        if (defs == all) {
+            return;
+        }
+        index.clear();
+        wanted.clear();
+        built.clear();
+        for (size_t i = 0; i < defs.size(); i++) {
+            index[defs[i].name] = i;
+            wanted.insert(defs[i].name);
+        }
+        pending = defs;
+        all = std::move(defs);
     }
 
     std::optional<float> ServerBlocks::MiningHardness(const std::string& name) const {

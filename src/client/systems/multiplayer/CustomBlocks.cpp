@@ -9,13 +9,8 @@
 #include "world/level/lighting/LightRegistry.hpp"
 #include "world/level/chunk/ChunkCodec.hpp"
 
-#include "util/Paths.hpp"
-
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
 #include <cmath>
-#include <iostream>
 #include <limits>
 #include <map>
 
@@ -156,10 +151,9 @@ namespace perlin {
         auto& palette = BlockPalette::Instance();
         size_t states = 0;
         std::vector<BlockPalette::CustomRun> runs;
-        std::string customDump = "{\n";
-        auto& serverBlocks = ServerBlocks::Instance();
-        serverBlocks.Reset();
-        LightRegistry::Instance().ClearCustom();
+        std::vector<CustomBlockDef> defs;
+        ServerBlocks::Collisions collisions;
+        LightRegistry::Levels emissions, opacities;
         for (const proto::BlockPropertiesEntry& entry : blocks) {
             json::Value nbt;
             if (entry.name.empty() || !NetworkNbtToJson(entry.state.bytes, nbt) || !nbt.IsObject())
@@ -279,7 +273,6 @@ namespace perlin {
             CustomBlockDef def;
             def.name = entry.name;
             def.json = nbt.Dump();
-            customDump += "\"" + entry.name + "\": " + def.json + ",\n";
             CustomBlockCollision collision;
             int emission = -1, dampening = -1;
             if (const json::Value* components = nbt.Find("components");
@@ -345,21 +338,16 @@ namespace perlin {
             if (collision.base.defined || !collision.permutations.empty() || collision.selection.defined ||
                 !collision.selectionPermutations.empty() || collision.friction >= 0.0f ||
                 collision.randomOffset || !collision.randomOffsetPermutations.empty())
-                serverBlocks.SetCollision(entry.name, std::move(collision));
-            if (emission >= 0 || dampening >= 0)
-                LightRegistry::Instance().SetCustom(entry.name, emission, dampening);
-            serverBlocks.Add(std::move(def));
+                collisions[entry.name] = std::move(collision);
+            if (emission >= 0)
+                emissions[entry.name] = emission;
+            if (dampening >= 0)
+                opacities[entry.name] = dampening;
+            defs.push_back(std::move(def));
         }
+        LightRegistry::Instance().ReplaceCustom(std::move(emissions), std::move(opacities));
+        ServerBlocks::Instance().Replace(std::move(defs), std::move(collisions));
         palette.InsertCustomRuns(std::move(runs));
-
-        if (customDump.size() > 3) {
-            customDump.resize(customDump.size() - 2);
-            std::error_code ec;
-            std::filesystem::create_directories(paths::DataDir() + "/ui_generated", ec);
-            std::ofstream(paths::DataDir() + "/ui_generated/custom_blocks.json",
-                          std::ios::binary | std::ios::trunc)
-                << customDump << "\n}\n";
-        }
         return states;
     }
 }

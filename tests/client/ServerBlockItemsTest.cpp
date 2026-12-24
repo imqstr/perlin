@@ -51,11 +51,13 @@ namespace perlin::test {
         G().serverPacks.AddDirectory(pack.string());
 
         auto& definitions = G().serverBlocks;
-        definitions.Add({.name = "test:cube", .json = R"({"components":{}})"});
-        definitions.Add({.name = "test:labelled", .json = R"({"components":{}})"});
-        definitions.Add({.name = "test:shaped",
-                         .json = R"({"components":{"minecraft:geometry":"minecraft:geometry.full_block",
-                             "minecraft:material_instances":{"*":{"texture":"test:side"}}}})"});
+        const std::vector<CustomBlockDef> defs{
+            {.name = "test:cube", .json = R"({"components":{}})"},
+            {.name = "test:labelled", .json = R"({"components":{}})"},
+            {.name = "test:shaped",
+             .json = R"({"components":{"minecraft:geometry":"minecraft:geometry.full_block",
+                             "minecraft:material_instances":{"*":{"texture":"test:side"}}}})"}};
+        definitions.Replace(defs, {});
         CustomItemDef labelled;
         labelled.name = "test:labelled";
         labelled.icon = "test:badge";
@@ -92,5 +94,11 @@ namespace perlin::test {
         EXPECT_EQ(faces("test:labelled"), 0) << "an item's own icon wins";
         ASSERT_TRUE(label);
         EXPECT_FALSE(label->block);
+
+        definitions.Replace(defs, {});
+        EXPECT_FALSE(definitions.Pending()) << "a server that defines the same blocks again keeps them built";
+        definitions.Replace({defs[0]}, {});
+        EXPECT_TRUE(definitions.Pending()) << "other definitions are built again";
+        EXPECT_FALSE(definitions.MiningHardness("test:shaped")) << "a block of the last server is gone";
     }
 }

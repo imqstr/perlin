@@ -27,7 +27,7 @@ namespace {
             test::G().lightRegistry.Invalidate();
         }
         ~Blocks() {
-            test::G().lightRegistry.ClearCustom();
+            test::G().lightRegistry.ReplaceCustom({}, {});
         }
     };
 
