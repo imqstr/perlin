@@ -6,6 +6,7 @@
 #include <openssl/evp.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -13,47 +14,40 @@
 #include "util/Log.hpp"
 #include "util/Strings.hpp"
 #include "util/FileIo.hpp"
+#include "util/ZipFile.hpp"
 
 namespace perlin {
     namespace fs = std::filesystem;
 
     namespace {
-        bool ReadFileBytes(const fs::path& p, std::vector<uint8_t>& out) {
-            std::string contents;
-            if (!file::Read(p, contents))
-                return false;
-            const std::string s = contents;
-            out.assign(s.begin(), s.end());
-            return true;
-        }
-
-        bool WriteFileBytes(const fs::path& p, const std::vector<uint8_t>& data) {
-            std::error_code ec;
-            fs::create_directories(p.parent_path(), ec);
-            std::ofstream out(p, std::ios::binary | std::ios::trunc);
-            if (!out)
-                return false;
-            out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
-            return static_cast<bool>(out);
-        }
-
         bool DecryptCfb8(const std::string& key, const uint8_t* in, size_t n, std::vector<uint8_t>& out) {
             if (key.size() != 32)
                 return false;
             EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
             if (!ctx)
                 return false;
-            out.assign(n + 16, 0);
-            int len = 0, total = 0;
-            bool ok = EVP_DecryptInit_ex(ctx, EVP_aes_256_cfb8(), nullptr,
-                                         reinterpret_cast<const uint8_t*>(key.data()),
-                                         reinterpret_cast<const uint8_t*>(key.data())) == 1 &&
-                      EVP_DecryptUpdate(ctx, out.data(), &len, in, static_cast<int>(n)) == 1;
-            total = len;
-            if (ok && EVP_DecryptFinal_ex(ctx, out.data() + total, &len) == 1)
-                total += len;
+            const auto* secret = reinterpret_cast<const uint8_t*>(key.data());
+            out.resize(n);
+            // Each byte is hidden by the encryption of the 16 encrypted bytes before it, the key at first.
+            constexpr size_t kBlock = 16, kBatch = 256;
+            std::array<uint8_t, 2 * kBlock> start{};
+            std::copy_n(secret, kBlock, start.begin());
+            std::copy_n(in, std::min(n, kBlock), start.begin() + kBlock);
+            std::array<uint8_t, kBatch * kBlock> blocks;
+            bool ok = EVP_EncryptInit_ex(ctx, EVP_aes_256_ecb(), nullptr, secret, nullptr) == 1 &&
+                      EVP_CIPHER_CTX_set_padding(ctx, 0) == 1;
+            for (size_t at = 0; ok && at < n; at += kBatch) {
+                const size_t count = std::min(kBatch, n - at);
+                for (size_t i = 0; i < count; i++)
+                    std::copy_n(at + i < kBlock ? start.data() + at + i : in + at + i - kBlock, kBlock,
+                                blocks.data() + i * kBlock);
+                int length = 0;
+                ok = EVP_EncryptUpdate(ctx, blocks.data(), &length, blocks.data(),
+                                       static_cast<int>(count * kBlock)) == 1;
+                for (size_t i = 0; i < count; i++)
+                    out[at + i] = static_cast<uint8_t>(in[at + i] ^ blocks[i * kBlock]);
+            }
             EVP_CIPHER_CTX_free(ctx);
-            out.resize(static_cast<size_t>(total));
             return ok;
         }
 
@@ -76,7 +70,7 @@ namespace perlin {
         void DecryptPack(const fs::path& dir, const std::string& contentKey) {
             const fs::path contents = dir / "contents.json";
             std::vector<uint8_t> raw;
-            if (!ReadFileBytes(contents, raw) || raw.size() < 0x100 + 2)
+            if (!file::ReadBytes(contents, raw) || raw.size() < 0x100 + 2)
                 return;
             static const uint8_t magic[4] = {0xfc, 0xb9, 0xcf, 0x9b};
             if (std::memcmp(raw.data() + 4, magic, 4) != 0)
@@ -105,9 +99,10 @@ namespace perlin {
                     continue;
                 const fs::path file = dir / path->StringOrEmpty();
                 std::vector<uint8_t> enc, dec;
-                if (!ReadFileBytes(file, enc) || enc.empty())
+                if (!file::ReadBytes(file, enc) || enc.empty())
                     continue;
-                if (DecryptCfb8(key->StringOrEmpty(), enc.data(), enc.size(), dec) && WriteFileBytes(file, dec))
+                if (DecryptCfb8(key->StringOrEmpty(), enc.data(), enc.size(), dec) &&
+                    file::Write(file, {reinterpret_cast<const char*>(dec.data()), dec.size()}))
                     decrypted++;
             }
             Log("packs", "decrypted {} files in {}", decrypted, dir.filename().string());
@@ -181,17 +176,16 @@ namespace perlin {
             fs::remove_all(out, ec);
             fs::create_directories(out, ec);
             mz_zip_archive zip{};
-            if (!mz_zip_reader_init_file(&zip, zipPath.c_str(), 0)) {
+            if (!mz_zip_reader_init_file(&zip, zipPath.c_str(), MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) {
                 Log("packs", "cannot open {}", zipPath);
                 return {};
             }
             const mz_uint count = mz_zip_reader_get_num_files(&zip);
             size_t extracted = 0, failed = 0;
+            std::string name;
             for (mz_uint i = 0; i < count; i++) {
-                mz_zip_archive_file_stat st;
-                if (!mz_zip_reader_file_stat(&zip, i, &st) || mz_zip_reader_is_file_a_directory(&zip, i))
+                if (!ZipFileName(zip, i, name) || mz_zip_reader_is_file_a_directory(&zip, i))
                     continue;
-                std::string name = st.m_filename;
                 std::replace(name.begin(), name.end(), '\\', '/');
                 if (!SafeRel(name))
                     continue;
@@ -203,8 +197,7 @@ namespace perlin {
                     continue;
                 }
                 extracted++;
-                WriteFileBytes(out / name, std::vector<uint8_t>(static_cast<uint8_t*>(data),
-                                                                static_cast<uint8_t*>(data) + size));
+                file::Write(out / name, {static_cast<const char*>(data), size});
                 mz_free(data);
             }
             mz_zip_reader_end(&zip);

@@ -2,10 +2,12 @@
 #include "client/screen/screens/pause/options/PausePackOptions.hpp"
 #include "SelfTestGlobals.hpp"
 #include "TestEnvironment.hpp"
+#include "util/FileIo.hpp"
 #include "util/Paths.hpp"
 
 #include <gtest/gtest.h>
 #include <miniz.h>
+#include <openssl/evp.h>
 
 #include <chrono>
 #include <fstream>
@@ -86,6 +88,20 @@ namespace {
         mz_zip_writer_finalize_archive(&zip);
         mz_zip_writer_end(&zip);
         return path;
+    }
+
+    std::string Encrypted(const std::string& key, const std::string& text) {
+        const auto* secret = reinterpret_cast<const unsigned char*>(key.data());
+        std::string out(text.size(), 0);
+        int length = 0;
+        EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+        EXPECT_EQ(EVP_EncryptInit_ex(ctx, EVP_aes_256_cfb8(), nullptr, secret, secret), 1);
+        EXPECT_EQ(EVP_EncryptUpdate(ctx, reinterpret_cast<unsigned char*>(out.data()), &length,
+                                    reinterpret_cast<const unsigned char*>(text.data()),
+                                    static_cast<int>(text.size())),
+                  1);
+        EVP_CIPHER_CTX_free(ctx);
+        return out;
     }
 
     void Write(const std::string& path, const std::string& body) {
@@ -214,6 +230,33 @@ namespace perlin::test {
         r.manager.CommitTexturePacks({});
         EXPECT_EQ(r.reloaded, 2) << "clearing the stack reloads again";
         EXPECT_TRUE(r.options.texturePacks.empty()) << "options record the empty stack";
+    }
+
+    TEST_F(PackManagerTest, EncryptedServerPacksAreReadable) {
+        const std::string packKey = "0123456789abcdef0123456789ABCDEF",
+                          fileKey = "fedcba9876543210FEDCBA9876543210";
+        std::string text;
+        for (int i = 0; i < 900; i++)
+            text += static_cast<char>(i * 7);
+        const std::string list = R"({"content": [{"path": "long.bin", "key": ")" + fileKey +
+                                 R"("}, {"path": "short.bin", "key": ")" + fileKey +
+                                 R"("}, {"path": "open.txt"}]})";
+        std::string header(0x100, 0);
+        header.replace(4, 4, "\xfc\xb9\xcf\x9b");
+        const std::string contents = header + Encrypted(packKey, list), longFile = Encrypted(fileKey, text),
+                          shortFile = Encrypted(fileKey, "abc");
+        const std::string zip = MakeZip(data.Path().string() + "/encrypted.zip", {{"contents.json", contents},
+                                                                                  {"long.bin", longFile},
+                                                                                  {"short.bin", shortFile},
+                                                                                  {"open.txt", "open"}});
+        auto& server = test::G().serverPacks;
+        server.SetRoot(data.Path().string() + "/encrypted-packs");
+        ASSERT_TRUE(server.Mount(zip, "encrypted-pack-test", packKey));
+        const std::string folder = server.Directories().back();
+        EXPECT_EQ(file::Read(folder + "/long.bin"), text);
+        EXPECT_EQ(file::Read(folder + "/short.bin"), "abc");
+        EXPECT_EQ(file::Read(folder + "/open.txt"), "open");
+        server.Clear();
     }
 
     TEST_F(PackManagerTest, SettingsOfAPackReachItsModels) {
