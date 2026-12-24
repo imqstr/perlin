@@ -161,6 +161,9 @@ TEST(BatchCodec, RejectsBrokenBatches) {
     auto broken = codec.Seal(body);
     broken.pop_back();
     EXPECT_FALSE(codec.Open(broken, nullptr));
+    // The first copy reaches back to a byte before the start, after a batch that left bytes behind.
+    std::vector<uint8_t> tooFar{0x03, 0x02, 0x00}, decoded;
+    EXPECT_FALSE(RawInflate(tooFar, decoded));
     // A valid batch that unpacks to more than the limit.
     auto oversized = codec.Seal(std::vector<uint8_t>((64u << 20) + 1));
     EXPECT_FALSE(codec.Open(oversized, nullptr));

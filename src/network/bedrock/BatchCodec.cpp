@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
-#include <limits>
 #include <memory>
 
 namespace perlin::batchcodec {
@@ -166,23 +165,6 @@ namespace perlin::batchcodec {
         return made == total;
     }
 
-    namespace {
-        struct Inflater {
-            mz_stream stream{};
-            bool initialized = false;
-            bool Reset() {
-                if (initialized)
-                    return mz_inflateReset(&stream) == MZ_OK;
-                initialized = mz_inflateInit2(&stream, -MZ_DEFAULT_WINDOW_BITS) == MZ_OK;
-                return initialized;
-            }
-            ~Inflater() {
-                if (initialized)
-                    mz_inflateEnd(&stream);
-            }
-        };
-    }
-
     bool QuickDeflate(std::span<const uint8_t> in, std::vector<uint8_t>& out) {
         thread_local const auto compressor = std::make_unique<tdefl_compressor>();
         // Small batches get the thorough search. Big ones, such as chunks, get a greedy one:
@@ -202,35 +184,30 @@ namespace perlin::batchcodec {
     }
 
     bool RawInflate(std::span<const uint8_t> in, std::vector<uint8_t>& out) {
+        thread_local const auto inflater = std::make_unique<tinfl_decompressor>();
+        tinfl_init(inflater.get());
+        // One byte more than the limit tells a batch of exactly this size from a larger one.
+        constexpr size_t kMostRoom = kMaxBatch + 1;
+        constexpr size_t kSmall = 64 * 1024;
         out.clear();
-        if (in.size() > std::numeric_limits<unsigned>::max())
-            return false;
-        thread_local Inflater cache;
-        if (!cache.Reset())
-            return false;
-        auto& stream = cache.stream;
-        stream.next_in = in.data();
-        stream.avail_in = static_cast<unsigned>(in.size());
-        constexpr size_t chunk = 64 * 1024;
-        int rc;
-        do {
-            const size_t start = out.size();
-            // One extra byte lets us distinguish an exact-limit stream from
-            // an oversized stream without unbounded allocation.
-            const size_t preferred = start == 0 ? std::clamp(in.size(), size_t{256}, chunk)
-                                                : std::min(chunk, std::max(start, size_t{256}));
-            const size_t space = std::min(preferred, kMaxBatch + 1 - start);
-            out.resize(start + space);
-            stream.next_out = out.data() + start;
-            stream.avail_out = static_cast<unsigned>(space);
-            rc = mz_inflate(&stream, MZ_SYNC_FLUSH);
-            out.resize(start + space - stream.avail_out);
-            if ((rc != MZ_OK && rc != MZ_STREAM_END) || out.size() > kMaxBatch) {
+        out.resize(std::clamp(in.size(), std::clamp(in.size() * 4, size_t{256}, kSmall), kMostRoom));
+        for (size_t taken = 0, made = 0;;) {
+            size_t input = in.size() - taken, output = out.size() - made;
+            const auto status =
+                tinfl_decompress(inflater.get(), in.data() + taken, &input, out.data(), out.data() + made,
+                                 &output, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+            taken += input;
+            made += output;
+            if (status == TINFL_STATUS_DONE && made <= kMaxBatch) {
+                out.resize(made);
+                return true;
+            }
+            if (status != TINFL_STATUS_HAS_MORE_OUTPUT || out.size() == kMostRoom) {
                 out.clear();
                 return false;
             }
-        } while (rc != MZ_STREAM_END);
-        return true;
+            out.resize(std::min(out.size() * 2, kMostRoom));
+        }
     }
 }
 
