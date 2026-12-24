@@ -97,6 +97,7 @@ namespace perlin::ui {
             const bool has = !item.Empty();
             row["#item_id_aux"] = json::Value(has ? 1.0 : 0.0);
             row["#item_renderer_data"] = json::Value(has ? 1.0 : 0.0);
+            row["#show_item"] = json::Value(has);
             row["#inventory_stack_count"] =
                 json::Value(has && item.count > 1 ? std::to_string(item.count) : std::string());
             row["#stack_count_visible"] = json::Value(has && item.count > 1);

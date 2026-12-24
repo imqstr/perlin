@@ -85,6 +85,53 @@ namespace perlin::ui {
         }
     }
 
+    void EnsurePerlinOverlays(Node& root) {
+        std::unordered_set<std::string> present;
+        const auto collect = [&](const auto& self, const Node& node) -> void {
+            if (const auto* r = node.props.Find("renderer"); r && r->IsString())
+                present.insert(r->StringOrEmpty());
+            if (node.gridTemplate)
+                self(self, *node.gridTemplate);
+            for (const auto& child : node.children)
+                if (child)
+                    self(self, *child);
+        };
+        collect(collect, root);
+
+        struct OverlaySpec {
+            const char* name;
+            const char* renderer;
+            int layer;
+            bool fullSize;
+        };
+        static constexpr OverlaySpec kOverlays[] = {
+            {"perlin_debug_overlay", "debug_renderer", 40, false},
+            {"perlin_fire", "fire_renderer", 0, true},
+            {"perlin_java_sidebar", "java_sidebar_renderer", 30, false},
+            {"perlin_subtitles", "subtitle_renderer", 30, false},
+        };
+        for (const OverlaySpec& spec : kOverlays) {
+            if (present.contains(spec.renderer))
+                continue;
+            auto node = std::make_unique<Node>();
+            node->name = spec.name;
+            node->path = root.path + "/" + spec.name;
+            node->type = "custom";
+            node->props.Set("renderer", json::Value(std::string(spec.renderer)));
+            node->props.Set("layer", json::Value(static_cast<double>(spec.layer)));
+            json::Value size = json::Value::MakeArray();
+            if (spec.fullSize) {
+                size.Push(json::Value(std::string("100%")));
+                size.Push(json::Value(std::string("100%")));
+            } else {
+                size.Push(json::Value(0.0));
+                size.Push(json::Value(0.0));
+            }
+            node->props.Set("size", std::move(size));
+            root.children.push_back(std::move(node));
+        }
+    }
+
     std::vector<std::string> ExtractPackUi(const std::string& dataDir, const std::string& folder) {
         const TexturePack& pack = TexturePack::Instance();
         const fs::path root = fs::path(dataDir) / "cache" / folder;
@@ -309,6 +356,7 @@ namespace perlin::ui {
             Log("ui", "missing control {}", missing);
         ready->tree = std::move(built);
         if (ready->tree) {
+            EnsurePerlinOverlays(*ready->tree);
             PrepareHudBindings(*ready->tree);
             BuildReport crossReport;
             ready->crosshair = BuildTree(library, "hud_crosshair.hud_crosshair_screen", EngineRootVariables(),
