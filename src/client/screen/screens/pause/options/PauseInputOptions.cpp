@@ -84,9 +84,9 @@ namespace perlin::screen {
                               [](float, bool) {}});
             m.rows.back().locked = true;
             m.Slider("Look Sensitivity", Percent(services.options.padSensitivity),
-                     services.options.padSensitivity / 2.0f, [this](float f) {
+                     services.options.padSensitivity / 4.0f, [this](float f) {
                          services.options.padSensitivity =
-                             std::round(std::clamp(f, 0.05f, 1.0f) * 200.0f) / 100.0f;
+                             std::round(std::clamp(f, 0.025f, 1.0f) * 400.0f) / 100.0f;
                      });
             m.Slider("Stick Dead Zone", Percent(services.options.padDeadzone),
                      services.options.padDeadzone / 0.6f, [this](float f) {
@@ -98,9 +98,9 @@ namespace perlin::screen {
             bindsRow("Controller Binds...", 1);
         } else {
             m.Slider("Look Sensitivity", Percent(services.options.touchSensitivity),
-                     services.options.touchSensitivity / 2.0f, [this](float f) {
+                     services.options.touchSensitivity / 4.0f, [this](float f) {
                          services.options.touchSensitivity =
-                             std::round(std::clamp(f, 0.05f, 1.0f) * 200.0f) / 100.0f;
+                             std::round(std::clamp(f, 0.025f, 1.0f) * 400.0f) / 100.0f;
                      });
             m.Slider("Button Size", Percent(services.options.touchScale),
                      (services.options.touchScale - 0.5f) / 1.3f, [this](float f) {

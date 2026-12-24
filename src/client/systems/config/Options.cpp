@@ -559,11 +559,11 @@ namespace perlin {
             o.maxFps = 0;
         o.mobileTune = std::max(o.mobileTune, 5);
 #endif
-        o.padSensitivity = std::clamp(stored.padSensitivity, 0.1f, 3.0f);
+        o.padSensitivity = std::clamp(stored.padSensitivity, 0.1f, 4.0f);
         o.padDeadzone = std::clamp(stored.padDeadzone, 0.0f, 0.6f);
         o.padInvertY = stored.padInvertY;
         o.padVibration = stored.padVibration;
-        o.touchSensitivity = std::clamp(touch.touchSensitivity, 0.1f, 3.0f);
+        o.touchSensitivity = std::clamp(touch.touchSensitivity, 0.1f, 4.0f);
         o.touchScale = std::clamp(touch.touchScale, 0.5f, 1.8f);
         o.touchOpacity = std::clamp(touch.touchOpacity, 0.2f, 1.0f);
         o.touchDpad = touch.touchDpad;
