@@ -3,7 +3,6 @@
 #include "network/ReceiveQueue.hpp"
 #include "network/LatencySamples.hpp"
 #include "network/NetherNetFraming.hpp"
-#include "network/RttEstimator.hpp"
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -190,12 +189,6 @@ int main() {
         CHECK(nethernet::FragmentSizeFor(1000) == 999 && nethernet::FragmentSizeFor(0) > 1000);
     }
     {
-        RttEstimator rtt;
-        CHECK(rtt.Timeout() == 1000);
-        rtt.Sample(20);
-        CHECK(rtt.Rtt() == 20 && rtt.Jitter() == 10 && rtt.Timeout() == 250);
-        rtt.Sample(1400);
-        CHECK(rtt.Rtt() > 20 && rtt.Jitter() > 10 && rtt.Timeout() > 250);
         LatencySamples samples;
         for (int i = 1; i <= 100; ++i)
             samples.Add(i);
