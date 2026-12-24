@@ -84,6 +84,13 @@ namespace {
     }
 }
 
+TEST(SessionPolicy, AnnouncedMaxRadius) {
+    EXPECT_EQ(AnnouncedMaxRadius(2), 5);
+    EXPECT_EQ(AnnouncedMaxRadius(12), 12);
+    EXPECT_EQ(AnnouncedMaxRadius(28), 28);
+    EXPECT_EQ(AnnouncedMaxRadius(128), 28);
+}
+
 TEST(SessionPolicy, StreamingRadiusStaysInBounds) {
     for (int radius : {2, 4, 8, 16, 32, 64, 96, 128}) {
         EXPECT_EQ(RequestedStreamingRadius(radius, true, false), 2);

@@ -1,0 +1,182 @@
+#include "MovementProtocolFixtures.hpp"
+#include "client/systems/multiplayer/BlobCache.hpp"
+#include "network/Stream.hpp"
+#include "network/bedrock/BatchCodec.hpp"
+
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+#include <deque>
+#include <memory>
+#include <vector>
+
+namespace {
+    using namespace perlin;
+    using testing::ElementsAre;
+
+    struct Sent {
+        uint32_t id = 0;
+        std::vector<uint8_t> body;
+
+        template <class P> P As() const {
+            EXPECT_EQ(id, P::kId);
+            P packet;
+            net::ReadStream stream(body.data(), body.size());
+            EXPECT_TRUE(proto::Read(stream, packet) && stream.remaining() == 0);
+            return packet;
+        }
+    };
+
+    // Both directions of a connection, as the bytes that a server gets and sends.
+    struct Wire {
+        BatchCodec codec;
+        std::vector<Sent> sent;
+        std::deque<std::vector<uint8_t>> incoming;
+        bool connected = true;
+
+        template <class P> void Answer(const P& packet) {
+            const auto body = net::Encode(packet);
+            std::vector<uint8_t> content;
+            BatchCodec::AppendPacket(content, P::kId, body);
+            incoming.push_back(codec.Seal(content));
+        }
+
+        void Receive(std::vector<uint8_t> batch) {
+            const auto offset = codec.Open(batch, nullptr);
+            ASSERT_TRUE(offset.has_value()) << offset.error();
+            const std::span content(batch.data() + *offset, batch.size() - *offset);
+            EXPECT_TRUE(BatchCodec::Split(content, [&](uint32_t id, std::span<const uint8_t> body) {
+                sent.push_back({id, {body.begin(), body.end()}});
+                Play(sent.back());
+            }));
+        }
+
+        void Play(const Sent& packet) {
+            if (packet.id == proto::RequestNetworkSettingsPacket::kId) {
+                proto::NetworkSettingsPacket settings;
+                settings.compressionThreshold = 256;
+                Answer(settings);
+                codec.EnableCompression(256);
+            } else if (packet.id == proto::LoginPacket::kId) {
+                Answer(proto::PlayStatusPacket{.status = proto::PlayStatusPacketStatus::LoginSuccess});
+                Answer(proto::ResourcePacksInfoPacket{});
+            } else if (packet.id == proto::ResourcePackClientResponsePacket::kId) {
+                using Status = proto::ResourcePackClientResponsePacketResponseStatus;
+                const auto status = packet.As<proto::ResourcePackClientResponsePacket>().responseStatus;
+                if (status == Status::HaveAllPacks)
+                    Answer(proto::ResourcePackStackPacket{});
+                else if (status == Status::Completed)
+                    StartGame();
+            }
+        }
+
+        void StartGame() {
+            proto::StartGamePacket start;
+            start.entityId = start.runtimeEntityId = 7;
+            start.playerPosition = {0.5f, 65.62001f, 0.5f};
+            start.currentTick = 100;
+            Answer(start);
+        }
+
+        void PlayerSpawn() {
+            Answer(proto::PlayStatusPacket{.status = proto::PlayStatusPacketStatus::PlayerSpawn});
+        }
+
+        std::vector<uint32_t> TakeIds() {
+            std::vector<uint32_t> ids;
+            for (const auto& packet : std::exchange(sent, {}))
+                ids.push_back(packet.id);
+            return ids;
+        }
+    };
+
+    class ServerTransport final : public Transport {
+    public:
+        explicit ServerTransport(Wire& wire) : wire(wire) {}
+
+        void Disconnect() override {
+            wire.connected = false;
+        }
+        bool SendReliable(const std::vector<uint8_t>& data) override {
+            wire.Receive(data);
+            return true;
+        }
+        bool SendUnreliable(const std::vector<uint8_t>& data) override {
+            return SendReliable(data);
+        }
+        bool TryReceive(std::vector<uint8_t>& out) override {
+            if (wire.incoming.empty())
+                return false;
+            out = std::move(wire.incoming.front());
+            wire.incoming.pop_front();
+            return true;
+        }
+        bool IsConnected() const override {
+            return wire.connected;
+        }
+        std::string LastError() const override {
+            return {};
+        }
+        const NetherNetServerInfo& Info() const override {
+            return info;
+        }
+
+    private:
+        Wire& wire;
+        NetherNetServerInfo info{.protocol = kBedrockProtocol, .version = kBedrockVersion};
+    };
+
+    struct Join {
+        Wire wire;
+        bedrock::GameSession session;
+        Input input;
+        Options options;
+        InputManager controls{input, options};
+        Camera camera;
+        BlockLibrary blocks;
+        LocalPlayer player;
+
+        Join() {
+            session.SetInjectedTransport(std::make_unique<ServerTransport>(wire));
+            session.Loading().SetChunkRadius(16);
+            EXPECT_TRUE(session.Connect("server.test", 19132));
+        }
+
+        void Tick(int count = 1) {
+            for (int i = 0; i < count; ++i) {
+                session.Update();
+                player.Update(session, controls, camera, blocks, 0.0501f);
+            }
+        }
+
+        void LoadTerrain() {
+            for (int z = -1; z <= 0; ++z)
+                for (int x = -1; x <= 0; ++x) {
+                    session.NetLevel().EnsureChunk(x, z, true);
+                    MovementProtocolTestAccess::SettleColumn(session, x, z);
+                    session.NetLevel().MarkComplete(x, z);
+                }
+        }
+    };
+}
+
+namespace perlin::test {
+    TEST(JoinSequence, UpToTheWorld) {
+        Join join;
+        const auto& sent = join.wire.sent;
+        ASSERT_EQ(sent.size(), 7u);
+        EXPECT_EQ(sent[0].As<proto::RequestNetworkSettingsPacket>().clientProtocol, kBedrockProtocol);
+        EXPECT_EQ(sent[1].id, proto::LoginPacket::kId) << "the network settings are answered with the login";
+        EXPECT_EQ(sent[2].As<proto::ClientCacheStatusPacket>().enabled, BlobCache::Instance().Usable());
+
+        using Status = proto::ResourcePackClientResponsePacketResponseStatus;
+        EXPECT_EQ(sent[3].As<proto::ResourcePackClientResponsePacket>().responseStatus, Status::HaveAllPacks);
+        EXPECT_EQ(sent[4].As<proto::ResourcePackClientResponsePacket>().responseStatus, Status::Completed);
+
+        const auto radius = sent[5].As<proto::RequestChunkRadiusPacket>();
+        EXPECT_EQ(radius.chunkRadius, 16);
+        EXPECT_EQ(radius.maxRadius, 28) << "no device announces more than 28 chunks";
+        const auto screen = sent[6].As<proto::ServerboundLoadingScreenPacket>();
+        EXPECT_EQ(screen.type, 1);
+        EXPECT_FALSE(screen.loadingScreenId) << "the first loading screen has no id";
+    }
+}

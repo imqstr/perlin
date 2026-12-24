@@ -23,6 +23,7 @@ perlin_test_program(perlin_client_tests SOURCES
     tests/client/InputReportingTest.cpp
     tests/client/ItemUsePacketsTest.cpp
     tests/client/JavaTraceTest.cpp
+    tests/client/JoinSequenceTest.cpp
     tests/client/LightBandCacheTest.cpp
     tests/client/MovementEffectsTest.cpp
     tests/client/MovementProtocolTest.cpp

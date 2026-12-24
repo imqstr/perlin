@@ -59,6 +59,11 @@ namespace perlin::session {
         return localLoopback && !initialized ? std::min(requested, 2) : requested;
     }
 
+    // What the device can show at most. The game keeps it between 5 and 28, whatever the player asks for.
+    constexpr uint8_t AnnouncedMaxRadius(int maxViewDistance) {
+        return static_cast<uint8_t>(std::clamp(maxViewDistance, 5, 28));
+    }
+
     template <class ColumnReady>
     bool TerrainFootprintReady(double x, double z, double padding, ColumnReady&& ready) {
         constexpr double blockLimit = std::numeric_limits<int>::max();

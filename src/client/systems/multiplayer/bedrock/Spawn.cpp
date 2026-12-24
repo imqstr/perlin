@@ -57,7 +57,7 @@ namespace perlin {
         const int requested = loading.chunkRadius;
         p.chunkRadius = session::RequestedStreamingRadius(requested, net && net->IsLocalLoopback(),
                                                           loading.initializedSent);
-        p.maxRadius = std::max(requested, loading.maxViewDistance);
+        p.maxRadius = session::AnnouncedMaxRadius(loading.maxViewDistance);
         Log("bedrock", "RequestChunkRadius {}", p.chunkRadius);
         if (!game.Send(p))
             return false;
