@@ -36,23 +36,43 @@ namespace perlin::entity {
         localEmote = {};
     }
 
-    void EntityTracker::PlayServerAnimation(std::span<const uint64_t> targets, uint64_t localRuntimeId,
-                                            const std::shared_ptr<const ServerAnimation>& animation) {
-        constexpr size_t maxStates = 32;
-        const auto play = [&](ServerAnimations& states) {
+    namespace {
+        // Emotes run on this controller too, so an emote and a clip on it replace each other.
+        constexpr std::string_view kEmoteController = "__runtime_controller";
+
+        void Play(ServerAnimations& states, const std::shared_ptr<const ServerAnimation>& animation) {
+            constexpr size_t maxStates = 32;
             std::erase_if(states, [&](const auto& state) {
                 return state->controller == animation->controller && state->animation == animation->animation;
             });
             if (states.size() == maxStates)
                 states.erase(states.begin());
             states.push_back(animation);
-        };
+        }
 
+        bool StartEmote(emotes::Playback& emote, emotes::Id id, ServerAnimations& states) {
+            if (!emote.Start(id, SimClock::Now()))
+                return false;
+            if (std::ranges::contains(states, kEmoteController, &ServerAnimation::controller))
+                Play(states, std::make_shared<const ServerAnimation>(
+                                 ServerAnimation{.controller = std::string(kEmoteController)}));
+            return true;
+        }
+    }
+
+    void EntityTracker::PlayServerAnimation(std::span<const uint64_t> targets, uint64_t localRuntimeId,
+                                            const std::shared_ptr<const ServerAnimation>& animation) {
+        const bool endsEmote = animation->controller == kEmoteController;
         for (const uint64_t id : targets) {
-            if (id != 0 && id == localRuntimeId)
-                play(localServerAnimations);
-            else if (auto* actor = FindActor(id))
-                play(actor->serverAnimations);
+            if (id != 0 && id == localRuntimeId) {
+                Play(localServerAnimations, animation);
+                if (endsEmote)
+                    localEmote.Stop(SimClock::Now());
+            } else if (const auto actor = actors->find(id); actor != entt::null) {
+                Play(actors->world.get<Actor>(actor).serverAnimations, animation);
+                if (auto* emoting = actors->world.try_get<Emoting>(actor); emoting && endsEmote)
+                    emoting->emote.Stop(SimClock::Now());
+            }
         }
     }
 
@@ -67,7 +87,7 @@ namespace perlin::entity {
     }
 
     bool EntityTracker::StartLocalEmote(emotes::Id id) {
-        return localEmote.Start(id, SimClock::Now());
+        return StartEmote(localEmote, id, localServerAnimations);
     }
 
     void EntityTracker::MoveLocalEmote(glm::dvec3 step) {
@@ -79,8 +99,9 @@ namespace perlin::entity {
         if (!rid || rid == selfRuntime || actor == entt::null ||
             actors->world.any_of<JavaMotion, Self, LocalOnly, Death>(actor))
             return false;
-        return actors->world.get<Actor>(actor).isPlayer &&
-               actors->world.get_or_emplace<Emoting>(actor).emote.Start(id, SimClock::Now());
+        auto& player = actors->world.get<Actor>(actor);
+        return player.isPlayer &&
+               StartEmote(actors->world.get_or_emplace<Emoting>(actor).emote, id, player.serverAnimations);
     }
 
     void EntityTracker::AttachSkin(Actor& e) {

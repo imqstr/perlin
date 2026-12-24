@@ -6,6 +6,7 @@
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
+#include "client/systems/entity/ServerAnimationPlayer.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
 #include "client/systems/hand/HandAnim.hpp"
 #include <deque>
@@ -60,29 +61,13 @@ namespace perlin::entity {
         // One for every entry of the definition's animate list.
         std::vector<attachable::Playback> playing;
         double posedAt = -1;
-        uint32_t animEpoch = 0;
         // Short animation names (owned by the entity definition and the controllers, so their
         // addresses are stable until the assets reload, which clears every view) resolved to the
         // controller and clip: RunAnimations repeated these string lookups every frame.
         std::unordered_map<const std::string*, attachable::Playable> animRoutes;
         const void* animRoutesDef = nullptr;
         bool animRoutesClassic = false;
-        struct ServerPlayback {
-            std::shared_ptr<const ServerAnimation> request;
-            double started = 0;
-            attachable::Playback playback;
-        };
-        struct ServerController {
-            std::shared_ptr<const ServerAnimation> latest;
-            ServerPlayback current, outgoing;
-            double changed = 0;
-            double evaluatedAt = -1;
-            uint32_t seen = 0;
-
-            void Transition(std::shared_ptr<const ServerAnimation> next, double now);
-        };
-        std::unordered_map<std::string, ServerController> serverControllers;
-        int64_t serverAnimationOwner = 0;
+        ServerAnimationPlayer serverAnimations;
         std::vector<EntityRenderer::Layer> cachedLayers;
         uint64_t spawnSerial = 0, cachedSkinSerial = 0;
         int cachedVariant = 0, cachedMarkVariant = 0;

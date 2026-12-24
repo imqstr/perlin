@@ -250,6 +250,43 @@ namespace perlin {
         expectSamePose();
     }
 
+    TEST_F(EntitySkinning, ServerClipsMovePlayersInBothLooks) {
+        // A name of the entity definition, a clip of the pack and one that nobody has.
+        for (const auto& [name, moves] :
+             {std::pair{"Sleeping", true}, {"animation.player.sleeping", true}, {"animation.none", false}}) {
+            for (const bool self : {true, false}) {
+                for (const bool bedrock : {true, false}) {
+                    SCOPED_TRACE(testing::Message() << name << " self " << self << " bedrock " << bedrock);
+                    in.bedrockAnimations = bedrock;
+                    entity::Entity e = player();
+                    e.isSelf = self;
+                    // The head rests, the arms always sway a little.
+                    const auto pose = [&] {
+                        for (int i = 0; i < 60; ++i)
+                            draw({e});
+                        EXPECT_FALSE(recorder.layers.empty());
+                        return recorder.head;
+                    };
+                    const auto difference = [](const glm::mat4& a, const glm::mat4& b) {
+                        float most = 0;
+                        for (int column = 0; column < 4; ++column)
+                            most = std::max(most, glm::length(a[column] - b[column]));
+                        return most;
+                    };
+                    const auto before = pose();
+                    e.serverAnimations.push_back(std::make_shared<const entity::ServerAnimation>(
+                        entity::ServerAnimation{name, "test", "default", molang::Expr::Parse("0")}));
+                    EXPECT_EQ(difference(before, pose()) > 0.05f, moves);
+                    e.serverAnimations.clear();
+                    EXPECT_LT(difference(before, pose()), 1e-4f) << "nothing is left of the clip";
+                    renderer.ResetReplayViews();
+                }
+            }
+        }
+        in.bedrockAnimations = true;
+        expectSamePose();
+    }
+
     TEST_F(EntitySkinning, BedrockStyleLightsFacesAsTheClient) {
         in.bedrockStyle = recorder.clientLight = true;
         for (const char* type :

@@ -421,11 +421,10 @@ namespace perlin::attachable {
         if (playable.controller)
             PlayController(*playable.controller, frame, weight, pose, depth);
         else if (playable.animation)
-            PlayClip(*playable.animation, playable.holdEnd, frame, weight, pose);
+            PlayClip(*playable.animation, frame, weight, pose);
     }
 
-    void Playback::PlayClip(const Animation& animation, bool holdEnd, PlaybackFrame& frame, float weight,
-                            Pose& pose) {
+    void Playback::PlayClip(const Animation& animation, PlaybackFrame& frame, float weight, Pose& pose) {
         if (animation.blendWeight)
             weight *= static_cast<float>(animation.blendWeight->Number(frame.scope));
         if (!(weight >= kLeastWeight))
@@ -440,7 +439,7 @@ namespace perlin::attachable {
                 if (now >= fired ? at > fired && at <= now : at > fired || at <= now)
                     frame.fire(cue);
         fired = now;
-        if (time || holdEnd)
+        if (time)
             Apply(animation, frame.scope, static_cast<float>(now), weight, pose, frame.bindRotation,
                   frame.bindTranslation);
     }

@@ -276,19 +276,29 @@ namespace perlin::entity {
                 ? bedrock::PlayerRenderScope(host, v.fp && fp ? fp->attackTime : v.attackTime, paperDoll)
                 : molang::Scope{};
         molang::Scope& scope = builtinPlayer ? nativeScope : v.scope;
-        scope.host = &host;
-        scope.queryCache.clear();
-        scope.cacheQueries = true;
-        struct CacheGuard {
+        struct HostGuard {
             molang::Scope& sc;
-            ~CacheGuard() {
+            HostGuard(molang::Scope& sc, molang::Host& host) : sc(sc) {
+                sc.host = &host;
+                sc.queryCache.clear();
+                sc.cacheQueries = true;
+            }
+            ~HostGuard() {
+                sc.host = nullptr;
                 sc.cacheQueries = false;
                 sc.queryCache.clear();
             }
-        } cacheGuard{scope};
+        } hostGuard{scope, host};
+        // The clips a server plays on a player use the names and variables of the packs.
+        const bool scripted = !builtinPlayer || (!e.serverAnimations.empty() && !v.fp);
+        const ClientEntityDef& scripts = builtinPlayer && scripted ? *assets.Entity(e.type) : *def;
+        std::optional<HostGuard> scriptGuard;
+        if (builtinPlayer && scripted)
+            scriptGuard.emplace(v.scope, host);
         v.hasArmR = v.hasArmL = false;
         v.hasItemR = v.hasItemL = v.hasHeadItem = false;
-        if (!builtinPlayer) {
+        if (scripted) {
+            molang::Scope& script = v.scope;
             // Interned once: per-frame variable updates use symbols, not strings.
             static const molang::Symbol kAttackTime = molang::Intern("attack_time"),
                                         kGlidingSpeed = molang::Intern("gliding_speed_value"),
@@ -310,7 +320,7 @@ namespace perlin::entity {
                                         kSpyglass = molang::Intern("is_holding_spyglass"),
                                         kGoatHorn = molang::Intern("is_tooting_goat_horn"),
                                         kBrush = molang::Intern("is_using_brush");
-            auto& vars = scope.variables;
+            auto& vars = script.variables;
             for (const auto& name : v.localVariableNames)
                 if (!e.molangVariables.contains(name))
                     vars.erase(name);
@@ -349,17 +359,17 @@ namespace perlin::entity {
             applyOverrides();
             if (!v.initialised) {
                 v.initialised = true;
-                scope.random.Seed(e.runtimeId ^ (static_cast<uint64_t>(e.uniqueId) << 1));
-                for (const auto& s : def->initialize)
-                    s->Eval(scope);
+                script.random.Seed(e.runtimeId ^ (static_cast<uint64_t>(e.uniqueId) << 1));
+                for (const auto& s : scripts.initialize)
+                    s->Eval(script);
             }
             applyOverrides();
-            for (const auto& s : def->preAnimation)
-                s->Eval(scope);
+            for (const auto& s : scripts.preAnimation)
+                s->Eval(script);
             applyOverrides();
             if (e.isPlayer) {
                 const HeldUse tool = e.Has(flag::UsingItem) ? HeldUseOf(e.mainHand) : HeldUse::None;
-                vars.SetNumber(kSwim, v.swimAmount);
+                vars.SetNumber(kSwim, host.swimAmount);
                 vars.SetNumber(kHoldingRight, e.mainHand.empty() ? 0.0 : 1.0);
                 vars.SetNumber(kHoldingLeft, e.offHand.empty() ? 0.0 : 1.0);
                 vars.SetNumber(kSpyglass, tool == HeldUse::Spyglass);
@@ -452,7 +462,7 @@ namespace perlin::entity {
                 }
             }
         }
-        const bool serverPosed = RunAnimations(e, v, *def, pose, bindGeometry, nativePlayer);
+        const bool serverPosed = RunAnimations(e, v, scripts, pose, bindGeometry, nativePlayer);
         if (!serverPosed && rules.java && v.traits.paddles) {
             for (int side = 0; side < 2; ++side) {
                 const auto angles =
@@ -463,10 +473,8 @@ namespace perlin::entity {
             }
         }
 
-        if (v.fp && !serverPosed) {
-            scope.host = nullptr;
+        if (v.fp && !serverPosed)
             return false;
-        }
         emotes::Pose gesture;
         if (!v.fp && e.isPlayer && e.emote.id != emotes::Id::None && !e.dying && !e.sleeping)
             gesture = emotes::Sample(e.emote, SimClock::Now());
@@ -529,7 +537,7 @@ namespace perlin::entity {
             hide(1, "cape");
         }
         if (nativePlayerActor && in.capePhysics == 0) {
-            pose["cape"].rotation = {-6.0f - 126.0f * host.capeFlap, 0.0f, 0.0f};
+            pose["cape"].rotation.x -= 6.0f + 126.0f * host.capeFlap;
         } else if (e.isPlayer && in.capePhysics == 0) {
             auto& r = pose["cape"].rotation;
             float simulated = 0.0f;
@@ -1095,7 +1103,6 @@ namespace perlin::entity {
             layer.quads = bedrock::RiptideEffect((v.now - v.born) * 20.0);
             layers.push_back(std::move(layer));
         }
-        scope.host = nullptr;
         return !layers.empty();
     }
 

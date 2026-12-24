@@ -61,7 +61,7 @@ namespace perlin::physics {
 namespace perlin::entity {
     struct ServerAnimation {
         std::string animation, controller, nextState;
-        std::shared_ptr<const molang::Expr> stop;
+        std::shared_ptr<molang::Expr> stop;
         float blendOutTime = 0.0f;
     };
 

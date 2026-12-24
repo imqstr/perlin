@@ -35,13 +35,11 @@
 #include <glm/gtc/constants.hpp>
 
 #include <algorithm>
-#include <array>
 #include <map>
 #include <string>
 #include <unordered_set>
 #include <deque>
 #include <cmath>
-#include <ranges>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -60,13 +58,6 @@ namespace perlin::entity {
 
     namespace {
         constexpr int kDeathPoofEvent = 2007;
-    }
-    void EntityRenderer::View::ServerController::Transition(std::shared_ptr<const ServerAnimation> next,
-                                                            double now) {
-        outgoing =
-            current.request && current.request->blendOutTime > 0.0f ? std::move(current) : ServerPlayback{};
-        current = {std::move(next), now};
-        changed = now;
     }
     bool EntityHost::Query(const std::string& name, const molang::Args& args, Value& out) {
         return EvalEntityQuery(*this, name, args, out);
@@ -423,8 +414,10 @@ namespace perlin::entity {
         const PlayerLook look = v.fp ? animations.firstPerson : animations.thirdPerson;
         if (nativePlayer) {
             v.playing.clear();
-            if (look == PlayerLook::Bedrock || e.serverAnimations.empty()) {
-                v.serverControllers.clear();
+            if (look == PlayerLook::Bedrock && v.fp)
+                return false;
+            if (e.serverAnimations.empty()) {
+                v.serverAnimations = {};
                 return false;
             }
         }
@@ -451,8 +444,6 @@ namespace perlin::entity {
             return it->second;
         };
         molang::Scope& scope = v.scope;
-        const double now = v.now;
-        const uint32_t epoch = ++v.animEpoch;
         EntityHost* host = static_cast<EntityHost*>(scope.host);
 
         const auto fire = [&](const attachable::ParticleCue& cue) {
@@ -498,86 +489,7 @@ namespace perlin::entity {
                 v.playing[i].Play(playable, playback, weight, pose);
             }
         }
-        const auto resolveClip = [&](const std::string& name) -> const std::string& {
-            if (const auto alias = def.animations.find(name); alias != def.animations.end())
-                return alias->second;
-            return name;
-        };
-        const auto applyServerClip = [&](View::ServerPlayback& server, float weight) {
-            attachable::StateTimeGuard restore{scope};
-            scope.stateTime = std::max(0.0, now - server.started);
-            const attachable::Playable playable{findAnimation(resolveClip(server.request->animation)),
-                                                nullptr, true};
-            server.playback.Play(playable, playback, weight, pose);
-        };
-
-        if (v.serverAnimationOwner != e.uniqueId) {
-            v.serverControllers.clear();
-            v.serverAnimationOwner = e.uniqueId;
-        }
-        bool serverPosed = false;
-        for (const auto& request : std::views::reverse(e.serverAnimations)) {
-            const auto* clip = findAnimation(resolveClip(request->animation));
-            if (!clip)
-                continue;
-            auto& controller = v.serverControllers[request->controller];
-            if (controller.seen == epoch)
-                continue;
-            controller.seen = epoch;
-            if (controller.latest != request) {
-                controller.latest = request;
-                controller.evaluatedAt = -1;
-                controller.Transition(request, now);
-            }
-
-            float amount = 1.0f;
-            if (controller.outgoing.request) {
-                amount = static_cast<float>(std::clamp(
-                    (now - controller.changed) / controller.outgoing.request->blendOutTime, 0.0, 1.0));
-                if (amount < 1.0f) {
-                    applyServerClip(controller.outgoing, 1.0f - amount);
-                    serverPosed = true;
-                } else {
-                    controller.outgoing = {};
-                }
-            }
-
-            const auto current = controller.current.request;
-            if (!current)
-                continue;
-            clip = findAnimation(resolveClip(current->animation));
-            if (!clip)
-                continue;
-            const double elapsed = now - controller.current.started;
-            attachable::StateTimeGuard restore{scope};
-            scope.stateTime = std::max(0.0, elapsed);
-            host->animTime = static_cast<float>(elapsed);
-            if (amount > 0.0f) {
-                applyServerClip(controller.current, amount);
-                serverPosed = true;
-            }
-            const bool finished = controller.current.playback.Finished();
-            host->allFinished = host->anyFinished = finished;
-
-            // The local view can be evaluated again for first-person rendering in the same frame.
-            if (controller.evaluatedAt == now)
-                continue;
-            controller.evaluatedAt = now;
-            const bool stop = current->stop ? current->stop->Eval(scope).Truthy()
-                                            : finished && clip->loop == Animation::Loop::No;
-            if (!stop)
-                continue;
-            const auto next = std::ranges::find_if(e.serverAnimations, [&](const auto& candidate) {
-                return candidate->controller == current->controller &&
-                       candidate->animation == current->nextState &&
-                       findAnimation(resolveClip(candidate->animation));
-            });
-            controller.Transition(next == e.serverAnimations.end() ? nullptr : *next, now);
-        }
-        std::erase_if(v.serverControllers, [epoch](const auto& entry) {
-            return entry.second.seen != epoch;
-        });
-        return serverPosed;
+        return v.serverAnimations.play(e.serverAnimations, {def.animations, findAnimation}, playback, pose);
     }
 
 }

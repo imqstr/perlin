@@ -135,9 +135,9 @@ namespace perlin {
                 return;
             }
             auto animation = std::make_shared<entity::ServerAnimation>();
-            animation->animation = str::Lower(p.animation);
-            animation->controller = str::Lower(p.controller);
-            animation->nextState = str::Lower(p.nextState);
+            animation->animation = p.animation;
+            animation->controller = p.controller;
+            animation->nextState = p.nextState;
             animation->blendOutTime = std::max(p.blendOutTime, 0.0f);
             if (!p.stopCondition.empty()) {
                 auto expression = molang::Expr::Parse(p.stopCondition);

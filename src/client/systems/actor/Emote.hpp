@@ -43,7 +43,12 @@ namespace perlin::emotes {
 
         // A tick that moves the player to a side ends the emote.
         void Move(glm::dvec3 step, Time now) {
-            if (!stopped && Active(now) && std::max(std::abs(step.x), std::abs(step.z)) >= 0.02)
+            if (std::max(std::abs(step.x), std::abs(step.z)) >= 0.02)
+                Stop(now);
+        }
+
+        void Stop(Time now) {
+            if (!stopped && Active(now))
                 stopped = now;
         }
     };

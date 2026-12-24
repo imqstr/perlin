@@ -126,7 +126,6 @@ namespace perlin::attachable {
     struct Playable {
         const Animation* animation = nullptr;
         const AnimationLibrary::Controller* controller = nullptr;
-        bool holdEnd = false;
     };
 
     // Shared by all animations of one actor in one frame. A frame that is evaluated again has no delta.
@@ -145,11 +144,18 @@ namespace perlin::attachable {
     public:
         void Play(const Playable& playable, PlaybackFrame& frame, float weight, Pose& pose, int depth = 0);
         void Restart();
+        // Goes to a state of the controller, or starts it again.
+        void Enter(const AnimationLibrary::Controller& controller, const std::string& next,
+                   PlaybackFrame& frame);
         bool Finished() const {
             return finished;
         }
         const std::string& State() const {
             return state;
+        }
+        // Whether the state before still shows.
+        bool Fades() const {
+            return !previous.empty();
         }
 
     private:
@@ -160,15 +166,12 @@ namespace perlin::attachable {
             void Restart();
         };
 
-        void PlayClip(const Animation& animation, bool holdEnd, PlaybackFrame& frame, float weight,
-                      Pose& pose);
+        void PlayClip(const Animation& animation, PlaybackFrame& frame, float weight, Pose& pose);
         void PlayController(const AnimationLibrary::Controller& controller, PlaybackFrame& frame,
                             float weight, Pose& pose, int depth);
         static void PlayState(const AnimationLibrary::State& definition, StatePlayback& running,
                               PlaybackFrame& frame, float weight, Pose& pose, int depth);
         void AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame);
-        void Enter(const AnimationLibrary::Controller& controller, const std::string& next,
-                   PlaybackFrame& frame);
 
         bool finished = false;
         ClipPlayback clip;
