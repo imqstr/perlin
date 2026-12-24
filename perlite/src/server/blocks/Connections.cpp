@@ -155,8 +155,8 @@ namespace perlin::server {
             return Connects(block);
         };
         // Top down, so a wall sees the finished state of the wall above it.
-        for (int section = range.FirstSection() + range.SectionCount() - 1; section >= range.FirstSection();
-             section--) {
+        const int last = range.FirstSection() + range.SectionCount() - 1;
+        for (int section = last; section >= range.FirstSection(); section--) {
             if (!column.SectionAt(section).MayContain(connects))
                 continue;
             for (int y = kMinY + section * 16 + 15; y >= kMinY + section * 16; y--)
@@ -173,9 +173,17 @@ namespace perlin::server {
             for (int i = 0; i < 16; i++) {
                 const int x = dx == 0 ? i : dx > 0 ? 0 : 15;
                 const int z = dz == 0 ? i : dz > 0 ? 0 : 15;
-                for (int y = range.MaxY(); y >= range.minY; y--)
-                    if (Connects(beside->Get(x, y, z)))
-                        Refresh({dimension, other.x * 16 + x, y, other.z * 16 + z});
+                bool found = false;
+                for (int section = last; section >= range.FirstSection(); section--) {
+                    if (!beside->SectionAt(section).MayContain(connects))
+                        continue;
+                    found = true;
+                    for (int y = kMinY + section * 16 + 15; y >= kMinY + section * 16; y--)
+                        if (Connects(beside->Get(x, y, z)))
+                            Refresh({dimension, other.x * 16 + x, y, other.z * 16 + z});
+                }
+                if (!found)
+                    break;
             }
         }
     }
