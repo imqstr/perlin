@@ -12,27 +12,6 @@
 #include <iterator>
 
 namespace perlin {
-    void Level::Clear() {
-        std::lock_guard lock(mutex);
-        ingestGeneration.fetch_add(1, std::memory_order_release);
-        changeCounter++;
-        clearCounter++;
-        // Nothing can bring the old world back, not even at an earlier moment of the current epoch.
-        const bool lostWorld = undoOn && !chunks.empty();
-        chunks.clear();
-        activePistons.clear();
-        javaStateEnabled.store(false, std::memory_order_release);
-        loadedBounds = {};
-        lightCache.reset();
-        sharedJava = {};
-        lodOnlyCount = 0;
-        dirty.clear();
-        undo.clear();
-        loggedEpoch.clear();
-        undoBytes = 0;
-        undoFloor = currentEpoch.load() + (lostWorld ? 1 : 0);
-    }
-
     void Level::EnableUndo(size_t capBytes) {
         std::lock_guard lock(mutex);
         undoOn = capBytes > 0;
@@ -527,18 +506,24 @@ namespace perlin {
         // Freeing a column (24 sections of block, liquid and biome storage) is pure
         // memory work. Unloading a strip of a hundred columns at once while the
         // player moves made a visible frame spike and held the level lock for its
-        // duration, so unloaded columns are freed on a background thread.
-        using ChunkNode = std::unordered_map<ChunkPos, Chunk, ChunkPosHash>::node_type;
+        // duration, so unloaded columns are freed on a background thread. So is a
+        // whole world with its light.
+        using ChunkMap = decltype(Level::chunks);
+        struct Leftovers {
+            ChunkMap::node_type column;
+            std::unique_ptr<ChunkMap> world;
+            std::shared_ptr<void> light;
+        };
         class ChunkRetirer {
         public:
-            void Retire(ChunkNode&& node) {
+            void Retire(Leftovers&& old) {
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-                node = {};
+                old = {};
                 return;
 #endif
                 {
                     std::lock_guard lock(mutex);
-                    queue.push_back(std::move(node));
+                    queue.push_back(std::move(old));
                     if (!worker.joinable())
                         worker = std::thread([this] {
                             Run();
@@ -558,7 +543,7 @@ namespace perlin {
 
         private:
             void Run() {
-                std::vector<ChunkNode> batch;
+                std::vector<Leftovers> batch;
                 std::unique_lock lock(mutex);
                 for (;;) {
                     wake.wait(lock, [&] {
@@ -574,7 +559,7 @@ namespace perlin {
             }
             std::mutex mutex;
             std::condition_variable wake;
-            std::vector<ChunkNode> queue;
+            std::vector<Leftovers> queue;
             std::thread worker;
             bool stop = false;
         };
@@ -582,6 +567,33 @@ namespace perlin {
             static ChunkRetirer retirer;
             return retirer;
         }
+    }
+
+    void Level::Clear() {
+        std::lock_guard lock(mutex);
+        ingestGeneration.fetch_add(1, std::memory_order_release);
+        changeCounter++;
+        clearCounter++;
+        // Nothing can bring the old world back, not even at an earlier moment of the current epoch.
+        const bool lostWorld = undoOn && !chunks.empty();
+        if (!chunks.empty()) {
+            // The next world starts with as many buckets, and so with the same order.
+            auto world = std::make_unique<ChunkMap>();
+            world->rehash(chunks.bucket_count());
+            world->swap(chunks);
+            Retirer().Retire({.column = {}, .world = std::move(world), .light = std::move(lightCache)});
+        }
+        activePistons.clear();
+        javaStateEnabled.store(false, std::memory_order_release);
+        loadedBounds = {};
+        lightCache.reset();
+        sharedJava = {};
+        lodOnlyCount = 0;
+        dirty.clear();
+        undo.clear();
+        loggedEpoch.clear();
+        undoBytes = 0;
+        undoFloor = currentEpoch.load() + (lostWorld ? 1 : 0);
     }
 
     bool Level::RemoveChunkIf(int cx, int cz, uint64_t incarnation) {
@@ -592,7 +604,7 @@ namespace perlin {
         LogBefore(found->first);
         if (found->second.lodOnly)
             lodOnlyCount--;
-        Retirer().Retire(chunks.extract(found));
+        Retirer().Retire({.column = chunks.extract(found), .world = {}, .light = {}});
         if (chunks.empty())
             loadedBounds = {};
         dirty.push_back({{cx, cz}});
