@@ -13,6 +13,8 @@ add_library(perlin_deflate STATIC
     "${zlib_SOURCE_DIR}/zutil.c")
 target_include_directories(perlin_deflate PUBLIC "${zlib_SOURCE_DIR}")
 target_compile_definitions(perlin_deflate PUBLIC Z_PREFIX NO_GZIP)
+# Z_PREFIX leaves the error table shared with Perlite's full static zlib.
+target_compile_definitions(perlin_deflate PRIVATE z_errmsg=perlin_deflate_errmsg)
 set_target_properties(perlin_deflate PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT MSVC)
     target_compile_options(perlin_deflate PRIVATE -w)
