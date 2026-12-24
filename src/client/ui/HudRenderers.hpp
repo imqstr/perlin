@@ -36,6 +36,8 @@ namespace perlin::ui {
         bool valid = false;
     };
     HudControlRect& HudPlayerRect();
+    void RecordHudElementRect(std::string_view renderer, float x, float y, float w, float h, bool visible);
+    bool GetHudElementRect(std::string_view renderer, HudControlRect& out);
 
     uint64_t HudFilterVersion();
     void BumpHudFilter();

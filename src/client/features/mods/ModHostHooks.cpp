@@ -103,6 +103,30 @@ namespace perlin {
             return Status::Ok;
         });
 
+#if PERLIN_API_REVISION >= 11
+        scope.Handle<Op::HudLayoutGet>([this](CallContext&) {
+            abi::HudLayout out;
+            out.guiWidth = modGuiW;
+            out.guiHeight = modGuiH;
+            out.safeX = 0.0f;
+            out.safeY = 0.0f;
+            out.anchors.reserve(std::size(kHudRenderers));
+            for (size_t i = 0; i < std::size(kHudRenderers); ++i) {
+                ui::HudControlRect rect;
+                ui::GetHudElementRect(kHudRenderers[i], rect);
+                abi::HudAnchor anchor;
+                anchor.element = static_cast<abi::HudElement>(i);
+                anchor.visible = rect.valid;
+                anchor.x = rect.x;
+                anchor.y = rect.y;
+                anchor.width = rect.w;
+                anchor.height = rect.h;
+                out.anchors.push_back(anchor);
+            }
+            return out;
+        });
+#endif
+
         scope.Register(Op::DebugLines, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::DebugLinesData d = r.read<abi::DebugLinesData>();
             if (!r.Ok() || d.left.size() + d.right.size() > 64)

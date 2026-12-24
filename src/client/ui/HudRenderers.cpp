@@ -3,6 +3,7 @@
 #include "client/ui/HudRenderers.hpp"
 #include "client/systems/text/WrapFormattedText.hpp"
 #include "client/ui/UiExpr.hpp"
+#include <mutex>
 #include "client/systems/model/EffectData.hpp"
 #include "client/systems/text/McFont.hpp"
 
@@ -866,8 +867,11 @@ namespace perlin::ui {
         const auto Reg = [&emitter](const char* name, std::function<void(const LNode&, SceneWriter&)> draw) {
             emitter.Register(name, [name, draw = std::move(draw)](const LNode& n, SceneWriter& w) {
                 float dx = 0, dy = 0;
-                if (!FilterHudElement(name, dx, dy))
+                if (!FilterHudElement(name, dx, dy)) {
+                    RecordHudElementRect(name, n.ax, n.ay, n.w, n.h, false);
                     return;
+                }
+                RecordHudElementRect(name, n.ax + dx, n.ay + dy, n.w, n.h, true);
                 if (dx == 0 && dy == 0) {
                     draw(n, w);
                     return;
@@ -965,5 +969,31 @@ namespace perlin::ui {
     bool FilterHudElement(std::string_view renderer, float& dx, float& dy) {
         const HudElementFilter& f = ElementFilter();
         return !f || f(renderer, dx, dy);
+    }
+
+    namespace {
+        std::mutex& HudRectsMutex() {
+            static std::mutex m;
+            return m;
+        }
+        std::unordered_map<std::string, HudControlRect>& HudRectsMap() {
+            static std::unordered_map<std::string, HudControlRect> rects;
+            return rects;
+        }
+    }
+
+    void RecordHudElementRect(std::string_view renderer, float x, float y, float w, float h, bool visible) {
+        std::lock_guard lock(HudRectsMutex());
+        HudRectsMap()[std::string(renderer)] = {x, y, w, h, visible};
+    }
+
+    bool GetHudElementRect(std::string_view renderer, HudControlRect& out) {
+        std::lock_guard lock(HudRectsMutex());
+        auto& rects = HudRectsMap();
+        auto it = rects.find(std::string(renderer));
+        if (it == rects.end())
+            return false;
+        out = it->second;
+        return true;
     }
 }
