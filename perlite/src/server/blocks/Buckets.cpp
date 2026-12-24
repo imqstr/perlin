@@ -114,7 +114,8 @@ namespace perlin::server {
             (table[*there].fluid == Kind::None && !table[*there].Is(BlockRules::Washable)))
             return false;
         // The mob first: when it cannot appear, the bucket keeps it.
-        if (!mob.empty() && !actors.In(at.dimension).Spawn(mob, spot.x + 0.5, spot.y, spot.z + 0.5, true))
+        if (!mob.empty() &&
+            !actors.In(at.dimension).Spawn().mob(mob, spot.x + 0.5, spot.y, spot.z + 0.5, true))
             return false;
         if (boils) {
             Play(spot, "Fizz");

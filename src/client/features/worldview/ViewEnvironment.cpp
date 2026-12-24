@@ -26,7 +26,7 @@ namespace perlin::worldview {
             return enter;
         }
 
-        std::optional<glm::vec3> CameraClip(const BlockPalette& palette, const Level& level,
+        std::optional<glm::vec3> CameraClip(const BlockRegistry& palette, const Level& level,
                                             const LevelCollision& col, glm::vec3 from, glm::vec3 to) {
             glm::ivec3 cell(static_cast<int>(std::floor(from.x)), static_cast<int>(std::floor(from.y)),
                             static_cast<int>(std::floor(from.z)));
@@ -73,7 +73,7 @@ namespace perlin::worldview {
     }
 
     ViewEnvironment::ViewEnvironment(Deps d)
-        : modHost(d.modHost), blockPalette(d.blockPalette), lightCache(d.lightCache),
+        : modHost(d.modHost), blockRegistry(d.blockRegistry), lightCache(d.lightCache),
           replayStudio(d.replayStudio), camera(d.camera), debugOverlay(d.debugOverlay),
           replayCtl(d.replayCtl), dimensionChanged(std::move(d.dimensionChanged)) {}
 
@@ -112,7 +112,7 @@ namespace perlin::worldview {
                 const glm::vec3 o(static_cast<float>(((2 * i) & 2) - 1) * 0.1f,
                                   static_cast<float>((i & 2) - 1) * 0.1f,
                                   static_cast<float>(((i >> 1) & 2) - 1) * 0.1f);
-                if (const auto hit = CameraClip(blockPalette, live->NetLevel(), col, pivot + o, wanted + o))
+                if (const auto hit = CameraClip(blockRegistry, live->NetLevel(), col, pivot + o, wanted + o))
                     best = std::min(std::max(nearClip, glm::length(pivot - *hit) - nearClip), best);
             }
             target = desired < best ? desired : std::max(best, 0.0f);

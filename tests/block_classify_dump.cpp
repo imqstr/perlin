@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
     std::ifstream file(states);
     const std::string text((std::istreambuf_iterator<char>(file)), {});
     auto& palette = BlockPalette::Instance();
-    if (!palette.LoadServerStatesText(text, "block_states.json"))
+    if (!BlockRegistry::Instance().Load(text, "{}") || !palette.LoadVersions("{}"))
         return 3;
     palette.SetSequential(true);
     uint64_t hash = 1469598103934665603ull;
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
         const auto runtime = static_cast<int32_t>(r);
         const std::string expectedName = palette.RuntimeName(runtime);
         const uint16_t id = palette.InternRuntime(runtime);
-        if (expectedName.empty() || palette.Name(id) != expectedName ||
+        if (expectedName.empty() || BlockRegistry::Instance().Name(id) != expectedName ||
             (id == 0) != (expectedName == "minecraft:air")) {
             std::fprintf(stderr, "invalid sequential mapping at %zu: %s (local %u)\n", r,
                          expectedName.c_str(), static_cast<unsigned>(id));
@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
     level.SetBlock(1, 64, 1, unknown);
     LevelCollision world(level, nullptr);
     const auto air = world.QueryTerrain(1, 64, 1);
-    if (!palette.Name(unknown).empty() || !air.isAir || !air.Empty()) {
+    if (!BlockRegistry::Instance().Name(unknown).empty() || !air.isAir || !air.Empty()) {
         std::fprintf(stderr, "an unknown block in a loaded chunk must behave like air\n");
         return 8;
     }
@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "unloaded chunks must still block movement\n");
         return 9;
     }
-    palette.LearnName(missing, "minecraft:stone");
+    BlockRegistry::Instance().LearnName(missing, "minecraft:stone");
     const auto stone = world.QueryTerrain(1, 64, 1);
     if (stone.isAir || stone.Empty()) {
         std::fprintf(stderr, "learning a solid block must replace the temporary air collision\n");
@@ -148,7 +148,7 @@ int main(int argc, char** argv) {
         return 12;
     }
     constexpr int32_t customId = 19889;
-    palette.LearnName(customId, "test:chest");
+    BlockRegistry::Instance().LearnName(customId, "test:chest");
     CustomBlockCollision chest;
     chest.base = {true, {{1.f / 16, 0, 1.f / 16, 15.f / 16, 14.f / 16, 15.f / 16}}};
     chest.selection = chest.base;
@@ -180,7 +180,7 @@ int main(int argc, char** argv) {
         }]
     })",
                        {pack.string()}, "", fetch);
-    palette.LearnState(19890, "test:chest", {{"test:facing", {BlockPalette::StateValue::Int, 2, {}}}});
+    BlockRegistry::Instance().LearnState(19890, "test:chest", {{"test:facing", int32_t{2}}});
     const auto held = geometry.ItemQuads("test:chest", customId);
     if (held.size() != 12 || held.front().tile != 7 || geometry.ItemQuads("test:chest", 0).size() != 12 ||
         geometry.ItemQuads("test:chest", missing).size() != 12 ||

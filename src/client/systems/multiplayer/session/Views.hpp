@@ -6,7 +6,6 @@
 #include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/hud/MapMarker.hpp"
 #include "client/systems/hud/StoredItem.hpp"
-#include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "client/systems/multiplayer/session/VehicleCorrection.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaWorldEvents.hpp"
@@ -107,18 +106,6 @@ namespace perlin::session {
         bool particles = true;
     };
 
-    struct MovementAttributeState {
-        bool known = false;
-        std::vector<proto::PlayerAttributesEntryModifiersEntry> modifiers;
-        std::array<MovementSpeedEffect, physics::bds::kEffectSpeedModifiers.size()> speedEffects{};
-        bool sprinting = false;
-        std::array<float, 3> base{};
-        std::array<float, 2> limits{};
-        float value = 0.1f;
-        float previousDefault = 0.0f;
-        int pendingDefaultFrames = 0;
-    };
-
     struct AttributeUpdate {
         uint64_t tick = 0;
         std::vector<proto::PlayerAttributesEntry> attributes;
@@ -200,6 +187,7 @@ namespace perlin::session {
     };
 
     struct ScreenAnimation {
+        static constexpr int kTotem = 1000;
         int effect = -1;
         std::chrono::steady_clock::time_point started;
     };
@@ -235,6 +223,8 @@ namespace perlin::session {
         int count = 0;
         int aux = 0;
         int damage = 0;
+        // Without it the item table says how much damage the item takes.
+        std::optional<int> maxDamage;
         uint32_t blockRuntimeId = 0;
         bool enchanted = false;
         std::string customName;
@@ -393,19 +383,5 @@ namespace perlin::session {
         std::vector<java::MapIcon> javaIcons;
         uint8_t javaScale = 0;
         std::vector<MapMarker> markers;
-    };
-
-    struct NpcDialogueView {
-        uint64_t entityId = 0;
-        std::string dialogue, screenName, npcName, actionJson;
-        bool open = true;
-    };
-
-    struct TradeView {
-        int windowId = 0;
-        std::string title;
-        std::vector<uint8_t> offers;
-        int64_t villagerUid = 0;
-        bool newUi = false;
     };
 }

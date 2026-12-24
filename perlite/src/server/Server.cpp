@@ -119,8 +119,8 @@ namespace perlin::server {
             .primeTnt =
                 [this](const BlockPos& at) {
                     return rules.Value("tntexplodes") != 0 &&
-                           actors.In(at.dimension).SpawnPrimedTnt(at.x + 0.5, at.y, at.z + 0.5, 80) !=
-                               nullptr;
+                           static_cast<bool>(
+                               actors.In(at.dimension).Spawn().tnt(at.x + 0.5, at.y, at.z + 0.5, 80));
                 },
             .opened =
                 [this, play](const BlockPos& at, bool open) {
@@ -158,7 +158,7 @@ namespace perlin::server {
         containers.Use(container::Chest, std::make_unique<ChestBehaviour>(blocks));
         containers.Use(container::Barrel, std::make_unique<BarrelBehaviour>());
         containers.Use(container::EnderChest, std::make_unique<EnderChestBehaviour>());
-        containers.Use(container::Shulker, std::make_unique<ShulkerBoxBehaviour>(blocks, actors, items));
+        containers.Use(container::Shulker, std::make_unique<ShulkerBoxBehaviour>(blocks, actors));
         const auto furnace = [this](container::Kind kind, int station,
                                     const ContainerBehaviour::Shape& shape) {
             containers.Use(kind, std::make_unique<FurnaceBehaviour>(shape, station, blocks, clock));
@@ -190,7 +190,7 @@ namespace perlin::server {
         api::AddItemOps(ops, players, dimensions, items);
         api::AddBlockOps(ops, dimensions, blocks);
         api::AddWorldOps(ops, config, players, dimensions, rules, clock, weather, spawn, rate);
-        api::AddEntityOps(ops, actors, players);
+        api::AddEntityOps(ops, actors);
         api::AddActorOps(ops, actors, players, dimensions);
         api::AddRecipeOps(ops, pluginRecipes, players);
         api::AddContentOps(ops, content, dimensions, saver);
@@ -253,7 +253,8 @@ namespace perlin::server {
             config.blockNetworkIdsAreHashes = true;
         }
         report(StartStep::LoadData);
-        LoadGameData(config.blockDataDir);
+        if (!LoadGameData(config.blockDataDir, error))
+            return false;
         // A shield stack carries one more field, so the codec needs its id before any item packet.
         if (const CatalogItem* shield = BlockCatalog::Instance().ItemByName("minecraft:shield"))
             shieldItemId = shield->networkId;
@@ -465,6 +466,8 @@ namespace perlin::server {
         if (rate.Runs())
             arrivals.Tick();
         chunkSendDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(5);
+        for (int d = 0; d < kDimensionCount; d++)
+            actors.In(d).SyncNews();
         for (Session* s : players.Connected())
             s->Serve();
         players.ForgetClosed();
@@ -502,7 +505,9 @@ namespace perlin::server {
          }},
         {"items",
          [](Server& s) {
-             s.items.Tick();
+             for (int d = 0; d < kDimensionCount; d++)
+                 if (s.dimensions.Loaded(d))
+                     s.actors.In(d).TickItems();
          }},
         {"chunks ready",
          [](Server& s) {
@@ -596,6 +601,9 @@ namespace perlin::server {
             }
         ShowMovement();
         timer.Mark("movement");
+        for (int d = 0; d < kDimensionCount; d++)
+            actors.In(d).Sync();
+        timer.Mark("actors to players");
         updates.Send(containers);
         timer.Mark("block updates");
         if (!rate.Paused())

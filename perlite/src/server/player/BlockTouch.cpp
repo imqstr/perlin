@@ -1,5 +1,6 @@
 #include "server/player/BlockTouch.hpp"
 
+#include "world/actor/BlockShape.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 

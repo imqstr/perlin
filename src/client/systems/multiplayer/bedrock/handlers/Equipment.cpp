@@ -54,34 +54,34 @@ namespace perlin {
 
     void bedrock::Handlers::BindEquipment(GameSession& game) {
         game.On<ClientStartItemCooldownPacket>([&game](const ClientStartItemCooldownPacket& p) {
-            if (game.motionState.runtimeId == 0)
+            if (game.Movement().runtimeId == 0)
                 return;
-            game.cooldowns.running.Start(p.category, p.duration);
+            game.Cooldowns().running.Start(p.category, p.duration);
             ++game.inventoryState.itemCooldownRevisions[itemcooldown::CategoryKey(p.category)];
         });
 
         game.On<PlayerHotbarPacket>([&game](const PlayerHotbarPacket& p) {
-            if (game.motionState.runtimeId == 0 || !p.selectSlot || p.selectedSlot > 8)
+            if (game.Movement().runtimeId == 0 || !p.selectSlot || p.selectedSlot > 8)
                 return;
-            game.inventory.selected = static_cast<int>(p.selectedSlot);
+            game.Carried().inventory.selected = static_cast<int>(p.selectedSlot);
         });
 
         game.On<MobEquipmentPacket>([&game](const MobEquipmentPacket& p) {
-            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId ||
+            if (game.Movement().runtimeId == 0 || p.runtimeEntityId != game.Movement().runtimeId ||
                 p.windowId != WindowID::Inventory || p.selectedSlot > 8)
                 return;
             // The native local-player branch only selects the hotbar slot.
             // InventorySlot/Content own item replacement; equipment updates for
             // remote actors are handled separately by EntityStateHandlers.
-            game.inventory.selected = p.selectedSlot;
+            game.Carried().inventory.selected = p.selectedSlot;
         });
 
         game.On<MobArmorEquipmentPacket>([&game](const MobArmorEquipmentPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeEntityId != game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeEntityId != game.Movement().runtimeId)
                 return;
             const ItemV4* items[]{&p.helmet, &p.chestplate, &p.leggings, &p.boots};
             for (int slot = 0; slot < 4; slot++) {
-                game.inventory.armor[slot] = game.inventoryState.ConvertItemStack(*items[slot]);
+                game.Carried().inventory.armor[slot] = game.inventoryState.ConvertItemStack(*items[slot]);
                 game.inventoryState.extraRaw[inventory::kArmor0 - 36 + slot] = *items[slot];
                 ++game.inventoryState.itemSlotRevisions[inventory::kArmor0 + slot];
             }
@@ -90,7 +90,7 @@ namespace perlin {
         game.On<PlayerArmorDamagePacket>([&game](const PlayerArmorDamagePacket& p) {
             auto& items = game.inventoryState;
 
-            if (game.motionState.runtimeId == 0 || items.legacyInventory)
+            if (game.Movement().runtimeId == 0 || items.legacyInventory)
                 return;
             for (const ArmorDamageEntry& entry : p.entries) {
                 const int slot = static_cast<int>(entry.armorSlot);
@@ -98,59 +98,59 @@ namespace perlin {
                     continue;
                 ItemV4& raw = items.extraRaw[inventory::kArmor0 - 36 + slot];
                 if (SetItemDamage(raw, entry.damage)) {
-                    game.inventory.armor[slot] = items.ConvertItemStack(raw);
+                    game.Carried().inventory.armor[slot] = items.ConvertItemStack(raw);
                     ++items.itemSlotRevisions[inventory::kArmor0 + slot];
                 }
             }
         });
 
         game.On<UpdateAttributesPacket>([&game](const UpdateAttributesPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeEntityId != game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeEntityId != game.Movement().runtimeId)
                 return;
             for (const PlayerAttributesEntry& a : p.attributes) {
                 const std::string name = a.name.starts_with("minecraft:") ? a.name.substr(10) : a.name;
                 if (name == "health") {
-                    game.playerState.vitals.health = a.current;
-                    game.playerState.vitals.maxHealth = a.max > 0 ? a.max : 20.0f;
-                    game.playerState.vitals.known = true;
+                    game.Player().vitals.health = a.current;
+                    game.Player().vitals.maxHealth = a.max > 0 ? a.max : 20.0f;
+                    game.Player().vitals.known = true;
                 } else if (name == "player.hunger") {
-                    game.playerState.vitals.hunger = a.current;
+                    game.Player().vitals.hunger = a.current;
                 } else if (name == "player.saturation") {
-                    game.playerState.vitals.saturation = a.current;
+                    game.Player().vitals.saturation = a.current;
                 } else if (name == "absorption") {
-                    game.playerState.vitals.absorption = a.current;
+                    game.Player().vitals.absorption = a.current;
                 } else if (name == "player.level") {
-                    game.playerState.vitals.level = static_cast<int>(a.current);
+                    game.Player().vitals.level = static_cast<int>(a.current);
                 } else if (name == "player.experience") {
-                    game.playerState.vitals.xpProgress = std::clamp(a.current, 0.0f, 1.0f);
+                    game.Player().vitals.xpProgress = std::clamp(a.current, 0.0f, 1.0f);
                 }
             }
         });
 
         game.On<MovementEffectPacket>([&game](const MovementEffectPacket& p) {
-            if (game.motionState.runtimeId == 0 || p.runtimeId != game.motionState.runtimeId)
+            if (game.Movement().runtimeId == 0 || p.runtimeId != game.Movement().runtimeId)
                 return;
 
             const auto type = static_cast<uint32_t>(p.effectType);
             if (type > 1)
                 return;
-            game.playerState.pendingMovementEffects.push_back({type, p.effectDuration, p.tick});
+            game.Player().pendingMovementEffects.push_back({type, p.effectDuration, p.tick});
         });
 
         game.On<MobEffectPacket>([&game](const MobEffectPacket& p) {
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             if (p.eventId != MobEffectPacketEventId::Add && p.eventId != MobEffectPacketEventId::Update &&
                 p.eventId != MobEffectPacketEventId::Remove)
                 return;
             const bool on = p.eventId != MobEffectPacketEventId::Remove;
-            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId) {
+            if (game.Movement().runtimeId == 0 || p.runtimeEntityId != game.Movement().runtimeId) {
                 // The local input tick cannot date an effect on another actor.
                 const auto duration = on ? std::optional<int32_t>{p.duration} : std::nullopt;
-                game.entities.SetSwingEffect(p.runtimeEntityId, p.effectId, p.amplifier, duration);
+                game.Entities().SetSwingEffect(p.runtimeEntityId, p.effectId, p.amplifier, duration);
                 return;
             }
-            const uint64_t now = game.motionState.LastAuthTick();
+            const uint64_t now = game.Movement().LastAuthTick();
             const uint64_t stamp = p.tick != 0 ? p.tick : now;
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                 Log("effect", "id={} event={} duration={} serverTick={} afterAuthTick={}", p.effectId,
@@ -195,8 +195,8 @@ namespace perlin {
         });
 
         game.On<SetEntityDataPacket>([&game](const SetEntityDataPacket& p) {
-            auto& motion = game.motionState;
-            auto& player = game.playerState;
+            auto& motion = game.Movement();
+            auto& player = game.Player();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId != motion.runtimeId)
                 return;
@@ -223,7 +223,7 @@ namespace perlin {
 
     void bedrock::Handlers::BindHud(GameSession& game) {
         game.On<LocatorBarPacket>([&game](const LocatorBarPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             for (const LocatorBarWaypoint& entry : p.waypoints) {
                 const auto it =
@@ -265,7 +265,7 @@ namespace perlin {
         });
 
         game.On<SetTitlePacket>([&game](const SetTitlePacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             const auto now = std::chrono::steady_clock::now();
             switch (p.type) {
@@ -303,9 +303,9 @@ namespace perlin {
 
         game.OnPartial<TextPacket>([&game](const TextPacket& t) {
             if (t.type == TextPacketType::Tip) {
-                game.serverUi.titleText.SetTip(t.message, TitleTextState::Clock::now());
+                game.ServerUi().titleText.SetTip(t.message, TitleTextState::Clock::now());
             } else if (t.type == TextPacketType::Popup || t.type == TextPacketType::JukeboxPopup) {
-                game.serverUi.titleText.SetAction(t.message, TitleTextState::Clock::now());
+                game.ServerUi().titleText.SetAction(t.message, TitleTextState::Clock::now());
             }
         });
     }

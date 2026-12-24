@@ -5,12 +5,17 @@
 #include "world/crafting/Crafter.hpp"
 #include "world/inventory/ItemNbt.hpp"
 #include "world/level/block/BlockCatalog.hpp"
+#include "support/Actors.hpp"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
 
 using namespace perlin::server;
+using namespace perlin::server::testactors;
 namespace nbt = perlin::nbt;
+using perlin::BlockRegistry;
+using perlin::StateList;
+using perlin::BlockNetworkHash;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 namespace {
@@ -212,13 +217,13 @@ int main() {
         // A full receiving container does not delete results. It ejects them.
         for (int i = 0; i < 27; ++i)
             setSlot(s, *q, i, q->Inventory().MakeStack(logId, 64));
-        const auto before = s.items.All().size();
+        const auto before = droppedItems(s).size();
         set(15, 79, 5, block("redstone_block"));
         a.Settle(8);
         CHECK(p->Inventory().container[1].Empty());
         CHECK(p->Inventory().container[4].Empty());
-        CHECK(s.items.All().size() > before);
-        CHECK(std::ranges::any_of(s.items.All(), [&](const auto& e) {
+        CHECK(droppedItems(s).size() > before);
+        CHECK(std::ranges::any_of(droppedItems(s), [&](const auto& e) {
             return e.stack.networkId == stickId && e.stack.count == 4;
         }));
         s.windows.Close(*p);

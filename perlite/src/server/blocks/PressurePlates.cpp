@@ -3,9 +3,8 @@
 #include "network/session/Session.hpp"
 #include "server/blocks/Redstone.hpp"
 #include "server/level/ActorWorlds.hpp"
-#include "server/level/DroppedItems.hpp"
 #include "server/player/PlayerList.hpp"
-#include "world/actor/mob/MobRegistry.hpp"
+#include "world/actor/access/Standing.hpp"
 
 #include <algorithm>
 
@@ -29,11 +28,9 @@ namespace perlin::server {
             if (!p->Dead() && !p->Spectator())
                 Touch(p->DimensionId(), p->X(), p->Y() - 1.62, p->Z(), 0.6, true);
         for (int dimension = 0; dimension < kDimensionCount; ++dimension)
-            for (const Mob& m : actors.In(dimension).All())
-                if (!m.deathTime && m.health > 0 && !m.projectile && m.def)
-                    Touch(dimension, m.x, m.y, m.z, MobRegistry::Instance().BodyOf(m).width, true);
-        for (const ItemEntity& item : items.All())
-            if (!item.stack.Empty())
-                Touch(item.dimension, item.x, item.y, item.z, 0.25, false);
+            actor::eachStanding(actors.In(dimension).World(),
+                                [&](const actor::Position& at, double width, bool living) {
+                                    Touch(dimension, at.x, at.y, at.z, width, living);
+                                });
     }
 }

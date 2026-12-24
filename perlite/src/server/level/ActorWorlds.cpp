@@ -1,6 +1,7 @@
 #include "server/level/ActorWorlds.hpp"
 
-#include "world/actor/mob/MobRegistry.hpp"
+#include "world/actor/access/Body.hpp"
+#include "world/actor/access/Standing.hpp"
 
 #include <algorithm>
 
@@ -10,34 +11,16 @@ namespace perlin::server {
             worlds[static_cast<size_t>(d)] = std::make_unique<ActorManager>(surroundings, d);
     }
 
-    ActorManager& ActorWorlds::In(int dimension) {
-        return *worlds[static_cast<size_t>(std::clamp(dimension, 0, kDimensionCount - 1))];
-    }
-
     ActorManager* ActorWorlds::Owner(uint64_t id) {
         const auto it = std::ranges::find_if(worlds, [id](const auto& world) {
-            return world->Find(id) != nullptr;
+            return static_cast<bool>(world->Find(id));
         });
         return it == worlds.end() ? nullptr : it->get();
     }
 
-    Mob* ActorWorlds::Find(uint64_t id) {
+    entt::handle ActorWorlds::Find(uint64_t id) {
         ActorManager* owner = Owner(id);
-        return owner ? owner->Find(id) : nullptr;
-    }
-
-    void ActorWorlds::Shove(const Push& push) {
-        ActorManager& world = In(push.dimension);
-        for (const Mob& there : world.All()) {
-            const MobBody body = MobRegistry::Instance().BodyOf(there);
-            if (there.deathTime > 0 || !push.Touches(there.x, there.y, there.z, body.width, body.height))
-                continue;
-            Mob& m = *world.Find(there.id);
-            m.x += push.by[0];
-            m.y += push.by[1];
-            m.z += push.by[2];
-            world.Moved(m);
-        }
+        return owner ? owner->Find(id) : entt::handle{};
     }
 
     size_t ActorWorlds::Count() const {
@@ -47,8 +30,19 @@ namespace perlin::server {
         return count;
     }
 
-    void ActorWorlds::SpawnExperience(int dimension, double x, double y, double z, int amount) {
-        if (amount > 0)
-            In(dimension).SpawnXpOrbs(x, y, z, amount);
+    void ActorWorlds::Shove(const Push& push) {
+        const auto move = [&](const entt::handle& actor, double width, double height) {
+            auto& at = actor.get<actor::Position>();
+            if (push.Touches(at.x, at.y, at.z, width, height))
+                at = {at.x + push.by[0], at.y + push.by[1], at.z + push.by[2]};
+        };
+        ActorManager& world = In(push.dimension);
+        for (const auto& mob : world.All())
+            if (mob.all_of<actor::Creature>() && !mob.all_of<actor::Dying>()) {
+                const actor::Body body = actor::bodyOf(world.World(), mob);
+                move(mob, body.width, body.height);
+            }
+        for (const auto& item : world.Items())
+            move(item, actor::kItemWidth, actor::kItemWidth);
     }
 }

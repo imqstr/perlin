@@ -139,7 +139,7 @@ add_executable(light_selftest
     src/world/level/lighting/LightRegistry.cpp
     src/util/Json.cpp
     ${PERLIN_LEVEL_SOURCES}
-    src/world/level/block/BlockPalette.cpp src/util/Resources.cpp src/util/Paths.cpp)
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Resources.cpp src/util/Paths.cpp)
 target_include_directories(light_selftest PRIVATE src)
 target_link_libraries(light_selftest PRIVATE glaze::glaze Threads::Threads)
 target_compile_features(light_selftest PRIVATE cxx_std_23)
@@ -152,7 +152,7 @@ add_executable(light_registry_selftest
     src/world/level/lighting/LightRegistry.cpp
     src/util/Json.cpp
     ${PERLIN_LEVEL_SOURCES}
-    src/world/level/block/BlockPalette.cpp src/util/Resources.cpp src/util/Paths.cpp)
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Resources.cpp src/util/Paths.cpp)
 target_include_directories(light_registry_selftest PRIVATE src)
 target_link_libraries(light_registry_selftest PRIVATE glaze::glaze Threads::Threads)
 target_compile_features(light_registry_selftest PRIVATE cxx_std_23)
@@ -168,7 +168,7 @@ add_executable(light_store_selftest
     src/world/level/lighting/LightRegistry.cpp
     src/util/Json.cpp
     ${PERLIN_LEVEL_SOURCES}
-    src/world/level/block/BlockPalette.cpp src/util/Resources.cpp src/util/Paths.cpp)
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Resources.cpp src/util/Paths.cpp)
 target_include_directories(light_store_selftest PRIVATE src)
 target_link_libraries(light_store_selftest PRIVATE glaze::glaze Threads::Threads)
 target_compile_features(light_store_selftest PRIVATE cxx_std_23)

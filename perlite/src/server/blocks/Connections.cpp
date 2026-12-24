@@ -157,8 +157,7 @@ namespace perlin::server {
         // Top down, so a wall sees the finished state of the wall above it.
         for (int section = range.FirstSection() + range.SectionCount() - 1; section >= range.FirstSection();
              section--) {
-            const ChunkColumn::Section& s = column.SectionAt(section);
-            if (s.cells ? std::ranges::none_of(*s.cells, connects) : !Connects(s.uniform))
+            if (!column.SectionAt(section).MayContain(connects))
                 continue;
             for (int y = kMinY + section * 16 + 15; y >= kMinY + section * 16; y--)
                 for (int x = 0; x < 16; x++)

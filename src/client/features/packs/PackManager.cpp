@@ -3,7 +3,7 @@
 #include "client/systems/resources/BundledShaderPack.hpp"
 #include "client/features/packs/PackManager.hpp"
 #include "client/systems/audio/AudioEngine.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/javashaders/PackSource.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
@@ -26,7 +26,7 @@ namespace perlin::packs {
     PackManager::PackManager(Deps d)
         : options(d.options), uiAssets(d.uiAssets), texturePack(d.texturePack), serverPacks(d.serverPacks),
           serverBlocks(d.serverBlocks), jsonScreens(d.jsonScreens), mcFont(d.mcFont),
-          shaderPack(d.shaderPack), blockPalette(d.blockPalette), lightRegistry(d.lightRegistry),
+          shaderPack(d.shaderPack), blockRegistry(d.blockRegistry), lightRegistry(d.lightRegistry),
           renderer(d.renderer), levelRenderer(d.levelRenderer), worldWorkers(d.worldWorkers), hud(d.hud),
           entityRenderer(d.entityRenderer), handRenderer(d.handRenderer), hudState(d.hudState),
           audioEngine(d.audioEngine), sounds(d.sounds), stopHeldBuild(std::move(d.stopHeldBuild)),
@@ -222,7 +222,7 @@ namespace perlin::packs {
         GameSession* session = live && live->gameEdition() == SessionEdition::Java ? live : nullptr;
         std::string path;
         const bool offered = session && java::Of(*session).javaScreens.TakeDownloadedPack(path);
-        if (offered && path == javaServerPack && session->IsReplay()) {
+        if (offered && path == javaServerPack && session->Observers().replayMode) {
             // Seeking in a replay makes a new session with the pack that is already loaded.
             javaPackSession = session;
             java::Of(*session).javaScreens.PackApplied(true);
@@ -263,13 +263,13 @@ namespace perlin::packs {
             std::string error;
             const std::string path = javaPackPending;
 
-            renderer->SetBlockNameLookup([&palette = blockPalette](uint16_t id) {
+            renderer->SetBlockNameLookup([&palette = blockRegistry](uint16_t id) {
                 std::string out = palette.Name(id);
                 for (const auto& [key, value] : palette.States(id)) {
                     out += '|';
                     out += key;
                     out += '=';
-                    out += value.kind == BlockPalette::StateValue::String ? value.s : std::to_string(value.i);
+                    out += PlainStateText(value);
                 }
                 return out;
             });

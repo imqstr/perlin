@@ -10,11 +10,14 @@
 #include "world/crafting/Recipes.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "network/bedrock/BatchCodec.hpp"
+#include "support/Actors.hpp"
 #include "world/actor/ActorManager.hpp"
+#include "world/actor/component/ExperienceOrb.hpp"
+#include "world/actor/component/Stuck.hpp"
 
 #include "protocol/Packets.hpp"
 #include "world/level/block/Blocks.hpp"
-#include "support/ChunkCodec.hpp"
+#include "world/level/chunk/ChunkCodec.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -24,6 +27,9 @@
 
 using namespace perlin::server;
 using namespace perlin::server::testaccess;
+using perlin::BlockRegistry;
+using perlin::BlockNetworkHash;
+using namespace perlin::server::testactors;
 namespace nbt = perlin::nbt;
 namespace proto = perlin::proto;
 namespace net = perlin::net;
@@ -109,10 +115,10 @@ int main(int argc, char** argv) {
     const auto chunks = alice.Take<proto::LevelChunkPacket>();
     CHECK(chunks.size() == 49);
     for (const auto& c : chunks) {
-        std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
+        std::vector<std::pair<int, perlin::SubChunkData>> subs;
         size_t used = 0;
-        CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, -4,
-                                                      24, subs, used));
+        CHECK(perlin::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, -4, 24,
+                                              subs, used));
         CHECK(subs.size() == 24);
     }
     const auto spawn = alice.Take<proto::PlayStatusPacket>();
@@ -267,7 +273,7 @@ int main(int argc, char** argv) {
         CHECK(NameAt(server, 5, -50, 5) == "minecraft:air");
         CHECK(NameAt(server, 5, -60, 5) == "minecraft:sand");
         CHECK(Put(server, 9, -60, 9, "stone"));
-        server.actors.In(kOverworld).SpawnPrimedTnt(9.5, -60, 10.5, 5);
+        server.actors.In(kOverworld).Spawn().tnt(9.5, -60, 10.5, 5);
         for (int i = 0; i < 20; i++)
             server.Tick();
         std::string blasted, ground;
@@ -821,7 +827,7 @@ int main(int argc, char** argv) {
                     if (pick && diamond) {
                         const auto count = [&](int16_t id) {
                             int n = 0;
-                            for (const auto& it : server.items.All())
+                            for (const auto& it : droppedItems(server))
                                 if (it.stack.networkId == id)
                                     n += it.stack.count;
                             return n;
@@ -836,10 +842,7 @@ int main(int argc, char** argv) {
                         CHECK(server.breaking.Break(*a, {kOverworld, 1, -60, 2}));
                         CHECK(count(diamond->networkId) == had + 1);
                         CHECK(a->Inventory().main[0].damage == 1);
-                        size_t orbs = 0;
-                        for (const Mob& m : server.actors.In(kOverworld).All())
-                            orbs += m.kind == 3 ? 1 : 0;
-                        CHECK(orbs > 0);
+                        CHECK(anyActor<actor::ExperienceOrb>(server.actors.In(kOverworld)));
                     }
 
                     alice.inbox.clear();
@@ -853,9 +856,11 @@ int main(int argc, char** argv) {
                         const CatalogItem* leather = BlockCatalog::Instance().ItemByName("minecraft:leather");
                         const CatalogItem* beef = BlockCatalog::Instance().ItemByName("minecraft:beef");
                         CHECK(leather && beef);
-                        CHECK(server.actors.In(kOverworld).Attack(*a, cows[0].runtimeId, 100.0f));
+                        CHECK(server.actors.In(kOverworld)
+                                  .Combat()
+                                  .attack(*a, cows[0].runtimeId, 100.0f, 0.4f));
                         int meat = 0;
-                        for (const auto& it : server.items.All())
+                        for (const auto& it : droppedItems(server))
                             if (beef && it.stack.networkId == beef->networkId)
                                 meat += it.stack.count;
                         CHECK(meat >= 1);
@@ -1018,10 +1023,10 @@ int main(int argc, char** argv) {
         CHECK(!netherChunks.empty());
         for (const auto& c : netherChunks) {
             CHECK(c.dimension == 1 && c.subChunkCount == 8);
-            std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
+            std::vector<std::pair<int, perlin::SubChunkData>> subs;
             size_t used = 0;
-            CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount,
-                                                          0, 8, subs, used));
+            CHECK(perlin::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, 0, 8,
+                                                  subs, used));
             CHECK(subs.size() == 8);
         }
         proto::PlayerActionPacket ack;
@@ -1427,14 +1432,17 @@ int main(int argc, char** argv) {
                 CHECK(snowball);
                 CHECK(c->Inventory().main[0].Empty());
 
-                Mob* arrow =
+                const auto arrow =
                     survival.actors.In(kOverworld)
-                        .SpawnProjectile(projectile::Arrow, -1.5, -55.0, 2.5, 0.0, -1.0, 0.0, 999, true);
-                CHECK(arrow != nullptr);
-                const uint64_t arrowId = arrow ? arrow->id : 0;
+                        .Spawn()
+                        .projectile(actor::ProjectileType::Arrow, -1.5, -55.0, 2.5, 0.0, -1.0, 0.0, 999);
+                CHECK(arrow);
+                const uint64_t arrowId = arrow ? idOf(arrow) : 0;
                 carol.Settle(10);
-                const Mob* stuck = survival.actors.In(kOverworld).Find(arrowId);
-                CHECK(stuck && stuck->stuck && stuck->y < -59.9 && stuck->y > -61.0);
+                const auto stuck = survival.actors.In(kOverworld).Find(arrowId);
+                CHECK(stuck && stuck.all_of<actor::Stuck>());
+                const double height = stuck ? stuck.get<actor::Position>().y : 0;
+                CHECK(height < -59.9 && height > -61.0);
                 proto::PlayerAuthInputPacket walk;
                 walk.position = {-1.5f, -58.38f, 2.5f};
                 carol.Send(walk);
@@ -1443,7 +1451,7 @@ int main(int argc, char** argv) {
                 for (const auto& tk : carol.Take<proto::TakeItemEntityPacket>())
                     picked |= tk.itemRuntimeId == arrowId && tk.takerRuntimeId == 1;
                 CHECK(picked);
-                CHECK(survival.actors.In(kOverworld).Find(arrowId) == nullptr);
+                CHECK(!survival.actors.In(kOverworld).Find(arrowId));
             }
         }
 

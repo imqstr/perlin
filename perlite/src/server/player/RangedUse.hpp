@@ -2,7 +2,6 @@
 #include <random>
 
 namespace perlin::server {
-    class ActorSurroundings;
     class ActorWorlds;
     class Equipment;
     class PlayerList;
@@ -19,7 +18,7 @@ namespace perlin::server {
     class RangedUse {
     public:
         RangedUse(const WorldClock& clock, const Weather& weather, const PlayerList& players,
-                  ActorWorlds& actors, ActorSurroundings& surroundings, Equipment& equipment);
+                  ActorWorlds& actors, Equipment& equipment);
 
         // Whether the item is drawn before it shoots.
         static bool Drawn(const ItemStack& item);
@@ -44,7 +43,6 @@ namespace perlin::server {
         const Weather& weather;
         const PlayerList& players;
         ActorWorlds& actors;
-        ActorSurroundings& surroundings;
         Equipment& equipment;
         std::mt19937 rng{std::random_device{}()};
     };

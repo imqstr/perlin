@@ -1,7 +1,6 @@
 #include "server/player/RangedUse.hpp"
 
 #include "network/session/Session.hpp"
-#include "server/level/ActorSurroundings.hpp"
 #include "server/level/ActorWorlds.hpp"
 #include "server/level/Weather.hpp"
 #include "server/level/WorldClock.hpp"
@@ -10,6 +9,7 @@
 #include "server/player/component/Cooldowns.hpp"
 #include "server/player/component/CrossbowHeld.hpp"
 #include "server/player/component/ItemUse.hpp"
+#include "world/actor/component/Components.hpp"
 #include "world/actor/projectile/Fishing.hpp"
 #include "world/actor/projectile/ProjectileRules.hpp"
 #include "world/inventory/Durability.hpp"
@@ -17,34 +17,35 @@
 
 #include <algorithm>
 #include <cmath>
-#include <memory>
 #include <numbers>
 #include <optional>
 
 namespace perlin::server {
     namespace {
+        using Type = actor::ProjectileType;
+
         // What flies when an item is thrown.
         struct Thrown {
-            int type;
+            Type type;
             double speed = 1.5;
             float raise = 0.0f; // degrees above the aim
         };
 
         std::optional<Thrown> ThrownBy(const std::string& item) {
             if (item == "minecraft:snowball")
-                return Thrown{projectile::Snowball};
+                return Thrown{Type::Snowball};
             if (item == "minecraft:egg" || item == "minecraft:blue_egg" || item == "minecraft:brown_egg")
-                return Thrown{projectile::Egg};
+                return Thrown{Type::Egg};
             if (item == "minecraft:ender_pearl")
-                return Thrown{projectile::EnderPearl};
+                return Thrown{Type::EnderPearl};
             if (item == "minecraft:experience_bottle")
-                return Thrown{projectile::XpBottle, 0.5, 20.0f};
+                return Thrown{Type::XpBottle, 0.5, 20.0f};
             if (item == "minecraft:wind_charge")
-                return Thrown{projectile::WindCharge, projectile_rules::WindPower};
+                return Thrown{Type::WindCharge, projectile_rules::WindPower};
             if (item == "minecraft:splash_potion")
-                return Thrown{projectile::SplashPotion, 0.5, 20.0f};
+                return Thrown{Type::SplashPotion, 0.5, 20.0f};
             if (item == "minecraft:lingering_potion")
-                return Thrown{projectile::LingeringPotion, 0.5, 20.0f};
+                return Thrown{Type::LingeringPotion, 0.5, 20.0f};
             return std::nullopt;
         }
 
@@ -55,9 +56,8 @@ namespace perlin::server {
     }
 
     RangedUse::RangedUse(const WorldClock& clock, const Weather& weather, const PlayerList& players,
-                         ActorWorlds& actors, ActorSurroundings& surroundings, Equipment& equipment)
-        : clock(clock), weather(weather), players(players), actors(actors), surroundings(surroundings),
-          equipment(equipment) {}
+                         ActorWorlds& actors, Equipment& equipment)
+        : clock(clock), weather(weather), players(players), actors(actors), equipment(equipment) {}
 
     RangedUse::Aim RangedUse::AimOf(const Session& who, float turn, float raise) {
         const double yaw = (who.Yaw() + turn) * std::numbers::pi / 180.0;
@@ -117,21 +117,21 @@ namespace perlin::server {
         std::normal_distribution<double> off(0.0, 0.0075);
         const double x = aim.x + off(rng), y = aim.y + off(rng), z = aim.z + off(rng);
         const double speed = 3.0 * charge / std::max(1e-6, std::sqrt(x * x + y * y + z * z));
-        Mob* arrow = actors.In(who.DimensionId())
-                         .SpawnProjectile(projectile::Arrow, who.X() + aim.x * 0.5,
-                                          who.Y() - 0.1 + aim.y * 0.5, who.Z() + aim.z * 0.5, x * speed,
-                                          y * speed, z * speed, who.Id(), pickup, ammo);
+        const auto arrow =
+            actors.In(who.DimensionId())
+                .Spawn()
+                .projectile(Type::Arrow, who.X() + aim.x * 0.5, who.Y() - 0.1 + aim.y * 0.5,
+                            who.Z() + aim.z * 0.5, x * speed, y * speed, z * speed, who.Id(), pickup, ammo);
         if (!arrow)
             return who.SendInventory();
-        arrow->crit = charge >= 1.0f;
+        if (charge >= 1.0f)
+            arrow.emplace<actor::Critical>();
         if (const int power = bow.Enchant(enchant::Power); power > 0)
-            arrow->arrowDamage += 0.5f * static_cast<float>(power) + 0.5f;
-        arrow->punch = bow.Enchant(enchant::Punch);
-        arrow->flame = bow.Enchant(enchant::Flame) > 0;
-        if (ammo) {
-            arrow->pickupItem = ammo->networkId;
-            arrow->pickupMeta = ammo->meta;
-        }
+            arrow.get<actor::ImpactDamage>().perSpeed += 0.5f * static_cast<float>(power) + 0.5f;
+        if (const int punch = bow.Enchant(enchant::Punch); punch > 0)
+            arrow.emplace<actor::Punch>(punch);
+        if (bow.Enchant(enchant::Flame) > 0)
+            arrow.emplace<actor::Flame>();
         if (ammo && pickup) {
             if (--ammo->count == 0)
                 *ammo = {};
@@ -176,21 +176,20 @@ namespace perlin::server {
         int shots = 0;
         for (int i = 0; i < ranged::Shots(bow); ++i) {
             const Aim aim = AimOf(who, i == 1 ? -10.0f : i == 2 ? 10.0f : 0.0f);
-            Mob* shot =
-                actors.In(who.DimensionId())
-                    .SpawnProjectile(rocket ? projectile::Firework : projectile::Arrow, who.X() + aim.x * 0.5,
-                                     who.Y() - 0.1 + aim.y * 0.5, who.Z() + aim.z * 0.5, aim.x * speed,
-                                     aim.y * speed, aim.z * speed, who.Id(),
-                                     !rocket && !who.Creative() && i == 0, &*loaded);
+            const auto shot = actors.In(who.DimensionId())
+                                  .Spawn()
+                                  .projectile(rocket ? Type::Firework : Type::Arrow, who.X() + aim.x * 0.5,
+                                              who.Y() - 0.1 + aim.y * 0.5, who.Z() + aim.z * 0.5,
+                                              aim.x * speed, aim.y * speed, aim.z * speed, who.Id(),
+                                              !rocket && !who.Creative() && i == 0, &*loaded);
             if (!shot)
                 continue;
             ++shots;
-            shot->pickupItem = loaded->networkId;
-            shot->pickupMeta = loaded->meta;
-            if (!rocket) {
-                shot->pierceRemaining = ranged::Piercing(bow);
-                shot->fixedDamage = 9.0f;
-            }
+            if (rocket)
+                continue;
+            if (const int piercing = ranged::Piercing(bow); piercing > 0)
+                shot.emplace<actor::Piercing>(piercing);
+            shot.get<actor::ImpactDamage>().fixed = 9.0f;
         }
         if (shots == 0) {
             who.SendHeldSlot();
@@ -220,22 +219,21 @@ namespace perlin::server {
             return;
         }
         constexpr double kSpeed = projectile_rules::TridentPower;
-        Mob* shot = actors.In(who.DimensionId())
-                        .SpawnProjectile(projectile::Trident, who.X() + aim.x * 0.5,
-                                         who.Y() - 0.1 + aim.y * 0.5, who.Z() + aim.z * 0.5, aim.x * kSpeed,
-                                         aim.y * kSpeed, aim.z * kSpeed, who.Id(), !who.Creative());
+        ItemStack thrown = held;
+        if (!who.Creative())
+            thrown.damage = static_cast<uint16_t>(thrown.damage + durability::Loss(thrown, 1, false, rng));
+        const auto shot = actors.In(who.DimensionId())
+                              .Spawn()
+                              .projectile(Type::Trident, who.X() + aim.x * 0.5, who.Y() - 0.1 + aim.y * 0.5,
+                                          who.Z() + aim.z * 0.5, aim.x * kSpeed, aim.y * kSpeed,
+                                          aim.z * kSpeed, who.Id(), !who.Creative(), &thrown);
         if (!shot)
             return who.SendHeldSlot();
-        auto item = std::make_shared<ItemStack>(held);
-        item->count = 1;
-        item->stackId = 0;
-        if (!who.Creative())
-            item->damage = static_cast<uint16_t>(item->damage + durability::Loss(*item, 1, false, rng));
-        shot->carriedItem = std::move(item);
-        shot->projectileOwner = who.StorageId();
-        shot->fixedDamage = 8.0f;
-        shot->loyalty = std::clamp(held.Enchant(enchant::Loyalty), 0, 3);
-        shot->impaling = std::clamp(held.Enchant(enchant::Impaling), 0, 5);
+        shot.get<actor::Shooter>().account = who.StorageId();
+        shot.get<actor::ImpactDamage>().fixed = projectile_rules::TridentThrowDamage;
+        auto& trident = shot.get<actor::Trident>();
+        trident.loyalty = std::clamp(held.Enchant(enchant::Loyalty), 0, 3);
+        trident.impaling = std::clamp(held.Enchant(enchant::Impaling), 0, 5);
         if (!who.Creative())
             held = {};
         who.SendInventory();
@@ -251,33 +249,29 @@ namespace perlin::server {
         if (name == "minecraft:crossbow")
             return FireCrossbow(who);
         if (name == "minecraft:fishing_rod")
-            return fishing::UseRod(surroundings, who);
+            return actor::fishing::useRod(actors.In(who.DimensionId()).World(), who);
         const auto thrown = ThrownBy(name);
         if (!thrown)
             return false;
         auto& cooldowns = who.Get<player::Cooldowns>();
-        uint64_t* ready = thrown->type == projectile::EnderPearl   ? &cooldowns.pearl
-                          : thrown->type == projectile::WindCharge ? &cooldowns.wind
-                                                                   : nullptr;
+        uint64_t* ready = thrown->type == Type::EnderPearl   ? &cooldowns.pearl
+                          : thrown->type == Type::WindCharge ? &cooldowns.wind
+                                                             : nullptr;
         if (ready && clock.tick < *ready) {
             who.SendHeldSlot();
             return true;
         }
-        const bool potion =
-            thrown->type == projectile::SplashPotion || thrown->type == projectile::LingeringPotion;
         const Aim aim = AimOf(who, 0.0f, thrown->raise);
-        Mob* shot = actors.In(who.DimensionId())
-                        .SpawnProjectile(thrown->type, who.X() + aim.x * 0.3, who.Y() - 0.1 + aim.y * 0.3,
-                                         who.Z() + aim.z * 0.3, aim.x * thrown->speed, aim.y * thrown->speed,
-                                         aim.z * thrown->speed, who.Id(), false, potion ? &held : nullptr);
-        if (!shot) {
+        if (!actors.In(who.DimensionId())
+                 .Spawn()
+                 .projectile(thrown->type, who.X() + aim.x * 0.3, who.Y() - 0.1 + aim.y * 0.3,
+                             who.Z() + aim.z * 0.3, aim.x * thrown->speed, aim.y * thrown->speed,
+                             aim.z * thrown->speed, who.Id(), false, &held)) {
             who.SendHeldSlot();
             return true;
         }
-        if (potion)
-            shot->pickupMeta = held.meta;
         if (ready) {
-            const bool wind = thrown->type == projectile::WindCharge;
+            const bool wind = thrown->type == Type::WindCharge;
             proto::ClientStartItemCooldownPacket cooldown;
             cooldown.category = wind ? "wind_charge" : "ender_pearl";
             cooldown.duration = wind ? 10 : 20;

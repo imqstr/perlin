@@ -14,7 +14,6 @@ namespace perlin::server {
     class PluginHost;
     class Session;
     struct ItemStack;
-    struct Mob;
 
     // Tells the plugins what happens. An event that answers bool is true when a plugin stopped it.
     class PluginEvents {
@@ -43,8 +42,8 @@ namespace perlin::server {
         void PlayerRespawn(Session& who);
         bool PlayerUse(Session& who, int x, int y, int z, int face);
         bool PlayerAttack(Session& who, uint64_t target, float& damage);
-        bool EntityDamage(Mob& mob, float& amount, Session* attacker);
-        void EntityDeath(Mob& mob, Session* killer);
+        bool EntityDamage(uint64_t id, const char* type, float& amount, Session* attacker);
+        void EntityDeath(uint64_t id, const char* type, double x, double y, double z, Session* killer);
         bool EntitySpawn(const std::string& type, uint64_t id, double x, double y, double z, bool natural);
         bool ItemConsume(Session& who, const std::string& item);
         void GameModeChange(Session& who, int from, int to);

@@ -37,9 +37,9 @@ namespace perlin {
             return session.chunkPipeline.blobWaits.size();
         }
         static std::vector<uint64_t> UsedBlobs(bedrock::GameSession& session) {
-            std::lock_guard lock(session.observers.blobMutex);
-            std::vector<uint64_t> used(session.observers.usedBlobs.begin(),
-                                       session.observers.usedBlobs.end());
+            std::lock_guard lock(session.Observers().blobMutex);
+            std::vector<uint64_t> used(session.Observers().usedBlobs.begin(),
+                                       session.Observers().usedBlobs.end());
             std::ranges::sort(used);
             return used;
         }
@@ -84,7 +84,7 @@ namespace perlin {
             return session.inventoryState.chestSlotType;
         }
         static bool InventoryOpen(bedrock::GameSession& session) {
-            return session.inventoryWindow.open;
+            return session.Carried().window.open;
         }
     };
 
@@ -115,8 +115,8 @@ namespace {
     std::vector<uint8_t> Subchunk(int y, int32_t block) {
         ChunkCodec::CellIds cells;
         cells.fill(block);
-        std::vector<uint8_t> bytes;
-        ChunkCodec::WriteSubChunk(bytes, y, cells);
+        std::vector<uint8_t> bytes{9, 1, static_cast<uint8_t>(y)};
+        ChunkCodec::WriteStorage(bytes, cells);
         return bytes;
     }
 
@@ -320,8 +320,8 @@ namespace {
             "neither the in-progress old decode nor the next old local-batch packet repopulates the reset world");
         check.Check(rig.session.BlockEntities().Size() == 0,
                     "discarded old chunk work publishes no block entities after reset");
-        GameSession::ServerForm stale;
-        check.Check(!rig.session.TakeServerForm(stale),
+        session::ServerForm stale;
+        check.Check(!rig.session.ServerUi().TakeServerForm(stale),
                     "a cancelled old sign reader does not recreate a reset form");
     }
 
@@ -405,14 +405,15 @@ namespace {
             }
             InstallPersistentChunkResolver();
             decodeGate = nullptr;
-            GameSession::ServerForm form;
+            session::ServerForm form;
             if (stop) {
-                check.Check(!rig.session.TakeServerForm(form) && handledThread == std::thread::id{},
+                check.Check(!rig.session.ServerUi().TakeServerForm(form) &&
+                                handledThread == std::thread::id{},
                             "stop cancellation cannot dispatch a stale reader after wakeup");
             } else {
                 check.Check(
-                    rig.session.TakeServerForm(form) && form.json.find("prefix-text") != std::string::npos &&
-                        handledThread == receiverThread,
+                    rig.session.ServerUi().TakeServerForm(form) &&
+                        form.json.find("prefix-text") != std::string::npos && handledThread == receiverThread,
                     "the dependent handler uses completed prefix state on its original receiver thread");
             }
         }
@@ -421,7 +422,7 @@ namespace {
     void CheckReentrantReaderCancellation(selftest::Checker& check) {
         Rig rig(check, 2193);
         std::atomic<bool> entered{false}, returned{false};
-        rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>&) {
+        rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>&) {
             if (id != proto::ClientCacheBlobStatusPacket::kId || entered.exchange(true))
                 return;
             proto::ContainerOpenPacket open;
@@ -438,7 +439,7 @@ namespace {
         ChunkPipelineTestAccess::StartWorker(rig.session, check, 1);
         rig.session.WaitChunkWorkIdle();
         ChunkPipelineTestAccess::StopWorker(rig.session);
-        rig.session.SetSentTap({});
+        rig.session.Observers().SetSentTap({});
         check.Check(
             entered && returned && !ChunkPipelineTestAccess::InventoryOpen(rig.session),
             "a worker-self world reader is cancelled observably without waiting or publishing partial UI");
@@ -459,9 +460,10 @@ namespace perlin::selftest {
         };
         const bool wasSequential = palette.Sequential();
         palette.SetSequential(false);
-        palette.LearnName(131, "minecraft:barrel");
-        const auto airRuntimeId = static_cast<uint32_t>(BlockPalette::AirHash());
-        check.Check(palette.InternRuntime(BlockPalette::AirHash()) == 0 && palette.InternRuntime(0) != 0,
+        selftest::G().blockRegistry.LearnName(131, "minecraft:barrel");
+        const auto airRuntimeId = static_cast<uint32_t>(BlockNetworkHash("minecraft:air", {}));
+        check.Check(palette.InternRuntime(BlockNetworkHash("minecraft:air", {})) == 0 &&
+                        palette.InternRuntime(0) != 0,
                     "hashed palette fixtures use the air hash rather than runtime zero for empty liquid");
         for (const int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(check, protocol);
@@ -705,24 +707,27 @@ namespace perlin::selftest {
                 rig.At(7, 0, 0) == local(131) && rig.session.NetLevel().GetLiquid(112, 0, 0) == local(132) &&
                     rig.Text(112, 0, 0, "queued-current"),
                 "the actual receive queue preserves direct section, block, liquid and BE packet order");
-            GameSession::ServerForm form;
-            check.Check(rig.session.TakeServerForm(form) &&
+            session::ServerForm form;
+            check.Check(rig.session.ServerUi().TakeServerForm(form) &&
                             form.json.find("queued-current") != std::string::npos,
                         "OpenSign observes earlier queued block-entity data");
-            const auto cracks = rig.session.Cracks();
+            const auto cracks = rig.session.BlockChanges().Cracks(rig.session.NetLevel());
             check.Check(std::ranges::any_of(cracks,
                                             [](const auto& crack) {
                                                 return crack.x == 112 && crack.y == 0 && crack.z == 0;
                                             }),
                         "a crack event observes the preceding queued air-to-solid update");
             rig.session.NetLevel().SetBlock(112, 0, 0, local(132));
-            check.Check(rig.session.Cracks().empty(), "a replacement block does not inherit cracks");
+            check.Check(rig.session.BlockChanges().Cracks(rig.session.NetLevel()).empty(),
+                        "a replacement block does not inherit cracks");
             cracking.event = proto::LevelEventPacketEvent::BlockBreakSpeed;
             rig.Send(cracking);
-            check.Check(rig.session.Cracks().empty(), "late break speed cannot restart a cancelled break");
+            check.Check(rig.session.BlockChanges().Cracks(rig.session.NetLevel()).empty(),
+                        "late break speed cannot restart a cancelled break");
             cracking.event = proto::LevelEventPacketEvent::BlockStartBreak;
             rig.Send(cracking);
-            check.Check(!rig.session.Cracks().empty(), "a fresh break can target the replacement");
+            check.Check(!rig.session.BlockChanges().Cracks(rig.session.NetLevel()).empty(),
+                        "a fresh break can target the replacement");
         }
         CheckResetDuringDecode(check);
         CheckBarrierPrefixAndStop(check);

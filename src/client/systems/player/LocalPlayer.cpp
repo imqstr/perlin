@@ -17,7 +17,7 @@
 #include "world/movement/SineTable.hpp"
 #include "world/movement/StatusEffect.hpp"
 #include "protocol/Packets.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
 #include "util/Env.hpp"
 
@@ -96,7 +96,7 @@ namespace perlin {
         state.z = pose.z;
         version = bedrockVersion;
         if (session.gameEdition() == SessionEdition::Java) {
-            version = javaVersion(static_cast<java::Version>(session.ServerProtocol()));
+            version = javaVersion(static_cast<java::Version>(session.Connection().Protocol()));
             EnterJavaWorld(java::Of(session), camera, blocks);
         }
         previous = state;
@@ -139,8 +139,8 @@ namespace perlin {
             history.ticks.clear();
         ApplyAttributeUpdates(session);
         if (Riding()) {
-            session.TakeEffectUpdates();
-            session.TakeMovementFlagUpdates();
+            session.Player().TakeEffectUpdates();
+            session.Player().TakeMovementFlagUpdates();
             upcoming.motion.clear();
             upcoming.teleports.clear();
         } else {
@@ -149,7 +149,7 @@ namespace perlin {
             ApplyMovementFlagUpdates(session);
         }
         session::ServerMotion motion;
-        while (session.TakeServerMotion(motion))
+        while (session.Movement().TakeServerMotion(motion))
             (this->*version.receive)(session, camera, motion);
         ApplyVehicleCorrections(session);
         SyncFreeze(session);
@@ -226,7 +226,7 @@ namespace perlin {
             bool loaded = false;
             const uint16_t id = level.GetBlock(cell.x, y, cell.z, loaded);
             Log("spawn", "  y={} loaded={} block='{}' collision boxes={}", y, loaded,
-                BlockPalette::Instance().Name(id), world.Query(cell.x, y, cell.z).boxes.size());
+                BlockRegistry::Instance().Name(id), world.Query(cell.x, y, cell.z).boxes.size());
         }
     }
 
@@ -247,7 +247,7 @@ namespace perlin {
     }
 
     void LocalPlayer::ReadEquipment(const GameSession& session) {
-        session.ReadEquipment(received);
+        CopyEquipmentInto(session.Carried().inventory, received);
         for (size_t i = 0; i < equipment.hotbar.size(); ++i) {
             UpdateHudItem(equipment.hotbar[i], received.hotbar[i]);
         }

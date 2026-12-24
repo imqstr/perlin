@@ -135,10 +135,10 @@ namespace perlin::server {
                                         fight, items, drops, redstone, events, workers}};
         ActorWorlds actors{surroundings};
         DragonFight fight{surroundings};
-        DroppedItems items{dimensions, players, events};
+        DroppedItems items{actors, events};
 
         Redstone redstone{blocks, clock, CircuitSurroundings()};
-        PressurePlates plates{redstone, players, actors, items};
+        PressurePlates plates{redstone, players, actors};
         Containers containers{blocks, blockRules, updates, players, redstone, items, windows};
         ContainerWindows windows{containers, blocks, blockRules, players, redstone, items, events};
         BlockDrops drops{config, blocks, items, actors, containers};
@@ -150,7 +150,7 @@ namespace perlin::server {
         Fire fire{blocks, blockRules, rules, weather, actors};
         RandomTicks randomTicks{config, dimensions, players, blocks, blockRules, rules, weather, drops};
 
-        Presence presence{players, dimensions, items, actors, windows, rules, weather, events};
+        Presence presence{players, dimensions, actors, windows, rules, weather, events};
         Portals portals{blocks, dimensions, players, rules, spawn, fight, presence};
         Buckets buckets{blocks, blockRules, fluids, players, actors, items};
         ItemOnBlock itemOnBlock{blocks, buckets, fire, portals, fight, actors, players};
@@ -169,7 +169,7 @@ namespace perlin::server {
                           actors, spawn, effects, digging, presence};
         PlayerDamage damage{config, rules, players, events, effects, equipment, death};
         PlayerAttack attack{rules, weather, players, actors, redstone, events, damage, equipment};
-        RangedUse ranged{clock, weather, players, actors, surroundings, equipment};
+        RangedUse ranged{clock, weather, players, actors, equipment};
         HeldItemUse itemUse{blocks, players, items, events, effects, ranged};
         ItemClick clicks{blocks, blockUse, placement, buckets, digging, equipment, itemUse, ranged, events};
         StackRequests requests{rate, players, windows, items, events};

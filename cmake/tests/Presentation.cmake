@@ -14,7 +14,7 @@ target_compile_features(actor_lerp_selftest PRIVATE cxx_std_23)
 add_test(NAME actor_lerp_selftest COMMAND actor_lerp_selftest)
 
 add_executable(block_palette_selftest tests/block_palette_selftest.cpp
-    src/world/level/block/BlockPalette.cpp src/util/Json.cpp)
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Json.cpp)
 target_include_directories(block_palette_selftest PRIVATE src)
 target_link_libraries(block_palette_selftest PRIVATE glaze::glaze)
 target_compile_features(block_palette_selftest PRIVATE cxx_std_23)
@@ -27,7 +27,7 @@ add_executable(entity_render_selftest tests/entity_render_selftest.cpp
     src/client/systems/entity/BlockEntityView.cpp
     src/client/systems/blocks/BlockEntities.cpp src/client/systems/attachable/Geometry.cpp
     src/client/systems/attachable/Animation.cpp ${PERLIN_MOLANG_SOURCES} src/util/JsonValue.cpp
-    src/world/level/block/BlockPalette.cpp src/util/Json.cpp)
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Json.cpp)
 target_include_directories(entity_render_selftest PRIVATE src "${glm_SOURCE_DIR}")
 target_link_libraries(entity_render_selftest PRIVATE glaze::glaze)
 target_compile_features(entity_render_selftest PRIVATE cxx_std_23)
@@ -39,7 +39,7 @@ add_executable(molang_query_selftest tests/molang_query_selftest.cpp
     src/client/systems/entity/BlockEntityView.cpp
     src/client/systems/blocks/BlockEntities.cpp src/client/systems/attachable/Geometry.cpp
     src/client/systems/attachable/Animation.cpp ${PERLIN_MOLANG_SOURCES} src/util/JsonValue.cpp
-    src/world/level/block/BlockPalette.cpp src/util/Json.cpp)
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Json.cpp)
 target_include_directories(molang_query_selftest PRIVATE src "${glm_SOURCE_DIR}")
 target_link_libraries(molang_query_selftest PRIVATE glaze::glaze)
 target_compile_features(molang_query_selftest PRIVATE cxx_std_23)

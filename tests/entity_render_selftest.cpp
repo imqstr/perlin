@@ -260,12 +260,9 @@ static void TestLocalProperties() {
 static void TestBlockEntityDraws() {
     using entity::BlockEntityDraw;
     using entity::BlockEntityModel;
-    using State = BlockPalette::StateValue;
     auto& palette = BlockPalette::Instance();
-    const auto block = [&](const std::string& name, std::vector<std::pair<std::string, State>> states = {}) {
-        const auto hash = BlockPalette::HashState(name, states);
-        palette.LearnState(hash, name, states);
-        return palette.Intern(hash);
+    const auto block = [&](const std::string& name, StateList states = {}) {
+        return palette.Registry().Intern(name, std::move(states));
     };
     const auto put = [](BlockEntityStore& store, int x, const char* text) {
         json::Value nbt;
@@ -278,8 +275,7 @@ static void TestBlockEntityDraws() {
         entity::BuildBlockEntityDraws(blocks, store, palette, physics::bedrockShulkerLid, 0.5f, draws);
         return draws;
     };
-    const std::vector<std::pair<std::string, State>> south{
-        {"minecraft:cardinal_direction", {State::String, 0, "south"}}};
+    const StateList south{{"minecraft:cardinal_direction", std::string("south")}};
 
     for (const auto& [name, single, doubled] :
          {std::tuple{"minecraft:chest", BlockEntityModel::Chest, BlockEntityModel::DoubleChest},
@@ -324,9 +320,10 @@ static void TestBlockEntityDraws() {
     put(store, 4, R"({"id":"ShulkerBox","facing":4})");
     store.SetLidOpen(4, 60, 0, true);
     store.TickLid({4, 60, 0}, 1.0f);
-    const auto boxes = draw(store, {{4, 60, 0, block("minecraft:light_gray_shulker_box")},
-                                    {5, 60, 0, block("minecraft:undyed_shulker_box")},
-                                    {6, 60, 0, palette.ShulkerBox("minecraft:black_shulker_box", 3)}});
+    const auto boxes =
+        draw(store, {{4, 60, 0, block("minecraft:light_gray_shulker_box")},
+                     {5, 60, 0, block("minecraft:undyed_shulker_box")},
+                     {6, 60, 0, block("minecraft:black_shulker_box", {{"facing_direction", 3}})}});
     Check(boxes.size() == 3 && boxes[0].model == BlockEntityModel::ShulkerBox && boxes[0].face == 4 &&
               boxes[0].color == 8,
           "a Bedrock shulker box takes its direction from the block entity");
@@ -559,15 +556,11 @@ int main() {
           "respawned entity was removed with the corpses");
 
     auto& palette = BlockPalette::Instance();
-    using State = BlockPalette::StateValue;
-    const std::vector<std::pair<std::string, State>> footStates = {{"direction", {State::Int, 0, ""}},
-                                                                   {"head_piece_bit", {State::Bool, 0, ""}}};
+    const StateList footStates = {{"direction", int32_t{0}}, {"head_piece_bit", false}};
     auto headStates = footStates;
-    headStates[1].second.i = 1;
+    headStates[1].second = true;
     const auto makeBed = [&](const auto& states) {
-        const auto hash = BlockPalette::HashState("minecraft:bed", states);
-        palette.LearnState(hash, "minecraft:bed", states);
-        return palette.Intern(hash);
+        return palette.Registry().Intern("minecraft:bed", states);
     };
     const auto foot = makeBed(footStates), head = makeBed(headStates);
     BlockEntityStore store;

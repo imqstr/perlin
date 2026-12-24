@@ -152,8 +152,9 @@ namespace perlin::server {
         drop(inventory.offhand);
         drop(inventory.cursor);
         std::ranges::for_each(inventory.craft, drop);
-        actors.SpawnExperience(who.DimensionId(), who.X(), who.Y() - 1.0, who.Z(),
-                               std::min(who.XpLevel() * 7, 100));
+        actors.In(who.DimensionId())
+            .Spawn()
+            .experience(who.X(), who.Y() - 1.0, who.Z(), std::min(who.XpLevel() * 7, 100));
         who.Get<player::Experience>() = {};
         who.SendInventory();
         players.ShowArmor(who);

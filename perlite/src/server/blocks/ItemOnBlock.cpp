@@ -48,7 +48,7 @@ namespace perlin::server {
 
     bool ItemOnBlock::Ignite(Session& by, const BlockPos& at, int face, bool charge) {
         if (bedrock::Blocks::Get().NameIs(blocks.Read(at).value_or(BlockRegistry::kAir), "minecraft:tnt")) {
-            if (!actors.In(at.dimension).SpawnPrimedTnt(at.x + 0.5, at.y, at.z + 0.5, 80))
+            if (!actors.In(at.dimension).Spawn().tnt(at.x + 0.5, at.y, at.z + 0.5, 80))
                 return false;
             blocks.Write(at, BlockRegistry::kAir);
         } else {
@@ -73,7 +73,7 @@ namespace perlin::server {
         const auto there = blocks.Read(spot);
         if (!MobRegistry::Instance().Find(mob) || !there || BlockSolid(*there) ||
             !by.InReach(spot.x, spot.y, spot.z) ||
-            !actors.In(at.dimension).Spawn(mob, spot.x + 0.5, spot.y, spot.z + 0.5, true))
+            !actors.In(at.dimension).Spawn().mob(mob, spot.x + 0.5, spot.y, spot.z + 0.5, true))
             return false;
         TakeOne(by);
         return true;

@@ -1,9 +1,14 @@
-#include "client/systems/multiplayer/GameSession.hpp"
-#include "util/Log.hpp"
-#include <mutex>
+#include "client/systems/multiplayer/session/LocalActors.hpp"
+#include "client/systems/multiplayer/session/PacketObservers.hpp"
 
-namespace perlin {
-    void GameSession::RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor) {
+#include <mutex>
+#include <utility>
+
+namespace perlin::session {
+    LocalActors::LocalActors(entity::EntityTracker& tracker, PacketObservers& observers)
+        : tracker(tracker), observers(observers) {}
+
+    void LocalActors::Record(uint64_t id, bool removed, const entity::LocalActor& actor) {
         if (!observers.tapActive.load(std::memory_order_acquire))
             return;
         const auto data = entity::EncodeLocalActor(id, removed, actor);
@@ -12,30 +17,25 @@ namespace perlin {
             observers.recordTap(recording::Incoming, entity::kLocalActorRecord, data);
     }
 
-    void GameSession::InjectIncoming(uint32_t id, const std::vector<uint8_t>& body) {
-        if (id != entity::kLocalActorRecord) {
-            HandleInjected(id, body);
-            return;
-        }
-        if (!IsReplay())
-            return;
-        uint64_t actorId = 0;
+    void LocalActors::Replay(const std::vector<uint8_t>& record) {
+        uint64_t id = 0;
         bool removed = false;
         entity::LocalActor actor;
-        if (!entity::DecodeLocalActor(body, actorId, removed, actor))
+        if (!entity::DecodeLocalActor(record, id, removed, actor))
             return;
         if (removed) {
-            entities.RemoveLocalActor(actorId);
-            localActors.erase(actorId);
-        } else if ((localActors.contains(actorId) || localActors.size() < entity::kLocalActorLimit) &&
-                   entities.UpsertLocalActor(actorId, actor))
-            localActors[actorId] = {"", std::move(actor)};
+            tracker.RemoveLocalActor(id);
+            actors.erase(id);
+        } else if ((actors.contains(id) || actors.size() < entity::kLocalActorLimit) &&
+                   tracker.UpsertLocalActor(id, actor))
+            actors[id] = {"", std::move(actor)};
     }
 
-    uint64_t GameSession::SpawnLocalActor(const std::string& owner, const entity::LocalActor& actor) {
-        if (owner.empty() || !entity::ValidLocalActor(actor) || GetState() != State::InGame)
+    uint64_t LocalActors::Spawn(const std::string& owner, const entity::LocalActor& actor,
+                                uint64_t ownRuntimeId) {
+        if (owner.empty() || !entity::ValidLocalActor(actor))
             return 0;
-        if (localActors.size() >= entity::kLocalActorLimit)
+        if (actors.size() >= entity::kLocalActorLimit)
             return 0;
         // Keep IDs distinct across sessions, including replay restarts.
         static uint64_t next = entity::kLocalActorIdBase;
@@ -44,69 +44,72 @@ namespace perlin {
             const uint64_t id = next++;
             if (!entity::IsLocalActorId(id))
                 return 0;
-            if (id == motionState.RuntimeId() || localActors.contains(id))
+            if (id == ownRuntimeId || actors.contains(id))
                 continue;
-            if (!entities.UpsertLocalActor(id, actor))
+            if (!tracker.UpsertLocalActor(id, actor))
                 continue;
-            localActors.emplace(id, OwnedLocalActor{owner, actor});
-            RecordLocalActor(id, false, actor);
+            actors.emplace(id, Owned{owner, actor});
+            Record(id, false, actor);
             return id;
         }
         return 0;
     }
-    bool GameSession::UpdateLocalActor(const std::string& owner, uint64_t id,
-                                       const entity::LocalActor& actor) {
+
+    bool LocalActors::Update(const std::string& owner, uint64_t id, const entity::LocalActor& actor) {
         if (!entity::ValidLocalActor(actor))
             return false;
-        auto it = localActors.find(id);
-        if (it == localActors.end() || it->second.owner != owner || owner.empty() ||
-            !entities.UpsertLocalActor(id, actor))
+        auto it = actors.find(id);
+        if (it == actors.end() || it->second.owner != owner || owner.empty() ||
+            !tracker.UpsertLocalActor(id, actor))
             return false;
         it->second.actor = actor;
-        RecordLocalActor(id, false, actor);
+        Record(id, false, actor);
         return true;
     }
-    bool GameSession::RemoveLocalActor(const std::string& owner, uint64_t id) {
-        auto it = localActors.find(id);
-        if (it == localActors.end() || it->second.owner != owner || owner.empty())
+
+    bool LocalActors::Remove(const std::string& owner, uint64_t id) {
+        auto it = actors.find(id);
+        if (it == actors.end() || it->second.owner != owner || owner.empty())
             return false;
-        entities.RemoveLocalActor(id);
-        localActors.erase(it);
-        RecordLocalActor(id, true);
+        tracker.RemoveLocalActor(id);
+        actors.erase(it);
+        Record(id, true);
         return true;
     }
+
     std::vector<std::pair<uint64_t, entity::LocalActor>>
-    GameSession::LocalActors(const std::string& owner) const {
+    LocalActors::OwnedBy(const std::string& owner) const {
         std::vector<std::pair<uint64_t, entity::LocalActor>> out;
-        for (const auto& [id, owned] : localActors)
+        for (const auto& [id, owned] : actors)
             if (!owner.empty() && owned.owner == owner)
                 out.emplace_back(id, owned.actor);
         return out;
     }
-    std::optional<entity::LocalActor> GameSession::FindLocalActor(const std::string& owner,
-                                                                  uint64_t id) const {
-        const auto it = localActors.find(id);
-        if (owner.empty() || it == localActors.end() || it->second.owner != owner)
+
+    std::optional<entity::LocalActor> LocalActors::Find(const std::string& owner, uint64_t id) const {
+        const auto it = actors.find(id);
+        if (owner.empty() || it == actors.end() || it->second.owner != owner)
             return std::nullopt;
         return it->second.actor;
     }
-    void GameSession::SweepLocalActors(const std::set<std::string>& running) {
-        for (auto it = localActors.begin(); it != localActors.end();) {
+
+    void LocalActors::Sweep(const std::set<std::string>& running) {
+        for (auto it = actors.begin(); it != actors.end();) {
             if (it->second.owner.empty() || running.contains(it->second.owner)) {
                 ++it;
                 continue;
             }
-            entities.RemoveLocalActor(it->first);
-            RecordLocalActor(it->first, true);
-            it = localActors.erase(it);
+            tracker.RemoveLocalActor(it->first);
+            Record(it->first, true);
+            it = actors.erase(it);
         }
-    }
-    void GameSession::ClearLocalActors() {
-        for (const auto& [id, actor] : localActors) {
-            entities.RemoveLocalActor(id);
-            RecordLocalActor(id, true);
-        }
-        localActors.clear();
     }
 
+    void LocalActors::Clear() {
+        for (const auto& [id, actor] : actors) {
+            tracker.RemoveLocalActor(id);
+            Record(id, true);
+        }
+        actors.clear();
+    }
 }

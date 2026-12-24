@@ -13,8 +13,13 @@ namespace perlin::server {
     inline void StoreColumns(std::span<const uint16_t> blocks, int height, ChunkColumn& out) {
         std::array<uint16_t, kCells> cells;
         for (int y0 = 0; y0 < height; y0 += 16) {
-            for (int column = 0; column < 256; ++column) {
-                std::copy_n(blocks.begin() + column * height + y0, 16, cells.begin() + column * 16);
+            for (int x = 0; x < 16; ++x) {
+                for (int z = 0; z < 16; ++z) {
+                    const uint16_t* column = blocks.data() + (x * 16 + z) * height + y0;
+                    for (int y = 0; y < 16; ++y) {
+                        cells[static_cast<size_t>(CellIndex(x, y, z))] = column[y];
+                    }
+                }
             }
             out.SetSection((y0 - kMinY) / 16, cells.data());
         }

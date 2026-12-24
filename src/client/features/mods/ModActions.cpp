@@ -8,7 +8,7 @@
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "util/Paths.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include <perlin/peer_api.hpp>
 
 #include <algorithm>
@@ -215,7 +215,7 @@ namespace perlin {
                 return Status::Unavailable;
             static const int kOff[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                            {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
-            const BlockPalette& palette = BlockPalette::Instance();
+            const BlockRegistry& palette = BlockRegistry::Instance();
             const auto nameAt = [&](int bx, int by, int bz) {
                 bool loaded = false;
                 const uint16_t id = modLive->NetLevel().GetBlock(bx, by, bz, loaded);
@@ -378,7 +378,7 @@ namespace perlin {
             const uint32_t id = r.get<uint32_t>();
             if (!r.Ok())
                 return Status::BadArguments;
-            const char* name = GameSession::PacketName(id);
+            const char* name = proto::PacketName(id);
             const std::string text = name ? name : "";
             w.raw(text.data(), text.size());
             return Status::Ok;

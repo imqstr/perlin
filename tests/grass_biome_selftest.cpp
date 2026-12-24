@@ -6,7 +6,7 @@
 #include "client/systems/renderer/chunk/mesh/BedrockPlants.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "util/FileIo.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -210,14 +210,13 @@ int main() {
         Check(false, "grass block appearances did not load");
         return 1;
     }
-    auto& palette = BlockPalette::Instance();
+    auto& palette = BlockRegistry::Instance();
     const auto id = [&](const char* name) {
-        return palette.Intern(BlockPalette::HashState(name, {}));
+        return palette.Intern(name);
     };
     const auto grass = id("minecraft:grass_block"), shortGrass = id("minecraft:short_grass");
     const auto tallId = [&](int upper) {
-        return palette.Intern(BlockPalette::HashState(
-            "minecraft:tall_grass", {{"upper_block_bit", {BlockPalette::StateValue::Bool, upper, {}}}}));
+        return palette.Intern("minecraft:tall_grass", {{"upper_block_bit", upper != 0}});
     };
     const auto tallLower = tallId(0), tallUpper = tallId(1);
 

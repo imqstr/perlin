@@ -10,7 +10,7 @@
 #include "client/systems/actor/ClassicVisuals.hpp"
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/entity/EntityColor.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/entity/CapeGeometry.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
 

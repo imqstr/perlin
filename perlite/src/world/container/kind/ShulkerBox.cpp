@@ -1,7 +1,6 @@
 #include "world/container/kind/ShulkerBox.hpp"
 
 #include "server/level/ActorWorlds.hpp"
-#include "server/level/DroppedItems.hpp"
 #include "world/container/ContainerKind.hpp"
 #include "world/inventory/ItemNbt.hpp"
 #include "world/level/block/BlockCatalog.hpp"
@@ -25,11 +24,10 @@ namespace perlin::server {
         }
     }
 
-    ShulkerBoxBehaviour::ShulkerBoxBehaviour(const BlockWorld& blocks, ActorWorlds& actors,
-                                             DroppedItems& items)
+    ShulkerBoxBehaviour::ShulkerBoxBehaviour(const BlockWorld& blocks, ActorWorlds& actors)
         : StorageBehaviour(
               {.slots = 27, .slotType = proto::ContainerSlotType::Shulker, .actorId = "ShulkerBox"}),
-          blocks(blocks), actors(actors), items(items) {}
+          blocks(blocks), actors(actors) {}
 
     ContainerNews ShulkerBoxBehaviour::Tick(BlockContainer& c) {
         if (!c.lidOpen)
@@ -48,7 +46,6 @@ namespace perlin::server {
             push.by[axis] = way[axis] * kStep;
         }
         actors.Shove(push);
-        items.Shove(push);
         return ContainerNews::None;
     }
 

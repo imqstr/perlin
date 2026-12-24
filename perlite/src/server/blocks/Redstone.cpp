@@ -280,14 +280,15 @@ namespace perlin::server {
         std::vector<BlockPos> machines;
         const auto range = RangeOf(dimension);
         for (int s = range.FirstSection(); s < range.FirstSection() + range.SectionCount(); ++s) {
-            const auto& section = column.SectionAt(s);
-            if (!section.cells && !Relevant(section.uniform))
+            const ChunkSection& section = column.SectionAt(s);
+            if (!section.MayContain([this](uint16_t id) {
+                    return Relevant(id);
+                }))
                 continue;
             for (int x = 0; x < 16; ++x)
                 for (int z = 0; z < 16; ++z)
                     for (int y = 0; y < 16; ++y) {
-                        const uint16_t id =
-                            section.cells ? (*section.cells)[CellIndex(x, y, z)] : section.uniform;
+                        const uint16_t id = section.Block(CellIndex(x, y, z));
                         if (!Relevant(id))
                             continue;
                         const BlockPos at{dimension, pos.x * 16 + x, kMinY + s * 16 + y, pos.z * 16 + z};

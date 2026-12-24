@@ -213,7 +213,7 @@ namespace perlin {
 
     bool bedrock::Session::ConnectWithRetry(const std::string& host, uint16_t port, bool transfer,
                                             bool reconnect) {
-        auto& connection = game.connectionState;
+        auto& connection = game.Connection();
 
         const bool direct = !connection.friendLease && !injectedTransport;
         const bool realm = connection.friendLease && (connection.friendLease->realmId != 0 ||
@@ -237,12 +237,12 @@ namespace perlin {
                                                    reconnect};
         if (ConnectImpl(destination, destinationPort, preference))
             return true;
-        if (game.Cancelled() || embedded)
+        if (game.Connection().Cancelled() || embedded)
             return false;
         const auto lost = connection.report.Disconnect();
         const auto recovery =
             session::RecoverJoin(direct, realm, transfer, lost.connectionLost, lost.reason, lost.message,
-                                 packsCompletedSent, game.loadProgress.startGameSeen);
+                                 packsCompletedSent, game.Loading().startGameSeen);
         if (recovery != session::JoinRecovery::None) {
             const bool uncached = recovery == session::JoinRecovery::UncachedLogin;
             Log("bedrock", "{}",
@@ -251,11 +251,11 @@ namespace perlin {
             ResetForTransfer();
             // Let the proxy retire the previous peer. Never sleep the render thread.
             for (int step = 0; step < (uncached ? 30 : 10); ++step) {
-                if (game.Cancelled())
+                if (game.Connection().Cancelled())
                     return false;
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
             }
-            if (game.Cancelled())
+            if (game.Connection().Cancelled())
                 return false;
             if (realm) {
                 if (!RefreshRealm(destination, destinationPort))
@@ -293,7 +293,7 @@ namespace perlin {
     }
 
     void bedrock::Session::SetOutdated(int who) {
-        auto& connection = game.connectionState;
+        auto& connection = game.Connection();
 
         const int theirs = net ? net->Info().advertisedProtocol : 0;
         const std::string version = net ? net->Info().advertisedVersion : std::string();
@@ -309,13 +309,13 @@ namespace perlin {
     }
 
     bool bedrock::Session::FinishAuthentication() {
-        auto& connection = game.connectionState;
+        auto& connection = game.Connection();
 
         if (!connection.authTask.valid())
             return true;
         const auto result = connection.authTask.get();
         if (!result.first) {
-            game.FailConnect("online login failed: " + result.second);
+            game.Connection().Fail("online login failed: " + result.second);
             return false;
         }
         if (connection.swapKey) {
@@ -325,7 +325,7 @@ namespace perlin {
         game.identity->SetMultiplayerToken(connection.onlineCreds.multiplayerToken,
                                            connection.onlineCreds.issuer);
         if (!connection.onlineCreds.gamertag.empty())
-            game.playerName = connection.onlineCreds.gamertag;
+            game.Connection().playerName = connection.onlineCreds.gamertag;
         return true;
     }
 
@@ -339,38 +339,40 @@ namespace perlin {
 
     bool bedrock::Session::ConnectImpl(const std::string& host, uint16_t port,
                                        const nethernet::JoinPreference& preference) {
-        auto& stats = game.networkStats;
+        auto& stats = game.Stats();
 
         const bool transfer = preference.transfer;
-        if (game.Cancelled())
+        if (game.Connection().Cancelled())
             return false;
         const bool embedded = injectedTransport && injectedTransport->IsLocalLoopback();
-        const bool direct = !injectedTransport && !game.connectionState.friendLease;
-        game.connectionState.loginRejection = session::OutdatedSide::None;
-        const int previousProtocol = game.connectionState.Protocol();
-        const std::string previousVersion = game.connectionState.gameVersion;
-        game.connectionState.lastHost = host;
-        game.connectionState.lastPort = port;
-        game.connectionState.report.Clear();
+        const bool direct = !injectedTransport && !game.Connection().friendLease;
+        game.Connection().loginRejection = session::OutdatedSide::None;
+        const int previousProtocol = game.Connection().Protocol();
+        const std::string previousVersion = game.Connection().gameVersion;
+        game.Connection().lastHost = host;
+        game.Connection().lastPort = port;
+        game.Connection().report.Clear();
         if (!transfer)
             game.Disconnect();
-        game.serverUi.tabPlayers.clear();
-        game.serverUi.ownSkin.reset();
-        game.serverUi.permByUid.clear();
+        game.ServerUi().tabPlayers.clear();
+        game.ServerUi().ownSkin.reset();
+        game.ServerUi().permByUid.clear();
         lastSentSkinName.clear();
-        game.connectionState.SetShieldItem(-1);
+        game.Connection().SetShieldItem(-1);
         // Item registries merge within a connection; start each one empty.
         ServerBlocks::Instance().ClearItems();
-        game.ResetServerGui();
-        game.cameraEffects.Reset();
-        game.ResetLocalPlayer();
+        game.ServerUi().Reset();
+        game.Camera().Reset();
+        game.Player().Reset();
+        game.Movement().ResetSeat();
         ChunkCodec::ResetDimensions();
         joinStarted = std::chrono::steady_clock::now();
         firstTerrainReceived = false;
-        game.state = GameSession::State::Connecting;
+        game.Connection().stage = session::ConnectionStage::Connecting;
         stats.diagLostLogged = false;
-        game.ResetMovementProtocolState();
-        game.loadProgress.ResetSpawn();
+        game.Movement().ResetProtocol();
+        game.Loading().ResetPlacement();
+        game.Loading().ResetSpawn();
         stats.latencyRequests = 0;
         stats.latencyReplies = 0;
         stats.latencyReplyFailures = 0;
@@ -386,8 +388,9 @@ namespace perlin {
         stats.nextTransportSample = {};
 
         game.ResetSessionItems();
-        game.ResetActiveEffects();
-        game.cooldowns.definitions.clear();
+        game.Player().ResetEffects();
+        game.Movement().serverMotions.clear();
+        game.Cooldowns().definitions.clear();
         game.inventoryState.itemNames.clear();
         game.ResetCreativeCatalog();
 
@@ -397,7 +400,7 @@ namespace perlin {
             net.reset();
         }
         packs.Reset();
-        game.netLevel.SetBiomeWeather({});
+        game.NetLevel().SetBiomeWeather({});
         if (transfer && game.identity && game.identity->Valid()) {
         } else {
 
@@ -405,17 +408,17 @@ namespace perlin {
             int64_t cachedMinutes = 0;
 
             std::shared_future<bool> pendingLogin;
-            game.connectionState.onlineCreds = {};
-            if ((game.account || embedded) && !game.connectionState.accountKey.empty()) {
+            game.Connection().onlineCreds = {};
+            if ((game.Connection().account || embedded) && !game.Connection().accountKey.empty()) {
                 std::lock_guard lock(gLoginMutex);
-                if (const auto it = gLogins.find(game.connectionState.accountKey); it != gLogins.end()) {
+                if (const auto it = gLogins.find(game.Connection().accountKey); it != gLogins.end()) {
                     const CachedLogin& c = it->second;
                     if (!embedded && c.pending.valid() &&
                         c.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                         pendingLogin = c.pending;
                     else if (Fresh(c)) {
                         cachedKey = c.key;
-                        game.connectionState.onlineCreds = c.creds;
+                        game.Connection().onlineCreds = c.creds;
                         cachedMinutes = (c.expires - NowSeconds()) / 60;
                     }
                 }
@@ -423,21 +426,21 @@ namespace perlin {
             game.identity =
                 cachedKey ? std::make_unique<ClientIdentity>(cachedKey) : std::make_unique<ClientIdentity>();
             if (!game.identity->Valid()) {
-                game.FailConnect("identity keygen failed");
+                game.Connection().Fail("identity keygen failed");
                 return false;
             }
-            game.connectionState.playerUuid = RandomUuid();
+            game.Connection().playerUuid = RandomUuid();
             if (cachedKey) {
                 Log("auth", "reusing the sign-in from earlier ({} min left)", cachedMinutes);
-                game.connectionState.authTask = std::async(std::launch::deferred, [] {
+                game.Connection().authTask = std::async(std::launch::deferred, [] {
                     return std::make_pair(true, std::string());
                 });
             } else if (pendingLogin.valid()) {
                 const std::string publicKey = game.identity->PublicKeyB64();
                 ClientIdentity* identityPtr = game.identity.get();
-                game.connectionState.authTask =
+                game.Connection().authTask =
                     std::async(std::launch::async, [this, pendingLogin, publicKey, identityPtr] {
-                        auto& connection = game.connectionState;
+                        auto& connection = game.Connection();
 
                         pendingLogin.wait();
                         {
@@ -449,44 +452,45 @@ namespace perlin {
                             }
                         }
                         std::string authError;
-                        const bool ok = game.account->LoginMinecraft(publicKey, kBedrockVersion,
-                                                                     connection.onlineCreds, authError);
+                        const bool ok = game.Connection().account->LoginMinecraft(
+                            publicKey, kBedrockVersion, connection.onlineCreds, authError);
                         if (ok)
                             StoreLogin(connection.accountKey, identityPtr->Key(), connection.onlineCreds);
                         return std::make_pair(ok, authError);
                     });
-            } else if (game.account && !embedded) {
+            } else if (game.Connection().account && !embedded) {
                 constexpr const char* kServiceGameVersion = kBedrockVersion;
                 ClientIdentity* identityPtr = game.identity.get();
                 const std::string publicKey = game.identity->PublicKeyB64();
-                game.connectionState.authTask =
+                game.Connection().authTask =
                     std::async(std::launch::async, [this, publicKey, kServiceGameVersion, identityPtr] {
-                        auto& connection = game.connectionState;
+                        auto& connection = game.Connection();
 
                         std::string authError;
-                        const bool ok = game.account->LoginMinecraft(publicKey, kServiceGameVersion,
-                                                                     connection.onlineCreds, authError);
+                        const bool ok = game.Connection().account->LoginMinecraft(
+                            publicKey, kServiceGameVersion, connection.onlineCreds, authError);
                         if (ok)
                             StoreLogin(connection.accountKey, identityPtr->Key(), connection.onlineCreds);
                         return std::make_pair(ok, authError);
                     });
-            } else if (game.identity->BuildMultiplayerToken(game.playerName, game.connectionState.playerUuid)
+            } else if (game.identity
+                           ->BuildMultiplayerToken(game.Connection().playerName, game.Connection().playerUuid)
                            .empty()) {
-                game.FailConnect("multiplayer token build failed");
+                game.Connection().Fail("multiplayer token build failed");
                 return false;
             }
         }
         Log("perlin", "connecting to {}:{} transport=nethernet", host, port);
         bool authFailed = false;
         const auto resolveIdentity = [&]() -> const ClientIdentity* {
-            if (!FinishAuthentication() || game.Cancelled()) {
+            if (!FinishAuthentication() || game.Connection().Cancelled()) {
                 authFailed = true;
                 return nullptr;
             }
             TraceJoin("authentication ready");
             return game.identity.get();
         };
-        if ((!direct || game.Cancelled()) && !resolveIdentity())
+        if ((!direct || game.Connection().Cancelled()) && !resolveIdentity())
             return false;
         if (injectedTransport) {
             net = std::move(injectedTransport);
@@ -500,147 +504,147 @@ namespace perlin {
                 route.httpFallback = route.https;
             }
             auto nether = std::make_unique<NetherNet>();
-            if (!(game.connectionState.friendLease
-                      ? nether->ConnectFriend(*game.connectionState.friendLease, *game.identity)
+            if (!(game.Connection().friendLease
+                      ? nether->ConnectFriend(*game.Connection().friendLease, *game.identity)
                       : nether->Connect(host, route, resolveIdentity, 10, preference,
-                                        &game.connectionState.cancelled))) {
+                                        &game.Connection().cancelled))) {
                 if (authFailed)
                     return false;
-                game.LoseConnection("transport: NetherNet: " + nether->LastError());
+                game.Connection().Lose("transport: NetherNet: " + nether->LastError());
                 return false;
             }
             if (direct)
                 game.signalingRoute = route;
             net = std::move(nether);
         }
-        if (game.Cancelled()) {
+        if (game.Connection().Cancelled()) {
             net->Disconnect();
             return false;
         }
         Log("perlin", "connected via NetherNet");
-        game.connectionState.SetProtocol(net->Info().protocol);
-        if (game.connectionState.Protocol() <= 0) {
-            game.FailConnect(net->LastError().empty() ? "server reported no protocol version"
-                                                      : net->LastError());
+        game.Connection().SetProtocol(net->Info().protocol);
+        if (game.Connection().Protocol() <= 0) {
+            game.Connection().Fail(net->LastError().empty() ? "server reported no protocol version"
+                                                            : net->LastError());
             return false;
         }
 
-        game.connectionState.serverAddress = game.connectionState.friendLease
-                                                 ? game.connectionState.friendLease->hostNetworkId
-                                                 : host + ":" + std::to_string(port);
-        game.connectionState.gameVersion = net->Info().version;
-        if (game.connectionState.gameVersion.empty())
-            game.connectionState.gameVersion = kBedrockVersion;
+        game.Connection().serverAddress = game.Connection().friendLease
+                                              ? game.Connection().friendLease->hostNetworkId
+                                              : host + ":" + std::to_string(port);
+        game.Connection().gameVersion = net->Info().version;
+        if (game.Connection().gameVersion.empty())
+            game.Connection().gameVersion = kBedrockVersion;
         if (!direct) {
             const auto protocolSelection = session::SelectLoginProtocol(
-                game.connectionState.Protocol(), net->Info().advertisedProtocol, previousProtocol, transfer,
-                game.connectionState.protocolOverride, preference.retryCurrent);
+                game.Connection().Protocol(), net->Info().advertisedProtocol, previousProtocol, transfer,
+                game.Connection().protocolOverride, preference.retryCurrent);
             using ProtocolSource = session::LoginProtocolSelection::Source;
             if (protocolSelection.source == ProtocolSource::Override) {
                 Log("bedrock", "announcing protocol {} ({}) instead of {}",
-                    game.connectionState.protocolOverride,
-                    game.connectionState.versionOverride.empty() ? game.connectionState.gameVersion
-                                                                 : game.connectionState.versionOverride,
-                    game.connectionState.Protocol());
-                game.connectionState.SetProtocol(game.connectionState.protocolOverride);
-                if (!game.connectionState.versionOverride.empty())
-                    game.connectionState.gameVersion = game.connectionState.versionOverride;
+                    game.Connection().protocolOverride,
+                    game.Connection().versionOverride.empty() ? game.Connection().gameVersion
+                                                              : game.Connection().versionOverride,
+                    game.Connection().Protocol());
+                game.Connection().SetProtocol(game.Connection().protocolOverride);
+                if (!game.Connection().versionOverride.empty())
+                    game.Connection().gameVersion = game.Connection().versionOverride;
             } else if (protocolSelection.source == ProtocolSource::CurrentRetry) {
-                game.connectionState.SetProtocol(protocolSelection.protocol);
-                game.connectionState.gameVersion = kBedrockVersion;
+                game.Connection().SetProtocol(protocolSelection.protocol);
+                game.Connection().gameVersion = kBedrockVersion;
                 Log("bedrock", "retrying the destination with current protocol {} ({})",
-                    game.connectionState.Protocol(), game.connectionState.gameVersion);
+                    game.Connection().Protocol(), game.Connection().gameVersion);
             } else if (protocolSelection.source == ProtocolSource::Advertisement) {
                 const int theirs = protocolSelection.protocol;
                 Log("bedrock", "speaking the server's protocol {} ({})", theirs,
                     net->Info().advertisedVersion);
-                game.connectionState.SetProtocol(theirs);
+                game.Connection().SetProtocol(theirs);
                 if (!net->Info().advertisedVersion.empty())
-                    game.connectionState.gameVersion = net->Info().advertisedVersion;
+                    game.Connection().gameVersion = net->Info().advertisedVersion;
             } else if (protocolSelection.source == ProtocolSource::Transfer) {
-                game.connectionState.SetProtocol(protocolSelection.protocol);
+                game.Connection().SetProtocol(protocolSelection.protocol);
                 if (!previousVersion.empty())
-                    game.connectionState.gameVersion = previousVersion;
+                    game.Connection().gameVersion = previousVersion;
                 Log("bedrock", "keeping protocol {} ({}) across transfer; destination advertises {}",
-                    game.connectionState.Protocol(), game.connectionState.gameVersion,
+                    game.Connection().Protocol(), game.Connection().gameVersion,
                     net->Info().advertisedProtocol);
             }
         }
         // A remote server on an older version: join it with its protocol and say so, or refuse it if
         // the player turned that off. The singleplayer server is never refused.
-        if (game.connectionState.Protocol() < kBedrockProtocol && !net->IsLocalLoopback()) {
-            if (!game.connectionState.joinOlderServers) {
+        if (game.Connection().Protocol() < kBedrockProtocol && !net->IsLocalLoopback()) {
+            if (!game.Connection().joinOlderServers) {
                 SetOutdated(2);
-                game.FailConnect("this server runs an older Minecraft (" + game.connectionState.gameVersion +
-                                 "); turn on Join Older Servers in the settings to join it");
+                game.Connection().Fail("this server runs an older Minecraft (" +
+                                       game.Connection().gameVersion +
+                                       "); turn on Join Older Servers in the settings to join it");
                 return false;
             }
-            if (!transfer || previousProtocol != game.connectionState.Protocol()) {
-                game.serverUi.toasts.push_back(
+            if (!transfer || previousProtocol != game.Connection().Protocol()) {
+                game.ServerUi().toasts.push_back(
                     {"Older server",
-                     "This server runs Minecraft " + game.connectionState.gameVersion +
+                     "This server runs Minecraft " + game.Connection().gameVersion +
                          ", older than Perlin's " + kBedrockVersion + ". Some things may not work.",
                      true});
             }
         }
-        net::context::SetProtocol(game.connectionState.Protocol());
-        Log("bedrock", "login profile: protocol {} version {}", game.connectionState.Protocol(),
-            game.connectionState.gameVersion);
+        net::context::SetProtocol(game.Connection().Protocol());
+        Log("bedrock", "login profile: protocol {} version {}", game.Connection().Protocol(),
+            game.Connection().gameVersion);
         proto::RequestNetworkSettingsPacket request;
-        request.clientProtocol = game.connectionState.Protocol();
+        request.clientProtocol = game.Connection().Protocol();
         if (!game.Send(request)) {
-            game.FailConnect("failed to send RequestNetworkSettings");
+            game.Connection().Fail("failed to send RequestNetworkSettings");
             return false;
         }
         TraceJoin("network settings requested");
-        game.state = GameSession::State::WaitingNetworkSettings;
+        game.Connection().stage = session::ConnectionStage::WaitingNetworkSettings;
         if (!FinishAuthentication())
             return false;
 
         auto start = std::chrono::steady_clock::now();
-        uint64_t seenPackets = game.PacketsReceived();
-        while (!game.Cancelled() && game.state != GameSession::State::InGame &&
-               game.state != GameSession::State::Failed) {
+        uint64_t seenPackets = game.Stats().ReceiveTotals().packets;
+        while (!game.Connection().Cancelled() && !game.Connection().InGame() && !game.Connection().Failed()) {
             game.StartRequestedTransfer();
             game.Update();
-            const uint64_t received = game.PacketsReceived();
+            const uint64_t received = game.Stats().ReceiveTotals().packets;
             if (received != seenPackets) {
                 seenPackets = received;
                 start = std::chrono::steady_clock::now();
             }
             if (std::chrono::steady_clock::now() - start > std::chrono::seconds(60)) {
-                game.LoseConnection("handshake timed out in state " +
-                                    std::to_string(static_cast<int>(game.state.load())));
+                game.Connection().Lose("handshake timed out in state " +
+                                       std::to_string(static_cast<int>(game.Connection().stage.load())));
             }
-            if (game.state == GameSession::State::InGame || game.state == GameSession::State::Failed)
+            if (game.Connection().InGame() || game.Connection().Failed())
                 break;
             if (net && net->SupportsReceiveWait())
                 net->WaitForData(std::chrono::milliseconds(10));
             else
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
-        return !game.Cancelled() && game.state == GameSession::State::InGame;
+        return !game.Connection().Cancelled() && game.Connection().InGame();
     }
 
     bool bedrock::Session::SendLogin() {
-        auto& connection = game.connectionState;
+        auto& connection = game.Connection();
 
         std::string error;
         const bool useOnlineIdentity = !connection.onlineCreds.multiplayerToken.empty();
         const auto login = BuildOfflineLogin(
-            connection.Protocol(), game.playerName, connection.gameVersion, connection.serverAddress,
-            *game.identity, game.loadProgress.maxViewDistance, connection.inputDevice, game.skin,
-            useOnlineIdentity ? &connection.onlineCreds : nullptr,
+            connection.Protocol(), game.Connection().playerName, connection.gameVersion,
+            connection.serverAddress, *game.identity, game.Loading().maxViewDistance, connection.inputDevice,
+            game.Connection().skin, useOnlineIdentity ? &connection.onlineCreds : nullptr,
             connection.friendLease ? connection.friendLease->nonce : std::string(), connection.playerUuid,
             error);
         if (!login) {
-            game.FailConnect("login build failed: " + error);
+            game.Connection().Fail("login build failed: " + error);
             return false;
         }
         Log("bedrock", "sending Login (protocol {})", connection.Protocol());
         if (game.Send(*login))
             return true;
-        game.FailConnect("failed to send Login");
+        game.Connection().Fail("failed to send Login");
         return false;
     }
 

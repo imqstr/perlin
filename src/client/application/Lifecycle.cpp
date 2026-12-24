@@ -20,10 +20,10 @@ namespace perlin {
         setStatusHint({});
         sessionReady = false;
         if (session) {
-            session->CancelConnect();
-            if (connectsInFlight.load() == 0 && !session->Transferring()) {
+            session->Connection().Cancel();
+            if (connectsInFlight.load() == 0 && !session->Connection().transferring) {
                 session->Disconnect();
-                session->SetFriendLease(nullptr);
+                session->Connection().friendLease = nullptr;
             }
             retiredSessions.push_back(std::move(session));
         }
@@ -60,7 +60,7 @@ namespace perlin {
 
     bool ClientApplication::holdsPicture() const {
         const GameSession* live = OwnedSession();
-        return live && live->GetState() == GameSession::State::InGame && !disconnect.IsOpen() &&
-               !replayStudio.Exporting() && loading.transition.HoldsPicture(Clock::now());
+        return live && live->Connection().InGame() && !disconnect.IsOpen() && !replayStudio.Exporting() &&
+               loading.transition.HoldsPicture(Clock::now());
     }
 }

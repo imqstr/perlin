@@ -101,14 +101,6 @@ namespace perlin::server::bedrock {
     }
 
     namespace {
-        std::string ValueText(const StateValue& v) {
-            if (const bool* b = std::get_if<bool>(&v))
-                return *b ? "true" : "false";
-            if (const int32_t* i = std::get_if<int32_t>(&v))
-                return std::to_string(*i);
-            return std::get<std::string>(v);
-        }
-
         // A permutation condition: state comparisons joined by &&, || and !, with parentheses.
         struct Expr {
             enum Kind : uint8_t { Eq, Ne, And, Or, Not } kind = Eq;
@@ -122,7 +114,7 @@ namespace perlin::server::bedrock {
                     std::string have;
                     for (const auto& [k, v] : states)
                         if (k == key) {
-                            have = ValueText(v);
+                            have = StateText(v);
                             break;
                         }
                     return (have == value) == (kind == Eq);

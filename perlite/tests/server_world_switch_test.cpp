@@ -12,6 +12,9 @@
 #include <vector>
 
 using namespace perlin::server;
+using perlin::kMinY;
+using perlin::kHeight;
+using perlin::BlockRegistry;
 using namespace perlin::server::testclient;
 
 namespace {
@@ -38,7 +41,7 @@ namespace {
         CHECK(server.Start(error));
         // Only the generator may set blocks.
         for (const char* rule : {"randomtickspeed", "domobspawning", "mobgriefing"})
-            CHECK(server.SetRule(rule, 0));
+            CHECK(server.rules.Set(rule, 0));
         Client c(server, "Alice");
         Join(c);
         proto::SetLocalPlayerAsInitializedPacket init;

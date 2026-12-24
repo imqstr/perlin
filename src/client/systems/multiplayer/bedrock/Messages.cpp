@@ -18,7 +18,7 @@ namespace perlin {
         proto::TextPacket p;
         p.category = proto::TextPacketCategory::Authored;
         p.type = proto::TextPacketType::Chat;
-        p.sourceName = playerName;
+        p.sourceName = Connection().playerName;
         p.message = message;
         Log("bedrock", "chat> {}", message);
         return Send(p);
@@ -53,12 +53,13 @@ namespace perlin {
     }
 
     bool bedrock::GameSession::SendSkinUpdate() {
-        if (state != State::InGame || (!skin.hasSkin() && !skin.hasCape()))
+        const LoadedSkin& skin = Connection().skin;
+        if (!Connection().InGame() || (!skin.hasSkin() && !skin.hasCape()))
             return false;
         proto::PlayerSkinPacket p;
-        const int64_t ownUid = motionState.SelfUid();
+        const int64_t ownUid = Movement().SelfUid();
         std::optional<net::Uuid> uuid;
-        for (const auto& player : serverUi.tabPlayers)
+        for (const auto& player : ServerUi().tabPlayers)
             if (ownUid != 0 && player.uid == ownUid) {
                 uuid = net::ParseWireUuidKey(player.uuid);
                 break;
@@ -100,7 +101,7 @@ namespace perlin {
             return false;
         bedrockSession.lastSentSkinName = skinId;
         // Show the player's new choice until the server answers with the skin it wants.
-        serverUi.ownSkin.reset();
+        ServerUi().ownSkin.reset();
         return true;
     }
 }

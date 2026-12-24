@@ -15,6 +15,13 @@ namespace perlin::session {
         using SentTap = std::function<void(uint32_t id, const std::vector<uint8_t>& body)>;
         using RecordTap = recording::Tap;
         using PacketHandler = std::function<void(uint32_t id, const std::vector<uint8_t>& body)>;
+
+        void SetDroppedPackets(std::vector<uint32_t> ids);
+        void SetDroppedOutgoing(std::vector<uint32_t> ids);
+        void SetRecordTap(RecordTap tap);
+        void SetSentTap(SentTap tap);
+        void TakeReplayClientEvents(std::vector<ReplayClientEvent>& out);
+
         PacketHandler onPacket;
         RecordTap recordTap;
         SentTap sentTap;
@@ -28,6 +35,8 @@ namespace perlin::session {
         std::shared_ptr<BlobCache> recordedBlobs;
         std::shared_ptr<BlobCache> replayBlobs; // set before the replay starts
         bool replayMode = false;
+        // While set, a change of dimension leaves the blocks alone: the world was kept from later on in
+        // the replay, and these packets only catch the rest of the session up with it.
         bool worldRetained = false;
         net::PacketDispatcher replayClientDispatcher;
         bool replayClientReady = false;

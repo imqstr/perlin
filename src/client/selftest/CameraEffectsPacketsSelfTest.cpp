@@ -24,12 +24,12 @@ namespace {
 
         Rig(selftest::Checker& checks, int protocol) : checks(checks), protocol(protocol) {
             session.BeginReplayMode("camera-effects", 7, protocol);
-            session.SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
+            session.Observers().SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
                 ++replies;
             });
         }
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         template <class Packet> std::vector<uint8_t> Body(const Packet& packet) {
@@ -391,7 +391,7 @@ namespace perlin::selftest {
             bedrock::GameSession beforePlayer;
             proto::ClientboundControlsSchemePacket control;
             control.scheme = proto::ClientboundControlsSchemePacketScheme::CameraRelative;
-            const net::context::ScopedSettings settings({beforePlayer.ServerProtocol(), -1});
+            const net::context::ScopedSettings settings({beforePlayer.Connection().Protocol(), -1});
             beforePlayer.InjectIncoming(control.kId, net::Encode(control));
             t.Equal(beforePlayer.Camera().ControlScheme(), -1,
                     "control-scheme packets require a local player before changing input behavior");

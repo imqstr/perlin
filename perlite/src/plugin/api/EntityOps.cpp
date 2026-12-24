@@ -1,9 +1,10 @@
 #include "plugin/api/Ops.hpp"
 
-#include "network/session/Session.hpp"
 #include "plugin/ActorApiPolicy.hpp"
 #include "server/level/ActorWorlds.hpp"
-#include "server/player/PlayerList.hpp"
+#include "world/actor/combat/Blasts.hpp"
+#include "world/actor/component/Components.hpp"
+#include "world/level/chunk/Chunk.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,34 +12,32 @@
 namespace perlin::server::api {
     using abi::Op;
 
-    void AddEntityOps(Ops& ops, ActorWorlds& actors, const PlayerList& players) {
+    void AddEntityOps(Ops& ops, ActorWorlds& actors) {
         ops.Handle<Op::EntitySpawn>([&](PluginCall&, const abi::EntitySpawnRequest& r) -> Result<uint64_t> {
             const auto range = RangeOf(kOverworld);
             if (!actorapi::Position(r.x, r.y, r.z, range.minY, range.MaxY()) || r.type.empty() ||
                 r.type.size() > 160)
                 return Fail(Status::BadArguments);
-            Mob* m = actors.In(kOverworld).Spawn(FullName(r.type), r.x, r.y, r.z, true);
+            const auto m = actors.In(kOverworld).Spawn().mob(FullName(r.type), r.x, r.y, r.z);
             if (!m)
                 return Fail(Status::BadArguments);
-            if (r.baby) {
-                m->baby = true;
-                for (Session* s : players.In(kOverworld))
-                    s->MobData(*m);
-            }
-            return m->id;
+            if (r.baby)
+                m.emplace<actor::Baby>();
+            return m.get<actor::ActorId>().value;
         });
         ops.Handle<Op::EntityList>(
             [&](PluginCall&, const abi::EntityListRequest& r) -> Result<abi::EntityListResponse> {
                 abi::EntityListResponse out;
                 const std::string type = r.type.empty() ? std::string() : FullName(r.type);
-                for (const Mob& m : actors.In(kOverworld).All()) {
-                    if (m.deathTime > 0)
+                for (const auto& m : actors.In(kOverworld).All()) {
+                    if (m.all_of<actor::Dying>())
                         continue;
                     const abi::ServerEntity e = EntityOf(m);
                     if (!type.empty() && e.type != type)
                         continue;
                     if (r.radius > 0) {
-                        const double dx = m.x - r.x, dy = m.y - r.y, dz = m.z - r.z;
+                        const auto& at = m.get<actor::Position>();
+                        const double dx = at.x - r.x, dy = at.y - r.y, dz = at.z - r.z;
                         if (dx * dx + dy * dy + dz * dz > r.radius * r.radius)
                             continue;
                     }
@@ -58,64 +57,59 @@ namespace perlin::server::api {
             if (!std::isfinite(r.amount) || r.amount < 0)
                 return Fail(Status::BadArguments);
             auto* manager = actors.Owner(r.entity);
-            if (!manager || !manager->Find(r.entity))
+            if (!manager)
                 return Fail(Status::NotFound);
-            return manager->Damage(r.entity, r.amount);
+            const auto target = manager->Find(r.entity);
+            const auto& at = target.get<actor::Position>();
+            return manager->Combat().hurt(target, {r.amount, at.x, at.z, nullptr, 0.0f});
         });
         ops.Handle<Op::EntityTeleport>([&](PluginCall&, const abi::EntityTeleportRequest& r) -> Result<void> {
-            Mob* m = actors.Find(r.entity);
-            if (!m)
+            ActorManager* manager = actors.Owner(r.entity);
+            if (!manager)
                 return Fail(Status::NotFound);
-            const auto range = RangeOf(actors.Owner(r.entity)->Dimension());
+            const auto range = RangeOf(manager->Dimension());
             if (!actorapi::Position(r.x, r.y, r.z, range.minY, range.MaxY()))
                 return Fail(Status::BadArguments);
-            m->x = r.x;
-            m->y = r.y;
-            m->z = r.z;
-            m->vx = m->vy = m->vz = 0;
-            m->onGround = false;
-            m->hasGoal = false;
-            m->groundPath.clear();
-            m->pathIndex = 0;
-            actors.Owner(m->id)->Moved(*m);
+            const auto m = manager->Find(r.entity);
+            m.get<actor::Position>() = {r.x, r.y, r.z};
+            m.get<actor::Velocity>() = {};
+            m.remove<actor::OnGround, actor::Goal, actor::GroundPath>();
+            m.emplace_or_replace<actor::Pushed>();
             return {};
         });
         ops.Handle<Op::EntitySetVelocity>(
             [&](PluginCall&, const abi::EntitySetVelocityRequest& r) -> Result<void> {
-                Mob* m = actors.Find(r.entity);
+                const auto m = actors.Find(r.entity);
                 if (!m)
                     return Fail(Status::NotFound);
                 if (!actorapi::Velocity(r.x, r.y, r.z))
                     return Fail(Status::BadArguments);
-                m->vx = r.x;
-                m->vy = r.y;
-                m->vz = r.z;
-                actors.Owner(m->id)->Moved(*m);
+                m.get<actor::Velocity>() = {r.x, r.y, r.z};
+                m.emplace_or_replace<actor::Pushed>();
                 return {};
             });
         ops.Handle<Op::EntityInfo>(
             [&](PluginCall&, const abi::EntityInfoRequest& r) -> Result<abi::ServerEntity> {
                 auto* manager = actors.Owner(r.entity);
-                const Mob* m = manager ? manager->Find(r.entity) : nullptr;
-                if (!m)
+                if (!manager)
                     return Fail(Status::NotFound);
-                return EntityOf(*m, manager->Dimension());
+                return EntityOf(manager->Find(r.entity), manager->Dimension());
             });
         ops.Handle<Op::EntitySetHealth>(
             [&](PluginCall&, const abi::EntitySetHealthRequest& r) -> Result<void> {
                 ActorManager* owner = actors.Owner(r.entity);
-                Mob* m = owner ? owner->Find(r.entity) : nullptr;
-                if (!m || m->deathTime > 0)
+                const auto m = owner ? owner->Find(r.entity) : entt::handle{};
+                if (!m || m.all_of<actor::Dying>())
                     return Fail(Status::NotFound);
                 if (!std::isfinite(r.health))
                     return Fail(Status::BadArguments);
                 if (r.health <= 0) {
-                    owner->Kill(r.entity);
+                    owner->Combat().die(m, nullptr);
                     return {};
                 }
-                m->health = std::min(r.health, m->maxHealth > 0 ? m->maxHealth : m->def->health);
-                for (Session* s : players.In(owner->Dimension()))
-                    s->MobHealth(*m);
+                auto& health = m.get<actor::Health>();
+                health.current = std::min(r.health, health.max);
+                m.emplace_or_replace<actor::HealthChanged>();
                 return {};
             });
         ops.Handle<Op::Explode>([&](PluginCall&, const abi::ExplodeRequest& r) -> Result<void> {
@@ -123,7 +117,7 @@ namespace perlin::server::api {
                 return Fail(Status::Unavailable);
             if (!std::isfinite(r.power) || r.power <= 0 || r.power > 32)
                 return Fail(Status::BadArguments);
-            actors.In(kOverworld).Explosion(r.x, r.y, r.z, r.power, 0, r.breakBlocks);
+            actor::Blasts(actors.In(kOverworld).World()).explode(r.x, r.y, r.z, r.power, 0, r.breakBlocks);
             return {};
         });
     }

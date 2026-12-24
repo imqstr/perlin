@@ -1,6 +1,6 @@
 #include "world/level/lighting/LightRegistry.hpp"
 
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -14,20 +14,9 @@
 
 namespace perlin {
     namespace {
-        std::string StateText(uint16_t id, const std::string& key) {
-            for (const auto& [name, value] : BlockPalette::Instance().States(id)) {
-                if (name != key)
-                    continue;
-                switch (value.kind) {
-                case BlockPalette::StateValue::Bool:
-                    return value.i ? "true" : "false";
-                case BlockPalette::StateValue::Int:
-                    return std::to_string(value.i);
-                default:
-                    return value.s;
-                }
-            }
-            return {};
+        std::string TextOf(uint16_t id, const std::string& key) {
+            const StateValue* value = BlockRegistry::Instance().State(id, key);
+            return value ? StateText(*value) : std::string();
         }
 
         int Clamp(int v) {
@@ -315,11 +304,11 @@ namespace perlin {
         if (rule.value >= 0)
             return rule.value;
         for (const auto& [key, expected] : rule.conditions)
-            if (StateText(id, key) != expected)
+            if (TextOf(id, key) != expected)
                 return rule.fallback;
         if (rule.state.empty())
             return rule.fallback;
-        const std::string text = StateText(id, rule.state);
+        const std::string text = TextOf(id, rule.state);
         if (rule.linear)
             return text.empty() ? rule.fallback : Clamp(std::atoi(text.c_str()));
         const auto it = rule.map.find(text);
@@ -344,7 +333,7 @@ namespace perlin {
             return props;
         }
 
-        const std::string name = BlockPalette::Instance().Name(id);
+        const std::string name = BlockRegistry::Instance().Name(id);
         std::shared_lock lock(mutex);
 
         int emission = -1, opacity = -1;

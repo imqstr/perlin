@@ -5,6 +5,9 @@
 #include "plugin/ApiTypes.hpp"
 #include "plugin/PluginHost.hpp"
 #include "server/level/ActorWorlds.hpp"
+#include "world/actor/component/Definition.hpp"
+#include "world/actor/component/Dying.hpp"
+#include "world/actor/component/Health.hpp"
 #include "server/level/Dimensions.hpp"
 #include "server/player/PlayerList.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -85,13 +88,13 @@ namespace perlin::server {
             return;
         std::vector<abi::EventContentActors> batches;
         for (int d = 0; d < kDimensionCount; ++d) {
-            for (const auto& actor : actors.In(d).All()) {
-                if (!actor.def || actor.deathTime || actor.health <= 0 ||
-                    std::string_view(actor.def->id).starts_with("minecraft:"))
+            for (const auto& mob : actors.In(d).All()) {
+                if (mob.all_of<actor::Dying>() || mob.get<actor::Health>().current <= 0 ||
+                    std::string_view(mob.get<actor::Definition>().def->id).starts_with("minecraft:"))
                     continue;
                 if (batches.empty() || batches.back().actors.size() == 128)
                     batches.push_back({tick, {}});
-                batches.back().actors.push_back(api::EntityOf(actor, d));
+                batches.back().actors.push_back(api::EntityOf(mob, d));
             }
         }
         for (const auto& batch : batches)
@@ -170,8 +173,8 @@ namespace perlin::server {
         std::string type;
         if (players.Find(target))
             type = "minecraft:player";
-        else if (const Mob* m = actors.Find(target))
-            type = api::EntityOf(*m).type;
+        else if (const auto mob = actors.Find(target))
+            type = api::EntityOf(mob).type;
         if (host.Dispatch<abi::Event::PlayerAttack>({who.Id(), target, type, damage}))
             return true;
         if (const auto v = host.AmendedNumber("damage"))
@@ -179,12 +182,12 @@ namespace perlin::server {
         return false;
     }
 
-    bool PluginEvents::EntityDamage(Mob& mob, float& amount, Session* attacker) {
+    bool PluginEvents::EntityDamage(uint64_t id, const char* type, float& amount, Session* attacker) {
         if (!Listens(abi::Event::EntityDamage))
             return false;
         abi::EventEntityDamage e;
-        e.entity = mob.id;
-        e.type = mob.def->id;
+        e.entity = id;
+        e.type = type;
         e.amount = amount;
         e.cause = attacker ? abi::DamageCause::Player : abi::DamageCause::Generic;
         e.attacker = attacker ? attacker->Id() : 0;
@@ -195,10 +198,10 @@ namespace perlin::server {
         return false;
     }
 
-    void PluginEvents::EntityDeath(Mob& mob, Session* killer) {
+    void PluginEvents::EntityDeath(uint64_t id, const char* type, double x, double y, double z,
+                                   Session* killer) {
         if (Listens(abi::Event::EntityDeath))
-            host.Dispatch<abi::Event::EntityDeath>(
-                {mob.id, mob.def->id, mob.x, mob.y, mob.z, killer ? killer->Id() : 0});
+            host.Dispatch<abi::Event::EntityDeath>({id, type, x, y, z, killer ? killer->Id() : 0});
     }
 
     bool PluginEvents::EntitySpawn(const std::string& type, uint64_t id, double x, double y, double z,
@@ -263,8 +266,8 @@ namespace perlin::server {
         if (!Listens(abi::Event::Explosion))
             return false;
         std::string type;
-        if (const Mob* m = actors.Find(source))
-            type = api::EntityOf(*m).type;
+        if (const auto mob = actors.Find(source))
+            type = api::EntityOf(mob).type;
         if (host.Dispatch<abi::Event::Explosion>({x, y, z, power, source, type}))
             return true;
         if (const auto v = host.AmendedNumber("power"))

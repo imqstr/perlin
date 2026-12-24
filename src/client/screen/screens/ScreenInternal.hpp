@@ -67,7 +67,7 @@
 #include "util/ServerAddress.hpp"
 #include "util/Strings.hpp"
 #include "util/SystemInfo.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/level/lighting/ChunkLighting.hpp"
 
 #include "client/systems/camera/Camera.hpp"

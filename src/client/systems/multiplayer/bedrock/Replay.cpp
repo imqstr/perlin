@@ -24,63 +24,66 @@ namespace perlin {
 
     void bedrock::GameSession::BeginReplayMode(const std::string& name, uint64_t localRuntimeId,
                                                int protocol) {
-        cameraEffects.Reset();
-        ResetLocalPlayer();
+        Camera().Reset();
+        Player().Reset();
+        Movement().ResetSeat();
         ResetSessionItems();
-        observers.replayMode = true;
-        playerName = name;
-        motionState.runtimeId = localRuntimeId;
-        connectionState.codec.store({protocol, -1});
+        Observers().replayMode = true;
+        Connection().playerName = name;
+        Movement().runtimeId = localRuntimeId;
+        Connection().codec.store({protocol, -1});
         net::context::SetProtocol(protocol);
-        state = State::InGame;
-        netLevel.EnableUndo(kReplayUndoBytes);
+        Connection().stage = perlin::session::ConnectionStage::InGame;
+        NetLevel().EnableUndo(kReplayUndoBytes);
     }
 
     std::future<void> bedrock::GameSession::StartRecordingBlobs(std::shared_ptr<BlobCache> store) {
-        std::lock_guard lock(observers.blobMutex);
-        observers.recordedBlobs = store;
-        std::vector<uint64_t> earlier(observers.usedBlobs.begin(), observers.usedBlobs.end());
+        std::lock_guard lock(Observers().blobMutex);
+        Observers().recordedBlobs = store;
+        std::vector<uint64_t> earlier(Observers().usedBlobs.begin(), Observers().usedBlobs.end());
         return std::async(std::launch::async, [store = std::move(store), earlier = std::move(earlier)] {
             BlobCache::Instance().CopyTo(*store, earlier);
         });
     }
 
     void bedrock::GameSession::StopRecordingBlobs() {
-        std::lock_guard lock(observers.blobMutex);
-        observers.recordedBlobs.reset();
+        std::lock_guard lock(Observers().blobMutex);
+        Observers().recordedBlobs.reset();
     }
 
     void bedrock::GameSession::SetReplayBlobs(std::shared_ptr<BlobCache> store) {
-        observers.replayBlobs = std::move(store);
+        Observers().replayBlobs = std::move(store);
     }
 
     void bedrock::GameSession::InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) {
-        if (!observers.replayMode)
+        if (!Observers().replayMode)
             return;
         const net::context::ScopedSettings codecScope(PacketCodecSettings());
-        if (!observers.replayClientReady) {
-            observers.replayClientReady = true;
-            observers.replayClientDispatcher.On<AnimatePacket>([this](const AnimatePacket& packet) {
+        if (!Observers().replayClientReady) {
+            Observers().replayClientReady = true;
+            Observers().replayClientDispatcher.On<AnimatePacket>([this](const AnimatePacket& packet) {
                 if (packet.actionId != AnimatePacketActionId::SwingArm)
                     return;
-                ReplayClientEvent event;
-                event.kind = ReplayClientEvent::Kind::Swing;
+                session::ReplayClientEvent event;
+                event.kind = session::ReplayClientEvent::Kind::Swing;
                 event.offhand = packet.hand == 1;
-                observers.replayClientEvents.push_back(event);
+                Observers().replayClientEvents.push_back(event);
             });
-            observers.replayClientDispatcher.On<MobEquipmentPacket>([this](const MobEquipmentPacket& packet) {
-                ReplayClientEvent event;
-                event.kind = ReplayClientEvent::Kind::Hotbar;
-                event.slot = packet.selectedSlot;
-                observers.replayClientEvents.push_back(event);
-            });
-            observers.replayClientDispatcher.On<PlayerActionPacket>([this](const PlayerActionPacket& packet) {
-                AppendBlockAction(observers.replayClientEvents, packet);
-            });
-            observers.replayClientDispatcher.On<PlayerAuthInputPacket>([this](const auto& packet) {
+            Observers().replayClientDispatcher.On<MobEquipmentPacket>(
+                [this](const MobEquipmentPacket& packet) {
+                    session::ReplayClientEvent event;
+                    event.kind = session::ReplayClientEvent::Kind::Hotbar;
+                    event.slot = packet.selectedSlot;
+                    Observers().replayClientEvents.push_back(event);
+                });
+            Observers().replayClientDispatcher.On<PlayerActionPacket>(
+                [this](const PlayerActionPacket& packet) {
+                    AppendBlockAction(Observers().replayClientEvents, packet);
+                });
+            Observers().replayClientDispatcher.On<PlayerAuthInputPacket>([this](const auto& packet) {
                 const auto appendActions = [&](const auto& list) {
                     for (const auto& action : list)
-                        AppendBlockAction(observers.replayClientEvents, action);
+                        AppendBlockAction(Observers().replayClientEvents, action);
                 };
                 if constexpr (requires { packet.blockAction.has_value(); }) {
                     if (packet.blockAction.has_value())
@@ -90,7 +93,7 @@ namespace perlin {
                 }
             });
         }
-        observers.replayClientDispatcher.Dispatch(id, body.data(), body.size());
+        Observers().replayClientDispatcher.Dispatch(id, body.data(), body.size());
     }
 
     bool bedrock::GameSession::SendRaw(uint32_t id, const std::vector<uint8_t>& body) {

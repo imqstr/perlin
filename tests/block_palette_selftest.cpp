@@ -16,25 +16,32 @@ int main(int argc, char** argv) {
     Check(argc == 3, "expected palette and version files");
     std::ifstream file(argv[1]);
     const std::string text((std::istreambuf_iterator<char>(file)), {});
+    std::ifstream versionsFile(argv[2]);
+    const std::string versions((std::istreambuf_iterator<char>(versionsFile)), {});
+    auto& registry = BlockRegistry::Instance();
     auto& palette = BlockPalette::Instance();
-    Check(palette.LoadServerStatesText(text, "block_states.json"), "palette failed to load");
+    Check(registry.Load(text, versions), "block states failed to load");
+    Check(registry.Default("minecraft:stone") && !registry.Default("minecraft:disc_press"),
+          "a block that 1.26.70 removed still has a current state");
+    Check(registry.Size() < 0x8000, "the vanilla states leave no room for the generator's water bit");
+    Check(palette.LoadVersions(versions), "version deltas failed to load");
     palette.SetSequential(true);
-    // Until the version deltas load, the blocks 1.26.70 retired still count.
+    // Before a session names its version, the blocks 1.26.70 retired still count.
     Check(palette.SequentialAir() == 18575, "undeclared blocks shifted sequential air");
     Check(palette.InternRuntime(18575) == 0, "sequential air rendered as a block");
     Check(palette.RuntimeId(0) == 18575, "sequential air did not map back to its runtime ID");
     palette.SetSequential(false);
     Check(!palette.Sequential() && palette.SequentialAir() == -1, "leaving sequential mode kept its air ID");
-    Check(palette.RuntimeId(0) == palette.NetworkId(0), "hashed air did not use its network ID");
+    Check(palette.RuntimeId(0) == registry.Hash(0), "hashed air did not use its network ID");
     palette.SetSequential(true);
     Check(palette.Sequential() && palette.SequentialAir() == 18575, "sequential air was not restored");
 
     const auto runtimeOf = [&](const char* name) {
-        return palette.RuntimeId(palette.Intern(palette.FindHash(name, "", "")));
+        return palette.RuntimeId(registry.FindState(name));
     };
     const int32_t andesite = runtimeOf("minecraft:andesite");
     const int32_t sandstone = runtimeOf("minecraft:sandstone");
-    Check(palette.Name(palette.InternRuntime(andesite)) == "minecraft:andesite",
+    Check(registry.Name(palette.InternRuntime(andesite)) == "minecraft:andesite",
           "andesite runtime ID did not resolve");
     Check(palette.PlacementRuntimeId("minecraft:andesite", andesite) == andesite,
           "a matching held block was not placed as sent");
@@ -50,26 +57,15 @@ int main(int argc, char** argv) {
     Check(document.has_value(), "invalid palette JSON");
     std::map<std::string, BlockPalette::CustomRun> declared;
     for (const auto record : document->root().items()) {
-        std::vector<std::pair<std::string, BlockPalette::StateValue>> states;
-        for (const auto [key, value] : record[size_t{2}].members()) {
-            BlockPalette::StateValue state;
-            const auto kind = value[size_t{0}].str();
-            state.kind = kind == "b"   ? BlockPalette::StateValue::Bool
-                         : kind == "i" ? BlockPalette::StateValue::Int
-                                       : BlockPalette::StateValue::String;
-            if (state.kind == BlockPalette::StateValue::String)
-                state.s = value[size_t{1}].str();
-            else
-                state.i = static_cast<int32_t>(value[size_t{1}].integer());
-            states.emplace_back(key, std::move(state));
-        }
-        Check(BlockPalette::HashState(record[size_t{1}].str(), states) == record[size_t{0}].integer(),
+        const auto name = record[size_t{1}].str();
+        const auto hash = static_cast<int32_t>(record[size_t{0}].integer());
+        const auto id = registry.Lookup(hash);
+        Check(id && registry.Name(*id) == name && BlockNetworkHash(name, registry.States(*id)) == hash,
               "palette NBT types disagree with the canonical state hash");
         if (record[size_t{3}].boolean(false)) {
-            const auto name = record[size_t{1}].str();
             auto& run = declared[name];
             run.name = name;
-            run.hashes.push_back(static_cast<int32_t>(record[size_t{0}].integer()));
+            run.hashes.push_back(hash);
         }
     }
     Check(declared.size() == 125, "unexpected 1.26.70 data-driven definitions");
@@ -82,13 +78,10 @@ int main(int argc, char** argv) {
     Check(palette.InternRuntime(19892) == 0, "native air did not resolve");
     palette.TruncateSequence();
     Check(palette.SequentialAir() == 18575, "previous server's definitions survived reconnect");
-    std::ifstream versionsFile(argv[2]);
-    const std::string versions((std::istreambuf_iterator<char>(versionsFile)), {});
-    Check(palette.LoadVersionDeltas(versions), "version deltas failed to load");
     const auto fireStates = [&] {
         int fire = 0;
         for (int32_t id = 0; id < 24000; id++)
-            if (palette.Name(palette.InternRuntime(id)) == "minecraft:fire")
+            if (registry.Name(palette.InternRuntime(id)) == "minecraft:fire")
                 fire++;
         return fire;
     };
@@ -96,9 +89,9 @@ int main(int argc, char** argv) {
     Check(palette.SequentialAir() == 18571, "the current protocol lost its native IDs");
     Check(palette.SequenceCount() == 23401, "the sequential palette omitted native wall states");
     Check(palette.InternRuntime(18571) == 0, "1.26.70 air rendered as a block");
-    Check(palette.Name(palette.InternRuntime(3379)) == "minecraft:andesite",
+    Check(registry.Name(palette.InternRuntime(3379)) == "minecraft:andesite",
           "the native wall states shifted the andesite ID");
-    Check(palette.Name(palette.InternRuntime(4147)) == "minecraft:calcite_wall",
+    Check(registry.Name(palette.InternRuntime(4147)) == "minecraft:calcite_wall",
           "the server must not need to announce native calcite walls");
     Check(fireStates() == 512, "1.26.70 fire should have 512 states");
     palette.UseProtocol(2225);
@@ -119,9 +112,9 @@ int main(int argc, char** argv) {
             palette.SetSequential(sequential);
             for (int face = 2; face <= 5; ++face) {
                 const uint16_t placed = palette.LadderFacing(face);
-                Check(palette.Name(placed) == "minecraft:ladder",
+                Check(registry.Name(placed) == "minecraft:ladder",
                       "ladder placement resolved to another block");
-                Check(palette.StateInt(placed, "facing_direction", -1) == face,
+                Check(registry.StateInt(placed, "facing_direction", -1) == face,
                       "ladder placement used the wrong face");
                 Check(palette.InternRuntime(palette.RuntimeId(placed)) == placed,
                       "ladder facing does not round trip through the active runtime palette");

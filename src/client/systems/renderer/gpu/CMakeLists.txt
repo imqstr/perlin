@@ -154,6 +154,7 @@ if(PERLIN_GPU_STANDALONE)
         "${CMAKE_CURRENT_SOURCE_DIR}/../../javashaders/Cond.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/TextureLoader.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../../../world/level/block/BlockPalette.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../world/level/block/Blocks.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../../../util/Json.cpp")
     target_include_directories(gpu_context_test PRIVATE "${stb_SOURCE_DIR}")
     target_link_libraries(gpu_context_test PRIVATE glaze::glaze miniz)

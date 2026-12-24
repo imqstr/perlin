@@ -18,9 +18,9 @@ namespace perlin {
     java::GameSession::GameSession(java::Version version) : GameSession(version, BlockPalette::Instance()) {}
 
     java::GameSession::GameSession(java::Version version, BlockPalette& palette)
-        : perlin::GameSession(palette), javaSession(java::session::Create(version)) {
-        rules = &perlin::session::javaRules(version);
-        entities.UseJavaSystems(version);
+        : perlin::GameSession(palette, perlin::session::javaRules(version)),
+          javaSession(java::session::Create(version)) {
+        Entities().UseJavaSystems(version);
         javaPlay.actions = &java::ActionsFor(version);
     }
 
@@ -41,13 +41,13 @@ namespace perlin {
     }
 
     void java::GameSession::Disconnect() {
-        state = State::Disconnected;
+        Connection().stage = perlin::session::ConnectionStage::Disconnected;
         if (javaPlay.Transport())
             javaPlay.Transport()->Close();
     }
 
     void java::GameSession::Update() {
-        if (!Cancelled())
+        if (!Connection().Cancelled())
             javaPlay.Update();
     }
 
@@ -81,35 +81,35 @@ namespace perlin {
         return javaScreens.HandleLocalForm(id, data);
     }
 
-    std::vector<GameSession::BossBar> java::GameSession::BossBars() const {
+    std::vector<session::BossBar> java::GameSession::BossBars() const {
         if (javaSession->Protocol() == java::Version::Release1122)
-            return serverUi.bossBars;
+            return ServerUi().bossBars;
         // Java 1.8.9 derives the HUD from nearby actors instead of a boss bar packet.
         constexpr double legacyBossRadius = 256.0;
-        const auto me = motionState.Pose();
-        const auto boss = entities.nearestBoss({me.x, me.y, me.z}, legacyBossRadius);
+        const auto me = Movement().Pose();
+        const auto boss = Entities().nearestBoss({me.x, me.y, me.z}, legacyBossRadius);
         if (!boss) {
             return {};
         }
-        BossBar bar;
+        perlin::session::BossBar bar;
         bar.id = static_cast<int64_t>(boss->runtimeId);
         const auto fallback = boss->kind == entity::BossKind::Wither ? "Wither" : "Ender Dragon";
         bar.title = boss->nameTag.empty() ? std::string(fallback) : java::LegacyDisplayText(boss->nameTag);
         bar.progress = boss->progress;
-        std::vector<BossBar> bars;
+        std::vector<perlin::session::BossBar> bars;
         bars.push_back(std::move(bar));
         return bars;
     }
 
-    GameSession::ScoreboardView java::GameSession::ReadScoreboard() const {
-        std::string objective = serverUi.sidebarObjective;
-        if (const auto* team = javaPlay.teams.Find(playerName);
+    session::ScoreboardView java::GameSession::ReadScoreboard() const {
+        std::string objective = ServerUi().sidebarObjective;
+        if (const auto* team = javaPlay.teams.Find(Connection().playerName);
             team && team->color >= 0 && team->color <= 15) {
             const auto& colored = javaPlay.displayObjectives[3 + team->color];
             if (!colored.empty())
                 objective = colored;
         }
-        auto view = RankScores(objective, perlin::session::ScoreTieBreak::PlayerName);
+        auto view = ServerUi().RankScores(objective, perlin::session::ScoreTieBreak::PlayerName);
         view.title = java::LegacyDisplayText(view.title);
         for (auto& row : view.rows)
             row.name = java::LegacyDisplayText(javaPlay.teams.FormatSidebar(row.name));
@@ -156,7 +156,7 @@ namespace perlin {
         book.modified = texts != book.pages || sign;
         book.pages = std::move(texts);
         book.title = document.title;
-        if (const auto packet = javaSession->EncodeBook(book, open.slot, sign, playerName))
+        if (const auto packet = javaSession->EncodeBook(book, open.slot, sign, Connection().playerName))
             return javaSession->SendNative(*packet);
         return true;
     }
@@ -166,7 +166,7 @@ namespace perlin {
     }
 
     bool java::GameSession::ColumnSettled(int cx, int cz) const {
-        return netLevel.ColumnReady(cx, cz);
+        return NetLevel().ColumnReady(cx, cz);
     }
 
     std::optional<std::array<double, 4>> java::GameSession::WorldBorder() const {
@@ -177,7 +177,7 @@ namespace perlin {
     }
 
     bool java::GameSession::PlayerInWorld() const {
-        return loadProgress.Initialized() || javaPlayer.AwaitingSpawn();
+        return Loading().Initialized() || javaPlayer.AwaitingSpawn();
     }
 
     uint64_t java::GameSession::WatchedActor() const {
@@ -194,22 +194,17 @@ namespace perlin {
 
     void java::GameSession::RequestChunkRadiusNow() {
         // The Java tick sends C15 when the clamped view distance changes.
-        loadProgress.grantedRadius = loadProgress.chunkRadius;
-    }
-
-    void java::GameSession::DropFormsForWorldChange() {
-        perlin::GameSession::DropFormsForWorldChange();
-        javaScreens.forms.clear();
+        Loading().grantedRadius = Loading().chunkRadius;
     }
 
     void java::GameSession::InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) {
-        if (!observers.replayMode)
+        if (!Observers().replayMode)
             return;
         java::Reader in{body};
-        ReplayClientEvent event;
+        perlin::session::ReplayClientEvent event;
         switch (id) {
         case 0x07: { // digging: start, abort and finish have the same numbers in both editions
-            event.kind = ReplayClientEvent::Kind::BlockAction;
+            event.kind = perlin::session::ReplayClientEvent::Kind::BlockAction;
             event.action = in.U8();
             in.Position(event.x, event.y, event.z);
             event.face = in.U8();
@@ -218,50 +213,49 @@ namespace perlin {
             break;
         }
         case 0x09:
-            event.kind = ReplayClientEvent::Kind::Hotbar;
+            event.kind = perlin::session::ReplayClientEvent::Kind::Hotbar;
             event.slot = in.U16();
             break;
         case 0x0a:
-            event.kind = ReplayClientEvent::Kind::Swing;
+            event.kind = perlin::session::ReplayClientEvent::Kind::Swing;
             event.offhand = in.Remaining() && in.U8() == 1;
             break;
         default:
             return;
         }
         if (in.ok)
-            observers.replayClientEvents.push_back(event);
+            Observers().replayClientEvents.push_back(event);
     }
 
     void java::GameSession::BeginReplay(const std::string& name, const std::string& uuid,
                                         uint64_t localRuntimeId) {
-        observers.replayMode = true;
-        playerName = name;
-        motionState.runtimeId = localRuntimeId;
+        Observers().replayMode = true;
+        Connection().playerName = name;
+        Movement().runtimeId = localRuntimeId;
         javaPlay.OpenReplay(name, uuid);
-        state = State::InGame;
-        netLevel.EnableUndo(kReplayUndoBytes);
+        Connection().stage = perlin::session::ConnectionStage::InGame;
+        NetLevel().EnableUndo(kReplayUndoBytes);
     }
 
     void java::GameSession::HandleInjected(uint32_t id, const std::vector<uint8_t>& body) {
         java::Reader in{body};
-        if (IsReplay() && !javaPackets.Handle(id, in))
+        if (Observers().replayMode && !javaPackets.Handle(id, in))
             Log("replay", "skipped Java packet {} ({} bytes)", id, body.size());
     }
 
     bool java::GameSession::HeldItemUseOnCooldown() const {
-        const auto& item =
-            useOffhand ? inventory.offhand : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
-        return cooldowns.running.Active(item.name);
+        return Cooldowns().running.Active(Carried().Held().name);
     }
 
     int java::GameSession::HeldItemEnchantLevel(int id) const {
-        for (const auto& [enchant, level] : inventory.hotbar[std::clamp(inventory.selected, 0, 8)].enchants)
+        for (const auto& [enchant, level] :
+             Carried().inventory.hotbar[std::clamp(Carried().inventory.selected, 0, 8)].enchants)
             if (enchant == id)
                 return level;
         return 0;
     }
 
-    std::vector<GameSession::RecipeEntry> java::GameSession::GetRecipes(int side) const {
+    std::vector<session::RecipeEntry> java::GameSession::GetRecipes(int side) const {
         return javaInventory.Recipes(side);
     }
 }

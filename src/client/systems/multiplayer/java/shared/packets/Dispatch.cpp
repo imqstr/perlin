@@ -11,7 +11,7 @@ namespace perlin {
     }
 
     void java::PlayPackets::Record(recording::Source source, uint32_t id, std::span<const uint8_t> body) {
-        auto& observers = game.observers;
+        auto& observers = game.Observers();
         if (!observers.tapActive.load(std::memory_order_acquire))
             return;
         std::lock_guard lock(observers.tapMutex);
@@ -32,7 +32,7 @@ namespace perlin {
 
     bool java::PlayPackets::ReadEntityMetadata(java::Reader& in, uint64_t eid, java::MetadataTarget target,
                                                std::vector<java::ActorField>& out) {
-        target.living |= eid == game.motionState.runtimeId;
+        target.living |= eid == game.Movement().runtimeId;
         return game.javaSession && game.javaSession->ReadMetadata(in, target, out);
     }
 

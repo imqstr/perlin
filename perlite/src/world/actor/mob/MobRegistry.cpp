@@ -1,5 +1,4 @@
 #include "world/actor/mob/MobRegistry.hpp"
-#include "world/actor/ActorManager.hpp"
 
 namespace perlin::server {
 
@@ -25,17 +24,15 @@ namespace perlin::server {
         }
     }
 
-    const MobType& MobRegistry::Add(const MobDef& def, MobCategory category,
-                                    std::unique_ptr<MobBehavior> behavior) {
+    const MobType& MobRegistry::Add(const MobDef& def, MobCategory category) {
         if (const auto it = byId.find(def.id); it != byId.end()) {
             MobType& existing = types[it->second];
             existing.def = def;
             existing.category = category;
-            existing.behavior = std::move(behavior);
             return existing;
         }
         byId.emplace(def.id, types.size());
-        types.push_back({def, category, std::move(behavior)});
+        types.push_back({def, category});
         return types.back();
     }
 
@@ -67,26 +64,6 @@ namespace perlin::server {
         return matched;
     }
 
-    MobBody MobRegistry::BodyOf(const Mob& mob) const {
-        MobBody body;
-        if (!mob.def)
-            return body;
-        const MobDef& d = *mob.def;
-        const MobType* type = TypeOf(mob.def);
-        if (type && mob.size >= 0 && mob.size < static_cast<int>(type->sizes.size())) {
-            // Size classes keep scale 1: the client sizes the model from the variant.
-            const VanillaSize& s = type->sizes[static_cast<size_t>(mob.size)];
-            return {s.width, s.height, 1.0f};
-        }
-        body = {d.width, d.height, d.scale > 0 ? d.scale : 1.0f};
-        if (mob.baby) {
-            body.width = d.babyWidth > 0 ? d.babyWidth : d.width * 0.5f;
-            body.height = d.babyHeight > 0 ? d.babyHeight : d.height * 0.5f;
-            body.scale = d.babyScale > 0 ? d.babyScale : body.scale * 0.5f;
-        }
-        return body;
-    }
-
     void MobRegistry::Alias(std::string_view alias, std::string_view identifier) {
         aliases[std::string(alias)] = std::string(identifier);
     }
@@ -108,14 +85,6 @@ namespace perlin::server {
         return it == byId.end() || &types[it->second].def != def ? nullptr : &types[it->second];
     }
 
-    const MobBehavior& MobRegistry::BehaviorOf(const MobDef* def) const {
-        static const MobBehavior fallback;
-        const MobType* type = TypeOf(def);
-        if (type && !type->behavior && def->baseId)
-            type = Find(def->baseId);
-        return type && type->behavior ? *type->behavior : fallback;
-    }
-
     const MobType* MobRegistry::AddContent(const std::string& id, const std::string& base,
                                            const std::string& wireId, float health, float width, float height,
                                            float speed, float attack) {
@@ -126,6 +95,7 @@ namespace perlin::server {
         MobDef def = from->def;
         def.id = names.emplace_back(id).c_str();
         def.baseId = from->def.id;
+        def.flags &= ~mobflag::Dragon; // only the real one knows the island
         def.wireId = names.emplace_back(wireId.empty() ? std::string(from->def.id) : wireId).c_str();
         if (health > 0)
             def.health = health;
@@ -137,7 +107,7 @@ namespace perlin::server {
             def.speed = speed;
         if (attack > 0)
             def.damage = attack;
-        const MobType& added = Add(def, from->category, nullptr);
+        const MobType& added = Add(def, from->category);
         const_cast<MobType&>(added).brain = from->brain;
         const_cast<MobType&>(added).sizes = from->sizes;
         const_cast<MobType&>(added).variants = from->variants;

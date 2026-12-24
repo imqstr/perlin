@@ -18,7 +18,7 @@ namespace perlin::server {
             if (!block || !below || !FallsWithGravity(*block) || !FallingFree(*below))
                 continue;
             blocks.Write(at, BlockRegistry::kAir);
-            actors.SpawnFallingBlock(at.x + 0.5, at.y, at.z + 0.5, *block);
+            actors.Spawn().fallingBlock(at.x + 0.5, at.y, at.z + 0.5, *block);
         }
     }
 }

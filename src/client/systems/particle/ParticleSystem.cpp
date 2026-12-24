@@ -5,7 +5,7 @@
 #include <cmath>
 
 #include "world/level/block/BlockDefinition.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 namespace perlin::particle {
 
@@ -902,7 +902,7 @@ namespace perlin::particle {
     void ParticleSystem::Ambient(const WorldAccess& world, const glm::dvec3& around) {
         if (!world.block)
             return;
-        auto& pal = BlockPalette::Instance();
+        auto& pal = BlockRegistry::Instance();
         const int cx = static_cast<int>(std::floor(around.x)), cy = static_cast<int>(std::floor(around.y)),
                   cz = static_cast<int>(std::floor(around.z));
         for (int i = 0; i < 667; i++) {

@@ -9,7 +9,7 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ItemVisualDefinition.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "util/Paths.hpp"

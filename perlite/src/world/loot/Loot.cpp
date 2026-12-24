@@ -2,13 +2,13 @@
 #include "world/loot/BedrockLoot.hpp"
 
 #include "util/Json.hpp"
+#include "world/item/Items.hpp"
 #include "world/level/block/BlockCatalog.hpp"
+#include "world/level/block/Harvest.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <mutex>
-#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -20,18 +20,10 @@ namespace perlin::server {
             return n;
         }
 
-        std::string StateText(const StateValue& v) {
-            if (const bool* b = std::get_if<bool>(&v))
-                return *b ? "1" : "0";
-            if (const int32_t* i = std::get_if<int32_t>(&v))
-                return std::to_string(*i);
-            return std::get<std::string>(v);
-        }
-
         bool FindState(const StateList& list, const std::string& key, std::string& out) {
             for (const auto& [k, v] : list)
                 if (k == key) {
-                    out = StateText(v);
+                    out = PlainStateText(v);
                     return true;
                 }
             return false;
@@ -172,38 +164,6 @@ namespace perlin::server {
                 {"prismarine_brick_stairs", "prismarine_bricks_stairs"},
             };
             return m;
-        }
-
-        struct Harvest {
-            float hardness = 0;
-            std::string tool;
-            int level = 0;
-        };
-
-        const std::unordered_map<std::string, Harvest>& HarvestTable() {
-            static const std::unordered_map<std::string, Harvest> table = [] {
-                std::unordered_map<std::string, Harvest> t;
-                const std::string path = BlockCatalog::FindFile({}, "block_destroy.tsv");
-                std::ifstream in(path);
-                std::string line;
-                while (std::getline(in, line)) {
-                    if (line.empty() || line[0] == '#')
-                        continue;
-                    std::istringstream cols(line);
-                    std::string name, hardness, tool, level;
-                    if (!std::getline(cols, name, '\t') || !std::getline(cols, hardness, '\t') ||
-                        !std::getline(cols, tool, '\t'))
-                        continue;
-                    std::getline(cols, level, '\t');
-                    Harvest h;
-                    h.hardness = static_cast<float>(std::atof(hardness.c_str()));
-                    h.tool = tool == "-" ? std::string() : tool;
-                    h.level = std::atoi(level.c_str());
-                    t[name] = h;
-                }
-                return t;
-            }();
-            return table;
         }
 
         const std::unordered_map<std::string, std::string>& Smelted() {
@@ -364,31 +324,11 @@ namespace perlin::server {
         return {};
     }
 
-    int LootTables::ToolTier(const std::string& toolName) {
-        const std::string n = Bare(toolName);
-        if (n.starts_with("wooden_") || n.starts_with("golden_"))
-            return 1;
-        if (n.starts_with("stone_") || n.starts_with("copper_"))
-            return 2;
-        if (n.starts_with("iron_"))
-            return 3;
-        if (n.starts_with("diamond_") || n.starts_with("netherite_"))
-            return 4;
-        return 0;
-    }
-
     float LootTables::Hardness(const std::string& bedrockBlock) {
         if (const auto* item = BlockCatalog::Instance().ItemByName(bedrockBlock); item && item->custom)
             return item->custom->hardness >= 0 ? item->custom->hardness : Hardness(item->custom->base);
-        const auto& t = HarvestTable();
-        const auto it = t.find(Bare(bedrockBlock));
-        return it == t.end() ? 1.0f : it->second.hardness;
-    }
-
-    std::string LootTables::EffectiveTool(const std::string& bedrockBlock) {
-        const auto& t = HarvestTable();
-        const auto it = t.find(Bare(bedrockBlock));
-        return it == t.end() ? std::string() : it->second.tool;
+        const auto* harvest = blocks::FindHarvest(bedrockBlock);
+        return harvest ? harvest->hardness : 1.0f;
     }
 
     bool LootTables::CanHarvest(const std::string& bedrockBlock, const std::string& toolName) {
@@ -398,15 +338,11 @@ namespace perlin::server {
             return tool.ends_with("_shovel");
         if (block == "web")
             return tool.ends_with("_sword") || tool == "shears";
-        const auto& t = HarvestTable();
-        const auto it = t.find(block);
-        if (it == t.end() || it->second.level <= 0)
+        const auto* harvest = blocks::FindHarvest(bedrockBlock);
+        if (!harvest || harvest->level <= 0)
             return true;
-        if (it->second.tool.empty())
-            return true;
-        if (!tool.ends_with("_" + it->second.tool))
-            return false;
-        return ToolTier(tool) >= it->second.level;
+        const auto& held = items::find(toolName);
+        return held.tool == harvest->tool && items::toolTier(held.material) >= harvest->level;
     }
 
     int LootTables::BlockXp(const std::string& javaBlock, int silkTouch, std::mt19937& rng) {

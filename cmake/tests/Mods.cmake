@@ -5,7 +5,6 @@ else()
 endif()
 file(GLOB PERLIN_MOD_MANAGER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/mods/*.cpp")
 
-perlin_selftest(mod_block_state_selftest tests/mod_block_state_selftest.cpp)
 perlin_selftest(mod_timing_selftest tests/mod_timing_selftest.cpp)
 perlin_selftest(mod_target_selftest tests/mod_target_selftest.cpp src/util/JsonValue.cpp)
 

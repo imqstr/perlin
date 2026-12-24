@@ -216,6 +216,9 @@ namespace perlin::server {
                 world.Load({cx, cz});
         const auto& all = bedrock::Blocks::Get();
         const uint16_t kind = all.Kind("minecraft:portal");
+        const auto isPortal = [&](uint16_t block) {
+            return block != BlockRegistry::kAir && all.IsKind(block, kind);
+        };
         reach = std::min(reach, 48); // farther portals are found through the remembered ones
         std::optional<BlockPos> best;
         for (int cx = (nearby.x - reach) >> 4; cx <= (nearby.x + reach) >> 4; cx++)
@@ -223,13 +226,14 @@ namespace perlin::server {
                 const ChunkColumn* column = world.Column(cx, cz);
                 for (int s = 0; column && s < range.SectionCount(); s++) {
                     const int section = range.FirstSection() + s;
-                    const auto& cells = column->SectionAt(section).cells;
-                    for (int cell = 0; cells && cell < kCells; cell++) {
-                        const uint16_t block = (*cells)[static_cast<size_t>(cell)];
-                        if (block == BlockRegistry::kAir || !all.IsKind(block, kind))
+                    const ChunkSection& cells = column->SectionAt(section);
+                    if (!cells.MayContain(isPortal))
+                        continue;
+                    for (int cell = 0; cell < kCells; cell++) {
+                        if (!isPortal(cells.Block(cell)))
                             continue;
-                        const BlockPos at{nearby.dimension, cx * 16 + (cell >> 8),
-                                          kMinY + section * 16 + (cell & 15), cz * 16 + ((cell >> 4) & 15)};
+                        const BlockPos at{nearby.dimension, cx * 16 + (cell & 15),
+                                          kMinY + section * 16 + (cell >> 8), cz * 16 + ((cell >> 4) & 15)};
                         if (!best || Distance(at, nearby, 0.01) < Distance(*best, nearby, 0.01))
                             best = at;
                     }

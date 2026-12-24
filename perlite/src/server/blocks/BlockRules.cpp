@@ -2,6 +2,7 @@
 
 #include "world/actor/ActorManager.hpp"
 #include "world/container/ContainerKind.hpp"
+#include "world/level/block/BlockDefinition.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/levelgen/bedrock/BlockTraits.hpp"
@@ -229,13 +230,7 @@ namespace perlin::server {
         bool GivesWay(uint16_t id, std::string_view n) {
             if (n == "snow_layer")
                 return bedrock::Blocks::Get().Int(id, "height").value_or(1) == 0;
-            return n.starts_with("light_block") ||
-                   OneOf(n, {"water",          "flowing_water",  "lava",          "flowing_lava",
-                             "short_grass",    "fern",           "deadbush",      "dead_bush",
-                             "seagrass",       "fire",           "soul_fire",     "vine",
-                             "glow_lichen",    "structure_void", "crimson_roots", "warped_roots",
-                             "nether_sprouts", "bubble_column",  "tall_grass",    "large_fern",
-                             "hanging_roots",  "leaf_litter"});
+            return blocks::find(n).replaceable || n.starts_with("light_block");
         }
 
         bool LetsLightThrough(std::string_view n) {

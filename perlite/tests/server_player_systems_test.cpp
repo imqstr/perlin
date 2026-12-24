@@ -3,6 +3,7 @@
 
 #include "network/Connection.hpp"
 #include "server/Config.hpp"
+#include "server/blocks/BlockWorld.hpp"
 #include "server/commands/Console.hpp"
 #include "server/level/Dimensions.hpp"
 #include "server/level/GameRules.hpp"

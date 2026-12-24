@@ -13,6 +13,7 @@
 
 using namespace perlin::server;
 using namespace perlin::server::testaccess;
+using perlin::BlockRegistry;
 using namespace perlin::server::testclient;
 
 int main() {

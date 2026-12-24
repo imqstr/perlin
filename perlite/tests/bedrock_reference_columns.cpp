@@ -12,7 +12,7 @@
 
 namespace {
     std::string DescribeBlock(uint16_t id, bool includeStates) {
-        const auto& registry = perlin::server::BlockRegistry::Instance();
+        const auto& registry = perlin::BlockRegistry::Instance();
         std::string name = registry.Name(id);
         if (!includeStates)
             return name;
@@ -39,6 +39,9 @@ namespace {
 // script compares this output with actual BDS Script API observations.
 int main(int argc, char** argv) {
     using namespace perlin::server;
+    using perlin::ChunkPos;
+    using perlin::kMinY;
+    using perlin::kHeight;
     std::ios::sync_with_stdio(false);
     const bool includeStates = argc > 1 && std::string_view(argv[argc - 1]) == "--block-states";
     if (includeStates)
@@ -53,8 +56,7 @@ int main(int argc, char** argv) {
     }
     const std::filesystem::path data(argv[1]);
     std::string error;
-    if (!BlockCatalog::Instance().Load((data / "blocks/block_states.json").string(),
-                                       (data / "blocks/block_destroy.tsv").string(), error)) {
+    if (!BlockCatalog::Instance().Load(data.string(), error)) {
         std::cerr << error << '\n';
         return 2;
     }

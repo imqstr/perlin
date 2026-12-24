@@ -13,19 +13,21 @@
 // fixture is handled separately because crystal fire is an entity-side effect.
 int main(int argc, char** argv) {
     using namespace perlin::server;
+    using perlin::BlockRegistry;
+    using perlin::StateList;
+    using perlin::ChunkPos;
     namespace fs = std::filesystem;
     if (argc != 2)
         return 1;
     const fs::path data(argv[1]);
     std::string error;
-    if (!BlockCatalog::Instance().Load((data / "blocks/block_states.json").string(),
-                                       (data / "blocks/block_destroy.tsv").string(), error)) {
+    if (!BlockCatalog::Instance().Load(data.string(), error)) {
         std::cerr << error << '\n';
         return 2;
     }
     int chunks = 0, positions = 0, stateChunks = 0, statePositions = 0;
-    for (const auto& directory :
-         {data.parent_path() / "tests/fixtures", data.parent_path() / "tests/fixtures/permutations"})
+    for (const auto& directory : {data.parent_path().parent_path() / "perlite/tests/fixtures",
+                                  data.parent_path().parent_path() / "perlite/tests/fixtures/permutations"})
         for (const auto& entry : fs::directory_iterator(directory)) {
             const auto filename = entry.path().filename().string();
             if (!filename.starts_with("bds_1.26.66.1_") || !filename.ends_with("_the_end_none_full.json"))

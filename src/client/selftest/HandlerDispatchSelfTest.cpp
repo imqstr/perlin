@@ -69,7 +69,7 @@ namespace {
         boat.prevYaw = 0;
         std::vector<entity::Entity> actors{boat, actor};
         entity::EntityRenderer renderer{selftest::G().uiAssets, selftest::G().mcFont,
-                                        selftest::G().blockPalette, selftest::G().serverPacks,
+                                        selftest::G().blockRegistry, selftest::G().serverPacks,
                                         selftest::G().materials};
         renderer.ResolveSeats(actors, true);
         Check(actors[1].pos == actor.pos && actors[1].riderRootYOffset == -3 &&
@@ -112,7 +112,7 @@ namespace {
               "the classic rendering setting retains the previous seat calculation");
         data.runtimeEntityId = 7;
         Inject(session, data);
-        Check(session.OwnSeatOffset() == std::array{0.25f, 1.5f, 0.75f},
+        Check(session.Movement().ownSeatOffset == std::array{0.25f, 1.5f, 0.75f},
               "the local player decodes the same seat metadata");
 
         SetEntityDataPacket rotation;
@@ -134,7 +134,7 @@ namespace {
             field.value.emplace<4>().emplace<float>(angle);
         }
         Inject(session, rotation);
-        Check(session.OwnRiderRotation().ViewYaw(90, 90, 0) == 50,
+        Check(session.Movement().ownRiderRotation.ViewYaw(90, 90, 0) == 50,
               "local camera clamp uses the seat offset and limit across partial metadata updates");
         rotation.runtimeEntityId = 9;
         Inject(session, rotation);
@@ -161,7 +161,7 @@ namespace {
         bedrock::GameSession session;
         session.BeginReplayMode("held-map", 7, kBedrockProtocol);
         int requests = 0;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
             if (id != proto::MapInfoRequestPacket::kId)
                 return;
             ++requests;
@@ -193,7 +193,7 @@ namespace {
         nbt.u8(end);
         slot.item.extra = std::move(extra);
         Inject(session, slot);
-        const auto item = ToHudItem(session.GetEquipment().hotbar[0]);
+        const auto item = ToHudItem(session.Carried().inventory.hotbar[0]);
         Check(item.mapId == mapId, "the held item keeps the 64-bit Bedrock map UUID");
 
         session.RequestMapIfMissing(mapId);
@@ -210,7 +210,7 @@ namespace {
         data.decorations = std::vector<proto::MapDecoration>{
             {proto::MapDecorationType::MarkerWhite, 12, 0xF0, 0x40, "", -1}};
         Inject(session, data);
-        const auto received = session.Map(mapId);
+        const auto received = session.ServerUi().Map(mapId);
         Check(received && received->pixels.size() == 128 * 128 && received->pixels[383] == 0xFF223344u &&
                   received->pixels[384] == 0,
               "a partial Bedrock map packet updates the right texel and preserves its RGB channels");
@@ -219,7 +219,7 @@ namespace {
               "locator map decorations retain signed positions and their rotation");
         session.RequestMapIfMissing(mapId);
         Check(requests == 1, "cached map pixels satisfy the held map request");
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
     }
 
     void PlayerJumpPackets() {
@@ -430,7 +430,7 @@ namespace {
         held.windowId = WindowIDVarint::Offhand;
         held.container->containerId = ContainerSlotType::Offhand;
         Inject(session, held);
-        session.SetUseOffhand(true);
+        session.Carried().useOffhand = true;
         Inject(session, hit);
         Check(session.Entities().LocalSpearRecoil(spear, inventory::kOffhand).Age(SimClock::Now()) >= 0 &&
                   session.Entities().LocalSpearRecoil(spear, slot).Age(SimClock::Now()) < 0,
@@ -444,7 +444,7 @@ namespace {
         explicit InventoryRig(int protocol = perlin::kBedrockProtocol) {
             using namespace perlin;
             session.BeginReplayMode("inventory", 7, protocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id != proto::ItemStackRequestPacket::kId)
                     return;
                 proto::ItemStackRequestPacket packet;
@@ -466,7 +466,7 @@ namespace {
         }
 
         ~InventoryRig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Open(perlin::proto::WindowType type) {
@@ -562,7 +562,7 @@ namespace {
             server.slots[{C::Cursor, 0}] = {64, 20, 0};
         };
         const auto countAt = [](InventoryRig& rig, int slot) {
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             return slot < inventory::kHotbarCount ? view.hotbar[slot].count
                                                   : view.main[slot - inventory::kHotbarCount].count;
         };
@@ -573,7 +573,7 @@ namespace {
             hold(rig, server);
             std::vector<uint32_t> order;
             std::vector<uint8_t> markers;
-            rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != dragId && id != requestId)
                     return;
                 order.push_back(id);
@@ -609,7 +609,7 @@ namespace {
                                           [&](int slot) {
                                               return countAt(rig, slot) == 9;
                                           }) &&
-                      rig.session.GetInventory().cursor.count == 1,
+                      rig.session.Carried().inventory.cursor.count == 1,
                   "split drag: both sides end with the same stacks");
         }
 
@@ -635,7 +635,7 @@ namespace {
             for (int slot : slots)
                 placed += countAt(rig, slot);
             Check(placed == static_cast<int>(refused) * 9 &&
-                      rig.session.GetInventory().cursor.count == 64 - placed &&
+                      rig.session.Carried().inventory.cursor.count == 64 - placed &&
                       !rig.session.Inventory().Busy(),
                   "refused split drag: the stacks return to the last accepted request");
         }
@@ -681,36 +681,36 @@ namespace perlin::selftest {
             equipment.item.stackId = 77;
             equipment.item.extra = proto::ItemExtraDataWithoutBlockingTick{};
             Inject(rig.session, equipment);
-            Check(rig.session.GetInventory().selected == 2 &&
-                      rig.session.GetInventory().hotbar[0].name == "minecraft:arrow" &&
-                      rig.session.GetInventory().hotbar[0].count == 5,
+            Check(rig.session.Carried().inventory.selected == 2 &&
+                      rig.session.Carried().inventory.hotbar[0].name == "minecraft:arrow" &&
+                      rig.session.Carried().inventory.hotbar[0].count == 5,
                   "equipment: local Inventory update selects the slot without replacing item contents");
             equipment.windowId = static_cast<proto::WindowID>(119);
             equipment.selectedSlot = 4;
             Inject(rig.session, equipment);
-            Check(rig.session.GetInventory().selected == 2 &&
-                      rig.session.GetInventory().hotbar[0].count == 5 &&
-                      rig.session.GetInventory().offhand.count == 7,
+            Check(rig.session.Carried().inventory.selected == 2 &&
+                      rig.session.Carried().inventory.hotbar[0].count == 5 &&
+                      rig.session.Carried().inventory.offhand.count == 7,
                   "equipment: local offhand equipment packet changes neither selection nor either hand");
             equipment.windowId = static_cast<proto::WindowID>(1);
             Inject(rig.session, equipment);
-            Check(rig.session.GetInventory().selected == 2,
+            Check(rig.session.Carried().inventory.selected == 2,
                   "equipment: other local equipment containers do not select the hotbar");
             equipment.windowId = proto::WindowID::Inventory;
             for (uint8_t slot : {uint8_t{9}, uint8_t{255}}) {
                 equipment.selectedSlot = slot;
                 Inject(rig.session, equipment);
-                Check(rig.session.GetInventory().selected == 2,
+                Check(rig.session.Carried().inventory.selected == 2,
                       "equipment: invalid selected slot is ignored instead of clamped");
             }
             equipment.runtimeEntityId = 8;
             equipment.selectedSlot = 3;
             Inject(rig.session, equipment);
-            Check(rig.session.GetInventory().selected == 2,
+            Check(rig.session.Carried().inventory.selected == 2,
                   "equipment: another actor cannot change local selection");
             for (int32_t request : {0, 1, 2, -2, -4}) {
                 rig.Respond(C::HotbarAndInventory, 0, 1, 99, request);
-                Check(rig.session.GetInventory().hotbar[0].count == 5 && rig.requests.empty(),
+                Check(rig.session.Carried().inventory.hotbar[0].count == 5 && rig.requests.empty(),
                       "inventory response: invalid and legacy IDs do not change ordinary inventory state");
             }
             rig.session.Inventory().ClickSlot(0, false);
@@ -721,7 +721,7 @@ namespace perlin::selftest {
             bedrock::GameSession noPlayer;
             equipment.runtimeEntityId = 7;
             Inject(noPlayer, equipment);
-            Check(noPlayer.GetInventory().selected == 0,
+            Check(noPlayer.Carried().inventory.selected == 0,
                   "equipment: no local player means no local selection mutation");
 
             proto::PlayerHotbarPacket hotbar;
@@ -729,22 +729,22 @@ namespace perlin::selftest {
             hotbar.windowId = static_cast<proto::WindowID>(119);
             hotbar.selectSlot = true;
             Inject(rig.session, hotbar);
-            Check(rig.session.GetInventory().selected == 6,
+            Check(rig.session.Carried().inventory.selected == 6,
                   "hotbar: selection accepts the packet's nonzero container identifier");
             for (uint32_t slot : {9u, 255u, 0xffffffffu}) {
                 hotbar.selectedSlot = slot;
                 Inject(rig.session, hotbar);
-                Check(rig.session.GetInventory().selected == 6,
+                Check(rig.session.Carried().inventory.selected == 6,
                       "hotbar: invalid unsigned selected slots are ignored instead of clamped");
             }
             hotbar.selectedSlot = 1;
             hotbar.selectSlot = false;
             Inject(rig.session, hotbar);
-            Check(rig.session.GetInventory().selected == 6,
+            Check(rig.session.Carried().inventory.selected == 6,
                   "hotbar: a packet without shouldSelectSlot cannot change selection");
             hotbar.selectSlot = true;
             Inject(noPlayer, hotbar);
-            Check(noPlayer.GetInventory().selected == 0,
+            Check(noPlayer.Carried().inventory.selected == 0,
                   "hotbar: no local player means no selection mutation");
         }
         {
@@ -1070,9 +1070,9 @@ namespace perlin::selftest {
             take.itemRuntimeId = 7;
             take.takerRuntimeId = 99;
             Inject(session, take);
-            const auto sounds = session.TakeSounds();
+            const auto sounds = session.Events().TakeSounds();
             Check(sounds.size() == 1 && sounds[0].name == "pop" &&
-                      sounds[0].kind == perlin::GameSession::SoundRequest::Kind::Named,
+                      sounds[0].kind == perlin::session::SoundRequest::Kind::Named,
                   "pickup by another collector pops");
             Check(sounds.size() == 1 && sounds[0].x == 1.0f && sounds[0].y == 2.0f && sounds[0].z == 3.0f,
                   "pickup pop plays at the item");
@@ -1085,7 +1085,7 @@ namespace perlin::selftest {
         {
             bedrock::GameSession session;
             session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
-            session.SetPose(1, 64, 3, 20, -5);
+            session.Movement().SetPose(1, 64, 3, 20, -5);
             perlin::proto::MovePlayerPacket head;
             head.runtimeId = 7;
             head.mode = perlin::proto::MovePlayerPacketMode::Rotation;
@@ -1100,21 +1100,21 @@ namespace perlin::selftest {
                   "OnlyHeadRot does not replace local position or body yaw");
             Check(pose.pitch == 10 && pose.headYaw == 90 && pose.onGround,
                   "OnlyHeadRot applies local head rotation and ground state");
-            perlin::GameSession::ServerMotion motion;
-            Check(session.TakeServerMotion(motion) && motion.hasRotation && motion.yaw == 20 &&
+            perlin::session::ServerMotion motion;
+            Check(session.Movement().TakeServerMotion(motion) && motion.hasRotation && motion.yaw == 20 &&
                       motion.pitch == 10 && !motion.poseChanged && !motion.teleport && !motion.hasVelocity,
                   "OnlyHeadRot updates local pitch without changing body yaw, position, or velocity");
-            Check(!session.TakeServerMotion(motion), "OnlyHeadRot queues one rotation update");
+            Check(!session.Movement().TakeServerMotion(motion), "OnlyHeadRot queues one rotation update");
 
             head.pitch = std::numeric_limits<float>::quiet_NaN();
             Inject(session, head);
-            Check(session.Movement().Pose().pitch == 10 && !session.TakeServerMotion(motion),
+            Check(session.Movement().Pose().pitch == 10 && !session.Movement().TakeServerMotion(motion),
                   "invalid local rotation leaves pose and motion queue unchanged");
 
             head.pitch = 15;
             head.mode = perlin::proto::MovePlayerPacketMode::Teleport;
             Inject(session, head);
-            Check(session.Movement().Pose().x == 1 && !session.TakeServerMotion(motion),
+            Check(session.Movement().Pose().x == 1 && !session.Movement().TakeServerMotion(motion),
                   "teleport mode without teleport data leaves the player unchanged");
             head.teleport = perlin::proto::MovePlayerPacketTeleport{};
             head.tick = 42;
@@ -1122,17 +1122,17 @@ namespace perlin::selftest {
             pose = session.Movement().Pose();
             Check(pose.x == 200000 && pose.z == -200000 && pose.yaw == 120 && pose.pitch == 15,
                   "teleport applies valid distant position and full rotation");
-            Check(session.TakeServerMotion(motion) && motion.poseChanged && motion.teleport &&
+            Check(session.Movement().TakeServerMotion(motion) && motion.poseChanged && motion.teleport &&
                       motion.filterTravel && motion.hasVelocity && motion.tick == 42,
                   "teleport still queues its existing simulation reset");
             head.position.x = movement::kPositionLimit;
             Inject(session, head);
-            Check(session.Movement().Pose().x == 200000 && !session.TakeServerMotion(motion),
+            Check(session.Movement().Pose().x == 200000 && !session.Movement().TakeServerMotion(motion),
                   "out-of-range teleport cannot change pose or queue motion");
-            session.SetPose(-200000, 20000, 200000, 30, 5);
+            session.Movement().SetPose(-200000, 20000, 200000, 30, 5);
             Check(session.Movement().Pose().x == -200000 && session.Movement().Pose().y == 20000,
                   "local pose synchronization accepts valid distant coordinates");
-            session.SetPose(movement::kPositionLimit, 64, 0, 30, 5);
+            session.Movement().SetPose(movement::kPositionLimit, 64, 0, 30, 5);
             Check(session.Movement().Pose().x == -200000, "out-of-range local pose is rejected");
         }
         {
@@ -1161,7 +1161,7 @@ namespace perlin::selftest {
         {
             bedrock::GameSession session;
             session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
-            session.SetPose(1, 64, 3, 0, 0);
+            session.Movement().SetPose(1, 64, 3, 0, 0);
             perlin::proto::CorrectPlayerMovePredictionPacket correction;
             correction.predictionType =
                 perlin::proto::CorrectPlayerMovePredictionPacketPredictionType::Player;
@@ -1169,14 +1169,14 @@ namespace perlin::selftest {
             correction.delta = {0.1f, std::numeric_limits<float>::quiet_NaN(), 0};
             correction.tick = 12;
             Inject(session, correction);
-            perlin::GameSession::ServerMotion motion;
+            perlin::session::ServerMotion motion;
             Check(session.Movement().Pose().x == 1 && session.Movement().CorrectionCount() == 0 &&
-                      !session.TakeServerMotion(motion),
+                      !session.Movement().TakeServerMotion(motion),
                   "non-finite correction velocity cannot poison local prediction state");
             correction.delta.y = -0.0784f;
             Inject(session, correction);
             Check(session.Movement().Pose().x == 4 && session.Movement().CorrectionCount() == 1 &&
-                      session.TakeServerMotion(motion) && motion.correction && motion.tick == 12 &&
+                      session.Movement().TakeServerMotion(motion) && motion.correction && motion.tick == 12 &&
                       motion.velocity[1] == -0.0784f,
                   "finite player correction still updates pose and queues velocity replay");
 
@@ -1185,12 +1185,13 @@ namespace perlin::selftest {
             correction.rotation = {0, 90};
             correction.angularVelocity = std::numeric_limits<float>::infinity();
             Inject(session, correction);
-            perlin::GameSession::VehicleCorrection vehicle;
-            Check(!session.TakeVehicleCorrection(vehicle), "non-finite vehicle angular velocity is rejected");
+            perlin::session::VehicleCorrection vehicle;
+            Check(!session.Movement().TakeVehicleCorrection(vehicle),
+                  "non-finite vehicle angular velocity is rejected");
             correction.angularVelocity = 0.25f;
             Inject(session, correction);
-            Check(session.TakeVehicleCorrection(vehicle) && vehicle.tick == 12 && vehicle.rotation[1] == 90 &&
-                      vehicle.angularVelocity == 0.25f,
+            Check(session.Movement().TakeVehicleCorrection(vehicle) && vehicle.tick == 12 &&
+                      vehicle.rotation[1] == 90 && vehicle.angularVelocity == 0.25f,
                   "finite vehicle correction still reaches vehicle prediction");
 
             perlin::proto::SetEntityMotionPacket knockback;
@@ -1198,11 +1199,11 @@ namespace perlin::selftest {
             knockback.velocity = {std::numeric_limits<float>::infinity(), 0.4f, 0};
             knockback.tick = 13;
             Inject(session, knockback);
-            Check(!session.TakeServerMotion(motion), "non-finite local entity motion is rejected");
+            Check(!session.Movement().TakeServerMotion(motion), "non-finite local entity motion is rejected");
             knockback.velocity.x = 0.2f;
             Inject(session, knockback);
-            Check(session.TakeServerMotion(motion) && motion.stampedVelocity && motion.tick == 13 &&
-                      motion.velocity[0] == 0.2f && motion.velocity[1] == 0.4f,
+            Check(session.Movement().TakeServerMotion(motion) && motion.stampedVelocity &&
+                      motion.tick == 13 && motion.velocity[0] == 0.2f && motion.velocity[1] == 0.4f,
                   "finite knockback retains its tick and velocity");
         }
         {
@@ -1211,7 +1212,7 @@ namespace perlin::selftest {
             rig.Store(119, C::Offhand, 0, 3, 91);
             rig.Respond(C::Armor, 4, 0, 0);
             rig.Respond(C::Hotbar, perlin::inventory::kOffhand, 0, 0);
-            Check(rig.session.GetInventory().offhand.count == 3,
+            Check(rig.session.Carried().inventory.offhand.count == 3,
                   "out-of-range armor and hotbar responses cannot clear the offhand slot");
         }
         {
@@ -1221,7 +1222,7 @@ namespace perlin::selftest {
             rig.Store(1, C::Container, 0, 12, 50);
             rig.Store(1, C::Cursor, 0, 2, 51);
             rig.Store(1, C::Hotbar, 0, 3, 52);
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             Check(view.chest[0].count == 12 && view.cursor.count == 2 && view.hotbar[0].count == 3,
                   "explicit cursor and player inventory updates cannot replace chest contents");
         }
@@ -1239,13 +1240,14 @@ namespace perlin::selftest {
             open.coordinates = {3, 70, -5};
             open.runtimeEntityId = -1;
             Inject(rig.session, open);
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             Check(view.chestSlots == 27 && view.chest[0].count == 7,
                   "a slot arriving before open does not shrink the chest");
             Check(view.chestCustomName == "§bMenu" && view.chestTitle == "container.chest",
                   "block container keeps its custom title separate from the screen type");
             rig.Open(proto::WindowType::Container);
-            Check(rig.session.GetInventory().chestCustomName.empty(), "next chest uses its default title");
+            Check(rig.session.Carried().inventory.chestCustomName.empty(),
+                  "next chest uses its default title");
         }
         {
             using C = proto::ContainerSlotType;
@@ -1274,7 +1276,7 @@ namespace perlin::selftest {
             packet.content.resize(9);
             Inject(rig.session, packet);
             rig.Store(2, C::VirtualContainer, 0, 7, 88);
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             Check(view.chestOpen && view.chestFitRows && view.chestSlots == 9 && view.chest[0].count == 7,
                   "a virtual container retains its own size and contents");
             rig.session.Inventory().ClickSlot(perlin::inventory::kChest0, false);
@@ -1296,7 +1298,7 @@ namespace perlin::selftest {
             rig.Store(2, C::VirtualContainer, 0, 3, 87);
             rig.Store(2, C::VirtualContainer, 55, 7, 88);
             rig.Store(2, C::VirtualContainer, 548, 2, 89);
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             Check(view.virtualContainer && view.chestSlots == 550 && view.chest[0].count == 3 &&
                       view.chest[55].count == 7 && view.chest[548].count == 2,
                   "a virtual menu keeps item data from sparse cells beyond the vanilla chest");
@@ -1308,10 +1310,10 @@ namespace perlin::selftest {
                   "an authored buy button auto-places one item from its real slot");
 
             rig.session.BeginReplayMode("inventory reset", 7, kBedrockProtocol);
-            const auto reset = rig.session.GetInventory();
+            const auto reset = rig.session.Carried().inventory;
             Check(!reset.chestOpen && !reset.virtualContainer && reset.chestSlots == 0 &&
                       reset.chest.size() == inventory::kChestCount &&
-                      std::ranges::all_of(reset.chest, &GameSession::ItemStackInfo::Empty),
+                      std::ranges::all_of(reset.chest, &session::ItemStackInfo::Empty),
                   "a session reset closes the virtual menu and clears the allocated chest slots");
         }
         for (const auto type :
@@ -1321,7 +1323,7 @@ namespace perlin::selftest {
             rig.Store(1, C::Container, 2, 5, 23);
             rig.Store(1, C::Container, 8, 8, 24);
             rig.Open(type);
-            const auto initial = rig.session.GetInventory();
+            const auto initial = rig.session.Carried().inventory;
             Check(initial.chestSlots == 3 && initial.chest[2].count == 5,
                   "early furnace contents respect the three-slot window");
             for (int slot = 0; slot < 3; ++slot)
@@ -1332,7 +1334,7 @@ namespace perlin::selftest {
             rig.Respond(ingredient, 0, 1, 100);
             rig.Respond(C::FurnaceFuel, 1, 2, 101);
             rig.Respond(C::FurnaceOutput, 2, 3, 102);
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             Check(view.chest[0].count == 1 && view.chest[1].count == 2 && view.chest[2].count == 3,
                   "furnace ingredient, fuel and output responses update their own slots");
             rig.session.Inventory().ClickSlot(perlin::inventory::kChest0, false);
@@ -1349,7 +1351,7 @@ namespace perlin::selftest {
             rig.Store(1, C::Container, 0, 4, 32);
             rig.Respond(C::HorseEquip, 0, 1, 71);
             rig.Respond(C::Container, 0, 3, 72);
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             Check(view.horse[0].count == 1 && view.horse[2].count == 3,
                   "horse equipment and horse chest responses reach separate local slots");
             rig.session.Inventory().ClickSlot(perlin::inventory::kHorse0, false);
@@ -1363,7 +1365,7 @@ namespace perlin::selftest {
             rig.Open(proto::WindowType::Horse);
             rig.Store(1, C::HorseEquip, 0, 1, 51);
             rig.session.Inventory().ClickSlot(perlin::inventory::kHorse0, false);
-            Check(rig.requests.size() == 1 && rig.session.GetInventory().horse[0].Empty(),
+            Check(rig.requests.size() == 1 && rig.session.Carried().inventory.horse[0].Empty(),
                   "taking horse equipment creates an optimistic request");
             if (!rig.requests.empty()) {
                 proto::ItemStackResponsePacket reject;
@@ -1372,8 +1374,8 @@ namespace perlin::selftest {
                 response.requestId = rig.requests[0].requestId;
                 reject.responses.push_back(response);
                 Inject(rig.session, reject);
-                Check(rig.session.GetInventory().horse[0].count == 1 &&
-                          rig.session.GetInventory().cursor.Empty(),
+                Check(rig.session.Carried().inventory.horse[0].count == 1 &&
+                          rig.session.Carried().inventory.cursor.Empty(),
                       "a rejected horse request restores the visible inventory");
                 rig.session.Inventory().ClickSlot(perlin::inventory::kHorse0, false);
                 Check(rig.requests.size() == 2 && rig.requests[1].actions.size() == 1 &&
@@ -1385,9 +1387,9 @@ namespace perlin::selftest {
             using C = proto::ContainerSlotType;
             InventoryRig rig;
             rig.Store(0, C::HotbarAndInventory, 0, 1, 81);
-            rig.session.previewOffhand = true;
+            rig.session.Carried().offhandParity = true;
             rig.session.Inventory().SwapOffhand();
-            Check(rig.session.GetInventory().offhand.count == 1 && rig.requests.size() == 1 &&
+            Check(rig.session.Carried().inventory.offhand.count == 1 && rig.requests.size() == 1 &&
                       rig.requests[0].actions.size() == 1 &&
                       rig.requests[0].actions[0].typeId == proto::ItemStackRequestActionsEntryTypeId::Swap &&
                       rig.requests[0].actions[0].destination.slotType.containerId == C::Offhand,
@@ -1420,11 +1422,11 @@ namespace perlin::selftest {
             Inject(rig.session, start);
             Check(rig.session.Movement().rewindHistorySize == 40,
                   "StartGame sets the movement rewind window");
-            Check(rig.session.BedrockOffhandParity(),
+            Check(rig.session.Carried().offhandParity,
                   "StartGame negotiates offhand parity without a brand check");
             rig.Store(119, C::Offhand, 0, 7, 91);
             rig.session.Inventory().DropSlot(inventory::kOffhand, false);
-            Check(rig.session.GetInventory().offhand.count == 6 && rig.requests.size() == 1 &&
+            Check(rig.session.Carried().inventory.offhand.count == 6 && rig.requests.size() == 1 &&
                       rig.requests[0].actions.size() == 1 && rig.requests[0].actions[0].count == 1 &&
                       rig.requests[0].actions[0].source.slotType.containerId == C::Offhand,
                   "Q drops one item from the offhand using its actual container and stack ID");
@@ -1435,12 +1437,12 @@ namespace perlin::selftest {
                 response.requestId = rig.requests[0].requestId;
                 reject.responses.push_back(response);
                 Inject(rig.session, reject);
-                Check(rig.session.GetInventory().offhand.count == 7,
+                Check(rig.session.Carried().inventory.offhand.count == 7,
                       "a rejected offhand drop restores the stack");
                 rig.session.Inventory().DropSlot(inventory::kOffhand, true);
                 Check(rig.requests.size() == 2 && !rig.requests.back().actions.empty() &&
                           rig.requests.back().actions[0].count == 7 &&
-                          rig.session.GetInventory().offhand.Empty(),
+                          rig.session.Carried().inventory.offhand.Empty(),
                       "Ctrl+Q drops the full offhand stack");
             }
         }
@@ -1449,7 +1451,7 @@ namespace perlin::selftest {
             session.BeginReplayMode("cooldown", 7, kBedrockProtocol);
             std::vector<proto::TransactionUseItem> attempts;
             int cooldownEchoes = 0;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id == proto::ClientStartItemCooldownPacket::kId)
                     ++cooldownEchoes;
                 if (id != proto::InventoryTransactionPacket::kId)
@@ -1475,25 +1477,26 @@ namespace perlin::selftest {
             Inject(session, registry);
 
             Inject(session, proto::ClientStartItemCooldownPacket{"goat_horn", 3});
-            Check(session.ItemCooldownTicks("minecraft:goat_horn") == 3 &&
-                      session.ItemUseOnCooldown("minecraft:goat_horn"),
+            Check(session.Cooldowns().Ticks("minecraft:goat_horn") == 3 &&
+                      session.Cooldowns().UseOnCooldown("minecraft:goat_horn"),
                   "a native item getter's cooldown category takes precedence over component metadata");
             Inject(session, proto::ClientStartItemCooldownPacket{"minecraft:goat_horn", 1});
-            Check(session.ItemCooldownTicks("minecraft:goat_horn") == 1,
+            Check(session.Cooldowns().Ticks("minecraft:goat_horn") == 1,
                   "qualified and unqualified categories replace the same cooldown");
-            session.TickItemCooldowns();
-            Check(!session.ItemUseOnCooldown("minecraft:goat_horn"),
+            session.Cooldowns().running.Tick();
+            Check(!session.Cooldowns().UseOnCooldown("minecraft:goat_horn"),
                   "cooldown expires after its simulation tick");
             Inject(session, proto::ClientStartItemCooldownPacket{"food", 2});
-            Check(session.ItemUseOnCooldown("minecraft:apple"),
+            Check(session.Cooldowns().UseOnCooldown("minecraft:apple"),
                   "component cooldown metadata is read for vanilla item registry entries too");
             Inject(session, proto::ClientStartItemCooldownPacket{"test:shared", 2});
-            Check(session.ItemUseOnCooldown("test:first") && session.ItemUseOnCooldown("test:second") &&
-                      !session.ItemUseOnCooldown("test:attack") &&
-                      session.ItemCooldownTicks("test:attack") == 2,
+            Check(session.Cooldowns().UseOnCooldown("test:first") &&
+                      session.Cooldowns().UseOnCooldown("test:second") &&
+                      !session.Cooldowns().UseOnCooldown("test:attack") &&
+                      session.Cooldowns().Ticks("test:attack") == 2,
                   "shared categories affect all members while use and attack actions stay distinct");
             session.InjectIncoming(proto::ClientStartItemCooldownPacket::kId, {0x04, 't'});
-            Check(session.ItemCooldownTicks("test:first") == 2,
+            Check(session.Cooldowns().Ticks("test:first") == 2,
                   "a truncated cooldown cannot reset valid state");
             Check(cooldownEchoes == 0, "received cooldowns are not echoed back to the server");
 
@@ -1511,10 +1514,10 @@ namespace perlin::selftest {
             offhand.windowId = proto::WindowIDVarint::Offhand;
             offhand.item.networkId = 21;
             Inject(session, offhand);
-            session.SetUseOffhand(true);
+            session.Carried().useOffhand = true;
             Check(!session.HeldItemUseOnCooldown(),
                   "the off-hand query does not reuse the main-hand cooldown");
-            session.SetUseOffhand(false);
+            session.Carried().useOffhand = false;
             const float eye[3] = {0, 2, 0};
             Check(session.Actions().SendUseItemInAir(eye, true),
                   "an air-use attempt is sent while the item is on cooldown");
@@ -1524,7 +1527,7 @@ namespace perlin::selftest {
                           proto::TransactionUseItemClientCooldownState::Off &&
                       attempts.back().clientPrediction == proto::TransactionUseItemClientPrediction::Failure,
                   "ordinary air attempts preserve the matched client's cooldown and prediction wire states");
-            Check(session.GetInventory().hotbar[0].count == 2,
+            Check(session.Carried().inventory.hotbar[0].count == 2,
                   "a blocked air use does not consume inventory");
             held.item.blockRuntimeId = 1;
             Inject(session, held);
@@ -1539,36 +1542,38 @@ namespace perlin::selftest {
                           proto::TransactionUseItemClientCooldownState::Off &&
                       attempts.back().clientPrediction ==
                           proto::TransactionUseItemClientPrediction::Failure &&
-                      session.GetInventory().hotbar[0].count == 2,
+                      session.Carried().inventory.hotbar[0].count == 2,
                   "blocked placement still sends the failure transaction without consuming its item");
             Check(session.Actions().SendUseItemOnBlock(0, 0, 0, 1, click, eye, 1, destination) &&
                       attempts.size() == 3 &&
                       attempts.back().clientPrediction == proto::TransactionUseItemClientPrediction::Success,
                   "a held-item cooldown does not block the block's own interaction");
-            session.TickItemCooldowns();
-            Check(session.ItemCooldownTicks("test:first") == 1, "one tick leaves one cooldown tick");
-            session.TickItemCooldowns();
-            Check(!session.ItemUseOnCooldown("test:first") && !session.ItemUseOnCooldown("test:second"),
+            session.Cooldowns().running.Tick();
+            Check(session.Cooldowns().Ticks("test:first") == 1, "one tick leaves one cooldown tick");
+            session.Cooldowns().running.Tick();
+            Check(!session.Cooldowns().UseOnCooldown("test:first") &&
+                      !session.Cooldowns().UseOnCooldown("test:second"),
                   "all members of a category become usable when the cooldown expires");
             Check(session.Actions().SendUseItemOnBlock(0, 0, 0, 1, click, eye, 2, destination) &&
                       attempts.size() == 4 &&
                       attempts.back().clientPrediction ==
                           proto::TransactionUseItemClientPrediction::Success &&
-                      session.GetInventory().hotbar[0].count == 1,
+                      session.Carried().inventory.hotbar[0].count == 1,
                   "placement resumes and consumes one item after the server cooldown expires");
             Inject(session, proto::ClientStartItemCooldownPacket{"test:shared", 5});
             proto::ItemRegistryPacket replacement;
             replacement.itemstates.push_back(CooldownItem("test:first", 22, "test:changed"));
             Inject(session, replacement);
-            Check(!session.ItemUseOnCooldown("test:first") && session.ItemUseOnCooldown("test:second"),
+            Check(!session.Cooldowns().UseOnCooldown("test:first") &&
+                      session.Cooldowns().UseOnCooldown("test:second"),
                   "a later registry updates the items it lists and keeps the others' categories");
             Inject(session, registry);
-            Check(session.ItemCooldownTicks("test:first") == 5,
+            Check(session.Cooldowns().Ticks("test:first") == 5,
                   "registry replacement preserves the player's active category durations");
             Inject(session, proto::ItemRegistryPacket{});
-            Check(session.ItemCooldownTicks("test:first") == 5,
+            Check(session.Cooldowns().Ticks("test:first") == 5,
                   "an ignored empty registry does not discard cooldown definitions");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
         {
             // Some networks resend only their custom items after the player spawns.
@@ -1592,7 +1597,7 @@ namespace perlin::selftest {
             sword.item.hasStackId = true;
             sword.item.stackId = 3;
             Inject(session, sword);
-            Check(session.GetInventory().hotbar[0].name == "minecraft:stone_sword",
+            Check(session.Carried().inventory.hotbar[0].name == "minecraft:stone_sword",
                   "a registry listing only custom items keeps the vanilla items from the first one");
         }
         if (failures == 0)

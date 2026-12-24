@@ -221,12 +221,9 @@ namespace perlin::server {
                     z = c["spawnPos"].pos[2];
                 }
                 // Lit TNT is an entity of its own, not a mob: four seconds of fuse, as in the game.
-                Mob* m = c["entityType"].text == "tnt"
-                             ? actors.In(c.source ? c.source->DimensionId() : kOverworld)
-                                   .SpawnPrimedTnt(x, y, z, 80)
-                             : actors.In(c.source ? c.source->DimensionId() : kOverworld)
-                                   .Spawn("minecraft:" + c["entityType"].text, x, y, z, true);
-                if (!m) {
+                const auto spawner = actors.In(c.source ? c.source->DimensionId() : kOverworld).Spawn();
+                const std::string& type = c["entityType"].text;
+                if (!(type == "tnt" ? spawner.tnt(x, y, z, 80) : spawner.mob("minecraft:" + type, x, y, z))) {
                     c.Fail("Unable to summon entity");
                     return;
                 }
@@ -258,7 +255,7 @@ namespace perlin::server {
                              }
                              int n = 0;
                              for (int d = 0; d < kDimensionCount; d++)
-                                 n += actors.In(d).KillAll(type);
+                                 n += actors.In(d).Combat().killAll(type);
                              if (n == 0)
                                  c.Fail("No entity was found");
                              else

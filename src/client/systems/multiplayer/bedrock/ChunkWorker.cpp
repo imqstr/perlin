@@ -87,9 +87,9 @@ namespace perlin {
         std::deque<ChunkPacket> batch;
         while (TakeBatch(batch)) {
             for (auto& packet : batch) {
-                if (IsCurrent(packet) && !game.Cancelled() &&
-                    packet.generation == game.netLevel.IngestGeneration()) {
-                    const ChunkDispatchScope chunkScope(game.netLevel, packet.generation);
+                if (IsCurrent(packet) && !game.Connection().Cancelled() &&
+                    packet.generation == game.NetLevel().IngestGeneration()) {
+                    const ChunkDispatchScope chunkScope(game.NetLevel(), packet.generation);
                     const net::context::ScopedSettings codecScope(packet.codec);
                     game.dispatcher.Dispatch(packet.id, packet.body.data(), packet.body.size());
                 }
@@ -101,16 +101,16 @@ namespace perlin {
 
     void bedrock::ChunkPipeline::PruneChunks(int centerX, int centerZ, int radius) {
         std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         auto outside = [&](const ChunkPos& p) {
             return ChunkBounds::Outside(p.x, p.z, centerX, centerZ, radius);
         };
         std::vector<ChunkPos> loaded;
-        game.netLevel.CollectOutsideChunks(centerX, centerZ, radius, loaded);
+        game.NetLevel().CollectOutsideChunks(centerX, centerZ, radius, loaded);
         for (const ChunkPos& p : loaded) {
-            game.netLevel.RemoveChunk(p.x, p.z);
-            game.blockEntities.RemoveChunk(p.x, p.z);
-            game.NoteModChunk(false, p.x, p.z);
+            game.NetLevel().RemoveChunk(p.x, p.z);
+            game.BlockEntities().RemoveChunk(p.x, p.z);
+            game.World().NoteModChunk(false, p.x, p.z);
         }
         std::lock_guard<std::mutex> lk(requestMutex);
         // A publisher radius reduction can remove tens of thousands of
@@ -152,7 +152,7 @@ namespace perlin {
 
     // The commit lock excludes publication of chunks decoded for the previous level.
     void bedrock::ChunkPipeline::ResetTracking() {
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         changes.clear();
     }
 }

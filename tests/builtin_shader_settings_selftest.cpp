@@ -6,7 +6,13 @@
 #include <set>
 
 using namespace perlin;
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #x); return 1; } } while (false)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
+            return 1;                                                                                        \
+        }                                                                                                    \
+    } while (false)
 int main() {
     const auto vv = ParseShaderSettings(BundledShaderMeta());
     const auto rt = ParseShaderSettings(BundledPathTracingMeta());
@@ -43,11 +49,11 @@ int main() {
     }
     using namespace rayvolume;
     CHECK(kTextureHeight == 904 && kBytes == 1851392);
-    CHECK(MaterialIndex(0) == kCells && MaterialIndex(65535) + 3 == kLightStart &&
+    CHECK(MaterialIndex(0) == kVolumeCells && MaterialIndex(65535) + 3 == kLightStart &&
           kLightStart + kLights == kPixels);
     for (unsigned i = 0; i < 65536; ++i) {
         const auto encoded = Encode(CellKind::Solid, i, 15);
-        CHECK(unsigned(encoded[0]) + unsigned(encoded[1])*256u == i);
+        CHECK(unsigned(encoded[0]) + unsigned(encoded[1]) * 256u == i);
         CHECK(MaterialIndex(static_cast<uint16_t>(i)) + 2 < kPixels);
     }
     CHECK(Encode(CellKind::Transmissive)[3] == 32);

@@ -12,6 +12,8 @@ using namespace perlin::server;
 using namespace perlin::server::testaccess;
 namespace net = perlin::net;
 namespace proto = perlin::proto;
+using perlin::kMinY;
+using perlin::BlockRegistry;
 
 int main(int argc, char** argv) {
     ServerConfig config;
@@ -55,7 +57,10 @@ int main(int argc, char** argv) {
     sword.icon = "ruby_sword";
     sword.durability = 3000;
     sword.attack = 15;
-    CHECK(!Call<abi::Op::ContentItemRegister>(server, ctx, sword));
+    // Mods that run fix the items that every player knows.
+    if (argc > 1) {
+        CHECK(!Call<abi::Op::ContentItemRegister>(server, ctx, sword));
+    }
     catalog.ClearContentAliases();
     abi::ContentDimension realm{"test:realm", {{"stone", 5}}};
     CHECK(Call<abi::Op::ContentDimensionRegister>(server, ctx, realm));

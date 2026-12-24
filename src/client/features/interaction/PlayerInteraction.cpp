@@ -187,11 +187,11 @@ namespace perlin::interaction {
     std::string Player::BlockNameAt(GameSession& live, int x, int y, int z) const {
         bool loaded = false;
         const uint16_t id = live.NetLevel().GetBlock(x, y, z, loaded);
-        return loaded ? blockPalette.Name(id) : std::string();
+        return loaded ? blockPalette.Registry().Name(id) : std::string();
     }
 
     JavaInteraction& Player::Java(GameSession& live) {
-        const auto version = static_cast<java::Version>(live.ServerProtocol());
+        const auto version = static_cast<java::Version>(live.Connection().Protocol());
         if (!javaClicks || javaClicks->version != version)
             javaClicks = JavaInteraction::create(version, *this,
                                                  {input, inputManager, player, entityRenderer, handRenderer,
@@ -332,7 +332,7 @@ namespace perlin::interaction {
         if (const auto* breaking = actor.try_get<BreakingBlock>(); breaking && live && !java) {
             const glm::ivec3 cell = breaking->cell;
             live->Actions().SendBreakAction(1, cell.x, cell.y, cell.z, breaking->face);
-            live->ClearCrack(cell.x, cell.y, cell.z);
+            live->BlockChanges().ClearCrack(cell.x, cell.y, cell.z);
         }
         actor.get_or_emplace<StopBreakRequest>(StopBreakRequest::Abort);
         Run(stopBreak);
@@ -398,7 +398,7 @@ namespace perlin::interaction {
         } else {
             live.Actions().SendBreakAction(2, x, y, z, face);
         }
-        FinishBlockBreak(live, x, y, z, blockPalette.Name(id));
+        FinishBlockBreak(live, x, y, z, blockPalette.Registry().Name(id));
         SwingHand();
         SwingWhileMining(live);
         return true;
@@ -420,7 +420,7 @@ namespace perlin::interaction {
         if (heldDestroy.Tick(player.TickCount() + 1, [&](helddestroy::Target target) {
                 return BreakCreativeTarget(live, target);
             }))
-            live.EndBlockActionTick();
+            live.Movement().EndBlockActionTick();
     }
 
     void Player::ShowBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName) {
@@ -453,7 +453,7 @@ namespace perlin::interaction {
         for (const auto& [id, level] : held.enchants)
             if (id == efficiencyEnchantment)
                 c.efficiency = std::max(c.efficiency, level);
-        for (const auto& fx : live.GetEffects()) {
+        for (const auto& fx : live.Player().EffectsAt(live.Movement().LastAuthTick())) {
             if (fx.id == 3 || fx.id == 26)
                 c.haste = std::max(c.haste, fx.amplifier + 1);
             else if (fx.id == 4)
@@ -477,7 +477,7 @@ namespace perlin::interaction {
         for (int up = 1; up <= 4; up++) {
             bool aboveLoaded = false;
             const uint16_t aboveId = live.NetLevel().GetBlock(x, y + up, z, aboveLoaded);
-            const std::string aboveName = aboveLoaded ? blockPalette.Name(aboveId) : std::string();
+            const std::string aboveName = aboveLoaded ? blockPalette.Registry().Name(aboveId) : std::string();
             if (aboveName.empty() || !destroy::NeedsSupportBelow(aboveName))
                 break;
             live.NetLevel().SetBlock(x, y + up, z, 0);
@@ -521,7 +521,7 @@ namespace perlin::interaction {
         auto& live = f.live;
         const bool spear = !held.Empty() && held.name.ends_with("_spear");
         const bool offAttack =
-            offhand::AttackOffhand(held, player.Equipped().offhand, live && live->BedrockOffhandParity()) &&
+            offhand::AttackOffhand(held, player.Equipped().offhand, live && live->Carried().offhandParity) &&
             aimHit.kind != AimHit::Kind::Block;
         const auto swing = [&] {
             if (offAttack)
@@ -538,11 +538,11 @@ namespace perlin::interaction {
             swing();
         if (!live)
             return;
-        live->SetAttackOffhand(offAttack);
+        live->Carried().attackOffhand = offAttack;
         if (!spear)
             live->Actions().SendSwingArm(aimHit.kind != AimHit::Kind::Block ? "attack" : "mine");
         if (aimHit.kind == AimHit::Kind::None && !spear)
-            live->QueueInputFlag(InputFlag::MissedSwing);
+            live->Movement().QueueInputFlag(InputFlag::MissedSwing);
         const bool aimsAtEntity = aimHit.kind == AimHit::Kind::Entity;
         entity::Entity attacked;
         const bool intercepted =
@@ -555,7 +555,7 @@ namespace perlin::interaction {
             const glm::vec3 direction(AimDirection(f));
             const float directionF[3] = {direction.x, direction.y, direction.z};
             // Cooldown is reported in the transaction. Only the swing is conditional.
-            const bool onCooldown = live->ItemAttackOnCooldown(held.name);
+            const bool onCooldown = live->Cooldowns().AttackOnCooldown(held.name);
             live->Actions().SendSpearAttack(eyeF, directionF);
             player.Actor().get<UseClock>().delayAirUse();
             if (!onCooldown) {
@@ -567,7 +567,7 @@ namespace perlin::interaction {
                                     static_cast<float>(aimHit.point.z)};
             live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
         }
-        live->SetAttackOffhand(false);
+        live->Carried().attackOffhand = false;
     }
 
     void Player::BreakCreative(GameSession* live, const ui::HudItem& held) {
@@ -586,7 +586,7 @@ namespace perlin::interaction {
         heldDestroy.Reset();
         if (target && BreakCreativeTarget(*live, *target)) {
             heldDestroy.BrokeOnPress(player.TickCount(), player.TravelDistance());
-            live->EndBlockActionTick();
+            live->Movement().EndBlockActionTick();
         }
     }
 
@@ -645,7 +645,7 @@ namespace perlin::interaction {
         Run(startBreak);
         live.Actions().SendBreakAction(0, cell.x, cell.y, cell.z, face);
         if (startsAtZero)
-            live.EndBlockActionTick();
+            live.Movement().EndBlockActionTick();
     }
 
     bool Player::AcceptBreak(GameSession& live, const ui::HudItem& held, StartBreakRequest& request) {
@@ -654,7 +654,7 @@ namespace perlin::interaction {
         if (dispatchModInteract(abi::InteractKind::StartBreak, cell.x, cell.y, cell.z, request.face, 0))
             return false;
         if (ExtinguishTargetFire(live, cell.x, cell.y, cell.z, request.face)) {
-            live.EndBlockActionTick();
+            live.Movement().EndBlockActionTick();
             actor.get<BreakClock>().elapsed = 0.0;
             actor.emplace_or_replace<BreakDelay>();
             return false;
@@ -663,7 +663,7 @@ namespace perlin::interaction {
         request.block = live.NetLevel().GetBlock(cell.x, cell.y, cell.z, loaded);
         if (!loaded || !request.block)
             return false;
-        const std::string name = blockPalette.Name(request.block);
+        const std::string name = blockPalette.Registry().Name(request.block);
         if (!MayStartBreaking(live, held, name) ||
             destroy::Lookup(name, serverBlocks.MiningHardness(name)).hardness < 0.0f)
             return false;
@@ -676,7 +676,7 @@ namespace perlin::interaction {
     }
 
     MiningSpeed Player::SpeedOf(GameSession& live, const ui::HudItem& held, uint16_t block) const {
-        const std::string name = blockPalette.Name(block);
+        const std::string name = blockPalette.Registry().Name(block);
         const LevelCollision world(live.NetLevel(), levelRenderer ? &levelRenderer->Blocks() : nullptr);
         const bool inWater = EyeInWater(world, glm::vec3(player.AimEye()));
         return {BreakStep(live, held, name, player.State().onGround, inWater),
@@ -686,7 +686,7 @@ namespace perlin::interaction {
     void Player::ReportMining(GameSession& live, const MiningStep& step) {
         const auto& [cell, face, block, progress, hits] = step.target;
         const bool authoritative = live.ServerAuthoritativeBlockBreaking();
-        const std::string name = blockPalette.Name(block);
+        const std::string name = blockPalette.Registry().Name(block);
         SwingHand();
         live.Actions().SendBreakAction(authoritative ? 27 : 18, cell.x, cell.y, cell.z, face);
         HitBlock(step.target, name);
@@ -695,10 +695,10 @@ namespace perlin::interaction {
             if (!authoritative)
                 live.Actions().SendBreakAction(2, cell.x, cell.y, cell.z, face);
             FinishBlockBreak(live, cell.x, cell.y, cell.z, name);
-            live.ClearCrack(cell.x, cell.y, cell.z);
+            live.BlockChanges().ClearCrack(cell.x, cell.y, cell.z);
             SwingHand();
         }
-        live.EndBlockActionTick();
+        live.Movement().EndBlockActionTick();
     }
 
     void Player::ShowCrack() {

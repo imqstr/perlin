@@ -4,7 +4,6 @@ namespace perlin::server {
     class ActorWorlds;
     class ContainerWindows;
     class Dimensions;
-    class DroppedItems;
     class GameRules;
     class PlayerList;
     class PluginEvents;
@@ -14,7 +13,7 @@ namespace perlin::server {
     // What changes for everyone when a player joins, leaves or goes to another dimension.
     class Presence {
     public:
-        Presence(const PlayerList& players, Dimensions& dimensions, DroppedItems& items, ActorWorlds& actors,
+        Presence(const PlayerList& players, Dimensions& dimensions, ActorWorlds& actors,
                  ContainerWindows& windows, const GameRules& rules, const Weather& weather,
                  PluginEvents& events);
 
@@ -28,7 +27,6 @@ namespace perlin::server {
 
         const PlayerList& players;
         Dimensions& dimensions;
-        DroppedItems& items;
         ActorWorlds& actors;
         ContainerWindows& windows;
         const GameRules& rules;

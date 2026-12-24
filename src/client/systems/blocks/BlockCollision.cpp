@@ -15,7 +15,7 @@
 #include "util/Paths.hpp"
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -40,7 +40,7 @@ namespace perlin {
         }
 
         int State(uint16_t id, const char* key, int fallback) {
-            const BlockPalette& palette = BlockPalette::Instance();
+            const BlockRegistry& palette = BlockRegistry::Instance();
             const std::string prefixed = std::string("minecraft:") + key;
             if (palette.HasState(id, key))
                 return palette.StateInt(id, key, fallback);
@@ -48,14 +48,14 @@ namespace perlin {
         }
 
         std::string StateText(uint16_t id, const char* key, const char* fallback) {
-            const BlockPalette& palette = BlockPalette::Instance();
+            const BlockRegistry& palette = BlockRegistry::Instance();
             if (palette.HasState(id, key))
                 return palette.StateString(id, key, fallback);
             return palette.StateString(id, std::string("minecraft:") + key, fallback);
         }
 
         bool HasAnyState(uint16_t id, const char* key) {
-            const BlockPalette& palette = BlockPalette::Instance();
+            const BlockRegistry& palette = BlockRegistry::Instance();
             return palette.HasState(id, key) || palette.HasState(id, std::string("minecraft:") + key);
         }
 
@@ -273,7 +273,7 @@ namespace perlin {
             if (slot && slot->definitionRevision == definitions && slot->voxelRevision == voxels)
                 return *slot;
             Info info = Classify(id, blocks);
-            if (id != 0 && BlockPalette::Instance().Name(id).empty()) {
+            if (id != 0 && BlockRegistry::Instance().Name(id).empty()) {
                 static thread_local Info transient;
                 transient = std::move(info);
                 return transient;
@@ -298,14 +298,14 @@ namespace perlin {
     LevelCollision::Info LevelCollision::Classify(uint16_t id, const BlockLibrary* blocks) {
         CustomBlockCollision custom;
         const bool hasCustom =
-            id != 0 && ServerBlocks::Instance().Collision(BlockPalette::Instance().Name(id), custom);
+            id != 0 && ServerBlocks::Instance().Collision(BlockRegistry::Instance().Name(id), custom);
         const CollisionSet* chosen = hasCustom && custom.base.defined ? &custom.base : nullptr;
         if (hasCustom)
             for (const auto& [condition, set] : custom.permutations)
                 if (EvaluateBlockCondition(condition, id))
                     chosen = &set;
 
-        const std::string ownName = id != 0 ? BlockPalette::Instance().Name(id) : std::string();
+        const std::string ownName = id != 0 ? BlockRegistry::Instance().Name(id) : std::string();
         const bool foreign = ownName.contains(':') && !ownName.starts_with("minecraft:");
         Info info;
         bool voxelShaped = false;
@@ -351,7 +351,7 @@ namespace perlin {
             info.selectionDefined = true;
             info.selection = info.shape.boxes;
         }
-        const std::string blockName = BlockPalette::Instance().Name(id);
+        const std::string blockName = BlockRegistry::Instance().Name(id);
         if (blockName == "minecraft:honey_block" || blockName == "honey_block") {
             info.shape.jumpProperties |= physics::bds::ReducedJumpSurfaceProperty;
             info.shape.honey = true;
@@ -375,7 +375,7 @@ namespace perlin {
             !info.shape.climbable && !info.shape.web && !info.shape.powderSnow && !info.shape.berryBush &&
             info.shape.scaffoldingStability < 0) {
             std::vector<Box> boxes;
-            if (VoxelShapeRegistry::Instance().Find(BlockPalette::Instance().Name(id), boxes) &&
+            if (VoxelShapeRegistry::Instance().Find(BlockRegistry::Instance().Name(id), boxes) &&
                 !boxes.empty()) {
                 info.shape.boxes = std::move(boxes);
                 replacedGeometry = true;
@@ -608,9 +608,9 @@ namespace perlin {
     bool LevelCollision::ClassifyFromRegistry(const std::string& n, uint16_t id, Info& info) {
         BlockShape& s = info.shape;
         const auto& reg = Registry();
-        auto it = reg.find(BlockPalette::Instance().NetworkId(id));
+        auto it = reg.find(BlockRegistry::Instance().Hash(id));
         if (it == reg.end())
-            it = reg.find(BlockPalette::Instance().CurrentHash(id));
+            it = reg.find(BlockRegistry::Instance().CurrentHash(id));
         if (it == reg.end())
             return false;
         const PhysRecord& r = it->second;
@@ -694,7 +694,7 @@ namespace perlin {
         if (id == 0)
             return info;
         // A missing network state resolves to air. Keep the ID so a later definition can resolve it.
-        std::string n = BlockPalette::Instance().Name(id);
+        std::string n = BlockRegistry::Instance().Name(id);
         if (n.empty())
             return info;
         s.isAir = false;
@@ -841,7 +841,7 @@ namespace perlin {
 
         if (info.kind == Kind::Door) {
 
-            const BlockPalette& palette = BlockPalette::Instance();
+            const BlockRegistry& palette = BlockRegistry::Instance();
             const bool upperHalf = State(id, "upper_block_bit", 0) != 0;
             bool otherLoaded = false;
             const uint16_t other = level.GetBlock(x, upperHalf ? y - 1 : y + 1, z, otherLoaded);
@@ -864,7 +864,7 @@ namespace perlin {
             if (n.kind == info.kind || n.full)
                 return true;
             if (info.kind == Kind::Fence) {
-                std::string name = BlockPalette::Instance().Name(other);
+                std::string name = BlockRegistry::Instance().Name(other);
                 return name.ends_with("_fence_gate") || name == "minecraft:fence_gate";
             }
             return false;

@@ -38,7 +38,7 @@ namespace perlin::server::api {
     void AddBlockOps(Ops& ops, Dimensions& dimensions, LevelBlocks& blocks);
     void AddCommandOps(Ops& ops, CommandRegistry& commands, Console& console, const PlayerList& players);
     void AddContentOps(Ops& ops, ContentRegistry& content, Dimensions& dimensions, const WorldSaver& saver);
-    void AddEntityOps(Ops& ops, ActorWorlds& actors, const PlayerList& players);
+    void AddEntityOps(Ops& ops, ActorWorlds& actors);
     void AddItemOps(Ops& ops, const PlayerList& players, const Dimensions& dimensions, DroppedItems& items);
     void AddJobOps(Ops& ops, mods::PluginAsync& jobs);
     void AddMachineOps(Ops& ops, const ContentRegistry& content, const LevelBlocks& blocks,

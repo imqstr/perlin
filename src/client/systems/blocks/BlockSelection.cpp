@@ -15,7 +15,7 @@
 #include "util/Paths.hpp"
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -230,8 +230,8 @@ namespace perlin {
 
         const SelectionTable::Shape* SelectionFor(uint16_t id) {
             const auto& t = Selections();
-            const auto& palette = BlockPalette::Instance();
-            auto it = t.byHash.find(palette.NetworkId(id));
+            const auto& palette = BlockRegistry::Instance();
+            auto it = t.byHash.find(palette.Hash(id));
             if (it == t.byHash.end())
                 it = t.byHash.find(palette.CurrentHash(id));
             return it != t.byHash.end() && it->second < t.shapes.size() ? &t.shapes[it->second] : nullptr;
@@ -249,7 +249,7 @@ namespace perlin {
         const auto id = level.GetBlock(x, y, z, loaded);
         if (!loaded || id == 0)
             return Cell::Air;
-        const auto name = BlockPalette::Instance().Name(id);
+        const auto name = BlockRegistry::Instance().Name(id);
         if (name == "minecraft:scaffolding" || name == "scaffolding")
             return Cell::Scaffold;
         if (name == "minecraft:powder_snow" || name == "powder_snow")

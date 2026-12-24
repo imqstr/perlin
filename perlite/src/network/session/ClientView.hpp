@@ -4,9 +4,6 @@
 #include <unordered_set>
 
 namespace perlin::server {
-    struct ItemEntity;
-    struct Mob;
-    struct WorldClock;
 
     // What the server shows to one client: texts, sounds, blocks, mobs and items.
     class ClientView : public ClientLink {
@@ -40,18 +37,8 @@ namespace perlin::server {
         void StopSound(const std::string& sound);
         void SpawnParticle(const std::string& particle, double x, double y, double z);
 
-        void ShowItem(const ItemEntity& item);
         void HideItem(uint64_t id);
-        void MoveItem(const ItemEntity& item);
         void TakeItem(uint64_t itemId, uint64_t takerRuntimeId);
-        void ShowMob(const Mob& mob);
-        static Encoded EncodeMoveMob(const Mob& mob);
-        static Encoded EncodeMobMotion(const Mob& mob, uint64_t tick);
-        void MoveMob(const Mob& mob);
-        void MobData(const Mob& mob);
-        void MobHeldItem(const Mob& mob);
-        void MobHealth(const Mob& mob);
-        void MobMotion(const Mob& mob);
         void MobEvent(uint64_t id, int event, int data);
         void CritAnimation(uint64_t id);
         // The boss bar of an entity: type 0 show, 2 hide, 4 health (progress 0..1).
@@ -63,11 +50,8 @@ namespace perlin::server {
         bool contentClient = false; // a client mod for content said hello
 
     protected:
-        ClientView(const ServerConfig& config, const WorldClock& clock,
-                   std::shared_ptr<Connection> connection, uint64_t runtimeId)
-            : ClientLink(config, std::move(connection), runtimeId), clock(clock) {}
+        using ClientLink::ClientLink;
 
-        const WorldClock& clock;
         int dimension = 0;
 
     private:

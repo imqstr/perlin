@@ -4,11 +4,10 @@
 
 namespace perlin::server {
     class ActorWorlds;
-    class DroppedItems;
 
     class ShulkerBoxBehaviour final : public StorageBehaviour {
     public:
-        ShulkerBoxBehaviour(const BlockWorld& blocks, ActorWorlds& actors, DroppedItems& items);
+        ShulkerBoxBehaviour(const BlockWorld& blocks, ActorWorlds& actors);
 
         // An opening lid pushes what is in its way.
         ContainerNews Tick(BlockContainer& c) override;
@@ -24,6 +23,5 @@ namespace perlin::server {
     private:
         const BlockWorld& blocks;
         ActorWorlds& actors;
-        DroppedItems& items;
     };
 }

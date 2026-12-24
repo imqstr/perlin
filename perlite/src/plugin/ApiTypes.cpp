@@ -1,5 +1,7 @@
 #include "plugin/ApiTypes.hpp"
 
+#include "world/actor/BlockShape.hpp"
+#include "world/actor/component/Components.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
 #include <algorithm>
@@ -15,14 +17,6 @@ namespace perlin::server::api {
         char text[32];
         std::snprintf(text, sizeof text, "%.6g", value);
         return text;
-    }
-
-    std::string StateText(const StateValue& v) {
-        if (const bool* b = std::get_if<bool>(&v))
-            return *b ? "true" : "false";
-        if (const int32_t* i = std::get_if<int32_t>(&v))
-            return std::to_string(*i);
-        return std::get<std::string>(v);
     }
 
     StateValue ParseState(const std::string& s) {
@@ -61,18 +55,20 @@ namespace perlin::server::api {
         return s;
     }
 
-    abi::ServerEntity EntityOf(const Mob& m, int dimension) {
+    abi::ServerEntity EntityOf(const entt::handle& actor, int dimension) {
+        const auto& at = actor.get<actor::Position>();
+        const auto& health = actor.get<actor::Health>();
         abi::ServerEntity e;
-        e.id = m.id;
-        e.type = m.kind == 1 ? "minecraft:falling_block" : m.kind == 2 ? "minecraft:tnt" : m.def->id;
+        e.id = actor.get<actor::ActorId>().value;
+        e.type = actor.get<actor::Definition>().def->id;
         e.dimension = static_cast<abi::Dimension>(dimension);
-        e.x = m.x;
-        e.y = m.y;
-        e.z = m.z;
-        e.yaw = m.yaw;
-        e.health = m.health;
-        e.maxHealth = m.maxHealth > 0 ? m.maxHealth : m.def->health;
-        e.baby = m.baby;
+        e.x = at.x;
+        e.y = at.y;
+        e.z = at.z;
+        e.yaw = actor.get<actor::Rotation>().yaw;
+        e.health = health.current;
+        e.maxHealth = health.max;
+        e.baby = actor.all_of<actor::Baby>();
         return e;
     }
 

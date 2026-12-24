@@ -108,7 +108,7 @@ namespace perlin::server {
             return;
         blocks.Write(at, BlockRegistry::kAir);
         if (burning.Is(BlockRules::Tnt)) {
-            actors.In(at.dimension).SpawnPrimedTnt(at.x + 0.5, at.y, at.z + 0.5, 80);
+            actors.In(at.dimension).Spawn().tnt(at.x + 0.5, at.y, at.z + 0.5, 80);
             return;
         }
         if (static_cast<int>(rng() % static_cast<uint32_t>(age + 10)) < 5)

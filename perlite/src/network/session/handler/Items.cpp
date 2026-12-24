@@ -7,6 +7,7 @@
 #include "server/player/HeldItemUse.hpp"
 #include "server/player/ItemClick.hpp"
 #include "server/player/PlayerAttack.hpp"
+#include "world/actor/interaction/Interaction.hpp"
 
 #include <variant>
 
@@ -105,7 +106,7 @@ namespace perlin::server::handler {
         } else if (on->actionType == proto::TransactionTransactionDataCase1ActionType::Attack) {
             attack.Strike(who, on->entityRuntimeId);
         } else {
-            actors.In(who.DimensionId()).Interact(who, on->entityRuntimeId);
+            actor::interact(actors.In(who.DimensionId()).World(), who, on->entityRuntimeId);
         }
     }
 

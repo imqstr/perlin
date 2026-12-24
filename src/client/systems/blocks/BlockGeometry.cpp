@@ -53,7 +53,7 @@ namespace perlin {
                     out[i] = v[static_cast<size_t>(i)].real();
         }
 
-        using States = std::vector<std::pair<std::string, BlockPalette::StateValue>>;
+        using States = StateList;
 
         bool EvalAtom(std::string atom, const States& states) {
             auto trim = [](std::string s) {
@@ -86,14 +86,14 @@ namespace perlin {
             const size_t close = atom.find(')', q1);
             std::string rest = close == std::string::npos ? "" : trim(atom.substr(close + 1));
 
-            const BlockPalette::StateValue* sv = nullptr;
+            const StateValue* sv = nullptr;
             for (const auto& [k, v] : states)
                 if (k == name || k == "minecraft:" + name || "minecraft:" + k == name)
                     sv = &v;
             if (!sv)
                 return false;
             if (rest.empty())
-                return sv->kind == BlockPalette::StateValue::String ? !sv->s.empty() : sv->i != 0;
+                return StateNumber(*sv).value_or(PlainStateText(*sv).empty() ? 0 : 1) != 0;
             std::string op;
             for (const char* o : {"==", "!=", ">=", "<=", ">", "<"})
                 if (rest.starts_with(o)) {
@@ -106,13 +106,11 @@ namespace perlin {
             int cmp;
             if (!rhs.empty() && (rhs[0] == '\'' || rhs[0] == '"')) {
                 rhs = rhs.substr(1, rhs.size() >= 2 ? rhs.size() - 2 : 0);
-                const std::string have =
-                    sv->kind == BlockPalette::StateValue::String ? sv->s : std::to_string(sv->i);
+                const std::string have = PlainStateText(*sv);
                 cmp = have.compare(rhs);
             } else {
                 double want = rhs == "true" ? 1 : (rhs == "false" ? 0 : std::atof(rhs.c_str()));
-                const double have =
-                    sv->kind == BlockPalette::StateValue::String ? (sv->s.empty() ? 0 : 1) : sv->i;
+                const double have = StateNumber(*sv).value_or(PlainStateText(*sv).empty() ? 0 : 1);
                 cmp = have < want ? -1 : (have > want ? 1 : 0);
             }
             if (op == "==")
@@ -767,7 +765,7 @@ namespace perlin {
     }
 
     bool EvaluateBlockCondition(const std::string& condition, uint16_t localId) {
-        return EvalCondition(condition, BlockPalette::Instance().States(localId));
+        return EvalCondition(condition, BlockRegistry::Instance().States(localId));
     }
 
     void BlockGeometry::AddCustom(const std::string& name, const std::string& definitionJson,
@@ -863,7 +861,7 @@ namespace perlin {
         if (runtimeId) {
             auto& palette = BlockPalette::Instance();
             const auto local = palette.InternRuntime(static_cast<int32_t>(runtimeId));
-            if (palette.Name(local) == name) {
+            if (palette.Registry().Name(local) == name) {
                 if (const auto* entry = Find(local))
                     return entry->quads;
             }
@@ -888,15 +886,15 @@ namespace perlin {
             if (it != byId.end())
                 return it->second;
         }
-        auto& pal = BlockPalette::Instance();
-        const std::string name = pal.Name(localId);
+        const auto& registry = BlockRegistry::Instance();
+        const std::string name = registry.Name(localId);
         const ModelEntry* result = nullptr;
         ModelEntry pending;
         bool havePending = false;
         auto bit = blocks.find(name);
         if (bit != blocks.end()) {
             const Block& block = bit->second;
-            const States states = pal.States(localId);
+            const States& states = registry.States(localId);
             Components eff = block.base;
             for (const auto& [cond, comp] : block.perms) {
                 if (!EvalCondition(cond, states))

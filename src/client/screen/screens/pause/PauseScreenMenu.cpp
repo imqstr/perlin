@@ -443,7 +443,7 @@ namespace perlin::screen {
         t.bugs = i18n::TrOr("menu.reportBugs", "Report Bugs");
         t.lan = i18n::TrOr("menu.shareToLan", "Open to LAN");
         t.players = i18n::TrOr("gui.playerList", "Player List");
-        t.showReplay = live != nullptr && !preview && !live->IsReplay();
+        t.showReplay = live != nullptr && !preview && !live->Observers().replayMode;
         t.replayRecording = services.replay.Recording();
         t.replayStart = i18n::TrOr("perlin.replay.start", "Start Replay");
         t.replayStop = i18n::TrOr("perlin.replay.stop", "Stop Replay");
@@ -454,13 +454,12 @@ namespace perlin::screen {
             t.roleMember = i18n::TrOr("permissions.level.member", "Member");
             t.roleVisitor = i18n::TrOr("permissions.level.visitor", "Visitor");
             auto list = live->ServerUi().PlayerList();
-            std::ranges::stable_sort(list,
-                                     [](const GameSession::TabPlayer& a, const GameSession::TabPlayer& b) {
-                                         if (a.perm != b.perm)
-                                             return a.perm > b.perm;
-                                         return a.name < b.name;
-                                     });
-            for (const GameSession::TabPlayer& p : list)
+            std::ranges::stable_sort(list, [](const session::TabPlayer& a, const session::TabPlayer& b) {
+                if (a.perm != b.perm)
+                    return a.perm > b.perm;
+                return a.name < b.name;
+            });
+            for (const session::TabPlayer& p : list)
                 t.panel.push_back({p.name, p.perm});
         }
         std::string panelSig;

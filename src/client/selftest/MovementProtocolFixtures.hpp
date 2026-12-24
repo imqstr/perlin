@@ -8,14 +8,14 @@
 namespace perlin {
     struct MovementProtocolTestAccess {
         static void Initialize(GameSession& session) {
-            session.loadProgress.initializedSent = true;
+            session.Loading().initializedSent = true;
         }
         // A joined Java session whose packets are exchanged with the caller instead of a socket.
         static void OpenJava(java::GameSession& session, java::Connection::Sink sink) {
             const auto version = session.javaSession->Protocol();
-            session.connectionState.SetProtocol(static_cast<int>(version));
-            session.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
-            session.blockPalette.SetSequential(false);
+            session.Connection().SetProtocol(static_cast<int>(version));
+            session.NetLevel().SetJavaProtocol(static_cast<uint32_t>(version));
+            session.Palette().SetSequential(false);
             session.javaSession->OpenReplay("PerlinTest", "00000000-0000-0001-0000-000000000002",
                                             std::move(sink));
         }
@@ -23,10 +23,10 @@ namespace perlin {
             return session.javaPackets.Handle(id, body);
         }
         static void SetUniqueId(GameSession& session, int64_t id) {
-            session.motionState.uniqueId = id;
+            session.Movement().uniqueId = id;
         }
         static void SetPing(GameSession& session, float ms) {
-            session.networkStats.transportPingMs = ms;
+            session.Stats().transportPingMs = ms;
         }
         // Block packets are applied by the chunk worker.
         static void FinishBlockUpdates(bedrock::GameSession& session) {
@@ -36,7 +36,7 @@ namespace perlin {
             session.ResetPlayerState();
         }
         static void SetAuthTick(GameSession& session, uint64_t tick) {
-            session.motionState.authTick = tick;
+            session.Movement().authTick = tick;
         }
         static void SettleColumn(bedrock::GameSession& session, int x, int z) {
             std::lock_guard lock(session.chunkPipeline.requestMutex);
@@ -44,13 +44,14 @@ namespace perlin {
             session.chunkPipeline.colPending.erase({x, z});
         }
         static void ReplayTransport(GameSession& session, bool available) {
-            session.observers.replayMode = available;
+            session.Observers().replayMode = available;
         }
         static void Reset(GameSession& session) {
-            session.ResetMovementProtocolState();
+            session.Movement().ResetProtocol();
+            session.Loading().ResetPlacement();
         }
         static bool HasSentPosition(const GameSession& session) {
-            return session.motionState.haveLastAuthPos;
+            return session.Movement().haveLastAuthPos;
         }
         static bool SendPrediction(bedrock::GameSession& session) {
             return session.bedrockPlayer.SendPredictionSync();
@@ -59,17 +60,17 @@ namespace perlin {
             return session.bedrockSession.AcknowledgeSpawn();
         }
         static void MarkInitialSpawn(GameSession& session) {
-            session.loadProgress.spawnSeen = true;
-            session.loadProgress.startGameSeen = true;
+            session.Loading().spawnSeen = true;
+            session.Loading().startGameSeen = true;
         }
         static void FinishSpawn(bedrock::GameSession& session) {
             session.bedrockSession.FinishLoadingIfReady();
         }
         static bool RepeatedSpawn(const GameSession& session) {
-            return session.loadProgress.repeatSpawn;
+            return session.Loading().repeatSpawn;
         }
         static auto SpawnTime(const GameSession& session) {
-            return session.loadProgress.spawnAt;
+            return session.Loading().spawnAt;
         }
         static void Place(LocalPlayer& player, const physics::State& state) {
             movement::resetBody(player.actors, player.self);
@@ -82,8 +83,8 @@ namespace perlin {
             player.upcoming.attributes.clear();
         }
         static void Wear(GameSession& session, size_t armorSlot, std::string item) {
-            session.inventory.armor[armorSlot].name = std::move(item);
-            session.inventory.armor[armorSlot].count = 1;
+            session.Carried().inventory.armor[armorSlot].name = std::move(item);
+            session.Carried().inventory.armor[armorSlot].count = 1;
         }
         static void Attributes(LocalPlayer& player, GameSession& session) {
             player.ApplyAttributeUpdates(session);
@@ -96,7 +97,8 @@ namespace perlin {
             record.orders.set<movement::Sprinting>(sprinting);
             record.freeze = freeze;
             auto& attributes = record.orders.edit<physics::Attributes>();
-            attributes.speed = session.PredictedMovementSpeed(sprinting, freeze, record.movementAttribute);
+            attributes.speed = session.Player().movementState.Predict(sprinting, freeze);
+            record.movementAttribute = session.Player().movementState;
             attributes.underwaterSpeed = session.Player().UnderwaterMovementSpeedAttribute();
             attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
             attributes.airDrag = session.Player().AirDragAttribute();
@@ -108,8 +110,8 @@ namespace perlin {
         static size_t AttributeEvents(const LocalPlayer& player, size_t index) {
             return player.history.ticks.at(index).attributeUpdates.size();
         }
-        static const GameSession::MovementAttributeState& FrameMovementAttribute(const LocalPlayer& player,
-                                                                                 size_t index) {
+        static const session::MovementAttributeState& FrameMovementAttribute(const LocalPlayer& player,
+                                                                             size_t index) {
             return player.history.ticks.at(index).movementAttribute;
         }
         static const movement::Body& FrameBefore(const LocalPlayer& player, size_t index) {
@@ -119,7 +121,7 @@ namespace perlin {
             return player.upcoming.attributes.size();
         }
         static void SetRewindWindow(GameSession& session, int32_t ticks) {
-            session.motionState.rewindHistorySize = ticks;
+            session.Movement().rewindHistorySize = ticks;
         }
         static void Flags(LocalPlayer& player, GameSession& session) {
             player.ApplyMovementFlagUpdates(session);
@@ -128,7 +130,7 @@ namespace perlin {
             player.ApplyEffectUpdates(session);
         }
         static void EffectFrame(LocalPlayer& player, uint64_t tick,
-                                const std::vector<GameSession::EffectState>& effects,
+                                const std::vector<session::EffectState>& effects,
                                 const movement::StatusEffects& status) {
             movement::PredictedTick record;
             record.tick = tick;
@@ -146,15 +148,15 @@ namespace perlin {
         static void Replay(LocalPlayer& player, GameSession& session, size_t first) {
             player.ReplayFrom(session, first);
         }
-        static const std::vector<GameSession::EffectState>& FrameEffects(const LocalPlayer& player,
-                                                                         size_t index) {
+        static const std::vector<session::EffectState>& FrameEffects(const LocalPlayer& player,
+                                                                     size_t index) {
             return player.history.ticks.at(index).effects;
         }
         static size_t EffectEvents(const LocalPlayer& player, size_t index) {
             return player.history.ticks.at(index).effectUpdates.size();
         }
-        static const GameSession::EffectUpdate& EffectEvent(const LocalPlayer& player, size_t frame,
-                                                            size_t index) {
+        static const session::EffectUpdate& EffectEvent(const LocalPlayer& player, size_t frame,
+                                                        size_t index) {
             return player.history.ticks.at(frame).effectUpdates.at(index);
         }
         static size_t PendingEffects(const LocalPlayer& player) {

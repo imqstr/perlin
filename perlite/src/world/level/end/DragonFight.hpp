@@ -10,7 +10,6 @@
 namespace perlin::server {
     class ActorSurroundings;
     class Session;
-    struct Mob;
 
     // The fight with the ender dragon on the End's main island, as the game runs it: the exit
     // portal podium at the centre, the end crystals on the ten obsidian pillars, the dragon and its

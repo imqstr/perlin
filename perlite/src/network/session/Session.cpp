@@ -14,7 +14,7 @@ namespace perlin::server {
     }
 
     Session::Session(Server& server, std::shared_ptr<Connection> connection, uint64_t runtimeId)
-        : ClientView(server.config, server.clock, std::move(connection), runtimeId),
+        : ClientView(server.config, std::move(connection), runtimeId),
           PlayerBody(server.players.Bodies(), *this), server(server), posX(server.spawn.x + 0.5),
           posY(server.spawn.y + kEyeHeight), posZ(server.spawn.z + 0.5) {}
 

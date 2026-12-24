@@ -15,6 +15,9 @@
 
 using namespace perlin::server;
 namespace nbt = perlin::nbt;
+using perlin::BlockRegistry;
+using perlin::StateList;
+using perlin::BlockNetworkHash;
 static int failures = 0;
 #define CHECK(x)                                                                                             \
     do {                                                                                                     \
@@ -54,7 +57,7 @@ int main(int argc, char** argv) {
     auto& catalog = BlockCatalog::Instance();
     auto& registry = BlockRegistry::Instance();
     std::string error;
-    CHECK(catalog.Load(data + "/blocks/block_states.json", data + "/blocks/block_destroy.tsv", error));
+    CHECK(catalog.Load(data, error));
     if (failures)
         return 1;
     using Pos = BlockPos;

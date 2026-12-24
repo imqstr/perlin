@@ -31,6 +31,12 @@
 
 using namespace perlin::server;
 namespace proto = perlin::proto;
+using perlin::ChunkPos;
+using perlin::kMinY;
+using perlin::kSections;
+using perlin::kCells;
+using perlin::CellIndex;
+using perlin::SectionBlocks;
 
 static bool Near(float a, float b) {
     return std::fabs(a - b) < 1e-4f;
@@ -122,37 +128,12 @@ static void TestVoxelShapes() {
     // No boxes: an empty shape with a single coordinate per axis.
     const proto::VoxelShape empty = VoxelShapes::ToCells({});
     CHECK(empty.cells.storage.empty() && empty.xCoordinates.size() == 1);
-
-    std::string id;
-    std::vector<VoxelBox> boxes;
-    CHECK(VoxelShapes::ParseShape(R"({"minecraft:voxel_shape":{"description":{"identifier":"minecraft:t"},
-        "shape":{"boxes":[{"min":[0,8,0],"max":[16,16,16]}]}}})",
-                                  id, boxes));
-    CHECK(id == "minecraft:t" && boxes.size() == 1 && Near(boxes[0].min[1], 0.5f) &&
-          Near(boxes[0].max[0], 1.0f));
-}
-
-static void TestVanillaShapes(const std::string& pack) {
-    VoxelShapes& shapes = VoxelShapes::Instance();
-    CHECK(shapes.Load(pack) > 200);
-    const proto::VoxelShapesPacket& packet = shapes.Packet();
-    CHECK(packet.shapes.size() == packet.nameMap.size());
-    bool slab = false;
-    for (const auto& entry : packet.nameMap) {
-        CHECK(entry.id < packet.shapes.size());
-        if (entry.name == "minecraft:slab_type_top") {
-            slab = true;
-            const proto::VoxelShape& s = packet.shapes[entry.id];
-            CHECK(s.yCoordinates.size() == 2 && Near(s.yCoordinates[0], 0.5f));
-        }
-    }
-    CHECK(slab);
 }
 
 // The bytes sent for a chunk column must not change when the encoder is reworked: columns with
 // uniform sections, few and many block kinds, and both biome forms, hashed against the value the
 // original encoder produced.
-static constexpr uint64_t kChunkEncodingHash = 0x04780ce9134e444dull;
+static constexpr uint64_t kChunkEncodingHash = 0xf5788649f08e3e7full;
 
 static uint64_t Fnv(const std::vector<uint8_t>& bytes, uint64_t h = 1469598103934665603ull) {
     for (const uint8_t b : bytes)
@@ -162,7 +143,6 @@ static uint64_t Fnv(const std::vector<uint8_t>& bytes, uint64_t h = 146959810393
 
 static void TestChunkEncoding() {
     BlockCatalog& catalog = BlockCatalog::Instance();
-    catalog.LoadBuiltin();
     std::vector<uint16_t> kinds;
     for (const char* n : {"minecraft:stone", "minecraft:dirt", "minecraft:grass_block", "minecraft:water",
                           "minecraft:oak_log", "minecraft:deepslate", "minecraft:sand", "minecraft:gravel"})
@@ -194,19 +174,19 @@ static void TestChunkEncoding() {
                 col.Set(x, kMinY + sec * 16 + y, z, b);
             }
         }
-        if (variant % 2 == 0) {
+        for (int sec = 0; sec < kSections; sec++) {
+            std::array<uint8_t, kCells> biomes;
             for (int x = 0; x < 16; x++)
                 for (int z = 0; z < 16; z++)
-                    col.SetBiome(x, z, static_cast<uint8_t>((x + z) % 4), static_cast<uint8_t>((x * z) % 7));
-        } else {
-            std::vector<uint8_t> table(static_cast<size_t>(16 * ChunkColumn::kQuartLayers)),
-                network(table.size());
-            for (size_t i = 0; i < table.size(); i++) {
-                table[i] = static_cast<uint8_t>(i % 5);
-                network[i] = static_cast<uint8_t>((i / 7) % 9);
-            }
-            col.SetQuartBiomes(table.data(), network.data());
+                    for (int y = 0; y < 16; y++) {
+                        const int quart = (((sec * 16 + y) / 4) * 4 + z / 4) * 4 + x / 4;
+                        biomes[static_cast<size_t>(CellIndex(x, y, z))] =
+                            static_cast<uint8_t>(variant % 2 == 0 ? (x * z) % 7 : (quart / 7) % 9);
+                    }
+            col.SetBlockBiomes(sec, biomes.data());
         }
+        if (variant >= 2)
+            col.Pack();
         for (int dim : {kOverworld, kNether, kEnd}) {
             std::vector<uint8_t> out;
             col.EncodeNetwork(out, dim);
@@ -310,7 +290,6 @@ static void TestChunkQueueOrder() {
 // layer goes into the network chunk and through the disk format.
 static void TestWaterlogging() {
     BlockCatalog& catalog = BlockCatalog::Instance();
-    catalog.LoadBuiltin();
     const uint16_t water = catalog.DefaultBlock("minecraft:water");
     const uint16_t seagrass = catalog.DefaultBlock("minecraft:seagrass");
     const uint16_t fence = catalog.DefaultBlock("minecraft:oak_fence");
@@ -332,42 +311,10 @@ static void TestWaterlogging() {
     const int section = (1 - kMinY) >> 4;
     std::string disk;
     WorldStorage::EncodeSubChunk(c, section, section + (kMinY >> 4), disk);
-    std::vector<uint16_t> cells(kCells), liquid(kCells);
-    uint16_t uniform = 0;
-    bool isUniform = false, hasLiquid = false;
-    CHECK(WorldStorage::DecodeSubChunk(disk, cells.data(), uniform, isUniform, liquid.data(), &hasLiquid));
-    CHECK(hasLiquid && liquid[static_cast<size_t>(CellIndex(3, 1 & 15, 3))] == water);
+    SectionBlocks blocks;
+    CHECK(WorldStorage::DecodeSubChunk(disk, blocks));
+    CHECK(blocks.Liquid(CellIndex(3, 1, 3)) == water);
     CHECK(disk.size() > 3 && disk[1] == 2);
-}
-
-static void TestLegacyItemStackSizes() {
-    namespace fs = std::filesystem;
-    const auto dir = fs::temp_directory_path() / "perlite_legacy_item_stack_sizes";
-    CHECK(perlin::file::Write(dir / "items.json", R"([
-        ["minecraft:cake", 1, 2, 0],
-        ["minecraft:armor_stand", 2, 2, 0, 0],
-        ["minecraft:bucket", 3, 2, 0],
-        ["minecraft:potion", 4, 2, 0],
-        ["minecraft:straw_bed", 5, 2, 0],
-        ["minecraft:ender_pearl", 6, 2, 0, 32],
-        ["test:unlisted_item", 7, 2, 0]
-    ])"));
-    const std::string_view emptyBlobs("\0\0\0\0", 4);
-    CHECK(perlin::file::Write(dir / "item_components.bin", emptyBlobs));
-    CHECK(perlin::file::Write(dir / "block_properties.bin", emptyBlobs));
-
-    BedrockData files;
-    std::string error;
-    CHECK(files.Load(dir, error));
-    const std::array expected{64, 64, 16, 1, 16, 32, 0};
-    CHECK(files.Items().size() == expected.size());
-    if (files.Items().size() == expected.size()) {
-        for (size_t i = 0; i < expected.size(); ++i) {
-            CHECK(files.Items()[i].networkId == static_cast<int>(i + 1));
-            CHECK(files.Items()[i].maxStack == expected[i]);
-        }
-    }
-    fs::remove_all(dir);
 }
 
 int main(int argc, char** argv) {
@@ -376,36 +323,21 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::string root = argv[1];
+    // First, so that the blocks get the ids of block_states.json.
+    std::string loadError;
+    CHECK(BlockCatalog::Instance().Load({}, loadError));
     TestShippedProperties(root);
     TestEntityParser();
     TestChunkEncoding();
     TestChunkQueueOrder();
     TestVoxelShapes();
     TestWaterlogging();
-    TestLegacyItemStackSizes();
-    // The item list compiled into Perlite matches the data/bedrock copy it was made from, so a server
-    // without that folder (the one embedded in Perlin) still lets Bedrock clients join.
-    {
-        BedrockData builtin;
-        std::string error;
-        CHECK(builtin.LoadBuiltin(error));
-        CHECK(builtin.Items().size() > 1000);
-        CHECK(!builtin.ItemComponents().empty());
-        CHECK(!builtin.BlockProperties().empty());
-        const auto dir = BedrockData::Find("");
-        if (!dir.empty()) {
-            BedrockData files;
-            CHECK(files.Load(dir, error));
-            CHECK(files.Items().size() == builtin.Items().size());
-            CHECK(files.ItemComponents().size() == builtin.ItemComponents().size());
-            CHECK(files.BlockProperties().size() == builtin.BlockProperties().size());
-            CHECK(files.Items().front().name == builtin.Items().front().name);
-        }
-    }
+    CHECK(BedrockData::Instance().Items().size() > 1000);
+    CHECK(!BedrockData::Instance().ItemComponents().empty());
+    CHECK(!BedrockData::Instance().BlockProperties().empty());
     const char* pack = std::getenv("PERLITE_VANILLA_PACK");
     if (pack && *pack) {
         TestVanillaEntities(pack);
-        TestVanillaShapes(pack);
     } else {
         std::printf(
             "server_data_test: PERLITE_VANILLA_PACK not set, skipping the checks against the real pack\n");

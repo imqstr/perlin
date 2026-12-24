@@ -5,13 +5,19 @@
 #include "world/inventory/ItemNbt.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/storage/WorldStorage.hpp"
+#include "support/Actors.hpp"
+#include "world/actor/component/NoAi.hpp"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <chrono>
 
 using namespace perlin::server;
+using namespace perlin::server::testactors;
 namespace nbt = perlin::nbt;
+using perlin::BlockRegistry;
+using perlin::StateList;
+using perlin::BlockNetworkHash;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 
@@ -172,12 +178,12 @@ int main() {
         s.windows.Close(*p);
         s.blocks.Write({0, 5, 81, 5}, 0);
         // On breaking, one box drop, all contents and extra metadata retained; no separate content drops.
-        const auto before = s.items.All().size();
+        const auto before = droppedItems(s).size();
         CHECK(s.breaking.Break(*p, {kOverworld, 5, 80, 5}));
-        CHECK(s.items.All().size() == before + 1);
-        if (s.items.All().size() != before + 1)
+        CHECK(droppedItems(s).size() == before + 1);
+        if (droppedItems(s).size() != before + 1)
             return 1;
-        auto drop = s.items.All().back().stack;
+        auto drop = droppedItems(s).back().stack;
         CHECK(drop.networkId == boxId && drop.count == 1 && drop.name == filled.name);
         nbt::Value tag;
         CHECK(nbt::Read(drop.extraNbt, nbt::Encoding::LittleEndian, tag));
@@ -212,12 +218,12 @@ int main() {
             s.containers.Unpack({0, x, 80, z}, drop, 1);
         };
         const auto lastDrop = [&](size_t had) {
-            CHECK(s.items.All().size() == had + 1);
-            return s.items.All().size() > had ? s.items.All().back().stack : ItemStack{};
+            CHECK(droppedItems(s).size() == had + 1);
+            return droppedItems(s).size() > had ? droppedItems(s).back().stack : ItemStack{};
         };
         place(3, 2);
         s.blocks.Write({0, 2, 80, 2}, state("piston", {{"facing_direction", int32_t(4)}}));
-        size_t had = s.items.All().size();
+        size_t had = droppedItems(s).size();
         s.blocks.Write({0, 1, 80, 2}, block("redstone_block"));
         a.Settle(6);
         CHECK(lastDrop(had).Same(drop));
@@ -243,35 +249,38 @@ int main() {
         s.blocks.Write({0, 6, 80, 10}, block("purple_shulker_box"));
         s.containers.Unpack({0, 6, 80, 10}, drop, 5);
         s.blocks.Write({0, 7, 79, 10}, block("stone"));
-        Mob* cow = s.actors.In(kOverworld).Spawn("minecraft:cow", 7.6, 80, 10.5, true);
+        const auto cow = s.actors.In(kOverworld).Spawn().mob("minecraft:cow", 7.6, 80, 10.5);
         CHECK(cow);
         if (!cow)
             return 1;
-        cow->apiAiEnabled = false;
-        const uint64_t cowId = cow->id;
+        cow.emplace<actor::NoAi>();
         s.items.Spawn(tagged, {kOverworld, 7.2, 80, 10.5}, 1000);
         s.items.Spawn(tagged, {kOverworld, 7.2, 80, 12.5}, 1000);
+        const auto cowX = [&] {
+            return cow.get<actor::Position>().x;
+        };
         const auto xOf = [&](size_t fromLast) {
-            return s.items.All()[s.items.All().size() - fromLast].x;
+            const auto lying = s.actors.In(kOverworld).Items();
+            return lying[lying.size() - fromLast].get<actor::Position>().x;
         };
         a.Settle(2);
-        const double cowAt = s.actors.Find(cowId)->x, inWay = xOf(2), aside = xOf(1);
+        const double cowAt = cowX(), inWay = xOf(2), aside = xOf(1);
         if (!open(s, *p, 6, 80, 10, 27))
             return 1;
         a.Settle(14);
-        CHECK(std::abs(s.actors.Find(cowId)->x - cowAt - 0.5) < 0.06);
+        CHECK(std::abs(cowX() - cowAt - 0.5) < 0.06);
         CHECK(xOf(2) - inWay > 0.3 && xOf(2) - inWay < 0.51);
         CHECK(std::abs(xOf(1) - aside) < 0.01);
         s.windows.Close(*p);
         // An explosion never eats a box.
         const auto boxesLying = [&] {
-            return std::ranges::count_if(s.items.All(), [&](const ItemEntity& item) {
+            return std::ranges::count_if(droppedItems(s), [&](const actor::DroppedItem& item) {
                 return item.stack.Same(drop);
             });
         };
         place(13, 13);
         const auto lying = boxesLying();
-        CHECK(s.actors.In(kOverworld).SpawnPrimedTnt(12.5, 80, 13.5, 1));
+        CHECK(s.actors.In(kOverworld).Spawn().tnt(12.5, 80, 13.5, 1));
         a.Settle(4);
         CHECK(s.dimensions.BlockAt({0, 13, 80, 13}) == BlockRegistry::kAir);
         CHECK(boxesLying() == lying + 1);
@@ -287,12 +296,12 @@ int main() {
             a.Settle(3);
             CHECK(p->Inventory().Held().networkId ==
                   catalog.ItemByName(std::string("minecraft:") + name)->networkId);
-            had = s.items.All().size();
+            had = droppedItems(s).size();
             CHECK(s.breaking.Break(*p, {kOverworld, 4, 80, 8}));
-            CHECK(s.items.All().size() == had);
+            CHECK(droppedItems(s).size() == had);
         }
         place(4, 8);
-        had = s.items.All().size();
+        had = droppedItems(s).size();
         CHECK(s.breaking.Break(*p, {kOverworld, 4, 80, 8}));
         CHECK(lastDrop(had).Same(drop));
         p->SetGameMode(0);
@@ -434,10 +443,10 @@ int main() {
             return 1;
         CHECK(count(p->Inventory().container, diamond) == 1);
         CHECK(p->Inventory().container[32].count == 7);
-        const auto before = s.items.All().size();
+        const auto before = droppedItems(s).size();
         s.blocks.Write({0, 15, 80, 5}, 0);
         CHECK(p->Inventory().containerKind == -1 && q->Inventory().containerKind == -1);
-        CHECK(s.items.All().size() == before + 27);
+        CHECK(droppedItems(s).size() == before + 27);
         if (!open(s, *p, 16, 80, 5, 27))
             return 1;
         CHECK(count(p->Inventory().container, diamond) == 1);

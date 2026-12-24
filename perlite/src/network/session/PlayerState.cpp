@@ -23,7 +23,7 @@ namespace perlin::server {
     void Session::SendAttributes() {
         proto::UpdateAttributesPacket p;
         p.runtimeEntityId = runtimeId;
-        p.tick = clock.tick;
+        p.tick = server.clock.tick;
         const auto add = [&](const char* attribute, float min, float max, float current, float fallback) {
             proto::PlayerAttributesEntry a;
             a.name = attribute;
@@ -119,7 +119,7 @@ namespace perlin::server {
             flags |= F::Gliding;
         proto::SetEntityDataPacket p;
         p.runtimeEntityId = runtimeId;
-        p.tick = clock.tick;
+        p.tick = server.clock.tick;
         auto& meta = p.metadata;
         meta.push_back(EntryOf(Key::Flags, Type::Long));
         meta.back().value.template emplace<1>(static_cast<int64_t>(flags));

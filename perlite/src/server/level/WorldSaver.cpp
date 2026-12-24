@@ -13,6 +13,7 @@
 #include "server/player/PlayerList.hpp"
 #include "world/container/Containers.hpp"
 #include "world/level/end/DragonFight.hpp"
+#include "world/actor/storage/ActorStorage.hpp"
 #include "world/level/storage/WorldStorage.hpp"
 
 #include <algorithm>
@@ -157,7 +158,7 @@ namespace perlin::server {
         for (int d = 0; storage && d < kDimensionCount; ++d) {
             nbt::Value data;
             if (!Kept(parts.dimensions, d) ||
-                (storage->LoadActors(d, data) && parts.actors.In(d).LoadPersistent(data)))
+                (storage->LoadActors(d, data) && actor::loadActors(parts.actors.In(d).World(), data)))
                 continue;
             error = "invalid or unsupported saved Perlite actors in dimension " + std::to_string(d) +
                     "; restore a backup or enable its required mods";
@@ -185,7 +186,7 @@ namespace perlin::server {
         parts.containers.Save(*storage);
         for (int d = 0; d < kDimensionCount; ++d)
             if (Kept(parts.dimensions, d))
-                storage->SaveActors(d, parts.actors.In(d).SavePersistent());
+                storage->SaveActors(d, actor::saveActors(parts.actors.In(d).World()));
         parts.portals.Save(storage->Directory());
         parts.fight.Save();
         SaveLevel();

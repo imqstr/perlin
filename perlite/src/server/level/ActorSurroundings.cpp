@@ -65,15 +65,14 @@ namespace perlin::server {
                                       bool fromFishing) {
         parts.items.Spawn(stack, {dimension, x, y, z, vx, vy, vz}, pickupDelay, fromFishing);
     }
-    void ActorSurroundings::SpawnXp(int dimension, double x, double y, double z, int amount) {
-        parts.actors.SpawnExperience(dimension, x, y, z, amount);
-    }
 
-    bool ActorSurroundings::HookEntityDamage(Mob& mob, float& amount, Session* attacker) {
-        return parts.events.EntityDamage(mob, amount, attacker);
+    bool ActorSurroundings::HookEntityDamage(uint64_t id, const char* type, float& amount,
+                                             Session* attacker) {
+        return parts.events.EntityDamage(id, type, amount, attacker);
     }
-    void ActorSurroundings::HookEntityDeath(Mob& mob, Session* killer) {
-        parts.events.EntityDeath(mob, killer);
+    void ActorSurroundings::HookEntityDeath(uint64_t id, const char* type, double x, double y, double z,
+                                            Session* killer) {
+        parts.events.EntityDeath(id, type, x, y, z, killer);
     }
     bool ActorSurroundings::HookEntitySpawn(const std::string& type, uint64_t id, double x, double y,
                                             double z, bool natural) {

@@ -13,6 +13,8 @@ namespace perlin::server::mobs {
         def.tempt = "sweet_berries,glow_berries";
         def.drops = "";
         def.families = "fox,mob";
+        def.held = "minecraft:sweet_berries";
+        def.heldOdds = 5;
         registry.Add(def, MobCategory::Neutral);
     }
 }

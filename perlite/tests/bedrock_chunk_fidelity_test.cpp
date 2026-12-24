@@ -3,8 +3,8 @@
 #include "world/level/storage/WorldStorage.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/bedrock/BiomeVolume.hpp"
-#include "support/ChunkCodec.hpp"
 #include "util/VarInt.hpp"
+#include "world/level/chunk/ChunkCodec.hpp"
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +12,18 @@
 #include <fstream>
 #include <iterator>
 using namespace perlin::server;
+using perlin::ChunkPos;
+using perlin::kMinY;
+using perlin::kHeight;
+using perlin::kCells;
+using perlin::RangeOf;
+using perlin::CellIndex;
+using perlin::WireIndex;
+using perlin::ChunkCodec;
+using perlin::SubChunkData;
+using perlin::PaletteStorage;
+using perlin::SectionBlocks;
+using perlin::BlockRegistry;
 #define REQUIRE(x)                                                                                           \
     do {                                                                                                     \
         if (!(x)) {                                                                                          \
@@ -81,7 +93,7 @@ static void CheckNetwork(const ChunkColumn& column, int dimension) {
         for (int x = 0; x < 16; ++x)
             for (int z = 0; z < 16; ++z)
                 for (int y = 0; y < 16; ++y)
-                    REQUIRE(cells[CellIndex(x, y, z)] == column.BlockNetBiome(x, range.minY + s * 16 + y, z));
+                    REQUIRE(cells[WireIndex(x, y, z)] == column.BlockNetBiome(x, range.minY + s * 16 + y, z));
     }
     uint8_t end;
     REQUIRE(r.ReadByte(end) && end == 0);
@@ -124,21 +136,15 @@ static void SingletonPalette() {
     c.FillSection(4, stone);
     std::string disk;
     WorldStorage::EncodeSubChunk(c, 4, 0, disk);
-    std::array<uint16_t, kCells> cells{}, liquid{};
-    uint16_t uniform = 0;
-    bool isUniform = false, hasLiquid = false;
-    REQUIRE(WorldStorage::DecodeSubChunk(disk, cells.data(), uniform, isUniform) && isUniform &&
-            uniform == stone);
+    SectionBlocks blocks;
+    REQUIRE(WorldStorage::DecodeSubChunk(disk, blocks) && blocks.Uniform() && blocks.uniform == stone);
     // BDS singleton format without an explicit palette count.
     disk.erase(4, 4);
-    REQUIRE(WorldStorage::DecodeSubChunk(disk, cells.data(), uniform, isUniform) && isUniform &&
-            uniform == stone);
+    REQUIRE(WorldStorage::DecodeSubChunk(disk, blocks) && blocks.Uniform() && blocks.uniform == stone);
     c.SetLiquid(0, 0, 0, BlockRegistry::Instance().Intern("minecraft:water", {{"liquid_depth", int32_t(0)}}));
     WorldStorage::EncodeSubChunk(c, 4, 0, disk);
-    REQUIRE(WorldStorage::DecodeSubChunk(disk, cells.data(), uniform, isUniform, liquid.data(), &hasLiquid) &&
-            hasLiquid);
-    REQUIRE(!WorldStorage::DecodeSubChunk(std::string_view(disk).substr(0, disk.size() - 1), cells.data(),
-                                          uniform, isUniform, liquid.data(), &hasLiquid));
+    REQUIRE(WorldStorage::DecodeSubChunk(disk, blocks) && !blocks.liquid.Empty());
+    REQUIRE(!WorldStorage::DecodeSubChunk(std::string_view(disk).substr(0, disk.size() - 1), blocks));
 }
 
 int main() {

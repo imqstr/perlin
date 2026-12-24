@@ -66,8 +66,8 @@ namespace perlin::server {
                 continue;
             }
             const bool villager = e.text == "minecraft:villager" || e.text == "minecraft:zombie_villager";
-            parts.actors.In(dimension).Spawn(villager ? e.text + "_v2" : e.text, e.x + 0.5, e.y, e.z + 0.5,
-                                             true);
+            parts.actors.In(dimension).Spawn().mob(villager ? e.text + "_v2" : e.text, e.x + 0.5, e.y,
+                                                   e.z + 0.5, true);
         }
     }
 

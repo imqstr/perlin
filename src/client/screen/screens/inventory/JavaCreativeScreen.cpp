@@ -20,7 +20,7 @@ namespace perlin::screen {
             "Combat",          "Brewing",           "Materials",  "Survival Inventory"};
         enum Button : int { LeftButton = 0, RightButton = 1, MiddleButton = 2 };
 
-        std::string SearchText(const GameSession::ItemStackInfo& item, int tab, size_t index) {
+        std::string SearchText(const session::ItemStackInfo& item, int tab, size_t index) {
             const auto& tabDef = java::creative189::kTabs[tab];
             if (index >= tabDef.count)
                 return str::Lower(item.name);

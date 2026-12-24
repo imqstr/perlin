@@ -10,7 +10,7 @@
 #include "client/systems/actor/ClassicVisuals.hpp"
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/entity/EntityColor.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "client/systems/entity/CapeGeometry.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
@@ -59,7 +59,7 @@ namespace perlin::entity {
     using attachable::Pose;
     using molang::Value;
 
-    EntityRenderer::EntityRenderer(ui::UiAssets& uiAssets, ui::McFont& font, BlockPalette& palette,
+    EntityRenderer::EntityRenderer(ui::UiAssets& uiAssets, ui::McFont& font, BlockRegistry& palette,
                                    ServerPacks& packs, material::Registry& materials)
         : uiAssets(uiAssets), font(font), palette(palette), materials(materials), assets(packs, materials) {}
     EntityRenderer::~EntityRenderer() = default;

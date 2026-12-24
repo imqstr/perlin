@@ -56,6 +56,7 @@ namespace perlin::java {
         void OfferResourcePack(const std::string& url, const std::string& hash, bool required = false,
                                const std::string& prompt = {});
         bool HandleLocalForm(uint32_t id, const std::string* data);
+        void DropForms();
         bool CanFetchLegacyPack(const std::string& url, const std::string& hash);
         bool CanFetchPack1201(const std::string& url, const std::string& hash);
         void DownloadLegacyPack(const std::string& url, const std::string& hash);

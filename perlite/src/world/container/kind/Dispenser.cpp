@@ -14,6 +14,8 @@
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/levelgen/bedrock/BlockTraits.hpp"
 
+#include <optional>
+
 namespace perlin::server {
     namespace {
         constexpr int kDelay = 4;
@@ -97,7 +99,7 @@ namespace perlin::server {
         if (name.ends_with("_spawn_egg") && open) {
             const std::string mob = name.substr(0, name.size() - 10);
             if (MobRegistry::Instance().Find(mob)) {
-                if (actors.In(at.dimension).Spawn(mob, at.x + .5, at.y, at.z + .5, true))
+                if (actors.In(at.dimension).Spawn().mob(mob, at.x + .5, at.y, at.z + .5, true))
                     transfer.Take(c, slot, 1);
                 return;
             }
@@ -108,7 +110,7 @@ namespace perlin::server {
             return;
         }
         if (name == "minecraft:tnt" && open)
-            actors.In(at.dimension).SpawnPrimedTnt(at.x + 0.5, at.y, at.z + 0.5, 80);
+            actors.In(at.dimension).Spawn().tnt(at.x + 0.5, at.y, at.z + 0.5, 80);
         else if (!Shoot(name, stack, nozzle))
             return Eject(c, slot, nozzle);
         transfer.Take(c, slot, 1);
@@ -129,17 +131,22 @@ namespace perlin::server {
     }
 
     bool DispenserBehaviour::Shoot(const std::string& item, const ItemStack& stack, const Nozzle& nozzle) {
-        const int shot = item == "minecraft:arrow" && stack.meta == 0 ? projectile::Arrow
-                         : item == "minecraft:snowball"               ? projectile::Snowball
-                         : item == "minecraft:egg"                    ? projectile::Egg
-                         : item == "minecraft:experience_bottle"      ? projectile::XpBottle
-                                                                      : -1;
-        if (shot < 0)
+        using enum actor::ProjectileType;
+        std::optional<actor::ProjectileType> shot;
+        if (item == "minecraft:arrow" && stack.meta == 0)
+            shot = Arrow;
+        else if (item == "minecraft:snowball")
+            shot = Snowball;
+        else if (item == "minecraft:egg")
+            shot = Egg;
+        else if (item == "minecraft:experience_bottle")
+            shot = XpBottle;
+        if (!shot)
             return false;
         const auto& [dx, dy, dz] = nozzle.way;
         actors.In(nozzle.target.dimension)
-            .SpawnProjectile(shot, nozzle.x, nozzle.y, nozzle.z, dx * 1.1, dy * 1.1, dz * 1.1, 0,
-                             shot == projectile::Arrow);
+            .Spawn()
+            .projectile(*shot, nozzle.x, nozzle.y, nozzle.z, dx * 1.1, dy * 1.1, dz * 1.1, 0);
         return true;
     }
 
@@ -204,7 +211,7 @@ namespace perlin::server {
         const uint16_t there = blocks.Read(at).value_or(BlockRegistry::kAir);
         if (bedrock::Blocks::Get().NameIs(there, "minecraft:tnt")) {
             blocks.Write(at, BlockRegistry::kAir);
-            actors.In(at.dimension).SpawnPrimedTnt(at.x + .5, at.y, at.z + .5, 80);
+            actors.In(at.dimension).Spawn().tnt(at.x + .5, at.y, at.z + .5, 80);
         } else if (there != BlockRegistry::kAir || !(portals.Light(at) || fire.Light(at))) {
             return;
         }

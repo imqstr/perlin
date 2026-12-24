@@ -203,7 +203,10 @@ namespace perlin {
                 entity::LocalActor actor;
                 if (!ConvertActor(req, actor))
                     return std::unexpected(Status::BadArguments);
-                auto id = modLive->SpawnLocalActor(ctx.plugin, actor);
+                if (!modLive->Connection().InGame())
+                    return std::unexpected(Status::Failed);
+                const uint64_t id =
+                    modLive->LocalActors().Spawn(ctx.plugin, actor, modLive->Movement().RuntimeId());
                 if (!id)
                     return std::unexpected(Status::Failed);
                 return id;
@@ -214,28 +217,28 @@ namespace perlin {
             entity::LocalActor actor;
             if (!ConvertActor(req.state, actor))
                 return Status::BadArguments;
-            return modLive->UpdateLocalActor(ctx.plugin, req.id, actor) ? Status::Ok : Status::NotFound;
+            return modLive->LocalActors().Update(ctx.plugin, req.id, actor) ? Status::Ok : Status::NotFound;
         });
         scope.Handle<Op::LocalActorGet>(
             [this](CallContext& ctx,
                    const abi::LocalActorGetRequest& req) -> std::expected<abi::LocalActorState, Status> {
                 if (!modLive)
                     return std::unexpected(Status::Unavailable);
-                if (auto actor = modLive->FindLocalActor(ctx.plugin, req.id))
+                if (auto actor = modLive->LocalActors().Find(ctx.plugin, req.id))
                     return ConvertActor(*actor);
                 return std::unexpected(Status::NotFound);
             });
         scope.Handle<Op::LocalActorRemove>([this](CallContext& ctx, const abi::LocalActorRemoveRequest& req) {
             if (!modLive)
                 return Status::Unavailable;
-            return modLive->RemoveLocalActor(ctx.plugin, req.id) ? Status::Ok : Status::NotFound;
+            return modLive->LocalActors().Remove(ctx.plugin, req.id) ? Status::Ok : Status::NotFound;
         });
         scope.Handle<Op::LocalActorList>(
             [this](CallContext& ctx) -> std::expected<abi::LocalActorListResponse, Status> {
                 if (!modLive)
                     return std::unexpected(Status::Unavailable);
                 abi::LocalActorListResponse out;
-                for (const auto& [id, actor] : modLive->LocalActors(ctx.plugin))
+                for (const auto& [id, actor] : modLive->LocalActors().OwnedBy(ctx.plugin))
                     out.actors.push_back({id, ConvertActor(actor)});
                 return out;
             });
@@ -578,7 +581,7 @@ namespace perlin {
                     return Status::Unavailable;
                 extension.chunks.emplace(key, ExtensionState::OwnedChunk{ctx.plugin, target.incarnation});
             }
-            auto& palette = ModPalette();
+            auto& palette = BlockPalette::Instance();
             std::vector<uint16_t> ids;
             ids.reserve(q.palette.size());
             for (auto id : q.palette)
@@ -590,7 +593,7 @@ namespace perlin {
                     liquids[i] = ids[q.liquids[i]];
             }
             auto prepared =
-                Chunk::PrepareSection(blocks.data(), q.liquids.empty() ? nullptr : liquids.data());
+                SectionBlocks::FromWire(blocks.data(), q.liquids.empty() ? nullptr : liquids.data());
             if (!modLevel->SetPreparedSubChunk(q.chunkX, q.chunkZ, q.sectionY, std::move(prepared), target))
                 return Status::Unavailable;
             if (!q.biomes.empty())
@@ -615,7 +618,7 @@ namespace perlin {
         scope.Handle<Op::LocalActorMove>([this](CallContext& ctx, const abi::LocalActorTransform& q) {
             if (!modLive)
                 return Status::Unavailable;
-            auto a = modLive->FindLocalActor(ctx.plugin, q.id);
+            auto a = modLive->LocalActors().Find(ctx.plugin, q.id);
             if (!a)
                 return Status::NotFound;
             a->x = q.x;
@@ -626,28 +629,28 @@ namespace perlin {
             a->headYaw = q.headYaw;
             if (!entity::ValidLocalActor(*a))
                 return Status::BadArguments;
-            return modLive->UpdateLocalActor(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
+            return modLive->LocalActors().Update(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
         });
         scope.Handle<Op::LocalActorVariableSet>(
             [this](CallContext& ctx, const abi::LocalActorVariableSetRequest& q) {
                 if (!modLive)
                     return Status::Unavailable;
-                auto a = modLive->FindLocalActor(ctx.plugin, q.id);
+                auto a = modLive->LocalActors().Find(ctx.plugin, q.id);
                 if (!a)
                     return Status::NotFound;
                 a->variables[VarName(q.name)] = q.value;
                 if (!entity::ValidLocalActor(*a))
                     return Status::BadArguments;
-                return modLive->UpdateLocalActor(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
+                return modLive->LocalActors().Update(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
             });
         scope.Handle<Op::LocalActorVariableRemove>(
             [this](CallContext& ctx, const abi::LocalActorVariableRemoveRequest& q) {
                 if (!modLive)
                     return Status::Unavailable;
-                auto a = modLive->FindLocalActor(ctx.plugin, q.id);
+                auto a = modLive->LocalActors().Find(ctx.plugin, q.id);
                 if (!a || !a->variables.erase(VarName(q.name)))
                     return Status::NotFound;
-                return modLive->UpdateLocalActor(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
+                return modLive->LocalActors().Update(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
             });
         scope.Handle<Op::PostEffect>([this](CallContext& ctx, const abi::PostEffectData& q) {
             if (!ValidPost(q))

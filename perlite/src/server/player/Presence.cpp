@@ -5,7 +5,6 @@
 #include "plugin/PluginEvents.hpp"
 #include "server/level/ActorWorlds.hpp"
 #include "server/level/Dimensions.hpp"
-#include "server/level/DroppedItems.hpp"
 #include "server/level/GameRules.hpp"
 #include "server/level/Weather.hpp"
 #include "server/player/PlayerList.hpp"
@@ -14,11 +13,11 @@
 #include <cstdio>
 
 namespace perlin::server {
-    Presence::Presence(const PlayerList& players, Dimensions& dimensions, DroppedItems& items,
-                       ActorWorlds& actors, ContainerWindows& windows, const GameRules& rules,
-                       const Weather& weather, PluginEvents& events)
-        : players(players), dimensions(dimensions), items(items), actors(actors), windows(windows),
-          rules(rules), weather(weather), events(events) {}
+    Presence::Presence(const PlayerList& players, Dimensions& dimensions, ActorWorlds& actors,
+                       ContainerWindows& windows, const GameRules& rules, const Weather& weather,
+                       PluginEvents& events)
+        : players(players), dimensions(dimensions), actors(actors), windows(windows), rules(rules),
+          weather(weather), events(events) {}
 
     // The player and those already in the dimension see each other, and the player sees what is there.
     void Presence::ShowAll(Session& to) {
@@ -30,7 +29,6 @@ namespace perlin::server {
             other->ShowArmor(to);
             to.ShowArmor(*other);
         }
-        items.Show(to);
         actors.In(to.DimensionId()).Show(to);
         to.SendWeather(weather.Raining(), weather.Thundering());
         for (const auto& [name, rule] : rules.All())
@@ -79,7 +77,6 @@ namespace perlin::server {
                 other->HidePlayer(who);
                 who.HidePlayer(*other);
             }
-        items.Hide(who);
         actors.In(from).Hide(who);
         dimensions.World(dimension);
         who.SwitchDimension(dimension, x, y, z);

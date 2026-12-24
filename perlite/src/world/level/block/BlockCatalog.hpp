@@ -2,6 +2,8 @@
 #include "world/level/block/Blocks.hpp"
 
 #include <cstdint>
+#include <filesystem>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -42,17 +44,11 @@ namespace perlin::server {
     public:
         static BlockCatalog& Instance();
 
-        bool Load(const std::string& blockStatesPath, const std::string& itemNamesPath, std::string& error,
-                  const std::string& extraItemsPath = {});
-
-        void LoadBuiltin();
+        // Reads the block data from dataDir or a usual folder, unless the process has it already.
+        bool Load(const std::string& dataDir, std::string& error);
         void UseVanillaItems(const std::vector<CatalogItem>& vanilla);
-        bool Loaded() const {
-            return !items.empty();
-        }
-        bool FromFiles() const {
-            return fromFiles;
-        }
+        // The folder of the block data, empty when there is none.
+        static std::filesystem::path FindBlockData(const std::string& dataDir);
 
         const std::vector<CatalogItem>& Items() const {
             return items;
@@ -79,10 +75,10 @@ namespace perlin::server {
         uint16_t Resolve(std::string_view state) const;
         std::string StateText(uint16_t id) const;
         bool KnownHash(int32_t hash) const {
-            return states.contains(hash);
+            return KnownId(hash).has_value();
         }
         bool Knows(const std::string& fullName) const {
-            return defaultByName.contains(fullName) || aliases.contains(fullName);
+            return BlockOf(fullName).has_value() || aliases.contains(fullName);
         }
         // A name that stands for another block or item (content mods' blocks and items, simulated as
         // their base). Thread-safe to read once registered before use.
@@ -98,31 +94,21 @@ namespace perlin::server {
         void RemoveContent(const std::string& name);
         void Unalias(const std::string& name);
         std::string Unaliased(const std::string& name) const;
-        size_t StateCount() const {
-            return states.size();
-        }
-
-        static std::string FindFile(const std::string& dir, const std::string& name);
 
     private:
-        struct State {
-            std::string name;
-            StateList list;
-        };
-        void BuildItems(const std::vector<std::string>& names,
-                        const std::unordered_map<std::string, int32_t>& defaultHash);
-        std::unordered_map<int32_t, State> states;
+        // Blocks of the current game version and of the installed content.
+        std::optional<uint16_t> KnownId(int32_t hash) const;
+        std::optional<uint16_t> BlockOf(const std::string& fullName) const;
+
         std::vector<CatalogItem> items;
         std::vector<CreativeItemEntry> creativeEntries;
         bool creativeEntriesSet = false;
-        std::unordered_map<std::string, int32_t> defaultByName;
         std::unordered_map<std::string, std::string> aliases;
         std::unordered_map<int16_t, size_t> byId;
         std::unordered_map<int32_t, size_t> byHash;
         std::unordered_map<std::string, size_t> byName;
-        bool fromFiles = false, contentLocked = false;
+        bool contentLocked = false;
         mutable std::mutex resolveMutex;
         mutable std::unordered_map<std::string, uint16_t> resolved;
-        mutable std::unordered_map<std::string, std::vector<int32_t>> hashesByName;
     };
 }

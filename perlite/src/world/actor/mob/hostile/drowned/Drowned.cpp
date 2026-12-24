@@ -9,10 +9,13 @@ namespace perlin::server::mobs {
         def.health = 20.0f;
         def.speed = 0.23f;
         def.damage = 3.0f;
-        def.flags = mobflag::Hostile | mobflag::Aquatic | mobflag::Burns | mobflag::Ranged;
+        def.flags =
+            mobflag::Hostile | mobflag::Aquatic | mobflag::Burns | mobflag::Ranged | mobflag::BabyLoot;
         def.tempt = "";
         def.drops = "rotten_flesh:0:2:1;copper_ingot:1:1:0.11";
         def.families = "drowned,baby_undead,zombie,undead,monster,mob";
+        def.held = "minecraft:trident";
+        def.heldOdds = 16;
         registry.Add(def, MobCategory::Hostile);
     }
 }

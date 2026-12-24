@@ -263,7 +263,7 @@ namespace perlin {
 
         // The session while this thread owns it, not a connection or transfer worker.
         GameSession* OwnedSession() const {
-            return sessionReady && session && !session->Transferring() ? session.get() : nullptr;
+            return sessionReady && session && !session->Connection().transferring ? session.get() : nullptr;
         }
 
         worldview::Stage stage() {
@@ -293,7 +293,7 @@ namespace perlin {
         BlockPalette& blockPalette = BlockPalette::Instance();
         ui::McFont& uiFont = ui::McFont::Instance();
         ServerPacks& serverPacks = ServerPacks::Instance();
-        entity::EntityRenderer entityRenderer{uiAssets, uiFont, blockPalette, serverPacks,
+        entity::EntityRenderer entityRenderer{uiAssets, uiFont, blockPalette.Registry(), serverPacks,
                                               material::Registry::Instance()};
         WeatherRenderer weather;
         particle::ParticleSystem particles;
@@ -380,7 +380,7 @@ namespace perlin {
             });
         screen::BedScreen& bed =
             screens.Emplace<screen::BedScreen>(screen::Id::Bed, screen::Traits{false}, screenHost);
-        GameSession::ScreenAnimation screenAnimation;
+        session::ScreenAnimation screenAnimation;
 
         screen::CreditsScreen& credits =
             screens.Emplace<screen::CreditsScreen>(screen::Id::Credits, screen::Traits{true}, screenHost);

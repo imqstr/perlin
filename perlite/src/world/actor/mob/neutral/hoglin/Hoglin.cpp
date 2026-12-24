@@ -9,7 +9,7 @@ namespace perlin::server::mobs {
         def.health = 40.0f;
         def.speed = 0.36f;
         def.damage = 1.0f;
-        def.flags = mobflag::Panic | mobflag::Neutral;
+        def.flags = mobflag::Panic | mobflag::Neutral | mobflag::BabyLoot;
         def.tempt = "";
         def.drops = "porkchop:2:4:1;leather:0:1:1";
         def.families = "hoglin,hoglin_baby,mob";

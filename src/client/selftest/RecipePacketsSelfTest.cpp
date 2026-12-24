@@ -62,7 +62,7 @@ namespace {
         Inject(session, packet);
     }
 
-    bool Has(const std::vector<perlin::GameSession::RecipeEntry>& recipes, const char* item) {
+    bool Has(const std::vector<perlin::session::RecipeEntry>& recipes, const char* item) {
         return std::ranges::any_of(recipes, [&](const auto& recipe) {
             return recipe.out.name == item;
         });
@@ -75,7 +75,7 @@ namespace perlin::selftest {
         bedrock::GameSession session;
         session.BeginReplayMode("recipes", 7, kBedrockProtocol);
         int sends = 0;
-        session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+        session.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
             ++sends;
         });
         proto::ItemRegistryPacket registry;
@@ -121,7 +121,7 @@ namespace perlin::selftest {
               "remove revokes the specified output without clearing other unlocked recipes");
         const int sendsBeforeStaleSelection = sends;
         session.Inventory().FillRecipe(1);
-        Check(sends == sendsBeforeStaleSelection && session.GetInventory().hotbar[0].count == 8,
+        Check(sends == sendsBeforeStaleSelection && session.Carried().inventory.hotbar[0].count == 8,
               "a stale locked recipe selection cannot move inventory items");
         Unlock(session, 2, {"test:wood_stick"});
         Check(Has(session.GetRecipes(2), "minecraft:stick"), "newly unlocked recipes reach the visible book");
@@ -154,9 +154,9 @@ namespace perlin::selftest {
         Unlock(session, 2, {"test:wood_stick"});
         session.Inventory().FillRecipe(1);
         Check(sends > sendsBeforeStaleSelection &&
-                  session.GetInventory().craft[0].name == "minecraft:oak_planks",
+                  session.Carried().inventory.craft[0].name == "minecraft:oak_planks",
               "an unlocked recipe remains usable through the normal inventory request path");
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
         bedrock::GameSession crafting;
         crafting.BeginReplayMode("craft-maximum", 7, kBedrockProtocol);
         Inject(crafting, registry);
@@ -180,7 +180,7 @@ namespace perlin::selftest {
         ingredient.item.stackId = 99;
         Inject(crafting, ingredient);
         std::vector<proto::ItemStackRequest> requests;
-        crafting.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+        crafting.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
             if (id != proto::ItemStackRequestPacket::kId)
                 return;
             proto::ItemStackRequestPacket packet;
@@ -191,7 +191,7 @@ namespace perlin::selftest {
                 requests.insert(requests.end(), packet.requests.begin(), packet.requests.end());
         });
         crafting.Inventory().ShiftClick(perlin::inventory::kOutput);
-        const auto limited = crafting.GetInventory();
+        const auto limited = crafting.Carried().inventory;
         Check(limited.hotbar[0].count == 64 && limited.craft[0].count == 6 && limited.cursor.Empty(),
               "shift-click crafts all whole batches that fit and leaves excess ingredients in the grid");
         Check(requests.size() == 1 && requests[0].actions.size() == 4 &&
@@ -211,11 +211,11 @@ namespace perlin::selftest {
         inventory.item = {};
         Inject(crafting, inventory);
         crafting.Inventory().ShiftClick(perlin::inventory::kOutput);
-        const auto remaining = crafting.GetInventory();
+        const auto remaining = crafting.Carried().inventory;
         Check(requests.size() == 2 && remaining.hotbar[1].count == 12 && remaining.craft[0].Empty() &&
                   remaining.output.Empty(),
               "with free space, shift-click crafts every remaining batch and clears the output");
-        crafting.SetSentTap({});
+        crafting.Observers().SetSentTap({});
 
         if (failures == 0)
             std::puts("recipe_packets_test: ok");

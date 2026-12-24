@@ -20,12 +20,12 @@ namespace perlin {
                 ++count;
             }
             if (count) {
-                game.netLevel.SetBiomeWeather(std::move(table));
+                game.NetLevel().SetBiomeWeather(std::move(table));
                 Log("bedrock", "received climate for {} biome IDs", count);
             }
         });
         game.On<NetworkChunkPublisherUpdatePacket>([&game](const NetworkChunkPublisherUpdatePacket& p) {
-            auto& loading = game.loadProgress;
+            auto& loading = game.Loading();
 
             const int cx = static_cast<int>(std::floor(static_cast<double>(p.coordinates.x) / 16.0));
             const int cz = static_cast<int>(std::floor(static_cast<double>(p.coordinates.z) / 16.0));
@@ -50,7 +50,7 @@ namespace perlin {
         });
 
         game.On<ChunkRadiusUpdatePacket>([&game](const ChunkRadiusUpdatePacket& p) {
-            auto& loading = game.loadProgress;
+            auto& loading = game.Loading();
 
             loading.grantedRadius = p.chunkRadius;
             Log("chunk", "server granted chunk radius {} (asked {})", p.chunkRadius, loading.chunkRadius);
@@ -78,7 +78,7 @@ namespace perlin {
                     return entry.second == "minecraft:shield";
                 });
             for (auto& [name, cooldown] : cooldowns)
-                game.cooldowns.definitions.insert_or_assign(name, std::move(cooldown));
+                game.Cooldowns().definitions.insert_or_assign(name, std::move(cooldown));
             for (const ItemstatesEntry& item : p.itemstates)
                 game.inventoryState.itemNames[item.runtimeId] = item.name;
             const auto rename = [&game](session::ItemStackInfo& info) {
@@ -88,7 +88,7 @@ namespace perlin {
                     it != game.inventoryState.itemNames.end())
                     info.name = it->second;
             };
-            session::InventoryView& v = game.inventory;
+            session::InventoryView& v = game.Carried().inventory;
             for (std::span<session::ItemStackInfo> group :
                  {std::span<session::ItemStackInfo>(v.hotbar), std::span<session::ItemStackInfo>(v.main),
                   std::span<session::ItemStackInfo>(v.armor), std::span<session::ItemStackInfo>(v.craft),
@@ -106,7 +106,7 @@ namespace perlin {
                         shield = item.runtimeId;
                         break;
                     }
-                game.connectionState.SetShieldItem(shield);
+                game.Connection().SetShieldItem(shield);
                 net::context::UpdateBoundShieldItemID(shield);
                 net::context::SetShieldItemID(shield);
             }
@@ -115,7 +115,7 @@ namespace perlin {
         game.On<SetTimePacket>([&game](const SetTimePacket& p) {
             if (PERLIN_ENV("PERLIN_NETWORK_DEBUG"))
                 Log("bedrock", "SetTime {}", p.time);
-            game.NoteTime(p.time);
+            game.World().NoteTime(p.time);
         });
 
         game.On<SyncWorldClocksPacket>([&game](const SyncWorldClocksPacket& p) {
@@ -123,40 +123,40 @@ namespace perlin {
             if (p.payloadType == SyncWorldClocksPacketPayloadType::InitializeRegistry) {
                 for (const WorldClockData& clock : p.clocks)
                     if (clock.id == kOverworldClockId || clock.name == "minecraft:overworld") {
-                        game.worldState.overworldClockId = clock.id;
+                        game.World().overworldClockId = clock.id;
                         Log("bedrock", "clock init {} time={} paused={}", clock.name, clock.time,
                             clock.paused);
-                        game.NoteClock(clock.time, clock.paused);
+                        game.World().NoteClock(clock.time, clock.paused);
                     }
             } else if (p.payloadType == SyncWorldClocksPacketPayloadType::SyncState) {
                 for (const SyncWorldClockStateData& state : p.syncStates)
-                    if (state.clockId == game.worldState.overworldClockId ||
+                    if (state.clockId == game.World().overworldClockId ||
                         state.clockId == kOverworldClockId) {
                         Log("bedrock", "clock sync time={} paused={}", state.time, state.paused);
-                        game.NoteClock(state.time, state.paused);
+                        game.World().NoteClock(state.time, state.paused);
                     }
             }
         });
 
         game.On<ChangeDimensionPacket>([&game](const ChangeDimensionPacket& p) {
-            auto& world = game.worldState;
+            auto& world = game.World();
 
-            game.entities.Clear();
+            game.Entities().Clear();
             Log("bedrock", "ChangeDimension {} -> {} pos=({},{},{})", world.dimensionId.load(), p.dimension,
                 p.position.x, p.position.y, p.position.z);
             world.dimensionId = p.dimension;
             game.ResetWorldForDimension();
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
-                game.loadProgress.spawnPoseConfirmed = true;
-                game.motionState.pose = {p.position.x,
-                                         p.position.y,
-                                         p.position.z,
-                                         game.motionState.pose.yaw,
-                                         game.motionState.pose.pitch,
-                                         game.motionState.pose.headYaw,
-                                         false,
-                                         true};
-                game.motionState.haveLastAuthPos = false;
+                game.Loading().spawnPoseConfirmed = true;
+                game.Movement().pose = {p.position.x,
+                                        p.position.y,
+                                        p.position.z,
+                                        game.Movement().pose.yaw,
+                                        game.Movement().pose.pitch,
+                                        game.Movement().pose.headYaw,
+                                        false,
+                                        true};
+                game.Movement().haveLastAuthPos = false;
                 session::ServerMotion motion;
                 motion.poseChanged = true;
                 motion.teleport = true;
@@ -184,7 +184,7 @@ namespace perlin {
             r.handle = p.handle;
             r.loopCount = p.loopCount;
             r.playbackPositionSeconds = p.playbackPositionSeconds;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<StopSoundPacket>([&game](const StopSoundPacket& p) {
@@ -192,7 +192,7 @@ namespace perlin {
             r.kind = session::SoundRequest::Kind::Stop;
             r.name = p.name;
             r.stopAll = p.stopAll;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<LevelSoundEventPacket>([&game](const LevelSoundEventPacket& p) {
@@ -206,11 +206,11 @@ namespace perlin {
             r.entityType = p.entityType;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<AvailableCommandsPacket>([&game](const AvailableCommandsPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             using VT = AvailableCommandsPacketCommandDataEntryOverloadsEntryParametersEntryValueType;
             std::vector<ui::CommandInfo> list;

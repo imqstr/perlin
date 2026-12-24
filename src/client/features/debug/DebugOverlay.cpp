@@ -7,7 +7,7 @@
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/SystemInfo.hpp"
 #include "util/Version.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +17,7 @@
 namespace perlin::debug {
     using Clock = std::chrono::steady_clock;
     Overlay::Overlay(Deps d)
-        : options(d.options), blockPalette(d.blockPalette), uiAssets(d.uiAssets), input(d.input),
+        : options(d.options), blockRegistry(d.blockRegistry), uiAssets(d.uiAssets), input(d.input),
           inputManager(d.inputManager), camera(d.camera), chat(d.chat), entityRenderer(d.entityRenderer),
           sounds(d.sounds), levelRenderer(d.levelRenderer), renderer(d.renderer), hud(d.hud),
           aimHit(d.aimHit), hudTicks(d.hudTicks), framebufferSize(std::move(d.framebufferSize)),
@@ -25,7 +25,7 @@ namespace perlin::debug {
 
     void Overlay::RayTargets(Level& level, glm::vec3 origin, glm::vec3 dir, double reach,
                              ui::DebugInfo& info) {
-        BlockPalette& palette = blockPalette;
+        BlockRegistry& palette = blockRegistry;
         const auto classify = [&](uint16_t id) {
             const auto it = blockKinds.find(id);
             if (it != blockKinds.end())
@@ -50,19 +50,7 @@ namespace perlin::debug {
                 std::string k = key;
                 if (k.starts_with("minecraft:"))
                     k.erase(0, 10);
-                std::string v;
-                switch (value.kind) {
-                case BlockPalette::StateValue::Bool:
-                    v = value.i ? "true" : "false";
-                    break;
-                case BlockPalette::StateValue::Int:
-                    v = std::to_string(value.i);
-                    break;
-                default:
-                    v = value.s;
-                    break;
-                }
-                t.properties.emplace_back(k, v);
+                t.properties.emplace_back(k, StateText(value));
             }
         };
         int x = static_cast<int>(std::floor(origin.x)), y = static_cast<int>(std::floor(origin.y)),
@@ -113,10 +101,10 @@ namespace perlin::debug {
             return;
         const auto now = Clock::now();
         if (live && now - state.rateAt >= std::chrono::seconds(1)) {
-            state.txRate = static_cast<int>(live->PacketsSent() - state.rateTx);
-            state.rxRate = static_cast<int>(live->PacketsReceived() - state.rateRx);
-            state.rateTx = live->PacketsSent();
-            state.rateRx = live->PacketsReceived();
+            state.txRate = static_cast<int>(live->Stats().txPackets - state.rateTx);
+            state.rxRate = static_cast<int>(live->Stats().ReceiveTotals().packets - state.rateRx);
+            state.rateTx = live->Stats().txPackets;
+            state.rateRx = live->Stats().ReceiveTotals().packets;
             state.rateAt = now;
         }
         // The text only changes at 10 Hz. Avoid OS process queries,
@@ -133,7 +121,7 @@ namespace perlin::debug {
             brand = live ? "unknown" : "none";
         d.version = std::string("Perlin ") + kVersion +
                     (live && live->gameEdition() == SessionEdition::Java
-                         ? " (Java " + live->GameVersion() + "/"
+                         ? " (Java " + live->Connection().gameVersion + "/"
                          : std::string(" (Bedrock ") + kBedrockVersion + "/") +
                     brand + ")";
         d.serverBrand = brand;
@@ -230,7 +218,7 @@ namespace perlin::debug {
             if (loaded) {
                 if (now - state.heightAt > std::chrono::milliseconds(500)) {
                     state.heightAt = now;
-                    BlockPalette& palette = blockPalette;
+                    BlockRegistry& palette = blockRegistry;
                     state.heightSurface = level->FindBlockBelowPure(bx, bz, 319, [&](uint16_t id) {
                         return palette.Name(id) != "minecraft:air";
                     }) + 1;
@@ -324,7 +312,7 @@ namespace perlin::debug {
                 bool loaded = false;
                 Level& l = live ? live->NetLevel() : *previewLevel;
                 const std::string name =
-                    blockPalette.Name(l.GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded));
+                    blockRegistry.Name(l.GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded));
                 const std::string cmd = "/setblock " + std::to_string(aimHit.bx) + " " +
                                         std::to_string(aimHit.by) + " " + std::to_string(aimHit.bz) + " " +
                                         name;

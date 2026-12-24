@@ -221,7 +221,7 @@ namespace perlin {
     uint8_t Level::GetBiome(int x, int y, int z) const {
         std::shared_lock lock(mutex);
         const auto it = chunks.find({x >> 4, z >> 4});
-        return it == chunks.end() ? Chunk::DEFAULT_BIOME : it->second.GetBiome(x & 15, y, z & 15);
+        return it == chunks.end() ? kDefaultBiome : it->second.GetBiome(x & 15, y, z & 15);
     }
 
     std::array<uint8_t, 25> Level::BiomeNeighborhood(int x, int y, int z) const {
@@ -235,8 +235,8 @@ namespace perlin {
                 const auto it = chunks.find({bx >> 4, bz >> 4});
                 const int count = std::min(3 - dx, 16 - (bx & 15));
                 for (int n = 0; n < count; ++n)
-                    result[i++] = it == chunks.end() ? Chunk::DEFAULT_BIOME
-                                                     : it->second.GetBiome((bx & 15) + n, y, bz & 15);
+                    result[i++] =
+                        it == chunks.end() ? kDefaultBiome : it->second.GetBiome((bx & 15) + n, y, bz & 15);
                 dx += count;
             }
         }
@@ -246,7 +246,7 @@ namespace perlin {
     uint8_t Level::GetBiomeWithWeather(int x, int y, int z, std::optional<BiomeWeather>& climate) const {
         std::shared_lock lock(mutex);
         const auto it = chunks.find({x >> 4, z >> 4});
-        const uint8_t id = it == chunks.end() ? Chunk::DEFAULT_BIOME : it->second.GetBiome(x & 15, y, z & 15);
+        const uint8_t id = it == chunks.end() ? kDefaultBiome : it->second.GetBiome(x & 15, y, z & 15);
         climate = biomeWeather[id];
         return id;
     }
@@ -789,7 +789,7 @@ namespace perlin {
         const ChunkWriteTarget target = CaptureChunkWriteTarget(cx, cz);
         if (!target.incarnation)
             return;
-        auto prepared = Chunk::PrepareSection(cells, liquidCells);
+        auto prepared = SectionBlocks::FromWire(cells, liquidCells);
         SetPreparedSubChunk(cx, cz, absSubY, std::move(prepared), target);
     }
 
@@ -799,7 +799,7 @@ namespace perlin {
         return {IngestGeneration(), found == chunks.end() ? 0 : found->second.incarnation};
     }
 
-    bool Level::SetPreparedSubChunk(int cx, int cz, int absSubY, Chunk::PreparedSection&& prepared,
+    bool Level::SetPreparedSubChunk(int cx, int cz, int absSubY, SectionBlocks&& prepared,
                                     ChunkWriteTarget target) {
         if (absSubY < Chunk::MIN_Y / 16 || absSubY >= (Chunk::MIN_Y + Chunk::HEIGHT) / 16)
             return false;

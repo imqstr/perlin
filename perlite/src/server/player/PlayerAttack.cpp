@@ -13,7 +13,10 @@
 #include "server/player/component/Effects.hpp"
 #include "server/player/component/Fall.hpp"
 #include "server/player/component/LastWeapon.hpp"
-#include "world/actor/mob/MobRegistry.hpp"
+#include "world/actor/access/Body.hpp"
+#include "world/actor/component/Creature.hpp"
+#include "world/actor/component/Dying.hpp"
+#include "world/actor/component/Position.hpp"
 #include "world/actor/projectile/ProjectileRules.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
@@ -86,10 +89,12 @@ namespace perlin::server {
         if (const Session* victim = players.Find(target); victim && victim->DimensionId() == dimension)
             return weather.WetAt(dimension, victim->X(), victim->Y() - Session::kEyeHeight, victim->Y(),
                                  victim->Z());
-        const Mob* mob = actors.In(dimension).Find(target);
-        return mob && mob->kind == actorkind::Mob &&
-               weather.WetAt(dimension, mob->x, mob->y, mob->y + MobRegistry::Instance().BodyOf(*mob).height,
-                             mob->z);
+        ActorManager& mobs = actors.In(dimension);
+        const auto mob = mobs.Find(target);
+        if (!mob || !mob.all_of<actor::Creature>())
+            return false;
+        const auto& at = mob.get<actor::Position>();
+        return weather.WetAt(dimension, at.x, at.y, at.y + actor::bodyOf(mobs.World(), mob).height, at.z);
     }
 
     void PlayerAttack::Strike(Session& who, uint64_t target) {
@@ -135,12 +140,10 @@ namespace perlin::server {
 
     bool PlayerAttack::HitMob(Session& who, uint64_t target, float amount, float knockback, int fire) {
         ActorManager& mobs = actors.In(who.DimensionId());
-        if (!mobs.Attack(who, target, amount, knockback))
+        if (!mobs.Combat().attack(who, target, amount, knockback))
             return false;
-        if (Mob* mob = mobs.Find(target); fire > 0 && mob && !mob->deathTime) {
-            mob->burning = true;
-            mob->burnTicks = std::max(mob->burnTicks, 80 * fire);
-        }
+        if (const auto mob = mobs.Find(target); fire > 0 && mob && !mob.all_of<actor::Dying>())
+            mobs.Combat().ignite(mob, 80 * fire);
         who.Exhaust(0.1f);
         return true;
     }

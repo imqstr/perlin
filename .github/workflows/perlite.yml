@@ -6,6 +6,7 @@ on:
     paths: &paths
       - perlite/**
       - cmake/CPM.cmake
+      - cmake/EnTT.cmake
       - cmake/PerlinApi*.cmake
       - cmake/PerlinCommon.cmake
       - cmake/PerlinIce.cmake
@@ -15,6 +16,7 @@ on:
       - cmake/PerlinProtocol.cmake
       - cmake/ProtocolVersion.hpp.in
       - tools/protogen/**
+      - resources/data/blocks/**
       - src/util/**
       - src/network/**
       - src/world/**

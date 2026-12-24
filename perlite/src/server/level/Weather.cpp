@@ -4,6 +4,7 @@
 #include "server/level/Dimensions.hpp"
 #include "server/level/GameRules.hpp"
 #include "server/player/PlayerList.hpp"
+#include "world/actor/BlockShape.hpp"
 #include "world/actor/projectile/WeatherRules.hpp"
 #include "world/level/block/Waterlog.hpp"
 

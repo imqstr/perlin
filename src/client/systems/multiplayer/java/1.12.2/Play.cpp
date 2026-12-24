@@ -41,10 +41,10 @@ namespace perlin {
     }
 
     bool java::PlayPackets::Decode1122(uint32_t id, java::Reader& in) {
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
         auto& play = game.javaPlay;
-        auto& motion = game.motionState;
-        auto& entities = game.entities;
+        auto& motion = game.Movement();
+        auto& entities = game.Entities();
 
         switch (id) {
         case 0x10c: {
@@ -163,7 +163,7 @@ namespace perlin {
             if (soundId < java::v1122::Sounds.size() && sound.volume > 0) {
                 sound.name = java::v1122::Sounds[soundId];
                 sound.serverInitiated = true;
-                game.PushSound(std::move(sound));
+                game.Events().PushSound(std::move(sound));
             }
             return true;
         }
@@ -184,8 +184,8 @@ namespace perlin {
             const int x = std::bit_cast<int32_t>(in.U32()), z = std::bit_cast<int32_t>(in.U32());
             if (!in.ok || in.Remaining() || !java_session_detail::SaneColumn(x, z))
                 return false;
-            game.netLevel.RemoveChunk(x, z);
-            game.blockEntities.RemoveChunk(x, z);
+            game.NetLevel().RemoveChunk(x, z);
+            game.BlockEntities().RemoveChunk(x, z);
             game.javaWorld.RefreshColumnBorder(x, z);
             return true;
         }

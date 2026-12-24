@@ -12,6 +12,9 @@
 #include <string>
 
 using namespace perlin::server;
+using perlin::kMinY;
+using perlin::kSections;
+using perlin::kCells;
 using namespace perlin::server::bedrock;
 
 namespace {
@@ -170,8 +173,7 @@ int main(int argc, char** argv) {
     }
     const std::filesystem::path data(argv[1]);
     std::string error;
-    if (!BlockCatalog::Instance().Load((data / "blocks/block_states.json").string(),
-                                       (data / "blocks/block_destroy.tsv").string(), error)) {
+    if (!BlockCatalog::Instance().Load(data.string(), error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }

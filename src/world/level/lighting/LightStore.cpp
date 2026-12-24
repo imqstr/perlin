@@ -8,8 +8,6 @@
 
 namespace perlin {
     namespace {
-        constexpr int kMinY = Chunk::MIN_Y;
-        constexpr int kHeight = Chunk::HEIGHT;
         constexpr int kTopY = kMinY + kHeight - 1;
         constexpr int kSpan = 48; // the chunk and one neighbour on each side
         constexpr int kColumns = kSpan * kSpan;

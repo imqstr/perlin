@@ -6,6 +6,7 @@
 #include "server/blocks/Rails.hpp"
 #include "server/blocks/Support.hpp"
 #include "server/player/PlayerList.hpp"
+#include "world/actor/BlockShape.hpp"
 #include "world/container/Containers.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"

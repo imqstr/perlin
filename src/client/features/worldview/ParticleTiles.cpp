@@ -4,10 +4,10 @@
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/systems/particle/TerrainTile.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 namespace perlin::worldview {
-    bool particleTile(const LevelRenderer& levelRenderer, const BlockPalette& palette, const Level* level,
+    bool particleTile(const LevelRenderer& levelRenderer, const BlockRegistry& palette, const Level* level,
                       bool bedrock, uint16_t id, glm::ivec3 pos, int face, particle::TileChoice& out) {
         const BlockAppearance& app = levelRenderer.Blocks().Look(id);
         const std::string name = palette.Name(id);

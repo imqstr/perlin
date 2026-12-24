@@ -19,7 +19,7 @@ add_executable(texture_selftest
     tests/texture_selftest.cpp ${TEXTURE_TEST_SOURCES}
     ${PERLIN_TEST_OPTIONS_SOURCES} src/client/systems/bindings/KeyMapping.cpp
     src/util/Json.cpp src/util/Paths.cpp
-    src/world/level/block/BlockPalette.cpp src/util/Resources.cpp
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Resources.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/client/systems/resources/ServerBlocks.cpp
     src/util/JsonValue.cpp)
@@ -37,7 +37,7 @@ add_executable(block_library_dump
     tests/block_library_dump.cpp ${TEXTURE_TEST_SOURCES}
     ${PERLIN_TEST_OPTIONS_SOURCES} src/client/systems/bindings/KeyMapping.cpp
     src/util/Json.cpp src/util/Paths.cpp
-    src/world/level/block/BlockPalette.cpp src/util/Resources.cpp
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Resources.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/client/systems/resources/ServerBlocks.cpp
     src/util/JsonValue.cpp)
@@ -63,7 +63,7 @@ function(perlin_add_mesher_test target)
         src/client/systems/bindings/KeyMapping.cpp
         src/client/systems/bindings/Keys.cpp
         src/util/Json.cpp src/util/Paths.cpp
-        src/world/level/block/BlockPalette.cpp src/util/Resources.cpp
+        src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Resources.cpp
         src/client/systems/resources/ServerPackRegistry.cpp
         src/client/systems/resources/ServerBlocks.cpp
         src/util/JsonValue.cpp

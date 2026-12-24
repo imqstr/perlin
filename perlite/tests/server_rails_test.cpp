@@ -10,6 +10,7 @@
 #include <filesystem>
 
 using namespace perlin::server;
+using perlin::BlockRegistry;
 using namespace perlin::server::testclient;
 using bedrock::Blocks;
 using bedrock::IVec3;

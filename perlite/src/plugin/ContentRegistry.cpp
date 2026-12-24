@@ -6,6 +6,8 @@
 #include "server/level/Dimensions.hpp"
 #include "server/player/PlayerList.hpp"
 #include "util/JsonText.hpp"
+#include "world/actor/component/Definition.hpp"
+#include "world/actor/component/Position.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/GeneratorBiomes.hpp"
 
@@ -169,9 +171,13 @@ namespace perlin::server {
                         if (static_cast<int>(rule.dimension) != d || rng() % 100 >= rule.weight)
                             continue;
                         int nearby = 0;
-                        for (const Mob& m : actors.In(d).All())
+                        for (const auto [actor, definition, at] :
+                             actors.In(d)
+                                 .World()
+                                 .view<const actor::Definition, const actor::Position>()
+                                 .each())
                             nearby +=
-                                m.def && e.id == m.def->id && std::hypot(m.x - p->X(), m.z - p->Z()) < 64;
+                                e.id == definition.def->id && std::hypot(at.x - p->X(), at.z - p->Z()) < 64;
                         if (nearby >= 8)
                             continue;
                         const double a = static_cast<double>(rng() % 6283) / 1000.0, r = 24 + rng() % 24;
@@ -196,7 +202,7 @@ namespace perlin::server {
                             static_cast<int>(rule.minGroup + rng() % (std::max(rule.maxGroup, rule.minGroup) -
                                                                       rule.minGroup + 1));
                         for (int i = 0; i < count; i++)
-                            actors.In(d).Spawn(e.id, x + 0.5 + i % 2, y + 1, z + 0.5 + i / 2, false);
+                            actors.In(d).Spawn().mob(e.id, x + 0.5 + i % 2, y + 1, z + 0.5 + i / 2, false);
                     }
     }
 }

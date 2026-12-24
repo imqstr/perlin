@@ -1,5 +1,5 @@
 #pragma once
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/audio/SoundSystem.hpp"
 #include "client/systems/camera/Camera.hpp"
@@ -48,7 +48,7 @@ namespace perlin::debug {
     public:
         struct Deps {
             Options& options;
-            BlockPalette& blockPalette;
+            BlockRegistry& blockRegistry;
             ui::UiAssets& uiAssets;
             Input& input;
             InputManager& inputManager;
@@ -80,7 +80,7 @@ namespace perlin::debug {
         void RayTargets(Level& level, glm::vec3 origin, glm::vec3 dir, double reach, ui::DebugInfo& info);
 
         Options& options;
-        BlockPalette& blockPalette;
+        BlockRegistry& blockRegistry;
         ui::UiAssets& uiAssets;
         Input& input;
         InputManager& inputManager;

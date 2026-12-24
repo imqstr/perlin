@@ -160,15 +160,10 @@ int main() {
         inv.main[rng() % 27] = item();
         inv.chest[rng() % 54] = item();
         inv.selected = int(rng() % 9);
-        const auto snapshot = CopyEquipment<Item>(inv);
         CopyEquipmentInto(inv, reused);
-        assert(reused.hotbar == snapshot.hotbar && reused.armor == snapshot.armor);
-        assert(reused.offhand == snapshot.offhand && reused.selected == snapshot.selected);
-        auto armor = CopyArmor<Item>(inv);
-        assert(std::equal(snapshot.hotbar.begin(), snapshot.hotbar.end(), inv.hotbar));
-        assert(std::equal(snapshot.armor.begin(), snapshot.armor.end(), inv.armor));
-        assert(std::equal(armor.begin(), armor.end(), inv.armor));
-        assert(snapshot.offhand == inv.offhand && snapshot.selected == inv.selected);
+        assert(std::equal(reused.hotbar.begin(), reused.hotbar.end(), inv.hotbar));
+        assert(std::equal(reused.armor.begin(), reused.armor.end(), inv.armor));
+        assert(reused.offhand == inv.offhand && reused.selected == inv.selected);
     }
     SnapshotCache<std::vector<Row>> cache;
     std::vector<Row> rows;

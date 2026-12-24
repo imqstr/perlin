@@ -3,7 +3,6 @@
 #include "server/ViewDistance.hpp"
 #include <cstdlib>
 #include "world/level/chunk/ChunkManager.hpp"
-#include "world/level/chunk/PackedTerrain.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/block/PistonArm.hpp"
 
@@ -21,6 +20,12 @@ namespace perlin::server {
                 return 1;
             const size_t all = std::max<size_t>(1, workers.Size());
             return maxThreads ? std::min(all, maxThreads) : all;
+        }
+
+        void FinishGenerated(ChunkColumn& column) {
+            column.Pack();
+            waterlog::FillGenerated(column);
+            column.generatedNow = true;
         }
     }
 
@@ -114,10 +119,8 @@ namespace perlin::server {
             Finish(batch, columns);
         else
             backend->Generate(batch, columns);
-        for (ChunkColumn& c : columns) {
-            waterlog::FillGenerated(c);
-            c.generatedNow = true;
-        }
+        for (ChunkColumn& c : columns)
+            FinishGenerated(c);
         std::lock_guard lock(mutex);
         for (size_t i = 0; i < batch.size(); i++) {
             auto entry = std::make_shared<ChunkEntry>();
@@ -131,7 +134,6 @@ namespace perlin::server {
         std::vector<std::shared_ptr<const ChunkColumn>> out(wanted.size());
         std::vector<size_t> mine;
         std::vector<std::pair<size_t, std::shared_ptr<PendingColumn>>> waiting;
-        std::vector<std::pair<size_t, std::shared_ptr<const PackedTerrain>>> restore;
         bool pack = false;
         {
             std::lock_guard lock(mutex);
@@ -141,7 +143,7 @@ namespace perlin::server {
                 if (const auto hit = raw.find(p); hit != raw.end())
                     out[i] = hit->second;
                 else if (const auto saved = terrain.find(p); saved != terrain.end())
-                    restore.emplace_back(i, saved->second);
+                    out[i] = saved->second;
                 else if (auto [it, inserted] = rawPending.try_emplace(p); inserted)
                     mine.push_back(i);
                 else {
@@ -164,7 +166,11 @@ namespace perlin::server {
                 const auto p = positions[k];
                 auto& column = out[mine[i + k]];
                 column = std::make_shared<const ChunkColumn>(std::move(columns[k]));
-                auto saved = pack ? std::make_shared<const PackedTerrain>(*column) : nullptr;
+                std::shared_ptr<ChunkColumn> saved;
+                if (pack) {
+                    saved = std::make_shared<ChunkColumn>(column->Clone());
+                    saved->Pack();
+                }
                 std::lock_guard lock(mutex);
                 raw.emplace(p, column);
                 rawOrder.push_back(p);
@@ -184,8 +190,6 @@ namespace perlin::server {
             }
             rawReady.notify_all();
         }
-        for (const auto& [index, saved] : restore)
-            out[index] = std::make_shared<const ChunkColumn>(saved->Unpack());
         if (!waiting.empty()) {
             std::unique_lock lock(mutex);
             for (const auto& [index, pending] : waiting) {
@@ -391,8 +395,7 @@ namespace perlin::server {
             Finish(batch, columns);
         else
             backend->Generate(batch, columns);
-        waterlog::FillGenerated(columns[0]);
-        columns[0].generatedNow = true;
+        FinishGenerated(columns[0]);
         auto entry = std::make_shared<ChunkEntry>();
         entry->column = std::move(columns[0]);
         chunks[pos] = entry;

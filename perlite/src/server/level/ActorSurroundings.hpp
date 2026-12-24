@@ -26,7 +26,6 @@ namespace perlin::server {
     class Redstone;
     class Session;
     class Weather;
-    struct Mob;
     struct WorldClock;
 
     // The parts of the server that actors reach.
@@ -79,10 +78,9 @@ namespace perlin::server {
         }
         void SpawnItem(const ItemStack& stack, double x, double y, double z, double vx, double vy, double vz,
                        int pickupDelay, int dimension, bool fromFishing = false);
-        void SpawnXp(int dimension, double x, double y, double z, int amount);
 
-        bool HookEntityDamage(Mob& mob, float& amount, Session* attacker);
-        void HookEntityDeath(Mob& mob, Session* killer);
+        bool HookEntityDamage(uint64_t id, const char* type, float& amount, Session* attacker);
+        void HookEntityDeath(uint64_t id, const char* type, double x, double y, double z, Session* killer);
         bool HookEntitySpawn(const std::string& type, uint64_t id, double x, double y, double z,
                              bool natural);
         bool HookExplosion(double x, double y, double z, float& power, uint64_t source);

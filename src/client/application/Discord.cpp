@@ -51,7 +51,7 @@ namespace perlin {
         snapshot.realmAddress = serverBrowser.RealmAddress();
         if (const GameSession* live = OwnedSession()) {
             snapshot.worldName = live->World().Name();
-            snapshot.playerName = live->PlayerName();
+            snapshot.playerName = live->Connection().playerName;
             snapshot.playerCount = static_cast<int>(live->ServerUi().PlayerCount());
         }
         if (const auto& lease = serverBrowser.FriendLease())

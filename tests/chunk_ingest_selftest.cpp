@@ -32,9 +32,9 @@ namespace {
         const auto bits = static_cast<unsigned>(storage.bitsPerBlock);
         const unsigned perWord = 32 / bits;
         const uint32_t mask = (1u << bits) - 1;
-        if (storage.words.size() < (ChunkCodec::kCells + perWord - 1) / perWord)
+        if (storage.words.size() < (kCells + perWord - 1) / perWord)
             return false;
-        for (unsigned cell = 0; cell < ChunkCodec::kCells; ++cell) {
+        for (unsigned cell = 0; cell < kCells; ++cell) {
             const uint32_t index = (storage.words[cell / perWord] >> ((cell % perWord) * bits)) & mask;
             if (index >= storage.palette.size())
                 return false;
@@ -53,44 +53,44 @@ namespace {
     }
 
     void CheckPaletteBoundary() {
-        std::array<uint16_t, ChunkCodec::kCells> cells{}, restored{};
+        std::array<uint16_t, kCells> cells{}, restored{};
         for (size_t i = 0; i < cells.size(); ++i)
             cells[i] = static_cast<uint16_t>(i % 255);
         cells[4089] = cells[4090] = cells[4095] = UINT16_MAX;
 
         Cells16 storage;
         storage.Load(cells.data());
-        storage.CopyOut(0, ChunkCodec::kCells, restored.data());
+        storage.CopyOut(0, kCells, restored.data());
         Check(restored == cells && storage.Bytes() < sizeof(cells),
               "a repeated 256th ID in the final group still fits in byte indices");
 
         cells.back() = 256;
         storage.Load(cells.data());
-        storage.CopyOut(0, ChunkCodec::kCells, restored.data());
+        storage.CopyOut(0, kCells, restored.data());
         Check(restored == cells && storage.Bytes() == sizeof(cells),
               "a 257th ID in the final cell preserves the entire section in wide storage");
 
         cells.fill(UINT16_MAX);
         cells.back() = 0;
         storage.Load(cells.data());
-        storage.CopyOut(0, ChunkCodec::kCells, restored.data());
+        storage.CopyOut(0, kCells, restored.data());
         Check(restored == cells && storage.Bytes() < sizeof(cells),
               "loading after widening starts with a clean palette");
     }
 
     void CheckPreparedSections() {
-        using Cells = std::array<uint16_t, ChunkCodec::kCells>;
+        using Cells = std::array<uint16_t, kCells>;
         Cells cells{}, liquid{};
-        std::array<uint8_t, ChunkCodec::kCells> biomes{};
+        std::array<uint8_t, kCells> biomes{};
         Level level;
         level.EnsureChunk(-2, 3);
-        for (int cell = 0; cell < ChunkCodec::kCells; ++cell) {
+        for (int cell = 0; cell < kCells; ++cell) {
             cells[static_cast<size_t>(cell)] = static_cast<uint16_t>(1 + (cell * 17) % 301);
             liquid[static_cast<size_t>(cell)] = cell % 13 == 0 ? 901 : 0;
             biomes[static_cast<size_t>(cell)] = static_cast<uint8_t>(cell % 251);
         }
         level.SetBiomeSubChunk(-2, 3, -4, biomes.data());
-        auto prepared = Chunk::PrepareSection(cells.data(), liquid.data());
+        auto prepared = SectionBlocks::FromWire(cells.data(), liquid.data());
         Check(level.GetBlock(-32, -64, 48) == 0, "preparation does not mutate the live world");
         Check(level.SetPreparedSubChunk(-2, 3, -4, std::move(prepared), level.CaptureChunkWriteTarget(-2, 3)),
               "prepared nonuniform block and liquid storage commits");
@@ -111,7 +111,7 @@ namespace {
         const uint64_t changes = level.changeCounter;
         const uint64_t version = dirty.empty() ? 0 : dirty.front().version;
         const uint64_t border = dirty.empty() ? 0 : dirty.front().borderVersion;
-        prepared = Chunk::PrepareSection(cells.data(), liquid.data());
+        prepared = SectionBlocks::FromWire(cells.data(), liquid.data());
         Check(level.SetPreparedSubChunk(-2, 3, -4, std::move(prepared), level.CaptureChunkWriteTarget(-2, 3)),
               "an identical prepared section is accepted");
         dirty.clear();
@@ -120,7 +120,7 @@ namespace {
               "identical prepared data does not bump counters or dirty the column");
 
         cells.fill(37);
-        prepared = Chunk::PrepareSection(cells.data());
+        prepared = SectionBlocks::FromWire(cells.data());
         Check(level.SetPreparedSubChunk(-2, 3, -4, std::move(prepared), level.CaptureChunkWriteTarget(-2, 3)),
               "uniform replacement removes the former extra liquid layer");
         level.DrainDirty(dirty);
@@ -133,7 +133,7 @@ namespace {
 
         const auto beforeClear = level.CaptureChunkWriteTarget(-2, 3);
         cells.fill(90);
-        prepared = Chunk::PrepareSection(cells.data());
+        prepared = SectionBlocks::FromWire(cells.data());
         level.Clear();
         level.EnsureChunk(-2, 3);
         level.SetBlock(-32, -64, 48, 123);
@@ -144,7 +144,7 @@ namespace {
               "stale prepared work cannot repopulate or dirty the replacement world");
 
         const auto beforeReload = level.CaptureChunkWriteTarget(-2, 3);
-        prepared = Chunk::PrepareSection(cells.data());
+        prepared = SectionBlocks::FromWire(cells.data());
         level.RemoveChunk(-2, 3);
         level.EnsureChunk(-2, 3);
         level.SetBlock(-32, -64, 48, 124);
@@ -156,12 +156,12 @@ namespace {
         Level adopted;
         adopted.EnsureChunk(-2, 3);
         const auto adoptedBefore = adopted.CaptureChunkWriteTarget(-2, 3);
-        auto oldDestination = Chunk::PrepareSection(cells.data());
+        auto oldDestination = SectionBlocks::FromWire(cells.data());
         adopted.TakeFrom(level);
         Check(!adopted.SetPreparedSubChunk(-2, 3, -4, std::move(oldDestination), adoptedBefore),
               "adopting a world invalidates work from the destination's previous contents");
         level.EnsureChunk(-2, 3);
-        prepared = Chunk::PrepareSection(cells.data());
+        prepared = SectionBlocks::FromWire(cells.data());
         Check(!level.SetPreparedSubChunk(-2, 3, -4, std::move(prepared), beforeTransfer),
               "transferring a world also invalidates prepared work on the source");
 
@@ -175,7 +175,7 @@ namespace {
         cells.fill(42);
         undo.SetSubChunk(0, 0, 0, cells.data());
         const auto beforeRewind = undo.CaptureChunkWriteTarget(0, 0);
-        prepared = Chunk::PrepareSection(cells.data());
+        prepared = SectionBlocks::FromWire(cells.data());
         Check(undo.RewindTo(1) && undo.GetBlock(0, 0, 0) == 41 && undo.GetLiquid(0, 0, 0) == 901,
               "undo restores the pre-commit blocks and liquid layer");
         Check(!undo.SetPreparedSubChunk(0, 0, 0, std::move(prepared), beforeRewind) &&
@@ -185,10 +185,10 @@ namespace {
         Cells16 narrow, wide;
         cells.fill(17);
         narrow.Load(cells.data());
-        for (int cell = 0; cell < ChunkCodec::kCells; ++cell)
+        for (int cell = 0; cell < kCells; ++cell)
             cells[static_cast<size_t>(cell)] = static_cast<uint16_t>(cell % 301);
         wide.Load(cells.data());
-        for (int cell = 0; cell < ChunkCodec::kCells; ++cell)
+        for (int cell = 0; cell < kCells; ++cell)
             wide.Set(cell, 17);
         Check(narrow.Equals(wide) && wide.Equals(narrow),
               "prepared equality compares values across narrow and wide storage representations");
@@ -237,7 +237,7 @@ int main() {
         // The world a proxy sends the player through has columns, but only air in them.
         Level level;
         Check(!level.HasBlocks(), "a level without columns has no blocks");
-        std::array<uint16_t, ChunkCodec::kCells> cells{};
+        std::array<uint16_t, kCells> cells{};
         level.EnsureChunk(0, 0);
         level.EnsureChunk(-1, 0);
         level.SetSubChunk(0, 0, 0, cells.data());
@@ -280,10 +280,10 @@ int main() {
             const unsigned maxPalette = std::min(4096u, mask + 1);
             const unsigned paletteSize = seed == 0 ? maxPalette : 1 + (seed * 101) % maxPalette;
             storage.palette.resize(paletteSize);
-            storage.words.assign((ChunkCodec::kCells + perWord - 1) / perWord, UINT32_MAX);
+            storage.words.assign((kCells + perWord - 1) / perWord, UINT32_MAX);
             ChunkCodec::CellIndices direct;
             uint32_t random = UINT32_C(0x9e3779b9) ^ seed;
-            for (unsigned cell = 0; cell < ChunkCodec::kCells; ++cell) {
+            for (unsigned cell = 0; cell < kCells; ++cell) {
                 random ^= random << 13;
                 random ^= random >> 17;
                 random ^= random << 5;

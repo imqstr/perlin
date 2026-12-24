@@ -16,7 +16,7 @@
 #include "world/level/levelgen/Generator.hpp"
 #include "world/loot/Loot.hpp"
 
-#include "support/ChunkCodec.hpp"
+#include "world/level/chunk/ChunkCodec.hpp"
 #include "protocol/Packets.hpp"
 #include "util/JsonText.hpp"
 
@@ -27,6 +27,13 @@
 #include <set>
 
 using namespace perlin::server;
+using perlin::ChunkPos;
+using perlin::kMinY;
+using perlin::kSections;
+using perlin::BlockRegistry;
+using perlin::StateValue;
+using perlin::StateList;
+using perlin::BlockNetworkHash;
 namespace abi = perlin::abi;
 
 static void TestJson() {
@@ -78,8 +85,8 @@ static void TestFlatGeneration() {
         CHECK(col.Get(7, -61, 7) == r.Find("minecraft:grass_block"));
         CHECK(col.Get(7, -60, 7) == 0);
         CHECK(col.Get(7, 319, 7) == 0);
-        CHECK(col.IsUniform(5) && col.IsUniform(23));
-        CHECK(!col.IsUniform(0));
+        CHECK(col.SectionAt(5).Uniform() && col.SectionAt(23).Uniform());
+        CHECK(!col.SectionAt(0).Uniform());
     }
     CHECK(FlatSurfaceY(c) == -60);
 }
@@ -94,11 +101,11 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     std::vector<uint8_t> payload;
     cols[0].EncodeNetwork(payload);
 
-    std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
+    std::vector<std::pair<int, perlin::SubChunkData>> subs;
     size_t used = 0;
     const char* why = nullptr;
-    const bool ok = perlin::server::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections,
-                                                            kMinY >> 4, kSections, subs, used, &why);
+    const bool ok = perlin::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections, kMinY >> 4,
+                                                    kSections, subs, used, &why);
     CHECK(ok);
     if (!ok) {
         std::fprintf(stderr, "ParseColumn: %s\n", why ? why : "?");
@@ -108,13 +115,13 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     BlockRegistry& r = BlockRegistry::Instance();
     for (const auto& [y, sc] : subs) {
         CHECK(sc.storages.size() == 1);
-        perlin::server::ChunkCodec::CellIds cells;
-        CHECK(perlin::server::ChunkCodec::Expand(sc.storages[0], cells));
+        perlin::ChunkCodec::CellIds cells;
+        CHECK(perlin::ChunkCodec::Expand(sc.storages[0], cells));
         if (y == kMinY >> 4) {
-            CHECK(cells[perlin::server::CellIndex(2, 3, 3)] == r.Hash(r.Find("minecraft:stone")));
-            CHECK(cells[perlin::server::CellIndex(0, 0, 0)] ==
+            CHECK(cells[perlin::WireIndex(2, 3, 3)] == r.Hash(r.Find("minecraft:stone")));
+            CHECK(cells[perlin::WireIndex(0, 0, 0)] ==
                   r.Hash(BlockCatalog::Instance().DefaultBlock("minecraft:bedrock")));
-            CHECK(cells[perlin::server::CellIndex(8, 15, 8)] == r.Hash(0));
+            CHECK(cells[perlin::WireIndex(8, 15, 8)] == r.Hash(0));
         }
     }
     CHECK(used <= payload.size());
@@ -380,38 +387,27 @@ static void TestPluginHost(const char* wasm) {
 
 static void TestBlockCatalog() {
     BlockCatalog& c = BlockCatalog::Instance();
-    const std::string states = BlockCatalog::FindFile("", "block_states.json");
-    const std::string names = BlockCatalog::FindFile("", "block_destroy.tsv");
-    CHECK(!states.empty() && !names.empty());
     std::string error;
-    CHECK(c.Load(states, names, error));
-    CHECK(c.StateCount() > 20000 && c.Items().size() > 300);
-    std::ifstream in(states);
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    const auto document = perlin::json::Document::Parse(text);
-    CHECK(document.has_value());
-    const perlin::json::View root = perlin::json::Root(document);
+    CHECK(c.Load({}, error));
+    const BlockRegistry& registry = BlockRegistry::Instance();
+    CHECK(registry.Vanilla().size() > 20000 && c.Items().size() > 1000);
     size_t bad = 0;
-    for (perlin::json::View e : root.items()) {
-        StateList list;
-        for (const auto& [k, v] : e[2].members()) {
-            const std::string t = v[0].str();
-            if (t == "b")
-                list.emplace_back(k, StateValue(v[1].int64() != 0));
-            else if (t == "i")
-                list.emplace_back(k, StateValue(static_cast<int32_t>(v[1].int64())));
-            else
-                list.emplace_back(k, StateValue(v[1].str()));
-        }
-        if (BlockNetworkHash(e[1].str(), list) != static_cast<int32_t>(e[0].int64()))
+    for (const auto& state : registry.Vanilla())
+        if (BlockNetworkHash(registry.Name(state.id), registry.States(state.id)) != registry.Hash(state.id))
             bad++;
-    }
     CHECK(bad == 0);
+    // Removed from the game in this version; the client still knows it for older servers.
+    CHECK(!c.Knows("minecraft:disc_press"));
     const CatalogItem* stone = c.ItemByName("minecraft:stone");
     CHECK(stone && c.ItemById(stone->networkId) == stone && c.ItemByBlockHash(stone->blockHash) == stone);
     const CatalogItem* log = c.ItemByName("minecraft:oak_log");
     CHECK(log && c.RegistryId(log->blockHash) != 0);
     CHECK(c.RegistryId(12345) == 0);
+    // A property that is not named keeps its first value.
+    CHECK(c.StateText(c.Resolve("minecraft:end_portal_frame[minecraft:cardinal_direction=west]"))
+              .contains("end_portal_eye_bit=false"));
+    CHECK(c.StateText(c.Resolve("minecraft:stone_stairs[weirdo_direction=2]"))
+              .contains("upside_down_bit=false"));
     // Content mods' names stand for their base block or item.
     c.Alias("mymod:jade_block", "minecraft:emerald_block");
     CHECK(c.Knows("mymod:jade_block") &&
@@ -635,9 +631,7 @@ static int LootCount(const std::vector<LootDrop>& drops, const std::string& item
 static void TestLoot() {
     BlockCatalog& c = BlockCatalog::Instance();
     std::string error;
-    CHECK(c.Load(BlockCatalog::FindFile("", "block_states.json"),
-                 BlockCatalog::FindFile("", "block_destroy.tsv"), error,
-                 BlockCatalog::FindFile("", "extra_items.txt")));
+    CHECK(c.Load("", error));
     const LootTables& loot = LootTables::Instance();
     std::mt19937 rng(7);
     const auto roll = [&](const std::string& bedrock, StateList states, const std::string& tool) {
@@ -694,23 +688,51 @@ static void TestLoot() {
     CHECK(LootCount(loot.Roll("entities/sheep", sheep), "minecraft:white_wool") == 1);
     CHECK(LootTables::JavaEntityName("minecraft:zombie_pigman") == "zombified_piglin");
     CHECK(loot.Has("entities/zombified_piglin") && loot.Has("entities/zombie"));
-    size_t missing = 0;
-    std::string examples;
+    // Java has no block for these, so they have no Java table: they drop themselves.
+    const std::set<std::string> bedrockOnly = {
+        "allow",
+        "border_block",
+        "bubble_column",
+        "camera",
+        "chalkboard",
+        "chemical_heat",
+        "colored_torch_blue",
+        "colored_torch_green",
+        "colored_torch_purple",
+        "colored_torch_red",
+        "compound_creator",
+        "deny",
+        "deprecated_anvil",
+        "deprecated_purpur_block_1",
+        "deprecated_purpur_block_2",
+        "frame",
+        "glow_frame",
+        "info_update",
+        "info_update2",
+        "lab_table",
+        "material_reducer",
+        "netherreactor",
+        "piston_arm_collision",
+        "reserved6",
+        "sticky_piston_arm_collision",
+        "structure_void",
+        "underwater_tnt",
+        "unknown",
+    };
     for (const CatalogItem& item : c.Items()) {
-        if (!item.block)
+        const float hardness = LootTables::Hardness(item.name);
+        const bool liquid = hardness == 100;
+        if (!item.block || hardness < 0 || liquid)
             continue;
         const LootBlock view = LootTables::ViewOf(item.name, {});
         if (view.java.starts_with("element_") || view.java.starts_with("hard_") ||
             view.java.starts_with("light_block"))
             continue;
-        if (!loot.Has("blocks/" + view.java)) {
-            missing++;
-            if (missing <= 12)
-                examples += " " + item.name;
-        }
+        const bool known = loot.Has("blocks/" + view.java) || bedrockOnly.contains(view.bedrock);
+        if (!known)
+            std::fprintf(stderr, "%s has no loot table\n", item.name.c_str());
+        CHECK(known);
     }
-    std::printf("loot: %zu placeable blocks without a java table (%s )\n", missing, examples.c_str());
-    CHECK(missing < 24);
     std::set<std::string> unresolved;
     for (int i = 0; i < kLootSourceCount; i++) {
         const std::string text = kLootSources[i].json;

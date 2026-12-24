@@ -26,7 +26,7 @@ int main() {
                 }
         Chunk reference, optimized;
         reference.SetSection(4, reordered.data());
-        optimized.SetSection(4, Chunk::PrepareJavaSection(native.data()));
+        optimized.SetSection(4, SectionBlocks::FromCells(native.data()));
         for (int y = 0; y < 16; ++y)
             for (int z = 0; z < 16; ++z)
                 for (int x = 0; x < 16; ++x)
@@ -47,7 +47,7 @@ int main() {
     JavaChunkLight lighting;
     lighting.sections[1] = light;
     std::vector<Level::JavaColumnSection> column;
-    column.push_back({1, Chunk::PrepareJavaSection(block->data()), biome});
+    column.push_back({1, SectionBlocks::FromCells(block->data()), biome});
     auto changes = level.changeCounter.load();
     assert(level.SetJavaColumn(-2, 3, column, std::move(raw), std::move(lighting), 2, true, target));
     assert(level.changeCounter == changes + 1);
@@ -81,7 +81,7 @@ int main() {
     modernLight.authoritative = true;
     modernLight.sections[0] = light;
     column.clear();
-    column.push_back({-4, Chunk::PrepareJavaSection(block->data()), biome});
+    column.push_back({-4, SectionBlocks::FromCells(block->data()), biome});
     assert(modern.SetJavaColumn(-2, 3, column, std::move(modernRaw), std::move(modernLight), 0, true, mt));
     assert(modern.GetBlock(-20, -57, 57) == 85 && modern.GetJavaBlock(-20, -57, 57) == 85);
     assert(modern.JavaStatesSnapshot(-2, 3)->WireState(-20, -57, 57) == 85);
@@ -97,5 +97,6 @@ int main() {
     column.resize(1);
     assert(!modern.SetJavaColumn(-2, 3, column, {}, {}, 0, true, mt));
     assert(modern.GetBlock(-20, -57, 57) == 0);
-    std::cout << "524288 native Java cell comparisons, atomic publication, partial/full data, negative height and stale batch checks passed\n";
+    std::cout
+        << "524288 native Java cell comparisons, atomic publication, partial/full data, negative height and stale batch checks passed\n";
 }
