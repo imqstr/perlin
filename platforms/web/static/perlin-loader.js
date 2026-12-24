@@ -87,12 +87,23 @@
     Module.FS.writeFile(path, bytes);
   }
 
+  function fileStamp(stat) { return stat.size + ':' + (+stat.mtime); }
+
   async function restoreState(db) {
     await cursorAll(db, STATE_STORE, function (key, value) {
+      var path = DATA_DIR + '/' + key;
       try {
-        writeFile(DATA_DIR + '/' + key, new Uint8Array(value.bytes));
-        lastSaved[key] = value.stamp;
+        writeFile(path, new Uint8Array(value.bytes));
+        lastSaved[key] = fileStamp(Module.FS.stat(path));
       } catch (e) {}
+    });
+  }
+
+  // Stamps have whole seconds: the engine could change a file in the second in which it was restored.
+  function distrustFreshStamps() {
+    var second = ':' + Math.floor(Date.now() / 1000);
+    Object.keys(lastSaved).forEach(function (rel) {
+      if (lastSaved[rel].endsWith(second)) lastSaved[rel] = '';
     });
   }
 
@@ -108,7 +119,7 @@
       var stat;
       try { stat = Module.FS.stat(full); } catch (e) { return; }
       if (isDirectory(stat.mode)) walk(full, rel, out);
-      else out.push({ rel: rel, full: full, stamp: stat.size + ':' + (+stat.mtime) });
+      else out.push({ rel: rel, full: full, stamp: fileStamp(stat) });
     });
   }
 
@@ -140,7 +151,7 @@
       changed.forEach(function (f) {
         try {
           var bytes = Module.FS.readFile(f.full);
-          store.put({ bytes: bytes.slice().buffer, stamp: f.stamp }, f.rel);
+          store.put({ bytes: bytes.buffer, stamp: f.stamp }, f.rel);
           written.push(f);
         } catch (e) {}
       });
@@ -217,7 +228,7 @@
         flushing = flushing.then(async function () {
           var tx = db.transaction(FILE_STORE, 'readwrite');
           var store = tx.objectStore(FILE_STORE);
-          batch.forEach(function (item) { store.put({ bytes: item.bytes.slice().buffer, ref: manifest.ref }, item.path); });
+          batch.forEach(function (item) { store.put({ bytes: item.bytes.buffer, ref: manifest.ref }, item.path); });
           await transactionDone(tx);
         }).catch(function () {});
       }
@@ -346,7 +357,7 @@
           try {
             var bytes = await fetchWithRetry(cdnUrl(manifest, path), rawUrl(manifest, path));
             var tx = db.transaction(FILE_STORE, 'readwrite');
-            tx.objectStore(FILE_STORE).put({ bytes: bytes.slice().buffer, ref: manifest.ref }, path);
+            tx.objectStore(FILE_STORE).put({ bytes: bytes.buffer, ref: manifest.ref }, path);
             await transactionDone(tx);
           } catch (e) { failed++; }
         }
@@ -639,6 +650,7 @@
       Module.perlinAuthRelay = relays[0];
       Module.perlinSignalingRelay = relays[1];
       console.info('[web] presentation bridge v3 (canvas backing verification, browser queue completion)');
+      distrustFreshStamps();
       Module.callMain(['--nethernet']);
     } catch (e) {
       setProgress(-1);
