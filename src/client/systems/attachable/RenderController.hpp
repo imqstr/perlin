@@ -60,6 +60,8 @@ namespace perlin::entity {
         const attachable::GeometryLibrary& geometries;
         const attachable::AnimationLibrary& animations;
         const RenderControllers& controllers;
+        // Changes when the libraries are read again.
+        uint64_t revision = 0;
     };
 
     ExprPtr ParseExpression(const json::Value& value);

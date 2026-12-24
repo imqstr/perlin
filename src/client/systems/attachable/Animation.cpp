@@ -485,16 +485,27 @@ namespace perlin::attachable {
         return index;
     }
 
-    void Playback::Locate(const AnimationLibrary::Controller& controller) {
-        if (located.controller == &controller && located.revision == controller.revision)
+    void Playback::Locate(const AnimationLibrary::Controller& controller, const PlaybackFrame& frame) {
+        if (located.controller == &controller && located.revision == controller.revision &&
+            located.source == frame.source && frame.source != 0)
             return;
         const auto find = [&](const std::string& name) {
             const auto found = controller.states.find(name);
             return found == controller.states.end() ? nullptr : &found->second;
         };
-        located = {&controller, controller.revision, find(state), find(previous), IndexOf(state), 0};
+        located = {
+            &controller, controller.revision, frame.source, find(state), find(previous), IndexOf(state), 0};
         if (located.previous)
             located.leaving = IndexOf(previous);
+        const auto name = [&](const AnimationLibrary::State* definition, StatePlayback& playback) {
+            if (!definition)
+                return;
+            playback.children.resize(definition->animations.size());
+            for (size_t i = 0; i < playback.children.size(); ++i)
+                playback.children[i].playable = frame.find(definition->animations[i].first);
+        };
+        name(located.state, states[located.playing]);
+        name(located.previous, states[located.leaving]);
     }
 
     void Playback::AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame) {
@@ -502,7 +513,7 @@ namespace perlin::attachable {
             Enter(controller, controller.initial, frame);
             return;
         }
-        Locate(controller);
+        Locate(controller, frame);
         StatePlayback& running = states[located.playing];
         frame.scope.stateTime = running.time;
         if (frame.delta <= 0 || !located.state)
@@ -512,13 +523,11 @@ namespace perlin::attachable {
         fade += frame.delta;
         frame.allFinished = true;
         frame.anyFinished = false;
-        for (size_t i = 0; i < located.state->animations.size(); ++i) {
-            const Playable child = frame.find(located.state->animations[i].first);
-            if (!child.animation && !child.controller)
+        for (const Playback& child : running.children) {
+            if (!child.playable.animation && !child.playable.controller)
                 continue;
-            const bool done = i < running.children.size() && running.children[i].finished;
-            frame.allFinished = frame.allFinished && done;
-            frame.anyFinished = frame.anyFinished || done;
+            frame.allFinished = frame.allFinished && child.finished;
+            frame.anyFinished = frame.anyFinished || child.finished;
         }
         for (const auto& [target, condition] : located.state->transitions)
             if (condition->Eval(frame.scope).Truthy()) {
@@ -531,16 +540,14 @@ namespace perlin::attachable {
                              PlaybackFrame& frame, float weight, Pose& pose, int depth) {
         if (!(weight >= kLeastWeight))
             return;
-        running.children.resize(definition.animations.size());
         running.finished = true;
         for (size_t i = 0; i < definition.animations.size(); ++i) {
-            const auto& [shortName, blend] = definition.animations[i];
-            const Playable playable = frame.find(shortName);
-            if (!playable.animation && !playable.controller)
+            const auto& blend = definition.animations[i].second;
+            Playback& child = running.children[i];
+            if (!child.playable.animation && !child.playable.controller)
                 continue;
             const float share = blend ? static_cast<float>(blend->Number(frame.scope)) : 1.0f;
-            Playback& child = running.children[i];
-            child.Play(playable, frame, share * weight, pose, depth + 1);
+            child.Play(child.playable, frame, share * weight, pose, depth + 1);
             running.finished = running.finished && child.finished;
         }
     }
@@ -549,7 +556,7 @@ namespace perlin::attachable {
                                   float weight, Pose& pose, int depth) {
         StateTimeGuard restore{frame.scope};
         AdvanceState(controller, frame);
-        Locate(controller);
+        Locate(controller, frame);
         if (!located.state)
             return;
         const AnimationLibrary::State& current = *located.state;

@@ -367,7 +367,8 @@ namespace perlin::attachable {
         Entry* e = Load(state.identifier);
         if (!e)
             return {};
-        const entity::RenderResources local{geometries, animations, controllers};
+        const entity::RenderResources local{geometries, animations, controllers,
+                                            generation << 32 | loadedFiles.size()};
         const auto& resources = e->mounted && state.resources ? *state.resources : local;
         if (state.pose == ItemPose::Native && !e->mounted) {
             inst.reset();
@@ -411,7 +412,8 @@ namespace perlin::attachable {
                                        return {resources.animations.Find(found->second),
                                                resources.animations.FindController(found->second)};
                                    },
-                                   {}};
+                                   {},
+                                   resources.revision * 2 + (&resources == &local ? 1 : 2)};
             in.playing.resize(e->animate.size());
             for (size_t i = 0; i < e->animate.size(); ++i) {
                 const auto& [shortName, cond] = e->animate[i];

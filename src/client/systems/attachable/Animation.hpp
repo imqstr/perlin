@@ -127,6 +127,8 @@ namespace perlin::attachable {
         bool &allFinished, &anyFinished;
         std::function<Playable(const std::string& shortName)> find;
         std::function<void(const ParticleCue& cue)> fire;
+        // Another number when the names or their library changed. Zero asks for every name in every frame.
+        uint64_t source = 0;
     };
 
     // One animation or controller as it plays on one actor. Every state keeps its own playbacks.
@@ -164,9 +166,11 @@ namespace perlin::attachable {
                               PlaybackFrame& frame, float weight, Pose& pose, int depth);
         void AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame);
         size_t IndexOf(const std::string& name);
-        // Looks both states up again after one of them or the controller changed.
-        void Locate(const AnimationLibrary::Controller& controller);
+        // Looks both states and their clips up again after one of them or the controller changed.
+        void Locate(const AnimationLibrary::Controller& controller, const PlaybackFrame& frame);
 
+        // What the name in the state above stands for.
+        Playable playable;
         bool finished = false;
         ClipPlayback clip;
         double fired = -1;
@@ -176,6 +180,7 @@ namespace perlin::attachable {
         struct {
             const AnimationLibrary::Controller* controller = nullptr;
             uint32_t revision = 0;
+            uint64_t source = 0;
             const AnimationLibrary::State *state = nullptr, *previous = nullptr;
             size_t playing = 0, leaving = 0;
         } located;

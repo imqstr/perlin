@@ -68,7 +68,7 @@ namespace perlin::entity {
         attachable::AnimationLibrary javaAnimationOverrides;
         attachable::GeometryLibrary geometries;
         RenderResources Resources() const {
-            return {geometries, animations, controllers};
+            return {geometries, animations, controllers, revision};
         }
         size_t EntityCount() const {
             return entities.size();

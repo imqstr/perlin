@@ -60,12 +60,13 @@ namespace perlin::entity {
         // One for every entry of the definition's animate list.
         std::vector<attachable::Playback> playing;
         double posedAt = -1;
-        // Short animation names (owned by the entity definition and the controllers, so their
-        // addresses are stable until the assets reload, which clears every view) resolved to the
-        // controller and clip: RunAnimations repeated these string lookups every frame.
-        std::unordered_map<const std::string*, attachable::Playable> animRoutes;
-        const void* animRoutesDef = nullptr;
-        bool animRoutesClassic = false;
+        // The clips and controllers of the definition's animate list. Reloading the assets clears every view.
+        struct {
+            const void* def = nullptr;
+            bool classic = false;
+            uint64_t serial = 0;
+            std::vector<attachable::Playable> animate;
+        } routes;
         ServerAnimationPlayer serverAnimations;
         std::vector<EntityRenderer::Layer> cachedLayers;
         uint64_t spawnSerial = 0, cachedSkinSerial = 0;

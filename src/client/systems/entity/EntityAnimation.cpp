@@ -397,31 +397,24 @@ namespace perlin::entity {
         const auto findAnimation = [&](const std::string& id) {
             return assets.animations.Find(id, classic ? &assets.javaAnimationOverrides : nullptr);
         };
-        if (v.animRoutesDef != &def || v.animRoutesClassic != classic) {
-            if (v.animRoutesDef != &def)
+        const auto routeOf = [&](const std::string& shortName) -> attachable::Playable {
+            const auto found = def.animations.find(shortName);
+            if (found == def.animations.end() || found->second == "animation.actor.billboard")
+                return {};
+            return {findAnimation(found->second), assets.animations.FindController(found->second)};
+        };
+        if (v.routes.def != &def || v.routes.classic != classic) {
+            if (v.routes.def != &def)
                 v.playing.clear();
-            v.animRoutes.clear();
-            v.animRoutesDef = &def;
-            v.animRoutesClassic = classic;
-        }
-        const auto routeOf = [&](const std::string& shortName) -> const attachable::Playable& {
-            auto [it, inserted] = v.animRoutes.try_emplace(&shortName);
-            if (inserted) {
-                if (const auto found = def.animations.find(shortName); found != def.animations.end()) {
-                    if (found->second != "animation.actor.billboard")
-                        it->second = {findAnimation(found->second),
-                                      assets.animations.FindController(found->second)};
-                }
+            v.routes = {&def, classic, v.routes.serial + 1};
+            for (const auto& entry : def.animate) {
+                auto& route = v.routes.animate.emplace_back();
+                if (!entry.controller)
+                    route = routeOf(entry.name);
+                else if (const auto found = def.controllers.find(entry.name); found != def.controllers.end())
+                    route.controller = assets.animations.FindController(found->second);
             }
-            return it->second;
-        };
-        const auto controllerOf = [&](const std::string& shortName) -> const attachable::Playable& {
-            auto [it, inserted] = v.animRoutes.try_emplace(&shortName);
-            if (inserted)
-                if (const auto found = def.controllers.find(shortName); found != def.controllers.end())
-                    it->second.controller = assets.animations.FindController(found->second);
-            return it->second;
-        };
+        }
         molang::Scope& scope = v.scope;
         EntityHost* host = static_cast<EntityHost*>(scope.host);
 
@@ -444,9 +437,14 @@ namespace perlin::entity {
                 particleRequests.push_back({fx->second, at, cue.preScript});
         };
 
-        attachable::PlaybackFrame playback{
-            scope,         host->dt, host->animTime, host->allFinished, host->anyFinished, std::ref(routeOf),
-            std::ref(fire)};
+        attachable::PlaybackFrame playback{scope,
+                                           host->dt,
+                                           host->animTime,
+                                           host->allFinished,
+                                           host->anyFinished,
+                                           std::ref(routeOf),
+                                           std::ref(fire),
+                                           v.routes.serial};
         pose.skeleton = bindGeometry;
         // A plugin can select the Bedrock base pose independently of the built-in mode.
         if (!nativePlayer) {
@@ -454,8 +452,7 @@ namespace perlin::entity {
             for (size_t i = 0; i < def.animate.size(); ++i) {
                 const auto& entry = def.animate[i];
                 const float weight = entry.weight ? static_cast<float>(entry.weight->Number(scope)) : 1.0f;
-                v.playing[i].Play(entry.controller ? controllerOf(entry.name) : routeOf(entry.name), playback,
-                                  weight, pose);
+                v.playing[i].Play(v.routes.animate[i], playback, weight, pose);
             }
         }
         if (e.serverAnimations.empty()) {
