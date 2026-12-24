@@ -18,16 +18,18 @@ namespace perlin::particle {
         // cells kept transparent to avoid bleeding between different cycles.
         float Coverage(Sprite sprite, float x, float y, float t) {
             const float radius = std::sqrt(x * x + y * y);
-            const float angle = std::atan2(y, x);
+            const auto angle = [x, y] {
+                return std::atan2(y, x);
+            };
             switch (sprite) {
             case Sprite::SculkCharge: {
-                const float arc = 0.53f + 0.13f * std::cos(3 * angle - t * 5);
+                const float arc = 0.53f + 0.13f * std::cos(3 * angle() - t * 5);
                 const float glow = Band(radius - arc, 0.14f);
                 const float core = Band(std::abs(x) + std::abs(y), 0.34f - 0.2f * t);
                 return std::max(glow, core) * (1.f - 0.7f * t);
             }
             case Sprite::SculkPop: {
-                const float rays = std::abs(std::cos(angle * 4));
+                const float rays = std::abs(std::cos(angle() * 4));
                 return Band(radius - 0.15f - 0.6f * t, 0.18f) * rays * rays * (1.f - 0.75f * t);
             }
             case Sprite::SculkSoul: {
@@ -37,7 +39,7 @@ namespace perlin::particle {
                 return flame * (0.7f + 0.3f * std::cos(t * 9)) * (1.f - t * t);
             }
             case Sprite::Shriek: {
-                const float wave = 0.76f + 0.08f * std::cos(4 * angle);
+                const float wave = 0.76f + 0.08f * std::cos(4 * angle());
                 return std::max(Band(radius - wave, 0.08f), 0.55f * Band(radius - wave + 0.23f, 0.06f));
             }
             case Sprite::SonicBoom: {
