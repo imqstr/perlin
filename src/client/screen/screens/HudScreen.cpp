@@ -628,6 +628,7 @@ namespace perlin::screen {
                                                          const glm::dvec3& camera) const {
         entity::EntityRenderer::FrameIn in;
         in.bedrockAnimations = options.bedrockAnimations;
+        in.bedrockShading = options.BedrockRendering();
         in.damageTint = options.entityDamageTint;
         in.time = std::chrono::duration<double>(f.frameStart - loop->startedAt).count();
         in.dt = f.dt;

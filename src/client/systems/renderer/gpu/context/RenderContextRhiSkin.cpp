@@ -290,7 +290,7 @@ namespace perlin {
         p.light[0] = draw.light[0];
         p.light[1] = draw.light[1];
         p.light[2] = draw.light[2];
-        p.light[3] = draw.shade ? 1.0f : 0.0f;
+        p.light[3] = static_cast<float>(draw.shading);
         std::memcpy(p.tint, draw.tint, sizeof(p.tint));
         p.uv[0] = draw.uvScale[0];
         p.uv[1] = draw.uvScale[1];

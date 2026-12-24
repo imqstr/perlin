@@ -123,8 +123,6 @@ namespace perlin::entity {
     void EntityRenderer::Draw(const Entity& e, const ActorLook& look, const View& v,
                               std::span<const Layer> layers, float scale, const FrameIn& in,
                               const FrameIn::ModStyle* style) {
-        static const glm::vec3 l0 = glm::normalize(glm::vec3(0.2f, 1.0f, -0.7f));
-        static const glm::vec3 l1 = glm::normalize(glm::vec3(-0.2f, 1.0f, 0.7f));
         const bool builtinPlayer = e.isPlayer && bedrock::UsePlayerPose(false, v.fp, in.bedrockAnimations);
         const bool nativeActions = builtinPlayer && look.nativeActions;
         const ClientEntityDef* bd = builtinPlayer ? nullptr : assets.Entity(e.type);
@@ -178,7 +176,7 @@ namespace perlin::entity {
         const bool rotateBody = riptide || bodyPitch != 0.0f || flight.bank != 0.0f;
         if (rotateBody)
             model *= bodyRotation;
-        const glm::mat3 rot(riptide || bedrockFlight ? orientation * bodyRotation : orientation);
+        glm::mat3 rot(riptide || bedrockFlight ? orientation * bodyRotation : orientation);
         if (e.isSelf && (in.ownPose.x != 0.0f || in.ownPose.y != 0.0f || in.ownPose.z != 0.0f)) {
             model = glm::translate(model, glm::vec3(0.0f, 0.9f, 0.0f));
             model = glm::rotate(model, in.ownPose.y * kDeg, glm::vec3(0, 1, 0));
@@ -214,6 +212,13 @@ namespace perlin::entity {
                 model *= bodyRotation;
             model = glm::scale(model, glm::vec3(scale / 16.0f) * v.axisScale);
             light = glm::vec3(1.0f);
+        }
+
+        if (in.bedrockShading) {
+            rot = glm::mat3(model);
+            // The screen counts downwards.
+            if (dollModel)
+                rot = glm::mat3(glm::scale(glm::mat4(1.0f), glm::vec3(1, -1, 1))) * rot;
         }
 
         // The common one-layer and already sorted models need no temporary
@@ -328,14 +333,13 @@ namespace perlin::entity {
             const bool fullbright = layer.material.emissive == 2;
             const glm::vec3 tint(layerTint[0], layerTint[1], layerTint[2]);
             const glm::vec3 layerLight = layer.ignoreLighting ? glm::vec3(layer.lightMultiplier) : light;
+            const FaceShading shading = !layer.material.faceShading ? FaceShading::None
+                                        : in.bedrockShading         ? FaceShading::Bedrock
+                                                                    : FaceShading::Java;
             const auto colorFor = [&](const glm::vec3& normal) {
                 const glm::vec3 n = rot * normal;
                 const float lit =
-                    !layer.material.faceShading
-                        ? 1.0f
-                        : std::min(1.0f, (std::max(0.0f, glm::dot(n, l0)) + std::max(0.0f, glm::dot(n, l1))) *
-                                                 0.6f +
-                                             0.4f);
+                    FaceLight(shading, in.bedrockShading ? n / std::max(glm::length(n), 1e-20f) : n);
                 return fullbright || packLit ? PackColor(tint, layerTint[3])
                                              : PackColor(layerLight * lit * tint, layerTint[3]);
             };
@@ -362,7 +366,7 @@ namespace perlin::entity {
                     sd.uvScale[1] = layer.uvScale[1];
                     sd.uvOffset[0] = layer.uvOffset[0];
                     sd.uvOffset[1] = layer.uvOffset[1];
-                    sd.shade = layer.material.faceShading;
+                    sd.shading = shading;
                     sd.flat = fullbright || packLit;
                     if (!layer.skinBoundsReady) {
                         glm::vec3 lo(0.0f), hi(0.0f);
@@ -427,7 +431,7 @@ namespace perlin::entity {
                     }
                     const bool hit =
                         cacheable && cached.valid && (!slot || slot->skin.lock() == layer.skin) &&
-                        cached.flat == flat && cached.shade == layer.material.faceShading &&
+                        cached.flat == flat && cached.shading == shading &&
                         cached.bones.size() == layer.bones.size() &&
                         std::memcmp(cached.values.data(), poseKey.data(), sizeof(poseKey)) == 0 &&
                         std::memcmp(cached.bones.data(), layer.bones.data(),
@@ -462,7 +466,7 @@ namespace perlin::entity {
                                 slot->skin = layer.skin;
                             cached.values = poseKey;
                             cached.bones = layer.bones;
-                            cached.shade = layer.material.faceShading;
+                            cached.shading = shading;
                             cached.flat = flat;
                             cached.valid = true;
                         }
@@ -525,8 +529,12 @@ namespace perlin::entity {
                                    : layer.hasFireColor && e.Has(flag::Onfire)   ? layer.fireColor
                                    : layer.hasOverlay && layer.overlay[3] > 0.0f ? layer.overlay
                                                                                  : nullptr;
-            if (overlay)
+            if (overlay) {
                 std::copy_n(overlay, 4, draw.overlay);
+                if (in.bedrockShading && !fullbright && !packLit)
+                    for (int i = 0; i < 3; ++i)
+                        draw.overlayLight[i] = layerLight[i] * tint[i] * kOverlayLight * overlay[3];
+            }
             draw.depthWrite = layer.material.depthWrite && draw.blend != 2;
             draw.depth = layer.material.depthTest;
             draw.depthFunc = layer.material.depthFunc;

@@ -97,8 +97,6 @@ namespace perlin {
                                  const float* armHurtColor, glm::vec4 tint) {
         if (!renderer || !texture || quads.empty())
             return;
-        static const glm::vec3 l0 = glm::normalize(glm::vec3(0.2f, 1.0f, -0.7f));
-        static const glm::vec3 l1 = glm::normalize(glm::vec3(-0.2f, 1.0f, 0.7f));
         const glm::mat3 normalMatrix(model);
         const bool packLit = renderer->JavaPackDrawing() && !(worldPass && dollClip);
         const auto shade = [&](const glm::vec3& qn) {
@@ -106,8 +104,10 @@ namespace perlin {
             const float len = glm::length(n);
             if (len > 1e-6f)
                 n /= len;
-            const float lit = std::min(
-                1.0f, (std::max(0.0f, glm::dot(n, l0)) + std::max(0.0f, glm::dot(n, l1))) * 0.6f + 0.4f);
+            // The doll is drawn on the screen, which counts downwards.
+            if (bedrockRendering && worldPass && dollClip)
+                n.y = -n.y;
+            const float lit = FaceLight(bedrockRendering ? FaceShading::Bedrock : FaceShading::Java, n);
             return PackColor(packLit ? glm::vec3(tint) : light * lit * glm::vec3(tint), tint.a);
         };
         const auto buildMesh = [&](const uint32_t* groupColors) {
@@ -216,6 +216,9 @@ namespace perlin {
         } else if (armHurtColor) {
             std::copy_n(armHurtColor, 4, draw.overlay);
         }
+        if (bedrockRendering && !packLit)
+            for (int i = 0; i < 3; ++i)
+                draw.overlayLight[i] = light[i] * tint[i] * kOverlayLight * draw.overlay[3];
         draw.shadowOnly = worldPass && worldShadowOnly && !dollClip;
         draw.itemName = currentItem.empty() ? nullptr : currentItem.c_str();
         draw.blockLight = packBlockLight;

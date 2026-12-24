@@ -177,6 +177,7 @@ namespace perlin::worldview {
                 fpSelf->offHand = settings.showOffhand ? rs.off : std::string();
                 entity::EntityRenderer::FrameIn fin;
                 fin.bedrockAnimations = options.bedrockAnimations;
+                fin.bedrockShading = options.BedrockRendering();
                 fin.damageTint = options.entityDamageTint;
                 fin.time = f.gameSeconds;
                 fin.replay = replayCtl.Playing();

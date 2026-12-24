@@ -94,6 +94,7 @@ namespace perlin {
         bool alphaWrite = true;
         bool alphaToCoverage = false;
         float overlay[4] = {0, 0, 0, 0};
+        float overlayLight[4] = {0, 0, 0, 0};
         uint8_t emissive = 0;
         uint32_t glintTexture = 0;
         float glintMatrix[4] = {1, 0, 0, 1};

@@ -927,7 +927,7 @@ namespace perlin {
         inst.params[2] = draw.glintStrength;
         inst.params[3] = static_cast<float>(draw.emissive);
         std::memcpy(inst.overlay, draw.overlay, sizeof(inst.overlay));
-        std::memcpy(inst.glint, draw.glintMatrix, sizeof(inst.glint));
+        std::memcpy(inst.glint, glint ? draw.glintMatrix : draw.overlayLight, sizeof(inst.glint));
         inst.material[0] = world && domain != DrawMaterial::Nametag ? 1.0f : 0.0f;
         inst.material[1] = draw.glintOffset[0];
         inst.material[2] = draw.glintOffset[1];

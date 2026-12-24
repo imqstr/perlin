@@ -393,6 +393,7 @@ namespace perlin::entity {
         scene.light = in.light;
         scene.lightLevels = in.lightLevels;
         scene.packLit = packLit;
+        scene.bedrockShading = in.bedrockShading;
         scene.font = &font;
         scene.signTextAvailable = fontTexture != 0;
         BlockEntityBatches batches = BuildBlockEntityBatches(draws, scene);

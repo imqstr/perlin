@@ -849,6 +849,40 @@ TEST(BlockEntityMeshes, OpenShulkerBoxesReachTowardsTheirFace) {
         }
 }
 
+TEST(BlockEntityMeshes, BedrockStyleLightsFacesByDirection) {
+    pe::BlockEntityScene scene;
+    scene.bedrockShading = true;
+    std::vector<pe::BlockEntityDraw> draws(2);
+    draws[0].kind = pe::BlockEntityDraw::Kind::Model;
+    draws[0].model = pe::BlockEntityModel::Chest;
+    draws[1].kind = pe::BlockEntityDraw::Kind::Bed;
+    // Light of a face towards x, z, up and down.
+    constexpr float x = 0.625f, z = 0.825f, up = 1.0f, down = 0.45f;
+    for (const float yaw : {0.0f, 90.0f, 180.0f, 270.0f}) {
+        draws[0].yaw = draws[1].yaw = yaw;
+        const auto batches = pe::BuildBlockEntityBatches(draws, scene);
+        ASSERT_EQ(batches.models.size(), 1u);
+        for (const auto* mesh : {&static_cast<const pe::MeshBatch&>(batches.models.begin()->second),
+                                 &batches.beds.begin()->second}) {
+            ASSERT_FALSE(mesh->vertices.empty());
+            for (size_t quad = 0; quad < mesh->vertices.size(); quad += 4) {
+                const auto at = [&](size_t i) {
+                    const auto& v = mesh->vertices[quad + i];
+                    return glm::vec3(v.x, v.y, v.z);
+                };
+                const glm::vec3 side = glm::abs(glm::cross(at(1) - at(0), at(3) - at(0)));
+                const float have = static_cast<float>(mesh->vertices[quad].abgr & 255) / 255;
+                if (side.x > side.y && side.x > side.z)
+                    EXPECT_NEAR(have, x, 0.003f);
+                else if (side.z > side.y)
+                    EXPECT_NEAR(have, z, 0.003f);
+                else
+                    EXPECT_NEAR(have, have > 0.7f ? up : down, 0.003f);
+            }
+        }
+    }
+}
+
 TEST(BlockEntityMeshes, BedNames) {
     EXPECT_EQ(std::string(pe::BedBlockName(0)), "minecraft:white_bed");
     EXPECT_EQ(std::string(pe::BedBlockName(15)), "minecraft:black_bed");

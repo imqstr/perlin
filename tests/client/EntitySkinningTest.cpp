@@ -3,6 +3,7 @@
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 
+#include <glm/gtc/type_ptr.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -28,6 +29,9 @@ namespace perlin {
                 std::vector<glm::mat4> bones;
             };
             std::vector<Layer> layers;
+            // Normals of the last mesh, turned by the bones, and its colours.
+            std::vector<glm::vec3> normals;
+            std::vector<uint32_t> colors;
             float worst = 0;
             int worstColor = 0;
             size_t compared = 0, missingBones = 0, notFinite = 0, mismatched = 0;
@@ -47,6 +51,7 @@ namespace perlin {
             }
             uint32_t UiCreateSkinnedFrameMesh(uint32_t skin, const SkinDraw& d) override {
                 shader.clear();
+                normals.clear();
                 auto& layer = layers.emplace_back(skin);
                 layer.bones.resize(d.boneCount);
                 std::memcpy(layer.bones.data(), d.bones, d.boneCount * sizeof(glm::mat4));
@@ -71,21 +76,16 @@ namespace perlin {
                         EXPECT_EQ(p, glm::vec3(0));
                         continue;
                     }
+                    normals.push_back(turn(c, 4, {s.nx, s.ny, s.nz}));
                     float lit = 1;
                     glm::vec3 color(d.tint[0], d.tint[1], d.tint[2]);
                     if (!d.flat) {
-                        if (d.shade) {
-                            const glm::vec3 n = turn(c, 4, {s.nx, s.ny, s.nz});
-                            const float length = glm::dot(n, n);
-                            if (length > 1e-12f) {
-                                const glm::vec3 r = turn(d.rot, 3, n / std::sqrt(length));
-                                const glm::vec3 a = glm::normalize(glm::vec3(0.2f, 1, -0.7f));
-                                const glm::vec3 b = glm::normalize(glm::vec3(-0.2f, 1, 0.7f));
-                                lit = std::min(
-                                    1.0f,
-                                    (std::max(0.0f, glm::dot(r, a)) + std::max(0.0f, glm::dot(r, b))) * 0.6f +
-                                        0.4f);
-                            }
+                        const glm::vec3 n = turn(c, 4, {s.nx, s.ny, s.nz});
+                        if (d.shading != FaceShading::None && glm::dot(n, n) > 1e-12f) {
+                            glm::vec3 r = turn(d.rot, 3, glm::normalize(n));
+                            if (d.shading == FaceShading::Bedrock)
+                                r = glm::normalize(r);
+                            lit = FaceLight(d.shading, r);
                         }
                         color *= glm::vec3(d.light[0], d.light[1], d.light[2]) * lit;
                     }
@@ -101,7 +101,23 @@ namespace perlin {
             std::vector<UiDraw> draws;
             void UiSubmit(UiLayer, const UiDraw& draw) override {
                 draws.push_back(draw);
+                if (!clientLight || normals.size() != colors.size())
+                    return;
+                const glm::mat3 model(glm::make_mat4(draw.model));
+                for (size_t i = 0; i < normals.size(); ++i) {
+                    if (glm::dot(normals[i], normals[i]) < 1e-12f)
+                        continue;
+                    const glm::vec3 n = glm::normalize(model * normals[i]);
+                    // The vertex program of the client, with white light.
+                    const float light = (1 + n.y) * 0.275f - 0.1f * n.x * n.x + 0.1f * n.z * n.z + 0.45f;
+                    lightError =
+                        std::max(lightError, std::abs(static_cast<float>(colors[i] & 255) - 255 * light));
+                    ++lit;
+                }
             }
+            bool clientLight = false;
+            float lightError = 0;
+            size_t lit = 0;
             bool pending = false;
             uint32_t UiCreateFrameQuadMesh(const UiVertex* v, uint32_t count) override {
                 if (std::exchange(pending, false)) {
@@ -109,7 +125,9 @@ namespace perlin {
                         ++mismatched;
                         return next++;
                     }
+                    colors.clear();
                     for (uint32_t i = 0; i < count; ++i) {
+                        colors.push_back(v[i].abgr);
                         const UiVertex &a = v[i], &b = shader[i];
                         if (!std::isfinite(a.x + a.y + a.z))
                             ++notFinite;
@@ -216,18 +234,62 @@ namespace perlin {
     TEST_F(EntitySkinning, PlayersMatchTheShader) {
         using namespace entity::flag;
         entity::Entity e = player();
-        for (const uint64_t flags :
-             std::initializer_list<uint64_t>{0, Sneaking, Swimming, Gliding, Riding, SpinAttack, Baby}) {
-            e.flags = flags;
-            for (int i = 0; i < 120; ++i) {
-                e.pos.x += 0.02;
-                e.headYaw = e.yaw = static_cast<float>(i);
-                in.ownAttackTime = static_cast<float>(i % 60) / 60;
-                draw({e});
+        for (const bool bedrock : {false, true})
+            for (const uint64_t flags :
+                 std::initializer_list<uint64_t>{0, Sneaking, Swimming, Gliding, Riding, SpinAttack, Baby}) {
+                in.bedrockShading = bedrock;
+                e.flags = flags;
+                for (int i = 0; i < 120; ++i) {
+                    e.pos.x += 0.02;
+                    e.headYaw = e.yaw = static_cast<float>(i);
+                    in.ownAttackTime = static_cast<float>(i % 60) / 60;
+                    draw({e});
+                }
             }
-        }
         EXPECT_GT(recorder.compared, 0u);
         expectSamePose();
+    }
+
+    TEST_F(EntitySkinning, BedrockStyleLightsFacesAsTheClient) {
+        in.bedrockShading = recorder.clientLight = true;
+        for (const char* type :
+             {"minecraft:cow", "minecraft:zombie", "minecraft:creeper", "minecraft:chicken"}) {
+            entity::Entity e;
+            e.runtimeId = 7;
+            e.type = type;
+            for (int i = 0; i < 400; ++i) {
+                e.yaw = e.prevYaw = e.headYaw = e.prevHeadYaw = static_cast<float>(i < 100 ? 0 : i);
+                e.dying = i > 380;
+                draw({e});
+            }
+            renderer.ResetReplayViews();
+        }
+        entity::Entity e = player();
+        for (int i = 0; i < 360; ++i) {
+            e.yaw = e.headYaw = static_cast<float>(i);
+            e.flags = i > 180 ? entity::flag::Gliding : 0;
+            draw({e});
+        }
+        EXPECT_GT(recorder.lit, 100000u);
+        EXPECT_LT(recorder.lightError, 1.0f);
+        expectSamePose();
+    }
+
+    TEST_F(EntitySkinning, HurtOverlayAlsoLightsTheModelUp) {
+        entity::Entity e;
+        e.runtimeId = 7;
+        e.type = "minecraft:cow";
+        for (const bool bedrock : {false, true}) {
+            in.bedrockShading = bedrock;
+            for (int i = 0; i < 20; ++i)
+                draw({e});
+            ++e.hurtSerial;
+            draw({e});
+            ASSERT_FALSE(recorder.draws.empty());
+            const UiDraw& hurt = recorder.draws.front();
+            EXPECT_EQ(hurt.overlay[3], 0.25f);
+            EXPECT_FLOAT_EQ(hurt.overlayLight[0], bedrock ? 0.35f * 0.25f : 0.0f);
+        }
     }
 
     TEST_F(EntitySkinning, MenuDollFacesTheCursor) {

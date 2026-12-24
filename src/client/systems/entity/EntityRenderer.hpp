@@ -188,6 +188,7 @@ namespace perlin::entity {
             float pixelScale = 0;
             float lineWidthPx = 2.5f;
             bool bedrockOutline = false;
+            bool bedrockShading = false;
             bool upscaledOutline = false;
             glm::dvec3 outlineLo{0.0}, outlineHi{0.0};
             std::vector<std::pair<glm::dvec3, glm::dvec3>> outlineShape;
@@ -259,7 +260,8 @@ namespace perlin::entity {
                 std::array<float, 20> values{};
                 std::vector<glm::mat4> bones;
                 std::vector<UiVertex> vertices;
-                bool shade = false, flat = false, valid = false;
+                FaceShading shading = FaceShading::None;
+                bool flat = false, valid = false;
             } cpu;
         };
         std::unordered_map<const attachable::Geometry*, std::shared_ptr<SkinCache>> skinCache[2];
