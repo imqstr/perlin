@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace perlin {
     namespace {
@@ -89,7 +90,7 @@ namespace perlin {
             if (!sid.empty())
                 rpKeyByName[name] = sid;
 
-            std::map<std::string, const std::vector<StateValue>*> values;
+            BlockRegistry::StateChoices values;
             bool complete = true;
             for (const json::View property : item["properties"].items()) {
                 const auto it = properties.find(property["name"].str());
@@ -98,25 +99,8 @@ namespace perlin {
                     break;
                 values[it->first] = &it->second;
             }
-            if (!complete)
-                continue;
-            std::vector<size_t> pick(values.size(), 0);
-            for (bool more = true; more;) {
-                StateList states;
-                size_t at = 0;
-                for (const auto& [key, options] : values)
-                    states.emplace_back(key, (*options)[pick[at++]]);
-                registry.AddGameState(name, std::move(states));
-                at = 0;
-                more = false;
-                for (const auto& [key, options] : values) {
-                    if (++pick[at] < options->size()) {
-                        more = true;
-                        break;
-                    }
-                    pick[at++] = 0;
-                }
-            }
+            if (complete)
+                registry.AddGameStates(name, values);
         }
         definitionsLoaded.store(true, std::memory_order_release);
         Log("blocks", "{} block states are newer than the bundled ones", registry.Size() - before);
@@ -159,7 +143,7 @@ namespace perlin {
             if (state.dataDriven && !HasNativeWallStates(name))
                 dataDriven.insert(state.id);
         }
-        BuildLayoutLocked(false);
+        ChangeLayoutLocked(false);
         return true;
     }
 
@@ -185,6 +169,7 @@ namespace perlin {
         std::lock_guard<std::mutex> lk(mutex);
         int32_t air = -1;
         if (on) {
+            EnsureLayoutLocked();
             const auto it = sequenceIndex.find(BlockRegistry::kAir);
             if (it != sequenceIndex.end())
                 air = it->second;
@@ -196,14 +181,23 @@ namespace perlin {
             sequential.store(true, std::memory_order_release);
     }
 
-    void BlockPalette::TruncateSequence() {
-        std::lock_guard<std::mutex> lk(mutex);
-        if (baseSequence.empty())
-            return;
-        customRuns.clear();
-        keptDataDriven.clear();
+    void BlockPalette::ChangeLayoutLocked(bool appended) {
         layoutVerified = false;
-        BuildLayoutLocked(false);
+        layoutAppended = appended;
+        layoutStale = true;
+        if (sequential.load(std::memory_order_acquire))
+            EnsureLayoutLocked();
+    }
+
+    // Most servers name their blocks by hash and never need the sequence.
+    void BlockPalette::EnsureLayoutLocked() {
+        if (!std::exchange(layoutStale, false))
+            return;
+        if (std::exchange(versionStale, false))
+            HideOtherVersionsLocked();
+        if (std::exchange(runsStale, false))
+            SortOutRunsLocked();
+        BuildLayoutLocked(layoutAppended);
     }
 
     void BlockPalette::UseProtocol(int protocol) {
@@ -211,6 +205,12 @@ namespace perlin {
         if (protocol == sequenceProtocol && !baseSequence.empty())
             return;
         sequenceProtocol = protocol;
+        versionStale = true;
+        ChangeLayoutLocked(layoutAppended);
+    }
+
+    void BlockPalette::HideOtherVersionsLocked() {
+        const int protocol = sequenceProtocol;
         versionHidden.clear();
         if (!retiredSince.empty())
             for (const Slot& slot : baseSequence) {
@@ -245,30 +245,30 @@ namespace perlin {
                 }
             }
         }
-        layoutVerified = false;
-        BuildLayoutLocked(layoutAppended);
-        Log("blocks",
-            "block ids for protocol {}: {} older-version deltas, {} states hidden, {} in the sequence",
-            protocol, applied, versionHidden.size(), sequence.size());
+        Log("blocks", "block ids for protocol {}: {} older-version deltas, {} states hidden", protocol,
+            applied, versionHidden.size());
     }
 
     void BlockPalette::InsertCustomRuns(std::vector<CustomRun> runs) {
         std::lock_guard<std::mutex> lk(mutex);
         if (baseSequence.empty())
             return;
+        customRuns = std::move(runs);
+        runsStale = true;
+        ChangeLayoutLocked(false);
+    }
+
+    void BlockPalette::SortOutRunsLocked() {
         std::unordered_set<std::string> native, announced;
         for (const Slot& slot : baseSequence)
             (dataDriven.contains(slot.id) ? announced : native).insert(registry.Name(slot.id));
         keptDataDriven.clear();
-        for (const CustomRun& r : runs)
+        for (const CustomRun& r : customRuns)
             if (announced.contains(r.name))
                 keptDataDriven.insert(r.name);
-        std::erase_if(runs, [&](const CustomRun& r) {
+        std::erase_if(customRuns, [&](const CustomRun& r) {
             return native.contains(r.name) || announced.contains(r.name);
         });
-        customRuns = std::move(runs);
-        layoutVerified = false;
-        BuildLayoutLocked(false);
     }
 
     void BlockPalette::BuildLayoutLocked(bool appended) {
@@ -316,6 +316,7 @@ namespace perlin {
         std::lock_guard<std::mutex> lk(mutex);
         if (layoutVerified || baseSequence.empty() || serverAirId < 0)
             return layoutVerified;
+        EnsureLayoutLocked();
         const auto airIs = [&] {
             return static_cast<size_t>(serverAirId) < sequence.size() &&
                    sequence[static_cast<size_t>(serverAirId)].id == BlockRegistry::kAir;

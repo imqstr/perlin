@@ -94,7 +94,7 @@ TEST_F(BlockPaletteTest, StateHashesAndCustomRuns) {
     palette.InsertCustomRuns(std::move(runs));
     EXPECT_EQ(palette.SequentialAir(), 19892) << "declared vanilla definitions did not restore native IDs";
     EXPECT_EQ(palette.InternRuntime(19892), 0) << "native air did not resolve";
-    palette.TruncateSequence();
+    palette.InsertCustomRuns({});
     EXPECT_EQ(palette.SequentialAir(), 18575) << "previous server's definitions survived reconnect";
 }
 

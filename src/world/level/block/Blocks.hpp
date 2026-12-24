@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -65,7 +66,9 @@ namespace perlin {
         std::vector<uint16_t> GameStates(const std::string& name) const;
         std::vector<std::string> Properties(const std::string& name) const;
         bool HasProperty(const std::string& name, std::string_view key) const;
-        void AddGameState(const std::string& name, StateList states);
+        // Every combination of the values, the first property changing fastest.
+        using StateChoices = std::map<std::string, const std::vector<StateValue>*>;
+        void AddGameStates(const std::string& name, const StateChoices& choices);
         // The state with this value, or any state for an empty key; air when there is none.
         uint16_t FindState(const std::string& name, const std::string& key = {},
                            const std::string& value = {}) const;
@@ -105,6 +108,7 @@ namespace perlin {
             const Entry* entry = entries[id].load(std::memory_order_acquire);
             return entry ? *entry : unknown;
         }
+        uint16_t Append(Entry entry);
         uint16_t Reserve(int32_t hash);
         uint16_t Put(Entry entry);
 

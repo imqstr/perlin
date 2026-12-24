@@ -3,67 +3,86 @@
 #include "util/Json.hpp"
 
 #include <algorithm>
-#include <set>
+#include <bitset>
+#include <tuple>
 
 namespace perlin {
     namespace {
-        void PutName(std::string& o, const std::string& s) {
-            o.push_back(static_cast<char>(s.size() & 0xFF));
-            o.push_back(static_cast<char>((s.size() >> 8) & 0xFF));
-            o += s;
-        }
+        // A block as the network names it: a hash of its NBT, name first, then the sorted states.
+        class BlockHash {
+        public:
+            explicit BlockHash(std::string_view name) {
+                Tag(10, "");
+                Tag(8, "name");
+                Text(name);
+                Tag(10, "states");
+            }
+
+            void Add(std::string_view key, const StateValue& value) {
+                if (const bool* b = std::get_if<bool>(&value)) {
+                    Tag(1, key);
+                    Byte(*b ? 1 : 0);
+                } else if (const int32_t* i = std::get_if<int32_t>(&value)) {
+                    Tag(3, key);
+                    for (int s = 0; s < 4; s++) {
+                        Byte(static_cast<uint8_t>(static_cast<uint32_t>(*i) >> (8 * s)));
+                    }
+                } else {
+                    Tag(8, key);
+                    Text(std::get<std::string>(value));
+                }
+            }
+
+            int32_t End() {
+                Byte(0);
+                Byte(0);
+                return static_cast<int32_t>(hash);
+            }
+
+        private:
+            void Byte(uint8_t byte) {
+                hash = (hash ^ byte) * 0x01000193u;
+            }
+            void Text(std::string_view text) {
+                Byte(static_cast<uint8_t>(text.size()));
+                Byte(static_cast<uint8_t>(text.size() >> 8));
+                for (const char c : text) {
+                    Byte(static_cast<uint8_t>(c));
+                }
+            }
+            void Tag(uint8_t type, std::string_view name) {
+                Byte(type);
+                Text(name);
+            }
+
+            uint32_t hash = 0x811c9dc5u;
+        };
 
         void SortByKey(StateList& states) {
             std::ranges::sort(states, {}, &StateList::value_type::first);
         }
 
-        StateValue ReadValue(const json::View& typed) {
-            const std::string kind = typed[size_t{0}].str();
-            const json::View value = typed[size_t{1}];
-            if (kind == "b") {
-                return value.integer() != 0;
+        // Its hash, name and states, and whether a server may define it: [-4,"a:b",{"c":["i",1]},false].
+        using StateRecord = std::tuple<std::string_view, std::variant<int32_t, std::string>>;
+        using BlockRecord = std::tuple<int32_t, std::string_view,
+                                       std::vector<std::pair<std::string_view, StateRecord>>, bool>;
+
+        StateValue ReadValue(StateRecord& record) {
+            auto& [kind, value] = record;
+            if (std::string* text = std::get_if<std::string>(&value)) {
+                return std::move(*text);
             }
-            if (kind == "i") {
-                return static_cast<int32_t>(value.integer());
-            }
-            return value.str();
+            const int32_t number = std::get<int32_t>(value);
+            return kind == "b" ? StateValue(number != 0) : StateValue(number);
         }
     }
 
     int32_t BlockNetworkHash(const std::string& name, const StateList& states) {
-        std::string nbt;
-        nbt.push_back(10);
-        PutName(nbt, "");
-        nbt.push_back(8);
-        PutName(nbt, "name");
-        PutName(nbt, name);
-        nbt.push_back(10);
-        PutName(nbt, "states");
-        for (const auto& [key, v] : states) {
-            if (const bool* b = std::get_if<bool>(&v)) {
-                nbt.push_back(1);
-                PutName(nbt, key);
-                nbt.push_back(*b ? 1 : 0);
-            } else if (const int32_t* i = std::get_if<int32_t>(&v)) {
-                nbt.push_back(3);
-                PutName(nbt, key);
-                for (int s = 0; s < 4; s++) {
-                    nbt.push_back(static_cast<char>((static_cast<uint32_t>(*i) >> (8 * s)) & 0xFF));
-                }
-            } else {
-                nbt.push_back(8);
-                PutName(nbt, key);
-                PutName(nbt, std::get<std::string>(v));
-            }
+        BlockHash hash(name);
+        for (const auto& [key, value] : states) {
+            hash.Add(key, value);
         }
-        nbt.push_back(0);
-        nbt.push_back(0);
-        uint32_t h = 0x811c9dc5u;
-        for (const unsigned char c : nbt) {
-            h ^= c;
-            h *= 0x01000193u;
-        }
-        return static_cast<int32_t>(h);
+        return hash.End();
     }
 
     std::string StateText(const StateValue& value) {
@@ -104,22 +123,28 @@ namespace perlin {
         return registry;
     }
 
-    uint16_t BlockRegistry::Reserve(int32_t hash) {
-        if (const auto it = byHash.find(hash); it != byHash.end()) {
-            return it->second;
-        }
+    uint16_t BlockRegistry::Append(Entry entry) {
         const size_t id = size.load(std::memory_order_relaxed);
         if (id >= kCapacity) {
             return kAir;
         }
-        byHash.emplace(hash, static_cast<uint16_t>(id));
-        entries[id].store(&owned.emplace_back(Entry{hash, false, {}, {}}), std::memory_order_release);
+        byHash.emplace(entry.hash, static_cast<uint16_t>(id));
+        entries[id].store(&owned.emplace_back(std::move(entry)), std::memory_order_release);
         size.store(id + 1, std::memory_order_release);
         return static_cast<uint16_t>(id);
     }
 
+    uint16_t BlockRegistry::Reserve(int32_t hash) {
+        const auto it = byHash.find(hash);
+        return it == byHash.end() ? Append({hash, false, {}, {}}) : it->second;
+    }
+
     uint16_t BlockRegistry::Put(Entry entry) {
-        const uint16_t id = Reserve(entry.hash);
+        const auto it = byHash.find(entry.hash);
+        if (it == byHash.end()) {
+            return Append(std::move(entry));
+        }
+        const uint16_t id = it->second;
         if (id == kAir && entry.name != "minecraft:air") {
             return kAir;
         }
@@ -132,32 +157,35 @@ namespace perlin {
         if (loaded.load(std::memory_order_relaxed)) {
             return true;
         }
-        const auto states = json::Document::Parse(statesJson);
+        auto records = json::Read<std::vector<BlockRecord>>(statesJson);
         const auto versions = json::Document::Parse(versionsJson);
-        if (!states || !states->root().isArray() || !versions) {
+        if (!records || !versions) {
             return false;
         }
-        std::set<std::string> retired;
-        for (const auto [name, since] : versions->root()["retired"].members()) {
-            retired.emplace(name);
-        }
-        for (const json::View record : states->root().items()) {
-            Entry entry;
-            entry.hash = static_cast<int32_t>(record[size_t{0}].integer());
-            entry.name = record[size_t{1}].str();
-            for (const auto [key, value] : record[size_t{2}].members()) {
+        const json::View retired = versions->root()["retired"];
+        byHash.reserve(records->size());
+        vanilla.reserve(records->size());
+        std::string name;
+        bool current = false;
+        std::vector<uint16_t>* states = nullptr;
+        for (auto& [hash, block, values, dataDriven] : *records) {
+            if (!states || block != name) {
+                name = block;
+                current = !retired.contains(name);
+                states = &byName[name];
+            }
+            Entry entry{hash, current, name, {}};
+            entry.states.reserve(values.size());
+            for (auto& [key, value] : values) {
                 entry.states.emplace_back(key, ReadValue(value));
             }
             SortByKey(entry.states);
-            entry.current = !retired.contains(entry.name);
-            const bool isDefault = entry.current && !defaults.contains(entry.name);
-            const std::string name = entry.name;
             const uint16_t id = Put(std::move(entry));
-            byName[name].push_back(id);
-            if (isDefault) {
-                defaults.emplace(name, id);
+            states->push_back(id);
+            if (current) {
+                defaults.try_emplace(name, id);
             }
-            vanilla.push_back({id, record[size_t{3}].boolean(false)});
+            vanilla.push_back({id, dataDriven});
         }
         loaded.store(!vanilla.empty(), std::memory_order_release);
         return !vanilla.empty();
@@ -230,17 +258,44 @@ namespace perlin {
         return it != byName.end() && HasState(it->second.front(), key);
     }
 
-    void BlockRegistry::AddGameState(const std::string& name, StateList states) {
-        SortByKey(states);
-        const int32_t hash = BlockNetworkHash(name, states);
+    void BlockRegistry::AddGameStates(const std::string& name, const StateChoices& choices) {
+        std::vector<size_t> pick(choices.size(), 0);
         std::lock_guard lock(mutex);
-        const auto it = byHash.find(hash);
-        const uint16_t id = it != byHash.end() && !At(it->second).name.empty()
-                                ? it->second
-                                : Put({hash, false, name, std::move(states)});
         auto& ids = byName[name];
-        if (std::ranges::find(ids, id) == ids.end()) {
-            ids.push_back(id);
+        std::bitset<kCapacity> listed;
+        for (const uint16_t id : ids) {
+            listed.set(id);
+        }
+        for (bool more = true; more;) {
+            BlockHash hash(name);
+            size_t at = 0;
+            for (const auto& [key, values] : choices) {
+                hash.Add(key, (*values)[pick[at++]]);
+            }
+            const int32_t network = hash.End();
+            const auto it = byHash.find(network);
+            uint16_t id = it == byHash.end() ? kAir : it->second;
+            if (it == byHash.end() || At(id).name.empty()) {
+                Entry entry{network, false, name, {}};
+                at = 0;
+                for (const auto& [key, values] : choices) {
+                    entry.states.emplace_back(key, (*values)[pick[at++]]);
+                }
+                id = Put(std::move(entry));
+            }
+            if (!listed[id]) {
+                listed.set(id);
+                ids.push_back(id);
+            }
+            at = 0;
+            more = false;
+            for (const auto& [key, values] : choices) {
+                if (++pick[at] < values->size()) {
+                    more = true;
+                    break;
+                }
+                pick[at++] = 0;
+            }
         }
     }
 

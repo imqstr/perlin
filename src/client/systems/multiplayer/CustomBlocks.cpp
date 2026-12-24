@@ -155,7 +155,6 @@ namespace perlin {
                                 std::map<int, std::string>& blockItems) {
         auto& palette = BlockPalette::Instance();
         size_t states = 0;
-        palette.TruncateSequence();
         std::vector<BlockPalette::CustomRun> runs;
         std::string customDump = "{\n";
         auto& serverBlocks = ServerBlocks::Instance();

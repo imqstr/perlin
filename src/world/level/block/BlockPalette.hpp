@@ -43,14 +43,15 @@ namespace perlin {
         int32_t SequentialAir() const {
             return sequentialAir.load(std::memory_order_acquire);
         }
+        // Counted only while the server numbers its blocks in sequence.
         size_t SequenceCount() const;
 
         struct CustomRun {
             std::string name;
             std::vector<int32_t> hashes;
         };
+        // Replaces the custom blocks of the last server.
         void InsertCustomRuns(std::vector<CustomRun> runs);
-        void TruncateSequence();
         bool CalibrateSequence(int32_t serverAirId);
         bool SequenceVerified() const;
 
@@ -77,6 +78,10 @@ namespace perlin {
             uint64_t key = 0;
         };
 
+        void ChangeLayoutLocked(bool appended);
+        void EnsureLayoutLocked();
+        void HideOtherVersionsLocked();
+        void SortOutRunsLocked();
         void BuildLayoutLocked(bool appended);
 
         BlockRegistry& registry;
@@ -101,6 +106,7 @@ namespace perlin {
         std::unordered_set<std::string> keptDataDriven;
         bool layoutVerified = false;
         bool layoutAppended = false;
+        bool layoutStale = false, versionStale = false, runsStale = false;
     };
 
 }
