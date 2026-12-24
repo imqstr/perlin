@@ -1,7 +1,7 @@
 #include "network/http/Session.hpp"
+#include <gtest/gtest.h>
 #include <httplib.h>
 #include <chrono>
-#include <cstdio>
 #include <semaphore>
 #include <mutex>
 #include <thread>
@@ -23,7 +23,7 @@ namespace {
     };
 }
 
-int main() {
+TEST(JoinHttp, ReusesItsConnection) {
     std::counting_semaphore<> accepted(0);
     httplib::Server server;
     server.new_task_queue = [&] {
@@ -44,8 +44,7 @@ int main() {
     server.Get("/close", handle);
     server.Post("/v1/join/42", handle);
     const int port = server.bind_to_any_port("127.0.0.1");
-    if (port <= 0)
-        return 1;
+    EXPECT_GT(port, 0);
     std::thread listener([&] {
         server.listen_after_bind();
     });
@@ -63,17 +62,26 @@ int main() {
     const auto connected = [&] {
         return accepted.try_acquire_for(std::chrono::seconds(3));
     };
-    const bool ok = get("/v1/join") && get("/v1/join?id=42") && post() && connected() && get("/close") &&
-                    connected() && connected() && get("/close") && connected() && post();
+    EXPECT_TRUE(get("/v1/join"));
+    EXPECT_TRUE(get("/v1/join?id=42"));
+    EXPECT_TRUE(post());
+    EXPECT_TRUE(connected());
+    EXPECT_TRUE(get("/close"));
+    EXPECT_TRUE(connected());
+    EXPECT_TRUE(connected());
+    EXPECT_TRUE(get("/close"));
+    EXPECT_TRUE(connected());
+    EXPECT_TRUE(post());
     server.stop();
     listener.join();
     const std::vector<std::string> expected{"GET /v1/join ", "GET /v1/join?id=42 ", "POST /v1/join/42 offer",
                                             "GET /close ",   "GET /close ",         "POST /v1/join/42 offer"};
-    if (!ok || requests != expected || ports[0] != ports[1] || ports[1] != ports[2] || ports[2] == ports[3] ||
-        ports[3] == ports[4] || ports[4] == ports[5] || accepted.try_acquire()) {
-        std::fprintf(stderr, "signaling connection reuse or request order failed (%zu requests)\n",
-                     ports.size());
-        return 1;
-    }
-    std::puts("join HTTP: one connection for three requests, server close and single POST passed");
+    EXPECT_EQ(requests, expected);
+    ASSERT_EQ(ports.size(), expected.size());
+    EXPECT_EQ(ports[0], ports[1]);
+    EXPECT_EQ(ports[1], ports[2]);
+    EXPECT_NE(ports[2], ports[3]);
+    EXPECT_NE(ports[3], ports[4]);
+    EXPECT_NE(ports[4], ports[5]);
+    EXPECT_FALSE(accepted.try_acquire());
 }

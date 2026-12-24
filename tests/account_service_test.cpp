@@ -1,6 +1,8 @@
 #include "client/services/account/AccountService.hpp"
 #include "util/FileIo.hpp"
 
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -16,17 +18,6 @@ namespace fs = std::filesystem;
 using Clock = AccountService::Clock;
 
 namespace {
-    int failures = 0;
-    int checks = 0;
-
-    void Check(bool ok, const char* what, int line) {
-        checks++;
-        if (!ok) {
-            failures++;
-            std::printf("FAIL line %d: %s\n", line, what);
-        }
-    }
-#define CHECK(x) Check((x), #x, __LINE__)
 
     struct Script {
         bool signInOk = true;
@@ -164,112 +155,118 @@ namespace {
         return contents;
     }
 
-    void SignInSuccess() {
+    TEST(AccountService, SignInSuccess) {
         Rig r;
-        CHECK(r.service->Entries().empty());
+        EXPECT_TRUE(r.service->Entries().empty());
         r.service->BeginSignIn(AccountEdition::Bedrock);
-        CHECK(r.service->SignInProgress().state == AccountService::SignInState::Waiting);
-        CHECK(r.queue.size() == 1);
+        EXPECT_EQ(r.service->SignInProgress().state, AccountService::SignInState::Waiting);
+        EXPECT_EQ(r.queue.size(), 1);
         r.script.gamertag = "Steve";
         r.script.duringFetch = [&] {
             const auto progress = r.service->SignInProgress();
-            CHECK(progress.state == AccountService::SignInState::Waiting);
-            CHECK(progress.status == "Finishing account setup...");
+            EXPECT_EQ(progress.state, AccountService::SignInState::Waiting);
+            EXPECT_EQ(progress.status, "Finishing account setup...");
         };
         r.Drain();
         const auto view = r.service->SignInProgress();
-        CHECK(view.state == AccountService::SignInState::Done);
-        CHECK(view.url == "https://login" && view.code == "ABCD");
-        CHECK(r.shown.size() == 1 && r.shown[0].second == "ABCD");
-        CHECK(r.service->Poll());
-        CHECK(!r.service->Poll());
-        CHECK(r.service->Entries().size() == 1);
+        EXPECT_EQ(view.state, AccountService::SignInState::Done);
+        EXPECT_EQ(view.url, "https://login");
+        EXPECT_EQ(view.code, "ABCD");
+        ASSERT_EQ(r.shown.size(), 1);
+        EXPECT_EQ(r.shown[0].second, "ABCD");
+        EXPECT_TRUE(r.service->Poll());
+        EXPECT_FALSE(r.service->Poll());
+        EXPECT_EQ(r.service->Entries().size(), 1);
         const AccountEntry* a = r.service->Active();
-        CHECK(a && a->microsoft && a->name == "Steve");
-        CHECK(a && r.Exists(a->authFile));
-        CHECK(r.service->Active()->signsInTo(AccountEdition::Bedrock));
-        CHECK(r.service->ActiveAuthPath() == r.service->AuthPath(*a));
-        CHECK(r.service->SignInProgress().state == AccountService::SignInState::Idle);
-        CHECK(Slurp(r.dir / "accounts.json").find("Steve") != std::string::npos);
+        ASSERT_TRUE(a);
+        EXPECT_TRUE(a->microsoft);
+        EXPECT_EQ(a->name, "Steve");
+        ASSERT_TRUE(a);
+        EXPECT_TRUE(r.Exists(a->authFile));
+        EXPECT_TRUE(r.service->Active()->signsInTo(AccountEdition::Bedrock));
+        EXPECT_EQ(r.service->ActiveAuthPath(), r.service->AuthPath(*a));
+        EXPECT_EQ(r.service->SignInProgress().state, AccountService::SignInState::Idle);
+        EXPECT_THAT(Slurp(r.dir / "accounts.json"), testing::HasSubstr("Steve"));
     }
 
-    void SignInFailure() {
+    TEST(AccountService, SignInFailure) {
         Rig r;
         r.script.signInOk = false;
         r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         const auto view = r.service->SignInProgress();
-        CHECK(view.state == AccountService::SignInState::Failed);
-        CHECK(view.status == "Sign-in failed: denied");
-        CHECK(!r.service->Poll());
-        CHECK(r.service->Entries().empty());
+        EXPECT_EQ(view.state, AccountService::SignInState::Failed);
+        EXPECT_EQ(view.status, "Sign-in failed: denied");
+        EXPECT_FALSE(r.service->Poll());
+        EXPECT_TRUE(r.service->Entries().empty());
         r.service->CancelSignIn();
-        CHECK(r.service->SignInProgress().state == AccountService::SignInState::Idle);
-        CHECK(r.script.cancels == 1);
+        EXPECT_EQ(r.service->SignInProgress().state, AccountService::SignInState::Idle);
+        EXPECT_EQ(r.script.cancels, 1);
     }
 
-    void SignInUnnamed() {
+    TEST(AccountService, SignInUnnamed) {
         Rig r;
         r.script.fetchOk = false;
         r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
-        CHECK(r.service->Poll());
-        CHECK(r.service->Active() && r.service->Active()->name.empty());
+        EXPECT_TRUE(r.service->Poll());
+        EXPECT_TRUE(r.service->Active());
+        EXPECT_TRUE(r.service->Active()->name.empty());
     }
 
-    void CancelRemovesAuthFile() {
+    TEST(AccountService, CancelRemovesAuthFile) {
         Rig r;
         r.service->BeginSignIn(AccountEdition::Bedrock);
         std::string authRel;
         r.script.duringSignIn = [&] {};
         r.Drain();
-        CHECK(fs::exists(r.dir / "accounts"));
+        EXPECT_TRUE(fs::exists(r.dir / "accounts"));
         std::size_t files = 0;
         for (auto& e : fs::directory_iterator(r.dir / "accounts"))
             files += e.is_regular_file();
-        CHECK(files == 1);
+        EXPECT_EQ(files, 1);
         r.service->CancelSignIn();
         files = 0;
         for (auto& e : fs::directory_iterator(r.dir / "accounts"))
             files += e.is_regular_file();
-        CHECK(files == 0);
-        CHECK(!r.service->Poll());
-        CHECK(r.service->Entries().empty());
+        EXPECT_EQ(files, 0);
+        EXPECT_FALSE(r.service->Poll());
+        EXPECT_TRUE(r.service->Entries().empty());
     }
 
-    void SupersededFlowIgnored() {
+    TEST(AccountService, SupersededFlowIgnored) {
         Rig r;
         r.service->BeginSignIn(AccountEdition::Bedrock);
         r.service->BeginSignIn(AccountEdition::Bedrock);
-        CHECK(r.queue.size() == 2);
-        CHECK(r.script.cancels == 1);
+        ASSERT_EQ(r.queue.size(), 2);
+        EXPECT_EQ(r.script.cancels, 1);
         r.script.gamertag = "First";
         auto stale = std::move(r.queue.front());
         r.queue.pop_front();
         stale();
-        CHECK(r.service->SignInProgress().state == AccountService::SignInState::Waiting);
-        CHECK(!r.service->Poll());
+        EXPECT_EQ(r.service->SignInProgress().state, AccountService::SignInState::Waiting);
+        EXPECT_FALSE(r.service->Poll());
         r.script.gamertag = "Second";
         r.Drain();
-        CHECK(r.service->Poll());
-        CHECK(r.service->Entries().size() == 1);
-        CHECK(r.service->Active()->name == "Second");
+        EXPECT_TRUE(r.service->Poll());
+        EXPECT_EQ(r.service->Entries().size(), 1);
+        EXPECT_EQ(r.service->Active()->name, "Second");
         std::size_t files = 0;
         for (auto& e : fs::directory_iterator(r.dir / "accounts"))
             files += e.is_regular_file();
-        CHECK(files == 1);
+        EXPECT_EQ(files, 1);
     }
 
-    void CancelAfterDoneDropsResult() {
+    TEST(AccountService, CancelAfterDoneDropsResult) {
         Rig r;
         r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         r.service->CancelSignIn();
-        CHECK(!r.service->Poll());
-        CHECK(r.service->Entries().empty());
+        EXPECT_FALSE(r.service->Poll());
+        EXPECT_TRUE(r.service->Entries().empty());
     }
 
-    void Unavailable() {
+    TEST(AccountService, Unavailable) {
         Rig r;
         Rig r2;
         r2.Make(false, {});
@@ -288,13 +285,13 @@ namespace {
         AccountService svc(std::move(c), {});
         svc.BeginSignIn(AccountEdition::Bedrock);
         const auto view = svc.SignInProgress();
-        CHECK(view.state == AccountService::SignInState::Failed);
-        CHECK(view.status == "no relay");
-        CHECK(r.queue.empty());
+        EXPECT_EQ(view.state, AccountService::SignInState::Failed);
+        EXPECT_EQ(view.status, "no relay");
+        EXPECT_TRUE(r.queue.empty());
         svc.Stop();
     }
 
-    void BackfillAndThrottle() {
+    TEST(AccountService, BackfillAndThrottle) {
         Rig r;
         r.service->AddMicrosoft("", "accounts/a.json");
         r.service->AddMicrosoft("Named", "accounts/b.json");
@@ -303,124 +300,134 @@ namespace {
         r.script.tagByPath[(r.dir / "accounts/c.json").string()] = "Gamma";
         const auto t0 = Clock::now();
         r.service->BackfillGamertags(t0);
-        CHECK(r.queue.size() == 2);
+        EXPECT_EQ(r.queue.size(), 2);
         r.service->BackfillGamertags(t0 + std::chrono::seconds(5));
-        CHECK(r.queue.size() == 2);
+        EXPECT_EQ(r.queue.size(), 2);
         r.Drain();
-        CHECK(!r.service->Poll());
+        EXPECT_FALSE(r.service->Poll());
         std::map<std::string, std::string> byAuth;
         for (auto& e : r.service->Entries())
             byAuth[e.authFile] = e.name;
-        CHECK(byAuth["accounts/a.json"] == "Alpha");
-        CHECK(byAuth["accounts/b.json"] == "Named");
-        CHECK(byAuth["accounts/c.json"] == "Gamma");
+        EXPECT_EQ(byAuth["accounts/a.json"], "Alpha");
+        EXPECT_EQ(byAuth["accounts/b.json"], "Named");
+        EXPECT_EQ(byAuth["accounts/c.json"], "Gamma");
         r.service->BackfillGamertags(t0 + std::chrono::seconds(31));
-        CHECK(r.queue.empty());
+        EXPECT_TRUE(r.queue.empty());
     }
 
-    void BackfillFailureLogged() {
+    TEST(AccountService, BackfillFailureLogged) {
         Rig r;
         r.service->AddMicrosoft("", "accounts/a.json");
         r.script.savedOk = false;
         r.service->BackfillGamertags(Clock::now());
         r.Drain();
-        CHECK(!r.service->Poll());
-        CHECK(r.service->Entries().front().name.empty());
-        CHECK(r.logs.size() == 1 && r.logs[0].find("expired") != std::string::npos);
+        EXPECT_FALSE(r.service->Poll());
+        EXPECT_TRUE(r.service->Entries().front().name.empty());
+        ASSERT_EQ(r.logs.size(), 1);
+        EXPECT_THAT(r.logs[0], testing::HasSubstr("expired"));
         Rig q;
         q.service->AddMicrosoft("", "accounts/a.json");
         q.script.hasSaved = false;
         q.service->BackfillGamertags(Clock::now());
         q.Drain();
-        CHECK(q.logs.empty());
-        CHECK(!q.service->Poll());
+        EXPECT_TRUE(q.logs.empty());
+        EXPECT_FALSE(q.service->Poll());
     }
 
-    void NoteGamertagApplied() {
+    TEST(AccountService, NoteGamertagApplied) {
         Rig r;
         r.service->AddMicrosoft("", "accounts/a.json");
         r.service->NoteGamertag(r.service->ActiveId(), "Later");
-        CHECK(r.service->Entries().front().name.empty());
+        EXPECT_TRUE(r.service->Entries().front().name.empty());
         r.service->Poll();
-        CHECK(r.service->Entries().front().name == "Later");
+        EXPECT_EQ(r.service->Entries().front().name, "Later");
     }
 
-    void ActiveAndPersistence() {
+    TEST(AccountService, ActiveAndPersistence) {
         std::string firstId;
         fs::path dir;
         {
             Rig r(false, "Alex");
             dir = r.dir;
-            CHECK(r.service->Entries().size() == 1 && r.service->Active()->name == "Alex");
-            CHECK(!r.service->HasBedrockAccount());
-            CHECK(r.service->ActiveAuthPath() == r.dir.string() + "/auth.json");
+            ASSERT_EQ(r.service->Entries().size(), 1);
+            EXPECT_EQ(r.service->Active()->name, "Alex");
+            EXPECT_FALSE(r.service->HasBedrockAccount());
+            EXPECT_EQ(r.service->ActiveAuthPath(), r.dir.string() + "/auth.json");
             r.service->AddOffline("Bob");
-            CHECK(r.service->Active()->name == "Bob");
+            EXPECT_EQ(r.service->Active()->name, "Bob");
             r.service->AddOffline("Alex");
-            CHECK(r.service->Entries().size() == 2 && r.service->Active()->name == "Alex");
+            ASSERT_EQ(r.service->Entries().size(), 2);
+            EXPECT_EQ(r.service->Active()->name, "Alex");
             r.service->SetSkin(r.service->ActiveId(), "s.png", "c.png");
             firstId = r.service->ActiveId();
-            CHECK(r.service->SetActive("nope") == false);
+            EXPECT_EQ(r.service->SetActive("nope"), false);
             r.Make(false, "ignored");
-            CHECK(r.service->Entries().size() == 2);
-            CHECK(r.service->ActiveId() == firstId);
-            CHECK(r.service->Active()->skinKnown && r.service->Active()->skin == "s.png" &&
-                  r.service->Active()->cape == "c.png");
+            ASSERT_EQ(r.service->Entries().size(), 2);
+            EXPECT_EQ(r.service->ActiveId(), firstId);
+            EXPECT_TRUE(r.service->Active()->skinKnown);
+            EXPECT_EQ(r.service->Active()->skin, "s.png");
+            EXPECT_EQ(r.service->Active()->cape, "c.png");
             const std::string other = r.service->Entries()[0].id == firstId ? r.service->Entries()[1].id
                                                                             : r.service->Entries()[0].id;
-            CHECK(r.service->SetActive(other));
+            EXPECT_TRUE(r.service->SetActive(other));
             r.service->Remove(other);
-            CHECK(r.service->Entries().size() == 1 && r.service->ActiveId() == firstId);
+            EXPECT_EQ(r.service->Entries().size(), 1);
+            EXPECT_EQ(r.service->ActiveId(), firstId);
             r.service->Remove(firstId);
-            CHECK(r.service->Entries().empty() && r.service->Active() == nullptr);
-            CHECK(!r.service->HasBedrockAccount());
+            EXPECT_TRUE(r.service->Entries().empty());
+            EXPECT_EQ(r.service->Active(), nullptr);
+            EXPECT_FALSE(r.service->HasBedrockAccount());
         }
     }
 
-    void JavaAccountPersistence() {
+    TEST(AccountService, JavaAccountPersistence) {
         Rig r;
         r.script.gamertag = "SameName";
         r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
-        CHECK(r.service->Poll());
+        EXPECT_TRUE(r.service->Poll());
         const auto bedrockId = r.service->ActiveId();
         r.service->BeginSignIn(AccountEdition::Java);
         r.Drain();
-        CHECK(r.service->Poll());
-        CHECK(r.service->Entries().size() == 2);
-        CHECK(r.service->Active() && r.service->Active()->signsInTo(AccountEdition::Java));
-        CHECK(!r.service->Active()->signsInTo(AccountEdition::Bedrock));
+        EXPECT_TRUE(r.service->Poll());
+        EXPECT_EQ(r.service->Entries().size(), 2);
+        EXPECT_TRUE(r.service->Active());
+        EXPECT_TRUE(r.service->Active()->signsInTo(AccountEdition::Java));
+        EXPECT_FALSE(r.service->Active()->signsInTo(AccountEdition::Bedrock));
         const auto javaId = r.service->ActiveId();
-        CHECK(javaId != bedrockId);
+        EXPECT_NE(javaId, bedrockId);
         r.Make(false, {});
-        CHECK(r.service->Entries().size() == 2);
-        CHECK(r.service->ActiveId() == javaId);
-        CHECK(r.service->Active() && r.service->Active()->signsInTo(AccountEdition::Java));
-        CHECK(fs::exists(r.service->ActiveAuthPath()));
+        EXPECT_EQ(r.service->Entries().size(), 2);
+        EXPECT_EQ(r.service->ActiveId(), javaId);
+        EXPECT_TRUE(r.service->Active());
+        EXPECT_TRUE(r.service->Active()->signsInTo(AccountEdition::Java));
+        EXPECT_TRUE(fs::exists(r.service->ActiveAuthPath()));
         r.service->SetSkin(bedrockId, "test.png", "");
         r.Make(false, {});
-        CHECK(r.service->Entries().size() == 2);
-        CHECK(r.service->ActiveId() == javaId);
-        CHECK(r.service->SetActive(bedrockId));
-        CHECK(r.service->Active()->signsInTo(AccountEdition::Bedrock));
-        CHECK(r.service->Active() && !r.service->Active()->signsInTo(AccountEdition::Java));
+        EXPECT_EQ(r.service->Entries().size(), 2);
+        EXPECT_EQ(r.service->ActiveId(), javaId);
+        EXPECT_TRUE(r.service->SetActive(bedrockId));
+        EXPECT_TRUE(r.service->Active()->signsInTo(AccountEdition::Bedrock));
+        EXPECT_TRUE(r.service->Active());
+        EXPECT_FALSE(r.service->Active()->signsInTo(AccountEdition::Java));
     }
 
-    void LegacyMigration() {
+    TEST(AccountService, LegacyMigration) {
         Rig r(false, {}, "legacy");
         r.service.reset();
         fs::remove(r.dir / "accounts.json");
         std::ofstream(r.dir / "auth.json") << "{}";
         r.Make(true, "Offy");
-        CHECK(r.service->Entries().size() == 2);
-        CHECK(r.service->Active()->microsoft && r.service->Active()->authFile == "auth.json");
-        CHECK(r.service->ActiveAuthPath() == r.dir.string() + "/auth.json");
+        EXPECT_EQ(r.service->Entries().size(), 2);
+        EXPECT_TRUE(r.service->Active()->microsoft);
+        EXPECT_EQ(r.service->Active()->authFile, "auth.json");
+        EXPECT_EQ(r.service->ActiveAuthPath(), r.dir.string() + "/auth.json");
         r.Make(false, "Offy");
-        CHECK(r.service->Entries().size() == 2);
-        CHECK(r.service->Active()->microsoft);
+        EXPECT_EQ(r.service->Entries().size(), 2);
+        EXPECT_TRUE(r.service->Active()->microsoft);
     }
 
-    void StopWaitsForRunningWork() {
+    TEST(AccountService, StopWaitsForRunningWork) {
         Rig r;
         r.script.blockUntilCancel = true;
         std::vector<std::thread> threads;
@@ -448,19 +455,19 @@ namespace {
             while (!prompted)
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             svc.Stop();
-            CHECK(r.script.cancels >= 1);
+            EXPECT_GE(r.script.cancels, 1);
             // Stop owns the submitted job, not the caller's thread epilogue.
-            CHECK(r.script.cancelledSignIns.load() == 1);
+            EXPECT_EQ(r.script.cancelledSignIns.load(), 1);
             svc.BeginSignIn(AccountEdition::Bedrock);
-            CHECK(threads.size() == 1);
-            CHECK(!svc.Poll());
+            EXPECT_EQ(threads.size(), 1);
+            EXPECT_FALSE(svc.Poll());
         }
         for (auto& t : threads)
             t.join();
-        CHECK(finished.load() == 1);
+        EXPECT_EQ(finished.load(), 1);
     }
 
-    void RejectedSubmitDoesNotWedgeStop() {
+    TEST(AccountService, RejectedSubmitDoesNotWedgeStop) {
         Rig r;
         AccountService::Config c;
         c.dataDir = r.dir.string();
@@ -472,14 +479,14 @@ namespace {
         };
         AccountService svc(std::move(c), {});
         svc.BeginSignIn(AccountEdition::Bedrock);
-        CHECK(svc.SignInProgress().state == AccountService::SignInState::Failed);
-        CHECK(svc.SignInProgress().status == "Unable to start sign-in task. Please retry.");
+        EXPECT_EQ(svc.SignInProgress().state, AccountService::SignInState::Failed);
+        EXPECT_EQ(svc.SignInProgress().status, "Unable to start sign-in task. Please retry.");
         const auto start = Clock::now();
         svc.Stop();
-        CHECK(Clock::now() - start < std::chrono::seconds(2));
+        EXPECT_LT(Clock::now() - start, std::chrono::seconds(2));
     }
 
-    void ConcurrentPollAndNotes() {
+    TEST(AccountService, ConcurrentPollAndNotes) {
         Rig r;
         r.service->AddMicrosoft("", "accounts/a.json");
         const std::string id = r.service->ActiveId();
@@ -493,49 +500,53 @@ namespace {
             r.service->Poll();
         writer.join();
         r.service->Poll();
-        CHECK(r.service->Entries().front().name == "n1999");
+        EXPECT_EQ(r.service->Entries().front().name, "n1999");
     }
 
-    void ConnectSignInNamesUnnamedAccount() {
+    TEST(AccountService, ConnectSignInNamesUnnamedAccount) {
         Rig r;
         r.script.fetchOk = false;
         r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
-        CHECK(r.service->Poll());
-        CHECK(r.service->Active()->name.empty());
+        EXPECT_TRUE(r.service->Poll());
+        EXPECT_TRUE(r.service->Active()->name.empty());
         r.script.fetchOk = true;
         r.script.gamertag = "Alex";
         const int opened = r.script.opened;
         auto connect = r.service->OpenConnectLogin();
-        CHECK(r.script.opened == opened + 1);
-        CHECK(connect.login && connect.authPath == r.service->ActiveAuthPath());
-        CHECK(connect.nameAccountId == r.service->ActiveId());
+        EXPECT_EQ(r.script.opened, opened + 1);
+        EXPECT_TRUE(connect.login);
+        EXPECT_EQ(connect.authPath, r.service->ActiveAuthPath());
+        EXPECT_EQ(connect.nameAccountId, r.service->ActiveId());
         std::vector<std::string> prompts;
         const auto outcome =
             r.service->SignInForConnect(connect, [&](const std::string&, const std::string& code) {
                 prompts.push_back(code);
             });
-        CHECK(outcome.signedIn && outcome.error.empty());
-        CHECK(prompts.size() == 1 && prompts[0] == "ABCD");
+        EXPECT_TRUE(outcome.signedIn);
+        EXPECT_TRUE(outcome.error.empty());
+        ASSERT_EQ(prompts.size(), 1);
+        EXPECT_EQ(prompts[0], "ABCD");
         r.service->Poll();
-        CHECK(r.service->Active()->name == "Alex");
+        EXPECT_EQ(r.service->Active()->name, "Alex");
     }
 
-    void ConnectSignInKeepsNamedAccount() {
+    TEST(AccountService, ConnectSignInKeepsNamedAccount) {
         Rig r;
         r.script.gamertag = "Steve";
         r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
-        CHECK(r.service->Poll());
+        EXPECT_TRUE(r.service->Poll());
         r.script.gamertag = "Other";
         auto connect = r.service->OpenConnectLogin();
-        CHECK(connect.nameAccountId.empty());
-        CHECK(r.service->SignInForConnect(connect, [](const std::string&, const std::string&) {}).signedIn);
-        CHECK(!r.service->Poll());
-        CHECK(r.service->Active()->name == "Steve");
+        EXPECT_TRUE(connect.nameAccountId.empty());
+        EXPECT_TRUE(
+            r.service->SignInForConnect(connect, [](const std::string&, const std::string&) {}).signedIn);
+        EXPECT_FALSE(r.service->Poll());
+        EXPECT_EQ(r.service->Active()->name, "Steve");
     }
 
-    void ConnectSignInFailureReportsError() {
+    TEST(AccountService, ConnectSignInFailureReportsError) {
         Rig r;
         r.script.fetchOk = false;
         r.service->BeginSignIn(AccountEdition::Bedrock);
@@ -546,80 +557,82 @@ namespace {
         auto connect = r.service->OpenConnectLogin();
         const auto outcome =
             r.service->SignInForConnect(connect, [](const std::string&, const std::string&) {});
-        CHECK(!outcome.signedIn && outcome.error == "denied");
-        CHECK(!r.service->Poll());
-        CHECK(r.service->Active()->name.empty());
+        EXPECT_FALSE(outcome.signedIn);
+        EXPECT_EQ(outcome.error, "denied");
+        EXPECT_FALSE(r.service->Poll());
+        EXPECT_TRUE(r.service->Active()->name.empty());
         AccountService::ConnectLogin none;
-        CHECK(!r.service->SignInForConnect(none, [](const std::string&, const std::string&) {}).signedIn);
+        EXPECT_FALSE(
+            r.service->SignInForConnect(none, [](const std::string&, const std::string&) {}).signedIn);
     }
 
-    void LinkedAccounts() {
+    TEST(AccountService, LinkedAccounts) {
         Rig r;
         auto& service = *r.service;
         service.AddMicrosoft("Another", "accounts/auth-other.json");
         const auto other = service.ActiveId();
         service.AddMicrosoft("notchyves", "accounts/auth-bedrock.json");
         const auto bedrock = service.ActiveId();
-        CHECK(service.ForEdition(AccountEdition::Bedrock)->id == bedrock);
-        CHECK(service.ForEdition(AccountEdition::Java) == nullptr);
-        CHECK(service.EditionError(AccountEdition::Java).find("Java account") != std::string::npos);
+        EXPECT_EQ(service.ForEdition(AccountEdition::Bedrock)->id, bedrock);
+        EXPECT_EQ(service.ForEdition(AccountEdition::Java), nullptr);
+        EXPECT_THAT(service.EditionError(AccountEdition::Java), testing::HasSubstr("Java account"));
         service.AddMicrosoft("notchyves", "accounts/java-auth-java.json");
         const auto java = service.ActiveId();
-        CHECK(java != bedrock);
-        CHECK(service.ForEdition(AccountEdition::Bedrock) == nullptr);
-        CHECK(service.EditionError(AccountEdition::Bedrock).find("Bedrock account") != std::string::npos);
-        CHECK(!service.HasBedrockAccount());
-        CHECK(!service.Link(java));
+        EXPECT_NE(java, bedrock);
+        EXPECT_EQ(service.ForEdition(AccountEdition::Bedrock), nullptr);
+        EXPECT_THAT(service.EditionError(AccountEdition::Bedrock), testing::HasSubstr("Bedrock account"));
+        EXPECT_FALSE(service.HasBedrockAccount());
+        EXPECT_FALSE(service.Link(java));
         service.SetSkin(java, "linked-skin.png", "linked-cape.png");
-        CHECK(service.Link(bedrock));
-        CHECK(service.ForEdition(AccountEdition::Bedrock)->skin == "linked-skin.png");
-        CHECK(service.ForEdition(AccountEdition::Bedrock)->cape == "linked-cape.png");
+        EXPECT_TRUE(service.Link(bedrock));
+        EXPECT_EQ(service.ForEdition(AccountEdition::Bedrock)->skin, "linked-skin.png");
+        EXPECT_EQ(service.ForEdition(AccountEdition::Bedrock)->cape, "linked-cape.png");
         service.SetSkin(bedrock, "new-skin.png", "");
-        CHECK(service.ForEdition(AccountEdition::Java)->skin == "new-skin.png");
-        CHECK(service.ForEdition(AccountEdition::Java)->cape.empty());
-        CHECK(service.ActiveId() == java);
-        CHECK(service.ForEdition(AccountEdition::Bedrock)->id == bedrock);
-        CHECK(service.ForEdition(AccountEdition::Java)->id == java);
-        CHECK(service.EditionError(AccountEdition::Bedrock).empty());
-        CHECK(service.EditionError(AccountEdition::Java).empty());
-        CHECK(service.HasBedrockAccount());
-        CHECK(service.BedrockAuthPath().ends_with("accounts/auth-bedrock.json"));
+        EXPECT_EQ(service.ForEdition(AccountEdition::Java)->skin, "new-skin.png");
+        EXPECT_TRUE(service.ForEdition(AccountEdition::Java)->cape.empty());
+        EXPECT_EQ(service.ActiveId(), java);
+        EXPECT_EQ(service.ForEdition(AccountEdition::Bedrock)->id, bedrock);
+        EXPECT_EQ(service.ForEdition(AccountEdition::Java)->id, java);
+        EXPECT_TRUE(service.EditionError(AccountEdition::Bedrock).empty());
+        EXPECT_TRUE(service.EditionError(AccountEdition::Java).empty());
+        EXPECT_TRUE(service.HasBedrockAccount());
+        EXPECT_TRUE(service.BedrockAuthPath().ends_with("accounts/auth-bedrock.json"));
         auto bedrockLogin = service.OpenConnectLogin(service.ForEdition(AccountEdition::Bedrock));
         auto javaLogin = service.OpenConnectLogin(service.ForEdition(AccountEdition::Java));
-        CHECK(bedrockLogin.authPath.ends_with("accounts/auth-bedrock.json"));
-        CHECK(javaLogin.authPath.ends_with("accounts/java-auth-java.json"));
-        CHECK(bedrockLogin.authPath != javaLogin.authPath);
-        CHECK(!service.Link(other));
-        CHECK(service.SetActive(bedrock));
-        CHECK(service.ForEdition(AccountEdition::Java)->id == java);
-        CHECK(service.SetActive(java));
+        EXPECT_TRUE(bedrockLogin.authPath.ends_with("accounts/auth-bedrock.json"));
+        EXPECT_TRUE(javaLogin.authPath.ends_with("accounts/java-auth-java.json"));
+        EXPECT_NE(bedrockLogin.authPath, javaLogin.authPath);
+        EXPECT_FALSE(service.Link(other));
+        EXPECT_TRUE(service.SetActive(bedrock));
+        EXPECT_EQ(service.ForEdition(AccountEdition::Java)->id, java);
+        EXPECT_TRUE(service.SetActive(java));
         r.Make(false, "");
-        CHECK(r.service->ActiveId() == java);
-        CHECK(r.service->ForEdition(AccountEdition::Bedrock)->id == bedrock);
-        CHECK(r.service->ForEdition(AccountEdition::Bedrock)->skin == "new-skin.png" &&
-              r.service->ForEdition(AccountEdition::Java)->skin == "new-skin.png");
-        CHECK(r.service->Unlink(bedrock));
-        CHECK(r.service->ForEdition(AccountEdition::Bedrock) == nullptr);
-        CHECK(r.service->Link(bedrock));
+        EXPECT_EQ(r.service->ActiveId(), java);
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Bedrock)->id, bedrock);
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Bedrock)->skin, "new-skin.png");
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Java)->skin, "new-skin.png");
+        EXPECT_TRUE(r.service->Unlink(bedrock));
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Bedrock), nullptr);
+        EXPECT_TRUE(r.service->Link(bedrock));
         r.service->Remove(bedrock);
-        CHECK(r.service->ForEdition(AccountEdition::Bedrock) == nullptr);
-        CHECK(r.service->Active()->linkedId.empty());
-        CHECK(r.service->Link(other)); // explicit linking is allowed for different names
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Bedrock), nullptr);
+        EXPECT_TRUE(r.service->Active()->linkedId.empty());
+        EXPECT_TRUE(r.service->Link(other)); // explicit linking is allowed for different names
         r.service->AddOffline("LocalPlayer");
-        CHECK(r.service->ForEdition(AccountEdition::Bedrock)->name == "LocalPlayer");
-        CHECK(r.service->ForEdition(AccountEdition::Java)->name == "LocalPlayer");
-        CHECK(!r.service->Link(java));
-        CHECK(r.service->SetActive(other));
-        CHECK(r.service->ForEdition(AccountEdition::Java)->id == java);
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Bedrock)->name, "LocalPlayer");
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Java)->name, "LocalPlayer");
+        EXPECT_FALSE(r.service->Link(java));
+        EXPECT_TRUE(r.service->SetActive(other));
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Java)->id, java);
         // Reauthentication with a new auth file must not assume the username proves identity.
         r.service->AddMicrosoft("notchyves", "accounts/java-auth-new.json");
-        CHECK(r.service->ActiveId() == java);
-        CHECK(r.service->ForEdition(AccountEdition::Bedrock) == nullptr);
-        CHECK(r.service->SetActive(other));
-        CHECK(r.service->ForEdition(AccountEdition::Java) == nullptr);
+        EXPECT_EQ(r.service->ActiveId(), java);
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Bedrock), nullptr);
+        EXPECT_TRUE(r.service->SetActive(other));
+        EXPECT_EQ(r.service->ForEdition(AccountEdition::Java), nullptr);
     }
 
-    void ConnectCancelAndStopCancelLogin() {
+    TEST(AccountService, ConnectCancelAndStopCancelLogin) {
         Rig r;
         r.script.blockUntilCancel = true;
         auto connect = r.service->OpenConnectLogin();
@@ -632,7 +645,8 @@ namespace {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         worker.join();
-        CHECK(!outcome.signedIn && outcome.error == "cancelled");
+        EXPECT_FALSE(outcome.signedIn);
+        EXPECT_EQ(outcome.error, "cancelled");
 
         Rig stopRig;
         stopRig.script.blockUntilCancel = true;
@@ -642,32 +656,6 @@ namespace {
         });
         stopRig.service->Stop();
         blocked.join();
-        CHECK(stopRig.script.cancels >= 1);
+        EXPECT_GE(stopRig.script.cancels, 1);
     }
-}
-
-int main() {
-    SignInSuccess();
-    SignInFailure();
-    SignInUnnamed();
-    CancelRemovesAuthFile();
-    SupersededFlowIgnored();
-    CancelAfterDoneDropsResult();
-    Unavailable();
-    BackfillAndThrottle();
-    BackfillFailureLogged();
-    NoteGamertagApplied();
-    ActiveAndPersistence();
-    JavaAccountPersistence();
-    LinkedAccounts();
-    LegacyMigration();
-    StopWaitsForRunningWork();
-    RejectedSubmitDoesNotWedgeStop();
-    ConcurrentPollAndNotes();
-    ConnectSignInNamesUnnamedAccount();
-    ConnectSignInKeepsNamedAccount();
-    ConnectSignInFailureReportsError();
-    ConnectCancelAndStopCancelLogin();
-    std::printf("%d checks, %d failures\n", checks, failures);
-    return failures ? 1 : 0;
 }

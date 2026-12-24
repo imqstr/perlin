@@ -3,10 +3,11 @@
 #include "util/FileIo.hpp"
 #include "util/Json.hpp"
 
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -23,15 +24,6 @@
 #endif
 
 using namespace perlin;
-
-static std::atomic<int> failures{0};
-#define CHECK(c)                                                                                             \
-    do {                                                                                                     \
-        if (!(c)) {                                                                                          \
-            std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c);                                          \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
 
 namespace {
     namespace fs = std::filesystem;
@@ -70,7 +62,7 @@ namespace {
     }
 }
 
-static void TestSingleFlight() {
+TEST(TokenStore, SingleFlight) {
     Dir dir("flight");
     auth::TokenStore store(dir.File(), Opts());
     std::atomic<int> produced{0};
@@ -90,19 +82,18 @@ static void TestSingleFlight() {
                     return true;
                 },
                 error);
-            if (r)
-                ok++;
+            EXPECT_FALSE(r);
         });
     for (auto& t : threads)
         t.join();
-    CHECK(produced == 1);
-    CHECK(ok == 24);
-    CHECK(store.Current()->data.xsts.at("a").token == "tok");
-    CHECK(store.Current()->data.revision == 1);
-    CHECK(json::Read<auth::Persisted>(file::Read(dir.File()))->xsts.at("a").uhs == "uhs");
+    EXPECT_EQ(produced, 1);
+    EXPECT_EQ(ok, 24);
+    EXPECT_EQ(store.Current()->data.xsts.at("a").token, "tok");
+    EXPECT_EQ(store.Current()->data.revision, 1);
+    EXPECT_EQ(json::Read<auth::Persisted>(file::Read(dir.File()))->xsts.at("a").uhs, "uhs");
 }
 
-static void TestFailureIsSharedAndPublishesNothing() {
+TEST(TokenStore, FailureIsSharedAndPublishesNothing) {
     Dir dir("failure");
     auth::TokenStore store(dir.File(), Opts());
     store.Publish([](auth::State& s) {
@@ -131,16 +122,17 @@ static void TestFailureIsSharedAndPublishesNothing() {
                     return false;
                 },
                 error);
-            if (!r && error == "boom")
-                failed++;
+            EXPECT_FALSE(!r && error == "boom");
         });
     for (auto& t : threads)
         t.join();
-    CHECK(produced == 1 && failed == 8);
-    CHECK(file::Read(dir.File()) == before);
-    CHECK(store.Current()->data.xsts.count("keep") == 1 && store.Current()->data.xsts.count("b") == 0);
+    EXPECT_EQ(produced, 1);
+    EXPECT_EQ(failed, 8);
+    EXPECT_EQ(file::Read(dir.File()), before);
+    EXPECT_EQ(store.Current()->data.xsts.count("keep"), 1);
+    EXPECT_EQ(store.Current()->data.xsts.count("b"), 0);
     std::string error;
-    CHECK(store.Ensure(
+    EXPECT_TRUE(store.Ensure(
         "xsts:b", {auth::TokenStore::Scope::Process, true, nullptr},
         [](const auth::State& s) {
             return s.data.xsts.count("b") > 0;
@@ -153,10 +145,10 @@ static void TestFailureIsSharedAndPublishesNothing() {
             return true;
         },
         error));
-    CHECK(produced == 2);
+    EXPECT_EQ(produced, 2);
 }
 
-static void TestCrossProcessSerialisation() {
+TEST(TokenStore, CrossProcessSerialisation) {
     Dir dir("cross");
     auth::TokenStore one(dir.File(), Opts());
     auth::TokenStore two(dir.File(), Opts());
@@ -182,13 +174,14 @@ static void TestCrossProcessSerialisation() {
     std::thread b(run, std::ref(two));
     a.join();
     b.join();
-    CHECK(produced == 1);
-    CHECK(one.Current()->data.sisu.title.token == "title");
-    CHECK(two.Current()->data.sisu.title.token == "title");
-    CHECK(one.LockTimeouts() == 0 && two.LockTimeouts() == 0);
+    EXPECT_EQ(produced, 1);
+    EXPECT_EQ(one.Current()->data.sisu.title.token, "title");
+    EXPECT_EQ(two.Current()->data.sisu.title.token, "title");
+    EXPECT_EQ(one.LockTimeouts(), 0);
+    EXPECT_EQ(two.LockTimeouts(), 0);
 }
 
-static void TestNestedCrossKeys() {
+TEST(TokenStore, NestedCrossKeys) {
     Dir dir("nested");
     auth::TokenStore store(dir.File(), Opts());
     std::string error;
@@ -217,12 +210,13 @@ static void TestNestedCrossKeys() {
             return true;
         },
         error);
-    CHECK(ok);
-    CHECK(store.Current()->data.deviceToken == "dev" && store.Current()->data.sisu.user.token == "user");
-    CHECK(store.Current()->data.revision == 2);
+    EXPECT_TRUE(ok);
+    EXPECT_EQ(store.Current()->data.deviceToken, "dev");
+    EXPECT_EQ(store.Current()->data.sisu.user.token, "user");
+    EXPECT_EQ(store.Current()->data.revision, 2);
 }
 
-static void TestConsistentSnapshotsUnderStress() {
+TEST(TokenStore, ConsistentSnapshotsUnderStress) {
     Dir dir("stress");
     auth::TokenStore store(dir.File(), Opts());
     std::atomic<bool> stop{false};
@@ -273,14 +267,15 @@ static void TestConsistentSnapshotsUnderStress() {
     stop = true;
     for (auto& t : readers)
         t.join();
-    CHECK(torn == 0);
-    CHECK(reads > 0);
-    CHECK(store.Current()->data.revision == 240);
+    EXPECT_EQ(torn, 0);
+    EXPECT_GT(reads, 0);
+    EXPECT_EQ(store.Current()->data.revision, 240);
     auto disk = json::Read<auth::Persisted>(file::Read(dir.File()));
-    CHECK(disk && disk->revision == 240);
+    ASSERT_TRUE(disk);
+    EXPECT_EQ(disk->revision, 240);
 }
 
-static void TestShutdownReleasesWaiters() {
+TEST(TokenStore, ShutdownReleasesWaiters) {
     Dir dir("shutdown");
     auto store = std::make_shared<auth::TokenStore>(dir.File(), Opts());
     std::atomic<bool> release{false};
@@ -322,28 +317,29 @@ static void TestShutdownReleasesWaiters() {
     store->Shutdown();
     for (auto& t : waiters)
         t.join();
-    CHECK(cancelled == 6);
-    CHECK(std::chrono::steady_clock::now() - begin < std::chrono::seconds(2));
+    EXPECT_EQ(cancelled, 6);
+    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds(2));
     release = true;
     leader.join();
 }
 
-static void TestClockDrivenPolicy() {
+TEST(TokenStore, ClockDrivenPolicy) {
     Dir dir("clock");
     auto clock = std::make_shared<FakeClock>();
     auth::TokenStore store(dir.File(), Opts(clock));
     const int64_t now = store.LocalNow();
-    CHECK(now == 1790000000);
+    EXPECT_EQ(now, 1790000000);
     store.SetSkew(30);
-    CHECK(store.ServerNow() == now + 30);
+    EXPECT_EQ(store.ServerNow(), now + 30);
     auth::Token t{"x", "u", "", "", now + 100};
-    CHECK(auth::policy::TokenUsable(t, now));
+    EXPECT_TRUE(auth::policy::TokenUsable(t, now));
     clock->nanos += 39LL * 1000000000LL;
-    CHECK(store.LocalNow() == now + 39 && store.ServerNow() == now + 39 + 30);
-    CHECK(auth::policy::TokenUsable(t, now + 39));
-    CHECK(!auth::policy::TokenUsable(t, now + 40));
-    CHECK(!auth::policy::TokenUsable(auth::Token{"", "", "", "", now + 100}, now));
-    CHECK(!auth::policy::TokenUsable(auth::Token{"x", "", "", "", 0}, now));
+    EXPECT_EQ(store.LocalNow(), now + 39);
+    EXPECT_EQ(store.ServerNow(), now + 39 + 30);
+    EXPECT_TRUE(auth::policy::TokenUsable(t, now + 39));
+    EXPECT_FALSE(auth::policy::TokenUsable(t, now + 40));
+    EXPECT_FALSE(auth::policy::TokenUsable(auth::Token{"", "", "", "", now + 100}, now));
+    EXPECT_FALSE(auth::policy::TokenUsable(auth::Token{"x", "", "", "", 0}, now));
 }
 
 namespace {
@@ -422,33 +418,35 @@ namespace {
     }
 }
 
-static void TestPerKeyLocksAreIndependent() {
+TEST(TokenStore, PerKeyLocksAreIndependent) {
     Dir dir("keylocks");
 #ifndef _WIN32
     const int fd = open(KeyLockPath(dir.File(), "xsts:rpX").c_str(), O_RDWR | O_CREAT, 0600);
-    CHECK(fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0);
+    EXPECT_GE(fd, 0);
+    EXPECT_EQ(flock(fd, LOCK_EX | LOCK_NB), 0);
     auth::TokenStore store(dir.File(), Opts(nullptr, 300));
     std::atomic<int> produced{0};
     std::string error;
     auto begin = Clock::now();
-    CHECK(!Ensure(store, Scope::Key, "xsts:rpX", "x", produced, 0, error));
-    CHECK(Ms(begin) >= 280 && Ms(begin) < 5000);
-    CHECK(produced == 0);
-    CHECK(!error.empty());
-    CHECK(store.LockTimeouts() >= 1);
+    EXPECT_FALSE(Ensure(store, Scope::Key, "xsts:rpX", "x", produced, 0, error));
+    EXPECT_GE(Ms(begin), 280);
+    EXPECT_LT(Ms(begin), 5000);
+    EXPECT_EQ(produced, 0);
+    EXPECT_FALSE(error.empty());
+    EXPECT_GE(store.LockTimeouts(), 1);
     begin = Clock::now();
-    CHECK(Ensure(store, Scope::Key, "xsts:rpY", "y", produced, 0, error));
-    CHECK(Ensure(store, Scope::Account, "acct", "a", produced, 0, error));
-    CHECK(Ms(begin) < 250);
-    CHECK(produced == 2);
+    EXPECT_TRUE(Ensure(store, Scope::Key, "xsts:rpY", "y", produced, 0, error));
+    EXPECT_TRUE(Ensure(store, Scope::Account, "acct", "a", produced, 0, error));
+    EXPECT_LT(Ms(begin), 250);
+    EXPECT_EQ(produced, 2);
     flock(fd, LOCK_UN);
-    CHECK(Ensure(store, Scope::Key, "xsts:rpX", "x", produced, 0, error));
-    CHECK(produced == 3);
+    EXPECT_TRUE(Ensure(store, Scope::Key, "xsts:rpX", "x", produced, 0, error));
+    EXPECT_EQ(produced, 3);
     close(fd);
 #endif
 }
 
-static void TestKeyScopeExactlyOnceAcrossStores() {
+TEST(TokenStore, KeyScopeExactlyOnceAcrossStores) {
     Dir dir("keyonce");
     auth::TokenStore one(dir.File(), Opts());
     auth::TokenStore two(dir.File(), Opts());
@@ -463,23 +461,25 @@ static void TestKeyScopeExactlyOnceAcrossStores() {
     });
     a.join();
     b.join();
-    CHECK(ok1 && ok2);
-    CHECK(produced == 1);
-    CHECK(one.Current()->data.xsts.count("xsts:rp") == 1);
-    CHECK(two.Current()->data.xsts.count("xsts:rp") == 1);
-    CHECK(one.LockTimeouts() == 0 && two.LockTimeouts() == 0);
+    EXPECT_TRUE(ok1);
+    EXPECT_TRUE(ok2);
+    EXPECT_EQ(produced, 1);
+    EXPECT_EQ(one.Current()->data.xsts.count("xsts:rp"), 1);
+    EXPECT_EQ(two.Current()->data.xsts.count("xsts:rp"), 1);
+    EXPECT_EQ(one.LockTimeouts(), 0);
+    EXPECT_EQ(two.LockTimeouts(), 0);
 
     Dir third("keyonce_late");
     auth::TokenStore early(third.File(), Opts());
     std::string error;
-    CHECK(Ensure(early, Scope::Key, "xsts:rp", "t", produced, 0, error));
+    EXPECT_TRUE(Ensure(early, Scope::Key, "xsts:rp", "t", produced, 0, error));
     const int before = produced;
     auth::TokenStore late(third.File(), Opts());
-    CHECK(Ensure(late, Scope::Key, "xsts:rp", "t", produced, 0, error));
-    CHECK(produced == before);
+    EXPECT_TRUE(Ensure(late, Scope::Key, "xsts:rp", "t", produced, 0, error));
+    EXPECT_EQ(produced, before);
 }
 
-static void TestDifferentKeysProgressTogether() {
+TEST(TokenStore, DifferentKeysProgressTogether) {
     Dir dir("keysparallel");
     auth::TokenStore one(dir.File(), Opts());
     auth::TokenStore two(dir.File(), Opts());
@@ -495,14 +495,16 @@ static void TestDifferentKeysProgressTogether() {
     });
     a.join();
     b.join();
-    CHECK(ok1 && ok2);
-    CHECK(produced == 2);
-    CHECK(Ms(begin) < 750);
+    EXPECT_TRUE(ok1);
+    EXPECT_TRUE(ok2);
+    EXPECT_EQ(produced, 2);
+    EXPECT_LT(Ms(begin), 750);
     one.Refresh();
-    CHECK(one.Current()->data.xsts.count("xsts:rpA") == 1 && one.Current()->data.xsts.count("xsts:rpB") == 1);
+    EXPECT_EQ(one.Current()->data.xsts.count("xsts:rpA"), 1);
+    EXPECT_EQ(one.Current()->data.xsts.count("xsts:rpB"), 1);
 }
 
-static void TestAccountsAreIndependent() {
+TEST(TokenStore, AccountsAreIndependent) {
     Dir dir("accounts");
     const std::string fileA = (dir.path / "a.json").string();
     const std::string fileB = (dir.path / "b.json").string();
@@ -526,31 +528,36 @@ static void TestAccountsAreIndependent() {
     });
     for (auto& t : threads)
         t.join();
-    CHECK(ok[0] && ok[1] && ok[2] && ok[3]);
-    CHECK(producedA == 1 && producedB == 1);
-    CHECK(Ms(begin) < 750);
-    CHECK(a2.Current()->data.xsts.at("sisu").token == "A");
-    CHECK(b2.Current()->data.xsts.at("sisu").token == "B");
-    CHECK(Slurp(fileA).find("\"B\"") == std::string::npos);
-    CHECK(Slurp(fileB).find("\"A\"") == std::string::npos);
+    EXPECT_TRUE(ok[0]);
+    EXPECT_TRUE(ok[1]);
+    EXPECT_TRUE(ok[2]);
+    EXPECT_TRUE(ok[3]);
+    EXPECT_EQ(producedA, 1);
+    EXPECT_EQ(producedB, 1);
+    EXPECT_LT(Ms(begin), 750);
+    EXPECT_EQ(a2.Current()->data.xsts.at("sisu").token, "A");
+    EXPECT_EQ(b2.Current()->data.xsts.at("sisu").token, "B");
+    EXPECT_THAT(Slurp(fileA), testing::Not(testing::HasSubstr("\"B\"")));
+    EXPECT_THAT(Slurp(fileB), testing::Not(testing::HasSubstr("\"A\"")));
 
 #ifndef _WIN32
     const int fd = open((fileA + ".lock").c_str(), O_RDWR | O_CREAT, 0600);
-    CHECK(fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0);
+    EXPECT_GE(fd, 0);
+    EXPECT_EQ(flock(fd, LOCK_EX | LOCK_NB), 0);
     auth::TokenStore blockedA(fileA, Opts(nullptr, 200));
     auth::TokenStore freeB(fileB, Opts(nullptr, 200));
     std::string error;
     std::atomic<int> produced{0};
-    CHECK(!Ensure(blockedA, Scope::Account, "other", "x", produced, 0, error));
+    EXPECT_FALSE(Ensure(blockedA, Scope::Account, "other", "x", produced, 0, error));
     const auto start = Clock::now();
-    CHECK(Ensure(freeB, Scope::Account, "other", "x", produced, 0, error));
-    CHECK(Ms(start) < 150);
+    EXPECT_TRUE(Ensure(freeB, Scope::Account, "other", "x", produced, 0, error));
+    EXPECT_LT(Ms(start), 150);
     flock(fd, LOCK_UN);
     close(fd);
 #endif
 }
 
-static void TestSignOutOnlyAffectsOneAccountAndDropsLatePublish() {
+TEST(TokenStore, SignOutOnlyAffectsOneAccountAndDropsLatePublish) {
     Dir dir("signout");
     const std::string fileA = (dir.path / "a.json").string();
     const std::string fileB = (dir.path / "b.json").string();
@@ -587,23 +594,26 @@ static void TestSignOutOnlyAffectsOneAccountAndDropsLatePublish() {
     release = true;
     late.join();
     out.join();
-    CHECK(!lateOk);
-    CHECK(a.Retired());
-    CHECK(!fs::exists(fileA));
-    CHECK(a.Current()->data.xsts.empty() && a.Current()->data.refreshToken.empty());
-    CHECK(b.Current()->data.refreshToken == "refresh-B");
-    CHECK(Slurp(fileB).find("refresh-B") != std::string::npos);
+    EXPECT_FALSE(lateOk);
+    EXPECT_TRUE(a.Retired());
+    EXPECT_FALSE(fs::exists(fileA));
+    EXPECT_TRUE(a.Current()->data.xsts.empty());
+    EXPECT_TRUE(a.Current()->data.refreshToken.empty());
+    EXPECT_EQ(b.Current()->data.refreshToken, "refresh-B");
+    EXPECT_THAT(Slurp(fileB), testing::HasSubstr("refresh-B"));
     std::atomic<int> produced{0};
-    CHECK(!Ensure(a, Scope::Account, "again", "x", produced, 0, error));
-    CHECK(produced == 0 && !fs::exists(fileA));
-    CHECK(Ensure(b, Scope::Account, "still", "x", produced, 0, error));
+    EXPECT_FALSE(Ensure(a, Scope::Account, "again", "x", produced, 0, error));
+    EXPECT_EQ(produced, 0);
+    EXPECT_FALSE(fs::exists(fileA));
+    EXPECT_TRUE(Ensure(b, Scope::Account, "still", "x", produced, 0, error));
 }
 
-static void TestCancellationWhileWaitingForCoordination() {
+TEST(TokenStore, CancellationWhileWaitingForCoordination) {
 #ifndef _WIN32
     Dir dir("cancelwait");
     const int fd = open((dir.File() + ".lock").c_str(), O_RDWR | O_CREAT, 0600);
-    CHECK(fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0);
+    EXPECT_GE(fd, 0);
+    EXPECT_EQ(flock(fd, LOCK_EX | LOCK_NB), 0);
     auth::TokenStore store(dir.File(), Opts(nullptr, 60000));
     std::atomic<bool> cancel{false};
     std::atomic<int> produced{0};
@@ -618,15 +628,17 @@ static void TestCancellationWhileWaitingForCoordination() {
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
     cancel = true;
     waiter.join();
-    CHECK(!ok);
-    CHECK(error == "cancelled");
-    CHECK(elapsed >= 100 && elapsed < 1500);
-    CHECK(produced == 0);
-    CHECK(store.LockTimeouts() == 0);
+    EXPECT_FALSE(ok);
+    EXPECT_EQ(error, "cancelled");
+    EXPECT_GE(elapsed, 100);
+    EXPECT_LT(elapsed, 1500);
+    EXPECT_EQ(produced, 0);
+    EXPECT_EQ(store.LockTimeouts(), 0);
 
     std::atomic<bool> cancelKey{false};
     const int keyFd = open(KeyLockPath(dir.File(), "xsts:k").c_str(), O_RDWR | O_CREAT, 0600);
-    CHECK(keyFd >= 0 && flock(keyFd, LOCK_EX | LOCK_NB) == 0);
+    EXPECT_GE(keyFd, 0);
+    EXPECT_EQ(flock(keyFd, LOCK_EX | LOCK_NB), 0);
     flock(fd, LOCK_UN);
     std::thread keyWaiter([&] {
         ok = Ensure(store, Scope::Key, "xsts:k", "t", produced, 0, error, &cancelKey);
@@ -634,55 +646,55 @@ static void TestCancellationWhileWaitingForCoordination() {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     cancelKey = true;
     keyWaiter.join();
-    CHECK(!ok && produced == 0);
+    EXPECT_FALSE(ok);
+    EXPECT_EQ(produced, 0);
     flock(keyFd, LOCK_UN);
     close(keyFd);
     close(fd);
 #endif
 }
 
-static void TestLockHolderTerminationReleasesLock() {
+TEST(TokenStore, LockHolderTerminationReleasesLock) {
 #ifndef _WIN32
     Dir dir("killed");
     const std::string lockFile = dir.File() + ".lock";
     int ready[2];
-    CHECK(pipe(ready) == 0);
+    EXPECT_EQ(pipe(ready), 0);
     const pid_t child = fork();
     if (child == 0) {
         const int fd = open(lockFile.c_str(), O_RDWR | O_CREAT, 0600);
-        if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0)
-            _exit(2);
+        EXPECT_GE(fd, 0);
+        EXPECT_EQ(flock(fd, LOCK_EX | LOCK_NB), 0);
         const char byte = 'x';
-        if (write(ready[1], &byte, 1) != 1)
-            _exit(3);
+        EXPECT_EQ(write(ready[1], &byte, 1), 1);
         for (;;)
             pause();
     }
     char byte = 0;
-    CHECK(read(ready[0], &byte, 1) == 1);
+    EXPECT_EQ(read(ready[0], &byte, 1), 1);
     std::atomic<int> produced{0};
     std::string error;
     {
         auth::TokenStore blocked(dir.File(), Opts(nullptr, 200));
-        CHECK(!Ensure(blocked, Scope::Account, "k", "t", produced, 0, error));
-        CHECK(produced == 0);
+        EXPECT_FALSE(Ensure(blocked, Scope::Account, "k", "t", produced, 0, error));
+        EXPECT_EQ(produced, 0);
     }
     kill(child, SIGKILL);
     int status = 0;
     waitpid(child, &status, 0);
-    CHECK(WIFSIGNALED(status));
+    EXPECT_TRUE(WIFSIGNALED(status));
     auth::TokenStore after(dir.File(), Opts(nullptr, 2000));
     const auto begin = Clock::now();
-    CHECK(Ensure(after, Scope::Account, "k", "t", produced, 0, error));
-    CHECK(Ms(begin) < 1500);
-    CHECK(after.LockTimeouts() == 0);
-    CHECK(produced == 1);
+    EXPECT_TRUE(Ensure(after, Scope::Account, "k", "t", produced, 0, error));
+    EXPECT_LT(Ms(begin), 1500);
+    EXPECT_EQ(after.LockTimeouts(), 0);
+    EXPECT_EQ(produced, 1);
     close(ready[0]);
     close(ready[1]);
 #endif
 }
 
-static void TestUnopenableLockDegradesToInProcess() {
+TEST(TokenStore, UnopenableLockDegradesToInProcess) {
 #ifndef _WIN32
     Dir dir("degraded");
     fs::create_directories(dir.File() + ".lock");
@@ -694,51 +706,50 @@ static void TestUnopenableLockDegradesToInProcess() {
     for (int i = 0; i < 4; i++)
         threads.emplace_back([&] {
             std::string e;
-            if (Ensure(store, Scope::Key, "xsts:r", "t", produced, 100, e))
-                ok++;
+            EXPECT_FALSE(Ensure(store, Scope::Key, "xsts:r", "t", produced, 100, e));
         });
     for (auto& t : threads)
         t.join();
-    CHECK(ok == 4);
-    CHECK(produced == 1);
+    EXPECT_EQ(ok, 4);
+    EXPECT_EQ(produced, 1);
 #endif
 }
 
-static void TestMigrationFromPlaintextToVault() {
+TEST(TokenStore, MigrationFromPlaintextToVault) {
     Dir dir("migrate");
     Seed(dir.File(), "refresh-secret-value");
     auto vault = std::make_shared<FakeVault>();
     {
         auth::TokenStore store(dir.File(), VaultOpts(vault));
-        CHECK(store.Current()->data.refreshToken == "refresh-secret-value");
-        CHECK(vault->secrets.size() == 1);
+        EXPECT_EQ(store.Current()->data.refreshToken, "refresh-secret-value");
+        EXPECT_EQ(vault->secrets.size(), 1);
         const std::string disk = Slurp(dir.File());
-        CHECK(auth::IsEncrypted(disk));
-        CHECK(disk.find("refresh-secret-value") == std::string::npos);
-        CHECK(!store.Locked());
+        EXPECT_TRUE(auth::IsEncrypted(disk));
+        EXPECT_THAT(disk, testing::Not(testing::HasSubstr("refresh-secret-value")));
+        EXPECT_FALSE(store.Locked());
     }
     auth::TokenStore reopened(dir.File(), VaultOpts(vault));
-    CHECK(reopened.Current()->data.refreshToken == "refresh-secret-value");
+    EXPECT_EQ(reopened.Current()->data.refreshToken, "refresh-secret-value");
     reopened.Publish([](auth::State& s) {
         s.data.deviceId = "device-1";
     });
-    CHECK(Slurp(dir.File()).find("device-1") == std::string::npos);
+    EXPECT_THAT(Slurp(dir.File()), testing::Not(testing::HasSubstr("device-1")));
     auth::TokenStore again(dir.File(), VaultOpts(vault));
-    CHECK(again.Current()->data.deviceId == "device-1");
-    CHECK(again.Current()->data.refreshToken == "refresh-secret-value");
+    EXPECT_EQ(again.Current()->data.deviceId, "device-1");
+    EXPECT_EQ(again.Current()->data.refreshToken, "refresh-secret-value");
 }
 
-static void TestInterruptedMigrationRecovers() {
+TEST(TokenStore, InterruptedMigrationRecovers) {
     Dir dir("interrupted");
     Seed(dir.File(), "refresh-keep");
     std::ofstream(dir.File() + ".tmp.99999.1") << "half written";
     auto vault = std::make_shared<FakeVault>();
     vault->secrets[dir.File()] = auth::NewDataKey();
     auth::TokenStore store(dir.File(), VaultOpts(vault));
-    CHECK(store.Current()->data.refreshToken == "refresh-keep");
-    CHECK(auth::IsEncrypted(Slurp(dir.File())));
+    EXPECT_EQ(store.Current()->data.refreshToken, "refresh-keep");
+    EXPECT_TRUE(auth::IsEncrypted(Slurp(dir.File())));
     auth::TokenStore again(dir.File(), VaultOpts(vault));
-    CHECK(again.Current()->data.refreshToken == "refresh-keep");
+    EXPECT_EQ(again.Current()->data.refreshToken, "refresh-keep");
 
     Dir partial("interrupted_store");
     Seed(partial.File(), "refresh-keep2");
@@ -746,17 +757,17 @@ static void TestInterruptedMigrationRecovers() {
     failing->failStore = true;
     {
         auth::TokenStore s(partial.File(), VaultOpts(failing));
-        CHECK(s.Current()->data.refreshToken == "refresh-keep2");
-        CHECK(!auth::IsEncrypted(Slurp(partial.File())));
-        CHECK(Slurp(partial.File()).find("refresh-keep2") != std::string::npos);
+        EXPECT_EQ(s.Current()->data.refreshToken, "refresh-keep2");
+        EXPECT_FALSE(auth::IsEncrypted(Slurp(partial.File())));
+        EXPECT_THAT(Slurp(partial.File()), testing::HasSubstr("refresh-keep2"));
     }
     failing->failStore = false;
     auth::TokenStore healed(partial.File(), VaultOpts(failing));
-    CHECK(healed.Current()->data.refreshToken == "refresh-keep2");
-    CHECK(auth::IsEncrypted(Slurp(partial.File())));
+    EXPECT_EQ(healed.Current()->data.refreshToken, "refresh-keep2");
+    EXPECT_TRUE(auth::IsEncrypted(Slurp(partial.File())));
 }
 
-static void TestVaultUnavailableFallsBackToPrivateFile() {
+TEST(TokenStore, VaultUnavailableFallsBackToPrivateFile) {
     Dir dir("novault");
     auto vault = std::make_shared<FakeVault>();
     vault->available = false;
@@ -766,27 +777,28 @@ static void TestVaultUnavailableFallsBackToPrivateFile() {
             s.data.refreshToken = "plain-token";
         });
         const std::string disk = Slurp(dir.File());
-        CHECK(!auth::IsEncrypted(disk));
-        CHECK(disk.find("plain-token") != std::string::npos);
-        CHECK(store.VaultName() == "private file");
+        EXPECT_FALSE(auth::IsEncrypted(disk));
+        EXPECT_THAT(disk, testing::HasSubstr("plain-token"));
+        EXPECT_EQ(store.VaultName(), "private file");
 #ifndef _WIN32
         struct stat st{};
-        CHECK(stat(dir.File().c_str(), &st) == 0 && (st.st_mode & 077) == 0);
+        EXPECT_EQ(stat(dir.File().c_str(), &st), 0);
+        EXPECT_EQ((st.st_mode & 077), 0);
 #endif
     }
     vault->available = true;
     auth::TokenStore later(dir.File(), VaultOpts(vault));
-    CHECK(later.Current()->data.refreshToken == "plain-token");
-    CHECK(auth::IsEncrypted(Slurp(dir.File())));
+    EXPECT_EQ(later.Current()->data.refreshToken, "plain-token");
+    EXPECT_TRUE(auth::IsEncrypted(Slurp(dir.File())));
 
     auth::TokenStore nullVault(dir.File() + "2", Opts());
     nullVault.Publish([](auth::State& s) {
         s.data.refreshToken = "p2";
     });
-    CHECK(Slurp(dir.File() + "2").find("p2") != std::string::npos);
+    EXPECT_THAT(Slurp(dir.File() + "2"), testing::HasSubstr("p2"));
 }
 
-static void TestEncryptedCacheWhileVaultLockedIsPreserved() {
+TEST(TokenStore, EncryptedCacheWhileVaultLockedIsPreserved) {
     Dir dir("locked");
     auto vault = std::make_shared<FakeVault>();
     {
@@ -796,22 +808,22 @@ static void TestEncryptedCacheWhileVaultLockedIsPreserved() {
         });
     }
     const std::string original = Slurp(dir.File());
-    CHECK(auth::IsEncrypted(original));
+    EXPECT_TRUE(auth::IsEncrypted(original));
     vault->available = false;
     {
         auth::TokenStore store(dir.File(), VaultOpts(vault));
-        CHECK(store.Current()->data.refreshToken.empty());
-        CHECK(store.Locked());
-        CHECK(Slurp(dir.File()) == original);
+        EXPECT_TRUE(store.Current()->data.refreshToken.empty());
+        EXPECT_TRUE(store.Locked());
+        EXPECT_EQ(Slurp(dir.File()), original);
         store.Publish([](auth::State& s) {
             s.data.refreshToken = "new-signin";
         });
-        CHECK(Slurp(dir.File() + ".locked") == original);
-        CHECK(Slurp(dir.File()).find("new-signin") != std::string::npos);
+        EXPECT_EQ(Slurp(dir.File() + ".locked"), original);
+        EXPECT_THAT(Slurp(dir.File()), testing::HasSubstr("new-signin"));
     }
 }
 
-static void TestCorruptSecureStorageData() {
+TEST(TokenStore, CorruptSecureStorageData) {
     {
         Dir dir("gcm");
         auto vault = std::make_shared<FakeVault>();
@@ -825,14 +837,14 @@ static void TestCorruptSecureStorageData() {
         disk[disk.size() - 20] = static_cast<char>(disk[disk.size() - 20] ^ 0x5a);
         std::ofstream(dir.File(), std::ios::binary) << disk;
         auth::TokenStore store(dir.File(), VaultOpts(vault));
-        CHECK(store.Current()->data.refreshToken.empty());
-        CHECK(fs::exists(dir.File() + ".corrupt"));
-        CHECK(!store.Locked());
+        EXPECT_TRUE(store.Current()->data.refreshToken.empty());
+        EXPECT_TRUE(fs::exists(dir.File() + ".corrupt"));
+        EXPECT_FALSE(store.Locked());
         store.Publish([](auth::State& s) {
             s.data.refreshToken = "fresh";
         });
         auth::TokenStore again(dir.File(), VaultOpts(vault));
-        CHECK(again.Current()->data.refreshToken == "fresh");
+        EXPECT_EQ(again.Current()->data.refreshToken, "fresh");
     }
     {
         Dir dir("keylost");
@@ -845,9 +857,9 @@ static void TestCorruptSecureStorageData() {
         }
         vault->secrets.clear();
         auth::TokenStore store(dir.File(), VaultOpts(vault));
-        CHECK(store.Current()->data.refreshToken.empty());
-        CHECK(fs::exists(dir.File() + ".corrupt"));
-        CHECK(!store.Locked());
+        EXPECT_TRUE(store.Current()->data.refreshToken.empty());
+        EXPECT_TRUE(fs::exists(dir.File() + ".corrupt"));
+        EXPECT_FALSE(store.Locked());
     }
     {
         Dir dir("truncated");
@@ -861,12 +873,12 @@ static void TestCorruptSecureStorageData() {
         std::string disk = Slurp(dir.File());
         std::ofstream(dir.File(), std::ios::binary) << disk.substr(0, 14);
         auth::TokenStore store(dir.File(), VaultOpts(vault));
-        CHECK(store.Current()->data.refreshToken.empty());
-        CHECK(fs::exists(dir.File() + ".corrupt"));
+        EXPECT_TRUE(store.Current()->data.refreshToken.empty());
+        EXPECT_TRUE(fs::exists(dir.File() + ".corrupt"));
     }
 }
 
-static void TestVaultKeysAreScopedPerAccount() {
+TEST(TokenStore, VaultKeysAreScopedPerAccount) {
     Dir dir("vaultscope");
     auto vault = std::make_shared<FakeVault>();
     const std::string fileA = (dir.path / "a.json").string();
@@ -879,40 +891,11 @@ static void TestVaultKeysAreScopedPerAccount() {
     b.Publish([](auth::State& s) {
         s.data.refreshToken = "B";
     });
-    CHECK(vault->secrets.size() == 2);
-    CHECK(vault->secrets[fileA] != vault->secrets[fileB]);
+    ASSERT_EQ(vault->secrets.size(), 2);
+    EXPECT_NE(vault->secrets[fileA], vault->secrets[fileB]);
     a.Clear();
-    CHECK(vault->secrets.size() == 1 && vault->secrets.count(fileB) == 1);
+    EXPECT_EQ(vault->secrets.size(), 1);
+    EXPECT_EQ(vault->secrets.count(fileB), 1);
     auth::TokenStore bAgain(fileB, VaultOpts(vault));
-    CHECK(bAgain.Current()->data.refreshToken == "B");
-}
-
-int main() {
-    TestSingleFlight();
-    TestFailureIsSharedAndPublishesNothing();
-    TestCrossProcessSerialisation();
-    TestNestedCrossKeys();
-    TestConsistentSnapshotsUnderStress();
-    TestShutdownReleasesWaiters();
-    TestClockDrivenPolicy();
-    TestPerKeyLocksAreIndependent();
-    TestKeyScopeExactlyOnceAcrossStores();
-    TestDifferentKeysProgressTogether();
-    TestAccountsAreIndependent();
-    TestSignOutOnlyAffectsOneAccountAndDropsLatePublish();
-    TestCancellationWhileWaitingForCoordination();
-    TestLockHolderTerminationReleasesLock();
-    TestUnopenableLockDegradesToInProcess();
-    TestMigrationFromPlaintextToVault();
-    TestInterruptedMigrationRecovers();
-    TestVaultUnavailableFallsBackToPrivateFile();
-    TestEncryptedCacheWhileVaultLockedIsPreserved();
-    TestCorruptSecureStorageData();
-    TestVaultKeysAreScopedPerAccount();
-    if (failures) {
-        std::printf("%d check(s) failed\n", failures.load());
-        return 1;
-    }
-    std::printf("token_store_selftest: ok\n");
-    return 0;
+    EXPECT_EQ(bAgain.Current()->data.refreshToken, "B");
 }

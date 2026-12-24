@@ -36,16 +36,7 @@
 #endif
 
 namespace perlin::auth_test {
-    extern int failures;
     std::string Jwt(const std::string& headerJson, const std::string& payloadJson);
-
-#define CHECK(c)                                                                                             \
-    do {                                                                                                     \
-        if (!(c)) {                                                                                          \
-            std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c);                                          \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
 
     struct Mock {
         httplib::Server server;
@@ -115,5 +106,4 @@ namespace perlin::auth_test {
         bool Startup(const std::shared_ptr<auth::TokenStore>& store, std::string& err);
         std::optional<json::Document> Disk(const std::string& p = {});
     };
-    void CheckAccountLifecycle();
 }

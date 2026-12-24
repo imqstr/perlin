@@ -1,10 +1,9 @@
 #include "client/features/servers/ServerStatusProbe.hpp"
 
+#include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
-#include <cstdlib>
 #include <future>
-#include <iostream>
 #include <optional>
 #include <vector>
 
@@ -12,13 +11,6 @@ namespace {
     using namespace std::chrono_literals;
     using perlin::SignalingRoute;
     using perlin::servers::ProbeServerStatus;
-
-    void Check(bool success, const char* message) {
-        if (!success) {
-            std::cerr << message << '\n';
-            std::exit(1);
-        }
-    }
 
     void CheckEarlyResponse(bool slowHttps) {
         std::promise<void> blocked;
@@ -50,38 +42,44 @@ namespace {
         });
         const bool arrived = response.wait_for(4s) == std::future_status::ready;
         release.set_value();
-        Check(query.get(), "the server should answer");
-        Check(arrived && response.get() != slowHttps,
-              "the faster scheme must publish while the other is stalled");
-        Check(publications == 1, "a late response must not replace the first result");
+        EXPECT_TRUE(query.get()) << "the server should answer";
+        EXPECT_TRUE(arrived) << "the faster scheme must publish while the other is stalled";
+        EXPECT_NE(response.get(), slowHttps);
+        EXPECT_EQ(publications, 1) << "a late response must not replace the first result";
     }
 }
 
-int main() {
+TEST(ServerStatusProbe, FasterSchemeAnswersFirst) {
     CheckEarlyResponse(true);
     CheckEarlyResponse(false);
+}
 
+TEST(ServerStatusProbe, JoinsTryHttpsFirst) {
     const auto joinRoutes = perlin::SignalingCandidates({19132, 443, true, true});
-    Check(joinRoutes.size() == 4 && joinRoutes[0].https && joinRoutes[0].port == 19132 &&
-              joinRoutes[1].https && joinRoutes[1].port == 443 && !joinRoutes[2].https &&
-              joinRoutes[2].port == 19132 && !joinRoutes[3].https && joinRoutes[3].port == 80,
-          "joins must retain their HTTPS-first fallback order");
+    ASSERT_EQ(joinRoutes.size(), 4) << "joins must retain their HTTPS-first fallback order";
+    EXPECT_TRUE(joinRoutes[0].https);
+    EXPECT_EQ(joinRoutes[0].port, 19132);
+    EXPECT_TRUE(joinRoutes[1].https);
+    EXPECT_EQ(joinRoutes[1].port, 443);
+    EXPECT_FALSE(joinRoutes[2].https);
+    EXPECT_EQ(joinRoutes[2].port, 19132);
+    EXPECT_FALSE(joinRoutes[3].https);
+    EXPECT_EQ(joinRoutes[3].port, 80);
 
     std::vector<uint16_t> attempted;
     const bool answered = ProbeServerStatus(
         {19132, 443, true, false},
         [&](SignalingRoute candidate) -> std::optional<int> {
-            Check(candidate.https, "HTTPS-only addresses must stay on HTTPS");
+            EXPECT_TRUE(candidate.https) << "HTTPS-only addresses must stay on HTTPS";
             attempted.push_back(candidate.port);
             return std::nullopt;
         },
         [](int, auto) {
-            Check(false, "exhausted candidates must not publish a success");
+            ADD_FAILURE() << "exhausted candidates must not publish a success";
         },
         [] {
             return false;
         });
-    Check(!answered && attempted == std::vector<uint16_t>{19132, 443},
-          "HTTPS-only status must exhaust the original ports in order");
-    std::cout << "server status probe tests passed\n";
+    EXPECT_FALSE(answered) << "HTTPS-only status must exhaust the original ports in order";
+    EXPECT_EQ(attempted, (std::vector<uint16_t>{19132, 443}));
 }

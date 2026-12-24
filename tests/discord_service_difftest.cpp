@@ -2,6 +2,7 @@
 #include "client/services/discord/DiscordService.hpp"
 #include "util/ServerAddress.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -354,11 +355,6 @@ namespace perlin::origd {
 
 namespace {
     using namespace perlin;
-    int failures = 0;
-    void Fail(const char* what, int seed, int step) {
-        if (failures++ < 12)
-            std::fprintf(stderr, "MISMATCH %s (seed %d step %d)\n", what, seed, step);
-    }
     std::string Pick(std::mt19937& g, std::initializer_list<const char*> options) {
         return *(options.begin() + g() % options.size());
     }
@@ -423,7 +419,8 @@ namespace {
         origd::Events* events;
     };
 
-    void CheckConnectionLifecycle(const services::DiscordService::Config& base) {
+    TEST(DiscordService, ConnectsOnlyWhileEnabled) {
+        const services::DiscordService::Config base = services::DiscordService::RealConfig("1.0.0");
         origd::Events e;
         int made = 0;
         services::DiscordService::Config cfg = base;
@@ -444,30 +441,26 @@ namespace {
         services::DiscordService service(cfg, hooks);
         auto t = std::chrono::steady_clock::time_point{} + std::chrono::hours(1);
         services::DiscordService::Snapshot snap;
-        if (service.Connected())
-            Fail("connected before use", 0, 0);
+        EXPECT_FALSE(service.Connected());
         service.Tick(t, {true, false, false}, snap);
-        if (!service.Connected() || made != 1 || registered != 1)
-            Fail("link not created once", 0, 0);
+        EXPECT_TRUE(service.Connected());
+        EXPECT_EQ(made, 1);
+        EXPECT_EQ(registered, 1);
         service.Tick(t + std::chrono::milliseconds(500), {false, false, false}, snap);
-        if (!service.Connected())
-            Fail("throttle ignored", 0, 0);
+        EXPECT_TRUE(service.Connected()) << "changes are throttled";
         service.Tick(t + std::chrono::seconds(2), {false, false, false}, snap);
-        if (service.Connected())
-            Fail("presence off must drop link", 0, 0);
+        EXPECT_FALSE(service.Connected()) << "presence off drops the link";
         service.Tick(t + std::chrono::seconds(4), {true, false, false}, snap);
-        if (!service.Connected() || made != 2)
-            Fail("reconnect", 0, 0);
+        EXPECT_TRUE(service.Connected());
+        EXPECT_EQ(made, 2);
         service.Stop();
         service.Stop();
-        if (service.Connected())
-            Fail("stop", 0, 0);
+        EXPECT_FALSE(service.Connected());
         cfg.supported = [] {
             return false;
         };
         services::DiscordService off(cfg, hooks);
-        if (off.Due(t + std::chrono::hours(1)))
-            Fail("unsupported must never be due", 0, 0);
+        EXPECT_FALSE(off.Due(t + std::chrono::hours(1))) << "unsupported is never due";
     }
 
     bool SamePresence(discord::Presence a, discord::Presence b) {
@@ -477,15 +470,17 @@ namespace {
     }
 }
 
-int main() {
+TEST(DiscordService, ServerUrls) {
+    EXPECT_EQ(discord::ServerFromUrl("perlin://join?server=example.org%3A19132&other=y"),
+              "example.org:19132");
+    EXPECT_EQ(discord::ServerFromUrl("perlin://connect/%5B%3A%3A1%5D/"), "[::1]");
+    EXPECT_EQ(discord::ServerFromUrl("perlin://join?server=example.org%2Fetc"), "");
+    EXPECT_EQ(discord::ServerFromUrl("perlin://join?other=example.org"), "");
+}
+
+TEST(DiscordService, MatchesTheReference) {
     const services::DiscordService::Config base = services::DiscordService::RealConfig("1.0.0");
-    if (discord::ServerFromUrl("perlin://join?server=example.org%3A19132&other=y") != "example.org:19132" ||
-        discord::ServerFromUrl("perlin://connect/%5B%3A%3A1%5D/") != "[::1]" ||
-        !discord::ServerFromUrl("perlin://join?server=example.org%2Fetc").empty() ||
-        !discord::ServerFromUrl("perlin://join?other=example.org").empty())
-        Fail("server URL", 0, 0);
-    if (base.applicationId != "1568359857915039784")
-        Fail("application ID", 0, 0);
+    EXPECT_EQ(base.applicationId, "1568359857915039784");
     long steps = 0, presences = 0, joins = 0, menus = 0, parties = 0;
     for (int seed = 1; seed <= 600; seed++) {
         std::mt19937 random(static_cast<uint32_t>(seed));
@@ -592,30 +587,20 @@ int main() {
             if (service.Due(now))
                 service.Tick(now, settings, snapshot);
 
-            if (referenceEvents.presences.size() != serviceEvents.presences.size()) {
-                Fail("presence count", seed, step);
-                continue;
-            }
-            if (!referenceEvents.presences.empty() &&
-                !SamePresence(referenceEvents.presences.back(), serviceEvents.presences.back()))
-                Fail("presence", seed, step);
-            if (referenceEvents.joins != serviceEvents.joins)
-                Fail("joins", seed, step);
-            if (referenceEvents.toasts.size() != serviceEvents.toasts.size())
-                Fail("toast count", seed, step);
-            if (referenceEvents.autoAccept != serviceEvents.autoAccept)
-                Fail("auto accept", seed, step);
-            if (referenceEvents.links != serviceEvents.links)
-                Fail("link creation", seed, step);
-            if ((orig.discordRpc != nullptr) != service.Connected())
-                Fail("link alive", seed, step);
-            if (referenceEvents.pendingJoins.size() != serviceEvents.pendingJoins.size() ||
-                referenceEvents.pendingAccepted.size() != serviceEvents.pendingAccepted.size())
-                Fail("drain", seed, step);
+            SCOPED_TRACE("seed " + std::to_string(seed) + " step " + std::to_string(step));
+            ASSERT_EQ(referenceEvents.presences.size(), serviceEvents.presences.size());
+            if (!referenceEvents.presences.empty())
+                EXPECT_TRUE(SamePresence(referenceEvents.presences.back(), serviceEvents.presences.back()));
+            EXPECT_EQ(referenceEvents.joins, serviceEvents.joins);
+            EXPECT_EQ(referenceEvents.toasts.size(), serviceEvents.toasts.size());
+            EXPECT_EQ(referenceEvents.autoAccept, serviceEvents.autoAccept);
+            EXPECT_EQ(referenceEvents.links, serviceEvents.links);
+            EXPECT_EQ(orig.discordRpc != nullptr, service.Connected());
+            EXPECT_EQ(referenceEvents.pendingJoins.size(), serviceEvents.pendingJoins.size());
+            EXPECT_EQ(referenceEvents.pendingAccepted.size(), serviceEvents.pendingAccepted.size());
             if (!orig.toast.title.empty() && !referenceEvents.toasts.empty()) {
-                if (serviceEvents.toasts.empty() ||
-                    referenceEvents.toasts.back() != serviceEvents.toasts.back())
-                    Fail("toast text", seed, step);
+                ASSERT_FALSE(serviceEvents.toasts.empty());
+                EXPECT_EQ(referenceEvents.toasts.back(), serviceEvents.toasts.back());
             }
             presences += static_cast<long>(serviceEvents.presences.size() - presencesBefore);
             joins += static_cast<long>(serviceEvents.joins.size() - joinsBefore);
@@ -625,26 +610,22 @@ int main() {
             }
         }
     }
-    if (str::Trim(str::StripFormatting("\xc2\xa7"
-                                       "aHi \xc2\xa7r ")) != "Hi")
-        Fail("strip", 0, 0);
-    if (!services::IsPrivateHost("192.168.0.1") || services::IsPrivateHost("8.8.8.8") ||
-        !services::IsPrivateHost("::1"))
-        Fail("private", 0, 0);
-    if (services::JoinTarget("perlin1:play.example.com:19132") !=
-        std::optional<std::string>("play.example.com:19132"))
-        Fail("join target", 0, 0);
-    if (services::JoinTarget("perlin1:localhost") || services::JoinTarget("nope") ||
-        services::JoinTarget("perlin1:bad host"))
-        Fail("join reject", 0, 0);
+    EXPECT_NE(joins, 0) << "test is vacuous";
+    EXPECT_NE(menus, 0);
+    EXPECT_NE(parties, 0);
+    EXPECT_NE(presences, 0);
+}
 
-    CheckConnectionLifecycle(base);
-    std::printf(
-        "discord_service_difftest: %ld steps, presences=%ld joins=%ld menus=%ld party=%ld, failures=%d\n",
-        steps, presences, joins, menus, parties, failures);
-    if (joins == 0 || menus == 0 || parties == 0 || presences == 0) {
-        std::fprintf(stderr, "test is vacuous\n");
-        return 1;
-    }
-    return failures ? 1 : 0;
+TEST(DiscordService, AddressesAndText) {
+    EXPECT_EQ(str::Trim(str::StripFormatting("\xc2\xa7"
+                                             "aHi \xc2\xa7r ")),
+              "Hi");
+    EXPECT_TRUE(services::IsPrivateHost("192.168.0.1"));
+    EXPECT_FALSE(services::IsPrivateHost("8.8.8.8"));
+    EXPECT_TRUE(services::IsPrivateHost("::1"));
+    EXPECT_EQ(services::JoinTarget("perlin1:play.example.com:19132"),
+              std::optional<std::string>("play.example.com:19132"));
+    EXPECT_FALSE(services::JoinTarget("perlin1:localhost"));
+    EXPECT_FALSE(services::JoinTarget("nope"));
+    EXPECT_FALSE(services::JoinTarget("perlin1:bad host"));
 }

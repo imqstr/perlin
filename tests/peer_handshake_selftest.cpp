@@ -1,5 +1,6 @@
 #include "network/nethernet/PeerChannel.hpp"
 
+#include <gtest/gtest.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -9,7 +10,6 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <cstdio>
 #include <mutex>
 #include <regex>
 #include <string>
@@ -166,18 +166,23 @@ namespace {
     }
 }
 
-int main() {
+std::string CaseName(const testing::TestParamInfo<std::tuple<Side, int>>& info) {
+    const auto [loser, index] = info.param;
+    return (loser == Side::Offerer ? "Offerer" : "Answerer") + std::to_string(index);
+}
+
+class PeerHandshake : public testing::TestWithParam<std::tuple<Side, int>> {};
+
+INSTANTIATE_TEST_SUITE_P(LostDatagram, PeerHandshake,
+                         testing::Combine(testing::Values(Side::Offerer, Side::Answerer),
+                                          testing::Range(0, 8)),
+                         CaseName);
+
+TEST_P(PeerHandshake, OpensWithinASecond) {
     rtc::SetSctpSettings(perlin::nethernet::PeerSctpSettings());
-    int failures = 0;
-    for (const Side loser : {Side::Offerer, Side::Answerer})
-        for (int index = 0; index < 8; ++index) {
-            bool lost = false;
-            const int elapsed = Connect(loser, index, lost);
-            const bool passed = elapsed >= 0 && elapsed < 900;
-            std::printf("%s: datagram %d from the %s %s, channel open after %d ms\n",
-                        passed ? "ok" : "FAILED", index, loser == Side::Offerer ? "offerer" : "answerer",
-                        lost ? "lost" : "not sent", elapsed);
-            failures += !passed;
-        }
-    return failures != 0;
+    const auto [loser, index] = GetParam();
+    bool lost = false;
+    const int elapsed = Connect(loser, index, lost);
+    EXPECT_GE(elapsed, 0) << (lost ? "lost" : "not sent");
+    EXPECT_LT(elapsed, 900);
 }

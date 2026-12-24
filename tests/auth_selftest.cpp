@@ -1,8 +1,10 @@
 #include "auth/AccountFixture.hpp"
 #include "network/Transport.hpp"
+
+#include <gtest/gtest.h>
+
 using namespace perlin;
 using namespace perlin::auth_test;
-int perlin::auth_test::failures = 0;
 namespace {
     std::string Hex(const std::string& s) {
         std::string out;
@@ -78,7 +80,7 @@ namespace {
     }
 }
 
-static void TestSignatures() {
+TEST(Auth, Signatures) {
     const std::string x = FromHex("063f059c42433992182ab753c50e2cae04e48de93a0c89770d4f29297384ce7b");
     const std::string y = FromHex("cab5b6658b20be402fa3f2ea003464c15541e2a45595cc049dbe6baeb930c39b");
     const std::string sig =
@@ -93,32 +95,34 @@ static void TestSignatures() {
     const std::string path = "/xsts/authorize?a=b";
     const std::string auth = "XBL3.0 x=abc;def";
 
-    CHECK(sig.size() == 12 + 64);
-    CHECK(VerifyRaw(key, xbox::detail::RequestDigest("POST", path, auth, body, nanos), sig.substr(12)));
-    CHECK(VerifyRaw(key, xbox::detail::RequestDigest("POST", path, auth, body, nanos, 5), sig2.substr(12)));
-    CHECK(
-        !VerifyRaw(key, xbox::detail::RequestDigest("POST", path, auth, body + " ", nanos), sig.substr(12)));
-    CHECK(!VerifyRaw(key, xbox::detail::RequestDigest("POST", path, "", body, nanos), sig.substr(12)));
+    EXPECT_EQ(sig.size(), 12 + 64);
+    EXPECT_TRUE(VerifyRaw(key, xbox::detail::RequestDigest("POST", path, auth, body, nanos), sig.substr(12)));
+    EXPECT_TRUE(
+        VerifyRaw(key, xbox::detail::RequestDigest("POST", path, auth, body, nanos, 5), sig2.substr(12)));
+    EXPECT_FALSE(
+        VerifyRaw(key, xbox::detail::RequestDigest("POST", path, auth, body + " ", nanos), sig.substr(12)));
+    EXPECT_FALSE(VerifyRaw(key, xbox::detail::RequestDigest("POST", path, "", body, nanos), sig.substr(12)));
     EC_KEY_free(key);
 
     EC_KEY* mine = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
     EC_KEY_generate_key(mine);
     const std::string mySig = StdB64Decode(xbox::detail::SignRequest(mine, "POST", path, auth, body, nanos));
-    CHECK(mySig.size() == 76);
-    CHECK(mySig.substr(0, 12) == sig.substr(0, 12));
-    CHECK(VerifyRaw(mine, xbox::detail::RequestDigest("POST", path, auth, body, nanos), mySig.substr(12)));
+    EXPECT_EQ(mySig.size(), 76);
+    EXPECT_EQ(mySig.substr(0, 12), sig.substr(0, 12));
+    EXPECT_TRUE(
+        VerifyRaw(mine, xbox::detail::RequestDigest("POST", path, auth, body, nanos), mySig.substr(12)));
     EC_KEY_free(mine);
 }
 
-static void TestTime() {
-    CHECK(xbox::detail::ParseIsoTime("2025-10-09T08:53:20.1234567Z") == 1760000000);
-    CHECK(xbox::detail::ParseIsoTime("2025-10-09T08:53:20Z") == 1760000000);
-    CHECK(xbox::detail::ParseIsoTime("garbage") == 0);
-    CHECK(xbox::detail::ParseHttpDate("Thu, 09 Oct 2025 08:53:20 GMT") == 1760000000);
-    CHECK(xbox::detail::ParseHttpDate("nonsense") == 0);
+TEST(Auth, Time) {
+    EXPECT_EQ(xbox::detail::ParseIsoTime("2025-10-09T08:53:20.1234567Z"), 1760000000);
+    EXPECT_EQ(xbox::detail::ParseIsoTime("2025-10-09T08:53:20Z"), 1760000000);
+    EXPECT_EQ(xbox::detail::ParseIsoTime("garbage"), 0);
+    EXPECT_EQ(xbox::detail::ParseHttpDate("Thu, 09 Oct 2025 08:53:20 GMT"), 1760000000);
+    EXPECT_EQ(xbox::detail::ParseHttpDate("nonsense"), 0);
 }
 
-static void TestSkins() {
+TEST(Auth, Skins) {
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "perlin_auth_selftest";
     fs::create_directories(dir);
@@ -132,91 +136,119 @@ static void TestSkins() {
     LoadedSkin out;
     std::string err;
     SkinConfig cfg;
-    CHECK(LoadSkinConfig(cfg, out, err) && !out.hasSkin() && !out.hasCape());
+    EXPECT_TRUE(LoadSkinConfig(cfg, out, err));
+    EXPECT_FALSE(out.hasSkin());
+    EXPECT_FALSE(out.hasCape());
 
     fs::create_directories(dir / "textures/entity");
     WritePng((dir / "textures/entity/steve.png").string(), 64, 64, Gradient(64, 64));
     WritePng((dir / "textures/entity/alex.png").string(), 128, 128, Gradient(128, 128));
     LoadedSkin standard;
     ApplyDefaultSkin(standard, dir.string());
-    CHECK(standard.hasSkin() && standard.skinWidth == 64 && !standard.skinId.empty());
+    EXPECT_TRUE(standard.hasSkin());
+    EXPECT_EQ(standard.skinWidth, 64);
+    EXPECT_FALSE(standard.skinId.empty());
     LoadedSkin slim;
     slim.slimArms = true;
     slim.capeRgba = {1, 2, 3, 4};
     const auto cape = slim.capeRgba;
     ApplyDefaultSkin(slim, dir.string());
-    CHECK(slim.skinWidth == 128 && slim.slimArms && slim.capeRgba == cape);
+    EXPECT_EQ(slim.skinWidth, 128);
+    EXPECT_TRUE(slim.slimArms);
+    EXPECT_EQ(slim.capeRgba, cape);
 
     cfg.skinPath = (dir / "skin64.png").string();
     cfg.capePath = (dir / "cape.png").string();
     cfg.slimArms = true;
-    CHECK(LoadSkinConfig(cfg, out, err));
-    CHECK(out.skinWidth == 64 && out.skinHeight == 64 && out.skinRgba.size() == 64 * 64 * 4);
-    CHECK(out.capeWidth == 64 && out.capeHeight == 32 && out.capeRgba.size() == 64 * 32 * 4);
-    CHECK(out.slimArms && !out.skinId.empty() && !out.capeId.empty());
+    EXPECT_TRUE(LoadSkinConfig(cfg, out, err));
+    EXPECT_EQ(out.skinWidth, 64);
+    EXPECT_EQ(out.skinHeight, 64);
+    ASSERT_EQ(out.skinRgba.size(), 64 * 64 * 4);
+    EXPECT_EQ(out.capeWidth, 64);
+    EXPECT_EQ(out.capeHeight, 32);
+    EXPECT_EQ(out.capeRgba.size(), 64 * 32 * 4);
+    EXPECT_TRUE(out.slimArms);
+    EXPECT_FALSE(out.skinId.empty());
+    EXPECT_FALSE(out.capeId.empty());
     const std::string id64 = out.skinId;
     ApplyDefaultSkin(out, dir.string());
-    CHECK(out.skinId == id64 && out.skinWidth == 64 && out.hasCape());
+    EXPECT_EQ(out.skinId, id64);
+    EXPECT_EQ(out.skinWidth, 64);
+    EXPECT_TRUE(out.hasCape());
 
     cfg.skinPath = (dir / "skin128.png").string();
-    CHECK(LoadSkinConfig(cfg, out, err) && out.skinWidth == 128 && out.skinHeight == 128 &&
-          out.skinId != id64);
+    EXPECT_TRUE(LoadSkinConfig(cfg, out, err));
+    EXPECT_EQ(out.skinWidth, 128);
+    EXPECT_EQ(out.skinHeight, 128);
+    EXPECT_NE(out.skinId, id64);
 
     cfg.skinPath = (dir / "skin32.png").string();
-    CHECK(LoadSkinConfig(cfg, out, err) && out.skinWidth == 64 && out.skinHeight == 64);
+    EXPECT_TRUE(LoadSkinConfig(cfg, out, err));
+    EXPECT_EQ(out.skinWidth, 64);
+    EXPECT_EQ(out.skinHeight, 64);
     const std::vector<unsigned char> legacy = Gradient(64, 32);
-    CHECK(std::memcmp(out.skinRgba.data(), legacy.data(), legacy.size()) == 0);
+    EXPECT_EQ(std::memcmp(out.skinRgba.data(), legacy.data(), legacy.size()), 0);
     auto pixel = [&](int px, int py) {
         return &out.skinRgba[(static_cast<size_t>(py) * 64 + px) * 4];
     };
-    CHECK(std::memcmp(pixel(23, 48), &legacy[(16 * 64 + 4) * 4], 4) == 0);
-    CHECK(std::memcmp(pixel(20, 48), &legacy[(16 * 64 + 7) * 4], 4) == 0);
-    CHECK(std::memcmp(pixel(39, 52), &legacy[(20 * 64 + 44) * 4], 4) == 0);
-    CHECK(pixel(0, 40)[3] == 0);
+    EXPECT_EQ(std::memcmp(pixel(23, 48), &legacy[(16 * 64 + 4) * 4], 4), 0);
+    EXPECT_EQ(std::memcmp(pixel(20, 48), &legacy[(16 * 64 + 7) * 4], 4), 0);
+    EXPECT_EQ(std::memcmp(pixel(39, 52), &legacy[(20 * 64 + 44) * 4], 4), 0);
+    EXPECT_EQ(pixel(0, 40)[3], 0);
 
     cfg.skinPath = (dir / "bad.png").string();
-    CHECK(!LoadSkinConfig(cfg, out, err) && err.contains("50x50"));
+    EXPECT_FALSE(LoadSkinConfig(cfg, out, err));
+    EXPECT_TRUE(err.contains("50x50"));
     cfg.skinPath = (dir / "missing.png").string();
-    CHECK(!LoadSkinConfig(cfg, out, err) && err.contains("missing.png"));
+    EXPECT_FALSE(LoadSkinConfig(cfg, out, err));
+    EXPECT_TRUE(err.contains("missing.png"));
     cfg.skinPath = (dir / "notpng.png").string();
-    CHECK(!LoadSkinConfig(cfg, out, err));
+    EXPECT_FALSE(LoadSkinConfig(cfg, out, err));
     cfg.skinPath.clear();
     cfg.capePath = (dir / "skin128.png").string();
-    CHECK(!LoadSkinConfig(cfg, out, err) && err.contains("cape"));
+    EXPECT_FALSE(LoadSkinConfig(cfg, out, err));
+    EXPECT_TRUE(err.contains("cape"));
     fs::remove_all(dir);
 }
 
-static bool VerifyJwtEs384(const std::string& jwt, const std::string& x5uB64) {
-    const auto token = es384::SplitToken(jwt);
-    return token && es384::Verify(es384::FromPublicDer(StdB64Decode(x5uB64)).get(), token->signedText,
-                                  token->signature);
+namespace {
+    bool VerifyJwtEs384(const std::string& jwt, const std::string& x5uB64) {
+        const auto token = es384::SplitToken(jwt);
+        return token && es384::Verify(es384::FromPublicDer(StdB64Decode(x5uB64)).get(), token->signedText,
+                                      token->signature);
+    }
 }
 
-static void TestIdentity() {
+TEST(Auth, Identity) {
     ClientIdentity id;
-    CHECK(id.Valid());
+    EXPECT_TRUE(id.Valid());
     std::string err;
-    CHECK(BuildIdentityJson(kOldestBedrockProtocol, id, nullptr, err).empty());
+    EXPECT_TRUE(BuildIdentityJson(kOldestBedrockProtocol, id, nullptr, err).empty());
     const auto uuid = RandomUuid();
-    CHECK(uuid.size() == 36 && uuid[14] == '4');
-    CHECK(uuid[19] == '8' || uuid[19] == '9' || uuid[19] == 'a' || uuid[19] == 'b');
+    ASSERT_EQ(uuid.size(), 36);
+    EXPECT_EQ(uuid[14], '4');
+    EXPECT_TRUE(uuid[19] == '8' || uuid[19] == '9' || uuid[19] == 'a' || uuid[19] == 'b');
     id.BuildMultiplayerToken("Tester", uuid);
 
     const auto offline = json::Document::Parse(BuildIdentityJson(kOldestBedrockProtocol, id, nullptr, err));
-    CHECK(offline && offline->root()["AuthenticationType"].integer(-1) == 2);
-    CHECK(offline && offline->root()["Token"].str() == id.MultiplayerToken());
+    ASSERT_TRUE(offline);
+    EXPECT_EQ(offline->root()["AuthenticationType"].integer(-1), 2);
+    ASSERT_TRUE(offline);
+    EXPECT_EQ(offline->root()["Token"].str(), id.MultiplayerToken());
     const auto named =
         json::Document::Parse(BuildIdentityJson(kOldestBedrockProtocol, id, nullptr, err, "Tester", uuid));
-    CHECK(named);
+    EXPECT_TRUE(named);
     if (named) {
         const auto chain = json::Document::Parse(named->root()["Certificate"].str());
-        CHECK(chain && chain->root()["chain"].size() == 1);
+        ASSERT_TRUE(chain);
+        ASSERT_EQ(chain->root()["chain"].size(), 1);
         if (chain) {
             const auto jwt = chain->root()["chain"][0].str();
             const auto a = jwt.find('.');
             const auto b = jwt.find('.', a + 1);
             const auto payload = json::Document::Parse(B64UrlDecode(jwt.substr(a + 1, b - a - 1)));
-            CHECK(payload && payload->root()["extraData"]["identity"].str() == uuid);
+            ASSERT_TRUE(payload);
+            EXPECT_EQ(payload->root()["extraData"]["identity"].str(), uuid);
         }
     }
 
@@ -227,34 +259,40 @@ static void TestIdentity() {
         Jwt("{\"alg\":\"ES384\",\"x5u\":\"B\"}", "{\"extraData\":{\"displayName\":\"Tester\"}}") + "\"]}";
     id.SetMultiplayerToken("oidc.token.value", {});
     const std::string online = BuildIdentityJson(kOldestBedrockProtocol, id, &chainJson, err);
-    CHECK(!online.empty());
+    EXPECT_FALSE(online.empty());
     auto doc = json::Document::Parse(online);
-    CHECK(doc && doc->root()["AuthenticationType"].integer(-1) == 0);
-    CHECK(doc && doc->root()["Token"].str() == "oidc.token.value");
+    ASSERT_TRUE(doc);
+    EXPECT_EQ(doc->root()["AuthenticationType"].integer(-1), 0);
+    ASSERT_TRUE(doc);
+    EXPECT_EQ(doc->root()["Token"].str(), "oidc.token.value");
     auto cert = json::Document::Parse(doc->root()["Certificate"].str());
-    CHECK(cert && cert->root()["chain"].size() == 3);
+    ASSERT_TRUE(cert);
+    ASSERT_EQ(cert->root()["chain"].size(), 3);
     const std::string first = cert->root()["chain"][0].str();
     auto header = json::Document::Parse(B64UrlDecode(first.substr(0, first.find('.'))));
-    CHECK(header && header->root()["x5u"].str() == id.PublicKeyB64());
-    CHECK(VerifyJwtEs384(first, id.PublicKeyB64()));
+    ASSERT_TRUE(header);
+    EXPECT_EQ(header->root()["x5u"].str(), id.PublicKeyB64());
+    EXPECT_TRUE(VerifyJwtEs384(first, id.PublicKeyB64()));
     const size_t a = first.find('.'), b = first.find('.', a + 1);
     auto payload = json::Document::Parse(B64UrlDecode(first.substr(a + 1, b - a - 1)));
-    CHECK(payload && payload->root()["identityPublicKey"].str() == mojangA);
-    CHECK(payload && payload->root()["certificateAuthority"].boolean());
-    CHECK(cert->root()["chain"][1].str() == cert->root()["chain"][1].str());
-    CHECK(cert->root()["chain"][2].str().contains('.'));
+    ASSERT_TRUE(payload);
+    EXPECT_EQ(payload->root()["identityPublicKey"].str(), mojangA);
+    ASSERT_TRUE(payload);
+    EXPECT_TRUE(payload->root()["certificateAuthority"].boolean());
+    EXPECT_EQ(cert->root()["chain"][1].str(), cert->root()["chain"][1].str());
+    EXPECT_TRUE(cert->root()["chain"][2].str().contains('.'));
 
     // The current client sends the token alone, signed in or not.
-    CHECK(BuildIdentityJson(kBedrockProtocol, id, &chainJson, err) ==
-          R"({"AuthenticationType":0,"Token":"oidc.token.value"})");
-    CHECK(BuildIdentityJson(kBedrockProtocol, id, nullptr, err, "Tester", uuid) ==
-          R"({"AuthenticationType":2,"Token":"oidc.token.value"})");
+    EXPECT_EQ(BuildIdentityJson(kBedrockProtocol, id, &chainJson, err),
+              R"({"AuthenticationType":0,"Token":"oidc.token.value"})");
+    EXPECT_EQ(BuildIdentityJson(kBedrockProtocol, id, nullptr, err, "Tester", uuid),
+              R"({"AuthenticationType":2,"Token":"oidc.token.value"})");
 
     const std::string noDots = "{\"chain\":[\"nodots\"]}";
-    CHECK(BuildIdentityJson(kOldestBedrockProtocol, id, &noDots, err).empty());
+    EXPECT_TRUE(BuildIdentityJson(kOldestBedrockProtocol, id, &noDots, err).empty());
 }
 
-static void TestFlow() {
+TEST(Auth, Flow) {
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "perlin_auth_flow";
     fs::remove_all(dir);
@@ -268,37 +306,37 @@ static void TestFlow() {
     ClientIdentity id;
     {
         xbox::Account account(cache);
-        CHECK(!account.HasSavedLogin());
-        CHECK(account.SignIn(
+        EXPECT_FALSE(account.HasSavedLogin());
+        EXPECT_TRUE(account.SignIn(
             [&](const std::string& u, const std::string& c) {
                 promptUrl = u;
                 promptCode = c;
             },
             err));
-        CHECK(promptUrl == "https://www.microsoft.com/link" && promptCode == "ABCD1234");
-        CHECK(mock.devicePolls >= 2);
-        CHECK(account.HasSavedLogin());
+        EXPECT_EQ(promptUrl, "https://www.microsoft.com/link");
+        EXPECT_EQ(promptCode, "ABCD1234");
+        EXPECT_GE(mock.devicePolls, 2);
+        EXPECT_TRUE(account.HasSavedLogin());
 
         xbox::Credentials creds;
-        CHECK(account.LoginMinecraft(id.PublicKeyB64(), "1.26.52", creds, err));
-        if (!err.empty())
-            std::printf("  flow error: %s\n", err.c_str());
-        CHECK(creds.multiplayerToken == "oidc.multiplayer.token");
+        EXPECT_TRUE(account.LoginMinecraft(id.PublicKeyB64(), "1.26.52", creds, err)) << err;
+        EXPECT_EQ(creds.multiplayerToken, "oidc.multiplayer.token");
         id.SetMultiplayerToken(creds.multiplayerToken, creds.issuer);
         constexpr const char* sdp = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"
                                     "a=fingerprint:sha-256 AB:CD\r\n";
         constexpr std::string_view identityPrefix = "a=identity:";
         const auto checkProvider = [&](const std::string& offer, std::string_view expected) {
             const auto begin = offer.find(identityPrefix);
-            CHECK(begin != std::string::npos);
+            EXPECT_NE(begin, std::string::npos);
             if (begin == std::string::npos)
                 return;
             const auto payload = begin + identityPrefix.size();
             const auto end = offer.find("\r\n", payload);
             const auto envelope = json::Document::Parse(StdB64Decode(offer.substr(payload, end - payload)));
-            CHECK(envelope && envelope->root()["idp"]["domain"].str() == expected);
+            ASSERT_TRUE(envelope);
+            EXPECT_EQ(envelope->root()["idp"]["domain"].str(), expected);
         };
-        CHECK(creds.issuer == "x");
+        EXPECT_EQ(creds.issuer, "x");
         checkProvider(id.AssertOffer(sdp), "x");
         checkProvider(id.AssertOffer(sdp, "friend-provider"), "friend-provider");
         // A signed token names its own issuer; the game uses that claim as is.
@@ -307,52 +345,59 @@ static void TestFlow() {
         id.SetMultiplayerToken("e30." + issuerClaims + ".sig", creds.issuer);
         checkProvider(id.AssertOffer(sdp), "https://authorization.franchise.minecraft-services.net/");
         id.SetMultiplayerToken(creds.multiplayerToken, creds.issuer);
-        CHECK(creds.gamertag == "MockGamer" && creds.xuid == "2535400000000001");
+        EXPECT_EQ(creds.gamertag, "MockGamer");
+        EXPECT_EQ(creds.xuid, "2535400000000001");
         auto chain = json::Document::Parse(creds.chainJson);
-        CHECK(chain && chain->root()["chain"].size() == 2);
-        CHECK(mock.lastMcAuthorization == "MCToken session.jwt.value");
-        CHECK(mock.lastChainAuthorization.rfind("XBL3.0 x=uhs1;xsts-multiplayer", 0) == 0);
-        CHECK(mock.chainKey == id.PublicKeyB64() && mock.lastPublicKeyForToken == id.PublicKeyB64());
+        ASSERT_TRUE(chain);
+        EXPECT_EQ(chain->root()["chain"].size(), 2);
+        EXPECT_EQ(mock.lastMcAuthorization, "MCToken session.jwt.value");
+        EXPECT_EQ(mock.lastChainAuthorization.rfind("XBL3.0 x=uhs1;xsts-multiplayer", 0), 0);
+        EXPECT_EQ(mock.chainKey, id.PublicKeyB64());
+        EXPECT_EQ(mock.lastPublicKeyForToken, id.PublicKeyB64());
         for (const char* path :
              {"/login.live.com/oauth20_connect.srf", "/sisu.xboxlive.com/authorize",
               "/device.auth.xboxlive.com/device/authenticate", "/20ca2.playfabapi.com/Client/LoginWithXbox",
               "/authorization.franchise.minecraft-services.net/api/v1.0/session/start",
               "/authorization.franchise.minecraft-services.net/api/v1.0/multiplayer/session/start",
               "/multiplayer.minecraft.net/authentication"})
-            CHECK(mock.Count(path) == 1);
-        CHECK(mock.Count("/xsts.auth.xboxlive.com/xsts/authorize") == 3);
-        CHECK(mock.PartyCount("http://playfab.xboxlive.com/") == 1);
-        CHECK(mock.PartyCount("https://multiplayer.minecraft.net/") == 1);
-        CHECK(mock.PartyCount("http://xboxlive.com") == 1);
-        CHECK(mock.PartyCount("rp://playfabapi.com/") == 0);
+            EXPECT_EQ(mock.Count(path), 1);
+        EXPECT_EQ(mock.Count("/xsts.auth.xboxlive.com/xsts/authorize"), 3);
+        EXPECT_EQ(mock.PartyCount("http://playfab.xboxlive.com/"), 1);
+        EXPECT_EQ(mock.PartyCount("https://multiplayer.minecraft.net/"), 1);
+        EXPECT_EQ(mock.PartyCount("http://xboxlive.com"), 1);
+        EXPECT_EQ(mock.PartyCount("rp://playfabapi.com/"), 0);
     }
 
     {
         xbox::Account again(cache);
-        CHECK(again.HasSavedLogin());
+        EXPECT_TRUE(again.HasSavedLogin());
         bool prompted = false;
-        CHECK(again.SignIn(
+        EXPECT_TRUE(again.SignIn(
             [&](const std::string&, const std::string&) {
                 prompted = true;
             },
             err));
-        CHECK(!prompted && mock.refreshes == 0 && mock.sisuCalls == 1);
+        EXPECT_FALSE(prompted);
+        EXPECT_EQ(mock.refreshes, 0);
+        EXPECT_EQ(mock.sisuCalls, 1);
         xbox::Credentials creds;
-        CHECK(again.LoginMinecraft(id.PublicKeyB64(), "1.26.52", creds, err));
-        CHECK(creds.multiplayerToken == "oidc.multiplayer.token");
-        CHECK(creds.gamertag == "MockGamer");
-        CHECK(mock.deviceAuths == 1);
+        EXPECT_TRUE(again.LoginMinecraft(id.PublicKeyB64(), "1.26.52", creds, err));
+        EXPECT_EQ(creds.multiplayerToken, "oidc.multiplayer.token");
+        EXPECT_EQ(creds.gamertag, "MockGamer");
+        EXPECT_EQ(mock.deviceAuths, 1);
         std::string gamertag;
-        CHECK(again.FetchGamertag(gamertag, err) && gamertag == "MockGamer");
+        EXPECT_TRUE(again.FetchGamertag(gamertag, err));
+        EXPECT_EQ(gamertag, "MockGamer");
     }
 
     {
         xbox::Account saved(cache);
         std::string gamertag;
-        CHECK(saved.SignInSaved(err));
-        CHECK(saved.FetchGamertag(gamertag, err) && gamertag == "MockGamer");
+        EXPECT_TRUE(saved.SignInSaved(err));
+        EXPECT_TRUE(saved.FetchGamertag(gamertag, err));
+        EXPECT_EQ(gamertag, "MockGamer");
         xbox::Account none((dir / "missing.json").string());
-        CHECK(!none.SignInSaved(err));
+        EXPECT_FALSE(none.SignInSaved(err));
     }
 
     {
@@ -362,49 +407,56 @@ static void TestFlow() {
         }
         xbox::Account stale(cache);
         bool prompted = false;
-        CHECK(stale.SignIn(
+        EXPECT_TRUE(stale.SignIn(
             [&](const std::string&, const std::string&) {
                 prompted = true;
             },
             err));
-        CHECK(prompted);
+        EXPECT_TRUE(prompted);
     }
 
     xbox::Account::SignOut(cache);
-    CHECK(!fs::exists(cache));
+    EXPECT_FALSE(fs::exists(cache));
     xbox::detail::SetTestEndpoint("", 0);
     fs::remove_all(dir);
 }
 
-static std::vector<uint8_t> Bytes(const std::string& s) {
-    return std::vector<uint8_t>(s.begin(), s.end());
+namespace {
+    std::vector<uint8_t> Bytes(const std::string& s) {
+        return std::vector<uint8_t>(s.begin(), s.end());
+    }
 }
 
-static void TestCipher() {
+TEST(Auth, Cipher) {
     uint8_t key[32];
     for (int i = 0; i < 32; i++)
         key[i] = uint8_t(i * 3);
     PacketCipher c;
-    CHECK(c.InitWithKey(key));
+    EXPECT_TRUE(c.InitWithKey(key));
     const auto c1 = c.Encrypt(Bytes(std::string(1, '\0') + "hello batch one"));
     const auto c2 =
         c.Encrypt(Bytes(std::string(1, '\xff') + "second, a bit longer batch payload 0123456789"));
     auto hex = [](const std::vector<uint8_t>& v) {
         return Hex(std::string(v.begin(), v.end()));
     };
-    CHECK(hex(c1) == "25a37bff9dee666daffeaccc2c7e64266bbb1932258d960a");
-    CHECK(hex(c2) == "1af35bde0ebdaf1b7a7ee4e3a170dd667f3d8ce6ff53da4f8b55e345df65c4ae2805f4af9394dddfab0d101"
-                     "ab1fd445ecdadd4d09d94");
+    EXPECT_EQ(hex(c1), "25a37bff9dee666daffeaccc2c7e64266bbb1932258d960a");
+    EXPECT_EQ(hex(c2),
+              "1af35bde0ebdaf1b7a7ee4e3a170dd667f3d8ce6ff53da4f8b55e345df65c4ae2805f4af9394dddfab0d101"
+              "ab1fd445ecdadd4d09d94");
     PacketCipher d;
-    CHECK(d.InitWithKey(key));
+    EXPECT_TRUE(d.InitWithKey(key));
     std::vector<uint8_t> plain;
-    CHECK(d.Decrypt(c1, plain) && plain.size() == 16 && plain[0] == 0);
-    CHECK(d.Decrypt(c2, plain) && plain.size() == 46 && plain[0] == 0xff);
+    EXPECT_TRUE(d.Decrypt(c1, plain));
+    ASSERT_EQ(plain.size(), 16);
+    EXPECT_EQ(plain[0], 0);
+    EXPECT_TRUE(d.Decrypt(c2, plain));
+    ASSERT_EQ(plain.size(), 46);
+    EXPECT_EQ(plain[0], 0xff);
     auto tampered = c1;
     tampered[3] ^= 1;
     PacketCipher e;
-    CHECK(e.InitWithKey(key));
-    CHECK(!e.Decrypt(tampered, plain));
+    EXPECT_TRUE(e.InitWithKey(key));
+    EXPECT_FALSE(e.Decrypt(tampered, plain));
 
     ClientIdentity client, server;
     const std::string salt = "0123456789abcdef";
@@ -412,33 +464,19 @@ static void TestCipher() {
                                   "{\"salt\":\"" + B64Standard(salt) + "\"}");
     PacketCipher mine;
     std::string err;
-    CHECK(mine.InitFromHandshake(client, token, err));
+    EXPECT_TRUE(mine.InitFromHandshake(client, token, err));
 
     const auto derived = es384::SessionKey(
         server.Key().get(), es384::FromPublicDer(StdB64Decode(client.PublicKeyB64())).get(), salt);
-    CHECK(derived.has_value());
+    ASSERT_TRUE(derived);
     PacketCipher theirs;
-    CHECK(theirs.InitWithKey(derived->data()));
+    EXPECT_TRUE(theirs.InitWithKey(derived->data()));
     const auto wire = mine.Encrypt(Bytes("batch from the client"));
-    CHECK(theirs.Decrypt(wire, plain) && std::string(plain.begin(), plain.end()) == "batch from the client");
+    EXPECT_TRUE(theirs.Decrypt(wire, plain));
+    EXPECT_EQ(std::string(plain.begin(), plain.end()), "batch from the client");
     const auto back = theirs.Encrypt(Bytes("batch from the server"));
-    CHECK(mine.Decrypt(back, plain) && std::string(plain.begin(), plain.end()) == "batch from the server");
+    EXPECT_TRUE(mine.Decrypt(back, plain));
+    EXPECT_EQ(std::string(plain.begin(), plain.end()), "batch from the server");
 
-    CHECK(!PacketCipher().InitFromHandshake(client, "not.a.token", err));
-}
-
-int main() {
-    TestCipher();
-    TestSignatures();
-    TestTime();
-    TestSkins();
-    TestIdentity();
-    TestFlow();
-    CheckAccountLifecycle();
-    if (failures) {
-        std::printf("%d check(s) failed\n", failures);
-        return 1;
-    }
-    std::printf("auth_selftest: ok\n");
-    return 0;
+    EXPECT_FALSE(PacketCipher().InitFromHandshake(client, "not.a.token", err));
 }
