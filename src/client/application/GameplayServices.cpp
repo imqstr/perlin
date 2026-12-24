@@ -1,10 +1,13 @@
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/AppPlatform.hpp"
+#include "client/platform/crash/CrashHandler.hpp"
+#include "client/systems/i18n/Lang.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
 #include "client/ui/JsonScreen.hpp"
 
 #include <cstdlib>
+#include <stdexcept>
 
 namespace perlin {
     audio::AudioDirector ClientApplication::CreateAudioDirector() {
@@ -65,6 +68,10 @@ namespace perlin {
             },
             [this](std::vector<std::string>& l, std::vector<std::string>& r) {
                 modHost.ApplyModDebugLines(l, r);
+            },
+            [] {
+                platform::DisarmCrashMarker();
+                throw std::runtime_error(i18n::Tr("perlin.state.manual_crash"));
             }}};
     }
 

@@ -64,6 +64,7 @@ namespace perlin::debug {
             std::function<void(int&, int&)> framebufferSize;
             std::function<void(const std::string&)> setClipboard;
             std::function<void(std::vector<std::string>&, std::vector<std::string>&)> applyModDebugLines;
+            std::function<void()> crash;
         };
 
         explicit Overlay(Deps deps);
@@ -96,6 +97,7 @@ namespace perlin::debug {
         std::function<void(int&, int&)> framebufferSize;
         std::function<void(const std::string&)> setClipboard;
         std::function<void(std::vector<std::string>&, std::vector<std::string>&)> applyModDebugLines;
+        std::function<void()> crash;
 
         std::unordered_map<uint16_t, int> blockKinds;
         std::chrono::steady_clock::time_point vramQueryAt;

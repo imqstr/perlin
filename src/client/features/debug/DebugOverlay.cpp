@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <stdexcept>
 
 namespace perlin::debug {
     using Clock = std::chrono::steady_clock;
@@ -21,7 +20,8 @@ namespace perlin::debug {
           inputManager(d.inputManager), camera(d.camera), chat(d.chat), entityRenderer(d.entityRenderer),
           sounds(d.sounds), levelRenderer(d.levelRenderer), renderer(d.renderer), hud(d.hud),
           aimHit(d.aimHit), hudTicks(d.hudTicks), framebufferSize(std::move(d.framebufferSize)),
-          setClipboard(std::move(d.setClipboard)), applyModDebugLines(std::move(d.applyModDebugLines)) {}
+          setClipboard(std::move(d.setClipboard)), applyModDebugLines(std::move(d.applyModDebugLines)),
+          crash(std::move(d.crash)) {}
 
     void Overlay::RayTargets(Level& level, glm::vec3 origin, glm::vec3 dir, double reach,
                              ui::DebugInfo& info) {
@@ -287,7 +287,7 @@ namespace perlin::debug {
             if (!cDown)
                 cHeld = false;
             else if (cHeld && std::chrono::steady_clock::now() - cHeldSince > std::chrono::seconds(10))
-                throw std::runtime_error(i18n::Tr("perlin.state.manual_crash"));
+                crash();
         }
         if (edge('B')) {
             state.hitboxes = !state.hitboxes;

@@ -41,7 +41,8 @@ namespace {
             [this](std::vector<std::string>& left, std::vector<std::string>&) {
                 modHookCalls++;
                 left.push_back("mod line");
-            }}};
+            },
+            [] {}}};
 
         void Frame() {
             FrameContext f;

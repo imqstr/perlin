@@ -30,4 +30,4 @@ A stack overflow on macOS and Linux ends the process before the handler can run,
 
 Mods cannot cause a false report. They run in an interpreter, where a trap is an error value and not a signal.
 
-Holding F3 and C crashes the game on purpose. That is a crash like any other.
+Holding F3 and C crashes the game on purpose and leaves no marker.
