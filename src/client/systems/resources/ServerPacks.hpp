@@ -18,6 +18,13 @@ namespace perlin {
         };
         void Replace(const std::vector<PackRef>& packs);
         std::vector<std::string> Directories() const;
+        // The folders of the player's own packs, below those of the server.
+        void SetLocal(std::vector<std::string> folders);
+        // Both, the lowest first. For what images are not: entities, models, animations, particles, fogs.
+        std::vector<std::string> Overlays() const;
+        uint32_t OverlayGeneration() const {
+            return generation + localGeneration;
+        }
 
         struct LookupRoot {
             std::string path;
@@ -83,7 +90,8 @@ namespace perlin {
         std::string root;
         std::vector<std::string> dirs;
         std::vector<std::string> pinned;
-        std::atomic<uint32_t> generation{0};
+        std::vector<std::string> local;
+        std::atomic<uint32_t> generation{0}, localGeneration{0};
         std::atomic<int> batches{0};
     };
 }

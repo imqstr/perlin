@@ -384,11 +384,13 @@ namespace perlin::entity {
     bool EntityRenderer::RunAnimations(const Entity& e, View& v, const ClientEntityDef& def, Pose& pose,
                                        const attachable::Geometry* bindGeometry, bool nativePlayer) {
         const PlayerLook look = v.fp ? animations.firstPerson : animations.thirdPerson;
+        const bool added = &def == assets.PlayerExtras();
         if (nativePlayer) {
-            v.playing.clear();
+            if (!added)
+                v.playing.clear();
             if (look == PlayerLook::Bedrock && v.fp)
                 return false;
-            if (e.serverAnimations.empty()) {
+            if (e.serverAnimations.empty() && !added) {
                 v.serverAnimations = {};
                 return false;
             }
@@ -447,7 +449,7 @@ namespace perlin::entity {
                                            v.routes.serial};
         pose.skeleton = bindGeometry;
         // A plugin can select the Bedrock base pose independently of the built-in mode.
-        if (!nativePlayer) {
+        if (!nativePlayer || added) {
             v.playing.resize(def.animate.size());
             for (size_t i = 0; i < def.animate.size(); ++i) {
                 const auto& entry = def.animate[i];

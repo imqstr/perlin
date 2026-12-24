@@ -31,4 +31,5 @@ namespace perlin::options_page {
     inline constexpr int kStorage = 13;
     inline constexpr int kLogs = 14;
     inline constexpr int kReport = 15;
+    inline constexpr int kPackSettings = 16;
 }

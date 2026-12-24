@@ -36,6 +36,8 @@ namespace perlin::screen {
         if (view != pause_view::kMenu) {
             if (view == pause_view::kOptions && optionsUi.page == options_page::kModSettings)
                 services.manager.SettingsClosed(services.modRequest.settingsFor);
+            if (view == pause_view::kOptions && optionsUi.page == options_page::kPackSettings)
+                ClosePackSettings();
             if (panelSaved)
                 CommitPanelPacks();
             services.commitTexturePacks();
@@ -342,6 +344,9 @@ namespace perlin::screen {
                         services.options.Save();
                         packUi.shaderPendingInit = false;
                         switch (optionsUi.page) {
+                        case options_page::kPackSettings:
+                            ClosePackSettings();
+                            break;
                         case options_page::kLogs:
                             optionsUi.page = panelSaved ? options_page::kMain : options_page::kPerlin;
                             break;

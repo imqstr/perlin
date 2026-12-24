@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/sprites/UiAssets.hpp"
+#include "client/systems/resources/PackSettings.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
@@ -65,6 +66,14 @@ namespace perlin::packs {
         explicit PackManager(Deps deps);
         PackManager(const PackManager&) = delete;
         PackManager& operator=(const PackManager&) = delete;
+        ~PackManager();
+
+        PackChoices& Choices() {
+            return choices;
+        }
+        // Hands the settings to the renderer. The packs only open again for another folder of theirs.
+        void PackSettingsChanged(bool reopen);
+        void PollPlayerPacks();
 
         void ApplyTexturePacks();
         void CommitTexturePacks(const std::vector<std::string>& pending);
@@ -132,6 +141,8 @@ namespace perlin::packs {
         std::function<void()> resourcesReloaded;
         std::function<void()> resetLevelScreens;
 
+        PackChoices choices;
+        uint64_t unpackedGeneration = 0;
         std::string javaPackPending;
         std::string javaServerPack;
         // A shader switch waits one frame for the renderer's snapshot of the world, then the

@@ -74,6 +74,8 @@ namespace perlin::screen {
                 BuildPerlinOptions(m, f);
             else if (optionsUi.page == options_page::kChat)
                 BuildChatOptions(m, f);
+            else if (optionsUi.page == options_page::kPackSettings)
+                BuildPackSettingsOptions(m, f);
             else
                 BuildKeyBindsOptions(m, f);
         };
@@ -341,7 +343,9 @@ namespace perlin::screen {
                         optionsUi.page = options_page::kMain;
                         optionsUi.sub = 0;
                     } else if (this->view == pause_view::kOptions && optionsUi.page != options_page::kMain) {
-                        if (optionsUi.page == options_page::kKeyBindings)
+                        if (optionsUi.page == options_page::kPackSettings)
+                            ClosePackSettings();
+                        else if (optionsUi.page == options_page::kKeyBindings)
                             optionsUi.page = options_page::kControls;
                         else if (optionsUi.page == options_page::kShaderSettings)
                             optionsUi.page = panelSaved ? options_page::kMain : options_page::kShaderPacks;

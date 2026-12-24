@@ -1,5 +1,6 @@
 #include "client/systems/entity/EntityHost.hpp"
 #include "client/systems/entity/AnimalVariables.hpp"
+#include "client/systems/actor/PackSettingQuery.hpp"
 #include "client/systems/actor/PropertyQuery.hpp"
 #include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/entity/HeldUse.hpp"
@@ -662,7 +663,24 @@ namespace perlin::entity {
                      }}},
                     {"get_default_bone_pivot"sv, {defaultBonePivot}},
                     {"is_first_person"sv, {zero}},
-                    {"is_in_ui"sv, {zero}},
+                    {"is_in_ui"sv, {[](const QueryContext& c, const Args&) -> double {
+                         return c.inUi;
+                     }}},
+                    {"get_pack_setting"sv,
+                     {nullptr,
+                      [](const QueryContext& c, const Args& args) {
+                          return QueryPackSetting(c.packSettings, "get_pack_setting", args);
+                      }}},
+                    {"is_pack_setting_enabled"sv,
+                     {nullptr,
+                      [](const QueryContext& c, const Args& args) {
+                          return QueryPackSetting(c.packSettings, "is_pack_setting_enabled", args);
+                      }}},
+                    {"is_pack_setting_selected"sv,
+                     {nullptr,
+                      [](const QueryContext& c, const Args& args) {
+                          return QueryPackSetting(c.packSettings, "is_pack_setting_selected", args);
+                      }}},
                     {"is_persona_or_premium_skin"sv, {zero}},
                     {"is_ghost"sv, {zero}},
                     {"is_breeding_stock"sv, {zero}},

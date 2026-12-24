@@ -2,6 +2,7 @@
 
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
+#include "client/systems/resources/PackSettings.hpp"
 
 #include <optional>
 
@@ -62,6 +63,7 @@ namespace perlin::entity {
         const RenderControllers& controllers;
         // Changes when the libraries are read again.
         uint64_t revision = 0;
+        const ActivePackSettings* settings = nullptr;
     };
 
     ExprPtr ParseExpression(const json::Value& value);

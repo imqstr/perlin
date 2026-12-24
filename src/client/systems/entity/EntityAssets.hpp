@@ -59,6 +59,10 @@ namespace perlin::entity {
             return revision;
         }
         const ClientEntityDef* Entity(const std::string& identifier, bool nativePlayer = false) const;
+        // What the packs add to the player's animations and render controllers, null without any.
+        const ClientEntityDef* PlayerExtras() const {
+            return playerExtras ? &*playerExtras : nullptr;
+        }
         const RenderControllerDef* RenderController(const std::string& id, bool nativePlayer = false) const;
         const attachable::Geometry* Geometry(const std::string& id, bool nativePlayer) const;
         MaterialInfo Material(const std::string& name, bool nativePlayer) const;
@@ -67,8 +71,9 @@ namespace perlin::entity {
         attachable::AnimationLibrary animations;
         attachable::AnimationLibrary javaAnimationOverrides;
         attachable::GeometryLibrary geometries;
+        ActivePackSettings packSettings;
         RenderResources Resources() const {
-            return {geometries, animations, controllers, revision};
+            return {geometries, animations, controllers, revision, &packSettings};
         }
         size_t EntityCount() const {
             return entities.size();
@@ -90,6 +95,7 @@ namespace perlin::entity {
             std::unordered_map<std::string, MaterialInfo> materials;
         };
         void CaptureNativePlayerRig();
+        void CapturePlayerExtras();
         void LoadAll();
         void LoadDirectory(const std::string& dir, bool overlay);
         uint32_t overlayGeneration = 0;
@@ -99,6 +105,7 @@ namespace perlin::entity {
         std::unordered_map<std::string, ClientEntityDef> entities;
         std::unordered_map<std::string, RenderControllerDef> controllers;
         std::optional<NativePlayerRig> nativePlayerRig;
+        std::optional<ClientEntityDef> playerExtras;
         std::unordered_map<std::string, std::pair<float, float>> collisionBoxes;
         std::unordered_map<std::string, std::array<float, 3>> seats;
         std::shared_ptr<EntityAssets> staged;

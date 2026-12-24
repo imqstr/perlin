@@ -64,7 +64,7 @@ namespace perlin::worldview {
             if (root != fogRoot || std::chrono::steady_clock::now() - fogCheck > std::chrono::seconds(2)) {
                 fogCheck = std::chrono::steady_clock::now();
                 fogRoot = root;
-                auto dirs = serverPacks.Directories();
+                auto dirs = serverPacks.Overlays();
                 if (!fogRoot.empty())
                     dirs.insert(dirs.begin(), fogRoot);
                 fogDefs.Configure(dirs);

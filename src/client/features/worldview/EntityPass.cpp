@@ -463,7 +463,7 @@ namespace perlin::worldview {
             std::chrono::steady_clock::now() - dataParticleCheck > std::chrono::seconds(2)) {
             bedrockParticles = options.BedrockRendering();
             dataParticleCheck = std::chrono::steady_clock::now();
-            auto dirs = serverPacks.Directories();
+            auto dirs = serverPacks.Overlays();
             if (bedrockParticles && !uiAssets.VanillaRoot().empty())
                 dirs.insert(dirs.begin(), uiAssets.VanillaRoot());
             dataParticles.Configure(dirs);
@@ -499,7 +499,7 @@ namespace perlin::worldview {
                         continue;
                     if (!dataParticles.Spawn(pe.name, at, pe.molang))
                         particles.SpawnNamed(pe.name, at);
-                } else if (bedrockParticles && (!ui::UiExperiments() || options.packParticles) &&
+                } else if ((!ui::UiExperiments() || options.packParticles) &&
                            dataParticles.SpawnBedrockEvent(pe.event, at, pe.data)) {
                     continue;
                 } else if (bedrockParticles && pe.event == 0x4014) {

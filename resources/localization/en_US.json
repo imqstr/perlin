@@ -322,6 +322,8 @@
   "perlin.options.nametagBackground": "Nametag Background",
   "perlin.options.nametagShadow": "Nametag Text Shadow",
   "perlin.options.perlinBadges": "Perlin User Badges",
+  "perlin.packs.variant": "Variant",
+  "perlin.packs.reset": "Reset to Defaults",
   "perlin.options.showPerlinBadge": "Show Me as a Perlin Player",
   "perlin.benchmark.header": "Benchmark",
   "perlin.benchmark.run": "Run Benchmark (60 s)",

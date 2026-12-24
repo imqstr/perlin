@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/actor/Molang.hpp"
 #include "client/systems/actor/EntityTracker.hpp"
+#include "client/systems/resources/PackSettings.hpp"
 
 #include <functional>
 #include <string>
@@ -28,6 +29,9 @@ namespace perlin::entity {
         // The actor follows the animation rules of a Java server.
         bool java = false;
         bool onScreen = true;
+        // A model in a menu.
+        bool inUi = false;
+        const ActivePackSettings* packSettings = nullptr;
         double timeOfDay = 0.0;
         double day = 0.0;
         bool allFinished = false, anyFinished = false;

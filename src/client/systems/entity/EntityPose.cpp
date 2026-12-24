@@ -266,6 +266,8 @@ namespace perlin::entity {
         host.cameraYaw = in.cameraYaw;
         host.cameraPitch = in.cameraPitch;
         host.firstPerson = v.fp;
+        host.inUi = paperDoll;
+        host.packSettings = &assets.packSettings;
         host.offhandParity = rules.offhandParity;
         {
             host.useOffhand = e.isSelf ? in.ownUseOffhand && !e.offHand.empty() : rules.remoteUsesOffhand(e);
@@ -311,7 +313,9 @@ namespace perlin::entity {
             }
         } hostGuard{scope, host};
         // The clips a server plays on a player use the names and variables of the packs.
-        const bool scripted = !builtinPlayer || (!e.serverAnimations.empty() && !v.fp);
+        const ClientEntityDef* extras =
+            e.isPlayer && look != PlayerLook::Java && !v.fp ? assets.PlayerExtras() : nullptr;
+        const bool scripted = !builtinPlayer || extras || (!e.serverAnimations.empty() && !v.fp);
         const ClientEntityDef& scripts = builtinPlayer && scripted ? *assets.Entity(e.type) : *def;
         std::optional<HostGuard> scriptGuard;
         if (builtinPlayer && scripted)
@@ -484,7 +488,8 @@ namespace perlin::entity {
                 }
             }
         }
-        const bool serverPosed = RunAnimations(e, v, scripts, pose, bindGeometry, nativePlayer);
+        const bool serverPosed =
+            RunAnimations(e, v, nativePlayer && extras ? *extras : scripts, pose, bindGeometry, nativePlayer);
         if (!serverPosed && v.traits.paddles && (rules.java || !javaLook)) {
             for (int side = 0; side < 2; ++side) {
                 const auto angles = rules.java ? physics::java1201::PaddleAngles(e.javaRowing[side],
@@ -630,29 +635,37 @@ namespace perlin::entity {
                                !e.spectator && std::ranges::any_of(e.armor, [](const auto& item) {
                                    return !item.empty();
                                });
-        const auto addLayer = [&](const std::string& controllerId, bool allowCapeOnly) {
+        struct LayerSource {
+            const ClientEntityDef& def;
+            molang::Scope& scope;
+            bool builtin;
+        };
+        const LayerSource model{*def, scope, builtinPlayer};
+        const auto addLayer = [&](const LayerSource& from, const std::string& controllerId,
+                                  bool allowCapeOnly) {
             (void)allowCapeOnly;
-            const RenderControllerDef* rc = assets.RenderController(controllerId, builtinPlayer);
+            const RenderControllerDef* rc = assets.RenderController(controllerId, from.builtin);
             if (!rc) {
                 return;
             }
-            scope.UseArrays(rc->arrays);
+            from.scope.UseArrays(rc->arrays);
             const bool implicit = controllerId == "controller.render.perlin_implicit_default";
             const auto choose = [&](const auto& choices, const std::string& name) {
                 const auto chosen = choices.find(name);
                 return implicit && chosen == choices.end() && choices.size() == 1 ? choices.begin() : chosen;
             };
             static const ResourceName unnamed;
-            const auto geoId = choose(def->geometries, rc->geometry.read(scope, scratch.geometryName));
+            const auto geoId =
+                choose(from.def.geometries, rc->geometry.read(from.scope, scratch.geometryName));
             const std::string& texture =
-                (rc->textures.empty() ? unnamed : rc->textures.front()).read(scope, scratch.textureName);
-            const auto textureId = choose(def->textures, texture);
-            const std::string& texKey = textureId == def->textures.end() ? texture : textureId->first;
-            if (geoId == def->geometries.end())
+                (rc->textures.empty() ? unnamed : rc->textures.front()).read(from.scope, scratch.textureName);
+            const auto textureId = choose(from.def.textures, texture);
+            const std::string& texKey = textureId == from.def.textures.end() ? texture : textureId->first;
+            if (geoId == from.def.geometries.end() || (&from.def == extras && geoId->first == "default"))
                 return;
             const attachable::Geometry* geometry = e.isPlayer && geoId->first == "default" && playerGeometry
                                                        ? playerGeometry
-                                                       : assets.Geometry(geoId->second, builtinPlayer);
+                                                       : assets.Geometry(geoId->second, from.builtin);
             if (!geometry) {
                 if (assets.Current() && WarnOnce(geoId->second))
                     Log("entity", "geometry {} not found for {}", geoId->second, e.type);
@@ -664,7 +677,7 @@ namespace perlin::entity {
                 GeometryEntry<attachable::Geometry>* voxel;
                 {
                     std::lock_guard lock(sharedMutex);
-                    voxel = &voxelGeometry[builtinPlayer][e.skin->serial];
+                    voxel = &voxelGeometry[from.builtin][e.skin->serial];
                 }
                 std::call_once(voxel->ready, [&] {
                     voxel->value = attachable::VoxelizeSkinLayers(*geometry, e.skin->skinRgba.data(),
@@ -762,14 +775,15 @@ namespace perlin::entity {
                     return;
                 layer.texture = texKey == "cape" ? (physicsCape ? "#cape" : "#capemodel") : "#skin";
             } else {
-                if (textureId == def->textures.end())
+                if (textureId == from.def.textures.end())
                     return;
                 layer.texture = textureId->second;
             }
             auto& rules = scratch.visibility;
             rules.clear();
             for (const auto& part : rc->parts)
-                rules.emplace_back(part.pattern, part.visible ? part.visible->Eval(scope).Truthy() : true);
+                rules.emplace_back(part.pattern,
+                                   part.visible ? part.visible->Eval(from.scope).Truthy() : true);
             const auto worn = [&](int slot) {
                 return !e.armor[slot].empty() && e.armor[slot] != "minecraft:air";
             };
@@ -795,7 +809,7 @@ namespace perlin::entity {
             scratch.materialNames.resize(std::max(scratch.materialNames.size(), rc->materials.size()));
             for (size_t i = 0; i < rc->materials.size(); ++i)
                 if (const auto& [pattern, value] = rc->materials[i]; value)
-                    materialRules.emplace_back(pattern, value.read(scope, scratch.materialNames[i]));
+                    materialRules.emplace_back(pattern, value.read(from.scope, scratch.materialNames[i]));
             const auto materialOf = [&](const std::string& bone) {
                 std::string_view key = "default";
                 for (const auto& [pattern, material] : materialRules)
@@ -818,19 +832,20 @@ namespace perlin::entity {
                 }
             if (rc->hasColor) {
                 for (int i = 0; i < 4; i++) {
-                    scope.thisValue = 1.0f;
-                    layer.tint[i] = rc->color[i] ? static_cast<float>(rc->color[i]->Number(scope)) : 1.0f;
+                    from.scope.thisValue = 1.0f;
+                    layer.tint[i] =
+                        rc->color[i] ? static_cast<float>(rc->color[i]->Number(from.scope)) : 1.0f;
                 }
             }
             layer.translucent = rc->translucent;
             layer.ignoreLighting = rc->ignoreLighting;
             layer.lightMultiplier = rc->lightMultiplierExpr
-                                        ? static_cast<float>(rc->lightMultiplierExpr->Number(scope))
+                                        ? static_cast<float>(rc->lightMultiplierExpr->Number(from.scope))
                                         : rc->lightMultiplier;
             const auto rgba = [&](const ExprPtr* exprs, float* out, float fallback) {
                 for (int i = 0; i < 4; i++) {
-                    scope.thisValue = fallback;
-                    out[i] = exprs[i] ? static_cast<float>(exprs[i]->Number(scope)) : fallback;
+                    from.scope.thisValue = fallback;
+                    out[i] = exprs[i] ? static_cast<float>(exprs[i]->Number(from.scope)) : fallback;
                 }
             };
             if (rc->hasOverlay) {
@@ -846,9 +861,9 @@ namespace perlin::entity {
             if (rc->hasUvAnim) {
                 for (int i = 0; i < 2; i++) {
                     layer.uvOffset[i] =
-                        rc->uvOffset[i] ? static_cast<float>(rc->uvOffset[i]->Number(scope)) : 0.0f;
+                        rc->uvOffset[i] ? static_cast<float>(rc->uvOffset[i]->Number(from.scope)) : 0.0f;
                     layer.uvScale[i] =
-                        rc->uvScale[i] ? static_cast<float>(rc->uvScale[i]->Number(scope)) : 1.0f;
+                        rc->uvScale[i] ? static_cast<float>(rc->uvScale[i]->Number(from.scope)) : 1.0f;
                 }
                 layer.uvAnim = true;
             }
@@ -869,9 +884,9 @@ namespace perlin::entity {
                 if (skin->vertices.empty())
                     continue;
                 Layer& copy = layers.emplace_back(single ? std::move(layer) : layer);
-                const auto named = def->materials.find(group);
+                const auto named = from.def.materials.find(group);
                 copy.material = assets.Material(
-                    named != def->materials.end() ? named->second : std::string(group), builtinPlayer);
+                    named != from.def.materials.end() ? named->second : std::string(group), from.builtin);
                 if (copy.material.colorMask)
                     copy.maskRgb = DyeColorRgb(e.color);
                 copy.skin = std::move(skin);
@@ -888,8 +903,13 @@ namespace perlin::entity {
             if (std::ranges::contains(activeControllers, rcRef.id))
                 continue;
             activeControllers.push_back(rcRef.id);
-            addLayer(rcRef.id, false);
+            addLayer(model, rcRef.id, false);
         }
+        // The body stays the game's own, and packs still add their parts to it.
+        if (builtinPlayer && extras)
+            for (const auto& added : extras->renderControllers)
+                if (!added.condition || added.condition->Eval(v.scope).Truthy())
+                    addLayer({*extras, v.scope, false}, added.id, false);
         // A Persona face has independent UVs and bones but follows the body's pose and visibility.
         if (library && e.skin->face && !v.fp && std::ranges::any_of(layers, [](const Layer& layer) {
                 return layer.texture == "#skin";
@@ -920,7 +940,7 @@ namespace perlin::entity {
             !std::ranges::contains(activeControllers, "controller.render.player.cape"sv) && e.isPlayer &&
             !e.spectator && e.skin && e.skin->capeWidth > 0 && !e.Has(flag::Invisible) && !v.fp &&
             e.armor[1] != "minecraft:elytra" && (!e.isSelf || in.ownParts.cape))
-            addLayer("controller.render.player.cape", true);
+            addLayer(model, "controller.render.player.cape", true);
         if (itemRenderer && e.isPlayer && !e.spectator && !v.fp) {
             const bool swapHands = e.isSelf && in.ownLeftHanded;
             const HeldItemView items{e, swapHands};
@@ -928,12 +948,15 @@ namespace perlin::entity {
                                   const glm::mat4& wrist, bool left) {
                 if (name.empty() || !headTexture.empty())
                     return;
-                if (nativePlayerActor && bedrock::DrawnFromHand(name))
-                    return;
-                if (classicRig && name.starts_with("minecraft:"))
-                    return;
-                if (const HeldUse use = HeldUseOf(name);
-                    javaLook && (use == HeldUse::Bow || use == HeldUse::Crossbow))
+                // A pack can bring its own model for an item of the game.
+                const bool fromPack = [&] {
+                    std::lock_guard lock(itemMutex);
+                    return itemRenderer->HasPackModel(name);
+                }();
+                const HeldUse use = HeldUseOf(name);
+                if ((javaLook && (use == HeldUse::Bow || use == HeldUse::Crossbow)) ||
+                    (!fromPack && ((nativePlayerActor && bedrock::DrawnFromHand(name)) ||
+                                   (classicRig && name.starts_with("minecraft:")))))
                     return;
                 attachable::Frame frame;
                 attachable::ItemState item;

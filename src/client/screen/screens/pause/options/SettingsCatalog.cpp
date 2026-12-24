@@ -514,6 +514,18 @@ namespace perlin::screen {
             for (const auto& name : panel.resources)
                 if (std::find(active.begin(), active.end(), name) == active.end())
                     packRow(name, false, 0);
+            m.Group(Page::Resources, "Pack Settings");
+            for (const auto& name : active) {
+                if (!services.packChoices || !PackMetaFor(dir, name).options.Adjustable())
+                    continue;
+                m.rows.emplace_back(panel.descriptions.at(dir + "/" + name), "Settings", -1.f,
+                                    [this, name](float, bool click) {
+                                        if (click)
+                                            OpenPackSettings(name);
+                                    });
+                m.rows.back().action = true;
+                m.rows.back().keywords = "texture pack configure subpack";
+            }
             m.Group(Page::Resources, "Reloading");
             m.Toggle("Hot Reload On Save", opts.hotReload);
         }

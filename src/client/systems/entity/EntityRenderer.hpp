@@ -71,6 +71,9 @@ namespace perlin::entity {
         RenderResources Resources() const {
             return assets.Resources();
         }
+        void SetPackSettings(ActivePackSettings settings) {
+            assets.packSettings = std::move(settings);
+        }
 
         struct FrameIn {
             ThreadPool* frameWorkers = nullptr;

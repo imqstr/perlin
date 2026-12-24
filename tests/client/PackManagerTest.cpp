@@ -1,4 +1,5 @@
 #include "client/features/packs/PackManager.hpp"
+#include "client/screen/screens/pause/options/PausePackOptions.hpp"
 #include "SelfTestGlobals.hpp"
 #include "TestEnvironment.hpp"
 #include "util/Paths.hpp"
@@ -213,6 +214,70 @@ namespace perlin::test {
         r.manager.CommitTexturePacks({});
         EXPECT_EQ(r.reloaded, 2) << "clearing the stack reloads again";
         EXPECT_TRUE(r.options.texturePacks.empty()) << "options record the empty stack";
+    }
+
+    TEST_F(PackManagerTest, SettingsOfAPackReachItsModels) {
+        const std::string pack = packs + "/Box";
+        Write(pack + "/manifest.json", R"({"header": {"name": "Box", "uuid": "box"}, "settings": [
+            {"type": "label", "text": "pack.about"},
+            {"type": "slider", "text": "Color", "name": "test:color", "min": 0, "max": 4, "step": 1, "default": 1},
+            {"type": "toggle", "text": "First line\nSecond line", "name": "test:glow", "default": false},
+            {"type": "dropdown", "text": "Shape", "name": "test:shape", "default": "a",
+             "options": [{"name": "a", "text": "Round"}, {"name": "b", "text": "Square"}]}],
+            "subpacks": [{"folder_name": "low", "name": "Low"}, {"folder_name": "high", "name": "High"}]})");
+        Write(pack + "/texts/en_US.lang", "pack.about=About the box\n");
+        Write(pack + "/entity/pig.entity.json", "{}");
+        Write(pack + "/subpacks/low/ui/hud.json", "low");
+        Write(pack + "/subpacks/high/ui/hud.json", "high");
+        Rig r;
+        r.manager.PollPlayerPacks();
+        EXPECT_TRUE(test::G().serverPacks.Overlays().empty());
+        r.manager.CommitTexturePacks({"Box"});
+        r.manager.PollPlayerPacks();
+        ASSERT_EQ(test::G().serverPacks.Overlays().size(), 1u);
+        const auto color = [&] {
+            return r.entityRenderer.Resources().settings->Number("test:color");
+        };
+        EXPECT_EQ(color(), 1);
+
+        const PackMeta meta = ReadPackMeta(pack);
+        int reopened = 0;
+        const auto page = [&] {
+            screen::OptionsModel m;
+            screen::AddPackSettings(m, meta, r.manager.Choices(), test::G().mcFont, UINT64_MAX,
+                                    [&](bool reopen) {
+                                        reopened += reopen;
+                                        r.manager.PackSettingsChanged(reopen);
+                                    });
+            return m;
+        };
+        const auto labels = [&] {
+            std::vector<std::string> out;
+            for (const auto& row : page().rows)
+                out.push_back(row.value.empty() ? row.label : row.label + ": " + row.value);
+            return out;
+        };
+        EXPECT_EQ(labels(),
+                  (std::vector<std::string>{"Variant: High", "About the box", "Color: 1", "First line",
+                                            "Second line", "OFF", "Shape: Round", "Reset to Defaults"}));
+        page().rows[2].apply(0.8f, false);
+        EXPECT_EQ(color(), 3);
+        page().rows[5].apply(0, true);
+        EXPECT_TRUE(r.entityRenderer.Resources().settings->Enabled("test:glow"));
+        page().rows[6].apply(0, true);
+        EXPECT_TRUE(r.entityRenderer.Resources().settings->Selected("test:shape", "b"));
+        EXPECT_EQ(reopened, 0) << "the packs stay open for a setting";
+        page().rows[0].apply(0, false);
+        EXPECT_EQ(reopened, 1);
+        EXPECT_EQ(test::G().texturePack.ReadTextLayers("ui/hud.json"), std::vector<std::string>{"low"});
+
+        page().rows[7].apply(0, true);
+        EXPECT_EQ(color(), 1);
+        EXPECT_EQ(labels()[0], "Variant: High");
+        r.manager.CommitTexturePacks({});
+        r.manager.PollPlayerPacks();
+        EXPECT_TRUE(test::G().serverPacks.Overlays().empty());
+        EXPECT_EQ(color(), 0) << "a pack that is off has no settings";
     }
 
     TEST_F(PackManagerTest, MissingPacksStillReload) {

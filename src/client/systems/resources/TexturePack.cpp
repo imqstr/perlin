@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include "util/Log.hpp"
 #include "util/FileIo.hpp"
+#include "util/SystemInfo.hpp"
 
 namespace perlin {
     namespace fs = std::filesystem;
@@ -37,6 +38,7 @@ namespace perlin {
             bool zipOpen = false;
             std::unordered_map<std::string, mz_uint> index;
             std::string label;
+            PackOptions options;
             bool Active() const {
                 return zipMode ? zipOpen : !folder.empty();
             }
@@ -58,11 +60,13 @@ namespace perlin {
                 folderIndex.clear();
                 index.clear();
                 label.clear();
+                options = {};
             }
         };
         std::vector<std::unique_ptr<Layer>> layers;
         std::string serverOverlay;
         bool serverLoaded = false;
+        const PackChoices* choices = nullptr;
         mutable std::mutex mutex;
 
         void Reset() {
@@ -129,6 +133,20 @@ namespace perlin {
         impl->serverLoaded = false;
     }
 
+    void TexturePack::SetChoices(const PackChoices* choices) {
+        std::lock_guard lock(impl->mutex);
+        impl->choices = choices;
+    }
+
+    std::vector<PackOptions> TexturePack::Options() const {
+        std::lock_guard lock(impl->mutex);
+        std::vector<PackOptions> options;
+        for (const auto& layer : impl->layers)
+            if (!layer->options.id.empty())
+                options.push_back(layer->options);
+        return options;
+    }
+
     bool TexturePack::ServerOverlayLoaded() const {
         std::lock_guard lock(impl->mutex);
         return impl->serverLoaded;
@@ -152,8 +170,31 @@ namespace perlin {
     }
 
     namespace {
+        PackOptions OptionsOf(TexturePack::Impl::Layer& pack, const fs::path& source, const std::string& path,
+                              const ArchiveEntries& entries, const std::string& name) {
+            std::string text, error;
+            if (!pack.zipMode) {
+                file::Read(source / paths::PackPath(path), text);
+            } else if (const auto entry = std::ranges::find_if(entries,
+                                                               [&](const auto& candidate) {
+                                                                   return str::Lower(candidate.first) ==
+                                                                          str::Lower(path);
+                                                               });
+                       entry != entries.end()) {
+                size_t size = 0;
+                if (void* data = mz_zip_reader_extract_to_heap(&pack.zip, entry->second, &size, 0)) {
+                    text.assign(static_cast<const char*>(data), size);
+                    mz_free(data);
+                }
+            }
+            json::Value manifest;
+            json::Value::Parse(text, manifest, error);
+            return ReadPackOptions(manifest, name);
+        }
+
         bool OpenPackLayers(std::vector<std::unique_ptr<TexturePack::Impl::Layer>>& layers,
-                            const fs::path& source, const std::string& name, std::string& error) {
+                            const fs::path& source, const std::string& name, const PackChoices* choices,
+                            std::string& error) {
             using Layer = TexturePack::Impl::Layer;
             std::error_code ec;
             if (!fs::exists(source, ec)) {
@@ -177,16 +218,35 @@ namespace perlin {
                 for (const auto& [path, index] : entries)
                     files.push_back(path);
             }
-            const auto roots = packroots::Discover(files);
+            auto roots = packroots::Discover(files);
             if (roots.empty()) {
                 error = "no supported resource-pack contents inside " + paths::PackName(source);
                 return false;
+            }
+            PackOptions options;
+            const std::string main = roots.front().prefix;
+            if (!roots.front().java) {
+                options = OptionsOf(*first, source, main + "manifest.json", entries, name);
+                const int chosen =
+                    (choices ? *choices : PackChoices{}).ChosenSubpack(options, sysinfo::TotalMemory());
+                if (chosen >= 0) {
+                    // Spelled as in the files, which matters on case-sensitive systems.
+                    const std::string wanted =
+                        main + "subpacks/" + options.subpacks[static_cast<size_t>(chosen)].folder + "/";
+                    const auto inside = std::ranges::find_if(files, [&](const std::string& path) {
+                        return str::Lower(path).starts_with(str::Lower(wanted));
+                    });
+                    if (inside != files.end())
+                        roots.insert(roots.begin(), {inside->substr(0, wanted.size()), false});
+                }
             }
             std::vector<std::unique_ptr<Layer>> opened;
             for (const auto& root : roots) {
                 auto layer = first ? std::move(first) : std::make_unique<Layer>();
                 layer->label = name;
                 layer->java = root.java;
+                if (!root.java && root.prefix == main)
+                    layer->options = options;
                 if (directory) {
                     layer->folder = paths::PackName(source / paths::PackPath(root.prefix));
                     const std::string prefix = str::Lower(root.prefix);
@@ -245,7 +305,7 @@ namespace perlin {
         const auto mount = [&](const std::string& directory, const std::string& name,
                                const std::string& label, std::string& message) {
             return paths::TryPack(directory, name, message, [&](const fs::path& source) {
-                return OpenPackLayers(impl->layers, source, label, message);
+                return OpenPackLayers(impl->layers, source, label, impl->choices, message);
             });
         };
         if (!impl->serverOverlay.empty()) {
@@ -578,6 +638,28 @@ namespace perlin {
         return true;
     }
 
+    std::map<std::string, std::string>
+    TexturePack::LayerTexts(size_t layer, const std::function<bool(std::string_view)>& wanted) const {
+        std::vector<std::string> paths;
+        {
+            std::lock_guard lock(impl->mutex);
+            if (layer >= impl->layers.size() || impl->layers[layer]->java)
+                return {};
+            const auto pick = [&](const auto& index) {
+                for (const auto& entry : index)
+                    if (wanted(entry.first))
+                        paths.push_back(entry.first);
+            };
+            pick(impl->layers[layer]->index);
+            pick(impl->layers[layer]->folderIndex);
+        }
+        std::map<std::string, std::string> texts;
+        for (const std::string& path : paths)
+            if (std::string text; LayerReadText(layer, path, text))
+                texts.emplace(path, std::move(text));
+        return texts;
+    }
+
     bool TexturePack::LayerLoad(size_t layer, const std::string& rel, Texture& out) const {
         std::lock_guard lock(impl->mutex);
         return layer < impl->layers.size() && LoadDirect(impl->layers[layer].get(), rel, out);
@@ -700,7 +782,7 @@ namespace perlin {
         std::lock_guard lock(impl->mutex);
         std::vector<AssetLayer> out;
         for (const auto& layer : impl->layers)
-            out.push_back({layer->label, layer->java});
+            out.push_back({layer->label, layer->java, !layer->runtimeOwner.empty()});
         return {generation.load(), std::move(out)};
     }
     bool TexturePack::AssetRead(uint64_t version, uint32_t layer, const std::string& path,

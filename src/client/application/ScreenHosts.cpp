@@ -124,6 +124,10 @@ namespace perlin {
             },
             [this] {
                 takeScreenshot();
+            },
+            &packManager.Choices(),
+            [this](bool reopen) {
+                packManager.PackSettingsChanged(reopen);
             }};
     }
 

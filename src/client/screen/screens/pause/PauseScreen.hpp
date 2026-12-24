@@ -142,7 +142,7 @@ namespace perlin::ui {
     struct PackEntry {
         std::string name, desc, icon;
         bool movable = false;
-        bool canSelect = false, canUnselect = false, canUp = false, canDown = false;
+        bool canSelect = false, canUnselect = false, canUp = false, canDown = false, adjustable = false;
     };
     struct PackScreenLayout {
         float panelW = 200, leftX = 0, rightX = 0, top = 36, bottom = 0, rowH = 36, btnY = 0, btnW = 200,
@@ -150,6 +150,11 @@ namespace perlin::ui {
         float maxScrollA = 0, maxScrollB = 0;
         float RowY(int i, float scroll) const {
             return top + 2.0f + static_cast<float>(i) * rowH - scroll;
+        }
+        // The button of a selected pack with settings of its own.
+        static constexpr float kGear = 14, kGearY = 10;
+        float GearX() const {
+            return rightX + panelW - kGear - (maxScrollB > 0 ? 13.0f : 7.0f);
         }
     };
     PackScreenLayout ComputePackScreenLayout(int available, int selected, int guiW, int guiH);
@@ -277,6 +282,8 @@ namespace perlin::screen {
         std::function<void(int)> selectUpdate;
         std::function<bool(std::function<void()>)> runWardrobeTask = {};
         std::function<void()> captureScreenshot = {};
+        PackChoices* packChoices = nullptr;
+        std::function<void(bool)> packSettingsChanged = {};
     };
 
     struct PackMenuInput {
@@ -369,6 +376,9 @@ namespace perlin::screen {
             std::vector<std::string> pending;
             bool pendingInit = false;
             std::vector<std::string> modRowTips;
+            // The pack whose settings page is open, and whether it has to open again for them.
+            std::string adjusted;
+            bool reopenAdjusted = false;
         } packUi;
 
         struct StorageMenu {
@@ -409,6 +419,9 @@ namespace perlin::screen {
         void BuildModSettingsOptions(OptionsModel& m, PauseFrame& f);
         void BuildModsOptions(OptionsModel& m, PauseFrame& f);
         void BuildPerlinOptions(OptionsModel& m, PauseFrame& f);
+        void BuildPackSettingsOptions(OptionsModel& m, PauseFrame& f);
+        void OpenPackSettings(const std::string& name);
+        void ClosePackSettings();
         void BuildResourcePacksOptions(OptionsModel& m, PauseFrame& f);
         void BuildShaderPacksOptions(OptionsModel& m, PauseFrame& f);
         void BuildShaderSettingsOptions(OptionsModel& m, PauseFrame& f);

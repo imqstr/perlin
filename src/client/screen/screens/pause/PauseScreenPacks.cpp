@@ -16,12 +16,12 @@ namespace perlin::screen {
                                    const char* fallback) {
             return meta.hasIcon ? "mchead:pack:" + dir + "/" + name : std::string(fallback);
         }
-
-        ui::McFont& PackMenuFont() {
-            return ui::McFont::Instance();
-        }
-
     }
+
+    ui::McFont& PackMenuFont() {
+        return ui::McFont::Instance();
+    }
+
     void SubmitPackOverlay(ui::Hud& hud, const ui::SceneDoc& doc, const char* label) {
         std::string error;
         if (!hud.Overlay().SetOverlay(doc, error))
@@ -157,6 +157,7 @@ namespace perlin::screen {
             e.canUnselect = true;
             e.canUp = i > 0;
             e.canDown = true;
+            e.adjustable = services.packChoices && m.options.Adjustable();
             sel.push_back(e);
         }
         {
@@ -205,7 +206,7 @@ namespace perlin::screen {
             signature += "|" + e.name + e.desc + e.icon;
         signature += "#";
         for (const auto& e : sel)
-            signature += "|" + e.name + e.desc + e.icon + (e.canUp ? "u" : "");
+            signature += "|" + e.name + e.desc + e.icon + (e.canUp ? "u" : "") + (e.adjustable ? "g" : "");
         if (signature != optionsUi.signature || !hud.Overlay().HasOverlay()) {
             optionsUi.signature = signature;
             SubmitPackOverlay(
@@ -233,6 +234,14 @@ namespace perlin::screen {
             } else if (gy >= l.top && gy < l.bottom) {
                 for (int i = 0; i < static_cast<int>(packUi.pending.size()) && !changed; i++) {
                     const float y = l.RowY(i, packUi.scrollAvailable);
+                    if (sel[static_cast<size_t>(i)].adjustable &&
+                        inside(l.GearX(), y + ui::PackScreenLayout::kGearY, ui::PackScreenLayout::kGear,
+                               ui::PackScreenLayout::kGear)) {
+                        OpenPackSettings(packUi.pending[static_cast<size_t>(i)]);
+                        hud.Overlay().ClearOverlay();
+                        this->leftDown = down;
+                        return;
+                    }
                     const float ix = l.rightX + 4.0f, iy = y + 1.0f;
                     if (!inside(ix, iy, 32.0f, 32.0f) ||
                         !inside(l.rightX, l.top, l.panelW - sbS, l.bottom - l.top))

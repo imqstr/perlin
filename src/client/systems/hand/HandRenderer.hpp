@@ -160,6 +160,9 @@ namespace perlin {
             dollLayer = layer;
         }
 
+        bool HasPackModel(const std::string& item) {
+            return attachables.HasMounted(item);
+        }
         bool PlayerAttachable(attachable::ItemState& state,
                               std::shared_ptr<attachable::Attachables::Instance>& instance,
                               attachable::Frame& out);

@@ -117,7 +117,7 @@ namespace perlin::ui {
                 continue;
             if (row.header) {
                 kit::Label(b, 0, static_cast<float>(static_cast<int>(l.y[k])), static_cast<float>(guiW),
-                           "hdr", kit::Plain(row.label));
+                           "hdr", kit::Auto(row.label, row.formatted));
                 continue;
             }
             if (row.label.empty() && row.value.empty())

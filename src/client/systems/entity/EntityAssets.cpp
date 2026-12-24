@@ -131,6 +131,7 @@ namespace perlin::entity {
         entities.clear();
         controllers.clear();
         nativePlayerRig.reset();
+        playerExtras.reset();
         collisionBoxes.clear();
         seats.clear();
         animations = attachable::AnimationLibrary();
@@ -147,13 +148,13 @@ namespace perlin::entity {
     }
 
     bool EntityAssets::Current() const {
-        return loaded && !packs.Mounting() && overlayGeneration == packs.Generation();
+        return loaded && !packs.Mounting() && overlayGeneration == packs.OverlayGeneration();
     }
 
     bool EntityAssets::ConfigureAsync(const std::string& newRoot) {
         if (newRoot.empty())
             return false;
-        const uint32_t generation = packs.Generation();
+        const uint32_t generation = packs.OverlayGeneration();
         const auto mode = materials.ModeValue();
         if (loaded && root == newRoot && overlayGeneration == generation && loadedMode == mode) {
             if (stagedJob.valid() &&
@@ -181,8 +182,8 @@ namespace perlin::entity {
         if (packs.Mounting())
             return loaded && root == newRoot;
         if (loaded && root == newRoot && loadedMode == mode && !stagedJob.valid() &&
-            overlayGeneration != generation && packs.Directories() == overlayDirs &&
-            packs.Generation() == generation) {
+            overlayGeneration != generation && packs.Overlays() == overlayDirs &&
+            packs.OverlayGeneration() == generation) {
             overlayGeneration = generation;
             return true;
         }
@@ -197,7 +198,7 @@ namespace perlin::entity {
                 return loaded && root == newRoot;
             }
             if (staged && stagedRoot == newRoot && stagedGeneration == generation && stagedMode == mode &&
-                packs.Generation() == generation && !packs.Mounting()) {
+                packs.OverlayGeneration() == generation && !packs.Mounting()) {
                 root = newRoot;
                 overlayDirs = std::move(staged->overlayDirs);
                 overlayGeneration = generation;
@@ -205,6 +206,7 @@ namespace perlin::entity {
                 entities.swap(staged->entities);
                 controllers.swap(staged->controllers);
                 nativePlayerRig.swap(staged->nativePlayerRig);
+                playerExtras.swap(staged->playerExtras);
                 collisionBoxes.swap(staged->collisionBoxes);
                 seats.swap(staged->seats);
                 std::swap(animations, staged->animations);
@@ -219,8 +221,8 @@ namespace perlin::entity {
                 return true;
             }
         }
-        const auto dirs = packs.Directories();
-        if (packs.Generation() != generation || packs.Mounting())
+        const auto dirs = packs.Overlays();
+        if (packs.OverlayGeneration() != generation || packs.Mounting())
             return loaded && root == newRoot;
         auto retired = std::move(staged);
         staged = std::make_shared<EntityAssets>(packs, materials);
@@ -244,10 +246,10 @@ namespace perlin::entity {
     }
 
     void EntityAssets::SyncOverlays() {
-        const uint32_t gen = packs.Generation();
+        const uint32_t gen = packs.OverlayGeneration();
         if (gen == overlayGeneration || packs.Mounting())
             return;
-        const std::vector<std::string> dirs = packs.Directories();
+        const std::vector<std::string> dirs = packs.Overlays();
         if (!CanAppendOverlayStack(overlayDirs, dirs)) {
             const std::string keep = root;
             loaded = false;
@@ -604,6 +606,24 @@ namespace perlin::entity {
         rig.materials.try_emplace("entity_alphatest", materialLibrary.Find("entity_alphatest"));
     }
 
+    void EntityAssets::CapturePlayerExtras() {
+        playerExtras.reset();
+        const auto player = entities.find("minecraft:player");
+        if (!nativePlayerRig || player == entities.end())
+            return;
+        const ClientEntityDef& own = nativePlayerRig->definition;
+        ClientEntityDef extras = player->second;
+        std::erase_if(extras.animate, [&](const ClientEntityDef::Animate& entry) {
+            return std::ranges::contains(own.animate, entry.name, &ClientEntityDef::Animate::name);
+        });
+        std::erase_if(extras.renderControllers, [&](const ClientEntityDef::Controller& entry) {
+            return entry.id == "controller.render.perlin_implicit_default" ||
+                   std::ranges::contains(own.renderControllers, entry.id, &ClientEntityDef::Controller::id);
+        });
+        if (!extras.animate.empty() || !extras.renderControllers.empty())
+            playerExtras = std::move(extras);
+    }
+
     void EntityAssets::LoadDirectory(const std::string& dir, bool overlay) {
         std::string text;
         size_t before = entities.size();
@@ -648,7 +668,8 @@ namespace perlin::entity {
                     rc.textures.push_back(Expr::Parse("Texture.default"));
                     controllers[ref.id] = std::move(rc);
                 }
-        Log("entity", "server pack {}: {} new entity definitions, {} geometries total", dir,
+        CapturePlayerExtras();
+        Log("entity", "pack {}: {} new entity definitions, {} geometries total", dir,
             (entities.size() - before), geometries.Size());
     }
 

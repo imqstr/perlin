@@ -5,6 +5,7 @@
 #include "client/systems/audio/AudioEngine.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "client/systems/javashaders/PackSource.hpp"
+#include "client/systems/resources/PackDefinitions.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
@@ -31,7 +32,32 @@ namespace perlin::packs {
           audioEngine(d.audioEngine), sounds(d.sounds), stopHeldBuild(std::move(d.stopHeldBuild)),
           chat(d.chat), hudTicks(d.hudTicks), shaderPackCache(d.shaderPackCache),
           modTexturePacks(std::move(d.modTexturePacks)), resourcesReloaded(std::move(d.resourcesReloaded)),
-          resetLevelScreens(std::move(d.resetLevelScreens)) {}
+          resetLevelScreens(std::move(d.resetLevelScreens)) {
+        choices.Load(paths::DataDir() + "/pack_settings.json");
+        texturePack.SetChoices(&choices);
+    }
+
+    PackManager::~PackManager() {
+        texturePack.SetChoices(nullptr);
+    }
+
+    void PackManager::PollPlayerPacks() {
+        const uint64_t opened = texturePack.Generation();
+        if (unpackedGeneration == opened)
+            return;
+        unpackedGeneration = opened;
+        serverPacks.SetLocal(UnpackDefinitions(texturePack, paths::DataDir() + "/cache/pack_definitions"));
+        PackSettingsChanged(false);
+    }
+
+    void PackManager::PackSettingsChanged(bool reopen) {
+        if (reopen)
+            ApplyTexturePacks();
+        ActivePackSettings settings;
+        for (const PackOptions& pack : texturePack.Options())
+            settings.Add(pack, choices);
+        entityRenderer.SetPackSettings(std::move(settings));
+    }
 
     namespace {
         std::string TreeStamp(const std::filesystem::path& path) {

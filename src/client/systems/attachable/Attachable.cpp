@@ -1,6 +1,7 @@
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/attachable/BonePattern.hpp"
 #include "client/systems/actor/PropertyQuery.hpp"
+#include "client/systems/actor/PackSettingQuery.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "util/Strings.hpp"
 #include "util/FileIo.hpp"
@@ -49,6 +50,10 @@ namespace perlin::attachable {
             };
             if (name == "property" || name == "has_property") {
                 out = s.owner ? entity::QueryProperty(*s.owner, name, args) : Value::Num(0);
+                return true;
+            }
+            if (name.contains("_pack_setting")) {
+                out = entity::QueryPackSetting(s.resources ? s.resources->settings : nullptr, name, args);
                 return true;
             }
             if (name == "frame_alpha")
@@ -197,7 +202,7 @@ namespace perlin::attachable {
 
     bool Attachables::PrepareServerIndex() {
         auto& packs = ServerPacks::Instance();
-        const uint32_t current = packs.Generation();
+        const uint32_t current = packs.OverlayGeneration();
         if (packs.Mounting() || serverGeneration == current)
             return true;
         // Replacing a scan that still runs would wait for it here.
@@ -205,7 +210,7 @@ namespace perlin::attachable {
             serverScan.valid() && serverScan.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
         if (!running && (!serverScan.valid() || scanGeneration != current)) {
             scanGeneration = current;
-            serverScan = std::async(std::launch::async, &Attachables::IndexServerPacks, packs.Directories());
+            serverScan = std::async(std::launch::async, &Attachables::IndexServerPacks, packs.Overlays());
         }
         return false;
     }

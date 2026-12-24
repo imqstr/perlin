@@ -456,6 +456,7 @@ namespace perlin {
             camera.CycleMode();
         zoom.SetConfig(options.zoom);
         packManager.PollHotReload();
+        packManager.PollPlayerPacks();
         if (samplesWorker) {
             const bool idleMenu = !session && titleScreen.active && !titleScreen.options &&
                                   !replayCtl.Playing() && !replayStudio.EditorVisible() &&
