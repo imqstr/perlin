@@ -2,6 +2,8 @@
 #include "world/level/levelgen/nether/NetherFeatures.hpp"
 #include "world/level/levelgen/nether/NetherView.hpp"
 
+#include <utility>
+
 namespace perlin::server::nether {
     namespace {
         // A lava source in rock with one open side, or with none when closed.
@@ -89,37 +91,51 @@ namespace perlin::server::nether {
         }
     }
 
-    void PlaceScattered(View& view, int64_t seed) {
+    namespace {
+        SourceBlocks ScatteredBlocks(const View& view, int64_t seed, int cx, int cz) {
+            SourceView v(view, cx, cz);
+            ScatterSchedule(
+                seed, cx, cz,
+                [&](ScatterKind kind, int x, int y, int z, int size, bedrock::MersenneTwister& random) {
+                    switch (kind) {
+                    case ScatterKind::OpenSpring:
+                    case ScatterKind::ClosedSpring:
+                        PlaceSpring(v, x, y, z, kind == ScatterKind::ClosedSpring);
+                        break;
+                    case ScatterKind::Glowstone:
+                        GrowGlowstone(v, random, x, y, z);
+                        break;
+                    case ScatterKind::Fire:
+                    case ScatterKind::BrownMushroom:
+                    case ScatterKind::RedMushroom:
+                        PlacePatch(v, random, kind, x, y, z);
+                        break;
+                    default: {
+                        const uint16_t ore = OreOf(kind, v.blocks);
+                        OreVein(random, x, y, z, size).ForEach([&](int bx, int by, int bz) {
+                            if (v.Get(bx, by, bz) == v.blocks.netherrack) {
+                                v.Set(bx, by, bz, ore);
+                            }
+                        });
+                    }
+                    }
+                });
+            for (auto& chunk : v.written.chunks) {
+                chunk.shrink_to_fit();
+            }
+            return std::move(v.written);
+        }
+    }
+
+    void PlaceScattered(View& view, int64_t seed, ChunkCache<SourceBlocks>& sources) {
         // Every shape stays within its source chunk and that chunk's east and south neighbours.
         for (int oz = -1; oz <= 0; ++oz) {
             for (int ox = -1; ox <= 0; ++ox) {
-                SourceView v(view);
-                ScatterSchedule(
-                    seed, view.chunkX + ox, view.chunkZ + oz,
-                    [&](ScatterKind kind, int x, int y, int z, int size, bedrock::MersenneTwister& random) {
-                        switch (kind) {
-                        case ScatterKind::OpenSpring:
-                        case ScatterKind::ClosedSpring:
-                            PlaceSpring(v, x, y, z, kind == ScatterKind::ClosedSpring);
-                            break;
-                        case ScatterKind::Glowstone:
-                            GrowGlowstone(v, random, x, y, z);
-                            break;
-                        case ScatterKind::Fire:
-                        case ScatterKind::BrownMushroom:
-                        case ScatterKind::RedMushroom:
-                            PlacePatch(v, random, kind, x, y, z);
-                            break;
-                        default: {
-                            const uint16_t ore = OreOf(kind, v.blocks);
-                            OreVein(random, x, y, z, size).ForEach([&](int bx, int by, int bz) {
-                                if (v.Get(bx, by, bz) == v.blocks.netherrack) {
-                                    v.Set(bx, by, bz, ore);
-                                }
-                            });
-                        }
-                        }
-                    });
+                const int cx = view.chunkX + ox, cz = view.chunkZ + oz;
+                const auto placed = sources.Get(cx, cz, [&] {
+                    return ScatteredBlocks(view, seed, cx, cz);
+                });
+                view.Place(*placed, cx, cz);
             }
         }
     }
@@ -131,7 +147,7 @@ namespace perlin::server::nether {
         for (int oz = -1; oz <= 1; ++oz) {
             for (int ox = -1; ox <= 1; ++ox) {
                 const int cx = view.chunkX + ox, cz = view.chunkZ + oz;
-                SourceView v(view);
+                SourceView v(view, cx, cz);
                 const int draws = view.BiomeAt(cx * 16 + 8, cz * 16 + 8) == kSoulSandValleyId ? 2 : 1;
                 DebrisSchedule(seed, cx, cz, draws, [&](const DebrisCluster& cluster) {
                     for (int i = 0; i < cluster.count; ++i) {
@@ -149,6 +165,7 @@ namespace perlin::server::nether {
                         }
                     }
                 });
+                view.Place(v.written, cx, cz);
             }
         }
     }

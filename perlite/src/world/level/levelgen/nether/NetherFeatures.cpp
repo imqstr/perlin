@@ -47,9 +47,9 @@ namespace perlin::server::nether {
     }
 
     void DecorateNether(int64_t seed, int chunkX, int chunkZ, const ChunkColumn* const region[],
-                        ChunkColumn& out) {
+                        ChunkCache<SourceBlocks>& sources, ChunkColumn& out) {
         View view{chunkX, chunkZ, region, out};
-        PlaceScattered(view, seed);
+        PlaceScattered(view, seed, sources);
         PlaceAncientDebris(view, seed);
         PlaceFungiAndBasalt(view, seed);
         PlaceSmallPlants(view, seed);

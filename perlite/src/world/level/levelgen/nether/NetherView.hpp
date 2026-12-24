@@ -1,12 +1,15 @@
 #pragma once
 #include "world/level/block/Blocks.hpp"
+#include "world/level/levelgen/ChunkCache.hpp"
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/levelgen/bedrock/Random.hpp"
 
+#include <array>
 #include <bitset>
 #include <cstdint>
 #include <cstdlib>
 #include <unordered_map>
+#include <vector>
 
 namespace perlin::server::nether {
     // Network ids of the Nether's biomes.
@@ -21,6 +24,18 @@ namespace perlin::server::nether {
         static const FeatureBlocks& Get();
     };
 
+    // What one source chunk places, in order, by the chunk it falls in: its own and the eight around it.
+    struct SourceBlocks {
+        struct Write {
+            uint8_t x, y, z;
+            uint16_t old, block;
+        };
+        std::array<std::vector<Write>, 9> chunks;
+        static size_t Slot(int dx, int dz) {
+            return static_cast<size_t>((dz + 1) * 3 + dx + 1);
+        }
+    };
+
     // The chunk being decorated, as it is written, inside its undecorated neighbours.
     struct View {
         int chunkX, chunkZ;
@@ -28,6 +43,11 @@ namespace perlin::server::nether {
         ChunkColumn& out;
         const FeatureBlocks& blocks = FeatureBlocks::Get();
 
+        // Whether a block at most `reach` away can fall in the chunk.
+        bool Near(int x, int z, int reach) const {
+            const int dx = x - chunkX * 16, dz = z - chunkZ * 16;
+            return dx >= -reach && dx < 16 + reach && dz >= -reach && dz < 16 + reach;
+        }
         const ChunkColumn* Raw(int cx, int cz) const {
             const int dx = cx - chunkX, dz = cz - chunkZ;
             return std::abs(dx) <= kDecorationReach && std::abs(dz) <= kDecorationReach
@@ -45,6 +65,15 @@ namespace perlin::server::nether {
         void Set(int x, int y, int z, uint16_t block) {
             if ((x >> 4) == chunkX && (z >> 4) == chunkZ && y > 0 && y < 127) {
                 out.Set(x & 15, y, z & 15, block);
+            }
+        }
+        // Structures and the features of other source chunks stay.
+        void Place(const SourceBlocks& from, int sourceX, int sourceZ) {
+            for (const auto& [x, y, z, old, block] :
+                 from.chunks[SourceBlocks::Slot(chunkX - sourceX, chunkZ - sourceZ)]) {
+                if (out.Get(x, y, z) == old) {
+                    out.Set(x, y, z, block);
+                }
             }
         }
         bool Air(int x, int y, int z) const {
@@ -71,7 +100,8 @@ namespace perlin::server::nether {
     class SourceView {
     public:
         const FeatureBlocks& blocks;
-        explicit SourceView(View& destination) : blocks(destination.blocks), view(destination) {}
+        SourceView(const View& destination, int chunkX, int chunkZ)
+            : blocks(destination.blocks), view(destination), sourceX(chunkX), sourceZ(chunkZ) {}
         uint16_t Get(int x, int y, int z) const {
             if (y < 0 || y >= 128) {
                 return blocks.bedrock;
@@ -100,11 +130,14 @@ namespace perlin::server::nether {
             }
             changes[Key(x, y, z)] = block;
             changedColumns.set(Column(x, z));
-            // Structures and the features of other source chunks stay.
-            if (view.Get(x, y, z) == old) {
-                view.Set(x, y, z, block);
+            const int dx = (x >> 4) - sourceX, dz = (z >> 4) - sourceZ;
+            if (std::abs(dx) <= 1 && std::abs(dz) <= 1) {
+                written.chunks[SourceBlocks::Slot(dx, dz)].push_back(
+                    {static_cast<uint8_t>(x & 15), static_cast<uint8_t>(y), static_cast<uint8_t>(z & 15), old,
+                     block});
             }
         }
+        SourceBlocks written;
 
     private:
         static constexpr int kSide = kDecorationSide * 16;
@@ -116,13 +149,14 @@ namespace perlin::server::nether {
         uint32_t Key(int x, int y, int z) const {
             return static_cast<uint32_t>(Column(x, z)) * 128 + static_cast<uint32_t>(y);
         }
-        View& view;
+        const View& view;
+        int sourceX, sourceZ;
         std::unordered_map<uint32_t, uint16_t> changes;
         std::bitset<static_cast<size_t>(kSide* kSide)> changedColumns;
     };
 
     // Each replays its sources around the chunk; called in this order.
-    void PlaceScattered(View& view, int64_t seed);
+    void PlaceScattered(View& view, int64_t seed, ChunkCache<SourceBlocks>& sources);
     void PlaceAncientDebris(View& view, int64_t seed);
     void PlaceFungiAndBasalt(View& view, int64_t seed);
     void PlaceSmallPlants(View& view, int64_t seed);

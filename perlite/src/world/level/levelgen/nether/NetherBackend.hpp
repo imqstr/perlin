@@ -2,6 +2,7 @@
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/levelgen/nether/NetherNoise.hpp"
 #include "world/level/levelgen/nether/NetherSurface.hpp"
+#include "world/level/levelgen/nether/NetherView.hpp"
 #include "world/level/structure/Structures.hpp"
 
 #include <memory>
@@ -36,5 +37,6 @@ namespace perlin::server::nether {
         Surface surface;
         uint16_t netherrack, lava;
         std::unique_ptr<structure::StructureGenerator> structures;
+        mutable ChunkCache<SourceBlocks> scattered{256};
     };
 }

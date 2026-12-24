@@ -171,8 +171,13 @@ namespace perlin::server::bedrock {
             return Temper(state[index++]);
         }
         void Skip(int count) {
-            for (int i = 0; i < count; i++)
-                NextU32();
+            while (count > 0) {
+                if (index >= ready)
+                    Refill();
+                const int step = std::min(count, ready - index);
+                index += step;
+                count -= step;
+            }
         }
         int32_t NextInt() {
             return static_cast<int32_t>(NextU32() >> 1);

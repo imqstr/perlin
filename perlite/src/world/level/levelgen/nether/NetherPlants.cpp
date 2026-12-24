@@ -122,10 +122,14 @@ namespace perlin::server::nether {
                 if (v.BiomeAt(x, z) != rule.biome) {
                     continue;
                 }
+                if (!v.Near(x, z, 8)) {
+                    shape.Skip(7 * rule.tries);
+                    continue;
+                }
                 for (int k = 0; k < rule.tries; ++k) {
                     const int pz = z + triangle(8), py = y + triangle(4), px = x + triangle(8);
                     shape.Skip(1);
-                    if (!v.Air(px, py, pz)) {
+                    if (!v.Near(px, pz, 0) || !v.Air(px, py, pz)) {
                         continue;
                     }
                     const uint16_t below = v.Get(px, py - 1, pz);

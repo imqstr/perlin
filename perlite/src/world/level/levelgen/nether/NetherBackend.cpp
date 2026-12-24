@@ -65,7 +65,7 @@ namespace perlin::server::nether {
         if (structures) {
             structures->Place(pos.x, pos.z, out);
         }
-        DecorateNether(seed, pos.x, pos.z, region, out);
+        DecorateNether(seed, pos.x, pos.z, region, scattered, out);
     }
 
     bool NetherBackend::LocateBiome(int biome, int fromX, int fromZ, int radius,
