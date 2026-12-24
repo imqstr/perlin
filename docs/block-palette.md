@@ -11,6 +11,12 @@ announces in StartGame. Exclude undeclared definitions, merge the declared
 states, and sort blocks by unsigned FNV-1 name hash, preserving state order.
 Kestrel's `BlockAssets::sequentialMap` provided the reference for this rule.
 
+The states of a block keep the order of the game, which is not alphabetical.
+Connections count north, east, south, west, with north changing first, as walls
+always did. The bedrock-data release of 1.26.70 sorts 84 blocks by state name,
+among them fences, panes, redstone wire and scaffolding. The file here has them
+in the order of the game, and `StatesFollowTheOrderOfTheGame` checks it.
+
 In 1.26.70, calcite, polished calcite, polished calcite brick, packed ice brick,
 and snow brick walls each have 162 native states. Their definitions add
 components to those states. Keep them in the sequential palette regardless of

@@ -131,6 +131,24 @@ TEST_F(BlockPaletteTest, FollowsTheProtocolVersion) {
         << "switching back to the current protocol did not restore its IDs";
 }
 
+TEST_F(BlockPaletteTest, StatesFollowTheOrderOfTheGame) {
+    palette.UseProtocol(2259);
+    palette.SetSequential(true);
+    const auto state = [&](const char* name, int offset, const char* key) {
+        const int32_t first = palette.RuntimeId(registry.FindState(name));
+        return registry.StateInt(palette.InternRuntime(first + offset), key, -1);
+    };
+    EXPECT_EQ(state("minecraft:oak_fence", 1, "minecraft:connection_north"), 1);
+    EXPECT_EQ(state("minecraft:oak_fence", 2, "minecraft:connection_east"), 1);
+    EXPECT_EQ(state("minecraft:oak_fence", 4, "minecraft:connection_south"), 1);
+    EXPECT_EQ(state("minecraft:oak_fence", 8, "minecraft:connection_west"), 1);
+    EXPECT_EQ(state("minecraft:glass_pane", 1, "minecraft:connection_north"), 1);
+    EXPECT_EQ(state("minecraft:redstone_wire", 15, "redstone_signal"), 15);
+    EXPECT_EQ(state("minecraft:scaffolding", 8, "stability_check"), 1);
+    EXPECT_EQ(state("minecraft:scaffolding", 8, "stability"), 0);
+    EXPECT_EQ(state("minecraft:powered_repeater", 16, "locked"), 1);
+}
+
 TEST_F(BlockPaletteTest, LadderPlacement) {
     for (const int version : {944, 975, 1001, 2168, 2193, 2225, 2259}) {
         palette.UseProtocol(version);
