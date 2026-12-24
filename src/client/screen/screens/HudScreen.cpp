@@ -25,11 +25,11 @@ namespace perlin::screen {
     using detail::Clock;
 
     namespace {
-        std::string LowerAscii(std::string v) {
-            std::ranges::transform(v, v.begin(), [](unsigned char c) {
-                return static_cast<char>(std::tolower(c));
-            });
-            return v;
+        bool NameLess(const session::TabPlayer& a, const session::TabPlayer& b) {
+            const auto lower = [](unsigned char c) {
+                return std::tolower(c);
+            };
+            return std::ranges::lexicographical_compare(a.name, b.name, {}, lower, lower);
         }
 
         using TabPlayers = std::vector<session::TabPlayer>;
@@ -46,9 +46,7 @@ namespace perlin::screen {
             .tabPlayers =
                 [](GameSession& live, ui::HudState&) {
                     auto players = live.ServerUi().PlayerList();
-                    std::ranges::stable_sort(players, {}, [](const session::TabPlayer& p) {
-                        return LowerAscii(p.name);
-                    });
+                    std::ranges::stable_sort(players, NameLess);
                     return players;
                 },
             .heldName = ui::RarityItemName,
