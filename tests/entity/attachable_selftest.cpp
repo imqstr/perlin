@@ -8,6 +8,7 @@
 
 #include "../support/TestData.hpp"
 #include <gtest/gtest.h>
+#include <array>
 #include <cmath>
 #include <chrono>
 #include <filesystem>
@@ -443,13 +444,50 @@ TEST_F(AttachableTest, AnimationClock) {
     EXPECT_EQ(clock.Update(animation, s, 2, host.animTime), 0.25);
     EXPECT_EQ(clock.Update(animation, s, 2, host.animTime), 0.25);
     EXPECT_EQ(clock.Update(animation, s, 4, host.animTime), 0.5);
-    EXPECT_FALSE(clock.Finished(animation, 4));
+    EXPECT_FALSE(clock.finished);
     EXPECT_EQ(clock.Update(animation, s, 5, host.animTime), 0.75);
     EXPECT_EQ(clock.Update(animation, s, 6, host.animTime), 1);
-    EXPECT_TRUE(clock.Finished(animation, 6));
+    EXPECT_TRUE(clock.finished);
     animation.loop = attachable::Animation::Loop::Yes;
     EXPECT_EQ(clock.Update(animation, s, 7, host.animTime), 0.25);
-    EXPECT_FALSE(clock.Finished(animation, 7));
+    EXPECT_TRUE(clock.finished) << "it has played through once";
+}
+
+TEST_F(AttachableTest, ClipsFinishWhenTheyHavePlayedThrough) {
+    using Loop = attachable::Animation::Loop;
+    const std::array<double, 5> uneven{0.001, 0.013, 0.031, 0.05, 0.2};
+    for (const auto loop : {Loop::No, Loop::Yes, Loop::HoldOnLastFrame}) {
+        for (const float length : {0.0f, 1.0f}) {
+            attachable::Animation animation;
+            animation.loop = loop;
+            animation.length = length;
+            auto& arm = animation.bones["arm"].rotation;
+            arm.present = true;
+            for (const float end : {0.0f, 1.0f}) {
+                attachable::Vec3Expr value;
+                value.present = true;
+                for (int axis = 0; axis < 3; ++axis) {
+                    value.e[axis] = molang::Expr::Parse(axis == 0 ? (end == 0 ? "10" : "30") : "0");
+                }
+                arm.keys.push_back({end * length, false, value, value});
+            }
+            attachable::AnimationClock clock{2};
+            double now = 2;
+            for (int frame = 0; frame < 100; now += uneven[frame++ % uneven.size()]) {
+                const double elapsed = now - 2;
+                attachable::Pose pose;
+                attachable::Apply(animation, s, float(clock.Update(animation, s, now, host.animTime)), 1,
+                                  pose);
+                EXPECT_EQ(clock.finished, elapsed >= length) << elapsed;
+                if (loop == Loop::No && elapsed > length) {
+                    EXPECT_TRUE(pose.empty()) << "a clip that ended leaves the pose alone, " << elapsed;
+                } else if (length > 0) {
+                    const double time = loop == Loop::Yes ? std::fmod(elapsed, 1.0) : std::min(elapsed, 1.0);
+                    EXPECT_NEAR(pose["arm"].rotation.x, 10 + 20 * time, 1e-3f) << elapsed;
+                }
+            }
+        }
+    }
 }
 
 TEST_F(AttachableTest, ControllerRunsItsTransitions) {

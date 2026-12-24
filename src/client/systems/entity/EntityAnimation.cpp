@@ -532,8 +532,7 @@ namespace perlin::entity {
                             key.assign(path).append(id).append("/").append(cs.state).append("/").append(
                                 *child.id);
                             const auto startIt = v.animStart.find(key);
-                            const bool done =
-                                startIt != v.animStart.end() && startIt->second.clock.Finished(*ca, now);
+                            const bool done = startIt != v.animStart.end() && startIt->second.clock.finished;
                             all = all && done;
                             any = any || done;
                         }

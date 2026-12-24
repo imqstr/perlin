@@ -70,9 +70,10 @@ namespace perlin::attachable {
         double start = 0;
         double sample = 0;
         double evaluatedAt = -1;
+        // A clip that repeats is finished too once it has played through.
+        bool finished = false;
 
         double Update(const Animation& animation, molang::Scope& scope, double now, double& animTime);
-        bool Finished(const Animation& animation, double now) const;
     };
 
     class AnimationLibrary {

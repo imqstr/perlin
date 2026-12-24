@@ -444,7 +444,7 @@ namespace perlin::attachable {
                         if (animation) {
                             const std::string key = id + "/" + cs.state + "/" + child->second;
                             const auto start = in.animStart.find(key);
-                            done = start != in.animStart.end() && start->second.Finished(*animation, in.now);
+                            done = start != in.animStart.end() && start->second.finished;
                         }
                         all = all && done;
                         in.host.anyFinished = in.host.anyFinished || done;

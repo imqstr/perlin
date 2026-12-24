@@ -307,21 +307,16 @@ namespace perlin::attachable {
             // when the same controller is evaluated by multiple passes in one frame.
             animTime = sample;
             sample = animation.animTimeUpdate ? animation.animTimeUpdate->Number(scope) : now - start;
-            if (animation.length > 0) {
-                if (animation.loop == Animation::Loop::Yes)
-                    sample = std::fmod(sample, animation.length);
-                else
-                    sample = std::min(sample, static_cast<double>(animation.length));
-            }
+            const double length = animation.length;
+            finished = finished || sample >= length;
+            if (animation.loop == Animation::Loop::HoldOnLastFrame)
+                sample = std::min(sample, length);
+            else if (animation.loop == Animation::Loop::Yes && length > 0)
+                sample = std::fmod(sample, length);
             evaluatedAt = now;
         }
         animTime = sample;
         return sample;
-    }
-
-    bool AnimationClock::Finished(const Animation& animation, double now) const {
-        return animation.loop != Animation::Loop::Yes && animation.length > 0 &&
-               (animation.animTimeUpdate ? sample : now - start) >= animation.length;
     }
 
     float AnimationLibrary::State::OutgoingWeight(float elapsed) const {
@@ -437,6 +432,8 @@ namespace perlin::attachable {
 
     void Apply(const Animation& a, molang::Scope& scope, float time, float weight, Pose& pose,
                const BindLookup& bindRotation, const BindLookup& bindTranslation) {
+        if (a.loop == Animation::Loop::No && time > a.length)
+            return;
         if (a.blendWeight)
             weight *= static_cast<float>(a.blendWeight->Number(scope));
         if (a.overridePrevious)
