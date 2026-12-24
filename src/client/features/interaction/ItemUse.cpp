@@ -259,13 +259,18 @@ namespace perlin::interaction {
         auto& live = f.live;
         const bool holdsItem = !held.Empty();
         const bool holdsBlock = holdsItem && held.blockRuntimeId != 0;
+        const auto button = player.Actor().get<UseInput>();
+        if (!button.held && !button.pressed) {
+            heldBuild.Stop();
+            return {};
+        }
         bool buildDue = false;
         Click click;
         click.aim = holdsBlock ? AimToBuild(f, creative, buildDue) : aimHit;
         if (holdsBlock)
             click.placeRuntime =
                 blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId));
-        if (!player.Actor().get<UseInput>().held)
+        if (!button.held)
             heldBuild.Stop();
         if (click.aim.kind != AimHit::Kind::Block || !(live || *view.previewLevel))
             return click;
@@ -281,7 +286,7 @@ namespace perlin::interaction {
         int clicked[3] = {click.aim.bx, click.aim.by, click.aim.bz};
         const glm::ivec3 cell{clicked[0], clicked[1], clicked[2]};
         const std::string clickedName = nameAt(cell);
-        const bool again = !player.Actor().get<UseInput>().pressed;
+        const bool again = !button.pressed;
         // A block or entity answers before the held item's own use. Missing ammunition must not
         // prevent opening a chest.
         const bool usable =
