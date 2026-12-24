@@ -475,6 +475,7 @@ namespace perlin {
             entity::Entity lastSeat, seatVehicle;
             std::vector<entity::CollisionActor> collisionActors;
             std::vector<physics::Box> mobScratch;
+            TouchState touchState;
             Clock::time_point lastTrim = Clock::now();
             int appliedFullscreen = -1;
             display::FullscreenMode appliedFullscreenMode;
