@@ -6,6 +6,7 @@
 
 namespace perlin::server {
     class ActorWorlds;
+    class BlockRuleTable;
     class DroppedItems;
     class Fire;
     class Fluids;
@@ -43,7 +44,7 @@ namespace perlin::server {
     public:
         DispenserBehaviour(const Shape& shape, BlockWorld& blocks, Containers& containers,
                            DroppedItems& items, const PlayerList& players, ActorWorlds& actors,
-                           Fluids& fluids, server::Fire& fire, Portals& portals);
+                           Fluids& fluids, server::Fire& fire, Portals& portals, const BlockRuleTable& rules);
 
     protected:
         void Fire(BlockContainer& c, int slot, const Nozzle& nozzle) override;
@@ -53,6 +54,7 @@ namespace perlin::server {
         bool PourBucket(BlockContainer& c, int slot, const Nozzle& nozzle, bool lava);
         void Replace(BlockContainer& c, int slot, const Nozzle& nozzle, const char* item);
         void Ignite(BlockContainer& c, int slot, const Nozzle& nozzle);
+        bool PlaceBox(const ItemStack& box, const Nozzle& nozzle);
         bool Shoot(const std::string& item, const ItemStack& stack, const Nozzle& nozzle);
         void Play(const Nozzle& nozzle, const char* sound) const;
 
@@ -61,5 +63,6 @@ namespace perlin::server {
         Fluids& fluids;
         server::Fire& fire;
         Portals& portals;
+        const BlockRuleTable& rules;
     };
 }

@@ -176,7 +176,7 @@ namespace perlin::server {
         containers.Use(container::Dispenser,
                        std::make_unique<DispenserBehaviour>(
                            ContainerBehaviour::Shape{9, Window::Dispenser, Slot::Container, "Dispenser"},
-                           blocks, containers, items, players, actors, fluids, fire, portals));
+                           blocks, containers, items, players, actors, fluids, fire, portals, blockRules));
     }
 
     void Server::AddPluginOps() {

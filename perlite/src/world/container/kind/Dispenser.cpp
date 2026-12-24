@@ -1,6 +1,7 @@
 #include "world/container/kind/Dispenser.hpp"
 
 #include "network/session/Session.hpp"
+#include "server/blocks/BlockRules.hpp"
 #include "server/blocks/Fire.hpp"
 #include "server/blocks/Fluids.hpp"
 #include "server/level/ActorWorlds.hpp"
@@ -77,9 +78,9 @@ namespace perlin::server {
     DispenserBehaviour::DispenserBehaviour(const Shape& shape, BlockWorld& blocks, Containers& containers,
                                            DroppedItems& items, const PlayerList& players,
                                            ActorWorlds& actors, Fluids& fluids, server::Fire& fire,
-                                           Portals& portals)
+                                           Portals& portals, const BlockRuleTable& rules)
         : DropperBehaviour(shape, blocks, containers, items), players(players), actors(actors),
-          fluids(fluids), fire(fire), portals(portals) {}
+          fluids(fluids), fire(fire), portals(portals), rules(rules) {}
 
     void DispenserBehaviour::Fire(BlockContainer& c, int slot, const Nozzle& nozzle) {
         const ItemStack stack = c.slots[static_cast<size_t>(slot)];
@@ -101,11 +102,30 @@ namespace perlin::server {
                 return;
             }
         }
+        if (container::ShulkerName(name)) {
+            if (PlaceBox(stack, nozzle))
+                transfer.Take(c, slot, 1);
+            return;
+        }
         if (name == "minecraft:tnt" && open)
             actors.In(at.dimension).SpawnPrimedTnt(at.x + 0.5, at.y, at.z + 0.5, 80);
         else if (!Shoot(name, stack, nozzle))
             return Eject(c, slot, nozzle);
         transfer.Take(c, slot, 1);
+    }
+
+    // The box opens away from the dispenser, or upwards when it stands on something.
+    bool DispenserBehaviour::PlaceBox(const ItemStack& box, const Nozzle& nozzle) {
+        const BlockPos& at = nozzle.target;
+        const auto& catalog = BlockCatalog::Instance();
+        const CatalogItem* item = catalog.ItemById(box.networkId);
+        const auto there = blocks.Read(at);
+        if (!there || !rules[*there].Is(BlockRules::Replaceable))
+            return false;
+        const bool stands = blocks.Read(at.Down()).value_or(BlockRegistry::kAir) != BlockRegistry::kAir;
+        blocks.Write(at, catalog.PlacementBlockForItem(*item, box.meta));
+        containers.Unpack(at, box, stands ? 1 : nozzle.face);
+        return true;
     }
 
     bool DispenserBehaviour::Shoot(const std::string& item, const ItemStack& stack, const Nozzle& nozzle) {

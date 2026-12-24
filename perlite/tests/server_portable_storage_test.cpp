@@ -222,6 +222,22 @@ int main() {
         CHECK(lastDrop(had).Same(drop));
         CHECK(BlockRegistry::Instance().Name(s.dimensions.BlockAt({0, 3, 80, 2})) ==
               "minecraft:piston_arm_collision");
+        // A dispenser sets a box down: away from itself over air, upwards on a block.
+        const auto dispense = [&](int x, int z, bool floor) {
+            s.blocks.Write({0, x + 1, 79, z}, floor ? block("stone") : BlockRegistry::kAir);
+            s.blocks.Write({0, x + 1, 80, z}, 0);
+            s.blocks.Write({0, x, 80, z},
+                           state("dispenser", {{"facing_direction", int32_t(5)}, {"triggered_bit", false}}));
+            s.containers.At({0, x, 80, z})->slots[0] = drop;
+            s.blocks.Write({0, x, 81, z}, block("redstone_block"));
+            a.Settle(10);
+            const BlockContainer* placed = s.containers.Find({0, x + 1, 80, z});
+            CHECK(s.dimensions.BlockAt({0, x + 1, 80, z}) == block("purple_shulker_box"));
+            CHECK(placed && placed->facing == (floor ? 1 : 5) && placed->slots[4].Same(tagged));
+            CHECK(s.containers.At({0, x, 80, z})->slots[0].Empty());
+        };
+        dispense(2, 10, true);
+        dispense(2, 13, false);
         // Two Ender Chests share the same player's inventory, never another player's inventory.
         s.blocks.Write({0, 8, 80, 5}, block("ender_chest"));
         s.blocks.Write({0, 8, 80, 7}, block("ender_chest"));
