@@ -140,9 +140,11 @@ TEST_F(FontCacheTest, UnihexFilesAndUnload) {
     EXPECT_EQ(font.Get(0x4e00).width, 4);
     const auto mixed = sandbox.Path() / "mixed.hex";
     std::ofstream(mixed, std::ios::binary) << "4E01:" << std::string(32, '0') << '\n'
-                                           << "4e01:" << std::string(64, 'f') << "  \r\n";
+                                           << "4e01:" << std::string(64, 'f') << "  \r\n"
+                                           << "4e00:" << std::string(32, 'f') << '\n';
     EXPECT_TRUE(font.LoadUnihexFile(mixed.string()));
     EXPECT_EQ(font.Get(0x4e01).width, 8);
+    EXPECT_EQ(font.Get(0x4e00).width, 4);
     font.UnloadLevelResources();
     font.UnloadLevelResources();
     EXPECT_TRUE(font.Builtin());

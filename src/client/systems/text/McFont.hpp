@@ -101,6 +101,7 @@ namespace perlin::ui {
         std::vector<std::shared_ptr<TtfFont>> ttfs;
         std::vector<std::string> ttfPaths;
         struct HexGlyph {
+            uint32_t codepoint = 0;
             std::array<uint8_t, 32> rows{};
             bool wide = false;
         };
@@ -116,7 +117,9 @@ namespace perlin::ui {
         std::unordered_map<uint32_t, GlyphPage> glyphPages;
         const Glyph* FromGlyphPage(uint32_t cp) const;
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> sheetChars;
-        std::unordered_map<uint32_t, HexGlyph> hex;
+        // Sorted by code point.
+        std::vector<HexGlyph> hex;
+        const HexGlyph* FindHex(uint32_t cp) const;
         std::string hexPath;
         std::unordered_map<uint32_t, Glyph> mapped;
         mutable std::unordered_map<uint32_t, Glyph> dyn;

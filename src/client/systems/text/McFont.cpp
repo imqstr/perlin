@@ -340,16 +340,23 @@ namespace perlin::ui {
         std::ifstream in(path, std::ios::binary);
         if (!in)
             return false;
-        std::unordered_map<uint32_t, HexGlyph> parsed;
+        std::vector<HexGlyph> parsed;
         std::string line;
         while (std::getline(in, line)) {
-            uint32_t codepoint = 0;
             HexGlyph glyph;
-            if (ParseUnihexLine(line, codepoint, glyph.rows, glyph.wide))
-                parsed[codepoint] = glyph;
+            if (ParseUnihexLine(line, glyph.codepoint, glyph.rows, glyph.wide))
+                parsed.push_back(glyph);
         }
         if (parsed.empty())
             return false;
+        if (!std::ranges::is_sorted(parsed, {}, &HexGlyph::codepoint))
+            std::ranges::stable_sort(parsed, {}, &HexGlyph::codepoint);
+        // The last line of a code point wins.
+        const auto kept = std::unique(parsed.rbegin(), parsed.rend(), [](const auto& a, const auto& b) {
+            return a.codepoint == b.codepoint;
+        });
+        parsed.erase(parsed.begin(), kept.base());
+        parsed.shrink_to_fit();
         hex = std::move(parsed);
         hexPath = path;
         ResetDynamicAtlas();
@@ -535,6 +542,11 @@ namespace perlin::ui {
         return &dyn.emplace(cp, g).first->second;
     }
 
+    const McFont::HexGlyph* McFont::FindHex(uint32_t cp) const {
+        const auto found = std::ranges::lower_bound(hex, cp, {}, &HexGlyph::codepoint);
+        return found != hex.end() && found->codepoint == cp ? &*found : nullptr;
+    }
+
     const McFont::Glyph* McFont::Dynamic(uint32_t cp) const {
         if (const auto it = dyn.find(cp); it != dyn.end())
             return &it->second;
@@ -552,14 +564,14 @@ namespace perlin::ui {
                 }
             }
         }
-        const auto src = hex.find(cp);
-        if (src == hex.end())
+        const HexGlyph* src = FindHex(cp);
+        if (!src)
             return nullptr;
         int cx, cy;
         if (!NextFixedCell(cx, cy))
             return nullptr;
         dynNext++;
-        const HexGlyph& hg = src->second;
+        const HexGlyph& hg = *src;
         const int bytesPerRow = hg.wide ? 2 : 1;
         int ink = 0;
         for (int row = 0; row < 16; row++) {
@@ -639,8 +651,7 @@ namespace perlin::ui {
         }
         if (cp == '\t')
             return glyphs[' '];
-        if (preferUnicode && cp > 32 && cp < glyphs.size() &&
-            (glyphPages.contains(cp >> 8) || hex.contains(cp)))
+        if (preferUnicode && cp > 32 && cp < glyphs.size() && (glyphPages.contains(cp >> 8) || FindHex(cp)))
             if (const Glyph* g = Dynamic(cp))
                 return *g;
         if (cp < glyphs.size() && (glyphs[cp].advance > 0 || cp == ' '))
