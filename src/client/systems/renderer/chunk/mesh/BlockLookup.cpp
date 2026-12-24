@@ -319,6 +319,20 @@ namespace perlin::mesh_detail {
         return m == 1;
     }
 
+    // A newer version may split the states of a block by one more property. The model of the state
+    // without it still fits.
+    static const ModelEntry* ModelBeforeSplit(const BlockModels& models, uint16_t id) {
+        const BlockRegistry& palette = BlockRegistry::Instance();
+        const StateList states = palette.States(id);
+        for (size_t added = 0; added < states.size(); ++added) {
+            StateList older = states;
+            older.erase(older.begin() + static_cast<std::ptrdiff_t>(added));
+            if (const ModelEntry* model = models.Find(BlockNetworkHash(palette.Name(id), older)))
+                return model;
+        }
+        return nullptr;
+    }
+
     const ModelEntry* ModelFor(BlockLibrary* library, uint16_t id) {
         if (!library)
             return nullptr;
@@ -342,6 +356,8 @@ namespace perlin::mesh_detail {
                 if (!geo)
                     if (const int32_t current = pal.CurrentHash(id); current != pal.Hash(id))
                         geo = library->Models().Find(current);
+                if (!geo)
+                    geo = ModelBeforeSplit(library->Models(), id);
             }
             m.model = geo;
         }
