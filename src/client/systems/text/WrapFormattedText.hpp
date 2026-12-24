@@ -3,10 +3,11 @@
 #include "client/systems/text/McFont.hpp"
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace perlin::ui {
-    inline size_t NextWrapChar(const std::string& text, size_t pos) {
+    inline size_t NextWrapChar(std::string_view text, size_t pos) {
         if (pos >= text.size())
             return text.size();
         do {
@@ -21,13 +22,16 @@ namespace perlin::ui {
                                                       std::vector<WrappedSourceRange>* ranges = nullptr) {
         constexpr uint32_t sectionSign = 0xA7;
         std::vector<std::string> out;
-        std::string rest = text;
+        std::string_view rest = text;
         std::string carry;
         size_t offset = 0;
         const bool java = McFont::JavaMetrics();
         while (true) {
             const size_t lineEnd = std::min(rest.find('\n'), rest.size());
-            const bool fits = font.Width(carry + rest.substr(0, lineEnd)) <= static_cast<float>(width);
+            const std::string_view paragraph = rest.substr(0, lineEnd);
+            const float fullWidth =
+                carry.empty() ? font.Width(paragraph) : font.Width(carry + std::string(paragraph));
+            const bool fits = fullWidth <= static_cast<float>(width);
             size_t fit = 0, lastSpace = std::string::npos;
             int bracketDepth = 0;
             // Keep the prefix width incremental. A format code changes the width of later glyphs.
@@ -89,8 +93,8 @@ namespace perlin::ui {
             size_t cut = fit;
             if (lastSpace != std::string::npos && fit < rest.size() && (!java || lastSpace > 0))
                 cut = lastSpace;
-            const std::string head = rest.substr(0, cut);
-            out.push_back(carry + head);
+            out.push_back(carry);
+            out.back() += rest.substr(0, cut);
             if (ranges)
                 ranges->push_back({offset, offset + cut, carry.size()});
             if (cut < rest.size() && rest[cut] == '\n')
@@ -108,7 +112,7 @@ namespace perlin::ui {
                     state.Apply(code);
             }
             carry = state.Codes();
-            rest = rest.substr(cut);
+            rest.remove_prefix(cut);
             if (rest.empty())
                 break;
         }
