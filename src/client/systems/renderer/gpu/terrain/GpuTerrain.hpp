@@ -165,8 +165,8 @@ namespace perlin::gpu {
         static uint32_t Runs(const Record& r, uint32_t mask, uint32_t first[4], uint32_t count[4]);
 
     private:
-        struct Entry {
-            uint32_t start = 0, size = 0;
+        static_assert(kLayers.size() == std::tuple_size_v<decltype(RecordBlock::runs)>);
+        struct Entry : RecordBlock {
             uint32_t caveSlot = ~0u;
         };
         struct Key {
@@ -196,7 +196,7 @@ namespace perlin::gpu {
         void BuildRecords(const ChunkMeshStore::Chunk& g, bool lod, uint32_t caveSlot,
                           std::vector<Record>& out) const;
         uint32_t AllocBlock(uint32_t size);
-        void FreeBlock(uint32_t start, uint32_t size);
+        void FreeBlock(const RecordBlock& block);
         void Release(const Key& key);
         void Place(const Key& key, const ChunkMeshStore::Chunk& g);
         void UploadRange(uint32_t first, uint32_t count);

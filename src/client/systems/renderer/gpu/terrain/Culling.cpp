@@ -253,10 +253,10 @@ namespace perlin::gpu {
         const auto solid = static_cast<uint32_t>(LayerSlot(RenderLayer::Solid));
         static const bool bucketFrustum = !PERLIN_ENV("PERLIN_NO_BUCKET_FRUSTUM");
         if (recordChanges || !bucketFrustum) {
-            nearPlan.BuildUncached(records, in.camera, bucketCount, layers, solid, nearFirst);
+            nearPlan.BuildUncached(records, entries, in.camera, bucketCount, layers, solid, nearFirst);
         } else {
             if (!nearPlan.Matches(records.size(), bucketCount, layers, solid))
-                nearPlan.Rebuild(records, bucketCount, layers, solid);
+                nearPlan.Rebuild(entries, records.size(), bucketCount, layers, solid);
             nearPlan.Update(records, in.camera, nearFirst, in.frustum.planes);
             nearPlan.UpdateCommandBounds(records);
         }

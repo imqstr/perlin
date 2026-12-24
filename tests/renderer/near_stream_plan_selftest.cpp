@@ -22,6 +22,12 @@ namespace {
         const float d2 = fused ? std::fma(dz, dz, std::fma(dy, dy, dx * dx)) : dx * dx + dy * dy + dz * dz;
         return d2 <= 1600.0f;
     }
+    std::vector<std::pair<int, perlin::gpu::RecordBlock>> Blocks(std::span<const Rec> records) {
+        std::vector<std::pair<int, perlin::gpu::RecordBlock>> blocks;
+        for (uint32_t i = 0; i < records.size(); ++i)
+            blocks.push_back({0, perlin::gpu::SummarizeRecords(records.subspan(i, 1), i)});
+        return blocks;
+    }
 }
 
 TEST(NearStreamPlan, NeverSkipsAVisibleRecord) {
@@ -55,7 +61,12 @@ TEST(NearStreamPlan, NeverSkipsAVisibleRecord) {
             if (r.bucket % 3 == 0 && r.bucket / 3 >= 3)
                 r.bucket = (r.bucket / 3 % 3) * 3;
         perlin::gpu::NearStreamPlan plan;
-        plan.Build(std::span<const Rec>(recs), cam, buckets, 3, 0);
+        const auto span = std::span<const Rec>(recs);
+        const auto build = [&] {
+            plan.Rebuild(Blocks(span), span.size(), buckets, 3, 0);
+            plan.Update(span, cam, true);
+        };
+        build();
         for (const Rec& r : recs) {
             if (r.bucket % 3 != 0)
                 continue;
@@ -65,7 +76,6 @@ TEST(NearStreamPlan, NeverSkipsAVisibleRecord) {
                 EXPECT_FALSE(!nearSide && !plan.Far(r.bucket)) << "far stream skipped";
             }
         }
-        auto span = std::span<const Rec>(recs);
         for (float move : {0.f, 3.99f, 4.25f, -8.f, 60.f}) {
             const float eye[] = {cam[0] + move, cam[1], cam[2]};
             plan.Update(span, eye, true);
@@ -92,7 +102,7 @@ TEST(NearStreamPlan, NeverSkipsAVisibleRecord) {
         }
         plan.Invalidate();
         EXPECT_EQ(plan.CommandLimit(0, true, 9876), 9876);
-        plan.Build(span, cam, buckets, 3, 0);
+        build();
         for (uint32_t b = 0; b < buckets; b += 3) {
             skippedNear += !plan.Near(b);
             skippedFar += !plan.Far(b);

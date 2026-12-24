@@ -47,10 +47,6 @@ namespace perlin::gpu {
             sd.name = name;
             return g.Dev().create_shader(sd);
         }
-
-        uint32_t MaxRuns(const GpuTerrain::Record& r) {
-            return TerrainRecordCommandBound(r.flags, r.faces);
-        }
     }
     namespace terrain {
         conduit::buffer_handle MakeBuffer(Gpu& g, uint64_t bytes, conduit::buffer_usage usage,
@@ -445,20 +441,21 @@ namespace perlin::gpu {
         return start;
     }
 
-    void GpuTerrain::FreeBlock(uint32_t start, uint32_t size) {
-        for (uint32_t i = start; i < start + size; i++) {
-            const Record& r = mirror[i];
-            if (r.bucket != ~0u && r.bucket < bucketNeed.size()) {
-                const uint32_t need = (bucketNeed[r.bucket] -= MaxRuns(r));
-                if (!need || bucketCap[r.bucket] > 4 * std::max<uint64_t>(need, 256))
-                    layoutDirty = true;
-            }
+    void GpuTerrain::FreeBlock(const RecordBlock& block) {
+        for (const RecordRun& run : block.runs) {
+            if (!run.count || run.bucket >= bucketNeed.size())
+                continue;
+            const uint32_t need = (bucketNeed[run.bucket] -= run.commands);
+            if (!need || bucketCap[run.bucket] > 4 * std::max<uint64_t>(need, 256))
+                layoutDirty = true;
+        }
+        for (uint32_t i = block.start; i < block.start + block.size; i++) {
             mirror[i] = Record{};
             mirror[i].bucket = ~0u;
         }
-        liveRecords -= size;
-        dirtyRanges.push_back({start, size});
-        freeBlocks[size].push_back(start);
+        liveRecords -= block.size;
+        dirtyRanges.push_back({block.start, block.size});
+        freeBlocks[block.size].push_back(block.start);
     }
 
     void GpuTerrain::BuildRecords(const ChunkMeshStore::Chunk& g, bool lod, uint32_t caveSlot,
@@ -513,7 +510,7 @@ namespace perlin::gpu {
         if (it == entries.end())
             return;
         if (it->second.size)
-            FreeBlock(it->second.start, it->second.size);
+            FreeBlock(it->second);
         if (it->second.caveSlot != ~0u) {
             caveBits[it->second.caveSlot] = ~0u;
             caveFree.push_back(it->second.caveSlot);
@@ -543,7 +540,8 @@ namespace perlin::gpu {
         e.caveSlot = caveSlot;
         e.size = static_cast<uint32_t>(built.size());
         if (e.size) {
-            e.start = AllocBlock(e.size);
+            static_cast<RecordBlock&>(e) =
+                SummarizeRecords(std::span<const Record>(built), AllocBlock(e.size));
             if (!EnsureRecordCapacity(highWater)) {
                 ready = false;
                 return;
@@ -553,16 +551,18 @@ namespace perlin::gpu {
                 ready = false;
                 return;
             }
-            for (uint32_t i = 0; i < e.size; i++) {
-                mirror[e.start + i] = built[i];
-                const uint32_t b = built[i].bucket;
+            std::ranges::copy(built, mirror.begin() + e.start);
+            for (const RecordRun& run : e.runs) {
+                if (!run.count)
+                    continue;
+                const uint32_t b = run.bucket;
                 if (b >= bucketNeed.size() && !EnsureBuckets(b + 1)) {
                     ready = false;
                     return;
                 }
                 if (!bucketNeed[b])
                     layoutDirty = true;
-                bucketNeed[b] += MaxRuns(built[i]);
+                bucketNeed[b] += run.commands;
                 if (bucketNeed[b] > bucketCap[b])
                     layoutDirty = true;
             }

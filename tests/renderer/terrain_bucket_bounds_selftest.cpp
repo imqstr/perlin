@@ -13,8 +13,17 @@ namespace {
     struct Record {
         float minX, minY, minZ, maxX, maxY, maxZ;
         uint32_t bucket;
+        uint32_t flags = 0;
+        uint32_t faces[7]{6};
     };
     using perlin::gpu::NearStreamPlan;
+
+    std::vector<std::pair<int, perlin::gpu::RecordBlock>> Blocks(std::span<const Record> records) {
+        std::vector<std::pair<int, perlin::gpu::RecordBlock>> blocks;
+        for (uint32_t i = 0; i < records.size(); ++i)
+            blocks.push_back({0, perlin::gpu::SummarizeRecords(records.subspan(i, 1), i)});
+        return blocks;
+    }
 
     float Distance(const Record& r, const float* camera) {
         const float x = std::max({r.minX - camera[0], camera[0] - r.maxX, 0.0f});
@@ -71,7 +80,7 @@ TEST(TerrainBucketBounds, MatchTheReference) {
         std::shuffle(records.begin(), records.end(), rng);
         records.push_back({0, 0, 0, 0, 0, 0, UINT32_MAX});
         const auto span = std::span<const Record>(records);
-        plan.Rebuild(span, buckets, 3, 0);
+        plan.Rebuild(Blocks(span), span.size(), buckets, 3, 0);
         ASSERT_TRUE(plan.Matches(span.size(), buckets, 3, 0));
         for (unsigned frame = 0; frame < 12; ++frame) {
             const float camera[3] = {origin + pos(rng), pos(rng), origin + pos(rng)};
@@ -119,23 +128,76 @@ TEST(TerrainBucketBounds, SkipOnlyWhatTheShaderSkips) {
     // Streaming can replace a bucket without changing record count or camera.
     const float camera[3]{};
     std::vector<Record> one{{0, 0, 0, 16, 16, 16, 0}};
-    plan.Build(std::span<const Record>(one), camera, 3, 3, 0);
+    const auto build = [&] {
+        plan.Rebuild(Blocks(one), one.size(), 3, 3, 0);
+        plan.Update(std::span<const Record>(one), camera, true);
+    };
+    build();
     EXPECT_TRUE(plan.Near(0));
     EXPECT_FALSE(plan.Far(0));
     one[0] = {200, 0, 0, 216, 16, 16, 0};
     plan.Invalidate();
-    plan.Rebuild(std::span<const Record>(one), 3, 3, 0);
-    plan.Update(std::span<const Record>(one), camera, true);
+    build();
     EXPECT_FALSE(plan.Near(0));
     EXPECT_TRUE(plan.Far(0));
-    plan.BuildUncached(std::span<const Record>(one), camera, 3, 3, 0, true);
+    plan.BuildUncached(std::span<const Record>(one), Blocks(one), camera, 3, 3, 0, true);
     EXPECT_FALSE(plan.Near(0));
     EXPECT_TRUE(plan.Far(0));
     EXPECT_TRUE(plan.MayDraw(0));
     EXPECT_FALSE(plan.Matches(one.size(), 3, 3, 0));
     one[0].minX = std::numeric_limits<float>::quiet_NaN();
-    plan.Build(std::span<const Record>(one), camera, 3, 3, 0);
+    build();
     EXPECT_TRUE(plan.Near(0));
     EXPECT_TRUE(plan.Far(0));
     EXPECT_TRUE(plan.MayDraw(0));
+}
+
+TEST(TerrainBucketBounds, BlocksMatchSingleRecords) {
+    constexpr unsigned buckets = 12;
+    std::mt19937 rng(77);
+    for (unsigned scene = 0; scene < 60; ++scene) {
+        std::vector<Record> records;
+        std::vector<std::pair<int, perlin::gpu::RecordBlock>> chunks;
+        for (int chunk = 0; chunk < 80; ++chunk) {
+            const auto start = static_cast<uint32_t>(records.size());
+            const float x = float(int(rng() % 21) - 10) * 16, z = float(int(rng() % 21) - 10) * 16;
+            const uint32_t page = rng() % (buckets / 3);
+            for (uint32_t layer = 0; layer < 3; ++layer)
+                for (uint32_t n = rng() % 6; n-- > 0;) {
+                    const float y = float(int(rng() % 16) - 4) * 16;
+                    Record r{x, y, z, x + 16, y + 16, z + 16, page * 3 + layer};
+                    for (auto& face : r.faces)
+                        face = rng() % 2 ? 6 * (rng() % 30000) : 0;
+                    r.flags = perlin::gpu::TerrainRecordFlags(false, r.faces);
+                    records.push_back(r);
+                }
+            const auto block = std::span<const Record>(records).subspan(start);
+            chunks.push_back({chunk, perlin::gpu::SummarizeRecords(block, start)});
+        }
+        const auto span = std::span<const Record>(records);
+        NearStreamPlan single, grouped;
+        single.Rebuild(Blocks(span), span.size(), buckets, 3, 0);
+        grouped.Rebuild(chunks, span.size(), buckets, 3, 0);
+        for (unsigned frame = 0; frame < 20; ++frame) {
+            const float camera[3] = {float(rng() % 320) - 160, float(rng() % 200) - 40,
+                                     float(rng() % 320) - 160};
+            single.Update(span, camera, true);
+            grouped.Update(span, camera, true);
+            single.UpdateCommandBounds(span);
+            grouped.UpdateCommandBounds(span);
+            NearStreamPlan streaming;
+            streaming.BuildUncached(span, chunks, camera, buckets, 3, 0, true);
+            std::vector<uint8_t> n, f;
+            OldPlan(span, camera, buckets, n, f);
+            for (unsigned b = 0; b < buckets; b += 3) {
+                ASSERT_EQ(grouped.Near(b), bool(n[b]));
+                ASSERT_EQ(grouped.Far(b), bool(f[b]));
+                ASSERT_EQ(streaming.Near(b), bool(n[b]));
+                ASSERT_EQ(streaming.Far(b), bool(f[b]));
+                for (const bool close : {true, false})
+                    ASSERT_EQ(grouped.CommandLimit(b, close, UINT32_MAX),
+                              single.CommandLimit(b, close, UINT32_MAX));
+            }
+        }
+    }
 }

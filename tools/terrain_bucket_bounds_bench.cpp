@@ -7,7 +7,7 @@
 struct Record {
     float minX, minY, minZ, maxX, maxY, maxZ;
     uint32_t bucket;
-    uint32_t rest[13]{};
+    uint32_t flags = 0, faces[7]{6}, rest[5]{};
 };
 using perlin::gpu::NearStreamPlan;
 int main() {
@@ -24,8 +24,11 @@ int main() {
     std::shuffle(records.begin(), records.end(), rng);
     const auto span = std::span<const Record>(records);
     NearStreamPlan oldPlan, newPlan;
+    std::vector<std::pair<int, perlin::gpu::RecordBlock>> blocks;
+    for (uint32_t i = 0; i < span.size(); ++i)
+        blocks.push_back({0, perlin::gpu::SummarizeRecords(span.subspan(i, 1), i)});
     auto t0 = std::chrono::steady_clock::now();
-    newPlan.Rebuild(span, buckets, 3, 0);
+    newPlan.Rebuild(blocks, span.size(), buckets, 3, 0);
     auto t1 = std::chrono::steady_clock::now();
     std::vector<unsigned> expected;
     expected.reserve(frames * buckets / 3);
@@ -38,7 +41,7 @@ int main() {
             if (cached)
                 p.Update(span, cam, true);
             else
-                p.BuildUncached(span, cam, buckets, 3, 0, true);
+                p.BuildUncached(span, blocks, cam, buckets, 3, 0, true);
             for (unsigned b = 0; b < buckets; b += 3) {
                 unsigned v = unsigned(p.Near(b)) | unsigned(p.Far(b)) * 2;
                 if (cached) {
