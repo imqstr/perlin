@@ -216,7 +216,6 @@ namespace perlin {
         }
         lastDraw = in.seconds;
         static thread_local std::vector<UiVertex> rainVertices, snowVertices;
-        static thread_local std::vector<uint32_t> indices;
         rainVertices.clear();
         snowVertices.clear();
         if (refreshX != cx || refreshZ != cz || refreshRadius != radius || in.seconds >= nextRefresh) {
@@ -329,14 +328,8 @@ namespace perlin {
         const auto submit = [&](const std::vector<UiVertex>& vertices, uint32_t texture) {
             if (vertices.empty())
                 return;
-            const auto count = static_cast<uint32_t>(vertices.size() / 4 * 6);
-            while (indices.size() < count) {
-                const auto first = static_cast<uint32_t>(indices.size() / 6 * 4);
-                for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u})
-                    indices.push_back(first + k);
-            }
-            const uint32_t mesh = in.renderer->UiCreateFrameMesh(
-                vertices.data(), static_cast<uint32_t>(vertices.size()), indices.data(), count);
+            const uint32_t mesh =
+                in.renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
             if (!mesh)
                 return;
             UiDraw draw;
