@@ -50,11 +50,21 @@ namespace perlin {
         uint32_t faceCount = 0;
     };
 
+    // The camera that the blocks in view were chosen for.
+    struct CloudView {
+        float planes[6][4] = {};
+        float offset[3] = {};
+        float reach = 0.0f;
+        uint32_t faceCount = 0;
+        bool valid = false;
+    };
+
     struct CloudMesh {
         std::vector<TextureVertex> vertices;
         std::vector<uint32_t> indices;
         std::vector<CloudCell> cells;
         std::vector<CloudBlock> blocks;
+        CloudView view;
     };
 
     constexpr float kCloudCellSize = 12.0f;
@@ -87,6 +97,11 @@ namespace perlin {
     uint32_t CloudCullBlocks(const std::vector<CloudBlock>& blocks, const Frustum& frustum, float offsetX,
                              float offsetY, float offsetZ, std::vector<uint8_t>& visible,
                              bool bedrock = false);
+    // Chooses the blocks in view of a wider camera, and again only when the camera has turned or moved
+    // past that margin. Returns whether it chose again.
+    bool UpdateCloudView(CloudView& view, const std::vector<CloudBlock>& blocks, const Frustum& frustum,
+                         float offsetX, float offsetY, float offsetZ, std::vector<uint8_t>& visible,
+                         bool bedrock = false);
     // Appends the indices of the faces in possibly visible blocks, in mesh order. They are the
     // same values the full index buffer holds for those faces, so the drawn triangles and their
     // relative order (which blending depends on) are unchanged.

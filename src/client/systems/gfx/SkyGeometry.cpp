@@ -55,6 +55,8 @@ namespace perlin {
         }
 
         constexpr int kCloudCullBlockCells = 4;
+        // The part of the cloud radius that the camera may drift before the blocks are chosen again.
+        constexpr float kCloudViewMargin = 0.125f;
     }
 
     std::vector<PositionVertex> BuildSkyDisc(float y) {
@@ -463,6 +465,45 @@ namespace perlin {
                 kept += blocks[i].faceCount;
         }
         return kept;
+    }
+
+    bool UpdateCloudView(CloudView& view, const std::vector<CloudBlock>& blocks, const Frustum& frustum,
+                         float offsetX, float offsetY, float offsetZ, std::vector<uint8_t>& visible,
+                         bool bedrock) {
+        const auto covers = [&] {
+            // Leaves one block unit for rounding errors.
+            const float allowed = view.reach * kCloudViewMargin - 1.0f;
+            for (int i = 0; i < 6; ++i) {
+                const float* was = view.planes[i];
+                const float* now = frustum.planes[i];
+                const float shift =
+                    (now[0] * offsetX + now[1] * offsetY + now[2] * offsetZ + now[3]) -
+                    (was[0] * view.offset[0] + was[1] * view.offset[1] + was[2] * view.offset[2] + was[3]);
+                const float turn =
+                    std::abs(now[0] - was[0]) + std::abs(now[1] - was[1]) + std::abs(now[2] - was[2]);
+                if (!(std::abs(shift) + turn * view.reach <= allowed))
+                    return false;
+            }
+            return true;
+        };
+        if (view.valid && covers())
+            return false;
+
+        int cells = 0;
+        for (const CloudBlock& block : blocks)
+            cells = std::max(
+                {cells, std::abs(block.x), std::abs(block.x + 1), std::abs(block.z), std::abs(block.z + 1)});
+        view.reach = static_cast<float>(cells * kCloudCullBlockCells) * CloudCellSize(bedrock);
+        std::copy_n(&frustum.planes[0][0], 24, &view.planes[0][0]);
+        view.offset[0] = offsetX;
+        view.offset[1] = offsetY;
+        view.offset[2] = offsetZ;
+        Frustum wider = frustum;
+        for (auto& plane : wider.planes)
+            plane[3] += view.reach * kCloudViewMargin;
+        view.faceCount = CloudCullBlocks(blocks, wider, offsetX, offsetY, offsetZ, visible, bedrock);
+        view.valid = true;
+        return true;
     }
 
     uint32_t VisibleCloudFaceRanges(const std::vector<CloudCell>& cells, const std::vector<uint8_t>& visible,

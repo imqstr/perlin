@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -223,4 +224,41 @@ TEST(CloudCull, NeverHidesAVisibleFace) {
         }
     }
     EXPECT_GT(culledSomething, frames / 2);
+}
+
+TEST(CloudCull, AKeptViewHoldsEveryVisibleBlock) {
+    std::mt19937 rng(99);
+    const CloudTexture texture = RandomClouds(rng, 128, 0.35);
+    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+    CloudFrame frame;
+    frame.position = CloudCameraPos::Below;
+    for (int range : {4, 32}) {
+        const CloudMesh mesh = BuildCloudMesh(texture, frame, true, range);
+        for (float speed : {0.002f, 0.02f, 0.2f}) {
+            CloudView view;
+            std::vector<uint8_t> kept, exact;
+            int reused = 0;
+            float yaw = 0.0f, x = 0.0f, y = 90.0f;
+            for (int n = 0; n < 200; ++n) {
+                yaw += speed;
+                x = std::clamp(x + unit(rng) * speed * 20.0f, -12.0f, 0.0f);
+                y += unit(rng) * speed * 20.0f;
+                const glm::vec3 dir(std::sin(yaw), 0.3f, std::cos(yaw));
+                const Frustum frustum = Frustum::FromViewProjection(
+                    glm::perspectiveRH_ZO(1.2f, 16.0f / 9.0f, 0.05f, 2048.0f) *
+                    glm::lookAt(glm::vec3(0.0f), dir, glm::vec3(0.0f, 1.0f, 0.0f)));
+                reused += !UpdateCloudView(view, mesh.blocks, frustum, x, y, -3.0f, kept);
+                CloudCullBlocks(mesh.blocks, frustum, x, y, -3.0f, exact);
+                ASSERT_EQ(kept.size(), exact.size());
+                uint32_t faces = 0;
+                for (size_t i = 0; i < exact.size(); ++i) {
+                    EXPECT_GE(kept[i], exact[i]);
+                    faces += kept[i] ? mesh.blocks[i].faceCount : 0;
+                }
+                EXPECT_EQ(view.faceCount, faces);
+            }
+            if (speed == 0.002f)
+                EXPECT_GT(reused, 150);
+        }
+    }
 }

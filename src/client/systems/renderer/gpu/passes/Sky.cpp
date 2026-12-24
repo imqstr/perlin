@@ -521,6 +521,11 @@ namespace perlin {
         const float cellDz =
             static_cast<float>(wrapDelta(now.cellZ - cloudBuiltFrame.cellZ, cloudTexture.height)) *
             CloudCellSize(now.bedrock);
+        const auto visibleFaces = [&](const Frustum& frustum, float x, float y, float z) {
+            if (UpdateCloudView(cloudCpu.view, cloudBlocks, frustum, x, y, z, cloudVisible, now.bedrock))
+                cloudPackFaceRanges.clear();
+            return cloudCpu.view.faceCount;
+        };
         if (pack) {
             if (cloudCpu.vertices.empty())
                 return;
@@ -585,17 +590,18 @@ namespace perlin {
                 return;
             std::vector<std::pair<uint32_t, uint32_t>> ranges;
             if (cloudPackFaceAligned) {
-                const uint32_t kept = CloudCullBlocks(cloudBlocks, cloudFrustum, rel[0], rel[1], rel[2],
-                                                      cloudVisible, now.bedrock);
-                if (!kept)
+                if (!visibleFaces(cloudFrustum, rel[0], rel[1], rel[2]))
                     return;
                 // Ranges share one binding; each costs only a draw call. Keep them
                 // when they skip at least a quarter of the faces.
                 constexpr size_t kMaxCloudRanges = 32;
                 const uint64_t totalFaces = cloudPackCount / 6;
-                const uint32_t covered =
+                if (cloudPackFaceRanges.empty())
                     VisibleCloudFaceRanges(cloudCells, cloudVisible, kMaxCloudRanges, cloudPackFaceRanges);
-                if (static_cast<uint64_t>(covered) * 4 <= totalFaces * 3) {
+                uint64_t covered = 0;
+                for (const CloudFaceRange& r : cloudPackFaceRanges)
+                    covered += r.count;
+                if (covered * 4 <= totalFaces * 3) {
                     ranges.reserve(cloudPackFaceRanges.size());
                     for (const CloudFaceRange& r : cloudPackFaceRanges)
                         ranges.emplace_back(r.first * 6, r.count * 6);
@@ -625,8 +631,7 @@ namespace perlin {
                                   now.bedrock))
                 return;
             if (!cloudCells.empty()) {
-                const uint32_t kept = CloudCullBlocks(cloudBlocks, cloudFrustum, offsetX, now.relativeBottomY,
-                                                      offsetZ, cloudVisible, now.bedrock);
+                const uint32_t kept = visibleFaces(cloudFrustum, offsetX, now.relativeBottomY, offsetZ);
                 if (!kept)
                     return;
                 // Compaction costs an index upload whenever the visible block set
