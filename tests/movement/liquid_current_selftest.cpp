@@ -87,6 +87,30 @@ TEST(LiquidCurrent, MatchesTheServerWhileThePoolDrains) {
     EXPECT_EQ(walker.vz, 0.0014159352285787463);
 }
 
+TEST(LiquidCurrent, StillPushesOnTheTickOfTheTakeOff) {
+    Pool pool;
+    pool.blocks[{-6001, 40, 2000}] = solid();
+    pool.pour({{-6000, 40, 2000, 8}, {-5999, 40, 2000, 1}, {-5998, 40, 2000, 2}});
+    Walker walker = standing(-5999.0908203125, 40.557693481445312, 2000.528076171875);
+    walker.vx = 0.090049862861633301;
+    walker.vz = -0.093803033232688904;
+    walker.yaw = -146.14755249023438f;
+    walker.inWater = true;
+    walk::Step(walker, Controls{.forward = 1, .sprint = true, .flying = true, .flyToggled = true}, Traits{},
+               pool);
+    EXPECT_EQ(walker.vx, 0.10048539936542511);
+    EXPECT_EQ(walker.vz, -0.099072299897670746);
+}
+
+TEST(LiquidCurrent, LeavesFlyersAloneUntilTheTickAfterTheyLand) {
+    Pool pool;
+    pool.pour({{0, 40, 0, 1}, {1, 40, 0, 2}, {-1, 40, 0, 0}, {0, 40, 1, 2}, {0, 40, -1, 2}});
+    const Walker walker = standing(0.5, 40, 0.5);
+    EXPECT_GT(push(pool, walker).x, 0);
+    EXPECT_EQ(push(pool, walker, {.flying = true}).x, 0);
+    EXPECT_EQ(push(pool, walker, {.flying = false, .flyToggled = true}).x, 0);
+}
+
 TEST(LiquidCurrent, RunsOverAnEdgeUnlessTheBlockStopsIt) {
     const auto pushWith = [](std::optional<physics::BlockShape> beside) {
         Pool pool;
@@ -125,4 +149,22 @@ TEST(LiquidCurrent, FallingWaterPullsDownAlongAnyWall) {
     EXPECT_EQ(pull(slab), pull(solid()));
     EXPECT_LT(pull(solid(physics::LiquidWall{.guidesFall = true})), freely);
     EXPECT_EQ(pull(solid(physics::LiquidWall{.stopsFlow = true})), freely);
+}
+
+TEST(BubbleColumn, LiftsOnTheTickOfTheTakeOff) {
+    Pool pool;
+    for (int y = 40; y < 45; ++y) {
+        auto column = water(0);
+        column.bubbleColumn = 1;
+        pool.blocks[{0, y, 0}] = column;
+    }
+    const auto lift = [&](const Controls& controls) {
+        Walker walker = standing(0.5, 41, 0.5);
+        walk::Step(walker, controls, Traits{}, pool);
+        return walker.vy;
+    };
+    EXPECT_GT(lift({}), 0.05);
+    EXPECT_GT(lift({.flying = true, .flyToggled = true}), 0.05);
+    EXPECT_LT(lift({.flying = false, .flyToggled = true}), 0.05);
+    EXPECT_EQ(lift({.flying = true}), 0);
 }

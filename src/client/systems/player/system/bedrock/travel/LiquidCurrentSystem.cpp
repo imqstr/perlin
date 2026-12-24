@@ -115,7 +115,7 @@ namespace perlin::movement {
         }
     }
 
-    void pushByCurrent(Query<ReadWrite<physics::State>, Has<Travelling>, Without<Flying>> actors,
+    void pushByCurrent(Query<ReadWrite<physics::State>, Has<Travelling>, Without<WasFlying>> actors,
                        Shared<Terrain> terrain) {
         const auto& world = *terrain->blocks;
         for (const auto [actor, state] : actors.each()) {
