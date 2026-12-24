@@ -8,6 +8,8 @@
 #include "server/player/PlayerList.hpp"
 #include "world/container/ContainerWindows.hpp"
 #include "world/inventory/ItemNbt.hpp"
+#include "world/level/block/BlockCatalog.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/bedrock/BlockTraits.hpp"
 #include "world/level/storage/WorldStorage.hpp"
 
