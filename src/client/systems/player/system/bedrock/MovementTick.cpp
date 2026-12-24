@@ -101,17 +101,18 @@ namespace perlin::movement {
         constexpr System bedrockTravel[]{
             system<startMovementEffects>,
             system<startTravel>,
-            system<startSpinAttack>,
 
-            system<liftGliders>,
             system<pushByCurrent>,
             system<touchFluids>,
+            system<startSpinAttack>,
             system<takePose>,
             system<lowerEyes>,
             system<holdLadder>,
             system<feelGround>,
 
             system<steerFlight>,
+            system<sinkInWater>,
+            system<liftGliders>,
             system<descendScaffolding>,
             system<holdJump>,
             system<resetJumpDelay>,
@@ -131,7 +132,6 @@ namespace perlin::movement {
             system<leaveGround>,
             system<climbUp>,
             system<slowOnLadder>,
-            system<sinkInWater>,
 
             system<requestMove>,
             system<flyThroughBlocks>,

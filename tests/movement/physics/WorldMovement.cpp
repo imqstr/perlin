@@ -588,6 +588,17 @@ TEST(WorldPhysics, SwimmingFlyersStayFlat) {
     EXPECT_GT(swimmer.z, 2) << "a flat flyer passes a gap of one block";
 }
 
+TEST(WorldPhysics, SneakingPullsDownBeforeTheSwimSteers) {
+    Walker swimmer = SwimmerAt(45);
+    Controls in;
+    in.swimming = in.headInWater = in.sneak = true;
+    in.lookY = -1;
+    Step(swimmer, in, Traits{}, Pool(60));
+    const float pulled = 0.0f - 0.04f;
+    const float steered = pulled + (-1.0f - pulled) * 0.085f;
+    EXPECT_EQ(static_cast<float>(swimmer.vy), steered * 0.8f);
+}
+
 TEST(WorldPhysics, FliesUp) {
     Traits attr;
     TestWorld flat;
