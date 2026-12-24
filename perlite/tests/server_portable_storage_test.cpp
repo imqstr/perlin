@@ -263,6 +263,39 @@ int main() {
         CHECK(xOf(2) - inWay > 0.3 && xOf(2) - inWay < 0.51);
         CHECK(std::abs(xOf(1) - aside) < 0.01);
         s.windows.Close(*p);
+        // An explosion never eats a box.
+        const auto boxesLying = [&] {
+            return std::ranges::count_if(s.items.All(), [&](const ItemEntity& item) {
+                return item.stack.Same(drop);
+            });
+        };
+        place(13, 13);
+        const auto lying = boxesLying();
+        CHECK(s.actors.In(kOverworld).SpawnPrimedTnt(12.5, 80, 13.5, 1));
+        a.Settle(4);
+        CHECK(s.dimensions.BlockAt({0, 13, 80, 13}) == BlockRegistry::kAir);
+        CHECK(boxesLying() == lying + 1);
+        // Creative: picking gives the colour, breaking leaves only a box that holds something.
+        p->SetGameMode(1);
+        for (const char* name : {"undyed_shulker_box", "lime_shulker_box"}) {
+            s.blocks.Write({0, 4, 80, 8}, block(name));
+            proto::BlockPickRequestPacket pick;
+            pick.x = 4;
+            pick.y = 80;
+            pick.z = 8;
+            a.Send(pick);
+            a.Settle(3);
+            CHECK(p->Inventory().Held().networkId ==
+                  catalog.ItemByName(std::string("minecraft:") + name)->networkId);
+            had = s.items.All().size();
+            CHECK(s.breaking.Break(*p, {kOverworld, 4, 80, 8}));
+            CHECK(s.items.All().size() == had);
+        }
+        place(4, 8);
+        had = s.items.All().size();
+        CHECK(s.breaking.Break(*p, {kOverworld, 4, 80, 8}));
+        CHECK(lastDrop(had).Same(drop));
+        p->SetGameMode(0);
         // Two Ender Chests share the same player's inventory, never another player's inventory.
         s.blocks.Write({0, 8, 80, 5}, block("ender_chest"));
         s.blocks.Write({0, 8, 80, 7}, block("ender_chest"));
