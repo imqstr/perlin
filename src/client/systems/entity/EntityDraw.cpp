@@ -362,12 +362,13 @@ namespace perlin::entity {
             const FaceShading shading = !layer.material.faceShading ? FaceShading::None
                                         : in.bedrockStyle           ? FaceShading::Bedrock
                                                                     : FaceShading::Java;
+            const bool flat = fullbright || packLit;
+            const uint32_t flatColor = flat ? PackColor(tint, layerTint[3]) : 0;
             const auto colorFor = [&](const glm::vec3& normal) {
                 const glm::vec3 n = rot * normal;
                 const float lit =
                     FaceLight(shading, in.bedrockStyle ? n / std::max(glm::length(n), 1e-20f) : n);
-                return fullbright || packLit ? PackColor(tint, layerTint[3])
-                                             : PackColor(layerLight * lit * tint, layerTint[3]);
+                return PackColor(layerLight * lit * tint, layerTint[3]);
             };
             uint32_t mesh = 0;
             if (layer.skin && !layer.bones.empty()) {
@@ -393,7 +394,7 @@ namespace perlin::entity {
                     sd.uvOffset[0] = layer.uvOffset[0];
                     sd.uvOffset[1] = layer.uvOffset[1];
                     sd.shading = shading;
-                    sd.flat = fullbright || packLit;
+                    sd.flat = flat;
                     layer.MeasureSkin();
                     std::copy_n(layer.skinBounds.begin(), 4, sd.bounds);
                     mesh = renderer->UiCreateSkinnedFrameMesh(skin.gpu, sd);
@@ -416,7 +417,6 @@ namespace perlin::entity {
                     std::array<float, 20> poseKey{};
                     const bool cacheable =
                         slot || (cpuSkin && skin.vertices.size() <= 192 && layer.bones.size() <= 64);
-                    const bool flat = fullbright || packLit;
                     if (cacheable) {
                         std::copy_n(&rot[0][0], 9, poseKey.begin());
                         std::copy_n(&layerLight[0], 3, poseKey.begin() + 9);
@@ -445,10 +445,12 @@ namespace perlin::entity {
                             const glm::mat4& m = layer.bones[sv->bone];
                             if (m[3][3] == 0.0f && m[0][0] == 0.0f && m[1][1] == 0.0f && m[2][2] == 0.0f)
                                 continue;
-                            const glm::vec3 posed = glm::mat3(m) * glm::vec3(sv->nx, sv->ny, sv->nz);
-                            const float len = glm::length(posed);
-                            const uint32_t color =
-                                colorFor(len > 1e-6f ? posed / len : glm::vec3(0.0f, 1.0f, 0.0f));
+                            uint32_t color = flatColor;
+                            if (!flat) {
+                                const glm::vec3 posed = glm::mat3(m) * glm::vec3(sv->nx, sv->ny, sv->nz);
+                                const float len = glm::length(posed);
+                                color = colorFor(len > 1e-6f ? posed / len : glm::vec3(0.0f, 1.0f, 0.0f));
+                            }
                             for (int k = 0; k < 4; k++) {
                                 const glm::vec3 p = glm::vec3(m * glm::vec4(sv[k].x, sv[k].y, sv[k].z, 1.0f));
                                 output.push_back({p.x, p.y, p.z, color,
@@ -480,7 +482,7 @@ namespace perlin::entity {
                 scratch.clear();
                 scratch.reserve(layer.quads.size() * 4);
                 for (const attachable::Quad& q : layer.quads) {
-                    const uint32_t color = colorFor(q.n);
+                    const uint32_t color = flat ? flatColor : colorFor(q.n);
                     for (int i = 0; i < 4; i++)
                         scratch.push_back({q.p[i].x, q.p[i].y, q.p[i].z, color,
                                            q.uv[i].x * layer.uvScale[0] + layer.uvOffset[0],
