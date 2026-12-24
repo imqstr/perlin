@@ -89,41 +89,47 @@ namespace perlin {
         if (be.nbt.size() > 65536)
             be.nbt.clear();
         std::lock_guard lock(mutex);
-        entities[Key(x, y, z)] = std::move(be);
+        const uint64_t key = Key(x, y, z);
+        chunks[ChunkOf(key)][key] = std::move(be);
+    }
+
+    const BlockEntity* BlockEntityStore::Find(uint64_t key) const {
+        const auto chunk = chunks.find(ChunkOf(key));
+        if (chunk == chunks.end())
+            return nullptr;
+        const auto it = chunk->second.find(key);
+        return it == chunk->second.end() ? nullptr : &it->second;
     }
 
     bool BlockEntityStore::Get(int x, int y, int z, BlockEntity& out) const {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(Key(x, y, z));
-        if (it == entities.end())
+        const BlockEntity* entity = Find(Key(x, y, z));
+        if (!entity)
             return false;
-        out = it->second;
+        out = *entity;
         return true;
     }
 
     void BlockEntityStore::Remove(int x, int y, int z) {
         std::lock_guard lock(mutex);
-        entities.erase(Key(x, y, z));
-        lids.erase(Key(x, y, z));
+        const uint64_t key = Key(x, y, z);
+        if (const auto chunk = chunks.find(ChunkOf(key)); chunk != chunks.end())
+            chunk->second.erase(key);
+        lids.erase(key);
     }
 
     void BlockEntityStore::RemoveChunk(int cx, int cz) {
         std::lock_guard lock(mutex);
-        auto inChunk = [&](uint64_t key) {
-            const auto [x, y, z] = Cell(key);
-            return (x >> 4) == cx && (z >> 4) == cz;
-        };
-        std::erase_if(entities, [&](const auto& e) {
-            return inChunk(e.first);
-        });
+        const ChunkPos chunk{cx, cz};
+        chunks.erase(chunk);
         std::erase_if(lids, [&](const auto& e) {
-            return inChunk(e.first);
+            return ChunkOf(e.first) == chunk;
         });
     }
 
     void BlockEntityStore::Clear() {
         std::lock_guard lock(mutex);
-        entities.clear();
+        chunks.clear();
         lids.clear();
     }
 
@@ -140,8 +146,8 @@ namespace perlin {
         std::lock_guard lock(mutex);
         places.reserve(lids.size());
         for (const auto& [key, lid] : lids) {
-            const auto entity = entities.find(key);
-            places.push_back({Cell(key), entity == entities.end() ? -1 : entity->second.facing});
+            const BlockEntity* entity = Find(key);
+            places.push_back({Cell(key), entity ? entity->facing : -1});
         }
         return places;
     }
@@ -174,14 +180,17 @@ namespace perlin {
         if (&other == this)
             return;
         std::scoped_lock lock(mutex, other.mutex);
-        entities = std::move(other.entities);
-        other.entities.clear();
+        chunks = std::move(other.chunks);
+        other.chunks.clear();
         lids = std::move(other.lids);
         other.lids.clear();
     }
 
     size_t BlockEntityStore::Size() const {
         std::lock_guard lock(mutex);
-        return entities.size();
+        size_t count = 0;
+        for (const auto& [pos, entities] : chunks)
+            count += entities.size();
+        return count;
     }
 }

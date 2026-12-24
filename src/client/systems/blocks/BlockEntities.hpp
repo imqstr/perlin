@@ -1,5 +1,6 @@
 #pragma once
 #include "util/JsonValue.hpp"
+#include "world/level/chunk/ChunkSection.hpp"
 #include "world/movement/ShulkerLid.hpp"
 
 #include <array>
@@ -74,8 +75,14 @@ namespace perlin {
                    (static_cast<uint64_t>(static_cast<uint32_t>(z) & 0x3FFFFFFu) << 12) |
                    (static_cast<uint64_t>(y + 2048) & 0xFFFu);
         }
+        static ChunkPos ChunkOf(uint64_t key) {
+            const auto [x, y, z] = Cell(key);
+            return {x >> 4, z >> 4};
+        }
+        const BlockEntity* Find(uint64_t key) const;
+
         mutable std::mutex mutex;
-        std::unordered_map<uint64_t, BlockEntity> entities;
+        std::unordered_map<ChunkPos, std::unordered_map<uint64_t, BlockEntity>, ChunkPosHash> chunks;
         std::unordered_map<uint64_t, physics::Lid> lids;
     };
 }

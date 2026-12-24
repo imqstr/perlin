@@ -1,5 +1,6 @@
 #include "SelfTestGlobals.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
+#include "client/systems/blocks/BlockEntities.hpp"
 #include "world/level/Level.hpp"
 #include "world/level/block/Blocks.hpp"
 
@@ -44,4 +45,23 @@ TEST(LevelCollision, SignsHoldLiquidAndCarpetsDoNot) {
     EXPECT_TRUE(pond.put("minecraft:wall_sign").WallForLiquid().stopsFlow);
     EXPECT_FALSE(pond.put("minecraft:white_carpet").WallForLiquid().stopsFlow);
     EXPECT_TRUE(pond.put("minecraft:stone").WallForLiquid().stopsFlow);
+}
+
+TEST(BlockEntityStore, AChunkTakesOnlyItsOwnBlocksAlong) {
+    json::Value sign;
+    std::string error;
+    ASSERT_TRUE(json::Value::Parse(R"({"id":"Sign"})", sign, error));
+    BlockEntityStore store;
+    store.Set(-1, -60, -16, sign);
+    store.Set(-17, -60, -16, sign);
+    store.Set(0, 319, 0, sign);
+    store.SetLidOpen(-1, -60, -16, true);
+
+    store.RemoveChunk(-1, -1);
+    BlockEntity found;
+    EXPECT_FALSE(store.Get(-1, -60, -16, found));
+    EXPECT_TRUE(store.OpenLids().empty());
+    EXPECT_TRUE(store.Get(-17, -60, -16, found));
+    EXPECT_TRUE(store.Get(0, 319, 0, found));
+    EXPECT_EQ(store.Size(), 2);
 }
