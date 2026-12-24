@@ -75,33 +75,43 @@ namespace perlin::ui {
     // Candidate order is per resource-pack layer, never across all layers.
     inline std::vector<std::string> UiImageCandidates(std::string path) {
         std::replace(path.begin(), path.end(), '\\', '/');
-        const std::filesystem::path p(path);
-        if (path.empty() || p.is_absolute() || path.find(':') != std::string::npos)
+        if (path.empty() || path.contains(':') ||
+            (path.front() == '/' && std::filesystem::path(path).is_absolute()))
             return {};
-        for (const auto& part : p)
-            if (part == "..")
+        for (size_t at = 0; at != std::string::npos;) {
+            const size_t end = path.find('/', at);
+            if (std::string_view(path).substr(at, end - at) == "..")
                 return {};
-        const auto lower = [](std::string value) {
-            for (auto& c : value)
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            return value;
-        };
-        const auto ext = lower(p.extension().string());
+            at = end == std::string::npos ? end : end + 1;
+        }
+        const size_t nameAt = path.rfind('/') + 1;
+        size_t folderEnd = nameAt;
+        while (folderEnd > 1 && path[folderEnd - 1] == '/')
+            folderEnd--;
+        std::string name = path.substr(nameAt);
+        for (auto& c : name)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const size_t dot = name.rfind('.');
+        const std::string_view ext =
+            dot == std::string::npos || dot == 0 ? std::string_view() : std::string_view(name).substr(dot);
         const bool explicitExt = ext == ".png" || ext == ".tga" || ext == ".jpg" || ext == ".jpeg";
+        std::string lowered = path.substr(0, folderEnd);
+        if (nameAt > 0 && lowered.back() != '/')
+            lowered += '/';
+        lowered += name;
+        const bool sameName = lowered == path;
         std::vector<std::string> candidates;
-        const auto add = [&](const std::string& name) {
-            if (std::find(candidates.begin(), candidates.end(), name) == candidates.end())
-                candidates.push_back(name);
-        };
         if (explicitExt) {
-            add(path);
-            add(p.parent_path().empty() ? lower(p.filename().string())
-                                        : (p.parent_path() / lower(p.filename().string())).generic_string());
-        } else {
-            for (const char* suffix : {".png", ".tga", ".jpg", ".jpeg"}) {
-                add(path + suffix);
-                add((p.parent_path() / lower(p.filename().string())).generic_string() + suffix);
-            }
+            candidates.push_back(std::move(path));
+            if (!sameName)
+                candidates.push_back(std::move(lowered));
+            return candidates;
+        }
+        candidates.reserve(sameName ? 4 : 8);
+        for (const char* suffix : {".png", ".tga", ".jpg", ".jpeg"}) {
+            candidates.push_back(path + suffix);
+            if (!sameName)
+                candidates.push_back(lowered + suffix);
         }
         return candidates;
     }

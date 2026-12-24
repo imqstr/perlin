@@ -157,7 +157,11 @@ TEST(UiLibrary, ImageCandidates) {
                                         "textures/ui/icon.jpg", "textures/ui/icon.jpeg"}));
     EXPECT_EQ(UiImageCandidates("textures/ui/Icon.JPG"),
               (std::vector<std::string>{"textures/ui/Icon.JPG", "textures/ui/icon.jpg"}));
+    EXPECT_EQ(UiImageCandidates("Pack\\\\Icon.png"),
+              (std::vector<std::string>{"Pack//Icon.png", "Pack/icon.png"}));
+    EXPECT_EQ(UiImageCandidates(".png").size(), size_t{4}) << "a name without a stem has no ending";
     EXPECT_TRUE(UiImageCandidates("../outside").empty());
+    EXPECT_TRUE(UiImageCandidates("textures/../outside").empty());
     EXPECT_EQ(SpawnEggTextureKey("zombie_pigman_spawn_egg"), "spawn_egg_zombified_piglin");
     EXPECT_EQ(SpawnEggTextureKey("zombified_piglin_spawn_egg"), "spawn_egg_zombified_piglin");
     EXPECT_EQ(SpawnEggTextureKey("tropical_fish_spawn_egg"), "spawn_egg_tropicalfish");

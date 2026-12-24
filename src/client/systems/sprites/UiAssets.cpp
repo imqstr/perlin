@@ -643,7 +643,10 @@ namespace perlin::ui {
             const std::string kind = name.substr(0, name.size() - 5);
             candidates.push_back("door_" + (kind == "oak" ? std::string("wood") : kind));
         }
-        for (const std::string& c : candidates) {
+        for (auto at = candidates.begin(); at != candidates.end(); ++at) {
+            const std::string& c = *at;
+            if (std::find(candidates.begin(), at, c) != at)
+                continue;
             std::string path;
             auto it = itemTextures.find(c);
             if (it != itemTextures.end() && it->second.size() == 1) {
