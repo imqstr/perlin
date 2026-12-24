@@ -94,6 +94,11 @@ namespace perlin {
                 const auto& own = cells[static_cast<size_t>(section)];
                 return own ? (*own)[static_cast<size_t>(cell)] : uniform[static_cast<size_t>(section)];
             }
+            // Null where the whole section has the uniform light.
+            const uint8_t* Data(int section) const {
+                const auto& own = cells[static_cast<size_t>(section)];
+                return own ? own->data() : nullptr;
+            }
             void Set(int section, int cell, uint8_t value);
             void Compact(SharedSections& latest);
             bool SameBorder(const Column& other) const;

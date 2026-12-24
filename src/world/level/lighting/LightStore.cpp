@@ -3,8 +3,9 @@
 #include "world/level/lighting/LightRegistry.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
-#include <functional>
+#include <span>
 #include <utility>
 
 namespace perlin {
@@ -15,7 +16,7 @@ namespace perlin {
         constexpr int kCentre = 4; // of the 3x3 chunks
 
         constexpr uint16_t kResolved = 0x8000, kShaped = 0x1000;
-        constexpr uint8_t kUnknown = 0xFF;
+        constexpr int16_t kUnknown = -1;
         constexpr size_t kMaxEdits = 256;
         constexpr std::array<uint8_t, kCells> kOneBlock{};
 
@@ -33,13 +34,17 @@ namespace perlin {
             int Row() const {
                 return section * 16 + (cell >> 8);
             }
+            static constexpr int kStride[6] = {-256, 256, -16, 16, -1, 1};
+            static constexpr int kMask[6] = {0xF00, 0xF00, 0x0F0, 0x0F0, 0x00F, 0x00F};
+            static constexpr int kLast[6] = {0, 0xF00, 0, 0x0F0, 0, 0x00F};
+            bool LeavesSection(int dir) const {
+                return (cell & kMask[dir]) == kLast[dir];
+            }
             // One block on; false at the edge. ChunkLighting's face codes: 0 down, 1 up, 2 -z, 3 +z, 4 -x, 5 +x.
             bool Step(int dir) {
-                constexpr int kStride[6] = {-256, 256, -16, 16, -1, 1};
-                constexpr int kMask[6] = {0xF00, 0xF00, 0x0F0, 0x0F0, 0x00F, 0x00F};
                 const int mask = kMask[dir];
                 const bool up = dir & 1;
-                if ((cell & mask) != (up ? mask : 0)) {
+                if (!LeavesSection(dir)) {
                     cell += kStride[dir];
                     return true;
                 }
@@ -153,13 +158,14 @@ namespace perlin {
             const uint8_t* indices = nullptr;
             std::array<uint8_t, 256> opacities;
             uint16_t uniform = 0;
+            int palette = 0;
             bool clear = false; // nothing in it stops or bends light
             bool shaped = false;
             bool emits = false;
         };
         std::vector<Section> sections = std::vector<Section>(9 * kSectionsPer);
         std::array<uint8_t, 9 * kSectionsPer> built{};
-        std::array<uint8_t, 9> clearFrom{}; // every section from this one up is clear
+        std::array<int16_t, 9> clearFrom{}; // every row from this one up is clear
 
         std::unique_ptr<uint8_t[]> columnSky =
             std::make_unique_for_overwrite<uint8_t[]>(static_cast<size_t>(kColumns) * kHeight);
@@ -328,10 +334,10 @@ namespace perlin {
                     sec.uniform = stored ? stored->uniform : 0;
                     sec.indices = mixed ? stored->blocks.Indices() : kOneBlock.data();
                     sec.blocks = mixed ? stored->blocks.Palette().data() : &sec.uniform;
-                    const size_t count = mixed ? stored->blocks.Palette().size() : 1;
-                    for (size_t i = 0; i < count; i++) {
+                    sec.palette = mixed ? static_cast<int>(stored->blocks.Palette().size()) : 1;
+                    for (int i = 0; i < sec.palette; i++) {
                         const uint16_t p = Resolve(sec.blocks[i]);
-                        sec.opacities[i] = static_cast<uint8_t>(p);
+                        sec.opacities[static_cast<size_t>(i)] = static_cast<uint8_t>(p);
                         all |= p;
                     }
                 } else {
@@ -384,11 +390,20 @@ namespace perlin {
             }
 
             int ClearFrom(int slot) {
-                uint8_t& from = w.clearFrom[slot];
-                if (from == kUnknown) {
-                    from = kSectionsPer;
-                    while (from > 0 && SectionAt(slot, from - 1).clear)
-                        from--;
+                int16_t& from = w.clearFrom[slot];
+                if (from != kUnknown)
+                    return from;
+                from = kHeight;
+                while (from > 0 && SectionAt(slot, from / 16 - 1).clear)
+                    from -= 16;
+                if (from == 0)
+                    return from;
+                const Section& sec = SectionAt(slot, from / 16 - 1);
+                for (int layer = 15; sec.indices && layer >= 0; layer--, from--) {
+                    const uint8_t* cells = sec.indices + layer * 256;
+                    if ((props[sec.blocks[*cells]] & (0xFF | kShaped)) != 0 ||
+                        std::memcmp(cells, cells + 1, 255) != 0)
+                        break;
                 }
                 return from;
             }
@@ -401,12 +416,13 @@ namespace perlin {
                 if (w.columnKnown[c])
                     return sky;
                 w.columnKnown[c] = 1;
-                const int below = ClearFrom(slot) * 16;
+                const int below = ClearFrom(slot);
                 std::memset(sky, 0, static_cast<size_t>(below));
                 std::memset(sky + below, kMaxLight, static_cast<size_t>(kHeight - below));
                 int top = -1, lit = below;
                 int level = kMaxLight;
-                for (int s = below / 16 - 1; s >= 0 && level > 0; s--) {
+                int start = (below - 1) & 15;
+                for (int s = (below + 15) / 16 - 1; s >= 0 && level > 0; s--) {
                     const Section& sec = SectionAt(slot, s);
                     if (sec.clear && level == kMaxLight) {
                         // A section that changes nothing: the sky passes through at full strength.
@@ -414,7 +430,7 @@ namespace perlin {
                         lit = s * 16;
                         continue;
                     }
-                    for (int yy = 15; yy >= 0; yy--) {
+                    for (int yy = std::exchange(start, 15); yy >= 0; yy--) {
                         const int row = s * 16 + yy, cell = yy * 256 + xz;
                         const int cost = Opacity(sec, cell);
                         const bool shut =
@@ -459,6 +475,61 @@ namespace perlin {
                             return s * 16 + yy;
                 }
                 return -1;
+            }
+
+            // Every queued cell lights its neighbours, as ChunkLighting's Flood. The brightest go first, so
+            // that each cell gets its final light at once.
+            template <int channel> void Flood() {
+                for (int level = kMaxLight; level > 1; level--) {
+                    auto& queue = w.byLevel[static_cast<size_t>(level)];
+                    for (const uint32_t entry : queue) {
+                        const Node node = Unpack(entry);
+                        auto& column = *w.col[node.slot];
+                        const uint8_t* cells = column.Data(node.section);
+                        const uint8_t uniform = column.uniform[static_cast<size_t>(node.section)];
+                        if (Channel(cells ? cells[node.cell] : uniform, channel) != level)
+                            continue;
+                        const auto open = [&](int dir) -> unsigned {
+                            const bool dark = node.LeavesSection(dir) ||
+                                              (cells && Channel(cells[node.cell + Node::kStride[dir]],
+                                                                channel) < level - 1);
+                            return dark ? 1u << dir : 0u;
+                        };
+                        unsigned dirs = open(0) | open(1) | open(2) | open(3) | open(4) | open(5);
+                        if (dirs == 0)
+                            continue;
+                        const Section& section = SectionAt(node.slot, node.section);
+                        const uint16_t from = Id(section, node.cell);
+                        for (; dirs != 0; dirs &= dirs - 1) {
+                            const int dir = std::countr_zero(dirs);
+                            Node next = node;
+                            const Section* to = &section;
+                            if (!node.LeavesSection(dir)) {
+                                next.cell += Node::kStride[dir];
+                            } else {
+                                if (!next.Step(dir) || !w.present[next.slot] ||
+                                    Channel(Get(next), channel) >= level - 1)
+                                    continue;
+                                to = &SectionAt(next.slot, next.section);
+                            }
+                            const uint16_t id = Id(*to, next.cell);
+                            const uint16_t meets = props[id];
+                            const int cost = meets & 0xFF;
+                            if (cost >= kMaxLight)
+                                continue;
+                            const uint8_t packed = Get(next);
+                            const int lit = level - std::max(1, cost);
+                            if (lit <= Channel(packed, channel) ||
+                                (((meets | props[from]) & kShaped) &&
+                                 FaceOcclusion::Occludes(ShapeOf(from), dir, ShapeOf(id))))
+                                continue;
+                            Set(next, WithChannel(packed, channel, lit));
+                            if (lit > 1)
+                                w.byLevel[static_cast<size_t>(lit)].push_back(Pack(next));
+                        }
+                    }
+                    queue.clear();
+                }
             }
 
             int Source(const Node& n, int channel) {
@@ -656,13 +727,13 @@ namespace perlin {
                     std::array<const uint8_t*, 256> sky;
                     for (int xz = 0; xz < 256; xz++)
                         sky[static_cast<size_t>(xz)] = a.ColumnSky(kCentre, xz);
+                    // It never gets brighter on its way down.
+                    const auto tops = std::span(w.columnTop).subspan(kCentre * 256, 256);
+                    const int fullFrom = std::ranges::max(tops) + 1;
                     for (int s = 0; s < kSections; s++) {
-                        // It never gets brighter on its way down.
                         const int low = s * 16, high = low + 15;
                         const auto section = static_cast<size_t>(s);
-                        if (std::ranges::all_of(sky, [&](const uint8_t* column) {
-                                return column[low] == kMaxLight;
-                            })) {
+                        if (low >= fullFrom) {
                             self.uniform[section] = static_cast<uint8_t>(kMaxLight << 4);
                             continue;
                         }
@@ -673,10 +744,14 @@ namespace perlin {
                         auto& cells = self.cells[section];
                         cells.reset(new Cells);
                         self.dirtySections |= uint32_t(1) << s;
-                        for (int xz = 0; xz < 256; xz++)
-                            for (int yy = 0; yy < 16; yy++)
-                                (*cells)[static_cast<size_t>(yy * 256 + xz)] =
-                                    static_cast<uint8_t>(sky[static_cast<size_t>(xz)][low + yy] << 4);
+                        for (int yy = 0; yy < 16; yy++) {
+                            uint8_t* layer = cells->data() + yy * 256;
+                            if (low + yy >= fullFrom)
+                                std::memset(layer, kMaxLight << 4, 256);
+                            else
+                                for (const uint8_t* column : sky)
+                                    *layer++ = static_cast<uint8_t>(column[low + yy] << 4);
+                        }
                     }
                     // Only cells next to a darker one can light anything: as ChunkLighting, look from each
                     // column's lowest lit row up to just above the highest attenuation around it.
@@ -702,79 +777,66 @@ namespace perlin {
                         const auto& sec = a.SectionAt(kCentre, s);
                         if (!sec.emits)
                             continue;
-                        for (int i = 0; i < kCells; i++) {
-                            const int e = a.Emission(sec, i);
-                            if (!e)
-                                continue;
+                        const auto shine = [&](int i, int e) {
                             self.Set(s, i, WithChannel(self.Get(s, i), 1, e));
                             inc.push_back(Pack({kCentre, s, i}));
+                        };
+                        if (!sec.indices) {
+                            for (int i = 0; i < kCells; i++)
+                                if (const int e = a.Emission(sec, i))
+                                    shine(i, e);
+                            continue;
+                        }
+                        const uint8_t* end = sec.indices + kCells;
+                        for (int index = 0; index < sec.palette; index++) {
+                            const int e = props[sec.blocks[index]] >> 8 & 15;
+                            if (e == 0)
+                                continue;
+                            const auto next = [&](const uint8_t* from) {
+                                return std::find(from, end, static_cast<uint8_t>(index));
+                            };
+                            for (const uint8_t* at = next(sec.indices); at != end; at = next(at + 1))
+                                shine(static_cast<int>(at - sec.indices), e);
                         }
                     }
                 }
                 // Light already in the neighbours flows in across the border.
                 for (int s = 0; s < kSections; s++) {
-                    const auto section = static_cast<size_t>(s);
-                    const int least = self.cells[section] ? 0 : Channel(self.uniform[section], channel);
-                    std::array<bool, 4> flows;
-                    std::ranges::transform(kSides, flows.begin(), [&](const Side& side) {
-                        const Column* col = w.present[side.slot] ? w.col[side.slot] : nullptr;
-                        return col &&
-                               (col->cells[section] || Channel(col->uniform[section], channel) > least + 1);
-                    });
-                    if (std::ranges::none_of(flows, std::identity{}))
-                        continue;
-                    const auto& sec = a.SectionAt(kCentre, s);
-                    for (int layer = 0; layer < kCells; layer += 256)
-                        for (int i = 0; i < 16; i++)
-                            for (size_t e = 0; e < kSides.size(); e++) {
-                                if (!flows[e])
-                                    continue;
-                                const Side& side = kSides[e];
+                    const uint8_t* own = self.Data(s);
+                    const int even = Channel(self.uniform[static_cast<size_t>(s)], channel);
+                    for (const Side& side : kSides) {
+                        if (!w.present[side.slot])
+                            continue;
+                        const Column& other = *w.col[side.slot];
+                        const uint8_t* cells = other.Data(s);
+                        const uint8_t uniform = other.uniform[static_cast<size_t>(s)];
+                        if (!cells && Channel(uniform, channel) <= (own ? 1 : even + 1))
+                            continue;
+                        const auto& sec = a.SectionAt(kCentre, s);
+                        for (int layer = 0; layer < kCells; layer += 256)
+                            for (int i = 0; i < 16; i++) {
                                 const int outside = layer + side.outside + i * side.stride;
-                                const int level = Channel(w.col[side.slot]->Get(s, outside), channel);
-                                if (level <= least + 1)
-                                    continue;
                                 const int inside = layer + side.inside + i * side.stride;
+                                const int level = Channel(cells ? cells[outside] : uniform, channel);
+                                const int current = own ? Channel(own[inside], channel) : even;
+                                if (level - 1 <= current)
+                                    continue;
                                 const int cost = a.Opacity(sec, inside);
-                                if (cost < kMaxLight &&
-                                    level - std::max(1, cost) > Channel(self.Get(s, inside), channel))
+                                if (cost < kMaxLight && level - std::max(1, cost) > current)
                                     inc.push_back(Pack({side.slot, s, outside}));
                             }
+                    }
                 }
             }
 
-            // 3. Flood: every queued cell lights its neighbours, as ChunkLighting's Flood. The brightest go
-            //    first, so that each cell gets its final light at once.
+            // 3. Flood.
             for (const uint32_t packed : inc)
                 if (const int level = Channel(a.Get(Unpack(packed)), channel); level > 1)
                     w.byLevel[static_cast<size_t>(level)].push_back(packed);
-            for (int level = kMaxLight; level > 1; level--) {
-                auto& queue = w.byLevel[static_cast<size_t>(level)];
-                for (const uint32_t entry : queue) {
-                    const Node node = Unpack(entry);
-                    if (Channel(a.Get(node), channel) != level)
-                        continue;
-                    for (const int dir : kSteps) {
-                        Node next = node;
-                        if (!next.Step(dir) || !w.present[next.slot])
-                            continue;
-                        const uint8_t packed = a.Get(next);
-                        const int current = Channel(packed, channel);
-                        if (level - 1 <= current)
-                            continue;
-                        const auto& to = a.SectionAt(next.slot, next.section);
-                        const int cost = a.Opacity(to, next.cell);
-                        const int lit = level - std::max(1, cost);
-                        if (cost >= kMaxLight || lit <= current ||
-                            a.Occluded(a.SectionAt(node.slot, node.section), node.cell, to, next.cell, dir))
-                            continue;
-                        a.Set(next, WithChannel(packed, channel, lit));
-                        if (lit > 1)
-                            w.byLevel[static_cast<size_t>(lit)].push_back(Pack(next));
-                    }
-                }
-                queue.clear();
-            }
+            if (channel == 0)
+                a.Flood<0>();
+            else
+                a.Flood<1>();
         }
 
         if (now) {
@@ -948,29 +1010,51 @@ namespace perlin {
                 const auto c = columns.find({pos.x + dx - 1, pos.z + dz - 1});
                 around[dz][dx] = c == columns.end() ? nullptr : &c->second;
             }
-        for (int y = yLo; y <= yHi; y++) {
-            uint8_t* row = out.packed.data() + static_cast<size_t>(y - yLo) * kPadded * kPadded;
-            if (y > kTopY) {
-                std::memset(row, ChunkLighting::Result::kSkyOnly, kPadded * kPadded);
+        constexpr size_t kLayer = kPadded * kPadded;
+        struct Light {
+            const uint8_t* cells;
+            uint8_t uniform;
+            uint8_t At(int cell) const {
+                return cells ? cells[cell] : uniform;
+            }
+        };
+        uint8_t* row = out.packed.data();
+        for (int y = yLo; y <= yHi;) {
+            const int last = std::min(yHi, y | 15);
+            const size_t layers = static_cast<size_t>(last - y + 1);
+            if (y > kTopY)
+                std::memset(row, ChunkLighting::Result::kSkyOnly, layers * kLayer);
+            if (y > kTopY || y < kMinY) {
+                row += layers * kLayer;
+                y = last + 1;
                 continue;
             }
-            if (y < kMinY)
-                continue;
             const int s = SectionOf(y);
-            for (int z = -1; z <= 16; z++) {
-                const Column* const* line = around[z < 0 ? 0 : (z > 15 ? 2 : 1)];
-                uint8_t* dst = row + static_cast<size_t>(z + 1) * kPadded;
-                if (const Column* c = line[0])
-                    dst[0] = c->Get(s, CellOf(15, y, z));
-                if (const Column* c = line[1]) {
-                    if (c->cells[static_cast<size_t>(s)])
-                        std::memcpy(dst + 1, c->cells[static_cast<size_t>(s)]->data() + CellOf(0, y, z), 16);
-                    else
-                        std::memset(dst + 1, c->uniform[static_cast<size_t>(s)], 16);
-                }
-                if (const Column* c = line[2])
-                    dst[17] = c->Get(s, CellOf(0, y, z));
+            std::array<Light, 9> lights;
+            for (int i = 0; i < 9; i++) {
+                const Column* c = around[i / 3][i % 3];
+                lights[static_cast<size_t>(i)] =
+                    c ? Light{c->Data(s), c->uniform[static_cast<size_t>(s)]} : Light{nullptr, 0};
             }
+            if (std::ranges::all_of(lights, [&](const Light& light) {
+                    return !light.cells && light.uniform == lights[0].uniform;
+                })) {
+                std::memset(row, lights[0].uniform, layers * kLayer);
+                row += layers * kLayer;
+                y = last + 1;
+                continue;
+            }
+            for (; y <= last; y++)
+                for (int z = -1; z <= 16; z++, row += kPadded) {
+                    const Light* line = &lights[z < 0 ? 0 : (z > 15 ? 6 : 3)];
+                    const int cell = CellOf(0, y, z);
+                    row[0] = line[0].At(cell + 15);
+                    if (line[1].cells)
+                        std::memcpy(row + 1, line[1].cells + cell, 16);
+                    else
+                        std::memset(row + 1, line[1].uniform, 16);
+                    row[17] = line[2].At(cell);
+                }
         }
     }
 }
