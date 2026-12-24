@@ -94,8 +94,8 @@ TEST(VersionRules, EveryEditionHasItsOwnPlayerModelAndHud) {
         EXPECT_EQ(rules->hud, ui::HudStyle::Java) << "a Java session shows the Java HUD";
         EXPECT_FALSE(rules->waitsForSpawnTerrain) << "Java shows a world as soon as the player is placed";
         EXPECT_FALSE(rules->keepsPictureBetweenWorlds);
-        EXPECT_TRUE(rules->wholeMouseCounts)
-            << "Java turns by whole mouse counts, keeps every tick and completes chat on the server";
+        EXPECT_TRUE(rules->turnsInDouble)
+            << "Java adds turns in double precision, keeps every tick and completes chat on the server";
         EXPECT_TRUE(rules->catchesUpLongFrames);
         EXPECT_TRUE(rules->serverCompletion);
     }

@@ -194,6 +194,14 @@ namespace perlin {
         PlaceCamera(rules, camera);
     }
 
+    void LocalPlayer::Look(Camera& camera, LookDelta turn, float step) {
+        const auto count = turnSteps.take(turn, step);
+        const double lowest = std::ceil((-Camera::kPitchLimit - camera.pitch) / step);
+        const double highest = std::floor((Camera::kPitchLimit - camera.pitch) / step);
+        camera.Rotate(static_cast<float>(count.yaw * step),
+                      static_cast<float>(std::clamp(count.pitch, lowest, highest) * step));
+    }
+
     void LocalPlayer::PlaceCamera(const session::VersionRules& rules, Camera& camera) {
         const double t = std::clamp(accumulator / physics::kTickSeconds, 0.0, 1.0);
         const glm::dvec3 offset = correctionOffset.Sample(t);

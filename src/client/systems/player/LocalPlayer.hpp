@@ -3,6 +3,7 @@
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/input/InputManager.hpp"
+#include "client/systems/input/TurnSteps.hpp"
 #include "client/systems/player/Equipment.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
@@ -228,6 +229,8 @@ namespace perlin {
         float EyeOffset() const {
             return eyeOffset;
         }
+        // Bedrock mouse look. The camera stops at the last whole step before the pitch limit.
+        void Look(Camera& camera, LookDelta turn, float step);
         // Java 1.8.9 mouse look: EntityRenderer.updateCameraAndRender turns integer mouse
         // counts into rotation with Entity.setAngles, so every yaw and pitch step is a
         // multiple of f1 * 0.15 for the sensitivity slider. degreesPerCount is Perlin's
@@ -257,7 +260,7 @@ namespace perlin {
         float javaYaw = 0.0f, javaPitch = 0.0f, javaHeadYaw = 0.0f;
         float javaCameraYaw = std::numeric_limits<float>::quiet_NaN(),
               javaCameraPitch = std::numeric_limits<float>::quiet_NaN();
-        double javaLookX = 0.0, javaLookY = 0.0;
+        TurnSteps turnSteps;
         struct ModCommand {
             bool teleport = false, add = false, keep = false, ax = true, ay = true, az = true;
             double x = 0, y = 0, z = 0;

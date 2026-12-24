@@ -117,11 +117,14 @@ namespace perlin {
                 if (modHost.DetachTakesLook())
                     modHost.DetachLook(look.yaw, look.pitch);
                 else if (!(live && live->Camera().ApplyLook(look.yaw, look.pitch))) {
-                    if (live && live->Rules().wholeMouseCounts) {
+                    if (live && live->Rules().turnsInDouble) {
                         player.JavaLook(camera, look.yaw, look.pitch, options.mouseSensitivity);
                         java::Of(*live).javaPlayer.SetRotation(player.JavaYaw(), player.JavaPitch());
-                    } else
-                        camera.Rotate(look.yaw, look.pitch, false);
+                    } else if (inputManager.Device() == InputDevice::Mouse) {
+                        player.Look(camera, look, options.mouseSensitivity);
+                    } else {
+                        camera.Rotate(look.yaw, look.pitch);
+                    }
                 }
             }
         }

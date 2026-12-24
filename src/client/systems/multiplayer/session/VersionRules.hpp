@@ -53,7 +53,7 @@ namespace perlin::session {
         bool emotes = false;
         // The enchantment's numeric ID.
         int depthStrider = 8;
-        bool wholeMouseCounts = false;
+        bool turnsInDouble = false;
         bool catchesUpLongFrames = false;
         bool serverCompletion = false;
         bool bedrockPoses = false;

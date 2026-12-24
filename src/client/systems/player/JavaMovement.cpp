@@ -72,20 +72,11 @@ namespace perlin {
         const float f = slider * 0.6f + 0.2f;
         const float f1 = f * f * f * 8.0f;
         const double step = static_cast<double>(f1) * 0.15;
-        javaLookX += static_cast<double>(yawDegrees) / step;
-        javaLookY += static_cast<double>(pitchDegrees) / step;
-        // The degrees come from whole mouse counts in float; do not lose a count to rounding.
-        const auto whole = [](double counts) {
-            const double nearest = std::round(counts);
-            return std::abs(counts - nearest) < 1e-3 ? nearest : std::trunc(counts);
-        };
-        const double countX = whole(javaLookX), countY = whole(javaLookY);
-        javaLookX -= countX;
-        javaLookY -= countY;
-        if (countX == 0.0 && countY == 0.0)
+        const auto count = turnSteps.take({yawDegrees, pitchDegrees}, step);
+        if (count.yaw == 0.0 && count.pitch == 0.0)
             return;
-        const float f2 = static_cast<float>(countX) * f1;
-        const float f3 = static_cast<float>(countY) * f1;
+        const float f2 = static_cast<float>(count.yaw) * f1;
+        const float f3 = static_cast<float>(count.pitch) * f1;
         javaYaw = static_cast<float>(static_cast<double>(javaYaw) + static_cast<double>(f2) * 0.15);
         javaPitch = static_cast<float>(static_cast<double>(javaPitch) - static_cast<double>(f3) * 0.15);
         javaPitch = std::clamp(javaPitch, -90.0f, 90.0f);

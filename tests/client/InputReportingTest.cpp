@@ -1,6 +1,8 @@
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "MovementProtocolFixtures.hpp"
 #include "client/systems/input/InputManager.hpp"
+#include "client/systems/input/Zoom.hpp"
+#include "client/systems/player/LocalPlayer.hpp"
 #include "network/Stream.hpp"
 
 #include <gtest/gtest.h>
@@ -8,6 +10,63 @@
 #include <limits>
 
 namespace perlin::test {
+    namespace {
+        // Turns the camera and says by how many steps, which may be a fraction.
+        LookDelta StepsOf(LocalPlayer& player, Camera& camera, LookDelta turn, float step) {
+            const float yaw = camera.yaw, pitch = camera.pitch;
+            player.Look(camera, turn, step);
+            return {(camera.yaw - yaw) / step, (camera.pitch - pitch) / step};
+        }
+
+        void ExpectWhole(LookDelta steps) {
+            EXPECT_NEAR(steps.yaw, std::round(steps.yaw), 2e-3f);
+            EXPECT_NEAR(steps.pitch, std::round(steps.pitch), 2e-3f);
+        }
+    }
+
+    TEST(InputReporting, ASmoothZoomTurnsByWholeSteps) {
+        constexpr float step = 0.15f;
+        ZoomSettings settings;
+        settings.cinematic = true;
+        settings.smoothing = 9;
+        settings.level = 0.25f;
+        Zoom zoom(settings);
+        LocalPlayer player;
+        Camera camera;
+        const float yaw = camera.yaw, pitch = camera.pitch;
+        double wantedYaw = 0, wantedPitch = 0;
+        int turns = 0;
+        for (int frame = 0; frame < 900; ++frame) {
+            const bool zoomed = frame >= 100 && frame < 600;
+            const bool moves = frame < 500;
+            const float right = moves ? static_cast<float>(frame % 9 - 2) : 0.0f;
+            const float up = moves ? static_cast<float>(frame % 5 - 2) : 0.0f;
+            const auto turn = zoom.Update(1.0f / 144.0f, zoomed, 0, {right * step, up * step});
+            wantedYaw += turn.yaw;
+            wantedPitch += turn.pitch;
+            const auto steps = StepsOf(player, camera, turn, step);
+            ExpectWhole(steps);
+            turns += steps.yaw != 0;
+        }
+        EXPECT_GT(turns, 100);
+        EXPECT_NEAR(camera.yaw - yaw, wantedYaw, 1.1f * step) << "no motion is lost";
+        EXPECT_NEAR(camera.pitch - pitch, wantedPitch, 1.1f * step);
+    }
+
+    TEST(InputReporting, ThePitchLimitKeepsWholeSteps) {
+        constexpr float step = 0.15f;
+        LocalPlayer player;
+        Camera camera;
+        for (const float direction : {1.0f, -1.0f}) {
+            for (int frame = 0; frame < 40; ++frame)
+                ExpectWhole(StepsOf(player, camera, {0, direction * 47 * step}, step));
+            EXPECT_LE(std::abs(camera.pitch), Camera::kPitchLimit);
+            EXPECT_GT(std::abs(camera.pitch), Camera::kPitchLimit - step);
+        }
+        EXPECT_NEAR(StepsOf(player, camera, {0, step}, step).pitch, 1, 2e-3f)
+            << "the way back starts at once";
+    }
+
     TEST(InputReporting, FullscreenKeyWorksInMenus) {
         // Menus put the keyboard in text mode; the fullscreen key still toggles there.
         Input input;
