@@ -207,8 +207,6 @@ namespace perlin {
             }
             if (p.eventId == EntityEventPacketEventId::HurtAnimation && !self)
                 entities.Hurt(p.runtimeEntityId);
-            if (p.eventId == EntityEventPacketEventId::Jump && !self)
-                entities.Jump(p.runtimeEntityId);
             if (p.eventId == EntityEventPacketEventId::DeathAnimation && !self)
                 entities.Die(p.runtimeEntityId);
 

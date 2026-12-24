@@ -257,7 +257,6 @@ namespace perlin::entity {
         std::optional<int> limitedLife; // ticks
         float health = -1.0f;
         uint32_t hurtSerial = 0;
-        uint32_t jumpSerial = 0;
         uint32_t swingSerial = 0;
         std::optional<bool> swingOffhand;
         SwingEffect swingHaste, swingConduit, swingFatigue, levitation;
@@ -516,7 +515,6 @@ namespace perlin::entity {
         void SetRiderSeatOffset(uint64_t rid, const std::array<float, 3>& offset);
         void ApplyRiderRotation(uint64_t rid, const BedrockRiderRotation& rotation);
         void Hurt(uint64_t rid);
-        void Jump(uint64_t rid);
         void Die(uint64_t rid);
         void Swing(uint64_t rid, std::optional<bool> offhand = std::nullopt);
         void SetSwingEffect(uint64_t rid, int effectId, int amplifier, std::optional<int32_t> duration);

@@ -577,11 +577,6 @@ namespace perlin::entity {
         }
     }
 
-    void EntityTracker::Jump(uint64_t rid) {
-        if (auto* entity = FindActor(rid); entity && entity->isPlayer)
-            entity->jumpSerial++;
-    }
-
     void EntityTracker::Hurt(uint64_t rid) {
         const auto actor = actors->find(rid);
         if (actor == entt::null)

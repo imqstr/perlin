@@ -91,9 +91,6 @@ namespace perlin {
         bool JumpGait() const {
             return actors.get<movement::JumpInput>(self).held && !Flying();
         }
-        uint32_t JumpSerial() const {
-            return jumpSerial;
-        }
 
         glm::vec3 TickDisplacement() const {
             return {static_cast<float>(state.x - previous.x), static_cast<float>(state.y - previous.y),
@@ -363,7 +360,6 @@ namespace perlin {
         WalkBob walkBob;
         uint64_t tickCounter = 0;
         uint64_t teleportSerial = 0;
-        uint32_t jumpSerial = 0;
         double travelDistance = 0.0;
         double tickTravelDistance = 0.0;
 

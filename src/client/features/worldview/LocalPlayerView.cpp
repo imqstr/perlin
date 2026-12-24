@@ -130,7 +130,6 @@ namespace perlin::worldview {
     void LocalPlayerView::move(entity::Entity& self) const {
         const LocalPlayer& player = deps.player;
         const HandRenderer::RigState hands = deps.handRenderer.Rig(0.0f);
-        self.jumpSerial = player.JumpSerial();
         self.jumpGait = player.JumpGait() && !deps.replayCtl.Playing();
         self.crawling = player.Crawling() || (self.flagsExtended & proto::FlagsMetadataFlags2::Crawling) != 0;
         if (hands.blocking) {

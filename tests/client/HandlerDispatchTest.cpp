@@ -249,24 +249,6 @@ namespace {
         session.Observers().SetSentTap({});
     }
 
-    TEST(HandlerDispatch, PlayerJumpPackets) {
-        using namespace perlin;
-        using namespace proto;
-        bedrock::GameSession session;
-        session.BeginReplayMode("jump", 7, kBedrockProtocol);
-        session.Entities().AddPlayer(8, 28, "jump-player", "Player", {0, 64, 0}, 0, 0, 0, 0, "");
-        EntityEventPacket jump;
-        jump.runtimeEntityId = 8;
-        jump.eventId = EntityEventPacketEventId::Jump;
-        Inject(session, jump);
-        entity::Entity actor;
-        EXPECT_TRUE(session.Entities().Find(8, actor)) << "a Bedrock jump event reaches the remote player";
-        EXPECT_EQ(actor.jumpSerial, 1);
-        Inject(session, jump);
-        EXPECT_TRUE(session.Entities().Find(8, actor)) << "successive Bedrock jumps remain distinguishable";
-        EXPECT_EQ(actor.jumpSerial, 2);
-    }
-
     TEST(HandlerDispatch, MobStatePackets) {
         using namespace perlin;
         using namespace proto;
