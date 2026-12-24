@@ -1122,13 +1122,12 @@ namespace perlin::replay {
         return Entry{seq, IdsOf(version).position, std::move(body.bytes)};
     }
 
-    std::vector<Record> JavaSessionCache::Snapshot() const {
+    void JavaSessionCache::Snapshot(const SnapshotSink& sink) const {
         if (!join)
-            return {};
-        std::vector<Record> out;
+            return;
         std::vector<const Entry*> phase;
         const auto emit = [&](const Entry& entry) {
-            out.push_back({Dir::ToClient, 0, entry.id, entry.body});
+            sink(entry.id, entry.body);
         };
         // Packets keep their order within a phase, and each phase only needs the ones before it.
         const auto flush = [&] {
@@ -1189,10 +1188,9 @@ namespace perlin::replay {
                 remove.Var(4);
             remove.Var(1);
             remove.Raw({reinterpret_cast<const uint8_t*>(uuid.data()), uuid.size()});
-            out.push_back({Dir::ToClient, 0, ids.listRemove, std::move(remove.bytes)});
+            sink(ids.listRemove, remove.bytes);
         }
         if (const auto placed = PositionPacket())
             emit(*placed);
-        return out;
     }
 }

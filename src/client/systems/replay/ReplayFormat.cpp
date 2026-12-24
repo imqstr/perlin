@@ -259,12 +259,13 @@ namespace perlin::replay {
         return true;
     }
 
-    void EncodeRecord(const Record& record, std::vector<uint8_t>& out) {
-        out.push_back(static_cast<uint8_t>(record.dir));
-        PutU32(out, record.timeMs);
-        PutU32(out, record.id);
-        PutU32(out, static_cast<uint32_t>(record.body.size()));
-        out.insert(out.end(), record.body.begin(), record.body.end());
+    void EncodeRecord(Dir dir, uint32_t timeMs, uint32_t id, std::span<const uint8_t> body,
+                      std::vector<uint8_t>& out) {
+        out.push_back(static_cast<uint8_t>(dir));
+        PutU32(out, timeMs);
+        PutU32(out, id);
+        PutU32(out, static_cast<uint32_t>(body.size()));
+        out.insert(out.end(), body.begin(), body.end());
     }
 
     size_t DecodeRecord(const uint8_t* data, size_t size, Record& out) {
@@ -576,7 +577,7 @@ namespace perlin::replay {
         }
     }
 
-    std::vector<Record> StateCache::Snapshot() const {
+    void StateCache::Snapshot(const SnapshotSink& sink) const {
         std::lock_guard<std::mutex> lk(mutex);
         std::vector<const Entry*> ordered;
         const auto add = [&](const Entry& entry) {
@@ -614,17 +615,8 @@ namespace perlin::replay {
         appendBySequence(latest, updateOrder);
         for (const auto& [id, entry] : localActors)
             add(entry);
-        std::vector<Record> out;
-        out.reserve(ordered.size());
-        for (const Entry* entry : ordered) {
-            Record record;
-            record.dir = Dir::ToClient;
-            record.timeMs = 0;
-            record.id = entry->id;
-            record.body = entry->body;
-            out.push_back(std::move(record));
-        }
-        return out;
+        for (const Entry* entry : ordered)
+            sink(entry->id, entry->body);
     }
 
     Recorder::~Recorder() {
@@ -637,9 +629,8 @@ namespace perlin::replay {
         return active ? static_cast<uint32_t>(RecordingClockMs() - startedAtMs) : meta.durationMs;
     }
 
-    bool Recorder::Start(const std::string& workDir, Metadata metadata, const std::vector<Record>& snapshot,
-                         std::string& error, SnapshotProvider snapshotProvider, uint32_t periodMs,
-                         size_t snapshotByteLimit) {
+    bool Recorder::Start(const std::string& workDir, Metadata metadata, SnapshotProvider snapshotProvider,
+                         std::string& error, uint32_t periodMs, size_t snapshotByteLimit) {
         std::lock_guard<std::mutex> lk(mutex);
         if (active)
             return false;
@@ -670,13 +661,30 @@ namespace perlin::replay {
             const std::string text = meta.ToJson().Dump(2);
             pendingMetadata.write(text.data(), static_cast<std::streamsize>(text.size()));
         }
-        for (const Record& record : snapshot) {
-            EncodeRecord(record, buffer);
-            bufferRecords++;
-        }
+        if (provider)
+            WriteSnapshotLocked(Dir::ToClient, 0);
         FlushLocked();
         active = true;
         return true;
+    }
+
+    void Recorder::WriteSnapshotLocked(Dir direction, uint32_t timeMs) {
+        provider([&](uint32_t id, std::span<const uint8_t> body) {
+            EncodeRecord(direction, timeMs, id, body, buffer);
+            bufferRecords++;
+            if (buffer.size() > kRecordingFlushBytes)
+                WriteBufferLocked();
+        });
+    }
+
+    void Recorder::WriteBufferLocked() {
+        if (!chunkFile)
+            chunkFile.reset(
+                std::fopen((dir + "/chunk_" + std::to_string(chunkInfos.size()) + ".bin").c_str(), "wb"));
+        if (chunkFile)
+            std::fwrite(buffer.data(), 1, buffer.size(), chunkFile.get());
+        bytesTotal += buffer.size();
+        buffer.clear();
     }
 
     void Recorder::FlushLocked() {
@@ -689,11 +697,9 @@ namespace perlin::replay {
         chunk.records = bufferRecords;
         chunk.snapshot = nextChunkSnapshot;
         nextChunkSnapshot = false;
-        std::ofstream out(dir + "/" + chunk.file, std::ios::binary);
-        out.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
-        bytesTotal += buffer.size();
+        WriteBufferLocked();
+        chunkFile.reset();
         chunkInfos.push_back(std::move(chunk));
-        buffer.clear();
         bufferRecords = 0;
         bufferStartMs = lastMs;
     }
@@ -704,36 +710,28 @@ namespace perlin::replay {
         std::lock_guard<std::mutex> lk(mutex);
         if (!active)
             return;
-        Record record;
-        record.dir = direction;
-        record.timeMs = static_cast<uint32_t>(RecordingClockMs() - startedAtMs);
-        record.id = id;
-        record.body = body;
-        lastMs = std::max(lastMs, record.timeMs);
-        if (provider && periodicMs && record.timeMs >= nextSnapshotMs) {
-            nextSnapshotMs = record.timeMs + periodicMs;
-            std::vector<Record> checkpoint = provider();
-            size_t bytes = 0;
-            for (const Record& snapshotRecord : checkpoint)
-                bytes += snapshotRecord.body.size();
-            if (!checkpoint.empty() && (!maxSnapshotBytes || bytes <= maxSnapshotBytes)) {
+        const uint32_t timeMs = static_cast<uint32_t>(RecordingClockMs() - startedAtMs);
+        lastMs = std::max(lastMs, timeMs);
+        if (provider && periodicMs && timeMs >= nextSnapshotMs) {
+            nextSnapshotMs = timeMs + periodicMs;
+            size_t records = 0, bytes = 0;
+            provider([&](uint32_t, std::span<const uint8_t> kept) {
+                records++;
+                bytes += kept.size();
+            });
+            if (records && (!maxSnapshotBytes || bytes <= maxSnapshotBytes)) {
                 FlushLocked();
-                bufferStartMs = record.timeMs;
-                for (Record& snapshotRecord : checkpoint) {
-                    snapshotRecord.dir = Dir::Snapshot;
-                    snapshotRecord.timeMs = record.timeMs;
-                    EncodeRecord(snapshotRecord, buffer);
-                    bufferRecords++;
-                }
+                bufferStartMs = timeMs;
+                WriteSnapshotLocked(Dir::Snapshot, timeMs);
                 nextChunkSnapshot = true;
                 FlushLocked();
             }
         }
         if (bufferRecords == 0)
-            bufferStartMs = record.timeMs;
-        EncodeRecord(record, buffer);
+            bufferStartMs = timeMs;
+        EncodeRecord(direction, timeMs, id, body, buffer);
         bufferRecords++;
-        if (buffer.size() > kRecordingFlushBytes || record.timeMs - bufferStartMs > kRecordingFlushMs)
+        if (buffer.size() > kRecordingFlushBytes || timeMs - bufferStartMs > kRecordingFlushMs)
             FlushLocked();
     }
 

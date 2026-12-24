@@ -137,7 +137,7 @@ namespace perlin::replay {
         void RestoreRecordedPose(size_t index);
         Recorder recorder;
         std::vector<LiveInfo::Pack> recordingPacks;
-        std::vector<Record> SessionSnapshot() const;
+        void SessionSnapshot(const SnapshotSink& sink) const;
         StateCache cache;
         std::unique_ptr<SessionCache> javaCache;
         std::mutex

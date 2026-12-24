@@ -43,8 +43,8 @@ namespace perlin::replay {
         }
     }
 
-    std::vector<Record> ReplayController::SessionSnapshot() const {
-        return javaCache ? javaCache->Snapshot() : cache.Snapshot();
+    void ReplayController::SessionSnapshot(const SnapshotSink& sink) const {
+        javaCache ? javaCache->Snapshot(sink) : cache.Snapshot(sink);
     }
 
     ReplayController::Tap ReplayController::NewSessionTap(std::unique_ptr<SessionCache> sessionCache) {
@@ -98,14 +98,13 @@ namespace perlin::replay {
         metadata.createdUnix = static_cast<int64_t>(std::time(nullptr));
         metadata.localRuntimeId = info.runtimeId;
         metadata.startPose = info.pose;
-        const std::vector<Record> snapshot = SessionSnapshot();
         recordingPacks = info.packs;
         return recorder.Start(
-            WorkDir(), std::move(metadata), snapshot, error,
-            [this] {
-                return SessionSnapshot();
+            WorkDir(), std::move(metadata),
+            [this](const SnapshotSink& sink) {
+                SessionSnapshot(sink);
             },
-            info.snapshotMs, kSnapshotByteLimit);
+            error, info.snapshotMs, kSnapshotByteLimit);
     }
 
     std::string ReplayController::RecordingBlobPath() {

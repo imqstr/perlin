@@ -2,6 +2,7 @@
 #include "client/systems/replay/JavaSessionCache.hpp"
 #include "network/java/JavaChunks.hpp"
 
+#include "../support/ReplaySnapshot.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <numeric>
@@ -198,15 +199,15 @@ namespace {
             Send(ids.listRemove, p);
         }
         int Count(uint32_t id) const {
-            const auto records = cache.Snapshot();
+            const auto records = test::snapshotRecords(cache);
             return static_cast<int>(std::ranges::count(records, id, &replay::Record::id));
         }
         size_t At(uint32_t id) const {
-            const auto records = cache.Snapshot();
+            const auto records = test::snapshotRecords(cache);
             return static_cast<size_t>(std::ranges::find(records, id, &replay::Record::id) - records.begin());
         }
         replay::Record Find(uint32_t id) const {
-            const auto records = cache.Snapshot();
+            const auto records = test::snapshotRecords(cache);
             const auto found = std::ranges::find(records, id, &replay::Record::id);
             EXPECT_NE(found, records.end());
             return *found;
@@ -227,7 +228,7 @@ INSTANTIATE_TEST_SUITE_P(Java, JavaSessionCacheVersions,
 TEST_P(JavaSessionCacheVersions, WorldFollowsTheLastPackets) {
     const Version version = GetParam();
     Rig rig(version);
-    EXPECT_EQ(rig.cache.Snapshot().front().id, rig.ids.join);
+    EXPECT_EQ(test::snapshotRecords(rig.cache).front().id, rig.ids.join);
     EXPECT_FALSE(rig.cache.Keeps(Dir::ToClient, rig.ids.keepAlive));
     rig.Block(1, 64, 1, 5);
     EXPECT_EQ(rig.Count(rig.ids.block), 0); // no column to change yet
@@ -403,7 +404,7 @@ TEST_P(JavaSessionCacheVersions, PlayerPoseBecomesAPosition) {
     EXPECT_EQ(rig.Count(rig.ids.position), 0);
     const auto pose = recording::EncodePose(10, 71.62f, -5, 90, 30);
     rig.cache.OnPacket(Dir::ToServer, recording::kPoseRecord, {pose.begin(), pose.end()});
-    EXPECT_EQ(rig.cache.Snapshot().back().id, rig.ids.position);
+    EXPECT_EQ(test::snapshotRecords(rig.cache).back().id, rig.ids.position);
     const auto placed = rig.Find(rig.ids.position);
     java::Reader in{placed.body};
     EXPECT_EQ(in.F64(), 10);

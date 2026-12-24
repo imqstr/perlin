@@ -24,7 +24,7 @@ namespace perlin::replay {
 
         bool Keeps(Dir dir, uint32_t id) const override;
         void OnPacket(Dir dir, uint32_t id, const std::vector<uint8_t>& body) override;
-        std::vector<Record> Snapshot() const override;
+        void Snapshot(const SnapshotSink& sink) const override;
 
     private:
         struct Entry {

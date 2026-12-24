@@ -1,11 +1,13 @@
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <deque>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <set>
+#include <span>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -65,10 +67,13 @@ namespace perlin::replay {
         }
     };
 
-    void EncodeRecord(const Record& r, std::vector<uint8_t>& out);
+    void EncodeRecord(Dir dir, uint32_t timeMs, uint32_t id, std::span<const uint8_t> body,
+                      std::vector<uint8_t>& out);
     size_t DecodeRecord(const uint8_t* data, size_t size, Record& out);
 
     bool IsHandshakePacket(uint32_t id);
+
+    using SnapshotSink = std::function<void(uint32_t id, std::span<const uint8_t> body)>;
 
     // Follows the packets of a session, so that a recording can start and a seek can resume from its
     // state at that moment.
@@ -78,7 +83,7 @@ namespace perlin::replay {
         // Whether a replay has any use for the packet.
         virtual bool Keeps(Dir dir, uint32_t id) const = 0;
         virtual void OnPacket(Dir dir, uint32_t id, const std::vector<uint8_t>& body) = 0;
-        virtual std::vector<Record> Snapshot() const = 0;
+        virtual void Snapshot(const SnapshotSink& sink) const = 0;
     };
 
     class StateCache {
@@ -86,7 +91,7 @@ namespace perlin::replay {
         void Reset();
         void OnToClient(uint32_t id, const std::vector<uint8_t>& body);
         void OnToServer(uint32_t id, const std::vector<uint8_t>& body);
-        std::vector<Record> Snapshot() const;
+        void Snapshot(const SnapshotSink& sink) const;
         size_t Bytes() const;
 
     private:
@@ -116,10 +121,9 @@ namespace perlin::replay {
     class Recorder {
     public:
         ~Recorder();
-        using SnapshotProvider = std::function<std::vector<Record>()>;
-        bool Start(const std::string& workDir, Metadata meta, const std::vector<Record>& snapshot,
-                   std::string& error, SnapshotProvider provider = nullptr, uint32_t periodicMs = 0,
-                   size_t maxSnapshotBytes = 0);
+        using SnapshotProvider = std::function<void(const SnapshotSink&)>;
+        bool Start(const std::string& workDir, Metadata meta, SnapshotProvider provider, std::string& error,
+                   uint32_t periodicMs = 0, size_t maxSnapshotBytes = 0);
         void Push(Dir dir, uint32_t id, const std::vector<uint8_t>& body, bool preserveInjected = false);
         void AddMarker(const std::string& name);
         bool Stop(const std::string& outPath, const std::vector<uint8_t>& thumbnailPng, std::string& error);
@@ -136,11 +140,19 @@ namespace perlin::replay {
 
     private:
         void FlushLocked();
+        void WriteBufferLocked();
+        void WriteSnapshotLocked(Dir direction, uint32_t timeMs);
         mutable std::mutex mutex;
         bool active = false;
         std::string dir;
         Metadata meta;
         std::vector<uint8_t> buffer;
+        struct CloseFile {
+            void operator()(std::FILE* file) const {
+                std::fclose(file);
+            }
+        };
+        std::unique_ptr<std::FILE, CloseFile> chunkFile;
         uint32_t bufferStartMs = 0, lastMs = 0, bufferRecords = 0;
         int64_t startedAtMs = 0;
         uint64_t bytesTotal = 0;

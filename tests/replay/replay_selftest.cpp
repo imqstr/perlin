@@ -2,6 +2,7 @@
 #include "client/systems/replay/ReplayPose.hpp"
 #include "client/systems/actor/LocalActor.hpp"
 
+#include "../support/ReplaySnapshot.hpp"
 #include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
 #include <chrono>
@@ -12,6 +13,7 @@
 #include <thread>
 
 using namespace perlin::replay;
+using perlin::test::snapshotRecords;
 namespace fs = std::filesystem;
 
 class ReplayTest : public testing::Test {
@@ -34,7 +36,7 @@ TEST(Replay, StateCacheKeepsTheLastPackets) {
     cache.OnToClient(13, std::vector<uint8_t>{2, 5, 1, 1});
     cache.OnToClient(13, std::vector<uint8_t>{4, 6, 1, 1});
     cache.OnToClient(14, std::vector<uint8_t>{2});
-    std::vector<Record> snap = cache.Snapshot();
+    std::vector<Record> snap = snapshotRecords(cache);
     EXPECT_EQ(snap.size(), 5);
     std::vector<std::vector<uint8_t>> snapshotChunks;
     size_t entityCount = 0;
@@ -55,7 +57,7 @@ TEST(Replay, StateCacheFollowsTheDimension) {
     dimensions.OnToClient(2, {0, 0, 0, 3});
     dimensions.OnToClient(58, positiveChunk);
     dimensions.OnToClient(58, otherDimension);
-    const auto snapshot = dimensions.Snapshot();
+    const auto snapshot = snapshotRecords(dimensions);
     ASSERT_EQ(snapshot.size(), 3);
     EXPECT_EQ(snapshot[1].body, positiveChunk);
     EXPECT_EQ(snapshot[2].body, otherDimension);
@@ -71,13 +73,33 @@ TEST(Replay, StateCacheKeepsTheHeldItem) {
     equipment.OnToServer(31, {7, 0});
     equipment.OnToServer(31, selected);
     equipment.OnToClient(61, {4});
-    auto snapshot = equipment.Snapshot();
+    auto snapshot = snapshotRecords(equipment);
     EXPECT_EQ(std::ranges::count(snapshot, 31u, &Record::id), 1);
     EXPECT_EQ(snapshot.back().body, selected);
     equipment.OnToClient(48, forced);
-    snapshot = equipment.Snapshot();
+    snapshot = snapshotRecords(equipment);
     EXPECT_EQ(snapshot.back().id, 48);
     EXPECT_EQ(snapshot.back().body, forced); // the server's choice came later
+}
+
+TEST(Replay, StateCacheForgetsTheUpdatesOfAnActorThatLeft) {
+    constexpr uint32_t metadata = 39, effect = 28;
+    StateCache cache;
+    cache.OnToClient(2, {0, 0, 0, 3});
+    for (const uint8_t actor : {1, 2, 3}) {
+        cache.OnToClient(13, {static_cast<uint8_t>(actor * 2), actor, 0});
+        cache.OnToClient(metadata, {actor, 9});
+        cache.OnToClient(effect, {actor, 1, 0});
+        cache.OnToClient(effect, {actor, 1, 250}); // its key lies between those of the next actors
+    }
+    cache.OnToClient(14, {4});
+    std::vector<uint8_t> updates;
+    for (const Record& r : snapshotRecords(cache)) {
+        EXPECT_FALSE(r.id == 13 && r.body[1] == 2);
+        if (r.id == metadata || r.id == effect)
+            updates.push_back(r.body[0]);
+    }
+    EXPECT_EQ(updates, (std::vector<uint8_t>{1, 1, 1, 3, 3, 3}));
 }
 
 TEST(Replay, StateCacheKeepsLocalActors) {
@@ -94,12 +116,12 @@ TEST(Replay, StateCacheKeepsLocalActors) {
     a.variant = 2;
     const auto updated = EncodeLocalActor(kLocalActorIdBase, false, a);
     actors.OnToClient(kLocalActorRecord, updated);
-    auto state = actors.Snapshot();
+    auto state = snapshotRecords(actors);
     ASSERT_FALSE(state.empty());
     EXPECT_EQ(state.back().id, kLocalActorRecord);
     EXPECT_EQ(state.back().body, updated);
     actors.OnToClient(kLocalActorRecord, EncodeLocalActor(kLocalActorIdBase, true));
-    state = actors.Snapshot();
+    state = snapshotRecords(actors);
     EXPECT_TRUE(std::none_of(state.begin(), state.end(), [](const Record& r) {
         return r.id == kLocalActorRecord;
     }));
@@ -118,18 +140,17 @@ TEST_F(ReplayTest, RecordsAndPlaysBack) {
     cache.OnToClient(13, std::vector<uint8_t>{2, 5, 1, 1});
     cache.OnToClient(13, std::vector<uint8_t>{4, 6, 1, 1});
     cache.OnToClient(14, std::vector<uint8_t>{2});
-    std::vector<Record> snap = cache.Snapshot();
     Metadata meta;
     meta.name = "selftest";
     meta.server = "127.0.0.1:19132";
     meta.startPose = {1, 2, 3, 4, 5, true};
     Recorder rec;
     std::string error;
-    EXPECT_TRUE(rec.Start((base / "work").string(), meta, snap, error,
-                          [&] {
-                              return cache.Snapshot();
+    EXPECT_TRUE(rec.Start((base / "work").string(), meta,
+                          [&](const SnapshotSink& sink) {
+                              cache.Snapshot(sink);
                           },
-                          100, 0));
+                          error, 100, 0));
     for (int i = 0; i < 10; i++) {
         rec.Push(Dir::ToClient, 9, std::vector<uint8_t>(3, static_cast<uint8_t>(i)));
         std::vector<uint8_t> input(32, 0);
