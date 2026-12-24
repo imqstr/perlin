@@ -22,7 +22,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 #include <optional>
 
 namespace perlin {
@@ -120,7 +119,7 @@ namespace perlin {
                     }
                     groupNormals.push_back(q.n);
                 }
-                exactGroups &= std::memcmp(&groupNormals[g], &q.n, sizeof(q.n)) == 0;
+                exactGroups &= groupNormals[g] == q.n;
                 quadGroup.push_back(static_cast<uint8_t>(g));
             }
         }
@@ -453,14 +452,15 @@ namespace perlin {
         BuildArms(in.Slim());
         EnsureSkin(in);
         const ArmModel& arm = (in.Slim() ? armSlim : armClassic)[rightArm ? 0 : 1];
-        const auto drawArmPart = [&](const std::vector<Quad>& quads, bool opaque) {
-            DrawModel(quads, skinTexture, m, in.light, 0.1f, false, nullptr, 0.0f, opaque, in.armHurtColor);
+        const auto drawArmPart = [&](const Model& part, bool opaque) {
+            DrawModel(part.quads, skinTexture, m, in.light, 0.1f, false, &part, 0.0f, opaque,
+                      in.armHurtColor);
         };
         drawArmPart(arm.base, true);
         if (rightArm ? in.rightSleeve : in.leftSleeve) {
             EnsureSleeves3d(in);
-            const std::vector<Quad>& voxels = sleeve3d[rightArm ? 0 : 1];
-            if (sleeve3dValid && !voxels.empty())
+            const Model& voxels = sleeve3d[rightArm ? 0 : 1];
+            if (sleeve3dValid && !voxels.quads.empty())
                 drawArmPart(voxels, false);
             else
                 drawArmPart(arm.sleeve, false);
@@ -527,8 +527,8 @@ namespace perlin {
         sleeve3dSerial = skinSerialUploaded;
         sleeve3dFlags = in.skins3d;
         sleeve3dFallback = skinFallback;
-        sleeve3d[0].clear();
-        sleeve3d[1].clear();
+        sleeve3d[0] = {};
+        sleeve3d[1] = {};
         sleeve3dValid = false;
         const LoadedSkin* skin = in.skin;
         if (!in.skins3d || skinFallback || !skin || !skin->hasSkin() || skin->skinWidth < 64 ||
@@ -565,7 +565,7 @@ namespace perlin {
                 q.n.y = -q.n.y;
                 if (glm::dot(glm::cross(q.p[1] - q.p[0], q.p[2] - q.p[0]), q.n) > 0.0f)
                     std::swap(q.p[1], q.p[3]);
-                sleeve3d[i].push_back(q);
+                sleeve3d[i].quads.push_back(q);
             }
         }
         sleeve3dValid = true;

@@ -210,7 +210,7 @@ namespace perlin {
             bool GroupNormals() const;
         };
         struct ArmModel {
-            std::vector<Quad> base, sleeve;
+            Model base, sleeve;
         };
 
         bool DrawGeometryItem(const ui::HudItem& item, const glm::mat4& base, bool leftHand, bool firstPerson,
@@ -230,7 +230,7 @@ namespace perlin {
         std::vector<uint32_t> meshIndices;
         void ClearMeshCache();
         void EnsureSleeves3d(const FrameIn& in);
-        std::vector<Quad> sleeve3d[2];
+        Model sleeve3d[2];
         uint64_t sleeve3dSerial = ~0ull;
         bool sleeve3dFlags = false, sleeve3dValid = false, sleeve3dFallback = true;
         const Model& ItemModel(const ui::HudItem& item,

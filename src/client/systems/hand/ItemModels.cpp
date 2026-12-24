@@ -325,22 +325,22 @@ namespace perlin {
     }
 
     void HandRenderer::BuildArms(bool slim) {
-        if (armsBuilt && (slim ? !armSlim[0].base.empty() : !armClassic[0].base.empty()))
+        if (armsBuilt && (slim ? !armSlim[0].base.quads.empty() : !armClassic[0].base.quads.empty()))
             return;
         armsBuilt = true;
         for (int side = 0; side < 2; side++) {
             const bool right = side == 0;
             ArmModel& m = slim ? armSlim[side] : armClassic[side];
-            m.base.clear();
-            m.sleeve.clear();
+            m = {};
             const float w = slim ? 3.0f : 4.0f;
             const float minX = right ? (slim ? -2.0f : -3.0f) : -1.0f;
             const glm::vec3 mn(minX, -2.0f, -2.0f), mx(minX + w, 10.0f, 2.0f);
             const float u0 = right ? 40.0f : 32.0f, v0 = right ? 16.0f : 48.0f;
             const float su = right ? 40.0f : 48.0f, sv = right ? 32.0f : 48.0f;
-            AddBox(m.base, mn, mx, u0, v0, w, 12.0f, 4.0f, 64.0f, 64.0f);
+            AddBox(m.base.quads, mn, mx, u0, v0, w, 12.0f, 4.0f, 64.0f, 64.0f);
             const float g = 0.25f;
-            AddBox(m.sleeve, mn - glm::vec3(g), mx + glm::vec3(g), su, sv, w, 12.0f, 4.0f, 64.0f, 64.0f);
+            AddBox(m.sleeve.quads, mn - glm::vec3(g), mx + glm::vec3(g), su, sv, w, 12.0f, 4.0f, 64.0f,
+                   64.0f);
         }
     }
 
