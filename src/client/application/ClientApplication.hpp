@@ -91,6 +91,7 @@
 #include "client/ui/HudAnimation.hpp"
 #include "client/ui/Notifications.hpp"
 #include "client/ui/PanoramaBackdrop.hpp"
+#include "client/ui/ServerLayer.hpp"
 #include "client/ui/StartupScreen.hpp"
 #include "network/xbox/FriendWorld.hpp"
 #include "network/nethernet/LanSession.hpp"
@@ -367,6 +368,10 @@ namespace perlin {
         struct ServerLayer {
             bool shown = false;
             std::string signature;
+            // What the signature was made from. The rows stay in the scoreboard.
+            ui::ServerLayerData data;
+            std::shared_ptr<const session::ScoreboardView> scoreboard;
+            int width = 0, height = 0;
         } serverLayer;
         ui::Notifications notifications;
         uint64_t notificationGeneration = 0;

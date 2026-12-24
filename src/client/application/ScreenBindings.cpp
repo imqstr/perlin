@@ -12,12 +12,26 @@
 #include "util/Log.hpp"
 #include "util/Strings.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <glm/glm.hpp>
+#include <memory>
 #include <string>
 #include <utility>
 
 namespace perlin {
+    namespace {
+        bool SameServerLayer(const ui::ServerLayerData& a, const ui::ServerLayerData& b) {
+            using Bar = ui::ServerLayerData::Bar;
+            return a.style == b.style && a.scoreboard == b.scoreboard && a.toast == b.toast &&
+                   a.toastTitle == b.toastTitle && a.toastMessage == b.toastMessage &&
+                   std::ranges::equal(a.bars, b.bars, [](const Bar& x, const Bar& y) {
+                       return x.title == y.title && x.progress == y.progress && x.color == y.color &&
+                              x.overlay == y.overlay;
+                   });
+        }
+    }
+
     void ClientApplication::registerScreens() {
         using screen::Claim;
         using screen::Frame;
@@ -76,8 +90,7 @@ namespace perlin {
             if (!serverLayer.shown)
                 return;
             hud.Overlay().ClearServerLayer();
-            serverLayer.shown = false;
-            serverLayer.signature.clear();
+            serverLayer = {};
         };
         if (!live || !options.showHud || !hudState.visible || death.IsOpen() || worldCovered())
             return hide();
@@ -116,19 +129,27 @@ namespace perlin {
 
         if (data.bars.size() > 8)
             data.bars.resize(8);
+        std::shared_ptr<const session::ScoreboardView> scoreboard;
         if (data.style == ui::HudStyle::Bedrock && !pause.IsOpen() && !packDraws("scoreboard")) {
-            const auto snapshot = live->ScoreboardSnapshot();
-            if (snapshot->visible) {
-                data.scoreboard = true;
-                data.scoreboardTitle = snapshot->title;
-                for (const auto& r : snapshot->rows)
-                    data.rows.emplace_back(r.name, r.score);
-            }
+            scoreboard = live->ScoreboardSnapshot();
+            data.scoreboard = scoreboard->visible;
         }
         if (data.Empty())
             return hide();
 
         const int w = static_cast<int>(hud.GuiWidth()), h = static_cast<int>(hud.GuiHeight());
+        if (serverLayer.shown && w == serverLayer.width && h == serverLayer.height &&
+            scoreboard == serverLayer.scoreboard && SameServerLayer(data, serverLayer.data))
+            return;
+        serverLayer.data = data;
+        serverLayer.scoreboard = scoreboard;
+        serverLayer.width = w;
+        serverLayer.height = h;
+        if (data.scoreboard) {
+            data.scoreboardTitle = scoreboard->title;
+            for (const auto& r : scoreboard->rows)
+                data.rows.emplace_back(r.name, r.score);
+        }
         std::string signature = ui::ServerLayerSignature(data, w, h);
         if (serverLayer.shown && signature == serverLayer.signature)
             return;
