@@ -245,7 +245,7 @@ int main() {
         };
         dispense(2, 10, true);
         dispense(2, 13, false);
-        // The opening lid moves mobs and items half a block out, and only those in its way.
+        // The opening lid moves what is in its way until it stands half a block out.
         s.blocks.Write({0, 6, 80, 10}, block("purple_shulker_box"));
         s.containers.Unpack({0, 6, 80, 10}, drop, 5);
         s.blocks.Write({0, 7, 79, 10}, block("stone"));
@@ -264,11 +264,12 @@ int main() {
             return lying[lying.size() - fromLast].get<actor::Position>().x;
         };
         a.Settle(2);
-        const double cowAt = cowX(), inWay = xOf(2), aside = xOf(1);
+        const double inWay = xOf(2), aside = xOf(1);
         if (!open(s, *p, 6, 80, 10, 27))
             return 1;
         a.Settle(14);
-        CHECK(std::abs(cowX() - cowAt - 0.5) < 0.06);
+        constexpr double kHalfCow = 0.45, kLidEnd = 7.5;
+        CHECK(std::abs(cowX() - kHalfCow - kLidEnd) < 0.06);
         CHECK(xOf(2) - inWay > 0.3 && xOf(2) - inWay < 0.51);
         CHECK(std::abs(xOf(1) - aside) < 0.01);
         s.windows.Close(*p);
