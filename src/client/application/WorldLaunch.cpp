@@ -74,44 +74,19 @@ namespace perlin {
 
     // a frame without the HUD and hand, cropped to 16:9 and kept as the world's JPEG preview
     void ClientApplication::requestWorldIcon() {
-        const std::string path = worldIconPath;
         renderer->RequestFrameCapture(
-            [path](uint32_t w, uint32_t h, uint32_t pitch, const uint8_t* bgra, bool) {
+            [this, path = worldIconPath](uint32_t w, uint32_t h, uint32_t pitch, const uint8_t* bgra, bool) {
                 if (!w || !h || !bgra)
                     return;
-                uint32_t cw = w, ch = w * 9 / 16;
-                if (ch > h) {
-                    ch = h;
-                    cw = h * 16 / 9;
-                }
-                const uint32_t x0 = (w - cw) / 2, y0 = (h - ch) / 2;
-                constexpr uint32_t kOutW = 384, kOutH = 216;
-                std::vector<uint8_t> rgb(static_cast<size_t>(kOutW) * kOutH * 3);
-                for (uint32_t y = 0; y < kOutH; y++)
-                    for (uint32_t x = 0; x < kOutW; x++) {
-                        // box filter over the source pixels this output pixel covers
-                        const uint32_t sx0 = x0 + x * cw / kOutW,
-                                       sx1 = std::max(sx0 + 1, x0 + (x + 1) * cw / kOutW);
-                        const uint32_t sy0 = y0 + y * ch / kOutH,
-                                       sy1 = std::max(sy0 + 1, y0 + (y + 1) * ch / kOutH);
-                        uint32_t sum[3] = {0, 0, 0}, n = 0;
-                        for (uint32_t sy = sy0; sy < sy1 && sy < h; sy++)
-                            for (uint32_t sx = sx0; sx < sx1 && sx < w; sx++, n++) {
-                                const uint8_t* p =
-                                    bgra + static_cast<size_t>(sy) * pitch + static_cast<size_t>(sx) * 4;
-                                sum[0] += p[2];
-                                sum[1] += p[1];
-                                sum[2] += p[0];
-                            }
-                        uint8_t* o = &rgb[(static_cast<size_t>(y) * kOutW + x) * 3];
-                        for (int c = 0; c < 3; c++)
-                            o[c] = static_cast<uint8_t>(n ? sum[c] / n : 0);
+                const auto save = [path, rgb = WorldIconPixels(bgra, w, h, pitch)] {
+                    const std::string temp = path + ".tmp";
+                    if (stbi_write_jpg(temp.c_str(), kWorldIconWidth, kWorldIconHeight, 3, rgb.data(), 90)) {
+                        std::error_code ec;
+                        std::filesystem::rename(temp, path, ec);
                     }
-                const std::string temp = path + ".tmp";
-                if (stbi_write_jpg(temp.c_str(), kOutW, kOutH, 3, rgb.data(), 90)) {
-                    std::error_code ec;
-                    std::filesystem::rename(temp, path, ec);
-                }
+                };
+                if (!tasks.Run(save))
+                    save();
             });
     }
 
