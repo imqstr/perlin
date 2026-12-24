@@ -180,6 +180,9 @@ namespace perlin {
             offeredSizes[str::Lower(uuid)] = pack.size;
             request.push_back(uuid + "_" + pack.version);
         }
+        // The game asks for a sorted set.
+        std::ranges::sort(request);
+        request.erase(std::unique(request.begin(), request.end()), request.end());
         return request;
     }
 

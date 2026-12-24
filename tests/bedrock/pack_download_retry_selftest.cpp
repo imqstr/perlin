@@ -27,6 +27,18 @@ namespace perlin {
 using namespace perlin;
 using namespace std::chrono_literals;
 
+TEST(PackDownloadRetry, AsksForASortedSet) {
+    PackDownloader packs;
+    packs.SetDirectory("perlin-pack-order");
+    proto::TexturePackInfosEntry first, second;
+    first.uuid.bytes[7] = 1;
+    second.uuid.bytes[7] = 2;
+    first.version = second.version = "1.0.0";
+    EXPECT_EQ(packs.Plan({second, first, second}),
+              (std::vector<std::string>{PackDownloader::UuidString(first.uuid) + "_1.0.0",
+                                        PackDownloader::UuidString(second.uuid) + "_1.0.0"}));
+}
+
 TEST(PackDownloadRetry, DownloadsInAnyOrderAndRetries) {
     const auto dir = std::filesystem::temp_directory_path() /
                      ("perlin-pack-retry-" + std::to_string(std::random_device{}()));
