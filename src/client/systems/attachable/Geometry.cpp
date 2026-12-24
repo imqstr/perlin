@@ -124,10 +124,15 @@ namespace perlin::attachable {
                 Bone bone;
                 bone.name = str::Lower(b.Find("name") ? b.Find("name")->StringOr("") : "");
 
-                if (const Json* locs = b.Find("locators"); locs && locs->IsObject())
-                    for (const auto& [name, at] : locs->ObjectOrEmpty())
-                        g.locators[str::Lower(name)] = at.IsObject() ? Vec3(at.Find("offset")) : Vec3(&at);
                 bone.pivot = Vec3(b.Find("pivot"));
+                if (const Json* locs = b.Find("locators"); locs && locs->IsObject())
+                    for (const auto& [name, at] : locs->ObjectOrEmpty()) {
+                        auto& locator = g.locators[str::Lower(name)];
+                        locator = at.IsObject() ? Vec3(at.Find("offset")) : Vec3(&at);
+                        // Armor is shifted by the distance to the joint.
+                        if (name.starts_with("armor_offset."))
+                            locator -= bone.pivot;
+                    }
                 bone.rotation = Vec3(b.Find("rotation"));
                 if (const Json* binding = b.Find("binding"))
                     bone.binding = binding->StringOr("");
@@ -887,7 +892,7 @@ namespace perlin::attachable {
         out.resize(g.bones.size());
         for (size_t i = 0; i < g.bones.size(); i++) {
             const Bone& b = g.bones[i];
-            if (const glm::mat4* worn = lookup(b.name)) {
+            if (const std::optional<glm::mat4> worn = lookup(b)) {
                 out[i] = *worn;
             } else {
                 BoneXform x;
@@ -922,11 +927,11 @@ namespace perlin::attachable {
                              const BoneWorlds* attach, std::vector<glm::mat4>& out, BoneMatrixMemo* memo) {
         ResolveMatrices(
             g, pose, rootParent,
-            [attach](const std::string& name) -> const glm::mat4* {
+            [attach](const Bone& bone) -> std::optional<glm::mat4> {
                 if (!attach)
-                    return nullptr;
-                const auto it = attach->find(name);
-                return it == attach->end() ? nullptr : &it->second;
+                    return std::nullopt;
+                const auto it = attach->find(bone.name);
+                return it == attach->end() ? std::nullopt : std::optional(it->second);
             },
             out, memo);
     }
@@ -943,7 +948,7 @@ namespace perlin::attachable {
                 root = i;
             // Avoid quadratic matching on large custom models.
             if (largeRig)
-                (*largeRig)[name] = worlds[i];
+                (*largeRig)[name] = i;
         }
     }
 
@@ -961,24 +966,36 @@ namespace perlin::attachable {
         Index(body);
     }
 
-    const glm::mat4* WornPose::Find(const std::string& name) const {
+    std::optional<size_t> WornPose::IndexOf(const std::string& name) const {
         if (largeRig) {
             const auto it = largeRig->find(name);
-            return it == largeRig->end() ? nullptr : &it->second;
+            return it == largeRig->end() ? std::nullopt : std::optional(it->second);
         }
         // The original named map used the last duplicate. Root uses the first.
         for (size_t i = worlds.size(); i > 0; --i)
             if (source->bones[i - 1].name == name)
-                return &worlds[i - 1];
-        return nullptr;
+                return i - 1;
+        return std::nullopt;
     }
 
-    size_t WornPose::Skin(const Geometry& layer, const Pose& pose, bool elytra, std::vector<glm::mat4>& out,
+    const glm::mat4* WornPose::Find(const std::string& name) const {
+        const auto index = IndexOf(name);
+        return index ? &worlds[*index] : nullptr;
+    }
+
+    size_t WornPose::Skin(const Geometry& layer, const Pose& pose, Fit fit, std::vector<glm::mat4>& out,
                           const glm::mat4* root) const {
         ResolveMatrices(
             layer, pose, root ? root : Root(),
-            [&](const std::string& name) {
-                return elytra ? nullptr : Find(name);
+            [&](const Bone& bone) -> std::optional<glm::mat4> {
+                const auto index = fit == Fit::None ? std::nullopt : IndexOf(bone.name);
+                if (!index)
+                    return std::nullopt;
+                if (fit == Fit::Bones)
+                    return worlds[*index];
+                const auto own = pose.find(bone.name);
+                const glm::vec3 offset = own == pose.end() ? glm::vec3(0) : own->second.position;
+                return glm::translate(worlds[*index], source->bones[*index].pivot + offset - bone.pivot);
             },
             out, nullptr);
         return MaskSkinBones(layer, {}, out);

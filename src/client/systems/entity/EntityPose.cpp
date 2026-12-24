@@ -590,8 +590,9 @@ namespace perlin::entity {
         }
 
         attachable::WornPose armorPose;
-        const bool bindArmor = itemRenderer && e.isPlayer && bindGeometry && !v.fp && !e.spectator &&
-                               std::ranges::any_of(e.armor, [](const auto& item) {
+        const bool jointArmor = look == PlayerLook::Bedrock;
+        const bool bindArmor = itemRenderer && (e.isPlayer || jointArmor) && bindGeometry && !v.fp &&
+                               !e.spectator && std::ranges::any_of(e.armor, [](const auto& item) {
                                    return !item.empty();
                                });
         const auto addLayer = [&](const std::string& controllerId, bool allowCapeOnly) {
@@ -992,12 +993,19 @@ namespace perlin::entity {
                     memo.found = memo.native || lookupArmor(false);
                     memo.valid = true;
                 }
-                const std::string& geometryId = memo.geometryId;
-                const std::string& texture = memo.texture;
+                std::string geometryId = memo.geometryId;
+                std::string texture = memo.texture;
                 const bool nativeArmor = memo.native;
                 const bool found = memo.found;
                 if (!found)
                     continue;
+                if (jointArmor && !e.isPlayer && e.Has(flag::Baby) &&
+                    geometryId.starts_with("geometry.humanoid.armor.") &&
+                    scope.NumberVariable("use_dedicated_baby_armor") != 0)
+                    if (auto baby = policy::BabyArmorFor(slot, texture)) {
+                        geometryId = std::move(baby->geometry);
+                        texture = std::move(baby->texture);
+                    }
                 const attachable::Geometry* geometry = assets.Geometry(geometryId, nativeArmor);
                 if (!geometry && !nativeArmor && library)
                     geometry = library->value.Find(geometryId);
@@ -1011,7 +1019,20 @@ namespace perlin::entity {
                 attachable::Pose elytraPose;
                 const attachable::Pose* meshPose = &pose;
                 const glm::mat4* elytraRoot = nullptr;
+                using Fit = attachable::WornPose::Fit;
+                Fit fit = jointArmor && bindArmor ? Fit::Joints : Fit::Bones;
+                attachable::Pose armorOffsets;
+                if (fit == Fit::Joints) {
+                    if (e.isPlayer && playerGeometry)
+                        for (const auto& shift : policy::armorLocators)
+                            if (shift.slot == slot)
+                                if (const auto at = playerGeometry->locators.find(shift.name);
+                                    at != playerGeometry->locators.end())
+                                    armorOffsets[shift.bone].position = at->second;
+                    meshPose = &armorOffsets;
+                }
                 if (item == "minecraft:elytra") {
+                    fit = Fit::None;
                     attachable::BoneXform wing;
                     if (nativeElytra) {
                         elytraRoot = bindArmor ? armorPose.Find("body") : nullptr;
@@ -1038,8 +1059,7 @@ namespace perlin::entity {
                     meshPose = &elytraPose;
                 }
                 std::vector<glm::mat4> bones;
-                const size_t shownBones =
-                    armorPose.Skin(*geometry, *meshPose, item == "minecraft:elytra", bones, elytraRoot);
+                const size_t shownBones = armorPose.Skin(*geometry, *meshPose, fit, bones, elytraRoot);
                 std::shared_ptr<SkinCache> skin = SkinFor(*geometry, true);
                 if (!shownBones || skin->vertices.empty())
                     continue;

@@ -133,16 +133,24 @@ namespace perlin::attachable {
             return root < worlds.size() ? &worlds[root] : nullptr;
         }
         const glm::mat4* Find(const std::string& name) const;
+        // How a layer takes the bones of the body that have the same names.
+        enum class Fit {
+            None,
+            Bones,
+            // The layer's joint sits on the body's joint, even when their pivots differ.
+            Joints
+        };
         // root replaces the rig root as the layer's parent when set.
-        size_t Skin(const Geometry& layer, const Pose& pose, bool elytra, std::vector<glm::mat4>& out,
+        size_t Skin(const Geometry& layer, const Pose& pose, Fit fit, std::vector<glm::mat4>& out,
                     const glm::mat4* root = nullptr) const;
 
     private:
+        std::optional<size_t> IndexOf(const std::string& name) const;
         void Index(const Geometry& body);
         const Geometry* source = nullptr;
         size_t root = 0;
         std::vector<glm::mat4> worlds;
-        std::optional<BoneWorlds> largeRig;
+        std::optional<std::unordered_map<std::string, size_t>> largeRig;
     };
     void ComputeBoneMatrices(const Geometry& geometry, const Pose& pose, const glm::mat4* rootParent,
                              const BoneWorlds* attach, std::vector<glm::mat4>& out,

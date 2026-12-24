@@ -93,11 +93,74 @@ TEST_F(BedrockAnimationTest, ArmorFollowsNamedAttachments) {
         for (bool wings : {false, true}) {
             SkinBones(layer, pose, {}, hasRoot ? &root : nullptr, wings ? nullptr : &byName, expected);
             for (const auto* worn : {&captured, &fallback}) {
-                worn->Skin(layer, pose, wings, actual);
+                worn->Skin(layer, pose, wings ? WornPose::Fit::None : WornPose::Fit::Bones, actual);
                 EXPECT_EQ(actual, expected) << "unmasked armor transforms match named attachments and elytra";
             }
         }
     }
+}
+
+TEST(BedrockArmor, SitsOnTheJointsOfTheBody) {
+    using namespace perlin::attachable;
+    Geometry slim, armor;
+    Bone& arm = slim.bones.emplace_back();
+    arm.name = "leftarm";
+    arm.pivot = {5, 21.5f, 0};
+    Bone& sleeve = armor.bones.emplace_back();
+    sleeve.name = "leftarm";
+    sleeve.pivot = {5, 22, 0};
+    sleeve.cubes.emplace_back();
+    Pose pose, offsets;
+    for (int frame = 0; frame < 240; ++frame) {
+        pose["leftarm"].rotation = {frame * 1.5f, frame * 0.5f, 10};
+        pose["leftarm"].position = {0, frame * 0.01f, 0};
+        offsets["leftarm"].position = {0, 0, 0.25f};
+        std::vector<glm::mat4> body, worn;
+        ComputeBoneMatrices(slim, pose, nullptr, nullptr, body);
+        WornPose attached;
+        attached.Capture(slim, body);
+        attached.Skin(armor, {}, WornPose::Fit::Joints, worn);
+        const auto at = [](const glm::mat4& m, glm::vec3 p) {
+            return glm::vec3(m * glm::vec4(p, 1));
+        };
+        EXPECT_LT(glm::distance(at(worn[0], {5, 22, 0}), at(body[0], {5, 21.5f, 0})), 1e-4f);
+        EXPECT_LT(glm::distance(at(worn[0], {8, 12, 2}), at(body[0], {8, 11.5f, 2})), 1e-4f);
+        attached.Skin(armor, offsets, WornPose::Fit::Joints, worn);
+        EXPECT_LT(glm::distance(at(worn[0], {5, 22, 0}), at(body[0], {5, 21.5f, 0.25f})), 1e-4f);
+    }
+}
+
+TEST(BedrockArmor, SkinsMoveTheirArmorWithLocators) {
+    using namespace perlin::attachable;
+    GeometryLibrary library;
+    library.Load(R"({"format_version": "1.12.0", "minecraft:geometry": [{
+        "description": {"identifier": "geometry.small"},
+        "bones": [{"name": "head", "pivot": [0, 20, 0],
+                   "locators": {"armor_offset.helmet": [0, 21, 0.5], "lead": [0, 30, 0]}}]}]})");
+    const Geometry* child = library.Find("geometry.small");
+    ASSERT_TRUE(child);
+    EXPECT_EQ(child->locators.at("armor_offset.helmet"), glm::vec3(0, 1, 0.5f));
+    EXPECT_EQ(child->locators.at("lead"), glm::vec3(0, 30, 0));
+
+    // The short legs of a character: boots are cut for legs of 12 pixels and must still stand on the floor.
+    library.Load(R"({"format_version": "1.12.0", "minecraft:geometry": [{
+        "description": {"identifier": "geometry.small_left_leg"},
+        "bones": [{"name": "leftLeg", "pivot": [1.9, 11, 0],
+                   "locators": {"armor_offset.left_boot": [1.9, 12, 0]}}]}]})");
+    const Geometry* leg = library.Find("geometry.small_left_leg");
+    ASSERT_TRUE(leg);
+    Geometry boots;
+    Bone& boot = boots.bones.emplace_back();
+    boot.name = "leftleg";
+    boot.pivot = {1.9f, 12, 0};
+    boot.cubes.emplace_back();
+    Pose offsets;
+    offsets["leftleg"].position = leg->locators.at("armor_offset.left_boot");
+    WornPose body;
+    body.Ensure(*leg, {});
+    std::vector<glm::mat4> worn;
+    body.Skin(boots, offsets, WornPose::Fit::Joints, worn);
+    EXPECT_NEAR((worn[0] * glm::vec4(1.9f, 0, 0, 1)).y, 0, 1e-5f);
 }
 
 TEST_F(BedrockAnimationTest, HeldItemUseFollowsTheActiveHand) {
@@ -569,6 +632,15 @@ TEST_F(BedrockAnimationTest, ShieldTransform) {
     }
     EXPECT_LT(shieldGrip(false, true, -1)[3].z, 0) << "drawing the bow moves the offhand shield out of view";
     EXPECT_GT(shieldGrip(false, true, -1, true)[3].z, 0);
+}
+
+TEST_F(BedrockAnimationTest, ThirdPersonShieldIsHeldByItsGrip) {
+    // The handle of the shield model, relative to the pivot of its bone.
+    const glm::vec4 handle(0, 12.5f, 0, 1);
+    const auto main = glm::vec3(bedrock::ShieldAttachmentTransform(true, false) * handle);
+    const auto off = glm::vec3(bedrock::ShieldAttachmentTransform(false, true) * handle);
+    EXPECT_LT(glm::distance(main, glm::vec3(0.6f, 0.5f, -0.2f)), 1e-4f);
+    EXPECT_LT(glm::distance(off, glm::vec3(-0.6f, 0.5f, -0.2f)), 1e-4f);
 }
 
 TEST_F(BedrockAnimationTest, RiptideTransform) {

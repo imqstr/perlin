@@ -1,6 +1,7 @@
 #include "../support/TestData.hpp"
 #include "ScreenFixture.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
+#include "client/systems/hand/HandRenderer.hpp"
 
 #include <gtest/gtest.h>
 
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -200,6 +202,9 @@ namespace perlin {
                 e.yaw = e.headYaw = static_cast<float>(i);
                 e.flags = i >= 100 ? entity::flag::Baby : 0;
                 draw({e});
+                // Old versions of a mob have no definition of their own.
+                if (i == 60 && recorder.compared == before)
+                    break;
             }
             mobs += recorder.compared > before;
             renderer.ResetReplayViews();
@@ -262,5 +267,90 @@ namespace perlin {
         const float standing = height(0);
         EXPECT_FLOAT_EQ(height(entity::flag::Swimming), standing - 0.8f * 30);
         EXPECT_FLOAT_EQ(height(entity::flag::Sneaking), standing);
+    }
+    TEST_F(EntitySkinning, ArmorFollowsTheMob) {
+        HandRenderer hands;
+        hands.Initialize(recorder);
+        renderer.SetItemRenderer(&hands);
+        renderer.PrepareAssets();
+        const auto keyOf = [](const std::vector<SkinVertex>& v) {
+            return std::string(reinterpret_cast<const char*>(v.data()), v.size() * sizeof(SkinVertex));
+        };
+        std::map<std::string, const attachable::Geometry*> rigs;
+        renderer.Resources().geometries.ForEach([&](const attachable::Geometry& g) {
+            std::vector<SkinVertex> vertices;
+            std::vector<attachable::SkinBox> boxes;
+            attachable::BuildSkin(g, true, vertices, boxes);
+            if (!vertices.empty())
+                rigs.emplace(keyOf(vertices), &g);
+        });
+        const auto walk = [&](const char* type, uint64_t baby) {
+            SCOPED_TRACE(type);
+            const char* worn[] = {"minecraft:diamond_helmet", "minecraft:diamond_chestplate",
+                                  "minecraft:diamond_leggings", "minecraft:diamond_boots"};
+            entity::Entity e;
+            e.runtimeId = 9;
+            e.type = type;
+            e.flags = baby;
+            std::ranges::copy(worn, e.armor);
+            float apart = 0, turned = 0;
+            size_t joints = 0;
+            std::set<std::string> armor;
+            for (int i = 0; i < 480; ++i) {
+                e.pos.x += 0.01;
+                e.prevPos = e.pos;
+                e.swingSerial = i / 100;
+                e.flags =
+                    baby | (i > 200 ? entity::flag::Sneaking : 0) | (i > 300 ? entity::flag::Riding : 0);
+                draw({e});
+                const attachable::Geometry* body = nullptr;
+                std::vector<glm::mat4> pose;
+                for (const auto& layer : recorder.layers) {
+                    const auto rig = rigs.find(keyOf(recorder.skins[layer.skin]));
+                    if (rig == rigs.end())
+                        continue;
+                    if (!rig->second->id.contains(".armor.")) {
+                        if (!body) {
+                            body = rig->second;
+                            pose = layer.bones;
+                        }
+                        continue;
+                    }
+                    if (!body)
+                        continue;
+                    armor.insert(rig->second->id);
+                    for (size_t b = 0; b < layer.bones.size(); ++b) {
+                        const auto& bone = rig->second->bones[b];
+                        const auto same = std::ranges::find(body->bones, bone.name, &attachable::Bone::name);
+                        if (layer.bones[b][3][3] == 0 || same == body->bones.end())
+                            continue;
+                        const glm::mat4& joint = pose[same - body->bones.begin()];
+                        if (joint[3][3] == 0)
+                            continue;
+                        apart = std::max(apart, glm::distance(layer.bones[b] * glm::vec4(bone.pivot, 1),
+                                                              joint * glm::vec4(same->pivot, 1)));
+                        for (int axis = 0; axis < 3; ++axis)
+                            turned = std::max(turned, glm::distance(layer.bones[b][axis], joint[axis]));
+                        ++joints;
+                    }
+                }
+            }
+            EXPECT_GT(joints, 0u);
+            EXPECT_LT(apart, 1e-3f);
+            EXPECT_LT(turned, 1e-4f);
+            renderer.ResetReplayViews();
+            return armor;
+        };
+        for (const char* type :
+             {"minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:zombie_villager_v2",
+              "minecraft:zombie_pigman", "minecraft:skeleton", "minecraft:wither_skeleton",
+              "minecraft:piglin", "minecraft:armor_stand"})
+            EXPECT_EQ(walk(type, 0).size(), 4u);
+        for (const char* type :
+             {"minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:zombie_villager_v2",
+              "minecraft:zombie_pigman", "minecraft:piglin"})
+            for (const auto& id : walk(type, entity::flag::Baby))
+                EXPECT_TRUE(id.starts_with("geometry.humanoid.baby.armor.")) << id;
+        renderer.SetItemRenderer(nullptr);
     }
 }
