@@ -1,4 +1,5 @@
 #pragma once
+#include "../support/SavedEnvironment.hpp"
 #include "util/EnvVar.hpp"
 #include <cstdlib>
 #include <filesystem>
@@ -17,7 +18,6 @@ namespace perlin::test {
         ~TempDataDir() {
             std::error_code ec;
             std::filesystem::remove_all(path, ec);
-            perlin::env::Unset("PERLIN_DATA_DIR");
         }
         TempDataDir(const TempDataDir&) = delete;
         TempDataDir& operator=(const TempDataDir&) = delete;
@@ -26,6 +26,8 @@ namespace perlin::test {
         }
 
     private:
+        // The next test of the same program must not reach the installed game.
+        SavedEnvironment saved{"PERLIN_DATA_DIR"};
         std::filesystem::path path;
     };
 }
