@@ -26,6 +26,7 @@
 #include <iterator>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <string_view>
 #include "util/Json.hpp"
 #include "util/Paths.hpp"
@@ -68,8 +69,9 @@ namespace perlin {
             return paths;
         }
 
+        // Kept for the next world. Only one library loads at a time.
         std::unordered_map<std::string, Texture>& PrefetchCache() {
-            static thread_local std::unordered_map<std::string, Texture> cache;
+            static std::unordered_map<std::string, Texture> cache;
             return cache;
         }
 
@@ -77,6 +79,20 @@ namespace perlin {
     namespace {
         // Decodes the file that FetchTile takes for each texture, under the name it asks for first.
         void PrefetchTextures(const std::string& root, const std::string& terrainText, bool fancy) {
+            struct Source {
+                std::string root;
+                size_t terrain = 0;
+                std::filesystem::file_time_type written;
+                bool fancy = false;
+                bool operator==(const Source&) const = default;
+            };
+            static std::optional<Source> kept;
+            std::error_code ec;
+            Source source{root, std::hash<std::string>{}(terrainText),
+                          std::filesystem::last_write_time(root + "/textures/blocks", ec), fancy};
+            if (kept == source)
+                return;
+            kept.reset();
             std::vector<std::string> stems;
             size_t at = 0;
             while ((at = terrainText.find("\"textures/", at)) != std::string::npos) {
@@ -104,13 +120,8 @@ namespace perlin {
             for (size_t i = 0; i < paths.size(); i++)
                 if (!paths[i].empty())
                     cache.emplace(std::move(paths[i]), std::move(decoded[i]));
+            kept = std::move(source);
         }
-
-        struct PrefetchGuard {
-            ~PrefetchGuard() {
-                std::unordered_map<std::string, Texture>().swap(PrefetchCache());
-            }
-        };
     }
 
     namespace {
@@ -934,7 +945,6 @@ namespace perlin {
         if (ready && complete)
             return true;
         fetchFails = 0;
-        PrefetchGuard prefetchGuard;
         // Do not retain pack misses or source pixels across a completed load.
         struct ClearReads {
             BlockTextureReadCache& a;
