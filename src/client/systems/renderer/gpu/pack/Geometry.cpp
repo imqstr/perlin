@@ -330,7 +330,6 @@ namespace perlin::gpu {
                              const std::vector<std::array<float, 4>>* clears, const char* passName,
                              bool overwrite, DepthAccess access) {
         passSerial++;
-        statPasses++;
         conduit::rendering_desc rd;
         rd.color_count = static_cast<uint32_t>(colors.size());
         std::array<Gpu::TextureTransition, conduit::max_color_targets + 1> transitions{};
@@ -362,10 +361,22 @@ namespace perlin::gpu {
             rd.depth.clear_depth = 1.0f;
         }
         rd.name = passName;
-        gpu.TransitionBatch(list, std::span(transitions.data(), transitionCount));
-        list.begin_rendering(rd);
+        if (!openPass || !PackContinuesPass(*openPass, rd)) {
+            FinishPass(list);
+            statPasses++;
+            gpu.TransitionBatch(list, std::span(transitions.data(), transitionCount));
+            list.begin_rendering(rd);
+            openPass = rd;
+        }
         list.set_viewport({0.0f, 0.0f, static_cast<float>(w), static_cast<float>(h), 0.0f, 1.0f});
         list.set_scissor({0, 0, w, h});
+    }
+
+    void JavaPack::FinishPass(conduit::command_list& list) {
+        if (!openPass)
+            return;
+        list.end_rendering();
+        openPass.reset();
     }
 
     void JavaPack::ClearBuffers(conduit::command_list& list, const FrameParams& params) {
@@ -446,12 +457,9 @@ namespace perlin::gpu {
             depthCleared = depthCleared || withDepth;
             BeginPass(list, tex, withDepth ? depth[0] : conduit::texture_handle{}, w, h, withDepth, &clears,
                       "pack clear");
-            list.end_rendering();
         }
-        if (!depthCleared) {
+        if (!depthCleared)
             BeginPass(list, {}, depth[0], width, height, true, nullptr, "pack depth clear");
-            list.end_rendering();
-        }
     }
 
     bool JavaPack::DrawLayers(conduit::command_list& list, const char* programName,
@@ -536,7 +544,6 @@ namespace perlin::gpu {
         BeginPass(list, colors, depthTarget, w, h, false, nullptr, shadow ? "pack shadow" : "pack scene");
         if (!BindUniforms(list, *p, draw)) {
             frameIncomplete = true;
-            list.end_rendering();
             return false;
         }
         list.set_bind_group(1, textures);
@@ -582,7 +589,6 @@ namespace perlin::gpu {
             else
                 DrawRunList(list, runList, layer);
         }
-        list.end_rendering();
         if (p->imageMask || !config.bufferObjects.empty())
             StorageBarrier(list, *p);
         return !frameIncomplete;
@@ -751,15 +757,12 @@ namespace perlin::gpu {
         if (!pipe)
             return false;
         BeginPass(list, {}, depthTarget, w, h, false, nullptr, "pack depth prepass");
-        if (!BindUniforms(list, p, draw)) {
-            list.end_rendering();
+        if (!BindUniforms(list, p, draw))
             return false;
-        }
         list.set_bind_group(1, textures);
         BindStorage(list, p);
         list.set_pipeline(pipe);
         DrawRunList(list, runList, RenderLayer::Solid);
-        list.end_rendering();
         return true;
     }
 
@@ -789,7 +792,6 @@ namespace perlin::gpu {
             const auto flush = [&] {
                 BeginPass(list, colors, clearDepth ? shadowDepth : conduit::texture_handle{}, res, res,
                           clearDepth, &clears, "pack shadow clear");
-                list.end_rendering();
                 clearDepth = false;
                 colors.clear();
                 clears.clear();
@@ -928,17 +930,14 @@ namespace perlin::gpu {
         d.renderStage = stage;
         if (colorModulator)
             std::memcpy(d.colorModulator, colorModulator, sizeof(d.colorModulator));
-        if (!BindUniforms(list, *p, d)) {
-            list.end_rendering();
+        if (!BindUniforms(list, *p, d))
             return;
-        }
         list.set_bind_group(1, textures);
         BindStorage(list, *p);
         list.set_pipeline(pipe);
         list.set_vertex_buffer(0, ring ? ring : vb,
                                ring ? ringOffset : static_cast<uint64_t>(first) * kPackVertexBytes);
         list.draw(count, 1, 0, 0);
-        list.end_rendering();
         StorageBarrier(list, *p);
     }
 

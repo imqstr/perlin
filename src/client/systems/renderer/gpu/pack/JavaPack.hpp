@@ -471,6 +471,8 @@ namespace perlin::gpu {
                        conduit::texture_handle depth, uint32_t w, uint32_t h, bool clearDepth,
                        const std::vector<std::array<float, 4>>* clears, const char* name,
                        bool overwrite = false, DepthAccess access = DepthAccess::Writable);
+        // Scene draws leave their pass open. Every other command ends it first.
+        void FinishPass(conduit::command_list& list);
         bool RunPass(conduit::command_list& list, const std::string& name, bool toBackbuffer,
                      const Output& out);
         bool RunChain(conduit::command_list& list, const char* base);
@@ -661,6 +663,7 @@ namespace perlin::gpu {
         };
         std::vector<Feedback> feedback;
         uint64_t passSerial = 1;
+        std::optional<conduit::rendering_desc> openPass;
         conduit::texture_handle FeedbackCopy(conduit::command_list& list, conduit::texture_handle src);
         mutable std::mutex progressMutex;
         WarmProgress warmProgress;

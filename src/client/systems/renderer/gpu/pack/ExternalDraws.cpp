@@ -561,7 +561,6 @@ namespace perlin::gpu {
                 }
                 anyStorage = anyStorage || r.program->imageMask;
             }
-            list.end_rendering();
             if (anyStorage || !config.bufferObjects.empty())
                 StorageBarrier(list, *base);
         }

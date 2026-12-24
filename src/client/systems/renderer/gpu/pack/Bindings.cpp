@@ -332,6 +332,10 @@ namespace perlin::gpu {
                 transitions.push_back(
                     {texture, conduit::state::shader_write, pendingImageWrites.consume(texture)});
         }
+        if (openPass && std::ranges::any_of(transitions, [&](const auto& t) {
+                return t.force || gpu.StateOf(t.texture) != t.to;
+            }))
+            FinishPass(list);
         gpu.TransitionBatch(list, transitions);
         return GroupFor(set);
     }
@@ -551,6 +555,7 @@ namespace perlin::gpu {
     void JavaPack::StorageBarrier(conduit::command_list& list, const Program& p) {
         if (!p.imageMask && (!p.mayUseBuffers || config.bufferObjects.empty()))
             return;
+        FinishPass(list);
         std::array<conduit::texture_handle, kImageSlots> textures;
         std::array<conduit::buffer_handle, kSsboSlots> buffers;
         size_t textureCount = 0, bufferCount = 0;
@@ -723,6 +728,7 @@ namespace perlin::gpu {
         const std::shared_ptr<jshader::ProgramSource> source = instance->Program(progName);
         if (!source)
             return true;
+        FinishPass(list);
         for (size_t i = 0; i < source->compute.size(); i++) {
             Program* p = GetCompute(progName, i);
             if (!p) {

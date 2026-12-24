@@ -2,6 +2,18 @@
 #include <conduit/device.hpp>
 
 namespace perlin::gpu {
+    // Drawing may go on in the open pass when the next one keeps its attachments and their contents.
+    inline bool PackContinuesPass(const conduit::rendering_desc& open, const conduit::rendering_desc& next) {
+        if (open.color_count != next.color_count || open.depth.texture != next.depth.texture ||
+            open.depth.read_only != next.depth.read_only)
+            return false;
+        for (uint32_t i = 0; i < next.color_count; ++i)
+            if (open.colors[i].texture != next.colors[i].texture ||
+                next.colors[i].load != conduit::load_op::load)
+                return false;
+        return !next.depth.texture || next.depth.load == conduit::load_op::load;
+    }
+
     struct PackTargetChoice {
         bool valid = false;
         bool fallback = false;

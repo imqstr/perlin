@@ -54,3 +54,32 @@ TEST(PackTargetPolicy, FallsBackByFormatUse) {
     EXPECT_TRUE(a.linear);
     EXPECT_FALSE(ChoosePackTarget(linear, linear, true, false, true).valid);
 }
+
+TEST(PackTargetPolicy, OnlyLoadedEqualTargetsContinueAPass) {
+    using conduit::load_op;
+    conduit::rendering_desc open;
+    open.color_count = 2;
+    open.colors[0].texture = conduit::texture_handle{1};
+    open.colors[1].texture = conduit::texture_handle{2};
+    open.depth.texture = conduit::texture_handle{3};
+    auto next = open;
+    next.colors[0].load = next.colors[1].load = next.depth.load = load_op::load;
+    using perlin::gpu::PackContinuesPass;
+    EXPECT_TRUE(PackContinuesPass(open, next));
+    for (int change = 0; change < 6; ++change) {
+        auto other = next;
+        if (change == 0)
+            other.colors[1].load = load_op::clear;
+        else if (change == 1)
+            other.depth.load = load_op::dont_care;
+        else if (change == 2)
+            other.color_count = 1;
+        else if (change == 3)
+            other.colors[1].texture = conduit::texture_handle{4};
+        else if (change == 4)
+            other.depth.texture = {};
+        else
+            other.depth.read_only = true;
+        EXPECT_FALSE(PackContinuesPass(open, other)) << change;
+    }
+}

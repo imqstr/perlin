@@ -54,6 +54,7 @@ namespace perlin::gpu {
             return false;
         if (desc->mips <= 1 || mipValidity.valid(tex))
             return true;
+        FinishPass(list);
         if (!BuildSampledMips(gpu, list, tex)) {
             lastError = "shader pack mipmap generation failed";
             return false;
@@ -231,7 +232,7 @@ namespace perlin::gpu {
         list.set_pipeline(pipe);
         list.set_vertex_buffer(0, quad);
         list.draw(6, 1, 0, 0);
-        list.end_rendering();
+        FinishPass(list);
         if (p->imageMask || !config.bufferObjects.empty())
             StorageBarrier(list, *p);
         if (trace)
@@ -314,6 +315,7 @@ namespace perlin::gpu {
             transitions.push_back({src, conduit::state::copy_src});
             transitions.push_back({dst, conduit::state::copy_dst});
         }
+        FinishPass(list);
         gpu.TransitionBatch(list, transitions);
         for (auto [src, dst] : copies) {
             if (!src || !dst || src == dst)
@@ -378,7 +380,7 @@ namespace perlin::gpu {
         list.set_pipeline(pipe);
         list.set_vertex_buffer(0, quad);
         list.draw(6, 1, 0, 0);
-        list.end_rendering();
+        FinishPass(list);
         return true;
     }
 
@@ -598,7 +600,7 @@ namespace perlin::gpu {
         list.set_pipeline(pipe);
         list.set_vertex_buffer(0, quad);
         list.draw(6, 1, 0, 0);
-        list.end_rendering();
+        FinishPass(list);
         return true;
     }
 
@@ -648,7 +650,9 @@ namespace perlin::gpu {
             buffer.cur = 0;
         ClearBuffers(list, params);
         resetPackHistory = false;
-        if (!RunSetupOnce(list) || !RecordScene(list, out) || frameIncomplete) {
+        const bool drawn = RunSetupOnce(list) && RecordScene(list, out);
+        FinishPass(list);
+        if (!drawn || frameIncomplete) {
             resetPackHistory = true;
             // An aborted compute/scene chain may have partially written persistent images.
             // Re-run setup from clean storage rather than reusing the partial frame.
@@ -778,6 +782,7 @@ namespace perlin::gpu {
         std::vector<std::string>& names = timing.names[timing.slot];
         if (names.size() + 1 >= kTimerMarks)
             return;
+        FinishPass(list);
         list.write_timestamp(timing.queries, timing.slot * kTimerMarks + static_cast<uint32_t>(names.size()));
         const auto now = std::chrono::steady_clock::now();
         if (!names.empty())
