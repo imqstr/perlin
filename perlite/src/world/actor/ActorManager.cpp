@@ -12,7 +12,7 @@ namespace perlin::server {
     }
 
     // Entity ids of each dimension come from their own range (all above player ids).
-    ActorManager::ActorManager(Server& s, int dim)
+    ActorManager::ActorManager(ActorSurroundings& s, int dim)
         : server(s), dimension(dim), nextId(5'000'000 + static_cast<uint64_t>(dim) * 1'000'000'000'000ull) {}
 
     ChunkManager& ActorManager::World() const {

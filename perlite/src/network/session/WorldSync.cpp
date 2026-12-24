@@ -1,7 +1,6 @@
 #include "network/session/SessionInternal.hpp"
 
 namespace perlin::server {
-    template void Session::Send<proto::BlockEntityDataPacket>(const proto::BlockEntityDataPacket&);
     void Session::SendTime(int32_t ticks) {
         proto::SetTimePacket t;
         t.time = ticks;
@@ -56,7 +55,13 @@ namespace perlin::server {
     }
 
     void Session::CorrectBlock(int x, int y, int z) {
-        server.SendBlockTo(*this, x, y, z);
+        const BlockPos at{dimension, x, y, z};
+        const auto block = server.blocks.Read(at);
+        if (!block)
+            return;
+        const auto& registry = BlockRegistry::Instance();
+        SendBlockUpdate(x, y, z, registry.Hash(*block));
+        SendBlockUpdate(x, y, z, registry.Hash(server.blocks.ReadLiquid(at)), 1);
     }
 
     void Session::PlaySound(const std::string& sound, double x, double y, double z, int extra) {

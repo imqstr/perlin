@@ -100,7 +100,7 @@ namespace perlin::server {
     }
 
     void Session::BroadcastBreakEvent(int event, int x, int y, int z, int data) const {
-        for (Session* s : server.PlayersIn(dimension))
+        for (Session* s : server.players.In(dimension))
             if (s->HasSent({x >> 4, z >> 4}))
                 s->SendLevelEvent(event, x + 0.5, y + 0.5, z + 0.5, data);
     }
@@ -111,7 +111,7 @@ namespace perlin::server {
             StopBreaking();
             return;
         }
-        const uint16_t id = server.BlockAt(dimension, x, y, z);
+        const uint16_t id = server.dimensions.BlockAt({dimension, x, y, z});
         if (breaking.active && breaking.x == x && breaking.y == y && breaking.z == z && breaking.block == id)
             return;
         StopBreaking();
@@ -131,7 +131,7 @@ namespace perlin::server {
     // hit and hears the hits, as the game sends them: a punch particle every tick, a hit sound
     // every fourth.
     void Session::PunchBlock(int x, int y, int z, int face) {
-        const uint16_t id = server.BlockAt(dimension, x, y, z);
+        const uint16_t id = server.dimensions.BlockAt({dimension, x, y, z});
         if (id == BlockRegistry::kAir)
             return;
         const int32_t hash = BlockRegistry::Instance().Hash(id);
@@ -139,7 +139,7 @@ namespace perlin::server {
         const int event =
             static_cast<int>(proto::LevelEventPacketEvent::ParticlePunchBlockDown) + std::clamp(face, 0, 5);
         const bool sound = breaking.punches++ % 4 == 0;
-        for (Session* s : server.PlayersIn(dimension))
+        for (Session* s : server.players.In(dimension))
             if (s->HasSent({x >> 4, z >> 4})) {
                 s->SendLevelEvent(event, x + 0.5, y + 0.5, z + 0.5, hash);
                 if (sound)
@@ -158,14 +158,14 @@ namespace perlin::server {
     void Session::FinishBreaking(int x, int y, int z) {
         lastActive = std::chrono::steady_clock::now();
         StopBreaking();
-        if (!server.PlayerBreak(*this, x, y, z))
+        if (!server.breaking.Break(*this, {dimension, x, y, z}))
             SendInventory();
     }
 
     void Session::BreakingTick() {
         if (!breaking.active)
             return;
-        const uint16_t id = server.BlockAt(dimension, breaking.x, breaking.y, breaking.z);
+        const uint16_t id = server.dimensions.BlockAt({dimension, breaking.x, breaking.y, breaking.z});
         const std::string block = BlockRegistry::Instance().Name(id);
         if (id != breaking.block || id == BlockRegistry::kAir ||
             !InReach(breaking.x, breaking.y, breaking.z)) {

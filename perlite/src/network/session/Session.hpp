@@ -5,12 +5,15 @@
 #include "world/inventory/Inventory.hpp"
 #include "network/bedrock/BatchCodec.hpp"
 #include "network/Connection.hpp"
+#include "world/level/BlockPos.hpp"
 #include "world/level/chunk/Chunk.hpp"
 #include "world/actor/item/ItemEntity.hpp"
 #include "world/actor/ActorManager.hpp"
+#include "server/player/DamageCause.hpp"
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <string>
@@ -52,7 +55,7 @@ namespace perlin::server {
 
         void OnMessage(std::span<const uint8_t> wire);
         void OnPacket(uint32_t id, std::span<const uint8_t> body);
-        void Tick(uint64_t tick);
+        void Tick();
         // Between two ticks: sends what the last packets and the finished chunks gave.
         void Serve();
         void OnEmbeddedPause(bool paused);
@@ -160,29 +163,7 @@ namespace perlin::server {
         uint32_t contentClientRevision = 0;
         bool contentClient = false; // a client mod for content said hello
         void CritAnimation(uint64_t id);
-        enum class DamageCause : uint8_t {
-            Generic,
-            Mob,
-            Player,
-            Projectile,
-            Explosion,
-            Fall,
-            Void,
-            Lava,
-            Fire,
-            Burning,
-            Drowning,
-            Starving,
-            Suffocation,
-            Cactus,
-            Magma,
-            BerryBush,
-            Poison,
-            Wither,
-            Magic,
-            FallingBlock,
-            Kill
-        };
+        using DamageCause = server::DamageCause;
         void Hurt(float amount, double fromX, double fromZ);
         bool Damage(float amount, DamageCause cause, double fromX, double fromZ,
                     const std::string& source = {}, Session* attacker = nullptr, float knockback = 0.4f,
@@ -239,7 +220,7 @@ namespace perlin::server {
         void ClearWindow() {
             openWindow = -1;
         }
-        int64_t openContainer = INT64_MIN;
+        std::optional<BlockPos> openContainer; // the block whose window is open
         bool Sneaking() const {
             return sneaking;
         }
@@ -360,6 +341,8 @@ namespace perlin::server {
         void OnPackResponse(std::span<const uint8_t> body);
         void OnChunkRadius(std::span<const uint8_t> body);
         void OnInitialized();
+        void OnModChannel(const std::string& channel, const std::string& body);
+        void RunCommand(const std::string& line);
         void OnText(std::span<const uint8_t> body);
         void OnCommand(std::span<const uint8_t> body);
         void OnAuthInput(std::span<const uint8_t> body);
@@ -420,7 +403,7 @@ namespace perlin::server {
         void SendWorldSetup();
         void StreamChunks();
         void SendChunk(ChunkEntry& entry, ChunkPos pos);
-        proto2259::LevelChunkPacket ChunkPacket(ChunkPos pos) const;
+        proto::LevelChunkPacket ChunkPacket(ChunkPos pos) const;
         bool SealChunk(ChunkEntry& entry, ChunkPos pos);
         void PublishCenter(bool force);
         void SetPosition(double x, double y, double z, float pitchValue, float yawValue);

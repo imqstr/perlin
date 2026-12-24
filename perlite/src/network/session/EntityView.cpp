@@ -139,7 +139,7 @@ namespace perlin::server {
         p.runtimeEntityId = mob.id;
         p.metadata = MobMetadata(mob);
         HookTarget(p.metadata, mob);
-        p.tick = server.TickCount();
+        p.tick = server.clock.tick;
         Send(p);
         if (mob.kind == actorkind::Mob && !mob.projectile && !mob.tameOwner.empty())
             MobHealth(mob);
@@ -148,7 +148,7 @@ namespace perlin::server {
     void Session::MobHealth(const Mob& mob) {
         proto::UpdateAttributesPacket health;
         health.runtimeEntityId = mob.id;
-        health.tick = server.TickCount();
+        health.tick = server.clock.tick;
         proto::PlayerAttributesEntry hp;
         hp.name = "minecraft:health";
         hp.max = hp.defaultMax = hp.default_ = mob.maxHealth > 0 ? mob.maxHealth : mob.def->health;
@@ -161,7 +161,7 @@ namespace perlin::server {
         proto::SetEntityMotionPacket p;
         p.runtimeEntityId = mob.id;
         p.velocity = {static_cast<float>(mob.vx), static_cast<float>(mob.vy), static_cast<float>(mob.vz)};
-        p.tick = server.TickCount();
+        p.tick = server.clock.tick;
         Send(p);
     }
 

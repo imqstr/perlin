@@ -41,7 +41,8 @@ namespace perlin::server::fishing {
         int Draw(std::mt19937& rng, int a, int b) {
             return std::uniform_int_distribution<int>(a, b)(rng);
         }
-        void Event(Server& s, ActorManager& a, const Mob& h, proto::EntityEventPacketEventId event) {
+        void Event(ActorSurroundings& s, ActorManager& a, const Mob& h,
+                   proto::EntityEventPacketEventId event) {
             for (auto* p : s.PlayersIn(a.Dimension()))
                 p->MobEvent(h.id, static_cast<int>(event), 0);
         }
@@ -59,7 +60,7 @@ namespace perlin::server::fishing {
             int i = bedrock::BiomeById(id);
             return i >= 0 && std::string_view(bedrock::kBiomeTable[i].name).contains("jungle");
         }
-        std::vector<ItemStack> Catch(Server& server, int dim, const Mob& h, const ItemStack& rod,
+        std::vector<ItemStack> Catch(ActorSurroundings& server, int dim, const Mob& h, const ItemStack& rod,
                                      std::mt19937& rng) {
             bedrockloot::Context ctx;
             ctx.luck = std::clamp(rod.Enchant(23), 0, 3);
@@ -138,7 +139,7 @@ namespace perlin::server::fishing {
     bool IsHook(const Mob& m) {
         return m.kind == actorkind::Projectile && m.shot == Hook;
     }
-    bool UseRod(Server& server, Session& p) {
+    bool UseRod(ActorSurroundings& server, Session& p) {
         const auto rod = p.Inventory().Held();
         if (!Rod(rod))
             return false;
@@ -201,7 +202,7 @@ namespace perlin::server::fishing {
         }
         return true;
     }
-    bool Tick(Server& server, ActorManager& actors, Mob& h, std::mt19937& rng) {
+    bool Tick(ActorSurroundings& server, ActorManager& actors, Mob& h, std::mt19937& rng) {
         auto* owner = server.FindSession(h.owner);
         const int dim = actors.Dimension();
         if (!owner || !owner->InGame() || owner->Dead() || owner->Spectator() || owner->Visitor() ||

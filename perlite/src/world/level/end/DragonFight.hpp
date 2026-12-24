@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace perlin::server {
-    class Server;
+    class ActorSurroundings;
     class Session;
     struct Mob;
 
@@ -18,7 +18,7 @@ namespace perlin::server {
     // exit portal. Kept in dragon.txt in the world folder.
     class DragonFight {
     public:
-        explicit DragonFight(Server& server) : server(server) {}
+        explicit DragonFight(ActorSurroundings& server) : server(server) {}
 
         void Load(const std::string& directory);
         void Save() const;
@@ -71,7 +71,7 @@ namespace perlin::server {
         int Top(int x, int z) const;
         bool ChunksReady(int x0, int z0, int x1, int z1, bool urgent = false);
 
-        Server& server;
+        ActorSurroundings& server;
         std::string directory;
         bool loaded = false;
         bool killed = false, previouslyKilled = false;

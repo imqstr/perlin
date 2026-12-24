@@ -22,10 +22,10 @@ namespace perlin::server {
             invulnerable = 60;
             dataDirty = true;
             // Hardcore has one life: the player stays where they died and watches as a spectator.
-            if (!server.Config().hardcore) {
-                posX = (hasSpawnPoint ? spawnPointX : server.SpawnX()) + 0.5;
-                posY = (hasSpawnPoint ? spawnPointY : server.SpawnY()) + 1.62;
-                posZ = (hasSpawnPoint ? spawnPointZ : server.SpawnZ()) + 0.5;
+            if (!server.config.hardcore) {
+                posX = (hasSpawnPoint ? spawnPointX : server.spawn.x) + 0.5;
+                posY = (hasSpawnPoint ? spawnPointY : server.spawn.y) + 1.62;
+                posZ = (hasSpawnPoint ? spawnPointZ : server.spawn.z) + 0.5;
             }
             SendAttributes();
         }
@@ -34,17 +34,17 @@ namespace perlin::server {
         reply.state = 1;
         reply.runtimeEntityId = runtimeId;
         Send(reply);
-        if (wasDead && server.Config().hardcore) {
+        if (wasDead && server.config.hardcore) {
             SetGameMode(6);
-            server.HookPlayerRespawn(*this);
+            server.events.PlayerRespawn(*this);
             return;
         }
         if (wasDead && dimension != kOverworld)
-            server.ChangeDimension(*this, kOverworld, posX, posY, posZ);
+            server.presence.Move(*this, kOverworld, posX, posY, posZ);
         else if (wasDead)
             Teleport(posX, posY, posZ);
         if (wasDead)
-            server.HookPlayerRespawn(*this);
+            server.events.PlayerRespawn(*this);
     }
 
     void Session::SetPosition(double x, double y, double z, float p, float yawValue) {
@@ -101,7 +101,7 @@ namespace perlin::server {
             lastHookX = posX;
             lastHookY = posY;
             lastHookZ = posZ;
-            server.HookPlayerMove(*this);
+            server.events.PlayerMove(*this);
         }
         if (awaitingDimensionAck || dead)
             return;

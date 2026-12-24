@@ -5,7 +5,7 @@
 #include "world/level/end/DragonFight.hpp"
 
 #include "network/session/Session.hpp"
-#include "server/Server.hpp"
+#include "server/level/ActorSurroundings.hpp"
 #include "world/actor/ActorManager.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"

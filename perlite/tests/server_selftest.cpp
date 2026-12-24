@@ -18,7 +18,6 @@
 
 #include "support/ChunkCodec.hpp"
 #include "protocol/Packets.hpp"
-#include "util/Base64.hpp"
 #include "util/JsonText.hpp"
 
 #include <cstring>
@@ -281,25 +280,33 @@ static void TestAccessFiles() {
     fs::remove_all(dir);
 }
 
-struct MockApi final : PluginApi {
-    template <class T> using R = abi::host::Result<T>;
+// A host whose server only writes down what plugins ask of it.
+struct RecordingHost {
+    template <class T> using Result = abi::host::Result<T>;
     std::vector<std::string> broadcasts, messages, commands;
-    R<void> OpBroadcast(PluginCall&, const abi::TextMessage& m) override {
-        broadcasts.push_back(m.text);
-        return {};
-    }
-    R<void> OpPlayerMessage(PluginCall&, const abi::PlayerText& m) override {
-        messages.push_back(std::to_string(m.player) + ":" + m.text);
-        return {};
-    }
-    void RegisterCommand(const std::string& plugin, const std::string& name, const std::string&) override {
-        commands.push_back(plugin + "/" + name);
-    }
-    R<abi::OnlinePlayerList> OpOnlinePlayers(PluginCall&) override {
-        return abi::OnlinePlayerList{{{7, "Alice", 1, 2, 3}, {8, "Bob", 4, 5, 6}}};
-    }
-    R<abi::TextMessage> OpBlockName(PluginCall&, const abi::BlockCoord&) override {
-        return abi::TextMessage{"minecraft:stone"};
+    PluginHost host;
+
+    RecordingHost() {
+        auto& ops = host.Ops();
+        ops.Handle<abi::Op::Broadcast>([this](PluginCall&, const abi::TextMessage& m) -> Result<void> {
+            broadcasts.push_back(m.text);
+            return {};
+        });
+        ops.Handle<abi::Op::PlayerMessage>([this](PluginCall&, const abi::PlayerText& m) -> Result<void> {
+            messages.push_back(std::to_string(m.player) + ":" + m.text);
+            return {};
+        });
+        ops.Handle<abi::Op::CommandRegister>(
+            [this](PluginCall& call, const abi::CommandRegisterRequest& r) -> Result<void> {
+                commands.push_back(call.plugin + "/" + r.name);
+                return {};
+            });
+        ops.Handle<abi::Op::OnlinePlayers>([](PluginCall&) -> Result<abi::OnlinePlayerList> {
+            return abi::OnlinePlayerList{{{7, "Alice", 1, 2, 3}, {8, "Bob", 4, 5, 6}}};
+        });
+        ops.Handle<abi::Op::BlockName>([](PluginCall&, const abi::BlockCoord&) -> Result<abi::TextMessage> {
+            return abi::TextMessage{"minecraft:stone"};
+        });
     }
 };
 
@@ -315,8 +322,8 @@ static void TestPluginHost(const char* wasm) {
     fs::copy_file(wasm, dir / "hello_server.wasm");
     std::ofstream(dir / "broken.wasm") << "not wasm";
 
-    MockApi api;
-    PluginHost host(api);
+    RecordingHost api;
+    PluginHost& host = api.host;
     host.LoadDirectory(dir.string());
     const auto list = host.List();
     CHECK(list.size() == 1 && list[0].name == "hello_server" && list[0].enabled);
@@ -343,16 +350,16 @@ static void TestPluginHost(const char* wasm) {
     std::ofstream(dir / "client_only.json") << R"({"name": "client_only", "target": ["client"]})";
     fs::copy_file(wasm, dir / "both.wasm");
     std::ofstream(dir / "both.json") << R"({"name": "both", "target": ["client", "server"]})";
-    MockApi api2;
-    PluginHost host2(api2);
+    RecordingHost api2;
+    PluginHost& host2 = api2.host;
     std::string error;
     CHECK(!host2.LoadFile((dir / "client_only.wasm").string(), error) &&
           error.contains("does not target the server"));
     CHECK(host2.LoadFile((dir / "both.wasm").string(), error));
     host2.UnloadAll();
     // The embedded host uses the supplied manifest rather than a neighbouring JSON file.
-    MockApi api3;
-    PluginHost host3(api3);
+    RecordingHost api3;
+    PluginHost& host3 = api3.host;
     const auto local = (dir / "local_world").string();
     const std::vector<EmbeddedPlugin> mods = {
         {"rejected_client", (dir / "both.wasm").string(), R"({"name":"client","target":"client"})", ~0u},

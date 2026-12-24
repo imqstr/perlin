@@ -49,7 +49,7 @@ namespace {
         std::signal(sig, SIG_DFL);
         if (Server* s = g_server.load()) {
             LogError("perlite", "Crashed (signal {})", sig);
-            s->EmergencySave();
+            s->saver.EmergencySave();
         }
         std::raise(sig);
     }
@@ -57,7 +57,7 @@ namespace {
     [[noreturn]] void OnTerminate() {
         if (Server* s = g_server.load()) {
             LogError("perlite", "Crashed (uncaught exception)");
-            s->EmergencySave();
+            s->saver.EmergencySave();
         }
         std::abort();
     }
@@ -80,7 +80,7 @@ namespace {
     LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS*) {
         if (Server* s = g_server.load()) {
             LogError("perlite", "Crashed (unhandled exception)");
-            s->EmergencySave();
+            s->saver.EmergencySave();
         }
         return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -200,10 +200,10 @@ int main(int argc, char** argv) {
                 server.RunConsoleCommand(l);
         }
         server.Tick();
-        next += server.TickDelay();
+        next += server.rate.Delay();
         const auto now = clock::now();
         if (next < now) {
-            server.NoteLag(std::chrono::duration_cast<std::chrono::milliseconds>(now - next));
+            server.rate.NoteLag(std::chrono::duration_cast<std::chrono::milliseconds>(now - next));
             next = now;
         } else
             std::this_thread::sleep_until(next);

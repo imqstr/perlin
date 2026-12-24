@@ -2,7 +2,7 @@
 #include <atomic>
 
 #include "world/actor/ActorManager.hpp"
-#include "server/Server.hpp"
+#include "server/level/ActorSurroundings.hpp"
 #include "network/session/Session.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"

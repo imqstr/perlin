@@ -1,6 +1,9 @@
 #include "server/commands/Commands.hpp"
 
-#include "server/Server.hpp"
+#include "network/session/Session.hpp"
+#include "server/commands/CommandRegistry.hpp"
+#include "server/level/WorldSpawn.hpp"
+#include "server/player/PlayerList.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/levelgen/GeneratorBiomes.hpp"
 
@@ -103,12 +106,12 @@ namespace perlin::server {
 
         thread_local const CommandOrigin* t_origin = nullptr;
 
-        Vec Origin(Server& server, Session* source) {
+        Vec Origin(const CommandScope& scope, Session* source) {
             if (t_origin)
                 return {t_origin->x, t_origin->y + (t_origin->eyes ? kEye : 0.0), t_origin->z};
             if (source)
                 return FeetOf(*source);
-            return {server.SpawnX() + 0.5, server.SpawnY(), server.SpawnZ() + 0.5};
+            return {scope.spawn.x + 0.5, static_cast<double>(scope.spawn.y), scope.spawn.z + 0.5};
         }
 
         bool ParseRange(const std::string& s, double& lo, double& hi) {
@@ -151,8 +154,8 @@ namespace perlin::server {
         return source ? source->DimensionId() : 0;
     }
 
-    bool ResolveSelector(Server& server, Session* source, const std::string& text, std::vector<Session*>& out,
-                         std::string& error) {
+    bool ResolveSelector(const CommandScope& scope, Session* source, const std::string& text,
+                         std::vector<Session*>& out, std::string& error) {
         out.clear();
         if (text.size() < 2 || text[0] != '@') {
             error = "Invalid selector";
@@ -207,7 +210,7 @@ namespace perlin::server {
             }
         }
 
-        Vec origin = Origin(server, source);
+        Vec origin = Origin(scope, source);
         bool nameNegate = false;
         std::string nameFilter;
         bool haveName = false;
@@ -286,7 +289,7 @@ namespace perlin::server {
             if (source && source->InGame())
                 candidates.push_back(source);
         } else {
-            candidates = server.InGamePlayers();
+            candidates = scope.players.InGame();
         }
         if (!typeOk)
             candidates.clear();
@@ -478,8 +481,8 @@ namespace perlin::server {
             return ParseDouble(t.substr(i), c.value);
         }
 
-        bool Resolve(Server& server, Session* source, const std::vector<Token>& tokens, size_t at, bool block,
-                     std::array<double, 3>& out, std::string& error) {
+        bool Resolve(const CommandScope& scope, Session* source, const std::vector<Token>& tokens, size_t at,
+                     bool block, std::array<double, 3>& out, std::string& error) {
             Coord c[3];
             for (int k = 0; k < 3; k++) {
                 if (!ParseCoord(tokens[at + static_cast<size_t>(k)].text, c[k])) {
@@ -492,7 +495,7 @@ namespace perlin::server {
                 error = "Cannot mix world & local coordinates (everything must either use ^ or not)";
                 return false;
             }
-            const Vec base = Origin(server, source);
+            const Vec base = Origin(scope, source);
             if (anyLocal) {
                 constexpr double kPi = 3.14159265358979323846;
                 const double yaw = (t_origin ? t_origin->yaw
@@ -531,8 +534,8 @@ namespace perlin::server {
             return true;
         }
 
-        Step ParseArg(Server& server, Session* source, const ParamSpec& p, const std::vector<Token>& tokens,
-                      size_t& at, ArgValue& v) {
+        Step ParseArg(const CommandScope& scope, Session* source, const ParamSpec& p,
+                      const std::vector<Token>& tokens, size_t& at, ArgValue& v) {
             Step st;
             if (p.kind == ArgKind::Text) {
                 if (at >= tokens.size()) {
@@ -597,14 +600,14 @@ namespace perlin::server {
             case ArgKind::Target: {
                 std::string error;
                 if (!t.text.empty() && t.text[0] == '@') {
-                    if (!ResolveSelector(server, source, t.text, v.players, error)) {
+                    if (!ResolveSelector(scope, source, t.text, v.players, error)) {
                         st.status = 1;
                         st.error = error;
                         return st;
                     }
                 } else {
                     v.players.clear();
-                    if (Session* s = server.FindByName(t.text); s && s->InGame())
+                    if (Session* s = scope.players.FindByName(t.text); s && s->InGame())
                         v.players.push_back(s);
                 }
 
@@ -621,7 +624,7 @@ namespace perlin::server {
                 if (!t.text.empty() && t.text[0] == '@') {
                     std::string error;
                     std::vector<Session*> list;
-                    if (!ResolveSelector(server, source, t.text, list, error)) {
+                    if (!ResolveSelector(scope, source, t.text, list, error)) {
                         st.status = 1;
                         st.error = error;
                         return st;
@@ -647,7 +650,7 @@ namespace perlin::server {
                     return st;
                 }
                 std::string error;
-                if (!Resolve(server, source, tokens, at, p.kind == ArgKind::BlockPos, v.pos, error)) {
+                if (!Resolve(scope, source, tokens, at, p.kind == ArgKind::BlockPos, v.pos, error)) {
                     st.status = 1;
                     st.error = error;
                     st.reached = at + 3;
@@ -723,7 +726,7 @@ namespace perlin::server {
         }
     }
 
-    MatchResult MatchCommand(Server& server, Session* source, const std::string& name,
+    MatchResult MatchCommand(const CommandScope& scope, Session* source, const std::string& name,
                              const std::vector<OverloadSpec>& overloads, const std::string& args) {
         MatchResult result;
         const std::vector<Token> tokens = Tokenize(args);
@@ -748,7 +751,7 @@ namespace perlin::server {
             size_t contextAt = 0;
             for (const ParamSpec& p : overloads[o]) {
                 ArgValue v;
-                const Step st = ParseArg(server, source, p, tokens, at, v);
+                const Step st = ParseArg(scope, source, p, tokens, at, v);
                 if (st.status == 2) {
                     if (p.optional)
                         break;

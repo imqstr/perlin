@@ -1,6 +1,7 @@
 // Everyday play: a placed block is used up and stays used up, a plant goes with the block under it, and a
 // wooden door opens and closes by hand.
 #include "test_util.hpp"
+#include "support/ServerAccess.hpp"
 
 #include "support/LoopbackClient.hpp"
 
@@ -10,6 +11,7 @@
 #include <filesystem>
 
 using namespace perlin::server;
+using namespace perlin::server::testaccess;
 using namespace perlin::server::testclient;
 
 int main() {
@@ -31,7 +33,7 @@ int main() {
     proto::SetLocalPlayerAsInitializedPacket init;
     alice.Send(init);
     alice.Settle(10);
-    Session* a = server.FindByName("Alice");
+    Session* a = server.players.FindByName("Alice");
     CHECK(a != nullptr);
     if (!a)
         return 1;
@@ -61,8 +63,8 @@ int main() {
     std::printf("after place: dirt %d\n", a->Inventory().main[0].count);
     CHECK(a->Inventory().main[0].count == 4);
     CHECK(a->Inventory().main[0].stackId == placementId);
-    CHECK(BlockRegistry::Instance().Name(
-              server.BlockAt(0, use.blockPosition.x, surface + 1, use.blockPosition.z)) == "minecraft:dirt");
+    CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt(
+              {0, use.blockPosition.x, surface + 1, use.blockPosition.z})) == "minecraft:dirt");
     bool sawAuthoritativeSlot = false;
     for (const auto& slot : alice.Take<proto::InventorySlotPacket>())
         if (slot.windowId == proto::WindowIDVarint::Inventory && slot.slot == 0 && slot.item.count == 4 &&
@@ -83,8 +85,8 @@ int main() {
     alice.Send(place);
     alice.Settle(2);
     CHECK(a->Inventory().main[0].count == 4);
-    CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, emptyOff.blockPosition.x, surface + 1,
-                                                        emptyOff.blockPosition.z)) == "minecraft:air");
+    CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt(
+              {0, emptyOff.blockPosition.x, surface + 1, emptyOff.blockPosition.z})) == "minecraft:air");
     // Real offhand placement updates the offhand window rather than decrementing the hotbar.
     a->Inventory().offhand = a->Inventory().MakeStack(dirt->networkId, 2);
     emptyOff.heldItem = ToWire(a->Inventory().offhand);
@@ -93,8 +95,8 @@ int main() {
     alice.Send(place);
     alice.Settle(2);
     CHECK(a->Inventory().main[0].count == 4 && a->Inventory().offhand.count == 1);
-    CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, emptyOff.blockPosition.x, surface + 1,
-                                                        emptyOff.blockPosition.z)) == "minecraft:dirt");
+    CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt(
+              {0, emptyOff.blockPosition.x, surface + 1, emptyOff.blockPosition.z})) == "minecraft:dirt");
     bool sawOffhand = false;
     for (const auto& slot : alice.Take<proto::InventorySlotPacket>())
         if (slot.windowId == proto::WindowIDVarint::Offhand && slot.slot == 0 && slot.item.count == 1)
@@ -160,37 +162,39 @@ int main() {
     // A plant goes when the block under it does; a door opens by hand using the lower-half state.
     {
         const int gx = static_cast<int>(a->X()) + 4, gz = static_cast<int>(a->Z());
-        server.SetBlock(gx, surface + 1, gz, "minecraft:short_grass");
+        Put(server, gx, surface + 1, gz, "minecraft:short_grass");
         alice.Settle(2);
-        CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, gx, surface + 1, gz)) ==
+        CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({0, gx, surface + 1, gz})) ==
               "minecraft:short_grass");
-        server.SetBlock(gx, surface, gz, "minecraft:air");
+        Put(server, gx, surface, gz, "minecraft:air");
         alice.Settle(3);
-        CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, gx, surface + 1, gz)) == "minecraft:air");
+        CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({0, gx, surface + 1, gz})) ==
+              "minecraft:air");
 
         const int dx = static_cast<int>(a->X()) + 1, dz = static_cast<int>(a->Z()) + 2;
-        server.SetBlock(dx, surface + 1, dz, "minecraft:air");
+        Put(server, dx, surface + 1, dz, "minecraft:air");
         alice.Settle(1);
         const CatalogItem* door = BlockCatalog::Instance().ItemByName("minecraft:wooden_door");
         CHECK(door != nullptr);
         if (door) {
             a->Inventory().main[2] = a->Inventory().MakeStack(door->networkId, 1);
             a->Inventory().selected = 2;
-            CHECK(server.PlayerPlace(*a, dx, surface, dz, 1, 0.5, 1.0, 0.5));
+            CHECK(server.placement.Place(*a, {kOverworld, dx, surface, dz}, 1, 1.0));
         }
         alice.Settle(2);
-        CHECK(server.UseBlock(*a, dx, surface + 2, dz));
+        CHECK(server.blockUse.Use(*a, {kOverworld, dx, surface + 2, dz}));
         alice.Settle(2);
         const auto openBit = [&](int y) {
-            for (const auto& [k, v] : BlockRegistry::Instance().States(server.BlockAt(0, dx, y, dz)))
+            for (const auto& [k, v] :
+                 BlockRegistry::Instance().States(server.dimensions.BlockAt({0, dx, y, dz})))
                 if (k == "open_bit")
                     return std::get<bool>(v);
             return false;
         };
         CHECK(openBit(surface + 1) && !openBit(surface + 2));
-        CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, dx, surface + 2, dz)) ==
+        CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({0, dx, surface + 2, dz})) ==
               "minecraft:wooden_door");
-        CHECK(server.UseBlock(*a, dx, surface + 1, dz));
+        CHECK(server.blockUse.Use(*a, {kOverworld, dx, surface + 1, dz}));
         alice.Settle(2);
         CHECK(!openBit(surface + 1) && !openBit(surface + 2));
     }
@@ -199,7 +203,7 @@ int main() {
         const int wx = static_cast<int>(std::floor(a->X())) + 5;
         const int wy = surface + 1;
         const int wz = static_cast<int>(std::floor(a->Z()));
-        CHECK(server.SetBlock(wx, wy, wz, "minecraft:stone") == perlin::abi::Status::Ok);
+        CHECK(Put(server, wx, wy, wz, "minecraft:stone"));
         a->Inventory().selected = 3;
         auto& stack = a->Inventory().main[3];
         stack = a->Inventory().MakeStack(ladder->networkId, 5);
@@ -207,9 +211,9 @@ int main() {
         for (int face = 2; face <= 5; ++face) {
             const auto& offset = offsets[face - 2];
             const int x = wx + offset[0], z = wz + offset[1];
-            CHECK(server.SetBlock(x, wy, z, "minecraft:air") == perlin::abi::Status::Ok);
-            CHECK(server.PlayerPlace(*a, wx, wy, wz, face, 0.5, 0.5, 0.5));
-            const auto placed = server.BlockAt(0, x, wy, z);
+            CHECK(Put(server, x, wy, z, "minecraft:air"));
+            CHECK(server.placement.Place(*a, {kOverworld, wx, wy, wz}, face, 0.5));
+            const auto placed = server.dimensions.BlockAt({0, x, wy, z});
             CHECK(BlockRegistry::Instance().Name(placed) == "minecraft:ladder");
             bool matchedFace = false;
             for (const auto& [key, state] : BlockRegistry::Instance().States(placed))
@@ -219,12 +223,13 @@ int main() {
             CHECK(matchedFace);
         }
         CHECK(stack.count == 1);
-        CHECK(!server.PlayerPlace(*a, wx, wy, wz, 1, 0.5, 1.0, 0.5));
+        CHECK(!server.placement.Place(*a, {kOverworld, wx, wy, wz}, 1, 1.0));
         CHECK(stack.count == 1);
-        CHECK(server.SetBlock(wx, wy, wz, "minecraft:air") == perlin::abi::Status::Ok);
+        CHECK(Put(server, wx, wy, wz, "minecraft:air"));
         alice.Settle(3);
         for (const auto& [dx, dz] : offsets)
-            CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, wx + dx, wy, wz + dz)) == "minecraft:air");
+            CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({0, wx + dx, wy, wz + dz})) ==
+                  "minecraft:air");
     } else
         CHECK(false);
     // MineBlock is the client's durability prediction, not a second mining operation.
@@ -270,7 +275,7 @@ int main() {
         return n;
     };
     const int beforeClose = countDirt();
-    server.CloseContainer(*a);
+    server.windows.Close(*a);
     CHECK(a->Inventory().cursor.Empty() && countDirt() == beforeClose + 3);
     // A lethal hit uses the actual held totem and leaves the player alive.
     if (const auto* totem = BlockCatalog::Instance().ItemByName("minecraft:totem_of_undying")) {

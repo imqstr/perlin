@@ -373,7 +373,8 @@ namespace {
         if (info) {
             const auto document = perlin::json::Document::Parse(info->body);
             const perlin::json::View v = perlin::json::Root(document);
-            CHECK(v["protocol"].int64() == perlin::kBedrockProtocol && v["version"].str() == perlin::kBedrockVersion);
+            CHECK(v["protocol"].int64() == perlin::kBedrockProtocol &&
+                  v["version"].str() == perlin::kBedrockVersion);
         }
 
         rtc::Configuration rc;

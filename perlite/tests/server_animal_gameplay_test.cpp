@@ -30,7 +30,7 @@ namespace {
         Join(client, 2);
         client.Send(proto::SetLocalPlayerAsInitializedPacket{});
         client.Settle(6);
-        auto* p = client.server.FindByName(client.name);
+        auto* p = client.server.players.FindByName(client.name);
         CHECK(p && p->InGame());
         return p;
     }
@@ -57,14 +57,14 @@ namespace {
         client.Settle(2);
     }
     Mob* spawn(Server& s, const char* name, double x, double z, bool persistent = true) {
-        auto* m = s.Mobs().Spawn(std::string("minecraft:") + name, x, 80, z, persistent);
+        auto* m = s.actors.In(kOverworld).Spawn(std::string("minecraft:") + name, x, 80, z, persistent);
         CHECK(m);
         return m;
     }
     int drops(const Server& s, const char* n) {
         int count = 0;
         const auto id = item(n);
-        for (const auto& d : s.Items())
+        for (const auto& d : s.items.All())
             if (d.stack.networkId == id)
                 count += d.stack.count;
         return count;
@@ -95,17 +95,17 @@ int main() {
             std::fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
-        s.SetRule("domobspawning", 0);
+        s.rules.Set("domobspawning", 0);
         Client a(s, "AnimalA"), b(s, "AnimalB");
         auto* p = join(a);
         auto* q = join(b);
         if (!p || !q)
             return 1;
         owner = p->StorageId();
-        s.Chunks().Load({0, 0});
+        s.dimensions.World(kOverworld).Load({0, 0});
         for (int x = 1; x <= 14; ++x)
             for (int z = 1; z <= 14; ++z)
-                s.SetBlockIn(0, x, 79, z, block("grass_block"));
+                s.blocks.Write({0, x, 79, z}, block("grass_block"));
         p->Teleport(6.5, 81.62, 6.5);
         q->Teleport(7.5, 81.62, 6.5);
         a.Settle(4);
@@ -153,10 +153,10 @@ int main() {
         sheep->onGround = true;
         sheep->grazeTicks = 1;
         sheep->panicTicks = 0;
-        s.SetBlockIn(0, 8, 79, 5, block("grass_block"));
+        s.blocks.Write({0, 8, 79, 5}, block("grass_block"));
         a.Settle(2);
         CHECK(!sheep->sheared);
-        CHECK(s.BlockAt(0, 8, 79, 5) == block("dirt"));
+        CHECK(s.dimensions.BlockAt({0, 8, 79, 5}) == block("dirt"));
         hold(*p, "name_tag");
         p->Inventory().main[0].name = "Ruby";
         interact(a, sheepId);
@@ -180,13 +180,13 @@ int main() {
         CHECK(cow->breedCooldown > 0 && cow2->breedCooldown > 0 && cow->loveTicks == 0 &&
               cow2->loveTicks == 0);
         int calves = 0;
-        for (const auto& m : s.Mobs().All())
+        for (const auto& m : s.actors.In(kOverworld).All())
             if (std::string_view(m.def->id) == "minecraft:cow" && m.baby) {
                 ++calves;
                 childId = m.id;
             }
         CHECK(calves == 1);
-        auto* child = s.Mobs().Find(childId);
+        auto* child = s.actors.In(kOverworld).Find(childId);
         if (!child)
             return 1;
         child->x = 6.5;
@@ -264,10 +264,10 @@ int main() {
         hold(*p, "shears");
         const int beforeMushrooms = drops(s, "brown_mushroom");
         interact(a, shroomId);
-        CHECK(!s.Mobs().Find(shroomId));
+        CHECK(!s.actors.In(kOverworld).Find(shroomId));
         CHECK(drops(s, "brown_mushroom") == beforeMushrooms + 5);
         CHECK(p->Inventory().Held().damage == 1);
-        CHECK(std::ranges::any_of(s.Mobs().All(), [](const Mob& m) {
+        CHECK(std::ranges::any_of(s.actors.In(kOverworld).All(), [](const Mob& m) {
             return std::string_view(m.def->id) == "minecraft:cow" && m.customName == "Mushroom";
         }));
         auto* rem = spawn(s, "pig", 3.5, 3.5);
@@ -276,15 +276,15 @@ int main() {
             return 1;
         removed = rem->id;
         temporary = tmp->id;
-        CHECK(s.Mobs().Remove(removed));
-        auto* nether = s.MobsIn(1).Spawn("minecraft:pig", 8.5, 80, 8.5, true);
+        CHECK(s.actors.In(kOverworld).Remove(removed));
+        auto* nether = s.actors.In(1).Spawn("minecraft:pig", 8.5, 80, 8.5, true);
         CHECK(nether);
         if (nether)
             netherId = nether->id;
         sheep->sheared = true;
         child->growthPaused = true;
         child->growTicks = 777;
-        s.SaveWorld();
+        s.saver.Save();
         a.endpoint->Close();
         b.endpoint->Close();
         a.Settle(3);
@@ -297,11 +297,11 @@ int main() {
             std::fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
-        auto* cow = s.Mobs().Find(cowId);
-        auto* sheep = s.Mobs().Find(sheepId);
-        auto* child = s.Mobs().Find(childId);
-        auto* wolf = s.Mobs().Find(wolfId);
-        auto* cat = s.Mobs().Find(catId);
+        auto* cow = s.actors.In(kOverworld).Find(cowId);
+        auto* sheep = s.actors.In(kOverworld).Find(sheepId);
+        auto* child = s.actors.In(kOverworld).Find(childId);
+        auto* wolf = s.actors.In(kOverworld).Find(wolfId);
+        auto* cat = s.actors.In(kOverworld).Find(catId);
         CHECK(cow && sheep && child && wolf && cat);
         if (!cow || !sheep || !child || !wolf || !cat)
             return 1;
@@ -311,8 +311,8 @@ int main() {
         CHECK(wolf->tameOwner == owner && wolf->sitting && wolf->maxHealth == 40 &&
               std::abs(wolf->health - petHealth) < .01f);
         CHECK(cat->tameOwner == owner && cat->maxHealth == 20);
-        CHECK(!s.Mobs().Find(removed) && !s.Mobs().Find(temporary));
-        CHECK(s.MobsIn(1).Find(netherId));
+        CHECK(!s.actors.In(kOverworld).Find(removed) && !s.actors.In(kOverworld).Find(temporary));
+        CHECK(s.actors.In(1).Find(netherId));
         auto* newMob = spawn(s, "pig", 3.5, 3.5);
         CHECK(newMob && newMob->id != cowId && newMob->id != childId && newMob->id != catId);
         s.Stop();

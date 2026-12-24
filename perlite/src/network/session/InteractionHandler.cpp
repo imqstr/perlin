@@ -37,7 +37,7 @@ namespace perlin::server {
             awaitingDimensionAck = false;
             return;
         }
-        if (server.EmbeddedPaused())
+        if (server.rate.Paused())
             return;
         switch (a.action) {
         case proto::Action::SwapOffhand:
@@ -138,7 +138,7 @@ namespace perlin::server {
             drop.count = static_cast<uint16_t>(count);
             // Cancel the requested drop before touching the source slot. Returning the
             // item to an arbitrary free inventory slot is not equivalent to a rollback.
-            if (server.HookItemDrop(*this, drop)) {
+            if (server.events.ItemDrop(*this, drop)) {
                 SendInventory();
                 return;
             }
@@ -146,7 +146,7 @@ namespace perlin::server {
             if (slot.count == 0)
                 slot = ItemStack{};
             lastActive = std::chrono::steady_clock::now();
-            server.DropFromPlayer(*this, drop, false);
+            server.items.SpawnFrom(*this, drop, false);
             SendInventory();
             return;
         }
@@ -176,30 +176,31 @@ namespace perlin::server {
                 float damage = AttackDamage(held);
                 if (ItemNameOf(held.networkId) == "minecraft:trident" && held.Enchant(29) > 0) {
                     bool wet = false;
-                    if (auto* victim = server.FindSession(on->entityRuntimeId);
+                    if (auto* victim = server.players.Find(on->entityRuntimeId);
                         victim && victim->DimensionId() == dimension)
-                        wet = server.WetAt(dimension, victim->X(), victim->Y() - 1.62, victim->Y(),
-                                           victim->Z());
-                    else if (auto* mob = server.MobsIn(dimension).Find(on->entityRuntimeId);
+                        wet = server.weather.WetAt(dimension, victim->X(), victim->Y() - 1.62, victim->Y(),
+                                                   victim->Z());
+                    else if (auto* mob = server.actors.In(dimension).Find(on->entityRuntimeId);
                              mob && mob->kind == actorkind::Mob)
-                        wet = server.WetAt(dimension, mob->x, mob->y,
-                                           mob->y + MobRegistry::Instance().BodyOf(*mob).height, mob->z);
+                        wet = server.weather.WetAt(dimension, mob->x, mob->y,
+                                                   mob->y + MobRegistry::Instance().BodyOf(*mob).height,
+                                                   mob->z);
                     damage = projectile_rules::TridentDamage(damage, held.Enchant(29), wet);
                 }
-                if (server.HookPlayerAttack(*this, on->entityRuntimeId, damage))
+                if (server.events.PlayerAttack(*this, on->entityRuntimeId, damage))
                     return;
-                if (Session* victim = server.FindSession(on->entityRuntimeId)) {
+                if (Session* victim = server.players.Find(on->entityRuntimeId)) {
                     AttackPlayer(*victim, held, damage);
                     return;
                 }
                 const bool crit = !onGround && fallDistance > 0.0f && !swimming && !gliding && !flying;
                 if (!std::isfinite(damage) || damage <= 0)
                     return;
-                if (server.MobsIn(dimension).Attack(*this, on->entityRuntimeId, damage,
-                                                    (sprinting ? 0.9f : 0.4f) +
-                                                        0.5f * std::max(0, held.Enchant(12)))) {
+                if (server.actors.In(dimension).Attack(*this, on->entityRuntimeId, damage,
+                                                       (sprinting ? 0.9f : 0.4f) +
+                                                           0.5f * std::max(0, held.Enchant(12)))) {
                     if (const int fire = held.Enchant(13); fire > 0) {
-                        if (Mob* mob = server.MobsIn(dimension).Find(on->entityRuntimeId);
+                        if (Mob* mob = server.actors.In(dimension).Find(on->entityRuntimeId);
                             mob && !mob->deathTime) {
                             mob->burning = true;
                             mob->burnTicks = std::max(mob->burnTicks, 80 * fire);
@@ -207,7 +208,7 @@ namespace perlin::server {
                     }
                     Exhaust(0.1f);
                     if (crit)
-                        for (Session* s : server.PlayersIn(dimension))
+                        for (Session* s : server.players.In(dimension))
                             s->CritAnimation(on->entityRuntimeId);
                     const std::string n = held.Empty() ? std::string() : ItemNameOf(held.networkId);
                     if (n.ends_with("_sword") || n == "minecraft:trident" || n == "minecraft:mace")
@@ -219,7 +220,7 @@ namespace perlin::server {
                     SetSprinting(false);
                 }
             } else {
-                server.MobsIn(dimension).Interact(*this, on->entityRuntimeId);
+                server.actors.In(dimension).Interact(*this, on->entityRuntimeId);
             }
             return;
         }
@@ -310,7 +311,7 @@ namespace perlin::server {
             action == proto::TransactionUseItemActionType::BreakBlock) {
             const auto range = RangeOf(dimension);
             if (!InReach(at.x, at.y, at.z) || at.y < range.minY || at.y > range.MaxY() ||
-                !server.World(dimension).Peek({at.x >> 4, at.z >> 4}) ||
+                !server.dimensions.World(dimension).Peek({at.x >> 4, at.z >> 4}) ||
                 (action == proto::TransactionUseItemActionType::ClickBlock &&
                  (use.face >= 6 || !std::isfinite(use.clickPos.x) || !std::isfinite(use.clickPos.y) ||
                   !std::isfinite(use.clickPos.z)))) {
@@ -320,7 +321,7 @@ namespace perlin::server {
         }
         const bool onBlock = action == proto::TransactionUseItemActionType::ClickBlock;
         if ((onBlock || action == proto::TransactionUseItemActionType::ClickAir) &&
-            server.HookItemUse(*this, inventory.Held(), offhand, onBlock, at.x, at.y, at.z, use.face)) {
+            server.events.ItemUse(*this, inventory.Held(), offhand, onBlock, at.x, at.y, at.z, use.face)) {
             CorrectItemUse(use);
             return;
         }
@@ -329,12 +330,13 @@ namespace perlin::server {
             FinishBreaking(at.x, at.y, at.z);
             break;
         case proto::TransactionUseItemActionType::ClickBlock: {
-            if (server.HookPlayerUse(*this, at.x, at.y, at.z, use.face)) {
+            if (server.events.PlayerUse(*this, at.x, at.y, at.z, use.face)) {
                 CorrectItemUse(use);
                 break;
             }
             // First interact with the block. Sneak-use with a held item bypasses its UI.
-            if (!(sneaking && !inventory.Held().Empty()) && server.UseBlock(*this, at.x, at.y, at.z)) {
+            if (!(sneaking && !inventory.Held().Empty()) &&
+                server.blockUse.Use(*this, {dimension, at.x, at.y, at.z})) {
                 SendHeldSlot();
                 break;
             }
@@ -348,8 +350,7 @@ namespace perlin::server {
             if (placeable ||
                 (item && !FoodOf(n) && n != "minecraft:bow" && n != "minecraft:crossbow" &&
                  n != "minecraft:trident" && n != "minecraft:shield" && ArmorSlotFor(held.networkId) < 0)) {
-                if (server.PlayerPlace(*this, at.x, at.y, at.z, use.face, use.clickPos.x, use.clickPos.y,
-                                       use.clickPos.z))
+                if (server.placement.Place(*this, {dimension, at.x, at.y, at.z}, use.face, use.clickPos.y))
                     break;
                 // Plantable food can also be eaten when it cannot be planted.
                 if (placeable && !FoodOf(n))
@@ -375,7 +376,7 @@ namespace perlin::server {
             if (ThrowHeld())
                 break;
             if (!inventory.Held().Empty() && ItemNameOf(inventory.Held().networkId) == "minecraft:bucket") {
-                if (!server.UseBucket(*this, "minecraft:bucket", false, 0, 0, 0, -1))
+                if (!server.buckets.Fill(*this))
                     SendHeldSlot();
                 break;
             }
@@ -409,7 +410,7 @@ namespace perlin::server {
     }
 
     std::string Session::BlockNameAt(double x, double y, double z) const {
-        ChunkManager& world = server.World(dimension);
+        ChunkManager& world = server.dimensions.World(dimension);
         const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)),
                   bz = static_cast<int>(std::floor(z));
         const DimensionRange range = RangeOf(dimension);
@@ -429,7 +430,7 @@ namespace perlin::server {
         useStackId = held.stackId;
         useMeta = held.meta;
         if (n == "minecraft:bow" || n == "minecraft:crossbow" || n == "minecraft:trident") {
-            if (n == "minecraft:crossbow" && (crossbowAwaitRelease || server.TickCount() < crossbowReadyAt))
+            if (n == "minecraft:crossbow" && (crossbowAwaitRelease || server.clock.tick < crossbowReadyAt))
                 return;
             if (n != "minecraft:trident" && !ranged::Ammo(inventory, n == "minecraft:crossbow") &&
                 !Creative())
@@ -501,7 +502,7 @@ namespace perlin::server {
         ax /= alen;
         ay /= alen;
         az /= alen;
-        if (Mob* arrow = server.MobsIn(dimension).SpawnProjectile(
+        if (Mob* arrow = server.actors.In(dimension).SpawnProjectile(
                 projectile::Arrow, posX + dirX * 0.5, posY - 0.1 + dirY * 0.5, posZ + dirZ * 0.5, ax * speed,
                 ay * speed, az * speed, runtimeId, pickup, ammo)) {
             arrow->crit = charge >= 1.0f;
@@ -527,7 +528,7 @@ namespace perlin::server {
             SendInventory();
             return;
         }
-        for (Session* s : server.PlayersIn(dimension))
+        for (Session* s : server.players.In(dimension))
             s->PlaySound("Bow", posX, posY, posZ);
         Exhaust(0.0f);
     }
@@ -547,7 +548,7 @@ namespace perlin::server {
         StopUsing();
         if (!f)
             return;
-        if (server.HookItemConsume(*this, n)) {
+        if (server.events.ItemConsume(*this, n)) {
             SendInventory();
             SendAttributes();
             return;
@@ -599,12 +600,12 @@ namespace perlin::server {
                     const std::string below = BlockNameAt(tx, ty - 1, tz);
                     if (below.empty() || !BlockSolid(BlockRegistry::Instance().Find(below)))
                         continue;
-                    if (BlockSolid(server.World(dimension).GetBlock(static_cast<int>(std::floor(tx)),
-                                                                    static_cast<int>(ty),
-                                                                    static_cast<int>(std::floor(tz)))) ||
-                        BlockSolid(server.World(dimension).GetBlock(static_cast<int>(std::floor(tx)),
-                                                                    static_cast<int>(ty) + 1,
-                                                                    static_cast<int>(std::floor(tz)))))
+                    if (BlockSolid(server.dimensions.World(dimension).GetBlock(
+                            static_cast<int>(std::floor(tx)), static_cast<int>(ty),
+                            static_cast<int>(std::floor(tz)))) ||
+                        BlockSolid(server.dimensions.World(dimension).GetBlock(
+                            static_cast<int>(std::floor(tx)), static_cast<int>(ty) + 1,
+                            static_cast<int>(std::floor(tz)))))
                         continue;
                     Teleport(std::floor(tx) + 0.5, ty + 1.62, std::floor(tz) + 0.5);
                     fallDistance = 0;
@@ -624,13 +625,13 @@ namespace perlin::server {
                         ItemStack spill;
                         spill.networkId = rest->networkId;
                         spill.count = 1;
-                        server.DropFromPlayer(*this, spill);
+                        server.items.SpawnFrom(*this, spill);
                     }
                 }
             }
             SendInventory();
         }
-        for (Session* s : server.PlayersIn(dimension)) {
+        for (Session* s : server.players.In(dimension)) {
             s->MobEvent(runtimeId, 57,
                         static_cast<int>(static_cast<uint32_t>(static_cast<uint16_t>(consumedItem)) << 16));
             s->PlaySound("Burp", posX, posY, posZ);
@@ -650,7 +651,7 @@ namespace perlin::server {
             return;
         }
         crossbowAwaitRelease = heldInput;
-        crossbowReadyAt = server.TickCount() + 2;
+        crossbowReadyAt = server.clock.tick + 2;
         SendInventory();
         PlaySoundTo("item.crossbow.loading.end", posX, posY, posZ, 1.0f, 1.0f);
     }
@@ -660,7 +661,7 @@ namespace perlin::server {
         auto loaded = ranged::Loaded(bow);
         if (!loaded)
             return false;
-        if (crossbowAwaitRelease || server.TickCount() < crossbowReadyAt || useTicks >= 0) {
+        if (crossbowAwaitRelease || server.clock.tick < crossbowReadyAt || useTicks >= 0) {
             SendHeldSlot();
             return true;
         }
@@ -672,7 +673,7 @@ namespace perlin::server {
             const double yr = (yaw + (i == 1 ? -10.0 : i == 2 ? 10.0 : 0.0)) * 3.14159265358979323846 / 180.0;
             const double x = -std::sin(yr) * std::cos(pr), y = -std::sin(pr), z = std::cos(yr) * std::cos(pr);
             const double speed = rocket ? 1.6 : 3.15;
-            auto* shot = server.MobsIn(dimension).SpawnProjectile(
+            auto* shot = server.actors.In(dimension).SpawnProjectile(
                 rocket ? projectile::Firework : projectile::Arrow, posX + x * 0.5, posY - 0.1 + y * 0.5,
                 posZ + z * 0.5, x * speed, y * speed, z * speed, runtimeId, !rocket && !Creative() && i == 0,
                 &*loaded);
@@ -694,8 +695,8 @@ namespace perlin::server {
         bow.stackId = inventory.NewStackId();
         DamageHeld(rocket ? spawned * 3 : spawned);
         SendInventory();
-        crossbowReadyAt = server.TickCount() + 2;
-        for (auto* s : server.PlayersIn(dimension))
+        crossbowReadyAt = server.clock.tick + 2;
+        for (auto* s : server.players.In(dimension))
             s->PlaySoundTo("item.crossbow.shoot", posX, posY, posZ, 1.0f, 1.0f);
         return true;
     }
@@ -713,7 +714,7 @@ namespace perlin::server {
         const double x = -std::sin(yr) * std::cos(pr), y = -std::sin(pr), z = std::cos(yr) * std::cos(pr);
         const int rip = std::clamp(held.Enchant(30), 0, 3);
         if (rip > 0) {
-            const bool wet = server.WetAt(dimension, posX, posY - 1.5, posY, posZ);
+            const bool wet = server.weather.WetAt(dimension, posX, posY - 1.5, posY, posZ);
             if (!wet) {
                 SendHeldSlot();
                 return;
@@ -723,7 +724,7 @@ namespace perlin::server {
             DamageHeld(1);
             return;
         }
-        auto* shot = server.MobsIn(dimension).SpawnProjectile(
+        auto* shot = server.actors.In(dimension).SpawnProjectile(
             projectile::Trident, posX + x * 0.5, posY - 0.1 + y * 0.5, posZ + z * 0.5,
             x * projectile_rules::TridentPower, y * projectile_rules::TridentPower,
             z * projectile_rules::TridentPower, runtimeId, !Creative());
@@ -746,7 +747,7 @@ namespace perlin::server {
         if (!Creative())
             held = {};
         SendInventory();
-        for (auto* s : server.PlayersIn(dimension))
+        for (auto* s : server.players.In(dimension))
             s->PlaySoundTo("item.trident.throw", posX, posY, posZ, 1.0f, 1.0f);
     }
 
@@ -759,7 +760,7 @@ namespace perlin::server {
         if (n == "minecraft:crossbow" && FireCrossbow())
             return true;
         if (n == "minecraft:fishing_rod")
-            return fishing::UseRod(server, *this);
+            return fishing::UseRod(server.surroundings, *this);
         int type = -1;
         double speed = 1.5;
         float aimPitch = pitch;
@@ -783,7 +784,7 @@ namespace perlin::server {
         }
         if (type < 0)
             return false;
-        const auto now = server.TickCount();
+        const auto now = server.clock.tick;
         if ((type == projectile::EnderPearl && now < pearlReadyAt) ||
             (type == projectile::WindCharge && now < windReadyAt)) {
             SendHeldSlot();
@@ -793,7 +794,7 @@ namespace perlin::server {
         const double pitchRad = static_cast<double>(aimPitch) * 3.14159265358979323846 / 180.0;
         const double dirX = -std::sin(yawRad) * std::cos(pitchRad), dirY = -std::sin(pitchRad),
                      dirZ = std::cos(yawRad) * std::cos(pitchRad);
-        auto* shot = server.MobsIn(dimension).SpawnProjectile(
+        auto* shot = server.actors.In(dimension).SpawnProjectile(
             type, posX + dirX * 0.3, posY - 0.1 + dirY * 0.3, posZ + dirZ * 0.3, dirX * speed, dirY * speed,
             dirZ * speed, runtimeId, false,
             (type == projectile::SplashPotion || type == projectile::LingeringPotion) ? &held : nullptr);
@@ -812,7 +813,7 @@ namespace perlin::server {
             cooldown.duration = duration;
             Send(cooldown);
         }
-        for (Session* s : server.PlayersIn(dimension))
+        for (Session* s : server.players.In(dimension))
             s->PlaySound("Throw", posX, posY, posZ);
         if (gameMode != 1) {
             inventory.TakeHeld(1);

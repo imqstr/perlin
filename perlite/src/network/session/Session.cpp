@@ -2,15 +2,16 @@
 #include "util/Strings.hpp"
 
 #include <algorithm>
+#include <perlin/peer_api.hpp>
 
 namespace perlin::server {
     Session::Session(Server& server, std::shared_ptr<Connection> connection, uint64_t runtimeId)
         : server(server), connection(std::move(connection)), runtimeId(runtimeId),
           skin(std::make_unique<proto::Skin>()) {
         address = this->connection->Describe();
-        posX = server.SpawnX() + 0.5;
-        posZ = server.SpawnZ() + 0.5;
-        posY = server.SpawnY() + kEyeHeight;
+        posX = server.spawn.x + 0.5;
+        posZ = server.spawn.z + 0.5;
+        posY = server.spawn.y + kEyeHeight;
     }
 
     Session::~Session() = default;
@@ -22,7 +23,7 @@ namespace perlin::server {
     bool Session::MayQueue(uint32_t id, size_t size) const {
         if (state == State::Closed)
             return false;
-        const ServerConfig& cfg = server.Config();
+        const ServerConfig& cfg = server.config;
         if (cfg.debugLogPackets && state != State::InGame)
             Log("perlite", "{} <- packet {} ({} bytes)", name, id, size);
         return true;
@@ -76,8 +77,10 @@ namespace perlin::server {
             return;
         const bool wasInGame = state == State::InGame;
         state = State::Closed;
-        if (wasInGame)
-            server.OnPlayerLeft(*this);
+        if (wasInGame) {
+            server.presence.Leave(*this);
+            server.saver.SavePlayer(*this);
+        }
         connection->Close();
     }
 
@@ -106,7 +109,7 @@ namespace perlin::server {
             Close();
             return;
         }
-        if (server.Config().packetRateLimiter && !connection->Local()) {
+        if (server.config.packetRateLimiter && !connection->Local()) {
             const auto now = std::chrono::steady_clock::now();
             if (now - rateWindow >= std::chrono::seconds(1)) {
                 rateStrikes = rateCount > kPacketsPerSecond ? rateStrikes + 1 : 0;
@@ -141,12 +144,12 @@ namespace perlin::server {
 
     void Session::Dispatch(uint32_t id, std::span<const uint8_t> body) {
         const std::string who = name.empty() ? connection->Describe() : name;
-        if (server.Config().debugLogPackets && state != State::InGame)
+        if (server.config.debugLogPackets && state != State::InGame)
             Log("perlite", "{} -> packet {} ({} bytes)", who, id, body.size());
         // A private host pause freezes gameplay, not the transport. Process
         // chunk-radius changes and keepalives even with the menu open. Input
         // queued before the pause event was already processed in order.
-        if (server.EmbeddedPaused() && state == State::InGame) {
+        if (server.rate.Paused() && state == State::InGame) {
             switch (id) {
             case proto::RequestChunkRadiusPacket::kId:
             case proto::TickSyncPacket::kId:
@@ -209,7 +212,7 @@ namespace perlin::server {
             proto::ScriptMessagePacket m;
             if (Decode(body, m) && state == State::InGame && m.messageId.starts_with("perlin:") &&
                 m.messageId.size() <= 7 + 64 && m.data.size() <= 65536)
-                server.HookModChannel(*this, m.messageId.substr(7), m.data);
+                OnModChannel(m.messageId.substr(7), m.data);
             break;
         }
         case proto::PlayerAuthInputPacket::kId:
@@ -224,8 +227,9 @@ namespace perlin::server {
         case proto::ToggleCrafterSlotRequestPacket::kId: {
             proto::ToggleCrafterSlotRequestPacket request;
             if (state == State::InGame && Decode(body, request))
-                server.ToggleCrafterSlot(*this, request.position.x, request.position.y, request.position.z,
-                                         request.slot, request.disabled);
+                server.windows.ToggleCrafterSlot(
+                    *this, {dimension, request.position.x, request.position.y, request.position.z},
+                    request.slot, request.disabled);
             break;
         }
         case proto::MobEquipmentPacket::kId:
@@ -279,6 +283,19 @@ namespace perlin::server {
         }
     }
 
+    void Session::OnModChannel(const std::string& channel, const std::string& body) {
+        if (channel == "perlin:hello") {
+            // A client mod for content: it hears of all content from now on.
+            contentClient = true;
+            contentClientRevision = ::perlin::peer_api::ParseRevision(body);
+            if (contentClientRevision >= 8)
+                SendModChannel("perlin:api", std::to_string(abi::kApiRevision));
+            server.content.Announce();
+        } else if (!channel.starts_with("perlin:")) {
+            server.events.ModChannel(*this, channel, body);
+        }
+    }
+
     void Session::OnEmbeddedPause(bool paused) {
         if (state != State::InGame)
             return;
@@ -301,10 +318,10 @@ namespace perlin::server {
         Flush();
     }
 
-    void Session::Tick(uint64_t) {
+    void Session::Tick() {
         if (state == State::Closed)
             return;
-        const bool paused = server.EmbeddedPaused();
+        const bool paused = server.rate.Paused();
         if (state == State::InGame && !paused)
             SurvivalTick();
         const auto now = std::chrono::steady_clock::now();
@@ -323,8 +340,8 @@ namespace perlin::server {
             Close();
             return;
         }
-        const uint32_t idleMinutes = server.Config().idleTimeoutMinutes;
-        if (idleMinutes > 0 && state == State::InGame && !server.Config().loopbackOnly &&
+        const uint32_t idleMinutes = server.config.idleTimeoutMinutes;
+        if (idleMinutes > 0 && state == State::InGame && !server.config.loopbackOnly &&
             now - lastActive > std::chrono::minutes(idleMinutes)) {
             Log("perlite", "{} kicked: idle for {} minutes", name, idleMinutes);
             leaveReason = "Kicked for being idle";
@@ -336,7 +353,7 @@ namespace perlin::server {
         if (state == State::InGame && now - lastHeartbeat > kHeartbeat) {
             lastHeartbeat = now;
             proto::SetTimePacket t;
-            t.time = static_cast<int32_t>(server.DayTime() % 2147483647);
+            t.time = server.clock.WireTime();
             Send(t);
         }
         Flush();

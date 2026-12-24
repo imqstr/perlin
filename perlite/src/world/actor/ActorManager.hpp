@@ -16,7 +16,7 @@
 
 namespace perlin::server {
 
-    class Server;
+    class ActorSurroundings;
     class ChunkManager;
     class Session;
     struct ItemStack;
@@ -139,7 +139,7 @@ namespace perlin::server {
     class ActorManager {
     public:
         // The entities of one dimension.
-        ActorManager(Server& server, int dimension);
+        ActorManager(ActorSurroundings& server, int dimension);
         int Dimension() const {
             return dimension;
         }
@@ -301,7 +301,7 @@ namespace perlin::server {
         template <class F> void ForNear(double x, double z, double radius, F&& f);
 
         ChunkManager& World() const;
-        Server& server;
+        ActorSurroundings& server;
         int dimension = 0;
         std::list<Mob> mobs;
         std::unordered_map<uint64_t, Mob*> byId;

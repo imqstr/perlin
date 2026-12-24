@@ -278,7 +278,7 @@ int main() {
     std::vector<uint8_t> forged = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     mallory.SendRaw(forged);
     mallory.Settle();
-    CHECK(server.InGamePlayers().empty());
+    CHECK(server.players.InGame().empty());
 
     server.Stop();
     {

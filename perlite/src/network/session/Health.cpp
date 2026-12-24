@@ -35,7 +35,7 @@ namespace perlin::server {
             p.duration = it->second.ticks;
             p.ambient = it->second.ambient;
         }
-        p.tick = server.TickCount();
+        p.tick = server.clock.tick;
         Send(p);
     }
 
@@ -125,7 +125,7 @@ namespace perlin::server {
             a.damage = static_cast<uint16_t>(std::min(max, static_cast<int>(a.damage) + loss));
             if (a.damage >= max) {
                 a = ItemStack{};
-                for (Session* s : server.PlayersIn(dimension))
+                for (Session* s : server.players.In(dimension))
                     s->PlaySound("Break", posX, posY, posZ);
             } else {
                 a.stackId = inventory.NewStackId();
@@ -134,7 +134,7 @@ namespace perlin::server {
             changed = true;
         }
         if (changed)
-            server.BroadcastArmor(*this);
+            server.players.ShowArmor(*this);
     }
 
     bool Session::Shielding(double fromX, double fromZ) const {
@@ -168,21 +168,21 @@ namespace perlin::server {
         const bool bypassInvulnerable = cause == DamageCause::Void || cause == DamageCause::Kill;
         if ((gameMode == 1 || gameMode == 6) && !bypassInvulnerable)
             return false;
-        if (FireCause(cause) && (EffectLevel(12) > 0 || !server.RuleValue("firedamage")))
+        if (FireCause(cause) && (EffectLevel(12) > 0 || !server.rules.Value("firedamage")))
             return false;
-        if (cause == DamageCause::Fall && !server.RuleValue("falldamage"))
+        if (cause == DamageCause::Fall && !server.rules.Value("falldamage"))
             return false;
-        if (cause == DamageCause::Drowning && !server.RuleValue("drowningdamage"))
+        if (cause == DamageCause::Drowning && !server.rules.Value("drowningdamage"))
             return false;
-        if (cause == DamageCause::Starving && server.Config().difficulty == 0)
+        if (cause == DamageCause::Starving && server.config.difficulty == 0)
             return false;
-        if (server.HookPlayerDamage(*this, amount, cause, attacker, source) || !std::isfinite(amount) ||
+        if (server.events.PlayerDamage(*this, amount, cause, attacker, source) || !std::isfinite(amount) ||
             amount <= 0)
             return false;
         const bool blockable = cause == DamageCause::Mob || cause == DamageCause::Player ||
                                cause == DamageCause::Projectile || cause == DamageCause::Explosion;
         if (blockable && !piercesShield && Shielding(fromX, fromZ)) {
-            for (Session* s : server.PlayersIn(dimension))
+            for (Session* s : server.players.In(dimension))
                 s->PlaySound("ShieldBlock", posX, posY, posZ);
             ItemStack& shield =
                 (shieldUp && ItemNameOf((shieldOff ? inventory.offhand : inventory.MainHeld()).networkId) ==
@@ -206,7 +206,7 @@ namespace perlin::server {
                         static_cast<uint16_t>(std::min(max, static_cast<int>(shield.damage) + loss));
                     if (shield.damage >= max) {
                         shield = {};
-                        for (auto* viewer : server.PlayersIn(dimension))
+                        for (auto* viewer : server.players.In(dimension))
                             viewer->PlaySound("Break", posX, posY, posZ);
                     } else
                         shield.stackId = inventory.NewStackId();
@@ -267,7 +267,7 @@ namespace perlin::server {
         health -= dealt;
         Exhaust(0.1f);
         attributesDirty = true;
-        for (Session* s : server.PlayersIn(dimension))
+        for (Session* s : server.players.In(dimension))
             s->MobEvent(runtimeId, 2, 0);
         const bool pushes = cause == DamageCause::Mob || cause == DamageCause::Player ||
                             cause == DamageCause::Projectile || cause == DamageCause::Explosion;
@@ -294,7 +294,7 @@ namespace perlin::server {
             AddEffect(22, 1, 100); // Absorption II.
             AddEffect(12, 0, 800); // Fire resistance.
             SendInventory();
-            for (Session* s : server.PlayersIn(dimension)) {
+            for (Session* s : server.players.In(dimension)) {
                 s->MobEvent(runtimeId, 65, 0); // ConsumeTotem
                 s->PlaySound("Totem", posX, posY, posZ);
             }
@@ -309,8 +309,8 @@ namespace perlin::server {
 
     void Session::Die(DamageCause cause, const std::string& source) {
         CloseWindowFromServer();
-        server.CloseContainer(*this);
-        server.HookPlayerDeath(*this, cause, source);
+        server.windows.Close(*this);
+        server.events.PlayerDeath(*this, cause, source);
         dead = true;
         health = 0;
         SetSprinting(false);
@@ -319,9 +319,9 @@ namespace perlin::server {
         SendAttributes();
         // Every viewer, the dying player included, gets the death event: a client in creative or
         // spectator ignores a health of zero and only shows the death screen on this event.
-        for (Session* s : server.PlayersIn(dimension))
+        for (Session* s : server.players.In(dimension))
             s->MobEvent(runtimeId, 3, 0);
-        if (!server.RuleValue("keepinventory")) {
+        if (!server.rules.Value("keepinventory")) {
             const auto drop = [&](ItemStack& slot) {
                 if (slot.Empty())
                     return;
@@ -331,7 +331,7 @@ namespace perlin::server {
                 }
                 std::uniform_real_distribution<double> unit(-0.2, 0.2);
                 static std::mt19937 rng{std::random_device{}()};
-                server.SpawnItem(slot, posX, posY - 1.0, posZ, unit(rng), 0.2, unit(rng), 40, dimension);
+                server.items.Spawn(slot, {dimension, posX, posY - 1.0, posZ, unit(rng), 0.2, unit(rng)}, 40);
                 slot = ItemStack{};
             };
             for (ItemStack& slot : inventory.main)
@@ -343,12 +343,12 @@ namespace perlin::server {
             for (ItemStack& slot : inventory.craft)
                 drop(slot);
             const int xp = std::min(xpLevel * 7, 100);
-            server.SpawnXp(dimension, posX, posY - 1.0, posZ, xp);
+            server.actors.SpawnExperience(dimension, posX, posY - 1.0, posZ, xp);
             xpLevel = 0;
             xpProgress = 0;
             xpTotal = 0;
             SendInventory();
-            server.BroadcastArmor(*this);
+            server.players.ShowArmor(*this);
         }
         ClearEffects();
         windFallProtected = false;
@@ -421,8 +421,8 @@ namespace perlin::server {
         proto::DeathInfoPacket info;
         info.cause = message;
         Send(info);
-        if (server.RuleValue("showdeathmessages"))
-            server.Broadcast(message);
+        if (server.rules.Value("showdeathmessages"))
+            server.players.Say(message);
         else
             Log("perlite", "{}", message); // the console always sees deaths, as on Java servers
     }
@@ -532,14 +532,14 @@ namespace perlin::server {
         windFallProtected = false;
         onGround = false;
         SetVelocity(0, speed, 0);
-        server.WindActivate(dimension, posX, posY - 1.62, posZ);
-        for (auto* viewer : server.PlayersIn(dimension))
+        server.redstone.Blow(dimension, posX, posY - 1.62, posZ);
+        for (auto* viewer : server.players.In(dimension))
             viewer->SpawnParticle("minecraft:wind_explosion_emitter", posX, posY - 1.62, posZ);
     }
 
     void Session::AttackPlayer(Session& victim, const ItemStack& held, float damage) {
         if (&victim == this || !victim.InGame() || victim.Dead() || victim.dimension != dimension ||
-            !server.RuleValue("pvp"))
+            !server.rules.Value("pvp"))
             return;
         if (victim.gameMode == 1 || victim.gameMode == 6)
             return;
@@ -552,7 +552,7 @@ namespace perlin::server {
         const float knock = (sprinting ? 0.9f : 0.4f) + 0.5f * std::max(0, held.Enchant(12));
         if (victim.Damage(damage, DamageCause::Player, posX, posZ, name, this, knock)) {
             if (crit)
-                for (Session* s : server.PlayersIn(dimension))
+                for (Session* s : server.players.In(dimension))
                     s->CritAnimation(victim.runtimeId);
             const std::string n = held.Empty() ? std::string() : ItemNameOf(held.networkId);
             if (n.ends_with("_sword") || n == "minecraft:trident" || n == "minecraft:mace")
@@ -571,7 +571,7 @@ namespace perlin::server {
     void Session::FoodTick() {
         if (gameMode == 1 || gameMode == 6 || dead)
             return;
-        const int difficulty = server.Config().difficulty;
+        const int difficulty = server.config.difficulty;
         if (const int hunger = EffectLevel(17); hunger > 0)
             Exhaust(0.005f * static_cast<float>(hunger));
         if (exhaustion > 4.0f) {
@@ -583,11 +583,11 @@ namespace perlin::server {
             SetSprinting(sprinting);
             attributesDirty = true;
         }
-        const bool regen = server.RuleValue("naturalregeneration") != 0;
+        const bool regen = server.rules.Value("naturalregeneration") != 0;
         if (difficulty == 0) {
-            if (regen && health < MaxHealth() && server.TickCount() % 20 == 0)
+            if (regen && health < MaxHealth() && server.clock.tick % 20 == 0)
                 Heal(1.0f);
-            if (food < 20 && server.TickCount() % 10 == 0) {
+            if (food < 20 && server.clock.tick % 10 == 0) {
                 food++;
                 attributesDirty = true;
             }
@@ -684,7 +684,8 @@ namespace perlin::server {
         } else if (any("soul_campfire")) {
             Damage(2.0f, DamageCause::Fire, posX, posZ);
         }
-        if (inWater || (fireTicks > 0 && envTicks % 20 == 0 && server.RainAt(dimension, posX, posY, posZ))) {
+        if (inWater ||
+            (fireTicks > 0 && envTicks % 20 == 0 && server.weather.RainAt(dimension, posX, posY, posZ))) {
             if (fireTicks > 0)
                 dataDirty = true;
             fireTicks = 0;
@@ -742,7 +743,7 @@ namespace perlin::server {
                     } else if (n != "minecraft:bow" && n != "minecraft:trident") {
                         const FoodInfo* f = FoodOf(n);
                         if (useTicks % 4 == 0 && f && f->nutrition > 0 && useTicks < f->ticks)
-                            for (Session* s : server.PlayersIn(dimension))
+                            for (Session* s : server.players.In(dimension))
                                 if (s != this)
                                     s->MobEvent(runtimeId, 57, static_cast<int>(useItem) << 16);
                         if (f && useTicks >= f->ticks)

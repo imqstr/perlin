@@ -38,10 +38,10 @@ namespace {
     }
     Mob* hook(Server& s, Session& p) {
         Mob* out = nullptr;
-        for (const auto& m : s.MobsIn(p.DimensionId()).All())
+        for (const auto& m : s.actors.In(p.DimensionId()).All())
             if (fishing::IsHook(m) && m.owner == p.Id()) {
                 CHECK(!out);
-                out = s.MobsIn(p.DimensionId()).Find(m.id);
+                out = s.actors.In(p.DimensionId()).Find(m.id);
             }
         return out;
     }
@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }
-    s.SetRule("domobspawning", 0);
+    s.rules.Set("domobspawning", 0);
     // Verify that the actual BDS fishing graph (including treasure) rolls, and
     // randomized enchantment output is constrained to legal rod/bow/book types.
     if (argc > 1 && std::string(argv[1]) == "--pack") {
@@ -138,18 +138,18 @@ int main(int argc, char** argv) {
     Join(a, 2);
     a.Send(proto::SetLocalPlayerAsInitializedPacket{});
     a.Settle(6);
-    auto* p = s.FindByName(a.name);
+    auto* p = s.players.FindByName(a.name);
     CHECK(p && p->InGame());
     if (!p)
         return 1;
-    s.Chunks().Load({0, 0});
+    s.dimensions.World(kOverworld).Load({0, 0});
     for (int x = 2; x <= 10; ++x)
         for (int z = 3; z <= 13; ++z) {
-            s.SetBlockIn(0, x, 79, z, block("stone"));
-            s.SetBlockIn(0, x, 80, z,
-                         (x == 2 || x == 10 || z == 3 || z == 13) ? block("stone") : block("water"));
+            s.blocks.Write({0, x, 79, z}, block("stone"));
+            s.blocks.Write({0, x, 80, z},
+                           (x == 2 || x == 10 || z == 3 || z == 13) ? block("stone") : block("water"));
         }
-    s.SetBlockIn(0, 6, 80, 3, block("stone"));
+    s.blocks.Write({0, 6, 80, 3}, block("stone"));
     p->Teleport(6.5, 82.62, 3.5, 0, 40);
     a.Settle(4);
     rod(*p);
@@ -256,7 +256,7 @@ int main(int argc, char** argv) {
     p->Inventory().main[10].enchants = {{26, 1}};
     p->AddExperience(1);
     CHECK(p->Inventory().main[0].damage == 20);
-    s.SpawnXp(0, p->X(), p->Y() - 1.0, p->Z(), 7);
+    s.actors.SpawnExperience(0, p->X(), p->Y() - 1.0, p->Z(), 7);
     for (int t = 0; t < 100 && p->Inventory().main[0].damage > 6; ++t)
         s.Tick();
     CHECK(p->Inventory().main[0].damage <= 6 && p->Inventory().main[10].damage == 50);
@@ -280,10 +280,10 @@ int main(int argc, char** argv) {
     p->Inventory().main[0] = p->Inventory().MakeStack(item("diamond_sword"), 1);
     p->Inventory().main[0].enchants = {{28, 1}};
     p->Inventory().main[1] = p->Inventory().MakeStack(item("golden_sword"), 1);
-    s.SetRule("keepinventory", 0);
+    s.rules.Set("keepinventory", 0);
     p->Kill();
     bool vanished = true, normalDropped = false;
-    for (const auto& d : s.Items()) {
+    for (const auto& d : s.items.All()) {
         if (d.stack.networkId == item("diamond_sword"))
             vanished = false;
         if (d.stack.networkId == item("golden_sword"))

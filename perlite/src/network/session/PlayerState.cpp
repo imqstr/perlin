@@ -5,7 +5,7 @@ namespace perlin::server {
     void Session::SendAttributes() {
         proto::UpdateAttributesPacket p;
         p.runtimeEntityId = runtimeId;
-        p.tick = server.TickCount();
+        p.tick = server.clock.tick;
         const auto add = [&](const char* attribute, float min, float max, float current, float fallback) {
             proto::PlayerAttributesEntry a;
             a.name = attribute;
@@ -96,7 +96,7 @@ namespace perlin::server {
         if (state != State::InGame)
             return;
         if (old != mode)
-            server.HookGameModeChange(*this, old, mode);
+            server.events.GameModeChange(*this, old, mode);
         proto::SetPlayerGameTypePacket p;
         p.gamemode = static_cast<proto::GameMode>(mode);
         Send(p);
@@ -174,16 +174,16 @@ namespace perlin::server {
         proto::SetEntityDataPacket p;
         p.runtimeEntityId = runtimeId;
         p.metadata = meta;
-        p.tick = server.TickCount();
-        for (Session* s : server.PlayersIn(dimension))
+        p.tick = server.clock.tick;
+        for (Session* s : server.players.In(dimension))
             s->Send(p);
     }
 
     bool Session::StartSleeping(int x, int y, int z) {
         if (sleeping || dead || gameMode == 6 || dimension != kOverworld)
             return false;
-        const int64_t time = server.DayTime() % 24000;
-        if (!(time >= 12542 && time <= 23459) && !server.Thundering()) {
+        const int64_t time = server.clock.dayTime % 24000;
+        if (!(time >= 12542 && time <= 23459) && !server.weather.Thundering()) {
             SendActionBar("You can only sleep at night or during thunderstorms");
             SetSpawnPoint(x, y + 1, z);
             return false;
@@ -199,7 +199,7 @@ namespace perlin::server {
         bedZ = z;
         SetSpawnPoint(x, y + 1, z);
         SendSelfData();
-        server.Broadcast(name + " is sleeping in a bed");
+        server.players.Say(name + " is sleeping in a bed");
         return true;
     }
 
@@ -211,7 +211,7 @@ namespace perlin::server {
         proto::AnimatePacket wake;
         wake.actionId = proto::AnimatePacketActionId::WakeUp;
         wake.runtimeEntityId = runtimeId;
-        for (Session* s : server.PlayersIn(dimension))
+        for (Session* s : server.players.In(dimension))
             s->Send(wake);
     }
 }

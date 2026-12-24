@@ -28,10 +28,15 @@ namespace perlin::server {
             std::string error;
         };
 
-        explicit PluginHost(PluginApi& api);
+        PluginHost();
         ~PluginHost();
         PluginHost(const PluginHost&) = delete;
         PluginHost& operator=(const PluginHost&) = delete;
+
+        // The operations that plugins can call.
+        abi::host::OpTable<PluginCall>& Ops() {
+            return ops;
+        }
 
         void LoadDirectory(const std::string& dir);
         void LoadEmbedded(const std::vector<EmbeddedPlugin>& mods, const std::string& worldDirectory);
@@ -68,7 +73,6 @@ namespace perlin::server {
 
         std::vector<std::unique_ptr<Plugin>> plugins;
         abi::host::OpTable<PluginCall> ops;
-        PluginApi& api;
         std::map<std::string, Amendment> amendments;
         int dispatchDepth = 0;
         std::vector<std::pair<std::string, abi::ModMessageData>> mail;

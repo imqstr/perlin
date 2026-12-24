@@ -46,7 +46,15 @@ namespace perlin::server {
         if (message.size() > 512)
             message.resize(512);
         lastActive = std::chrono::steady_clock::now();
-        server.HandleChat(*this, message);
+        if (message.starts_with('/')) {
+            RunCommand(message);
+            return;
+        }
+        if (server.events.Chat(*this, message))
+            return;
+        Log("perlite", "<{}> {}", name, message);
+        for (Session* s : server.players.InGame())
+            s->SendText(1, name, message);
     }
 
     void Session::OnCommand(std::span<const uint8_t> body) {
@@ -54,7 +62,14 @@ namespace perlin::server {
         if (!Decode(body, c) || state != State::InGame)
             return;
         lastActive = std::chrono::steady_clock::now();
-        server.RunPlayerCommand(*this, c.command);
+        RunCommand(c.command);
+    }
+
+    void Session::RunCommand(const std::string& line) {
+        const std::string trimmed = str::Trim(line);
+        Log("perlite", "{} issued server command: {}{}", name, (trimmed.starts_with("/") ? "" : "/"),
+            trimmed);
+        server.commands.Run(this, line);
     }
 
     void Session::SendText(uint8_t type, const std::string& source, const std::string& message) {
@@ -107,6 +122,6 @@ namespace perlin::server {
         proto::ModalFormResponsePacket p;
         if (!Decode(body, p) || state != State::InGame || !openForms.erase(p.formId))
             return;
-        server.HookFormResponse(*this, p.formId, p.data ? *p.data : std::string());
+        server.events.FormResponse(*this, p.formId, p.data ? *p.data : std::string());
     }
 }

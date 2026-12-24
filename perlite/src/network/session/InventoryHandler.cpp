@@ -178,7 +178,7 @@ namespace perlin::server {
                 inventoryRefresh = true;
                 continue;
             }
-            if (server.EmbeddedPaused() || dead || gameMode == 6 || isVisitor || awaitingDimensionAck) {
+            if (server.rate.Paused() || dead || gameMode == 6 || isVisitor || awaitingDimensionAck) {
                 reply.responses.push_back(MakeResponse(inventory, r.requestId, RequestResult{}));
                 inventoryRefresh = true;
                 continue;
@@ -191,7 +191,7 @@ namespace perlin::server {
             RequestResult result = ApplyStackRequest(staged, r, creative);
             if (result.ok) {
                 for (size_t i = 0; i < result.explicitDrops; ++i) {
-                    if (server.HookItemDrop(*this, result.dropped[i])) {
+                    if (server.events.ItemDrop(*this, result.dropped[i])) {
                         result = RequestResult{};
                         break;
                     }
@@ -264,12 +264,12 @@ namespace perlin::server {
                     }
             if (result.ok)
                 for (size_t i = 0; i < result.dropped.size(); ++i)
-                    server.DropFromPlayer(*this, result.dropped[i], i >= result.explicitDrops);
+                    server.items.SpawnFrom(*this, result.dropped[i], i >= result.explicitDrops);
         }
         if (armorChanged)
-            server.BroadcastArmor(*this);
+            server.players.ShowArmor(*this);
         if (containerChanged)
-            server.SyncContainer(*this);
+            server.windows.Sync(*this);
         if (!reply.responses.empty())
             Send(reply);
         if (inventoryRefresh)
@@ -294,7 +294,7 @@ namespace perlin::server {
         }
         if (openWindow < 0 && c.windowId != proto::WindowID::Inventory)
             return;
-        server.CloseContainer(*this);
+        server.windows.Close(*this);
         proto::ContainerClosePacket ack;
         ack.windowId = c.windowId;
         ack.windowType = openType;
@@ -308,9 +308,9 @@ namespace perlin::server {
         if (!Decode(body, p) || state != State::InGame || !InReach(p.x, p.y, p.z))
             return;
         std::string blockName;
-        if (!server.World(dimension).Peek({p.x >> 4, p.z >> 4}))
+        if (!server.dimensions.World(dimension).Peek({p.x >> 4, p.z >> 4}))
             return;
-        blockName = BlockRegistry::Instance().Name(server.BlockAt(dimension, p.x, p.y, p.z));
+        blockName = BlockRegistry::Instance().Name(server.dimensions.BlockAt({dimension, p.x, p.y, p.z}));
         const CatalogItem* item = BlockCatalog::Instance().ItemByName(blockName);
         if (!item)
             return;
@@ -357,7 +357,7 @@ namespace perlin::server {
         StopBreaking();
         std::swap(inventory.main[static_cast<size_t>(inventory.selected)], inventory.offhand);
         SendInventory();
-        server.BroadcastArmor(*this);
+        server.players.ShowArmor(*this);
     }
 
     bool Session::EquipHeldArmor() {
@@ -385,7 +385,7 @@ namespace perlin::server {
         p.item = ToWire(inventory.armor[static_cast<size_t>(slot)]);
         Send(p);
         SendHeldSelection();
-        server.BroadcastArmor(*this);
+        server.players.ShowArmor(*this);
         return true;
     }
 
@@ -448,7 +448,7 @@ namespace perlin::server {
         held.damage = static_cast<uint16_t>(std::min(max, static_cast<int>(held.damage) + loss));
         if (held.damage >= max) {
             held = ItemStack{};
-            for (Session* s : server.PlayersIn(dimension))
+            for (Session* s : server.players.In(dimension))
                 s->PlaySound("Break", posX, posY, posZ);
         } else {
             held.stackId = inventory.NewStackId();

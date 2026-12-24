@@ -1,4 +1,5 @@
 #include "test_util.hpp"
+#include "support/ServerAccess.hpp"
 #include "util/Nbt.hpp"
 #include "test_auth.hpp"
 
@@ -12,7 +13,6 @@
 #include "world/actor/ActorManager.hpp"
 
 #include "protocol/Packets.hpp"
-#include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "support/ChunkCodec.hpp"
 
@@ -23,6 +23,7 @@
 #include <filesystem>
 
 using namespace perlin::server;
+using namespace perlin::server::testaccess;
 namespace nbt = perlin::nbt;
 namespace proto = perlin::proto;
 namespace net = perlin::net;
@@ -128,7 +129,7 @@ int main(int argc, char** argv) {
     }
     CHECK(joined);
     CHECK(welcomed == (argc > 1));
-    CHECK(server.InGamePlayers().size() == 1);
+    CHECK(server.players.InGame().size() == 1);
 
     // Drive a real server-side sticky piston across a chunk border, and decode
     // the stable PistonArm packet using the loopback client's protocol decoder.
@@ -139,10 +140,10 @@ int main(int argc, char** argv) {
         const auto stone = catalog.DefaultBlock("minecraft:stone"),
                    power = catalog.DefaultBlock("minecraft:redstone_block");
         auto place = [&](int x, uint16_t id) {
-            server.SetBlockIn(0, x, -50, 5, id);
+            server.blocks.Write({0, x, -50, 5}, id);
         };
         auto name = [&](int x) {
-            return BlockRegistry::Instance().Name(server.BlockAt(0, x, -50, 5));
+            return BlockRegistry::Instance().Name(server.dimensions.BlockAt({0, x, -50, 5}));
         };
         alice.Take<proto::BlockEntityDataPacket>();
         place(15, base);
@@ -178,7 +179,7 @@ int main(int argc, char** argv) {
     bob.Send(init2);
     bob.Settle();
     alice.Settle();
-    CHECK(server.InGamePlayers().size() == 2);
+    CHECK(server.players.InGame().size() == 2);
     const auto seenByAlice = alice.Take<proto::AddPlayerPacket>();
     CHECK(seenByAlice.size() == 1 && seenByAlice[0].username == "Bob");
     const auto seenByBob = bob.Take<proto::AddPlayerPacket>();
@@ -252,26 +253,26 @@ int main(int argc, char** argv) {
     const auto moves = bob.Take<proto::MovePlayerPacket>();
     CHECK(!moves.empty() && moves.back().position.x == 40.5f);
 
-    CHECK(server.SetBlock(1, -60, 1, "stone") == perlin::abi::Status::Ok);
+    CHECK(Put(server, 1, -60, 1, "stone"));
     bob.Settle();
     CHECK(bob.Take<proto::UpdateBlockPacket>().size() == 1);
     std::string block;
-    CHECK(server.GetBlock(1, -60, 1, block) == perlin::abi::Status::Ok && block == "minecraft:stone");
+    CHECK(NameAt(server, 1, -60, 1) == "minecraft:stone");
 
     {
-        CHECK(server.SetBlock(5, -50, 5, "sand") == perlin::abi::Status::Ok);
+        CHECK(Put(server, 5, -50, 5, "sand"));
         for (int i = 0; i < 60; i++)
             server.Tick();
         std::string here, top;
-        CHECK(server.GetBlock(5, -50, 5, top) == perlin::abi::Status::Ok && top == "minecraft:air");
-        CHECK(server.GetBlock(5, -60, 5, here) == perlin::abi::Status::Ok && here == "minecraft:sand");
-        CHECK(server.SetBlock(9, -60, 9, "stone") == perlin::abi::Status::Ok);
-        server.Mobs().SpawnPrimedTnt(9.5, -60, 10.5, 5);
+        CHECK(NameAt(server, 5, -50, 5) == "minecraft:air");
+        CHECK(NameAt(server, 5, -60, 5) == "minecraft:sand");
+        CHECK(Put(server, 9, -60, 9, "stone"));
+        server.actors.In(kOverworld).SpawnPrimedTnt(9.5, -60, 10.5, 5);
         for (int i = 0; i < 20; i++)
             server.Tick();
         std::string blasted, ground;
-        CHECK(server.GetBlock(9, -60, 9, blasted) == perlin::abi::Status::Ok && blasted == "minecraft:air");
-        CHECK(server.GetBlock(9, -61, 10, ground) == perlin::abi::Status::Ok && ground == "minecraft:air");
+        CHECK(NameAt(server, 9, -60, 9) == "minecraft:air");
+        CHECK(NameAt(server, 9, -61, 10) == "minecraft:air");
         alice.Drain();
         bob.Drain();
         alice.inbox.clear();
@@ -347,7 +348,7 @@ int main(int argc, char** argv) {
         alice.SettleFor<proto::UpdateBlockPacket>();
         bob.Settle();
         std::string name;
-        CHECK(server.GetBlock(2, -60, 2, name) == perlin::abi::Status::Ok && name == "minecraft:stone");
+        CHECK(NameAt(server, 2, -60, 2) == "minecraft:stone");
         const auto targetUpdates = [](std::vector<proto::UpdateBlockPacket> packets) {
             std::erase_if(packets, [](const auto& p) {
                 return p.position.x != 2 || p.position.y != -60 || p.position.z != 2 || p.layer != 0;
@@ -371,7 +372,7 @@ int main(int argc, char** argv) {
         distant.transaction.transactionData = farUse;
         alice.Send(distant);
         alice.Settle();
-        CHECK(server.GetBlock(120, -60, 120, name) != perlin::abi::Status::Ok || name == "minecraft:air");
+        CHECK(NameAt(server, 120, -60, 120).empty() || NameAt(server, 120, -60, 120) == "minecraft:air");
 
         proto::PlayerActionPacket dig;
         dig.runtimeEntityId = 1;
@@ -382,7 +383,7 @@ int main(int argc, char** argv) {
         alice.Send(dig);
         alice.Settle();
         bob.Settle();
-        CHECK(server.GetBlock(2, -60, 2, name) == perlin::abi::Status::Ok && name == "minecraft:air");
+        CHECK(NameAt(server, 2, -60, 2) == "minecraft:air");
         const auto broken = targetUpdates(bob.Take<proto::UpdateBlockPacket>());
         CHECK(broken.size() == 1 && static_cast<int32_t>(broken[0].blockRuntimeId) ==
                                         BlockRegistry::Instance().Hash(BlockRegistry::kAir));
@@ -405,7 +406,7 @@ int main(int argc, char** argv) {
         alice.Settle();
         CHECK(!alice.Take<proto::MobEquipmentPacket>().empty());
 
-        CHECK(server.GiveItem(server.FindByName("Alice")->Id(), "dirt", 5) == 0);
+        CHECK(Give(server, server.players.FindByName("Alice")->Id(), "dirt", 5) == 0);
         alice.Settle();
         CHECK(alice.Take<proto::InventoryContentPacket>().size() >= 1);
     }
@@ -413,7 +414,7 @@ int main(int argc, char** argv) {
     bob.endpoint->Close();
     alice.Settle();
     CHECK(alice.Take<proto::RemoveEntityPacket>().size() == 1);
-    CHECK(server.InGamePlayers().size() == 1);
+    CHECK(server.players.InGame().size() == 1);
 
     {
         const auto run = [&](const std::string& line) {
@@ -541,11 +542,11 @@ int main(int argc, char** argv) {
                 rain = rain || w.event == proto::LevelEventPacketEvent::StartRain;
                 thunder = thunder || w.event == proto::LevelEventPacketEvent::StartThunder;
             }
-            CHECK(rain && thunder && server.Raining() && server.Thundering());
+            CHECK(rain && thunder && server.weather.Raining() && server.weather.Thundering());
             run("/weather clear");
-            CHECK(!server.Raining());
+            CHECK(!server.weather.Raining());
             run("/gamerule doDaylightCycle false");
-            CHECK(server.RuleValue("dodaylightcycle") == 0 &&
+            CHECK(server.rules.Value("dodaylightcycle") == 0 &&
                   !alice.Take<proto::GameRulesChangedPacket>().empty());
             run("/gamerule dodaylightcycle");
             CHECK(texts().contains("Game rule doDaylightCycle is currently set to: false"));
@@ -553,22 +554,22 @@ int main(int argc, char** argv) {
             run("/gamerule doDaylightCycle maybe");
             CHECK(texts().contains("Invalid boolean"));
             run("/difficulty hard");
-            CHECK(!alice.Take<proto::SetDifficultyPacket>().empty() && server.Config().difficulty == 3);
+            CHECK(!alice.Take<proto::SetDifficultyPacket>().empty() && server.config.difficulty == 3);
             run("/difficulty");
             CHECK(texts().contains("The difficulty is Hard"));
             run("/difficulty easy");
             run("/defaultgamemode spectator");
-            CHECK(server.Config().gameMode == 6);
+            CHECK(server.config.gameMode == 6);
             run("/defaultgamemode creative");
             run("/setblock 5 60 5 stone");
             CHECK(texts().contains("Changed the block at 5, 60, 5"));
-            CHECK(server.GetBlock(5, 60, 5, out) == perlin::abi::Status::Ok && out.contains("stone"));
+            CHECK(NameAt(server, 5, 60, 5).contains("stone"));
             {
                 // Bars and walls take their connections from their neighbours, as the game's do.
                 run("/setblock 6 60 5 iron_bars");
                 run("/setblock 7 60 5 iron_bars");
                 const auto states = [&](int x, int y, int z) {
-                    return BlockRegistry::Instance().States(server.World(0).GetBlock(x, y, z));
+                    return BlockRegistry::Instance().States(server.dimensions.World(0).GetBlock(x, y, z));
                 };
                 const auto bit = [&](int x, int y, int z, const std::string& key) {
                     for (const auto& [k, v] : states(x, y, z))
@@ -665,8 +666,8 @@ int main(int argc, char** argv) {
                 {
                     std::string out;
                     run("/setblock 1 -60 0 furnace");
-                    Session* a = server.FindByName("Alice");
-                    CHECK(a && server.UseBlock(*a, 1, -60, 0));
+                    Session* a = server.players.FindByName("Alice");
+                    CHECK(a && server.blockUse.Use(*a, {kOverworld, 1, -60, 0}));
                     alice.Settle();
                     const auto opened = alice.Take<proto::ContainerOpenPacket>();
                     CHECK(opened.size() == 1 && opened[0].windowType == proto::WindowType::Furnace);
@@ -677,15 +678,14 @@ int main(int argc, char** argv) {
                     if (a && ore && coal && ingot) {
                         a->Inventory().container[0] = a->Inventory().MakeStack(ore->networkId, 2);
                         a->Inventory().container[1] = a->Inventory().MakeStack(coal->networkId, 1);
-                        server.SyncContainer(*a);
+                        server.windows.Sync(*a);
                         alice.Settle(5);
-                        CHECK(server.GetBlock(1, -60, 0, out) == perlin::abi::Status::Ok &&
-                              out.contains("lit_furnace"));
+                        CHECK(NameAt(server, 1, -60, 0).contains("lit_furnace"));
                         alice.Settle(200);
                         CHECK(a->Inventory().container[2].networkId == ingot->networkId &&
                               a->Inventory().container[2].count >= 1);
                         CHECK(!alice.Take<proto::ContainerSetDataPacket>().empty());
-                        server.CloseContainer(*a);
+                        server.windows.Close(*a);
                     }
                     const CatalogItem* log = BlockCatalog::Instance().ItemByName("minecraft:oak_log");
                     const CatalogItem* planks = BlockCatalog::Instance().ItemByName("minecraft:oak_planks");
@@ -724,7 +724,7 @@ int main(int argc, char** argv) {
                         CHECK(a->Inventory().craft[28].Empty());
                     }
                 }
-                if (Session* a = server.FindByName("Alice")) {
+                if (Session* a = server.players.FindByName("Alice")) {
                     alice.Settle(30);
                     run("/xp 30");
                     CHECK(a->XpLevel() == 3);
@@ -756,7 +756,7 @@ int main(int argc, char** argv) {
                         proto::PlayerAuthInputPacket still;
                         still.position = {static_cast<float>(a->X()), static_cast<float>(a->Y()),
                                           static_cast<float>(a->Z())};
-                        still.tick = server.TickCount() + 7000;
+                        still.tick = server.clock.tick + 7000;
                         alice.Send(still);
                         alice.Settle();
                         alice.inbox.clear();
@@ -821,23 +821,23 @@ int main(int argc, char** argv) {
                     if (pick && diamond) {
                         const auto count = [&](int16_t id) {
                             int n = 0;
-                            for (const auto& it : server.Items())
+                            for (const auto& it : server.items.All())
                                 if (it.stack.networkId == id)
                                     n += it.stack.count;
                             return n;
                         };
                         const int had = count(diamond->networkId);
                         a->Inventory().main[0] = ItemStack{};
-                        CHECK(server.SetBlock(1, -60, 2, "diamond_ore") == perlin::abi::Status::Ok);
-                        CHECK(server.PlayerBreak(*a, 1, -60, 2));
+                        CHECK(Put(server, 1, -60, 2, "diamond_ore"));
+                        CHECK(server.breaking.Break(*a, {kOverworld, 1, -60, 2}));
                         CHECK(count(diamond->networkId) == had);
                         a->Inventory().main[0] = a->Inventory().MakeStack(pick->networkId, 1);
-                        CHECK(server.SetBlock(1, -60, 2, "diamond_ore") == perlin::abi::Status::Ok);
-                        CHECK(server.PlayerBreak(*a, 1, -60, 2));
+                        CHECK(Put(server, 1, -60, 2, "diamond_ore"));
+                        CHECK(server.breaking.Break(*a, {kOverworld, 1, -60, 2}));
                         CHECK(count(diamond->networkId) == had + 1);
                         CHECK(a->Inventory().main[0].damage == 1);
                         size_t orbs = 0;
-                        for (const Mob& m : server.Mobs().All())
+                        for (const Mob& m : server.actors.In(kOverworld).All())
                             orbs += m.kind == 3 ? 1 : 0;
                         CHECK(orbs > 0);
                     }
@@ -853,9 +853,9 @@ int main(int argc, char** argv) {
                         const CatalogItem* leather = BlockCatalog::Instance().ItemByName("minecraft:leather");
                         const CatalogItem* beef = BlockCatalog::Instance().ItemByName("minecraft:beef");
                         CHECK(leather && beef);
-                        CHECK(server.Mobs().Attack(*a, cows[0].runtimeId, 100.0f));
+                        CHECK(server.actors.In(kOverworld).Attack(*a, cows[0].runtimeId, 100.0f));
                         int meat = 0;
-                        for (const auto& it : server.Items())
+                        for (const auto& it : server.items.All())
                             if (beef && it.stack.networkId == beef->networkId)
                                 meat += it.stack.count;
                         CHECK(meat >= 1);
@@ -886,7 +886,7 @@ int main(int argc, char** argv) {
         }
         {
             proto::AvailableCommandsPacket packet;
-            FillAvailableCommands(packet, server.Commands(), true);
+            FillAvailableCommands(packet, server.commands.All(), true);
             const proto::AvailableCommandsPacketCommandDataEntry* give = nullptr;
             const proto::AvailableCommandsPacketCommandDataEntry* gamemode = nullptr;
             for (const auto& e : packet.commandData) {
@@ -960,30 +960,30 @@ int main(int argc, char** argv) {
             noNewlines = noNewlines && !l.message.contains('\n');
         CHECK(noNewlines);
         run("/tick freeze");
-        const uint64_t frozenAt = server.TickCount();
+        const uint64_t frozenAt = server.clock.tick;
         server.Tick();
         server.Tick();
-        CHECK(server.TickCount() == frozenAt);
+        CHECK(server.clock.tick == frozenAt);
         run("/tick step 3");
         server.Tick();
         server.Tick();
         server.Tick();
         server.Tick();
-        CHECK(server.TickCount() == frozenAt + 3);
+        CHECK(server.clock.tick == frozenAt + 3);
         run("/tick unfreeze");
         run("/tick query");
         lines = alice.Take<proto::TextPacket>();
         CHECK(!lines.empty() && lines[0].message.contains("running normally"));
         server.RunConsoleCommand("op Bob");
-        CHECK(server.IsOperator("Bob", ""));
-        CHECK(server.PermissionOf("Bob", "") == "operator");
+        CHECK(server.access.IsOperator("Bob", ""));
+        CHECK(server.access.PermissionOf("Bob", "") == "operator");
         server.RunConsoleCommand("deop Bob");
-        CHECK(!server.IsOperator("Bob", ""));
-        CHECK(server.PermissionOf("Bob", "") == "member");
+        CHECK(!server.access.IsOperator("Bob", ""));
+        CHECK(server.access.PermissionOf("Bob", "") == "member");
         server.RunConsoleCommand("allowlist add Bob");
-        CHECK(server.IsWhitelisted("bob", ""));
+        CHECK(server.access.allowed.Contains("bob", ""));
         server.RunConsoleCommand("whitelist add Carol");
-        CHECK(server.IsWhitelisted("carol", ""));
+        CHECK(server.access.allowed.Contains("carol", ""));
         CHECK(fs::exists(config.dataDir + "/permissions.json") &&
               fs::exists(config.dataDir + "/allowlist.json"));
         CHECK(!fs::exists(config.dataDir + "/ops.json") && !fs::exists(config.dataDir + "/whitelist.json"));
@@ -1007,8 +1007,9 @@ int main(int argc, char** argv) {
         send(alice, "/execute in the_nether run tp @s 8 70 8");
         CHECK(alice.SettleFor<proto::LevelChunkPacket>(6000));
         // Cross-border portal setup below also needs the nearby columns, not just the first packet.
-        for (int i = 0; i < 6000 && (!server.World(1).Peek({0, 0}) || !server.World(1).Peek({0, 1}) ||
-                                     !server.World(1).Peek({1, 0}));
+        for (int i = 0; i < 6000 && (!server.dimensions.World(1).Peek({0, 0}) ||
+                                     !server.dimensions.World(1).Peek({0, 1}) ||
+                                     !server.dimensions.World(1).Peek({1, 0}));
              ++i)
             alice.Settle(1);
         const auto change = alice.Take<proto::ChangeDimensionPacket>();
@@ -1027,9 +1028,9 @@ int main(int argc, char** argv) {
         ack.action = proto::Action::DimensionChangeAck;
         alice.Send(ack);
         alice.Settle();
-        Session* a = server.FindByName("Alice");
+        Session* a = server.players.FindByName("Alice");
         CHECK(a && a->DimensionId() == 1);
-        CHECK(BlockRegistry::Instance().Name(server.BlockAt(1, 8, 0, 8)) == "minecraft:bedrock");
+        CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({1, 8, 0, 8})) == "minecraft:bedrock");
         send(alice, "/execute if dimension the_nether");
         CHECK(said(alice).contains("Test passed"));
         send(alice, "/execute unless entity @a[name=Bob,distance=..1000]");
@@ -1039,8 +1040,10 @@ int main(int argc, char** argv) {
         send(alice, "/execute as @s at @s if dimension overworld run say wrong place");
         CHECK(!said(alice).contains("wrong place"));
         send(alice, "/execute positioned 8 70 9 run setblock ~ ~ ~ obsidian");
-        CHECK(BlockRegistry::Instance().Name(server.BlockAt(1, 8, 70, 9)) == "minecraft:obsidian");
-        CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, 8, 70, 9)) != "minecraft:obsidian");
+        CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({1, 8, 70, 9})) ==
+              "minecraft:obsidian");
+        CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({0, 8, 70, 9})) !=
+              "minecraft:obsidian");
         const CatalogItem* flint = BlockCatalog::Instance().ItemByName("minecraft:flint_and_steel");
         if (flint && a) {
             send(alice, "/fill 5 69 12 8 73 12 obsidian");
@@ -1058,8 +1061,10 @@ int main(int argc, char** argv) {
             light.transaction.transactionData = use;
             alice.Send(light);
             alice.Settle();
-            CHECK(BlockRegistry::Instance().Name(server.BlockAt(1, 6, 70, 12)) == "minecraft:portal");
-            CHECK(BlockRegistry::Instance().Name(server.BlockAt(1, 7, 72, 12)) == "minecraft:portal");
+            CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({1, 6, 70, 12})) ==
+                  "minecraft:portal");
+            CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({1, 7, 72, 12})) ==
+                  "minecraft:portal");
             alice.inbox.clear();
             send(alice, "/tp @s 6.5 70 12.5");
             for (int i = 0; i < 40; i++)
@@ -1068,10 +1073,10 @@ int main(int argc, char** argv) {
             CHECK(back.size() == 1 && back[0].dimension == 0);
             CHECK(a->DimensionId() == 0);
             if (!back.empty())
-                CHECK(BlockRegistry::Instance().Name(server.BlockAt(
-                          0, static_cast<int>(std::floor(back[0].position.x)),
-                          static_cast<int>(std::floor(back[0].position.y - 1.62f)),
-                          static_cast<int>(std::floor(back[0].position.z)))) == "minecraft:portal");
+                CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt(
+                          {0, static_cast<int>(std::floor(back[0].position.x)),
+                           static_cast<int>(std::floor(back[0].position.y - 1.62f)),
+                           static_cast<int>(std::floor(back[0].position.z))})) == "minecraft:portal");
             alice.Send(ack);
             alice.Settle();
             send(alice, "/fill 0 -60 -10 4 -60 -6 end_portal_frame");
@@ -1099,7 +1104,7 @@ int main(int argc, char** argv) {
                     alice.Send(put);
                     alice.Settle(1);
                 }
-                CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, 2, -60, -8)) ==
+                CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({0, 2, -60, -8})) ==
                       "minecraft:end_portal");
                 alice.inbox.clear();
                 send(alice, "/tp @s 2.5 -60 -7.5");
@@ -1108,7 +1113,8 @@ int main(int argc, char** argv) {
                 CHECK(alice.SettleFor<proto::ChangeDimensionPacket>(3000));
                 const auto toEnd = alice.Take<proto::ChangeDimensionPacket>();
                 CHECK(toEnd.size() == 1 && toEnd[0].dimension == 2);
-                CHECK(BlockRegistry::Instance().Name(server.BlockAt(2, 100, 48, 0)) == "minecraft:obsidian");
+                CHECK(BlockRegistry::Instance().Name(server.dimensions.BlockAt({2, 100, 48, 0})) ==
+                      "minecraft:obsidian");
                 alice.Send(ack);
                 alice.Settle();
             }
@@ -1171,7 +1177,7 @@ int main(int argc, char** argv) {
         proto::SetLocalPlayerAsInitializedPacket initCarol;
         carol.Send(initCarol);
         carol.Settle();
-        CHECK(survival.GiveItem(1, "stone", 2) == 0);
+        CHECK(Give(survival, 1, "stone", 2) == 0);
         carol.Settle();
         carol.inbox.clear();
         proto::InventoryTransactionPacket place;
@@ -1184,7 +1190,7 @@ int main(int argc, char** argv) {
         carol.Send(place);
         carol.Settle();
         std::string n;
-        CHECK(survival.GetBlock(1, -60, 1, n) == perlin::abi::Status::Ok && n == "minecraft:stone");
+        CHECK(NameAt(survival, 1, -60, 1) == "minecraft:stone");
         carol.Send(place);
         carol.Settle();
         proto::PlayerActionPacket stop;
@@ -1192,7 +1198,7 @@ int main(int argc, char** argv) {
         stop.position = {1, -60, 1};
         carol.Send(stop);
         carol.Settle();
-        CHECK(survival.GetBlock(1, -60, 1, n) == perlin::abi::Status::Ok && n == "minecraft:stone");
+        CHECK(NameAt(survival, 1, -60, 1) == "minecraft:stone");
         proto::PlayerAuthInputPacket commit;
         commit.position = {0.5f, -58.38f, 0.5f};
         commit.inputData = {proto::InputData::ItemInteract};
@@ -1201,17 +1207,17 @@ int main(int argc, char** argv) {
         commit.transaction->data.blockPosition = {1, -60, 1};
         carol.Send(commit);
         carol.Settle();
-        CHECK(survival.GetBlock(1, -60, 1, n) == perlin::abi::Status::Ok && n == "minecraft:air");
+        CHECK(NameAt(survival, 1, -60, 1) == "minecraft:air");
         carol.inbox.clear();
         stop.position = {1, -64, 1};
         carol.Send(stop);
         carol.Settle();
-        CHECK(survival.GetBlock(1, -64, 1, n) == perlin::abi::Status::Ok && n == "minecraft:bedrock");
+        CHECK(NameAt(survival, 1, -64, 1) == "minecraft:bedrock");
 
         // Sprint state and the advertised movement attribute survive unrelated
         // attribute refreshes. StopSprinting wins on a mixed transition frame.
         {
-            auto* session = survival.FindSession(1);
+            auto* session = survival.players.Find(1);
             CHECK(session != nullptr);
             if (session) {
                 proto::PlayerAuthInputPacket movement;
@@ -1249,7 +1255,7 @@ int main(int argc, char** argv) {
         // Survival digging shows the crack animation: a start event with the break speed, a stop on abort.
         {
             const uint16_t stone = BlockCatalog::Instance().DefaultBlock("minecraft:stone");
-            survival.World(0).SetBlock(2, -60, 2, stone);
+            survival.dimensions.World(0).SetBlock(2, -60, 2, stone);
             carol.inbox.clear();
             proto::PlayerAuthInputPacket in;
             in.position = {0.5f, -58.38f, 0.5f};
@@ -1277,13 +1283,13 @@ int main(int argc, char** argv) {
             for (const auto& e : carol.Take<proto::LevelEventPacket>())
                 stopped |= e.event == proto::LevelEventPacketEvent::BlockStopBreak;
             CHECK(stopped);
-            CHECK(survival.GetBlock(2, -60, 2, n) == perlin::abi::Status::Ok && n == "minecraft:stone");
+            CHECK(NameAt(survival, 2, -60, 2) == "minecraft:stone");
         }
 
         // Breaking a block in survival drops it as an item next to the block.
         {
             const uint16_t dirt = BlockCatalog::Instance().DefaultBlock("minecraft:dirt");
-            survival.World(0).SetBlock(1, -60, 1, dirt);
+            survival.dimensions.World(0).SetBlock(1, -60, 1, dirt);
             carol.inbox.clear();
             proto::PlayerAuthInputPacket in;
             in.position = {0.5f, -58.38f, 0.5f};
@@ -1303,7 +1309,7 @@ int main(int argc, char** argv) {
             if (items.empty())
                 std::printf("survival break dropped no item\n");
             CHECK(items.size() == 1);
-            CHECK(survival.GetBlock(1, -60, 1, n) == perlin::abi::Status::Ok && n == "minecraft:air");
+            CHECK(NameAt(survival, 1, -60, 1) == "minecraft:air");
             if (!items.empty()) {
                 const uint64_t itemId = items[0].runtimeEntityId;
                 carol.Settle(60);
@@ -1330,8 +1336,8 @@ int main(int argc, char** argv) {
         {
             const auto placeWith = [&](const char* item, int bx, int by, int bz, int face, float clickY,
                                        float yaw) {
-                CHECK(survival.GiveItem(1, item, 1) == 0);
-                Session* c = survival.FindSession(1);
+                CHECK(Give(survival, 1, item, 1) == 0);
+                Session* c = survival.players.Find(1);
                 if (c)
                     for (int slot = 0; slot < PlayerInventory::kMainSlots; slot++)
                         if (!c->Inventory().main[slot].Empty() &&
@@ -1359,29 +1365,30 @@ int main(int argc, char** argv) {
                 carol.Settle();
             };
             const auto stateOf = [&](int bx, int by, int bz) {
-                return BlockCatalog::Instance().StateText(survival.World(0).GetBlock(bx, by, bz));
+                return BlockCatalog::Instance().StateText(survival.dimensions.World(0).GetBlock(bx, by, bz));
             };
             // Looking north (yaw 180): a furnace faces the player, south.
             placeWith("furnace", 3, -61, 0, 1, 1.0f, 180.0f);
             CHECK(stateOf(3, -60, 0).contains("cardinal_direction=south"));
             // Stairs placed looking east, on the upper half of a side face, are upside down.
-            survival.World(0).SetBlock(5, -60, 0, BlockCatalog::Instance().DefaultBlock("minecraft:stone"));
+            survival.dimensions.World(0).SetBlock(5, -60, 0,
+                                                  BlockCatalog::Instance().DefaultBlock("minecraft:stone"));
             placeWith("oak_stairs", 5, -60, 0, 4, 0.8f, 270.0f);
             const std::string stairs = stateOf(4, -60, 0);
             CHECK(stairs.contains("weirdo_direction=0") && stairs.contains("upside_down_bit=true"));
             // A slab placed into still water keeps the water in the second layer.
             const uint16_t water = BlockCatalog::Instance().DefaultBlock("minecraft:water");
-            survival.World(0).SetBlock(0, -60, 4, water);
+            survival.dimensions.World(0).SetBlock(0, -60, 4, water);
             placeWith("oak_slab", 0, -61, 4, 1, 1.0f, 0.0f);
             CHECK(stateOf(0, -60, 4).starts_with("minecraft:oak_slab"));
-            CHECK(survival.World(0).GetLiquid(0, -60, 4) == water);
+            CHECK(survival.dimensions.World(0).GetLiquid(0, -60, 4) == water);
             // Breaking it leaves the water behind.
-            CHECK(survival.PlayerBreak(*survival.FindSession(1), 0, -60, 4));
-            CHECK(survival.World(0).GetBlock(0, -60, 4) == water &&
-                  survival.World(0).GetLiquid(0, -60, 4) == 0);
+            CHECK(survival.breaking.Break(*survival.players.Find(1), {kOverworld, 0, -60, 4}));
+            CHECK(survival.dimensions.World(0).GetBlock(0, -60, 4) == water &&
+                  survival.dimensions.World(0).GetLiquid(0, -60, 4) == 0);
             // Stone cannot be placed into the player.
             placeWith("stone", 0, -61, 0, 1, 1.0f, 0.0f);
-            CHECK(survival.World(0).GetBlock(0, -60, 0) == BlockRegistry::kAir);
+            CHECK(survival.dimensions.World(0).GetBlock(0, -60, 0) == BlockRegistry::kAir);
             // Flint and steel sets fire on the ground.
             placeWith("flint_and_steel", -3, -61, -3, 1, 1.0f, 0.0f);
             CHECK(stateOf(-3, -60, -3).starts_with("minecraft:fire"));
@@ -1391,8 +1398,8 @@ int main(int argc, char** argv) {
         // player standing on it picks it up.
         {
             carol.inbox.clear();
-            CHECK(survival.GiveItem(1, "snowball", 1) == 0);
-            Session* c = survival.FindSession(1);
+            CHECK(Give(survival, 1, "snowball", 1) == 0);
+            Session* c = survival.players.Find(1);
             CHECK(c != nullptr);
             if (c) {
                 for (int slot = 0; slot < PlayerInventory::kMainSlots; slot++)
@@ -1420,12 +1427,13 @@ int main(int argc, char** argv) {
                 CHECK(snowball);
                 CHECK(c->Inventory().main[0].Empty());
 
-                Mob* arrow = survival.Mobs().SpawnProjectile(projectile::Arrow, -1.5, -55.0, 2.5, 0.0, -1.0,
-                                                             0.0, 999, true);
+                Mob* arrow =
+                    survival.actors.In(kOverworld)
+                        .SpawnProjectile(projectile::Arrow, -1.5, -55.0, 2.5, 0.0, -1.0, 0.0, 999, true);
                 CHECK(arrow != nullptr);
                 const uint64_t arrowId = arrow ? arrow->id : 0;
                 carol.Settle(10);
-                const Mob* stuck = survival.Mobs().Find(arrowId);
+                const Mob* stuck = survival.actors.In(kOverworld).Find(arrowId);
                 CHECK(stuck && stuck->stuck && stuck->y < -59.9 && stuck->y > -61.0);
                 proto::PlayerAuthInputPacket walk;
                 walk.position = {-1.5f, -58.38f, 2.5f};
@@ -1435,16 +1443,16 @@ int main(int argc, char** argv) {
                 for (const auto& tk : carol.Take<proto::TakeItemEntityPacket>())
                     picked |= tk.itemRuntimeId == arrowId && tk.takerRuntimeId == 1;
                 CHECK(picked);
-                CHECK(survival.Mobs().Find(arrowId) == nullptr);
+                CHECK(survival.actors.In(kOverworld).Find(arrowId) == nullptr);
             }
         }
 
         // Water flows out seven blocks on flat ground and drains when its source goes; lava next to
         // water hardens.
         {
-            ChunkManager& w = survival.World(0);
+            ChunkManager& w = survival.dimensions.World(0);
             const uint16_t water = BlockCatalog::Instance().DefaultBlock("minecraft:water");
-            survival.SetBlockIn(kOverworld, 20, -60, 20, water);
+            survival.blocks.Write({kOverworld, 20, -60, 20}, water);
             carol.Settle(80);
             const auto depthAt = [&](int x, int z) -> int {
                 const uint16_t id = w.GetBlock(x, -60, z);
@@ -1460,13 +1468,13 @@ int main(int argc, char** argv) {
             CHECK(depthAt(21, 20) == 1 && depthAt(20, 23) == 3);
             CHECK(depthAt(27, 20) == 7 && depthAt(28, 20) == -1);
             CHECK(depthAt(22, 22) == 4);
-            survival.SetBlockIn(kOverworld, 20, -60, 20, BlockRegistry::kAir);
+            survival.blocks.Write({kOverworld, 20, -60, 20}, BlockRegistry::kAir);
             carol.Settle(120);
             CHECK(depthAt(21, 20) == -1 && depthAt(25, 20) == -1);
             // Lava source beside still water turns to obsidian.
-            survival.SetBlockIn(kOverworld, 30, -60, 30, water);
-            survival.SetBlockIn(kOverworld, 31, -60, 30,
-                                BlockCatalog::Instance().DefaultBlock("minecraft:lava"));
+            survival.blocks.Write({kOverworld, 30, -60, 30}, water);
+            survival.blocks.Write({kOverworld, 31, -60, 30},
+                                  BlockCatalog::Instance().DefaultBlock("minecraft:lava"));
             carol.Settle(40);
             CHECK(BlockRegistry::Instance().Name(w.GetBlock(31, -60, 30)) == "minecraft:obsidian");
         }
@@ -1475,17 +1483,17 @@ int main(int argc, char** argv) {
         {
             const uint16_t farmland = BlockCatalog::Instance().DefaultBlock("minecraft:farmland");
             const uint16_t wheat = BlockCatalog::Instance().DefaultBlock("minecraft:wheat");
-            survival.World(0).SetBlock(-12, -61, -12, farmland);
-            survival.World(0).SetBlock(-12, -60, -12, wheat);
-            CHECK(survival.SetRule("randomtickspeed", 4096));
+            survival.dimensions.World(0).SetBlock(-12, -61, -12, farmland);
+            survival.dimensions.World(0).SetBlock(-12, -60, -12, wheat);
+            CHECK(survival.rules.Set("randomtickspeed", 4096));
             carol.Settle(40);
-            const uint16_t now = survival.World(0).GetBlock(-12, -60, -12);
+            const uint16_t now = survival.dimensions.World(0).GetBlock(-12, -60, -12);
             int growth = 0;
             for (const auto& [k, v] : BlockRegistry::Instance().States(now))
                 if (k == "growth")
                     growth = std::get<int32_t>(v);
             CHECK(BlockRegistry::Instance().Name(now) == "minecraft:wheat" && growth > 0);
-            CHECK(survival.SetRule("randomtickspeed", 1));
+            CHECK(survival.rules.Set("randomtickspeed", 1));
         }
         survival.Stop();
     }

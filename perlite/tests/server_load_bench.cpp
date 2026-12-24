@@ -342,7 +342,7 @@ int main(int argc, char** argv) {
             for (int y = by; y < by + height; y++)
                 for (int x = bx; x < bx + side; x++)
                     for (int z = bz; z < bz + side; z++)
-                        found += server.Chunks().GetBlock(x, y, z) == tntId;
+                        found += server.dimensions.World(kOverworld).GetBlock(x, y, z) == tntId;
             placed = found;
         }
         char light[160];
@@ -363,10 +363,11 @@ int main(int argc, char** argv) {
             // Primed TNT thrown into chunks nobody has loaded waits there, as in vanilla; it does
             // not count.
             size_t primed = 0;
-            for (const Mob& m : server.Mobs().All())
-                primed += m.kind == actorkind::PrimedTnt &&
-                          server.Chunks().Peek({static_cast<int>(std::floor(m.x)) >> 4,
-                                                static_cast<int>(std::floor(m.z)) >> 4});
+            for (const Mob& m : server.actors.In(kOverworld).All())
+                primed +=
+                    m.kind == actorkind::PrimedTnt && server.dimensions.World(kOverworld)
+                                                          .Peek({static_cast<int>(std::floor(m.x)) >> 4,
+                                                                 static_cast<int>(std::floor(m.z)) >> 4});
             peak = std::max(peak, primed);
             if (primed == 0 && ticks > 20)
                 break;
@@ -381,11 +382,12 @@ int main(int argc, char** argv) {
         tnt.Print("tnt");
         if (std::getenv("BENCH_DEBUG")) {
             int shown = 0;
-            for (const Mob& m : server.Mobs().All())
+            for (const Mob& m : server.actors.In(kOverworld).All())
                 if (m.kind == actorkind::PrimedTnt && shown++ < 5)
                     std::printf("  left: tnt at %.1f %.1f %.1f fuse %d loaded %d\n", m.x, m.y, m.z, m.fuse,
-                                server.Chunks().Peek({static_cast<int>(std::floor(m.x)) >> 4,
-                                                      static_cast<int>(std::floor(m.z)) >> 4}) != nullptr);
+                                server.dimensions.World(kOverworld)
+                                        .Peek({static_cast<int>(std::floor(m.x)) >> 4,
+                                               static_cast<int>(std::floor(m.z)) >> 4}) != nullptr);
             std::printf("  players at %.1f %.1f %.1f\n", clients[0]->x, clients[0]->y, clients[0]->z);
         }
     }

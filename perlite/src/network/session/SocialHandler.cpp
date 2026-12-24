@@ -6,7 +6,7 @@ namespace perlin::server {
         if (!Decode(body, p) || state != State::InGame)
             return;
         p.runtimeEntityId = runtimeId;
-        for (Session* other : server.InGamePlayers())
+        for (Session* other : server.players.InGame())
             if (other != this)
                 other->Send(p);
     }
@@ -17,7 +17,7 @@ namespace perlin::server {
             return;
         *skin = p.skin;
         p.uuid.bytes = uuid;
-        for (Session* other : server.InGamePlayers())
+        for (Session* other : server.players.InGame())
             if (other != this)
                 other->Send(p);
     }
@@ -26,7 +26,7 @@ namespace perlin::server {
         proto::TickSyncPacket p;
         if (!Decode(body, p))
             return;
-        p.responseTime = static_cast<int64_t>(server.TickCount());
+        p.responseTime = static_cast<int64_t>(server.clock.tick);
         Send(p);
     }
 
@@ -44,7 +44,7 @@ namespace perlin::server {
             return;
         p.entityId = runtimeId;
         p.xuid = xuid;
-        for (Session* other : server.InGamePlayers())
+        for (Session* other : server.players.InGame())
             if (other != this)
                 other->Send(p);
     }
@@ -53,7 +53,7 @@ namespace perlin::server {
         proto::LevelSoundEventPacket p;
         if (!Decode(body, p) || state != State::InGame)
             return;
-        for (Session* other : server.InGamePlayers())
+        for (Session* other : server.players.InGame())
             if (other != this)
                 other->Send(p);
     }
