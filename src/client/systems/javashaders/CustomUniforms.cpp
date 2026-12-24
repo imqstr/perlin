@@ -17,6 +17,9 @@ namespace perlin::jshader {
     }
 
     namespace {
+        // iris_TextureMat and perlinDynamicLights hold this many floats.
+        constexpr int kMaxComponents = 32;
+
         struct Value {
             double v[4] = {0, 0, 0, 0};
             int n = 1;
@@ -359,7 +362,7 @@ namespace perlin::jshader {
         PackDrawState draw;
         ctx.frame = frame;
         ctx.draw = &draw;
-        float tmp[16] = {};
+        float tmp[kMaxComponents] = {};
         int comps = 0;
         std::string base = name, swizzle;
         const size_t dot = name.find('.');
