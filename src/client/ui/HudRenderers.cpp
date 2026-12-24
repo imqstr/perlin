@@ -30,6 +30,48 @@ namespace perlin::ui {
     }
 
     namespace {
+        int NormalHearts(const HudState& s) {
+            return static_cast<int>(std::ceil(s.maxHealth / 2.0));
+        }
+    }
+
+    bool HeartsBlink(const HudState& s) {
+        return s.healthBlinkUntil > static_cast<int>(s.tick) &&
+               ((s.healthBlinkUntil - static_cast<int>(s.tick)) / 3) % 2 == 1;
+    }
+
+    bool HeartsShake(const HudState& s) {
+        return static_cast<int>(std::ceil(s.health)) + static_cast<int>(std::ceil(s.absorption)) <= 4;
+    }
+
+    int LiftedHeart(const HudState& s) {
+        if (!s.regeneration)
+            return -1;
+        const int heart = static_cast<int>(s.tick % static_cast<uint64_t>(std::ceil(s.maxHealth + 5.0f)));
+        return heart < NormalHearts(s) ? heart : -1;
+    }
+
+    bool HungerShakes(const HudState& s) {
+        return s.saturation <= 0.0f && s.tick % static_cast<uint64_t>(s.food * 3 + 1) == 0;
+    }
+
+    BubbleRow BubblesOf(const HudState& s) {
+        if (!s.Survival() || !(s.inWater || s.air < s.maxAir))
+            return {};
+        const int air = std::max(0, s.air);
+        const int full = static_cast<int>(std::ceil((air - 2) * 10.0 / s.maxAir));
+        return {full, static_cast<int>(std::ceil(air * 10.0 / s.maxAir)) - full};
+    }
+
+    LocatorDot LocatorDotOf(const LocatorMarker& m) {
+        return {std::floor(m.angle * 173.0f / 2.0f / 60.0f),
+                m.distance < 128.0f ? 0
+                : m.distance >= 332.0f
+                    ? 3
+                    : 1 + std::min(1, static_cast<int>((m.distance - 128.0f) / (332.0f - 128.0f) * 2.0f))};
+    }
+
+    namespace {
         void Tex(SceneWriter& w, const LNode& n, float x, float y, float size, const char* texture,
                  int zOffset = 0, float alpha = 1.0f) {
             ImageStyle st;
@@ -85,25 +127,21 @@ namespace perlin::ui {
             int absorption = static_cast<int>(std::ceil(s.absorption));
             const int rows = HealthRows(s);
             const int rowHeight = RowHeight(s);
-            const bool blinking = s.healthBlinkUntil > static_cast<int>(s.tick) &&
-                                  ((s.healthBlinkUntil - static_cast<int>(s.tick)) / 3) % 2 == 1;
-            const int regen =
-                s.regeneration
-                    ? static_cast<int>(s.tick % static_cast<uint64_t>(std::ceil(s.maxHealth + 5.0f)))
-                    : -1;
+            const bool blinking = HeartsBlink(s), shaking = HeartsShake(s);
+            const int lifted = LiftedHeart(s);
             JavaRandom random(static_cast<int64_t>(s.tick) * 312871);
             const HeartSet set = HeartsFor(s);
             const int total = static_cast<int>(std::ceil((s.maxHealth + std::ceil(s.absorption)) / 2.0f));
-            const int normalHearts = static_cast<int>(std::ceil(s.maxHealth / 2.0));
+            const int normalHearts = NormalHearts(s);
             int absorptionLeft = absorption;
             (void)rows;
             for (int i = total - 1; i >= 0; i--) {
                 const int row = i / 10, col = i % 10;
                 const float x = n.ax + col * 8;
                 float y = n.ay - row * rowHeight;
-                if (health + absorption <= 4)
+                if (shaking)
                     y += random.NextInt(2);
-                if (i < normalHearts && i == regen)
+                if (i == lifted)
                     y -= 2;
                 Tex(w, n, x, y, 9, blinking ? "heart_blink" : "heart_background", 0);
                 const int twice = i * 2;
@@ -145,11 +183,12 @@ namespace perlin::ui {
         void Hunger(const HudState& s, const LNode& n, SceneWriter& w) {
             JavaRandom random(static_cast<int64_t>(s.tick) * 312871);
             const bool effect = s.hungerEffect;
+            const bool shaking = HungerShakes(s);
             const float right = n.ax + 1;
             for (int i = 0; i < 10; i++) {
                 const float x = right - i * 8 - 9;
                 float y = n.ay;
-                if (s.saturation <= 0.0f && s.tick % static_cast<uint64_t>(s.food * 3 + 1) == 0)
+                if (shaking)
                     y += random.NextInt(3) - 1;
                 Tex(w, n, x, y, 9, effect ? "hunger_effect_background" : "hunger_background", 0);
                 const char* tex = nullptr;
@@ -163,14 +202,10 @@ namespace perlin::ui {
         }
 
         void Bubbles(const HudState& s, const LNode& n, SceneWriter& w) {
-            if (!s.Survival() || !(s.inWater || s.air < s.maxAir))
-                return;
-            const int air = std::max(0, s.air);
-            const int full = static_cast<int>(std::ceil((air - 2) * 10.0 / s.maxAir));
-            const int partial = static_cast<int>(std::ceil(air * 10.0 / s.maxAir)) - full;
+            const BubbleRow bubbles = BubblesOf(s);
             const float right = n.ax + 1;
-            for (int i = 0; i < full + partial; i++)
-                Tex(w, n, right - i * 8 - 9, n.ay, 9, i < full ? "bubble" : "bubble_pop");
+            for (int i = 0; i < bubbles.full + bubbles.popping; i++)
+                Tex(w, n, right - i * 8 - 9, n.ay, 9, i < bubbles.full ? "bubble" : "bubble_pop");
         }
 
         void Offhand(const HudState& s, float slotX, float slotY, float slotW, float slotH, int layer,
@@ -796,18 +831,14 @@ namespace perlin::ui {
             w.Image(x0, y0, 182, 5, n.layer, "textures/ui/locator_bg", bg);
             const float center = std::ceil((n.w - 9.0f) / 2.0f) + n.ax;
             for (const LocatorMarker& m : s.locator) {
-                const int index =
-                    m.distance < 128.0f ? 0
-                    : m.distance >= 332.0f
-                        ? 3
-                        : 1 + std::min(1, static_cast<int>((m.distance - 128.0f) / (332.0f - 128.0f) * 2.0f));
-                const float x = center + std::floor(m.angle * 173.0f / 2.0f / 60.0f);
+                const LocatorDot place = LocatorDotOf(m);
+                const float x = center + place.offset;
                 ImageStyle dot;
                 dot.r = static_cast<float>((m.color >> 16) & 255) / 255.0f;
                 dot.g = static_cast<float>((m.color >> 8) & 255) / 255.0f;
                 dot.b = static_cast<float>(m.color & 255) / 255.0f;
                 w.Image(x, y0 - 2.0f, 9, 9, n.layer + 1,
-                        "textures/ui/locator_bar_dot_" + std::to_string(index), dot);
+                        "textures/ui/locator_bar_dot_" + std::to_string(place.icon), dot);
                 if (m.pitch != 0) {
                     ImageStyle arrow;
                     w.Image(x + 1.0f, y0 + (m.pitch > 0 ? -6.0f : 6.0f), 7, 5, n.layer + 2,

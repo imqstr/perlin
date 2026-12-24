@@ -11,6 +11,7 @@ perlin_test_program(perlin_interface_tests SOURCES
     tests/interface/json_chest_parity_selftest.cpp
     tests/interface/hud_text_background_selftest.cpp
     tests/interface/hud_feed_selftest.cpp
+    tests/interface/hud_signature_selftest.cpp
     tests/interface/hud_overlays_selftest.cpp
     tests/interface/scrollbar_selftest.cpp
     tests/interface/font_cache_selftest.cpp

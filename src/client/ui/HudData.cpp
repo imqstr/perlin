@@ -1,9 +1,11 @@
 #include "client/ui/HudData.hpp"
 #include "client/ui/BackdropPolicy.hpp"
+#include "client/ui/HudRenderers.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "network/Transport.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <initializer_list>
 #include <cmath>
 #include <cstring>
@@ -565,21 +567,19 @@ namespace perlin::ui {
         mix(s.hudTextBackground);
         mix(s.hudContrast);
         mix(static_cast<uint64_t>(s.mode));
-        mixf(s.xpProgress);
+        mix(std::bit_cast<uint32_t>(s.xpProgress));
         mix(s.locatorActive);
         for (const HudEffect& e : s.effects) {
             mix(static_cast<uint64_t>(e.id));
             mix(static_cast<uint64_t>(e.amplifier));
-            mix(static_cast<uint64_t>(e.ticks < 0 ? 999999 : e.ticks / 20));
             mix(e.ambient);
         }
         for (const LocatorMarker& m : s.locator) {
-            mixf(m.angle * 4.0f);
+            const LocatorDot dot = LocatorDotOf(m);
+            mix(static_cast<uint64_t>(static_cast<int64_t>(dot.offset)));
+            mix(static_cast<uint64_t>(dot.icon));
             mix(static_cast<uint64_t>(m.pitch + 2));
             mix(m.color);
-            // The locator uses its last distance glyph beyond 332 blocks. Keep
-            // very distant but finite PlayerLocation coordinates out of lround.
-            mix(static_cast<uint64_t>(std::lround(std::clamp(m.distance, 0.0f, 332.0f) / 8.0f)));
         }
         mix(static_cast<uint64_t>(s.xpLevel));
         mix(static_cast<uint64_t>(s.armor));
@@ -635,21 +635,19 @@ namespace perlin::ui {
             mix(static_cast<uint64_t>(l.direction + 2));
             mixq(l.brightness);
         }
-        const bool animated = s.health + s.absorption <= 4.0f || s.regeneration ||
-                              s.healthBlinkUntil > static_cast<int>(s.tick) || s.saturation <= 0.0f;
-        if (animated)
-            mix(s.tick);
-        mixf(s.health);
-        mixf(s.displayHealth);
-        mixf(s.absorption);
-        mixf(s.maxHealth);
+        mix(HeartsBlink(s));
+        mix(static_cast<uint64_t>(LiftedHeart(s) + 1));
+        mix(HeartsShake(s) || HungerShakes(s) ? s.tick + 1 : 0);
+        mix(static_cast<uint64_t>(static_cast<int64_t>(std::ceil(s.health))));
+        mix(static_cast<uint64_t>(static_cast<int64_t>(std::ceil(s.displayHealth))));
+        mix(std::bit_cast<uint32_t>(s.absorption));
+        mix(std::bit_cast<uint32_t>(s.maxHealth));
         mix((s.poison ? 1u : 0u) | (s.wither ? 2u : 0u) | (s.freezing ? 4u : 0u) |
             (s.hungerEffect ? 8u : 0u) | (s.inWater ? 16u : 0u) | (s.regeneration ? 32u : 0u));
         mix(static_cast<uint64_t>(s.food));
-        mix(static_cast<uint64_t>(s.air));
-        mix(static_cast<uint64_t>(s.maxAir));
-        mix(s.saturation <= 0.0f);
-        mix(s.healthBlinkUntil > static_cast<int>(s.tick));
+        const BubbleRow bubbles = BubblesOf(s);
+        mix(static_cast<uint64_t>(bubbles.full));
+        mix(static_cast<uint64_t>(bubbles.popping));
         mixf(s.guiW);
         mixf(s.guiH);
         mix(s.chatOpen);
