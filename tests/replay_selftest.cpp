@@ -1,6 +1,6 @@
 #include "client/systems/replay/ReplayController.hpp"
 #include "client/systems/replay/ReplayPose.hpp"
-#include "client/systems/model/LocalActor.hpp"
+#include "client/systems/actor/LocalActor.hpp"
 
 #include <chrono>
 #include <algorithm>

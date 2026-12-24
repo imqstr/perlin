@@ -13,7 +13,7 @@
 #include "client/systems/particle/ParticleSystem.hpp"
 #include "client/systems/entity/ActorLook.hpp"
 #include "client/systems/entity/EntityAssets.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 
 #include <algorithm>

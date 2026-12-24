@@ -4,7 +4,7 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/input/Input.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/ChatLog.hpp"
 #include "client/ui/Hud.hpp"
 #include "client/systems/i18n/Lang.hpp"

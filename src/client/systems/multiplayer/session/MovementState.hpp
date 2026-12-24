@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/BedrockRiderRotation.hpp"
+#include "client/systems/actor/BedrockRiderRotation.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/MoveInput.hpp"
 #include <array>

@@ -1,7 +1,7 @@
 #pragma once
 #include "client/systems/config/ParticleDensity.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
-#include "client/systems/model/EmoteCatalog.hpp"
+#include "client/systems/actor/EmoteCatalog.hpp"
 #include "client/systems/config/FullscreenResolution.hpp"
 #include "client/systems/bindings/TouchState.hpp"
 #include "util/Platform.hpp"

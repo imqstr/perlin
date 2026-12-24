@@ -1,4 +1,4 @@
-#include "client/systems/model/GameMode.hpp"
+#include "world/level/GameMode.hpp"
 
 using namespace perlin::session;
 

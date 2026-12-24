@@ -3,9 +3,9 @@
 #include "client/systems/multiplayer/InventorySlots.hpp"
 
 #include "network/java/JavaPlayState.hpp"
-#include "client/systems/model/EntityTracker.hpp"
-#include "client/systems/model/MapMarker.hpp"
-#include "client/systems/model/StoredItem.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
+#include "client/systems/hud/MapMarker.hpp"
+#include "client/systems/hud/StoredItem.hpp"
 #include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "client/systems/multiplayer/session/VehicleCorrection.hpp"
 #include "network/java/JavaWindows.hpp"

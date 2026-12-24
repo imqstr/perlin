@@ -1,4 +1,4 @@
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "util/SimClock.hpp"
 
 #ifdef NDEBUG

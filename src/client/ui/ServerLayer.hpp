@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/HudStyle.hpp"
+#include "client/systems/hud/HudStyle.hpp"
 #include "client/ui/Scene.hpp"
 
 #include <cstdint>

@@ -1,7 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/model/LocalActor.hpp"
+#include "client/systems/actor/LocalActor.hpp"
 #include <cassert>
 #include <limits>
 int main() {

@@ -1,4 +1,4 @@
-#include "client/systems/model/ButtonPalette.hpp"
+#include "client/systems/hud/ButtonPalette.hpp"
 #include "client/ui/draw/SceneView.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 
@@ -228,8 +228,7 @@ namespace perlin::ui::draw {
             }
 
             bool Pressed(const SceneNode& n) const {
-                return !HasClass(n, "off") &&
-                       ((out.primaryDown && Hot(&n)) || HasClass(n, "latched"));
+                return !HasClass(n, "off") && ((out.primaryDown && Hot(&n)) || HasClass(n, "latched"));
             }
 
             static bool CreatesContext(const Ctx& c) {

@@ -1,4 +1,4 @@
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"

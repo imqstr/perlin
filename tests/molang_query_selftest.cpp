@@ -1,7 +1,7 @@
 // Molang query codes: the code-based entity fast path must return exactly what
 // the original string-matching path returns, and expressions evaluated through
 // a host with QueryFast must equal evaluation through Query alone.
-#include "client/systems/model/Molang.hpp"
+#include "client/systems/actor/Molang.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
 
 #include <chrono>

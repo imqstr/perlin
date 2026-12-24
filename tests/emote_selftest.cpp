@@ -1,5 +1,5 @@
 #include "client/screen/screens/EmoteWheel.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/multiplayer/bedrock/Emote.hpp"
 
 #include <chrono>

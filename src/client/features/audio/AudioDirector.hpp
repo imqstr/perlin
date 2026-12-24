@@ -14,7 +14,7 @@
 #include "world/level/block/BlockPalette.hpp"
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/config/Options.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
 

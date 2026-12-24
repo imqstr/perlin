@@ -1,7 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/model/PacketRecording.hpp"
+#include "client/systems/replay/PacketRecording.hpp"
 #include "client/systems/replay/JavaSessionCache.hpp"
 #include "network/java/JavaChunks.hpp"
 

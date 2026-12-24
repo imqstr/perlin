@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/multiplayer/session/VersionRules.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/player/Targeting.hpp"

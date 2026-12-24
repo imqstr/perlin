@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/RayBox.hpp"
+#include "client/systems/actor/RayBox.hpp"
 #include "world/movement/SineTable.hpp"
 
 #include <cmath>

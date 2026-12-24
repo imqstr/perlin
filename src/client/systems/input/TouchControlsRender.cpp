@@ -1,6 +1,6 @@
 #include "client/systems/input/TouchControls.hpp"
 #include "client/systems/config/UiExperiments.hpp"
-#include "client/systems/model/ButtonPalette.hpp"
+#include "client/systems/hud/ButtonPalette.hpp"
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/input/TouchLayout.hpp"
 #include "client/systems/gfx/RenderContext.hpp"

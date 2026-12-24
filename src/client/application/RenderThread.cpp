@@ -6,7 +6,7 @@
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/diagnostics/SampleProfiler.hpp"
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"

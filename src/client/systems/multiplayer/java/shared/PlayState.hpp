@@ -17,7 +17,7 @@
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaAttackCooldown.hpp"
 #include "network/java/1.12.2/Java1122Extras.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 
 #include <array>
 #include <chrono>

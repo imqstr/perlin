@@ -6,8 +6,8 @@
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
-#include "client/systems/model/HudState.hpp"
-#include "client/systems/model/MapMarker.hpp"
+#include "client/systems/hud/HudState.hpp"
+#include "client/systems/hud/MapMarker.hpp"
 #include "client/systems/sprites/ItemDisplay.hpp"
 
 #include <glm/glm.hpp>

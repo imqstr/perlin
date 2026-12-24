@@ -3,7 +3,7 @@
 #include "client/features/mods/ModViews.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/i18n/Lang.hpp"
-#include "client/systems/model/BlockEntities.hpp"
+#include "client/systems/blocks/BlockEntities.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
 #include "client/systems/player/Interaction.hpp"

@@ -1,7 +1,7 @@
 #include "network/java/JavaWorldEvents.hpp"
 #include "network/java/JavaChat.hpp"
 #include "network/java/JavaLegacyBlocks.hpp"
-#include "client/systems/model/BlockEntities.hpp"
+#include "client/systems/blocks/BlockEntities.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <cmath>

@@ -1,5 +1,5 @@
 #include "client/systems/entity/JavaAnimation.hpp"
-#include "client/systems/model/Emote.hpp"
+#include "client/systems/actor/Emote.hpp"
 #include "util/Angles.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <iostream>

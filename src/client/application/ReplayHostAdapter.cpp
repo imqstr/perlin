@@ -1,4 +1,4 @@
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/application/ReplayHostAdapter.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/ScreenManager.hpp"

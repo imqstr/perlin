@@ -1,11 +1,11 @@
 #pragma once
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/ui/Notifications.hpp"
 #include "perlin_abi.h"
 #include "client/features/mods/ScreenReplacements.hpp"
 #include "host/PluginDataCodec.hpp"
 #include "client/systems/camera/Camera.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/input/InputManager.hpp"

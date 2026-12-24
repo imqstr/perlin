@@ -1,7 +1,7 @@
 #include "client/features/worldview/SleepingBed.hpp"
 
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "world/level/Level.hpp"
 #include "world/level/block/BlockPalette.hpp"
 

@@ -6,7 +6,7 @@
 #include "network/java/1.12.2/Java1122Chunks.hpp"
 #include "network/java/JavaActorFields.hpp"
 #include "network/java/JavaTextures.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "world/level/Level.hpp"
 
 namespace perlin::physics::java189 {

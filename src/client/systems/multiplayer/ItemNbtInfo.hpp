@@ -1,7 +1,7 @@
 #pragma once
 
-#include "client/systems/model/CrossbowState.hpp"
-#include "client/systems/model/StoredItem.hpp"
+#include "world/item/CrossbowState.hpp"
+#include "client/systems/hud/StoredItem.hpp"
 #include "client/systems/multiplayer/BookDocument.hpp"
 #include <cstdint>
 #include <optional>

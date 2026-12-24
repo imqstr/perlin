@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/Emote.hpp"
+#include "client/systems/actor/Emote.hpp"
 #include "client/systems/multiplayer/session/PlayerActions.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 

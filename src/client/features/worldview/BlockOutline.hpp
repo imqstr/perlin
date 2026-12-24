@@ -2,8 +2,8 @@
 
 #include "client/systems/blocks/BlockOutlineShape.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
-#include "client/systems/model/BlockEntities.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/blocks/BlockEntities.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/player/InteractionRules.hpp"
 #include "world/level/block/BlockPalette.hpp"

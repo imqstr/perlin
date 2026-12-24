@@ -1,5 +1,5 @@
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/model/EntityScale.hpp"
+#include "client/systems/actor/EntityScale.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/camera/CameraEffects.hpp"

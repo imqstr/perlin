@@ -4,7 +4,7 @@
 #include "client/systems/config/Options.hpp"
 #include "client/systems/gfx/BedrockLighting.hpp"
 #include "client/systems/input/Zoom.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/player/DamageEffect.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "util/Env.hpp"

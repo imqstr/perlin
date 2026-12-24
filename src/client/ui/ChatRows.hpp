@@ -1,6 +1,6 @@
 #pragma once
 
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/JsonUi.hpp"
 #include "client/ui/UiExpr.hpp"
 #include <jsonui/detail/UiLayout.hpp>

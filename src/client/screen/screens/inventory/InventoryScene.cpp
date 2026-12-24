@@ -1,6 +1,6 @@
 #include "client/screen/screens/inventory/RecipeBook.hpp"
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
-#include "client/systems/model/EffectData.hpp"
+#include "client/systems/hud/EffectData.hpp"
 #include "util/Platform.hpp"
 
 namespace perlin::ui {

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 
 namespace perlin::entity {
     // Network slots are main/offhand. Pose attachments and fallback drawing

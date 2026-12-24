@@ -12,7 +12,7 @@
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/TestEnvironment.hpp"
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 

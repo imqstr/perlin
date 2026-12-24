@@ -5,7 +5,7 @@
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/systems/player/InteractionRules.hpp"
 #include "client/systems/renderer/CustomSky.hpp"
 #include "client/systems/renderer/FrameContext.hpp"

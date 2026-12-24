@@ -1,7 +1,7 @@
 #include "client/systems/player/LocalPlayer.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "client/systems/model/EntityMotion.hpp"
+#include "client/systems/actor/EntityMotion.hpp"
 #include "client/systems/player/DrivenVehicle.hpp"
 #include "protocol/Packets.hpp"
 

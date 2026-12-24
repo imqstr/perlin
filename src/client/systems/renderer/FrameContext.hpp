@@ -1,6 +1,6 @@
 #pragma once
 #include "client/systems/config/Options.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"

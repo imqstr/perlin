@@ -9,7 +9,7 @@
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/input/TouchControls.hpp"
-#include "client/systems/model/EntityMotion.hpp"
+#include "client/systems/actor/EntityMotion.hpp"
 #include "client/systems/player/DamageEffect.hpp"
 #include "client/systems/player/InteractionRules.hpp"
 #include "client/systems/player/PlayerFov.hpp"

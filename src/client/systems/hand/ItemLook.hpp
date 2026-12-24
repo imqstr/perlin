@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/SpearTiming.hpp"
+#include "client/systems/actor/SpearTiming.hpp"
 
 #include <cstdint>
 #include <string>

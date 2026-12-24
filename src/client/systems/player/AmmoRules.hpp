@@ -1,6 +1,6 @@
 #pragma once
-#include "client/systems/model/Equipment.hpp"
-#include "client/systems/model/GameMode.hpp"
+#include "client/systems/player/Equipment.hpp"
+#include "world/level/GameMode.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/item/Items.hpp"
 

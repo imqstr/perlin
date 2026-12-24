@@ -99,7 +99,7 @@ perlin_selftest(ui_layout_selftest tests/ui_layout_selftest.cpp ${PERLIN_UI_LAYO
 
 perlin_selftest(screen_animation_selftest
     tests/screen_animation_selftest.cpp
-    src/client/systems/model/EffectData.cpp)
+    src/client/systems/hud/EffectData.cpp)
 
 perlin_selftest(crosshair_selftest tests/crosshair_selftest.cpp
     src/client/ui/Crosshair.cpp)
@@ -173,7 +173,7 @@ add_test(NAME block_classify_fallback
             "${CMAKE_BINARY_DIR}/block_classify_empty" "${CMAKE_SOURCE_DIR}/tests/block_classify_fallback_golden.txt"
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/block_classify_empty")
 
-add_executable(targeting_selftest tests/targeting_selftest.cpp src/client/systems/model/RayBox.cpp)
+add_executable(targeting_selftest tests/targeting_selftest.cpp src/client/systems/actor/RayBox.cpp)
 target_include_directories(targeting_selftest PRIVATE src "${glm_SOURCE_DIR}")
 target_compile_features(targeting_selftest PRIVATE cxx_std_23)
 add_test(NAME targeting_selftest COMMAND targeting_selftest)

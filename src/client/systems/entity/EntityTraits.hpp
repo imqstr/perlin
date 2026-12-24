@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/ProjectileMotion.hpp"
+#include "client/systems/actor/ProjectileMotion.hpp"
 
 #include <string_view>
 

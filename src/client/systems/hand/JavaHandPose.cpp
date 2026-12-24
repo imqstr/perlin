@@ -2,7 +2,7 @@
 
 #include "client/systems/hand/PoseMath.hpp"
 #include "client/systems/hand/SpearAnimation.hpp"
-#include "client/systems/model/ClassicVisuals.hpp"
+#include "client/systems/actor/ClassicVisuals.hpp"
 #include "client/systems/sprites/ItemDisplay.hpp"
 
 #include <algorithm>

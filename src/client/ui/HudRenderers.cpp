@@ -3,7 +3,7 @@
 #include "client/ui/HudRenderers.hpp"
 #include "client/systems/text/WrapFormattedText.hpp"
 #include "client/ui/UiExpr.hpp"
-#include "client/systems/model/EffectData.hpp"
+#include "client/systems/hud/EffectData.hpp"
 #include "client/systems/text/McFont.hpp"
 
 #include <algorithm>

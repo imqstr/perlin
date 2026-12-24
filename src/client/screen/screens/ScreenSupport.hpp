@@ -4,7 +4,7 @@
 #include "client/screen/ScreenHost.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/input/InputManager.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 
 #include <glm/glm.hpp>

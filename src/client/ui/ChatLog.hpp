@@ -3,8 +3,8 @@
 #include "network/java/JavaChat.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include "client/ui/JsonUi.hpp"
-#include "client/systems/model/CommandInfo.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/CommandInfo.hpp"
+#include "client/systems/hud/HudState.hpp"
 
 #include <algorithm>
 #include <cstddef>

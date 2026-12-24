@@ -1,5 +1,5 @@
 #include "client/systems/replay/JavaSessionCache.hpp"
-#include "client/systems/model/LocalActor.hpp"
+#include "client/systems/actor/LocalActor.hpp"
 #include "client/systems/replay/ReplayPose.hpp"
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include "network/java/1.20.1/Java1201.hpp"

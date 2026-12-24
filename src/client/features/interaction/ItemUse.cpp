@@ -3,7 +3,7 @@
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "client/systems/model/SpearTiming.hpp"
+#include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/player/AmmoRules.hpp"
 #include "client/systems/player/OffhandRules.hpp"
 #include "client/systems/player/InteractionRules.hpp"

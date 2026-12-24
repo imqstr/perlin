@@ -1,4 +1,4 @@
-#include "client/systems/model/GameMode.hpp"
+#include "world/level/GameMode.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/StatusEffect.hpp"

@@ -3,7 +3,7 @@
 #include "client/systems/entity/EntityQuery.hpp"
 #include "client/systems/entity/PersonaAnimation.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
-#include "client/systems/model/EntityScale.hpp"
+#include "client/systems/actor/EntityScale.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
 #include "client/systems/particle/ParticleSystem.hpp"
 #include "client/systems/entity/BlockEntityView.hpp"

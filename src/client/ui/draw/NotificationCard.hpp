@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/ButtonPalette.hpp"
+#include "client/systems/hud/ButtonPalette.hpp"
 #include "client/ui/Notifications.hpp"
 #include "client/ui/draw/Canvas.hpp"
 #include "client/systems/text/WrapFormattedText.hpp"
@@ -25,8 +25,10 @@ namespace perlin::ui::draw {
         const int inset = width >= 132 ? 32 : 8;
         const int content = width - inset - 8;
         const bool warning = item.kind == NoticeKind::Warning;
-        const auto accent = Rgb(warning ? 0xffce55 : item.kind == NoticeKind::Social ? 0xa9baff :
-                                item.kind == NoticeKind::Plugin ? 0x79d9f7 : 0x92df68);
+        const auto accent = Rgb(warning                           ? 0xffce55
+                                : item.kind == NoticeKind::Social ? 0xa9baff
+                                : item.kind == NoticeKind::Plugin ? 0x79d9f7
+                                                                  : 0x92df68);
         const auto fit = [&](std::string text, bool bold, bool more) {
             if (!more && font.Width(text, 1.f, bold) <= content)
                 return text;
@@ -94,14 +96,16 @@ namespace perlin::ui::draw {
         c.Text(face, title, inset, 15, accent);
         face.bold = false;
         for (int i = 0; i < count; ++i) {
-            const bool more = i + 1 == count && (static_cast<int>(lines.size()) > count || item.body.size() > 2048);
+            const bool more =
+                i + 1 == count && (static_cast<int>(lines.size()) > count || item.body.size() > 2048);
             c.Text(face, fit(lines[i], false, more), inset, 28 + 10 * i, Rgb(0xf0f1f3));
         }
         const CardSize size{width, height, dismissible};
         if (dismissible) {
             const auto button = size.DismissTarget(item.serial, 0, 0, 1);
             c.Solid(button.x, button.y, button.w, button.h, Rgb(0, 155));
-            c.Text(face, "Dismiss", std::floor((w - font.Width("Dismiss")) / 2), button.y + 11, Rgb(0xffffff));
+            c.Text(face, "Dismiss", std::floor((w - font.Width("Dismiss")) / 2), button.y + 11,
+                   Rgb(0xffffff));
             // A separate retained batch toggles on hover without rebuilding the text.
             c.SetShift(1);
             const auto white = Rgb(0xffffff);

@@ -1,8 +1,8 @@
 #pragma once
 
 #include "client/systems/camera/CameraEffects.hpp"
-#include "client/systems/model/BlockEntities.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/blocks/BlockEntities.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/multiplayer/DduiState.hpp"
 #include "client/systems/multiplayer/InventorySlots.hpp"
 #include "client/systems/multiplayer/InventorySnapshots.hpp"

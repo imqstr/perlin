@@ -1,4 +1,4 @@
-#include "client/systems/model/EntityVisibility.hpp"
+#include "client/systems/actor/EntityVisibility.hpp"
 #include <iostream>
 #include <limits>
 using namespace perlin::entity;

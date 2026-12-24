@@ -1,6 +1,6 @@
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/hand/JumpTilt.hpp"
-#include "client/systems/model/ProjectileMotion.hpp"
+#include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/sprites/ItemData.hpp"

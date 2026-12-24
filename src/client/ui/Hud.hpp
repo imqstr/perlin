@@ -2,7 +2,7 @@
 #include "client/ui/Crosshair.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/ui/HudData.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/JsonUi.hpp"
 #include "client/ui/UiBackend.hpp"
 #include "client/ui/SceneEmit.hpp"

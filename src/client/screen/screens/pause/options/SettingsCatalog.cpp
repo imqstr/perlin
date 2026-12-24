@@ -1,5 +1,5 @@
 #include "client/systems/javashaders/GlslangBridge.hpp"
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "SettingsIcons.hpp"
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"

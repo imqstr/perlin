@@ -1,6 +1,6 @@
 #pragma once
 #include "ModPanel.hpp"
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "options/SettingsPanel.hpp"
 #include "client/screen/OverlayScreen.hpp"
 #include "client/ui/Scene.hpp"

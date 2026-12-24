@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/screen/OverlayScreen.hpp"
 #include "client/ui/Scene.hpp"
 #include "client/ui/Scrollbar.hpp"

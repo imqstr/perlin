@@ -3,7 +3,7 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/features/worldview/SleepingBed.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/model/SpearTiming.hpp"
+#include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/multiplayer/InventorySlots.hpp"
 
 namespace perlin::worldview {

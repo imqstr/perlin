@@ -1,4 +1,4 @@
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/entity/HeldItemView.hpp"
 #include "network/bedrock/EntityMetadata.hpp"
 #include "network/Stream.hpp"

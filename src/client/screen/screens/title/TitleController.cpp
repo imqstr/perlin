@@ -1,5 +1,5 @@
 #include "AccountPanel.hpp"
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/screen/screens/title/TitleController.hpp"
 #include "network/java/JavaTarget.hpp"
 #include "client/ui/TitleProtocolPicker.hpp"
@@ -69,9 +69,9 @@ namespace perlin::screen {
                         title.page == ui::TitlePage::AccountSignIn));
 
         SyncTitleAccounts();
-        if (ui::UiExperiments() && (title.page == ui::TitlePage::Accounts ||
-                                    title.page == ui::TitlePage::AccountName ||
-                                    title.page == ui::TitlePage::AccountSignIn)) {
+        if (ui::UiExperiments() &&
+            (title.page == ui::TitlePage::Accounts || title.page == ui::TitlePage::AccountName ||
+             title.page == ui::TitlePage::AccountSignIn)) {
             ui::account_panel::Refresh(title);
             const auto& p = title.accountPanel;
             if (title.page == ui::TitlePage::Accounts && p.dialog == ui::AccountDialog::None)
@@ -358,8 +358,8 @@ namespace perlin::screen {
                         p.focused = true;
                     else if (special && t.key == Key::Enter)
                         p.focused = false;
-                    else if (p.focused && ui::TextEdit::Focused().Apply(
-                                 t, p.search, ui::TextLimits{.maxBytes = 96}))
+                    else if (p.focused &&
+                             ui::TextEdit::Focused().Apply(t, p.search, ui::TextLimits{.maxBytes = 96}))
                         title.accountScroll = 0;
                 }
             } else if (title::IsReplayPage(title.page)) {
@@ -566,8 +566,8 @@ namespace perlin::screen {
         if (title.page == ui::TitlePage::Accounts) {
             if (ui::UiExperiments()) {
                 const auto& p = title.accountPanel;
-                signature += "|" + p.search + "|" + std::to_string(int(p.dialog)) + "|" + p.target +
-                             "|" + p.partner + "|" + std::to_string(p.edition) + (p.focused ? caret : "-");
+                signature += "|" + p.search + "|" + std::to_string(int(p.dialog)) + "|" + p.target + "|" +
+                             p.partner + "|" + std::to_string(p.edition) + (p.focused ? caret : "-");
             }
             for (const ui::AccountRow& a : title.accounts)
                 signature += "|" + a.id + a.name + (a.active ? "*" : "") +

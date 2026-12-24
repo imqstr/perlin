@@ -3,7 +3,7 @@
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/input/InputManager.hpp"
-#include "client/systems/model/Equipment.hpp"
+#include "client/systems/player/Equipment.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "client/systems/player/component/shared/Crawling.hpp"

@@ -1,4 +1,4 @@
-#include "client/systems/model/Molang.hpp"
+#include "client/systems/actor/Molang.hpp"
 #include <vector>
 // Builds Perlin's MoLang facade against the standalone library and checks the
 // structure-of-arrays batch path used by particles and animation.

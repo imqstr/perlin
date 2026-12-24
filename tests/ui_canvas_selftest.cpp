@@ -1,5 +1,5 @@
 #include "client/systems/config/UiExperiments.hpp"
-#include "client/systems/model/ButtonPalette.hpp"
+#include "client/systems/hud/ButtonPalette.hpp"
 #include "client/ui/draw/SceneView.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include "client/ui/GuiScale.hpp"

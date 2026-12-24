@@ -1,7 +1,7 @@
 #include "../PlayerRig.hpp"
 #include "network/java/JavaPlayState.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
-#include "client/systems/model/BlockEntities.hpp"
+#include "client/systems/blocks/BlockEntities.hpp"
 #include <cstdlib>
 #include <iostream>
 using namespace perlin;

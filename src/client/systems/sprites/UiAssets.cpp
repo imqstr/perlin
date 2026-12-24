@@ -1,6 +1,6 @@
 #include "client/systems/sprites/UiImagePath.hpp"
 #include "client/systems/sprites/PackFileLookup.hpp"
-#include "client/systems/model/DialFrames.hpp"
+#include "client/systems/hud/DialFrames.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/sprites/IconCursor.hpp"
 #include "client/systems/sprites/ItemDisplay.hpp"

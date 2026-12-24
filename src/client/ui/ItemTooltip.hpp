@@ -1,6 +1,6 @@
 #pragma once
 
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/Scene.hpp"
 
 #include <cstdint>

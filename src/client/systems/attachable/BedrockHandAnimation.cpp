@@ -1,7 +1,7 @@
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/model/EntityScale.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityScale.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "world/movement/SineTable.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>

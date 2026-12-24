@@ -1,7 +1,7 @@
 #include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
-#include "client/systems/model/EffectData.hpp"
+#include "client/systems/hud/EffectData.hpp"
 
 namespace perlin {
     using namespace proto;

@@ -1,6 +1,6 @@
 #include "client/systems/player/OffhandRules.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
-#include "client/systems/model/DialFrames.hpp"
+#include "client/systems/hud/DialFrames.hpp"
 #include <numbers>
 #include <cmath>
 #include "client/features/worldview/GameTick.hpp"

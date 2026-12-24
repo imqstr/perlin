@@ -1,7 +1,7 @@
 #pragma once
 
 #include "client/screen/screens/inventory/SlotAddress.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/ui/Scene.hpp"
 

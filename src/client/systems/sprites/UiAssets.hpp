@@ -5,7 +5,7 @@
 #include "client/systems/sprites/UiTextureMeta.hpp"
 #include <cstdint>
 #include "client/systems/resources/TextureLoader.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 
 #include <memory>
 #include <mutex>

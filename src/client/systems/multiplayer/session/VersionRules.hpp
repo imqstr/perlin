@@ -1,6 +1,6 @@
 #pragma once
-#include "client/systems/model/HudStyle.hpp"
-#include "client/systems/model/PlayerModel.hpp"
+#include "client/systems/hud/HudStyle.hpp"
+#include "client/systems/actor/PlayerModel.hpp"
 #include "network/java/JavaVersions.hpp"
 
 #include <cstdint>

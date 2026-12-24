@@ -7,7 +7,7 @@
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/input/InputManager.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/renderer/FrameContext.hpp"

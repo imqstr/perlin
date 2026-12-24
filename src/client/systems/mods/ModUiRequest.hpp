@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include <string>
 
 namespace perlin::mods {

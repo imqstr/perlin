@@ -1,23 +1,23 @@
 set(PERLIN_PROJECTILE_MOTION_SOURCES
-    src/client/systems/model/ProjectileMotion.cpp
-    src/client/systems/model/RayBox.cpp)
+    src/client/systems/actor/ProjectileMotion.cpp
+    src/client/systems/actor/RayBox.cpp)
 
 set(PERLIN_ENTITY_TRACKER_SOURCES
-    src/client/systems/model/EntityTracker.cpp
-    src/client/systems/model/EntityMotion.cpp
-    src/client/systems/model/system/bedrock/ActorTick.cpp
-    src/client/systems/model/system/java/ActorTick.cpp
-    src/client/systems/model/system/java/BoatRowingSystem.cpp
-    src/client/systems/model/system/shared/DroppedItemSystem.cpp
-    src/client/systems/model/system/bedrock/FallingSystem.cpp
-    src/client/systems/model/system/bedrock/ProjectileSystem.cpp
-    src/client/systems/model/system/shared/FallingMotion.cpp
-    src/client/systems/model/system/java/FallingSystem.cpp
-    src/client/systems/model/system/java/ProjectileSystem.cpp
-    src/client/systems/model/system/shared/ProjectileFlight.cpp
-    src/client/systems/model/system/shared/InterpolationSystem.cpp
-    src/client/systems/model/system/shared/SquishSystem.cpp
-    src/client/systems/model/system/shared/StartTickSystem.cpp
+    src/client/systems/actor/EntityTracker.cpp
+    src/client/systems/actor/EntityMotion.cpp
+    src/client/systems/actor/system/bedrock/ActorTick.cpp
+    src/client/systems/actor/system/java/ActorTick.cpp
+    src/client/systems/actor/system/java/BoatRowingSystem.cpp
+    src/client/systems/actor/system/shared/DroppedItemSystem.cpp
+    src/client/systems/actor/system/bedrock/FallingSystem.cpp
+    src/client/systems/actor/system/bedrock/ProjectileSystem.cpp
+    src/client/systems/actor/system/shared/FallingMotion.cpp
+    src/client/systems/actor/system/java/FallingSystem.cpp
+    src/client/systems/actor/system/java/ProjectileSystem.cpp
+    src/client/systems/actor/system/shared/ProjectileFlight.cpp
+    src/client/systems/actor/system/shared/InterpolationSystem.cpp
+    src/client/systems/actor/system/shared/SquishSystem.cpp
+    src/client/systems/actor/system/shared/StartTickSystem.cpp
     ${PERLIN_PROJECTILE_MOTION_SOURCES})
 
 set(PERLIN_ENTITY_RENDERER_SOURCES

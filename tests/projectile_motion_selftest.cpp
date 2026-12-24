@@ -1,4 +1,4 @@
-#include "client/systems/model/ProjectileMotion.hpp"
+#include "client/systems/actor/ProjectileMotion.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #ifdef NDEBUG
 #undef NDEBUG

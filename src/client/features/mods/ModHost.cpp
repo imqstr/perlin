@@ -1,4 +1,4 @@
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModViews.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"

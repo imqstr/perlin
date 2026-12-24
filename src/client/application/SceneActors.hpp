@@ -1,7 +1,7 @@
 #pragma once
 
 #include "client/systems/diagnostics/Benchmark.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 
 namespace perlin::bench {
     // Keep these render-only actors separate from network, world and input

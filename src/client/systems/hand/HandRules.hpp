@@ -1,6 +1,6 @@
 #pragma once
 #include "client/systems/hand/ItemLook.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 
 #include <cstdint>
 

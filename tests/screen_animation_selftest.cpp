@@ -1,6 +1,6 @@
 #include "client/ui/ScreenAnimation.hpp"
 #include "client/systems/multiplayer/TitleTextState.hpp"
-#include "client/systems/model/EffectData.hpp"
+#include "client/systems/hud/EffectData.hpp"
 #include <cstdio>
 #include <limits>
 int main() {

@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/text/ChatFormat.hpp"
 
 #include <optional>

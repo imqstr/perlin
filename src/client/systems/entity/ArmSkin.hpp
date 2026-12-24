@@ -1,6 +1,6 @@
 #pragma once
 
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 
 #include <optional>

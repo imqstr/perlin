@@ -36,7 +36,7 @@ target_link_libraries(java189_protocol_selftest PRIVATE miniz OpenSSL::Crypto)
 add_test(NAME java189_protocol_selftest COMMAND java189_protocol_selftest)
 
 add_executable(java189_events_selftest tests/java/1.8.9/java189_events_selftest.cpp
-    src/util/JsonValue.cpp src/client/systems/model/BlockEntities.cpp
+    src/util/JsonValue.cpp src/client/systems/blocks/BlockEntities.cpp
     src/network/java/JavaChat.cpp)
 target_include_directories(java189_events_selftest PRIVATE src)
 target_compile_features(java189_events_selftest PRIVATE cxx_std_23)
@@ -44,7 +44,7 @@ target_link_libraries(java189_events_selftest PRIVATE Threads::Threads)
 add_test(NAME java189_events_selftest COMMAND java189_events_selftest)
 
 add_executable(java189_play_selftest tests/java/1.8.9/java189_play_selftest.cpp
-    src/util/JsonValue.cpp src/client/systems/model/BlockEntities.cpp ${PERLIN_PHYSICS_SOURCES})
+    src/util/JsonValue.cpp src/client/systems/blocks/BlockEntities.cpp ${PERLIN_PHYSICS_SOURCES})
 target_include_directories(java189_play_selftest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(java189_play_selftest PRIVATE cxx_std_23)
 target_link_libraries(java189_play_selftest PRIVATE Threads::Threads)
@@ -250,7 +250,7 @@ foreach(java_test IN ITEMS java1122_session_selftest
 endforeach()
 
 perlin_selftest(player_head_profile_selftest tests/player_head_profile_selftest.cpp
-    src/util/JsonValue.cpp src/client/systems/model/BlockEntities.cpp
+    src/util/JsonValue.cpp src/client/systems/blocks/BlockEntities.cpp
     src/client/systems/resources/PlayerHeadTextures.cpp)
 target_link_libraries(player_head_profile_selftest PRIVATE Threads::Threads)
 

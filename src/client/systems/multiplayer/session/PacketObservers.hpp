@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/PacketRecording.hpp"
+#include "client/systems/replay/PacketRecording.hpp"
 #include "client/systems/multiplayer/BlobCache.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "network/bedrock/PacketDispatcher.hpp"

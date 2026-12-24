@@ -7,7 +7,7 @@
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/input/TouchControls.hpp"
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/systems/player/DamageEffect.hpp"
 #include "client/systems/player/InteractionRules.hpp"
 #include "client/systems/renderer/FrameContext.hpp"

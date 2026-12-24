@@ -2,7 +2,7 @@
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/i18n/Lang.hpp"
-#include "client/systems/model/PauseNavigation.hpp"
+#include "client/screen/PauseNavigation.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/ui/ModCardLayout.hpp"
 #include "util/Paths.hpp"

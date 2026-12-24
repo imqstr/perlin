@@ -1,6 +1,6 @@
 #pragma once
-#include "client/systems/model/EntityTracker.hpp"
-#include "client/systems/model/Molang.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
+#include "client/systems/actor/Molang.hpp"
 #include <algorithm>
 #include <cmath>
 

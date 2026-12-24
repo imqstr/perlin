@@ -1,8 +1,8 @@
 #pragma once
 
 #include "client/systems/attachable/Animation.hpp"
-#include "client/systems/model/CrossbowState.hpp"
-#include "client/systems/model/SpearTiming.hpp"
+#include "world/item/CrossbowState.hpp"
+#include "client/systems/actor/SpearTiming.hpp"
 #include <glm/mat4x4.hpp>
 #include <optional>
 #include <string_view>

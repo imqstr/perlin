@@ -8,7 +8,7 @@ function(perlin_selftest target)
 endfunction()
 
 # Both Options and EntityTracker use the catalog. Compile the routines once for all tests.
-add_library(perlin_test_emotes OBJECT src/client/systems/model/Emote.cpp)
+add_library(perlin_test_emotes OBJECT src/client/systems/actor/Emote.cpp)
 target_include_directories(perlin_test_emotes PRIVATE src "${glm_SOURCE_DIR}")
 target_compile_features(perlin_test_emotes PRIVATE cxx_std_23)
 set(PERLIN_TEST_OPTIONS_SOURCES src/client/systems/config/Options.cpp $<TARGET_OBJECTS:perlin_test_emotes>)

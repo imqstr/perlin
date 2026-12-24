@@ -1,7 +1,7 @@
 #pragma once
 #include "client/systems/attachable/AnimationStyle.hpp"
-#include "client/systems/model/EntityTracker.hpp"
-#include "client/systems/model/PlayerModel.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
+#include "client/systems/actor/PlayerModel.hpp"
 
 #include <cstdint>
 

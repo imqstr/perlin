@@ -1,4 +1,4 @@
-#include "client/systems/model/BlockEntities.hpp"
+#include "client/systems/blocks/BlockEntities.hpp"
 #include "client/systems/resources/PlayerHeadTextures.hpp"
 #include "network/http/Http.hpp"
 #include "network/java/JavaSlot.hpp"
@@ -12,7 +12,8 @@
 namespace {
     std::atomic<int> requests{0};
     std::string Base64(std::string_view text) {
-        constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        constexpr std::string_view alphabet =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         std::string result;
         for (size_t i = 0; i < text.size(); i += 3) {
             unsigned a = static_cast<unsigned char>(text[i]);
@@ -42,13 +43,26 @@ namespace {
             w.U16(static_cast<uint16_t>(s.size()));
             w.bytes.insert(w.bytes.end(), s.begin(), s.end());
         };
-        w.U16(397); w.U8(1); w.U16(3);
-        w.U8(10); str("");
-        w.U8(10); str("SkullOwner");
-        w.U8(10); str("Properties");
-        w.U8(9); str("textures"); w.U8(10); w.U32(1);
-        w.U8(8); str("Value"); str(property);
-        w.U8(0); w.U8(0); w.U8(0); w.U8(0);
+        w.U16(397);
+        w.U8(1);
+        w.U16(3);
+        w.U8(10);
+        str("");
+        w.U8(10);
+        str("SkullOwner");
+        w.U8(10);
+        str("Properties");
+        w.U8(9);
+        str("textures");
+        w.U8(10);
+        w.U32(1);
+        w.U8(8);
+        str("Value");
+        str(property);
+        w.U8(0);
+        w.U8(0);
+        w.U8(0);
+        w.U8(0);
         Reader reader{w.bytes};
         Slot slot;
         if (!ReadSlot(reader, slot) || reader.Remaining())

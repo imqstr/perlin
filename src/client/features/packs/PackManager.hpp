@@ -14,7 +14,7 @@
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/player/HeldBuild.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"

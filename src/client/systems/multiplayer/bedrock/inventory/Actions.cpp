@@ -1,4 +1,4 @@
-#include "client/systems/model/OffhandParity.hpp"
+#include "client/systems/multiplayer/OffhandParity.hpp"
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "world/movement/StatusEffect.hpp"

@@ -1,6 +1,6 @@
 #include "client/systems/entity/ActorLook.hpp"
 
-#include "client/systems/model/ProjectileMotion.hpp"
+#include "client/systems/actor/ProjectileMotion.hpp"
 
 #include <unordered_map>
 

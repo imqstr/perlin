@@ -1,6 +1,6 @@
 #pragma once
 
-#include "client/systems/model/PacketRecording.hpp"
+#include "client/systems/replay/PacketRecording.hpp"
 #include "network/java/1.12.2/Java1122Wire.hpp"
 #include "network/java/JavaActorFields.hpp"
 #include "network/java/JavaWire.hpp"

@@ -25,7 +25,7 @@ add_executable(entity_render_selftest tests/entity_render_selftest.cpp
     src/client/systems/entity/EntityQuery.cpp
     ${PERLIN_ENTITY_TRACKER_SOURCES}
     src/client/systems/entity/BlockEntityView.cpp
-    src/client/systems/model/BlockEntities.cpp src/client/systems/attachable/Geometry.cpp
+    src/client/systems/blocks/BlockEntities.cpp src/client/systems/attachable/Geometry.cpp
     src/client/systems/attachable/Animation.cpp ${PERLIN_MOLANG_SOURCES} src/util/JsonValue.cpp
     src/world/level/block/BlockPalette.cpp src/util/Json.cpp)
 target_include_directories(entity_render_selftest PRIVATE src "${glm_SOURCE_DIR}")
@@ -37,7 +37,7 @@ add_executable(molang_query_selftest tests/molang_query_selftest.cpp
     src/client/systems/entity/EntityQuery.cpp
     ${PERLIN_ENTITY_TRACKER_SOURCES}
     src/client/systems/entity/BlockEntityView.cpp
-    src/client/systems/model/BlockEntities.cpp src/client/systems/attachable/Geometry.cpp
+    src/client/systems/blocks/BlockEntities.cpp src/client/systems/attachable/Geometry.cpp
     src/client/systems/attachable/Animation.cpp ${PERLIN_MOLANG_SOURCES} src/util/JsonValue.cpp
     src/world/level/block/BlockPalette.cpp src/util/Json.cpp)
 target_include_directories(molang_query_selftest PRIVATE src "${glm_SOURCE_DIR}")
@@ -65,7 +65,7 @@ add_executable(format_codes_selftest
     src/client/ui/Scene.cpp
     src/client/systems/text/FormatCodes.cpp
     src/client/ui/HudData.cpp
-    src/client/systems/model/EffectData.cpp
+    src/client/systems/hud/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/util/Resources.cpp src/util/Paths.cpp)
@@ -87,7 +87,7 @@ add_executable(form_entrance_selftest
     src/client/ui/Scene.cpp
     src/client/systems/text/FormatCodes.cpp
     src/client/ui/HudData.cpp
-    src/client/systems/model/EffectData.cpp
+    src/client/systems/hud/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/util/Resources.cpp src/util/Paths.cpp)
@@ -111,7 +111,7 @@ add_executable(json_chest_parity_selftest
     src/client/ui/draw/Color.cpp
     src/client/systems/text/FormatCodes.cpp
     src/client/ui/HudData.cpp
-    src/client/systems/model/EffectData.cpp
+    src/client/systems/hud/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/util/Resources.cpp src/util/Paths.cpp)
@@ -142,7 +142,7 @@ add_executable(hud_dump
     src/client/systems/text/FormatCodes.cpp
     src/client/ui/HudData.cpp
     src/client/ui/HudRenderers.cpp
-    src/client/systems/model/EffectData.cpp
+    src/client/systems/hud/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/util/Resources.cpp
@@ -171,7 +171,7 @@ add_executable(screen_dump
     src/client/ui/Scene.cpp
     src/client/systems/text/FormatCodes.cpp
     src/client/ui/HudData.cpp
-    src/client/systems/model/EffectData.cpp
+    src/client/systems/hud/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/util/Resources.cpp

@@ -1,8 +1,8 @@
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/model/Molang.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/Molang.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "util/FileIo.hpp"
 

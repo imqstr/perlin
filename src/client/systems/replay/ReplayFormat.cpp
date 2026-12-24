@@ -11,7 +11,7 @@
 #include <miniz.h>
 
 #include "util/Paths.hpp"
-#include "client/systems/model/LocalActor.hpp"
+#include "client/systems/actor/LocalActor.hpp"
 
 namespace perlin::replay {
     namespace fs = std::filesystem;
