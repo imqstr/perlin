@@ -30,7 +30,9 @@ namespace perlin::server::bedrock {
             }
             // A block inside two spheres is tested once, also when its ore was discarded.
             if (discard > 0) {
-                if (std::ranges::find(tested, q) != tested.end()) {
+                if (std::ranges::any_of(tested, [&](const IVec3& seen) {
+                        return seen == q;
+                    })) {
                     return;
                 }
                 tested.push_back(q);
