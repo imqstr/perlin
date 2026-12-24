@@ -174,8 +174,11 @@ namespace perlin::mesh_detail {
             return InRange(x, y, z) ? solid[Idx(x, y, z)] : static_cast<uint8_t>(0);
         }
         mutable std::vector<uint8_t> aoCell;
+        PERLIN_HOT const uint8_t* BiomeCell(int x, int y, int z) const {
+            return &biome[static_cast<size_t>(y - yBase) * kBiomeWidth * kBiomeWidth + BiomeColumn(x, z)];
+        }
         PERLIN_HOT uint8_t Biome(int x, int y, int z) const {
-            return biome[static_cast<size_t>(y - yBase) * kBiomeWidth * kBiomeWidth + BiomeColumn(x, z)];
+            return *BiomeCell(x, y, z);
         }
     };
 
@@ -251,6 +254,11 @@ namespace perlin::mesh_detail {
         struct TileFacts : TexFacts {
             std::string path;
         };
+        struct TileTint {
+            int tile = 0, biome = -1;
+            size_t texHash = 0;
+            std::array<float, 4> tint{};
+        };
         // What this mesh needs to know about a block, looked up once.
         struct KnownBlock {
             uint16_t id = 0;
@@ -262,6 +270,7 @@ namespace perlin::mesh_detail {
             int8_t liquid = -1;
             int8_t translucent = -1;
             std::array<const TexFacts*, 3> facts{}; // top, side, bottom
+            std::array<TileTint, 4> tints{};        // by tile
         };
         KnownBlock& Known(uint16_t id);
         struct BlockCtx {
@@ -277,6 +286,7 @@ namespace perlin::mesh_detail {
             int blockUniform = -1;
             int blockCentre = 0;
             std::optional<std::array<float, 4>> grassTint{};
+            std::array<TileTint, 2> blends{};
         };
 
         std::array<int, 2> Sample(int lx, int ly, int lz) const;
@@ -291,6 +301,8 @@ namespace perlin::mesh_detail {
         CellLight OwnLight(int lx, int ly, int lz, uint16_t cellId) const;
         std::array<float, 4> BiomeTintForRaw(const BlockCtx& blk, const std::string& biomeName,
                                              const std::string& tex, int tile, bool isTop);
+        const std::array<float, 4>& TintIn(int biome, const BlockCtx& blk, const std::string& tex, int tile,
+                                           bool isTop, size_t texHash);
         static void Learn(const std::string& tex, TexFacts& facts);
         const TexFacts& ModelTextureFacts(const std::vector<std::string>& textures, uint16_t index);
         const TexFacts& NameFacts(const std::string& tex);
@@ -336,7 +348,6 @@ namespace perlin::mesh_detail {
         std::array<std::optional<std::array<float, 4>>, kBiomeWidth * kBiomeWidth> swampGrass;
         std::vector<std::optional<std::array<float, 3>>> grassAnchorTints;
         std::unordered_map<TintKey, std::array<float, 4>, TintKeyHash> tintMemo;
-        std::unordered_map<TintKey, std::array<float, 4>, TintKeyHash> blendMemo;
         std::unordered_set<uint16_t> askedFor;
         std::vector<TexFacts> modelTexFacts;
         // By the address of the name in the block's appearance.

@@ -353,6 +353,21 @@ namespace perlin::mesh_detail {
         return known;
     }
 
+    const std::array<float, 4>& BlockMesher::TintIn(int biome, const BlockCtx& blk, const std::string& tex,
+                                                    int tile, bool isTop, size_t texHash) {
+        const TintKey key{blk.app, tile, texHash, biome};
+        auto known = tintMemo.find(key);
+        if (known == tintMemo.end()) {
+            std::string& name = biomeNames[static_cast<size_t>(biome) & 255];
+            if (name.empty() && haveTints)
+                name = tints->NameForId(biome);
+            known =
+                tintMemo.emplace(key, BiomeTintForRaw(blk, haveTints ? name : kPlainsName, tex, tile, isTop))
+                    .first;
+        }
+        return known->second;
+    }
+
     std::array<float, 4> BlockMesher::BiomeTintFor(BlockCtx& blk, const std::string& tex, int tile,
                                                    bool isTop) {
         return BiomeTintFor(blk, tex, tile, isTop, NameFacts(tex));
@@ -399,16 +414,14 @@ namespace perlin::mesh_detail {
                     GrassTint(tints->Grass(name, baseX + sx, baseZ + sz, UsesBedrockStyle(terrainLighting)));
             return &*tint;
         };
-        std::array<float, 4> sum{0, 0, 0, 0};
-        std::array<float, 4> own{0, 0, 0, 0};
-        int count = 0;
+        const uint8_t* biomes = cache.BiomeCell(x, y, z);
         if (blk.blockUniform < 0) {
-            blk.blockCentre = cache.Biome(x, y, z);
+            blk.blockCentre = *biomes;
             blk.blockUniform = 1;
             const int reach = OneBiomeInRow(y) ? 0 : kBiomeBlendRadius;
             for (int dz = -reach; dz <= reach && blk.blockUniform; dz++)
                 for (int dx = -reach; dx <= reach; dx++)
-                    if (cache.Biome(x + dx, y, z + dz) != blk.blockCentre) {
+                    if (biomes[dz * kBiomeWidth + dx] != blk.blockCentre) {
                         blk.blockUniform = 0;
                         break;
                     }
@@ -416,40 +429,27 @@ namespace perlin::mesh_detail {
         const int centre = blk.blockCentre;
         const bool uniform = blk.blockUniform == 1;
         if (uniform && !grassAt(centre, x, z)) {
-            TintKey k{app, tile, texHash, centre};
-            auto mit = tintMemo.find(k);
-            if (mit == tintMemo.end()) {
-                std::string& bn = biomeNames[static_cast<size_t>(centre) & 255];
-                if (bn.empty() && haveTints)
-                    bn = tints->NameForId(centre);
-                mit =
-                    tintMemo.emplace(k, BiomeTintForRaw(blk, haveTints ? bn : kPlainsName, tex, tile, isTop))
-                        .first;
-            }
-            return mit->second;
+            TileTint& known = blk.block->tints[static_cast<size_t>(tile) % blk.block->tints.size()];
+            if (known.biome != centre || known.tile != tile || known.texHash != texHash)
+                known = {tile, centre, texHash, TintIn(centre, blk, tex, tile, isTop, texHash)};
+            return known.tint;
         }
-        TintKey blendKey{app, tile, texHash, (x & 31) | ((z & 31) << 5) | (((y - cache.yBase) & 1023) << 10)};
-        auto bit = blendMemo.find(blendKey);
-        if (bit != blendMemo.end())
-            return bit->second;
+        for (const TileTint& blend : blk.blends)
+            if (blend.biome == centre && blend.tile == tile && blend.texHash == texHash)
+                return blend.tint;
+        std::array<float, 4> sum{0, 0, 0, 0};
+        std::array<float, 4> own{0, 0, 0, 0};
+        int count = 0;
+        const std::array<float, 4>* even = nullptr;
+        int evenBiome = -1;
         for (int dz = -kBiomeBlendRadius; dz <= kBiomeBlendRadius; dz++)
             for (int dx = -kBiomeBlendRadius; dx <= kBiomeBlendRadius; dx++) {
                 const int sx = x + dx, sz = z + dz;
-                const int sample = cache.Biome(sx, y, sz);
-                const auto* tint = grassAt(sample, sx, sz);
+                const int sample = biomes[dz * kBiomeWidth + dx];
+                const auto* tint = sample == evenBiome ? even : grassAt(sample, sx, sz);
                 if (!tint) {
-                    TintKey k{app, tile, texHash, sample};
-                    auto mit = tintMemo.find(k);
-                    if (mit == tintMemo.end()) {
-                        std::string& bn = biomeNames[static_cast<size_t>(sample) & 255];
-                        if (bn.empty() && haveTints)
-                            bn = tints->NameForId(sample);
-                        mit = tintMemo
-                                  .emplace(
-                                      k, BiomeTintForRaw(blk, haveTints ? bn : kPlainsName, tex, tile, isTop))
-                                  .first;
-                    }
-                    tint = &mit->second;
+                    tint = even = &TintIn(sample, blk, tex, tile, isTop, texHash);
+                    evenBiome = sample;
                 }
                 for (int c = 0; c < 3; c++)
                     sum[c] += (*tint)[c];
@@ -458,7 +458,8 @@ namespace perlin::mesh_detail {
                 count++;
             }
         std::array<float, 4> r = {sum[0] / count, sum[1] / count, sum[2] / count, own[3]};
-        blendMemo.emplace(blendKey, r);
+        blk.blends[1] = blk.blends[0];
+        blk.blends[0] = {tile, centre, texHash, r};
         return r;
     }
 
@@ -491,19 +492,20 @@ namespace perlin::mesh_detail {
                     return;
             }
         }
+        KnownBlock* known = &Known(id);
         if (!cache.legacyJava) {
             BlockRegistry& palette = BlockRegistry::Instance();
-            if (pass == 1 && textured && Known(id).door) {
+            if (pass == 1 && textured && known->door) {
                 const bool upperHalf = palette.StateInt(id, "upper_block_bit", 0) != 0;
                 const int oy = upperHalf ? y - 1 : y + 1;
                 if (oy >= cache.yBase && oy < cache.yBase + cache.yRows)
-                    id = ResolveDoor(id, cache.Get(x, oy, z), upperHalf);
+                    known = &Known(id = ResolveDoor(id, cache.Get(x, oy, z), upperHalf));
             }
-            if (Known(id).geometry->wall)
-                id = ResolveWall(id, palette);
+            if (known->geometry->wall)
+                known = &Known(id = ResolveWall(id, palette));
         }
         tess.SetLayer(RenderLayer::Cutout);
-        KnownBlock& block = Known(id);
+        KnownBlock& block = *known;
         const BlockAppearance* app = block.app;
         const ModelEntry* modelEntry = block.model;
         if (app && !modelEntry && (app->top | app->side | app->bottom) == 0) {
