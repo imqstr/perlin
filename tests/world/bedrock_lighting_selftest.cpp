@@ -14,7 +14,7 @@ namespace {
 
     Lightmap Build(const perlin::BedrockLightingInputs& inputs) {
         Lightmap map;
-        perlin::BuildBedrockLightmap(inputs, map.data());
+        perlin::BuildBedrockLightmap(perlin::ResolveBedrockLightmap(inputs), map.data());
         return map;
     }
 }

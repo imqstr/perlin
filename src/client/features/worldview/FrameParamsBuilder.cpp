@@ -101,7 +101,7 @@ namespace perlin::worldview {
                 }
             }
         }
-        env = SampleEnvironment(envIn);
+        env = environment.Sample(envIn);
         if (options.BedrockRendering() && dimension == Dimension::Overworld) {
             const auto sky = SampleBedrockSky(worldTicks);
             env.sunAngle = env.starAngle = sky.angle;
@@ -684,6 +684,7 @@ namespace perlin::worldview {
                     nightVision = std::sin(static_cast<float>(ticks - 1) * 3.1415927f * 0.2f) * 0.3f + 0.7f;
             }
         }
+        decltype(lightmapParams) wanted;
         if (bedrock) {
             BedrockLightingInputs inputs;
             inputs.dimension = f.dimension;
@@ -700,18 +701,26 @@ namespace perlin::worldview {
                 std::ranges::any_of(stage.loop.frameEntities, [](const entity::Entity& e) {
                     return e.type == "minecraft:lightning_bolt";
                 });
-            BuildBedrockLightmap(inputs, params.lightmap);
+            wanted = ResolveBedrockLightmap(inputs);
         } else {
-            LightmapParams lightmap;
-            lightmap.blockFactor = blockLight.Value() + 1.4f;
-            lightmap.skyFactor = env.skyLightFactor;
-            lightmap.skyLightColor = env.skyLightColor;
-            lightmap.ambientColor = env.ambientColor;
-            lightmap.blockLightTint = env.blockLightTint;
-            lightmap.nightVisionColor = env.nightVisionColor;
-            lightmap.nightVisionFactor = nightVision;
-            lightmap.brightness = options.gamma;
-            BuildLightmap(lightmap, params.lightmap);
+            LightmapParams java;
+            java.blockFactor = blockLight.Value() + 1.4f;
+            java.skyFactor = env.skyLightFactor;
+            java.skyLightColor = env.skyLightColor;
+            java.ambientColor = env.ambientColor;
+            java.blockLightTint = env.blockLightTint;
+            java.nightVisionColor = env.nightVisionColor;
+            java.nightVisionFactor = nightVision;
+            java.brightness = options.gamma;
+            wanted = java;
         }
+        if (wanted != lightmapParams) {
+            if (const auto* resolved = std::get_if<BedrockLightmapParams>(&wanted))
+                BuildBedrockLightmap(*resolved, lightmap.data());
+            else
+                BuildLightmap(std::get<LightmapParams>(wanted), lightmap.data());
+            lightmapParams = wanted;
+        }
+        std::ranges::copy(lightmap, params.lightmap);
     }
 }

@@ -94,7 +94,7 @@ namespace perlin {
                    : TableSin((static_cast<float>(remainingTicks) - 1.0f) * Pi * 0.2f) * 0.3f + 0.7f;
     }
 
-    void BuildBedrockLightmap(const BedrockLightingInputs& inputs, uint8_t out[kLightmapBytes]) {
+    BedrockLightmapParams ResolveBedrockLightmap(const BedrockLightingInputs& inputs) {
         const bool end = inputs.dimension == Dimension::End;
         const float angle = end ? 0.0f : CelestialAngle(inputs.worldTicks);
         const float daylight = std::clamp(2.0f * std::cos(angle * (2.0f * Pi)) + 0.2f, 0.0f, 1.0f);
@@ -102,32 +102,40 @@ namespace perlin {
             end ? 1.0f : (1.0f - inputs.rain * (5.0f / 16.0f)) * (1.0f - inputs.thunder * (5.0f / 16.0f));
         const float daylightAfterWeather = 0.8f * daylight * storm + 0.2f;
         const glm::vec4 horizon = HorizonColor(angle);
-        const float horizonMix = 0.3f * horizon.a;
-        const float skyBase = daylightAfterWeather * 0.95f + 0.05f;
-        const float warmScale = daylightAfterWeather * 0.65f + 0.35f;
-        const glm::vec3 skyScale(warmScale, warmScale, 1.0f);
-        const bool flash = inputs.lightningFlash && !end;
-        const bool nether = inputs.dimension == Dimension::Nether;
+        BedrockLightmapParams params;
+        params.horizon = glm::vec3(horizon);
+        params.horizonMix = 0.3f * horizon.a;
+        params.skyBase = daylightAfterWeather * 0.95f + 0.05f;
+        params.warmScale = daylightAfterWeather * 0.65f + 0.35f;
+        params.flash = inputs.lightningFlash && !end;
+        params.nether = inputs.dimension == Dimension::Nether;
         const float pulsePhase =
             (static_cast<float>(inputs.simulationTick) - inputs.partialTick) * 0.07853982f;
-        const float pulse = std::max(0.0f, std::cos(pulsePhase) * (nether ? 0.2f : 0.45f) * inputs.darkness);
-        const float gamma = std::max(0.0f, inputs.brightness - inputs.darkness);
+        params.pulse =
+            std::max(0.0f, std::cos(pulsePhase) * (params.nether ? 0.2f : 0.45f) * inputs.darkness);
+        params.gamma = std::max(0.0f, inputs.brightness - inputs.darkness);
+        params.nightVision = inputs.nightVision;
+        return params;
+    }
 
+    void BuildBedrockLightmap(const BedrockLightmapParams& params, uint8_t out[kLightmapBytes]) {
+        const glm::vec3 skyScale(params.warmScale, params.warmScale, 1.0f);
         std::array<glm::vec3, kLightmapSize> emission;
         for (int block = 0; block < kLightmapSize; ++block)
             emission[block] = BlockColor(std::bit_cast<float>(kDimensionRamp[block]));
 
         for (int sky = 0; sky < kLightmapSize; ++sky) {
             const float level = std::bit_cast<float>(kDimensionRamp[sky]);
-            const glm::vec3 skyColor =
-                (flash ? glm::vec3(level)
-                       : glm::mix(glm::vec3(skyBase * level), glm::vec3(horizon) * level, horizonMix)) *
-                skyScale;
+            const glm::vec3 skyColor = (params.flash ? glm::vec3(level)
+                                                     : glm::mix(glm::vec3(params.skyBase * level),
+                                                                params.horizon * level, params.horizonMix)) *
+                                       skyScale;
             for (int block = 0; block < kLightmapSize; ++block) {
                 const glm::vec3 colorBeforeVision =
-                    nether ? emission[block] * 0.75f + glm::vec3(0.22f, 0.28f, 0.25f)
-                           : (emission[block] + skyColor) * 0.96f + glm::vec3(0.03f);
-                const glm::vec3 adjusted = ApplyVision(colorBeforeVision, inputs.nightVision, pulse, gamma);
+                    params.nether ? emission[block] * 0.75f + glm::vec3(0.22f, 0.28f, 0.25f)
+                                  : (emission[block] + skyColor) * 0.96f + glm::vec3(0.03f);
+                const glm::vec3 adjusted =
+                    ApplyVision(colorBeforeVision, params.nightVision, params.pulse, params.gamma);
                 const glm::vec3 color = glm::clamp(adjusted * 0.96f + glm::vec3(0.03f), 0.0f, 1.0f);
                 uint8_t* texel = out + (sky * kLightmapSize + block) * 4;
                 for (int channel = 0; channel < 3; ++channel)

@@ -108,6 +108,16 @@ namespace {
         EXPECT_EQ(at(-18000.0).skyColor, at(6000.0).skyColor);
         for (int day = 0; day < 16; day++)
             EXPECT_EQ(at(day * 24000.0 + 5000.0).moonPhase, day % 8);
+        EnvironmentSampler sampler;
+        for (double ticks : {6000.25, 6000.75, 6001.5, 6003.0, 6002.0, 12000.5, 12001.5}) {
+            EnvironmentInput input;
+            input.ticks = ticks;
+            input.rain = ticks < 12000.0 ? 0.0f : 0.5f;
+            const Environment kept = sampler.Sample(input), fresh = SampleEnvironment(input);
+            EXPECT_EQ(kept.sunAngle, fresh.sunAngle);
+            EXPECT_EQ(kept.skyColor, fresh.skyColor);
+            EXPECT_EQ(kept.sunriseColor, fresh.sunriseColor);
+        }
         EXPECT_EQ(EaseSunCurve(0.0f), 0.0f);
         EXPECT_TRUE(approxEqual(EaseSunCurve(1.0f), 1.0f));
         EXPECT_TRUE(approxEqual(EaseSunCurve(0.5f), 0.5f));

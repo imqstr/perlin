@@ -48,5 +48,15 @@ namespace perlin {
     };
 
     float BedrockNightVision(int remainingTicks);
-    void BuildBedrockLightmap(const BedrockLightingInputs& inputs, uint8_t out[kLightmapBytes]);
+
+    // What the lightmap depends on. It stands still for most of the day and of the night.
+    struct BedrockLightmapParams {
+        float skyBase = 1.0f, warmScale = 1.0f, horizonMix = 0.0f;
+        glm::vec3 horizon{0.0f};
+        float nightVision = 0.0f, pulse = 0.0f, gamma = 0.0f;
+        bool flash = false, nether = false;
+        bool operator==(const BedrockLightmapParams&) const = default;
+    };
+    BedrockLightmapParams ResolveBedrockLightmap(const BedrockLightingInputs& inputs);
+    void BuildBedrockLightmap(const BedrockLightmapParams& params, uint8_t out[kLightmapBytes]);
 }

@@ -9,9 +9,11 @@
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/ScreenHost.hpp"
 #include "client/systems/camera/Camera.hpp"
+#include "client/systems/gfx/BedrockLighting.hpp"
 #include "client/systems/gfx/Lightmap.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/renderer/Environment.hpp"
 #include "client/systems/renderer/FogDefs.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
@@ -20,6 +22,9 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ShaderPackCache.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
+
+#include <array>
+#include <variant>
 
 namespace perlin::worldview {
     class FrameParamsBuilder {
@@ -100,5 +105,8 @@ namespace perlin::worldview {
         uint64_t tileLibrary = 0;
         size_t tileSources = 0;
         std::vector<uint8_t> lastFoliage;
+        EnvironmentSampler environment;
+        std::variant<std::monostate, LightmapParams, BedrockLightmapParams> lightmapParams;
+        std::array<uint8_t, kLightmapBytes> lightmap{};
     };
 }
