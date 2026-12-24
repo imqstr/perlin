@@ -55,6 +55,8 @@ namespace perlin::java {
         std::pair<uint16_t, uint16_t> FindBlock1201(uint32_t state);
         bool Predict1201(int x, int y, int z, java::v763::VerifiedBlock block);
         void PublishSkin(const std::string& uuid, const std::shared_ptr<const entity::SkinData>& skin);
+        // The local block for a state that changes with the blocks around it.
+        template <class Get> uint16_t AppearanceOf(uint16_t raw, const Get& at);
         void RefreshAppearance(int x, int y, int z, JavaBlockSnapshotReader& reader);
 
         GameSession& game;

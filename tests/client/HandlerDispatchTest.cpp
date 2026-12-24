@@ -7,6 +7,7 @@
 #include "client/systems/multiplayer/bedrock/Emote.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 #include "network/Stream.hpp"
+#include "network/java/JavaChunks.hpp"
 #include "SelfTestGlobals.hpp"
 #include "ItemFixtures.hpp"
 #include "MovementProtocolFixtures.hpp"
@@ -17,6 +18,7 @@
 #include <gtest/gtest.h>
 #include <map>
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdio>
 #include <cstdlib>
@@ -1133,6 +1135,59 @@ namespace perlin::test {
             session.Entities().CopyLocalPresentation(self);
             EXPECT_EQ(self.emote.id, emotes::Id::None) << "Java cannot start local emotes";
         }
+    }
+
+    TEST(HandlerDispatch, JavaColumnsJoinTheirBlocksLikeSingleChanges) {
+        using namespace perlin;
+        constexpr std::array<uint16_t, 11> kinds{0, 1, 53, 64, 71, 85, 101, 107, 139, 51, 175};
+        const auto stateAt = [&](int x, int y, int z) -> uint16_t {
+            if (x < 8 || x >= 24 || y < 12 || y >= 20)
+                return 0;
+            const int n = x * 7 + y * 13 + z * 29 + x * z;
+            return static_cast<uint16_t>(kinds[n % kinds.size()] * 16 + n / 11 % 16);
+        };
+        java::GameSession columns{java::Version::Release189}, changes{java::Version::Release189};
+        for (auto* session : {&columns, &changes}) {
+            session->BeginReplay("java", "00000000-0000-0000-0000-000000000001", 7);
+            for (const int column : {0, 1}) {
+                java::Writer data;
+                for (int cell = 0; cell < 2 * 4096; ++cell) {
+                    const uint16_t state =
+                        session == &columns ? stateAt(column * 16 + (cell & 15), cell >> 8, (cell >> 4) & 15)
+                                            : 0;
+                    data.U8(static_cast<uint8_t>(state));
+                    data.U8(static_cast<uint8_t>(state >> 8));
+                }
+                data.bytes.resize(java::ColumnBytes(3, true, true));
+                java::Writer packet;
+                packet.U32(static_cast<uint32_t>(column));
+                packet.U32(0);
+                packet.U8(1);
+                packet.U16(3);
+                packet.Array(data.bytes);
+                session->InjectIncoming(0x21, packet.bytes);
+            }
+        }
+        const auto everyCell = [](const auto& visit) {
+            for (int y = 0; y < 32; ++y)
+                for (int z = 0; z < 16; ++z)
+                    for (int x = 0; x < 32; ++x)
+                        visit(x, y, z);
+        };
+        everyCell([&](int x, int y, int z) {
+            if (const uint16_t state = stateAt(x, y, z)) {
+                java::Writer change;
+                change.Position(x, y, z);
+                change.Var(state);
+                changes.InjectIncoming(0x23, change.bytes);
+            }
+        });
+        int different = 0;
+        everyCell([&](int x, int y, int z) {
+            EXPECT_EQ(columns.NetLevel().GetJavaBlock(x, y, z), stateAt(x, y, z));
+            different += columns.NetLevel().GetBlock(x, y, z) != changes.NetLevel().GetBlock(x, y, z);
+        });
+        EXPECT_EQ(different, 0);
     }
 
     TEST(HandlerDispatch, AnimateEntity) {

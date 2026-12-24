@@ -82,32 +82,29 @@ namespace perlin {
         return local;
     }
 
-    void java::WorldActions::RefreshAppearance(int x, int y, int z, JavaBlockSnapshotReader& reader) {
-        auto& play = game.javaPlay;
-
-        const auto raw = reader.Get(x, y, z);
-        if (!raw || !java::ContextualBlock(*raw))
-            return;
+    template <class Get> uint16_t java::WorldActions::AppearanceOf(uint16_t raw, const Get& at) {
+        auto& cache = game.javaPlay.appearanceCache;
         const auto joins = game.javaSession->Protocol() == java::Version::Release1122
                                ? physics::java189::Connects1122
                                : physics::java189::Connects;
-        const auto key = java::LegacyAppearanceKey(
-            *raw,
-            [&](int dx, int dy, int dz) {
-                return reader.Get(x + dx, y + dy, z + dz).value_or(0);
-            },
-            joins);
-        auto found = play.appearanceCache.find(key);
-        uint16_t mapped;
-        if (found != play.appearanceCache.end())
-            mapped = found->second;
-        else {
-            const auto appearance = java::LegacyAppearance(key);
-            const auto id = game.Palette().Registry().FindMatching(appearance.first, appearance.second);
-            mapped = id ? id : ResolveBlock(*raw);
-            if (play.appearanceCache.size() < 16384)
-                play.appearanceCache.emplace(key, mapped);
-        }
+        const auto key = java::LegacyAppearanceKey(raw, at, joins);
+        if (const auto found = cache.find(key); found != cache.end())
+            return found->second;
+        const auto appearance = java::LegacyAppearance(key);
+        const auto id = game.Palette().Registry().FindMatching(appearance.first, appearance.second);
+        const uint16_t mapped = id ? id : ResolveBlock(raw);
+        if (cache.size() < 16384)
+            cache.emplace(key, mapped);
+        return mapped;
+    }
+
+    void java::WorldActions::RefreshAppearance(int x, int y, int z, JavaBlockSnapshotReader& reader) {
+        const auto raw = reader.Get(x, y, z);
+        if (!raw || !java::ContextualBlock(*raw))
+            return;
+        const auto mapped = AppearanceOf(*raw, [&](int dx, int dy, int dz) {
+            return reader.Get(x + dx, y + dy, z + dz).value_or(0);
+        });
         game.NetLevel().SetJavaAppearance(x, y, z, mapped);
     }
 
@@ -206,7 +203,6 @@ namespace perlin {
         JavaChunkLight lighting;
         lighting.sky = sky;
         JavaChunkStates states;
-        std::vector<std::array<int, 3>> contextual;
         std::vector<Level::JavaColumnSection> prepared;
         prepared.reserve(full ? 16 : std::popcount(mask));
         std::shared_ptr<const std::array<uint8_t, 4096>> biomeColumn;
@@ -244,8 +240,12 @@ namespace perlin {
         resolved[0] = true;
         uint16_t fallback = 0;
         bool fallbackResolved = false;
-        for (const auto& entry : decoded)
+        for (const auto& entry : decoded) {
+            uint16_t last = 0;
             for (const auto raw : entry.cells) {
+                if (raw == last)
+                    continue;
+                last = raw;
                 if (raw >= resolved.size()) {
                     if (!fallbackResolved) {
                         fallback = ResolveBlock(16);
@@ -256,31 +256,50 @@ namespace perlin {
                     resolved[raw] = true;
                 }
             }
+        }
         prepared.resize(decoded.size());
-        std::vector<std::vector<std::array<int, 3>>> contextualBySection(decoded.size());
+        std::vector<std::vector<uint16_t>> contextual(decoded.size());
         ParallelJavaSections(decoded.size(), [&](size_t sectionIndex) {
-            const auto& data = decoded[sectionIndex];
-            const int y = data.y;
-            auto& entry = prepared[sectionIndex];
-            entry.y = y;
-            lighting.sections[y] = std::make_shared<const std::array<uint8_t, 4096>>(data.lighting);
+            auto& data = decoded[sectionIndex];
+            prepared[sectionIndex].y = data.y;
+            lighting.sections[data.y] = std::make_shared<const std::array<uint8_t, 4096>>(data.lighting);
             if (std::ranges::none_of(data.cells, [](auto raw) {
                     return raw != 0;
                 }))
                 return;
-            states.sections[y] = std::make_shared<const JavaChunkStates::Section>(data.cells);
-            std::array<uint16_t, 4096> mapped;
-            auto& coords = contextualBySection[sectionIndex];
-            for (int i = 0; i < 4096; ++i) {
+            states.sections[data.y] = std::make_shared<const JavaChunkStates::Section>(data.cells);
+            auto& cells = contextual[sectionIndex];
+            for (size_t i = 0; i < data.cells.size(); ++i) {
                 const auto raw = data.cells[i];
-                mapped[i] = raw < mappedIds.size() ? mappedIds[raw] : fallback;
+                data.cells[i] = raw < mappedIds.size() ? mappedIds[raw] : fallback;
                 if (java::ContextualBlock(raw))
-                    coords.push_back({x * 16 + (i & 15), y * 16 + (i >> 8), z * 16 + ((i >> 4) & 15)});
+                    cells.push_back(static_cast<uint16_t>(i));
             }
-            entry.blocks = SectionBlocks::FromCells(mapped.data());
         });
-        for (auto& coords : contextualBySection)
-            contextual.insert(contextual.end(), coords.begin(), coords.end());
+        if (!full)
+            if (const auto previous = level.JavaStatesSnapshot(x, z))
+                for (size_t i = 0; i < states.sections.size(); ++i)
+                    if (!(mask & (1u << i)))
+                        states.sections[i] = previous->sections[i];
+        JavaBlockSnapshotReader around(level);
+        for (size_t sectionIndex = 0; sectionIndex < decoded.size(); ++sectionIndex) {
+            auto& data = decoded[sectionIndex];
+            for (const int cell : contextual[sectionIndex]) {
+                const int lx = cell & 15, y = data.y * 16 + (cell >> 8), lz = (cell >> 4) & 15;
+                data.cells[cell] =
+                    AppearanceOf((*states.sections[data.y])[cell], [&](int dx, int dy, int dz) -> uint16_t {
+                        const int nx = lx + dx, nz = lz + dz;
+                        if (((nx | nz) & ~15) == 0)
+                            return states.Get(nx, y + dy, nz);
+                        return around.Get(x * 16 + nx, y + dy, z * 16 + nz).value_or(0);
+                    });
+            }
+        }
+        ParallelJavaSections(decoded.size(), [&](size_t sectionIndex) {
+            const auto& data = decoded[sectionIndex];
+            if (states.sections[data.y])
+                prepared[sectionIndex].blocks = SectionBlocks::FromCells(data.cells.data());
+        });
         const bool ok = true;
         if (ok) {
             if (full) {
@@ -293,9 +312,7 @@ namespace perlin {
             if (!level.SetJavaColumn(x, z, prepared, std::move(states), std::move(lighting), mask, full,
                                      target))
                 return false;
-            JavaBlockSnapshotReader reader(game.NetLevel());
-            for (const auto& c : contextual)
-                RefreshAppearance(c[0], c[1], c[2], reader);
+            JavaBlockSnapshotReader reader(level);
             // Partial sections can change a door or tall plant crossing a section boundary.
             if (!full)
                 for (int sy = 0; sy < 16; ++sy)

@@ -63,8 +63,7 @@ namespace perlin::java::v1122 {
         const auto skylight = sky ? in.Raw(2048) : std::span<const uint8_t>{};
         if (!in.ok)
             return false;
-        for (size_t i = 0; i < next.lighting.size(); ++i)
-            next.lighting[i] = Nibble(block, i) | (sky ? Nibble(skylight, i) << 4 : 0);
+        PackLight(block, skylight, next.lighting);
         section = std::move(next);
         return true;
     }

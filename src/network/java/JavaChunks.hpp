@@ -37,23 +37,32 @@ namespace perlin::java {
     inline uint8_t Nibble(std::span<const uint8_t> a, size_t i) {
         return (a[i >> 1] >> (4 * (i & 1))) & 15;
     }
+    // One byte per cell with the block light below the sky light.
+    inline void PackLight(std::span<const uint8_t> block, std::span<const uint8_t> sky,
+                          std::array<uint8_t, 4096>& packed) {
+        for (size_t i = 0; i < packed.size() / 2; i++) {
+            const uint8_t blocks = block[i], skies = sky.empty() ? 0 : sky[i];
+            packed[i * 2] = static_cast<uint8_t>((blocks & 15) | skies << 4);
+            packed[i * 2 + 1] = static_cast<uint8_t>(blocks >> 4 | (skies & 0xf0));
+        }
+    }
     struct DecodedLegacySection {
         int y = 0;
         std::array<uint16_t, 4096> cells{};
         std::array<uint8_t, 4096> lighting{};
     };
     // Each ordinal owns non-overlapping input bytes and output storage.
-    inline bool DecodeLegacySection(std::span<const uint8_t> data, size_t count, size_t ordinal,
-                                    bool sky, DecodedLegacySection& out) {
+    inline bool DecodeLegacySection(std::span<const uint8_t> data, size_t count, size_t ordinal, bool sky,
+                                    DecodedLegacySection& out) {
         if (count > 16 || ordinal >= count || data.size() < count * (8192 + 2048 + (sky ? 2048 : 0)))
             return false;
         const auto blocks = data.subspan(ordinal * 8192, 8192);
         const auto light = data.subspan(count * 8192 + ordinal * 2048, 2048);
-        const auto skylight = sky ? data.subspan(count * 10240 + ordinal * 2048, 2048) : std::span<const uint8_t>{};
-        for (size_t i = 0; i < out.cells.size(); ++i) {
+        const auto skylight =
+            sky ? data.subspan(count * 10240 + ordinal * 2048, 2048) : std::span<const uint8_t>{};
+        for (size_t i = 0; i < out.cells.size(); ++i)
             out.cells[i] = uint16_t(blocks[i * 2]) | (uint16_t(blocks[i * 2 + 1]) << 8);
-            out.lighting[i] = Nibble(light, i) | (sky ? Nibble(skylight, i) << 4 : 0);
-        }
+        PackLight(light, skylight, out.lighting);
         return true;
     }
     template <class Section, class Biomes, class Lighting>

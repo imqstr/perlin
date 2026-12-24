@@ -12,6 +12,7 @@
 #include "network/java/JavaTextures.hpp"
 #include "network/java/JavaTeams.hpp"
 #include "network/java/JavaEntityPresence.hpp"
+#include "network/java/JavaLegacyBlocks.hpp"
 #include "network/java/JavaMovement.hpp"
 #include "network/java/JavaPlayState.hpp"
 #include "network/java/JavaWindows.hpp"
@@ -135,7 +136,7 @@ namespace perlin::java {
         java::TeamBook teams;
         std::chrono::steady_clock::time_point teamWarningAt{};
         std::array<std::string, 19> displayObjectives{};
-        std::map<std::array<uint16_t, 7>, uint16_t> appearanceCache;
+        std::unordered_map<java::AppearanceKey, uint16_t, java::AppearanceKeyHash> appearanceCache;
 
     private:
         void PrepareProtocol(java::Version version);
