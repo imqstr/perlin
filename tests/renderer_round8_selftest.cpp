@@ -1,10 +1,10 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/ActiveTerrainBuckets.hpp"
-#include "client/systems/renderer/gpu/ArenaMaintenancePolicy.hpp"
-#include "client/systems/renderer/gpu/QueueOverlapPolicy.hpp"
-#include "client/systems/renderer/gpu/TerrainCrossover.hpp"
+#include "client/systems/renderer/gpu/terrain/ActiveTerrainBuckets.hpp"
+#include "client/systems/renderer/gpu/terrain/ArenaMaintenancePolicy.hpp"
+#include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainCrossover.hpp"
 #include "util/ThreadPool.hpp"
 #include <cassert>
 #include <future>

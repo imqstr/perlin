@@ -1,6 +1,6 @@
-#include "client/systems/renderer/gpu/GpuCore.hpp"
-#include "client/systems/renderer/gpu/SubmissionPlanning.hpp"
-#include "client/systems/renderer/gpu/AtlasMipCache.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
+#include "client/systems/renderer/gpu/device/SubmissionPlanning.hpp"
+#include "client/systems/renderer/gpu/transfer/AtlasMipCache.hpp"
 #include <array>
 #include <cstdio>
 #include <cstring>

@@ -1,9 +1,9 @@
 #include "client/systems/gfx/GreedyRectangles.hpp"
 #include "client/systems/renderer/chunk/DirtyMeshColumns.hpp"
 #include "client/systems/renderer/chunk/MeshDemandView.hpp"
-#include "client/systems/renderer/gpu/PassFusionSearch.hpp"
-#include "client/systems/renderer/gpu/RecentMaterialGroups.hpp"
-#include "client/systems/renderer/gpu/RecentSkinJobs.hpp"
+#include "client/systems/renderer/gpu/passes/PassFusionSearch.hpp"
+#include "client/systems/renderer/gpu/device/RecentMaterialGroups.hpp"
+#include "client/systems/renderer/gpu/passes/RecentSkinJobs.hpp"
 
 #include <algorithm>
 #include <array>

@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/JavaProgramCache.hpp"
+#include "client/systems/renderer/gpu/pack/JavaProgramCache.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -96,8 +96,7 @@ int main() {
     tess.tessEvaluation = {21, 22, 23, 24};
     pc::Store(file, tess);
     const auto loadedTess = pc::Load(file);
-    Check(loadedTess && loadedTess->patchControlPoints == 3 &&
-              loadedTess->tessControl == tess.tessControl &&
+    Check(loadedTess && loadedTess->patchControlPoints == 3 && loadedTess->tessControl == tess.tessControl &&
               loadedTess->tessEvaluation == tess.tessEvaluation,
           "four-stage code and patch size survive");
     tess.tessControl.clear();
@@ -122,7 +121,9 @@ int main() {
     pc::Store(file, geom);
     Check(!pc::Load(file), "mixed geometry and tessellation cache rejected");
     perlin::jshader::ExpandedSource vs, fs, gs;
-    vs.text = "vertex"; fs.text = "fragment"; gs.text = "geometry";
+    vs.text = "vertex";
+    fs.text = "fragment";
+    gs.text = "geometry";
     perlin::jshader::TransformOptions opts;
     const auto plain = pc::PathFor(vs, fs, opts, 0);
     const auto path = pc::PathFor(vs, fs, opts, 0, nullptr, nullptr, &gs);

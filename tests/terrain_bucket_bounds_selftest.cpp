@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/NearStreamPlan.hpp"
+#include "client/systems/renderer/gpu/terrain/NearStreamPlan.hpp"
 
 #include <algorithm>
 #include <array>

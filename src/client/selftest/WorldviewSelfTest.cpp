@@ -5,7 +5,7 @@
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
-#include "client/systems/renderer/gpu/ModGpuHub.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpuHub.hpp"
 #include "network/Stream.hpp"
 
 #include <cstdlib>

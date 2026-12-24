@@ -1,9 +1,9 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/ArenaEvacuation.hpp"
-#include "client/systems/renderer/gpu/RecentSkinJobs.hpp"
-#include "client/systems/renderer/gpu/InstanceCoalescing.hpp"
+#include "client/systems/renderer/gpu/terrain/ArenaEvacuation.hpp"
+#include "client/systems/renderer/gpu/passes/RecentSkinJobs.hpp"
+#include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
 #include "client/systems/renderer/RangeAllocator.hpp"
 #include <algorithm>
 #include <array>

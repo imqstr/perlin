@@ -1,7 +1,7 @@
 #pragma once
 #include "client/systems/gfx/MaterialDb.hpp"
 #include "client/systems/mods/ModManager.hpp"
-#include "client/systems/renderer/gpu/ModGpuHub.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpuHub.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ShaderPack.hpp"

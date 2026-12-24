@@ -1,5 +1,5 @@
 #include "client/platform/sdl/StartupWindowPolicy.hpp"
-#include "client/systems/renderer/gpu/StartupFrameRecovery.hpp"
+#include "client/systems/renderer/gpu/device/StartupFrameRecovery.hpp"
 
 #include <chrono>
 #include <cstdio>

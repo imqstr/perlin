@@ -1,5 +1,5 @@
-#include "client/systems/renderer/gpu/JavaPack.hpp"
-#include "client/systems/renderer/gpu/PackConvert.hpp"
+#include "client/systems/renderer/gpu/pack/JavaPack.hpp"
+#include "client/systems/renderer/gpu/pack/PackConvert.hpp"
 #include "client/systems/javashaders/BlockStates.hpp"
 #include "client/systems/javashaders/Biomes.hpp"
 #include "util/Log.hpp"

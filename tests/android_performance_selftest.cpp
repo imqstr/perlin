@@ -1,6 +1,6 @@
 #include "client/systems/config/Options.hpp"
 #include "client/systems/config/RenderResolution.hpp"
-#include "client/systems/renderer/gpu/AtlasMipCache.hpp"
+#include "client/systems/renderer/gpu/transfer/AtlasMipCache.hpp"
 #include "util/AndroidPerformance.hpp"
 
 #include "client/systems/diagnostics/AndroidFrameTimes.hpp"

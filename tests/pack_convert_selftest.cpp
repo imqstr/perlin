@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/PackConvert.hpp"
+#include "client/systems/renderer/gpu/pack/PackConvert.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -115,7 +115,8 @@ namespace {
                                              : (v[i].rgba & 0xFF000000u);
                 for (unsigned ch = 0; ch < 3; ++ch) {
                     const float original = float((v[i].rgba >> (ch * 8)) & 255u);
-                    abgr |= static_cast<uint32_t>(std::clamp(original * inv, 0.0f, 255.0f) + 0.5f) << (ch * 8);
+                    abgr |= static_cast<uint32_t>(std::clamp(original * inv, 0.0f, 255.0f) + 0.5f)
+                            << (ch * 8);
                 }
                 const float uv[2] = {au[i], av[i]};
                 const float light[2] = {static_cast<float>(v[i].light & 0xFF),

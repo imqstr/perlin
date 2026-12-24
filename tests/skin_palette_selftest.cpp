@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/RecentSkinJobs.hpp"
+#include "client/systems/renderer/gpu/passes/RecentSkinJobs.hpp"
 #include <array>
 #include <cstdint>
 #include <cstdio>

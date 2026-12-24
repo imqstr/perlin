@@ -1,7 +1,7 @@
 // Animated atlas tiles are written by a compute scatter instead of one copy per
 // mip and layer. The packed job buffer, applied as the shader applies it, must
 // give exactly the image that ordinary texture copies give.
-#include "client/systems/renderer/gpu/TextureScatter.hpp"
+#include "client/systems/renderer/gpu/transfer/TextureScatter.hpp"
 
 #include <cmath>
 #include <cstdint>

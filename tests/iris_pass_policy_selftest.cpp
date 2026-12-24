@@ -2,8 +2,8 @@
 #undef NDEBUG
 #endif
 #include "client/systems/javashaders/PassPolicy.hpp"
-#include "client/systems/renderer/gpu/PackAttachmentRouting.hpp"
-#include "client/systems/renderer/gpu/PackFrameWork.hpp"
+#include "client/systems/renderer/gpu/pack/PackAttachmentRouting.hpp"
+#include "client/systems/renderer/gpu/pack/PackFrameWork.hpp"
 #include <array>
 #include <cassert>
 #include <iostream>

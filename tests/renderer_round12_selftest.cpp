@@ -2,9 +2,9 @@
 #undef NDEBUG
 #endif
 #include "client/systems/attachable/KeyframeSearch.hpp"
-#include "client/systems/renderer/gpu/DynamicLightBound.hpp"
-#include "client/systems/renderer/gpu/StagingCopyRuns.hpp"
-#include "client/systems/renderer/gpu/TerrainGather.hpp"
+#include "client/systems/renderer/gpu/passes/DynamicLightBound.hpp"
+#include "client/systems/renderer/gpu/transfer/StagingCopyRuns.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainGather.hpp"
 
 #include <algorithm>
 #include <array>

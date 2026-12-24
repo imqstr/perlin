@@ -1,5 +1,5 @@
 #include "client/systems/renderer/FrameGenPacer.hpp"
-#include "client/systems/renderer/gpu/FrameGenQuality.hpp"
+#include "client/systems/renderer/gpu/passes/FrameGenQuality.hpp"
 
 #include <chrono>
 #include <cmath>

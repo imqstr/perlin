@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/renderer/gpu/GpuCore.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
 #include <glm/glm.hpp>
 
 namespace perlin::post {

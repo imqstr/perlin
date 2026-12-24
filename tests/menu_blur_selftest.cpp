@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/MenuBlurKernel.hpp"
+#include "client/systems/renderer/gpu/passes/MenuBlurKernel.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>

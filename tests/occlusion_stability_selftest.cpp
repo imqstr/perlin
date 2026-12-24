@@ -1,8 +1,8 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/OcclusionTuner.hpp"
-#include "client/systems/renderer/gpu/TerrainCrossover.hpp"
+#include "client/systems/renderer/gpu/terrain/OcclusionTuner.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainCrossover.hpp"
 #include <cassert>
 #include <iostream>
 using namespace perlin::gpu;
@@ -76,5 +76,6 @@ int main() {
         assert(!crossover.Select(key, true, false));
         assert(!crossover.Sample());
     }
-    std::cout << "occlusion decision reuse, stale readback rejection, interrupted trial cooldown and CPU/GPU tie cooldown passed\n";
+    std::cout
+        << "occlusion decision reuse, stale readback rejection, interrupted trial cooldown and CPU/GPU tie cooldown passed\n";
 }

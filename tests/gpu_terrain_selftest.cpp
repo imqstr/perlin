@@ -1,7 +1,7 @@
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
-#include "client/systems/renderer/gpu/ChunkMeshStore.hpp"
-#include "client/systems/renderer/gpu/GpuTerrain.hpp"
+#include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
+#include "client/systems/renderer/gpu/terrain/GpuTerrain.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 

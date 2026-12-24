@@ -1,6 +1,6 @@
 // DeviceTuner: per-device selection between equivalent render paths.
-#include "client/systems/renderer/gpu/DeviceTuner.hpp"
-#include "client/systems/renderer/gpu/DepthPyramidPlan.hpp"
+#include "client/systems/renderer/gpu/device/DeviceTuner.hpp"
+#include "client/systems/renderer/gpu/terrain/DepthPyramidPlan.hpp"
 
 #include <cstdio>
 #include <cstdlib>

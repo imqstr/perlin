@@ -1,6 +1,6 @@
 #pragma once
-#include "client/systems/renderer/gpu/GpuCore.hpp"
-#include "client/systems/renderer/gpu/ArenaMaintenancePolicy.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
+#include "client/systems/renderer/gpu/terrain/ArenaMaintenancePolicy.hpp"
 
 namespace perlin::gpu::upload {
     constexpr uint64_t kMinAsyncBytes = 256ull << 10;

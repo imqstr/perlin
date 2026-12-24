@@ -207,7 +207,7 @@ assert close_body.index('nativePlayback.join();') < close_body.index('std::lock_
 # Exercise the same repository-wide portability gate used by CMake, including
 # the UWP-only code paths that are not compiled on Linux or desktop Windows.
 subprocess.run([sys.executable, str(root / 'tools/check_portability.py'), str(root)], check=True)
-rhi = (root / 'src/client/systems/renderer/gpu/RenderContextRhi.cpp').read_text()
+rhi = (root / 'src/client/systems/renderer/gpu/context/RenderContextRhi.cpp').read_text()
 init = rhi.split('bool RenderContext_rhi::Initialize(', 1)[1].split('bool RenderContext_rhi::StartDevice(', 1)[0]
 assert 'PresentClearImage(*list, image)' in init and 'gpu.EndFrame();' in init
 frame = (root / 'src/client/application/RenderThread.cpp').read_text()

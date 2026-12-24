@@ -1,5 +1,5 @@
-#include "client/systems/renderer/gpu/UniformStore.hpp"
-#include "client/systems/renderer/gpu/ViewProjectionCache.hpp"
+#include "client/systems/renderer/gpu/transfer/UniformStore.hpp"
+#include "client/systems/renderer/gpu/passes/ViewProjectionCache.hpp"
 
 #include <array>
 #include <bit>

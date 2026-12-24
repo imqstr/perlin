@@ -1,7 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/PackFrameWork.hpp"
+#include "client/systems/renderer/gpu/pack/PackFrameWork.hpp"
 #include <cassert>
 #include <cstdio>
 #include <random>

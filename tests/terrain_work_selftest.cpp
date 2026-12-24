@@ -1,7 +1,7 @@
 #include "client/systems/gfx/GreedyRectangles.hpp"
-#include "client/systems/renderer/gpu/TerrainVertexPacking.hpp"
-#include "client/systems/renderer/gpu/TerrainWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainVertexPacking.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
 #include <cmath>
 #include <cstdio>
 #include <limits>

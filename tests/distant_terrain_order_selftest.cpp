@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/DistantTerrainOrder.hpp"
+#include "client/systems/renderer/gpu/terrain/DistantTerrainOrder.hpp"
 
 #include <algorithm>
 #include <array>

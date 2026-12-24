@@ -2,8 +2,8 @@
 #undef NDEBUG
 #endif
 #include "client/systems/renderer/chunk/MeshDemandView.hpp"
-#include "client/systems/renderer/gpu/RecordCompaction.hpp"
-#include "client/systems/renderer/gpu/FeedbackPoolPlan.hpp"
+#include "client/systems/renderer/gpu/terrain/RecordCompaction.hpp"
+#include "client/systems/renderer/gpu/pack/FeedbackPoolPlan.hpp"
 #include "util/ReusableObjectPool.hpp"
 #include <cassert>
 #include <chrono>

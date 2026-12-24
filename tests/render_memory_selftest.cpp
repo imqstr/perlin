@@ -6,7 +6,7 @@
 #include "util/FrameIdSet.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/systems/gfx/GreedyRectangles.hpp"
-#include "client/systems/renderer/gpu/TerrainVertexPacking.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainVertexPacking.hpp"
 #include <cassert>
 #include <atomic>
 #include <chrono>

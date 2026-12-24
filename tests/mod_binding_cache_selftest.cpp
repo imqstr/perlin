@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/ModBindingCache.hpp"
+#include "client/systems/renderer/gpu/mods/ModBindingCache.hpp"
 
 #include <cstdio>
 

@@ -1,7 +1,7 @@
 // A CPU-only companion to the in-game scene tests. Generate Bedrock terrain
 // with Perlite, then measure the client without timing world generation as FPS.
 #include "client/systems/renderer/chunk/SectionConnectivity.hpp"
-#include "client/systems/renderer/gpu/CaveTraversal.hpp"
+#include "client/systems/renderer/gpu/terrain/CaveTraversal.hpp"
 #include "world/level/Level.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 #include "world/level/block/BlockCatalog.hpp"

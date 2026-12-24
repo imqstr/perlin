@@ -3,9 +3,9 @@
 #endif
 #include "client/systems/gfx/MeshPlaneChannels.hpp"
 #include "client/systems/blocks/AnimationFrame.hpp"
-#include "client/systems/renderer/gpu/AtlasMipCache.hpp"
-#include "client/systems/renderer/gpu/InstanceCoalescing.hpp"
-#include "client/systems/renderer/gpu/UniformStore.hpp"
+#include "client/systems/renderer/gpu/transfer/AtlasMipCache.hpp"
+#include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
+#include "client/systems/renderer/gpu/transfer/UniformStore.hpp"
 #include "client/systems/renderer/RangeAllocator.hpp"
 #include <cassert>
 #include <iostream>

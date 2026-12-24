@@ -1,8 +1,8 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/TerrainFaceSplit.hpp"
-#include "client/systems/renderer/gpu/TerrainGather.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainFaceSplit.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainGather.hpp"
 #include <cassert>
 #include <chrono>
 #include <iostream>
@@ -32,7 +32,9 @@ static void CheckGather(std::span<const Vertex> v, std::span<const uint32_t> ix)
     Previous(a.data(), v, ix);
     Current(b.data(), v, ix);
     assert(a == b);
-    assert(std::all_of(b.end() - 32, b.end(), [](uint8_t x) { return x == 0x5a; }));
+    assert(std::all_of(b.end() - 32, b.end(), [](uint8_t x) {
+        return x == 0x5a;
+    }));
 }
 
 struct TestSection : MeshSection {
@@ -48,8 +50,8 @@ int main() {
         bytes[i] = static_cast<unsigned char>(rng());
     for (int i = 0; i < 100000; ++i) {
         uint32_t base = rng() % 64;
-        std::array<uint32_t, 12> ix{base, base + 1, base + 2, base, base + 2, base + 3,
-                                     base + 5, base + 6, base + 7, base + 5, base + 7, base + 4};
+        std::array<uint32_t, 12> ix{base,     base + 1, base + 2, base,     base + 2, base + 3,
+                                    base + 5, base + 6, base + 7, base + 5, base + 7, base + 4};
         if (i % 3 == 0)
             ix[rng() % ix.size()] = std::numeric_limits<uint32_t>::max();
         if (i % 7 == 0)

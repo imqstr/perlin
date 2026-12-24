@@ -1,6 +1,6 @@
-#include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
-#include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include <bit>
 

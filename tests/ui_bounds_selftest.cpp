@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/UiBounds.hpp"
+#include "client/systems/renderer/gpu/passes/UiBounds.hpp"
 #include <array>
 #include <cstring>
 #include <random>

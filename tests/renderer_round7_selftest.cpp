@@ -1,11 +1,11 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/TerrainRecordSummary.hpp"
-#include "client/systems/renderer/gpu/TerrainProbeCache.hpp"
-#include "client/systems/renderer/gpu/TerrainVertexPacking.hpp"
-#include "client/systems/renderer/gpu/SkinWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainRecordSummary.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainProbeCache.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainVertexPacking.hpp"
+#include "client/systems/renderer/gpu/passes/SkinWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>

@@ -7,9 +7,9 @@
 #ifdef PERLIN_UWP
 #include "client/platform/sdl/UwpInputPolicy.hpp"
 #endif
-#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
-#include "client/systems/renderer/gpu/GpuCore.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"

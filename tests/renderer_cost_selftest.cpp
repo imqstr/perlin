@@ -1,7 +1,7 @@
-#include "client/systems/renderer/gpu/DirectDrawOffsets.hpp"
-#include "client/systems/renderer/gpu/OcclusionTuner.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
-#include "client/systems/renderer/gpu/SkinWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/DirectDrawOffsets.hpp"
+#include "client/systems/renderer/gpu/terrain/OcclusionTuner.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
+#include "client/systems/renderer/gpu/passes/SkinWorkPolicy.hpp"
 #include <array>
 #include <cmath>
 #include <cstdio>

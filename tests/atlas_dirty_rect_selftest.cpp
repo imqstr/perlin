@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/AtlasMipCache.hpp"
+#include "client/systems/renderer/gpu/transfer/AtlasMipCache.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <random>

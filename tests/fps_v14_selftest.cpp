@@ -1,7 +1,7 @@
 #include "client/systems/actor/Molang.hpp"
-#include "client/systems/renderer/gpu/DrawPartition.hpp"
-#include "client/systems/renderer/gpu/UniformStore.hpp"
-#include "client/systems/renderer/gpu/GpuCore.hpp"
+#include "client/systems/renderer/gpu/terrain/DrawPartition.hpp"
+#include "client/systems/renderer/gpu/transfer/UniformStore.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
 #include <array>
 #include <bit>
 #include <chrono>

@@ -1,9 +1,9 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/TerrainCrossover.hpp"
-#include "client/systems/renderer/gpu/SubmissionPlanning.hpp"
-#include "client/systems/renderer/gpu/ArenaMaintenancePolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainCrossover.hpp"
+#include "client/systems/renderer/gpu/device/SubmissionPlanning.hpp"
+#include "client/systems/renderer/gpu/terrain/ArenaMaintenancePolicy.hpp"
 #include "util/ThreadPool.hpp"
 #include <algorithm>
 #include <array>

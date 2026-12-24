@@ -1,9 +1,9 @@
-#include "client/systems/renderer/gpu/ChunkMeshStore.hpp"
+#include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 
-#include "client/systems/renderer/gpu/TerrainDistanceSort.hpp"
-#include "client/systems/renderer/gpu/TerrainFaceSplit.hpp"
-#include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
-#include "client/systems/renderer/gpu/TerrainVertexPacking.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainDistanceSort.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainFaceSplit.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainVertexPacking.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 
 #include <algorithm>

@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/PackConvert.hpp"
+#include "client/systems/renderer/gpu/pack/PackConvert.hpp"
 #include <cstdio>
 
 using namespace perlin;

@@ -1,5 +1,5 @@
 // NearStreamPlan never skips a near/far terrain stream the cull shader could write.
-#include "client/systems/renderer/gpu/NearStreamPlan.hpp"
+#include "client/systems/renderer/gpu/terrain/NearStreamPlan.hpp"
 
 #include <cmath>
 #include <cstdio>

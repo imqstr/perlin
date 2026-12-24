@@ -57,7 +57,7 @@ The chunk commit lock protects world publication. Queue bookkeeping is separate 
 
 - `src/client/systems/actor/EntityTracker.cpp` owns tracked actors and `EntityMotion.cpp` updates movement. Under `src/client/systems/entity`, start at `EntityRenderer.cpp` and follow animation, pose, draw, effects, overlays or block entity drawing.
 - `src/client/systems/renderer/chunk/ChunkMesher.cpp` orchestrates a mesh. Under `mesh/`, `BlockLookup.cpp` resolves appearances, `FaceLighting.cpp` computes lighting, and `Cubes.cpp`, `Shapes.cpp` and `Models.cpp` emit geometry.
-- `src/client/systems/renderer/gpu/` groups frame and post-processing passes in `passes/`, buffer movement and readback in `transfer/`, chunk selection, uploads and culling in `terrain/`, and shader pack resources and drawing in `pack/`. `JavaPack.cpp` owns pack lifetime. Shader conversion lives in `src/client/systems/javashaders`.
+- `src/client/systems/renderer/gpu/` holds the render context in `context/`, the device and its frames in `device/`, frame and post-processing passes in `passes/`, buffer movement and readback in `transfer/`, chunk selection, uploads and culling in `terrain/`, shader pack resources and drawing in `pack/`, and what mods draw in `mods/`. `pack/JavaPack.cpp` owns pack lifetime. Shader conversion lives in `src/client/systems/javashaders`.
 - `src/client/platform/sdl/` separates application lifetime, window controls, input and dialogs. Native window and input code belongs here. Distribution assets belong under `platforms/`.
 
 ## Screens and HUD

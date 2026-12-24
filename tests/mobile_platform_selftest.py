@@ -48,7 +48,7 @@ assert "title.createFocus == title.createTab" in screens and "title.worldSearchF
 assert "pause.optionsUi.typingRow >= 0" in screens and "inventory.wantsKeyboard" in screens
 inventory = (root / "src/client/screen/screens/inventory/InventoryScreen.cpp").read_text()
 assert "wantsKeyboard = searching || windowTyping" in inventory
-gpu = (root / "src/client/systems/renderer/gpu/RenderContextRhi.cpp").read_text()
+gpu = (root / "src/client/systems/renderer/gpu/context/RenderContextRhi.cpp").read_text()
 fallback = gpu.split("else if (order.empty())", 1)[1].split("#elif defined(__EMSCRIPTEN__)", 1)[0]
 ios_fallback, android_fallback = fallback.split("#elif defined(__ANDROID__)")
 assert "conduit::api::metal" in ios_fallback and "conduit::api::vulkan" not in ios_fallback

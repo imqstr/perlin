@@ -30,7 +30,7 @@ if(NOT TARGET perlin_gpu)
     file(GLOB PERLIN_JSHADER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../javashaders/*.cpp")
     add_library(perlin_gpu STATIC
         ${PERLIN_JSHADER_SOURCES}
-        JavaPack.cpp
+        pack/JavaPack.cpp
         pack/Textures.cpp
         pack/Programs.cpp
         pack/Bindings.cpp
@@ -38,44 +38,44 @@ if(NOT TARGET perlin_gpu)
         pack/JavaPackFrame.cpp
         pack/Geometry.cpp
         pack/ExternalDraws.cpp
-        JavaProgramCache.cpp
-        PackConvert.cpp
-        PackSkyMesh.cpp
-        PostEffects.cpp
-        ShadowMath.cpp
-        GpuCore.cpp
-        GpuFrame.cpp
+        pack/JavaProgramCache.cpp
+        pack/PackConvert.cpp
+        pack/PackSkyMesh.cpp
+        passes/PostEffectPlan.cpp
+        passes/ShadowMath.cpp
+        device/GpuCore.cpp
+        device/GpuFrame.cpp
         transfer/Staging.cpp
         transfer/Uploads.cpp
         transfer/ScatterAndReadback.cpp
-        ModGpuHub.cpp
-        ModGpu.cpp
-        ModGpuRun.cpp
-        ModGpuBindings.cpp
-        ModGpuPass.cpp
-        ModGpuCommands.cpp
-        ChunkMeshStore.cpp
+        mods/ModGpuHub.cpp
+        mods/ModGpu.cpp
+        mods/ModGpuRun.cpp
+        mods/ModGpuBindings.cpp
+        mods/ModGpuPass.cpp
+        mods/ModGpuCommands.cpp
+        terrain/ChunkMeshStore.cpp
         terrain/ChunkUploads.cpp
         terrain/ChunkSelection.cpp
-        GpuTerrain.cpp
+        terrain/GpuTerrain.cpp
         terrain/Culling.cpp
-        GpuChunkCull.cpp
-        GpuFeatures.cpp
-        RenderContextRhi.cpp
+        terrain/GpuChunkCull.cpp
+        device/GpuFeatures.cpp
+        context/RenderContextRhi.cpp
         passes/Resources.cpp
         passes/DrawCommands.cpp
         passes/Frame.cpp
-        RenderContextRhiJava.cpp
-        RenderContextRhiPack.cpp
-        RenderContextRhiPost.cpp
+        context/RenderContextRhiJava.cpp
+        context/RenderContextRhiPack.cpp
+        context/RenderContextRhiPost.cpp
         passes/PostTargets.cpp
         passes/PostEffects.cpp
         passes/FrameGeneration.cpp
         passes/StageRecording.cpp
-        RenderContextRhiShadow.cpp
-        RenderContextRhiUi.cpp
-        RenderContextRhiSkin.cpp
-        RenderContextRhiWorld.cpp
+        context/RenderContextRhiShadow.cpp
+        context/RenderContextRhiUi.cpp
+        context/RenderContextRhiSkin.cpp
+        context/RenderContextRhiWorld.cpp
         passes/Atlas.cpp
         passes/Sky.cpp
         ../../../../util/GraphicsDebugger.cpp)

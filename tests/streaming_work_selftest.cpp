@@ -1,11 +1,11 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/FixedCullPlan.hpp"
-#include "client/systems/renderer/gpu/PackBlockCache.hpp"
+#include "client/systems/renderer/gpu/terrain/FixedCullPlan.hpp"
+#include "client/systems/renderer/gpu/pack/PackBlockCache.hpp"
 #include "client/systems/gfx/QuadIndices.hpp"
 #include "client/systems/sprites/PackFileLookup.hpp"
-#include "client/systems/renderer/gpu/ArenaMaintenancePolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/ArenaMaintenancePolicy.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/ui/draw/Premultiply.hpp"
 #include <cassert>

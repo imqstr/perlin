@@ -1,7 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/PackTargetPolicy.hpp"
+#include "client/systems/renderer/gpu/pack/PackTargetPolicy.hpp"
 #include <cassert>
 using conduit::format_use;
 using perlin::gpu::ChoosePackTarget;

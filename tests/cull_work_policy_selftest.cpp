@@ -1,5 +1,5 @@
-#include "client/systems/renderer/gpu/TerrainPlan.hpp"
-#include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainPlan.hpp"
+#include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

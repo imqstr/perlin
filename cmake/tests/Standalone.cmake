@@ -42,7 +42,7 @@ endforeach()
 foreach(name IN ITEMS game_mode pack_frame_work renderer_round9 mod_timing scoreboard_ranking subchunk_queue cull_work_policy occlusion_stability renderer_round8 device_tuner status_effect)
     perlin_selftest(${name}_selftest tests/${name}_selftest.cpp)
 endforeach()
-perlin_selftest(gpu_features_selftest tests/gpu_features_selftest.cpp src/client/systems/renderer/gpu/GpuFeatures.cpp)
+perlin_selftest(gpu_features_selftest tests/gpu_features_selftest.cpp src/client/systems/renderer/gpu/device/GpuFeatures.cpp)
 include(cmake/tests/MovementCore.cmake)
 
 perlin_selftest(screen_manager_selftest tests/screen_manager_selftest.cpp src/client/screen/ScreenManager.cpp)

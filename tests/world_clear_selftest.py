@@ -6,12 +6,12 @@ import re
 root = Path(__file__).resolve().parents[1]
 gpu = root / "src/client/systems/renderer/gpu"
 recording = (gpu / "passes/StageRecording.cpp").read_text(encoding="utf-8")
-post = (gpu / "RenderContextRhiPost.cpp").read_text(encoding="utf-8")
-world = (gpu / "RenderContextRhiWorld.cpp").read_text(encoding="utf-8")
-frame = (gpu / "RenderContextRhi.cpp").read_text(encoding="utf-8")
+post = (gpu / "context/RenderContextRhiPost.cpp").read_text(encoding="utf-8")
+world = (gpu / "context/RenderContextRhiWorld.cpp").read_text(encoding="utf-8")
+frame = (gpu / "context/RenderContextRhi.cpp").read_text(encoding="utf-8")
 frame += (gpu / "passes/Frame.cpp").read_text(encoding="utf-8")
-header = (gpu / "RenderContextRhi.hpp").read_text(encoding="utf-8")
-tuner = (gpu / "DeviceTuner.hpp").read_text(encoding="utf-8")
+header = (gpu / "context/RenderContextRhi.hpp").read_text(encoding="utf-8")
+tuner = (gpu / "device/DeviceTuner.hpp").read_text(encoding="utf-8")
 
 
 def function(source, name, following):

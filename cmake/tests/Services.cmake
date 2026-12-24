@@ -133,7 +133,7 @@ add_test(NAME frame_tracker_selftest COMMAND frame_tracker_selftest)
 
 add_executable(pack_sky_mesh_selftest
     tests/pack_sky_mesh_selftest.cpp
-    src/client/systems/renderer/gpu/PackSkyMesh.cpp)
+    src/client/systems/renderer/gpu/pack/PackSkyMesh.cpp)
 target_include_directories(pack_sky_mesh_selftest PRIVATE src "${glm_SOURCE_DIR}")
 target_compile_features(pack_sky_mesh_selftest PRIVATE cxx_std_23)
 add_test(NAME pack_sky_mesh_selftest COMMAND pack_sky_mesh_selftest)
@@ -151,13 +151,13 @@ perlin_selftest(shader_usage_selftest
 
 add_executable(pack_convert_selftest
     tests/pack_convert_selftest.cpp
-    src/client/systems/renderer/gpu/PackConvert.cpp)
+    src/client/systems/renderer/gpu/pack/PackConvert.cpp)
 target_include_directories(pack_convert_selftest PRIVATE src "${glm_SOURCE_DIR}")
 target_compile_features(pack_convert_selftest PRIVATE cxx_std_23)
 add_test(NAME pack_convert_selftest COMMAND pack_convert_selftest)
 
 perlin_selftest(pack_thin_face_selftest tests/pack_thin_face_selftest.cpp
-    src/client/systems/renderer/gpu/PackConvert.cpp)
+    src/client/systems/renderer/gpu/pack/PackConvert.cpp)
 
 perlin_selftest(pack_texture_util_selftest
     tests/pack_texture_util_selftest.cpp
@@ -165,12 +165,12 @@ perlin_selftest(pack_texture_util_selftest
 
 perlin_selftest(general_performance_selftest tests/general_performance_selftest.cpp
     src/client/systems/multiplayer/ModChannelQueue.cpp
-    src/client/systems/renderer/gpu/PostEffects.cpp)
+    src/client/systems/renderer/gpu/passes/PostEffectPlan.cpp)
 add_test(NAME renderer_startup_options_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/renderer_startup_options_selftest.py")
 
 perlin_selftest(post_effects_selftest
     tests/post_effects_selftest.cpp
-    src/client/systems/renderer/gpu/PostEffects.cpp)
+    src/client/systems/renderer/gpu/passes/PostEffectPlan.cpp)
 
 add_executable(pack_mip_validity_selftest tests/pack_mip_validity_selftest.cpp)
 target_include_directories(pack_mip_validity_selftest PRIVATE src)

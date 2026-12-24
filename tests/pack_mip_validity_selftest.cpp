@@ -1,10 +1,10 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/PackMipPolicy.hpp"
+#include "client/systems/renderer/gpu/pack/PackMipPolicy.hpp"
 #include "client/systems/renderer/gpu/pack/StorageBarriers.hpp"
 #include "client/systems/renderer/gpu/pack/TextureSet.hpp"
-#include "client/systems/renderer/gpu/PackFrameWork.hpp"
+#include "client/systems/renderer/gpu/pack/PackFrameWork.hpp"
 #include <unordered_map>
 #include <cassert>
 #include <array>

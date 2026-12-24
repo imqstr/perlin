@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/PackSkyMesh.hpp"
+#include "client/systems/renderer/gpu/pack/PackSkyMesh.hpp"
 
 #include <algorithm>
 #include <array>

@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/TranslucentSort.hpp"
+#include "client/systems/renderer/gpu/terrain/TranslucentSort.hpp"
 
 #include <algorithm>
 #include <array>

@@ -18,7 +18,7 @@ for(let i=0;i<1000;i++){
 assert.equal(gate.stats().submitted,1002);assert.equal(gate.stats().completed,1002);
 gate.submit();pending.at(-1).reject(new Error('device lost'));await Promise.resolve();
 assert.equal(gate.ready(2),false);assert.equal(failures.length,1);gate.submit();assert.equal(gate.stats().submitted,1003);
-const core=fs.readFileSync(new URL('../src/client/systems/renderer/gpu/GpuFrame.cpp',import.meta.url),'utf8');
+const core=fs.readFileSync(new URL('../src/client/systems/renderer/gpu/device/GpuFrame.cpp',import.meta.url),'utf8');
 const render=fs.readFileSync(new URL('../src/client/systems/renderer/gpu/passes/Frame.cpp',import.meta.url),'utf8');
 assert.match(core,/device->end_frame\(\);\s*#ifdef __EMSCRIPTEN__\s*if \(settings.api == api::webgpu\)\s*perlin_web_gpu_submit_frame\(\)/);
 assert.match(core,/emscripten_webgl_get_drawing_buffer_size\(ctx, &bw, &bh\)/);

@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/PackShadowPolicy.hpp"
+#include "client/systems/renderer/gpu/pack/PackShadowPolicy.hpp"
 #include <cstdio>
 
 using namespace perlin::gpu;

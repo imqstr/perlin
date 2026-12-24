@@ -2,7 +2,7 @@
 #include "client/features/mods/ModHostGpu.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
-#include "client/systems/renderer/gpu/ModGpuHub.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpuHub.hpp"
 
 #include <algorithm>
 #include <chrono>

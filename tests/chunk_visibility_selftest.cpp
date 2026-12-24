@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/ChunkMeshStore.hpp"
+#include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 
 #include <algorithm>
 #include <array>

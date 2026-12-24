@@ -1,6 +1,6 @@
-#include "client/systems/renderer/gpu/ChunkChangeSet.hpp"
-#include "client/systems/renderer/gpu/SkinWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/TerrainRecordSummary.hpp"
+#include "client/systems/renderer/gpu/terrain/ChunkChangeSet.hpp"
+#include "client/systems/renderer/gpu/passes/SkinWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainRecordSummary.hpp"
 
 #include <array>
 #include <cstdio>

@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/SurfaceResizeState.hpp"
+#include "client/systems/renderer/gpu/device/SurfaceResizeState.hpp"
 
 #include <cstdio>
 #include <cstdint>

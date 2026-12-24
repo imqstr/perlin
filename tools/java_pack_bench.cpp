@@ -1,8 +1,8 @@
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
-#include "client/systems/renderer/gpu/ChunkMeshStore.hpp"
-#include "client/systems/renderer/gpu/GpuCore.hpp"
-#include "client/systems/renderer/gpu/JavaPack.hpp"
+#include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
+#include "client/systems/renderer/gpu/pack/JavaPack.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>

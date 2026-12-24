@@ -1,7 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/GpuCore.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
 #include <cassert>
 #include <cstdio>
 #include <random>

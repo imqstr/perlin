@@ -1,6 +1,6 @@
 #include "client/systems/multiplayer/PackStackOrder.hpp"
 #include "client/systems/renderer/WeatherClimate.hpp"
-#include "client/systems/renderer/gpu/PackAttachmentRouting.hpp"
+#include "client/systems/renderer/gpu/pack/PackAttachmentRouting.hpp"
 #include "client/systems/javashaders/ShaderUsage.hpp"
 #include "world/level/chunk/ChunkCodec.hpp"
 #include <algorithm>

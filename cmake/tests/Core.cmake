@@ -199,7 +199,7 @@ target_link_libraries(threading_selftest PRIVATE Threads::Threads)
 add_test(NAME threading_selftest COMMAND threading_selftest)
 
 add_executable(java_program_cache_selftest tests/java_program_cache_selftest.cpp
-    src/client/systems/renderer/gpu/JavaProgramCache.cpp)
+    src/client/systems/renderer/gpu/pack/JavaProgramCache.cpp)
 target_include_directories(java_program_cache_selftest PRIVATE src "${glm_SOURCE_DIR}")
 target_compile_features(java_program_cache_selftest PRIVATE cxx_std_23)
 add_test(NAME java_program_cache_selftest COMMAND java_program_cache_selftest)

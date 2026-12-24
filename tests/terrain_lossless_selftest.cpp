@@ -2,9 +2,9 @@
 #undef NDEBUG
 #endif
 #include "client/systems/gfx/FrustumPlanes.hpp"
-#include "client/systems/renderer/gpu/CaveTraversal.hpp"
-#include "client/systems/renderer/gpu/TerrainDistanceSort.hpp"
-#include "client/systems/renderer/gpu/TerrainGather.hpp"
+#include "client/systems/renderer/gpu/terrain/CaveTraversal.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainDistanceSort.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainGather.hpp"
 
 #include <cassert>
 #include <chrono>

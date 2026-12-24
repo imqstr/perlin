@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/ModGpuHub.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpuHub.hpp"
 
 #include <cstdio>
 #include <vector>

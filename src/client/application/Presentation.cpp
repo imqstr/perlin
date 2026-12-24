@@ -23,7 +23,7 @@
 #include <cmath>
 #include "util/Platform.hpp"
 #if defined(__APPLE__) && !defined(PERLIN_IOS)
-#include "client/systems/renderer/gpu/MetalPresentation.hpp"
+#include "client/systems/renderer/gpu/device/MetalPresentation.hpp"
 #endif
 #include <functional>
 #include <ctime>

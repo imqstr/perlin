@@ -14,7 +14,7 @@ add_executable(java_tessellation_selftest "${PERLIN_ROOT}/tests/java_tessellatio
 target_link_libraries(java_tessellation_selftest PRIVATE preflight_transform)
 add_test(NAME java_tessellation_selftest COMMAND java_tessellation_selftest)
 add_executable(java_program_cache_selftest "${PERLIN_ROOT}/tests/java_program_cache_selftest.cpp"
-    "${PERLIN_ROOT}/src/client/systems/renderer/gpu/JavaProgramCache.cpp")
+    "${PERLIN_ROOT}/src/client/systems/renderer/gpu/pack/JavaProgramCache.cpp")
 target_include_directories(java_program_cache_selftest PRIVATE "${PERLIN_ROOT}/src")
 add_test(NAME java_program_cache_selftest COMMAND java_program_cache_selftest)
 add_executable(java_geometry_selftest "${PERLIN_ROOT}/tests/java_geometry_selftest.cpp")

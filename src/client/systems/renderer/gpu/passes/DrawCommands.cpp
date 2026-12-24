@@ -1,18 +1,18 @@
 #include <unordered_set>
 #include <unordered_map>
-#include "client/systems/renderer/gpu/DepthClearPolicy.hpp"
-#include "client/systems/renderer/gpu/DynamicLightBound.hpp"
-#include "client/systems/renderer/gpu/UiTexturePolicy.hpp"
-#include "client/systems/renderer/gpu/DirectDrawOffsets.hpp"
-#include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
+#include "client/systems/renderer/gpu/passes/DepthClearPolicy.hpp"
+#include "client/systems/renderer/gpu/passes/DynamicLightBound.hpp"
+#include "client/systems/renderer/gpu/passes/UiTexturePolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/DirectDrawOffsets.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
 #include <thread>
-#include "client/systems/renderer/gpu/InstanceCoalescing.hpp"
+#include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
 #include <chrono>
-#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
-#include "client/systems/renderer/gpu/QueueOverlapPolicy.hpp"
-#include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 #include "util/GraphicsDebugger.hpp"
 
 #include "client/systems/config/Options.hpp"
@@ -258,16 +258,16 @@ namespace perlin {
     }
 
     void RenderContext_rhi::PushTerrainRuns(View view, const DrawCall& templ,
-                                             conduit::buffer_handle vertexBuffer,
-                                             conduit::buffer_handle indexBuffer,
-                                             conduit::buffer_handle localIndices,
-                                             std::span<const gpu::ChunkMeshStore::Run> runs, bool multi) {
+                                            conduit::buffer_handle vertexBuffer,
+                                            conduit::buffer_handle indexBuffer,
+                                            conduit::buffer_handle localIndices,
+                                            std::span<const gpu::ChunkMeshStore::Run> runs, bool multi) {
         if (runs.empty() || !vertexBuffer || !indexBuffer)
             return;
         // Never add draws just to shrink the index type. Keep the global pattern for a batch with a large run.
         const bool local = localIndices && std::ranges::all_of(runs, [](const auto& r) {
-            return gpu::CanUseLocalCpuRun(r.first, r.count);
-        });
+                               return gpu::CanUseLocalCpuRun(r.first, r.count);
+                           });
         DrawCall dc = templ;
         dc.vertices = vertexBuffer;
         dc.vertexOffset = 0;
@@ -283,7 +283,8 @@ namespace perlin {
         const bool dx12 = gpu.Api() == conduit::api::d3d12 && !javaActive && !packActive && !PackRunning() &&
                           !PERLIN_ENV("PERLIN_NO_SMALL_DIRECT_DRAWS");
         if (gpu::BatchCpuTerrainRuns(runs.size(), multi, dx12, gpu.Caps().limits.max_indirect_draw_count)) {
-            const gpu::RingSlice slice = gpu.Ring(runs.size() * sizeof(conduit::draw_indexed_indirect_command), 16);
+            const gpu::RingSlice slice =
+                gpu.Ring(runs.size() * sizeof(conduit::draw_indexed_indirect_command), 16);
             if (slice.data) {
                 auto* cmds = reinterpret_cast<conduit::draw_indexed_indirect_command*>(slice.data);
                 for (size_t i = 0; i < runs.size(); ++i)
@@ -383,8 +384,8 @@ namespace perlin {
             }
         };
         const auto keyOf = [](const DrawCall& d) {
-            return Key{d.pipeline.value, d.textures.value, d.vertices.value, d.indices.value, d.instances.value,
-                       d.uniformChunk, d.uniformOffset};
+            return Key{d.pipeline.value,  d.textures.value, d.vertices.value, d.indices.value,
+                       d.instances.value, d.uniformChunk,   d.uniformOffset};
         };
         std::unordered_map<Key, uint32_t, KeyHash> groupOf;
         static thread_local std::vector<uint32_t> group, start;
@@ -631,7 +632,8 @@ namespace perlin {
                 conduit::indexed_draw_range range{dc.indirect, dc.indirectOffset, drawCount};
                 while (i + 1 < draws.size()) {
                     const auto& n = draws[i + 1];
-                    if ((gpuMarkers && n.debugLabel != dc.debugLabel) || n.countBuffer || n.pipeline != dc.pipeline || n.uniformChunk != dc.uniformChunk ||
+                    if ((gpuMarkers && n.debugLabel != dc.debugLabel) || n.countBuffer ||
+                        n.pipeline != dc.pipeline || n.uniformChunk != dc.uniformChunk ||
                         n.uniformOffset != dc.uniformOffset || n.textures != dc.textures ||
                         n.vertices != dc.vertices || n.vertexOffset != dc.vertexOffset ||
                         n.indices != dc.indices || n.indexOffset != dc.indexOffset ||
@@ -846,7 +848,8 @@ namespace perlin {
         // Respect the engine's cloud toggle in the shader sky and reflections.
         float packSettings[32];
         std::copy_n(params.packSettings, 32, packSettings);
-        if (!params.cloud.enabled) packSettings[9] = 0.0f;
+        if (!params.cloud.enabled)
+            packSettings[9] = 0.0f;
         uni.Set("u_packSettings", packSettings, 32);
         uni.Set("u_packEffects", &params.packSettings[32], 4);
         {

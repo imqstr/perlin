@@ -10,7 +10,7 @@
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/systems/resources/ClientAssets.hpp"
 #include "util/PerformancePolicy.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
 #include "client/systems/resources/BedrockSamples.hpp"
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"

@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/PostEffects.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 
 #include <algorithm>
 #include <cmath>

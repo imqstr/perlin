@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/PackHandPolicy.hpp"
+#include "client/systems/renderer/gpu/pack/PackHandPolicy.hpp"
 
 #include <array>
 #include <cstddef>

@@ -3,7 +3,7 @@
 #define VISIBILITY_CANDIDATE 1
 #endif
 
-#include "client/systems/renderer/gpu/ChunkMeshStore.hpp"
+#include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <chrono>

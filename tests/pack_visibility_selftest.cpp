@@ -1,7 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/systems/renderer/gpu/PackVisibilityPolicy.hpp"
+#include "client/systems/renderer/gpu/pack/PackVisibilityPolicy.hpp"
 #include "client/systems/gfx/FrustumPlanes.hpp"
 #include <cassert>
 #include <cstdio>
@@ -10,7 +10,9 @@
 int main() {
     using namespace perlin;
     using namespace perlin::gpu;
-    struct Frustum { float planes[6][4]{}; };
+    struct Frustum {
+        float planes[6][4]{};
+    };
     struct Run {
         uint32_t page, first, count;
     };
@@ -35,7 +37,8 @@ int main() {
     for (bool programmable : {false, true})
         for (bool requested : {false, true})
             for (bool valid : {false, true})
-                assert(PackViewShadowCull(programmable, requested, valid) == (!programmable && requested && valid));
+                assert(PackViewShadowCull(programmable, requested, valid) ==
+                       (!programmable && requested && valid));
     PackShadowSelection s{};
     std::optional<PackShadowSelection> cache;
     assert(cache != s);

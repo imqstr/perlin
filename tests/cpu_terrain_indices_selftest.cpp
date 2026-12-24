@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
 
 #include <array>
 #include <cstddef>

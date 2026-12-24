@@ -1,7 +1,7 @@
 #include "client/systems/renderer/gpu/passes/PostTargets.hpp"
-#include "client/systems/renderer/gpu/MenuBlurKernel.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
-#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/passes/MenuBlurKernel.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>

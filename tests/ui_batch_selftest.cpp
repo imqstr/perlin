@@ -1,6 +1,6 @@
 #include "client/systems/gfx/Frustum.hpp"
-#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
-#include "client/systems/renderer/gpu/JavaPack.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/pack/JavaPack.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>

@@ -75,7 +75,7 @@
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/systems/renderer/LightBandCache.hpp"
 #include "client/systems/renderer/WeatherRenderer.hpp"
-#include "client/systems/renderer/gpu/ModGpuHub.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpuHub.hpp"
 #include "client/systems/replay/ReplayController.hpp"
 #include "client/systems/replay/Timeline.hpp"
 #include "client/systems/resources/PackInfo.hpp"

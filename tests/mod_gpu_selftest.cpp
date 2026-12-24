@@ -1,6 +1,6 @@
-#include "client/systems/renderer/gpu/GpuCore.hpp"
-#include "client/systems/renderer/gpu/ModGpu.hpp"
-#include "client/systems/renderer/gpu/ModGpuHub.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpu.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpuHub.hpp"
 
 #include <perlin/gpu.hpp>
 

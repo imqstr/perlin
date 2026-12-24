@@ -1,5 +1,5 @@
 #include "client/systems/entity/NametagGlyphMesh.hpp"
-#include "client/systems/renderer/gpu/DepthClearPolicy.hpp"
+#include "client/systems/renderer/gpu/passes/DepthClearPolicy.hpp"
 #include <conduit/types.hpp>
 #include "client/systems/gfx/QuadIndices.hpp"
 #include <cstddef>

@@ -3,7 +3,7 @@
 #include "client/systems/diagnostics/LogSnapshot.hpp"
 #include "client/systems/hand/JumpTilt.hpp"
 #include "client/platform/sdl/CursorCapturePolicy.hpp"
-#include "client/systems/renderer/gpu/UiTexturePolicy.hpp"
+#include "client/systems/renderer/gpu/passes/UiTexturePolicy.hpp"
 #include "util/AndroidDataPath.hpp"
 #include "client/ui/Scrollbar.hpp"
 

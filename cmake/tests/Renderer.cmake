@@ -128,7 +128,7 @@ add_test(NAME performance_gate_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE
 
 add_executable(gpu_features_selftest
     tests/gpu_features_selftest.cpp
-    src/client/systems/renderer/gpu/GpuFeatures.cpp)
+    src/client/systems/renderer/gpu/device/GpuFeatures.cpp)
 target_link_libraries(gpu_features_selftest PRIVATE perlin_gpu)
 target_include_directories(gpu_features_selftest BEFORE PRIVATE src)
 add_test(NAME gpu_features_selftest COMMAND gpu_features_selftest)

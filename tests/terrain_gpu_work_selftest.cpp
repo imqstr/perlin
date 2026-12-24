@@ -1,8 +1,8 @@
 // Null-backend integration test. It validates real buffer uploads and the CPU
 // scheduling/cache decisions; null does not execute shader instructions.
-#include "client/systems/renderer/gpu/GpuTerrain.hpp"
-#include "client/systems/renderer/gpu/TerrainVertexPacking.hpp"
-#include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
+#include "client/systems/renderer/gpu/terrain/GpuTerrain.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainVertexPacking.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
 #include <cstdio>
 #include <cstring>
 #include <set>

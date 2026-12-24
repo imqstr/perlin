@@ -1,4 +1,4 @@
-#include "client/systems/renderer/gpu/GpuFeatures.hpp"
+#include "client/systems/renderer/gpu/device/GpuFeatures.hpp"
 
 #include <cstdio>
 
@@ -60,7 +60,8 @@ int main() {
     Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::GpuDriven,
           "intel integrated avoids the depth pyramid by default");
     Check(on[GpuFeatures::GpuCull] && !on[GpuFeatures::Occlusion] && on[GpuFeatures::FaceCull] &&
-              on[GpuFeatures::EntityCull] && on[GpuFeatures::GpuUi], "other culling remains available");
+              on[GpuFeatures::EntityCull] && on[GpuFeatures::GpuUi],
+          "other culling remains available");
     p.type = conduit::adapter_type::discrete;
     Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::GpuDrivenOcclusion,
           "Intel discrete remains eligible for occlusion");
