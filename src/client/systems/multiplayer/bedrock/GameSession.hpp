@@ -61,7 +61,7 @@ namespace perlin::bedrock {
         void RequestChunks(int budget) override;
         void ReloadChunks() override;
         bool ServerAuthoritativeBlockBreaking() const override;
-        void NoteBrokenSupport(int x, int y, int z, std::vector<std::pair<int, uint16_t>> above) override;
+        void NoteBrokenSupport(glm::ivec3 cell, std::vector<std::pair<glm::ivec3, uint16_t>> gone) override;
 
         std::vector<std::string> ItemNameList() const override;
         std::vector<perlin::session::RecipeEntry> GetRecipes(int side) const override;

@@ -26,20 +26,6 @@ namespace perlin::server {
                    BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(block));
         }
 
-        // The half that belongs to a door, tall plant or bed: where it goes and what it is.
-        struct OtherHalf {
-            BlockPos at;
-            uint16_t block;
-        };
-        std::optional<OtherHalf> OtherHalfOf(const BlockPos& at, uint16_t block, int look) {
-            const auto& all = bedrock::Blocks::Get();
-            if (all.State(block, "upper_block_bit"))
-                return OtherHalf{at.Up(), all.With(block, "upper_block_bit", true)};
-            if (all.State(block, "head_piece_bit") && all.State(block, "direction"))
-                return OtherHalf{at.Beside(look), all.With(block, "head_piece_bit", true)};
-            return std::nullopt;
-        }
-
         void TakeOne(Session& by) {
             if (by.Creative())
                 return;
@@ -158,8 +144,10 @@ namespace perlin::server {
             return false;
         // All of it is checked before anything is written. Each half counts as there for the other.
         std::vector<PlannedBlock> planned{{at, block, KeepsWater(at, block)}};
-        if (const auto other = OtherHalfOf(at, block, Looking(aim.yaw)))
-            planned.push_back({other->at, other->block, KeepsWater(other->at, other->block)});
+        if (const auto other = OtherHalfOf(block)) {
+            const BlockPos beside = at.Offset(other->offset);
+            planned.push_back({beside, other->block, KeepsWater(beside, other->block)});
+        }
         const bool fits = std::ranges::all_of(planned, [&](const PlannedBlock& plan) {
             const auto there = blocks.Read(plan.at);
             return there && table[*there].Is(BlockRules::Replaceable) && !Occupied(plan.at, plan.block) &&

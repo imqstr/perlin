@@ -242,10 +242,9 @@ namespace perlin {
         return bedrockSession.serverAuthBreaking;
     }
 
-    void bedrock::GameSession::NoteBrokenSupport(int x, int y, int z,
-                                                 std::vector<std::pair<int, uint16_t>> above) {
+    void bedrock::GameSession::NoteBrokenSupport(glm::ivec3 cell,
+                                                 std::vector<std::pair<glm::ivec3, uint16_t>> gone) {
         std::lock_guard commitLock(chunkPipeline.commitMutex);
-        BlockChanges().brokenSupports.push_back(
-            {x, y, z, std::move(above), std::chrono::steady_clock::now()});
+        BlockChanges().brokenSupports.push_back({cell, std::move(gone), std::chrono::steady_clock::now()});
     }
 }

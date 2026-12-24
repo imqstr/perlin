@@ -17,6 +17,7 @@ set(PERLIN_COMMON_SOURCES
     src/util/WebSocket.cpp
     src/world/level/block/Blocks.cpp
     src/world/level/block/Harvest.cpp
+    src/world/level/block/PlacementState.cpp
     src/world/level/chunk/ChunkCodec.cpp
     src/world/level/chunk/ChunkSection.cpp)
 if(EMSCRIPTEN)

@@ -1,7 +1,7 @@
 #pragma once
 #include "server/blocks/BlockRules.hpp"
 #include "server/blocks/LevelBlocks.hpp"
-#include "server/blocks/PlacementState.hpp"
+#include "world/level/block/PlacementState.hpp"
 
 #include <optional>
 

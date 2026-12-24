@@ -182,7 +182,7 @@ namespace perlin::interaction {
         void UpdateBlockUse(FrameContext& f, bool creative);
         AimHit AimToBuild(FrameContext& f, bool creative, bool& due);
         Click ChooseClick(FrameContext& f, const ui::HudItem& held, bool creative);
-        bool BuildsIntoPlayer(const Click& click, const ui::HudItem& held) const;
+        bool BuildsIntoPlayer(GameSession* live, const Click& click) const;
         void AnswerUse(GameSession* live, const ui::HudItem& held, const Click& click, UseRequest request);
         bool InteractWithEntity(GameSession& live, const ui::HudItem& held, const AimHit& aim);
         void UseOnBlock(GameSession* live, const ui::HudItem& held, const Click& click);

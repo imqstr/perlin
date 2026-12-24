@@ -18,6 +18,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
 #include "world/level/block/BlockDefinition.hpp"
+#include "world/level/block/PlacementState.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
 
@@ -57,6 +58,31 @@ namespace perlin {
         }
 
         // The quarter turn that a player faces: south, west, north, east.
+        bool holdsAPlate(uint16_t block) {
+            return std::ranges::any_of(LevelCollision::ShapeOf(block).boxes, [](const physics::Box& box) {
+                return box.x0 <= 0 && box.z0 <= 0 && box.x1 >= 1 && box.y1 == 1 && box.z1 >= 1;
+            });
+        }
+
+        // Blocks that hang on their neighbours, or join them, wait for the server.
+        bool turnsWhenPlaced(std::string_view name, const StateList& states) {
+            static constexpr std::string_view kWait[] = {
+                "sign",        "banner",       "skull",      "_head",       "button",     "tripwire",
+                "melon_stem",  "pumpkin_stem", "amethyst",   "cocoa",       "comparator", "repeater",
+                "leaf_litter", "petals",       "mushroom",   "wildflowers", "dripleaf",   "straw_bed",
+                "bell",        "grindstone",   "item_frame", "glow_frame",  "double_slab"};
+            if (name.ends_with(":frame") || std::ranges::any_of(kWait, [&](std::string_view part) {
+                    return name.contains(part);
+                }))
+                return false;
+            static constexpr std::string_view kTurned[] = {
+                "pillar_axis",   "cardinal_direction", "direction",  "weirdo_direction", "upside_down_bit",
+                "vertical_half", "facing_direction",   "block_face", "orientation"};
+            return std::ranges::any_of(states, [](const auto& state) {
+                return std::ranges::contains(kTurned, bareKey(state.first));
+            });
+        }
+
         int quarterTurn(float yaw) {
             return static_cast<int>(std::floor(yaw / 90.0f + 0.5f)) & 3;
         }
@@ -633,57 +659,38 @@ namespace perlin {
                                                    const float click[3]) {
         auto& palette = game.Palette();
         const uint16_t held = palette.InternRuntime(heldRuntimeId);
-        const std::string name = game.Palette().Registry().Name(held);
-        if (name == "minecraft:ladder") {
-            const uint16_t placed = palette.LadderFacing(face);
-            if (placed == 0)
-                return false;
-            const int32_t runtime = palette.RuntimeId(placed);
-            return palette.InternRuntime(runtime) == placed && PredictPlaceState(x, y, z, runtime, true);
-        }
-        auto states = game.Palette().Registry().States(held);
-        const bool slab = name.ends_with("_slab") && !name.contains("double");
-        const bool stairs = name.ends_with("_stairs");
-        const bool pillar =
-            !slab && !stairs && states.size() == 1 && bareKey(states[0].first) == "pillar_axis";
-        if (!name.starts_with("minecraft:") || !(slab || stairs || pillar))
+        const uint16_t placed = PlacedState(heldRuntimeId, face, click);
+        if (placed == 0)
             return PredictPlace(x, y, z, heldRuntimeId);
-        if (face < 0 || face > 5 || !std::isfinite(click[1]))
-            return false;
-        const bool upper = blockuse::IsUpperSlabPlacement(face, click[1]);
-        static const char* const kAxis[3] = {"y", "x", "z"};
-        int resolved = 0;
-        for (auto& [key, value] : states) {
-            const auto bare = bareKey(key);
-            const bool text = std::holds_alternative<std::string>(value);
-            if (slab && bare == "top_slot_bit" && !text) {
-                value = NumberLike(value, upper ? 1 : 0);
-                resolved++;
-            } else if (slab && bare == "vertical_half" && text) {
-                value = std::string(upper ? "top" : "bottom");
-                resolved++;
-            } else if (stairs && bare == "upside_down_bit" && !text) {
-                value = NumberLike(
-                    value, blockuse::IsUpsideDownStairPlacement(face, click[1], StateNumber(value) != 0));
-                resolved++;
-            } else if (stairs && bare == "weirdo_direction" && !text) {
-                value = NumberLike(value, blockuse::StairDirection(game.Movement().pose.yaw));
-                resolved++;
-            } else if (pillar && text) {
-                value = std::string(kAxis[blockuse::PillarAxis(face)]);
-                resolved++;
-            }
-        }
-        if (resolved == 0 || resolved != static_cast<int>(states.size()))
-            return false;
-        std::ranges::sort(states, [](const auto& a, const auto& b) {
-            return a.first < b.first;
-        });
-        const uint16_t placed = game.Palette().Registry().Intern(BlockNetworkHash(name, states));
         const int32_t runtime = palette.RuntimeId(placed);
-        if (game.Palette().Registry().Name(placed) != name || palette.InternRuntime(runtime) != placed)
+        if (palette.Registry().Name(placed) != palette.Registry().Name(held) ||
+            palette.InternRuntime(runtime) != placed)
             return false;
-        return PredictPlaceState(x, y, z, runtime, true);
+        const auto other = OtherHalfOf(placed);
+        if (!other)
+            return PredictPlaceState(x, y, z, runtime, true);
+        const auto [dx, dy, dz] = other->offset;
+        bool loaded = false;
+        const uint16_t beside = game.NetLevel().GetBlock(x + dx, y + dy, z + dz, loaded);
+        return blockuse::IsReplaceableCell(loaded, beside, palette.Registry().Name(beside)) &&
+               holdsAPlate(game.NetLevel().GetBlock(x, y - 1, z)) &&
+               PredictPlaceState(x, y, z, runtime, true) &&
+               PredictPlaceState(x + dx, y + dy, z + dz, palette.RuntimeId(other->block), true);
+    }
+
+    uint16_t bedrock::Interactions::PlacedState(int32_t heldRuntimeId, int face, const float click[3]) const {
+        auto& palette = game.Palette();
+        const auto& registry = palette.Registry();
+        const uint16_t held = palette.InternRuntime(heldRuntimeId);
+        const std::string name = registry.Name(held);
+        if (!name.starts_with("minecraft:") || face < 0 || face > 5 || !std::isfinite(click[1]))
+            return 0;
+        if (name == "minecraft:ladder")
+            return palette.LadderFacing(face);
+        if (!turnsWhenPlaced(name, registry.States(held)))
+            return 0;
+        const auto& pose = game.Movement().pose;
+        return OrientedState(held, {face, click[1], pose.yaw, pose.pitch});
     }
 
     bool bedrock::Interactions::PredictPlaceState(int x, int y, int z, int32_t heldRuntimeId, bool resolved) {

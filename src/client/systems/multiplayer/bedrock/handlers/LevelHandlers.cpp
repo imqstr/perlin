@@ -265,14 +265,14 @@ namespace perlin {
                     game.BlockChanges().brokenSupports, [&](const session::BlockChanges::BrokenSupport& b) {
                         if (now - b.at > std::chrono::seconds(3))
                             return true;
-                        if (b.x != x || b.y != y || b.z != z)
+                        if (b.cell != glm::ivec3(x, y, z))
                             return false;
                         if (id != 0)
-                            for (const auto& [aboveY, old] : b.above) {
+                            for (const auto& [at, old] : b.gone) {
                                 bool loaded = false;
-                                if (game.NetLevel().GetBlock(b.x, aboveY, b.z, loaded) == 0 && loaded) {
-                                    game.NetLevel().SetBlock(b.x, aboveY, b.z, old);
-                                    game.chunkPipeline.RecordChunkCellUpdate(b.x, aboveY, b.z, 0, old);
+                                if (game.NetLevel().GetBlock(at.x, at.y, at.z, loaded) == 0 && loaded) {
+                                    game.NetLevel().SetBlock(at.x, at.y, at.z, old);
+                                    game.chunkPipeline.RecordChunkCellUpdate(at.x, at.y, at.z, 0, old);
                                 }
                             }
                         return true;

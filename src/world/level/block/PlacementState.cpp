@@ -1,12 +1,11 @@
-#include "server/blocks/PlacementState.hpp"
+#include "world/level/block/PlacementState.hpp"
 
-#include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 
 #include <cmath>
 #include <string>
 
-namespace perlin::server {
+namespace perlin {
     namespace {
         constexpr int kDown = 0, kUp = 1, kNorth = 2, kSouth = 3, kWest = 4, kEast = 5;
         const char* const kFaceName[6] = {"down", "up", "north", "south", "west", "east"};
@@ -78,10 +77,21 @@ namespace perlin::server {
                     v = std::move(value);
         }
 
-        // A state the client knows, or the block's default when the combination does not exist.
+        // A state of the game, or the block's default when the combination does not exist.
         uint16_t Valid(const std::string& name, StateList states, uint16_t fallback) {
-            const uint16_t id = BlockRegistry::Instance().Intern(name, std::move(states));
-            return BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(id)) ? id : fallback;
+            auto& registry = BlockRegistry::Instance();
+            const uint16_t id = registry.Intern(name, std::move(states));
+            const bool olderVersion = !registry.Current(fallback);
+            return olderVersion || registry.Current(id) ? id : fallback;
+        }
+
+        uint16_t WithNumber(uint16_t block, std::string_view key, int number) {
+            auto& registry = BlockRegistry::Instance();
+            StateList states = registry.States(block);
+            for (auto& [name, value] : states)
+                if (name == key)
+                    value = NumberLike(value, number);
+            return registry.Intern(registry.Name(block), std::move(states));
         }
     }
 
@@ -96,6 +106,28 @@ namespace perlin::server {
         default:
             return kEast;
         }
+    }
+
+    std::optional<OtherHalf> OtherHalfOf(uint16_t block) {
+        const auto& registry = BlockRegistry::Instance();
+        if (const int upper = registry.StateInt(block, "upper_block_bit", -1); upper >= 0)
+            return OtherHalf{{0, upper ? -1 : 1, 0}, WithNumber(block, "upper_block_bit", !upper)};
+        const int head = registry.StateInt(block, "head_piece_bit", -1);
+        const int direction = registry.StateInt(block, "direction", -1);
+        if (head < 0 || direction < 0)
+            return std::nullopt;
+        static constexpr int kToHead[4][2] = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
+        const auto& [x, z] = kToHead[direction & 3];
+        return OtherHalf{{head ? -x : x, 0, head ? -z : z}, WithNumber(block, "head_piece_bit", !head)};
+    }
+
+    bool IsOtherHalf(uint16_t block, const OtherHalf& half) {
+        const auto& registry = BlockRegistry::Instance();
+        const auto same = [&](std::string_view key) {
+            return registry.StateInt(block, key, -1) == registry.StateInt(half.block, key, -1);
+        };
+        return registry.Name(block) == registry.Name(half.block) && same("upper_block_bit") &&
+               same("head_piece_bit");
     }
 
     uint16_t OrientedState(uint16_t base, const PlacementAim& aim) {

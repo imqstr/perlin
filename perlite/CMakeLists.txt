@@ -120,7 +120,6 @@ set(PERLITE_SOURCES
     src/server/blocks/Gravity.cpp
     src/server/blocks/ItemOnBlock.cpp
     src/server/blocks/LevelBlocks.cpp
-    src/server/blocks/PlacementState.cpp
     src/server/blocks/PressurePlates.cpp
     src/server/blocks/Rails.cpp
     src/server/blocks/RandomTicks.cpp

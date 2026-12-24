@@ -16,6 +16,8 @@ namespace perlin::bedrock {
         explicit Interactions(GameSession& game);
         bool PredictPlace(int x, int y, int z, int32_t heldRuntimeId);
         bool PredictBridgePlace(int x, int y, int z, int32_t heldRuntimeId, int face, const float click[3]);
+        // How the held block turns when it is placed there, 0 when that is up to the server.
+        uint16_t PlacedState(int32_t heldRuntimeId, int face, const float click[3]) const;
         // The game waits for the server to show the charge; showing it at once keeps the next click correct.
         bool PredictAnchorCharge(int x, int y, int z);
         // A door, a trapdoor or a fence gate moves at the click, before the server answers.

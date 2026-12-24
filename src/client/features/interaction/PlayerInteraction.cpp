@@ -22,6 +22,7 @@
 #include "util/Clock.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
+#include "world/level/block/PlacementState.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -477,22 +478,33 @@ namespace perlin::interaction {
             live.NetLevel().PrioritizeBreak(x, z);
             return; // Java server supplies changes to dependent blocks.
         }
-        live.NetLevel().SetBlock(x, y, z, 0);
-        live.NetLevel().PrioritizeBreak(x, z);
-        std::vector<std::pair<int, uint16_t>> clearedAbove;
+        auto& level = live.NetLevel();
+        const auto otherHalf = OtherHalfOf(level.GetBlock(x, y, z));
+        level.SetBlock(x, y, z, 0);
+        level.PrioritizeBreak(x, z);
+        std::vector<std::pair<glm::ivec3, uint16_t>> gone;
+        const auto clear = [&](glm::ivec3 at, uint16_t block) {
+            level.SetBlock(at.x, at.y, at.z, 0);
+            gone.emplace_back(at, block);
+        };
+        if (otherHalf) {
+            const auto [dx, dy, dz] = otherHalf->offset;
+            const glm::ivec3 at{x + dx, y + dy, z + dz};
+            if (const uint16_t there = level.GetBlock(at.x, at.y, at.z); IsOtherHalf(there, *otherHalf))
+                clear(at, there);
+        }
         for (int up = 1; up <= 4; up++) {
             bool aboveLoaded = false;
-            const uint16_t aboveId = live.NetLevel().GetBlock(x, y + up, z, aboveLoaded);
+            const uint16_t aboveId = level.GetBlock(x, y + up, z, aboveLoaded);
             const std::string aboveName = aboveLoaded ? blockPalette.Registry().Name(aboveId) : std::string();
             if (aboveName.empty() || !destroy::NeedsSupportBelow(aboveName))
                 break;
-            live.NetLevel().SetBlock(x, y + up, z, 0);
-            clearedAbove.emplace_back(y + up, aboveId);
+            clear({x, y + up, z}, aboveId);
             if (up == 1 && !destroy::BreaksWholeStack(aboveName))
                 break;
         }
-        if (!clearedAbove.empty())
-            live.NoteBrokenSupport(x, y, z, std::move(clearedAbove));
+        if (!gone.empty())
+            live.NoteBrokenSupport({x, y, z}, std::move(gone));
     }
 
     void Player::SwingAtBlock(GameSession& live) {

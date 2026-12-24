@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/multiplayer/session/Views.hpp"
 #include <chrono>
+#include <glm/vec3.hpp>
 #include <optional>
 #include <vector>
 
@@ -40,9 +41,10 @@ namespace perlin::session {
         int lastClearedCrack[3] = {0, 0, 0};
         std::chrono::steady_clock::time_point lastClearedAt;
 
+        // The blocks that went with a broken one. They come back when the server keeps that one.
         struct BrokenSupport {
-            int x, y, z;
-            std::vector<std::pair<int, uint16_t>> above;
+            glm::ivec3 cell;
+            std::vector<std::pair<glm::ivec3, uint16_t>> gone;
             std::chrono::steady_clock::time_point at;
         };
 

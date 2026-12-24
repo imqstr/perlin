@@ -302,7 +302,7 @@ namespace perlin::interaction {
         }
         if (holdsBlock) {
             click.target.buildDue = buildDue;
-            if (BuildsIntoPlayer(click, held)) {
+            if (BuildsIntoPlayer(live, click)) {
                 click.target.use = blockuse::Use::Nothing;
                 click.target.insidePlayer = true;
             }
@@ -310,11 +310,12 @@ namespace perlin::interaction {
         return click;
     }
 
-    bool Player::BuildsIntoPlayer(const Click& click, const ui::HudItem& held) const {
+    bool Player::BuildsIntoPlayer(GameSession* live, const Click& click) const {
         uint16_t block = click.placeRuntime != 0 ? blockPalette.InternRuntime(click.placeRuntime) : 0;
-        if (held.name == "minecraft:ladder")
-            if (const uint16_t oriented = blockPalette.LadderFacing(click.aim.face))
-                block = oriented;
+        if (live && block != 0)
+            if (const uint16_t turned = bedrock::Of(*live).bedrockPlayer.PlacedState(
+                    click.placeRuntime, click.aim.face, PointInBlock(click.aim).data()))
+                block = turned;
         return heldbuild::OverlapsBody(click.target.cell, ShapeInCell(block, click.target.cell),
                                        physics::BoundingBox(player.State(), player.Sneaking()));
     }

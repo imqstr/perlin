@@ -303,6 +303,88 @@ namespace perlin::test {
         EXPECT_EQ(level.GetLiquid(2, 64, 3), 0) << "a refused web takes its water along";
     }
 
+    TEST(PlayerInteraction, TurnedBlocksAppearAtTheClick) {
+        bedrock::GameSession session;
+        session.BeginReplayMode("turned-blocks", 7, kBedrockProtocol);
+        MovementProtocolTestAccess::Initialize(session);
+        auto& level = session.NetLevel();
+        auto& registry = G().blockRegistry;
+        level.EnsureChunk(0, 0);
+        const auto place = [&](uint16_t block, int y, int face, float height) {
+            const float click[3] = {0.5f, height, 0.5f};
+            return session.bedrockPlayer.PredictBridgePlace(2, y, 3, session.Palette().RuntimeId(block), face,
+                                                            click);
+        };
+        const uint16_t trapdoor = registry.Intern(
+            "minecraft:trapdoor", {{"direction", 0}, {"open_bit", false}, {"upside_down_bit", false}});
+        const uint16_t torch = registry.Intern("minecraft:torch", {{"torch_facing_direction", "unknown"}});
+        const uint16_t door =
+            registry.Intern("minecraft:wooden_door", {{"door_hinge_bit", false},
+                                                      {"minecraft:cardinal_direction", "south"},
+                                                      {"open_bit", false},
+                                                      {"upper_block_bit", false}});
+        const auto number = [&](int y, const char* key) {
+            return registry.StateInt(level.GetBlock(2, y, 3), key, -1);
+        };
+        session.Movement().SetPose(2.5f, 64, 1.5f, 0, 0);
+        level.SetBlock(2, 63, 3, registry.Intern("minecraft:stone"));
+
+        EXPECT_TRUE(place(trapdoor, 64, 2, 0.9f));
+        EXPECT_EQ(number(64, "direction"), 3) << "a trapdoor hangs on the side it was placed from";
+        EXPECT_EQ(number(64, "upside_down_bit"), 1) << "and in the half that was clicked";
+        EXPECT_FALSE(place(torch, 66, 1, 1)) << "a torch waits for what holds it";
+
+        level.SetBlock(2, 64, 3, 0);
+        EXPECT_TRUE(place(door, 64, 1, 1));
+        EXPECT_EQ(number(64, "upper_block_bit"), 0);
+        EXPECT_EQ(number(65, "upper_block_bit"), 1) << "a door brings its upper half";
+        EXPECT_FALSE(place(door, 70, 1, 1)) << "a door needs a floor";
+        EXPECT_EQ(level.GetBlock(2, 70, 3), 0);
+    }
+
+    TEST(PlayerInteraction, BothHalvesOfADoorBreakTogether) {
+        InteractionRig r;
+        bedrock::GameSession session;
+        session.BeginReplayMode("door-halves", 7, kBedrockProtocol);
+        MovementProtocolTestAccess::Initialize(session);
+        proto::SetPlayerGameTypePacket mode;
+        mode.gamemode = static_cast<decltype(mode.gamemode)>(1);
+        session.InjectIncoming(mode.kId, net::Encode(mode));
+        auto& level = session.NetLevel();
+        auto& registry = G().blockRegistry;
+        level.EnsureChunk(0, 0);
+        const auto half = [&](bool upper, bool open) {
+            return registry.Intern("minecraft:wooden_door", {{"door_hinge_bit", false},
+                                                             {"minecraft:cardinal_direction", "north"},
+                                                             {"open_bit", open},
+                                                             {"upper_block_bit", upper}});
+        };
+        const auto breaks = [&](int y) {
+            level.SetBlock(2, 64, 3, half(false, true));
+            level.SetBlock(2, 65, 3, half(true, false));
+            FrameContext frame;
+            frame.live = &session;
+            auto& aim = r.interactionPlayer.aimHit;
+            aim.kind = AimHit::Kind::Block;
+            aim.bx = 2;
+            aim.by = y;
+            aim.bz = 3;
+            r.Idle();
+            r.Press(Action::Attack);
+            interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame, {}, 0.05);
+            return level.GetBlock(2, 64, 3) == 0 && level.GetBlock(2, 65, 3) == 0;
+        };
+        EXPECT_TRUE(breaks(65)) << "no half stays in the way";
+        proto::UpdateBlockPacket refused;
+        refused.position = {2, 65, 3};
+        refused.blockRuntimeId = static_cast<uint32_t>(session.Palette().RuntimeId(half(true, false)));
+        session.InjectIncoming(refused.kId, net::Encode(refused));
+        MovementProtocolTestAccess::FinishBlockUpdates(session);
+        EXPECT_EQ(level.GetBlock(2, 64, 3), half(false, true))
+            << "a refused break brings the other half back";
+        EXPECT_TRUE(breaks(64));
+    }
+
     TEST(PlayerInteraction, CreativeBreaking) {
         InteractionRig r;
         bedrock::GameSession session;

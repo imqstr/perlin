@@ -214,7 +214,7 @@ namespace perlin {
             return true;
         }
         // Blocks that fall with the one the player broke, until the server confirms them.
-        virtual void NoteBrokenSupport(int, int, int, std::vector<std::pair<int, uint16_t>>) {}
+        virtual void NoteBrokenSupport(glm::ivec3, std::vector<std::pair<glm::ivec3, uint16_t>>) {}
 
         virtual void RequestChunkRadiusNow() = 0;
 
