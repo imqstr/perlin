@@ -49,6 +49,41 @@ namespace perlin::server::bedrock {
             }
             return c.corners[best];
         }
+
+        // Nearest for the 8x8x8 blocks of a cell, by (y << 8) | (z << 4) | x.
+        void FillNearest(const Cell& c, uint8_t* out) {
+            constexpr size_t kBlocks = 8, kCorners = 8;
+            // The squared way to each corner along one axis, for every block along it.
+            float alongX[kBlocks][kCorners], alongY[kBlocks][kCorners], alongZ[kBlocks][kCorners];
+            for (size_t block = 0; block < kBlocks; block++) {
+                const float f = static_cast<float>(block) * 0.125f;
+                for (size_t corner = 0; corner < kCorners; corner++) {
+                    const auto& j = c.jitters[corner];
+                    const float ax = (f - static_cast<float>(kSteps[corner][0])) + j[0];
+                    const float ay = j[1] + (f - static_cast<float>(kSteps[corner][1]));
+                    const float az = j[2] + (f - static_cast<float>(kSteps[corner][2]));
+                    alongX[block][corner] = ax * ax;
+                    alongY[block][corner] = ay * ay;
+                    alongZ[block][corner] = az * az;
+                }
+            }
+            for (size_t y = 0; y < kBlocks; y++)
+                for (size_t z = 0; z < kBlocks; z++) {
+                    float across[kCorners];
+                    for (size_t corner = 0; corner < kCorners; corner++)
+                        across[corner] = alongZ[z][corner] + alongY[y][corner];
+                    for (size_t x = 0; x < kBlocks; x++) {
+                        size_t best = 0;
+                        float bestDistance = across[0] + alongX[x][0];
+                        for (size_t corner = 1; corner < kCorners; corner++) {
+                            const float d = across[corner] + alongX[x][corner];
+                            best = d < bestDistance ? corner : best;
+                            bestDistance = d < bestDistance ? d : bestDistance;
+                        }
+                        out[(y << 8) | (z << 4) | x] = static_cast<uint8_t>(c.corners[best]);
+                    }
+                }
+        }
     }
 
     int BiomeVolume::ResolvePoint(int32_t levelSeed, int x, int y, int z,
@@ -108,17 +143,15 @@ namespace perlin::server::bedrock {
             s.cells.assign(4096, 0);
             for (int i = 0; i < 8; i++) {
                 const int hx = (i >> 2) & 1, hy = i & 1, hz = (i >> 1) & 1;
+                uint8_t* out = s.cells.data() + ((hy << 11) | (hz << 7) | (hx << 3));
+                if (!cells[i].uniform) {
+                    FillNearest(cells[i], out);
+                    continue;
+                }
                 for (int ly = 0; ly < 8; ly++)
                     for (int lz = 0; lz < 8; lz++)
-                        for (int lx = 0; lx < 8; lx++) {
-                            const int id = cells[i].uniform
-                                               ? cells[i].corners[0]
-                                               : Nearest(cells[i], static_cast<float>(lx) * 0.125f,
-                                                         static_cast<float>(ly) * 0.125f,
-                                                         static_cast<float>(lz) * 0.125f);
-                            s.cells[static_cast<size_t>(((hy * 8 + ly) << 8) | ((hz * 8 + lz) << 4) |
-                                                        (hx * 8 + lx))] = id;
-                        }
+                        std::fill_n(out + ((ly << 8) | (lz << 4)), 8,
+                                    static_cast<uint8_t>(cells[i].corners[0]));
             }
             v.sections.push_back(std::move(s));
         }
@@ -134,12 +167,9 @@ namespace perlin::server::bedrock {
                                            std::clamp(x, 0, 15))];
     }
 
-    bool BiomeVolume::UniformAt(int y, int& id) const {
+    const uint8_t* BiomeVolume::MixedAt(int y) const {
         const int ry = std::clamp(y - minY, 0, static_cast<int>(sections.size()) * 16 - 1);
         const Section& s = sections[static_cast<size_t>(ry >> 4)];
-        if (!s.uniform)
-            return false;
-        id = s.id;
-        return true;
+        return s.uniform ? nullptr : s.cells.data();
     }
 }

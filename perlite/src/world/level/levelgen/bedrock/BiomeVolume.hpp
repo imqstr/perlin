@@ -28,15 +28,15 @@ namespace perlin::server::bedrock {
         // at negative coordinates and chunk boundaries.
         static int ResolvePoint(int32_t levelSeed, int x, int y, int z,
                                 const std::function<int(int, int, int)>& sample);
-        // The id when the whole 16-block section holding y has one biome.
-        bool UniformAt(int y, int& id) const;
+        // The 4096 ids of the 16-block section holding y in the order of CellIndex, null when it has one biome.
+        const uint8_t* MixedAt(int y) const;
 
     private:
         int minY = 0;
         struct Section {
             bool uniform = true;
             int id = 0;
-            std::vector<int> cells; // 4096 when mixed: (y << 8) | (z << 4) | x
+            std::vector<uint8_t> cells; // 4096 when mixed, in the order of CellIndex
         };
         std::vector<Section> sections;
     };

@@ -19,22 +19,13 @@ namespace perlin::server::bedrock {
         }
 
         void StoreBiomes(const ProtoChunk& chunk, const BiomeVolume& biomes, ChunkColumn& out) {
-            std::array<uint8_t, kCells> ids;
             for (int section = 0; section < kSections; ++section) {
                 const int bottom = kMinY + section * 16;
-                if (int id = 0; biomes.UniformAt(bottom, id)) {
-                    out.FillBlockBiomes(section, static_cast<uint8_t>(id));
-                    continue;
+                if (const uint8_t* ids = biomes.MixedAt(bottom)) {
+                    out.SetBlockBiomes(section, ids);
+                } else {
+                    out.FillBlockBiomes(section, static_cast<uint8_t>(biomes.IdAt(0, bottom, 0)));
                 }
-                for (int x = 0; x < 16; ++x) {
-                    for (int z = 0; z < 16; ++z) {
-                        for (int y = 0; y < 16; ++y) {
-                            ids[static_cast<size_t>(CellIndex(x, y, z))] =
-                                static_cast<uint8_t>(biomes.IdAt(x, bottom + y, z));
-                        }
-                    }
-                }
-                out.SetBlockBiomes(section, ids.data());
             }
             for (int x = 0; x < 16; ++x) {
                 for (int z = 0; z < 16; ++z) {
