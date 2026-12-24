@@ -69,7 +69,11 @@ namespace perlin {
 
         if (connectsInFlight.load() == 0)
             std::erase_if(retiredSessions, [](const std::unique_ptr<GameSession>& s) {
-                return !s->Connection().transferring;
+                if (s->Connection().transferring)
+                    return false;
+                // Its chunks are freed on another thread.
+                s->NetLevel().Clear();
+                return true;
             });
         if (GameSession* owned = OwnedSession())
             owned->StartRequestedTransfer();
