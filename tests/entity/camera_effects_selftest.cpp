@@ -140,7 +140,7 @@ namespace {
         set.presetIndex = 1;
         fx.Set(set);
         EXPECT_TRUE(fx.GameplayAffectsFov());
-        fx.StartSpline({.curve = {{0, 64, 0}, {5, 64, 0}}, .totalTime = 2});
+        fx.StartSpline({.totalTime = 2, .curve = {{0, 64, 0}, {5, 64, 0}}});
         EXPECT_FALSE(fx.GameplayAffectsFov());
         fx.Clear();
         EXPECT_TRUE(fx.GameplayAffectsFov());
