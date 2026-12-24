@@ -298,36 +298,35 @@ namespace perlin {
             return static_cast<int>(std::ceil(static_cast<float>(rangeChunks * 16) / kCloudCellSize));
         }
 
-        struct CloudBuilder {
-            const CloudTexture& texture;
-            CloudMesh& mesh;
-            const std::vector<uint8_t>& mask;
-            bool bedrock;
-
-            bool Empty(int x, int y) const {
-                return !mask[static_cast<size_t>(FloorMod(x, texture.width)) +
-                             static_cast<size_t>(FloorMod(y, texture.height)) * texture.width];
+        void AddCloudFace(CloudMesh& mesh, float x, float z, float size, Direction direction, bool inside,
+                          float shade) {
+            const float xs[2] = {x, size + x}, ys[2] = {0.0f, kCloudCellHeight}, zs[2] = {z, size + z};
+            const size_t first = mesh.vertices.size();
+            mesh.vertices.resize(first + 4);
+            TextureVertex* face = &mesh.vertices[first];
+            for (int q = 0; q < 4; q++) {
+                const int index = direction * 4 + (inside ? 3 - q : q);
+                face[q] = {xs[(kPackedX >> index) & 1], ys[(kPackedY >> index) & 1],
+                           zs[(kPackedZ >> index) & 1], shade, 0.0f};
             }
+        }
 
-            void Face(int cellX, int cellZ, Direction direction, bool inside, bool topColor) {
-                const float shade = bedrock    ? kBedrockShade[direction]
-                                    : topColor ? 1.0f
-                                               : kFaceShade[direction];
-                const float size = CloudCellSize(bedrock);
-                const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
-                for (int q = 0; q < 4; q++) {
-                    const int index = direction * 4 + (inside ? 3 - q : q);
-                    const float fx = static_cast<float>((kPackedX >> index) & 1);
-                    const float fy = static_cast<float>((kPackedY >> index) & 1);
-                    const float fz = static_cast<float>((kPackedZ >> index) & 1);
-                    mesh.vertices.push_back({fx * size + static_cast<float>(cellX) * size,
-                                             fy * kCloudCellHeight,
-                                             fz * size + static_cast<float>(cellZ) * size, shade, 0.0f});
-                }
+        void AppendCloudIndices(CloudMesh& mesh) {
+            const auto faces = static_cast<uint32_t>(mesh.vertices.size() / 4);
+            mesh.indices.resize(size_t{faces} * 6);
+            uint32_t* out = mesh.indices.data();
+            for (uint32_t base = 0; base < faces * 4; base += 4)
                 for (uint32_t k : {0u, 1u, 2u, 2u, 3u, 0u})
-                    mesh.indices.push_back(base + k);
-            }
-        };
+                    *out++ = base + k;
+        }
+
+        // The texture column of every cell from one before to one after the drawn ones.
+        std::vector<int> WrappedCells(int cell, int extent, int size) {
+            std::vector<int> out(static_cast<size_t>(extent) * 2 + 3);
+            for (int i = 0; i < static_cast<int>(out.size()); i++)
+                out[i] = FloorMod(cell + i - extent - 1, size);
+            return out;
+        }
     }
 
     bool CloudMeshVisible(const Frustum& frustum, float offsetX, float offsetY, float offsetZ,
@@ -348,57 +347,66 @@ namespace perlin {
         const auto& mask = frame.bedrock && texture.bedrockSolid.size() == texture.solid.size()
                                ? texture.bedrockSolid
                                : texture.solid;
-        CloudBuilder builder{texture, mesh, mask, frame.bedrock};
         const int radiusCells = CloudRadiusCells(rangeChunks);
         const int extent = frame.bedrock ? rangeChunks : radiusCells;
         const int minBlock = FloorDiv(-extent, kCloudCullBlockCells);
         const size_t side = static_cast<size_t>(FloorDiv(extent, kCloudCullBlockCells) - minBlock + 1);
         constexpr uint32_t noBlock = ~0u;
         std::vector<uint32_t> blockAt(side * side, noBlock);
+        const std::vector<int> columns = WrappedCells(frame.cellX, extent, texture.width);
+        const std::vector<int> rows = WrappedCells(frame.cellZ, extent, texture.height);
+        const float size = CloudCellSize(frame.bedrock);
 
+        const auto solid = [&](int rx, int rz) {
+            return mask[static_cast<size_t>(columns[rx + extent + 1]) +
+                        static_cast<size_t>(rows[rz + extent + 1]) * texture.width] != 0;
+        };
         const auto buildCell = [&](int rx, int rz) {
-            const int ix = FloorMod(frame.cellX + rx, texture.width);
-            const int iy = FloorMod(frame.cellZ + rz, texture.height);
-            if (!mask[static_cast<size_t>(ix) + static_cast<size_t>(iy) * texture.width])
+            if (!solid(rx, rz))
                 return;
+            const float x = static_cast<float>(rx) * size, z = static_cast<float>(rz) * size;
+            const auto face = [&](Direction direction, bool inside = false) {
+                AddCloudFace(mesh, x, z, size, direction, inside,
+                             frame.bedrock ? kBedrockShade[direction]
+                             : fancy       ? kFaceShade[direction]
+                                           : 1.0f);
+            };
             if (frame.bedrock) {
                 const bool above = frame.position == CloudCameraPos::Above;
-                builder.Face(rx, rz, above ? Up : Down, false, false);
+                face(above ? Up : Down);
                 if (!fancy)
                     return;
                 // Keep all exposed walls, including those facing away from the current camera.
                 // The GPU culls back faces while the mesh follows the camera across a cell.
-                if (builder.Empty(ix, iy - 1))
-                    builder.Face(rx, rz, North, false, false);
-                if (builder.Empty(ix, iy + 1))
-                    builder.Face(rx, rz, South, false, false);
-                if (builder.Empty(ix - 1, iy))
-                    builder.Face(rx, rz, West, false, false);
-                if (builder.Empty(ix + 1, iy))
-                    builder.Face(rx, rz, East, false, false);
+                if (!solid(rx, rz - 1))
+                    face(North);
+                if (!solid(rx, rz + 1))
+                    face(South);
+                if (!solid(rx - 1, rz))
+                    face(West);
+                if (!solid(rx + 1, rz))
+                    face(East);
                 return;
             }
             if (!fancy) {
-                builder.Face(rx, rz, Down, false, true);
+                face(Down);
                 return;
             }
-            const int cx = frame.cellX + rx;
-            const int cz = frame.cellZ + rz;
             if (frame.position != CloudCameraPos::Below)
-                builder.Face(rx, rz, Up, false, false);
+                face(Up);
             if (frame.position != CloudCameraPos::Above)
-                builder.Face(rx, rz, Down, false, false);
-            if (builder.Empty(cx, cz - 1) && rz > 0)
-                builder.Face(rx, rz, North, false, false);
-            if (builder.Empty(cx, cz + 1) && rz < 0)
-                builder.Face(rx, rz, South, false, false);
-            if (builder.Empty(cx - 1, cz) && rx > 0)
-                builder.Face(rx, rz, West, false, false);
-            if (builder.Empty(cx + 1, cz) && rx < 0)
-                builder.Face(rx, rz, East, false, false);
+                face(Down);
+            if (rz > 0 && !solid(rx, rz - 1))
+                face(North);
+            if (rz < 0 && !solid(rx, rz + 1))
+                face(South);
+            if (rx > 0 && !solid(rx - 1, rz))
+                face(West);
+            if (rx < 0 && !solid(rx + 1, rz))
+                face(East);
             if (std::abs(rx) <= 1 && std::abs(rz) <= 1)
                 for (int d = 0; d < 6; d++)
-                    builder.Face(rx, rz, static_cast<Direction>(d), true, false);
+                    face(static_cast<Direction>(d), true);
         };
         const auto tryBuild = [&](int rx, int rz) {
             const auto before = static_cast<uint32_t>(mesh.vertices.size() / 4);
@@ -421,6 +429,7 @@ namespace perlin {
             for (int z = -rangeChunks; z < rangeChunks; ++z)
                 for (int x = -rangeChunks; x < rangeChunks; ++x)
                     tryBuild(x, z);
+            AppendCloudIndices(mesh);
             return mesh;
         }
 
@@ -433,6 +442,7 @@ namespace perlin {
                     tryBuild(rx, -rz);
                 tryBuild(rx, rz);
             }
+        AppendCloudIndices(mesh);
         return mesh;
     }
 
