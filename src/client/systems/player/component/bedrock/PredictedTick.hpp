@@ -2,6 +2,7 @@
 #include "client/systems/multiplayer/session/MovementAttribute.hpp"
 #include "client/systems/player/component/bedrock/Body.hpp"
 #include "client/systems/player/component/bedrock/Orders.hpp"
+#include "client/systems/player/component/bedrock/SeenObstacles.hpp"
 #include "client/systems/player/component/shared/TickHistory.hpp"
 #include "world/movement/ShulkerLid.hpp"
 
@@ -26,6 +27,7 @@ namespace perlin::movement {
         std::optional<session::ServerMotion> teleport;
         // The open shulker boxes as this tick saw them.
         std::vector<physics::ShulkerLid> lids;
+        std::optional<SeenObstacles> obstacles;
 
         float freeze = 0;
         bool freezeRising = false;

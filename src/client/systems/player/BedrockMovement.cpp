@@ -355,6 +355,7 @@ namespace perlin {
             {stick.forward, stick.strafe, actors.get<movement::JumpInput>(self).held, state.yaw, -look.pitch},
             terrain);
         ecs::run(version.systems->travel, actors);
+        rec.obstacles = movement::takeObstacles(actors, self);
 
         rec.freezeRising = actors.get<movement::Freezing>(self).rising;
         session.Entities().MoveLocalEmote({state.x - previous.x, 0, state.z - previous.z});

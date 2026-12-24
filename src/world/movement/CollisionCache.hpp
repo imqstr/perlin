@@ -42,22 +42,23 @@ namespace perlin::physics::bds {
         cache.region = region;
     }
 
-    template <class Query>
-    bool RefreshCollisionCache(CollisionCache& cache, const CollisionBox& region, Query&& query) {
+    // The parts of a region that the shapes collected for another one do not cover.
+    inline std::vector<CollisionBox> UncoveredRegions(const CollisionBox& region, const CollisionBox& known) {
         bool contained = true;
         for (int axis = 0; axis < 3; ++axis)
-            contained &= region[axis] >= cache.region[axis] && !(region[axis] > cache.region[axis + 3]) &&
-                         region[axis + 3] >= cache.region[axis] &&
-                         !(region[axis + 3] > cache.region[axis + 3]);
+            contained &= region[axis] >= known[axis] && !(region[axis] > known[axis + 3]) &&
+                         region[axis + 3] >= known[axis] && !(region[axis + 3] > known[axis + 3]);
         if (contained)
-            return false;
-        const bool full = cache.region[0] >= cache.region[3] || !(cache.region[4] > cache.region[1]) ||
-                          !(cache.region[5] > cache.region[2]) || !(cache.region[3] > region[0]) ||
-                          cache.region[0] >= region[3] || region[1] >= cache.region[4] ||
-                          !(region[4] > cache.region[1]) || region[2] >= cache.region[5] ||
-                          !(region[5] > cache.region[2]);
-        const auto regions =
-            full ? std::vector<CollisionBox>{region} : CacheRegionDifference(region, cache.region);
+            return {};
+        const bool apart = known[0] >= known[3] || !(known[4] > known[1]) || !(known[5] > known[2]) ||
+                           !(known[3] > region[0]) || known[0] >= region[3] || region[1] >= known[4] ||
+                           !(region[4] > known[1]) || region[2] >= known[5] || !(region[5] > known[2]);
+        return apart ? std::vector<CollisionBox>{region} : CacheRegionDifference(region, known);
+    }
+
+    template <class Query>
+    bool RefreshCollisionCache(CollisionCache& cache, const CollisionBox& region, Query&& query) {
+        const auto regions = UncoveredRegions(region, cache.region);
         if (regions.empty())
             return false;
         std::vector<CollisionRecord> records;

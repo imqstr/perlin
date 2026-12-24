@@ -1,4 +1,6 @@
 #include "world/movement/PlayerCollision.hpp"
+
+#include "world/movement/CollisionCache.hpp"
 #include "world/movement/BlockGeometry.hpp"
 #include "world/movement/InsideQuery.hpp"
 #include "world/movement/MoveFinalization.hpp"
@@ -129,26 +131,37 @@ namespace perlin::physics {
         }
 
         Obstacles FindObstacles(const World& world, const Box& start, bds::Float3 movement, float stepHeight,
-                                Stance stance) {
+                                Stance stance, const Obstacles* known) {
             const auto search =
                 bds::SearchMovement(CollisionBox(start), {movement.x, movement.y, movement.z}, stepHeight);
+            Obstacles out;
+            std::vector regions{search.region};
+            if (known) {
+                out = *known;
+                regions = bds::UncoveredRegions(search.region, known->region);
+            }
+            out.movement = search.movement;
+            if (regions.empty())
+                return out;
+            out.region = search.region;
+            out.preserveHorizontalMotion = false;
             std::vector<Box> found;
             std::vector<ShapeMetadata> metadata;
-            Gather(world, PhysicsBox(search.region), found, &metadata, &start, stance.fallThrough,
-                   stance.fallDistance, stance.canStandOnSnow);
-            Obstacles out;
-            out.movement = search.movement;
-            out.boxes.reserve(found.size());
-            out.surfaces.reserve(found.size());
-            for (size_t i = 0; i < found.size(); ++i) {
-                out.boxes.push_back(CollisionBox(found[i]));
-                out.surfaces.push_back(metadata[i].surface);
-                out.preserveHorizontalMotion |= metadata[i].preserveHorizontalMotion;
+            for (const auto& region : regions) {
+                found.clear();
+                metadata.clear();
+                Gather(world, PhysicsBox(region), found, &metadata, &start, stance.fallThrough,
+                       stance.fallDistance, stance.canStandOnSnow);
+                for (size_t i = 0; i < found.size(); ++i) {
+                    out.boxes.push_back(CollisionBox(found[i]));
+                    out.surfaces.push_back(metadata[i].surface);
+                    out.preserveHorizontalMotion |= metadata[i].preserveHorizontalMotion;
+                }
+                CollectEntityBoxes(world, region, [&](const bds::CollisionBox& box) {
+                    out.boxes.push_back(box);
+                    out.surfaces.push_back(0);
+                });
             }
-            CollectEntityBoxes(world, search.region, [&](const bds::CollisionBox& box) {
-                out.boxes.push_back(box);
-                out.surfaces.push_back(0);
-            });
             return out;
         }
 

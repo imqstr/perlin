@@ -1,3 +1,4 @@
+#include "client/systems/player/correction/Replay.hpp"
 #include "physics/Walker.hpp"
 
 #include <gtest/gtest.h>
@@ -167,4 +168,34 @@ TEST(BubbleColumn, LiftsOnTheTickOfTheTakeOff) {
     EXPECT_GT(lift({.flying = true, .flyToggled = true}), 0.05);
     EXPECT_LT(lift({.flying = false, .flyToggled = true}), 0.05);
     EXPECT_EQ(lift({.flying = true}), 0);
+}
+
+TEST(MovementReplay, KeepsTheBlocksOfItsFirstRun) {
+    Pool pool;
+    Walker walker = standing(0.5, 40, 0.65);
+    walker.onGround = true;
+    walker.vy = -0.0784f;
+    movement::PredictedTicks history;
+    movement::PredictedTick tick{.tick = 1, .orders = walk::ordersOf({}, {}), .before = walk::bodyOf(walker)};
+    tick.orders.edit<physics::MoveVector>().forward = 1;
+    history.record(std::move(tick));
+    const auto run = [&](movement::Body from) {
+        return movement::replay(history, 0, std::move(from), pool).get<physics::State>();
+    };
+    const auto first = run(walk::bodyOf(walker));
+    ASSERT_GT(first.z, 0.7);
+
+    pool.blocks[{0, 40, 1}] = solid();
+    EXPECT_EQ(run(walk::bodyOf(walker)).z, first.z) << "a block that came later is not in the way";
+
+    walker.x = 2;
+    const auto moved = run(walk::bodyOf(walker));
+    EXPECT_EQ(moved.y, 40) << "the world fills in the floor that the first run did not touch";
+    EXPECT_TRUE(moved.onGround);
+
+    walker.x = 0.5;
+    walker.z = -2.5;
+    pool.blocks[{0, 40, -2}] = solid();
+    walker.vz = 0.5;
+    EXPECT_EQ(run(walk::bodyOf(walker)).z, -2.3f) << "two blocks away it meets the blocks of now";
 }

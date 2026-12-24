@@ -32,6 +32,16 @@ namespace perlin::movement {
         setFlag<HeldByTeleport>(actors, actor, teleport->filterTravel);
     }
 
+    std::optional<SeenObstacles> takeObstacles(entt::registry& actors, entt::entity actor) {
+        auto* seen = actors.try_get<SeenObstacles>(actor);
+        if (!seen) {
+            return std::nullopt;
+        }
+        std::optional taken = std::move(*seen);
+        actors.remove<SeenObstacles>(actor);
+        return taken;
+    }
+
     Body replay(PredictedTicks& history, size_t first, Body start, const physics::World& world) {
         // A copy of the player travels, so what the real one does now stays untouched.
         entt::registry actors;
@@ -49,7 +59,13 @@ namespace perlin::movement {
             applyMotion(state, tick.motion);
             tick.orders.restore(actors, actor);
             ecs::run(bedrockMovement.immerse, actors);
+            if (tick.obstacles) {
+                actors.emplace_or_replace<RememberedObstacles>(actor, std::move(*tick.obstacles));
+            } else {
+                actors.remove<RememberedObstacles>(actor);
+            }
             ecs::run(bedrockMovement.travel, actors);
+            tick.obstacles = takeObstacles(actors, actor);
             body = Body(actors, actor);
             tick.after = body;
         }
