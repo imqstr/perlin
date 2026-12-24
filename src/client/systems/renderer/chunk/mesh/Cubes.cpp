@@ -3,14 +3,6 @@
 #include "client/systems/renderer/chunk/mesh/LiquidFaceClip.hpp"
 
 namespace perlin::mesh_detail {
-    static uint16_t EffLiquid(const BlockCache& cache, BlockLibrary* library, int x, int y, int z) {
-        const uint16_t id = cache.Get(x, y, z);
-        if (id != 0 && IsLiquidId(library, id))
-            return id;
-        const uint16_t l = cache.Liquid(x, y, z);
-        return l != 0 && IsLiquidId(library, l) ? l : 0;
-    }
-
     uint16_t ColumnWater(const BlockCache& cache, BlockLibrary* library, int x, int y, int z) {
         static const int dirs[6][3] = {{0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
         for (const auto& d : dirs) {
@@ -25,32 +17,31 @@ namespace perlin::mesh_detail {
         return 0;
     }
 
-    static int LiquidDepthAt(const BlockCache& cache, BlockLibrary* library, int kind, int x, int y, int z) {
-        const uint16_t id = EffLiquid(cache, library, x, y, z);
-        return id && LiquidKind(library, id) == kind ? std::max(GeomFor(id).liquidDepth, 0) : -1;
+    static int LiquidDepthAt(const BlockCache& cache, int kind, int x, int y, int z) {
+        const uint8_t fluid = cache.Fluid(x, y, z);
+        return FluidKind(fluid) == kind ? fluid & 15 : -1;
     }
 
-    static float LiquidHeightAt(const BlockCache& cache, BlockLibrary* library, int kind, int x, int y,
-                                int z) {
-        const int depth = LiquidDepthAt(cache, library, kind, x, y, z);
+    static float LiquidHeightAt(const BlockCache& cache, int kind, int x, int y, int z) {
+        const int depth = LiquidDepthAt(cache, kind, x, y, z);
         if (depth < 0)
             return cache.Occ(x, y, z) ? -1.0f : 0.0f;
-        if (LiquidDepthAt(cache, library, kind, x, y + 1, z) >= 0)
+        if (LiquidDepthAt(cache, kind, x, y + 1, z) >= 0)
             return 1.0f;
         return 1.0f - static_cast<float>(depth < 8 ? depth + 1 : 1) / 9.0f;
     }
 
-    static float LiquidCornerHeight(const BlockCache& cache, BlockLibrary* library, int kind, int x, int y,
-                                    int z, int dx, int dz, float center) {
+    static float LiquidCornerHeight(const BlockCache& cache, int kind, int x, int y, int z, int dx, int dz,
+                                    float center) {
         if (center == 1.0f)
             return 1.0f;
-        const float sideX = LiquidHeightAt(cache, library, kind, x + dx, y, z);
-        const float sideZ = LiquidHeightAt(cache, library, kind, x, y, z + dz);
+        const float sideX = LiquidHeightAt(cache, kind, x + dx, y, z);
+        const float sideZ = LiquidHeightAt(cache, kind, x, y, z + dz);
         if (sideX == 1.0f || sideZ == 1.0f)
             return 1.0f;
         // A diagonal can shape this corner only if liquid reaches it through an adjoining side.
         const float diagonal =
-            sideX > 0.0f || sideZ > 0.0f ? LiquidHeightAt(cache, library, kind, x + dx, y, z + dz) : -1.0f;
+            sideX > 0.0f || sideZ > 0.0f ? LiquidHeightAt(cache, kind, x + dx, y, z + dz) : -1.0f;
         float total = 0.0f, weight = 0.0f;
         for (const float height : {diagonal, center, sideX, sideZ}) {
             if (height == 1.0f)
@@ -64,18 +55,17 @@ namespace perlin::mesh_detail {
         return weight > 0.0f ? total / weight : 1.0f;
     }
 
-    static std::array<int, 2> LiquidFlow(const BlockCache& cache, BlockLibrary* library, int kind, int x,
-                                         int y, int z) {
-        const int depth = LiquidDepthAt(cache, library, kind, x, y, z);
+    static std::array<int, 2> LiquidFlow(const BlockCache& cache, int kind, int x, int y, int z) {
+        const int depth = LiquidDepthAt(cache, kind, x, y, z);
         const int current = depth >= 8 ? 0 : depth;
         std::array<int, 2> flow{};
         static constexpr int directions[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
         for (const auto& [dx, dz] : directions) {
             const int nx = x + dx, nz = z + dz;
-            int adjacent = LiquidDepthAt(cache, library, kind, nx, y, nz);
+            int adjacent = LiquidDepthAt(cache, kind, nx, y, nz);
             int drop = 0;
             if (adjacent < 0 && !cache.Occ(nx, y, nz)) {
-                adjacent = LiquidDepthAt(cache, library, kind, nx, y - 1, nz);
+                adjacent = LiquidDepthAt(cache, kind, nx, y - 1, nz);
                 drop = 8;
             }
             if (adjacent >= 0) {
@@ -95,6 +85,7 @@ namespace perlin::mesh_detail {
         {{0, 1, 0}, {1, 1, 0}, {1, 1, 1}, {0, 1, 1}}, {{0, 0, 1}, {1, 0, 1}, {1, 0, 0}, {0, 0, 0}},
         {{0, 1, 1}, {1, 1, 1}, {1, 0, 1}, {0, 0, 1}}, {{1, 1, 0}, {0, 1, 0}, {0, 0, 0}, {1, 0, 0}}};
     enum CubeSide { kEast, kWest, kUp, kDown, kSouth, kNorth };
+    static constexpr CubeSide kSubmergedOrder[] = {kUp, kEast, kWest, kSouth, kNorth, kDown};
 
     // Keeps a liquid from sharing a plane with the block beside it.
     static constexpr float kLiquidInset = 0.001f;
@@ -108,6 +99,8 @@ namespace perlin::mesh_detail {
               translucent(liquidKind == 1 || (liquidKind == 0 && IsTranslucent(mesher, *blk.block))) {}
 
         void Emit() {
+            if (water && Submerged())
+                return;
             shut = ShutSides();
             if (water)
                 ownLight = m.OwnLight(x, y, z, blk.id);
@@ -165,20 +158,27 @@ namespace perlin::mesh_detail {
             return library() && library()->IsGlassBase(tile);
         }
 
+        // Whether the same liquid is on all sides, so that no face shows.
+        bool Submerged() const {
+            return std::ranges::all_of(kSubmergedOrder, [&](CubeSide side) {
+                const auto& [nx, ny, nz] = kCubeNormals[side];
+                return FluidKind(cache().Fluid(x + nx, y + ny, z + nz)) == liquidKind;
+            });
+        }
+
         void BuildShape() {
             const float by = blk.by;
             bottom = by;
             float yTop = by + 1.0f;
             if (water) {
-                const float center = LiquidHeightAt(cache(), library(), liquidKind, x, y, z);
+                const float center = LiquidHeightAt(cache(), liquidKind, x, y, z);
                 const bool covered = !native && cache().Occ(x, y + 1, z);
                 const float inset = center == 1.0f || covered ? 0.0f : kLiquidInset;
                 static constexpr int corners[4][2] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
                 brimful = true;
                 for (int i = 0; i < 4; ++i) {
                     const auto& [dx, dz] = corners[i];
-                    const float height =
-                        LiquidCornerHeight(cache(), library(), liquidKind, x, y, z, dx, dz, center);
+                    const float height = LiquidCornerHeight(cache(), liquidKind, x, y, z, dx, dz, center);
                     brimful &= height == 1.0f;
                     tops[i] = by + (height - inset);
                 }
@@ -393,13 +393,12 @@ namespace perlin::mesh_detail {
             for (const int dx : {-1, 0, 1})
                 for (const int dz : {-1, 0, 1}) {
                     const int cx = x + dx, cz = z + dz;
-                    const int depth = LiquidDepthAt(cache(), library(), liquidKind, cx, y, cz);
+                    const int depth = LiquidDepthAt(cache(), liquidKind, cx, y, cz);
                     if (depth > 0 && depth < 8)
                         return false;
-                    const bool closed =
-                        cache().Occ(cx, y + 1, cz) ||
-                        (depth < 0 ? cache().Occ(cx, y, cz) != 0
-                                   : LiquidDepthAt(cache(), library(), liquidKind, cx, y + 1, cz) >= 0);
+                    const bool closed = cache().Occ(cx, y + 1, cz) ||
+                                        (depth < 0 ? cache().Occ(cx, y, cz) != 0
+                                                   : LiquidDepthAt(cache(), liquidKind, cx, y + 1, cz) >= 0);
                     if (!closed)
                         return false;
                 }
@@ -433,10 +432,7 @@ namespace perlin::mesh_detail {
                 (neighbour == blk.id || (library() && library()->GlassMode() && IsGlassTile(f.tile) &&
                                          library()->Look(neighbour).side == f.tile)))
                 return true;
-            if (!water)
-                return false;
-            const uint16_t other = EffLiquid(cache(), library(), x + f.nx, y + f.ny, z + f.nz);
-            return other != 0 && LiquidKind(library(), other) == liquidKind;
+            return water && FluidKind(cache().Fluid(x + f.nx, y + f.ny, z + f.nz)) == liquidKind;
         }
 
         bool GlassNeighbourConnected(const Face& f, int sx, int sy, int sz, int baseTile) const {
@@ -591,7 +587,7 @@ namespace perlin::mesh_detail {
                     fv[i] = span * (1.0f - (verts[i][1] - blk.by));
                 }
             } else if (water && f.ny > 0 && tileSide != 0) {
-                const auto [flowX, flowZ] = LiquidFlow(cache(), library(), liquidKind, x, y, z);
+                const auto [flowX, flowZ] = LiquidFlow(cache(), liquidKind, x, y, z);
                 if (flowX != 0 || flowZ != 0) {
                     tile = tileSide;
                     // Rotate a half-width square around the center of the flowing frame.

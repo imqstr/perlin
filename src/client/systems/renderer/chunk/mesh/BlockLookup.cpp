@@ -449,7 +449,7 @@ namespace perlin::mesh_detail {
         const size_t n = static_cast<size_t>(18) * static_cast<size_t>(yRows) * 18;
         cells.assign(n, 0);
         liquid.assign(n, 0);
-        bubbleColumns = false;
+        liquidLayer = bubbleColumns = false;
         solid.assign(n, 0);
         biome.assign(static_cast<size_t>(yRows) * kBiomeWidth * kBiomeWidth, kDefaultBiome);
         aoCell.assign(n, 0xFF);
@@ -497,11 +497,13 @@ namespace perlin::mesh_detail {
                                  [&](int y, int z, int, size_t n) {
                                      std::fill_n(&cells[at(y, z)], n, section->uniform);
                                  });
-                    if (!section->liquid.Empty())
+                    if (!section->liquid.Empty()) {
+                        liquidLayer = true;
                         copyRows(kBlockSpan[dx], kBlockSpan[dz], first, last,
                                  [&](int y, int z, int cell, size_t n) {
                                      section->liquid.CopyOut(cell, static_cast<int>(n), &liquid[at(y, z)]);
                                  });
+                    }
                     if (section->biomes)
                         copyRows(kBiomeSpan[dx], kBiomeSpan[dz], first, last,
                                  [&](int y, int z, int cell, size_t n) {
@@ -530,20 +532,32 @@ namespace perlin::mesh_detail {
                 }
     }
 
+    static uint8_t FluidOf(BlockLibrary* library, uint16_t id) {
+        const int kind = LiquidKind(library, id);
+        return static_cast<uint8_t>(kind ? kind << 4 | std::clamp(GeomFor(id).liquidDepth, 0, 15) : 0);
+    }
+
     void BlockCache::Classify(BlockLibrary* library) {
+        struct Look {
+            uint16_t id = 0;
+            uint8_t solid = 0, ao = 0, fluid = 0;
+        };
         const size_t n = cells.size();
         BlockMemos& memos = Memos();
-        uint16_t lastId = 0;
-        uint8_t lastSolid = 0, lastAo = 0;
+        std::array<Look, 64> looks{};
+        Look last;
+        fluid.clear();
         for (size_t ci = 0; ci < n; ci++) {
             const uint16_t id = cells[ci];
-            if (id == lastId) {
+            if (id == last.id) {
                 // Terrain runs are often the same block for hundreds of cells.
                 uint64_t four;
                 while (ci + 4 <= n &&
                        (std::memcpy(&four, &cells[ci], sizeof(four)), four == id * 0x0001000100010001ull)) {
-                    std::memset(&solid[ci], lastSolid, 4);
-                    std::memset(&aoCell[ci], lastAo, 4);
+                    std::memset(&solid[ci], last.solid, 4);
+                    std::memset(&aoCell[ci], last.ao, 4);
+                    if (last.fluid)
+                        std::memset(&fluid[ci], last.fluid, 4);
                     ci += 4;
                 }
                 if (ci == n || cells[ci] != id) {
@@ -551,19 +565,32 @@ namespace perlin::mesh_detail {
                     continue;
                 }
             } else if (id == 0) {
-                lastSolid = lastAo = 0;
+                last = {};
             } else {
-                bubbleColumns |= SpecialKind(id) == 4;
-                int8_t& known = Memo(memos, id).solid;
-                if (known < 0)
-                    known = ComputeSolid(library, id) ? 1 : 0;
-                lastSolid = static_cast<uint8_t>(known);
-                lastAo = lastSolid ? 1 : 0xFF;
+                Look& look = looks[id % looks.size()];
+                if (look.id != id) {
+                    bubbleColumns |= SpecialKind(id) == 4;
+                    int8_t& known = Memo(memos, id).solid;
+                    if (known < 0)
+                        known = ComputeSolid(library, id) ? 1 : 0;
+                    const auto filled = static_cast<uint8_t>(known);
+                    look = {id, filled, static_cast<uint8_t>(filled ? 1 : 0xFF), FluidOf(library, id)};
+                    if (look.fluid && fluid.empty())
+                        fluid.assign(n, 0);
+                }
+                last = look;
             }
-            lastId = id;
-            solid[ci] = lastSolid;
-            aoCell[ci] = lastAo;
+            solid[ci] = last.solid;
+            aoCell[ci] = last.ao;
+            if (last.fluid)
+                fluid[ci] = last.fluid;
         }
+        if (!liquidLayer)
+            return;
+        fluid.resize(n);
+        for (size_t ci = 0; ci < n; ci++)
+            if (liquid[ci] != 0 && fluid[ci] == 0)
+                fluid[ci] = FluidOf(library, liquid[ci]);
     }
 
     bool BlockCache::ComputeSolid(BlockLibrary* library, uint16_t id) {

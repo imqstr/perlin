@@ -124,6 +124,9 @@ namespace perlin::mesh_detail {
         std::vector<uint8_t> biome;
         std::vector<uint8_t> grassBiomes;
         std::vector<uint16_t> liquid;
+        // The kind and the depth of the liquid in a cell. Empty without liquids.
+        std::vector<uint8_t> fluid;
+        bool liquidLayer = false;
         bool bubbleColumns = false;
         bool legacyJava = false;
         int yBase = 0, yRows = 0;
@@ -173,6 +176,9 @@ namespace perlin::mesh_detail {
         PERLIN_HOT uint8_t Occ(int x, int y, int z) const {
             return InRange(x, y, z) ? solid[Idx(x, y, z)] : static_cast<uint8_t>(0);
         }
+        PERLIN_HOT uint8_t Fluid(int x, int y, int z) const {
+            return InRange(x, y, z) ? fluid[Idx(x, y, z)] : static_cast<uint8_t>(0);
+        }
         mutable std::vector<uint8_t> aoCell;
         PERLIN_HOT const uint8_t* BiomeCell(int x, int y, int z) const {
             return &biome[static_cast<size_t>(y - yBase) * kBiomeWidth * kBiomeWidth + BiomeColumn(x, z)];
@@ -204,6 +210,9 @@ namespace perlin::mesh_detail {
     const ModelEntry* ModelFor(BlockLibrary* library, uint16_t id);
     int LiquidKind(BlockLibrary* library, uint16_t id);
     bool IsLiquidId(BlockLibrary* library, uint16_t id);
+    constexpr int FluidKind(uint8_t fluid) {
+        return fluid >> 4;
+    }
     bool IsTranslucentId(BlockLibrary* library, uint16_t id);
     uint16_t ColumnWater(const BlockCache& cache, BlockLibrary* library, int x, int y, int z);
     bool IsLeafBlock(uint16_t id);
