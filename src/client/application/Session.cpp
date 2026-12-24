@@ -257,8 +257,11 @@ namespace perlin {
         }
         const float fluidFov =
             JavaFluidFovFactor(live && (view.headUnderwater || view.headInLava), options.fovEffects);
-        camera.fov = options.fov * movementFov * fluidFov;
-        if (live && !replayStudio.UsesEditorCamera())
+        const bool serverCamera = live && !replayStudio.UsesEditorCamera();
+        camera.fov = options.fov;
+        if (!serverCamera || live->Camera().GameplayAffectsFov())
+            camera.fov *= movementFov * fluidFov;
+        if (serverCamera)
             camera.fov = live->Camera().Fov(camera.fov);
         if (const char* g = PERLIN_ENV("PERLIN_GLASS"))
             options.glass = g;

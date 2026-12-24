@@ -108,6 +108,43 @@ namespace {
         fx.Tick(player, {});
         EXPECT_TRUE(At(fx.Pose().position, {0, 0, 0})) << "rejoining does not restore old preset overrides";
     }
+    TEST(CameraEffects, ClearEndsTheFovOfTheServer) {
+        double clock = 0;
+        CameraEffects fx([&] {
+            return clock;
+        });
+        fx.SetPresets({Free()});
+        fx.Set(SetAt({5, 64, 0}));
+        fx.SetFov(60, 0, 0, false);
+        EXPECT_TRUE(Near(fx.Fov(90), 60));
+        fx.Clear();
+        EXPECT_TRUE(Near(fx.Fov(90), 90)) << "the FOV of the player returns with their camera";
+        EXPECT_TRUE(Near(fx.Fov(75), 75)) << "and follows the options again";
+        fx.SetFov(60, 2, 0, false);
+        clock = 1;
+        EXPECT_TRUE(Near(fx.Fov(90), 75));
+        fx.Clear();
+        EXPECT_TRUE(Near(fx.Fov(90), 90)) << "a FOV that still eases ends at once";
+        clock = 3;
+        EXPECT_TRUE(Near(fx.Fov(90), 90));
+    }
+    TEST(CameraEffects, FreeCamerasIgnoreGameplayFov) {
+        CameraEffects fx;
+        EXPECT_TRUE(fx.GameplayAffectsFov());
+        CameraPreset player;
+        player.name = "minecraft:first_person";
+        fx.SetPresets({Free(), player});
+        fx.Set(SetAt({5, 64, 0}));
+        EXPECT_FALSE(fx.GameplayAffectsFov()) << "speed does not zoom a cinematic";
+        CameraSet set;
+        set.presetIndex = 1;
+        fx.Set(set);
+        EXPECT_TRUE(fx.GameplayAffectsFov());
+        fx.StartSpline({.curve = {{0, 64, 0}, {5, 64, 0}}, .totalTime = 2});
+        EXPECT_FALSE(fx.GameplayAffectsFov());
+        fx.Clear();
+        EXPECT_TRUE(fx.GameplayAffectsFov());
+    }
     TEST(CameraEffects, EasingAndFov) {
         double clock = 0;
         CameraEffects fx([&] {

@@ -131,6 +131,7 @@ namespace perlin {
         int ControlScheme() const;
         bool AudioAtPlayer() const;
         bool PlayerEffectsEnabled() const;
+        bool GameplayAffectsFov() const;
         glm::mat4 ShakeMatrix() const;
         float Fov(float base) const;
         glm::vec4 Tint() const;

@@ -496,6 +496,8 @@ namespace perlin {
         previousBaseValid = false;
         orbitRotationPending = false;
         playerEffects = true;
+        fovActive = fovClearing = fovFromSet = false;
+        fovShown = fovFrom = fovTo = 0.0f;
     }
 
     void CameraEffects::Target(int64_t entityUid, std::optional<glm::vec3> offset) {
@@ -565,8 +567,6 @@ namespace perlin {
         fadeActive = false;
         fadeKeys.clear();
         fadeColor = glm::vec3(0.0f);
-        fovActive = fovClearing = fovFromSet = false;
-        fovShown = fovFrom = fovTo = 0.0f;
         lastBaseFov = 70.0f;
         shakeActive = false;
         shakeMatrix = glm::mat4(1.0f);
@@ -876,6 +876,11 @@ namespace perlin {
     bool CameraEffects::PlayerEffectsEnabled() const {
         std::lock_guard lock(mutex);
         return !splineActive && (!setActive || playerEffects);
+    }
+
+    bool CameraEffects::GameplayAffectsFov() const {
+        std::lock_guard lock(mutex);
+        return !splineActive && (!setActive || kind != Kind::Free);
     }
 
     glm::mat4 CameraEffects::ShakeMatrix() const {
