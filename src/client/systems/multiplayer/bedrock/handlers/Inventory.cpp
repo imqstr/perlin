@@ -18,6 +18,7 @@
 #include <cstring>
 #include <iostream>
 #include <string_view>
+#include <unordered_set>
 #include "util/Log.hpp"
 
 namespace perlin {
@@ -451,13 +452,13 @@ namespace perlin {
         game.On<UnlockedRecipesPacket>([&game](const UnlockedRecipesPacket& p) {
             if (game.Movement().runtimeId == 0)
                 return;
-            game.inventoryState.recipeUnlocks.Apply(
-                static_cast<uint32_t>(p.unlockType), p.recipes, [&game](const std::string& id) {
-                    return std::ranges::any_of(game.inventoryState.recipes,
-                                               [&](const bedrock::InventoryState::RecipeInfo& recipe) {
-                                                   return recipe.id == id;
-                                               });
-                });
+            std::unordered_set<std::string_view> known;
+            for (const auto& recipe : game.inventoryState.recipes)
+                known.insert(recipe.id);
+            game.inventoryState.recipeUnlocks.Apply(static_cast<uint32_t>(p.unlockType), p.recipes,
+                                                    [&](const std::string& id) {
+                                                        return known.contains(id);
+                                                    });
         });
     }
 
