@@ -211,22 +211,18 @@ namespace perlin::entity::bedrock {
         return std::lerp(previous, current, partialTick);
     }
 
-    molang::Scope PlayerRenderScope(const QueryContext& c, float attackTime, bool paperDoll) {
+    molang::Scope PlayerRenderScope(const QueryContext& c, float attackTime, bool paperDoll,
+                                    molang::VariableTable memory) {
         // Interned once; setting variables by symbol avoids string hashing per frame.
-        static const molang::Symbol kFirstPerson = molang::Intern("is_first_person"),
-                                    kPaperDoll = molang::Intern("is_paperdoll"),
-                                    kAttackTime = molang::Intern("attack_time"),
-                                    kXRotation = molang::Intern("player_x_rotation"),
-                                    kSwim = molang::Intern("swim_amount"),
-                                    kHelmet = molang::Intern("helmet_layer_visible"),
-                                    kChest = molang::Intern("chest_layer_visible"),
-                                    kLegs = molang::Intern("leg_layer_visible"),
-                                    kBoots = molang::Intern("boot_layer_visible"),
-                                    kMainMap = molang::Intern("mainhand_map_or_photo"),
-                                    kOffMap = molang::Intern("offhand_map_or_photo"),
-                                    kTwoHandedMap = molang::Intern("two_handed_map"),
-                                    kItemUse = molang::Intern("item_use_normalized");
-        molang::Scope scope;
+        static const std::array names{
+            molang::Intern("is_first_person"),      molang::Intern("is_paperdoll"),
+            molang::Intern("attack_time"),          molang::Intern("player_x_rotation"),
+            molang::Intern("swim_amount"),          molang::Intern("helmet_layer_visible"),
+            molang::Intern("chest_layer_visible"),  molang::Intern("leg_layer_visible"),
+            molang::Intern("boot_layer_visible"),   molang::Intern("mainhand_map_or_photo"),
+            molang::Intern("offhand_map_or_photo"), molang::Intern("two_handed_map"),
+            molang::Intern("item_use_normalized"),
+        };
         const Entity& player = *c.e;
         const auto empty = [](std::string_view item) {
             return item.empty() || item == "minecraft:air";
@@ -235,24 +231,27 @@ namespace perlin::entity::bedrock {
             return item == "minecraft:filled_map" || item == "minecraft:photo_item";
         };
         const bool mainMap = mapOrPhoto(player.mainHand);
-        auto& vars = scope.variables;
-        vars.reserve(13);
-        vars.SetNumber(kFirstPerson, c.firstPerson);
-        vars.SetNumber(kPaperDoll, paperDoll);
-        vars.SetNumber(kAttackTime, attackTime);
-        vars.SetNumber(kXRotation, c.pitch);
-        vars.SetNumber(kSwim, c.swimAmount);
-        vars.SetNumber(kHelmet, empty(player.armor[0]));
-        vars.SetNumber(kChest, 1);
-        vars.SetNumber(kLegs, 1);
-        vars.SetNumber(kBoots, 1);
-        vars.SetNumber(kMainMap, mainMap);
-        vars.SetNumber(kOffMap, mapOrPhoto(player.offHand));
-        vars.SetNumber(kTwoHandedMap, mainMap && empty(player.offHand));
         const float remaining = c.using_ && !c.useOffhand && c.maxUseTicks > 0
                                     ? 1 - std::clamp(c.usedTicks / c.maxUseTicks, 0.0f, 1.0f)
                                     : 0.0f;
-        vars.SetNumber(kItemUse, remaining);
+        const std::array<double, names.size()> values{
+            double(c.firstPerson),
+            double(paperDoll),
+            attackTime,
+            c.pitch,
+            c.swimAmount,
+            double(empty(player.armor[0])),
+            1,
+            1,
+            1,
+            double(mainMap),
+            double(mapOrPhoto(player.offHand)),
+            double(mainMap && empty(player.offHand)),
+            remaining,
+        };
+        molang::Scope scope;
+        scope.variables = std::move(memory);
+        scope.variables.AssignNumbers(names, values);
         return scope;
     }
 

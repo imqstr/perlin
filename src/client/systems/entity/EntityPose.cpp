@@ -185,6 +185,7 @@ namespace perlin::entity {
         struct Scratch {
             // What the actor, a layer with its own joints and one piece of armor wear.
             Pose pose, fitted, wings, offsets;
+            molang::Scope player;
             std::string geometryName, textureName;
             std::vector<std::string> materialNames;
             std::vector<std::pair<std::string_view, std::string_view>> materialRules;
@@ -299,11 +300,11 @@ namespace perlin::entity {
         host.day = std::floor(in.worldTicks / 24000.0);
         // Native poses only need a fresh render scope. Keep any pack variables
         // and script initialization in the persistent scope for the other mode.
-        molang::Scope nativeScope =
-            builtinPlayer
-                ? bedrock::PlayerRenderScope(host, v.fp && fp ? fp->attackTime : v.attackTime, paperDoll)
-                : molang::Scope{};
-        molang::Scope& scope = builtinPlayer ? nativeScope : v.scope;
+        thread_local Scratch scratch;
+        if (builtinPlayer)
+            scratch.player = bedrock::PlayerRenderScope(host, v.fp && fp ? fp->attackTime : v.attackTime,
+                                                        paperDoll, std::move(scratch.player.variables));
+        molang::Scope& scope = builtinPlayer ? scratch.player : v.scope;
         struct HostGuard {
             molang::Scope& sc;
             HostGuard(molang::Scope& sc, molang::Host& host) : sc(sc) {
@@ -431,7 +432,6 @@ namespace perlin::entity {
                 playerGeometry = nullptr;
         }
         const attachable::Geometry* bindGeometry = playerGeometry;
-        thread_local Scratch scratch;
         for (const auto& rcRef : def->renderControllers) {
             if (bindGeometry)
                 break;
