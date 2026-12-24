@@ -509,12 +509,11 @@ namespace perlin::mesh_detail {
         const BlockAppearance* app = block.app;
         const ModelEntry* modelEntry = block.model;
         if (app && !modelEntry && (app->top | app->side | app->bottom) == 0) {
-
-            if (askedFor.insert(id).second) {
-                const std::string& wantName = BlockRegistry::Instance().Name(id);
-                if (!wantName.empty() && !wantName.starts_with("minecraft:"))
-                    ServerBlocks::Instance().Want(wantName, pos.x, pos.z);
-            }
+            if (!askedFor.insert(id).second)
+                return;
+            const std::string& wantName = BlockRegistry::Instance().Name(id);
+            if (!wantName.empty() && !wantName.starts_with("minecraft:"))
+                ServerBlocks::Instance().Want(wantName, pos.x, pos.z);
             static std::mutex logMutex;
             static std::unordered_set<uint16_t> logged;
             std::lock_guard<std::mutex> lk(logMutex);
