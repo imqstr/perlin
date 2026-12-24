@@ -186,6 +186,37 @@ TEST(WorldPhysics, SneaksAtTheKnownSpeed) {
     EXPECT_NEAR(s.z - z0, 4.317 * 0.3, 0.03);
 }
 
+TEST(WorldPhysics, SneakingFlyersStopAtTheEdge) {
+    TestWorld pit;
+    pit.fn = [](int x, int y, int z) {
+        const bool corner = (x == -5989 && z == 1994) || (x == -5990 && z == 1995);
+        return y == 40 && corner ? Full() : BlockShape{};
+    };
+    Walker flyer;
+    flyer.x = -5989.2998046875;
+    flyer.y = 41;
+    flyer.z = 1994.7003173828125;
+    flyer.yaw = -6.56707763671875f;
+    flyer.onGround = true;
+    Controls in;
+    in.forward = -1;
+    in.sneak = true;
+    in.flying = in.creativeFlight = true;
+    for (int tick = 0; tick < 6; tick++) {
+        Step(flyer, in, Traits{}, pit);
+        EXPECT_EQ(flyer.x, -5989.2998046875);
+        EXPECT_EQ(flyer.y, 41);
+        EXPECT_EQ(flyer.z, 1994.7003173828125);
+        EXPECT_EQ(flyer.vx, 0);
+        EXPECT_EQ(flyer.vy, 0);
+        EXPECT_EQ(flyer.vz, 0);
+        EXPECT_TRUE(flyer.onGround);
+    }
+    in.sneak = false;
+    Step(flyer, in, Traits{}, pit);
+    EXPECT_LT(flyer.z, 1994.7) << "a flyer who does not sneak leaves the block";
+}
+
 TEST(WorldPhysics, YawTurnsTheMovement) {
     Traits attr;
     TestWorld flat;

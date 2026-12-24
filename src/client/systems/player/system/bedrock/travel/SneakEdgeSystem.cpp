@@ -4,7 +4,7 @@
 
 namespace perlin::movement {
     void stopAtEdge(Query<ReadWrite<physics::State>, ReadWrite<MoveSweep>, Read<physics::Attributes>,
-                          Read<SneakInput>, Without<FlightTravel, Flying>, Maybe<Tempted>>
+                          Read<SneakInput>, Maybe<Tempted>>
                         actors) {
         constexpr uint8_t kTempted = 0x40;
         for (const auto [actor, state, sweep, attributes, sneak] : actors.each()) {
