@@ -1679,29 +1679,38 @@ vec3 ClipAABB(vec3 q, vec3 aabb_min, vec3 aabb_max){
 
 static ivec2 neighbourhoodOffsets[8];
 
-void NeighbourhoodClamping(vec3 color, inout vec3 tempColor, float z0, float z1, inout float edge) {
-    vec3 minclr = color; vec3 maxclr = minclr;
+void NeighbourhoodClamping(vec3 color, inout vec3 tempColor, float z1, float motion, inout float edge) {
+    vec3 minclr = color;
+    vec3 maxclr = color;
+    ivec2 center = clamp(texelCoord, ivec2(2), ivec2(view) - 2);
 
-    int cc = 2;
-    ivec2 texelCoordM1 = clamp(texelCoord, ivec2(cc), ivec2(view) - cc);
-    for (int i = 0; i < 8; i++) {
-        ivec2 texelCoordM2 = texelCoordM1 + neighbourhoodOffsets[i];
-
-        float z0CheckLinear = GetLinearDepth(texelFetch(s_sceneDepth, texelCoordM2, 0).r);
-        float z1CheckLinear = GetLinearDepth(texelFetch(s_depth, texelCoordM2, 0).r);
-        float z0Linear = GetLinearDepth(z0);
+    // Depth affects only the motion term. The color bounds still apply at rest.
+    [branch] if (motion > 0.0) {
+        float z0Linear = GetLinearDepth(texelFetch(s_sceneDepth, texelCoord, 0).r);
         float z1Linear = GetLinearDepth(z1);
-        if (max(abs(z0CheckLinear - z0Linear), abs(z1CheckLinear - z1Linear)) > 0.09) {
-            edge = regularEdge;
-
-            float approxClosestDist = min(z0CheckLinear, z0Linear) * far;
-            if (approxClosestDist < farEdgeDist)
-                if (int(texelFetch(s_colortex6, texelCoordM2, 0).g * 255.1) == 253)
-                    edge *= extraEdgeMult;
+        bool checkMaterial = false;
+        ivec2 edgeCoord = center;
+        for (int i = 0; i < 8; ++i) {
+            ivec2 coord = center + neighbourhoodOffsets[i];
+            float z0Check = GetLinearDepth(texelFetch(s_sceneDepth, coord, 0).r);
+            float z1Check = GetLinearDepth(texelFetch(s_depth, coord, 0).r);
+            if (max(abs(z0Check - z0Linear), abs(z1Check - z1Linear)) > 0.09) {
+                // Each edge replaces the previous result. Only the last material matters.
+                edge = regularEdge;
+                checkMaterial = min(z0Check, z0Linear) * far < farEdgeDist;
+                edgeCoord = coord;
+            }
         }
+        [branch] if (checkMaterial) {
+            if (int(texelFetch(s_colortex6, edgeCoord, 0).g * 255.1) == 253)
+                edge *= extraEdgeMult;
+        }
+    }
 
-        vec3 clr = texelFetch(s_colortex3, texelCoordM2, 0).rgb;
-        minclr = min(minclr, clr); maxclr = max(maxclr, clr);
+    for (int i = 0; i < 8; ++i) {
+        vec3 clr = texelFetch(s_colortex3, center + neighbourhoodOffsets[i], 0).rgb;
+        minclr = min(minclr, clr);
+        maxclr = max(maxclr, clr);
     }
 
     tempColor = ClipAABB(tempColor, minclr, maxclr);
@@ -1722,8 +1731,6 @@ void DoTAA(inout vec3 color, inout vec3 temp, float z1) {
         return;
     }
 
-    float z0 = texelFetch(s_sceneDepth, texelCoord, 0).r;
-
     vec2 prvCoord = texCoord;
     if (z1 > 0.56) prvCoord = Reprojection(viewPos1);
 
@@ -1735,7 +1742,8 @@ void DoTAA(inout vec3 color, inout vec3 temp, float z1) {
     }
 
     float edge = 0.0;
-    NeighbourhoodClamping(color, tempColor, z0, z1, edge);
+    float motion = min(length(cameraPosition - previousCameraPosition), 0.05);
+    NeighbourhoodClamping(color, tempColor, z1, motion, edge);
 
     if (materialMask == 253)
         edge *= extraEdgeMult;
@@ -1745,7 +1753,7 @@ void DoTAA(inout vec3 color, inout vec3 temp, float z1) {
                               prvCoord.y > 0.0 && prvCoord.y < 1.0);
     float velocityFactor = dot(velocity, velocity) * 10.0;
 
-    blendFactor *= max(exp(-velocityFactor) * blendVariable + blendConstant - min(length(cameraPosition - previousCameraPosition), 0.05) * edge, blendMinimum);
+    blendFactor *= max(exp(-velocityFactor) * blendVariable + blendConstant - motion * edge, blendMinimum);
 
     color = mix(color, tempColor, blendFactor);
     temp = color;

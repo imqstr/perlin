@@ -41,6 +41,33 @@ namespace perlin::ui {
             }
         };
 
+        // Some skins leave the bottom of the head transparent or uniformly zeroed.
+        // Extend the last front-face row across missing pixels before forcing base opacity.
+        // Work on the preview copy only and leave the hat layer untouched.
+        void FillMissingChin(std::vector<unsigned char>& rgba, int size) {
+            const int scale = size / 64;
+            auto pixel = [&](int x, int y) {
+                return rgba.data() + 4 * (y * size + x);
+            };
+            bool blank = true;
+            for (int y = 0; y < 8 * scale && blank; ++y)
+                for (int x = 16 * scale; x < 24 * scale; ++x) {
+                    auto p = pixel(x, y);
+                    if (p[3] && (p[0] || p[1] || p[2])) {
+                        blank = false;
+                        break;
+                    }
+                }
+            for (int x = 0; x < 8 * scale; ++x) {
+                auto edge = pixel(8 * scale + x, 16 * scale - 1);
+                for (int y = 0; y < 8 * scale; ++y) {
+                    auto p = pixel(16 * scale + x, y);
+                    if (!p[3] || blank)
+                        std::copy_n(edge, 4, p);
+                }
+            }
+        }
+
         bool Intersect(const Box& b, const float* o, const float* dir, float& tNear, int& axis, int& sign) {
             float t0 = -1e9f, t1 = 1e9f;
             int a = -1, s = 0;
@@ -121,6 +148,8 @@ namespace perlin::ui {
             return out;
         std::vector<unsigned char> validated = *view.skin;
         ValidateSkinAlpha(validated, view.skinW, view.skinH, false);
+        if (view.studioLighting && view.skinW == view.skinH && (view.skinW == 64 || view.skinW == 128))
+            FillMissingChin(validated, view.skinW);
         const Sampler skin{&validated, view.skinW, view.skinH, static_cast<float>(view.skinW) / 64.0f,
                            static_cast<float>(view.skinH) / 64.0f};
         const bool haveCape =
@@ -207,6 +236,24 @@ namespace perlin::ui {
         float hd[3];
         toHead(md, hd, false);
 
+        // Transform a soft upper-left key and a weaker right fill into model space once.
+        // The light stays fixed relative to the camera as the player turns.
+        float shade[2][3][2]{};
+        if (view.studioLighting) {
+            const float keyView[] = {-.48f, .72f, .5f}, fillView[] = {.85f, .28f, .44f};
+            float key[2][3], fill[2][3];
+            toModel(keyView, key[0], true);
+            toModel(fillView, fill[0], true);
+            toHead(key[0], key[1], false);
+            toHead(fill[0], fill[1], false);
+            for (int head : {0, 1})
+                for (int axis = 0; axis < 3; axis++)
+                    for (int side : {-1, 1}) {
+                        float diffuse = .38f + .96f * std::max(0.f, side * key[head][axis]) +
+                                        .28f * std::max(0.f, side * fill[head][axis]);
+                        shade[head][axis][side > 0] = std::sqrt(diffuse);
+                    }
+        }
         struct Screen {
             int i0, i1, j0, j1;
         };
@@ -286,6 +333,16 @@ namespace perlin::ui {
                             h.c[3] = 255;
                         else if (h.c[3] < 20)
                             continue;
+                        if (view.studioLighting) {
+                            float light = shade[b.head][axis][sign > 0];
+                            // Contact shading immediately under the chin.
+                            if (!b.head && !b.cape && p[1] > 21.f)
+                                light *= 1.f - .14f * std::clamp((p[1] - 21.f) / 3.f, 0.f, 1.f) *
+                                                   std::clamp(5.f - std::abs(p[0]), 0.f, 1.f);
+                            for (int channel = 0; channel < 3; channel++)
+                                h.c[channel] =
+                                    static_cast<unsigned char>(std::min(255.f, h.c[channel] * light + .5f));
+                        }
                         hits.push_back(h);
                     }
                     if (hits.empty())

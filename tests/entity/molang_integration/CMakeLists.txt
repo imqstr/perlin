@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(perlin_molang_integration LANGUAGES CXX)
+include(../../../cmake/PerlinMolang.cmake)
+add_executable(perlin_molang_smoke smoke.cpp)
+target_include_directories(perlin_molang_smoke PRIVATE ../../../src)
+target_link_libraries(perlin_molang_smoke PRIVATE molang::molang)
+enable_testing()
+add_test(NAME perlin_molang_smoke COMMAND perlin_molang_smoke)

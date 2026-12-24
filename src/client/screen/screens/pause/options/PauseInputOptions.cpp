@@ -1,3 +1,4 @@
+#include "client/screen/PauseNavigation.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/javashaders/ShaderScreens.hpp"
@@ -14,7 +15,7 @@ namespace perlin::screen {
     void PauseScreen::BuildSoundOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("options.sounds.title", "Music & Sounds");
+        m.title = i18n::TrHeading("options.sounds.title", "Music & Sounds");
         m.Volume("soundCategory.master", "Master Volume", services.options.sound.master);
         m.Volume("soundCategory.music", "Music", services.options.sound.music);
         m.Volume("soundCategory.record", "Jukebox/Note Blocks", services.options.sound.record);
@@ -25,13 +26,14 @@ namespace perlin::screen {
         m.Volume("soundCategory.player", "Players", services.options.sound.player);
         m.Volume("soundCategory.ambient", "Ambient/Environment", services.options.sound.ambient);
         m.Volume("soundCategory.voice", "Voice/Speech", services.options.sound.voice);
+        m.Group(settings::Page::Audio, "Subtitles");
         m.Toggle(i18n::TrOr("options.showSubtitles", "Show Subtitles"), services.options.sound.subtitles);
     }
 
     void PauseScreen::BuildControlsOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("options.controls", "Controls");
+        m.title = i18n::TrHeading("options.controls", "Controls");
         static const char* kTabs[3] = {"Keyboard", "Controller", "Touch"};
         for (int t = 0; t < 3; t++) {
             OptRow tab{kTabs[t], "", -1.0f, [this, t](float, bool click) {
@@ -45,10 +47,12 @@ namespace perlin::screen {
             m.rows.push_back(tab);
         }
         const auto bindsRow = [&](const std::string& label, int device) {
+            if (m.panel)
+                return;
             m.rows.push_back({label, "", -1.0f, [this, device](float, bool click) {
                                   if (click) {
                                       optionsUi.bindDevice = device;
-                                      optionsUi.page = 5;
+                                      optionsUi.page = options_page::kKeyBindings;
                                       optionsUi.sub = 0;
                                       optionsUi.signature.clear();
                                       optionsUi.bindCapture = -1;
@@ -67,6 +71,7 @@ namespace perlin::screen {
                      services.options.mouseWheelHotbar);
             m.Toggle(i18n::TrOr("perlin.options.centerCursor", "Center Cursor"),
                      services.options.centerCursor);
+            m.Group(settings::Page::Mouse, "Movement");
             m.Choice(i18n::TrOr("key.sprint", "Sprint"), services.options.sprintMode,
                      {{"hold", i18n::TrOr("options.key.hold", "Hold")},
                       {"toggle", i18n::TrOr("options.key.toggle", "Toggle")}});
@@ -114,6 +119,12 @@ namespace perlin::screen {
                                       if (click)
                                           mode = mode == 1 ? 0 : 1;
                                   }});
+                if (m.panel) {
+                    m.rows.back().items = {"Touch", "Crosshair"};
+                    m.rows.back().select = [&mode](int i) {
+                        mode = i;
+                    };
+                }
             }
             {
                 bool& dpad = services.options.touchDpad;
@@ -121,6 +132,12 @@ namespace perlin::screen {
                                       if (click)
                                           dpad = !dpad;
                                   }});
+                if (m.panel) {
+                    m.rows.back().items = {"Joystick", "D-Pad"};
+                    m.rows.back().select = [&dpad](int i) {
+                        dpad = i != 0;
+                    };
+                }
             }
             {
                 bool& as = services.options.touchAutoSprint;
@@ -171,6 +188,7 @@ namespace perlin::screen {
                              }
                          }};
             reset.wide = true;
+            reset.reset = true;
             m.rows.push_back(reset);
         }
     }
@@ -180,9 +198,10 @@ namespace perlin::screen {
                                 clickReady] = f;
         auto& mm = services.manager;
         std::string modTitle = services.modRequest.settingsFor;
-        for (const mods::ModInfo& mi : mm.List())
-            if (mi.name == services.modRequest.settingsFor && !mi.displayName.empty())
-                modTitle = mi.displayName;
+        if (!m.panel)
+            for (const mods::ModInfo& mi : mm.List())
+                if (mi.name == services.modRequest.settingsFor && !mi.displayName.empty())
+                    modTitle = mi.displayName;
         m.title = modTitle + " - " + i18n::TrOr("perlin.mods.settings", "Settings");
         const std::string owner = services.modRequest.settingsFor;
         const auto iconOf = [&](const abi::SettingDef& def) -> std::string {
@@ -200,7 +219,7 @@ namespace perlin::screen {
                 std::error_code ec;
                 const std::string stamp = std::to_string(static_cast<long long>(
                     std::filesystem::last_write_time(full, ec).time_since_epoch().count()));
-                auto& assets = ui::UiAssets::Instance();
+                auto& assets = services.uiAssets;
                 std::string& seen = packUi.modIconStamp[key];
                 if (seen != stamp) {
                     seen = stamp;
@@ -287,11 +306,36 @@ namespace perlin::screen {
                 break;
             }
             if (m.rows.size() > before && !m.rows.back().header) {
-                m.rows.back().icon = iconOf(def);
+                auto& row = m.rows.back();
+                if (m.panel) {
+                    row.description = def.description;
+                    if (def.restart)
+                        row.description += (row.description.empty() ? "" : " ") +
+                                           std::string("Reloads when settings close.");
+                    row.toggle = def.kind == abi::SettingKind::Toggle;
+                    row.action = def.kind == abi::SettingKind::Button;
+                    row.keywords = def.id;
+                    if (def.kind == abi::SettingKind::Choice) {
+                        row.choice = true;
+                        for (size_t j = 0; j < def.choices.size(); ++j)
+                            row.items.push_back(j < def.choiceLabels.size() && !def.choiceLabels[j].empty()
+                                                    ? def.choiceLabels[j]
+                                                    : def.choices[j]);
+                        row.select = [this, owner, id = def.id, values = def.choices](int j) {
+                            if (j >= 0 && j < int(values.size()))
+                                services.manager.ChangeSetting(owner, id, values[j]);
+                        };
+                    }
+                }
+                row.icon = iconOf(def);
+                if (m.panel)
+                    continue;
                 packUi.modRowTips.resize(m.rows.size());
                 packUi.modRowTips[m.rows.size() - 1] = def.description;
             }
         }
+        if (m.panel)
+            return;
         if (defs.empty()) {
             m.Header(i18n::TrOr("perlin.mods.noSettings", "This mod has no settings"));
         } else {
@@ -311,7 +355,7 @@ namespace perlin::screen {
             {i18n::TrOr("perlin.wardrobe", "Wardrobe..."), "", -1.0f, [this, &hud](float, bool click) {
                  if (click) {
                      services.options.Save();
-                     this->view = 5;
+                     this->view = pause_view::kWardrobe;
                      optionsUi.signature.clear();
                      hud.Overlay().ClearOverlay();
                  }
@@ -332,6 +376,7 @@ namespace perlin::screen {
                  services.options.skinParts.rightPants);
         m.Toggle(i18n::TrOr("options.modelPart.hat", "Hat"), services.options.skinParts.hat);
         m.Toggle("3D Skins", services.options.skins3d);
+        m.Group(settings::Page::Hud, "Paper Doll");
         m.Toggle("Show Paperdoll", services.options.paperDoll);
         m.Toggle("Always Show Paperdoll", services.options.paperDollAlways);
         m.Slider("Paperdoll Scale", Percent(services.options.paperDollScale),
@@ -339,12 +384,20 @@ namespace perlin::screen {
                      services.options.paperDollScale =
                          std::round((0.5f + std::clamp(f, 0.0f, 1.0f) * 2.0f) * 20.0f) / 20.0f;
                  });
+        m.Group(settings::Page::Appearance, "Hand");
         m.Header("Hand");
         m.Toggle(i18n::TrOr("options.showHand", "Show Hand"), services.options.hand.show);
         m.Toggle(i18n::TrOr("perlin.options.bobHand", "Hand Bobbing"), services.options.hand.bobHand);
+        m.Group(settings::Page::Animations, "Hands & Items");
         m.Toggle(i18n::TrOr("perlin.options.swing", "Swing Animation"), services.options.hand.swing);
         m.Toggle(i18n::TrOr("perlin.options.equip", "Equip Animation"), services.options.hand.equipAnimation);
         m.Toggle(i18n::TrOr("perlin.options.sway", "Hand Sway"), services.options.hand.sway);
+        if (m.panel)
+            m.Slider("Swing Speed", Percent(services.options.hand.swingSpeed),
+                     (services.options.hand.swingSpeed - .1f) / 1.9f, [this](float f) {
+                         services.options.hand.swingSpeed = .1f + Snap(f, 38.f) * 1.9f;
+                     });
+        m.Group(settings::Page::Appearance, "Hand");
         m.Toggle(i18n::TrOr("options.mainHand.left", "Left Handed"), services.options.hand.leftHanded);
         m.Toggle(i18n::TrOr("perlin.options.offhand", "Show Offhand"), services.options.hand.showOffhand);
         m.Slider(i18n::TrOr("perlin.options.handScale", "Hand Size"), Percent(services.options.hand.scale),
@@ -401,6 +454,7 @@ namespace perlin::screen {
                                   services.options.Save();
                               }
                           }});
+        m.rows.back().reset = true;
     }
 
     void PauseScreen::BuildKeyBindsOptions(OptionsModel& m, PauseFrame& f) {

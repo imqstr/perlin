@@ -33,9 +33,12 @@ namespace perlin::particle {
                 return molang::Expr::Constant(j->NumberOr());
             if (j->IsBool())
                 return molang::Expr::Constant(j->BoolOr() ? 1.0 : 0.0);
-            if (j->IsString())
-                return molang::Expr::Parse(j->StringOrEmpty());
-            return nullptr;
+            if (!j->IsString())
+                return nullptr;
+            auto expression = molang::Expr::Parse(j->StringOrEmpty());
+            // Compiles the batch while loading, not when the first particles are drawn.
+            (void)expression->Batch();
+            return expression;
         }
 
         double Num(const ExprPtr& e, molang::Scope& scope, double fallback) {
@@ -106,18 +109,12 @@ namespace perlin::particle {
     }
 
     void DataParticles::Configure(const std::vector<std::string>& dirs) {
+        requestedDirs = dirs;
         if (pending.valid()) {
-            if (pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-                return;
-            Loaded loaded = pending.get();
-            if (loaded.changed && loaded.key != key) {
-                key = std::move(loaded.key);
-                defs = std::move(loaded.defs);
-                emitters.clear();
-                particles.clear();
-            }
+            PollConfiguration();
             return;
         }
+        loadingDirs = dirs;
         pending = std::async(std::launch::async, [dirs, current = key] {
             Loaded loaded;
             loaded.key = PackKey(dirs);
@@ -130,13 +127,29 @@ namespace perlin::particle {
         });
     }
 
+    void DataParticles::PollConfiguration() {
+        if (!pending.valid() || pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        Loaded loaded = pending.get();
+        if (loadingDirs != requestedDirs) {
+            // The profile or server changed while the previous scan was in flight.
+            Configure(requestedDirs);
+            return;
+        }
+        if (loaded.changed && loaded.key != key) {
+            key = std::move(loaded.key);
+            defs = std::move(loaded.defs);
+            emitters.clear();
+            particles.clear();
+        }
+    }
+
     void DataParticles::ConfigureNow(const std::vector<std::string>& dirs) {
-        if (pending.valid())
-            pending.wait();
         Configure(dirs);
-        if (pending.valid())
+        while (pending.valid()) {
             pending.wait();
-        Configure(dirs);
+            PollConfiguration();
+        }
     }
 
     void DataParticles::LoadDirectory(const std::string& dir, DefMap& out) {
@@ -314,12 +327,24 @@ namespace perlin::particle {
         }
         if (const Json* c = comp("particle_appearance_billboard")) {
             Vec(c->Find("size"), d.size, 2);
-            if (const Json* f = c->Find("facing_camera_mode"))
-                d.facing = f->StringOr(d.facing);
+            // Resolve the pack strings once, keeping explicit axis modes ahead of velocity.
+            if (const Json* f = c->Find("facing_camera_mode")) {
+                const auto mode = f->StringOr("rotate_xyz");
+                if (mode == "rotate_y" || mode == "lookat_y")
+                    d.facing = Def::Facing::Upright;
+                else if (mode == "emitter_transform_xy")
+                    d.facing = Def::Facing::XY;
+                else if (mode == "emitter_transform_xz")
+                    d.facing = Def::Facing::XZ;
+                else if (mode == "emitter_transform_yz")
+                    d.facing = Def::Facing::YZ;
+                else if (mode.starts_with("direction_"))
+                    d.facing = Def::Facing::Direction;
+            }
             if (const Json* dj = c->Find("direction")) {
-                if (const Json* m = dj->Find("mode"))
-                    d.dirFacing =
-                        m->StringOr("") == "custom" ? 2 : (m->StringOr("") == "derive_from_velocity" ? 1 : 0);
+                if (const Json* m = dj->Find("mode");
+                    m && d.facing == Def::Facing::Camera && m->StringOr("") == "derive_from_velocity")
+                    d.facing = Def::Facing::Direction;
                 if (const Json* m = dj->Find("min_speed_threshold"))
                     d.minSpeed = static_cast<float>(m->NumberOr(0.01));
             }
@@ -334,7 +359,8 @@ namespace perlin::particle {
                     d.flipbook = true;
                     Vec(fb->Find("base_UV"), d.baseUv, 2);
                     Vec(fb->Find("size_UV"), d.sizeUv, 2);
-                    if (const Json* st = fb->Find("step_UV"); st && st->IsArray() && st->ArrayOrEmpty().size() >= 2) {
+                    if (const Json* st = fb->Find("step_UV");
+                        st && st->IsArray() && st->ArrayOrEmpty().size() >= 2) {
                         d.stepUv[0] = static_cast<float>(st->ArrayOrEmpty()[0].NumberOr(0));
                         d.stepUv[1] = static_cast<float>(st->ArrayOrEmpty()[1].NumberOr(0));
                     }
@@ -366,10 +392,12 @@ namespace perlin::particle {
                         } else if (g->IsArray()) {
                             for (size_t i = 0; i < g->ArrayOrEmpty().size(); i++) {
                                 glm::vec4 rgba;
-                                if (g->ArrayOrEmpty()[i].IsString() && ParseHex(g->ArrayOrEmpty()[i].StringOrEmpty(), rgba))
+                                if (g->ArrayOrEmpty()[i].IsString() &&
+                                    ParseHex(g->ArrayOrEmpty()[i].StringOrEmpty(), rgba))
                                     d.gradient.stops.emplace_back(
                                         g->ArrayOrEmpty().size() > 1
-                                            ? static_cast<float>(i) / static_cast<float>(g->ArrayOrEmpty().size() - 1)
+                                            ? static_cast<float>(i) /
+                                                  static_cast<float>(g->ArrayOrEmpty().size() - 1)
                                             : 0.0f,
                                         rgba);
                             }
@@ -390,6 +418,12 @@ namespace perlin::particle {
         const auto allConstant = [&](const auto& expressions) {
             return std::ranges::all_of(expressions, constant);
         };
+        if (allConstant(d.size) && d.curves.empty()) {
+            const auto extent = [](const ExprPtr& x) {
+                return x ? std::abs(static_cast<float>(x->ConstantValue())) : 0.1f;
+            };
+            d.fixedRadius = extent(d.size[0]) + extent(d.size[1]) + 0.125f;
+        }
         d.constantMotion = d.curves.empty() && constant(d.particleExpire) && allConstant(d.relPos) &&
                            allConstant(d.accel) && constant(d.drag) && constant(d.collideRadius) &&
                            constant(d.rotAccel) && constant(d.rotDrag);
@@ -397,6 +431,9 @@ namespace perlin::particle {
                                allConstant(d.uvSize) && allConstant(d.baseUv) && allConstant(d.sizeUv) &&
                                constant(d.maxFrame) && constant(d.fps) && constant(d.interpolant) &&
                                allConstant(d.color);
+        d.constantEmitter = d.curves.empty() && d.perUpdate.empty() && constant(d.activeTime) &&
+                            constant(d.sleepTime) && constant(d.activation) && constant(d.expiration) &&
+                            constant(d.instantCount) && constant(d.steadyRate) && constant(d.steadyMax);
         d.valid = true;
         defs[d.identifier] = std::move(d);
     }
@@ -454,6 +491,7 @@ namespace perlin::particle {
     void DataParticles::Prepare(molang::Scope& scope, const Emitter& e, const Particle* p) const {
         const auto& sym = ParticleSymbols();
         auto& vars = scope.variables;
+        vars.reserve(sym.size() + e.variables.size() + e.def->curves.size());
         uint64_t seed = 0xcbf29ce484222325ull;
         for (float r : e.random)
             seed = Mix(seed, r);
@@ -461,13 +499,11 @@ namespace perlin::particle {
         if (p) {
             // Emitter variables are read through the parent table; writes and
             // curve results stay in this particle's scope.
-            vars.clear();
             scope.parent = &e.variables;
-            const double values[12] = {e.age,       e.lifetime,  e.random[0],  e.random[1],
-                                       e.random[2], e.random[3], p->age,       p->lifetime,
+            const double values[12] = {e.age,        e.lifetime,   e.random[0],  e.random[1],
+                                       e.random[2],  e.random[3],  p->age,       p->lifetime,
                                        p->random[0], p->random[1], p->random[2], p->random[3]};
-            for (size_t i = 0; i < 12; ++i)
-                vars.SetNumber(sym[i], values[i]);
+            vars.AssignNumbers(sym, values);
             for (float r : p->random)
                 seed = Mix(seed, r);
             seed = Mix(seed, p->age);
@@ -493,7 +529,8 @@ namespace perlin::particle {
     }
 
     bool DataParticles::EvaluateGroup(const Def& d, std::span<const uint32_t> indices,
-                                      std::span<const ExprPtr* const> exprs, std::vector<std::vector<double>>& results,
+                                      std::span<const ExprPtr* const> exprs,
+                                      std::vector<std::vector<double>>& results,
                                       std::vector<uint8_t>& scalarLanes) const {
         const auto pure = [](const ExprPtr& e) {
             if (!e || e->IsConstant())
@@ -515,35 +552,54 @@ namespace perlin::particle {
         const auto& sym = ParticleSymbols();
         // A deque keeps earlier columns in place while later ones are added.
         thread_local std::deque<std::pair<molang::Symbol, std::vector<double>>> columns;
-        thread_local std::vector<double> zeros, scratch;
-        columns.clear();
+        thread_local std::vector<double> zeros;
+        // Retain column storage across groups. Only the current prefix is live.
+        size_t used = 0;
+        const auto acquire = [&](molang::Symbol id) -> std::vector<double>& {
+            if (used == columns.size())
+                columns.emplace_back();
+            auto& entry = columns[used++];
+            entry.first = id;
+            entry.second.resize(n);
+            return entry.second;
+        };
         zeros.assign(n, 0.0);
         scalarLanes.assign(n, 0);
         const auto column = [&](molang::Symbol id) -> const double* {
             // Latest definition wins: curves shadow emitter variables.
-            for (auto it = columns.rbegin(); it != columns.rend(); ++it)
-                if (it->first == id)
-                    return it->second.data();
-            std::vector<double> values(n, 0.0);
+            for (size_t i = used; i > 0; --i)
+                if (columns[i - 1].first == id)
+                    return columns[i - 1].second.data();
+            auto& values = acquire(id);
             const auto slot = std::find(sym.begin(), sym.end(), id);
+            // Gather only the requested field. Emitter variables are identical for
+            // consecutive particles belonging to the same live emitter.
+            const size_t field = static_cast<size_t>(slot - sym.begin());
             for (size_t k = 0; k < n; ++k) {
                 const Particle& p = particles[indices[k]];
+                if (field >= 6 && field < 12) {
+                    values[k] = field == 6 ? p.age : field == 7 ? p.lifetime : p.random[field - 8];
+                    continue;
+                }
+                if (k && !scalarLanes[k - 1] && particles[indices[k - 1]].emitter == p.emitter) {
+                    values[k] = values[k - 1];
+                    continue;
+                }
                 const Emitter& e = emitters[p.emitter].e;
-                if (slot != sym.end()) {
-                    const size_t i = static_cast<size_t>(slot - sym.begin());
-                    const double fields[12] = {e.age,       e.lifetime,  e.random[0],  e.random[1],
-                                               e.random[2], e.random[3], p.age,        p.lifetime,
-                                               p.random[0], p.random[1], p.random[2], p.random[3]};
-                    values[k] = fields[i];
+                if (field < 6) {
+                    values[k] = field == 0 ? e.age : field == 1 ? e.lifetime : e.random[field - 2];
                 } else if (const molang::Value* v = e.variables.Find(id)) {
                     if (v->IsNumber())
                         values[k] = v->n;
-                    else
+                    else {
+                        values[k] = 0;
                         scalarLanes[k] = 1;
+                    }
+                } else {
+                    values[k] = 0;
                 }
             }
-            columns.emplace_back(id, std::move(values));
-            return columns.back().second.data();
+            return values.data();
         };
         const auto evaluate = [&](const ExprPtr& e, std::vector<double>& out, double fallback) {
             out.resize(n);
@@ -559,30 +615,32 @@ namespace perlin::particle {
             thread_local std::vector<const double*> inputs;
             inputs.clear();
             for (const auto& input : sig->inputs)
-                inputs.push_back(input.kind == molang::BatchInput::Kind::Variable ? column(input.id) : zeros.data());
+                inputs.push_back(input.kind == molang::BatchInput::Kind::Variable ? column(input.id)
+                                                                                  : zeros.data());
             molang::BatchColumns cols;
             cols.count = n;
             cols.inputs = inputs;
             e->EvaluateColumns(cols, out);
         };
         for (const Curve& c : d.curves) {
-            std::vector<double> input, range;
+            thread_local std::vector<double> input, range, nodes;
             evaluate(c.range, range, 1.0);
             evaluate(c.input, input, 0.0);
-            std::vector<double> nodes(c.nodes.size());
+            nodes.resize(c.nodes.size());
             for (size_t i = 0; i < nodes.size(); ++i)
                 nodes[i] = c.nodes[i]->ConstantValue();
-            std::vector<double> values(n);
+            auto& values = acquire(c.symbol);
             for (size_t k = 0; k < n; ++k) {
                 const double t = range[k] != 0.0 ? input[k] / range[k] : 0.0;
-                values[k] = CurveValue(c.type, static_cast<int>(nodes.size()), t,
-                                       [&](int i) { return nodes[static_cast<size_t>(i)]; });
+                values[k] = CurveValue(c.type, static_cast<int>(nodes.size()), t, [&](int i) {
+                    return nodes[static_cast<size_t>(i)];
+                });
             }
-            columns.emplace_back(c.symbol, std::move(values));
         }
         results.resize(exprs.size());
         for (size_t i = 0; i < exprs.size(); ++i)
-            evaluate(*exprs[i], results[i], 0.0);
+            if (*exprs[i]) // missing slots use the caller's fallback directly
+                evaluate(*exprs[i], results[i], 0.0);
         return true;
     }
 
@@ -634,14 +692,116 @@ namespace perlin::particle {
         for (const ExprPtr& c : d.creation)
             if (c)
                 c->Eval(scope);
-        for (const auto& [name, value] : scope.variables)
-            live.e.variables[name] = value;
+        live.e.variables = scope.variables;
         live.e.lifetime = d.activeTime ? d.activeTime->Number(scope) : 10.0;
         emitters.push_back(std::move(live));
         return true;
     }
 
-    void DataParticles::SpawnOne(Live& live) {
+    bool DataParticles::SpawnBedrockEvent(int event, const glm::dvec3& at, int data) {
+        // Level events with the particle flag carry a particle type, not a block ID.
+        if (event >= 0x4000 && event < 0x4100) {
+            static constexpr auto identifiers = [] {
+                std::array<const char*, 256> ids{};
+                ids[2] = "minecraft:basic_bubble_particle_manual";
+                ids[5] = "minecraft:basic_smoke_particle";
+                ids[6] = "minecraft:explosion_manual";
+                ids[7] = "minecraft:water_evaporation_manual";
+                ids[8] = "minecraft:basic_flame_particle";
+                ids[9] = "minecraft:candle_flame_particle";
+                ids[11] = "minecraft:basic_smoke_particle";
+                ids[13] = "minecraft:rising_border_dust_particle";
+                ids[20] = "minecraft:heart_particle";
+                ids[22] = "minecraft:mycelium_dust_particle";
+                ids[24] = "minecraft:mob_portal";
+                ids[26] = "minecraft:water_splash_particle_manual";
+                ids[28] = "minecraft:water_drip_particle";
+                ids[29] = "minecraft:lava_drip_particle";
+                ids[30] = "minecraft:honey_drip_particle";
+                ids[31] = "minecraft:stalactite_water_drip_particle";
+                ids[32] = "minecraft:stalactite_lava_drip_particle";
+                ids[39] = "minecraft:rain_splash_particle";
+                ids[40] = "minecraft:villager_angry";
+                ids[41] = "minecraft:villager_happy";
+                ids[48] = "minecraft:endrod";
+                ids[49] = "minecraft:dragon_breath_lingering";
+                ids[51] = "minecraft:totem_manual";
+                ids[60] = "minecraft:bubble_column_up_particle";
+                ids[61] = "minecraft:bubble_column_down_particle";
+                ids[63] = "minecraft:shulker_bullet";
+                ids[64] = "minecraft:bleach";
+                ids[66] = "minecraft:mycelium_dust_particle";
+                ids[67] = "minecraft:falling_border_dust_particle";
+                ids[68] = "minecraft:campfire_smoke_particle";
+                ids[69] = "minecraft:campfire_tall_smoke_particle";
+                ids[70] = "minecraft:dragon_breath_fire";
+                ids[71] = "minecraft:dragon_breath_trail";
+                ids[72] = "minecraft:blue_flame_particle";
+                ids[73] = "minecraft:soul_particle";
+                ids[74] = "minecraft:obsidian_tear_particle";
+                ids[75] = "minecraft:portal_reverse_particle";
+                ids[76] = "minecraft:snowflake_particle";
+                ids[77] = "minecraft:vibration_signal";
+                ids[79] = "minecraft:spore_blossom_shower_particle";
+                ids[80] = "minecraft:spore_blossom_ambient_particle";
+                ids[81] = "minecraft:wax_particle";
+                ids[82] = "minecraft:electric_spark_particle";
+                ids[83] = "minecraft:shriek_particle";
+                ids[84] = "minecraft:sculk_soul_particle";
+                ids[85] = "minecraft:sonic_explosion";
+                ids[87] = "minecraft:cherry_leaves_particle";
+                ids[88] = "minecraft:dust_plume";
+                ids[89] = "minecraft:white_smoke_particle";
+                ids[95] = "minecraft:pale_oak_leaves_particle";
+                ids[98] = "minecraft:green_flame_particle";
+                ids[101] = "minecraft:sulfur_cube_goo";
+                ids[102] = "minecraft:orange_poplar_leaves_particle";
+                ids[103] = "minecraft:red_poplar_leaves_particle";
+                ids[104] = "minecraft:yellow_poplar_leaves_particle";
+                ids[105] = "minecraft:ice_ball_break_particle";
+                return ids;
+            }();
+            const char* id = identifiers[event - 0x4000];
+            if (!id || !Spawn(id, at))
+                return false;
+            // A manual emitter has no autonomous emission rate. The event is its trigger.
+            Live& live = emitters.back();
+            // Instant events with zero active time still fire at creation. Run the normal
+            // update once so the count expression sees the emitter's initialized variables.
+            live.e.eventBurst = live.e.def->rateKind == 0 && live.e.lifetime == 0.0;
+            if (live.e.def->rateKind == 2) {
+                SpawnOne(live);
+                live.e.done = true;
+            }
+            return true;
+        }
+        switch (event) {
+        case 2019:
+            return Spawn("minecraft:egg_destroy_emitter", at + glm::dvec3(0.5, 0, 0.5));
+        case 2020:
+            return Spawn("minecraft:ice_evaporation_emitter", at);
+        case 2022:
+            return Spawn("minecraft:knockback_roar_particle", at);
+        case 3610:
+            return Spawn("minecraft:breeze_wind_explosion_emitter", at);
+        case 3614:
+            return Spawn("minecraft:wind_explosion_emitter", at);
+        case 3611:
+        case 3615:
+            return Spawn(event == 3611 ? "minecraft:trial_spawner_detection"
+                                       : "minecraft:trial_spawner_detection_charged",
+                         at, R"({"variable.player_count":)" + std::to_string(data) + "}");
+        default:
+            return false;
+        }
+    }
+
+    void DataParticles::SpawnOne(Live& live, int limit) {
+        const int n = density.Emit();
+        for (int i = 0; i < n && live.e.alive < limit; ++i)
+            SpawnSample(live);
+    }
+    void DataParticles::SpawnSample(Live& live) {
         Emitter& e = live.e;
         const Def& d = *e.def;
         if (particles.size() >= 4096)
@@ -710,24 +870,26 @@ namespace perlin::particle {
 
     void DataParticles::Update(float dt, const DataWorld& world) {
         dt = std::min(dt, 0.1f);
+        molang::Scope scope;
         for (Live& live : emitters) {
             Emitter& e = live.e;
             const Def& d = *e.def;
             if (e.done)
                 continue;
-            molang::Scope scope;
-            Prepare(scope, e, nullptr);
+            if (!d.constantEmitter)
+                Prepare(scope, e, nullptr);
             for (const ExprPtr& u : d.perUpdate)
                 if (u)
                     u->Eval(scope);
-            for (const auto& [name, value] : scope.variables)
-                if (!name.starts_with("emitter_"))
-                    e.variables[name] = value;
+            if (!d.perUpdate.empty() || !d.curves.empty())
+                for (auto it = scope.variables.begin(); it != scope.variables.end(); ++it)
+                    if (!it->first.starts_with("emitter_"))
+                        e.variables.Ref(it.id()) = it->second;
             const double before = e.age;
             e.age += dt;
             bool active = true;
             if (d.lifeKind == 0) {
-                active = before < e.lifetime;
+                active = before < e.lifetime || e.eventBurst;
             } else if (d.lifeKind == 1) {
                 const double on = d.activeTime ? d.activeTime->Number(scope) : 10.0;
                 const double off = d.sleepTime ? d.sleepTime->Number(scope) : 0.0;
@@ -758,7 +920,7 @@ namespace perlin::particle {
                     while (e.spawnDebt >= 1.0) {
                         e.spawnDebt -= 1.0;
                         if (e.alive < max)
-                            SpawnOne(live);
+                            SpawnOne(live, max);
                     }
                 }
             }
@@ -768,8 +930,20 @@ namespace perlin::particle {
         // Motion expressions depend only on each particle's own state and its
         // emitter's variables, so every particle of a definition is evaluated
         // in one batch before the sequential update applies the results.
-        enum Motion { Expire, RelPos0, RelPos1, RelPos2, Accel0, Accel1, Accel2, Drag, CollideRadius, RotAccel,
-                      RotDrag, MotionCount };
+        enum Motion {
+            Expire,
+            RelPos0,
+            RelPos1,
+            RelPos2,
+            Accel0,
+            Accel1,
+            Accel2,
+            Drag,
+            CollideRadius,
+            RotAccel,
+            RotDrag,
+            MotionCount
+        };
         struct Group {
             std::vector<uint32_t> indices;
             std::vector<std::vector<double>> results;
@@ -780,7 +954,8 @@ namespace perlin::particle {
         std::vector<uint32_t> rowOf(particles.size(), 0);
         for (size_t i = 0; i < particles.size(); ++i) {
             const Particle& p = particles[i];
-            if (p.def->constantMotion || p.emitter >= emitters.size() || emitters[p.emitter].id != p.emitterId)
+            if (p.def->constantMotion || p.emitter >= emitters.size() ||
+                emitters[p.emitter].id != p.emitterId)
                 continue;
             auto& g = groups[p.def];
             rowOf[i] = static_cast<uint32_t>(g.indices.size());
@@ -811,7 +986,6 @@ namespace perlin::particle {
                               : nullptr;
             bool dead = false;
             if (owner) {
-                molang::Scope scope;
                 const auto found = d.constantMotion ? groups.end() : groups.find(p.def);
                 const Group* group = found == groups.end() ? nullptr : &found->second;
                 const uint32_t row = rowOf[i];
@@ -826,8 +1000,9 @@ namespace perlin::particle {
                 if (d.particleExpire && value(Expire, d.particleExpire, 0) != 0.0)
                     dead = true;
                 if (d.parametric) {
-                    p.pos = p.origin + glm::dvec3(value(RelPos0, d.relPos[0], 0), value(RelPos1, d.relPos[1], 0),
-                                                  value(RelPos2, d.relPos[2], 0));
+                    p.pos =
+                        p.origin + glm::dvec3(value(RelPos0, d.relPos[0], 0), value(RelPos1, d.relPos[1], 0),
+                                              value(RelPos2, d.relPos[2], 0));
                 } else if (d.dynamic) {
                     glm::dvec3 acc(value(Accel0, d.accel[0], 0), value(Accel1, d.accel[1], 0),
                                    value(Accel2, d.accel[2], 0));
@@ -879,13 +1054,32 @@ namespace perlin::particle {
         });
     }
 
-    void DataParticles::Collect(const CameraView& cam, const DataWorld& world,
-                                std::vector<CustomQuad>& out) const {
-        out.reserve(out.size() + particles.size());
+    void DataParticles::Collect(const CameraView& cam, const DataWorld& world, std::vector<CustomQuad>& out,
+                                Output mode) const {
+        size_t written = mode == Output::Append ? out.size() : 0;
+        out.reserve(written + particles.size());
         // Appearance expressions are evaluated per definition as batches over
         // every visible particle, without building a scope per particle.
-        enum Slot { Size0, Size1, Uv0, Uv1, UvSize0, UvSize1, BaseUv0, BaseUv1, SizeUv0, SizeUv1, MaxFrame, Fps,
-                    Color0, Color1, Color2, Color3, Interpolant, SlotCount };
+        enum Slot {
+            Size0,
+            Size1,
+            Uv0,
+            Uv1,
+            UvSize0,
+            UvSize1,
+            BaseUv0,
+            BaseUv1,
+            SizeUv0,
+            SizeUv1,
+            MaxFrame,
+            Fps,
+            Color0,
+            Color1,
+            Color2,
+            Color3,
+            Interpolant,
+            SlotCount
+        };
         struct Group {
             std::vector<uint32_t> indices;
             std::vector<std::vector<double>> results;
@@ -899,10 +1093,26 @@ namespace perlin::particle {
             g.indices.clear();
             g.batched = false;
         }
+        constexpr uint32_t hidden = UINT32_MAX;
         rowOf.assign(particles.size(), 0);
         for (size_t index = 0; index < particles.size(); ++index) {
             const Particle& p = particles[index];
-            if (p.emitter >= emitters.size() || emitters[p.emitter].id != p.emitterId || p.def->constantAppearance)
+            if (p.emitter >= emitters.size() || emitters[p.emitter].id != p.emitterId) {
+                rowOf[index] = hidden;
+                continue;
+            }
+            // Cull fixed-size billboards before gathering expression columns.
+            // Dynamic sizes and scripted curves keep the original evaluation order.
+            const float radius = p.def->fixedRadius;
+            if (cam.frustum && radius >= 0) {
+                const glm::vec3 c(p.pos);
+                if (!cam.frustum->Visible(c.x - radius, c.y - radius, c.z - radius, c.x + radius,
+                                          c.y + radius, c.z + radius)) {
+                    rowOf[index] = hidden;
+                    continue;
+                }
+            }
+            if (p.def->constantAppearance)
                 continue;
             auto& g = groups[p.def];
             rowOf[index] = static_cast<uint32_t>(g.indices.size());
@@ -915,17 +1125,17 @@ namespace perlin::particle {
                 continue;
             }
             const Def& d = *it->first;
-            const ExprPtr* exprs[SlotCount] = {&d.size[0],   &d.size[1],   &d.uv[0],     &d.uv[1],     &d.uvSize[0],
-                                               &d.uvSize[1], &d.baseUv[0], &d.baseUv[1], &d.sizeUv[0], &d.sizeUv[1],
-                                               &d.maxFrame,  &d.fps,       &d.color[0],  &d.color[1],  &d.color[2],
-                                               &d.color[3],  &d.interpolant};
+            const ExprPtr* exprs[SlotCount] = {
+                &d.size[0],   &d.size[1],   &d.uv[0],     &d.uv[1],     &d.uvSize[0],  &d.uvSize[1],
+                &d.baseUv[0], &d.baseUv[1], &d.sizeUv[0], &d.sizeUv[1], &d.maxFrame,   &d.fps,
+                &d.color[0],  &d.color[1],  &d.color[2],  &d.color[3],  &d.interpolant};
             g.batched = g.indices.size() >= 4 && EvaluateGroup(d, g.indices, exprs, g.results, g.scalarLanes);
             ++it;
         }
         molang::Scope scope;
         for (size_t index = 0; index < particles.size(); ++index) {
             const Particle& p = particles[index];
-            if (p.emitter >= emitters.size() || emitters[p.emitter].id != p.emitterId)
+            if (rowOf[index] == hidden)
                 continue;
             const Def& d = *p.def;
             const Group* group = d.constantAppearance ? nullptr : &groups[p.def];
@@ -938,33 +1148,39 @@ namespace perlin::particle {
                     return fallback;
                 return batched ? group->results[slot][row] : e->Number(scope);
             };
-            CustomQuad q;
-            q.centre = p.pos;
-            q.blend = d.blend;
             const float w = static_cast<float>(value(Size0, d.size[0], 0.1)),
                         h = static_cast<float>(value(Size1, d.size[1], 0.1));
-            if (cam.frustum) {
+            if (cam.frustum && !(d.fixedRadius >= 0)) {
                 const float r = std::abs(w) + std::abs(h) + .125f;
                 const glm::vec3 c(p.pos);
                 if (!cam.frustum->Visible(c.x - r, c.y - r, c.z - r, c.x + r, c.y + r, c.z + r))
                     continue;
             }
-            q.texture = d.texture;
+            // Reuse the owned texture path storage of surviving particles across frames.
+            if (written == out.size())
+                out.emplace_back();
+            CustomQuad& q = out[written++];
+            q.centre = p.pos;
+            q.blend = d.blend;
+            q.blockLight = q.skyLight = -1;
+            if (q.texture != d.texture)
+                q.texture = d.texture;
             glm::vec3 right = cam.right, up = cam.up;
-            const std::string& f = d.facing;
-            if (f == "rotate_y" || f == "lookat_y") {
+            const auto f = d.facing;
+            using Facing = Def::Facing;
+            if (f == Facing::Upright) {
                 right = glm::normalize(glm::vec3(cam.right.x, 0.0f, cam.right.z));
                 up = {0.0f, 1.0f, 0.0f};
-            } else if (f == "emitter_transform_xy") {
+            } else if (f == Facing::XY) {
                 right = {1, 0, 0};
                 up = {0, 1, 0};
-            } else if (f == "emitter_transform_xz") {
+            } else if (f == Facing::XZ) {
                 right = {1, 0, 0};
                 up = {0, 0, 1};
-            } else if (f == "emitter_transform_yz") {
+            } else if (f == Facing::YZ) {
                 right = {0, 0, 1};
                 up = {0, 1, 0};
-            } else if (f.starts_with("direction_") || d.dirFacing == 1) {
+            } else if (f == Facing::Direction) {
                 glm::vec3 v = glm::vec3(p.vel);
                 if (glm::dot(v, v) > d.minSpeed * d.minSpeed) {
                     up = glm::normalize(v);
@@ -972,8 +1188,7 @@ namespace perlin::particle {
                     right = glm::dot(r, r) > 1e-8f ? glm::normalize(r) : cam.right;
                 }
             }
-            if (f != "emitter_transform_xy" && f != "emitter_transform_xz" && f != "emitter_transform_yz" &&
-                p.rotation != 0.0f) {
+            if (p.rotation != 0.0f && f != Facing::XY && f != Facing::XZ && f != Facing::YZ) {
                 const float c = std::cos(p.rotation), s = std::sin(p.rotation);
                 const glm::vec3 r2 = right * c + up * s, u2 = up * c - right * s;
                 right = r2;
@@ -1034,7 +1249,7 @@ namespace perlin::particle {
                 c = glm::vec4(glm::vec3(c) * world.light(p.pos), c.a);
             }
             q.abgr = Pack(c);
-            out.push_back(std::move(q));
         }
+        out.resize(written);
     }
 }

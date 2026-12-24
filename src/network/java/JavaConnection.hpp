@@ -19,12 +19,16 @@ namespace perlin::java {
         enum class State { Closed, Opening, Login, Play, Status, Failed };
         using Authorize = std::function<bool(const std::string& serverHash, std::string& error)>;
         using Receive = std::function<bool(uint32_t, Reader&)>;
+        using Sink = std::function<bool(uint32_t, std::span<const uint8_t>)>;
         Connection();
         ~Connection();
         Connection(const Connection&) = delete;
         Connection& operator=(const Connection&) = delete;
         bool Open(std::string host, uint16_t port, std::string username, Authorize authorize,
                   bool status = false, Version version = Version::Release189, std::string profile = {});
+        // Stands in for the server of a recorded session: nothing arrives, and what is sent goes to
+        // the sink, or is dropped without one.
+        void OpenReplay(Version version, std::string username, std::string uuid, Sink sink = {});
         void Poll(const Receive& receive);
         bool Send(uint32_t id, std::span<const uint8_t> body = {});
         void Close();
@@ -68,9 +72,11 @@ namespace perlin::java {
         std::string host, username, uuid, error;
         uint16_t port = 0;
         Authorize authorize;
+        Sink sink;
         std::atomic<State> state{State::Closed};
         std::chrono::steady_clock::time_point deadline{};
         bool statusOnly = false;
+        bool replay = false;
         Version version = Version::Release189;
         std::string profile;
         std::mutex sendMutex;

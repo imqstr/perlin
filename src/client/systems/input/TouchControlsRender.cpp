@@ -1,5 +1,6 @@
 #include "client/systems/input/TouchControls.hpp"
-#include "client/systems/text/FontTexture.hpp"
+#include "client/systems/config/UiExperiments.hpp"
+#include "client/systems/hud/ButtonPalette.hpp"
 #include "client/systems/input/TouchLayout.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/text/McFont.hpp"
@@ -11,7 +12,7 @@ namespace perlin {
     namespace {
         constexpr int kDiscTile = 64;
 
-        enum S {
+        enum SpriteId {
             Frame,
             Knob,
             Jump,
@@ -139,12 +140,58 @@ namespace perlin {
             "textures/gui/gui",
         };
 
+        SpriteId JumpSprite(const TouchState& state, bool pressed) {
+            if (state.dpad) {
+                if (state.inWater)
+                    return pressed ? CWaterUpP : CWaterUp;
+                if (state.flying)
+                    return pressed ? CFlyUpP : CFlyUp;
+                return pressed ? CJumpP : CJump;
+            }
+            if (state.inWater)
+                return pressed ? WaterUpP : WaterUp;
+            if (state.flying)
+                return pressed ? FlyUpP : FlyUp;
+            return pressed ? JumpP : Jump;
+        }
+
+        SpriteId SneakSprite(const TouchState& state, bool pressed) {
+            if (state.dpad) {
+                if (state.riding)
+                    return pressed ? CDismountP : CDismount;
+                if (state.flying)
+                    return pressed ? CFlyDownP : CFlyDown;
+                if (state.inWater)
+                    return pressed ? CWaterDownP : CWaterDown;
+                return pressed ? DSneakP : DSneak;
+            }
+            if (state.riding)
+                return pressed ? DismountP : Dismount;
+            if (state.flying)
+                return pressed ? FlyDownP : FlyDown;
+            if (state.inWater)
+                return pressed ? WaterDownP : WaterDown;
+            return pressed ? SneakP : Sneak;
+        }
+
+        constexpr int kGuiSize = 256;
+        constexpr int kButtonSize = 18;
+        constexpr int kButtonVariants = 4; // Two icons, each released and pressed.
+
+        void CopyButtonPixel(uint8_t* destination, const uint8_t* source, bool pressed) {
+            for (int channel = 0; channel < 3; ++channel)
+                destination[channel] =
+                    static_cast<uint8_t>(pressed ? source[channel] * 3 / 4 : source[channel]);
+            destination[3] = source[3];
+        }
+
         std::vector<uint8_t> TopButtonPixels(const Texture& t) {
             const int w = t.width, h = t.height;
-            std::vector<uint8_t> px(static_cast<size_t>(w) * 4 * h * 4, 0);
-            const int ex0 = w * 2 / 18, ex1 = w * 16 / 18, ey0 = h * 3 / 18, ey1 = h * 13 / 18;
+            std::vector<uint8_t> px(static_cast<size_t>(w) * kButtonVariants * h * 4, 0);
+            const int ex0 = w * 2 / kButtonSize, ex1 = w * 16 / kButtonSize, ey0 = h * 3 / kButtonSize,
+                      ey1 = h * 13 / kButtonSize;
             const uint8_t* face = &t.pixels[(static_cast<size_t>(ey0) * w + ex0) * 4];
-            for (int tile = 0; tile < 4; tile++) {
+            for (int tile = 0; tile < kButtonVariants; tile++) {
                 const bool eye = tile >= 2;
                 const bool pressed = (tile & 1) != 0;
                 for (int y = 0; y < h; y++)
@@ -152,33 +199,30 @@ namespace perlin {
                         const uint8_t* src = &t.pixels[(static_cast<size_t>(y) * w + x) * 4];
                         if (!eye && x >= ex0 && x < ex1 && y >= ey0 && y < ey1)
                             src = face;
-                        uint8_t* d = &px[(static_cast<size_t>(y) * w * 4 + tile * w + x) * 4];
-                        for (int c = 0; c < 3; c++)
-                            d[c] = static_cast<uint8_t>(pressed ? src[c] * 3 / 4 : src[c]);
-                        d[3] = src[3];
+                        uint8_t* d = &px[(static_cast<size_t>(y) * w * kButtonVariants + tile * w + x) * 4];
+                        CopyButtonPixel(d, src, pressed);
                     }
             }
             return px;
         }
 
         std::vector<uint8_t> GuiButtonPixels(const Texture& t, int& tile) {
-            const int s = std::max(1, t.width / 256);
-            tile = 18 * s;
-            std::vector<uint8_t> px(static_cast<size_t>(tile) * 4 * tile * 4, 0);
-            const int srcX[2] = {200 * s, 200 * s}, srcY[2] = {64 * s, 82 * s};
-            for (int k = 0; k < 4; k++) {
+            const int s = std::max(1, t.width / kGuiSize);
+            tile = kButtonSize * s;
+            std::vector<uint8_t> px(static_cast<size_t>(tile) * kButtonVariants * tile * 4, 0);
+            const int srcX = 200 * s, srcY[2] = {64 * s, 82 * s};
+            for (int k = 0; k < kButtonVariants; k++) {
                 const int which = k / 2;
                 const bool pressed = (k & 1) != 0;
                 for (int y = 0; y < tile; y++)
                     for (int x = 0; x < tile; x++) {
-                        const int sx = srcX[which] + x, sy = srcY[which] + y;
+                        const int sx = srcX + x, sy = srcY[which] + y;
                         if (sx >= t.width || sy >= t.height)
                             continue;
                         const uint8_t* src = &t.pixels[(static_cast<size_t>(sy) * t.width + sx) * 4];
-                        uint8_t* d = &px[(static_cast<size_t>(y) * tile * 4 + k * tile + x) * 4];
-                        for (int c = 0; c < 3; c++)
-                            d[c] = static_cast<uint8_t>(pressed ? src[c] * 3 / 4 : src[c]);
-                        d[3] = src[3];
+                        uint8_t* d =
+                            &px[(static_cast<size_t>(y) * tile * kButtonVariants + k * tile + x) * 4];
+                        CopyButtonPixel(d, src, pressed);
                     }
             }
             return px;
@@ -207,17 +251,105 @@ namespace perlin {
             }
         };
 
+        void AppendAimRing(Mesh& ring, float centerX, float centerY, float shortAxis, float circleSize,
+                           float fill) {
+            const float radius = std::max(6.0f, 0.045f * shortAxis * circleSize);
+            const float thickness = std::max(2.0f, std::round(radius * 0.16f));
+            constexpr int segments = 48;
+            constexpr float startAngle = -1.5707963f;
+            constexpr float fullTurn = 6.2831853f;
+
+            const float trackWidth = std::max(1.0f, std::round(thickness * 0.4f));
+            for (int segment = 0; segment < segments; segment++) {
+                const float a0 = startAngle + fullTurn * static_cast<float>(segment) / segments;
+                const float a1 = startAngle + fullTurn * static_cast<float>(segment + 1) / segments;
+                const float midpoint = (static_cast<float>(segment) + 0.5f) / segments;
+                const float stroke = midpoint <= fill ? thickness : trackWidth;
+                const float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
+                const uint32_t base = static_cast<uint32_t>(ring.vertices.size());
+                const uint32_t white = Pack(1, 1, 1, 1);
+                ring.vertices.push_back({centerX + c0 * (radius - stroke), centerY + s0 * (radius - stroke),
+                                         0.0f, white, 0.25f, 0.5f});
+                ring.vertices.push_back(
+                    {centerX + c0 * radius, centerY + s0 * radius, 0.0f, white, 0.25f, 0.5f});
+                ring.vertices.push_back(
+                    {centerX + c1 * radius, centerY + s1 * radius, 0.0f, white, 0.25f, 0.5f});
+                ring.vertices.push_back({centerX + c1 * (radius - stroke), centerY + s1 * (radius - stroke),
+                                         0.0f, white, 0.25f, 0.5f});
+                for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+                    ring.indices.push_back(base + i);
+            }
+        }
+
+        enum class TouchBlend { Premultiplied, Invert };
+
+        void SubmitMesh(RenderContext& renderer, const Mesh& mesh, uint32_t texture,
+                        TouchBlend blend = TouchBlend::Premultiplied) {
+            if (mesh.vertices.empty() || !texture)
+                return;
+            const uint32_t id =
+                renderer.UiCreateFrameMesh(mesh.vertices.data(), static_cast<uint32_t>(mesh.vertices.size()),
+                                           mesh.indices.data(), static_cast<uint32_t>(mesh.indices.size()));
+            if (!id)
+                return;
+            UiDraw draw;
+            draw.mesh = id;
+            draw.texture = texture;
+            draw.premultiplied = blend == TouchBlend::Premultiplied;
+            if (blend == TouchBlend::Invert) {
+                draw.customBlend = true;
+                draw.blendSrc = BlendFactor::InvDstColor;
+                draw.blendDst = BlendFactor::InvSrcColor;
+                draw.alphaWrite = false;
+            }
+            renderer.UiSubmit(UiLayer::Top, draw);
+            renderer.UiDestroyMesh(id);
+        }
+
+        // Sample the opaque centre of the white disc. Non-overlapping strips
+        // preserve the user's touch opacity on every part of the button.
+        void Plate(Mesh& mesh, float x, float y, float w, float h, float k, bool down, float alpha) {
+            using namespace ui::draw::button;
+            auto rect = [&](float l, float t, float r, float b, uint32_t rgb) {
+                const auto color =
+                    Pack((rgb >> 16) / 255.f, ((rgb >> 8) & 255) / 255.f, (rgb & 255) / 255.f, alpha);
+                mesh.Quad(l, t, r, b, .25f, .5f, .25f, .5f, color);
+            };
+            const float top = y + (down ? 2 * k : 0), bottom = y + h, right = x + w;
+            const float lower = bottom - (down ? 2 * k : 3 * k);
+            rect(x, top, right, top + k, border);
+            rect(x, bottom - k, right, bottom, border);
+            rect(x, top + k, x + k, bottom - k, border);
+            rect(right - k, top + k, right, bottom - k, border);
+            rect(x + k, top + k, right - k, top + 2 * k, rim);
+            rect(x + k, top + 2 * k, x + 2 * k, lower, rim);
+            rect(right - 2 * k, top + 2 * k, right - k, lower, rim);
+            rect(x + 2 * k, top + 2 * k, right - 2 * k, lower, face);
+            rect(x + k, lower, right - k, bottom - k, down ? rim : shadow);
+        }
+
         void Disc(Mesh& m, float cx, float cy, float r, uint32_t color, bool ring) {
             const float u0 = ring ? 0.5f : 0.0f, u1 = ring ? 1.0f : 0.5f;
             m.Quad(cx - r, cy - r, cx + r, cy + r, u0, 0.0f, u1, 1.0f, color);
         }
-    }
-    void TouchControls::Draw(RenderContext& renderer, bool visible) {
-        std::lock_guard lock(mutex);
-        if ((!visible && !editing) || width <= 0 || height <= 0)
-            return;
 
-        if (!discTexture) {
+        std::vector<uint8_t> LabelPixels(const ui::McFont& font, int width, int height) {
+            std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+            for (int y = 0; y < height; y++) {
+                const uint8_t* src =
+                    font.Atlas().data() + static_cast<size_t>(y) * static_cast<size_t>(font.AtlasWidth()) * 4;
+                uint8_t* dst = pixels.data() + static_cast<size_t>(y) * width * 4;
+                for (int i = 0; i < width * 4; i += 4) {
+                    const unsigned alpha = src[i + 3];
+                    for (int channel = 0; channel < 3; channel++)
+                        dst[i + channel] = static_cast<uint8_t>((src[i + channel] * alpha + 127) / 255);
+                    dst[i + 3] = static_cast<uint8_t>(alpha);
+                }
+            }
+            return pixels;
+        }
+
+        std::vector<uint8_t> DiscPixels() {
             std::vector<uint8_t> pixels(static_cast<size_t>(kDiscTile) * 2 * kDiscTile * 4, 0);
             for (int y = 0; y < kDiscTile; y++) {
                 for (int x = 0; x < kDiscTile * 2; x++) {
@@ -240,62 +372,175 @@ namespace perlin {
                     p[3] = v;
                 }
             }
+            return pixels;
+        }
+    }
+
+    void TouchControls::LoadSprites(RenderContext& renderer) {
+        constexpr int retryFrames = 600;
+        constexpr int longRetryFrames = 1 << 30;
+        constexpr int failureLimit = 3;
+        TouchAtlas atlas;
+        const bool initial = sprites.empty();
+        if (initial)
+            sprites.resize(SpriteCount);
+        for (int i = 0; i < SpriteCount; i++) {
+            Sprite& sprite = sprites[i];
+            if (sprite.id) {
+                continue;
+            }
+            if (sprite.nextTry > 0) {
+                sprite.nextTry--;
+                continue;
+            }
+            Texture image;
+            if (!ui::UiAssets::Instance().Image(kSpriteNames[i], image) || image.width <= 0 ||
+                image.height <= 0 ||
+                image.pixels.size() < static_cast<size_t>(image.width) * image.height * 4) {
+                sprite.nextTry = ++sprite.tries >= failureLimit ? longRetryFrames : retryFrames;
+                continue;
+            }
+            for (size_t k = 0; k + 3 < image.pixels.size(); k += 4) {
+                const unsigned a = image.pixels[k + 3];
+                image.pixels[k] = static_cast<unsigned char>((image.pixels[k] * a + 127) / 255);
+                image.pixels[k + 1] = static_cast<unsigned char>((image.pixels[k + 1] * a + 127) / 255);
+                image.pixels[k + 2] = static_cast<unsigned char>((image.pixels[k + 2] * a + 127) / 255);
+            }
+            buttonsValid = false;
+            sprite.w = image.width;
+            sprite.h = image.height;
+            if (i == GuiSheet && !guiTexture && image.width >= kGuiSize && image.height >= kGuiSize) {
+                int tile = kButtonSize;
+                const std::vector<uint8_t> px = GuiButtonPixels(image, tile);
+                guiTexture = renderer.UiCreateTexture(tile * kButtonVariants, tile, px.data(), false);
+            }
+            if (i == PerspectiveIcon && !topTexture) {
+                const std::vector<uint8_t> px = TopButtonPixels(image);
+                topTexture =
+                    renderer.UiCreateTexture(image.width * kButtonVariants, image.height, px.data(), false);
+                topW = image.width;
+                topH = image.height;
+            }
+            if (i == GuiSheet) {
+                if (!guiSheetFull && image.width >= kGuiSize && image.height >= kGuiSize) {
+                    guiSheetFull =
+                        renderer.UiCreateTexture(image.width, image.height, image.pixels.data(), false);
+                    guiSheetW = image.width;
+                    guiSheetH = image.height;
+                }
+                // The sheet is submitted separately. Mark this slot as loaded even without a texture.
+                sprite.id = guiSheetFull ? guiSheetFull : 1;
+                continue;
+            }
+            if (initial && atlas.Add(image.width, image.height, image.pixels.data(), sprite.region))
+                continue;
+            sprite.id = renderer.UiCreateTexture(image.width, image.height, image.pixels.data(), false);
+        }
+        if (atlas.Data()) {
+            const auto id = renderer.UiCreateTexture(TouchAtlas::side, TouchAtlas::side, atlas.Data(), false);
+            for (auto& sprite : sprites) {
+                if (!sprite.region.x)
+                    continue;
+                sprite.id = id;
+                if (!id)
+                    sprite.region = {};
+            }
+        }
+    }
+
+    void TouchControls::SyncLabels(RenderContext& renderer, const ui::McFont& font,
+                                   std::vector<UiVertex>& text) {
+        if (text.empty())
+            return;
+        float right = 0.0f, bottom = 0.0f;
+        for (const UiVertex& vertex : text) {
+            right = std::max(right, vertex.u);
+            bottom = std::max(bottom, vertex.v);
+        }
+        // Halving the atlas keeps the scaled texture coordinates exact.
+        const auto corner = [](int size, float used) {
+            const float texels = used * static_cast<float>(size);
+            while (size % 2 == 0 && texels < static_cast<float>(size / 2))
+                size /= 2;
+            return size;
+        };
+        const int w = corner(font.AtlasWidth(), right), h = corner(font.AtlasHeight(), bottom);
+        if (!labels.handle || labels.version != font.Version() || labels.width != w || labels.height != h) {
+            if (labels.handle)
+                renderer.UiDestroyTexture(labels.handle);
+            labels = {renderer.UiCreateTexture(w, h, LabelPixels(font, w, h).data(), false), font.Version(),
+                      font.Revision(), w, h};
+        } else if (labels.revision != font.Revision()) {
+            int x = 0, y = 0, dirtyWidth = 0, dirtyHeight = 0;
+            if (!font.DirtySince(labels.revision, x, y, dirtyWidth, dirtyHeight) ||
+                (dirtyWidth > 0 && x < w && y < h))
+                renderer.UiUpdateTexture(labels.handle, 0, 0, w, h, LabelPixels(font, w, h).data(), w * 4);
+            labels.revision = font.Revision();
+        }
+        const float scaleU = static_cast<float>(font.AtlasWidth() / w);
+        const float scaleV = static_cast<float>(font.AtlasHeight() / h);
+        for (UiVertex& vertex : text) {
+            vertex.u *= scaleU;
+            vertex.v *= scaleV;
+        }
+    }
+
+    void TouchControls::Draw(RenderContext& renderer, bool visible) {
+        std::unique_lock lock(mutex);
+        if ((!visible && !editing) || width <= 0 || height <= 0)
+            return;
+
+        if (!discTexture) {
+            const auto pixels = DiscPixels();
             discTexture = renderer.UiCreateTexture(kDiscTile * 2, kDiscTile, pixels.data(), true);
         }
         const ui::McFont& font = ui::McFont::Instance();
-        ui::SyncFontTexture(renderer, font, fontSync, true);
-        fontTexture = fontSync.handle;
 
-        if (sprites.empty())
-            sprites.resize(SpriteCount);
-        for (int i = 0; i < SpriteCount; i++) {
-            Sprite& sp = sprites[i];
-            if (sp.id) {
-                continue;
-            }
-            if (sp.nextTry > 0) {
-                sp.nextTry--;
-                continue;
-            }
-            Texture t;
-            if (!ui::UiAssets::Instance().Image(kSpriteNames[i], t) || t.width <= 0 || t.height <= 0 ||
-                t.pixels.size() < static_cast<size_t>(t.width) * t.height * 4) {
-                sp.nextTry = ++sp.tries >= 3 ? 1 << 30 : 600;
-                continue;
-            }
-            for (size_t k = 0; k + 3 < t.pixels.size(); k += 4) {
-                const unsigned a = t.pixels[k + 3];
-                t.pixels[k] = static_cast<unsigned char>((t.pixels[k] * a + 127) / 255);
-                t.pixels[k + 1] = static_cast<unsigned char>((t.pixels[k + 1] * a + 127) / 255);
-                t.pixels[k + 2] = static_cast<unsigned char>((t.pixels[k + 2] * a + 127) / 255);
-            }
-            sp.w = t.width;
-            sp.h = t.height;
-            if (i == GuiSheet && !guiTexture && t.width >= 256 && t.height >= 256) {
-                int tile = 18;
-                const std::vector<uint8_t> px = GuiButtonPixels(t, tile);
-                guiTexture = renderer.UiCreateTexture(tile * 4, tile, px.data(), false);
-            }
-            if (i == PerspectiveIcon && !topTexture) {
-                const std::vector<uint8_t> px = TopButtonPixels(t);
-                topTexture = renderer.UiCreateTexture(t.width * 4, t.height, px.data(), false);
-                topW = t.width;
-                topH = t.height;
-            }
-            if (i == GuiSheet) {
-                if (!guiSheetFull && t.width >= 256 && t.height >= 256) {
-                    guiSheetFull = renderer.UiCreateTexture(t.width, t.height, t.pixels.data(), false);
-                    guiSheetW = t.width;
-                    guiSheetH = t.height;
-                }
-                sp.id = guiSheetFull ? guiSheetFull : 1;
-                continue;
-            }
-            sp.id = renderer.UiCreateTexture(t.width, t.height, t.pixels.data(), false);
-        }
+        LoadSprites(renderer);
 
         const float u = static_cast<float>(std::min(width, height));
-        Mesh discs, text, top, guiTop, guiFull, ring;
+        const bool themed = ui::UiExperiments() && discTexture;
+        Mesh ring;
+        if (!editing && state.interaction != kCrosshairInteraction && state.circle && aimFinger >= 0) {
+            for (const Finger& f : fingers) {
+                if (f.id != aimFinger || !f.aim)
+                    continue;
+                const float hold = std::max(0.05f, state.holdDelay);
+                const float progress =
+                    f.holding
+                        ? 1.0f
+                        : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - f.downAt)
+                                             .count() /
+                                         hold,
+                                     0.0f, 1.0f);
+                const float fill = f.moved && !f.holding ? 0.0f : progress;
+                AppendAimRing(ring, f.lastX, f.lastY, u, state.circleSize, fill);
+            }
+        }
+
+        // Aiming changes independently of the buttons. Keep the ring transient
+        // and last in draw order, including when a finger is held still.
+        const auto submitButtons = [&] {
+            for (const auto& button : buttonDraws) {
+                UiDraw draw;
+                draw.mesh = button.mesh;
+                draw.texture = button.texture;
+                draw.premultiplied = true;
+                renderer.UiSubmit(UiLayer::Top, draw);
+            }
+        };
+        const bool cacheable = !editing && (state.dpad || !stickActive);
+        const ButtonVisuals visuals{down,          dpadDir,      stickActive,    state.flying,
+                                    state.inWater, state.riding, themed,         ui::McFont::JavaMetrics(),
+                                    state.opacity, discTexture,  font.Version(), font.Revision()};
+        if (cacheable && buttonsValid && buttonOwner == &renderer && visuals == renderedButtons) {
+            lock.unlock();
+            submitButtons();
+            SubmitMesh(renderer, ring, discTexture, TouchBlend::Invert);
+            return;
+        }
+
+        Mesh discs, text, top, guiTop, guiFull, inventoryPlate;
         std::vector<Mesh> icons(SpriteCount);
         auto icon = [&](int sprite, float cx, float cy, float halfW, float halfH, float alpha) {
             icons[sprite].Quad(cx - halfW, cy - halfH, cx + halfW, cy + halfH, 0.0f, 0.0f, 1.0f, 1.0f,
@@ -374,14 +619,14 @@ namespace perlin {
                 else
                     Disc(discs, x, y, c * 0.45f, Pack(1, 1, 1, (on ? 0.5f : 0.25f) * a), false);
             };
-            const bool fwd = (dpadDir & 1) != 0;
-            cell(DUp, DUpP, fwd && !(dpadDir & 12), 1, 0);
-            cell(DDown, DDownP, (dpadDir & 2) != 0, 1, 2);
-            cell(DLeft, DLeftP, (dpadDir & 4) != 0 && !fwd, 0, 1);
-            cell(DRight, DRightP, (dpadDir & 8) != 0 && !fwd, 2, 1);
-            if (fwd || stickActive) {
-                cell(DUpLeft, DUpLeftP, fwd && (dpadDir & 4), 0, 0);
-                cell(DUpRight, DUpRightP, fwd && (dpadDir & 8), 2, 0);
+            const bool forward = (dpadDir & DpadForward) != 0;
+            cell(DUp, DUpP, forward && !(dpadDir & (DpadLeft | DpadRight)), 1, 0);
+            cell(DDown, DDownP, (dpadDir & DpadBack) != 0, 1, 2);
+            cell(DLeft, DLeftP, (dpadDir & DpadLeft) != 0 && !forward, 0, 1);
+            cell(DRight, DRightP, (dpadDir & DpadRight) != 0 && !forward, 2, 1);
+            if (forward || stickActive) {
+                cell(DUpLeft, DUpLeftP, forward && (dpadDir & DpadLeft), 0, 0);
+                cell(DUpRight, DUpRightP, forward && (dpadDir & DpadRight), 2, 0);
             }
             if (editing && editSelected == ButtonCount)
                 Disc(discs, stickCX, stickCY, pitch * 1.75f, Pack(1, 1, 0.3f, 0.95f), true);
@@ -429,7 +674,7 @@ namespace perlin {
             int sprite = -1;
             int glyph = -1;
             if (i == Inventory && hotbarH > 0.0f) {
-                const float k = hotbarH / 22.0f;
+                const float k = hotbarH / kHotbarHeight;
                 const float x0 = hotbarX + hotbarW - k, y0 = hotbarY;
                 if (have(Hotbar8))
                     icon(Hotbar8, x0 + 10.0f * k, y0 + 11.0f * k, 10.0f * k, 11.0f * k, 1.0f);
@@ -437,10 +682,14 @@ namespace perlin {
                     icon(HotbarEndCap, x0 + 20.5f * k, y0 + 11.0f * k, 0.5f * k, 11.0f * k, 1.0f);
                 const float bx = x0 + 10.0f * k, by = y0 + 11.0f * k;
                 const int b = active ? InvButtonP : InvButton;
-                if (have(b))
+                if (themed)
+                    Plate(inventoryPlate, bx - 8 * k, by - 8 * k, 16 * k, 16 * k, k, active, alpha);
+                else if (have(b))
                     nine(b, bx - 8.0f * k, by - 8.0f * k, bx + 8.0f * k, by + 8.0f * k, k, 0.45f);
-                if (have(Elipses))
-                    icon(Elipses, bx, by, 7.0f * k, 2.0f * k, 0.65f);
+                if (have(Elipses)) {
+                    const float offset = active ? k : -k;
+                    icon(Elipses, bx, by + (themed ? offset : 0.0f), 7.0f * k, 2.0f * k, 0.65f);
+                }
                 if (editing && editSelected == i)
                     Disc(discs, l.cx, l.cy, l.r * 1.25f, Pack(1, 1, 0.3f, 0.95f), true);
                 continue;
@@ -449,8 +698,11 @@ namespace perlin {
                 i == Pause || i == Chat || i == Perspective || i == Debug || i == HideHud || i == Players;
             if (topBar && topTexture) {
                 const float fa = alpha * dim(l.hidden);
-                const bool gui = guiTexture && (i == Pause || i == Chat);
-                if (gui) {
+                const bool bevel = themed && (i != Pause || have(PauseIcon)) && (i != Chat || have(ChatIcon));
+                const bool gui = !bevel && guiTexture && (i == Pause || i == Chat);
+                if (bevel) {
+                    Plate(discs, l.cx - l.r, l.cy - l.r, 2 * l.r, 2 * l.r, l.r / 9, active, fa);
+                } else if (gui) {
                     const float u0 = (i == Chat ? 0.5f : 0.0f) + (active ? 0.25f : 0.0f);
                     guiTop.Quad(l.cx - l.r, l.cy - l.r, l.cx + l.r, l.cy + l.r, u0, 0.0f, u0 + 0.25f, 1.0f,
                                 Pack(1, 1, 1, fa));
@@ -458,7 +710,9 @@ namespace perlin {
                     frame(l, active, i == Perspective, fa);
                 }
                 const float k = l.r * 2.0f / static_cast<float>(std::max(1, topH));
-                const float cy = l.cy - 1.5f * k;
+                const float bevelDirection = active ? 1.0f : -1.0f;
+                const float shift = bevel ? bevelDirection * l.r / 9 : 0.0f;
+                const float cy = bevel ? l.cy + shift : l.cy - 1.5f * k;
                 const auto glyphAt = [&](int g) {
                     if (!have(g))
                         return;
@@ -474,14 +728,33 @@ namespace perlin {
                     if (!gui)
                         glyphAt(ChatIcon);
                     break;
+                case Perspective:
+                    if (bevel) {
+                        // The original perspective sprite includes a grey frame.
+                        const float unit = l.r / 9;
+                        const auto eye = [&](int x, int y, int w, int h) {
+                            discs.Quad(l.cx + x * unit, cy + y * unit, l.cx + (x + w) * unit,
+                                       cy + (y + h) * unit, .25f, .5f, .25f, .5f, Pack(1, 1, 1, fa));
+                        };
+                        eye(-3, -4, 6, 1);
+                        eye(-3, 3, 6, 1);
+                        for (int x : {-5, 3}) {
+                            eye(x, -3, 2, 1);
+                            eye(x, 2, 2, 1);
+                        }
+                        eye(-6, -2, 1, 4);
+                        eye(5, -2, 1, 4);
+                        eye(-2, -2, 4, 4);
+                    }
+                    break;
                 case Players:
                     glyphAt(PlayersIcon);
                     break;
                 case Debug:
-                    inked("F3", l.cx, l.cy - 0.5f * k, k, dim(l.hidden));
+                    inked("F3", l.cx, l.cy + shift - 0.5f * k, k, dim(l.hidden));
                     break;
                 case HideHud:
-                    inked("F1", l.cx, l.cy - 0.5f * k, k, dim(l.hidden));
+                    inked("F1", l.cx, l.cy + shift - 0.5f * k, k, dim(l.hidden));
                     break;
                 default:
                     break;
@@ -492,35 +765,19 @@ namespace perlin {
             }
             switch (i) {
             case Jump:
-                if (state.dpad)
-                    sprite = state.inWater  ? (active ? CWaterUpP : CWaterUp)
-                             : state.flying ? (active ? CFlyUpP : CFlyUp)
-                                            : (active ? CJumpP : CJump);
-                else
-                    sprite = state.inWater  ? (active ? WaterUpP : WaterUp)
-                             : state.flying ? (active ? FlyUpP : FlyUp)
-                                            : (active ? JumpP : S::Jump);
+                sprite = JumpSprite(state, active);
                 break;
             case Sneak:
-                if (state.dpad)
-                    sprite = state.riding    ? (active ? CDismountP : CDismount)
-                             : state.flying  ? (active ? CFlyDownP : CFlyDown)
-                             : state.inWater ? (active ? CWaterDownP : CWaterDown)
-                                             : (active ? DSneakP : DSneak);
-                else
-                    sprite = state.riding    ? (active ? DismountP : Dismount)
-                             : state.flying  ? (active ? FlyDownP : FlyDown)
-                             : state.inWater ? (active ? WaterDownP : WaterDown)
-                                             : (active ? SneakP : S::Sneak);
+                sprite = SneakSprite(state, active);
                 break;
             case Attack:
-                sprite = active ? AttackP : S::Attack;
+                sprite = active ? AttackP : SpriteId::Attack;
                 break;
             case Use:
                 sprite = active ? InteractP : Interact;
                 break;
             case Sprint:
-                sprite = active ? SprintP : S::Sprint;
+                sprite = active ? SprintP : SpriteId::Sprint;
                 break;
             case Perspective:
                 sprite = PerspectiveIcon;
@@ -561,50 +818,13 @@ namespace perlin {
             } else {
                 const float shade = active ? 1.0f : 0.1f;
                 Disc(discs, l.cx, l.cy, l.r,
-                     Pack(shade, shade, shade, (active ? 0.55f : (l.system ? 0.55f : 0.32f)) * base), false);
+                     Pack(shade, shade, shade, (active || l.system ? 0.55f : 0.32f) * base), false);
                 Disc(discs, l.cx, l.cy, l.r, Pack(1, 1, 1, active ? 0.9f : 0.55f), true);
                 label(l.label, l.cx, l.cy, std::max(1.0f, std::floor(l.r / (l.system ? 11.0f : 9.0f))),
                       0.95f);
             }
             if (selected)
                 Disc(discs, l.cx, l.cy, l.r * 1.12f, Pack(1, 1, 0.3f, 0.95f), true);
-        }
-
-        if (!editing && state.interaction != 1 && state.circle && aimFinger >= 0) {
-            for (const Finger& f : fingers) {
-                if (f.id != aimFinger || !f.aim)
-                    continue;
-                const float hold = std::max(0.05f, state.holdDelay);
-                const float progress =
-                    f.holding
-                        ? 1.0f
-                        : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - f.downAt)
-                                             .count() /
-                                         hold,
-                                     0.0f, 1.0f);
-                const float R = std::max(6.0f, 0.045f * u * state.circleSize);
-                const float t = std::max(2.0f, std::round(R * 0.16f));
-                const int segments = 48;
-                const float fill = f.moved && !f.holding ? 0.0f : progress;
-                const float thin = std::max(1.0f, std::round(t * 0.4f));
-                for (int k = 0; k < segments; k++) {
-                    const float a0 = -1.5707963f + 6.2831853f * static_cast<float>(k) / segments;
-                    const float a1 = -1.5707963f + 6.2831853f * static_cast<float>(k + 1) / segments;
-                    const float mid = (static_cast<float>(k) + 0.5f) / segments;
-                    const float w = mid <= fill ? t : thin;
-                    const float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
-                    const uint32_t base = static_cast<uint32_t>(ring.vertices.size());
-                    const uint32_t white = Pack(1, 1, 1, 1);
-                    ring.vertices.push_back(
-                        {f.lastX + c0 * (R - w), f.lastY + s0 * (R - w), 0.0f, white, 0.25f, 0.5f});
-                    ring.vertices.push_back({f.lastX + c0 * R, f.lastY + s0 * R, 0.0f, white, 0.25f, 0.5f});
-                    ring.vertices.push_back({f.lastX + c1 * R, f.lastY + s1 * R, 0.0f, white, 0.25f, 0.5f});
-                    ring.vertices.push_back(
-                        {f.lastX + c1 * (R - w), f.lastY + s1 * (R - w), 0.0f, white, 0.25f, 0.5f});
-                    for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
-                        ring.indices.push_back(base + i);
-                }
-            }
         }
 
         if (editing) {
@@ -614,10 +834,12 @@ namespace perlin {
             ToolBoxes(width, height, boxes, selIt != editLayout.end() && selIt->second.hidden);
             for (const ToolBox& b : boxes) {
                 const float cx = b.x + b.w * 0.5f, cy = b.y + b.h * 0.5f;
-                const float k = b.h / 20.0f;
-                if (guiSheetFull) {
+                const float k = b.h / kToolHeight;
+                if (themed) {
+                    Plate(discs, b.x, b.y, b.w, b.h, k, false, 1.f);
+                } else if (guiSheetFull) {
                     const float tw = static_cast<float>(guiSheetW), th = static_cast<float>(guiSheetH);
-                    const float s = tw / 256.0f;
+                    const float s = tw / static_cast<float>(kGuiSize);
                     const float v0 = 66.0f * s / th, v1 = 86.0f * s / th;
                     const float e = std::min(3.0f * k, b.w * 0.5f);
                     const float ue = 3.0f * s / tw, ur = 200.0f * s / tw;
@@ -636,44 +858,76 @@ namespace perlin {
                   std::max(1.0f, std::floor(u / 220.0f)), 1.0f);
         }
 
-        auto submit = [&](Mesh& mesh, uint32_t texture) {
+        if (buttonOwner == &renderer)
+            for (const auto& old : buttonDraws)
+                renderer.UiDestroyMesh(old.mesh);
+        buttonDraws.clear();
+        buttonOwner = &renderer;
+        renderedButtons = visuals;
+        buttonsValid = cacheable;
+        auto button = [&](const Mesh& mesh, uint32_t texture) {
             if (mesh.vertices.empty() || !texture)
                 return;
-            const uint32_t id =
-                renderer.UiCreateFrameMesh(mesh.vertices.data(), static_cast<uint32_t>(mesh.vertices.size()),
-                                           mesh.indices.data(), static_cast<uint32_t>(mesh.indices.size()));
-            if (!id)
+            if (!buttonsValid) {
+                SubmitMesh(renderer, mesh, texture);
                 return;
-            UiDraw draw;
-            draw.mesh = id;
-            draw.texture = texture;
-            draw.premultiplied = true;
-            renderer.UiSubmit(UiLayer::Top, draw);
-            renderer.UiDestroyMesh(id);
-        };
-        submit(discs, discTexture);
-        submit(top, topTexture);
-        submit(guiTop, guiTexture);
-        submit(guiFull, guiSheetFull);
-        for (int i = 0; i < SpriteCount; i++)
-            submit(icons[i], sprites[i].id);
-        submit(text, fontTexture);
-        if (!ring.vertices.empty() && discTexture) {
-            const uint32_t id =
-                renderer.UiCreateFrameMesh(ring.vertices.data(), static_cast<uint32_t>(ring.vertices.size()),
-                                           ring.indices.data(), static_cast<uint32_t>(ring.indices.size()));
-            if (id) {
-                UiDraw draw;
-                draw.mesh = id;
-                draw.texture = discTexture;
-                draw.premultiplied = false;
-                draw.customBlend = true;
-                draw.blendSrc = BlendFactor::InvDstColor;
-                draw.blendDst = BlendFactor::InvSrcColor;
-                draw.alphaWrite = false;
-                renderer.UiSubmit(UiLayer::Top, draw);
-                renderer.UiDestroyMesh(id);
             }
+            const auto id =
+                renderer.UiCreateMesh(mesh.vertices.data(), static_cast<uint32_t>(mesh.vertices.size()),
+                                      mesh.indices.data(), static_cast<uint32_t>(mesh.indices.size()));
+            if (!id) {
+                // Preserve draw order if persistent mesh space runs out mid-batch.
+                submitButtons();
+                buttonsValid = false;
+                SubmitMesh(renderer, mesh, texture);
+                return;
+            }
+            buttonDraws.push_back({id, texture});
+        };
+        button(discs, discTexture);
+        button(top, topTexture);
+        button(guiTop, guiTexture);
+        button(guiFull, guiSheetFull);
+        Mesh batch;
+        uint32_t sheet = 0;
+        const auto flush = [&] {
+            button(batch, sheet);
+            batch.vertices.clear();
+            batch.indices.clear();
+        };
+        for (int i = 0; i < SpriteCount; i++) {
+            if (i == InvButton && !inventoryPlate.vertices.empty()) {
+                flush();
+                button(inventoryPlate, discTexture);
+            }
+            const auto& iconMesh = icons[i];
+            if (iconMesh.vertices.empty())
+                continue;
+            const auto& sprite = sprites[i];
+            if (sprite.id != sheet) {
+                flush();
+                sheet = sprite.id;
+            }
+            if (!sprite.region.x) {
+                button(iconMesh, sprite.id);
+                continue;
+            }
+            const auto first = static_cast<uint32_t>(batch.vertices.size());
+            for (auto vertex : iconMesh.vertices) {
+                vertex.u = (sprite.region.x + vertex.u * sprite.w) / TouchAtlas::side;
+                vertex.v = (sprite.region.y + vertex.v * sprite.h) / TouchAtlas::side;
+                batch.vertices.push_back(vertex);
+            }
+            for (auto index : iconMesh.indices)
+                batch.indices.push_back(first + index);
         }
+        flush();
+        SyncLabels(renderer, font, text.vertices);
+        button(text, labels.handle);
+        const bool pending = buttonsValid;
+        lock.unlock();
+        if (pending)
+            submitButtons();
+        SubmitMesh(renderer, ring, discTexture, TouchBlend::Invert);
     }
 }

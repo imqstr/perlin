@@ -19,6 +19,7 @@ namespace perlin {
         glm::vec3 skyLightColor{1.0f};
         glm::vec3 ambientColor{0.0f};
         glm::vec3 nightVisionColor{1.0f};
+        bool operator==(const LightmapParams&) const = default;
     };
 
     class BlockLightFlicker {

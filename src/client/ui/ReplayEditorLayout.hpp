@@ -5,6 +5,21 @@
 #include <cstdint>
 
 namespace perlin::ui {
+    enum class ReplayInspector : int { Keys = 0, Scene = 1, Media = 2, Help = 3 };
+    enum class ReplayDrag : int {
+        Idle = 0,
+        Scrub = 1,
+        MoveKey = 2,
+        ScrollTimeline = 3,
+        MoveClip = 4,
+        TrimStart = 5,
+        TrimEnd = 6,
+        ResizeInspector = 7,
+        ResizeDock = 8,
+        RangeStart = 9,
+        RangeEnd = 10
+    };
+
     // Studio uses a desktop workspace, rather than the in-game HUD's 320x240 minimum.
     inline int ReplayEditorScale(int w, int h) {
         return std::clamp(static_cast<int>(std::lround(h / 450.0)), 1,
@@ -33,6 +48,7 @@ namespace perlin::ui {
         }
     };
     inline constexpr uint8_t kBasicEditorTracks = 0x09; // camera and markers; other tracks appear as needed
+    inline constexpr uint8_t kMediaEditorTracks = 0x70; // image, video and audio
     inline constexpr uint8_t kAllEditorTracks = 0x7f;
     inline EditorLayout ComputeEditorLayout(int guiW, int guiH, const EditorLayoutPrefs& prefs = {},
                                             uint8_t tracks = kBasicEditorTracks) {

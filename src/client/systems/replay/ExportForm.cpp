@@ -114,7 +114,7 @@ namespace perlin::replay {
             }
         } else if (id == "ex_fps") {
             const double f = ParseFps(text);
-            if (f > 0.0 && f <= 1000.0)
+            if (f > 0.0 && f <= kMaxExportFps)
                 c.fps = f;
         } else if (id == "ex_start") {
             if (const auto parsed = str::ParseDouble(text, false))
@@ -129,7 +129,7 @@ namespace perlin::replay {
         } else if (id == "ex_br") {
             if (text.empty())
                 c.bitrateKbps = 0;
-            else if (ParseBoundedInt(text, 0, 2000000, v))
+            else if (ParseBoundedInt(text, 0, kMaxExportBitrateKbps, v))
                 c.bitrateKbps = v;
         } else if (id == "ex_preset") {
             c.preset = text;
@@ -160,18 +160,9 @@ namespace perlin::replay {
             c.codec = d.container->codecs.front();
         d.codec = ffmpeg::FindCodec(c.codec);
 
-        double start = 0, end = durationMs;
-        if (c.range == RangeMode::InOut) {
-            if (inMs >= 0)
-                start = inMs;
-            if (outMs >= 0)
-                end = outMs;
-        } else if (c.range == RangeMode::Custom) {
-            start = c.customStartSec * 1000.0;
-            end = c.customEndSec * 1000.0;
-        }
-        d.rangeStartMs = std::clamp(start, 0.0, durationMs);
-        d.rangeEndMs = std::clamp(end, 0.0, durationMs);
+        const auto range = ResolveExportRange(c, durationMs, inMs, outMs);
+        d.rangeStartMs = range.startMs;
+        d.rangeEndMs = range.endMs;
 
         d.aspect = &AspectOf(c);
         const auto& resolutions = ResolutionPresets();
@@ -248,11 +239,12 @@ namespace perlin::replay {
             }
             c.fps = rates[static_cast<size_t>(Wrap(idx, dir, rates))];
         } else if (option == "ex_ssaa") {
-            c.ssaa = (c.ssaa - 1 + dir + 4) % 4 + 1;
+            c.ssaa = (c.ssaa - 1 + dir + kMaxExportSsaa) % kMaxExportSsaa + 1;
         } else if (option == "ex_range") {
-            c.range = static_cast<RangeMode>((static_cast<int>(c.range) + dir + 3) % 3);
+            constexpr int rangeCount = static_cast<int>(RangeMode::Custom) + 1;
+            c.range = static_cast<RangeMode>((static_cast<int>(c.range) + dir + rangeCount) % rangeCount);
         } else if (option == "ex_crf") {
-            c.crf = std::clamp(c.crf + dir * (coarse ? 5 : 1), 0, 51);
+            c.crf = std::clamp(c.crf + dir * (coarse ? 5 : 1), 0, kMaxExportCrf);
         } else {
             return false;
         }

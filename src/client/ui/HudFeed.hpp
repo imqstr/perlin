@@ -2,7 +2,7 @@
 #include "client/systems/config/Options.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/ui/ChatLog.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 
 #include <cstdint>
 #include <optional>

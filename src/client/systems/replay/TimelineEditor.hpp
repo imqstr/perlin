@@ -2,9 +2,6 @@
 #include "client/systems/replay/Timeline.hpp"
 
 namespace perlin::replay {
-    inline constexpr int kTrackCount = 3;
-    enum Track : int { kCameraTrack = 0, kSpeedTrack = 1, kTimeOfDayTrack = 2 };
-
     struct KeySelection {
         int track = -1;
         int index = -1;

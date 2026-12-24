@@ -68,8 +68,6 @@ def shape(gen, expr, depth=0):
         return Shape("array", None, args, "fixed" if fixed else "vector")
     if kind == "option":
         return Shape("option", None, args)
-    if kind == "optionalOnRemaining":
-        return Shape("option", None, args["type"])
     if kind == "bitflags":
         return Shape("flags", PRIMITIVES[args["type"]][0], args)
     if kind == "pstring":
@@ -303,6 +301,17 @@ class Bridge:
                     fsh = shape(fg, pick[2])
                     lines.extend(self.conv(fg, fsh, tg, tsh, f"a.{pick[1]}", f"b.{tm}", 0))
                 lines.extend(chunk_lines)
+                if fcpp == tcpp == "MoveEntityDeltaPacket":
+                    # Before 1.26.40 these answers are bits of one field, with other names.
+                    held = ("x", "y", "z", "rotX", "rotY", "rotZ")
+                    told = ("onGround", "forceMove", "forceMoveLocalEntity")
+                    fm = {m for _, m, _ in fdecl.fields}
+                    tm = {m for _, m, _ in tdecl.fields}
+                    if "flags" in fm and "flags" not in tm:
+                        lines += [f"b.{m} = (a.flags & {1 << i}) != 0;" for i, m in enumerate(told, len(held))]
+                    elif "flags" in tm and "flags" not in fm:
+                        lines.append("b.flags = 0;")
+                        lines += [f"if (a.{m}) b.flags |= {1 << i};" for i, m in enumerate(held + told)]
                 if fcpp == tcpp == "TransactionActionsEntry":
                     # Old source-tagged actions call the container field inventory_id.
                     # It is conditional on Container, as flags is conditional on WorldInteraction.
@@ -323,13 +332,6 @@ class Bridge:
                             f"if (a.sourceType == {self.ns(fg)}::TransactionActionsEntrySourceType::Container && a.windowId)",
                             "    b.inventoryId = static_cast<decltype(b.inventoryId)>(*a.windowId);",
                         ]
-                if fcpp == tcpp == "TransactionLegacy":
-                    ff = next((shape(fg, e) for _, m, e in fdecl.fields if m == "legacyTransactions"), None)
-                    tf = next((shape(tg, e) for _, m, e in tdecl.fields if m == "legacyTransactions"), None)
-                    if ff and tf and ff.kind == "switch" and tf.kind == "option":
-                        # A switch represented by optional<> can be absent too. The generic
-                        # switch-to-option converter otherwise creates a present empty vector.
-                        lines.append("if (!a.legacyTransactions) b.legacyTransactions.reset();")
                 if fcpp == tcpp == "CameraInstructionPacketFade":
                     # Earlier profiles use flat, mandatory fade times; the
                     # current packet groups them inside an optional. Matching
@@ -372,7 +374,8 @@ class Bridge:
                     # sound variant seven times, with a varuint32 index for
                     # each copy. Every read assigns the same native variant;
                     # the final copy is the value delivered to the handler.
-                    # r26u6 replaces this with one uint8-tagged Event field.
+                    # r26u6 replaces this with one Event field: a variant index,
+                    # then the uint8 Type each alternative carries.
                     # Keep the legacy wire layout in its schema and preserve
                     # this assignment behavior at the version boundary.
                     fsh, tsh = shape(fg, "SoundDataUpdate"), shape(tg, "SoundDataUpdate")
@@ -534,8 +537,11 @@ class Bridge:
             lines.extend("    " + l for l in inner)
             lines.append("}")
             return lines
-        if f.kind == "option" and t.kind == "option":
-            inner = self.conv(fg, shape(fg, f.args), tg, shape(tg, t.args), f"(*{src})", f"(*{dst})", depth + 1)
+        # A field that the older version ties to another one is an optional too.
+        present = self.alternatives(fg, f) if f.kind == "switch" else []
+        if (f.kind == "option" or len(present) == 1) and t.kind == "option":
+            held = present[0][1] if present else shape(fg, f.args)
+            inner = self.conv(fg, held, tg, shape(tg, t.args), f"(*{src})", f"(*{dst})", depth + 1)
             return (
                 [f"if ({src}.has_value()) {{", f"    {dst}.emplace();"]
                 + ["    " + l for l in inner]

@@ -1,7 +1,7 @@
 #include "client/systems/multiplayer/java/shared/JavaSkins.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include <list>
 #include <mutex>
 #include <unordered_map>

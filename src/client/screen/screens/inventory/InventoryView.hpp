@@ -1,87 +1,117 @@
 #pragma once
+
+#include "client/screen/screens/inventory/SlotAddress.hpp"
+#include "client/systems/hud/HudState.hpp"
+#include "client/systems/multiplayer/session/Views.hpp"
 #include "client/ui/Scene.hpp"
-#include "client/screen/screens/inventory/InventoryBookPolicy.hpp"
-#include <chrono>
-#include <string>
-#include <vector>
-#include "client/systems/model/HudState.hpp"
+
+#include <glm/glm.hpp>
+
 #include <array>
+#include <cmath>
 #include <string>
 #include <vector>
-#include "client/systems/multiplayer/GameSession.hpp"
 
 namespace perlin::ui {
+    class InventoryWindow;
+    extern const InventoryWindow& playerWindow;
+
     struct RecipeCard {
         HudItem out;
         bool craftable = false;
         int index = 0;
+        bool operator==(const RecipeCard&) const = default;
     };
 
+    struct EffectRow {
+        std::string texture, name, time;
+        bool ambient = false;
+        bool operator==(const EffectRow&) const = default;
+    };
+    std::vector<EffectRow> EffectRows(const std::vector<HudEffect>& effects);
+
+    // Two states that draw the same pixels are equal.
+    struct FurnaceState {
+        float cook = 0, burn = 0;
+
+        int Arrow() const {
+            return static_cast<int>(std::floor(cook * 24.0f));
+        }
+        int Flame() const {
+            return static_cast<int>(std::ceil(burn * 13.0f));
+        }
+        bool operator==(const FurnaceState& other) const {
+            return Arrow() == other.Arrow() && Flame() == other.Flame();
+        }
+    };
+
+    // Everything an inventory window shows. The screen is drawn again when this value changes.
     struct InventoryView {
+        const InventoryWindow* window = &playerWindow;
+        std::string title;
+        SceneHit hovered;
+
+        std::array<HudItem, inventory::kInventoryCount> slots;
+        std::array<HudItem, 4> armor, craft;
         std::array<HudItem, 9> work;
-        bool workbench = false;
+        std::array<HudItem, inventory::kHorseCount> horseItems;
+        int horseChest = 0;
+        std::vector<HudItem> chestItems;
+        int chestRows = 0;
+        std::string chestScreen;
+        bool virtualContainer = false;
+        HudItem offhand, output, cursor;
+
+        FurnaceState furnace;
+        session::JavaScreenView java;
+        int menuPage = 0;
+        std::vector<std::string> lecternLines;
+
         bool bookOpen = false;
         std::vector<RecipeCard> recipes;
         int bookPage = 0, bookPages = 1;
-        std::string hoveredId;
-        std::vector<HudEffect> effects;
-        std::array<HudItem, 36> slots;
-        std::array<HudItem, 4> armor;
-        std::array<HudItem, 4> craft;
-        HudItem offhand, output, cursor;
-        int selectedHotbar = 0;
-        int hovered = -1;
-        float mouseX = 0, mouseY = 0;
-        std::string title;
-        bool horse = false;
-        int horseChest = 0;
-        std::array<HudItem, 17> horseItems;
-        int chestRows = 0;
-        int chestSlotCount = 54;
-        int furnace = -1;
-        float cook = 0, burn = 0;
-        std::vector<HudItem> chestItems = std::vector<HudItem>(inventory::kChestCount);
-        bool virtualContainer = false;
-        bool advancedTooltips = false;
-        bool javaEdition = false;
-        bool java1122 = false;
-        bool java1201 = false;
         std::array<HudItem, 10> recipePreview;
-        std::vector<std::string> lecternLines;
-        int menuPage = 0;
-        // A Java container drawn with its own layout (java::WindowKind), or -1.
-        int javaKind = -1;
-        session::JavaScreenView java;
+
+        std::vector<EffectRow> effects;
+        std::vector<int> dialFrames;
+        bool advancedTooltips = false;
+        bool javaTooltips = false;
+
+        bool operator==(const InventoryView&) const = default;
     };
 
-    inline bool SupportsCraftingBook(const InventoryView& view) {
-        return SupportsCraftingBook(view.horse, view.chestRows, view.furnace);
-    }
-    inline bool CraftingBookOpen(const InventoryView& view) {
-        return SupportsCraftingBook(view) && view.bookOpen;
-    }
+    // The item in a slot, or nullptr for a slot that this window does not have.
+    HudItem* ItemAt(InventoryView& view, SlotRef slot);
+    const HudItem* ItemAt(const InventoryView& view, SlotRef slot);
 
-    constexpr int kMenuRows = 3;
     inline constexpr int kInvPanelW = 176;
     inline constexpr int kInvPanelH = 166;
-    inline constexpr int kInvAddrArmor = 36, kInvAddrOffhand = 40, kInvAddrCraft = 41, kInvAddrOutput = 45,
-                         kInvAddrWork = 47, kInvAddrHorse = 56, kInvAddrChest = 73;
-    void InventorySlotPos(int addr, int& x, int& y, bool workbench = false, int chestRows = 0);
-    int InventoryPanelH(const InventoryView& view);
-    void AddEffectsPanel(SceneBuilder& builder, const std::vector<HudEffect>& effects, int x, int y,
+
+    struct InventoryPanel {
+        int x, y, w, h;
+        InventoryPanel(const InventoryView& view, int guiW, int guiH);
+        bool Contains(float px, float py) const {
+            return px >= x && py >= y && px <= x + w && py <= y + h;
+        }
+    };
+
+    void AddEffectsPanel(SceneBuilder& builder, const std::vector<EffectRow>& effects, int x, int y,
                          int guiW);
-    void BeginSlot(SceneBuilder& builder, const std::string& id, int x, int y);
+    void BeginSlot(SceneBuilder& builder, SceneTarget target, int x, int y);
     void AddSlotItem(SceneBuilder& builder, const HudItem& item, int countX, int countY);
     void EndSlot(SceneBuilder& builder);
-    int InventoryPanelX(const InventoryView& view, int guiW);
-    int InventoryPanelW(const InventoryView& view);
-    // java::WindowKind values with their own layout.
-    inline constexpr int kJavaHopper = 4, kJavaDispenser = 5, kJavaBrewing = 6, kJavaEnchanting = 7,
-                         kJavaAnvil = 8, kJavaBeacon = 9, kJavaVillager = 10, kJavaHorse = 11;
-    inline constexpr int kBookCols = 5, kBookRows = 4;
 
-    SceneDoc BuildInventoryScreen(const InventoryView& view, int guiW, int guiH);
-    void AddInventoryCursor(SceneBuilder& builder, const InventoryView& view);
-    void AddInventoryTooltip(SceneBuilder& builder, const InventoryView& view, int guiW, int guiH);
-    int InventoryAddrFromId(const std::string& id);
+    struct InventoryCloseButton {
+        static constexpr int size = 24;
+        int x, y = 6;
+        explicit InventoryCloseButton(int guiW) : x(guiW - size - 6) {}
+        bool Contains(float px, float py) const {
+            return px >= x && px < x + size && py >= y && py < y + size;
+        }
+    };
+    SceneDoc WithInventoryClose(SceneDoc doc, int guiW);
+    SceneDoc BuildInventoryScreen(const InventoryView& view, glm::vec2 pointer, int guiW, int guiH);
+    void AddInventoryCursor(SceneBuilder& builder, const HudItem& stack, glm::vec2 pointer);
+    void AddInventoryTooltip(SceneBuilder& builder, const InventoryView& view, glm::vec2 pointer, int guiW,
+                             int guiH);
 }

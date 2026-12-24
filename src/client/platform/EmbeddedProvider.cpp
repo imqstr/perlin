@@ -10,32 +10,6 @@
 #include <Windows.h>
 
 extern "C" const char* const perlin_embedded_names[];
-extern "C" const size_t perlin_embedded_count;
-
-namespace perlin {
-    namespace {
-        bool Find(const char* name, const uint8_t** data, size_t* size) {
-            for (size_t i = 0; i < perlin_embedded_count; i++) {
-                if (std::strcmp(perlin_embedded_names[i], name) != 0)
-                    continue;
-                HRSRC res =
-                    FindResourceW(nullptr, MAKEINTRESOURCEW(i + 1), reinterpret_cast<LPCWSTR>(RT_RCDATA));
-                if (!res)
-                    return false;
-                HGLOBAL handle = LoadResource(nullptr, res);
-                if (!handle)
-                    return false;
-                *data = static_cast<const uint8_t*>(LockResource(handle));
-                *size = SizeofResource(nullptr, res);
-                return *data != nullptr;
-            }
-            return false;
-        }
-    }
-    void RegisterEmbeddedResources() {
-        resources::SetProvider(&Find);
-    }
-}
 #else
 struct PerlinEmbeddedFile {
     const char* name;
@@ -43,24 +17,41 @@ struct PerlinEmbeddedFile {
     const uint8_t* end;
 };
 extern "C" const PerlinEmbeddedFile perlin_embedded_files[];
+#endif
 extern "C" const size_t perlin_embedded_count;
 
 namespace perlin {
     namespace {
-        bool Find(const char* name, const uint8_t** data, size_t* size) {
-            for (size_t i = 0; i < perlin_embedded_count; i++) {
-                if (std::strcmp(perlin_embedded_files[i].name, name) == 0) {
-                    *data = perlin_embedded_files[i].begin;
-                    *size =
-                        static_cast<size_t>(perlin_embedded_files[i].end - perlin_embedded_files[i].begin);
-                    return true;
-                }
+        bool FindEmbeddedResource(const char* name, const uint8_t** data, size_t* size) {
+            for (size_t i = 0; i < perlin_embedded_count; ++i) {
+#if defined(_MSC_VER)
+                if (std::strcmp(perlin_embedded_names[i], name) != 0)
+                    continue;
+                // PerlinEmbed.cmake assigns one-based RCDATA identifiers in name table order.
+                const auto resourceId = MAKEINTRESOURCEW(i + 1);
+                HRSRC resource = FindResourceW(nullptr, resourceId, reinterpret_cast<LPCWSTR>(RT_RCDATA));
+                if (!resource)
+                    return false;
+                HGLOBAL handle = LoadResource(nullptr, resource);
+                if (!handle)
+                    return false;
+                *data = static_cast<const uint8_t*>(LockResource(handle));
+                *size = SizeofResource(nullptr, resource);
+                return *data != nullptr;
+#else
+                const auto& file = perlin_embedded_files[i];
+                if (std::strcmp(file.name, name) != 0)
+                    continue;
+                *data = file.begin;
+                *size = static_cast<size_t>(file.end - file.begin);
+                return true;
+#endif
             }
             return false;
         }
     }
+
     void RegisterEmbeddedResources() {
-        resources::SetProvider(&Find);
+        resources::SetProvider(&FindEmbeddedResource);
     }
 }
-#endif

@@ -31,6 +31,44 @@ namespace perlin::ui {
             return "textures/blocks/rail_detector";
         if (name == "activator_rail")
             return "textures/blocks/rail_activator";
+        if (name == "glass_pane")
+            return "textures/blocks/glass";
+        constexpr std::string_view kStainedPane = "_stained_glass_pane";
+        if (name.ends_with(kStainedPane)) {
+            const std::string_view color = name.substr(0, name.size() - kStainedPane.size());
+            if (color == "white")
+                return "textures/blocks/glass_white";
+            if (color == "orange")
+                return "textures/blocks/glass_orange";
+            if (color == "magenta")
+                return "textures/blocks/glass_magenta";
+            if (color == "light_blue")
+                return "textures/blocks/glass_light_blue";
+            if (color == "yellow")
+                return "textures/blocks/glass_yellow";
+            if (color == "lime")
+                return "textures/blocks/glass_lime";
+            if (color == "pink")
+                return "textures/blocks/glass_pink";
+            if (color == "gray")
+                return "textures/blocks/glass_gray";
+            if (color == "light_gray")
+                return "textures/blocks/glass_silver";
+            if (color == "cyan")
+                return "textures/blocks/glass_cyan";
+            if (color == "purple")
+                return "textures/blocks/glass_purple";
+            if (color == "blue")
+                return "textures/blocks/glass_blue";
+            if (color == "brown")
+                return "textures/blocks/glass_brown";
+            if (color == "green")
+                return "textures/blocks/glass_green";
+            if (color == "red")
+                return "textures/blocks/glass_red";
+            if (color == "black")
+                return "textures/blocks/glass_black";
+        }
         return nullptr;
     }
 

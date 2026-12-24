@@ -21,7 +21,6 @@ namespace perlin {
     public:
         static constexpr int kDuration = 10;
         static constexpr float kMaxRoll = 14.0f;
-        static constexpr float kOverlayAlpha = 1.0f - 178.0f / 255.0f;
 
         void Hurt(float hurtDirDegrees) {
             hurtTime = kDuration;
@@ -46,11 +45,6 @@ namespace perlin {
             return hurtTime > 0;
         }
 
-        float HurtFraction(float partialTick) const {
-            const float f = (static_cast<float>(hurtTime) - partialTick) / static_cast<float>(kDuration);
-            return hurtTime > 0 ? (f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f)) : 0.0f;
-        }
-
         glm::mat4 ViewMatrix(float partialTick, int strength) const {
             float f = static_cast<float>(hurtTime) - partialTick;
             if (f < 0.0f || strength <= 0)
@@ -64,10 +58,6 @@ namespace perlin {
             m = glm::rotate(m, glm::radians(tilt), forward);
             m = glm::rotate(m, glm::radians(dir), up);
             return m;
-        }
-
-        float TintAlpha() const {
-            return hurtTime > 0 ? kOverlayAlpha : 0.0f;
         }
 
     private:

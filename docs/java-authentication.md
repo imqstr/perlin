@@ -19,7 +19,7 @@ are never sent and require a fresh login. An invalid_grant response to refresh
 clears the matching token and triggers fresh device authorization when a prompt
 is available.
 
-`java189_oauth_selftest` exercises the real JavaLogin code against synthetic HTTP
+The `Java189Oauth` test exercises the real JavaLogin code against synthetic HTTP
 responses and an in-memory token store, including online-mode session join,
 client-ID isolation, migration, refresh and expired-token recovery,
 verification-link validation and entitlement rejection. It performs no live

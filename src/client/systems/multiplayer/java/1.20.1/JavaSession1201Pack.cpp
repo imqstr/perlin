@@ -1,10 +1,11 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/FileIo.hpp"
 
 #include <filesystem>
 #include <map>
+#include <thread>
 
 namespace perlin {
     namespace {
@@ -58,8 +59,29 @@ namespace perlin {
         }
     }
 
-    void java::Screens::Download1201Pack(std::shared_ptr<PackJob> job, std::string url, std::string username,
-                                         std::string uuid) {
+    bool java::Screens::CanFetchPack1201(const std::string& url, const std::string& hash) {
+        CancelPack();
+        modern::PackUrl target;
+        if (modern::ParsePackUrl(url, target))
+            return true;
+
+        SendPackStatus(hash, modern::PackStatus::Failed);
+        return false;
+    }
+
+    void java::Screens::DownloadPack1201(const std::string& url, const std::string& hash) {
+        auto job = std::make_shared<PackJob>();
+        job->hash = hash;
+        job->path = (fs::path(PackDir()) / "763" / modern::PackDigest(url)).string();
+        packJob = job;
+
+        auto uuid = game.javaPlay.Transport() ? game.javaPlay.Transport()->UUID() : std::string();
+        std::erase(uuid, '-');
+        std::thread(Fetch1201Pack, job, url, game.Connection().playerName, std::move(uuid)).detach();
+    }
+
+    void java::Screens::Fetch1201Pack(std::shared_ptr<PackJob> job, std::string url, std::string username,
+                                      std::string uuid) {
         job->valid = FetchServerPack(url, username, uuid, job->path, job->hash, job->cancel);
         job->done = true;
     }

@@ -254,8 +254,7 @@ void emit(SectionRecord r, bool late)
     if (total != 0u && visible == 0u)
         return;
     bool local = (params.options & kOptLocalIndices) != 0u;
-    // Most fully visible records need only one command. Do not allocate
-    // run arrays, count subdivisions or enter the multi-run loop for them.
+    // A completely visible section normally fits a single draw.
     if (total != 0u && visible == occupied && (!local || total <= kLocalIndexCount))
     {
         uint at;
@@ -263,61 +262,58 @@ void emit(SectionRecord r, bool late)
             writeCommand(at, r.first, total, local, late);
         return;
     }
-    uint runFirst[4] = { 0u, 0u, 0u, 0u };
-    uint runCount[4] = { 0u, 0u, 0u, 0u };
-    uint runs = 0;
-    if (total != 0u && visible == occupied)
+
+    // Count runs before reserving the contiguous command range. An empty
+    // group never splits a run. Adding a bit just after each visible group
+    // carries across consecutive empty bits until the next occupied group.
+    uint needed = 0u;
+    if (total != 0u && (!local || total <= kLocalIndexCount))
     {
-        runFirst[0] = r.first;
-        runCount[0] = total;
-        runs = 1u;
+        uint empty = 0x7fu ^ occupied;
+        uint filled = visible | (empty & ~(empty + (visible << 1u)));
+        needed = countbits(filled & ~(filled << 1u));
     }
     else
     {
-        uint offset = r.first;
-        bool open = false;
-        for (uint g = 0; g < 7; g++)
+        // Legacy records lack a certified mask. Large local runs may also
+        // need more than one draw to stay inside the shared index buffer.
+        uint length = 0u;
+        [unroll] for (uint g = 0u; g < 7u; ++g)
         {
             uint n = r.faces[g];
-            if (n != 0u && (mask & (1u << g)) != 0u)
-            {
-                if (open)
-                    runCount[runs - 1] += n;
-                else if (runs < 4)
-                {
-                    runFirst[runs] = offset;
-                    runCount[runs] = n;
-                    runs++;
-                    open = true;
-                }
-            }
+            if ((mask & (1u << g)) != 0u)
+                length += n;
             else if (n != 0u)
-                open = false;
-            offset += n;
+            {
+                needed += local ? (length + kLocalIndexCount - 1u) / kLocalIndexCount : uint(length != 0u);
+                length = 0u;
+            }
         }
-    }
-    if (runs == 0u)
-        return;
-    uint needed = runs;
-    if (local)
-    {
-        needed = 0u;
-        for (uint i = 0; i < runs; i++)
-            needed += (runCount[i] + kLocalIndexCount - 1u) / kLocalIndexCount;
+        needed += local ? (length + kLocalIndexCount - 1u) / kLocalIndexCount : uint(length != 0u);
     }
     uint at;
-    if (!reserveCommands(r, late, needed, at))
+    if (needed == 0u || !reserveCommands(r, late, needed, at))
         return;
-    for (uint i = 0; i < runs; i++)
+
+    // Stream each run directly. A sentinel closes the last one without
+    // per-thread arrays of start offsets and lengths.
+    uint offset = r.first;
+    uint remaining = 0u;
+    for (uint g = 0u; g <= 7u; ++g)
     {
-        uint first = runFirst[i], remaining = runCount[i];
-        do
+        uint n = g < 7u ? r.faces[min(g, 6u)] : 0u;
+        if (g < 7u && (mask & (1u << g)) != 0u)
+            remaining += n;
+        else if (n != 0u || g == 7u)
         {
-            uint count = local ? min(remaining, kLocalIndexCount) : remaining;
-            writeCommand(at++, first, count, local, late);
-            first += count;
-            remaining -= count;
-        } while (remaining != 0u);
+            while (remaining != 0u)
+            {
+                uint count = local ? min(remaining, kLocalIndexCount) : remaining;
+                writeCommand(at++, offset - remaining, count, local, late);
+                remaining -= count;
+            }
+        }
+        offset += n;
     }
 }
 

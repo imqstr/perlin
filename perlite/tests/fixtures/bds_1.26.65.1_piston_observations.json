@@ -1,0 +1,420 @@
+{
+  "server_version": "1.26.65.1",
+  "measurement": "local BDS Script API stable block states after 20 ticks; block actor fields decoded from local saved LevelDB world",
+  "neighbor_order": [
+    [
+      0,
+      -1,
+      0
+    ],
+    [
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      -1
+    ],
+    [
+      0,
+      0,
+      1
+    ],
+    [
+      -1,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      0
+    ]
+  ],
+  "observations": {
+    "PISTON_DIR": [
+      [
+        0,
+        [
+          "minecraft:piston",
+          {
+            "facing_direction": 0
+          }
+        ],
+        [
+          [
+            "minecraft:piston_arm_collision",
+            {
+              "facing_direction": 0
+            }
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:redstone_block",
+            {}
+          ]
+        ]
+      ],
+      [
+        1,
+        [
+          "minecraft:piston",
+          {
+            "facing_direction": 1
+          }
+        ],
+        [
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:piston_arm_collision",
+            {
+              "facing_direction": 1
+            }
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:redstone_block",
+            {}
+          ]
+        ]
+      ],
+      [
+        2,
+        [
+          "minecraft:piston",
+          {
+            "facing_direction": 2
+          }
+        ],
+        [
+          [
+            "minecraft:redstone_block",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:piston_arm_collision",
+            {
+              "facing_direction": 2
+            }
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ]
+        ]
+      ],
+      [
+        3,
+        [
+          "minecraft:piston",
+          {
+            "facing_direction": 3
+          }
+        ],
+        [
+          [
+            "minecraft:redstone_block",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:piston_arm_collision",
+            {
+              "facing_direction": 3
+            }
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ]
+        ]
+      ],
+      [
+        4,
+        [
+          "minecraft:piston",
+          {
+            "facing_direction": 4
+          }
+        ],
+        [
+          [
+            "minecraft:redstone_block",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:piston_arm_collision",
+            {
+              "facing_direction": 4
+            }
+          ]
+        ]
+      ],
+      [
+        5,
+        [
+          "minecraft:piston",
+          {
+            "facing_direction": 5
+          }
+        ],
+        [
+          [
+            "minecraft:redstone_block",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:air",
+            {}
+          ],
+          [
+            "minecraft:piston_arm_collision",
+            {
+              "facing_direction": 5
+            }
+          ],
+          [
+            "minecraft:air",
+            {}
+          ]
+        ]
+      ]
+    ],
+    "PISTON_RETRACT": [
+      [
+        0,
+        [
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air"
+        ]
+      ],
+      [
+        1,
+        [
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air"
+        ]
+      ],
+      [
+        2,
+        [
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air"
+        ]
+      ],
+      [
+        3,
+        [
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air"
+        ]
+      ],
+      [
+        4,
+        [
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air"
+        ]
+      ],
+      [
+        5,
+        [
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air",
+          "minecraft:air"
+        ]
+      ]
+    ],
+    "STICKY_EXTEND": [
+      [
+        [
+          "minecraft:sticky_piston",
+          {
+            "facing_direction": 4
+          }
+        ],
+        [
+          "minecraft:sticky_piston_arm_collision",
+          {
+            "facing_direction": 4
+          }
+        ],
+        [
+          "minecraft:stone",
+          {
+            "stone_type": "stone"
+          }
+        ],
+        [
+          "minecraft:air",
+          {}
+        ]
+      ]
+    ],
+    "STICKY_RETRACT": [
+      [
+        [
+          "minecraft:sticky_piston",
+          {
+            "facing_direction": 4
+          }
+        ],
+        [
+          "minecraft:stone",
+          {
+            "stone_type": "stone"
+          }
+        ],
+        [
+          "minecraft:air",
+          {}
+        ],
+        [
+          "minecraft:air",
+          {}
+        ]
+      ]
+    ],
+    "FRONT_POWER": [
+      [
+        [
+          "minecraft:piston",
+          {
+            "facing_direction": 4
+          }
+        ],
+        [
+          "minecraft:redstone_block",
+          {}
+        ],
+        [
+          "minecraft:air",
+          {}
+        ]
+      ]
+    ]
+  },
+  "stable_piston_arm": {
+    "retracted": {
+      "State": 0,
+      "NewState": 0,
+      "Progress": 0.0,
+      "LastProgress": 0.0,
+      "isMovable": 1
+    },
+    "extended": {
+      "State": 2,
+      "NewState": 2,
+      "Progress": 1.0,
+      "LastProgress": 1.0,
+      "isMovable": 0
+    },
+    "common": {
+      "id": "PistonArm",
+      "BlockEntityVersion": 0,
+      "AttachedBlocks": [],
+      "BreakBlocks": []
+    }
+  }
+}

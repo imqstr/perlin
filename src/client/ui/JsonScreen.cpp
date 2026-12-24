@@ -9,10 +9,12 @@
 #include "client/ui/Hud.hpp"
 #include "client/ui/TenFont.hpp"
 #include "client/ui/HudData.hpp"
+#include "client/ui/UiAnimation.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/Paths.hpp"
 
+#include <iterator>
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -133,19 +135,7 @@ namespace perlin::ui {
         };
         services.anim = &anim;
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
-            std::string full = ref;
-            if (!full.empty() && full[0] == '@')
-                full.erase(0, 1);
-            if (!full.contains('.'))
-                full = ns + "." + full;
-            if (auto cached = animCache.find(full); cached != animCache.end())
-                return cached->second;
-            BuildReport report;
-            json::Value props = json::Value::MakeObject();
-            if (auto node = BuildTree(library, full, EngineRootVariables(), report))
-                props = node->props;
-            animCache[full] = props;
-            return props;
+            return ResolveAnimation(library, animCache, ref, ns);
         };
         emitter.Register("inventory_item_renderer", [this](const LNode& n, SceneWriter& w) {
             const auto table = items.find(n.collection);
@@ -249,8 +239,7 @@ namespace perlin::ui {
         std::vector<std::string> roots;
         for (size_t i = serverPackDirs.size(); i-- > 0;)
             roots.push_back(serverPackDirs[i] + "/ui");
-        if (const std::string packUi = ExtractPackUi(data, "pack_ui_screens"); !packUi.empty())
-            roots.push_back(packUi + "/ui");
+        std::ranges::copy(ExtractPackUi(data, "pack_ui_screens"), std::back_inserter(roots));
         roots.push_back(data + "/ui");
         roots.push_back(data + "/ui_defaults");
         roots.push_back(UiAssets::Instance().VanillaRoot() + "/ui");
@@ -294,13 +283,10 @@ namespace perlin::ui {
 
     const Node* JsonScreens::Tree(const std::string& reference, const Vars* rootVars) {
         std::string key = reference;
-        Vars vars = EngineRootVariables();
         if (rootVars) {
             std::map<std::string, std::string> ordered;
-            for (const auto& [name, value] : *rootVars) {
+            for (const auto& [name, value] : *rootVars)
                 ordered[name] = value.Dump();
-                vars[name] = value;
-            }
             for (const auto& [name, value] : ordered)
                 key += "|" + name + "=" + value;
         }
@@ -312,6 +298,10 @@ namespace perlin::ui {
             evalCache.Reset();
             trees.clear();
         }
+        Vars vars = EngineRootVariables();
+        if (rootVars)
+            for (const auto& [name, value] : *rootVars)
+                vars[name] = value;
         BuildReport report;
         auto built = BuildTree(library, reference, vars, report, true);
         if (!built) {

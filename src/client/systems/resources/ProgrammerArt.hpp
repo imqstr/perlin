@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/resources/PackPriority.hpp"
 
 #include "util/JsonValue.hpp"
 #include <algorithm>
@@ -10,7 +11,7 @@
 #include <string_view>
 
 namespace perlin::programmerart {
-    inline constexpr std::string_view kFileName = "perlin-programmer-art.zip";
+
     inline constexpr std::string_view kName = "Programmer Art";
     inline constexpr std::string_view kDescription = "The classic look of Minecraft (built-in)";
     inline constexpr size_t kMaxSize = 64u << 20;

@@ -1,7 +1,6 @@
 #pragma once
 #include "client/ui/TitleModel.hpp"
-#include "client/systems/replay/ReplayController.hpp"
-#include "client/ui/ReplayControls.hpp"
+#include "client/systems/replay/ReplayFormat.hpp"
 #include "client/systems/input/InputManager.hpp"
 
 #include <chrono>
@@ -9,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 
 namespace perlin::screen {
     class ReplayLibrary {

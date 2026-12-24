@@ -1,6 +1,12 @@
 #include "client/systems/bindings/KeyMapping.hpp"
 
+#include <string_view>
+
 namespace perlin {
+    namespace {
+        constexpr std::string_view kPadPrefix = "pad.";
+    }
+
     std::string Binding::Serialize() const {
         switch (device) {
         case Device::Keyboard:
@@ -8,7 +14,7 @@ namespace perlin {
         case Device::Mouse:
             return MouseName(code);
         case Device::Gamepad:
-            return std::string("pad.") + Pad::Name(code);
+            return std::string(kPadPrefix) + Pad::Name(code);
         default:
             return {};
         }
@@ -61,8 +67,8 @@ namespace perlin {
     }
 
     Binding Binding::Parse(const std::string& text) {
-        if (text.starts_with("pad.")) {
-            const int code = Pad::FromName(text.substr(4));
+        if (text.starts_with(kPadPrefix)) {
+            const int code = Pad::FromName(text.substr(kPadPrefix.size()));
             return code >= 0 ? PadButton(code) : Binding{};
         }
         if (int key = KeyFromName(text))
@@ -150,9 +156,9 @@ namespace perlin {
     }
 
     KeyBindings DefaultBindings() {
-        KeyBindings b{};
-        auto set = [&](Action a, Binding v) {
-            b[static_cast<size_t>(a)] = v;
+        KeyBindings bindings{};
+        auto set = [&](Action action, Binding binding) {
+            bindings[static_cast<size_t>(action)] = binding;
         };
         set(Action::Forward, Binding::KeyboardKey('W'));
         set(Action::Back, Binding::KeyboardKey('S'));
@@ -161,10 +167,10 @@ namespace perlin {
         set(Action::Jump, Binding::KeyboardKey(Key::Space));
         set(Action::Sneak, Binding::KeyboardKey(Key::Shift));
         set(Action::Look, Binding::MouseButton(Mouse::Left));
-        set(Action::CyclePerspective, Binding::KeyboardKey(Key::F1 + 4));
+        set(Action::CyclePerspective, Binding::KeyboardKey(Key::F5));
 #ifdef __EMSCRIPTEN__
         // F12 is reserved for browser developer tools.
-        set(Action::Screenshot, Binding::KeyboardKey(Key::F1 + 1));
+        set(Action::Screenshot, Binding::KeyboardKey(Key::F2));
 #else
         set(Action::Screenshot, Binding::KeyboardKey(Key::F12));
 #endif
@@ -177,23 +183,23 @@ namespace perlin {
         set(Action::ToggleHud, Binding::KeyboardKey(Key::F1));
         set(Action::Chat, Binding::KeyboardKey('T'));
         set(Action::Command, Binding::KeyboardKey(Key::Slash));
-        set(Action::DebugScreen, Binding::KeyboardKey(Key::F1 + 2));
+        set(Action::DebugScreen, Binding::KeyboardKey(Key::F3));
         set(Action::PickBlock, Binding::MouseButton(Mouse::Middle));
         set(Action::Drop, Binding::KeyboardKey('Q'));
         set(Action::Inventory, Binding::KeyboardKey('E'));
         set(Action::Pause, Binding::KeyboardKey(Key::Escape));
         set(Action::PlayerList, Binding::KeyboardKey(Key::Tab));
-        set(Action::Fullscreen, Binding::KeyboardKey(Key::F1 + 10));
+        set(Action::Fullscreen, Binding::KeyboardKey(Key::F11));
         set(Action::SwapOffhand, Binding::KeyboardKey('F'));
         set(Action::MenuBack, Binding::MouseButton(Mouse::Back));
         set(Action::Emotes, Binding::KeyboardKey('B'));
-        return b;
+        return bindings;
     }
 
     KeyBindings DefaultPadBindings() {
-        KeyBindings b{};
-        auto set = [&](Action a, int code) {
-            b[static_cast<size_t>(a)] = Binding::PadButton(code);
+        KeyBindings bindings{};
+        auto set = [&](Action action, int code) {
+            bindings[static_cast<size_t>(action)] = Binding::PadButton(code);
         };
         set(Action::Forward, Pad::LeftStickUp);
         set(Action::Back, Pad::LeftStickDown);
@@ -213,6 +219,6 @@ namespace perlin {
         set(Action::Pause, Pad::Start);
         set(Action::PickBlock, Pad::RightStick);
         set(Action::SwapOffhand, Pad::DpadDown);
-        return b;
+        return bindings;
     }
 }

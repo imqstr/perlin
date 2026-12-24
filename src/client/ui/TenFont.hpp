@@ -19,6 +19,10 @@ namespace perlin::ui {
         static FontKind Resolve(FontKind kind);
         static void ReloadMissing();
         static uint32_t Revision();
+        // Rasterizes the normal size glyphs for a GUI scale, so that their first use does not have to.
+        static void PreparePage(int guiScale);
+        // Whether they are ready. Without the font there is nothing to prepare.
+        static bool PagePrepared(int guiScale);
 
         bool Load();
 

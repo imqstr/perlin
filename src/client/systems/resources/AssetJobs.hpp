@@ -1,5 +1,5 @@
 #pragma once
-#include "network/FastDownload.hpp"
+#include "network/http/FastDownload.hpp"
 
 #include <atomic>
 #include <cstdint>

@@ -1,6 +1,6 @@
-#include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
-#include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include <bit>
 
@@ -17,10 +17,10 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
-#include <thread>
 #include <cstdio>
 #include "util/Log.hpp"
 #include "util/AndroidPerformance.hpp"
+#include "util/AndroidFrameBudget.hpp"
 #include "util/ThreadPool.hpp"
 
 namespace perlin {
@@ -64,11 +64,21 @@ namespace perlin {
             mips.reserve(static_cast<size_t>(count));
             std::vector<uint8_t> level(static_cast<size_t>(tile) * tile * 4);
             bool anyClear = false;
+            bool allCovered = true;
             for (int y = 0; y < tile; y++) {
                 std::memcpy(level.data() + static_cast<size_t>(y) * tile * 4,
                             rgba + static_cast<size_t>(y) * stride, static_cast<size_t>(tile) * 4);
-                for (int x = 0; x < tile; x++)
-                    anyClear = anyClear || level[(static_cast<size_t>(y) * tile + x) * 4 + 3] == 0;
+                if (!anyClear) {
+                    const auto* row = level.data() + static_cast<size_t>(y) * tile * 4;
+                    for (int x = 0; x < tile; ++x) {
+                        const uint8_t alpha = row[x * 4 + 3];
+                        allCovered &= alpha > 128;
+                        if (!alpha) {
+                            anyClear = true;
+                            break;
+                        }
+                    }
+                }
             }
             if (anyClear) {
                 std::vector<uint8_t> bled = level;
@@ -115,8 +125,17 @@ namespace perlin {
                             (static_cast<size_t>(y * 2 + 1) * w + x * 2) * 4,
                             (static_cast<size_t>(y * 2 + 1) * w + x * 2 + 1) * 4,
                         };
-                        DownsampleAlphaAware(level.data(), idx,
-                                             next.data() + (static_cast<size_t>(y) * h + x) * 4);
+                        auto* dst = next.data() + (static_cast<size_t>(y) * h + x) * 4;
+                        // Four covered samples always remain covered after rounding.
+                        // Use the identical integer average for RGB and alpha at every level.
+                        if (allCovered) {
+                            for (int c = 0; c < 4; ++c)
+                                dst[c] = static_cast<uint8_t>((level[idx[0] + c] + level[idx[1] + c] +
+                                                               level[idx[2] + c] + level[idx[3] + c] + 2) /
+                                                              4);
+                        } else {
+                            DownsampleAlphaAware(level.data(), idx, dst);
+                        }
                     }
                 mips.push_back(std::move(level));
                 level = std::move(next);
@@ -137,7 +156,7 @@ namespace perlin {
             const size_t stride = static_cast<size_t>(tilePx) * 4;
             const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
             size_t budget = 8u << 20;
-            unsigned workers = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+            unsigned workers = std::min(8u, HardwareThreads());
 #ifdef __ANDROID__
             // The render thread also builds tiles. Avoid seven extra stacks on an eight-core phone.
             if (platform::LowMemoryAndroid()) {
@@ -179,64 +198,68 @@ namespace perlin {
         }
     }
 
-    int RenderContext_rhi::MaxAtlasLayers(int tilePx) const {
-        const int limit =
-            initialized
-                ? std::max<int>(1,
-                                static_cast<int>(const_cast<gpu::Gpu&>(gpu).Caps().limits.max_texture_layers))
-                : kAtlasPageLayers;
-        const double perLayer =
+    int RenderContext_rhi::MaxAtlasTiles(int tilePx) const {
+        const double perTile =
             static_cast<double>(std::max(1, tilePx)) * std::max(1, tilePx) * 4.0 * 4.0 / 3.0;
         const double budget = 1.3e9;
-
-        const int total = limit >= kAtlasPageLayers ? kAtlasPageLayers * kAtlasMaxPages : limit;
-        return std::max(256, std::min(total, static_cast<int>(budget / perLayer)));
+        return std::max(256, std::min(kAtlasPageTiles * kAtlasMaxPages, static_cast<int>(budget / perTile)));
     }
 
-    int RenderContext_rhi::AtlasLayersFor(int tiles, int tilePx) const {
-        (void)tilePx;
+    int RenderContext_rhi::AtlasReserveFor(int tiles, int tilePx) const {
         const int want = tiles + std::max(256, tiles / 4);
-        return std::min(atlasPageCap, (want + 255) / 256 * 256);
+        const int reserve = std::min(kAtlasPageTiles, (want + 255) / 256 * 256);
+#ifdef __ANDROID__
+        if (platform::LowMemoryAndroid())
+            return platform::LimitAtlasReserve(tiles, reserve, tilePx);
+#else
+        (void)tilePx;
+#endif
+        return reserve;
+    }
+
+    bool RenderContext_rhi::AllocateAtlasPage(TexRec& rec, int page, int tiles, int tilePx) {
+        const int perLayer = atlasGrid * atlasGrid;
+        const int layers = (AtlasReserveFor(tiles, tilePx) + perLayer - 1) / perLayer;
+        const auto side = static_cast<uint32_t>(tilePx * atlasGrid);
+        const std::string name = "block atlas " + std::to_string(page);
+        return MakeTexture(rec, side, side, static_cast<uint32_t>(layers),
+                           static_cast<uint32_t>(MipCount(tilePx)), conduit::format::rgba8_unorm,
+                           gpu::SamplerKind::PointMipRepeat, name.c_str(), gpu.ScatterUsage());
+    }
+
+    void RenderContext_rhi::WriteAtlasTile(const TexRec& page, int index, const gpu::TileMips& mips) {
+        const AtlasCell cell = AtlasCellOf(index, atlasGrid);
+        for (size_t l = 0; l < mips.size(); ++l) {
+            const auto w = static_cast<uint32_t>(std::max(1, tileSize >> static_cast<int>(l)));
+            gpu.WriteTexture(page.handle, cell.layer, cell.x * w, cell.y * w, w, w, mips[l].data(), 0,
+                             static_cast<uint32_t>(l));
+        }
     }
 
     bool RenderContext_rhi::GrowAtlasPage(int page, int tiles) {
-        const int first = page * atlasPageCap;
-        const int have = std::clamp(atlasTiles - first, 0, atlasPageCap);
+        const int first = page * kAtlasPageTiles;
+        const int have = std::clamp(atlasTiles - first, 0, kAtlasPageTiles);
         TexRec grown;
-        const int layers = AtlasLayersFor(tiles, tileSize);
-        const std::string name = "block atlas " + std::to_string(page);
-        if (!MakeTexture(grown, static_cast<uint32_t>(tileSize), static_cast<uint32_t>(tileSize),
-                         static_cast<uint32_t>(layers), static_cast<uint32_t>(MipCount(tileSize)),
-                         conduit::format::rgba8_unorm, gpu::SamplerKind::PointMipRepeat, name.c_str(),
-                         gpu.ScatterUsage()))
+        if (!AllocateAtlasPage(grown, page, tiles, tileSize))
             return false;
         if (have > 0 && atlasSource.size() >= static_cast<size_t>(first + have) * tileSize * tileSize * 4) {
             BuildMipsBounded(atlasSource.data(), tileSize, first, have,
                              [&](int tile, const gpu::TileMips& mips) {
-                                 for (size_t l = 0; l < mips.size(); ++l) {
-                                     const uint32_t w =
-                                         static_cast<uint32_t>(std::max(1, tileSize >> static_cast<int>(l)));
-                                     gpu.WriteTexture(grown.handle, static_cast<uint32_t>(tile - first), 0, 0,
-                                                      w, w, mips[l].data(), 0, static_cast<uint32_t>(l));
-                                 }
+                                 WriteAtlasTile(grown, tile - first, mips);
                              });
         }
         AtlasPage(page) = std::move(grown);
         uploadedAnimationKeys.clear();
-        Log("render", "atlas page {} grown to {} layers", page, layers);
+        Log("render", "atlas page {} grown to {} tiles", page, AtlasPageRoom(AtlasPage(page)));
         return true;
     }
 
     bool RenderContext_rhi::MakeAtlasPage(int page, int tiles, int tilePx) {
-        const int layers = AtlasLayersFor(tiles, tilePx);
         TexRec& rec = AtlasPage(page);
         FreeTexture(rec);
-        const std::string name = "block atlas " + std::to_string(page);
-        if (!MakeTexture(rec, static_cast<uint32_t>(tilePx), static_cast<uint32_t>(tilePx),
-                         static_cast<uint32_t>(layers), static_cast<uint32_t>(MipCount(tilePx)),
-                         conduit::format::rgba8_unorm, gpu::SamplerKind::PointMipRepeat, name.c_str(),
-                         gpu.ScatterUsage())) {
-            Log("render", "atlas page {} failed ({} layers of {}px)", page, layers, tilePx);
+        if (!AllocateAtlasPage(rec, page, tiles, tilePx)) {
+            Log("render", "atlas page {} failed ({} tiles of {}px, {} per layer)", page, tiles, tilePx,
+                atlasGrid * atlasGrid);
             return false;
         }
         return true;
@@ -254,6 +277,8 @@ namespace perlin {
         uni.Vec4("u_textureInfo", 1.0f / static_cast<float>(tile), frame.rgss ? 1.0f : 0.0f,
                  atlas.used && std::has_single_bit(tile) ? static_cast<float>(std::bit_width(tile)) : 0.0f,
                  atlas.used && std::has_single_bit(tile) ? static_cast<float>(tile) : 0.0f);
+        const auto side = static_cast<float>(atlasGrid);
+        uni.Vec4("u_atlasGrid", side, 1.0f / side, side * side, 0.0f);
         static constexpr const char* names[kAtlasMaxPages] = {"s_atlas", "s_atlas2", "s_atlas3", "s_atlas4"};
         for (int page = 0; page < kAtlasMaxPages; page++) {
             const TexRec& rec = AtlasPage(page);
@@ -263,87 +288,92 @@ namespace perlin {
     }
 
     void RenderContext_rhi::UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) {
+        UploadAtlasPrefix(rgba, tilePx, tiles, tiles);
+    }
+
+    void RenderContext_rhi::UploadAtlasPrefix(const uint8_t* rgba, int tilePx, int tiles, int total) {
         if (!initialized || !rgba || tilePx <= 0 || tiles <= 0)
             return;
+        meshes.PrefetchTerrain();
         DropQueuedDraws();
         animatedTiles.clear();
-        const int limit = std::max<int>(1, static_cast<int>(gpu.Caps().limits.max_texture_layers));
-        atlasPageCap = std::min(limit, kAtlasPageLayers);
-        const int capacity = limit >= kAtlasPageLayers ? kAtlasPageLayers * kAtlasMaxPages : limit;
+        const auto layers = static_cast<int>(gpu.Caps().limits.max_texture_layers);
+        atlasGrid = AtlasGrid(std::max(1, atlasLayerLimit > 0 ? std::min(atlasLayerLimit, layers) : layers));
+        constexpr int capacity = kAtlasPageTiles * kAtlasMaxPages;
         const int count = std::min(tiles, capacity);
-        const int pages = (count + atlasPageCap - 1) / atlasPageCap;
+        // Reserve the final page sizes once so appending a batch never re-uploads earlier layers.
+        const int reserved = std::clamp(total, count, capacity);
+        const int pages = (reserved + kAtlasPageTiles - 1) / kAtlasPageTiles;
         const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
         FreeAtlas();
         tileSize = tilePx;
         atlasTiles = 0;
         for (int page = 0; page < pages; page++) {
-            const int first = page * atlasPageCap;
-            const int end = std::min(count, first + atlasPageCap);
+            const int first = page * kAtlasPageTiles;
+            const int end = std::min(reserved, first + kAtlasPageTiles);
 
             if (!MakeAtlasPage(page, end - first, tilePx))
                 break;
-            const TexRec& rec = AtlasPage(page);
-            BuildMipsBounded(rgba, tilePx, first, end - first, [&](int tile, const gpu::TileMips& mips) {
-                for (size_t l = 0; l < mips.size(); l++) {
-                    const uint32_t w = static_cast<uint32_t>(std::max(1, tilePx >> static_cast<int>(l)));
-                    gpu.WriteTexture(rec.handle, static_cast<uint32_t>(tile - first), 0, 0, w, w,
-                                     mips[l].data(), 0, static_cast<uint32_t>(l));
-                }
-            });
-            atlasTiles = end;
+            atlasTiles = std::min(count, end);
         }
         if (!atlas.used)
             return;
+        // A full upload used to create and join a new worker pool for every page.
+        // Only upload the successfully allocated prefix, in original layer order.
+        BuildMipsBounded(rgba, tilePx, 0, atlasTiles, [&](int tile, const gpu::TileMips& mips) {
+            WriteAtlasTile(AtlasPage(tile / kAtlasPageTiles), tile % kAtlasPageTiles, mips);
+        });
+        atlasSource.reserve(tileBytes * static_cast<size_t>(reserved));
         atlasSource.assign(rgba, rgba + tileBytes * static_cast<size_t>(atlasTiles));
-        if (jpack)
+        if (jpack) {
             jpack->SetAtlas(rgba, tilePx, atlasTiles);
+            ++jpackStamp;
+        }
     }
 
     bool RenderContext_rhi::AppendAtlasTiles(const uint8_t* rgba, int tilePx, int first, int tiles) {
-        const int capacity =
-            atlasPageCap >= kAtlasPageLayers ? kAtlasPageLayers * kAtlasMaxPages : atlasPageCap;
+        constexpr int capacity = kAtlasPageTiles * kAtlasMaxPages;
         if (!initialized || !atlas.used || !rgba || tilePx != tileSize || first != atlasTiles ||
             tiles <= first || tiles > capacity)
             return false;
 
         ++atlasShadowRevision;
-        const int firstPage = first / atlasPageCap, lastPage = (tiles - 1) / atlasPageCap;
+        const int firstPage = first / kAtlasPageTiles, lastPage = (tiles - 1) / kAtlasPageTiles;
         for (int page = firstPage; page <= lastPage; page++) {
             const TexRec& rec = AtlasPage(page);
-            const int need = std::min(tiles - page * atlasPageCap, atlasPageCap);
-            if (rec.used && static_cast<int>(rec.layers) < need && !GrowAtlasPage(page, need))
+            const int need = std::min(tiles - page * kAtlasPageTiles, kAtlasPageTiles);
+            if (rec.used && AtlasPageRoom(rec) < need && !GrowAtlasPage(page, need))
                 return false;
         }
         for (int page = firstPage; page <= lastPage; page++)
             if (!AtlasPage(page).used &&
-                !MakeAtlasPage(page, std::min(tiles - page * atlasPageCap, atlasPageCap), tilePx))
+                !MakeAtlasPage(page, std::min(tiles - page * kAtlasPageTiles, kAtlasPageTiles), tilePx))
                 return false;
         const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
         BuildMipsBounded(rgba, tilePx, first, tiles - first, [&](int tile, const gpu::TileMips& mips) {
-            const TexRec& rec = AtlasPage(tile / atlasPageCap);
-            for (size_t l = 0; l < mips.size(); l++) {
-                const uint32_t w = static_cast<uint32_t>(std::max(1, tilePx >> static_cast<int>(l)));
-                gpu.WriteTexture(rec.handle, static_cast<uint32_t>(tile % atlasPageCap), 0, 0, w, w,
-                                 mips[l].data(), 0, static_cast<uint32_t>(l));
-            }
+            WriteAtlasTile(AtlasPage(tile / kAtlasPageTiles), tile % kAtlasPageTiles, mips);
         });
         atlasSource.insert(atlasSource.end(), rgba + tileBytes * static_cast<size_t>(first),
                            rgba + tileBytes * static_cast<size_t>(tiles));
         atlasTiles = tiles;
-        if (jpack && !jpack->AppendTiles(atlasSource.data(), tilePx, first, tiles))
+        if (jpack && !jpack->AppendTiles(atlasSource.data(), tilePx, first, tiles)) {
             jpack->SetAtlas(atlasSource.data(), tilePx, tiles);
+            ++jpackStamp;
+        }
         return true;
     }
 
     void RenderContext_rhi::UpdateAtlasRegion(int tile, const uint8_t* rgba) {
         if (!initialized || !atlas.used || !rgba || tile < 0)
             return;
-        const int pageIndex = tile / atlasPageCap;
+        const int pageIndex = tile / kAtlasPageTiles;
         if (pageIndex >= kAtlasMaxPages)
             return;
         const TexRec& page = AtlasPage(pageIndex);
-        if (!page.used || tile % atlasPageCap >= static_cast<int>(page.layers))
+        const int index = tile % kAtlasPageTiles;
+        if (!page.used || index >= AtlasPageRoom(page))
             return;
+        const AtlasCell cell = AtlasCellOf(index, atlasGrid);
         const size_t tileBytes = static_cast<size_t>(tileSize) * tileSize * 4;
         const uint64_t key = gpu::TileMipKey(rgba, tileBytes, static_cast<uint32_t>(tileSize));
         const auto& mips = animatedTiles.Get(key, [&] {
@@ -373,7 +403,7 @@ namespace perlin {
             uploadedAnimationKeys[tile] = key;
         }
         if (jpack)
-            jpack->UpdateTile(tile, mips[0].data());
+            jpack->UpdateTile(tile, mips[0].data(), &key);
         for (size_t l = 0; l < mips.size(); l++) {
             const uint32_t w = static_cast<uint32_t>(std::max(1, tileSize >> static_cast<int>(l)));
             const gpu::MipRect rect = previous && l < previous->size()
@@ -384,8 +414,8 @@ namespace perlin {
             const auto* pixels = mips[l].data() + (size_t{rect.y} * w + rect.x) * 4;
             // One compute dispatch per mip for all animated tiles of a tick, instead
             // of one copy per mip and layer. Falls back to a copy when unsupported.
-            gpu.ScatterTexture(page.handle, static_cast<uint32_t>(tile % atlasPageCap), rect.x, rect.y,
-                               rect.width, rect.height, pixels, w * 4, static_cast<uint32_t>(l));
+            gpu.ScatterTexture(page.handle, cell.layer, cell.x * w + rect.x, cell.y * w + rect.y, rect.width,
+                               rect.height, pixels, w * 4, static_cast<uint32_t>(l));
         }
     }
 

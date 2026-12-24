@@ -6,50 +6,81 @@
 
 namespace perlin::heldbuild {
     namespace {
+        enum FaceIndex : int { Down, Up, North, South, West, East };
         const glm::ivec3 kFaceNormal[6] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                            {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
 
-        bool Contains(const std::string& s, const char* part) {
-            return s.contains(part);
+        constexpr float kReferenceTicksPerSecond = 20.0f;
+        constexpr int64_t kNsPerMs = 1'000'000;
+        constexpr int64_t kMaxCatchUpNs = 180 * kNsPerMs;
+        constexpr float kMaxMovingDelayMs = 180.0f;
+        constexpr float kSurvivalMinDelayMs = 100.0f;
+
+        float SpeedSquared(glm::vec3 displacement) {
+            const float x = kReferenceTicksPerSecond * displacement.x;
+            const float y = displacement.y * kReferenceTicksPerSecond;
+            const float z = displacement.z * kReferenceTicksPerSecond;
+            const float xy = y * y + x * x;
+            return z * z + xy;
         }
+    }
+
+    std::optional<int> BridgeFace(glm::dvec3 look) {
+        // Bedrock compares float components and resolves horizontal ties along Z.
+        const glm::vec3 direction(look);
+        if (!(direction.y < -0.7f))
+            return std::nullopt;
+        if (std::abs(direction.x) > std::abs(direction.z))
+            return direction.x < 0 ? West : East;
+        return direction.z < 0 ? North : South;
+    }
+
+    glm::dvec3 FaceCenter(const Target& target) {
+        const auto normal = kFaceNormal[std::clamp(target.face, 0, 5)];
+        return glm::dvec3(target.support) + glm::dvec3(0.5) + glm::dvec3(normal) * 0.5;
     }
 
     int FacingFromVec(glm::vec3 v) {
         const float ax = std::fabs(v.x), ay = std::fabs(v.y), az = std::fabs(v.z);
 
         if (ay > ax && ay > az)
-            return v.y > 0.0f ? 1 : 0;
+            return v.y > 0.0f ? Up : Down;
         if (ax > ay && ax > az)
-            return v.x > 0.0f ? 5 : 4;
-        return v.z > 0.0f ? 3 : 2;
+            return v.x > 0.0f ? East : West;
+        return v.z > 0.0f ? South : North;
     }
 
     bool IsSnappable(const std::string& name, const std::vector<physics::Box>& shape) {
-        if (Contains(name, "stairs") || Contains(name, "slab") || Contains(name, "fence") ||
-            Contains(name, "_wall") || Contains(name, "glass_pane") || Contains(name, "iron_bars"))
+        if (name.contains("stairs") || name.contains("slab") || name.contains("fence") ||
+            name.contains("_wall") || name.contains("glass_pane") || name.contains("iron_bars"))
             return true;
         return shape.size() == 1 && shape[0].x0 <= 1e-6 && shape[0].y0 <= 1e-6 && shape[0].z0 <= 1e-6 &&
                shape[0].x1 >= 1.0 - 1e-6 && shape[0].y1 >= 1.0 - 1e-6 && shape[0].z1 >= 1.0 - 1e-6;
     }
 
     bool SegmentHitsCell(glm::vec3 a, glm::vec3 b, glm::ivec3 cell) {
-        const glm::vec3 lo(cell), hi = lo + 1.0f;
-        const glm::vec3 d = (b - a) * 0.5f;
-        const glm::vec3 c = (a + d) - (hi + lo) * 0.5f;
-        const glm::vec3 e = (hi - lo) * 0.5f;
-        const glm::vec3 ad = glm::abs(d);
-        if (std::fabs(c.x) > ad.x + e.x || std::fabs(c.y) > ad.y + e.y || std::fabs(c.z) > ad.z + e.z)
+        // Separating axes for the segment and unit cell, relative to the cell center.
+        const glm::vec3 cellMin(cell), cellMax = cellMin + 1.0f;
+        const glm::vec3 halfDelta = (b - a) * 0.5f;
+        const glm::vec3 centerOffset = (a + halfDelta) - (cellMax + cellMin) * 0.5f;
+        const glm::vec3 halfExtent = (cellMax - cellMin) * 0.5f;
+        const glm::vec3 absDelta = glm::abs(halfDelta);
+        if (std::fabs(centerOffset.x) > absDelta.x + halfExtent.x ||
+            std::fabs(centerOffset.y) > absDelta.y + halfExtent.y ||
+            std::fabs(centerOffset.z) > absDelta.z + halfExtent.z)
             return false;
         constexpr float kSlack = 0.0001f;
-        if (std::fabs(d.y * c.z - c.y * d.z) > (ad.y * e.z + e.y * ad.z) + kSlack)
+        if (std::fabs(halfDelta.y * centerOffset.z - centerOffset.y * halfDelta.z) >
+            (absDelta.y * halfExtent.z + halfExtent.y * absDelta.z) + kSlack)
             return false;
-        if (std::fabs(d.z * c.x - d.x * c.z) > (ad.z * e.x + ad.x * e.z) + kSlack)
+        if (std::fabs(halfDelta.z * centerOffset.x - halfDelta.x * centerOffset.z) >
+            (absDelta.z * halfExtent.x + absDelta.x * halfExtent.z) + kSlack)
             return false;
-        return std::fabs(d.x * c.y - d.y * c.x) <= (ad.x * e.y + ad.y * e.x) + kSlack;
+        return std::fabs(halfDelta.x * centerOffset.y - halfDelta.y * centerOffset.x) <=
+               (absDelta.x * halfExtent.y + absDelta.y * halfExtent.x) + kSlack;
     }
 
     bool OverlapsBody(glm::ivec3 cell, const std::vector<physics::Box>& shape, const physics::Box& body) {
-
         constexpr double kEpsilon = 1e-4;
         const physics::Box inner{body.x0 + kEpsilon, body.y0 + kEpsilon, body.z0 + kEpsilon,
                                  body.x1 - kEpsilon, body.y1 - kEpsilon, body.z1 - kEpsilon};
@@ -60,9 +91,9 @@ namespace perlin::heldbuild {
     }
 
     void HeldBuild::Start(uint64_t simulationTick, bool reachedBlock) {
-
         lastAttemptTick = simulationTick;
-        pendingLine = replacedSupport = false;
+        pendingLine = false;
+        purpose = Purpose::None;
         if (!reachedBlock)
             return;
         lastInteractive = lastSnappable = false;
@@ -71,51 +102,47 @@ namespace perlin::heldbuild {
 
     void HeldBuild::Stop() {
         hasDirection = hasLastBuilt = false;
-        pendingLine = replacedSupport = false;
+        pendingLine = false;
     }
 
-    namespace {
-
-        float SpeedSquared(glm::vec3 moved) {
-            const float x = 20.0f * moved.x, y = moved.y * 20.0f, z = moved.z * 20.0f;
-            const float xy = y * y + x * x;
-            return z * z + xy;
-        }
-    }
-
-    int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking) const {
+    int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking, bool creative) const {
         const float speedSq = SpeedSquared(moved);
-        const bool lineless = lastSnappable && !hasDirection;
-        float delay = 300.0f;
-        if (!sneaking && !lastInteractive && !lineless)
-            delay = speedSq > 0.0f ? std::min(900.0f / std::sqrt(speedSq), 180.0f) : 200.0f;
+        const bool waitingForLine = lastSnappable && !hasDirection;
+        constexpr float kDefaultDelayMs = 300.0f;
+        constexpr float kStationaryDelayMs = 200.0f;
+        float delayMs = kDefaultDelayMs;
+        if (!sneaking && !lastInteractive && !waitingForLine)
+            delayMs = speedSq > 0.0f ? std::min(900.0f / std::sqrt(speedSq), kMaxMovingDelayMs)
+                                     : kStationaryDelayMs;
 
-        // The first repeat after a click waits longer, so a click held a little past the repeat
-        // interval places one block rather than two.
-        if (afterClick)
-            delay = std::max(delay, 350.0f);
-        return static_cast<int64_t>(static_cast<int>(delay)) * 1000000;
+        if (!creative)
+            delayMs = std::max(delayMs, kSurvivalMinDelayMs);
+        // Scale after the survival floor and before truncating to whole milliseconds.
+        constexpr float ticksPerSecond = static_cast<float>(1.0 / physics::kTickSeconds);
+        constexpr float multiplier = kReferenceTicksPerSecond / ticksPerSecond;
+        return static_cast<int64_t>(static_cast<int>(delayMs * multiplier)) * kNsPerMs;
     }
 
     std::optional<Target> HeldBuild::Next(const Hit& hit, glm::vec3 eye, glm::vec3 velocity, glm::vec3 moved,
                                           bool sneaking, int64_t nowNs, uint64_t simulationTick,
-                                          const std::function<bool(glm::ivec3)>& canBuildOver) {
-        pendingLine = replacedSupport = false;
+                                          const std::function<bool(glm::ivec3)>& canBuildOver,
+                                          bool creative) {
+        pendingLine = false;
         if (lastAttemptTick == simulationTick)
             return std::nullopt;
-        lastAttemptTick = simulationTick;
 
         Target click;
+        // A locked line follows the ray, even when the hit underneath is assisted.
         if (hasDirection && lastSnappable) {
             if (!SegmentHitsCell(eye, hit.point, nextBuild))
                 return std::nullopt;
-            click = {nextBuild - direction, continueFacing};
+            click = {lastBuilt, continueFacing};
         } else if (hit.block && !hit.assist) {
             click = hit.target;
+            constexpr float kDirectionSpeedSquared = 0.0099999998f;
             const float xy = velocity.x * velocity.x + velocity.y * velocity.y;
             if (lastSnappable && !hasDirection && hasLastBuilt &&
-                velocity.z * velocity.z + xy > 0.0099999998f) {
-
+                velocity.z * velocity.z + xy > kDirectionSpeedSquared) {
                 const int face = FacingFromVec(velocity);
                 click = {sneaking ? hit.target.support : lastBuilt, face};
             }
@@ -123,44 +150,46 @@ namespace perlin::heldbuild {
             return std::nullopt;
         }
 
-        const bool replaces = canBuildOver(click.support);
-        if (replaces)
-            click.face = 1;
-        const glm::ivec3 cell =
-            replaces ? click.support : click.support + kFaceNormal[std::clamp(click.face, 0, 5)];
-        const int64_t deadline = lastBuildNs + DelayNs(moved, sneaking);
-        if (deadline >= nowNs)
+        if (canBuildOver(click.support))
+            click.face = Up;
+        const int64_t deadlineNs = lastBuildNs + DelayNs(moved, sneaking, creative);
+        if (deadlineNs >= nowNs)
             return std::nullopt;
 
-        nextBuildNs = SpeedSquared(moved) > 0.0f ? std::max(deadline, nowNs - 180000000) : nowNs;
-        replacedSupport = replaces;
-        if (sneaking || !lastSnappable)
-            return click;
-
-        if (!hasDirection && hasLastBuilt) {
-            const glm::ivec3 d = cell - lastBuilt;
-            if (std::abs(d.x) + std::abs(d.y) + std::abs(d.z) == 1) {
-                hasDirection = true;
-                nextBuild = cell;
-                direction = d;
-                continueFacing = FacingFromVec(glm::vec3(d));
-            }
-        }
-        pendingLine = hasDirection && cell == nextBuild;
+        lastAttemptTick = simulationTick;
+        nextBuildNs = SpeedSquared(moved) > 0.0f ? std::max(deadlineNs, nowNs - kMaxCatchUpNs) : nowNs;
+        pendingLine = !sneaking && lastSnappable && hasLastBuilt;
         return click;
     }
 
-    void HeldBuild::Built(const Target& clicked, glm::ivec3 cell, bool snappable, bool interactive,
-                          int64_t nowNs, bool fromRepeat) {
-        if (fromRepeat && pendingLine)
-            nextBuild += direction;
-        lastInteractive = interactive;
-        lastSnappable = !interactive && snappable;
+    void HeldBuild::Built(glm::ivec3 cell, bool snappable, int64_t nowNs, bool fromRepeat) {
+        // Only a sent placement establishes a line. Next() can still be rejected by
+        // collision or interaction checks, and replacing a plant places into its own cell.
+        hasDirection = false;
+        if (fromRepeat && pendingLine && snappable) {
+            const glm::ivec3 d = cell - lastBuilt;
+            if (std::abs(d.x) + std::abs(d.y) + std::abs(d.z) == 1) {
+                hasDirection = true;
+                nextBuild = cell + d;
+                continueFacing = FacingFromVec(glm::vec3(d));
+            }
+        }
+        lastInteractive = false;
+        lastSnappable = snappable;
+        if (purpose == Purpose::None)
+            purpose = Purpose::Build;
 
-        lastBuilt = fromRepeat && replacedSupport ? clicked.support + glm::ivec3(0, 1, 0) : cell;
+        lastBuilt = cell;
         hasLastBuilt = true;
         lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
-        afterClick = !fromRepeat;
-        pendingLine = replacedSupport = false;
+        pendingLine = false;
+    }
+
+    void HeldBuild::Used(int64_t nowNs, bool fromRepeat) {
+        lastInteractive = true;
+        lastSnappable = hasDirection = pendingLine = false;
+        if (purpose == Purpose::None)
+            purpose = Purpose::Use;
+        lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
     }
 }

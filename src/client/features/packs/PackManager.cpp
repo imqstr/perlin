@@ -1,9 +1,11 @@
+#include "util/PackPath.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/resources/BundledShaderPack.hpp"
 #include "client/features/packs/PackManager.hpp"
 #include "client/systems/audio/AudioEngine.hpp"
-#include "world/level/block/BlockPalette.hpp"
-#include "client/systems/i18n/Lang.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/javashaders/PackSource.hpp"
+#include "client/systems/resources/PackDefinitions.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
@@ -12,6 +14,7 @@
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/JsonScreen.hpp"
 #include "util/Paths.hpp"
+#include "util/AndroidPerformance.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -23,16 +26,41 @@ namespace perlin::packs {
     PackManager::PackManager(Deps d)
         : options(d.options), uiAssets(d.uiAssets), texturePack(d.texturePack), serverPacks(d.serverPacks),
           serverBlocks(d.serverBlocks), jsonScreens(d.jsonScreens), mcFont(d.mcFont),
-          shaderPack(d.shaderPack), blockPalette(d.blockPalette), lightRegistry(d.lightRegistry),
-          renderer(d.renderer), levelRenderer(d.levelRenderer), hud(d.hud), entityRenderer(d.entityRenderer),
-          handRenderer(d.handRenderer), hudState(d.hudState), audioEngine(d.audioEngine), sounds(d.sounds),
-          stopHeldBuild(std::move(d.stopHeldBuild)), chat(d.chat), hudTicks(d.hudTicks),
-          shaderPackCache(d.shaderPackCache), modTexturePacks(std::move(d.modTexturePacks)),
-          resourcesReloaded(std::move(d.resourcesReloaded)),
-          resetLevelScreens(std::move(d.resetLevelScreens)) {}
+          shaderPack(d.shaderPack), blockRegistry(d.blockRegistry), lightRegistry(d.lightRegistry),
+          renderer(d.renderer), levelRenderer(d.levelRenderer), worldWorkers(d.worldWorkers), hud(d.hud),
+          entityRenderer(d.entityRenderer), handRenderer(d.handRenderer), hudState(d.hudState),
+          audioEngine(d.audioEngine), sounds(d.sounds), stopHeldBuild(std::move(d.stopHeldBuild)),
+          chat(d.chat), hudTicks(d.hudTicks), shaderPackCache(d.shaderPackCache),
+          modTexturePacks(std::move(d.modTexturePacks)), resourcesReloaded(std::move(d.resourcesReloaded)),
+          resetLevelScreens(std::move(d.resetLevelScreens)) {
+        choices.Load(paths::DataDir() + "/pack_settings.json");
+        texturePack.SetChoices(&choices);
+    }
+
+    PackManager::~PackManager() {
+        texturePack.SetChoices(nullptr);
+    }
+
+    void PackManager::PollPlayerPacks() {
+        const uint64_t opened = texturePack.Generation();
+        if (unpackedGeneration == opened)
+            return;
+        unpackedGeneration = opened;
+        serverPacks.SetLocal(UnpackDefinitions(texturePack, paths::DataDir() + "/cache/pack_definitions"));
+        PackSettingsChanged(false);
+    }
+
+    void PackManager::PackSettingsChanged(bool reopen) {
+        if (reopen)
+            ApplyTexturePacks();
+        ActivePackSettings settings;
+        for (const PackOptions& pack : texturePack.Options())
+            settings.Add(pack, choices);
+        entityRenderer.SetPackSettings(std::move(settings));
+    }
 
     namespace {
-        std::string TreeStamp(const std::string& path) {
+        std::string TreeStamp(const std::filesystem::path& path) {
             std::error_code ec;
             uint64_t h = 1469598103934665603ull;
             const auto mix = [&h](uint64_t v) {
@@ -94,8 +122,12 @@ namespace perlin::packs {
 
         resetLevelScreens();
         jsonScreens.Reset();
-        if (hud)
-            hud->UnloadLevelUi();
+        bool keepVanilla = false;
+#ifdef __ANDROID__
+        keepVanilla = platform::LowMemoryAndroid() && options.texturePacks.empty() && !texturePack.Active() &&
+                      !serverPacks.Mounting() && !serverPacks.HasServerPacks();
+#endif
+        const bool keptHud = hud && hud->UnloadLevelUi(keepVanilla);
         if (levelRenderer) {
             levelRenderer->Stop();
             levelRenderer.reset();
@@ -107,7 +139,9 @@ namespace perlin::packs {
         serverBlocks.ClearItems();
         if (renderer) {
             renderer->UnloadLevelResources();
-            levelRenderer = std::make_unique<LevelRenderer>(*renderer, options);
+            levelRenderer = std::make_unique<LevelRenderer>(*renderer, options, *worldWorkers);
+            if (keptHud)
+                levelRenderer->DeferVanillaAssets();
             levelRenderer->OnLibrarySwap([&assets = uiAssets](const BlockLibrary* library) {
                 if (!assets.VanillaRoot().empty())
                     assets.Configure(assets.VanillaRoot(), library);
@@ -117,10 +151,11 @@ namespace perlin::packs {
         const std::string vanilla = assets.VanillaRoot();
         assets.ClearLevelCache();
         assets.Configure(vanilla, levelRenderer ? &levelRenderer->Blocks() : nullptr);
-        mcFont.UnloadLevelResources();
-        i18n::Lang::Get().Invalidate();
         audioEngine.StopAll();
-        sounds.Configure({});
+        if (!keptHud) {
+            mcFont.UnloadLevelResources();
+            sounds.DropSamples();
+        }
         hudState = {};
         stopHeldBuild();
     }
@@ -173,6 +208,15 @@ namespace perlin::packs {
         }
     }
 
+    PackManager::ShaderState PackManager::ShaderPackState() const {
+        if (!renderer || !startupChecked || shaderSwitchDeferred || !javaPackPending.empty() ||
+            renderer->ShaderSwitchHolding() || renderer->JavaShaderPackLoad().active)
+            return ShaderState::Loading;
+        const bool java = renderer->JavaShaderPackActive() && renderer->JavaShaderPackError().empty();
+        return options.shaderPack.empty() || shaderPack.Active() || java ? ShaderState::Ready
+                                                                         : ShaderState::Failed;
+    }
+
     void PackManager::SettleShaderSwitch() {
         if (shaderSwitchDeferred) {
             // The snapshot is taken by the next rendered frame; never wait long for it.
@@ -199,7 +243,15 @@ namespace perlin::packs {
     }
 
     void PackManager::PollJavaServerPack(GameSession* live) {
-        const GameSession* session = live && live->IsJava() ? live : nullptr;
+        GameSession* session = live && live->gameEdition() == SessionEdition::Java ? live : nullptr;
+        std::string path;
+        const bool offered = session && java::Of(*session).javaScreens.TakeDownloadedPack(path);
+        if (offered && path == javaServerPack && session->Observers().replayMode) {
+            // Seeking in a replay makes a new session with the pack that is already loaded.
+            javaPackSession = session;
+            java::Of(*session).javaScreens.PackApplied(true);
+            return;
+        }
         if (session != javaPackSession) {
             javaPackSession = session;
             if (!javaServerPack.empty()) {
@@ -209,12 +261,11 @@ namespace perlin::packs {
                 ApplyTexturePacks();
             }
         }
-        std::string path;
-        if (live && live->IsJava() && live->javaScreens.TakeDownloadedPack(path)) {
+        if (offered) {
             javaServerPack = path;
             texturePack.SetServerOverlay(path);
             ApplyTexturePacks();
-            live->javaScreens.PackApplied(texturePack.ServerOverlayLoaded());
+            java::Of(*session).javaScreens.PackApplied(texturePack.ServerOverlayLoaded());
         }
     }
 
@@ -236,13 +287,13 @@ namespace perlin::packs {
             std::string error;
             const std::string path = javaPackPending;
 
-            renderer->SetBlockNameLookup([&palette = blockPalette](uint16_t id) {
+            renderer->SetBlockNameLookup([&palette = blockRegistry](uint16_t id) {
                 std::string out = palette.Name(id);
                 for (const auto& [key, value] : palette.States(id)) {
                     out += '|';
                     out += key;
                     out += '=';
-                    out += value.kind == BlockPalette::StateValue::String ? value.s : std::to_string(value.i);
+                    out += PlainStateText(value);
                 }
                 return out;
             });
@@ -276,6 +327,11 @@ namespace perlin::packs {
     void PackManager::PollHotReload() {
         if (!options.hotReload)
             return;
+        if (options.texturePacks.empty() && options.shaderPack.empty() && !hotScan.valid()) {
+            hotTexStamp.clear();
+            hotShaderStamp.clear();
+            return;
+        }
         const auto now = Clock::now();
         if (now - hotPollAt < std::chrono::milliseconds(500))
             return;
@@ -284,19 +340,32 @@ namespace perlin::packs {
             HotStamps out;
             out.textureNames = texturePacks;
             out.shaderName = shaderPack;
-            for (const std::string& name : texturePacks)
-                out.tex += TreeStamp(paths::DataDir() + "/texturepacks/" + name) + ";";
+            for (const std::string& name : texturePacks) {
+                std::string stamp, error;
+                if (!paths::TryPack(paths::DataDir() + "/texturepacks", name, error, [&](const auto& path) {
+                        stamp = TreeStamp(path);
+                        return true;
+                    }))
+                    stamp = "invalid";
+                out.tex += stamp + ";";
+            }
             out.shader = "none";
             if (!shaderPack.empty()) {
-                const std::string root = paths::DataDir() + "/shaderpacks/" + shaderPack;
-                std::error_code isDir;
-                if (std::filesystem::is_directory(root, isDir)) {
-                    out.shader.clear();
-                    for (const char* sub : {"dxbc", "glsl", "spirv", "essl", "metal", "pack.json"})
-                        out.shader += TreeStamp(root + "/" + sub) + ";";
-                } else {
-                    out.shader = TreeStamp(root);
-                }
+                std::string error;
+                if (!paths::TryPack(paths::DataDir() + "/shaderpacks", shaderPack, error,
+                                    [&](const auto& root) {
+                                        std::error_code isDir;
+                                        if (std::filesystem::is_directory(root, isDir)) {
+                                            out.shader.clear();
+                                            for (const char* sub :
+                                                 {"dxbc", "glsl", "spirv", "essl", "metal", "pack.json"})
+                                                out.shader += TreeStamp(root / sub) + ";";
+                                        } else {
+                                            out.shader = TreeStamp(root);
+                                        }
+                                        return true;
+                                    }))
+                    out.shader = "invalid";
             }
             return out;
         };

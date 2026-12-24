@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <mutex>
 #include "client/systems/entity/Materials.hpp"
 #include "util/Strings.hpp"
@@ -17,6 +18,21 @@ namespace perlin::entity {
         if (!def)
             def = defaults.Find("entity_alphatest");
         return InfoFromDef(*def);
+    }
+
+    float MaterialInfo::AlphaCutoff(bool javaEdition, bool splitGlow, float tintAlpha) const {
+        constexpr float kAnyAlpha = 0.5f / 255.0f, kJavaCutout = 0.1f, kBedrockCutout = 0.5f;
+        if (blend == Blend::Opaque)
+            return 0.0f;
+        if (blend != Blend::AlphaTest)
+            return 0.01f;
+        // The alpha of a glowing texture stores its glow.
+        if ((emissive == 1 || emissive == 3) && !splitGlow)
+            return kAnyAlpha;
+        if (javaEdition || emissive != 0 || colorMask)
+            return kJavaCutout;
+        // Bedrock compares the texture alone, so a faded layer keeps the same outline.
+        return std::max(kJavaCutout, kBedrockCutout * tintAlpha);
     }
 
     MaterialInfo InfoFromDef(const material::Def& def) {
@@ -61,8 +77,7 @@ namespace perlin::entity {
         return m;
     }
 
-    void MaterialLibrary::Load(const std::string& root) {
-        auto& registry = material::Registry::Instance();
+    void MaterialLibrary::Load(const std::string& root, material::Registry& registry) {
         registry.SetRoot(root);
         LoadDetached(root, registry.ModeValue());
     }
@@ -70,18 +85,26 @@ namespace perlin::entity {
     void MaterialLibrary::LoadDetached(const std::string& root, material::Mode mode) {
         resolvedInfo.clear();
         db.Load(mode, root);
-        db.Resolve();
-        db.InstallBuiltins();
+        ResolveKnown();
     }
 
     void MaterialLibrary::AddDirectory(const std::string& dir) {
         resolvedInfo.clear();
         db.AddPackDirectory(dir);
+        ResolveKnown();
+    }
+
+    void MaterialLibrary::ResolveKnown() {
         db.Resolve();
         db.InstallBuiltins();
+        known.clear();
+        for (const std::string& name : db.Names())
+            known.emplace(name, InfoFromDef(*db.Find(name)));
     }
 
     MaterialInfo MaterialLibrary::Find(const std::string& name) const {
+        if (const auto it = known.find(name); it != known.end())
+            return it->second;
         {
             std::shared_lock lock(resolvedLock.mutex);
             if (const auto it = resolvedInfo.find(name); it != resolvedInfo.end())

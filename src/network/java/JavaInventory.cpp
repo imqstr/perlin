@@ -307,6 +307,8 @@ namespace perlin::java {
             return slot == 0 || (stack.id == 351 && stack.damage == 4);
         case WindowKind::Beacon:
             return stack.id == 388 || stack.id == 264 || stack.id == 266 || stack.id == 265;
+        case WindowKind::ShulkerBox:
+            return !acceptsInput || acceptsInput(slot, stack);
         case WindowKind::Horse:
             if (slot == 0)
                 return stack.id == 329 && Empty(container[0]);

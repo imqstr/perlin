@@ -43,7 +43,7 @@ with the native swapchain lifecycle.
 
 ## Validation
 
-Run `framegen_pacer_selftest`, `framegen_reprojection_selftest` and `pack_frame_work_selftest`
+Run the `FramegenPacer` and `PackFrameWork` tests and `framegen_reprojection_selftest`
 through CTest. The reprojection test is a CPU math model, not execution of the GPU shader.
 Before enabling on a new backend, compare real FPS, presented FPS, frame-time percentiles, input
 latency, camera pans, moving entities, particles, thin geometry, water, HUD and hand. Validate

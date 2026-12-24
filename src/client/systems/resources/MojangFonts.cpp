@@ -11,8 +11,8 @@
 #include "client/systems/resources/ClientAssets.hpp"
 #include "client/systems/resources/ProgrammerArt.hpp"
 #include "util/JsonValue.hpp"
-#include "network/FastDownload.hpp"
-#include "network/Http.hpp"
+#include "network/http/FastDownload.hpp"
+#include "network/http/Http.hpp"
 #include "util/FileIo.hpp"
 #include "util/Log.hpp"
 

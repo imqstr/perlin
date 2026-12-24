@@ -18,8 +18,15 @@ namespace perlin {
     void FrameGenPacer::SleepUntil(Clock::time_point due) {
         if (due <= Clock::now() || performance::TryWaitUntil(due))
             return;
+#ifdef __ANDROID__
+        // Leave only a short correction window on thermally constrained cores.
+        const auto wake = due - std::chrono::microseconds(200);
+        if (wake > Clock::now())
+            std::this_thread::sleep_until(wake);
+#else
         if (due - Clock::now() > std::chrono::microseconds(1500))
             std::this_thread::sleep_until(due - std::chrono::milliseconds(1));
+#endif
         while (Clock::now() < due)
             std::this_thread::yield();
     }

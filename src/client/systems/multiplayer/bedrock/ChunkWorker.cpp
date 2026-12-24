@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/PacketLog.hpp"
 #include "util/Log.hpp"
 #include "util/ThreadPool.hpp"
@@ -71,14 +71,16 @@ namespace perlin {
         decodePool.reset();
     }
 
-    void bedrock::ChunkPipeline::Enqueue(const Level& level, uint32_t id, const std::vector<uint8_t>& body,
-                                         const net::context::Settings& codec) {
+    void bedrock::ChunkPipeline::Enqueue(const Level& level, uint32_t id, std::vector<uint8_t> body,
+                                         const net::context::Settings& codec, bool besidePlayer) {
         {
             std::lock_guard lock(mutex);
             if (stop)
                 return;
-            in.push_back({id, body, codec, ReceivedGeneration(level), ++submitted, cancellation});
             queuedBytes += body.size();
+            in.push_back({id, std::move(body), codec, ReceivedGeneration(level), ++submitted, cancellation});
+            if (besidePlayer)
+                lastBesidePlayer = submitted;
         }
         cv.notify_one();
     }
@@ -87,9 +89,9 @@ namespace perlin {
         std::deque<ChunkPacket> batch;
         while (TakeBatch(batch)) {
             for (auto& packet : batch) {
-                if (IsCurrent(packet) && !game.Cancelled() &&
-                    packet.generation == game.netLevel.IngestGeneration()) {
-                    const ChunkDispatchScope chunkScope(game.netLevel, packet.generation);
+                if (IsCurrent(packet) && !game.Connection().Cancelled() &&
+                    packet.generation == game.NetLevel().IngestGeneration()) {
+                    const ChunkDispatchScope chunkScope(game.NetLevel(), packet.generation);
                     const net::context::ScopedSettings codecScope(packet.codec);
                     game.dispatcher.Dispatch(packet.id, packet.body.data(), packet.body.size());
                 }
@@ -101,29 +103,29 @@ namespace perlin {
 
     void bedrock::ChunkPipeline::PruneChunks(int centerX, int centerZ, int radius) {
         std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         auto outside = [&](const ChunkPos& p) {
             return ChunkBounds::Outside(p.x, p.z, centerX, centerZ, radius);
         };
         std::vector<ChunkPos> loaded;
-        game.netLevel.CollectOutsideChunks(centerX, centerZ, radius, loaded);
+        game.NetLevel().CollectOutsideChunks(centerX, centerZ, radius, loaded);
         for (const ChunkPos& p : loaded) {
-            game.netLevel.RemoveChunk(p.x, p.z);
-            game.blockEntities.RemoveChunk(p.x, p.z);
-            game.NoteModChunk(false, p.x, p.z);
+            game.NetLevel().RemoveChunk(p.x, p.z);
+            game.BlockEntities().RemoveChunk(p.x, p.z);
+            game.World().NoteModChunk(false, p.x, p.z);
         }
-        std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+        std::lock_guard<std::mutex> lk(requestMutex);
         // A publisher radius reduction can remove tens of thousands of
         // columns. Sweep each request container once, not once per column.
         std::erase_if(columns, [&](const auto& entry) {
             return outside(entry.first);
         });
-        game.loadProgress.seenColumns.EraseOutside(centerX, centerZ, radius);
+        seenColumns.EraseOutside(centerX, centerZ, radius);
         loadOrder.ForgetOutside(centerX, centerZ, radius);
         ForgetColumnRequestsIf(outside, false);
     }
 
-    // Caller holds both chunkCommitMutex and reqMutex. Keep load tickets and
+    // Caller holds both commitMutex and requestMutex. Keep load tickets and
     // actual queued requests in sync; erased requestedSlots alone did not stop
     // the nearest queues from sending stale subchunk requests.
     void bedrock::ChunkPipeline::ForgetColumnRequestsIf(const std::function<bool(const ChunkPos&)>& discard,
@@ -133,8 +135,8 @@ namespace perlin {
         std::erase_if(changes, [&](const auto& entry) {
             return discard(entry.first);
         });
-        const auto inColumn = [&](const std::tuple<int, int, int, int>& key) {
-            return discard({std::get<1>(key), std::get<3>(key)});
+        const auto inColumn = [&](const bedrock::SubChunkQueue::Key& key) {
+            return discard({key.x, key.z});
         };
         std::erase_if(inflight, [&](const auto& entry) {
             return inColumn(entry.first);
@@ -143,8 +145,8 @@ namespace perlin {
             return inColumn(entry.first);
         });
         std::erase_if(requestedSlots, inColumn);
-        reqQueue.EraseIf(inColumn);
-        reqQueueFar.EraseIf(inColumn);
+        reqQueue.eraseIf(inColumn);
+        reqQueueFar.eraseIf(inColumn);
         std::erase_if(colPending, [&](const auto& entry) {
             return discard({entry.first.first, entry.first.second});
         });
@@ -152,7 +154,7 @@ namespace perlin {
 
     // The commit lock excludes publication of chunks decoded for the previous level.
     void bedrock::ChunkPipeline::ResetTracking() {
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         changes.clear();
     }
 }

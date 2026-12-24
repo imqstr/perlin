@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <span>
 #include <vector>
@@ -9,6 +11,13 @@
 #include "render/UiPrimitives.hpp"
 
 namespace perlin::mods::gfx_detail {
+    inline constexpr uint32_t kMaxCommands = 65536;
+    inline constexpr uint32_t kMaxIndices = 4u * abi::kGfxMaxVertices;
+
+    constexpr size_t IndexStride(uint32_t flags) {
+        return flags & abi::kGfxIndex32 ? sizeof(uint32_t) : sizeof(uint16_t);
+    }
+
     struct Range {
         uint32_t texture = 0, first = 0, count = 0;
         std::array<float, 4> clip{};
@@ -18,13 +27,18 @@ namespace perlin::mods::gfx_detail {
         std::vector<uint32_t> indices;
         std::vector<Range> ranges;
     };
+    inline bool FiniteVertex(const abi::GfxVertex& vertex) {
+        return std::isfinite(vertex.x) && std::isfinite(vertex.y) && std::isfinite(vertex.u) &&
+               std::isfinite(vertex.v);
+    }
+
     inline bool ValidateVertices(std::span<const uint8_t> bytes) {
         if (bytes.size() % sizeof(abi::GfxVertex))
             return false;
         for (size_t offset = 0; offset < bytes.size(); offset += sizeof(abi::GfxVertex)) {
-            abi::GfxVertex v;
-            std::memcpy(&v, bytes.data() + offset, sizeof(v));
-            if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.u) || !std::isfinite(v.v))
+            abi::GfxVertex vertex;
+            std::memcpy(&vertex, bytes.data() + offset, sizeof(vertex));
+            if (!FiniteVertex(vertex))
                 return false;
         }
         return true;
@@ -35,71 +49,73 @@ namespace perlin::mods::gfx_detail {
         using namespace abi;
         if (blob.size() < sizeof(GfxHeader) || blob.size() > kGfxMaxBytes)
             return false;
-        GfxHeader h;
-        std::memcpy(&h, blob.data(), sizeof(h));
-        if (h.flags & ~kGfxIndex32 || h.vertexCount > kGfxMaxVertices ||
-            h.indexCount > 4u * kGfxMaxVertices || h.commandCount > 65536)
+        GfxHeader header;
+        std::memcpy(&header, blob.data(), sizeof(header));
+        if (header.flags & ~kGfxIndex32 || header.vertexCount > kGfxMaxVertices ||
+            header.indexCount > kMaxIndices || header.commandCount > kMaxCommands)
             return false;
-        const size_t stride = h.flags & kGfxIndex32 ? 4 : 2;
-        const uint64_t need = sizeof(h) + uint64_t(h.vertexCount) * sizeof(GfxVertex) +
-                              uint64_t(h.indexCount) * stride + uint64_t(h.commandCount) * sizeof(GfxCmd);
-        if (need != blob.size())
+        const size_t stride = IndexStride(header.flags);
+        const uint64_t expectedBytes = sizeof(header) + uint64_t(header.vertexCount) * sizeof(GfxVertex) +
+                                       uint64_t(header.indexCount) * stride +
+                                       uint64_t(header.commandCount) * sizeof(GfxCmd);
+        if (expectedBytes != blob.size())
             return false;
-        const auto* vtx = blob.data() + sizeof(h);
-        const auto* idx = vtx + size_t(h.vertexCount) * sizeof(GfxVertex);
-        const auto* cmds = idx + size_t(h.indexCount) * stride;
+        const auto* vertices = blob.data() + sizeof(header);
+        const auto* indices = vertices + size_t(header.vertexCount) * sizeof(GfxVertex);
+        const auto* commands = indices + size_t(header.indexCount) * stride;
         if (out) {
             out->vertices.clear();
             out->indices.clear();
             out->ranges.clear();
-            out->vertices.reserve(h.vertexCount);
-            out->indices.reserve(h.indexCount);
+            out->vertices.reserve(header.vertexCount);
+            out->indices.reserve(header.indexCount);
         }
-        for (uint32_t i = 0; i < h.vertexCount; ++i) {
-            GfxVertex v;
-            std::memcpy(&v, vtx + size_t(i) * sizeof(v), sizeof(v));
-            if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.u) || !std::isfinite(v.v))
+        for (uint32_t i = 0; i < header.vertexCount; ++i) {
+            GfxVertex vertex;
+            std::memcpy(&vertex, vertices + size_t(i) * sizeof(vertex), sizeof(vertex));
+            if (!FiniteVertex(vertex))
                 return false;
             if (out)
-                out->vertices.push_back({v.x, v.y, 0, v.color, v.u, v.v});
+                out->vertices.push_back({vertex.x, vertex.y, 0, vertex.color, vertex.u, vertex.v});
         }
-        uint64_t referenced = 0;
-        for (uint32_t i = 0; i < h.commandCount; ++i) {
-            GfxCmd c;
-            std::memcpy(&c, cmds + size_t(i) * sizeof(c), sizeof(c));
-            if (c.indexCount % 3 || uint64_t(c.indexOffset) + c.indexCount > h.indexCount ||
-                c.vertexOffset > h.vertexCount)
+        uint64_t referencedIndices = 0;
+        for (uint32_t i = 0; i < header.commandCount; ++i) {
+            GfxCmd command;
+            std::memcpy(&command, commands + size_t(i) * sizeof(command), sizeof(command));
+            if (command.indexCount % 3 ||
+                uint64_t(command.indexOffset) + command.indexCount > header.indexCount ||
+                command.vertexOffset > header.vertexCount)
                 return false;
-            for (float f : c.clip)
+            for (float f : command.clip)
                 if (!std::isfinite(f))
                     return false;
-            referenced += c.indexCount;
-            if (referenced > 4u * kGfxMaxVertices)
+            referencedIndices += command.indexCount;
+            if (referencedIndices > kMaxIndices)
                 return false;
-            if (!c.indexCount)
+            if (!command.indexCount)
                 continue;
             const uint32_t first = out ? static_cast<uint32_t>(out->indices.size()) : 0;
-            for (uint32_t j = 0; j < c.indexCount; ++j) {
-                uint32_t v = 0;
-                const auto* at = idx + size_t(c.indexOffset + j) * stride;
-                if (stride == 4)
-                    std::memcpy(&v, at, 4);
+            for (uint32_t j = 0; j < command.indexCount; ++j) {
+                uint32_t index = 0;
+                const auto* encodedIndex = indices + size_t(command.indexOffset + j) * stride;
+                if (stride == sizeof(uint32_t))
+                    std::memcpy(&index, encodedIndex, sizeof(index));
                 else {
                     uint16_t narrow;
-                    std::memcpy(&narrow, at, 2);
-                    v = narrow;
+                    std::memcpy(&narrow, encodedIndex, sizeof(narrow));
+                    index = narrow;
                 }
-                if (uint64_t(v) + c.vertexOffset >= h.vertexCount)
+                if (uint64_t(index) + command.vertexOffset >= header.vertexCount)
                     return false;
                 if (out)
-                    out->indices.push_back(v + c.vertexOffset);
+                    out->indices.push_back(index + command.vertexOffset);
             }
             if (out) {
-                if (!out->ranges.empty() && out->ranges.back().texture == c.texture &&
-                    out->ranges.back().clip == c.clip)
-                    out->ranges.back().count += c.indexCount;
+                if (!out->ranges.empty() && out->ranges.back().texture == command.texture &&
+                    out->ranges.back().clip == command.clip)
+                    out->ranges.back().count += command.indexCount;
                 else
-                    out->ranges.push_back({c.texture, first, c.indexCount, c.clip});
+                    out->ranges.push_back({command.texture, first, command.indexCount, command.clip});
             }
         }
         return true;

@@ -1,6 +1,6 @@
 #pragma once
 #include "client/services/account/AccountService.hpp"
-#include "network/XboxAuth.hpp"
+#include "network/xbox/Auth.hpp"
 
 namespace perlin::services {
     class XboxLogin final : public AccountService::Login {

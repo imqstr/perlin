@@ -1,12 +1,12 @@
 #include "client/systems/renderer/gpu/passes/PostTargets.hpp"
-#include "client/systems/renderer/gpu/DepthClearPolicy.hpp"
-#include "client/systems/renderer/gpu/DrawPartition.hpp"
-#include "client/systems/renderer/gpu/PassFusionSearch.hpp"
-#include "client/systems/renderer/gpu/FrameGenQuality.hpp"
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
-#include "client/systems/renderer/gpu/MenuBlurKernel.hpp"
-#include "client/systems/renderer/gpu/SubmissionPlanning.hpp"
+#include "client/systems/renderer/gpu/passes/DepthClearPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/DrawPartition.hpp"
+#include "client/systems/renderer/gpu/passes/PassFusionSearch.hpp"
+#include "client/systems/renderer/gpu/passes/FrameGenQuality.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
+#include "client/systems/renderer/gpu/passes/MenuBlurKernel.hpp"
+#include "client/systems/renderer/gpu/device/SubmissionPlanning.hpp"
 
 #include "client/systems/resources/ShaderPack.hpp"
 #include "util/Env.hpp"
@@ -43,13 +43,21 @@ namespace perlin {
             if (state != conduit::state::undefined && state != conduit::state::shader_read)
                 transitions.push_back({t, conduit::state::shader_read});
         };
-        for (conduit::texture_handle t : postTextures)
-            ready(t);
-        for (const ShadowMap& m : shadow.maps) {
-            ready(m.color);
-            ready(m.tint);
+        // Bloom0 transitions the whole scene. Only the four pyramid textures
+        // can change state inside the uninterrupted chain, even if a draw is missing.
+        if (stage.views.size() == 1 && stage.views.front() >= View::Bloom1 &&
+            stage.views.front() <= View::Bloom6) {
+            for (auto t : post.bloom)
+                ready(t);
+        } else {
+            for (conduit::texture_handle t : postTextures)
+                ready(t);
+            for (const ShadowMap& m : shadow.maps) {
+                ready(m.color);
+                ready(m.tint);
+            }
+            ready(shadow.entityColor);
         }
-        ready(shadow.entityColor);
         transitions.push_back({target.color, conduit::state::color_target});
         transitions.push_back({target.color1, conduit::state::color_target});
         transitions.push_back({target.color2, conduit::state::color_target});
@@ -115,7 +123,8 @@ namespace perlin {
                        a.target.colorFormat == b.target.colorFormat && a.toScreen == b.toScreen &&
                        a.useScreenDepth == b.useScreenDepth;
             };
-            if (out && eligible(passes[out - 1])) {
+            const bool canFuse = out && eligible(passes[out - 1]);
+            if (canFuse && sameTarget(passes[out - 1], next)) {
                 const Stage& previous = passes[out - 1];
                 const auto skippable = [&](const Stage& s) {
                     return s.kind == Stage::Kind::Pass && !s.clearColor && !s.clearDepth && !s.reuseDepth &&
@@ -136,7 +145,7 @@ namespace perlin {
                     continue;
                 }
             }
-            if (out && eligible(passes[out - 1]) && eligible(next)) {
+            if (canFuse && eligible(next)) {
                 auto& first = passes[out - 1];
                 if (first.target.w == next.target.w && first.target.h == next.target.h &&
                     first.toScreen == next.toScreen && first.useScreenDepth == next.useScreenDepth &&
@@ -169,7 +178,9 @@ namespace perlin {
         size_t draws = 0;
         for (View v : stage.views)
             draws += views[static_cast<size_t>(v)].draws.size();
-        if (!draws && !stage.clearColor && !stage.clearDepth)
+        // A depth-only clear with no draws and no surviving depth has no
+        // consumer. Avoid loading and storing the entire screen color for it.
+        if (!draws && !stage.clearColor && (!stage.clearDepth || (stage.discardDepth && !stage.overwrite)))
             return;
         if (PERLIN_ENV("PERLIN_JAVA_DBG") && stage.toScreen) {
             static int s = 0;

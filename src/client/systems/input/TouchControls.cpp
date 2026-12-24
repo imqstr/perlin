@@ -7,26 +7,46 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace perlin {
     using namespace touchlayout;
     namespace {
         using Clock = std::chrono::steady_clock;
-        enum StickKey { KeyForward, KeyBack, KeyLeft, KeyRight, KeySprint };
 
+        // Touch deadlines follow real input time, including in menus without simulation ticks.
+        constexpr auto kActionTapDuration = std::chrono::milliseconds(120);
+        constexpr auto kMenuTapDuration = std::chrono::milliseconds(90);
+        constexpr auto kMenuPressDelay = std::chrono::milliseconds(160);
+        constexpr auto kScrollPointerRestoreDelay = std::chrono::milliseconds(120);
+        constexpr auto kHoldAimGrace = std::chrono::milliseconds(150);
+        constexpr auto kTapAimGrace = std::chrono::milliseconds(250);
+        constexpr float kHotbarWidth = 182.0f;
         constexpr float kStickRadius = 0.14f;
         constexpr float kDeadZone = 0.22f;
+        constexpr float kDirectionThreshold = 0.38f;
         constexpr float kSprintZone = 0.85f;
         constexpr float kLookScale = 0.55f;
         constexpr float kTapSlop = 18.0f;
         constexpr float kScrollStep = 36.0f;
         constexpr int64_t kAimForever = INT64_MAX / 2;
 
-        int64_t NowMs() {
+        int64_t SteadyNowMs() {
             return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch())
                 .count();
         }
+
+        void SetFingerAim(Input& input, float x, float y, int width, int height) {
+            input.SetTouchAim(x / static_cast<float>(std::max(1, width)),
+                              y / static_cast<float>(std::max(1, height)), kAimForever);
+        }
+
+        void ApplyLookDelta(Input& input, const TouchState& state, float dx, float dy) {
+            input.OnMouseDelta(dx * kLookScale * state.sensitivity,
+                               (state.invertY ? -dy : dy) * kLookScale * state.sensitivity);
+        }
+
         constexpr const char* kButtonNames[] = {"jump", "sneak", "attack", "use", "sprint", "pause",
                                                 "chat", "f5",    "f3",     "tab", "f1",     "inventory"};
     }
@@ -42,7 +62,7 @@ namespace perlin {
 
     bool TouchControls::TouchInteraction() const {
         std::lock_guard lock(mutex);
-        return state.interaction != 1;
+        return state.interaction != kCrosshairInteraction;
     }
 
     void TouchControls::SetSafeInsets(float left, float top, float right, float bottom) {
@@ -106,127 +126,129 @@ namespace perlin {
     }
 
     void TouchControls::BuildLayout() {
-        const float u = static_cast<float>(std::min(width, height));
-        const float W = static_cast<float>(width);
-        const float H = static_cast<float>(height);
-        const float global = state.scale;
+        buttonsValid = false;
+        const float shortAxis = static_cast<float>(std::min(width, height));
+        const float screenWidth = static_cast<float>(width);
+        const float screenHeight = static_cast<float>(height);
+        const float controlScale = state.scale;
         // Shift default clusters together. Saved positions and the HUD hotbar
         // use full-frame coordinates, including in the touch layout editor.
-        const auto mx = [&](float x) {
-            const float mirrored = state.leftHanded ? W - x : x;
-            return mirrored < W * 0.5f ? mirrored + insetLeft : mirrored - insetRight;
+        const auto defaultX = [&](float x) {
+            const float mirrored = state.leftHanded ? screenWidth - x : x;
+            return mirrored < screenWidth * 0.5f ? mirrored + insetLeft : mirrored - insetRight;
         };
-        const float bottom = H - insetBottom;
+        const float bottom = screenHeight - insetBottom;
         layout = {};
-        auto set = [&](Button b, float cx, float cy, float r, Action action, Kind kind, const char* label,
-                       bool system) {
-            const TouchPlace p = Place(kButtonNames[b]);
-            Layout& l = layout[b];
-            l.cx = p.x >= 0.0f ? p.x * W : cx;
-            l.cy = p.y >= 0.0f ? p.y * H : cy;
-            l.r = r * global * std::max(0.4f, p.scale);
-            l.action = action;
-            l.kind = kind;
-            l.label = label;
-            l.system = system;
-            l.hidden = p.hidden;
-            l.visible = true;
+        auto placeButton = [&](Button button, float cx, float cy, float r, Action action, Kind kind,
+                               const char* label, bool system) {
+            const TouchPlace saved = Place(kButtonNames[button]);
+            Layout& bounds = layout[button];
+            bounds.cx = saved.x >= 0.0f ? saved.x * screenWidth : cx;
+            bounds.cy = saved.y >= 0.0f ? saved.y * screenHeight : cy;
+            const float buttonScale = std::max(0.4f, saved.scale);
+            bounds.r = r * controlScale * buttonScale;
+            bounds.action = action;
+            bounds.kind = kind;
+            bounds.label = label;
+            bounds.system = system;
+            bounds.hidden = saved.hidden;
+            bounds.visible = true;
+            return buttonScale;
         };
-        const TouchPlace sp = Place("stick");
-        stickHidden = sp.hidden;
+        const TouchPlace stick = Place("stick");
+        stickHidden = stick.hidden;
         if (state.dpad) {
-            dpadCell = 0.105f * u * global * std::max(0.4f, sp.scale);
+            dpadCell = 0.105f * shortAxis * controlScale * std::max(0.4f, stick.scale);
             dpadPitch = dpadCell * (1.0f + std::clamp(state.dpadGap, 0.0f, 0.5f));
             stickR = dpadPitch * 1.5f;
-            stickCX = sp.x >= 0.0f ? sp.x * W : mx(0.04f * u + stickR);
-            stickCY = sp.y >= 0.0f ? sp.y * H : bottom - 0.04f * u - stickR;
+            stickCX = stick.x >= 0.0f ? stick.x * screenWidth : defaultX(0.04f * shortAxis + stickR);
+            stickCY = stick.y >= 0.0f ? stick.y * screenHeight : bottom - 0.04f * shortAxis - stickR;
         } else {
-            stickR = kStickRadius * u * global * std::max(0.4f, sp.scale);
-            stickCX = sp.x >= 0.0f ? sp.x * W : mx(0.20f * u);
-            stickCY = sp.y >= 0.0f ? sp.y * H : bottom - 0.20f * u;
+            stickR = kStickRadius * shortAxis * controlScale * std::max(0.4f, stick.scale);
+            stickCX = stick.x >= 0.0f ? stick.x * screenWidth : defaultX(0.20f * shortAxis);
+            stickCY = stick.y >= 0.0f ? stick.y * screenHeight : bottom - 0.20f * shortAxis;
         }
 
-        const bool crosshair = state.interaction == 1;
-        set(Jump, mx(W - 0.14f * u), crosshair ? bottom - 0.17f * u : bottom - 0.16f * u, 0.095f * u,
-            Action::Jump, Kind::Hold, "^", false);
+        const bool crosshair = state.interaction == kCrosshairInteraction;
+        placeButton(Jump, defaultX(screenWidth - 0.14f * shortAxis),
+                    crosshair ? bottom - 0.17f * shortAxis : bottom - 0.16f * shortAxis, 0.095f * shortAxis,
+                    Action::Jump, Kind::Hold, "^", false);
         if (state.dpad) {
-            set(Sneak, stickCX, stickCY, 0.0f, Action::Sneak, Kind::SneakKey, "v", false);
+            placeButton(Sneak, stickCX, stickCY, 0.0f, Action::Sneak, Kind::SneakKey, "v", false);
             layout[Sneak].cx = stickCX;
             layout[Sneak].cy = stickCY;
             layout[Sneak].r = dpadCell * 0.5f;
             layout[Sneak].hidden = stickHidden;
         } else {
-            set(Sneak, mx(crosshair ? W - 0.36f * u : W - 0.14f * u),
-                crosshair ? bottom - 0.13f * u : bottom - 0.40f * u, 0.07f * u, Action::Sneak, Kind::SneakKey,
-                "v", false);
-            set(Sprint, mx(0.20f * u), bottom - 0.52f * u, 0.058f * u, Action::Sprint, Kind::SprintToggle,
-                ">>", false);
+            placeButton(
+                Sneak,
+                defaultX(crosshair ? screenWidth - 0.36f * shortAxis : screenWidth - 0.14f * shortAxis),
+                crosshair ? bottom - 0.13f * shortAxis : bottom - 0.40f * shortAxis, 0.07f * shortAxis,
+                Action::Sneak, Kind::SneakKey, "v", false);
+            placeButton(Sprint, defaultX(0.20f * shortAxis), bottom - 0.52f * shortAxis, 0.058f * shortAxis,
+                        Action::Sprint, Kind::SprintToggle, ">>", false);
         }
-        set(Use, mx(W - 0.14f * u), bottom - 0.42f * u, 0.08f * u, Action::Use, Kind::Hold, "+", false);
-        set(Attack, mx(W - 0.36f * u), bottom - 0.36f * u, 0.085f * u, Action::Attack, Kind::Hold, "X",
-            false);
+        placeButton(Use, defaultX(screenWidth - 0.14f * shortAxis), bottom - 0.42f * shortAxis,
+                    0.08f * shortAxis, Action::Use, Kind::Hold, "+", false);
+        placeButton(Attack, defaultX(screenWidth - 0.36f * shortAxis), bottom - 0.36f * shortAxis,
+                    0.085f * shortAxis, Action::Attack, Kind::Hold, "X", false);
         if (!crosshair) {
             layout[Use].visible = false;
             layout[Attack].visible = false;
             if (!state.dpad && Place(kButtonNames[Sneak]).x < 0.0f)
-                layout[Sneak].cy = layout[Jump].cy - layout[Jump].r - layout[Sneak].r - 0.03f * u;
+                layout[Sneak].cy = layout[Jump].cy - layout[Jump].r - layout[Sneak].r - 0.03f * shortAxis;
         }
 
-        const float px = std::max(1.0f, std::floor(0.09f * u * global / 18.0f));
-        const float r = 9.0f * px, pitch = 2.0f * r + 2.0f * px;
-        const float topY = insetTop + r + 0.02f * u;
-        std::vector<Button> row;
-        if (state.debugButtons)
-            row = {HideHud, Perspective, Chat, Pause, Debug};
-        else
-            row = {Perspective, Chat, Pause};
-        const auto actionFor = [](Button b) {
-            switch (b) {
-            case HideHud:
-                return Action::ToggleHud;
-            case Perspective:
-                return Action::CyclePerspective;
-            case Chat:
-                return Action::Chat;
-            case Pause:
-                return Action::Pause;
-            default:
-                return Action::DebugScreen;
-            }
+        const float topScale = std::max(1.0f, std::floor(0.09f * shortAxis * controlScale / 18.0f));
+        const float topRadius = 9.0f * topScale, pitch = 2.0f * topRadius + 2.0f * topScale;
+        const float topY = insetTop + topRadius + 0.02f * shortAxis;
+        struct TopButton {
+            Button button;
+            Action action;
         };
-        const float mid = (static_cast<float>(row.size()) - 1.0f) * 0.5f;
-        for (size_t k = 0; k < row.size(); k++) {
-            set(row[k], W * 0.5f + (static_cast<float>(k) - mid) * pitch, topY, 0.0f, actionFor(row[k]),
-                Kind::Tap, "", true);
-            layout[row[k]].r = r * std::max(0.4f, Place(kButtonNames[row[k]]).scale);
+        // Debug controls flank the three standard buttons.
+        static constexpr TopButton topButtons[] = {
+            {HideHud, Action::ToggleHud}, {Perspective, Action::CyclePerspective},
+            {Chat, Action::Chat},         {Pause, Action::Pause},
+            {Debug, Action::DebugScreen},
+        };
+        std::span<const TopButton> row = topButtons;
+        if (!state.debugButtons)
+            row = row.subspan(1, 3);
+        const float midpoint = (static_cast<float>(row.size()) - 1.0f) * 0.5f;
+        for (size_t index = 0; index < row.size(); ++index) {
+            const auto [button, action] = row[index];
+            const float centerX = screenWidth * 0.5f + (static_cast<float>(index) - midpoint) * pitch;
+            const float scale = placeButton(button, centerX, topY, 0.0f, action, Kind::Tap, "", true);
+            layout[button].r = topRadius * scale;
         }
 
-        const float scale =
-            state.hudScale > 0 ? static_cast<float>(state.hudScale) : std::max(1.0f, std::floor(u / 240.0f));
-        hotbarW = 182.0f * scale;
-        hotbarH = 22.0f * scale;
-        hotbarX = W * 0.5f - hotbarW * 0.5f;
-        hotbarY = H - hotbarH;
-        set(Inventory, hotbarX + hotbarW + 9.0f * scale, H - hotbarH * 0.5f, 0.0f, Action::Inventory,
-            Kind::Tap, "...", true);
+        const float scale = state.hudScale > 0 ? static_cast<float>(state.hudScale)
+                                               : std::max(1.0f, std::floor(shortAxis / 240.0f));
+        hotbarW = kHotbarWidth * scale;
+        hotbarH = kHotbarHeight * scale;
+        hotbarX = screenWidth * 0.5f - hotbarW * 0.5f;
+        hotbarY = screenHeight - hotbarH;
+        placeButton(Inventory, hotbarX + hotbarW + 9.0f * scale, screenHeight - hotbarH * 0.5f, 0.0f,
+                    Action::Inventory, Kind::Tap, "...", true);
         layout[Inventory].cx = hotbarX + hotbarW + 9.0f * scale;
-        layout[Inventory].cy = H - hotbarH * 0.5f;
+        layout[Inventory].cy = screenHeight - hotbarH * 0.5f;
         layout[Inventory].r = 10.0f * scale;
         layout[Inventory].hidden = false;
         if (!editing)
-            for (Layout& l : layout)
-                if (l.hidden)
-                    l.visible = false;
+            for (Layout& bounds : layout)
+                if (bounds.hidden)
+                    bounds.visible = false;
     }
 
-    int TouchControls::EditorHit(float x, float y) const {
+    EditorTool TouchControls::EditorHit(float x, float y) const {
         ToolBox boxes[kToolCount];
         ToolBoxes(width, height, boxes);
         for (int i = 0; i < kToolCount; i++)
             if (x >= boxes[i].x && x < boxes[i].x + boxes[i].w && y >= boxes[i].y &&
                 y < boxes[i].y + boxes[i].h)
-                return i;
-        return -1;
+                return static_cast<EditorTool>(i);
+        return EditorTool::None;
     }
 
     const char* TouchControls::SelectedName() const {
@@ -235,13 +257,15 @@ namespace perlin {
         return editSelected >= 0 && editSelected < ButtonCount ? kButtonNames[editSelected] : nullptr;
     }
 
-    void TouchControls::EditorPress(int which) {
+    void TouchControls::EditorPress(EditorTool tool) {
         const char* name = SelectedName();
-        if (which == 0 || which == 1) {
+        if (tool == EditorTool::Shrink || tool == EditorTool::Enlarge) {
             if (!name)
                 return;
-            TouchPlace p = editLayout.contains(name) ? editLayout[name] : TouchPlace{};
-            p.scale = std::clamp(p.scale * (which == 1 ? 1.12f : 1.0f / 1.12f), 0.4f, 2.5f);
+            TouchPlace p = Place(name);
+            constexpr float resizeStep = 1.12f;
+            p.scale = std::clamp(p.scale * (tool == EditorTool::Enlarge ? resizeStep : 1.0f / resizeStep),
+                                 0.4f, 2.5f);
             if (p.x < 0.0f && std::string_view(name) != "stick") {
                 p.x = layout[editSelected].cx / static_cast<float>(width);
                 p.y = layout[editSelected].cy / static_cast<float>(height);
@@ -251,18 +275,18 @@ namespace perlin {
             }
             editLayout[name] = p;
             BuildLayout();
-        } else if (which == 2) {
+        } else if (tool == EditorTool::ToggleVisibility) {
             if (!name)
                 return;
-            TouchPlace p = editLayout.contains(name) ? editLayout[name] : TouchPlace{};
+            TouchPlace p = Place(name);
             p.hidden = !p.hidden;
             editLayout[name] = p;
             BuildLayout();
-        } else if (which == 3) {
+        } else if (tool == EditorTool::Reset) {
             editLayout.clear();
             editSelected = -1;
             BuildLayout();
-        } else if (which == 4) {
+        } else if (tool == EditorTool::Done) {
             editDone = true;
             editing = false;
             editSelected = -1;
@@ -278,8 +302,10 @@ namespace perlin {
         const float margin = hotbarH * 0.3f;
         if (x < hotbarX || x >= hotbarX + hotbarW || y < hotbarY - margin)
             return false;
-        const float unit = hotbarW / 182.0f * 20.0f;
-        slot = std::clamp(static_cast<int>((x - hotbarX - hotbarW / 182.0f) / unit), 0, 8);
+        constexpr float slotWidth = 20.0f;
+        constexpr int lastSlot = static_cast<int>(Action::Hotbar9) - static_cast<int>(Action::Hotbar1);
+        const float unit = hotbarW / kHotbarWidth * slotWidth;
+        slot = std::clamp(static_cast<int>((x - hotbarX - hotbarW / kHotbarWidth) / unit), 0, lastSlot);
         return true;
     }
 
@@ -342,7 +368,7 @@ namespace perlin {
         }
         if (b.device == Binding::Device::None)
             return;
-        pendingReleases.push_back({b, Clock::now() + std::chrono::milliseconds(120)});
+        pendingReleases.push_back({b, Clock::now() + kActionTapDuration});
     }
 
     void TouchControls::FlushReleases(Input& input, bool all) {
@@ -417,31 +443,38 @@ namespace perlin {
     }
 
     void TouchControls::UpdateDpad(Input& input, float x, float y) {
-        const float c = std::max(1.0f, dpadPitch);
-        const int col = std::clamp(static_cast<int>(std::floor((x - stickCX) / c + 1.5f)), 0, 2);
-        const int row = std::clamp(static_cast<int>(std::floor((y - stickCY) / c + 1.5f)), 0, 2);
-        static constexpr int kDirs[3][3] = {{1 | 4, 1, 1 | 8}, {4, 0, 8}, {4, 2, 8}};
-        const int dir = kDirs[row][col];
-        const bool wasForward = (dpadDir & 1) != 0, forward = (dir & 1) != 0;
+        const float pitch = std::max(1.0f, dpadPitch);
+        const int column = std::clamp(static_cast<int>(std::floor((x - stickCX) / pitch + 1.5f)), 0, 2);
+        const int row = std::clamp(static_cast<int>(std::floor((y - stickCY) / pitch + 1.5f)), 0, 2);
+        // Only the forward corners combine two directions. The bottom corners strafe.
+        static constexpr int directions[3][3] = {
+            {DpadForward | DpadLeft, DpadForward, DpadForward | DpadRight},
+            {DpadLeft, 0, DpadRight},
+            {DpadLeft, DpadBack, DpadRight},
+        };
+        const int direction = directions[row][column];
+        const bool wasForward = (dpadDir & DpadForward) != 0;
+        const bool forward = (direction & DpadForward) != 0;
+        constexpr auto sprintTapWindow = std::chrono::milliseconds(450);
         if (forward && !wasForward)
-            dpadSprint = Clock::now() - lastForwardTap < std::chrono::milliseconds(450);
+            dpadSprint = Clock::now() - lastForwardTap < sprintTapWindow;
         if (!forward && wasForward) {
             lastForwardTap = Clock::now();
             dpadSprint = false;
             stickSprint = false;
         }
-        dpadDir = dir;
+        dpadDir = direction;
         ApplyStick(input);
     }
 
     void TouchControls::ApplyStick(Input& input) {
-        bool want[5] = {false, false, false, false, false};
+        bool want[StickKeyCount]{};
         input.SetTouchMove(0, 0);
         if (state.dpad) {
-            want[KeyForward] = (dpadDir & 1) != 0;
-            want[KeyBack] = (dpadDir & 2) != 0;
-            want[KeyLeft] = (dpadDir & 4) != 0;
-            want[KeyRight] = (dpadDir & 8) != 0;
+            want[KeyForward] = (dpadDir & DpadForward) != 0;
+            want[KeyBack] = (dpadDir & DpadBack) != 0;
+            want[KeyLeft] = (dpadDir & DpadLeft) != 0;
+            want[KeyRight] = (dpadDir & DpadRight) != 0;
             want[KeySprint] = dpadSprint && want[KeyForward];
         } else if (stickActive) {
             const float radius = std::max(1.0f, stickR);
@@ -450,10 +483,10 @@ namespace perlin {
             if (len > kDeadZone) {
                 const float magnitude = (std::min(len, 1.0f) - kDeadZone) / (1.0f - kDeadZone);
                 input.SetTouchMove(nx * magnitude / len, ny * magnitude / len);
-                want[KeyForward] = ny < -0.38f;
-                want[KeyBack] = ny > 0.38f;
-                want[KeyLeft] = nx < -0.38f;
-                want[KeyRight] = nx > 0.38f;
+                want[KeyForward] = ny < -kDirectionThreshold;
+                want[KeyBack] = ny > kDirectionThreshold;
+                want[KeyLeft] = nx < -kDirectionThreshold;
+                want[KeyRight] = nx > kDirectionThreshold;
                 if (state.autoSprint && len >= kSprintZone && ny < -0.5f)
                     stickSprint = true;
                 want[KeySprint] = stickSprint && want[KeyForward];
@@ -462,9 +495,9 @@ namespace perlin {
                 stickSprint = false;
         }
         want[KeySprint] = want[KeySprint] || sprintLatched;
-        static constexpr Action kActions[5] = {Action::Forward, Action::Back, Action::Left, Action::Right,
-                                               Action::Sprint};
-        for (int i = 0; i < 5; i++) {
+        static constexpr Action kActions[StickKeyCount] = {Action::Forward, Action::Back, Action::Left,
+                                                           Action::Right, Action::Sprint};
+        for (int i = 0; i < StickKeyCount; i++) {
             if (want[i] == stickHeld[i])
                 continue;
             stickHeld[i] = want[i];
@@ -480,10 +513,10 @@ namespace perlin {
         if (f) {
             if (f->holding) {
                 input.SetTouchHold(false);
-                input.EndTouchAim(NowMs() + 150);
+                input.EndTouchAim(SteadyNowMs() + kHoldAimGrace.count());
             } else if (tap) {
                 input.AddTouchTap();
-                input.EndTouchAim(NowMs() + 250);
+                input.EndTouchAim(SteadyNowMs() + kTapAimGrace.count());
             } else {
                 input.EndTouchAim(0);
             }
@@ -496,8 +529,22 @@ namespace perlin {
         aimFinger = -1;
     }
 
+    void TouchControls::SyncMode(Input& input) {
+        // An event can arrive between changing capture and the next Update.
+        // Release the old controls before assigning that event to the new mode.
+        const bool gameplay = Gameplay(input);
+        if (cancelPending || wasGameplay != gameplay) {
+            ReleaseAll(input);
+            wasGameplay = gameplay;
+            cancelPending = false;
+        }
+    }
+
     void TouchControls::ReleaseAll(Input& input) {
-        EndAim(input, false);
+        aimFinger = -1;
+        input.SetTouchHold(false);
+        input.EndTouchAim(0);
+        input.TakeTouchTaps();
         if (pendingPointerUp > 0) {
             pendingPointerUp = 0;
             input.OnMouseUp(Mouse::Left, false);
@@ -534,19 +581,16 @@ namespace perlin {
 
     void TouchControls::FingerDown(Input& input, int64_t id, float x, float y) {
         std::lock_guard lock(mutex);
-        if (cancelPending) {
-            ReleaseAll(input);
-            cancelPending = false;
-        }
+        SyncMode(input);
         Finger f;
         f.id = id;
         f.startX = f.lastX = x;
         f.startY = f.lastY = y;
         if (editing) {
-            const int tool = EditorHit(x, y);
-            if (tool >= 0) {
+            const EditorTool tool = EditorHit(x, y);
+            if (tool != EditorTool::None) {
                 f.role = Role::EditorButton;
-                f.button = tool;
+                f.button = static_cast<int>(tool);
                 EditorPress(tool);
             } else {
                 int hit = HitButton(x, y);
@@ -570,11 +614,17 @@ namespace perlin {
             fingers.push_back(f);
             return;
         }
-        if (!Gameplay(input)) {
+        if (!wasGameplay) {
             const bool havePointer = std::ranges::any_of(fingers, [](const Finger& o) {
                 return o.role == Role::Pointer;
             });
             if (!havePointer) {
+                // A quick tap keeps its press for one frame. A new gesture must
+                // start released, or Input will discard its down as a duplicate.
+                if (pendingPointerUp) {
+                    pendingPointerUp = 0;
+                    input.OnMouseUp(Mouse::Left, false);
+                }
                 f.role = Role::Pointer;
                 f.pressPending = true;
                 f.downAt = Clock::now();
@@ -618,12 +668,11 @@ namespace perlin {
         } else {
             f.role = Role::Look;
         }
-        if (f.role == Role::Look && state.interaction != 1 && aimFinger < 0) {
+        if (f.role == Role::Look && state.interaction != kCrosshairInteraction && aimFinger < 0) {
             f.aim = true;
             f.downAt = Clock::now();
             aimFinger = id;
-            input.SetTouchAim(x / static_cast<float>(std::max(1, width)),
-                              y / static_cast<float>(std::max(1, height)), kAimForever);
+            SetFingerAim(input, x, y, width, height);
         }
         fingers.push_back(f);
     }
@@ -642,13 +691,11 @@ namespace perlin {
 
     void TouchControls::FingerMove(Input& input, int64_t id, float x, float y, float dx, float dy) {
         std::lock_guard lock(mutex);
-        if (cancelPending) {
-            ReleaseAll(input);
-            cancelPending = false;
-        }
+        SyncMode(input);
         Finger* f = Find(id);
         if (!f)
             return;
+        const bool wasMoved = f->moved;
         const float fromStartX = x - f->startX, fromStartY = y - f->startY;
         if (fromStartX * fromStartX + fromStartY * fromStartY > kTapSlop * kTapSlop)
             f->moved = true;
@@ -661,16 +708,17 @@ namespace perlin {
                 f->scrolling = true;
                 f->pressPending = false;
                 f->pointerParked = true;
-                f->restoreAt = Clock::now() + std::chrono::milliseconds(120);
+                f->restoreAt = Clock::now() + kScrollPointerRestoreDelay;
                 scrollAccum = 0.0f;
-                input.OnMouseMove(-10000.0f, -10000.0f);
+                constexpr float offscreen = -10000.0f;
+                input.OnMouseMove(offscreen, offscreen);
             } else if (!f->scrolling && f->moved && f->pressPending) {
                 f->pressPending = false;
                 input.OnMouseMove(f->startX, f->startY);
                 input.OnMouseDown(Mouse::Left, false);
             }
             if (f->scrolling) {
-                Scroll(input, dy);
+                Scroll(input, wasMoved ? dy : fromStartY);
                 if (f->pointerParked && Clock::now() >= f->restoreAt) {
                     f->pointerParked = false;
                     input.OnMouseMove(x, y);
@@ -701,18 +749,19 @@ namespace perlin {
         }
         case Role::Button:
             if (f->button == Attack || f->button == Use || f->button == Jump)
-                input.OnMouseDelta(dx * kLookScale * state.sensitivity,
-                                   (state.invertY ? -dy : dy) * kLookScale * state.sensitivity);
+                ApplyLookDelta(input, state, dx, dy);
             break;
         case Role::Look:
             if (f->aim) {
-                input.SetTouchAim(x / static_cast<float>(std::max(1, width)),
-                                  y / static_cast<float>(std::max(1, height)), kAimForever);
+                SetFingerAim(input, x, y, width, height);
                 if (f->holding || !f->moved)
                     break;
+                if (!wasMoved) {
+                    dx = fromStartX;
+                    dy = fromStartY;
+                }
             }
-            input.OnMouseDelta(dx * kLookScale * state.sensitivity,
-                               (state.invertY ? -dy : dy) * kLookScale * state.sensitivity);
+            ApplyLookDelta(input, state, dx, dy);
             break;
         case Role::Drag: {
             if (editSelected < 0)
@@ -732,10 +781,7 @@ namespace perlin {
 
     void TouchControls::FingerUp(Input& input, int64_t id, float x, float y) {
         std::lock_guard lock(mutex);
-        if (cancelPending) {
-            ReleaseAll(input);
-            cancelPending = false;
-        }
+        SyncMode(input);
         Finger* f = Find(id);
         if (!f)
             return;
@@ -745,7 +791,7 @@ namespace perlin {
             if (f->pressPending) {
                 input.OnMouseDown(Mouse::Left, false);
                 pendingPointerUp = 1;
-                pointerUpAt = Clock::now() + std::chrono::milliseconds(90);
+                pointerUpAt = Clock::now() + kMenuTapDuration;
             } else if (!f->scrolling) {
                 input.OnMouseUp(Mouse::Left, false);
             }
@@ -753,7 +799,7 @@ namespace perlin {
         case Role::Stick:
             stickActive = false;
             knobX = knobY = 0.0f;
-            if (state.dpad && (dpadDir & 1))
+            if (state.dpad && (dpadDir & DpadForward))
                 lastForwardTap = Clock::now();
             dpadDir = 0;
             dpadSprint = false;
@@ -777,19 +823,11 @@ namespace perlin {
 
     void TouchControls::Update(Input& input) {
         std::lock_guard lock(mutex);
-        if (cancelPending) {
-            ReleaseAll(input);
-            cancelPending = false;
-        }
+        SyncMode(input);
         FlushReleases(input, false);
         if (editing)
             return;
-        const bool gameplay = Gameplay(input);
-        if (wasGameplay != gameplay) {
-            wasGameplay = gameplay;
-            ReleaseAll(input);
-            return;
-        }
+        const bool gameplay = wasGameplay;
         if (gameplay && aimFinger >= 0) {
             if (Finger* f = Find(aimFinger);
                 f && f->aim && !f->holding && !f->moved &&
@@ -807,16 +845,16 @@ namespace perlin {
                 input.OnMouseUp(Mouse::Left, false);
         }
         if (!gameplay) {
-            const auto t = Clock::now();
+            const auto now = Clock::now();
             for (Finger& f : fingers) {
                 if (f.role == Role::Pointer && f.pressPending && !f.moved &&
-                    t - f.downAt >= std::chrono::milliseconds(160)) {
+                    now - f.downAt >= kMenuPressDelay) {
                     f.pressPending = false;
                     input.OnMouseDown(Mouse::Left, false);
                 }
             }
             for (Finger& f : fingers)
-                if (f.role == Role::Pointer && f.pointerParked && t >= f.restoreAt) {
+                if (f.role == Role::Pointer && f.pointerParked && now >= f.restoreAt) {
                     f.pointerParked = false;
                     input.OnMouseMove(f.lastX, f.lastY);
                 }

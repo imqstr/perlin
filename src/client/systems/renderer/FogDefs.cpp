@@ -88,20 +88,15 @@ namespace perlin {
                     f.lava = ParseMedium(dist->Find("lava"));
                     f.lavaResistance = ParseMedium(dist->Find("lava_resistance"));
                     f.weather = ParseMedium(dist->Find("weather"));
+                    f.powderSnow = ParseMedium(dist->Find("powder_snow"));
                 }
                 defs[id->StringOrEmpty()] = f;
             }
         }
     }
 
-    FogMedium FogDefs::Resolve(const std::vector<std::string>& stack, int medium) const {
-        FogMedium out;
-        for (const std::string& id : stack) {
-            const auto it = defs.find(id);
-            if (it == defs.end())
-                continue;
-            const FogSettings& f = it->second;
-            const FogMedium& m = medium == 1 ? f.water : medium == 2 ? f.lava : f.air;
+    FogMedium FogDefs::Resolve(const std::vector<std::string>& stack, FogType medium, FogMedium out) const {
+        const auto apply = [&](const FogMedium& m) {
             if (m.start)
                 out.start = m.start;
             if (m.end)
@@ -110,6 +105,34 @@ namespace perlin {
                 out.color = m.color;
             if (m.start || m.end)
                 out.relative = m.relative;
+        };
+        for (const std::string& id : stack) {
+            const auto it = defs.find(id);
+            if (it == defs.end())
+                continue;
+            const FogSettings& f = it->second;
+            switch (medium) {
+            case FogType::Air:
+                apply(f.air);
+                break;
+            case FogType::Water:
+                apply(f.water);
+                break;
+            case FogType::Lava:
+                apply(f.lava);
+                break;
+            case FogType::LavaResistance:
+                apply(f.lava);
+                apply(f.lavaResistance);
+                break;
+            case FogType::Weather:
+                apply(f.air);
+                apply(f.weather);
+                break;
+            case FogType::PowderSnow:
+                apply(f.powderSnow);
+                break;
+            }
         }
         return out;
     }

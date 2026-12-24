@@ -1,5 +1,6 @@
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
+#include "options/OptionsModel.hpp"
 #include <algorithm>
 #include <cstdio>
 #include "util/Strings.hpp"
@@ -25,10 +26,10 @@ namespace perlin::screen {
 #endif
         }
     }
-    void PauseScreen::UpdateStoragePage(PauseFrame& f, const PackMenuInput& in) {
+    void PauseScreen::UpdateStoragePage(PauseFrame& f, const PackMenuInput& in, OptionsModel* panelModel) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
         auto& m = storageUi;
-        auto& assets = ui::UiAssets::Instance();
+        auto& assets = services.uiAssets;
         const auto root = std::filesystem::path(paths::DataDir());
         const auto clearIcons = [&] {
             for (const auto& key : m.iconKeys)
@@ -83,6 +84,98 @@ namespace perlin::screen {
                 ++selectedCount;
             }
         }
+
+        const auto selectAll = [&m] {
+            const auto& entries = m.inventory.entries;
+            const auto selectedCount = std::count_if(entries.begin(), entries.end(), [&](const auto& e) {
+                return m.selected.contains(e.key);
+            });
+            if (!entries.empty() && selectedCount == entries.size())
+                m.selected.clear();
+            else
+                for (const auto& e : entries)
+                    m.selected.insert(e.key);
+            m.confirming = false;
+        };
+        const auto clean = [&m, root, selectedCount] {
+            const auto& entries = m.inventory.entries;
+            if (!m.confirming) {
+                m.confirming = true;
+                m.status =
+                    "Confirm deletion of " + std::to_string(selectedCount) + " item(s) on next launch.";
+            } else {
+                // Only entries actually measured and displayed can be newly scheduled.
+                auto keys = m.queued;
+                for (const auto& e : entries)
+                    if (m.selected.contains(e.key))
+                        keys.insert(e.key);
+                if (storage::WritePending(root, keys)) {
+                    m.queued = std::move(keys);
+                    SyncStorageJournal();
+                    m.status = "Cleanup scheduled. Restart Perlin to free the space.";
+                } else
+                    m.status = "Could not schedule cleanup. Nothing was deleted.";
+                m.confirming = false;
+            }
+        };
+        const auto cancel = [&m, root] {
+            if (storage::WritePending(root, {})) {
+                m.queued.clear();
+                SyncStorageJournal();
+                m.status = "Scheduled cleanup cancelled.";
+            } else
+                m.status = "Could not cancel scheduled cleanup.";
+            m.confirming = false;
+        };
+        if (panelModel) {
+            auto& model = *panelModel;
+            auto command = [&](std::string label, std::string value, auto fn, bool locked = false) {
+                model.rows.emplace_back(
+                    std::move(label), std::move(value), -1.f,
+                    [fn](float, bool click) {
+                        if (click)
+                            fn();
+                    },
+                    false, locked);
+                model.rows.back().action = true;
+                model.rows.back().keywords = "cache storage disk downloads size delete";
+            };
+            model.Group(settings::Page::Storage, "Cached Files");
+            command(
+                "Cache size (" + storage::Size(total) + ")", "Refresh",
+                [&m] {
+                    m.initialized = false;
+                },
+                busy);
+            model.rows.back().description = m.status;
+            if (!entries.empty()) {
+                command("Selected (" + storage::Size(selectedBytes) + ")",
+                        selectedCount == entries.size() ? "Deselect All" : "Select All", selectAll, busy);
+                command("Remove on next launch", m.confirming ? "Confirm" : "Clean Up...", clean,
+                        busy || !selectedCount);
+                model.rows.back().description =
+                    m.confirming ? "Confirm removal of " + storage::Size(selectedBytes) + " on next launch."
+                                 : "Only selected cache files will be removed.";
+            }
+            if (!m.queued.empty())
+                command("Scheduled cleanup", "Cancel", cancel, busy);
+            for (const auto& e : entries) {
+                command(
+                    EnsureUtf8(e.name) + " (" + storage::Size(e.bytes) + ")",
+                    options_detail::OnOff(m.selected.contains(e.key)),
+                    [&m, key = e.key] {
+                        if (!m.selected.erase(key))
+                            m.selected.insert(key);
+                        m.confirming = false;
+                    },
+                    busy);
+                auto& r = model.rows.back();
+                r.toggle = true;
+                r.description =
+                    (m.queued.contains(e.key) ? "Scheduled | " : "") + e.category + " | " + EnsureUtf8(e.key);
+            }
+            return;
+        }
         const float width = std::min(560.0f, std::max(60.0f, float(guiW) - 24));
         const float x = std::floor((guiW - width) * .5f);
         const float top = 51, bottom = std::max(top + 1, float(guiH) - 66);
@@ -114,42 +207,14 @@ namespace perlin::screen {
                 return;
             }
             if (!busy && inside(x, by, bw, 20)) {
-                if (!entries.empty() && selectedCount == entries.size())
-                    m.selected.clear();
-                else
-                    for (const auto& e : entries)
-                        m.selected.insert(e.key);
-                m.confirming = false;
+                selectAll();
             } else if (inside(x + bw + 4, by, bw, 20)) {
                 refresh();
             } else if (!busy && selectedCount && inside(x + (bw + 4) * 2, by, bw, 20)) {
-                if (!m.confirming) {
-                    m.confirming = true;
-                    m.status =
-                        "Confirm deletion of " + std::to_string(selectedCount) + " item(s) on next launch.";
-                } else {
-                    // Only entries actually measured and displayed can be newly scheduled.
-                    auto keys = m.queued;
-                    for (const auto& e : entries)
-                        if (m.selected.contains(e.key))
-                            keys.insert(e.key);
-                    if (storage::WritePending(root, keys)) {
-                        m.queued = std::move(keys);
-                        SyncStorageJournal();
-                        m.status = "Cleanup scheduled. Restart Perlin to free the space.";
-                    } else
-                        m.status = "Could not schedule cleanup. Nothing was deleted.";
-                    m.confirming = false;
-                }
+                clean();
             } else if (!m.queued.empty() &&
                        inside(x + width - std::min(132.0f, width), by - 22, std::min(132.0f, width), 20)) {
-                if (storage::WritePending(root, {})) {
-                    m.queued.clear();
-                    SyncStorageJournal();
-                    m.status = "Scheduled cleanup cancelled.";
-                } else
-                    m.status = "Could not cancel scheduled cleanup.";
-                m.confirming = false;
+                cancel();
             } else if (!busy && inside(x, top, width - (maxScroll > 0 ? 9 : 0), listH)) {
                 const int row = static_cast<int>(std::floor((in.gy - top + m.scroll - 2) / pitch));
                 if (row >= 0 && static_cast<size_t>(row) < entries.size())

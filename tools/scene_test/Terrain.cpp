@@ -1,7 +1,7 @@
 // A CPU-only companion to the in-game scene tests. Generate Bedrock terrain
 // with Perlite, then measure the client without timing world generation as FPS.
 #include "client/systems/renderer/chunk/SectionConnectivity.hpp"
-#include "client/systems/renderer/gpu/CaveTraversal.hpp"
+#include "client/systems/renderer/gpu/terrain/CaveTraversal.hpp"
 #include "world/level/Level.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 #include "world/level/block/BlockCatalog.hpp"
@@ -14,7 +14,12 @@
 int main() {
     using namespace scene_test;
     using namespace perlin;
-    using namespace perlite;
+    using namespace perlin::server;
+    using perlin::BlockRegistry;
+    using perlin::ChunkPos;
+    using perlin::kMinY;
+    using perlin::kSections;
+    using perlin::kCells;
     const int r = Setting("PERLIN_SCENE_TEST_DISTANCE", 64, 2, 96);
     const int workers =
         Setting("PERLIN_SCENE_TEST_WORKERS",
@@ -29,23 +34,18 @@ int main() {
     cfg.seed = Setting("PERLIN_SCENE_TEST_SEED", 8675309, 0, 2147483647);
     std::string error;
     const std::string data = SCENE_PERLITE_DATA;
-    if (!BlockCatalog::Instance().Load(data + "/blocks/block_states.json", data + "/blocks/block_destroy.tsv",
-                                       error, data + "/items/extra_items.txt")) {
+    if (!BlockCatalog::Instance().Load(data, error)) {
         std::fprintf(stderr, "Block catalog error: %s\n", error.c_str());
         return 1;
     }
-    auto backend = bedrock::OverworldBackend::Create(cfg, error);
-    if (!backend) {
-        std::fprintf(stderr, "Terrain generator error: %s\n", error.c_str());
-        return 1;
-    }
-    std::vector<perlite::ChunkPos> positions;
+    bedrock::OverworldBackend backend(cfg);
+    std::vector<ChunkPos> positions;
     for (int z = -r; z <= r; ++z)
         for (int x = -r; x <= r; ++x)
             if (InJavaViewDistance(0, 0, x, z, r))
                 positions.push_back({x, z});
     std::vector<ChunkColumn> columns(w * w);
-    std::printf("generator=%s seed=%llu rd=%d chunks=%zu workers=%d\n", backend->Name(),
+    std::printf("generator=%s seed=%llu rd=%d chunks=%zu workers=%d\n", backend.Name(),
                 static_cast<unsigned long long>(cfg.seed), r, positions.size(), workers);
     std::fflush(stdout);
     auto start = Clock::now();
@@ -60,35 +60,32 @@ int main() {
                         job.join();
             }
         } joinWorkers{jobs};
-        jobs.reserve(backend->ThreadSafe() ? workers : 1);
-        for (int i = 0; i < (backend->ThreadSafe() ? workers : 1); ++i)
+        jobs.reserve(backend.ThreadSafe() ? workers : 1);
+        for (int i = 0; i < (backend.ThreadSafe() ? workers : 1); ++i)
             jobs.emplace_back([&] {
                 for (;;) {
                     auto n = next.fetch_add(1, std::memory_order_relaxed);
                     if (n >= positions.size())
                         break;
                     const auto p = positions[n];
-                    backend->Generate({&p, 1}, {&columns[index(p.x, p.z)], 1});
+                    backend.Generate({&p, 1}, {&columns[index(p.x, p.z)], 1});
                 }
             });
     }
     std::printf("generation_ms=%.3f\n", Ms(start));
     start = Clock::now();
     std::vector<std::pair<size_t, ChunkColumn>> decorated;
-    if (decorate && backend->Decorates()) {
+    if (decorate && backend.Decorates()) {
         for (auto p : positions) {
             if (p.x * p.x + p.z * p.z > decorate * decorate)
                 continue;
             const ChunkColumn* region[kDecorationArea]{};
             for (int z = -kDecorationReach; z <= kDecorationReach; ++z)
-                for (int x = -kDecorationReach; x <= kDecorationReach; ++x) {
-                    auto& neighbor = columns[index(p.x + x, p.z + z)];
-                    if (neighbor.generatedNow)
-                        region[DecorationSlot(x, z)] = &neighbor;
-                }
+                for (int x = -kDecorationReach; x <= kDecorationReach; ++x)
+                    region[DecorationSlot(x, z)] = &columns[index(p.x + x, p.z + z)];
             auto slot = index(p.x, p.z);
             auto& output = decorated.emplace_back(slot, columns[slot].Clone()).second;
-            backend->Decorate(p, region, output);
+            backend.Decorate(p, region, output);
         }
         for (auto& [slot, column] : decorated)
             columns[slot] = std::move(column);
@@ -104,7 +101,7 @@ int main() {
     std::vector<gpu::CaveColumn> masks(w * w);
     std::vector<double> ingest, gather, walks;
     std::vector<perlin::Chunk> client(positions.size());
-    std::array<uint16_t, kCells> flat{}, decoded{};
+    std::array<uint16_t, kCells> decoded{};
     uint64_t hash = 0;
     size_t sections = 0;
     for (size_t i = 0; i < positions.size(); ++i) {
@@ -113,11 +110,9 @@ int main() {
         start = Clock::now();
         for (int sy = 0; sy < kSections; ++sy) {
             const auto& sec = src.SectionAt(sy);
-            if (!sec.cells && sec.uniform == 0)
+            if (sec.Uniform() && sec.uniform == 0)
                 continue;
-            if (!sec.cells)
-                flat.fill(sec.uniform);
-            client[i].SetSection(sy, sec.cells ? sec.cells->data() : flat.data());
+            client[i].SetSection(sy, sec.Clone());
             ++sections;
         }
         ingest.push_back(Ms(start));

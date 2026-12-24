@@ -1,5 +1,8 @@
+#include "client/screen/PauseNavigation.hpp"
+#include "util/PackPath.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
+#include <system_error>
 #include <algorithm>
 #include <cstdio>
 #include "util/Strings.hpp"
@@ -13,12 +16,12 @@ namespace perlin::screen {
                                    const char* fallback) {
             return meta.hasIcon ? "mchead:pack:" + dir + "/" + name : std::string(fallback);
         }
-
-        ui::McFont& PackMenuFont() {
-            return ui::McFont::Instance();
-        }
-
     }
+
+    ui::McFont& PackMenuFont() {
+        return ui::McFont::Instance();
+    }
+
     void SubmitPackOverlay(ui::Hud& hud, const ui::SceneDoc& doc, const char* label) {
         std::string error;
         if (!hud.Overlay().SetOverlay(doc, error))
@@ -37,10 +40,10 @@ namespace perlin::screen {
         services.commitTexturePacks();
         services.options.Save();
         packUi.shaderPendingInit = false;
-        if (this->view == 4)
-            this->view = 0;
+        if (this->view == pause_view::kMods)
+            this->view = pause_view::kMenu;
         else
-            optionsUi.page = 0;
+            optionsUi.page = options_page::kMain;
         optionsUi.signature.clear();
         this->signature.clear();
         f.hud.Overlay().ClearOverlay();
@@ -55,27 +58,44 @@ namespace perlin::screen {
         std::error_code e;
         std::filesystem::create_directories(dir, e);
         for (const auto& entry : std::filesystem::directory_iterator(dir, e)) {
-            const std::string ext = str::Lower(entry.path().extension().string());
+            // Texture pack names round-trip through UTF-8 settings and native paths.
+            std::string name, ext;
+            try {
+                name =
+                    allowMcpack ? paths::PackName(entry.path().filename()) : entry.path().filename().string();
+                ext = str::Lower(paths::PackName(entry.path().extension()));
+            } catch (const std::system_error&) {
+                continue;
+            }
             if (entry.is_directory(e) || ext == ".zip" || (allowMcpack && ext == ".mcpack"))
-                packUi.foundCache.push_back(entry.path().filename().string());
+                packUi.foundCache.push_back(std::move(name));
         }
         std::ranges::sort(packUi.foundCache);
     }
 
     const PackMeta& PauseScreen::PackMetaFor(const std::string& dir, const std::string& name) {
         const std::string path = dir + "/" + name;
-        std::error_code e;
-        const std::string stamp =
-            std::to_string(std::filesystem::is_directory(path, e) ? 0 : std::filesystem::file_size(path, e)) +
-            ":" +
-            std::to_string(
-                static_cast<long long>(std::filesystem::last_write_time(path, e).time_since_epoch().count()));
         auto& slot = packUi.metaCache[path];
-        if (slot.stamp != stamp) {
-            slot.stamp = stamp;
-            slot.meta = ReadPackMeta(path, services.options.language);
-            if (slot.meta.hasIcon)
-                ui::UiAssets::Instance().SetHead("pack:" + path, slot.meta.icon);
+        std::string error;
+        if (!paths::TryPack(dir, name, error, [&](const std::filesystem::path& native) {
+                std::error_code e;
+                const std::string stamp =
+                    std::to_string(std::filesystem::is_directory(native, e)
+                                       ? 0
+                                       : std::filesystem::file_size(native, e)) +
+                    ":" +
+                    std::to_string(static_cast<long long>(
+                        std::filesystem::last_write_time(native, e).time_since_epoch().count()));
+                if (slot.stamp != stamp) {
+                    slot.stamp = stamp;
+                    slot.meta = ReadPackMeta(native, services.options.language);
+                    if (slot.meta.hasIcon)
+                        services.uiAssets.SetHead("pack:" + path, slot.meta.icon);
+                }
+                return true;
+            })) {
+            slot = {};
+            slot.meta.name = name;
         }
         return slot.meta;
     }
@@ -87,20 +107,21 @@ namespace perlin::screen {
         in.gy = f.my / scale;
         in.click = f.down && !this->leftDown && f.clickReady;
         in.wheel = host.inputManager.Scroll() * 20.0f;
-        const int page = view == 1 ? optionsUi.page : -2;
+        constexpr int kModsScrollPage = -2;
+        const int page = view == pause_view::kOptions ? optionsUi.page : kModsScrollPage;
         if (packUi.scrollPage != page || !f.down) {
             packUi.scrollA.Reset();
             packUi.scrollB.Reset();
             storageUi.drag.Reset();
         }
         packUi.scrollPage = page;
-        if (this->view == 1 && optionsUi.page == 7)
+        if (this->view == pause_view::kOptions && optionsUi.page == options_page::kResourcePacks)
             UpdateResourcePackPage(f, in);
-        else if (this->view == 1 && optionsUi.page == 6)
+        else if (this->view == pause_view::kOptions && optionsUi.page == options_page::kLanguage)
             UpdateLanguagePage(f, in);
-        else if (this->view == 1 && optionsUi.page == 8)
+        else if (this->view == pause_view::kOptions && optionsUi.page == options_page::kShaderPacks)
             UpdateShaderPackPage(f, in);
-        else if (this->view == 1 && optionsUi.page == 13)
+        else if (this->view == pause_view::kOptions && optionsUi.page == options_page::kStorage)
             UpdateStoragePage(f, in);
         else
             UpdateModsPage(f, in);
@@ -136,6 +157,7 @@ namespace perlin::screen {
             e.canUnselect = true;
             e.canUp = i > 0;
             e.canDown = true;
+            e.adjustable = services.packChoices && m.options.Adjustable();
             sel.push_back(e);
         }
         {
@@ -184,7 +206,7 @@ namespace perlin::screen {
             signature += "|" + e.name + e.desc + e.icon;
         signature += "#";
         for (const auto& e : sel)
-            signature += "|" + e.name + e.desc + e.icon + (e.canUp ? "u" : "");
+            signature += "|" + e.name + e.desc + e.icon + (e.canUp ? "u" : "") + (e.adjustable ? "g" : "");
         if (signature != optionsUi.signature || !hud.Overlay().HasOverlay()) {
             optionsUi.signature = signature;
             SubmitPackOverlay(
@@ -212,6 +234,14 @@ namespace perlin::screen {
             } else if (gy >= l.top && gy < l.bottom) {
                 for (int i = 0; i < static_cast<int>(packUi.pending.size()) && !changed; i++) {
                     const float y = l.RowY(i, packUi.scrollAvailable);
+                    if (sel[static_cast<size_t>(i)].adjustable &&
+                        inside(l.GearX(), y + ui::PackScreenLayout::kGearY, ui::PackScreenLayout::kGear,
+                               ui::PackScreenLayout::kGear)) {
+                        OpenPackSettings(packUi.pending[static_cast<size_t>(i)]);
+                        hud.Overlay().ClearOverlay();
+                        this->leftDown = down;
+                        return;
+                    }
                     const float ix = l.rightX + 4.0f, iy = y + 1.0f;
                     if (!inside(ix, iy, 32.0f, 32.0f) ||
                         !inside(l.rightX, l.top, l.panelW - sbS, l.bottom - l.top))
@@ -291,7 +321,7 @@ namespace perlin::screen {
         if (clicked && !barUsed && gy >= layout.buttonY && gy < layout.buttonY + 20.0f) {
             if (gx >= layout.doneX && gx < layout.doneX + layout.buttonW) {
                 logUi = {};
-                optionsUi.page = 4;
+                optionsUi.page = panelSaved ? options_page::kMain : options_page::kPerlin;
                 optionsUi.signature.clear();
                 f.hud.Overlay().ClearOverlay();
                 leftDown = f.down;
@@ -353,7 +383,7 @@ namespace perlin::screen {
             SubmitPackOverlay(
                 hud,
                 ui::BuildLanguageScreen(
-                    rows, selectedRow, i18n::TrOr("options.language", "Language"),
+                    rows, selectedRow, i18n::TrHeading("options.language", "Language"),
                     i18n::TrOr("perlin.language.subtitle", "Language translations may not be 100% accurate"),
                     i18n::TrOr("gui.done", "Done"), packUi.shaderScroll, guiW, guiH),
                 "language");
@@ -372,7 +402,7 @@ namespace perlin::screen {
                     if (!inside(l.colX, l.RowY(i, packUi.shaderScroll), l.colW, 18.0f))
                         continue;
                     services.options.language = langs[static_cast<size_t>(i)].code;
-                    i18n::Lang::Get().Configure(ui::UiAssets::Instance().VanillaRoot(), paths::DataDir(),
+                    i18n::Lang::Get().Configure(services.uiAssets.VanillaRoot(), paths::DataDir(),
                                                 services.options.language);
                     services.options.Save();
                     this->signature.clear();
@@ -467,7 +497,7 @@ namespace perlin::screen {
             SubmitPackOverlay(
                 hud,
                 ui::BuildShaderScreen(
-                    rows, selectedRow, 0, i18n::TrOr("perlin.shaderPacks", "Shader Packs"),
+                    rows, selectedRow, 0, i18n::TrHeading("perlin.shaderPacks", "Shader Packs"),
                     i18n::TrOr("perlin.shaders.select", "Select"),
                     "+ " + i18n::TrOr("perlin.shaders.drag", "Drag and Drop Shader Packs to add"),
                     i18n::TrOr("perlin.shaders.openFolder", "Open Shader Pack Folder..."),
@@ -498,7 +528,7 @@ namespace perlin::screen {
             } else if (inside(l.settingsX, l.row1Y, l.btnW1, 20.0f)) {
                 apply();
                 packUi.shaderPendingInit = false;
-                optionsUi.page = 10;
+                optionsUi.page = options_page::kShaderSettings;
                 optionsUi.sub = 0;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();

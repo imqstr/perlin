@@ -1,9 +1,12 @@
 #pragma once
+#include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/input/InputDevice.hpp"
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
+#include <utility>
 #include <concurrentqueue.h>
 
 namespace perlin {
@@ -15,6 +18,7 @@ namespace perlin {
         bool physicalMouse = false;
         bool shift = false;
         bool ctrl = false;
+        bool command = false;
     };
 
     inline void AtomicAdd(std::atomic<float>& target, float value) {
@@ -30,17 +34,19 @@ namespace perlin {
         void OnMouseDown(int button, bool physical = true);
         void OnMouseUp(int button, bool physical = true);
         void OnMouseDelta(float dx, float dy) {
-            AtomicAdd(lookX, dx);
-            AtomicAdd(lookY, dy);
+            std::lock_guard lock(lookMutex);
+            lookX += dx;
+            lookY += dy;
         }
         void TakeMouseDelta(float& dx, float& dy) {
-            dx = lookX.exchange(0.0f, std::memory_order_relaxed);
-            dy = lookY.exchange(0.0f, std::memory_order_relaxed);
+            std::lock_guard lock(lookMutex);
+            dx = std::exchange(lookX, 0.0f);
+            dy = std::exchange(lookY, 0.0f);
         }
         void OnPadDown(int code);
         void OnPadUp(int code);
         bool IsPadDown(int code) const {
-            return code >= 0 && code < 64 && pad[code];
+            return code >= 0 && code < Pad::kCount && pad[code];
         }
         void NoteDevice(InputDevice device) {
             activeDevice.store(device, std::memory_order_relaxed);
@@ -149,6 +155,10 @@ namespace perlin {
 
         bool IsKeyDown(int key) const;
         bool IsMouseDown(int button) const;
+        // Preserve a complete tap between two renders for menu widgets only.
+        bool MenuPrimaryDown() const {
+            return IsMouseDown(Mouse::Left) || menuTap.load(std::memory_order_relaxed);
+        }
         float MouseX() const {
             return mouseX.load(std::memory_order_relaxed);
         }
@@ -156,6 +166,7 @@ namespace perlin {
             return mouseY.load(std::memory_order_relaxed);
         }
 
+        // Deadlines use steady-clock milliseconds, including the grace period after release.
         void SetTouchAim(float nx, float ny, int64_t untilMs) {
             touchAimX.store(nx, std::memory_order_relaxed);
             touchAimY.store(ny, std::memory_order_relaxed);
@@ -203,9 +214,19 @@ namespace perlin {
         moodycamel::ConcurrentQueue<InputEvent> events;
 
     private:
-        std::atomic<bool> keys[256]{};
-        std::atomic<bool> buttons[8]{};
-        std::atomic<bool> pad[64]{};
+        void QueueKey(InputEvent::Type type, int key);
+        friend class InputManager;
+        std::atomic<bool> consumedPrimary{false};
+        std::atomic<bool> menuTap{false};
+        // Polling wraps to the low bits. Mouse events reject out-of-range codes instead.
+        static constexpr int kKeyCount = 256;
+        static constexpr int kMouseButtonCount = 8;
+        static constexpr int kKeyMask = kKeyCount - 1;
+        static constexpr int kMouseButtonMask = kMouseButtonCount - 1;
+        static_assert((kKeyCount & kKeyMask) == 0 && (kMouseButtonCount & kMouseButtonMask) == 0);
+        std::atomic<bool> keys[kKeyCount]{};
+        std::atomic<bool> buttons[kMouseButtonCount]{};
+        std::atomic<bool> pad[Pad::kCount]{};
         std::atomic<InputDevice> activeDevice{InputDevice::Mouse};
         std::atomic<float> padMoveX{0}, padMoveY{0};
         std::atomic<float> padLookX{0}, padLookY{0};
@@ -213,7 +234,9 @@ namespace perlin {
         std::atomic<bool> padCapture{false};
         std::atomic<float> padDeadzone{0.15f};
         std::atomic<float> mouseX{0}, mouseY{0};
-        std::atomic<float> lookX{0}, lookY{0};
+        // One mouse event moves both axes; the mutex keeps them in the same frame.
+        std::mutex lookMutex;
+        float lookX = 0, lookY = 0;
         std::atomic<float> mouseWheel{0}, otherWheel{0};
         std::atomic<bool> captured{false};
         std::atomic<bool> focusPause{false};

@@ -21,12 +21,6 @@ namespace perlin::entity {
     namespace fs = std::filesystem;
     using Json = json::Value;
     using molang::Expr;
-    using molang::Value;
-
-    std::string AfterDot(const std::string& ref) {
-        const size_t d = ref.find('.');
-        return str::Lower(d == std::string::npos ? ref : ref.substr(d + 1));
-    }
 
     namespace {
 
@@ -48,16 +42,6 @@ namespace perlin::entity {
             return files;
         }
 
-        ExprPtr ParseValue(const Json& v) {
-            if (v.IsString())
-                return Expr::Parse(v.StringOrEmpty());
-            if (v.IsNumber())
-                return Expr::Constant(v.NumberOr());
-            if (v.IsBool())
-                return Expr::Constant(v.BoolOr() ? 1.0 : 0.0);
-            return nullptr;
-        }
-
         void ParseEntity(const Json& doc, std::unordered_map<std::string, ClientEntityDef>& out) {
             const Json* client = doc.Find("minecraft:client_entity");
             const Json* desc = client ? client->Find("description") : nullptr;
@@ -65,7 +49,7 @@ namespace perlin::entity {
                 return;
             ClientEntityDef d;
             d.identifier = str::Lower(desc->Find("identifier")->StringOr(""));
-            const auto readMap = [&](const char* key, std::map<std::string, std::string>& dest) {
+            const auto readMap = [&](const char* key, auto& dest) {
                 if (const Json* m = desc->Find(key); m && m->IsObject())
                     for (const auto& [k, v] : m->ObjectOrEmpty())
                         if (v.IsString())
@@ -100,14 +84,15 @@ namespace perlin::entity {
                             d.animate.push_back({str::Lower(a.StringOrEmpty()), nullptr});
                         else if (a.IsObject())
                             for (const auto& [target, cond] : a.ObjectOrEmpty())
-                                d.animate.push_back({str::Lower(target), ParseValue(cond)});
+                                d.animate.push_back({str::Lower(target), ParseExpression(cond)});
                     }
                 if (const Json* s = scripts->Find("scale"))
-                    d.scale = ParseValue(*s);
-                static constexpr const char* kAxes[3] = {"scaleX", "scaleY", "scaleZ"};
-                for (int axis = 0; axis < 3; axis++)
-                    if (const Json* s = scripts->Find(kAxes[axis]))
-                        d.scaleAxis[axis] = ParseValue(*s);
+                    d.scale = ParseExpression(*s);
+                static constexpr std::string_view kAxes[3] = {"scalex", "scaley", "scalez"};
+                for (const auto& [key, value] : scripts->ObjectOrEmpty())
+                    for (int axis = 0; axis < 3; axis++)
+                        if (str::Lower(key) == kAxes[axis])
+                            d.scaleAxis[axis] = ParseExpression(value);
             }
             if (d.animate.empty())
                 if (const Json* acs = desc->Find("animation_controllers"); acs && acs->IsArray())
@@ -117,7 +102,7 @@ namespace perlin::entity {
                                 if (id.IsString()) {
                                     const std::string key = str::Lower(shortName);
                                     d.controllers[key] = id.StringOrEmpty();
-                                    d.animate.push_back({"ctrl:" + key, nullptr});
+                                    d.animate.push_back({key, nullptr, true});
                                 }
             if (const Json* rcs = desc->Find("render_controllers"); rcs && rcs->IsArray())
                 for (const Json& r : rcs->ArrayOrEmpty()) {
@@ -125,91 +110,13 @@ namespace perlin::entity {
                         d.renderControllers.push_back({r.StringOrEmpty(), nullptr});
                     else if (r.IsObject())
                         for (const auto& [id, cond] : r.ObjectOrEmpty())
-                            d.renderControllers.push_back({id, ParseValue(cond)});
+                            d.renderControllers.push_back({id, ParseExpression(cond)});
                 }
             d.ok = !d.geometries.empty() || !d.renderControllers.empty();
             if (d.ok)
                 out[d.identifier] = std::move(d);
         }
 
-        void ParseRenderControllers(const Json& doc,
-                                    std::unordered_map<std::string, RenderControllerDef>& out) {
-            const Json* list = doc.Find("render_controllers");
-            if (!list || !list->IsObject())
-                return;
-            for (const auto& [id, def] : list->ObjectOrEmpty()) {
-                RenderControllerDef rc;
-                if (const Json* g = def.Find("geometry"); g && g->IsString())
-                    rc.geometry = Expr::Parse(g->StringOrEmpty());
-                if (const Json* t = def.Find("textures"); t && t->IsArray())
-                    for (const Json& e : t->ArrayOrEmpty())
-                        if (e.IsString())
-                            rc.textures.push_back(Expr::Parse(e.StringOrEmpty()));
-                if (const Json* arrays = def.Find("arrays"); arrays && arrays->IsObject()) {
-                    auto table = std::make_shared<molang::ArrayTable>();
-                    for (const auto& [kind, group] : arrays->ObjectOrEmpty())
-                        if (group.IsObject())
-                            for (const auto& [name, values] : group.ObjectOrEmpty())
-                                if (values.IsArray())
-                                    for (const Json& v : values.ArrayOrEmpty())
-                                        (*table)[str::Lower(name)].push_back(
-                                            Value::Str(str::Lower(v.StringOr(""))));
-                    rc.arrays = std::move(table);
-                }
-                if (const Json* parts = def.Find("part_visibility"); parts && parts->IsArray())
-                    for (const Json& entry : parts->ArrayOrEmpty())
-                        if (entry.IsObject())
-                            for (const auto& [pattern, expr] : entry.ObjectOrEmpty())
-                                rc.parts.push_back({str::Lower(pattern), ParseValue(expr)});
-                if (const Json* il = def.Find("ignore_lighting"); il && il->IsBool())
-                    rc.ignoreLighting = il->BoolOr();
-                if (const Json* lm = def.Find("light_color_multiplier"); lm && lm->IsNumber())
-                    rc.lightMultiplier = static_cast<float>(lm->NumberOr());
-                else if (lm && lm->IsString())
-                    rc.lightMultiplierExpr = ParseValue(*lm);
-                const auto readRgba = [&](const char* key, ExprPtr* out, bool& has) {
-                    const Json* c = def.Find(key);
-                    if (!c || !c->IsObject())
-                        return;
-                    has = true;
-                    static const char* kKeys[4] = {"r", "g", "b", "a"};
-                    for (int i = 0; i < 4; i++)
-                        if (const Json* v = c->Find(kKeys[i]))
-                            out[i] = ParseValue(*v);
-                };
-                readRgba("overlay_color", rc.overlay, rc.hasOverlay);
-                readRgba("is_hurt_color", rc.hurtColor, rc.hasHurtColor);
-                readRgba("on_fire_color", rc.fireColor, rc.hasFireColor);
-                if (const Json* uv = def.Find("uv_anim"); uv && uv->IsObject()) {
-                    const auto pair = [&](const char* key, ExprPtr* out) {
-                        if (const Json* a = uv->Find(key); a && a->IsArray())
-                            for (size_t i = 0; i < 2 && i < a->ArrayOrEmpty().size(); i++)
-                                out[i] = ParseValue(a->ArrayOrEmpty()[i]);
-                    };
-                    pair("offset", rc.uvOffset);
-                    pair("scale", rc.uvScale);
-                    rc.hasUvAnim = true;
-                }
-                if (const Json* c = def.Find("color"); c && c->IsObject()) {
-                    rc.hasColor = true;
-                    static const char* kKeys[4] = {"r", "g", "b", "a"};
-                    for (int i = 0; i < 4; i++)
-                        if (const Json* v = c->Find(kKeys[i]))
-                            rc.color[i] = ParseValue(*v);
-                }
-                if (const Json* m = def.Find("materials"); m && m->IsArray())
-                    for (const Json& e : m->ArrayOrEmpty())
-                        if (e.IsObject())
-                            for (const auto& [k, v] : e.ObjectOrEmpty()) {
-                                rc.materials.push_back({str::Lower(k), ParseValue(v)});
-                                const std::string mat = str::Lower(v.StringOr(""));
-                                if (mat.contains("alpha") || mat.contains("translucent") ||
-                                    mat.contains("spectator") || mat.contains("ghost"))
-                                    rc.translucent = true;
-                            }
-                out[id] = std::move(rc);
-            }
-        }
     }
 
     void EntityAssets::Configure(const std::string& newRoot) {
@@ -224,6 +131,7 @@ namespace perlin::entity {
         entities.clear();
         controllers.clear();
         nativePlayerRig.reset();
+        playerExtras.reset();
         collisionBoxes.clear();
         seats.clear();
         animations = attachable::AnimationLibrary();
@@ -231,8 +139,8 @@ namespace perlin::entity {
         geometries = attachable::GeometryLibrary();
         if (root.empty())
             return;
-        materialLibrary.Load(root);
-        loadedMode = material::Registry::Instance().ModeValue();
+        materialLibrary.Load(root, materials);
+        loadedMode = materials.ModeValue();
         LoadAll();
         loaded = true;
         ++revision;
@@ -240,16 +148,14 @@ namespace perlin::entity {
     }
 
     bool EntityAssets::Current() const {
-        auto& packs = ServerPacks::Instance();
-        return loaded && !packs.Mounting() && overlayGeneration == packs.Generation();
+        return loaded && !packs.Mounting() && overlayGeneration == packs.OverlayGeneration();
     }
 
     bool EntityAssets::ConfigureAsync(const std::string& newRoot) {
         if (newRoot.empty())
             return false;
-        auto& packs = ServerPacks::Instance();
-        const uint32_t generation = packs.Generation();
-        const auto mode = material::Registry::Instance().ModeValue();
+        const uint32_t generation = packs.OverlayGeneration();
+        const auto mode = materials.ModeValue();
         if (loaded && root == newRoot && overlayGeneration == generation && loadedMode == mode) {
             if (stagedJob.valid() &&
                 stagedJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -276,8 +182,8 @@ namespace perlin::entity {
         if (packs.Mounting())
             return loaded && root == newRoot;
         if (loaded && root == newRoot && loadedMode == mode && !stagedJob.valid() &&
-            overlayGeneration != generation && packs.Directories() == overlayDirs &&
-            packs.Generation() == generation) {
+            overlayGeneration != generation && packs.Overlays() == overlayDirs &&
+            packs.OverlayGeneration() == generation) {
             overlayGeneration = generation;
             return true;
         }
@@ -292,7 +198,7 @@ namespace perlin::entity {
                 return loaded && root == newRoot;
             }
             if (staged && stagedRoot == newRoot && stagedGeneration == generation && stagedMode == mode &&
-                packs.Generation() == generation && !packs.Mounting()) {
+                packs.OverlayGeneration() == generation && !packs.Mounting()) {
                 root = newRoot;
                 overlayDirs = std::move(staged->overlayDirs);
                 overlayGeneration = generation;
@@ -300,13 +206,14 @@ namespace perlin::entity {
                 entities.swap(staged->entities);
                 controllers.swap(staged->controllers);
                 nativePlayerRig.swap(staged->nativePlayerRig);
+                playerExtras.swap(staged->playerExtras);
                 collisionBoxes.swap(staged->collisionBoxes);
                 seats.swap(staged->seats);
                 std::swap(animations, staged->animations);
                 std::swap(javaAnimationOverrides, staged->javaAnimationOverrides);
                 std::swap(geometries, staged->geometries);
                 std::swap(materialLibrary, staged->materialLibrary);
-                material::Registry::Instance().SetRoot(root);
+                materials.SetRoot(root);
                 loaded = true;
                 ++revision;
                 // The old snapshot now lives in staged. Its CPU-only storage
@@ -314,11 +221,11 @@ namespace perlin::entity {
                 return true;
             }
         }
-        const auto dirs = packs.Directories();
-        if (packs.Generation() != generation || packs.Mounting())
+        const auto dirs = packs.Overlays();
+        if (packs.OverlayGeneration() != generation || packs.Mounting())
             return loaded && root == newRoot;
         auto retired = std::move(staged);
-        staged = std::make_shared<EntityAssets>();
+        staged = std::make_shared<EntityAssets>(packs, materials);
         stagedRoot = newRoot;
         stagedGeneration = generation;
         stagedMode = mode;
@@ -339,10 +246,10 @@ namespace perlin::entity {
     }
 
     void EntityAssets::SyncOverlays() {
-        const uint32_t gen = ServerPacks::Instance().Generation();
-        if (gen == overlayGeneration || ServerPacks::Instance().Mounting())
+        const uint32_t gen = packs.OverlayGeneration();
+        if (gen == overlayGeneration || packs.Mounting())
             return;
-        const std::vector<std::string> dirs = ServerPacks::Instance().Directories();
+        const std::vector<std::string> dirs = packs.Overlays();
         if (!CanAppendOverlayStack(overlayDirs, dirs)) {
             const std::string keep = root;
             loaded = false;
@@ -360,29 +267,74 @@ namespace perlin::entity {
     }
 
     namespace {
+        // The game builds its boats and rafts itself, so the pack has no model of them.
         const char* kBuiltinGeometry = R"GEO({
   "format_version": "1.8.0",
   "geometry.boat": {
     "texturewidth": 128, "textureheight": 64,
     "bones": [
       {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
-      {"name": "bottom", "parent": "root", "pivot": [0, 3, 1], "rotation": [90, 0, 0],
-       "cubes": [{"origin": [-14, -4, -2], "size": [28, 16, 3], "uv": [0, 0]}]},
-      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 270, 0],
-       "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
-      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 90, 0],
-       "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
-      {"name": "right", "parent": "root", "pivot": [0, 2, -9], "rotation": [0, 180, 0],
-       "cubes": [{"origin": [-14, 3, -10], "size": [28, 6, 2], "uv": [0, 35]}]},
-      {"name": "left", "parent": "root", "pivot": [0, 2, 9],
-       "cubes": [{"origin": [-14, 3, 8], "size": [28, 6, 2], "uv": [0, 43]}]},
-      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5],
-       "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-4.001, 8, 17], "size": [1, 6, 7], "uv": [62, 20]}]},
-      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5],
-       "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-4.001, 8, -24], "size": [1, 6, 7], "uv": [62, 20]}]}
+      {"name": "bottom", "parent": "root", "pivot": [0, 3, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -4, -2], "size": [28, 16, 3], "uv": [0, 0]}]},
+      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 270, 0], "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
+      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 90, 0], "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
+      {"name": "right", "parent": "root", "pivot": [0, 2, -9], "rotation": [0, 180, 0], "cubes": [{"origin": [-14, 3, -10], "size": [28, 6, 2], "uv": [0, 35]}]},
+      {"name": "left", "parent": "root", "pivot": [0, 2, 9], "cubes": [{"origin": [-14, 3, 8], "size": [28, 6, 2], "uv": [0, 43]}]},
+      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [62, 0]}]},
+      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [62, 20]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [62, 20]}]}
+    ]
+  },
+  "geometry.chest_boat": {
+    "texturewidth": 128, "textureheight": 128,
+    "bones": [
+      {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
+      {"name": "bottom", "parent": "root", "pivot": [0, 3, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -4, -2], "size": [28, 16, 3], "uv": [0, 0]}]},
+      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 270, 0], "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
+      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 90, 0], "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
+      {"name": "right", "parent": "root", "pivot": [0, 2, -9], "rotation": [0, 180, 0], "cubes": [{"origin": [-14, 3, -10], "size": [28, 6, 2], "uv": [0, 35]}]},
+      {"name": "left", "parent": "root", "pivot": [0, 2, 9], "cubes": [{"origin": [-14, 3, 8], "size": [28, 6, 2], "uv": [0, 43]}]},
+      {"name": "chest_bottom", "parent": "root", "pivot": [2, 11, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [-10, 3, -6], "size": [12, 8, 12], "uv": [0, 76]}]},
+      {"name": "chest_lid", "parent": "root", "pivot": [14, 10, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [2, 10, -18], "size": [12, 5, 12], "uv": [0, 59], "inflate": 0.01}]},
+      {"name": "chest_lock", "parent": "root", "pivot": [16, 10, 0], "rotation": [0, 270, 0], "cubes": [{"origin": [15, 8, -15], "size": [2, 4, 1], "uv": [0, 59]}]},
+      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [62, 0]}]},
+      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [62, 20]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [62, 20]}]}
+    ]
+  },
+  "geometry.raft": {
+    "texturewidth": 128, "textureheight": 64,
+    "bones": [
+      {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
+      {"name": "bottom_above", "parent": "root", "pivot": [0, 8, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -3], "size": [28, 20, 4], "uv": [0, 0]}]},
+      {"name": "bottom_below", "parent": "root", "pivot": [0, 4, 3], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -1], "size": [28, 16, 4], "uv": [0, 0]}]},
+      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [0, 24]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [0, 24]}]},
+      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [40, 24]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [40, 24]}]}
+    ]
+  },
+  "geometry.chest_raft": {
+    "texturewidth": 128, "textureheight": 128,
+    "bones": [
+      {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
+      {"name": "bottom_above", "parent": "root", "pivot": [0, 8, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -3], "size": [28, 20, 4], "uv": [0, 0]}]},
+      {"name": "bottom_below", "parent": "root", "pivot": [0, 4, 3], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -1], "size": [28, 16, 4], "uv": [0, 0]}]},
+      {"name": "chest_bottom", "parent": "root", "pivot": [2, 16, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [-10, 8, -6], "size": [12, 8, 12], "uv": [0, 76]}]},
+      {"name": "chest_lid", "parent": "root", "pivot": [14, 15, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [2, 15, -18], "size": [12, 5, 12], "uv": [0, 59], "inflate": 0.01}]},
+      {"name": "chest_lock", "parent": "root", "pivot": [16, 15, 0], "rotation": [0, 270, 0], "cubes": [{"origin": [15, 13, -15], "size": [2, 4, 1], "uv": [0, 59]}]},
+      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [0, 24]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [0, 24]}]},
+      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [40, 24]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [40, 24]}]}
     ]
   }
 })GEO";
+        const char* kBoatController = R"RC({
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.perlin_boat": {
+      "arrays": {"textures": {"Array.woods": ["Texture.oak", "Texture.spruce", "Texture.birch", "Texture.jungle",
+        "Texture.acacia", "Texture.darkoak", "Texture.mangrove", "Texture.bamboo", "Texture.cherry",
+        "Texture.paleoak", "Texture.poplar"]}},
+      "geometry": "query.variant == 7 ? Geometry.raft : Geometry.default",
+      "textures": ["Array.woods[query.variant]"]
+    }
+  }
+})RC";
     }
 
     namespace {
@@ -474,10 +426,37 @@ namespace perlin::entity {
         }
     }
 
+    namespace {
+        void AddDefaultController(const std::string& id, ClientEntityDef& def) {
+            if (!def.renderControllers.empty() || def.geometries.empty())
+                return;
+            static const std::unordered_map<std::string_view, const char*> rafts{
+                {"minecraft:boat", "geometry.raft"}, {"minecraft:chest_boat", "geometry.chest_raft"}};
+            const auto raft = rafts.find(id);
+            const auto wood = def.textures.find("default");
+            if (raft != rafts.end() && wood != def.textures.end()) {
+                // Older packs do not have every wood.
+                for (const char* name : {"oak", "spruce", "birch", "jungle", "acacia", "darkoak", "mangrove",
+                                         "bamboo", "cherry", "paleoak", "poplar"})
+                    def.textures.try_emplace(name, wood->second);
+                def.geometries.emplace("raft", raft->second);
+                def.renderControllers.push_back({"controller.render.perlin_boat", nullptr});
+            } else {
+                def.renderControllers.push_back({"controller.render.perlin_implicit_default", nullptr});
+            }
+        }
+    }
+
     void EntityAssets::LoadAll() {
         const auto start = std::chrono::steady_clock::now();
         std::string text;
         geometries.Load(kBuiltinGeometry);
+        {
+            Json boats;
+            std::string error;
+            if (Json::Parse(kBoatController, boats, error))
+                ParseRenderControllers(boats, controllers);
+        }
         for (const fs::path& p : JsonFiles(fs::path(root) / "models" / "entity"))
             if (file::Read(p, text))
                 geometries.Load(text);
@@ -557,13 +536,16 @@ namespace perlin::entity {
                     };
                     if (const Json* ride = findRide(*entity))
                         if (const Json* seat = ride->Find("seats")) {
-                            const Json* first =
-                                seat->IsArray() && !seat->ArrayOrEmpty().empty() ? &seat->ArrayOrEmpty()[0] : seat;
+                            const Json* first = seat->IsArray() && !seat->ArrayOrEmpty().empty()
+                                                    ? &seat->ArrayOrEmpty()[0]
+                                                    : seat;
                             if (const Json* pos = first->IsObject() ? first->Find("position") : nullptr)
-                                if (pos->IsArray() && pos->ArrayOrEmpty().size() >= 3 && pos->ArrayOrEmpty()[0].IsNumber())
-                                    seats[id->StringOrEmpty()] = {static_cast<float>(pos->ArrayOrEmpty()[0].NumberOr()),
-                                                         static_cast<float>(pos->ArrayOrEmpty()[1].NumberOr()),
-                                                         static_cast<float>(pos->ArrayOrEmpty()[2].NumberOr())};
+                                if (pos->IsArray() && pos->ArrayOrEmpty().size() >= 3 &&
+                                    pos->ArrayOrEmpty()[0].IsNumber())
+                                    seats[id->StringOrEmpty()] = {
+                                        static_cast<float>(pos->ArrayOrEmpty()[0].NumberOr()),
+                                        static_cast<float>(pos->ArrayOrEmpty()[1].NumberOr()),
+                                        static_cast<float>(pos->ArrayOrEmpty()[2].NumberOr())};
                         }
                 }
                 if (const Json* box = findBox(*entity)) {
@@ -571,13 +553,12 @@ namespace perlin::entity {
                     const Json* hgt = box->Find("height");
                     if (w && hgt && w->IsNumber() && hgt->IsNumber())
                         collisionBoxes[id->StringOrEmpty()] = {static_cast<float>(w->NumberOr()),
-                                                      static_cast<float>(hgt->NumberOr())};
+                                                               static_cast<float>(hgt->NumberOr())};
                 }
             }
         }
         for (auto& [id, def] : entities)
-            if (def.renderControllers.empty() && !def.geometries.empty())
-                def.renderControllers.push_back({"controller.render.perlin_implicit_default", nullptr});
+            AddDefaultController(id, def);
         for (const auto& [id, def] : entities)
             for (const auto& ref : def.renderControllers)
                 if (!controllers.contains(ref.id)) {
@@ -620,9 +601,27 @@ namespace perlin::entity {
                                     geometry.id.starts_with("geometry.humanoid.armor.")))
                 rig.geometries.try_emplace(geometry.id, geometry);
         });
+        for (const auto& [id, geometry] : rig.geometries)
+            for (const auto& bone : geometry.bones)
+                rig.bones.insert(bone.name);
         for (const auto& [alias, name] : rig.definition.materials)
             rig.materials.try_emplace(name, materialLibrary.Find(name));
         rig.materials.try_emplace("entity_alphatest", materialLibrary.Find("entity_alphatest"));
+    }
+
+    void EntityAssets::CapturePlayerExtras() {
+        playerExtras.reset();
+        const auto player = entities.find("minecraft:player");
+        if (!nativePlayerRig || player == entities.end())
+            return;
+        const ClientEntityDef& own = nativePlayerRig->definition;
+        ClientEntityDef extras = player->second;
+        std::erase_if(extras.renderControllers, [&](const ClientEntityDef::Controller& entry) {
+            return entry.id == "controller.render.perlin_implicit_default" ||
+                   std::ranges::contains(own.renderControllers, entry.id, &ClientEntityDef::Controller::id);
+        });
+        if (!extras.renderControllers.empty())
+            playerExtras = std::move(extras);
     }
 
     void EntityAssets::LoadDirectory(const std::string& dir, bool overlay) {
@@ -660,8 +659,7 @@ namespace perlin::entity {
                 Log("entity", "cannot parse {}: {}", p.string(), error);
         }
         for (auto& [id, def] : entities)
-            if (def.renderControllers.empty() && !def.geometries.empty())
-                def.renderControllers.push_back({"controller.render.perlin_implicit_default", nullptr});
+            AddDefaultController(id, def);
         for (const auto& [id, def] : entities)
             for (const auto& ref : def.renderControllers)
                 if (!controllers.contains(ref.id)) {
@@ -670,7 +668,8 @@ namespace perlin::entity {
                     rc.textures.push_back(Expr::Parse("Texture.default"));
                     controllers[ref.id] = std::move(rc);
                 }
-        Log("entity", "server pack {}: {} new entity definitions, {} geometries total", dir,
+        CapturePlayerExtras();
+        Log("entity", "pack {}: {} new entity definitions, {} geometries total", dir,
             (entities.size() - before), geometries.Size());
     }
 

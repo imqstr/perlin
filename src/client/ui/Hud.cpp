@@ -1,5 +1,9 @@
+#include "client/ui/UiAnimation.hpp"
+#include "client/ui/SceneKit.hpp"
 #include "client/ui/AssetServices.hpp"
 #include "client/ui/Hud.hpp"
+#include "client/ui/ChatRows.hpp"
+#include "client/ui/ItemTooltip.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/ui/GuiScale.hpp"
@@ -16,6 +20,7 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
+#include <unordered_set>
 
 #include <algorithm>
 #include <cstdio>
@@ -80,34 +85,59 @@ namespace perlin::ui {
         }
     }
 
-    std::string ExtractPackUi(const std::string& dataDir, const std::string& folder) {
-        TexturePack& tp = TexturePack::Instance();
+    bool RestoreOverlays(UiLibrary& library, Node& root) {
+        const auto kept = [](const auto& self, const Node& node) -> bool {
+            const auto keeps = [&](const auto& child) {
+                return child && self(self, *child);
+            };
+            return node.name == "perlin_overlays" || keeps(node.gridTemplate) ||
+                   std::ranges::any_of(node.children, keeps) ||
+                   std::ranges::any_of(node.factoryControls, keeps, &FactoryControl::second);
+        };
+        if (kept(kept, root))
+            return false;
+        BuildReport report;
+        auto overlays = BuildTree(library, "hud.perlin_overlays", EngineRootVariables(), report, true);
+        if (!overlays)
+            return false;
+        // The base screen draws the content of the HUD at this layer.
+        overlays->props.Set("layer", json::Value(2));
+        // An empty order means that the children follow the tree.
+        if (!root.childBindingOrder.empty())
+            root.childBindingOrder.push_back(root.children.size());
+        root.children.push_back(std::move(overlays));
+        return true;
+    }
+
+    std::vector<std::string> ExtractPackUi(const std::string& dataDir, const std::string& folder) {
+        const TexturePack& pack = TexturePack::Instance();
         const fs::path root = fs::path(dataDir) / "cache" / folder;
         std::error_code ec;
         fs::remove_all(root, ec);
-        if (!tp.Active())
-            return {};
-        const std::vector<std::string> files = tp.ListFiles("ui", ".json");
-        bool any = false;
-        for (const std::string& rel : files) {
-            const std::vector<std::string> layers = tp.ReadTextLayers(rel);
-            if (layers.empty())
-                continue;
-            const fs::path out = root / rel;
-            fs::create_directories(out.parent_path(), ec);
-            std::ofstream f(out, std::ios::binary | std::ios::trunc);
-            if (!f)
-                continue;
-            f << layers.front();
-            any = true;
+        std::vector<std::string> roots;
+        if (!pack.Active())
+            return roots;
+        for (const std::string& rel : pack.ListFiles("ui", ".json")) {
+            const std::vector<std::string> layers = pack.ReadTextLayers(rel);
+            for (size_t i = 0; i < layers.size(); ++i) {
+                const fs::path layer = root / std::to_string(i);
+                if (i == roots.size())
+                    roots.push_back((layer / "ui").string());
+                const fs::path out = layer / rel;
+                fs::create_directories(out.parent_path(), ec);
+                std::ofstream(out, std::ios::binary | std::ios::trunc) << layers[i];
+            }
         }
-        return any ? root.string() : std::string();
+        return roots;
     }
 
     struct Hud::Prepared {
         std::unique_ptr<UiLibrary> library = std::make_unique<UiLibrary>();
+        UiAssets images;
+        bool imagesReady = false;
         std::unique_ptr<Node> tree, crosshair;
         std::vector<std::string> server, rules;
+        std::shared_ptr<const Node> hudChatRows, openChatRows;
         std::vector<std::pair<unsigned, Texture>> glyphs;
         uint32_t generation = 0;
         uint64_t textureGeneration = 0;
@@ -115,26 +145,12 @@ namespace perlin::ui {
         size_t nodes = 0;
     };
 
-    Hud::Hud() = default;
+    Hud::Hud() : texturePack(TexturePack::Instance()) {}
     Hud::~Hud() = default;
 
     void Hud::WriteDefaults() {
         const fs::path file = fs::path(dataDir) / "ui_defaults" / "_perlin_java.json";
-        std::error_code ec;
-        if (javaStyle)
-            Write(file, resources::ReadRequiredText(resources::path::kJavaHudOverrides));
-        else
-            fs::remove(file, ec);
-    }
-
-    void Hud::SetJavaStyle(bool java) {
-        if (java == javaStyle && !dataDir.empty())
-            return;
-        javaStyle = java;
-        if (dataDir.empty())
-            return;
-        WriteDefaults();
-        reloadRequested = true;
+        Write(file, resources::ReadRequiredText(resources::path::kJavaHudOverrides));
     }
 
     bool Hud::Initialize(RenderContext& renderer, const std::string& vanilla, const std::string& data_dir,
@@ -158,45 +174,47 @@ namespace perlin::ui {
         };
         services.anim = &animHost;
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
-            std::string full = ref;
-            if (!full.empty() && full[0] == '@')
-                full.erase(0, 1);
-            if (!full.contains('.'))
-                full = ns + "." + full;
-            const auto cached = animCache.find(full);
-            if (cached != animCache.end())
-                return cached->second;
-            BuildReport report;
-            json::Value props = json::Value::MakeObject();
-            if (auto node = BuildTree(*library, full, EngineRootVariables(), report))
-                props = node->props;
-            animCache[full] = props;
-            return props;
+            return ResolveAnimation(*library, animCache, ref, ns);
         };
         data = std::make_unique<HudData>(state);
         RegisterHudRenderers(emitter, state, services);
+        emitter.Register("cursor_renderer", [this](const LNode& n, SceneWriter&) {
+            hudCursor = {n.ax + n.w * 0.5f, n.ay + n.h * 0.5f};
+        });
         const bool built = Rebuild();
         return built || allowEmpty;
     }
 
-    void Hud::UnloadLevelUi() {
-        if (probeLaunched) {
-            changeProbe.wait();
-            probeLaunched = false;
-        }
+    bool Hud::UnloadLevelUi(bool keepVanilla) {
         backend.UnloadDocuments();
         evalCache.Reset();
-        tree.reset();
-        crosshairTree.reset();
-        library = std::make_unique<UiLibrary>();
-        chatVisibilityExpressions.clear();
         animHost = AnimHost{};
         animCache.clear();
         state = HudState{};
         lastSignature = lastIncomingSignature = 0;
         lastEmitDigest = 0;
-        cursorValid = false;
+        cursorStale = true;
+        hudCursor.reset();
+        lastItemNameSerial = 0;
+        // A pending file probe still owns a reference to the published library.
+        // Leave it running when keeping that library. PollRebuild will consume it.
+        if (keepVanilla && tree && builtPackDirsKnown && builtPackDirs.empty() && !reloadRequested &&
+            !rebuildJob.valid() && serverPacksChangedAt < 0 &&
+            serverPackGeneration == ServerPacks::Instance().Generation() &&
+            publishedTextureGeneration == texturePack.Generation())
+            return true;
+        if (probeLaunched) {
+            changeProbe.wait();
+            probeLaunched = false;
+        }
+        tree.reset();
+        crosshairTree.reset();
+        library = std::make_unique<UiLibrary>();
+        chatVisibilityExpressions.clear();
+        hudChatRows.reset();
+        openChatRows.reset();
         reloadRequested = true;
+        return false;
     }
 
     void Hud::Shutdown() {
@@ -242,7 +260,7 @@ namespace perlin::ui {
 
     std::unique_ptr<Hud::Prepared> Hud::Prepare(std::string data, std::string vanilla,
                                                 std::vector<std::string> server, uint32_t generation,
-                                                uint64_t textureGeneration, int slot) {
+                                                uint64_t textureGeneration, int slot, bool prefetch) {
         auto ready = std::make_unique<Prepared>();
         ready->server = std::move(server);
         ready->generation = generation;
@@ -263,9 +281,8 @@ namespace perlin::ui {
             roots.push_back(ready->server[i] + "/ui");
         // Never overwrite files which the currently published library might
         // lazily read. Alternate two extraction roots, one per snapshot.
-        const auto packUi = ExtractPackUi(data, slot ? "pack_ui_hud_1" : "pack_ui_hud_0");
-        if (!packUi.empty())
-            roots.push_back(packUi + "/ui");
+        std::ranges::copy(ExtractPackUi(data, slot ? "pack_ui_hud_1" : "pack_ui_hud_0"),
+                          std::back_inserter(roots));
         const double extractMs = stage();
         roots.push_back(data + "/ui");
         roots.push_back(data + "/ui_defaults");
@@ -299,8 +316,13 @@ namespace perlin::ui {
         for (const char* ref : {"hud.chat_label", "hud.chat_grid_item", "chat.messages_text"}) {
             BuildReport filterReport;
             auto label = BuildTree(library, ref, EngineRootVariables(), filterReport, true);
-            if (label)
-                collectRules(collectRules, *label);
+            if (!label)
+                continue;
+            collectRules(collectRules, *label);
+            if (std::string_view(ref) == "hud.chat_grid_item")
+                ready->hudChatRows = TakeChatRows(*label);
+            else if (std::string_view(ref) == "chat.messages_text")
+                ready->openChatRows = TakeChatRows(*label);
         }
         const double rulesMs = stage();
         BuildReport report;
@@ -311,29 +333,71 @@ namespace perlin::ui {
             Log("ui", "missing control {}", missing);
         ready->tree = std::move(built);
         if (ready->tree) {
+            if (RestoreOverlays(library, *ready->tree))
+                Log("ui", "the pack replaced the HUD content, restored Perlin's overlays");
+            PrepareHudBindings(*ready->tree);
             BuildReport crossReport;
             ready->crosshair = BuildTree(library, "hud_crosshair.hud_crosshair_screen", EngineRootVariables(),
                                          crossReport, true);
         }
         ready->nodes = report.nodes;
         const double buildMs = stage();
-        Log("ui", "hud prepared: glyphs {} ms, pack ui {} ms, scan {} ms, chat rules {} ms, build {} ms", glyphMs,
-            extractMs, scanMs, rulesMs, buildMs);
+        // Only prefetch literal, relative HUD resources. Dynamic bindings and oversized
+        // images keep the normal on-demand path. Preserve first-use order.
+        if (prefetch && ready->tree) {
+            std::vector<std::string> paths;
+            std::unordered_set<std::string> seen;
+            const auto collect = [&](const auto& self, const Node& node) -> void {
+                if (paths.size() >= 192)
+                    return;
+                if (const auto* value = node.props.Find("texture"); value && value->IsString()) {
+                    const auto& path = value->StringOrEmpty();
+                    if (path.starts_with("textures/") && path.size() <= 256 && !path.contains("..") &&
+                        !path.contains('\0') && path.find_first_of(":\\$#()") == std::string::npos &&
+                        seen.insert(path).second)
+                        paths.push_back(path);
+                }
+                if (node.gridTemplate)
+                    self(self, *node.gridTemplate);
+                for (const auto& child : node.children)
+                    if (child)
+                        self(self, *child);
+            };
+            collect(collect, *ready->tree);
+            try {
+                ready->images.PrepareHudImages(vanilla, paths);
+                ready->imagesReady = true;
+            } catch (const std::exception& e) {
+                // Optional prefetch must not prevent a valid tree from being published.
+                Log("ui", "HUD image prefetch skipped: {}", e.what());
+            }
+        }
+        const double warmMs = stage();
+        Log("ui",
+            "hud prepared: glyphs {} ms, pack ui {} ms, scan {} ms, chat rules {} ms, build {} ms, images {} ms",
+            glyphMs, extractMs, scanMs, rulesMs, buildMs, warmMs);
         return ready;
     }
 
     bool Hud::Publish(std::unique_ptr<Prepared> ready) {
         if (!ready || !ready->tree)
             return false;
+        if (ready->imagesReady)
+            UiAssets::Instance().PublishHudImages(ready->images);
         evalCache.Reset();
         tree = std::move(ready->tree);
         crosshairTree = std::move(ready->crosshair);
         library = std::move(ready->library);
         library->PublishFormatColors();
         chatVisibilityExpressions = std::move(ready->rules);
+        hudChatRows = std::move(ready->hudChatRows);
+        openChatRows = std::move(ready->openChatRows);
         builtPackDirs = std::move(ready->server);
         builtPackDirsKnown = true;
         packUiSlot = ready->slot;
+        publishedTextureGeneration = ready->textureGeneration;
+        serverPackGeneration = ready->generation;
+        serverPacksChangedAt = -1.0;
         auto& font = McFont::Instance();
         font.ClearGlyphPages();
         for (auto& [page, t] : ready->glyphs)
@@ -341,11 +405,9 @@ namespace perlin::ui {
         if (!ready->glyphs.empty())
             Log("ui", "glyph pages: {} loaded", ready->glyphs.size());
         cursorEmitter.Register("cursor_renderer", [this](const LNode& n, SceneWriter&) {
-            cursorCenterX = n.ax + n.w * 0.5f;
-            cursorCenterY = n.ay + n.h * 0.5f;
-            cursorValid = true;
+            screenCursor = {n.ax + n.w * 0.5f, n.ay + n.h * 0.5f};
         });
-        cursorValid = false;
+        cursorStale = true;
         lastSignature = 0;
         lastEmitDigest = 0;
         animCache.clear();
@@ -359,8 +421,9 @@ namespace perlin::ui {
 
     bool Hud::Rebuild() {
         auto& packs = ServerPacks::Instance();
-        return Publish(Prepare(dataDir, vanillaRoot, packs.Directories(), packs.Generation(),
-                               TexturePack::Instance().Generation(), 1 - packUiSlot));
+        const auto generation = packs.Generation();
+        return Publish(Prepare(dataDir, vanillaRoot, packs.Directories(), generation,
+                               texturePack.Generation(), 1 - packUiSlot, false));
     }
 
     bool Hud::PollRebuild() {
@@ -375,11 +438,12 @@ namespace perlin::ui {
                 Log("ui", "background HUD preparation failed: {}", e.what());
             }
             if (ready && !reloadRequested && !packs.Mounting() && ready->generation == packs.Generation() &&
-                ready->textureGeneration == TexturePack::Instance().Generation()) {
+                ready->textureGeneration == texturePack.Generation()) {
                 if (!ready->tree)
                     return false;
-                UiAssets::Instance().ClearItemCache();
-                UiAssets::Instance().LoadFont(dataDir);
+                auto& assets = UiAssets::Instance();
+                assets.ClearItemCache();
+                assets.LoadFont(dataDir);
                 backend.ReloadTextures();
                 return Publish(std::move(ready));
             }
@@ -391,10 +455,13 @@ namespace perlin::ui {
         auto server = packs.Directories();
         if (packs.Generation() != generation || packs.Mounting())
             return false;
-        const auto textureGeneration = TexturePack::Instance().Generation();
+        const auto textureGeneration = texturePack.Generation();
         reloadRequested = false;
+        // A manual reload may already cover the generation waiting for debounce.
+        if (generation == serverPackGeneration)
+            serverPacksChangedAt = -1.0;
         rebuildJob = std::async(std::launch::async, &Hud::Prepare, dataDir, vanillaRoot, std::move(server),
-                                generation, textureGeneration, 1 - packUiSlot);
+                                generation, textureGeneration, 1 - packUiSlot, true);
         return false;
     }
 
@@ -432,13 +499,13 @@ namespace perlin::ui {
 
         const double now = Now();
         bool rebuilt = false;
-        if (const uint32_t packs = ServerPacks::Instance().Generation(); packs != serverPackGeneration) {
+        auto& serverPacks = ServerPacks::Instance();
+        if (const uint32_t packs = serverPacks.Generation(); packs != serverPackGeneration) {
             serverPackGeneration = packs;
             serverPacksChangedAt = now;
         }
 
-        if (serverPacksChangedAt >= 0.0 && now - serverPacksChangedAt > 0.3 &&
-            !ServerPacks::Instance().Mounting()) {
+        if (serverPacksChangedAt >= 0.0 && now - serverPacksChangedAt > 0.3 && !serverPacks.Mounting()) {
             serverPacksChangedAt = -1.0;
             // A new generation can replace files in an existing extraction directory.
             reloadRequested = true;
@@ -461,17 +528,17 @@ namespace perlin::ui {
         rebuilt = PollRebuild();
         if (!tree)
             return scale;
-        if (crosshairTree && (!cursorValid || resized || rebuilt)) {
-            cursorValid = false;
-            UiServices crossServices = services;
-            crossServices.anim = nullptr;
-            auto crossEvaluated = EvaluateTree(*crosshairTree, *data, crossServices, guiW, guiH);
-            cursorEmitter.Emit(*crossEvaluated, guiW, guiH);
-        }
-        if (!cursorValid) {
-            cursorCenterX = guiW * 0.5f;
-            cursorCenterY = guiH * 0.5f;
-            cursorValid = true;
+        if (cursorStale || resized || rebuilt) {
+            cursorStale = false;
+            screenCursor.reset();
+            if (crosshairTree) {
+                UiServices crossServices = services;
+                crossServices.anim = nullptr;
+                auto crossEvaluated = EvaluateTree(*crosshairTree, *data, crossServices, guiW, guiH);
+                cursorEmitter.Emit(*crossEvaluated, guiW, guiH);
+            } else {
+                screenCursor = {guiW * 0.5f, guiH * 0.5f};
+            }
         }
 
         animHost.now = now;
@@ -479,15 +546,15 @@ namespace perlin::ui {
         // The viewport is checked separately above. Reuse the input fingerprint
         // instead of traversing chat, hotbar and scoreboard twice on every change.
         const uint64_t signature = incomingSignature;
+        const uint64_t currentFontVersion = uint64_t(McFont::Instance().Version()) + TenFont::Revision();
         if (!rebuilt && !resized && !animTick && signature == lastSignature &&
-            fontVersion == uint64_t(McFont::Instance().Version()) + TenFont::Revision() &&
-            filterVersion == HudFilterVersion()) {
+            fontVersion == currentFontVersion && filterVersion == HudFilterVersion()) {
             backend.Update();
             return scale;
         }
         lastSignature = signature;
         lastAnimEval = now;
-        fontVersion = uint64_t(McFont::Instance().Version()) + TenFont::Revision();
+        fontVersion = currentFontVersion;
         filterVersion = HudFilterVersion();
 
         // Language, fonts and UI assets are read outside HudData; a change rebuilds every control.
@@ -504,7 +571,8 @@ namespace perlin::ui {
             evaluated = EvaluateTree(*tree, *data, services, evalCache, guiW, guiH);
             if (explain) {
                 const double ms =
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                        .count();
                 static auto lastReport = std::chrono::steady_clock::time_point{};
                 if (ms > 4.0 && std::chrono::steady_clock::now() - lastReport > std::chrono::seconds(2)) {
                     lastReport = std::chrono::steady_clock::now();
@@ -512,9 +580,9 @@ namespace perlin::ui {
                     for (size_t i = 0; i < evalCache.volatileReasons.size() && i < 6; ++i)
                         reasons += " " + evalCache.volatileReasons[i].first + "=" +
                                    std::to_string(evalCache.volatileReasons[i].second);
-                    Log("profile", "hud layout {} ms: rebuilt {} reused {} (anim {}, signature {}){}", std::round(ms * 10.0) / 10.0,
-                        evalCache.rebuiltControls, evalCache.reusedControls, animTick, signature != 0,
-                        reasons);
+                    Log("profile", "hud layout {} ms: rebuilt {} reused {} (anim {}, signature {}){}",
+                        std::round(ms * 10.0) / 10.0, evalCache.rebuiltControls, evalCache.reusedControls,
+                        animTick, signature != 0, reasons);
                 }
             }
         }
@@ -533,8 +601,25 @@ namespace perlin::ui {
             }
             lastEmitDigest = digest;
             lastEmitSignature = signature;
+            hudCursor.reset();
             document = emitter.Emit(*evaluated, guiW, guiH);
             AppendScreenAnimation(state, document);
+            document.scene.opacityPercent = state.hudOpacity;
+            document.scene.textBackdrop = state.hudTextBackground;
+            document.scene.contrast = state.hudContrast;
+            if (state.fpsCounter > 0 && state.visible) {
+                SceneBuilder counter(document.scene.nodes);
+                auto& label = kit::Label(counter, 4, 4, 80, "clip",
+                                         kit::Plain(std::to_string(state.fpsCounter) + " fps"));
+                label.family = "minecraft-shadow";
+                label.h = 11;
+                label.z = "100";
+            }
+            if (state.chatOpen && !state.chatTooltip.empty()) {
+                SceneBuilder tooltip(document.scene.nodes);
+                AddTooltip(tooltip, {{state.chatTooltip}}, state.chatTooltipX, state.chatTooltipY,
+                           static_cast<int>(guiW), static_cast<int>(guiH));
+            }
         }
         std::string error;
         if (!backend.SetDocument(std::move(document), error)) {

@@ -1,4 +1,5 @@
 #include "client/screen/screens/ScreenModels.hpp"
+#include "client/screen/screens/inventory/InventoryBindings.hpp"
 
 #include <algorithm>
 
@@ -96,6 +97,7 @@ namespace perlin::ui {
             const bool has = !item.Empty();
             row["#item_id_aux"] = json::Value(has ? 1.0 : 0.0);
             row["#item_renderer_data"] = json::Value(has ? 1.0 : 0.0);
+            row["#show_item"] = json::Value(has);
             row["#inventory_stack_count"] =
                 json::Value(has && item.count > 1 ? std::to_string(item.count) : std::string());
             row["#stack_count_visible"] = json::Value(has && item.count > 1);
@@ -108,8 +110,7 @@ namespace perlin::ui {
             row["#item_lock"] = json::Value(false);
             row["#item_lock_in_slot"] = json::Value(false);
             row["#item_lock_in_inventory"] = json::Value(false);
-            row["#hover_text"] =
-                json::Value(has ? (item.customName.empty() ? item.name : item.customName) : std::string());
+            row["#hover_text"] = json::Value(InventoryHoverText(item, item.name));
             row["#is_hovered"] = json::Value(false);
             return row;
         }

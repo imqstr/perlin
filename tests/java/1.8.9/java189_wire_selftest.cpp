@@ -1,51 +1,46 @@
 #include "network/java/JavaWire.hpp"
+#include <gtest/gtest.h>
 #include <array>
-#include <cstdlib>
-#include <iostream>
 using namespace perlin::java;
-static unsigned checks = 0;
-static void Check(bool ok, const char* why, uint32_t id) {
-    ++checks;
-    if (!ok) {
-        std::cerr << why << " packet 0x" << std::hex << id << '\n';
-        std::exit(1);
-    }
+
+TEST(JavaWire189, Handshake) {
+    Writer h;
+    h.Var(47);
+    h.String("localhost");
+    h.U16(25565);
+    h.Var(2);
+    EXPECT_TRUE(ValidateHandshake(0, h.bytes)) << "handshake" << 0;
+    h.bytes.push_back(0);
+    EXPECT_FALSE(ValidateHandshake(0, h.bytes)) << "handshake trailing bytes" << 0;
 }
-int main() {
-    {
-        Writer h;
-        h.Var(47);
-        h.String("localhost");
-        h.U16(25565);
-        h.Var(2);
-        Check(ValidateHandshake(0, h.bytes), "handshake", 0);
-        h.bytes.push_back(0);
-        Check(!ValidateHandshake(0, h.bytes), "handshake trailing bytes", 0);
-    }
-    {
-        Writer s;
-        Check(ValidateStatus(0, s.bytes, false), "status request", 0);
-        s.String("{}");
-        Check(ValidateStatus(0, s.bytes, true), "status reply", 0);
-        Check(!ValidateStatus(0, s.bytes, false), "status request extra bytes", 0);
-        Writer ping;
-        ping.U64(123456);
-        Check(ValidateStatus(1, ping.bytes, false) && ValidateStatus(1, ping.bytes, true),
-              "status ping and pong", 1);
-    }
-    {
-        Writer l;
-        l.String("Player");
-        Check(ValidateServerboundLogin(0, l.bytes), "login start", 0);
-        l.bytes.push_back(0);
-        Check(!ValidateServerboundLogin(0, l.bytes), "login start trailing bytes", 0);
-        Writer e;
-        e.Array(std::array<uint8_t, 3>{1, 2, 3});
-        e.Array(std::array<uint8_t, 3>{4, 5, 6});
-        Check(ValidateServerboundLogin(1, e.bytes), "encryption response", 1);
-        e.bytes.pop_back();
-        Check(!ValidateServerboundLogin(1, e.bytes), "encryption response truncated", 1);
-    }
+
+TEST(JavaWire189, Status) {
+    Writer s;
+    EXPECT_TRUE(ValidateStatus(0, s.bytes, false)) << "status request" << 0;
+    s.String("{}");
+    EXPECT_TRUE(ValidateStatus(0, s.bytes, true)) << "status reply" << 0;
+    EXPECT_FALSE(ValidateStatus(0, s.bytes, false)) << "status request extra bytes" << 0;
+    Writer ping;
+    ping.U64(123456);
+    EXPECT_TRUE(ValidateStatus(1, ping.bytes, false)) << "status ping and pong" << 1;
+    EXPECT_TRUE(ValidateStatus(1, ping.bytes, true)) << "status ping and pong" << 1;
+}
+
+TEST(JavaWire189, Login) {
+    Writer l;
+    l.String("Player");
+    EXPECT_TRUE(ValidateServerboundLogin(0, l.bytes)) << "login start" << 0;
+    l.bytes.push_back(0);
+    EXPECT_FALSE(ValidateServerboundLogin(0, l.bytes)) << "login start trailing bytes" << 0;
+    Writer e;
+    e.Array(std::array<uint8_t, 3>{1, 2, 3});
+    e.Array(std::array<uint8_t, 3>{4, 5, 6});
+    EXPECT_TRUE(ValidateServerboundLogin(1, e.bytes)) << "encryption response" << 1;
+    e.bytes.pop_back();
+    EXPECT_FALSE(ValidateServerboundLogin(1, e.bytes)) << "encryption response truncated" << 1;
+}
+
+TEST(JavaWire189, ServerboundPlayPackets) {
     // One valid payload for each of the 26 registered serverbound play packets.
     for (uint32_t id = 0; id <= 0x19; id++) {
         Writer w;
@@ -171,34 +166,38 @@ int main() {
             w.Var(1);
             break;
         }
-        Check(RegisteredPlay(id, false), "not registered", id);
-        Check(ValidateServerboundPlay(id, w.bytes), "valid payload rejected", id);
+        EXPECT_TRUE(RegisteredPlay(id, false)) << "not registered" << id;
+        EXPECT_TRUE(ValidateServerboundPlay(id, w.bytes)) << "valid payload rejected" << id;
         auto extra = w.bytes;
         extra.push_back(0);
         if (id != 0x17)
-            Check(!ValidateServerboundPlay(id, extra), "trailing payload accepted", id);
+            EXPECT_FALSE(ValidateServerboundPlay(id, extra)) << "trailing payload accepted" << id;
         if (!w.bytes.empty()) {
             w.bytes.pop_back();
-            Check(!ValidateServerboundPlay(id, w.bytes), "truncated payload accepted", id);
+            EXPECT_FALSE(ValidateServerboundPlay(id, w.bytes)) << "truncated payload accepted" << id;
         }
     }
-    Check(!RegisteredPlay(0x1a, false) && !RegisteredPlay(0x4a, true), "unknown registration", 0x4a);
+    EXPECT_FALSE(RegisteredPlay(0x1a, false)) << "unknown registration" << 0x4a;
+    EXPECT_FALSE(RegisteredPlay(0x4a, true)) << "unknown registration" << 0x4a;
+}
+
+TEST(JavaWire189, ClientboundPlayPackets) {
     // Exercise every auxiliary clientbound layout and conditional branch.
     auto aux = [](uint32_t id, const Writer& w) {
         Reader in{w.bytes};
-        Check(ReadAuxiliaryPlay(id, in), "auxiliary valid payload rejected", id);
-        Check(in.Remaining() == 0, "auxiliary unread bytes", id);
+        EXPECT_TRUE(ReadAuxiliaryPlay(id, in)) << "auxiliary valid payload rejected" << id;
+        EXPECT_EQ(in.Remaining(), 0) << "auxiliary unread bytes" << id;
         if (id != 0x3f) {
             auto extra = w.bytes;
             extra.push_back(0);
             Reader tail{extra};
-            Check(!ReadAuxiliaryPlay(id, tail), "auxiliary trailing data accepted", id);
+            EXPECT_FALSE(ReadAuxiliaryPlay(id, tail)) << "auxiliary trailing data accepted" << id;
         }
         if (!w.bytes.empty() && id != 0x3f) {
             auto shortBytes = w.bytes;
             shortBytes.pop_back();
             Reader shortIn{shortBytes};
-            Check(!ReadAuxiliaryPlay(id, shortIn), "auxiliary truncated packet accepted", id);
+            EXPECT_FALSE(ReadAuxiliaryPlay(id, shortIn)) << "auxiliary truncated packet accepted" << id;
         }
     };
     {
@@ -327,18 +326,18 @@ int main() {
         }
         aux(0x44, w);
     }
-    {
-        Writer w;
-        w.Var(1);
-        w.U8(1);
-        w.Var(0);
-        w.U8(2);
-        w.U8(2);
-        w.U8(127);
-        w.U8(127);
-        w.Array(std::array<uint8_t, 4>{1, 2, 3, 4});
-        Reader r{w.bytes};
-        Check(!ReadAuxiliaryPlay(0x34, r), "out of bounds map", 0x34);
-    }
-    std::cout << checks << " Java 1.8.9 wire checks passed\n";
+}
+
+TEST(JavaWire189, RejectsAMapPatchOutsideTheMap) {
+    Writer w;
+    w.Var(1);
+    w.U8(1);
+    w.Var(0);
+    w.U8(2);
+    w.U8(2);
+    w.U8(127);
+    w.U8(127);
+    w.Array(std::array<uint8_t, 4>{1, 2, 3, 4});
+    Reader r{w.bytes};
+    EXPECT_FALSE(ReadAuxiliaryPlay(0x34, r)) << "out of bounds map" << 0x34;
 }

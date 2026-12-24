@@ -1,6 +1,8 @@
 #include "client/ui/draw/Text.hpp"
 #include "client/screen/screens/pause/PauseScreen.hpp"
 #include "util/Resources.hpp"
+#include "client/systems/config/UiExperiments.hpp"
+#include "client/ui/ExperimentMenu.hpp"
 #include <cmath>
 #include <algorithm>
 
@@ -18,7 +20,7 @@ namespace perlin::ui {
         l.y.assign(rows.size(), 0.0f);
         l.rowW.assign(rows.size(), l.w);
         l.visible.assign(rows.size(), 1);
-        const float start = std::max(36.0f, static_cast<float>(guiH) / 6.0f - 12.0f);
+        const float start = l.titleY + 21.0f;
         const float cx = static_cast<float>(guiW) / 2.0f;
         float y = start;
         int col = 0;
@@ -107,7 +109,7 @@ namespace perlin::ui {
         doc.scene.theme = Theme::Options;
         SceneBuilder b(doc.scene.nodes);
         kit::Dim(b, static_cast<float>(guiW), static_cast<float>(guiH), 128);
-        kit::Heading(b, static_cast<float>(guiW), 15, title);
+        kit::Heading(b, static_cast<float>(guiW), l.titleY, title);
         for (int i = 0; i < l.count; i++) {
             const size_t k = static_cast<size_t>(i);
             const OptionsRow& row = rows[k];
@@ -115,7 +117,7 @@ namespace perlin::ui {
                 continue;
             if (row.header) {
                 kit::Label(b, 0, static_cast<float>(static_cast<int>(l.y[k])), static_cast<float>(guiW),
-                           "hdr", kit::Plain(row.label));
+                           "hdr", kit::Auto(row.label, row.formatted));
                 continue;
             }
             if (row.label.empty() && row.value.empty())
@@ -499,44 +501,49 @@ namespace perlin::ui {
         const float xs1 = static_cast<float>(x1), xs2 = static_cast<float>(x1 + 104);
         SceneBuilder b(doc.scene.nodes);
         kit::Dim(b, static_cast<float>(guiW), static_cast<float>(guiH), 64);
-        kit::Heading(b, static_cast<float>(guiW), 40, t.title);
-        kit::Button(b, "resume", xs1, static_cast<float>(top + 54), 204, kit::Plain(t.back));
-        kit::Button(b,
-                    t.showAdvancements ? "advancements"
-                    : t.showJavaStats  ? "javastats"
-                                       : "feedback",
-                    xs1, static_cast<float>(top + 78), 100,
-                    kit::Plain(t.showAdvancements ? t.advancements
-                               : t.showJavaStats  ? t.stats
-                                                  : t.feedback));
-        kit::Button(b, "players", xs2, static_cast<float>(top + 78), 100, kit::Plain(t.players));
-        kit::Button(b, "options", xs1, static_cast<float>(top + 102), 100, kit::Plain(t.options));
-        {
-            SceneNode& wardrobe = kit::Button(b, "wardrobe", static_cast<float>(x1 + 208),
-                                              static_cast<float>(top + 102), 20, {});
-            SceneNode glyph;
-            glyph.kind = SceneNode::Image;
-            glyph.x = 4;
-            glyph.y = 4;
-            glyph.w = 12;
-            glyph.h = 12;
-            glyph.z = "3";
-            glyph.src = "textures/ui/glyph_skin_pack.png";
-            wardrobe.children.push_back(std::move(glyph));
-        }
-        kit::Button(b, "world", xs2, static_cast<float>(top + 102), 100, kit::Plain(t.world));
-        kit::Button(b, "mods", xs1, static_cast<float>(top + 126), t.showJavaStats ? 100 : 204,
-                    kit::Plain(t.mods));
-        if (t.showJavaStats) {
-            kit::Button(b, "javaadvancements", xs2, static_cast<float>(top + 126), 100,
-                        kit::Plain(t.advancements));
-        }
-        kit::Button(b, "quit", xs1, static_cast<float>(quitY), 204, kit::Plain(t.quit));
-        if (t.showReplay) {
-            kit::Button(b, kPauseReplayStartId, static_cast<float>(x1), static_cast<float>(top + 150), 100.0f,
-                        kit::Plain(t.replayStart), t.replayRecording);
-            kit::Button(b, kPauseReplayStopId, static_cast<float>(x1 + 104), static_cast<float>(top + 150),
-                        100.0f, kit::Plain(t.replayStop), !t.replayRecording);
+        if (UiExperiments()) {
+            AddExperimentMenu(b, t, guiW, guiH);
+        } else {
+            kit::Heading(b, static_cast<float>(guiW), 40, t.title);
+            kit::Button(b, "resume", xs1, static_cast<float>(top + 54), 204, kit::Plain(t.back));
+            kit::Button(b,
+                        t.showAdvancements ? "advancements"
+                        : t.showJavaStats  ? "javastats"
+                                           : kPauseReportId,
+                        xs1, static_cast<float>(top + 78), 100,
+                        kit::Plain(t.showAdvancements ? t.advancements
+                                   : t.showJavaStats  ? t.stats
+                                                      : t.report));
+            kit::Button(b, "players", xs2, static_cast<float>(top + 78), 100, kit::Plain(t.players));
+            kit::Button(b, "options", xs1, static_cast<float>(top + 102), 100, kit::Plain(t.options));
+            {
+                SceneNode& wardrobe = kit::Button(b, "wardrobe", static_cast<float>(x1 + 208),
+                                                  static_cast<float>(top + 102), 20, {});
+                SceneNode glyph;
+                glyph.kind = SceneNode::Image;
+                glyph.x = 4;
+                glyph.y = 4;
+                glyph.w = 12;
+                glyph.h = 12;
+                glyph.z = "3";
+                glyph.src = "textures/ui/glyph_skin_pack.png";
+                wardrobe.children.push_back(std::move(glyph));
+            }
+            kit::Button(b, "world", xs2, static_cast<float>(top + 102), 100, kit::Plain(t.world));
+            kit::Button(b, "mods", xs1, static_cast<float>(top + 126), t.showJavaStats ? 100 : 204,
+                        kit::Plain(t.mods));
+            if (t.showJavaStats) {
+                kit::Button(b, "javaadvancements", xs2, static_cast<float>(top + 126), 100,
+                            kit::Plain(t.advancements));
+            }
+            kit::Button(b, "quit", xs1, static_cast<float>(quitY), 204, kit::Plain(t.quit));
+            if (t.showReplay) {
+                kit::Button(b, kPauseReplayStartId, static_cast<float>(x1), static_cast<float>(top + 150),
+                            100.0f, kit::Plain(t.replayStart), t.replayRecording);
+                kit::Button(b, kPauseReplayStopId, static_cast<float>(x1 + 104),
+                            static_cast<float>(top + 150), 100.0f, kit::Plain(t.replayStop),
+                            !t.replayRecording);
+            }
         }
         if (t.showPanel) {
             const int pw = 150;

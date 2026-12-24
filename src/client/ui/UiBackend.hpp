@@ -1,14 +1,17 @@
 #pragma once
+#include "client/ui/Notifications.hpp"
 #include "client/ui/Scene.hpp"
 
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace perlin {
     class RenderContext;
+    struct Texture;
 }
 
 namespace perlin::ui {
@@ -22,7 +25,7 @@ namespace perlin::ui {
         bool Ready() const {
             return ready;
         }
-        using ImageSource = std::function<bool(const std::string& url, std::string& bytes)>;
+        using ImageSource = std::function<bool(const std::string& url, Texture& image)>;
         void SetImageSource(ImageSource source);
 
         void Resize(int guiW, int guiH, int scale);
@@ -38,6 +41,7 @@ namespace perlin::ui {
         }
         bool SetOverlay(SceneDoc&& doc, std::string& error);
         void ClearOverlay();
+        std::string AddGalleryImage(Texture texture);
         // Detached outgoing forms render without participating in hover or input.
         bool DetachOverlay(std::chrono::steady_clock::time_point deadline);
         bool SetExitOverlay(const SceneDoc& doc, std::string& error);
@@ -53,13 +57,24 @@ namespace perlin::ui {
             return SetServerLayer(doc.scene, error);
         }
         void ClearServerLayer();
+        Notifications::Target RenderNotification(Notifications::Frame frame, bool menuCard, float pointerX,
+                                                 float pointerY, bool titleFooter);
+        void SetPrimaryDown(bool down);
         bool HasPluginLayer() const;
         bool HasOverlay() const;
         void MoveOverlayElement(const char* id, int guiX, int guiY);
 
         void MouseMove(float guiX, float guiY);
         std::string OverlayHover();
+        SceneHit OverlayHit();
         std::string OverlayHoveredAnimatedWidget();
+        // Where the overlay leaves room for the player's 3D model, in GUI units.
+        struct PlayerPreview {
+            float x = 0, y = 0, w = 0, h = 0;
+            float clipLeft = 0, clipTop = 0, clipRight = 0, clipBottom = 0;
+            bool followsCursor = false, turnsWithDrag = false;
+        };
+        std::optional<PlayerPreview> OverlayPlayer();
         bool OverlayHoverClickSound(std::string& name, float& volume, float& pitch);
         std::string HoverLink();
         void Update();

@@ -1,6 +1,7 @@
 #include "client/systems/javashaders/SamplerRename.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <set>
 #include <string>
 
@@ -20,8 +21,8 @@ namespace perlin::jshader {
             bool Declares(size_t token) const {
                 return declarationTokens.contains(token);
             }
-            bool IsSampler(const Tok& t) const {
-                return t.kind == Tok::Ident && names.contains(t.text);
+            bool IsSampler(const Tok& token) const {
+                return token.kind == Tok::Ident && names.contains(token.text);
             }
         };
 
@@ -30,21 +31,21 @@ namespace perlin::jshader {
             std::string name;
         };
 
-        SamplerUniforms FindSamplerUniforms(const std::vector<Tok>& t) {
+        SamplerUniforms FindSamplerUniforms(const std::vector<Tok>& tokens) {
             SamplerUniforms found;
-            for (size_t i = 0; i < t.size(); i++) {
-                if (t[i].kind != Tok::Ident || t[i].text != "uniform")
+            for (size_t i = 0; i < tokens.size(); i++) {
+                if (tokens[i].kind != Tok::Ident || tokens[i].text != "uniform")
                     continue;
                 bool opaque = false;
-                for (size_t k = i + 1; k < t.size() && t[k].text != ";"; k++) {
-                    if (t[k].kind != Tok::Ident)
+                for (size_t k = i + 1; k < tokens.size() && tokens[k].text != ";"; k++) {
+                    if (tokens[k].kind != Tok::Ident)
                         continue;
-                    if (IsOpaqueType(t[k].text)) {
+                    if (IsOpaqueType(tokens[k].text)) {
                         opaque = true;
                         continue;
                     }
-                    if (opaque && !IsQualifier(t[k].text) && !IsType(t[k].text)) {
-                        found.names.insert(t[k].text);
+                    if (opaque && !IsQualifier(tokens[k].text) && !IsType(tokens[k].text)) {
+                        found.names.insert(tokens[k].text);
                         found.declarationTokens.insert(k);
                     }
                 }
@@ -54,19 +55,19 @@ namespace perlin::jshader {
 
         class TypeNames {
         public:
-            explicit TypeNames(const std::vector<Tok>& tokens) : t(tokens) {
-                for (size_t i = 0; i + 1 < t.size(); i++)
-                    if (t[i].text == "struct" && t[i + 1].kind == Tok::Ident)
-                        structs.insert(t[i + 1].text);
+            explicit TypeNames(const std::vector<Tok>& source) : tokens(source) {
+                for (size_t i = 0; i + 1 < tokens.size(); i++)
+                    if (tokens[i].text == "struct" && tokens[i + 1].kind == Tok::Ident)
+                        structs.insert(tokens[i + 1].text);
             }
 
             bool IsTypeAt(size_t k) const {
-                return t[k].kind == Tok::Ident && !IsOpaqueType(t[k].text) &&
-                       (IsType(t[k].text) || structs.contains(t[k].text));
+                return tokens[k].kind == Tok::Ident && !IsOpaqueType(tokens[k].text) &&
+                       (IsType(tokens[k].text) || structs.contains(tokens[k].text));
             }
 
         private:
-            const std::vector<Tok>& t;
+            const std::vector<Tok>& tokens;
             std::set<std::string> structs;
         };
 
@@ -74,146 +75,150 @@ namespace perlin::jshader {
             return kLocalPrefix + name;
         }
 
-        void RenameMemberAccesses(std::vector<Tok>& t, const SamplerUniforms& samplers) {
-            for (size_t i = 1; i < t.size(); i++)
-                if (samplers.IsSampler(t[i]) && t[i - 1].text == ".")
-                    t[i].text = Renamed(t[i].text);
+        void RenameMemberAccesses(std::vector<Tok>& tokens, const SamplerUniforms& samplers) {
+            for (size_t i = 1; i < tokens.size(); i++)
+                if (samplers.IsSampler(tokens[i]) && tokens[i - 1].text == ".")
+                    tokens[i].text = Renamed(tokens[i].text);
         }
 
-        size_t DeclarationStart(const std::vector<Tok>& t, size_t at, size_t headerStart) {
-            size_t b = at;
-            int d = 0;
-            while (b > headerStart) {
-                const std::string& y = t[b - 1].text;
-                if (y == ")" || y == "]") {
-                    d++;
-                } else if (y == "(" || y == "[") {
-                    if (d == 0)
+        size_t DeclarationStart(const std::vector<Tok>& tokens, size_t at, size_t headerStart) {
+            size_t start = at;
+            int depth = 0;
+            while (start > headerStart) {
+                const std::string& previous = tokens[start - 1].text;
+                if (previous == ")" || previous == "]") {
+                    depth++;
+                } else if (previous == "(" || previous == "[") {
+                    if (depth == 0)
                         break;
-                    d--;
-                } else if (d == 0 && (y == ";" || y == "{" || y == "}")) {
+                    depth--;
+                } else if (depth == 0 && (previous == ";" || previous == "{" || previous == "}")) {
                     break;
                 }
-                b--;
+                start--;
             }
-            while (b < at && t[b].kind == Tok::Ident && IsQualifier(t[b].text))
-                b++;
-            return b;
+            while (start < at && tokens[start].kind == Tok::Ident && IsQualifier(tokens[start].text))
+                start++;
+            return start;
         }
 
-        bool DeclaresLocal(const std::vector<Tok>& t, const TypeNames& types, size_t j, size_t headerStart) {
+        bool DeclaresLocal(const std::vector<Tok>& tokens, const TypeNames& types, size_t j,
+                           size_t headerStart) {
             if (j > 0 && types.IsTypeAt(j - 1))
                 return true;
-            if (j == 0 || t[j - 1].text != ",")
+            if (j == 0 || tokens[j - 1].text != ",")
                 return false;
-            const size_t b = DeclarationStart(t, j, headerStart);
-            if (b >= j || !types.IsTypeAt(b))
+            const size_t start = DeclarationStart(tokens, j, headerStart);
+            if (start >= j || !types.IsTypeAt(start))
                 return false;
-            if (b > 0 && t[b - 1].text == "(")
+            if (start > 0 && tokens[start - 1].text == "(")
                 return false;
-            return !(b + 1 < t.size() && t[b + 1].text == "(");
+            return !(start + 1 < tokens.size() && tokens[start + 1].text == "(");
         }
 
         // The declaration is renamed, but its initializer still sees the old
         // scope (e.g. vec4 tex = texture(tex, uv)). Nested blocks must not
         // rename sampler references before or after the local's lifetime.
-        size_t DeclaratorEnd(const std::vector<Tok>& t, size_t at, size_t limit) {
+        size_t DeclaratorEnd(const std::vector<Tok>& tokens, size_t at, size_t limit) {
             int depth = 0;
             for (size_t k = at + 1; k < limit; ++k) {
-                const auto& x = t[k].text;
-                if (x == "(" || x == "[" || x == "{")
+                const auto& word = tokens[k].text;
+                if (word == "(" || word == "[" || word == "{")
                     ++depth;
-                else if (x == ")" || x == "]" || x == "}") {
+                else if (word == ")" || word == "]" || word == "}") {
                     if (depth == 0)
                         return k;
                     --depth;
-                } else if (depth == 0 && (x == "," || x == ";")) {
+                } else if (depth == 0 && (word == "," || word == ";")) {
                     return k;
                 }
             }
             return limit;
         }
 
-        std::vector<Scope> FindShadowingScopes(const std::vector<Tok>& t, const SamplerUniforms& samplers,
-                                               const TypeNames& types) {
+        // A declaration in a for initializer is scoped to the loop, including a single-statement body.
+        size_t LocalScopeEnd(const std::vector<Tok>& tokens, const std::vector<size_t>& ends,
+                             const std::vector<size_t>& parentheses, size_t blockEnd) {
+            for (auto it = parentheses.rbegin(); it != parentheses.rend(); ++it) {
+                if (*it == 0 || tokens[*it - 1].text != "for")
+                    continue;
+                const size_t body = ends[*it];
+                if (body >= tokens.size())
+                    break;
+                if (tokens[body].text == "{")
+                    return std::min(blockEnd, ends[body]);
+                return std::min(blockEnd, DeclaratorEnd(tokens, body, blockEnd) + 1);
+            }
+            return blockEnd;
+        }
+
+        std::vector<Scope> FindShadowingScopes(const std::vector<Tok>& tokens,
+                                               const SamplerUniforms& samplers, const TypeNames& types) {
             std::vector<Scope> scopes;
-            std::vector<size_t> ends(t.size(), t.size()), opens;
-            for (size_t i = 0; i < t.size(); ++i) {
-                const auto& x = t[i].text;
-                if (x == "{" || x == "(") {
+            std::vector<size_t> ends(tokens.size(), tokens.size()), opens;
+            for (size_t i = 0; i < tokens.size(); ++i) {
+                const auto& word = tokens[i].text;
+                if (word == "{" || word == "(") {
                     opens.push_back(i);
-                } else if ((x == "}" || x == ")") && !opens.empty()) {
+                } else if ((word == "}" || word == ")") && !opens.empty()) {
                     ends[opens.back()] = i + 1;
                     opens.pop_back();
                 }
             }
             size_t headerStart = 0;
-            std::vector<size_t> blocks, parens;
-            for (size_t i = 0; i < t.size(); ++i) {
-                const auto& x = t[i].text;
-                if (x == "{") {
+            std::vector<size_t> blocks, parentheses;
+            for (size_t i = 0; i < tokens.size(); ++i) {
+                const auto& word = tokens[i].text;
+                if (word == "{") {
                     blocks.push_back(i);
-                } else if (x == "}") {
+                } else if (word == "}") {
                     if (!blocks.empty())
                         blocks.pop_back();
                     if (blocks.empty())
                         headerStart = i + 1;
-                } else if (x == "(") {
-                    parens.push_back(i);
-                } else if (x == ")") {
-                    if (!parens.empty())
-                        parens.pop_back();
-                } else if (x == ";" && blocks.empty() && parens.empty()) {
+                } else if (word == "(") {
+                    parentheses.push_back(i);
+                } else if (word == ")") {
+                    if (!parentheses.empty())
+                        parentheses.pop_back();
+                } else if (word == ";" && blocks.empty() && parentheses.empty()) {
                     headerStart = i + 1;
                 }
-                if (!samplers.IsSampler(t[i]) || samplers.Declares(i) ||
-                    !DeclaresLocal(t, types, i, headerStart))
+                if (!samplers.IsSampler(tokens[i]) || samplers.Declares(i) ||
+                    !DeclaresLocal(tokens, types, i, headerStart))
                     continue;
                 if (blocks.empty()) {
-                    if (parens.empty())
+                    if (parentheses.empty())
                         continue; // a duplicate global declaration is invalid GLSL
                     // Function parameter (including prototypes).
-                    const size_t body = ends[parens.front()];
-                    const size_t end = body < t.size() && t[body].text == "{" ? ends[body] : body;
-                    scopes.push_back({i, body, end, x});
+                    const size_t body = ends[parentheses.front()];
+                    const size_t end = body < tokens.size() && tokens[body].text == "{" ? ends[body] : body;
+                    scopes.push_back({i, body, end, word});
                     continue;
                 }
-                size_t end = ends[blocks.back()];
-                // A declaration in a for initializer is scoped to that loop.
-                for (auto it = parens.rbegin(); it != parens.rend(); ++it) {
-                    if (*it == 0 || t[*it - 1].text != "for")
-                        continue;
-                    const size_t body = ends[*it];
-                    if (body < t.size()) {
-                        if (t[body].text == "{")
-                            end = std::min(end, ends[body]);
-                        else
-                            end = std::min(end, DeclaratorEnd(t, body, end) + 1);
-                    }
-                    break;
-                }
-                scopes.push_back({i, DeclaratorEnd(t, i, end), end, x});
+                const size_t end = LocalScopeEnd(tokens, ends, parentheses, ends[blocks.back()]);
+                scopes.push_back({i, DeclaratorEnd(tokens, i, end), end, word});
             }
             return scopes;
         }
 
-        void RenameInScopes(std::vector<Tok>& t, const SamplerUniforms& samplers,
+        void RenameInScopes(std::vector<Tok>& tokens, const SamplerUniforms& samplers,
                             const std::vector<Scope>& scopes) {
-            for (const Scope& sc : scopes) {
-                t[sc.declaration].text = Renamed(sc.name);
-                for (size_t j = sc.begin; j < sc.end; ++j)
-                    if (t[j].kind == Tok::Ident && t[j].text == sc.name && !samplers.Declares(j))
-                        t[j].text = Renamed(sc.name);
+            for (const Scope& scope : scopes) {
+                tokens[scope.declaration].text = Renamed(scope.name);
+                for (size_t j = scope.begin; j < scope.end; ++j)
+                    if (tokens[j].kind == Tok::Ident && tokens[j].text == scope.name && !samplers.Declares(j))
+                        tokens[j].text = Renamed(scope.name);
             }
         }
     }
 
-    void RenameShadowedSamplers(std::vector<Tok>& t) {
-        const SamplerUniforms samplers = FindSamplerUniforms(t);
+    void RenameShadowedSamplers(std::vector<Tok>& tokens) {
+        const SamplerUniforms samplers = FindSamplerUniforms(tokens);
         if (samplers.names.empty())
             return;
-        const TypeNames types(t);
-        RenameMemberAccesses(t, samplers);
-        RenameInScopes(t, samplers, FindShadowingScopes(t, samplers, types));
+        const TypeNames types(tokens);
+        RenameMemberAccesses(tokens, samplers);
+        RenameInScopes(tokens, samplers, FindShadowingScopes(tokens, samplers, types));
     }
 }

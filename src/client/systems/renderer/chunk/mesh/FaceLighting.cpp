@@ -2,7 +2,7 @@
 
 namespace perlin::mesh_detail {
     float VerticalFaceShade(TerrainLighting lighting, bool up) {
-        if (lighting == TerrainLighting::BedrockNether)
+        if (UsesNetherLighting(lighting))
             return BedrockVerticalFaceDimming(Dimension::Nether, up);
         return up ? kShadeTop : kShadeBottom;
     }
@@ -51,33 +51,34 @@ namespace perlin::mesh_detail {
         return PackedLight{l[0] * 16, l[1] * 16};
     }
 
-    CornerShade BlockMesher::ShadeCorner(const int center[3], const int normal[3], int axis1, int axis2,
-                                         int d1, int d2, const int first[3], float shadeCenter,
-                                         PackedLight lightCenter) const {
-        int e1[3] = {center[0], center[1], center[2]};
-        int e2[3] = {center[0], center[1], center[2]};
-        int corner[3] = {center[0], center[1], center[2]};
-        e1[axis1] += d1;
-        e2[axis2] += d2;
-        corner[axis1] += d1;
-        corner[axis2] += d2;
-        const bool open1 = !cache.Occ(e1[0] + normal[0], e1[1] + normal[1], e1[2] + normal[2]);
-        const bool open2 = !cache.Occ(e2[0] + normal[0], e2[1] + normal[1], e2[2] + normal[2]);
-        const int fallback[3] = {center[0] + first[0], center[1] + first[1], center[2] + first[2]};
-        const int* diagonal = (!open1 && !open2) ? fallback : corner;
-        const float cornerShade = AoShade(cache, library, diagonal[0], diagonal[1], diagonal[2]);
-        const PackedLight cornerLight = LightAt(diagonal);
-        const float a1 = AoShade(cache, library, e1[0], e1[1], e1[2]);
-        const float a2 = AoShade(cache, library, e2[0], e2[1], e2[2]);
-        const PackedLight blended = BlendCorner(LightAt(e1), LightAt(e2), cornerLight, lightCenter);
-        return CornerShade{(a1 + a2 + cornerShade + shadeCenter) * 0.25f,
-                           static_cast<float>(blended.block) / 16.0f,
-                           static_cast<float>(blended.sky) / 16.0f};
+    bool BlockMesher::EvenLight(const int center[3], const int normal[3], int axis1, int axis2) const {
+        constexpr ptrdiff_t kStride[3] = {1, 18 * 18, 18};
+        const int cx = center[0], cy = center[1], cz = center[2];
+        const int rx = normal[0] ? 0 : 1, ry = normal[1] ? 0 : 1, rz = normal[2] ? 0 : 1;
+        if (tFullbright || cx - rx < -1 || cx + rx > 16 || cz - rz < -1 || cz + rz > 16 ||
+            cy - ry < std::max(cache.yBase, lighting.yBase) ||
+            cy + ry >= std::min(cache.yBase + cache.yRows, lighting.yBase + lighting.rows))
+            return false;
+        const auto cell = static_cast<ptrdiff_t>(cache.Idx(cx, cy, cz));
+        const uint8_t* dimmed = cache.aoCell.data() + cell;
+        const uint8_t* light = lighting.packed.data() + cell + (cache.yBase - lighting.yBase) * kStride[1];
+        const ptrdiff_t s1 = kStride[axis1], s2 = kStride[axis2];
+        for (const ptrdiff_t a : {-s1, ptrdiff_t{0}, s1})
+            for (const ptrdiff_t b : {a - s2, a, a + s2})
+                if (dimmed[b] != 0 || light[b] != light[0])
+                    return false;
+        return true;
     }
 
     void BlockMesher::ShadeFace(const int center[3], const int normal[3], int axis1, int axis2,
                                 const int first[3], float shadeCenter, PackedLight lightCenter,
                                 CornerShade out[2][2]) const {
+        if (EvenLight(center, normal, axis1, axis2)) {
+            out[0][0] = out[0][1] = out[1][0] = out[1][1] =
+                CornerShade{1.0f, static_cast<float>(lightCenter.block) / 16.0f,
+                            static_cast<float>(lightCenter.sky) / 16.0f};
+            return;
+        }
         // Every tap is within one block of the centre: when that whole 3x3x3 box is inside the cache
         // and the light grid, read them by index instead of checking each one's bounds.
         {

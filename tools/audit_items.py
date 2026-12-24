@@ -4,7 +4,7 @@
   python3 tools/audit_items.py --jar minecraft-<ver>-client.jar [--sheets OUTDIR]
 
 Checks, against resources/data:
-  * every Bedrock id (block_states.json + items/extra_items.txt) maps to a Java item
+  * every Bedrock id (block_states.json + tools/modelgen/extra_items.txt) maps to a Java item
     (itemdisplay::JavaItemName, parsed from ItemDisplay.cpp);
   * every "block" item in item_display.json has an inventory mesh in block_models.bin (IMOD);
   * every texture those meshes use was matched to a Bedrock texture exactly (tools/modelgen/texmap.json,
@@ -215,7 +215,7 @@ def main():
     alias = json.load(open(os.path.join(ROOT, 'tools/modelgen/texalias.json')))
     jname = java_name_fn()
     blocks = {s[1].removeprefix('minecraft:') for s in json.load(open(os.path.join(data, 'blocks/block_states.json')))}
-    extra = {l.strip() for l in open(os.path.join(data, 'items/extra_items.txt')) if l.strip() and not l.startswith('#')}
+    extra = {l.strip() for l in open(os.path.join(ROOT, 'tools/modelgen/extra_items.txt')) if l.strip() and not l.startswith('#')}
     rows = disp['items']
     unmapped = sorted(b for b in blocks | extra if jname(b) not in rows)
     print(f'{len(blocks | extra)} Bedrock ids, {len(unmapped)} without a Java item (kept on the Bedrock path):')

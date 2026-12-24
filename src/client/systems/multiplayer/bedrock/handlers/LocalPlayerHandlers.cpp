@@ -1,3 +1,4 @@
+#include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 
@@ -5,39 +6,64 @@ namespace perlin {
     using namespace proto;
     using namespace handlers;
 
+    namespace {
+        void QueueVehicleCorrection(session::MovementState& movement,
+                                    const CorrectPlayerMovePredictionPacket& packet) {
+            if (!std::isfinite(packet.rotation.x) || !std::isfinite(packet.rotation.z) ||
+                (packet.angularVelocity && !std::isfinite(*packet.angularVelocity)))
+                return;
+            session::VehicleCorrection correction;
+            correction.tick = packet.tick;
+            correction.pos[0] = packet.position.x;
+            correction.pos[1] = packet.position.y;
+            correction.pos[2] = packet.position.z;
+            correction.delta[0] = packet.delta.x;
+            correction.delta[1] = packet.delta.y;
+            correction.delta[2] = packet.delta.z;
+            correction.rotation[0] = packet.rotation.x;
+            correction.rotation[1] = packet.rotation.z;
+            correction.angularVelocity = packet.angularVelocity;
+            correction.onGround = packet.onGround;
+            movement.vehicleCorrections.push_back(correction);
+            constexpr size_t maxPendingCorrections = 64;
+            while (movement.vehicleCorrections.size() > maxPendingCorrections)
+                movement.vehicleCorrections.pop_front();
+        }
+    }
+
     void bedrock::Handlers::BindLocalPlayer(GameSession& game) {
         game.On<MovePlayerPacket>([&game](const MovePlayerPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeId != game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeId != game.Movement().runtimeId)
                 return;
             if (!SanePlayerMove(p))
                 return;
             if (p.mode == MovePlayerPacketMode::Rotation) {
-                if (!game.motionState.pose.known)
+                if (!game.Movement().pose.known)
                     return;
                 // PositionMode::OnlyHeadRot leaves position and body yaw unchanged.
-                game.motionState.pose.pitch = p.pitch;
-                game.motionState.pose.headYaw = p.headYaw;
-                game.motionState.pose.onGround = p.onGround;
+                game.Movement().pose.pitch = p.pitch;
+                game.Movement().pose.headYaw = p.headYaw;
+                game.Movement().pose.onGround = p.onGround;
                 session::ServerMotion motion;
                 motion.hasRotation = true;
-                motion.yaw = game.motionState.pose.yaw;
+                motion.yaw = game.Movement().pose.yaw;
                 motion.pitch = p.pitch;
                 game.bedrockPlayer.QueueMotion(motion);
                 return;
             }
             const Vec3F& eye = p.position;
-            const bool loadingPlacement = !game.loadProgress.Initialized();
-            game.loadProgress.spawnPoseConfirmed = true;
-            game.motionState.runtimeId = p.runtimeId;
-            game.motionState.pose = {
+            const bool loadingPlacement = !game.Loading().Initialized();
+            game.Loading().spawnPoseConfirmed = true;
+            game.Movement().runtimeId = p.runtimeId;
+            game.Movement().pose = {
                 eye.x, eye.y - kPlayerEyeHeight, eye.z, p.yaw, p.pitch, p.headYaw, p.onGround, true};
-            game.motionState.haveLastAuthPos = false;
-            game.loadProgress.gotSpawn = true;
+            game.Movement().haveLastAuthPos = false;
+            game.Loading().gotSpawn = true;
             const bool forced =
                 p.mode == MovePlayerPacketMode::Teleport || p.mode == MovePlayerPacketMode::Reset;
             if (forced || loadingPlacement) {
                 if (forced)
-                    game.QueueTeleportAcknowledgment();
+                    game.Movement().pendingTeleportAck = true;
                 session::ServerMotion motion;
                 motion.poseChanged = true;
                 motion.teleport = forced;
@@ -53,39 +79,37 @@ namespace perlin {
         });
 
         game.On<DeathInfoPacket>([&game](const DeathInfoPacket& p) {
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
-            const std::string text = ui::FormatTextPacket(2, true, std::string(), p.cause, p.messages);
+            const std::string text = ui::FormatTextPacket(static_cast<int>(TextPacketType::Translation), true,
+                                                          std::string(), p.cause, p.messages);
             Log("bedrock", "death_info {} -> {}", p.cause, text);
-            std::lock_guard<std::mutex> lk(player.deathMutex);
             player.deathCause = text;
             player.deathPending = true;
         });
 
         game.On<RespawnPacket>([&game](const RespawnPacket& p) {
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             Log("bedrock", "Respawn pos=({},{},{}) state={}", p.position.x, p.position.y, p.position.z,
                 static_cast<int>(p.state));
-            if (p.state != 1)
+            constexpr uint8_t serverReady = 1;
+            if (p.state != serverReady)
                 return;
-            {
-                std::lock_guard<std::mutex> lk(player.deathMutex);
-                player.deathCause.clear();
-                player.deathPending = false;
-            }
+            player.deathCause.clear();
+            player.deathPending = false;
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
-                game.loadProgress.spawnPoseConfirmed = true;
-                game.motionState.pose = {p.position.x,
-                                         p.position.y - kPlayerEyeHeight,
-                                         p.position.z,
-                                         game.motionState.pose.yaw,
-                                         game.motionState.pose.pitch,
-                                         game.motionState.pose.headYaw,
-                                         false,
-                                         true};
-                game.loadProgress.gotSpawn = true;
-                game.motionState.haveLastAuthPos = false;
+                game.Loading().spawnPoseConfirmed = true;
+                game.Movement().pose = {p.position.x,
+                                        p.position.y - kPlayerEyeHeight,
+                                        p.position.z,
+                                        game.Movement().pose.yaw,
+                                        game.Movement().pose.pitch,
+                                        game.Movement().pose.headYaw,
+                                        false,
+                                        true};
+                game.Loading().gotSpawn = true;
+                game.Movement().haveLastAuthPos = false;
                 session::ServerMotion motion;
                 motion.poseChanged = true;
                 motion.teleport = true;
@@ -93,8 +117,8 @@ namespace perlin {
                 game.bedrockPlayer.QueueMotion(motion);
             }
             proto::PlayerActionPacket done;
-            done.runtimeEntityId = game.motionState.runtimeId;
-            done.action = static_cast<proto::Action>(7);
+            done.runtimeEntityId = game.Movement().runtimeId;
+            done.action = proto::Action::Respawn;
             done.position = {0, 0, 0};
             done.resultPosition = {0, 0, 0};
             done.face = -1;
@@ -103,47 +127,33 @@ namespace perlin {
         });
 
         game.On<CorrectPlayerMovePredictionPacket>([&game](const CorrectPlayerMovePredictionPacket& p) {
-            if (p.tick == 0 || !SaneWorldPos(p.position.x, p.position.y, p.position.z) ||
-                !std::isfinite(p.delta.x) || !std::isfinite(p.delta.y) || !std::isfinite(p.delta.z))
+            if (p.tick == 0 || game.Movement().ForgetsTick(p.tick) ||
+                !SaneWorldPos(p.position.x, p.position.y, p.position.z) || !std::isfinite(p.delta.x) ||
+                !std::isfinite(p.delta.y) || !std::isfinite(p.delta.z))
                 return;
             if (p.predictionType == CorrectPlayerMovePredictionPacketPredictionType::Vehicle) {
-                if (!std::isfinite(p.rotation.x) || !std::isfinite(p.rotation.z) ||
-                    (p.angularVelocity && !std::isfinite(*p.angularVelocity)))
-                    return;
-                session::VehicleCorrection c;
-                c.tick = p.tick;
-                c.pos[0] = p.position.x;
-                c.pos[1] = p.position.y;
-                c.pos[2] = p.position.z;
-                c.delta[0] = p.delta.x;
-                c.delta[1] = p.delta.y;
-                c.delta[2] = p.delta.z;
-                c.rotation[0] = p.rotation.x;
-                c.rotation[1] = p.rotation.z;
-                c.angularVelocity = p.angularVelocity;
-                c.onGround = p.onGround;
-                std::lock_guard lk(game.motionState.vehicleCorrectionMutex);
-                game.motionState.vehicleCorrections.push_back(c);
-                while (game.motionState.vehicleCorrections.size() > 64)
-                    game.motionState.vehicleCorrections.pop_front();
+                QueueVehicleCorrection(game.Movement(), p);
                 return;
             }
             if (p.predictionType != CorrectPlayerMovePredictionPacketPredictionType::Player)
                 return;
-            game.loadProgress.spawnPoseConfirmed = true;
-            game.motionState.pose.x = p.position.x;
-            game.motionState.pose.y = p.position.y - kPlayerEyeHeight;
-            game.motionState.pose.z = p.position.z;
-            game.motionState.pose.onGround = p.onGround;
-            game.motionState.haveLastAuthPos = false;
-            game.ArmPredictionSync();
-            if (game.motionState.correctionsReceived++ < 5 || game.motionState.correctionsReceived % 100 == 0)
+            game.Loading().spawnPoseConfirmed = true;
+            game.Movement().pose.x = p.position.x;
+            game.Movement().pose.y = p.position.y - kPlayerEyeHeight;
+            game.Movement().pose.z = p.position.z;
+            game.Movement().pose.onGround = p.onGround;
+            game.Movement().haveLastAuthPos = false;
+            game.Movement().ArmPredictionSync();
+            constexpr uint64_t initialCorrectionLogs = 5;
+            constexpr uint64_t correctionLogInterval = 100;
+            if (game.Movement().correctionsReceived++ < initialCorrectionLogs ||
+                game.Movement().correctionsReceived % correctionLogInterval == 0)
                 Log("move", "server correction #{} tick={} pos=({},{},{}) delta=({},{},{})",
-                    game.motionState.correctionsReceived.load(), p.tick, p.position.x, p.position.y,
-                    p.position.z, p.delta.x, p.delta.y, p.delta.z);
+                    game.Movement().correctionsReceived, p.tick, p.position.x, p.position.y, p.position.z,
+                    p.delta.x, p.delta.y, p.delta.z);
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                 Log("move", "correction_received #{} tick={} afterAuthTick={}",
-                    game.motionState.correctionsReceived.load(), p.tick, game.motionState.LastAuthTick());
+                    game.Movement().correctionsReceived, p.tick, game.Movement().LastAuthTick());
             session::ServerMotion motion;
             motion.poseChanged = true;
             motion.correction = true;
@@ -157,7 +167,7 @@ namespace perlin {
         });
 
         game.On<SetEntityMotionPacket>([&game](const SetEntityMotionPacket& p) {
-            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId)
+            if (game.Movement().runtimeId == 0 || p.runtimeEntityId != game.Movement().runtimeId)
                 return;
             if (!std::isfinite(p.velocity.x) || !std::isfinite(p.velocity.y) || !std::isfinite(p.velocity.z))
                 return;
@@ -171,8 +181,8 @@ namespace perlin {
             game.bedrockPlayer.QueueMotion(motion);
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                 Log("move", "motion_received tick={} afterAuthTick={} velocity=({},{},{})", p.tick,
-                    game.motionState.LastAuthTick(), p.velocity.x, p.velocity.y, p.velocity.z);
-            game.NoteKnockback(p.velocity.x, p.velocity.z);
+                    game.Movement().LastAuthTick(), p.velocity.x, p.velocity.y, p.velocity.z);
+            game.Player().NoteKnockback(p.velocity.x, p.velocity.z);
         });
     }
 }

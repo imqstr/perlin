@@ -80,7 +80,8 @@ namespace perlin::mods {
                         for (const char* key : {"main", "entry", "wasm"})
                             if (const json::Value* v = doc.Find(key); v && v->IsString()) {
                                 fs::path rel;
-                                if (SafeRelative(v->StringOrEmpty(), rel) && fs::is_regular_file(dir / rel, ec)) {
+                                if (SafeRelative(v->StringOrEmpty(), rel) &&
+                                    fs::is_regular_file(dir / rel, ec)) {
                                     wasm = dir / rel;
                                     break;
                                 }
@@ -353,6 +354,7 @@ namespace perlin::mods {
             info.enabled = mod->enabled;
             info.loads = mod->loads;
             info.error = mod->error;
+            info.lastEventId = mod->lastEventId.load(std::memory_order_relaxed);
             info.lastEventMs = mod->lastEventMs.load();
             info.observedEvents = mod->observedEvents.load(std::memory_order_relaxed);
             info.averageEventMs = info.observedEvents
@@ -543,6 +545,8 @@ namespace perlin::mods {
             else
                 manifestText = EmbeddedManifest(mod.path);
         }
+        PluginDescriptor descriptor;
+        descriptor.id = mod.name;
         if (!manifestText.empty()) {
             const std::string& text = manifestText;
             json::Value json;
@@ -559,6 +563,13 @@ namespace perlin::mods {
                     meta.displayName = get("name");
                 meta.description = get("description");
                 meta.version = get("version");
+                descriptor.version = meta.version;
+                if (const auto* deps = json.Find("dependencies")) {
+                    if (!deps->IsObject())
+                        descriptor.error = "invalid dependencies";
+                    for (const auto& [id, version] : deps->ObjectOrEmpty())
+                        descriptor.dependencies.push_back({id, version.StringOr("")});
+                }
                 meta.author = get("author");
                 meta.website = get("website");
                 if (const json::Value* v = json.Find("priority"))
@@ -598,6 +609,7 @@ namespace perlin::mods {
                 }
         }
         std::lock_guard lock(mutex);
+        mod.descriptor = std::move(descriptor);
         mod.manifestText = std::move(manifestText);
         mod.settings = std::move(manifestSettings);
         mod.requested = permissions & DangerousMask();
@@ -610,6 +622,14 @@ namespace perlin::mods {
         mod.error.clear();
         mod.revoked = false;
         mod.stuck = false;
+        mod.lastEventId = static_cast<uint32_t>(abi::Event::Load);
+        mod.asyncFrames = false;
+        mod.lastWasTask = false;
+        mod.frameDtAccum = 0;
+        mod.lastFrameAt = {};
+        mod.predictedCostNs = 50000;
+        mod.job.snapshot.reset();
+        mod.job.tasks.clear();
         ReadMeta(mod);
         mod.storage = (fs::path(directory) / (mod.name + ".data")).string();
         LoadKeys(mod);
@@ -706,6 +726,8 @@ namespace perlin::mods {
                                     return a.name == b.name;
                                 }),
                     found.end());
+        std::vector<const FoundMod*> candidates;
+        std::vector<PluginDescriptor> descriptors;
         for (const FoundMod& entry : found) {
             const std::string name = entry.name;
             present.push_back(name);
@@ -727,7 +749,6 @@ namespace perlin::mods {
                 mod->manifest = entry.manifest.string();
                 mod->meta.path.clear();
             }
-            const bool first = mod->stamp == fs::file_time_type::min();
             const bool force = all || std::ranges::find(forced, name) != forced.end();
             const bool changed = stamp != mod->stamp || size != mod->size;
             if (mod->meta.path.empty() || changed || force)
@@ -761,11 +782,28 @@ namespace perlin::mods {
                 mod->size = size;
                 continue;
             }
+            candidates.push_back(&entry);
+            descriptors.push_back(mod->descriptor);
+        }
+        LoadInDependencyOrder(descriptors, [&](size_t i) -> std::string {
+            const auto& entry = *candidates[i];
+            const auto& name = entry.name;
+            auto* mod = Find(name);
+            const auto stamp = entry.stamp;
+            const auto size = entry.size;
+            const bool first = mod->stamp == fs::file_time_type::min();
+            const bool force = all || std::ranges::find(forced, name) != forced.end();
+            const bool changed = stamp != mod->stamp || size != mod->size;
+            if (mod->error.starts_with("dependency: ")) {
+                std::lock_guard lock(mutex);
+                mod->error.clear();
+            }
+            const bool alive = mod->loaded || mod->thread.joinable();
             const bool needLoad =
                 !mod->loaded && mod->error.empty() && !mod->stuck && !mod->thread.joinable();
             const bool reload = force || (changed && (autoReload || first || !mod->loaded));
             if (!reload && !needLoad)
-                continue;
+                return mod->loaded && !mod->stuck ? "" : "load failed";
             if (reload && !first)
                 Log("mods", "{}{}", name, (force ? " reloading" : " changed, reloading"));
             if (alive || mod->stuck) {
@@ -793,6 +831,16 @@ namespace perlin::mods {
             mod->stamp = stamp;
             mod->size = size;
             Load(*mod);
+            return mod->loaded && !mod->stuck ? "" : "load failed";
+        });
+        for (const auto& descriptor : descriptors) {
+            if (descriptor.error.empty() || descriptor.error == "load failed")
+                continue;
+            auto* mod = Find(descriptor.id);
+            if (mod->loaded || mod->thread.joinable())
+                Unload(*mod);
+            std::lock_guard lock(mutex);
+            mod->error = "dependency: " + descriptor.error;
         }
         std::vector<std::unique_ptr<Plugin>> gone;
         {

@@ -1,5 +1,6 @@
 #include "client/systems/sprites/SpecialItemModels.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
+#include "util/Strings.hpp"
 
 #include <algorithm>
 #include <array>
@@ -411,6 +412,54 @@ namespace perlin::ui::special {
         polygon(4, 5, 6, 7, u4, v1, u5, v2, {0, 0, 1});  // south
     }
 
+    namespace {
+        std::string PotSideTexture(std::string_view sherd) {
+            constexpr std::string_view kSherd = "_pottery_sherd";
+            sherd = str::StripAnyNamespace(sherd);
+            if (!sherd.ends_with(kSherd))
+                return "textures/blocks/decorated_pot_side";
+            sherd.remove_suffix(kSherd.size());
+            return "textures/blocks/" + std::string(sherd) + "_pottery_pattern";
+        }
+
+        // A flat face from its top left corner, with its texture rectangle in pixels of a square sheet.
+        void AddSheet(std::vector<attachable::Quad>& out, const glm::mat4& pose, glm::vec3 corner,
+                      glm::vec3 right, glm::vec3 below, glm::vec2 uv, glm::vec2 size, float sheet) {
+            attachable::Quad q;
+            const glm::vec3 p[4] = {corner + right, corner, corner + below, corner + right + below};
+            const glm::vec2 t[4] = {{uv.x + size.x, uv.y}, uv, {uv.x, uv.y + size.y}, uv + size};
+            for (int i = 0; i < 4; i++) {
+                q.p[i] = glm::vec3(pose * glm::vec4(p[i], 1.0f));
+                q.uv[i] = t[i] / sheet;
+            }
+            q.n = glm::normalize(glm::cross(q.p[2] - q.p[1], q.p[0] - q.p[1]));
+            out.push_back(q);
+        }
+    }
+
+    void AddDecoratedPot(std::vector<Part>& out, const glm::mat4& pose, const PotSherds& sherds) {
+        constexpr glm::vec2 kSheet{32, 32};
+        const auto upsideDown = [&](float x, float y, float z) {
+            return glm::rotate(pose * T(x, y, z), kPi, glm::vec3(1, 0, 0));
+        };
+        Part pot;
+        pot.texture = "textures/blocks/decorated_pot_base";
+        AddJavaCube(pot.quads, upsideDown(4, 17, 4), {0, -3, -8}, {8, 3, 8}, {0, 0}, kSheet, -0.1f);
+        AddJavaCube(pot.quads, upsideDown(5, 17, 5), {0, 0, -6}, {6, 1, 6}, {0, 5}, kSheet, 0.2f);
+        AddSheet(pot.quads, pose, {1, 16, 1}, {14, 0, 0}, {0, 0, 14}, {0, 13}, {14, 14}, 32);
+        AddSheet(pot.quads, pose, {15, 0, 1}, {-14, 0, 0}, {0, 0, 14}, {14, 13}, {14, 14}, 32);
+        out.push_back(std::move(pot));
+
+        constexpr glm::vec3 kCorners[] = {{1, 16, 1}, {1, 16, 15}, {15, 16, 1}, {15, 16, 15}};
+        constexpr glm::vec3 kRights[] = {{0, 0, 14}, {14, 0, 0}, {-14, 0, 0}, {0, 0, -14}};
+        for (size_t side = 0; side < sherds.size(); ++side) {
+            Part part;
+            part.texture = PotSideTexture(sherds[side]);
+            AddSheet(part.quads, pose, kCorners[side], kRights[side], {0, -16, 0}, {1, 0}, {14, 16}, 16);
+            out.push_back(std::move(part));
+        }
+    }
+
     bool VisibleIcon(const std::vector<uint8_t>& pixels) {
         for (size_t i = 3; i < pixels.size(); i += 4) {
             if (pixels[i])
@@ -463,6 +512,10 @@ namespace perlin::ui::special {
             out.push_back(std::move(p));
             return true;
         }
+        if (type == "decorated_pot") {
+            AddDecoratedPot(out, local * px);
+            return true;
+        }
         if (type == "shulker_box") {
             // ShulkerModel shell, closed: base and lid both hang from (0, 24, 0).
             Part p;
@@ -512,7 +565,10 @@ namespace perlin::ui::special {
         if (type == "copper_golem_statue") {
             const std::string texture = CopperGolemTexture(entry.Arg("texture"));
             const Def def = CopperGolemDef(texture.c_str());
-            EmitDef(def, kFloorPlacement, out);
+            // The statue item supplies its own origin and half-turn. Convert the
+            // model axes before applying it, leaving the placed block independent.
+            const auto placement = entry.hasLocal ? local * S(-1, -1, 1) * px : kFloorPlacement;
+            EmitDef(def, placement, out);
             return !out.empty();
         }
         return false;

@@ -306,11 +306,22 @@ namespace perlin {
     }
 
     Environment SampleEnvironment(const EnvironmentInput& input) {
+        return EnvironmentSampler{}.Sample(input);
+    }
+
+    Environment EnvironmentSampler::Sample(const EnvironmentInput& input) {
         const double floored = std::floor(input.ticks);
         const float partial = static_cast<float>(input.ticks - floored);
         const int64_t tick = static_cast<int64_t>(floored);
-        const Environment last = Evaluate(input, tick - 1);
-        Environment now = Evaluate(input, tick);
+        EnvironmentInput wanted = input;
+        wanted.ticks = floored;
+        if (sampled != wanted) {
+            if (sampled)
+                sampled->ticks += 1.0;
+            last = sampled == wanted ? now : Evaluate(input, tick - 1);
+            now = Evaluate(input, tick);
+            sampled = wanted;
+        }
 
         const auto mix = [partial](auto a, auto b) {
             return glm::mix(a, b, partial);

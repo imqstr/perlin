@@ -1,17 +1,23 @@
-#include "client/features/mods/ModsInternal.hpp"
-#include "network/NetherNet.hpp"
 #include "client/features/mods/ModHost.hpp"
-
+#include "client/systems/bindings/Keys.hpp"
+#include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include "client/ui/HudRenderers.hpp"
-#include "client/ui/ItemTooltip.hpp"
+#include "world/level/Dimension.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
-#include <filesystem>
-#include <thread>
+#include <cstdio>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace perlin {
     namespace {
@@ -29,6 +35,31 @@ namespace perlin {
 
     }
     void ModHost::ApplyModDebugLines(std::vector<std::string>& left, std::vector<std::string>& right) {
+        if (mods::showPluginStats) {
+            const auto now = Clock::now();
+            if (now >= nextPluginStats) {
+                nextPluginStats = now + std::chrono::milliseconds(250);
+                pluginStats = {"Mods (F3+M) | last event | count | last / avg / peak (ms)"};
+                for (const auto& mod : deps.manager.List()) {
+                    if (!mod.enabled)
+                        continue;
+                    if (pluginStats.size() > 12) {
+                        pluginStats.emplace_back("...");
+                        break;
+                    }
+                    char stats[128];
+                    std::snprintf(stats, sizeof(stats), " | %llu | %.2f / %.2f / %.2f",
+                                  static_cast<unsigned long long>(mod.observedEvents), mod.lastEventMs,
+                                  mod.averageEventMs, mod.peakEventMs);
+                    const std::string event(abi::SnakeName(static_cast<abi::Event>(mod.lastEventId)));
+                    pluginStats.push_back(mod.name.substr(0, 40) + " " + mod.state + " | " +
+                                          (event.empty() ? "-" : event) + stats);
+                    if (!mod.error.empty())
+                        pluginStats.push_back(mod.error.substr(0, 100));
+                }
+            }
+            right.insert(right.end(), pluginStats.begin(), pluginStats.end());
+        }
         std::lock_guard lock(modHooks.mutex);
         for (const auto& [plugin, d] : modHooks.debug) {
             left.insert(left.end(), d.left.begin(), d.left.end());
@@ -42,7 +73,6 @@ namespace perlin {
         if (Clock::now() >= until)
             return;
         if (!f.enabled) {
-
             fog.environmentalStart = fog.renderDistanceStart = 1e6f;
             fog.environmentalEnd = fog.renderDistanceEnd = 1e6f + 1.0f;
             return;
@@ -59,7 +89,7 @@ namespace perlin {
     }
 
     int ModHost::ModFrameLimit(int fps) const {
-        auto& hooks = const_cast<ModHooks&>(modHooks);
+        const auto& hooks = modHooks;
         std::lock_guard lock(hooks.mutex);
         if (hooks.frame.empty())
             return fps;
@@ -81,7 +111,9 @@ namespace perlin {
         if (!mm.Wants(abi::Event::Interact))
             return false;
         abi::Writer w;
-        w.write(abi::EventInteract{kind, x, y, z, static_cast<abi::Face>(std::clamp(face, 0, 5)), entity});
+        const int blockFace =
+            std::clamp(face, static_cast<int>(abi::Face::Down), static_cast<int>(abi::Face::East));
+        w.write(abi::EventInteract{kind, x, y, z, static_cast<abi::Face>(blockFace), entity});
         return mm.Dispatch(abi::Event::Interact, w, 20.0);
     }
 
@@ -252,7 +284,7 @@ namespace perlin {
         if (Clock::now() >= modHooks.time.first)
             return false;
 
-        worldTicks = std::floor(worldTicks / 24000.0) * 24000.0 + modHooks.time.second.timeOfDay;
+        worldTicks = std::floor(worldTicks / kTicksPerDay) * kTicksPerDay + modHooks.time.second.timeOfDay;
         return true;
     }
 
@@ -288,13 +320,21 @@ namespace perlin {
         if (v.fields.has(F::LeftHanded))
             hand.leftHanded = v.leftHanded;
         if (v.fields.has(F::Arm)) {
-            hand.armX = v.armX, hand.armY = v.armY, hand.armZ = v.armZ;
-            hand.armRotX = v.armRotX, hand.armRotY = v.armRotY, hand.armRotZ = v.armRotZ;
+            hand.armX = v.armX;
+            hand.armY = v.armY;
+            hand.armZ = v.armZ;
+            hand.armRotX = v.armRotX;
+            hand.armRotY = v.armRotY;
+            hand.armRotZ = v.armRotZ;
             hand.armScale = v.armScale;
         }
         if (v.fields.has(F::Item)) {
-            hand.itemX = v.itemX, hand.itemY = v.itemY, hand.itemZ = v.itemZ;
-            hand.itemRotX = v.itemRotX, hand.itemRotY = v.itemRotY, hand.itemRotZ = v.itemRotZ;
+            hand.itemX = v.itemX;
+            hand.itemY = v.itemY;
+            hand.itemZ = v.itemZ;
+            hand.itemRotX = v.itemRotX;
+            hand.itemRotY = v.itemRotY;
+            hand.itemRotZ = v.itemRotZ;
             hand.itemScale = v.itemScale;
         }
         return hand;
@@ -411,7 +451,7 @@ namespace perlin {
 
         static bool wasIn = false;
         static int wasDim = -1;
-        const bool in = live && live->GetState() == GameSession::State::InGame;
+        const bool in = live && live->Connection().InGame();
         const int dim = in ? live->World().DimensionId() : -1;
         if (wasIn && (!in || dim != wasDim))
             mm.Dispatch(abi::Event::LevelUnloaded);
@@ -492,6 +532,11 @@ namespace perlin {
                 if (b.def.screen == screen && (screen != abi::Screen::Custom || b.plugin == owner))
                     buttons.push_back(b);
         }
+        const auto containsPointer = [&mx, &my](const ModHooks::Button& button) {
+            const auto& bounds = button.def;
+            return mx >= bounds.x && mx < static_cast<float>(bounds.x) + bounds.width && my >= bounds.y &&
+                   my < static_cast<float>(bounds.y) + bounds.height;
+        };
         static bool wasDown = false;
         const bool down = deps.input.IsMouseDown(0);
         const bool clicked = down && !wasDown;
@@ -515,13 +560,14 @@ namespace perlin {
                         it = buttons.begin();
                     modHooks.customFocus = it->def.id;
                 }
-                if (clicked)
-                    for (const auto& b : buttons)
-                        if (mx >= b.def.x && mx < float(b.def.x) + b.def.width && my >= b.def.y &&
-                            my < float(b.def.y) + b.def.height) {
-                            modHooks.customFocus = b.def.id;
+                if (clicked) {
+                    for (const auto& button : buttons) {
+                        if (containsPointer(button)) {
+                            modHooks.customFocus = button.def.id;
                             break;
                         }
+                    }
+                }
                 focused = modHooks.customFocus;
                 activate = action && !modHooks.customActivateDown && !clicked;
                 modHooks.customTabDown = tab;
@@ -530,11 +576,11 @@ namespace perlin {
         }
         bool fired = false;
         for (const ModHooks::Button& b : buttons) {
-            const bool hover = mx >= b.def.x && mx < float(b.def.x) + b.def.width && my >= b.def.y &&
-                               my < float(b.def.y) + b.def.height;
+            const bool hover = containsPointer(b);
             const bool hasFocus = screen == abi::Screen::Custom && focused == b.def.id;
             modScreenButtons.push_back({b.def, hover || hasFocus});
-            if ((hover && clicked || hasFocus && activate) && (!fired || screen != abi::Screen::Custom)) {
+            const bool pressed = (hover && clicked) || (hasFocus && activate);
+            if (pressed && (!fired || screen != abi::Screen::Custom)) {
                 fired = true;
                 abi::Writer w;
                 w.write(abi::EventScreenButton{b.def.id});

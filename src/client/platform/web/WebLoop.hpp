@@ -20,21 +20,27 @@ namespace perlin {
             return state;
         }
 
-        inline void ApplySchedule(LoopState& s) {
-            const Schedule requested = s.schedule();
-            if (requested == s.applied)
+        constexpr int TimingMode(ScheduleMode mode) {
+            if (mode == ScheduleMode::Refresh)
+                return EM_TIMING_RAF;
+            if (mode == ScheduleMode::Immediate)
+                return EM_TIMING_SETIMMEDIATE;
+            return EM_TIMING_SETTIMEOUT;
+        }
+
+        inline void ApplySchedule(LoopState& loop) {
+            const Schedule requested = loop.schedule();
+            if (requested == loop.applied)
                 return;
-            const auto oldMode = s.applied.mode;
-            const bool first = s.applied.interval < 0;
-            int mode = requested.mode == ScheduleMode::Refresh     ? EM_TIMING_RAF
-                       : requested.mode == ScheduleMode::Immediate ? EM_TIMING_SETIMMEDIATE
-                                                                   : EM_TIMING_SETTIMEOUT;
+            const auto oldMode = loop.applied.mode;
+            const bool first = loop.applied.interval < 0;
+            const int mode = TimingMode(requested.mode);
             if (emscripten_set_main_loop_timing(mode, requested.interval) != 0) {
                 // Some runtimes do not expose setImmediate. A zero-delay timer
                 // still yields independently of the display's refresh rate.
                 emscripten_set_main_loop_timing(EM_TIMING_SETTIMEOUT, 0);
             }
-            s.applied = requested;
+            loop.applied = requested;
             if (first || (oldMode == ScheduleMode::Refresh) != (requested.mode == ScheduleMode::Refresh))
                 Log("web", "frame scheduler: {}",
                     requested.mode == ScheduleMode::Refresh ? "refresh synchronized"
@@ -42,17 +48,17 @@ namespace perlin {
         }
 
         inline void Tick() {
-            LoopState* s = State();
-            if (!s)
+            LoopState* loop = State();
+            if (!loop)
                 return;
-            if (!s->frame()) {
+            if (!loop->frame()) {
                 emscripten_cancel_main_loop();
                 State() = nullptr;
-                s->finish();
-                delete s;
+                loop->finish();
+                delete loop;
                 return;
             }
-            ApplySchedule(*s);
+            ApplySchedule(*loop);
         }
     }
 

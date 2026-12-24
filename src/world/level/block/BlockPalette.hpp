@@ -1,46 +1,38 @@
 #pragma once
+#include "world/level/block/Blocks.hpp"
+
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
-#include <map>
 #include <unordered_set>
 #include <vector>
 
 namespace perlin {
 
+    // How the connected server numbers its blocks, over the ids of BlockRegistry.
     class BlockPalette {
     public:
-        static constexpr size_t kMaxLocal = 65536;
-
+        explicit BlockPalette(BlockRegistry& registry) : registry(registry) {}
         static BlockPalette& Instance();
+        BlockRegistry& Registry() const {
+            return registry;
+        }
 
-        static int32_t AirHash();
-        struct StateValue {
-            enum Kind { Bool, Int, String } kind = Bool;
-            int32_t i = 0;
-            std::string s;
-        };
-        static int32_t HashState(const std::string& name,
-                                 const std::vector<std::pair<std::string, StateValue>>& sortedStates);
-
+        // Adds the blocks of a newer game version and the names the resource packs use.
         bool LoadVanillaDefinitions(const std::string& mojangBlocksJsonPath);
-        bool LoadServerStates(const std::string& path);
-        bool LoadServerStatesText(const std::string& text, const std::string& source);
-        bool NamesLoaded() const {
-            return namesLoaded;
+        bool DefinitionsLoaded() const {
+            return definitionsLoaded.load(std::memory_order_acquire);
         }
-        std::vector<std::pair<int32_t, std::string>> OneStatePerName() const;
-        int32_t FindHash(const std::string& fullName, const std::string& key,
-                         const std::string& valueText) const;
-        int32_t FindHashMatching(const std::string& name,
-                                 const std::vector<std::pair<std::string, std::string>>& properties) const;
-        size_t StateCount() const {
-            return nameByHash.size();
-        }
+        std::string ResourcePackKey(const std::string& fullName) const;
 
-        uint16_t Intern(int32_t networkId);
+        // Call after the registry loaded.
+        bool LoadVersions(const std::string& versionsJson);
+        bool SequenceLoaded() const;
+        void UseProtocol(int protocol);
+
         void SetSequential(bool on);
         bool Sequential() const {
             return sequential.load(std::memory_order_acquire);
@@ -51,103 +43,70 @@ namespace perlin {
         int32_t SequentialAir() const {
             return sequentialAir.load(std::memory_order_acquire);
         }
-        void AppendSequence(int32_t hash);
-        void TruncateSequence();
-        bool LoadVersionDeltas(const std::string& text);
-        void UseProtocol(int protocol);
-        int SequenceProtocol() const {
-            return sequenceProtocol;
-        }
-        bool SequenceLoaded() const {
-            return !baseSequence.empty();
-        }
-        size_t SequenceCount() const {
-            std::lock_guard lock(mutex);
-            return sequence.size();
-        }
-        static uint64_t NameSortKey(const std::string& name);
+        // Counted only while the server numbers its blocks in sequence.
+        size_t SequenceCount() const;
+
         struct CustomRun {
             std::string name;
             std::vector<int32_t> hashes;
         };
+        // Replaces the custom blocks of the last server.
         void InsertCustomRuns(std::vector<CustomRun> runs);
         bool CalibrateSequence(int32_t serverAirId);
-        bool SequenceVerified() const {
-            std::lock_guard<std::mutex> lk(mutex);
-            return layoutVerified;
-        }
+        bool SequenceVerified() const;
+
         uint16_t InternRuntime(int32_t runtimeId);
         std::string RuntimeName(int32_t runtimeId) const;
         int32_t RuntimeId(uint16_t local) const;
-        bool LearnName(int32_t networkId, const std::string& name);
         // The runtime ID to predict when placing a held block item. Returns 0
         // when no state can be chosen safely.
         int32_t PlacementRuntimeId(const std::string& itemName, int32_t heldRuntimeId);
-        void LearnState(int32_t networkId, const std::string& name,
-                        std::vector<std::pair<std::string, StateValue>> states);
-        int32_t NetworkId(uint16_t local) const;
-
-        int32_t CurrentHash(uint16_t local) const;
-        std::string Name(uint16_t local) const;
-        std::vector<std::pair<std::string, StateValue>> States(uint16_t local) const;
-        int StateInt(uint16_t local, const std::string& key, int fallback) const;
-        uint16_t LadderFacing(int face);
-        std::string StateString(uint16_t local, const std::string& key, const std::string& fallback) const;
-        bool HasState(uint16_t local, const std::string& key) const;
-        size_t Count() const {
-            return count.load(std::memory_order_acquire);
-        }
-
-        std::vector<std::string> AllNames() const;
-        std::string ResourcePackKey(const std::string& fullName) const;
-        bool BlockHasProperty(const std::string& fullName, const std::string& prop) const;
-        std::vector<std::string> BlockProperties(const std::string& fullName) const;
+        // The ladder on this side of a block, or air for the top and the bottom.
+        uint16_t LadderFacing(int face) const;
+        // A Java shulker box. Bedrock has no such state: it keeps the direction in the block entity.
+        uint16_t ShulkerBox(const std::string& name, int face);
+        int ShulkerBoxFace(uint16_t local, int told) const;
 
     private:
-        BlockPalette();
-        std::atomic<int32_t> sequentialAir{-1};
-
-        std::atomic<bool> namesLoaded{false};
-        std::mutex loadMutex;
-        std::unordered_map<int32_t, std::string> nameByHash;
-        std::unordered_map<int32_t, std::vector<std::pair<std::string, StateValue>>> statesByHash;
-        std::unordered_map<std::string, std::string> rpKeyByName;
-        std::unordered_map<std::string, std::vector<std::string>> propsByName;
-
-        mutable std::mutex mutex;
-        mutable std::mutex learnedMutex;
-        std::unordered_map<int32_t, std::string> learned;
-        std::unordered_map<int32_t, std::vector<std::pair<std::string, StateValue>>> learnedStates;
-        std::unordered_map<int32_t, uint16_t> localByNet;
-        std::atomic<bool> sequential{false};
-        std::vector<int32_t> sequence;
-        std::unordered_map<int32_t, int32_t> sequenceIndex;
-        bool sequenceFrozen = false;
-        size_t vanillaSequence = 0;
-        std::vector<int32_t> baseSequence;
-        std::unordered_set<int32_t> reservedHashes;
-        std::unordered_set<int32_t> dataDrivenHashes;
-        std::unordered_set<int32_t> versionHidden;
         struct VersionDelta {
             int before = 0;
-            int protocol = 0;
             std::unordered_set<std::string> removed;
-            std::map<std::string, std::vector<std::pair<std::string, StateValue>>> pinned;
+            std::map<std::string, StateList> pinned;
         };
+        struct Slot {
+            uint16_t id = 0;
+            uint64_t key = 0;
+        };
+
+        void ChangeLayoutLocked(bool appended);
+        void EnsureLayoutLocked();
+        void HideOtherVersionsLocked();
+        void SortOutRunsLocked();
+        void BuildLayoutLocked(bool appended);
+
+        BlockRegistry& registry;
+
+        std::atomic<bool> definitionsLoaded{false};
+        std::mutex loadMutex;
+        std::unordered_map<std::string, std::string> rpKeyByName;
+
+        std::atomic<bool> sequential{false};
+        std::atomic<int32_t> sequentialAir{-1};
+        mutable std::mutex mutex;
+        std::vector<Slot> baseSequence, sequence;
+        std::unordered_map<uint16_t, int32_t> sequenceIndex;
+        std::unordered_set<uint16_t> dataDriven;
+        std::unordered_set<uint16_t> versionHidden;
         std::vector<VersionDelta> versionDeltas;
         // Blocks a newer version removed, with the first protocol without them.
         // block_states.json keeps their states so older protocols still count them.
         std::unordered_map<std::string, int> retiredSince;
-        bool versionDeltasLoaded = false;
         int sequenceProtocol = 0;
-        std::vector<uint64_t> baseKeys, sequenceKeys;
-        std::vector<int32_t> netByLocal;
         std::vector<CustomRun> customRuns;
         std::unordered_set<std::string> keptDataDriven;
         bool layoutVerified = false;
         bool layoutAppended = false;
-        void BuildLayoutLocked(bool appended);
-        std::atomic<size_t> count{1};
+        bool layoutStale = false, versionStale = false, runsStale = false;
     };
 
 }

@@ -1,16 +1,16 @@
 #include "client/systems/entity/EntityView.hpp"
 #include "client/systems/resources/PlayerHeadTextures.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/model/ProjectileMotion.hpp"
+#include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
 #include <string_view>
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/entity/NametagGlyphMesh.hpp"
-#include "client/systems/model/ClassicVisuals.hpp"
+#include "client/systems/actor/ClassicVisuals.hpp"
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/entity/EntityColor.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/entity/CapeGeometry.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
 
@@ -19,7 +19,7 @@
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
-#include "client/systems/entity/EntityScale.hpp"
+#include "client/systems/actor/EntityScale.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/sprites/ItemData.hpp"
@@ -46,7 +46,7 @@
 #include "util/Log.hpp"
 #include "client/systems/resources/Brand.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include "client/systems/sprites/PerlinBadge.hpp"
+#include "client/systems/sprites/ClientBadge.hpp"
 #include "util/Strings.hpp"
 #include "util/Angles.hpp"
 
@@ -383,8 +383,7 @@ namespace perlin::entity {
             return;
         if (uiAssets.VanillaRoot().empty())
             return;
-        ui::McFont& font = ui::McFont::Instance();
-        ui::SyncFontTexture(*renderer, font, fontSync, false);
+        ui::SyncFontTexture(*renderer, font, fontSync);
         fontTexture = fontSync.handle;
         const bool packLit = renderer->JavaPackDrawing();
         BlockEntityScene scene;
@@ -394,9 +393,10 @@ namespace perlin::entity {
         scene.light = in.light;
         scene.lightLevels = in.lightLevels;
         scene.packLit = packLit;
+        scene.bedrockStyle = in.bedrockStyle;
         scene.font = &font;
         scene.signTextAvailable = fontTexture != 0;
-        BlockEntityBatches batches = BuildBlockEntityBatches(draws, scene);
+        BlockEntityBatches batches = BuildBlockEntityBatches(draws, scene, blockEntityPieces);
 
         const auto submit = [&](MeshBatch& batch, uint32_t texture, float cutoff, const char* blockEntity,
                                 bool textBe = false) {
@@ -426,12 +426,12 @@ namespace perlin::entity {
                 draw.vertexLight = batch.light.data();
             renderer->UiSubmit(UiLayer::World, draw);
         };
-        for (auto& [texture, batch] : batches.skulls)
+        for (auto& [texture, batch] : batches.models)
             if (!batch.overlay)
-                submit(batch, TextureByPath(texture), 0.1f, SkullBlockName(texture));
-        for (auto& [texture, batch] : batches.skulls)
+                submit(batch, TextureByPath(texture), 0.1f, batch.block);
+        for (auto& [texture, batch] : batches.models)
             if (batch.overlay)
-                submit(batch, TextureByPath(texture), -1.0f, SkullBlockName(texture));
+                submit(batch, TextureByPath(texture), -1.0f, batch.block);
         for (auto& [color, batch] : batches.beds)
             submit(batch, TextureByPath(BedTextureName(color)), 0.0f, BedBlockName(color));
         submit(batches.text, fontTexture, 0.1f, "minecraft:oak_sign", true);

@@ -1,10 +1,12 @@
 #pragma once
+#include "client/systems/multiplayer/bedrock/SubChunkQueue.hpp"
 
 #include <condition_variable>
 #include <thread>
 #include <tuple>
 #include <unordered_map>
 #include "world/level/Level.hpp"
+#include "world/level/chunk/ChunkBounds.hpp"
 #include "world/level/chunk/ChunkLoadOrder.hpp"
 #include "protocol/Packets.hpp"
 #include "util/ThreadPool.hpp"
@@ -22,14 +24,15 @@
 #include <vector>
 
 namespace perlin {
-    class GameSession;
     struct SubChunkData;
-    struct DimensionInfo;
+    struct DimensionRange;
     struct MovementProtocolTestAccess;
     struct ChunkPipelineTestAccess;
 }
 
 namespace perlin::bedrock {
+    class GameSession;
+
     struct ChunkPipeline {
         explicit ChunkPipeline(GameSession& game);
         void Reload();
@@ -37,7 +40,7 @@ namespace perlin::bedrock {
         int PendingSubChunkRequests() const;
 
     private:
-        friend class perlin::GameSession;
+        friend class GameSession;
         friend struct perlin::MovementProtocolTestAccess;
         friend struct perlin::ChunkPipelineTestAccess;
         friend class Interactions;
@@ -64,7 +67,7 @@ namespace perlin::bedrock {
         };
         struct PreparedSubChunk {
             int absY = 0;
-            Chunk::PreparedSection storage;
+            SectionBlocks storage;
         };
         std::thread thread;
         std::unique_ptr<ThreadPool> decodePool;
@@ -87,20 +90,27 @@ namespace perlin::bedrock {
         enum class BarrierResult { Ready, Cancelled, Reentrant };
 
         static uint64_t ReceivedGeneration(const Level& level);
-        void Enqueue(const Level& level, uint32_t id, const std::vector<uint8_t>& body,
-                     const net::context::Settings& codec);
+        void Enqueue(const Level& level, uint32_t id, std::vector<uint8_t> body,
+                     const net::context::Settings& codec, bool besidePlayer = false);
+        size_t Waiting();
         bool TakeBatch(std::deque<ChunkPacket>& batch);
         bool IsCurrent(const ChunkPacket& packet);
         void Finish(ChunkPacket& packet);
         bool Backpressured();
         BarrierResult WaitForEarlierWork(const Level& level, uint64_t generation);
+        // The next movement tick must see every block change beside the player that was received. Terrain
+        // ahead in the queue does not hold the frame up for longer than this.
+        void SettleBlocksBesidePlayer(std::chrono::milliseconds longest = std::chrono::milliseconds(4));
+        // False when the work was cancelled.
+        bool WaitFor(std::unique_lock<std::mutex>& lock, uint64_t sequence,
+                     std::optional<std::chrono::milliseconds> longest = {});
         void WaitUntilIdle();
         bool Idle();
         void CancelQueuedWorkLocked();
         void CancelQueuedWork();
         bool Rewind(Level& level, int64_t epoch);
         void ClearBlobWaits();
-        // Both operations require the request lock. A reload retains the known columns.
+        // Both need requestMutex. A reload retains the known columns.
         void ClearRequests();
         void ClearColumns();
 
@@ -109,35 +119,14 @@ namespace perlin::bedrock {
         bool stop = false;
         bool busy = false;
         uint64_t submitted = 0, completed = 0, cancellation = 0;
+        uint64_t lastBesidePlayer = 0;
         uint32_t barrierWaiters = 0;
         std::thread::id workerId;
 
-        std::set<std::tuple<int, int, int, int>> requestedSlots;
-        class NearestQueue {
-        public:
-            using Key = std::tuple<int, int, int, int>;
-            NearestQueue();
-            NearestQueue(const NearestQueue&) = delete;
-            NearestQueue& operator=(const NearestQueue&) = delete;
-            void clear();
-            void SetCenter(int x, int z);
-            void push(const Key& k);
-            bool empty() const;
-            size_t size() const;
-            Key front() const;
-            void pop();
-            template <class Pred> void EraseIf(Pred&& pred) {
-                std::erase_if(set, pred);
-            }
-
-        private:
-            struct Less {
-                const NearestQueue* q;
-                bool operator()(const Key& a, const Key& b) const;
-            };
-            int cx = 0, cz = 0;
-            std::set<Key, Less> set;
-        };
+        // Requests, asked by the session's owner and answered on the chunk worker. Taken after commitMutex.
+        mutable std::mutex requestMutex;
+        std::set<bedrock::SubChunkQueue::Key> requestedSlots;
+        using NearestQueue = SubChunkQueue;
         NearestQueue reqQueue;
         NearestQueue reqQueueFar;
         struct ColumnInfo {
@@ -145,13 +134,27 @@ namespace perlin::bedrock {
             std::vector<uint8_t> biomes;
         };
         std::unordered_map<ChunkPos, ColumnInfo, ChunkPosHash> columns;
-        int nearRadius = 1 << 20;
-        int lodScanCentre[2] = {INT32_MIN, INT32_MIN};
-        int lodScanRadius = -1;
-        std::map<std::tuple<int, int, int, int>, std::chrono::steady_clock::time_point> inflight;
-        std::map<std::tuple<int, int, int, int>, int> retries;
+        std::map<bedrock::SubChunkQueue::Key, std::chrono::steady_clock::time_point> inflight;
+        std::map<bedrock::SubChunkQueue::Key, int> retries;
         static constexpr int kMaxSubChunkRetries = 3;
         std::map<std::pair<int, int>, int> colPending;
+        SeenChunkColumns seenColumns;
+
+        std::atomic<int> nearRadius{1 << 20};
+        std::atomic<int64_t> lastColumnMs{0};
+        std::atomic<uint64_t> subChunksApplied{0};
+        // Guarded by commitMutex.
+        struct Counters {
+            uint64_t levelChunks = 0, subChunkReplies = 0;
+            std::array<uint64_t, 8> results{};
+        };
+        Counters counters;
+
+        // Only the session's owner uses these.
+        int lodScanCentre[2] = {INT32_MIN, INT32_MIN};
+        int lodScanRadius = -1;
+        uint64_t filledColumns = 0, requestsSent = 0;
+        std::chrono::steady_clock::time_point nextBlobSweep{}, nextRequestSweep{}, lastFill{}, lastStatLog{};
 
         struct BlobWait {
             std::vector<uint64_t> hashes;
@@ -159,7 +162,7 @@ namespace perlin::bedrock {
             std::vector<bool> filled;
             size_t missing = 0;
             std::optional<proto::LevelChunkPacket> column;
-            std::tuple<int, int, int, int> slot{};
+            bedrock::SubChunkQueue::Key slot{};
             ChunkLoadContext context;
             std::vector<uint8_t> tail;
             std::chrono::steady_clock::time_point askedAt;
@@ -171,7 +174,7 @@ namespace perlin::bedrock {
         std::unordered_map<uint64_t, std::vector<uint64_t>> blobWaiters;
         std::atomic<uint64_t> statBlobHit{0}, statBlobMiss{0};
         struct SubChunkBody {
-            std::tuple<int, int, int, int> key{};
+            bedrock::SubChunkQueue::Key key{};
             ChunkLoadContext context;
             std::vector<uint8_t> owned;
             const std::vector<uint8_t>* borrowed = nullptr;
@@ -198,18 +201,19 @@ namespace perlin::bedrock {
         std::shared_ptr<DeferredChunkChanges> ActiveChunkChanges(int x, int y, int z);
         void ApplyPendingChunkChanges(const ChunkLoadContext& context, PreparedSubChunk& prepared) const;
         bool HasNewerChunkBlockEntity(const ChunkLoadContext& context, int x, int y, int z) const;
-        size_t ApplyBiomeColumn(int cx, int cz, const uint8_t* data, size_t size,
-                                const DimensionInfo& dim);
+        size_t ApplyBiomeColumn(int cx, int cz, const uint8_t* data, size_t size, const DimensionRange& dim);
         void Run();
         void Start();
         void Stop();
         void ResetTracking();
         void ForgetColumnRequestsIf(const std::function<bool(const ChunkPos&)>& discard,
                                     bool forgetLoadOrder = true);
-        void CompleteRequest(const std::tuple<int, int, int, int>& key, bool retry);
-        void DropSlot(const std::tuple<int, int, int, int>& key, std::vector<std::pair<int, int>>& completed);
+        void CompleteRequest(const bedrock::SubChunkQueue::Key& key, bool retry);
+        void DropSlot(const bedrock::SubChunkQueue::Key& key, std::vector<std::pair<int, int>>& completed);
         void FinishColumns(const std::vector<std::pair<int, int>>& columns);
         void LogChunkStats();
+        bool FindBlob(uint64_t hash, std::vector<uint8_t>& out);
+        void KeepBlob(uint64_t hash, const std::vector<uint8_t>& blob);
         bool LoadBlobs(BlobWait& wait, std::vector<uint64_t>& missing, std::vector<uint64_t>& have);
         void SendBlobStatus(const std::vector<uint64_t>& missing, const std::vector<uint64_t>& have);
         void HandleCachedColumn(const proto::LevelChunkPacket& packet, const ChunkLoadContext& context);

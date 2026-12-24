@@ -32,7 +32,7 @@ namespace perlin::ui::draw {
         virtual void Skewed(uint32_t texture, const float xy[8], const float uv[8], uint32_t color) = 0;
     };
 
-    Face FaceFromFamily(const std::string& family, float size, bool bold, bool italic);
+    Face FaceFromFamily(std::string_view family, float size, bool bold, bool italic);
     FontMetrics MetricsFor(const Face& face);
     float ExactStringWidth(const Face& face, std::string_view text);
     int StringWidth(const Face& face, const std::string& text);

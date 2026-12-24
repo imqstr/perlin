@@ -1,6 +1,7 @@
 #pragma once
-#include "network/NetherNetJoin.hpp"
+#include "network/nethernet/Join.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -10,9 +11,9 @@
 
 namespace perlin::session {
 
-    enum class BatchCompression : uint8_t { Zlib = 0x00, Snappy = 0x01, None = 0xFF };
-
-    BatchCompression SelectBatchCompression(uint16_t algorithm, uint16_t threshold, size_t size);
+    enum class JoinRecovery { None, Transport, UncachedLogin };
+    JoinRecovery RecoverJoin(bool direct, bool realm, bool transfer, bool lost, int reason,
+                             std::string_view message, bool packsCompleted, bool startGameSeen);
 
     struct LoginProtocolSelection {
         enum class Source { Transport, Override, Advertisement, Transfer, CurrentRetry };
@@ -58,6 +59,11 @@ namespace perlin::session {
         return localLoopback && !initialized ? std::min(requested, 2) : requested;
     }
 
+    // What the device can show at most. The game keeps it between 5 and 28, whatever the player asks for.
+    constexpr uint8_t AnnouncedMaxRadius(int maxViewDistance) {
+        return static_cast<uint8_t>(std::clamp(maxViewDistance, 5, 28));
+    }
+
     template <class ColumnReady>
     bool TerrainFootprintReady(double x, double z, double padding, ColumnReady&& ready) {
         constexpr double blockLimit = std::numeric_limits<int>::max();
@@ -93,6 +99,18 @@ namespace perlin::session {
         // PlayerSpawn is the server's spawn permission. Some servers wait for
         // the initialization ACK before delivering the remaining terrain.
         return initialRemoteSpawn && poseKnown;
+    }
+
+    // What must have arrived before a dimension change is acknowledged, and how long to wait for it.
+    struct DimensionArrival {
+        double terrainPadding;
+        std::chrono::milliseconds patience;
+    };
+    // A server that announces the spawn has sent what it wants to send, and may hold back the rest
+    // until the acknowledgement.
+    constexpr DimensionArrival DimensionArrivalFor(bool localLoopback, bool spawnAnnounced) {
+        return {.terrainPadding = localLoopback || spawnAnnounced ? 0.5 : 16.0,
+                .patience = std::chrono::milliseconds(spawnAnnounced ? 1000 : 4000)};
     }
 
     constexpr size_t SubChunkRequestAllowance(size_t outstanding, bool initialized) {

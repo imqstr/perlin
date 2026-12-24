@@ -37,9 +37,11 @@ namespace perlin::diagnostics {
 #endif
         ConfigureProfile(request, environment);
         const auto& settings = Profile();
-        const char* mode = request.mode == ProfileMode::Normal  ? "normal-cli"
-                           : request.mode == ProfileMode::Views ? "views-cli"
-                                                                : "environment";
+        const char* mode = "environment";
+        if (request.mode == ProfileMode::Normal)
+            mode = "normal-cli";
+        else if (request.mode == ProfileMode::Views)
+            mode = "views-cli";
         std::printf("[diagnostics] profile_config=v2 profile=%s frame_stats=%g profile_views=%s source=%s "
                     "env_profile=%s env_frame_stats=%s env_profile_views=%s\n",
                     settings.enabled ? "true" : "false", settings.statsSeconds,

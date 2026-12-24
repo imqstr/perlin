@@ -2,9 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cmath>
-#include <cstdio>
 #include <string_view>
+#include <utility>
 
 namespace perlin::ui {
     static bool BuiltinFormatCodeColor(char code, uint32_t& rgb);
@@ -170,31 +169,34 @@ namespace perlin::ui {
 
     namespace {
 
-        size_t CodepointBytes(const std::string& s, size_t i) {
-            const unsigned char b = static_cast<unsigned char>(s[i]);
-            const size_t n = b < 0x80           ? 1
-                             : (b >> 5) == 0x6  ? 2
-                             : (b >> 4) == 0xE  ? 3
-                             : (b >> 3) == 0x1E ? 4
-                                                : 1;
-            return std::min(n, s.size() - i);
+        size_t CodepointBytes(const std::string& text, size_t offset) {
+            // Unknown codes still consume a complete character, or the remaining truncated bytes.
+            const auto lead = static_cast<unsigned char>(text[offset]);
+            size_t length = 1;
+            if ((lead & 0xe0) == 0xc0)
+                length = 2;
+            else if ((lead & 0xf0) == 0xe0)
+                length = 3;
+            else if ((lead & 0xf8) == 0xf0)
+                length = 4;
+            return std::min(length, text.size() - offset);
         }
 
-        bool IsSection(const std::string& s, size_t i) {
-            return i + 2 < s.size() && static_cast<unsigned char>(s[i]) == 0xC2 &&
-                   static_cast<unsigned char>(s[i + 1]) == 0xA7;
+        bool HasSectionSign(const std::string& text, size_t offset) {
+            return static_cast<unsigned char>(text[offset]) == 0xC2 &&
+                   static_cast<unsigned char>(text[offset + 1]) == 0xA7;
         }
     }
 
-    bool IsFormatCode(const std::string& text, size_t i) {
-        return IsSection(text, i);
+    bool IsFormatCode(const std::string& text, size_t offset) {
+        return offset + 2 < text.size() && HasSectionSign(text, offset);
     }
 
     std::string StripFormatCodes(const std::string& text) {
         std::string out;
         out.reserve(text.size());
         for (size_t i = 0; i < text.size();) {
-            if (IsSection(text, i)) {
+            if (IsFormatCode(text, i)) {
                 i += 2 + CodepointBytes(text, i + 2);
                 continue;
             }
@@ -208,6 +210,7 @@ namespace perlin::ui {
             static const char* const kClasses[] = {
                 "il!|'.,:;", "tI[] ", "fk<>(){}*\"",
                 "abcdeghjmnopqrsuvwxyz0123456789ABCDEFGHJKLMNOPQRSTUVWXYZ"};
+            // Preserve the process-wide xorshift32 sequence. Only replaceable glyphs advance it.
             static uint32_t state = 0x9E3779B9u;
             std::string out = in;
             for (char& c : out) {
@@ -229,7 +232,7 @@ namespace perlin::ui {
     std::vector<FormatRun> ParseFormatCodes(const std::string& text, bool breaks) {
         std::vector<FormatRun> runs;
         std::string chunk;
-        FormatState st;
+        FormatState style;
         std::string carry;
         const auto flush = [&](bool last = false) {
             if (chunk.empty())
@@ -244,26 +247,25 @@ namespace perlin::ui {
                 carry.clear();
             }
             FormatRun run;
-            run.text = st.obfuscated ? Scramble(chunk) : chunk;
-            run.hasColor = st.hasColor;
-            run.rgb = st.rgb;
-            run.bold = st.bold;
-            run.italic = st.italic;
-            run.strike = st.strike;
-            run.underline = st.underline;
+            run.text = style.obfuscated ? Scramble(chunk) : chunk;
+            run.hasColor = style.hasColor;
+            run.rgb = style.rgb;
+            run.bold = style.bold;
+            run.italic = style.italic;
+            run.strike = style.strike;
+            run.underline = style.underline;
             runs.push_back(std::move(run));
             chunk.clear();
         };
         for (size_t i = 0; i < text.size();) {
-            if (IsSection(text, i)) {
+            if (IsFormatCode(text, i)) {
                 flush();
-                st.Apply(static_cast<unsigned char>(text[i + 2]));
+                style.Apply(static_cast<unsigned char>(text[i + 2]));
                 i += 2 + CodepointBytes(text, i + 2);
                 continue;
             }
 
-            if (i + 1 < text.size() && static_cast<unsigned char>(text[i]) == 0xC2 &&
-                static_cast<unsigned char>(text[i + 1]) == 0xA7) {
+            if (i + 1 < text.size() && HasSectionSign(text, i)) {
                 i += 2;
                 continue;
             }
@@ -273,9 +275,9 @@ namespace perlin::ui {
             if (c == '\n') {
                 if (breaks) {
                     flush();
-                    FormatRun br;
-                    br.lineBreak = true;
-                    runs.push_back(std::move(br));
+                    FormatRun lineBreak;
+                    lineBreak.lineBreak = true;
+                    runs.push_back(std::move(lineBreak));
                 } else
                     chunk += ' ';
                 continue;

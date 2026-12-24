@@ -1,3 +1,5 @@
+#include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
+#include "client/systems/particle/BlockHitEvent.hpp"
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 
@@ -7,8 +9,8 @@ namespace perlin {
 
     void bedrock::Handlers::BindLevel(GameSession& game) {
         game.On<LevelEventPacket>([&game](const LevelEventPacket& p) {
-            auto& changes = game.blockChanges;
-            auto& world = game.worldState;
+            auto& changes = game.BlockChanges();
+            auto& world = game.World();
 
             if (p.event == LevelEventPacketEvent::BlockStartBreak ||
                 p.event == LevelEventPacketEvent::BlockStopBreak ||
@@ -16,7 +18,6 @@ namespace perlin {
                 const int bx = static_cast<int>(std::floor(p.position.x)),
                           by = static_cast<int>(std::floor(p.position.y)),
                           bz = static_cast<int>(std::floor(p.position.z));
-                std::lock_guard lock(changes.crackMutex);
                 const auto now = std::chrono::steady_clock::now();
                 const auto it = std::ranges::find_if(changes.crackStates,
                                                      [&](const session::BlockChanges::CrackState& c) {
@@ -26,20 +27,29 @@ namespace perlin {
                     if (it != changes.crackStates.end())
                         changes.crackStates.erase(it);
                 } else {
-                    if (it == changes.crackStates.end()) {
+                    const bool fresh = it == changes.crackStates.end();
+                    // A speed update belongs to an existing break, never to the block
+                    // placed after it or to an already cancelled break.
+                    if (fresh && p.event == LevelEventPacketEvent::BlockBreakSpeed)
+                        return;
+                    bool present = false;
+                    const uint16_t cur = game.NetLevel().GetBlock(bx, by, bz, present);
+                    if (!present || !cur ||
+                        (!fresh && it->targetBlock != cur &&
+                         p.event == LevelEventPacketEvent::BlockBreakSpeed)) {
+                        if (!fresh)
+                            changes.crackStates.erase(it);
+                        return;
+                    }
+                    if (fresh) {
                         if (bx == changes.lastClearedCrack[0] && by == changes.lastClearedCrack[1] &&
                             bz == changes.lastClearedCrack[2] &&
                             now - changes.lastClearedAt < std::chrono::milliseconds(750))
                             return;
-                        bool present = false;
-                        const uint16_t cur = game.netLevel.GetBlock(bx, by, bz, present);
-                        if (present && cur == 0)
-                            return;
                     }
-                    session::BlockChanges::CrackState* c =
-                        it != changes.crackStates.end() ? &*it : &changes.crackStates.emplace_back();
-                    if (it == changes.crackStates.end() ||
-                        c->since == std::chrono::steady_clock::time_point{}) {
+                    session::BlockChanges::CrackState* c = fresh ? &changes.crackStates.emplace_back() : &*it;
+                    if (fresh || c->targetBlock != cur || p.event == LevelEventPacketEvent::BlockStartBreak) {
+                        c->targetBlock = cur;
                         c->x = bx;
                         c->y = by;
                         c->z = bz;
@@ -56,14 +66,15 @@ namespace perlin {
             }
             {
                 const int ev = static_cast<int>(p.event);
-                if ((ev >= 2000 && ev <= 2035) || ev >= 16384) {
+                if ((ev >= 2000 && ev <= 2035) || particle::DecodeBlockHit(ev, p.data) || ev == 3610 ||
+                    ev == 3611 || ev == 3614 || ev == 3615 || ev >= 16384) {
                     session::ParticleEvent pe;
                     pe.event = ev;
                     pe.x = p.position.x;
                     pe.y = p.position.y;
                     pe.z = p.position.z;
                     pe.data = static_cast<int32_t>(p.data);
-                    game.PushParticle(std::move(pe));
+                    game.Events().PushParticle(std::move(pe));
                 }
             }
             const auto named = [&](const char* sound, float volume = 1.0f, float pitch = 1.0f) {
@@ -74,7 +85,7 @@ namespace perlin {
                 r.z = p.position.z;
                 r.volume = volume;
                 r.pitch = pitch;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
             };
             switch (p.event) {
             case LevelEventPacketEvent::SoundClick:
@@ -150,7 +161,7 @@ namespace perlin {
                 r.y = p.position.y;
                 r.z = p.position.z;
                 r.extra = p.data;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
                 break;
             }
             default:
@@ -175,31 +186,26 @@ namespace perlin {
         });
 
         game.On<SetCommandsEnabledPacket>([&game](const SetCommandsEnabledPacket& p) {
-            std::lock_guard<std::mutex> lk(game.worldState.settingsMutex);
-            game.worldState.settings.commandsEnabled = p.enabled;
+            game.World().settings.commandsEnabled = p.enabled;
         });
         game.On<SetDifficultyPacket>([&game](const SetDifficultyPacket& p) {
-            std::lock_guard<std::mutex> lk(game.worldState.settingsMutex);
-            game.worldState.settings.difficulty = static_cast<int>(p.difficulty);
+            game.World().settings.difficulty = static_cast<int>(p.difficulty);
         });
         game.On<GameRulesChangedPacket>([&game](const GameRulesChangedPacket& p) {
-            auto& world = game.worldState;
+            auto& world = game.World();
 
-            {
-                std::lock_guard<std::mutex> lk(world.settingsMutex);
-                for (const GameRuleI32& rule : p.rules) {
-                    std::string name = rule.name;
-                    std::transform(name.begin(), name.end(), name.begin(), ::tolower);
-                    if (const bool* b = std::get_if<bool>(&rule.value))
-                        world.settings.rules[name] = *b ? 1 : 0;
-                    else if (const int32_t* i = std::get_if<int32_t>(&rule.value))
-                        world.settings.rules[name] = *i;
-                }
+            for (const GameRuleI32& rule : p.rules) {
+                std::string name = rule.name;
+                std::transform(name.begin(), name.end(), name.begin(), ::tolower);
+                if (const bool* b = std::get_if<bool>(&rule.value))
+                    world.settings.rules[name] = *b ? 1 : 0;
+                else if (const int32_t* i = std::get_if<int32_t>(&rule.value))
+                    world.settings.rules[name] = *i;
             }
             for (const GameRuleI32& rule : p.rules)
                 if (EqualsIgnoreCase(rule.name, "dodaylightcycle"))
                     if (const bool* enabled = std::get_if<bool>(&rule.value))
-                        game.SetDayCycle(*enabled);
+                        game.World().SetDayCycle(*enabled);
         });
 
         game.On<SetSpawnPositionPacket>([&game](const SetSpawnPositionPacket& p) {
@@ -209,83 +215,72 @@ namespace perlin {
                 static_cast<int>(p.spawnType), p.playerPosition.x, static_cast<int32_t>(p.playerPosition.y),
                 p.playerPosition.z, p.dimension, world.x, worldY, world.z);
             if (worldY < 1000) {
-                game.worldState.spawn[0] = world.x;
-                game.worldState.spawn[1] = worldY;
-                game.worldState.spawn[2] = world.z;
-                game.worldState.haveWorldSpawn = true;
+                game.World().spawn[0] = world.x;
+                game.World().spawn[1] = worldY;
+                game.World().spawn[2] = world.z;
+                game.World().haveWorldSpawn = true;
             }
         });
 
         game.On<UpdateBlockPacket>([&game](const UpdateBlockPacket& p) {
             auto& chunks = game.chunkPipeline;
-            auto& loading = game.loadProgress;
-            auto& palette = game.blockPalette;
-            auto& level = game.netLevel;
+            auto& palette = game.Palette();
+            auto& level = game.NetLevel();
 
             std::lock_guard commitLock(chunks.commitMutex);
             if (!chunks.ChunkInputCurrent())
                 return;
-            loading.lastBlockPos[0] = p.position.x;
-            loading.lastBlockPos[1] = static_cast<int32_t>(p.position.y);
-            loading.lastBlockPos[2] = p.position.z;
-            loading.haveBlockPos = true;
+            const int x = p.position.x, y = static_cast<int32_t>(p.position.y), z = p.position.z;
+            constexpr int kLogged = 1500;
             static int blockLogs = 0;
-            if (blockLogs < 24 || PERLIN_ENV("PERLIN_BLOCK_DEBUG")) {
-                if (blockLogs < 24)
+            if (blockLogs < kLogged || PERLIN_ENV("PERLIN_BLOCK_DEBUG")) {
+                if (blockLogs < kLogged)
                     ++blockLogs;
                 Log("block", "update_block ({},{},{}) layer {} id {} {} afterAuthTick={}", p.position.x,
                     p.position.y, p.position.z, p.layer, static_cast<int32_t>(p.blockRuntimeId),
-                    palette.Name(palette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId))),
-                    game.motionState.LastAuthTick());
+                    palette.Registry().Name(palette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId))),
+                    game.Movement().LastAuthTick());
             }
             game.bedrockPlayer.NoteUnknownBlock(static_cast<int32_t>(p.blockRuntimeId));
-            if (p.layer == 0)
-                game.bedrockPlayer.ConfirmPlace(p.position.x, static_cast<int32_t>(p.position.y),
-                                                p.position.z, static_cast<int32_t>(p.blockRuntimeId));
             if (p.layer == 0) {
                 const uint16_t id = palette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
+                if (!game.bedrockPlayer.ConfirmPlace(x, y, z, static_cast<int32_t>(p.blockRuntimeId))) {
+                    chunks.RecordChunkCellUpdate(x, y, z, 0, id);
+                    return;
+                }
                 auto& mm = mods::ModManager::Instance();
                 if (mm.Wants(abi::Event::BlockChanged)) {
-                    const uint16_t was = level.GetBlock(loading.lastBlockPos[0], loading.lastBlockPos[1],
-                                                        loading.lastBlockPos[2]);
+                    const uint16_t was = level.GetBlock(x, y, z);
                     if (was != id) {
                         abi::Writer w;
-                        w.write(abi::EventBlockChanged{loading.lastBlockPos[0], loading.lastBlockPos[1],
-                                                       loading.lastBlockPos[2], palette.Name(was),
-                                                       palette.Name(id)});
+                        w.write(abi::EventBlockChanged{x, y, z, palette.Registry().Name(was),
+                                                       palette.Registry().Name(id)});
                         mm.Queue(abi::Event::BlockChanged, std::move(w));
                     }
                 }
-                level.SetBlock(loading.lastBlockPos[0], loading.lastBlockPos[1], loading.lastBlockPos[2], id);
-                chunks.RecordChunkCellUpdate(loading.lastBlockPos[0], loading.lastBlockPos[1],
-                                             loading.lastBlockPos[2], 0, id);
-                std::lock_guard lock(game.blockChanges.supportMutex);
+                level.SetBlock(x, y, z, id);
+                chunks.RecordChunkCellUpdate(x, y, z, 0, id);
                 const auto now = std::chrono::steady_clock::now();
-                std::erase_if(game.blockChanges.brokenSupports,
-                              [&](const session::BlockChanges::BrokenSupport& b) {
-                                  auto& loading = game.loadProgress;
-
-                                  if (now - b.at > std::chrono::seconds(3))
-                                      return true;
-                                  if (b.x != loading.lastBlockPos[0] || b.y != loading.lastBlockPos[1] ||
-                                      b.z != loading.lastBlockPos[2])
-                                      return false;
-                                  if (id != 0)
-                                      for (const auto& [y, old] : b.above) {
-                                          bool loaded = false;
-                                          if (game.netLevel.GetBlock(b.x, y, b.z, loaded) == 0 && loaded) {
-                                              game.netLevel.SetBlock(b.x, y, b.z, old);
-                                              game.chunkPipeline.RecordChunkCellUpdate(b.x, y, b.z, 0, old);
-                                          }
-                                      }
-                                  return true;
-                              });
+                std::erase_if(
+                    game.BlockChanges().brokenSupports, [&](const session::BlockChanges::BrokenSupport& b) {
+                        if (now - b.at > std::chrono::seconds(3))
+                            return true;
+                        if (b.cell != glm::ivec3(x, y, z))
+                            return false;
+                        if (id != 0)
+                            for (const auto& [at, old] : b.gone) {
+                                bool loaded = false;
+                                if (game.NetLevel().GetBlock(at.x, at.y, at.z, loaded) == 0 && loaded) {
+                                    game.NetLevel().SetBlock(at.x, at.y, at.z, old);
+                                    game.chunkPipeline.RecordChunkCellUpdate(at.x, at.y, at.z, 0, old);
+                                }
+                            }
+                        return true;
+                    });
             } else if (p.layer == 1) {
                 const uint16_t id = palette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
-                level.SetLiquid(loading.lastBlockPos[0], loading.lastBlockPos[1], loading.lastBlockPos[2],
-                                id);
-                chunks.RecordChunkCellUpdate(loading.lastBlockPos[0], loading.lastBlockPos[1],
-                                             loading.lastBlockPos[2], 1, id);
+                game.bedrockPlayer.ReceiveLiquid(x, y, z, id);
+                chunks.RecordChunkCellUpdate(x, y, z, 1, id);
             }
         });
 
@@ -300,7 +295,7 @@ namespace perlin {
                 if (y < -64 || y >= 320 || std::abs(b.position.x) > 30000000 ||
                     std::abs(b.position.z) > 30000000)
                     return false;
-                return game.netLevel.HasChunk(b.position.x >> 4, b.position.z >> 4);
+                return game.NetLevel().HasChunk(b.position.x >> 4, b.position.z >> 4);
             };
             static int logged = 0;
             if (logged < 100 || PERLIN_ENV("PERLIN_BLOCK_DEBUG")) {
@@ -316,13 +311,13 @@ namespace perlin {
                     std::cout << "; first (" << p.blocks[0].position.x << ","
                               << static_cast<int32_t>(p.blocks[0].position.y) << "," << p.blocks[0].position.z
                               << ") rid " << p.blocks[0].runtimeId;
-                std::cout << " afterAuthTick=" << game.motionState.LastAuthTick() << std::endl;
+                std::cout << " afterAuthTick=" << game.Movement().LastAuthTick() << std::endl;
             }
             for (const BlockUpdate& b : p.extra)
                 if (sane(b)) {
-                    const uint16_t id = game.blockPalette.InternRuntime(static_cast<int32_t>(b.runtimeId));
-                    game.netLevel.SetLiquid(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
-                                            id);
+                    const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(b.runtimeId));
+                    game.bedrockPlayer.ReceiveLiquid(b.position.x, static_cast<int32_t>(b.position.y),
+                                                     b.position.z, id);
                     chunks.RecordChunkCellUpdate(b.position.x, static_cast<int32_t>(b.position.y),
                                                  b.position.z, 1, id);
                 }
@@ -330,10 +325,11 @@ namespace perlin {
                 if (!sane(b))
                     continue;
                 game.bedrockPlayer.NoteUnknownBlock(static_cast<int32_t>(b.runtimeId));
-                game.bedrockPlayer.ConfirmPlace(b.position.x, static_cast<int32_t>(b.position.y),
-                                                b.position.z, static_cast<int32_t>(b.runtimeId));
-                const uint16_t id = game.blockPalette.InternRuntime(static_cast<int32_t>(b.runtimeId));
-                game.netLevel.SetBlock(b.position.x, static_cast<int32_t>(b.position.y), b.position.z, id);
+                const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(b.runtimeId));
+                if (game.bedrockPlayer.ConfirmPlace(b.position.x, static_cast<int32_t>(b.position.y),
+                                                    b.position.z, static_cast<int32_t>(b.runtimeId)))
+                    game.NetLevel().SetBlock(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
+                                             id);
                 chunks.RecordChunkCellUpdate(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
                                              0, id);
             }
@@ -346,13 +342,12 @@ namespace perlin {
             if (!chunks.ChunkInputCurrent())
                 return;
             const int x = p.position.x, y = static_cast<int32_t>(p.position.y), z = p.position.z;
-            const uint16_t id = game.blockPalette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
-            if (p.layer == 0)
-                game.bedrockPlayer.ConfirmPlace(x, y, z, static_cast<int32_t>(p.blockRuntimeId));
-            if (p.layer == 0)
-                game.netLevel.SetBlock(x, y, z, id);
-            else if (p.layer == 1)
-                game.netLevel.SetLiquid(x, y, z, id);
+            const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
+            if (p.layer == 0) {
+                if (game.bedrockPlayer.ConfirmPlace(x, y, z, static_cast<int32_t>(p.blockRuntimeId)))
+                    game.NetLevel().SetBlock(x, y, z, id);
+            } else if (p.layer == 1)
+                game.bedrockPlayer.ReceiveLiquid(x, y, z, id);
             if (p.layer <= 1)
                 chunks.RecordChunkCellUpdate(x, y, z, p.layer, id);
         });

@@ -1,10 +1,14 @@
 #pragma once
-#include "client/systems/renderer/gpu/GpuCore.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
 #include <glm/glm.hpp>
 
 namespace perlin::post {
     constexpr conduit::format kPostColor = conduit::format::rgba8_unorm;
     constexpr conduit::format kPostDepth = conduit::format::d32_float;
+
+    constexpr conduit::format WorldColorFormat(bool javaActive) {
+        return javaActive ? conduit::format::rgba16_float : kPostColor;
+    }
 
     constexpr float kOrigin = 0.0f;
     constexpr conduit::texture_usage kColorRt =

@@ -1,0 +1,103 @@
+{
+  "server_version": "1.26.65.1",
+  "source": "observed using a local BDS Script API behavior pack on a flat seed-42 world",
+  "observations": {
+    "AUTO_LOOT_DAMAGE": [
+      {
+        "item": "minecraft:diamond_pickaxe",
+        "damage": 1170,
+        "max": 1561
+      }
+    ],
+    "AUTO_LOOT_METADATA": [
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "sharpness",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:ominous_bottle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:potion",
+        "count": 1,
+        "enchants": []
+      }
+    ],
+    "AUTO_LOOT_BONUS": [
+      {
+        "item": "minecraft:acacia_sapling",
+        "count": 4
+      },
+      {
+        "item": "minecraft:apple",
+        "count": 1
+      },
+      {
+        "item": "minecraft:birch_log",
+        "count": 2
+      },
+      {
+        "item": "minecraft:bread",
+        "count": 1
+      },
+      {
+        "item": "minecraft:brown_mushroom",
+        "count": 2
+      },
+      {
+        "item": "minecraft:cactus",
+        "count": 2
+      },
+      {
+        "item": "minecraft:carrot",
+        "count": 2
+      },
+      {
+        "item": "minecraft:mangrove_log",
+        "count": 2
+      },
+      {
+        "item": "minecraft:melon_seeds",
+        "count": 2
+      },
+      {
+        "item": "minecraft:oak_planks",
+        "count": 3
+      },
+      {
+        "item": "minecraft:salmon",
+        "count": 1
+      },
+      {
+        "item": "minecraft:stick",
+        "count": 8
+      },
+      {
+        "item": "minecraft:stone_axe",
+        "count": 1
+      },
+      {
+        "item": "minecraft:wooden_pickaxe",
+        "count": 1
+      }
+    ],
+    "AUTO_LOOT_LEGACY": [
+      {
+        "item": "minecraft:filled_map",
+        "count": 1
+      },
+      {
+        "item": "minecraft:nether_star",
+        "count": 1
+      }
+    ]
+  }
+}

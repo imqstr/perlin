@@ -46,7 +46,7 @@ namespace perlin::mesh_detail {
     float ModelFaceShade(const ModelQuad& q, bool flush, TerrainLighting terrainLighting) {
         if (!q.shade)
             return 1.0f;
-        if (terrainLighting == TerrainLighting::Java)
+        if (UsesJavaLighting(terrainLighting))
             return kFaceShade[q.shadeDir];
 
         const float axisShade =
@@ -63,7 +63,7 @@ namespace perlin::mesh_detail {
         if (glm::dot(normal, glm::vec3(axis[0], axis[1], axis[2])) < 0.0f)
             normal = -normal;
         const Dimension dimension =
-            terrainLighting == TerrainLighting::BedrockNether ? Dimension::Nether : Dimension::Overworld;
+            UsesNetherLighting(terrainLighting) ? Dimension::Nether : Dimension::Overworld;
         return BedrockFaceDimming(normal / std::sqrt(lengthSquared), dimension);
     }
 
@@ -71,7 +71,22 @@ namespace perlin::mesh_detail {
     public:
         ModelEmitter(BlockMesher& mesher, BlockCtx& blk, const ModelEntry& entry)
             : m(mesher), blk(blk), entry(entry), models(mesher.library->Models()) {
-            if (entry.offset) {
+            if (!entry.direct && blk.gi->plant != PlantPlacement::None &&
+                UsesBedrockStyle(m.terrainLighting)) {
+                // The sunflower head and stem share the light of the plant cell.
+                nativePlant = true;
+                const auto light = m.OwnLight(blk.x, blk.y, blk.z, blk.id);
+                for (int i = 0; i < 2; ++i)
+                    for (int j = 0; j < 2; ++j) {
+                        corners[0].ao[i][j] = 1.0f;
+                        corners[0].block[i][j] = light.block;
+                        corners[0].sky[i][j] = light.sky;
+                    }
+                const auto delta = BedrockPlantOffset(blk.gi->plant, m.baseX + blk.x, blk.y, m.baseZ + blk.z);
+                offset[0] = delta.x;
+                offset[1] = delta.y;
+                offset[2] = delta.z;
+            } else if (entry.offset) {
                 const int bamboo = BambooKind(blk.id);
                 if (bamboo == 1 || bamboo == 2) {
                     const auto delta =
@@ -240,30 +255,18 @@ namespace perlin::mesh_detail {
             return true;
         }
 
-        bool Hidden(const ModelQuad& q, const QuadTexture& tex, bool flush) const {
-            const bool seeThrough = tex.alpha.translucent || tex.glass;
-            const int glassMode = m.library->GlassMode();
-            if (q.cull >= 0) {
-                const int* nb = kFaceNormal[q.cull];
-                const uint16_t neighbour = NeighbourId(nb[0], nb[1], nb[2]);
-                if (neighbour != 0 && m.cache.Occ(blk.x + nb[0], blk.y + nb[1], blk.z + nb[2]))
-                    return true;
-                if (neighbour != 0 && gCullInnerLeaves.load(std::memory_order_relaxed) &&
-                    IsLeafBlock(blk.id) && IsLeafBlock(neighbour))
-                    return true;
-                const bool same = neighbour == blk.id || (glassMode && neighbour != 0 &&
-                                                          m.library->Look(neighbour).side == tex.baseTile);
-                if (same && seeThrough)
-                    return true;
+        bool Hidden(const ModelQuad& q, const QuadTexture& tex, bool flush, uint16_t neighbour) const {
+            if (!tex.alpha.translucent && !tex.glass)
                 return false;
+            if (q.cull < 0) {
+                if (!flush)
+                    return false;
+                const int* nrm = kFaceNormal[q.dir];
+                neighbour = NeighbourId(nrm[0], nrm[1], nrm[2]);
             }
-            if (!flush || !seeThrough)
-                return false;
-            const int* nrm = kFaceNormal[q.dir];
-            const uint16_t neighbour = NeighbourId(nrm[0], nrm[1], nrm[2]);
             return neighbour != 0 &&
-                   (neighbour == blk.id ||
-                    (glassMode && tex.glass && m.library->Look(neighbour).side == tex.baseTile));
+                   (neighbour == blk.id || ((q.cull >= 0 || tex.glass) && m.library->GlassMode() &&
+                                            m.library->Look(neighbour).side == tex.baseTile));
         }
 
         void BuildCorners(int dir, bool flush, Corners& out) const {
@@ -296,21 +299,24 @@ namespace perlin::mesh_detail {
         }
 
         std::array<float, 3> BaseColor(const ModelQuad& q, int tile) {
-            std::string tilePath;
             const bool modelTexture = !q.tile && q.tex < models.Textures().size();
-            TexFacts tileFacts;
-            if (!modelTexture) {
-                tilePath = m.library->TilePathOf(tile);
-                Learn(tilePath, tileFacts);
-            }
-            const std::string& texture = modelTexture ? models.Textures()[q.tex] : tilePath;
-            const TexFacts& facts = modelTexture ? m.ModelTextureFacts(models.Textures(), q.tex) : tileFacts;
+            const std::string& texture = modelTexture ? models.Textures()[q.tex] : m.FactsOfTile(tile).path;
+            const TexFacts& facts =
+                modelTexture ? m.ModelTextureFacts(models.Textures(), q.tex) : m.FactsOfTile(tile);
             std::array<float, 3> base = {1, 1, 1};
             if (facts.bamboo)
                 base = {0.63f, 0.63f, 0.63f};
             if (q.tint < 0 || q.tile)
                 return base;
-            const auto tint = m.BiomeTintFor(blk, texture, tile, q.dir == 1, &facts);
+            // A leaf cube typically repeats the same tinted texture on all six faces.
+            // Keep the result local to this block, including its exact biome blend.
+            if (lastTintTile != tile || lastTintTexture != q.tex || lastTintTop != (q.dir == 1)) {
+                lastTintTile = tile;
+                lastTintTexture = q.tex;
+                lastTintTop = q.dir == 1;
+                lastTint = m.BiomeTintFor(blk, texture, tile, lastTintTop, facts);
+            }
+            const auto& tint = lastTint;
             if (tint[3])
                 return {tint[0], tint[1], tint[2]};
             const BlockAppearance* app = blk.app;
@@ -321,10 +327,13 @@ namespace perlin::mesh_detail {
 
         void EmitQuad(const ModelQuad& q) {
             // Most quads of a model face a full neighbour: drop those before looking at the texture.
+            uint16_t neighbour = 0;
             if (q.cull >= 0) {
                 const int* nb = kFaceNormal[q.cull];
-                if (NeighbourId(nb[0], nb[1], nb[2]) != 0 &&
-                    m.cache.Occ(blk.x + nb[0], blk.y + nb[1], blk.z + nb[2]))
+                neighbour = NeighbourId(nb[0], nb[1], nb[2]);
+                if (neighbour && (m.cache.Occ(blk.x + nb[0], blk.y + nb[1], blk.z + nb[2]) ||
+                                  (gCullInnerLeaves.load(std::memory_order_relaxed) && IsLeafBlock(blk.id) &&
+                                   IsLeafBlock(neighbour))))
                     return;
             }
             QuadTexture tex;
@@ -332,16 +341,16 @@ namespace perlin::mesh_detail {
                 return;
             ConnectGlass(q, tex);
             const bool flush = LiesOnFacePlane(q);
-            if (Hidden(q, tex, flush))
+            if (Hidden(q, tex, flush, neighbour))
                 return;
             const int dir = q.dir;
             int axis1, axis2;
             FaceAxes(kFaceNormal[dir], axis1, axis2);
-            const Corners& light = CornersFor(dir, flush);
+            const Corners& light = nativePlant ? corners[0] : CornersFor(dir, flush);
             const std::array<float, 3> base = BaseColor(q, tex.tile);
             float u0, v0, u1, v1;
             BlockLibrary::TileUV(tex.tile, u0, v0, u1, v1);
-            const float dirShade = ModelFaceShade(q, flush, m.terrainLighting);
+            const float dirShade = nativePlant ? 1.0f : ModelFaceShade(q, flush, m.terrainLighting);
             float pos[4][3], col[4][3], uv[4][2], lt[4][2], vertexAo[4];
             for (int k = 0; k < 4; k++) {
                 const int i = kVertexOrder[k];
@@ -371,6 +380,7 @@ namespace perlin::mesh_detail {
                     bl = std::max(bl, static_cast<float>(q.light));
                     sk = std::max(sk, static_cast<float>(q.light));
                 }
+                ao = MaterialOcclusion(ao, blk.app, m.terrainLighting, q.aoExponent);
                 vertexAo[k] = ao;
                 const float shade = ao * dirShade;
                 col[k][0] = base[0] * shade;
@@ -391,9 +401,14 @@ namespace perlin::mesh_detail {
         BlockCtx& blk;
         const ModelEntry& entry;
         const BlockModels& models;
+        bool nativePlant = false;
         float offset[3] = {0, 0, 0};
         bool have[12] = {};
         Corners corners[12];
+        int lastTintTile = -1;
+        uint16_t lastTintTexture = 0;
+        bool lastTintTop = false;
+        std::array<float, 4> lastTint{};
     };
 
     void BlockMesher::EmitModel(BlockCtx& blk) {

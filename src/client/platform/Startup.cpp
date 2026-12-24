@@ -1,9 +1,10 @@
 #include "client/platform/Startup.hpp"
-#include "client/platform/crash/CrashHandler.hpp"
+#include "client/services/discord/DiscordLaunch.hpp"
 #include "client/services/discord/DiscordRpc.hpp"
-#include "client/services/update/Updater.hpp"
+#include "client/services/reports/Reports.hpp"
 #include "client/systems/diagnostics/SampleProfiler.hpp"
 #include "util/GraphicsDebugger.hpp"
+#include "util/Log.hpp"
 #include "util/Paths.hpp"
 #include "util/Platform.hpp"
 #include "util/Relaunch.hpp"
@@ -83,10 +84,9 @@ namespace perlin::platform {
         AttachParentConsole();
         const std::string dataDir = perlin::paths::DataDir();
         perlin::paths::EnsureDir(dataDir);
-        StartLogging(dataDir);
-#if defined(__ANDROID__) || defined(__GLIBC__) || (defined(_WIN32) && !defined(PERLIN_UWP))
-        InstallCrashHandler(dataDir);
-#endif
+        const LogOutput log = StartLogging(dataDir);
+        if constexpr (kDetectsCrashes)
+            InstallCrashHandler(dataDir, log);
 #if defined(__ANDROID__)
         LogAndroidDevice();
 #else
@@ -113,12 +113,14 @@ namespace perlin::platform {
             perlin::ProcessTasks().Run([] {
                 const std::string exe = perlin::paths::ExePath();
                 perlin::discord::RegisterUrlScheme("perlin", exe);
-                perlin::discord::RegisterLaunch("1568359857915039784", exe);
+                perlin::discord::RegisterLaunch(perlin::discord::kApplicationId, exe);
             });
 #endif
+        Log("report", "{}", report::SystemLine(services::ThisBuild()));
+        if constexpr (kDetectsCrashes)
+            if (IsPlayed(args))
+                ArmCrashMarker();
         std::printf("[boot] embedded resources registered\n");
-        if (kOs == Os::Web || !args.headless)
-            update::OnStartup();
         perlin::paths::EnsureDir(dataDir + "/texturepacks");
         perlin::paths::EnsureDir(dataDir + "/shaderpacks");
         const std::time_t now = std::time(nullptr);

@@ -1,14 +1,20 @@
+#include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
-
-#include "client/systems/sprites/ItemData.hpp"
 
 #include <algorithm>
 
 namespace perlin {
-    ui::HudItem ToHudItem(const GameSession::ItemStackInfo& info) {
+    ui::HudItem ToHudItem(const session::ItemStackInfo& info) {
         ui::HudItem item;
-        if (info.Empty())
-            return item;
+        UpdateHudItem(item, info);
+        return item;
+    }
+
+    void UpdateHudItem(ui::HudItem& item, const session::ItemStackInfo& info) {
+        if (info.Empty()) {
+            item = {};
+            return;
+        }
         item.name = info.name;
         item.count = info.count;
         item.blockRuntimeId = info.blockRuntimeId;
@@ -22,9 +28,10 @@ namespace perlin {
         item.crossbow = info.crossbow;
         item.mapId = info.mapId;
         item.lore = info.lore;
+        item.contents = info.contents;
         item.canDestroy = info.canDestroy;
-        item.maxDamage = ui::MaxDurability(info.name);
+        item.canPlaceOn = info.canPlaceOn;
+        item.maxDamage = info.maxDamage.value_or(ServerBlocks::Instance().ItemRules(info.name).maxDurability);
         item.aux = item.maxDamage > 0 ? std::clamp(info.damage, 0, item.maxDamage) : info.aux;
-        return item;
     }
 }

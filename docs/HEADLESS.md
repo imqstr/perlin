@@ -7,6 +7,8 @@ Use a desktop build of Perlin linked against API revision 4. `--headless` is not
 ```sh
 perlin --headless --offline --accept-eula --control-port 39000
 perlin --headless --offline --accept-eula --join 127.0.0.1:19132 --control-port 39000
+perlin --headless --offline --accept-eula --control-port 39000 --world /path/to/world
+perlin --headless --offline --accept-eula --control-port 39000 --size 1920x1080 --world /path/to/world
 perlin --headless --offline --accept-eula --replay clip.perlinreplay --export-config job.json --headless-timeout 3600
 ```
 
@@ -26,6 +28,69 @@ Use `--export` for default MP4 settings (requires FFmpeg), or a JSON settings fi
 }
 ```
 
+### Render plans: several shots from one file
+
+The `--export-config` file can also describe the whole job, so that one command renders every shot:
+
+```sh
+perlin --headless --offline --accept-eula --export-config trailer.json
+```
+
+```json
+{
+  "replay": "clips/fight.perlinreplay",
+  "shader": "MyShaders.zip",
+  "renderDistance": 24,
+  "container": "mp4",
+  "width": 1920,
+  "height": 1080,
+  "fps": 60,
+  "outputDir": "trailer",
+  "shots": [
+    {
+      "name": "intro",
+      "start": 12,
+      "end": 20,
+      "timeOfDay": 13000,
+      "camera": [
+        { "t": 12, "x": 100.5, "y": 80, "z": -20, "yaw": 0, "pitch": 25 },
+        { "t": 20, "x": 110.5, "y": 75, "z": -5, "yaw": 45, "pitch": 10, "fov": 50 }
+      ]
+    },
+    { "name": "player_view", "start": 42, "end": 50, "speed": 0.5 }
+  ]
+}
+```
+
+- `replay` is used when `--replay` is not given. Like `outputDir`, a relative path starts at the working directory.
+- `shader` is the name of a file or folder in `<data>/shaderpacks`, or `""` for the built-in shaders. The export waits until the pack has compiled and stops with an error if it cannot be used.
+- `renderDistance` is in chunks, 2 to 128. A replay holds only the terrain its server sent, so it cannot show more than that.
+- `shader` and `renderDistance` apply to this run only; the player's settings stay as they were.
+- The other settings at the top level are the export settings above and apply to every shot. `range`, `customStart`, `customEnd` and `nameTemplate` are refused with `shots`, because each shot has its own range and name.
+
+Each shot takes:
+
+- `start` and `end`, and every `t`, in seconds of the replay. Keys must lie within their shot.
+- `name`, the output file name. The default is `shot_01`, `shot_02` and so on.
+- `camera`, a list of keys. Without it the shot follows the recorded player. `x`, `y`, `z` are the position of the eye. `yaw` and `pitch` are the angles of the F3 screen (yaw 0 is south, 90 is west; a positive pitch looks down). `roll` (default 0), `fov` (default 70) and `ease` (default `smooth`) are optional.
+- `speed` (0.01 to 64) and `timeOfDay` (0 to 24000), each one number for the whole shot or a list of `{ "t", "value", "ease" }` keys. Without them the replay plays at normal speed with its recorded time of day.
+
+`ease` says how a key moves to the next one: `smooth`, `linear`, `hold`, `easeIn`, `easeOut` or `easeInOut`. For a cut inside a shot, give the key before the cut `"ease": "hold"`. Keys of one track must be at least 50 ms apart.
+
+A mistake in the file (an unknown setting, a value out of range, keys too close together) ends the program at once with status 2 and a message that names the shot, key and setting. A shot that fails while rendering is logged and the next one still runs; the exit code is 0 only if every shot succeeded. The replay's own project is not changed.
+
+`--size <WxH>` sets the offscreen render size of a headless run (default 1280x720; each side 64 to 16384), so `/frame` captures and replay exports come out at that size. In a windowed run it is the window's initial size and takes precedence over `PERLIN_WINDOW_SIZE`. An invalid value exits with status 2.
+
+`--world <dir>` opens a Bedrock world folder (one holding `level.dat` and `db/`) in singleplayer at startup, at the point where `--join` would connect, with no menu clicks. It works with `--headless`, `--hidden` and a normal window. The world opens exactly as the world list's Play button opens one: the embedded Perlite server reads the seed, game mode, difficulty and cheats setting from its `level.dat`, nothing is regenerated, and changes are saved into the folder. Perlite only opens worlds under its own data directory, so Perlin reaches the folder through a symbolic link in `<data>/linked-worlds/<hash>/worlds/world`; on Windows that needs Developer Mode or the right to create symbolic links. A missing folder, a folder without `level.dat` or `db/`, or a combination with `--join`, `--join-lan`, `--replay`, `--export` or `--benchmark` exits with status 2. Shutting down (`{"op":"shutdown"}` on `/command`, or closing the window) saves the world and closes its LevelDB before the process exits, so another program can write the folder afterwards. Wait for `/state` to report `connected` and `initialized` before reading frames:
+
+```sh
+perlin --headless --offline --accept-eula --control-port 39000 --world ~/worlds/test &
+# read the token from the "[control]" log line
+curl -H "X-Perlin-Token: $TOKEN" http://127.0.0.1:39000/state
+curl -H "X-Perlin-Token: $TOKEN" http://127.0.0.1:39000/frame -o frame.jpg
+curl -H "X-Perlin-Token: $TOKEN" -H "Content-Type: application/json" -d '{"op":"shutdown"}' http://127.0.0.1:39000/command
+```
+
 The JSON configuration uses the existing Replay Studio export format (see `ExportConfig.hpp`): `range: 0` whole, `1` in/out, `2` custom (`customStart`/`customEnd` in seconds). PNG sequences and builtin AVI do not require external FFmpeg. GPU support and resource availability determine render results. For a plugin-controlled job, open the replay, submit timeline changes, then start the export through `ReplaySubmit`; poll each ticket and status on later callbacks.
 
 ## HTTP and MCP
@@ -37,7 +102,7 @@ The existing developer server remains opt-in, loopback-only, token-protected, an
 - `GET /replay/status`: recording, playback position/duration, export state and written/total frames, output and error paths/messages. Export state: 0 idle, 1 running, 2 succeeded, 3 failed, 4 cancelled.
 - `GET /replay/timeline`: full camera, speed and time-of-day tracks.
 
-HTTP uses the SDK's field names. All timeline and replay-action times are milliseconds. For example:
+HTTP uses the SDK's field names. All timeline and replay-action times are milliseconds. Camera keys use the editor's angles: the F3 yaw plus 90, and the F3 pitch with its sign reversed. Replacing a timeline fails if two keys of a track are less than 50 ms apart. For example:
 
 ```sh
 curl -H "X-Perlin-Token: $PERLIN_CONTROL_TOKEN" -H "Content-Type: application/json" \

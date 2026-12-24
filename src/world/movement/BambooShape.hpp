@@ -1,6 +1,6 @@
 #pragma once
 
-#include "world/movement/PerlinBlockOffset.hpp"
+#include "world/movement/BlockOffset.hpp"
 
 namespace perlin::physics {
     // Bedrock anchors both stalk widths at (0.5, 0.5), rather than centering them.

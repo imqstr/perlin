@@ -3,13 +3,13 @@
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/ui/ConnectionMessages.hpp"
-#include "network/Featured.hpp"
-#include "network/Friends.hpp"
-#include "network/Http.hpp"
-#include "network/Interfaces.hpp"
-#include "network/NetherNet.hpp"
-#include "network/Realms.hpp"
-#include "network/XboxAuth.hpp"
+#include "network/xbox/Featured.hpp"
+#include "network/xbox/Friends.hpp"
+#include "network/http/Http.hpp"
+#include "network/nethernet/Interfaces.hpp"
+#include "network/nethernet/NetherNet.hpp"
+#include "network/xbox/Realms.hpp"
+#include "network/xbox/Auth.hpp"
 #include "util/FileIo.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Paths.hpp"
@@ -63,9 +63,13 @@ namespace perlin::servers {
                 e.Set("description", json::Value(f.description));
                 e.Set("host", json::Value(f.host));
                 e.Set("port", json::Value(static_cast<double>(f.port)));
+                if (!f.experienceId.empty())
+                    e.Set("experienceId", json::Value(f.experienceId));
                 e.Set("logo", json::Value(f.logoUrl));
                 e.Set("ranked", json::Value(f.ranked));
                 e.Set("rank", json::Value(static_cast<double>(f.rank)));
+                if (f.playerCount >= 0)
+                    e.Set("playerCount", json::Value(static_cast<double>(f.playerCount)));
                 servers.Push(std::move(e));
             }
             json::Value root = json::Value::MakeObject();
@@ -92,6 +96,7 @@ namespace perlin::servers {
                 f.name = str("name");
                 f.description = str("description");
                 f.host = str("host");
+                f.experienceId = featured::NormalizeExperienceId(str("experienceId"));
                 f.logoUrl = str("logo");
                 if (const json::Value* v = e.Find("port"); v && v->IsNumber())
                     f.port = static_cast<uint16_t>(v->NumberOr());
@@ -99,13 +104,17 @@ namespace perlin::servers {
                     f.ranked = v->BoolOr(false);
                 if (const json::Value* v = e.Find("rank"); v && v->IsNumber())
                     f.rank = static_cast<int>(v->NumberOr());
-                if (!f.host.empty())
+                if (const json::Value* v = e.Find("playerCount"); v && v->IsNumber())
+                    f.playerCount = static_cast<int>(v->NumberOr());
+                if (!f.host.empty() || !f.experienceId.empty())
                     out.push_back(std::move(f));
             }
             return true;
         }
 
         std::string FeaturedIconKey(const featured::Server& f) {
+            if (!f.experienceId.empty())
+                return "fs:exp:" + f.experienceId;
             return "fs:" + f.host + ":" + std::to_string(f.port);
         }
 
@@ -144,11 +153,26 @@ namespace perlin::servers {
                 ui::ServerEntry e;
                 e.kind = ui::ServerEntry::Kind::Lan;
                 e.name = f.name;
-                e.address = f.host + ":" + std::to_string(f.port);
-                e.right = f.ranked ? "Featured" : "Creator";
-                e.pingable = true;
+                const bool hasExperience = !f.experienceId.empty();
+                const bool direct = !hasExperience && !f.host.empty() && f.port > 0;
+                if (direct) {
+                    e.address = f.host + ":" + std::to_string(f.port);
+                    e.pingable = true;
+                    e.note = e.address + (f.ranked ? "" : "  -  Creator");
+                } else {
+                    e.address = "experience:" + f.experienceId;
+                    e.pingable = false;
+                    e.note = !f.host.empty() && f.port > 0
+                                 ? f.host + ":" + std::to_string(f.port)
+                                 : (f.ranked ? "Featured Experience" : "Creator Experience");
+                }
+                if (f.playerCount >= 0) {
+                    e.players = f.playerCount;
+                    e.right = std::to_string(f.playerCount) + " online";
+                } else {
+                    e.right = f.ranked ? "Featured" : "Creator";
+                }
                 e.motd = f.description;
-                e.note = e.address + (f.ranked ? "" : "  -  Creator");
                 if (uiAssets.HasHead(FeaturedIconKey(f)))
                     e.icon = FeaturedIconKey(f);
                 rows.push_back(std::move(e));
@@ -263,14 +287,18 @@ namespace perlin::servers {
                     return;
                 }
                 const auto target = ParseServerTarget(address);
-                const auto probe = [&](SignalingRoute route) -> std::optional<NetherNetServerInfo> {
-                    NetherNetServerInfo info;
+                const auto probe = [&](SignalingRoute route) -> std::optional<nethernet::KnownServer> {
+                    nethernet::KnownServer server{route, {}};
                     std::string error;
-                    if (NetherNet::Probe(target->host, route, info, error, 3))
-                        return info;
+                    if (NetherNet::Ping(target->host, route, server.info, error, 3))
+                        return server;
                     return std::nullopt;
                 };
-                const auto publish = [&](NetherNetServerInfo info, std::chrono::milliseconds elapsed) {
+                const auto publish = [&](nethernet::KnownServer server, std::chrono::milliseconds elapsed) {
+                    // Plain HTTP may only have been faster. A join finds out before it sends a token there.
+                    if (server.route.https)
+                        nethernet::RememberServer(target->host, target->signaling, server);
+                    NetherNetServerInfo& info = server.info;
                     ui::ServerEntry result;
                     result.status = ui::ServerEntry::Status::Online;
                     result.pingMs = static_cast<int>(elapsed.count());
@@ -283,8 +311,15 @@ namespace perlin::servers {
                 const auto cancelled = [&] {
                     return stop.stop_requested();
                 };
-                const bool answered =
-                    target && ProbeServerStatus(target->signaling, probe, publish, cancelled);
+                bool answered = false;
+                if (target) {
+                    const auto known = nethernet::FindKnownServer(target->host, target->signaling);
+                    answered = known && ProbeServerStatus(known->route, probe, publish, cancelled);
+                    if (!answered) {
+                        nethernet::ForgetServer(target->host, target->signaling);
+                        answered = ProbeServerStatus(target->signaling, probe, publish, cancelled);
+                    }
+                }
                 if (!answered && !stop.stop_requested()) {
                     r.status = ui::ServerEntry::Status::Offline;
                     r.pingMs = static_cast<int>(
@@ -305,6 +340,21 @@ namespace perlin::servers {
                 JoinLan(address.substr(4), 0);
             return;
         }
+        if (const std::string expId = featured::ParseExperienceTarget(address); !expId.empty()) {
+            std::string label;
+            {
+                std::lock_guard lock(tabMutex);
+                const std::string canonical = "experience:" + expId;
+                for (const ui::ServerEntry& row : tabFeatured) {
+                    if (row.address == canonical) {
+                        label = row.name;
+                        break;
+                    }
+                }
+            }
+            JoinExperience(expId, label);
+            return;
+        }
         if (accountEditionError) {
             auto error = accountEditionError(java::IsTarget(address));
             if (!error.empty()) {
@@ -314,6 +364,8 @@ namespace perlin::servers {
         }
         SetJoinMessage({});
         ReleaseFriendLease();
+        // Joining a selected server no longer needs background LAN discovery.
+        cancelLanScan = true;
         options.server = address;
         options.Save();
         hideTitle();
@@ -353,6 +405,7 @@ namespace perlin::servers {
         if (tab == T::Lan) {
             if (lanBusy.exchange(true))
                 return;
+            cancelLanScan = false;
             {
                 std::lock_guard lock(tabMutex);
                 tabLan.clear();
@@ -373,7 +426,7 @@ namespace perlin::servers {
                         session = lanSession;
                     }
                     if (session) {
-                        for (int i = 0; i < 4; i++) {
+                        for (int i = 0; i < 4 && !cancelLanScan; i++) {
                             session->Scan();
                             std::this_thread::sleep_for(std::chrono::milliseconds(400));
                         }
@@ -436,10 +489,10 @@ namespace perlin::servers {
                     std::mutex foundMutex;
                     std::atomic<size_t> next{0};
                     const auto worker = [&] {
-                        for (size_t i = next++; i < hosts.size(); i = next++) {
+                        for (size_t i = next++; i < hosts.size() && !cancelLanScan; i = next++) {
                             NetherNetServerInfo info;
                             std::string why;
-                            if (!NetherNet::ProbeLocal(hosts[i], 19132, info, why, 1))
+                            if (!NetherNet::Ping(hosts[i], {kDefaultBedrockPort, 0, false}, info, why, 1))
                                 continue;
                             ui::ServerEntry e;
                             e.kind = ui::ServerEntry::Kind::Lan;
@@ -471,7 +524,7 @@ namespace perlin::servers {
                     } else {
                         std::vector<std::thread> pool;
                         pool.reserve(concurrency);
-                        for (size_t i = 0; i < concurrency; i++)
+                        for (size_t i = 0; i < concurrency && !cancelLanScan; i++)
                             pool.emplace_back(worker);
                         for (std::thread& t : pool)
                             t.join();
@@ -621,6 +674,10 @@ namespace perlin::servers {
                 Log("featured", "{} servers ({} logos) from the cache", cached.size(), logos);
                 std::lock_guard lock(tabMutex);
                 tabFeatured = FeaturedRows(uiAssets, cached);
+                featuredDirectFallback.clear();
+                for (const featured::Server& f : cached)
+                    if (!f.experienceId.empty() && !f.host.empty() && f.port > 0)
+                        featuredDirectFallback[f.experienceId] = f.host + ":" + std::to_string(f.port);
                 featuredPing = true;
                 tabDirty = true;
             }
@@ -632,7 +689,12 @@ namespace perlin::servers {
             xbox::Account acct(authPath);
             std::string error;
             std::vector<featured::Server> list;
-            const bool ok = acct.SignInSaved(error) && featured::List(acct, list, error);
+            featured::PlayerCountsCache countsCache;
+            {
+                std::lock_guard lock(tabMutex);
+                countsCache = featuredCountsCache;
+            }
+            const bool ok = acct.SignInSaved(error) && featured::List(acct, list, error, &countsCache);
             if (!ok) {
                 Log("featured", "{}", error);
                 featuredBusy = false;
@@ -645,7 +707,12 @@ namespace perlin::servers {
                     missing.push_back(&f);
             {
                 std::lock_guard lock(tabMutex);
+                featuredCountsCache = std::move(countsCache);
                 tabFeatured = FeaturedRows(uiAssets, list);
+                featuredDirectFallback.clear();
+                for (const featured::Server& f : list)
+                    if (!f.experienceId.empty() && !f.host.empty() && f.port > 0)
+                        featuredDirectFallback[f.experienceId] = f.host + ":" + std::to_string(f.port);
                 featuredPing = true;
                 tabDirty = true;
             }
@@ -744,6 +811,76 @@ namespace perlin::servers {
             }
             realmJoinBusy = false;
         });
+    }
+
+    void ServerBrowser::JoinExperience(const std::string& experienceId, const std::string& name) {
+        if (!CheckBedrockAccount())
+            return;
+        if (!activeIsMicrosoft()) {
+            SetJoinMessage("Sign in with a Microsoft account to join this server");
+            return;
+        }
+        const std::string id = featured::NormalizeExperienceId(experienceId);
+        if (id.empty()) {
+            SetJoinMessage("Invalid experience ID");
+            return;
+        }
+        if (experienceJoinBusy.exchange(true))
+            return;
+        const std::string label = name.empty() ? "server" : name;
+        BeginLeaseJoin("Joining " + label + "...");
+        const std::string authPath = activeAuthPath();
+        std::string directFallback;
+        {
+            std::lock_guard lock(tabMutex);
+            if (const auto it = featuredDirectFallback.find(id); it != featuredDirectFallback.end())
+                directFallback = it->second;
+        }
+        if (!tasks.Run([this, id, label, authPath, directFallback] {
+                xbox::Account acct(authPath);
+                std::string error;
+                featured::JoinAddress address;
+                // Discovery and signaling belong to one join. A second service login can
+                // race PlayFab or outlive the assigned endpoint.
+                xbox::ServiceInfo service;
+                if (acct.SignInSaved(error) && acct.ServiceSession(kBedrockVersion, service, error) &&
+                    featured::JoinExperience(service, id, address, error)) {
+                    const bool signaling = address.protocol == "NETHERNET_JSONRPC" ||
+                                           (address.protocol == "NETHERNET" && address.host.empty() &&
+                                            !address.netherNetId.empty());
+                    if (signaling) {
+                        SetJoinMessage("Connecting to " + label + "...");
+                        std::shared_ptr<friendworld::Lease> lease;
+                        const std::string worldName = !address.worldName.empty() ? address.worldName : label;
+                        if (friendworld::JoinSignaledWorld(service, address.netherNetId, address.protocol,
+                                                           worldName, lease, error)) {
+                            lease->experienceId = id;
+                            std::lock_guard lock(tabMutex);
+                            friendLeaseReady = std::move(lease);
+                        } else {
+                            FailLeaseJoin(error.empty() ? "Could not reach " + label : error);
+                        }
+                    } else if (!address.host.empty() && address.port > 0) {
+                        std::lock_guard lock(tabMutex);
+                        realmJoinAddress = address.host + ":" + std::to_string(address.port);
+                        realmJoinReady = true;
+                    } else {
+                        FailLeaseJoin("The server did not provide a valid connection address");
+                    }
+                } else if (!directFallback.empty()) {
+                    Log("featured", "experience join failed for {} ({}), falling back to {}", id, error,
+                        directFallback);
+                    std::lock_guard lock(tabMutex);
+                    realmJoinAddress = directFallback;
+                    realmJoinReady = true;
+                } else {
+                    FailLeaseJoin(error.empty() ? "Could not join " + label : error);
+                }
+                experienceJoinBusy = false;
+            })) {
+            experienceJoinBusy = false;
+            FailLeaseJoin("Could not start experience join");
+        }
     }
 
     void ServerBrowser::JoinFriend(const ui::ServerEntry& entry) {

@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
@@ -47,11 +48,17 @@ namespace perlin {
         static LightRegistry& Instance();
 
         void LoadRules(const std::string& jsonText);
-        void LoadBehaviorPack(const std::string& blocksDir);
+        struct BehaviorPack {
+            std::unordered_map<std::string, int> emission, opacity;
+            bool available = false;
+        };
+        static BehaviorPack ReadBehaviorPack(const std::string& blocksDir);
+        void ApplyBehaviorPack(BehaviorPack pack);
         void SetDerivedOpacity(OpacityFn fn);
         void SetOcclusion(OcclusionFn fn);
         void SetCustom(const std::string& name, int emission, int opacity);
-        void ClearCustom();
+        using Levels = std::unordered_map<std::string, int>;
+        void ReplaceCustom(Levels emission, Levels opacity);
         bool ReplacePluginRules(const std::string& owner, std::vector<PluginLightRule> rules);
         void SetPluginFullbright(const std::string& owner, bool enabled);
         void DropPluginLighting(const std::string& owner);
@@ -106,14 +113,20 @@ namespace perlin {
         mutable std::array<std::atomic<uint16_t>, 65536> memo;
         static constexpr uintptr_t kNoOcclusion = 1;
         mutable std::array<std::atomic<uintptr_t>, 65536> occlusion;
+        struct OcclusionBitsLess {
+            bool operator()(const FaceOcclusion& a, const FaceOcclusion& b) const;
+        };
+        const FaceOcclusion* Intern(const FaceOcclusion& computed) const;
         mutable std::mutex occlusionStoreMutex;
-        mutable std::vector<std::unique_ptr<FaceOcclusion>> occlusionStore;
+        // Holds every shape handed out by Occlusion. Callers keep the raw pointers, so entries are
+        // never erased; equal shapes share one entry.
+        mutable std::set<FaceOcclusion, OcclusionBitsLess> occlusionStore;
         OcclusionFn occlusionFn;
         mutable std::shared_mutex mutex;
         std::vector<Rule> emissionRules, opacityRules;
         std::unordered_map<std::string, size_t> emissionExact, opacityExact;
         std::unordered_map<std::string, int> packEmission, packOpacity;
-        std::unordered_map<std::string, int> customEmission, customOpacity;
+        Levels customEmission, customOpacity;
         PluginLighting pluginLighting;
         std::atomic<bool> pluginFullbright{false};
         std::atomic<uint64_t> pluginEpoch{0};

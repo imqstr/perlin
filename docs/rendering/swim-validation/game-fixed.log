@@ -1,7 +1,0 @@
-GL_RENDERER=llvmpipe (LLVM 19.1.7, 256 bits) GL_VERSION=4.5 (Compatibility Profile) Mesa 25.0.7-2 window=2097154
-bitmap_font=Perlin_builtin_fallback
-build_ms=344.434 eval_ms=22.5483 evaluated_nodes=201 visible_nodes=149
-nodes=64489 batches=31 vertices=1628 missing_controls=3 unresolved_vars=0 missing_textures=0 custom_renderers=0
-missing control: settings_common.option_group_section_divider
-missing control: server_form.dynamic_header
-missing control: server_form.dynamic_label

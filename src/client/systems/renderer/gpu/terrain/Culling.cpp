@@ -1,15 +1,15 @@
 #include "client/systems/renderer/gpu/terrain/Buffers.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
-#include "client/systems/renderer/gpu/GpuTerrain.hpp"
-#include "client/systems/renderer/gpu/ActiveTerrainBuckets.hpp"
-#include "client/systems/renderer/gpu/ChunkChangeSet.hpp"
-#include "client/systems/renderer/gpu/RecordCompaction.hpp"
-#include "client/systems/renderer/gpu/TerrainWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/TerrainRecordSummary.hpp"
-#include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
-#include "client/systems/renderer/gpu/SubmissionPlanning.hpp"
-#include "client/systems/renderer/gpu/NearStreamPlan.hpp"
-#include "client/systems/renderer/gpu/DepthPyramidPlan.hpp"
+#include "client/systems/renderer/gpu/terrain/GpuTerrain.hpp"
+#include "client/systems/renderer/gpu/terrain/ActiveTerrainBuckets.hpp"
+#include "client/systems/renderer/gpu/terrain/ChunkChangeSet.hpp"
+#include "client/systems/renderer/gpu/terrain/RecordCompaction.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainRecordSummary.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
+#include "client/systems/renderer/gpu/device/SubmissionPlanning.hpp"
+#include "client/systems/renderer/gpu/terrain/NearStreamPlan.hpp"
+#include "client/systems/renderer/gpu/terrain/DepthPyramidPlan.hpp"
 
 #include "util/Env.hpp"
 #include "util/Log.hpp"
@@ -258,6 +258,7 @@ namespace perlin::gpu {
             if (!nearPlan.Matches(records.size(), bucketCount, layers, solid))
                 nearPlan.Rebuild(records, bucketCount, layers, solid);
             nearPlan.Update(records, in.camera, nearFirst, in.frustum.planes);
+            nearPlan.UpdateCommandBounds(records);
         }
         if (groupsDirty)
             RebuildGroups();
@@ -349,12 +350,17 @@ namespace perlin::gpu {
             {commandsShadow, conduit::state::indirect_argument, conduit::state::shader_write},
         };
         list.barrier({}, toClear);
-        list.fill_buffer(counts, 0, uint64_t{bucketCount} * 4 * 4, 0);
+        // Clear through the highest counter stream consumed by this frame.
+        const uint64_t streams = nearFirst ? 4u : shadowPending ? 3u : occluding ? 2u : 1u;
+        list.fill_buffer(counts, 0, uint64_t{bucketCount} * streams * sizeof(uint32_t), 0);
         const conduit::buffer_barrier toWrite[] = {
             {counts, conduit::state::copy_dst, conduit::state::shader_write},
         };
         list.barrier({}, toWrite);
-        list.uav_barrier(visibility);
+        // Only occlusion mode reads or modifies visibility history. The next
+        // history consumer still orders itself after the last writer.
+        if (occluding)
+            list.uav_barrier(visibility);
         CullPush push{occluding ? 1u : 0u, bucketCount, 0u, chunkRows};
         push.pad0 = commandCapacity;
         const bool usedGraph = graphPipeline && chunkRows;
@@ -502,6 +508,8 @@ namespace perlin::gpu {
                 d.commandOffset =
                     (uint64_t{bucketBase[b]} + (nearStream ? commandCapacity : 0u)) * kCommandBytes;
                 d.maxDraws = submission::DrawBound(bucketNeed[b], bucketCap[b]);
+                if (split)
+                    d.maxDraws = nearPlan.CommandLimit(b, nearStream, d.maxDraws);
                 d.countOffset = (uint64_t{nearStream ? 3u * bucketCount : late ? bucketCount : 0u} + b) * 4;
                 out.push_back(d);
             }

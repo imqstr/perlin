@@ -4,7 +4,7 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/input/Input.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/ChatLog.hpp"
 #include "client/ui/Hud.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -53,7 +53,7 @@ namespace perlin::screen {
                                 (host.hudState.health <= 0.0f || live->Player().DeathPending()));
         if (live && live->Player().DeathPending() && host.hudState.health > 0.0f && IsOpen() &&
             std::chrono::steady_clock::now() - openedAt > std::chrono::seconds(2))
-            live->ClearDeath();
+            live->Player().deathPending = false;
         const auto now = std::chrono::steady_clock::now();
 
         if (dead && respawnSent) {
@@ -112,7 +112,7 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(gui.ToGui(pointer.x), gui.ToGui(pointer.y));
         hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
 
-        const bool down = host.input.IsMouseDown(0);
+        const bool down = host.input.MenuPrimaryDown();
         if (PERLIN_ENV("PERLIN_PREVIEW_MOUSE") && !hoverLogged) {
             hoverLogged = true;
             Log("ui", "death screen hover: '{}'", hud.Overlay().OverlayHover());

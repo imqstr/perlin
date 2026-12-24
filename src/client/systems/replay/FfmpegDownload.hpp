@@ -1,6 +1,5 @@
 #pragma once
 #include <atomic>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -29,6 +28,7 @@ namespace perlin::replay::ffmpeg {
 
     private:
         void Run();
+        bool DownloadAndInstall();
         std::atomic<bool> running{false}, finished{false}, succeeded{false}, cancel{false};
         std::atomic<long long> done{0}, total{0};
         std::mutex mutex;

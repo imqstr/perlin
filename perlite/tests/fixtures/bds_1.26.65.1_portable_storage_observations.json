@@ -1,0 +1,20 @@
+{
+  "server_version": "1.26.65.1",
+  "source": "observed using a local BDS Script API behavior pack on a flat seed-42 world",
+  "observations": {
+    "AUTO_STORAGE": [
+      {
+        "boxSlots": 27,
+        "otherBox": 27,
+        "chestA": 54,
+        "chestB": 54
+      }
+    ],
+    "AUTO_PORTABLE": [
+      [
+        "minecraft:undyed_shulker_box",
+        1
+      ]
+    ]
+  }
+}

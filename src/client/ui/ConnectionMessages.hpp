@@ -1,7 +1,7 @@
 #pragma once
 
 #include "client/systems/i18n/Lang.hpp"
-#include "network/Friends.hpp"
+#include "network/xbox/Friends.hpp"
 
 #include <string_view>
 

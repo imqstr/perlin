@@ -2,7 +2,7 @@
 #include "client/features/mods/ModHostGpu.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
-#include "client/systems/renderer/gpu/ModGpuHub.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpuHub.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -53,7 +53,6 @@ namespace perlin {
     void RegisterModGpuOps(gpu::ModGpuHub& hub, mods::OpScope& scope) {
         using abi::Op;
 
-#if PERLIN_API_REVISION >= 8
         scope.Register(Op::GpuBufferWriteBatch, [&hub](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             // Check envelope before decoding potentially large lists.
             if (r.Remaining() > (8u << 20) + 8192)
@@ -118,7 +117,6 @@ namespace perlin {
             out.gpuNanos = p.gpuNanos;
             return out;
         });
-#endif
         scope.Register(Op::GpuInfo, [&hub](CallContext&, abi::Reader&, abi::Writer& w) {
             const gpu::ModDeviceInfo i = hub.Info();
             abi::GpuInfoData d;

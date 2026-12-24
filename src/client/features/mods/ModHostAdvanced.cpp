@@ -1,5 +1,5 @@
-#include "client/features/mods/ModsInternal.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -12,11 +12,6 @@
 
 namespace perlin {
     namespace {
-        using Clock = std::chrono::steady_clock;
-
-        Clock::time_point After(int32_t ticks) {
-            return Clock::now() + std::chrono::milliseconds(std::clamp(ticks, 1, 200) * 50);
-        }
 
         constexpr size_t kMaxLinesPerPlugin = 20000;
 
@@ -33,10 +28,6 @@ namespace perlin {
         }
     }
 
-    BlockPalette& ModHost::ModPalette() {
-        return BlockPalette::Instance();
-    }
-
     void ModHost::SetupModAdvanced() {
         using abi::Op;
         using abi::Status;
@@ -48,7 +39,7 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
             modAdv.camera = s;
-            modAdv.cameraUntil = After(s.ticks);
+            modAdv.cameraUntil = mods::OverrideExpiry(s.ticks);
             return Status::Ok;
         });
 
@@ -134,7 +125,7 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
             modAdv.pose = p;
-            modAdv.poseUntil = After(p.ticks);
+            modAdv.poseUntil = mods::OverrideExpiry(p.ticks);
             return Status::Ok;
         });
 
@@ -144,7 +135,7 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
             auto& set = modAdv.lines[ctx.plugin];
-            set.until = After(in.ticks);
+            set.until = mods::OverrideExpiry(in.ticks);
             set.lines.clear();
             for (const abi::WorldLine& l : in.lines) {
                 if (set.lines.size() >= kMaxLinesPerPlugin)
@@ -161,7 +152,7 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
             auto& set = modAdv.lines[ctx.plugin];
-            set.until = After(in.ticks);
+            set.until = mods::OverrideExpiry(in.ticks);
             set.lines.clear();
             for (abi::WorldBox b : in.boxes) {
                 if (set.lines.size() + 12 > kMaxLinesPerPlugin)
@@ -177,30 +168,17 @@ namespace perlin {
             if (!r.Ok() || q.name.empty() || q.name.size() > 128 || q.states.size() > 32)
                 return Status::BadArguments;
             const std::string name = !q.name.contains(':') ? "minecraft:" + q.name : q.name;
-            BlockPalette& palette = ModPalette();
+            BlockPalette& palette = BlockPalette::Instance();
             abi::BlockQueryResult out;
-            const size_t count = palette.Count();
+            const size_t count = palette.Registry().Size();
             for (size_t local = 1; local < count && !out.found; local++) {
                 const uint16_t id = static_cast<uint16_t>(local);
-                if (palette.Name(id) != name)
+                if (palette.Registry().Name(id) != name)
                     continue;
-                bool match = true;
-                for (const auto& [key, value] : q.states) {
-                    bool have = false;
-                    for (const auto& s : palette.States(id))
-                        if (s.first == key) {
-                            const std::string text = s.second.kind == BlockPalette::StateValue::String
-                                                         ? s.second.s
-                                                     : s.second.kind == BlockPalette::StateValue::Bool
-                                                         ? (s.second.i ? "true" : "false")
-                                                         : std::to_string(s.second.i);
-                            have = text == value;
-                        }
-                    if (!have) {
-                        match = false;
-                        break;
-                    }
-                }
+                const bool match = std::ranges::all_of(q.states, [&](const auto& wanted) {
+                    const StateValue* value = palette.Registry().State(id, wanted.first);
+                    return value && StateText(*value) == wanted.second;
+                });
                 if (match) {
                     out.found = true;
                     out.runtimeId = static_cast<uint32_t>(palette.RuntimeId(id));
@@ -220,7 +198,7 @@ namespace perlin {
             scope.PostMain([this, edits] {
                 if (!modLevel)
                     return;
-                BlockPalette& palette = ModPalette();
+                BlockPalette& palette = BlockPalette::Instance();
                 for (const abi::ClientBlockEdit& e : *edits)
                     modLevel->SetBlock(e.x, e.y, e.z,
                                        palette.InternRuntime(static_cast<int32_t>(e.runtimeId)));
@@ -233,7 +211,8 @@ namespace perlin {
             if (!r.Ok() || in.ids.size() > 4096)
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
-            (in.outgoing ? modAdv.outDrops : modAdv.drops)[ctx.plugin] = {After(in.ticks), in.ids};
+            (in.outgoing ? modAdv.outDrops : modAdv.drops)[ctx.plugin] = {mods::OverrideExpiry(in.ticks),
+                                                                          in.ids};
             return Status::Ok;
         });
 
@@ -252,8 +231,8 @@ namespace perlin {
             if (!modLive)
                 return Status::Unavailable;
             std::vector<abi::PacketCount> list;
-            for (const auto& [id, n] : modLive->PacketCounts())
-                list.push_back({id, n});
+            for (const auto& [id, n] : modLive->Stats().PacketCounts())
+                list.push_back({id, static_cast<uint32_t>(n)});
             w.write(list);
             return Status::Ok;
         });
@@ -298,27 +277,24 @@ namespace perlin {
                                      it->second.lines.end());
             ++it;
         }
-        std::vector<uint32_t> drops;
-        for (auto it = modAdv.drops.begin(); it != modAdv.drops.end();) {
-            if (now >= it->second.first) {
-                it = modAdv.drops.erase(it);
-                continue;
+        const auto collectPacketDrops = [now](auto& rules, std::vector<uint32_t>& packetIds) {
+            for (auto it = rules.begin(); it != rules.end();) {
+                const auto& [expires, ids] = it->second;
+                if (now >= expires) {
+                    it = rules.erase(it);
+                    continue;
+                }
+                packetIds.insert(packetIds.end(), ids.begin(), ids.end());
+                ++it;
             }
-            drops.insert(drops.end(), it->second.second.begin(), it->second.second.end());
-            ++it;
-        }
-        std::vector<uint32_t> outDrops;
-        for (auto it = modAdv.outDrops.begin(); it != modAdv.outDrops.end();) {
-            if (now >= it->second.first) {
-                it = modAdv.outDrops.erase(it);
-                continue;
-            }
-            outDrops.insert(outDrops.end(), it->second.second.begin(), it->second.second.end());
-            ++it;
-        }
+        };
+        std::vector<uint32_t> incoming;
+        collectPacketDrops(modAdv.drops, incoming);
+        std::vector<uint32_t> outgoing;
+        collectPacketDrops(modAdv.outDrops, outgoing);
         if (deps.session) {
-            deps.session->SetDroppedPackets(std::move(drops));
-            deps.session->SetDroppedOutgoing(std::move(outDrops));
+            deps.session->Observers().SetDroppedPackets(std::move(incoming));
+            deps.session->Observers().SetDroppedOutgoing(std::move(outgoing));
         }
     }
 }

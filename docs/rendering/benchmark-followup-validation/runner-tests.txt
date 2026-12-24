@@ -1,8 +1,0 @@
-=== RUN   TestValidation
---- PASS: TestValidation (0.00s)
-=== RUN   TestReports
---- PASS: TestReports (0.00s)
-=== RUN   TestRunnerWithMockGame
---- PASS: TestRunnerWithMockGame (0.64s)
-PASS
-ok  	perlin-benchmark	(cached)

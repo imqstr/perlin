@@ -1,4 +1,10 @@
 #pragma once
+#include "ModPanel.hpp"
+#include "client/ui/ExperimentMenu.hpp"
+#include "ScreenshotGallery.hpp"
+#include "client/screen/PauseNavigation.hpp"
+#include "ReportForm.hpp"
+#include "options/SettingsPanel.hpp"
 #include "client/screen/OverlayScreen.hpp"
 #include "client/ui/Scene.hpp"
 #include "client/ui/JavaAdvancements.hpp"
@@ -31,34 +37,7 @@
 #include <vector>
 
 namespace perlin::ui {
-    struct PauseScreenText {
-        std::string title, back, options, quit, advancements, stats, feedback, bugs, lan, players, world,
-            mods;
-        bool showReplay = false;
-        bool showJavaStats = false;
-        bool showAdvancements = false;
-        bool replayRecording = false;
-        std::string replayStart, replayStop;
-        bool optionsEnabled = false;
-        bool showPanel = false;
-        std::string panelTitle, roleOperator, roleMember, roleVisitor;
-        struct PanelRow {
-            std::string name;
-            int perm = -1;
-        };
-        std::vector<PanelRow> panel;
-    };
-    inline constexpr const char* kPauseResumeId = "resume";
-    inline constexpr const char* kPauseOptionsId = "options";
-    inline constexpr const char* kPauseQuitId = "quit";
-    inline constexpr const char* kPauseFeedbackId = "feedback";
-    inline constexpr const char* kPausePlayersId = "players";
-    inline constexpr const char* kPauseWorldId = "world";
-    inline constexpr const char* kPauseWardrobeId = "wardrobe";
-    inline constexpr const char* kPauseModsId = "mods";
-    inline constexpr const char* kPauseBugsId = "bugs";
-    inline constexpr const char* kPauseReplayStartId = "replaystart";
-    inline constexpr const char* kPauseReplayStopId = "replaystop";
+    class UiAssets;
     inline constexpr const char* kOptionsDoneId = "done";
 
     struct KeybindRow {
@@ -163,7 +142,7 @@ namespace perlin::ui {
     struct PackEntry {
         std::string name, desc, icon;
         bool movable = false;
-        bool canSelect = false, canUnselect = false, canUp = false, canDown = false;
+        bool canSelect = false, canUnselect = false, canUp = false, canDown = false, adjustable = false;
     };
     struct PackScreenLayout {
         float panelW = 200, leftX = 0, rightX = 0, top = 36, bottom = 0, rowH = 36, btnY = 0, btnW = 200,
@@ -171,6 +150,11 @@ namespace perlin::ui {
         float maxScrollA = 0, maxScrollB = 0;
         float RowY(int i, float scroll) const {
             return top + 2.0f + static_cast<float>(i) * rowH - scroll;
+        }
+        // The button of a selected pack with settings of its own.
+        static constexpr float kGear = 14, kGearY = 10;
+        float GearX() const {
+            return rightX + panelW - kGear - (maxScrollB > 0 ? 13.0f : 7.0f);
         }
     };
     PackScreenLayout ComputePackScreenLayout(int available, int selected, int guiW, int guiH);
@@ -260,6 +244,7 @@ namespace perlin::screen {
         std::string& javaPackPending;
         replay::ReplayController& replay;
         TitleScreen& title;
+        ui::UiAssets& uiAssets;
         mods::ModManager& manager;
         mods::UiRequest& modRequest;
         std::function<void(const std::string&)> toggleMod;
@@ -278,6 +263,8 @@ namespace perlin::screen {
         ShaderPackCache& packCache;
         std::function<std::string()> activeAccountId;
         std::function<void(const std::string&, const std::string&, const std::string&)> setAccountSkin;
+        report::Sender& reports;
+        const report::Setup& reportSetup;
         // in a singleplayer world, where leaving saves it ("Save and Quit to Title")
         std::function<bool()> inSingleplayer = [] {
             return false;
@@ -291,6 +278,12 @@ namespace perlin::screen {
         std::function<display::FullscreenModes()> fullscreenModes = [] {
             return display::FullscreenModes{};
         };
+        std::function<std::vector<std::pair<int, std::string>>()> updateChoices;
+        std::function<void(int)> selectUpdate;
+        std::function<bool(std::function<void()>)> runWardrobeTask = {};
+        std::function<void()> captureScreenshot = {};
+        PackChoices* packChoices = nullptr;
+        std::function<void(bool)> packSettingsChanged = {};
     };
 
     struct PackMenuInput {
@@ -306,17 +299,32 @@ namespace perlin::screen {
         PauseScreen(Id id, Traits traits, const Host& host, const PauseHost& services)
             : OverlayScreen(id, traits), host(host), services(services) {}
         Claim Update(Frame& frame) override;
+        void Leave(GameSession* live) override;
         void UpdatePauseScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         bool OnChatSettings() const {
-            return view == 1 && optionsUi.page == 12;
+            return view == pause_view::kOptions && (optionsUi.page == options_page::kChat ||
+                                                    (panelSaved && optionsUi.page == options_page::kMain &&
+                                                     panel.page == settings::Page::Chat));
         }
 
+        // A text field of the report has the keyboard.
+        bool WritesReport() const {
+            return OnReport() && reportForm.Focused() != report_form::Field::None;
+        }
+
+        settings::State panel;
+        std::unique_ptr<Options> panelSaved;
+        void BuildSettingsPanel(OptionsModel&, PauseFrame&);
+        void UpdateSettingsPanel(OptionsModel&, PauseFrame&);
+        void RestorePanelPage(settings::Page, const Options&, PauseFrame&);
         bool previewOpened = false, players = false;
-        int view = 0;
+        screenshots::Gallery gallery;
+        void UpdateGallery(PauseFrame& f);
+        int view = pause_view::kMenu;
         WardrobeState wardrobe;
 
         struct OptionsMenu {
-            int drag = -1, page = 0, sub = 0;
+            int drag = -1, page = options_page::kMain, sub = 0;
             std::string dragLabel;
             int bindCapture = -1, controlsTab = 0, bindDevice = 0;
             bool bindWasCapturing = false;
@@ -355,8 +363,9 @@ namespace perlin::screen {
             ui::ScrollbarDrag scrollA, scrollB;
             int scrollPage = -1;
             std::string modSelected, modSearch;
+            mod_panel::State browser;
             std::string modTimingName, modTimingText;
-            TimePoint modTimingAt{};
+            TimePoint modTimingAt{}, modIconCheck{};
             std::string shaderPending, metaStampDir;
             bool shaderPendingEnabled = false, shaderPendingInit = false;
             bool closeWhenLoaded = false, shaderLoadWatch = false;
@@ -367,6 +376,9 @@ namespace perlin::screen {
             std::vector<std::string> pending;
             bool pendingInit = false;
             std::vector<std::string> modRowTips;
+            // The pack whose settings page is open, and whether it has to open again for them.
+            std::string adjusted;
+            bool reopenAdjusted = false;
         } packUi;
 
         struct StorageMenu {
@@ -393,8 +405,12 @@ namespace perlin::screen {
         } logUi;
 
     private:
+        bool OnReport() const;
+        void CloseReport(ui::Hud& hud);
+        void SendReport();
+        void UpdateReportPage(PauseFrame& f);
         void UpdateLogsPage(PauseFrame& f);
-        void UpdateStoragePage(PauseFrame& f, const PackMenuInput& in);
+        void UpdateStoragePage(PauseFrame& f, const PackMenuInput& in, OptionsModel* panelModel = nullptr);
         void BuildChatOptions(OptionsModel& m, PauseFrame& f);
         void BuildControlsOptions(OptionsModel& m, PauseFrame& f);
         void BuildJavaShaderSettingsOptions(OptionsModel& m, PauseFrame& f);
@@ -403,6 +419,9 @@ namespace perlin::screen {
         void BuildModSettingsOptions(OptionsModel& m, PauseFrame& f);
         void BuildModsOptions(OptionsModel& m, PauseFrame& f);
         void BuildPerlinOptions(OptionsModel& m, PauseFrame& f);
+        void BuildPackSettingsOptions(OptionsModel& m, PauseFrame& f);
+        void OpenPackSettings(const std::string& name);
+        void ClosePackSettings();
         void BuildResourcePacksOptions(OptionsModel& m, PauseFrame& f);
         void BuildShaderPacksOptions(OptionsModel& m, PauseFrame& f);
         void BuildShaderSettingsOptions(OptionsModel& m, PauseFrame& f);
@@ -414,14 +433,22 @@ namespace perlin::screen {
         void ListPacks(TimePoint now, const std::string& dir, bool allowMcpack);
         void OpenPackFolder(const std::string& dir);
         const PackMeta& PackMetaFor(const std::string& dir, const std::string& name);
-        void UpdateKeybindPage(PauseFrame& f);
+        void UpdateKeybindPage(PauseFrame& f, OptionsModel* target = nullptr);
+        void CommitPanelPacks();
+        void CaptureBinding(PauseFrame& f);
+        void UndoBinding();
         void UpdateLanguagePage(PauseFrame& f, const PackMenuInput& in);
+        void CloseModEditor();
+        void UpdateModPanel(PauseFrame&, const PackMenuInput&, const std::vector<const mods::ModInfo*>&,
+                            const std::vector<ui::ModEntry>&, int, const ui::ModDetail&);
         void UpdateModsPage(PauseFrame& f, const PackMenuInput& in);
         void UpdateOptionsMenu(PauseFrame& f);
         void UpdatePackMenu(PauseFrame& f);
         void UpdatePauseMenu(PauseFrame& f);
         void UpdateJavaStatistics(PauseFrame& f);
-        void UpdateJavaAdvancements(PauseFrame& f);
+        void CloseAdvancements(GameSession* live);
+        void UpdateAdvancements(PauseFrame& f);
+        void UpdateAdvancementList(PauseFrame& f);
         void UpdateAdvancementTree(PauseFrame& f);
         ui::AdvancementPanel advancementPanel;
         std::string advancementTab;
@@ -447,6 +474,10 @@ namespace perlin::screen {
                 services.options.SetKey(a, b);
         }
         void UpdateWardrobe(PauseFrame& f);
+
+        report_form::Form reportForm;
+        report::Draft reportTried;
+        ui::Scene reportScene;
 
         const Host& host;
         const PauseHost& services;

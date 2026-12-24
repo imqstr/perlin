@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "util/JsonValue.hpp"
 #include "client/ui/JsonUi.hpp"
 #include "client/ui/SceneEmit.hpp"

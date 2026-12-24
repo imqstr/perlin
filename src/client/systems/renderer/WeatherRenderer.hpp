@@ -21,8 +21,8 @@ namespace perlin {
             glm::dvec3 camera{0.0};
             float rain = 0.0f;
             float thunder = 0.0f;
-            double seconds = 0.0;
-            double ticks = 0.0;
+            double seconds = 0.0; // Elapsed frame time for cache expiry.
+            double ticks = 0.0;   // Fractional animation tick, including replay seeks.
             const uint8_t* lightmap = nullptr;
             float light = 1.0f;
             bool enabled = true;
@@ -55,6 +55,7 @@ namespace perlin {
         Level* cachedLevel = nullptr;
         std::unordered_map<uint16_t, bool> blocking;
         bool Blocks(Level& level, uint16_t id);
+        void RefreshColumn(const In& in, int x, int z, int cameraY, bool java, Column& column);
         void LoadTextures(RenderContext& renderer);
     };
 }

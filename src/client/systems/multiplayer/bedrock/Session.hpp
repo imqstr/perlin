@@ -1,12 +1,12 @@
 #pragma once
-#include "network/NetherNetJoin.hpp"
+#include "network/nethernet/Join.hpp"
 #include "client/systems/multiplayer/PackDownloader.hpp"
-#include <atomic>
 #include <chrono>
 #include <optional>
 #include <unordered_map>
-#include "network/XboxAuth.hpp"
+#include "network/xbox/Auth.hpp"
 
+#include "network/bedrock/BatchCodec.hpp"
 #include "network/bedrock/BatchPipeline.hpp"
 #include "network/bedrock/PacketCipher.hpp"
 #include "network/Transport.hpp"
@@ -15,10 +15,11 @@
 #include <mutex>
 
 namespace perlin {
-    class GameSession;
     struct MovementProtocolTestAccess;
 }
 namespace perlin::bedrock {
+    class GameSession;
+
     class Handlers;
     // Owns all Bedrock transport/codec state. Receive/negotiation belongs to
     // the session update owner; transmit is serialized by txMutex.
@@ -29,10 +30,8 @@ namespace perlin::bedrock {
         Session(const Session&) = delete;
         Session& operator=(const Session&) = delete;
 
-        enum class SendResult { Sent, Failed, CipherError };
-
     private:
-        friend class perlin::GameSession;
+        friend class GameSession;
         friend class Handlers;
         friend class Interactions;
         friend struct perlin::MovementProtocolTestAccess;
@@ -42,6 +41,10 @@ namespace perlin::bedrock {
         bool SendLoadingScreen(bool start, std::optional<uint32_t> id = std::nullopt);
         bool ConnectWithRetry(const std::string& host, uint16_t port, bool transfer, bool reconnect = false);
         bool ConnectImpl(const std::string& host, uint16_t port, const nethernet::JoinPreference& preference);
+        void TraceJoin(const char* stage) const;
+        std::chrono::steady_clock::time_point joinStarted{};
+        std::string signalingUrl;
+        bool firstTerrainReceived = false;
         bool FinishAuthentication();
         void BeginTransfer();
         void ResetForTransfer();
@@ -49,6 +52,7 @@ namespace perlin::bedrock {
         bool IsTransferWorker() const;
         void Update();
         void SetOutdated(int who);
+        std::string LoginServerAddress() const;
         bool SendLogin();
         void ResetNegotiation();
         void MountPacks();
@@ -59,21 +63,28 @@ namespace perlin::bedrock {
         bool AcknowledgeSpawn();
         void FinishLoadingIfReady();
         bool SendLatencyReply(uint64_t timestamp);
-        bool Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable);
+        // Queues a packet for the next Flush().
+        bool Transmit(uint32_t packetId, const std::vector<uint8_t>& body);
+        // Sends the queued packets as one batch.
+        void Flush();
+        // Handles the next batch or packet. False when none is waiting.
+        bool HandleNext();
         void HandleBatch(PreparedBatch batch);
+        void HandlePacket(Packet packet);
         void StartBatchPipeline();
         void StopBatchPipeline();
         void BindSessionPackets();
+        void AcknowledgeDimensionIfReady();
         void FinishDimensionChange();
 
-        SendResult SendLocked(uint32_t id, const std::vector<uint8_t>& body, bool reliable);
+        bool QueueLocked(uint32_t id, const std::vector<uint8_t>& body);
         bool StartReceive();
         bool Receive(PreparedBatch& out);
         void StopReceive();
         void ConfigureCompression(uint16_t threshold, uint16_t algorithm);
         void Disconnect();
 
-        void DispatchPacket(uint32_t id, const std::vector<uint8_t>& body, bool injected = false);
+        void DispatchPacket(uint32_t id, std::vector<uint8_t> body, bool injected = false);
         void ParsePropertySchema(const std::vector<uint8_t>& nbt);
         void ApplyEntityProperties(uint64_t rid, const std::string& type,
                                    const proto::EntityProperties& props);
@@ -83,11 +94,9 @@ namespace perlin::bedrock {
             int type = 0;
             std::vector<std::string> values;
         };
-        mutable std::mutex propertyMutex;
         std::unordered_map<std::string, std::vector<PropertyDef>> propertySchemas;
 
-        std::atomic<bool> serverAuthBreaking{true};
-        mutable std::mutex brandMutex;
+        bool serverAuthBreaking = true;
         std::string serverBrand;
         std::string lastSentSkinName;
 
@@ -111,9 +120,9 @@ namespace perlin::bedrock {
         std::unique_ptr<Transport> injectedTransport;
         std::unique_ptr<Transport> net;
         std::unique_ptr<PacketCipher> cipher;
-        bool compressEnabled = false;
-        uint16_t compressThreshold = 0;
-        uint16_t compressAlgorithm = 0;
+        BatchCodec batchCodec;
+        // The packets that wait for the next flush. The chunk worker adds to them too.
+        std::vector<uint8_t> outgoing;
         bool batchPipelineAttempted = false;
         std::mutex txMutex;
         // Last: the pipeline joins before the transport or cipher is destroyed.
