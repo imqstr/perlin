@@ -389,7 +389,7 @@ namespace perlin {
                                      player || (known && !e.isItem)},
                                     meta))
                 return false;
-            world.ApplyMetadata(eid, meta);
+            world.ApplyMetadata(eid, meta, known ? &e : nullptr);
             return true;
         }
         case 0x1d: {

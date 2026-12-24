@@ -482,6 +482,14 @@ namespace perlin {
     }
 
     void java::WorldActions::ApplyMetadata(uint64_t eid, const std::vector<java::ActorField>& fields) {
+        if (fields.empty())
+            return;
+        entity::Entity e;
+        ApplyMetadata(eid, fields, game.Entities().Find(eid, e) ? &e : nullptr);
+    }
+
+    void java::WorldActions::ApplyMetadata(uint64_t eid, const std::vector<java::ActorField>& fields,
+                                           const entity::Entity* actor) {
         using Kind = java::ActorFieldKind;
         static constexpr std::pair<java::ActorFlag, uint64_t> actorFlags[] = {
             {java::OnFire, entity::flag::Onfire},       {java::Sneaking, entity::flag::Sneaking},
@@ -494,10 +502,10 @@ namespace perlin {
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();
 
-        entity::Entity e;
-        const bool known = entities.Find(eid, e);
+        static const entity::Entity unknown;
+        const auto& e = actor ? *actor : unknown;
         const bool local = eid == game.Movement().runtimeId;
-        uint64_t flags = known ? e.flags : 0;
+        uint64_t flags = e.flags;
         if (local) {
             flags = player.ownFlagWords[0];
         }

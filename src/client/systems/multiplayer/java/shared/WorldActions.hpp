@@ -40,6 +40,8 @@ namespace perlin::java {
         uint64_t CameraEntity() const;
         void SetSleeping(uint64_t id, bool asleep);
         void ApplyMetadata(uint64_t eid, const std::vector<java::ActorField>& fields);
+        void ApplyMetadata(uint64_t eid, const std::vector<java::ActorField>& fields,
+                           const entity::Entity* actor);
         void QueueSkin(const std::string& uuid, const java::Textures& textures);
         void PumpSkins();
         bool ReadColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full,
