@@ -983,7 +983,8 @@ namespace perlin::gpu {
         if (!skyStatic)
             return;
 
-        DrawSkyMesh(list, sky::Dome(frameState.skyColor), {"gbuffers_skybasic", 1, rotation, {}});
+        sky::Dome(skyDome, frameState.skyColor);
+        DrawSkyMesh(list, skyDome, {"gbuffers_skybasic", 1, rotation, {}});
         if (frame.sky.sunrise[3] > 0.0f)
             DrawSkyMesh(list, sky::SunriseFan(frame.sky.sunrise, static_cast<float>(angle)),
                         {"gbuffers_skybasic", 2, rotation, {}});

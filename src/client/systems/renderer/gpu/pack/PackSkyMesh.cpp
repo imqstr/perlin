@@ -103,10 +103,16 @@ namespace perlin::gpu::sky {
         return field;
     }
 
-    PackMesh Dome(const float skyColor[3]) {
-        PackMesh mesh;
+    void Dome(PackMesh& mesh, const float skyColor[3]) {
         const uint8_t colour[4] = {ToByte(skyColor[0]), ToByte(skyColor[1]), ToByte(skyColor[2]), 255};
+        if (!mesh.Empty()) {
+            if (std::memcmp(mesh.bytes.data() + kColor, colour, 4) != 0)
+                for (size_t at = kColor; at < mesh.bytes.size(); at += kPackVertexBytes)
+                    std::memcpy(mesh.bytes.data() + at, colour, 4);
+            return;
+        }
         constexpr int kLat = 12, kLon = 24;
+        mesh.bytes.reserve(size_t{kLat} * kLon * 6 * kPackVertexBytes);
         const auto point = [](int la, int lo) {
             const float phi = (static_cast<float>(la) / kLat - 0.5f) * 3.14159265f,
                         th = static_cast<float>(lo) / kLon * kTwoPi;
@@ -120,7 +126,6 @@ namespace perlin::gpu::sky {
                 for (const glm::vec3* p : {&p00, &p10, &p11, &p00, &p11, &p01})
                     mesh.Vertex(p->x, p->y, p->z, colour, 0, 0);
             }
-        return mesh;
     }
 
     PackMesh SunriseFan(const float sunrise[4], float sunAngle) {

@@ -621,6 +621,7 @@ namespace perlin::gpu {
         conduit::buffer_handle quad;
         conduit::buffer_handle skyStatic;
         uint32_t starVertexCount = 0;
+        PackMesh skyDome;
         conduit::texture_handle textureOverride, skySunTex, skyMoonTex, skyEndTex;
 
         bool noSkyLight = false;

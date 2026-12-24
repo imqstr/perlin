@@ -179,9 +179,13 @@ TEST(PackSkyMesh, MatchesTheReference) {
     EXPECT_EQ(field.starVertices, refStars);
     EXPECT_EQ(field.starVertices, 1500u * 6u) << "star counts";
     EXPECT_EQ(field.mesh.count, field.starVertices + 6);
+    PackMesh dome;
     for (const auto& colour :
-         {std::array<float, 3>{0.4f, 0.6f, 1.0f}, std::array<float, 3>{-1.0f, 2.0f, 0.5f}})
-        EXPECT_TRUE(Same(RefDome(colour.data()), sky::Dome(colour.data()))) << "dome matches original";
+         {std::array<float, 3>{0.4f, 0.6f, 1.0f}, std::array<float, 3>{0.4f, 0.6f, 1.0f},
+          std::array<float, 3>{-1.0f, 2.0f, 0.5f}, std::array<float, 3>{0.0f, 0.0f, 0.0f}}) {
+        sky::Dome(dome, colour.data());
+        EXPECT_TRUE(Same(RefDome(colour.data()), dome)) << "a new or recoloured dome matches original";
+    }
     for (float angle : {0.0f, 1.0f, 3.5f, 5.9f}) {
         const float sunrise[4] = {1.0f, 0.5f, 0.2f, 0.7f};
         EXPECT_TRUE(Same(RefSunrise(sunrise, angle), sky::SunriseFan(sunrise, angle)))
@@ -190,7 +194,7 @@ TEST(PackSkyMesh, MatchesTheReference) {
     for (float phase : {0.0f, 1.0f, 3.0f, 4.0f, 7.0f, 9.0f, -1.0f})
         EXPECT_TRUE(Same(RefMoon(phase), sky::MoonQuad(phase))) << "moon matches original";
     EXPECT_TRUE(Same(RefDisc(), sky::DarkDisc())) << "dark disc matches original";
-    EXPECT_EQ(sky::Dome(std::array<float, 3>{0, 0, 0}.data()).count, 12u * 24u * 6u) << "dome vertex count";
+    EXPECT_EQ(dome.count, 12u * 24u * 6u) << "dome vertex count";
     EXPECT_EQ(sky::SunriseFan(std::array<float, 4>{1, 1, 1, 1}.data(), 0.0f).count, 16u * 3u)
         << "sunrise vertex count";
 }

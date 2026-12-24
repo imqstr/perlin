@@ -10,7 +10,8 @@ namespace perlin::gpu::sky {
 
     PackMesh EndBox();
     StarField Stars();
-    PackMesh Dome(const float skyColor[3]);
+    // An existing dome only gets the new colour.
+    void Dome(PackMesh& mesh, const float skyColor[3]);
     PackMesh SunriseFan(const float sunrise[4], float sunAngle);
     PackMesh MoonQuad(float moonPhase);
     PackMesh DarkDisc();
