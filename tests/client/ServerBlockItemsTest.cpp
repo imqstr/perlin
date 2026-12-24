@@ -20,13 +20,13 @@ namespace {
     using namespace perlin;
 
     // An uncompressed 16x16 image of one colour.
-    void WriteImage(const std::filesystem::path& file, char shade) {
+    void WriteImage(const std::filesystem::path& file, char shade, char alpha = '\xff') {
         std::filesystem::create_directories(file.parent_path());
         const char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 16, 0, 32, 8};
         std::ofstream out(file, std::ios::binary);
         out.write(header, sizeof(header));
         for (int i = 0; i < 16 * 16; ++i)
-            out.put(shade).put(shade).put(shade).put('\xff');
+            out.put(shade).put(shade).put(shade).put(alpha);
     }
 
     void WritePack(const std::filesystem::path& pack) {
@@ -133,6 +133,93 @@ namespace perlin::test {
         definitions.Replace({defs[0]}, {});
         EXPECT_TRUE(definitions.Pending()) << "other definitions are built again";
         EXPECT_FALSE(definitions.MiningHardness("test:shaped")) << "a block of the last server is gone";
+    }
+
+    TEST(ServerBlockItems, BlocksWithGeometryHaveTheirModelAsIcon) {
+        TempDataDir data;
+        const auto pack = data.Path() / "pack";
+        WritePack(pack);
+        // The sheet of the model shares its name with the block.
+        WriteImage(pack / "textures/blocks/lamp.tga", 100, '\x80');
+        WriteImage(pack / "textures/blocks/core.tga", '\xff');
+        std::ofstream(pack / "textures/terrain_texture.json") << R"({"texture_data":{
+            "lamp":{"textures":"textures/blocks/lamp"},"core":{"textures":"textures/blocks/core"}}})";
+        const auto cube = [](const char* origin, const char* size, const char* material) {
+            std::string faces;
+            for (const char* face : {"north", "south", "east", "west", "up", "down"})
+                faces += std::string(faces.empty() ? "" : ",") + "\"" + face +
+                         R"(":{"uv":[0,0],"uv_size":[16,16],"material_instance":")" + material + "\"}";
+            return std::string(R"({"origin":)") + origin + R"(,"size":)" + size + R"(,"uv":{)" + faces + "}}";
+        };
+        std::ofstream(pack / "models/lamp.json")
+            << R"({"minecraft:geometry":[{"description":{"identifier":"geometry.lamp","texture_width":16,
+                   "texture_height":16},"bones":[{"name":"lamp","cubes":[)"
+            << cube("[-8,0,-8]", "[16,16,16]", "shell") << "," << cube("[-4,4,-4]", "[8,8,8]", "core")
+            << "]}]}]}";
+        G().serverPacks.AddDirectory(pack.string());
+
+        const std::string look = R"({"components":{"minecraft:geometry":{"identifier":"geometry.lamp"},
+            "minecraft:material_instances":{"mappings":{},"materials":{
+                "*":{"texture":"lamp","render_method":"blend"},
+                "shell":{"texture":"lamp","render_method":"blend"},
+                "core":{"texture":"core","render_method":"blend"}}}}})";
+        G().serverBlocks.Replace({{.name = "test:lamp", .json = look}, {.name = "test:marked", .json = look}},
+                                 {});
+        CustomItemDef marked;
+        marked.name = "test:marked";
+        marked.icon = "test:badge";
+        G().serverBlocks.SetItem(std::move(marked));
+        BlockLibrary blocks;
+        MesherTestAccess::MakeReady(blocks);
+        ui::UiAssets assets;
+        assets.Configure(data.Path().string(), &blocks);
+        blocks.ApplyCustom(data.Path().string(), 0);
+
+        Texture icon;
+        ASSERT_TRUE(assets.ItemIcon("test:lamp;0", icon));
+        ASSERT_EQ(icon.width, 64);
+        const auto pixel = [&](int x, int y) {
+            return &icon.pixels[(static_cast<size_t>(y) * icon.width + x) * 4];
+        };
+        EXPECT_EQ(pixel(1, 1)[3], 0) << "the icon is the model, not a square of its texture";
+        EXPECT_NEAR(pixel(32, 12)[3], 128, 2) << "the shell lets the slot through";
+        EXPECT_NEAR(pixel(32, 12)[0], 100, 2);
+        EXPECT_EQ(pixel(32, 32)[3], 255);
+        EXPECT_NEAR(pixel(32, 32)[0], 177, 3) << "the core shows through the shell";
+
+        ASSERT_TRUE(assets.ItemIcon("test:marked;0", icon));
+        EXPECT_EQ(icon.width, 16) << "an item's own icon wins";
+    }
+
+    TEST(BlockGeometry, ServersPackTheLightOfAMaterial) {
+        const auto fetch = [](const std::string&, const std::string&) {
+            return 1;
+        };
+        BlockGeometry geometry;
+        TempDataDir pack;
+        std::filesystem::create_directories(pack.Path() / "models");
+        const auto quad = [&](const std::string& materials) {
+            geometry.AddCustom("test:lit",
+                               R"({"components":{"minecraft:geometry":"minecraft:geometry.full_block",
+                                   "minecraft:material_instances":)" +
+                                   materials + "}}",
+                               {pack.Path().string()}, "", fetch);
+            return geometry.ItemQuads("test:lit", 0).at(0);
+        };
+        const auto on =
+            quad(R"({"materials":{"*":{"texture":"a","packed_bools":1,"ambient_occlusion":1.0}}})");
+        EXPECT_TRUE(on.shade);
+        EXPECT_EQ(on.aoExponent, 1.0f);
+        const auto off =
+            quad(R"({"materials":{"*":{"texture":"a","packed_bools":2,"ambient_occlusion":0.0}}})");
+        EXPECT_FALSE(off.shade) << "the second bit is another setting";
+        EXPECT_EQ(off.aoExponent, 0.0f);
+        const auto missing = quad(R"({"materials":{"*":{"texture":"a"}}})");
+        EXPECT_FALSE(missing.shade) << "a setting that the server leaves out is off";
+        EXPECT_EQ(missing.aoExponent, 0.0f);
+        const auto written = quad(R"({"*":{"texture":"a","face_dimming":false}})");
+        EXPECT_FALSE(written.shade);
+        EXPECT_TRUE(quad(R"({"*":{"texture":"a"}})").shade) << "in a pack it is on";
     }
 
     TEST(BlockGeometry, OnlyChangedBlocksAreBakedAgain) {

@@ -593,7 +593,20 @@ namespace perlin::ui {
             int texW = 0, texH = 0;
             glm::vec3 tint{1.0f};
             bool shade = true;
+            bool blend = false; // shows what is behind it, but not its own back
         };
+
+        constexpr uint8_t kOpaque = 250;
+
+        void Blend(uint8_t* dst, const glm::vec3& color, uint8_t alpha) {
+            const float a = static_cast<float>(alpha) / 255.0f;
+            const float below = static_cast<float>(dst[3]) / 255.0f * (1.0f - a);
+            const float total = a + below;
+            for (int i = 0; i < 3; i++)
+                dst[i] = static_cast<uint8_t>(
+                    std::min(255.0f, (color[i] * a + static_cast<float>(dst[i]) * below) / total));
+            dst[3] = static_cast<uint8_t>(std::lround(total * 255.0f));
+        }
 
         // Draws an item the way GuiRenderer does: a 16x16 slot is `size` pixels, the model is placed with
         // translate(8, 8) * scale(16, -16, 16) * ItemTransform.apply(gui) and depth tested. "side" lit
@@ -619,10 +632,10 @@ namespace perlin::ui {
             const glm::vec3 l1 = frontLight ? glm::vec3(-0.215012f, 0.971825f, 0.096568f)
                                             : glm::vec3(-0.103571f, 0.976607f, 0.188446f);
             bool any = false;
-            for (const IconQuad& q : quads) {
+            const auto draw = [&](const IconQuad& q, bool clear) {
                 if (!q.texture || q.texW <= 0 || q.texH <= 0 ||
                     q.texture->size() < static_cast<size_t>(q.texW) * q.texH * 4)
-                    continue;
+                    return;
                 float sx[4], sy[4], sz[4];
                 for (int i = 0; i < 4; i++) {
                     const glm::vec4 v = pose * glm::vec4(q.p[i], 1.0f);
@@ -635,8 +648,8 @@ namespace perlin::ui {
                     n = glm::cross(q.p[1] - q.p[0], q.p[3] - q.p[0]);
                 n = normalMatrix * n;
                 const float nl = glm::length(n);
-                if (nl < 1e-6f)
-                    continue;
+                if (nl < 1e-6f || (q.blend && n.z < 0.0f))
+                    return;
                 n /= nl;
                 if (n.z < 0.0f)
                     n = -n;
@@ -666,6 +679,9 @@ namespace perlin::ui {
                             const float w0 = 1.0f - w1 - w2;
                             if (w0 < -1e-4f || w1 < -1e-4f || w2 < -1e-4f)
                                 continue;
+                            // The two halves of a face may not both blend the line between them.
+                            if (clear && &t != tris && w2 <= 1e-4f)
+                                continue;
                             const float z = w0 * sz[t[0]] + w1 * sz[t[1]] + w2 * sz[t[2]];
                             const size_t at = static_cast<size_t>(y) * big + x;
                             if (z < depth[at])
@@ -677,18 +693,31 @@ namespace perlin::ui {
                             const int ty =
                                 std::clamp(static_cast<int>(v * static_cast<float>(q.texH)), 0, q.texH - 1);
                             const uint8_t* src = &tex[(static_cast<size_t>(ty) * q.texW + tx) * 4];
-                            if (src[3] < 8)
+                            if (src[3] < 8 || (q.blend && clear != (src[3] < kOpaque)))
                                 continue;
-                            depth[at] = z;
                             uint8_t* dst = &color[at * 4];
+                            any = true;
+                            if (clear) {
+                                Blend(dst, glm::vec3(src[0], src[1], src[2]) * lit, src[3]);
+                                continue;
+                            }
+                            depth[at] = z;
                             dst[0] = static_cast<uint8_t>(std::min(255.0f, src[0] * lit.r));
                             dst[1] = static_cast<uint8_t>(std::min(255.0f, src[1] * lit.g));
                             dst[2] = static_cast<uint8_t>(std::min(255.0f, src[2] * lit.b));
                             dst[3] = src[3];
-                            any = true;
                         }
                 }
+            };
+            std::vector<std::pair<float, const IconQuad*>> clear;
+            for (const IconQuad& q : quads) {
+                draw(q, false);
+                if (q.blend)
+                    clear.emplace_back((pose * glm::vec4((q.p[0] + q.p[2]) * 0.5f, 1.0f)).z, &q);
             }
+            std::ranges::stable_sort(clear, {}, &std::pair<float, const IconQuad*>::first);
+            for (const auto& [distance, quad] : clear)
+                draw(*quad, true);
             if (!any)
                 return false;
             out.width = out.height = full;
@@ -780,6 +809,8 @@ namespace perlin::ui {
         const bool vanilla =
             key.find(':') == std::string::npos || key.starts_with("minecraft:") || key.find(':') > idEnd;
         const bool modelled = vanilla && key.find("!d") == std::string::npos;
+        if (!vanilla && BakeServerBlockIcon(key, out))
+            return true;
         const std::string base = modelled ? IconBaseName(key) : std::string();
         const itemdisplay::Entry& display = itemdisplay::LookupJava(base, itemdisplay::Context::Gui);
         if (modelled) {
@@ -944,6 +975,39 @@ namespace perlin::ui {
             inventory ? &itemdisplay::LookupJava(name, itemdisplay::Context::Gui) : nullptr;
         return RasterIcon(iconQuads, GuiPose(display), display && display->found && display->frontLight, size,
                           out);
+    }
+
+    bool UiAssets::BakeServerBlockIcon(const std::string& key, Texture& out) {
+        const std::string id = key.substr(0, key.find_first_of(";@!#"));
+        CustomItemDef item;
+        if (!blocks || !blocks->Ready() || (serverBlocks.Item(id, item) && !item.icon.empty()))
+            return false;
+        const size_t hash = key.find('#');
+        const auto state = hash == std::string::npos
+                               ? 0u
+                               : static_cast<uint32_t>(std::strtoul(key.c_str() + hash + 1, nullptr, 10));
+        const std::vector<ModelQuad> quads = blocks->Geometry().ItemQuads(id, state);
+        std::unordered_map<int, std::vector<uint8_t>> tiles;
+        std::vector<IconQuad> iconQuads;
+        iconQuads.reserve(quads.size());
+        for (const ModelQuad& q : quads) {
+            const auto [tile, added] = tiles.try_emplace(q.tile);
+            if (added && !blocks->TilePixels(q.tile, tile->second))
+                tile->second.clear();
+            IconQuad& icon = iconQuads.emplace_back();
+            for (int i = 0; i < 4; i++) {
+                icon.p[i] = glm::vec3(q.pos[i][0], q.pos[i][1], q.pos[i][2]);
+                icon.uv[i] = glm::vec2(q.uv[i][0], q.uv[i][1]) / 16.0f;
+            }
+            icon.texture = &tile->second;
+            icon.texW = icon.texH = BlockLibrary::TilePx();
+            icon.shade = q.shade != 0;
+            icon.blend = blocks->AlphaOf(q.tile).translucent;
+        }
+        if (!RasterIcon(iconQuads, GuiPose(nullptr), false, 64, out))
+            return false;
+        CenterIconPixels(out);
+        return true;
     }
 
     void BakeCubeIcon(const ItemSprite& sprite, int size, Texture& out) {

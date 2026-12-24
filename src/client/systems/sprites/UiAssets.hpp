@@ -122,6 +122,8 @@ namespace perlin::ui {
                         const std::string& iconKey = {});
         bool BakeModelIcon(const std::string& name, int32_t hash, int size, Texture& out,
                            bool inventory = false);
+        // A server block with geometry of its own, unless its item has its own icon.
+        bool BakeServerBlockIcon(const std::string& key, Texture& out);
         // A Java special item model (shield, chest, banner, head, conduit, shulker box, ...) drawn with
         // its "gui" display transform, as a kOverflowIconPx image with the slot in the middle.
         bool BakeSpecialIcon(const std::string& name, Texture& out, const std::string& headTexture = {});
