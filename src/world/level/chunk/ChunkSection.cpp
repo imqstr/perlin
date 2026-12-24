@@ -292,6 +292,13 @@ namespace perlin {
         biomes = std::move(mixed);
     }
 
+    bool ChunkSection::EqualsWithBiomes(const ChunkSection& other) const {
+        const bool sameBiomes = biomes && other.biomes
+                                    ? *biomes == *other.biomes
+                                    : !biomes && !other.biomes && uniformBiome == other.uniformBiome;
+        return sameBiomes && Equals(other);
+    }
+
     ChunkSection& OwnSection(SectionPtr& section) {
         if (!section) {
             section = std::make_shared<ChunkSection>();

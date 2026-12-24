@@ -261,7 +261,15 @@ namespace perlin {
             slot = SectionPtr(SectionPtr{}, &air);
             return;
         }
-        static_cast<SectionBlocks&>(OwnSection(sections[section])) = std::move(prepared);
+        if (slot.use_count() != 1) {
+            auto own = std::make_shared<ChunkSection>();
+            if (slot) {
+                own->uniformBiome = slot->uniformBiome;
+                own->biomes = slot->biomes;
+            }
+            slot = std::move(own);
+        }
+        static_cast<SectionBlocks&>(*slot) = std::move(prepared);
     }
 
     bool Chunk::SectionEquals(int section, const SectionBlocks& blocks) const {
@@ -269,7 +277,25 @@ namespace perlin {
         return stored && stored->Equals(blocks);
     }
 
+    void Chunk::ShareSections(SharedSections& latest) {
+        for (size_t i = 0; i < sections.size(); i++) {
+            SectionPtr& section = sections[i];
+            // Empty air is not counted, all chunks share one already.
+            if (section.use_count() == 0)
+                continue;
+            const SectionPtr other = latest[i].lock();
+            if (other && other != section && other->EqualsWithBiomes(*section))
+                section = other;
+            else
+                latest[i] = section;
+        }
+    }
+
     void Chunk::SetBiomeSection(int section, const uint8_t* cells) {
+        if (std::memcmp(cells, cells + 1, kCells - 1) == 0) {
+            OwnSection(sections[section]).FillBiomes(cells[0]);
+            return;
+        }
         std::array<uint8_t, kCells> local;
         for (int i = 0; i < kCells; i++)
             local[static_cast<size_t>(SwapOrder(i))] = cells[i];

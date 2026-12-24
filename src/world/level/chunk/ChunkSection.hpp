@@ -179,6 +179,7 @@ namespace perlin {
             uniformBiome = biome;
         }
         void SetBiomes(const uint8_t* cells);
+        bool EqualsWithBiomes(const ChunkSection& other) const;
         size_t Bytes() const {
             return sizeof(*this) + SectionBlocks::Bytes() + (biomes ? kCells : 0);
         }

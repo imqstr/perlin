@@ -72,6 +72,38 @@ TEST(Cells, SnapshotsKeepTheirSections) {
     EXPECT_EQ(snapshot.GetBiome(0, bottom + 16, 0), kDefaultBiome);
 }
 
+TEST(Cells, EqualChunksCanBeEditedApart) {
+    Level level;
+    std::vector<uint16_t> ground(kCells);
+    for (int cell = 0; cell < kCells; cell++)
+        ground[static_cast<size_t>(cell)] = (cell & 15) < 4 ? 5 : 0;
+    std::vector<uint8_t> biomes(kCells, 8);
+    const auto load = [&](int cx) {
+        level.EnsureChunk(cx, 0, true);
+        level.SetSubChunk(cx, 0, -4, ground.data());
+        for (int section = -4; section < 20; section++)
+            level.SetBiomeSubChunk(cx, 0, section, biomes.data());
+        level.MarkComplete(cx, 0);
+    };
+    for (int cx = 0; cx < 3; cx++)
+        load(cx);
+    const int bottom = Chunk::MIN_Y;
+    level.SetBlock(16, bottom, 0, 7);
+    level.SetLiquid(32, bottom + 100, 0, 9);
+    biomes.assign(kCells, 3);
+    level.SetBiomeSubChunk(0, 0, 0, biomes.data());
+
+    EXPECT_EQ(level.GetBlock(0, bottom, 0), 5);
+    EXPECT_EQ(level.GetBlock(16, bottom, 0), 7);
+    EXPECT_EQ(level.GetBlock(32, bottom, 0), 5);
+    EXPECT_EQ(level.GetLiquid(0, bottom + 100, 0), 0);
+    EXPECT_EQ(level.GetLiquid(32, bottom + 100, 0), 9);
+    EXPECT_EQ(level.GetBiome(0, 0, 0), 3);
+    EXPECT_EQ(level.GetBiome(16, 0, 0), 8);
+    level.RemoveChunk(0, 0);
+    EXPECT_EQ(level.GetBlock(33, bottom, 0), 5) << "a shared section outlives the other chunk";
+}
+
 TEST(Cells, ChunkBounds) {
     Chunk column;
     column.SetSection(0, SectionBlocks{});

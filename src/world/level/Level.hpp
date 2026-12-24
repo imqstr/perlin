@@ -102,6 +102,10 @@ namespace perlin {
         // Keeps the biomes of the section.
         void SetSection(int section, SectionBlocks&& blocks);
         void SetBiomeSection(int section, const uint8_t* cells);
+        // The last section seen at each height.
+        using SharedSections = std::array<std::weak_ptr<ChunkSection>, SECTION_COUNT>;
+        // Gives up the sections that equal the last ones of other chunks and uses those instead.
+        void ShareSections(SharedSections& latest);
 
         Chunk Clone() const;
         bool SectionEquals(int section, const uint16_t* cells, const uint16_t* liquidCells) const;
@@ -282,6 +286,7 @@ namespace perlin {
         bool undoOn = false;
         int64_t undoFloor = 0;
         std::atomic<int64_t> currentEpoch{0};
+        Chunk::SharedSections sharedSections;
         std::atomic<uint64_t> ingestGeneration{0};
         BiomeWeatherTable biomeWeather{};
         std::vector<physics::ShulkerLid> shulkerLids;

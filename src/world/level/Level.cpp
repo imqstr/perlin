@@ -126,6 +126,7 @@ namespace perlin {
         ingestGeneration.fetch_add(1, std::memory_order_release);
         other.ingestGeneration.fetch_add(1, std::memory_order_release);
         chunks = std::move(other.chunks);
+        sharedSections = std::exchange(other.sharedSections, {});
         biomeWeather = std::move(other.biomeWeather);
         other.biomeWeather = {};
         ++biomeWeatherRevision;
@@ -734,7 +735,10 @@ namespace perlin {
     void Level::MarkComplete(int cx, int cz) {
         std::lock_guard lock(mutex);
         const auto it = chunks.find({cx, cz});
-        if (it == chunks.end() || !it->second.streaming)
+        if (it == chunks.end())
+            return;
+        it->second.ShareSections(sharedSections);
+        if (!it->second.streaming)
             return;
         it->second.streaming = false;
         it->second.readyAt = NowMs();
