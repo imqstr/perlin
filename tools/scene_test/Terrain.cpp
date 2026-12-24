@@ -38,18 +38,14 @@ int main() {
         std::fprintf(stderr, "Block catalog error: %s\n", error.c_str());
         return 1;
     }
-    auto backend = bedrock::OverworldBackend::Create(cfg, error);
-    if (!backend) {
-        std::fprintf(stderr, "Terrain generator error: %s\n", error.c_str());
-        return 1;
-    }
+    bedrock::OverworldBackend backend(cfg);
     std::vector<ChunkPos> positions;
     for (int z = -r; z <= r; ++z)
         for (int x = -r; x <= r; ++x)
             if (InJavaViewDistance(0, 0, x, z, r))
                 positions.push_back({x, z});
     std::vector<ChunkColumn> columns(w * w);
-    std::printf("generator=%s seed=%llu rd=%d chunks=%zu workers=%d\n", backend->Name(),
+    std::printf("generator=%s seed=%llu rd=%d chunks=%zu workers=%d\n", backend.Name(),
                 static_cast<unsigned long long>(cfg.seed), r, positions.size(), workers);
     std::fflush(stdout);
     auto start = Clock::now();
@@ -64,22 +60,22 @@ int main() {
                         job.join();
             }
         } joinWorkers{jobs};
-        jobs.reserve(backend->ThreadSafe() ? workers : 1);
-        for (int i = 0; i < (backend->ThreadSafe() ? workers : 1); ++i)
+        jobs.reserve(backend.ThreadSafe() ? workers : 1);
+        for (int i = 0; i < (backend.ThreadSafe() ? workers : 1); ++i)
             jobs.emplace_back([&] {
                 for (;;) {
                     auto n = next.fetch_add(1, std::memory_order_relaxed);
                     if (n >= positions.size())
                         break;
                     const auto p = positions[n];
-                    backend->Generate({&p, 1}, {&columns[index(p.x, p.z)], 1});
+                    backend.Generate({&p, 1}, {&columns[index(p.x, p.z)], 1});
                 }
             });
     }
     std::printf("generation_ms=%.3f\n", Ms(start));
     start = Clock::now();
     std::vector<std::pair<size_t, ChunkColumn>> decorated;
-    if (decorate && backend->Decorates()) {
+    if (decorate && backend.Decorates()) {
         for (auto p : positions) {
             if (p.x * p.x + p.z * p.z > decorate * decorate)
                 continue;
@@ -92,7 +88,7 @@ int main() {
                 }
             auto slot = index(p.x, p.z);
             auto& output = decorated.emplace_back(slot, columns[slot].Clone()).second;
-            backend->Decorate(p, region, output);
+            backend.Decorate(p, region, output);
         }
         for (auto& [slot, column] : decorated)
             columns[slot] = std::move(column);

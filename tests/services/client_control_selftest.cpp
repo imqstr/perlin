@@ -3,9 +3,7 @@
 #include "util/Json.hpp"
 #include <gtest/gtest.h>
 #include <httplib.h>
-#define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
-#define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
 #include <chrono>
 #include <thread>

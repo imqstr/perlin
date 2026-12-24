@@ -19,21 +19,6 @@
 namespace fs = std::filesystem;
 using namespace perlin;
 
-namespace perlin::ui {
-    std::string FormatReplayTime(double ms) {
-        return std::to_string(static_cast<long long>(ms / 1000.0)) + "s";
-    }
-
-    TextEdit& TextEdit::Focused() {
-        static TextEdit none;
-        return none;
-    }
-
-    bool TextEdit::Apply(const InputManager::Typed&, std::string&, const TextLimits&) {
-        return false;
-    }
-}
-
 TEST(ReplayLibrary, ImportsAndSortsReplays) {
     const perlin::test::TempDirectory temporary;
     const auto& root = temporary.Path();

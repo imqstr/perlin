@@ -1,6 +1,6 @@
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "support/TestData.hpp"
-#include "support/VanillaPlayer.hpp"
+#include "../support/TestData.hpp"
+#include "../support/VanillaPlayer.hpp"
 
 #include <gtest/gtest.h>
 

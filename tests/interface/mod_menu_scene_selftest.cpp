@@ -7,12 +7,6 @@
 
 using namespace perlin::ui;
 using namespace perlin::ui::draw;
-// Only the input caret adapter is stubbed; BuildModScreen and SceneView are production code.
-namespace perlin::ui {
-    std::vector<SceneRun> TextFieldRuns(const std::string& v, bool caret) {
-        return kit::Plain(v + (caret ? "_" : ""));
-    }
-}
 namespace {
     struct TestTextures : TextureSource {
         int scale = 1;

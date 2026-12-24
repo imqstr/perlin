@@ -1,7 +1,7 @@
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
-#include "support/TestData.hpp"
-#include "support/VanillaPlayer.hpp"
+#include "../support/TestData.hpp"
+#include "../support/VanillaPlayer.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
