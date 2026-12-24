@@ -8,10 +8,14 @@
 #include "network/java/JavaSrv.hpp"
 #include "network/java/JavaTeams.hpp"
 #include "network/java/JavaWorldEvents.hpp"
+#include "network/java/1.8.9/ActorSizes.hpp"
+#include "world/movement/java/1.8.9/AimedBounds.hpp"
 #include "world/movement/java/1.8.9/Interaction.hpp"
 #include "world/movement/java/InteractionRules.hpp"
+#include "world/movement/java/Placement.hpp"
 #include <gtest/gtest.h>
 #include <map>
+#include <tuple>
 
 using namespace perlin::java;
 namespace {
@@ -472,4 +476,90 @@ TEST(Java189Controller, ToleratesBrokenPluginAndTeamPackets) {
     ParticleBurst burst;
     EXPECT_TRUE(ReadParticleBurst(pr, burst)) << "unknown particle ids are barriers";
     EXPECT_EQ(burst.id, 35);
+}
+
+TEST(Java189Controller, BlocksReactToAClickBeforeTheServerAnswers) {
+    using namespace physics::interact;
+    std::map<std::tuple<int, int, int>, uint16_t> blocks;
+    PlacementWorld world;
+    world.state = [&](Cell cell) {
+        const auto found = blocks.find({cell.x, cell.y, cell.z});
+        return found == blocks.end() ? uint16_t{0} : found->second;
+    };
+    const auto click = [&](int id, int meta, float yaw = 0, int held = -1, bool hungry = false) {
+        blocks[{0, 1, 0}] = BlockState(id, meta);
+        const auto changes = ActivatedBlocks(world, {0, 1, 0}, held, yaw, hungry);
+        return changes.empty() ? -1 : static_cast<int>(changes.front().state);
+    };
+    EXPECT_EQ(click(64, 1), BlockState(64, 5)) << "the lower half of a door";
+    EXPECT_EQ(click(64, 8), -1) << "an upper half without a lower one";
+    blocks[{0, 0, 0}] = BlockState(64, 6);
+    blocks[{0, 1, 0}] = BlockState(64, 9);
+    const auto door = ActivatedBlocks(world, {0, 1, 0}, -1, 0, false);
+    ASSERT_EQ(door.size(), 1u);
+    EXPECT_EQ(door[0].at, (Cell{0, 0, 0}));
+    EXPECT_EQ(door[0].state, BlockState(64, 2));
+    EXPECT_EQ(click(71, 0), -1) << "iron doors wait for the server";
+    EXPECT_EQ(click(167, 0), -1);
+    EXPECT_EQ(click(96, 11), BlockState(96, 15));
+    EXPECT_EQ(click(107, 0, 0), BlockState(107, 4)) << "south";
+    EXPECT_EQ(click(107, 0, 180), BlockState(107, 6)) << "a gate opens away from the player";
+    EXPECT_EQ(click(107, 0, 90), BlockState(107, 4));
+    EXPECT_EQ(click(107, 4, 180), BlockState(107, 0));
+    EXPECT_EQ(click(77, 1), BlockState(77, 9));
+    EXPECT_EQ(click(77, 9), -1);
+    EXPECT_EQ(click(69, 1), -1) << "levers wait for the server";
+    EXPECT_EQ(click(93, 13), BlockState(93, 1));
+    EXPECT_EQ(click(149, 2), BlockState(149, 6));
+    EXPECT_EQ(click(92, 0, 0, -1, true), BlockState(92, 1));
+    EXPECT_EQ(click(92, 6, 0, -1, true), 0);
+    EXPECT_EQ(click(92, 0), -1) << "a full player leaves the cake";
+    EXPECT_EQ(click(46, 0, 0, 259), 0);
+}
+
+TEST(Java189Controller, MiningSpeedsMatchTheClient) {
+    using namespace physics::interact;
+    const auto progress = [](int id, const char* item) {
+        MiningConditions conditions;
+        conditions.item = item;
+        conditions.onGround = true;
+        return rules.MiningProgress(static_cast<uint16_t>(id << 4), conditions, {});
+    };
+    EXPECT_EQ(progress(98, "diamond_pickaxe"), 8.0f / 1.5f / 30.0f) << "stone bricks";
+    EXPECT_EQ(progress(33, "diamond_pickaxe"), 1.0f / 0.5f / 30.0f) << "no tool helps with a piston";
+    EXPECT_EQ(progress(144, ""), 1.0f / 30.0f) << "a mob head";
+    EXPECT_EQ(progress(84, "iron_axe"), 6.0f / 2.0f / 30.0f) << "a jukebox";
+    EXPECT_EQ(progress(60, ""), 1.0f / 0.6f / 30.0f) << "farmland";
+    EXPECT_EQ(progress(107, ""), 1.0f / 2.0f / 30.0f) << "a fence gate";
+    EXPECT_EQ(progress(103, "iron_sword"), 1.5f / 1.0f / 30.0f) << "a melon";
+    EXPECT_EQ(progress(81, "iron_sword"), 1.0f / 0.4f / 30.0f) << "a cactus";
+}
+
+TEST(Java189Controller, ChestsShareTheBoxOfTheLastOneAimedAt) {
+    constexpr int chest = 54, anvil = 145;
+    physics::java189::AimedBounds bounds;
+    const auto alone = [](int, int) {
+        return 0;
+    };
+    const auto chestToTheEast = [](int dx, int) {
+        return dx == 1 ? chest << 4 : 0;
+    };
+    EXPECT_EQ(bounds.of(chest)->x1, 0.9375);
+    bounds.remember(chest << 4, chestToTheEast);
+    EXPECT_EQ(bounds.of(chest)->x1, 1.0);
+    EXPECT_EQ(bounds.of(146)->x1, 0.9375) << "trapped chests have their own";
+    bounds.remember(1 << 4, alone);
+    EXPECT_EQ(bounds.of(chest)->x1, 1.0) << "stone changes nothing";
+    bounds.remember(chest << 4, alone);
+    EXPECT_EQ(bounds.of(chest)->x1, 0.9375);
+    EXPECT_EQ(bounds.of(anvil)->x0, 0.0) << "a full cube until one is aimed at";
+    bounds.remember(anvil << 4, alone);
+    EXPECT_EQ(bounds.of(anvil)->x0, 0.125);
+    EXPECT_FALSE(bounds.of(1));
+}
+
+TEST(Java189Controller, MobsHaveTheSizesOf189) {
+    EXPECT_EQ(v189::SizeOf("minecraft:spider"), std::pair(1.4f, 0.9f));
+    EXPECT_EQ(v189::SizeOf("minecraft:zombie"), std::pair(0.6f, 1.95f));
+    EXPECT_EQ(v189::SizeOf("minecraft:unknown"), std::pair(0.0f, 0.0f));
 }

@@ -564,7 +564,9 @@ namespace perlin::java {
     }
     // Avoid constructing block names and property strings on a cache hit.
     using AppearanceKey = std::array<uint16_t, 7>;
-    template <class Get> AppearanceKey LegacyAppearanceKey(uint16_t state, const Get& at) {
+    template <class Get>
+    AppearanceKey LegacyAppearanceKey(uint16_t state, const Get& at,
+                                      physics::java189::ConnectionRule joins = physics::java189::Connects) {
         using namespace physics::java189;
         AppearanceKey key{};
         key[0] = state;
@@ -591,7 +593,7 @@ namespace perlin::java {
             }
         } else if (Fence(id) || Pane(id) || id == 139) {
             horizontal([&](uint16_t raw) -> uint16_t {
-                return Connects(id, BlockId(raw)) ? 16 : 0;
+                return joins(id, BlockId(raw)) ? 16 : 0;
             });
             if (id == 139)
                 key[5] = BlockId(at(0, 1, 0)) ? 16 : 0;

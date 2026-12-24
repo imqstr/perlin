@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include "client/systems/actor/ActorRegistry.hpp"
+#include "client/systems/actor/component/java/ServerVehicle.hpp"
 #include "client/systems/actor/component/shared/DroppedItem.hpp"
 #include "client/systems/actor/component/shared/Falling.hpp"
 #include "client/systems/actor/component/shared/Interpolation.hpp"
@@ -133,7 +134,29 @@ namespace perlin::entity {
             }
             return;
         }
-        motion::receive(world, actor, next, MoveKind::Lerp, 3, false, onGround);
+        if (auto* vehicle = world.try_get<ServerVehicle>(actor); vehicle && !vehicle->steered) {
+            const auto uid = world.get<Actor>(actor).uniqueId;
+            const bool ridden = std::ranges::any_of(world.view<Actor>().each(), [uid](const auto& other) {
+                return std::get<1>(other).vehicleUid == uid;
+            });
+            // A boat with a rider jumps to where the server puts it.
+            const bool jumps = vehicle->drifts && ridden && hasPosition && !relative;
+            if (jumps)
+                vehicle->motion = {};
+            world.get<Velocity>(actor).vel = vehicle->motion;
+            motion::receive(world, actor, next, jumps ? MoveKind::Place : MoveKind::Lerp, vehicle->steps,
+                            false, onGround);
+        } else {
+            const glm::dvec3 sent = next.pos;
+            const auto distance = glm::abs(sent - transform.pos);
+            // 1.8.9 ignores the position of a teleport that is closer than the server can say.
+            const bool here = actors->release189 && hasPosition && !relative && distance.x < 0.03125 &&
+                              distance.y < 0.015625 && distance.z < 0.03125;
+            if (here)
+                next.pos = transform.pos;
+            motion::receive(world, actor, next, MoveKind::Lerp, 3, false, onGround);
+            world.get<ServerPose>(actor).pos = sent;
+        }
         actors->set<OnGround>(actor, onGround);
         ++world.get<MoveSerial>(actor).moveSerial;
     }
@@ -212,6 +235,8 @@ namespace perlin::entity {
         world.get<Velocity>(actor).vel = velocity;
         actors->set<OnGround>(actor, ground);
         world.remove<Interpolation>(actor);
+        if (auto* vehicle = world.try_get<ServerVehicle>(actor))
+            vehicle->steered = true;
         return true;
     }
 
@@ -342,11 +367,21 @@ namespace perlin::entity {
 
     void EntityTracker::UseJavaSystems(java::Version version) {
         actors->systems = javaActorSystems(version);
+        actors->release189 = version == java::Version::Release189;
     }
 
     void EntityTracker::TickInterpolation() {
         ++actors->world.ctx().get<WorldClock>().ticks;
         ecs::run(actors->systems, actors->world);
+    }
+
+    void EntityTracker::PushBoat(uint64_t rid, glm::dvec3 velocity) {
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
+            return;
+        const auto* vehicle = actors->world.try_get<ServerVehicle>(actor);
+        if (vehicle && vehicle->drifts)
+            actors->world.get<Velocity>(actor).vel += velocity;
     }
 
     void EntityTracker::SetMotion(uint64_t rid, glm::dvec3 velocity, std::optional<bool> onGround) {
@@ -360,6 +395,8 @@ namespace perlin::entity {
         auto& world = actors->world;
         auto& moving = world.get<Velocity>(actor);
         moving.vel = velocity;
+        if (auto* vehicle = world.try_get<ServerVehicle>(actor))
+            vehicle->motion = velocity;
         auto* java = world.try_get<JavaMotion>(actor);
         if (java)
             ++java->javaMotionSerial;

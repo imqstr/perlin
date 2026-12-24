@@ -19,6 +19,7 @@ namespace perlin::entity {
         entt::registry world;
         ActorReader<ActorCore, ActorExtras> reader{world};
         std::span<const ecs::System> systems = bedrockActorSystems();
+        bool release189 = false;
         std::unordered_map<uint64_t, entt::entity> byRuntime;
         std::unordered_map<int64_t, uint64_t> byUnique;
         std::unordered_map<int64_t, int64_t> pendingRides;

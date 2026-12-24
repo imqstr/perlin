@@ -30,11 +30,14 @@ namespace perlin {
     enum class FluidAim : uint8_t { None, Sources, Water };
     FluidAim FluidAimFor(const std::string& heldItem);
 
+    // `entityOrder` tells whether the first entity comes before the second one. Only 1.8.9 needs it.
+    using EntityOrder = std::function<bool(const entity::Entity&, const entity::Entity&)>;
+
     AimHit Raycast(const Level& level, const BlockLibrary* blocks,
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                    const glm::dvec3& direction, double reach, double entityReach = -1.0,
                    FluidAim fluids = FluidAim::None,
                    const session::PickRules& rules = session::bedrockRules.pick,
-                   double actorPartialTick = 1.0);
+                   double actorPartialTick = 1.0, const EntityOrder& entityOrder = {});
 }

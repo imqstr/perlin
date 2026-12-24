@@ -58,6 +58,10 @@ namespace perlin::physics::interact {
     bool CanPlaceItemBlock(const InteractionRules& rules, const PlacementWorld& world, const HeldStack& held,
                            const BlockClick& click);
 
+    // What a click on a block that reacts to it changes before the server answers.
+    std::vector<PlacementResult::Change> ActivatedBlocks(const PlacementWorld& world, Cell at, int heldItem,
+                                                         float yaw, bool hungry);
+
     PlacementResult UseItemOnBlock(const InteractionRules& rules, const PlacementWorld& world,
                                    const HeldStack& held, const BlockClick& click);
 }

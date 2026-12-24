@@ -131,6 +131,11 @@ namespace perlin::interaction {
                              !services.replayPlaying() && !live.javaPlayer.BehindTerrainScreen();
         if (!focused) {
             ticksToNextSwing = untilReleased;
+            // The keys of the hotbar are read before the ones that open the inventory and the chat.
+            if (presses.hotbarSlot && !services.replayPlaying() &&
+                (live.javaInventory.OwnInventoryOpen() || services.input.TextMode())) {
+                selectSlot(live, *presses.hotbarSlot);
+            }
             presses.clear();
             loseFocus(live);
             return;

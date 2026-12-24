@@ -278,7 +278,7 @@ namespace perlin::interaction {
                 java ? physics::java189::BlockReach(creative)
                      : PickRange(creative, static_cast<int>(input.ActiveDevice())),
                 entityReach, FluidAimFor(aimedItem.name), rules.pick,
-                live && !java ? player.PartialTick() : 1.0);
+                live && !java ? player.PartialTick() : 1.0, tickAim ? tickAim->order : EntityOrder{});
 
             if (const auto face = heldbuild::BridgeFace(look);
                 face && !java && !spectator && aimHit.kind == AimHit::Kind::None && !aimedItem.Empty() &&

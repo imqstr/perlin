@@ -5,6 +5,7 @@
 #include "world/movement/LidWorld.hpp"
 #include "world/movement/VoxelShapes.hpp"
 #include "world/movement/java/1.8.9/Collision.hpp"
+#include "world/movement/java/1.8.9/Selection.hpp"
 #include "world/movement/java/1.12.2/Collision.hpp"
 #include "network/java/JavaVersions.hpp"
 #include "world/movement/BambooShape.hpp"
@@ -283,6 +284,12 @@ namespace perlin {
         }
         if (const auto raw = level.GetJavaBlock(x, y, z)) {
             using namespace physics::java189;
+            if (level.JavaProtocol() == static_cast<uint32_t>(java::Version::Release189)) {
+                out = SelectionBoxes(*raw, x, y, z, [&](int bx, int by, int bz) {
+                    return level.GetJavaBlock(bx, by, bz).value_or(0);
+                });
+                return !out.empty();
+            }
             const int legacy = BlockId(*raw), meta = Meta(*raw);
             if (legacy == 0 || (legacy >= 8 && legacy <= 11))
                 return false;

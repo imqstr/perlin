@@ -5,6 +5,7 @@
 #include "client/systems/actor/ActorRegistry.hpp"
 #include "client/systems/actor/MobTypes.hpp"
 #include "client/systems/actor/system/bedrock/BodySystem.hpp"
+#include "client/systems/actor/component/java/ServerVehicle.hpp"
 #include "client/systems/actor/component/shared/Projectile.hpp"
 #include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/actor/SpearTiming.hpp"
@@ -179,6 +180,11 @@ namespace perlin::entity {
         const auto actor = actors->spawn(rid, uid, type);
         Actor& e = world.get<Actor>(actor);
         actors->set<JavaMotion>(actor, javaEdition);
+        if (javaEdition && actors->release189) {
+            const auto known = std::ranges::find(serverVehicles, type, &ServerVehicleType::type);
+            if (known != std::end(serverVehicles))
+                world.emplace_or_replace<ServerVehicle>(actor, known->vehicle);
+        }
         if (const auto profile = motion::Profile(type, javaEdition)) {
             // AddActor can resynchronise an existing runtime ID.
             if (!javaEdition) {

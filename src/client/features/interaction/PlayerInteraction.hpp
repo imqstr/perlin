@@ -122,6 +122,7 @@ namespace perlin::interaction {
         // A tick picks its own target; rendering picks with the interpolated camera.
         struct TickAim {
             glm::dvec3 eye, direction;
+            EntityOrder order{};
         };
         void AimFrom(GameSession& live, const TickAim& from, const std::vector<entity::Entity>& entities);
         const std::vector<entity::Entity>* VisibleEntities() const {

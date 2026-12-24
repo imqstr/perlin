@@ -1,6 +1,7 @@
 #include "client/features/interaction/JavaInteraction.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
+#include "util/Java189BlockRules.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Strings.hpp"
 
@@ -126,12 +127,25 @@ namespace perlin::interaction {
         return result.succeeded ? Use::Succeeded : Use::Failed;
     }
 
+    // The upper half of a wooden door passes the click on to the lower half.
+    bool JavaInteraction::upperDoorAlone(java::GameSession& live, const glm::ivec3& at) const {
+        constexpr int upperHalf = 8;
+        const uint16_t clicked = stateAt(live, at);
+        const int id = BlockId(clicked);
+        return physics::java189::Door(id) && id != physics::block::IronDoor &&
+               (BlockMeta(clicked) & upperHalf) != 0 &&
+               BlockId(stateAt(live, at - glm::ivec3(0, 1, 0))) != id;
+    }
+
     bool JavaInteraction::activates(java::GameSession& live, const java::Slot& held,
                                     const glm::ivec3& at) const {
         const bool emptyHands =
             java::Empty(live.javaInventory.HeldStack()) &&
             (!live.Rules().offhand || java::Empty(live.javaInventory.PlayerStack(kOffhandSlot)));
         if (services.player.Sneaking() && !emptyHands) {
+            return false;
+        }
+        if (version != java::Version::Release1201 && upperDoorAlone(live, at)) {
             return false;
         }
         BlockEntity contents;
@@ -151,6 +165,9 @@ namespace perlin::interaction {
         const bool activated = !spectator && activates(live, held, at);
         if (activated && BlockId(stateAt(live, at)) == physics::block::CommandBlock) {
             live.javaScreens.OpenCommandBlock(at.x, at.y, at.z);
+        }
+        if (activated) {
+            activate(live, held, at);
         }
         if (!spectator && !activated && !mayPlace(live, held, use)) {
             return Use::Failed;

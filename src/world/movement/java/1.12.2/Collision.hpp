@@ -20,10 +20,13 @@ namespace perlin::physics::java1122 {
                 return uint16_t(181 << 4); // double slab
             return state;
         };
-        auto s = java189::LegacyCollision(map(raw), x, y, z, [&](int bx, int by, int bz) {
-            const auto neighbor = get(bx, by, bz);
-            return NewOpaqueCube(java189::BlockId(neighbor)) ? uint16_t(1 << 4) : map(neighbor);
-        });
+        auto s = java189::LegacyCollision(
+            map(raw), x, y, z,
+            [&](int bx, int by, int bz) {
+                const auto neighbor = get(bx, by, bz);
+                return NewOpaqueCube(java189::BlockId(neighbor)) ? uint16_t(1 << 4) : map(neighbor);
+            },
+            java189::Connects1122, true);
         const auto adjacent = [&](int dx, int dy, int dz) {
             return java189::BlockId(get(x + dx, y + dy, z + dz));
         };
@@ -38,6 +41,24 @@ namespace perlin::physics::java1122 {
         case 111: // Lily pads are taller in 1.12 and ignored by boat ground friction.
             s.javaLilyPad = true;
             s.boxes = {{.0625, 0, .0625, .9375, .09375, .9375}};
+            break;
+        case 34: // Unlike in 1.8, the shaft of a piston head is centered on every side.
+            switch (meta & 7) {
+            case 2:
+                s.boxes[1] = {.375, .375, .25, .625, .625, 1};
+                break;
+            case 3:
+                s.boxes[1] = {.375, .375, 0, .625, .625, .75};
+                break;
+            case 4:
+                s.boxes[1] = {.25, .375, .375, 1, .625, .625};
+                break;
+            case 5:
+                s.boxes[1] = {0, .375, .375, .75, .625, .625};
+                break;
+            default:
+                break;
+            }
             break;
         case 65: // 1.12 ladders are three sixteenths thick.
             s.boxes.clear();
@@ -72,7 +93,7 @@ namespace perlin::physics::java1122 {
             // In 1.12 an isolated pane is a central post, not a full cross.
             const auto connects = [&](int dx, int dz) {
                 const int other = adjacent(dx, 0, dz);
-                return java189::Connects(id, other) || NewOpaqueCube(other);
+                return java189::Connects1122(id, other) || NewOpaqueCube(other);
             };
             constexpr double lo = .4375, hi = .5625;
             s.boxes = {{lo, 0, lo, hi, 1, hi}};

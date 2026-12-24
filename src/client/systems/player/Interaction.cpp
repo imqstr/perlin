@@ -1,8 +1,10 @@
 #include "client/systems/player/Interaction.hpp"
+#include "world/movement/java/1.8.9/Aim.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <tuple>
 
 namespace perlin {
     using targeting::RayBox;
@@ -31,11 +33,97 @@ namespace perlin {
         return FluidAim::None;
     }
 
+    namespace {
+        AimHit aim189(const LevelCollision& world, const Level& level,
+                      const std::vector<entity::Entity>& entities,
+                      const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
+                      const glm::dvec3& look, double reach, double entityReach,
+                      const session::PickRules& rules, const EntityOrder& order) {
+            using namespace physics::java189;
+            static thread_local std::vector<physics::Box> boxes;
+            const auto trace = TraceBlocks(
+                eye, eye + look * reach,
+                [&](const glm::ivec3& cell) -> const std::vector<physics::Box>& {
+                    level.JavaAimedBounds().remember(
+                        level.GetJavaBlock(cell.x, cell.y, cell.z).value_or(0), [&](int dx, int dz) {
+                            return level.GetJavaBlock(cell.x + dx, cell.y, cell.z + dz).value_or(0);
+                        });
+                    world.Selection(cell.x, cell.y, cell.z, boxes);
+                    return boxes;
+                },
+                [&](const glm::ivec3& cell) {
+                    const int id = level.GetJavaBlock(cell.x, cell.y, cell.z).value_or(0) >> 4;
+                    constexpr int fire = 51, firstLiquid = 8, lastLiquid = 11;
+                    return id == 0 || id == fire || (id >= firstLiquid && id <= lastLiquid);
+                });
+            AimHit best;
+            best.distance = reach;
+            if (trace.hit) {
+                const auto& hit = *trace.hit;
+                const glm::dvec3 base(hit.cell);
+                best.kind = AimHit::Kind::Block;
+                best.bx = hit.cell.x;
+                best.by = hit.cell.y;
+                best.bz = hit.cell.z;
+                best.face = hit.face;
+                best.point = hit.point;
+                best.distance = AimDistance(eye, hit.point);
+                world.Selection(hit.cell.x, hit.cell.y, hit.cell.z, boxes);
+                for (const physics::Box& x : boxes)
+                    best.shape.emplace_back(base + glm::dvec3(x.x0, x.y0, x.z0),
+                                            base + glm::dvec3(x.x1, x.y1, x.z1));
+                std::tie(best.boxLo, best.boxHi) = best.shape.front();
+            }
+            // An entity up to the reach of the blocks hides what is behind it, even if it is out of its own.
+            const double search = std::max(reach, entityReach);
+            const double blocked = trace.hit      ? best.distance
+                                   : trace.passed ? AimDistance(eye, *trace.passed)
+                                                  : search;
+            std::vector<const entity::Entity*> candidates;
+            for (const entity::Entity& e : entities) {
+                const glm::dvec3 d = e.pos - eye;
+                const double range = search + 8.0;
+                if (!e.isSelf && !e.isItem && !e.localOnly && !e.NoBox() && !e.spectator &&
+                    glm::dot(d, d) <= range * range && rules.entityMargin(e.type))
+                    candidates.push_back(&e);
+            }
+            if (order)
+                std::ranges::stable_sort(candidates, [&](const auto* a, const auto* b) {
+                    return order(*a, *b);
+                });
+            std::vector<AimTarget> targets;
+            for (const auto* e : candidates) {
+                const glm::vec2 size = bounds(*e);
+                const double half = size.x * 0.5;
+                targets.push_back({physics::Box{e->pos.x - half, e->pos.y, e->pos.z - half, e->pos.x + half,
+                                                e->pos.y + size.y, e->pos.z + half}
+                                       .Inflate(*rules.entityMargin(e->type))});
+            }
+            const auto picked = PickEntity(eye, eye + look * search, blocked, targets);
+            if (!picked)
+                return best;
+            const double distance = AimDistance(eye, picked->point);
+            if (search > entityReach && distance > entityReach)
+                return AimHit{};
+            const auto& box = targets[picked->index].box;
+            const glm::dvec3 border(*rules.entityMargin(candidates[picked->index]->type));
+            AimHit hit;
+            hit.kind = AimHit::Kind::Entity;
+            hit.entity = candidates[picked->index]->runtimeId;
+            hit.distance = distance;
+            hit.point = picked->point;
+            hit.boxLo = glm::dvec3(box.x0, box.y0, box.z0) + border;
+            hit.boxHi = glm::dvec3(box.x1, box.y1, box.z1) - border;
+            hit.shape.emplace_back(hit.boxLo, hit.boxHi);
+            return hit;
+        }
+    }
+
     AimHit Raycast(const Level& level, const BlockLibrary* blocks,
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                    const glm::dvec3& dirIn, double reach, double entityReach, FluidAim fluids,
-                   const session::PickRules& rules, double actorPartialTick) {
+                   const session::PickRules& rules, double actorPartialTick, const EntityOrder& entityOrder) {
         AimHit best;
         best.distance = rules.farEntityCoversBlock ? std::max(reach, entityReach) : reach;
         const double len = glm::length(dirIn);
@@ -44,6 +132,9 @@ namespace perlin {
         const glm::dvec3 dir = dirIn / len;
 
         const LevelCollision world(level, blocks);
+        if (rules.traces189)
+            return aim189(world, level, entities, bounds, eye, dirIn, reach,
+                          entityReach >= 0.0 ? entityReach : reach, rules, entityOrder);
         glm::ivec3 cell(static_cast<int>(std::floor(eye.x)), static_cast<int>(std::floor(eye.y)),
                         static_cast<int>(std::floor(eye.z)));
         glm::ivec3 step(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1, dir.z > 0 ? 1 : -1);

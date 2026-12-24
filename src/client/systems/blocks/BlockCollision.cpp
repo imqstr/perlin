@@ -816,7 +816,11 @@ namespace perlin {
                     return physics::java1201::Collision(state, x, z);
             }
 
-            return physics::java189::LegacyCollision(raw, x, y, z, get);
+            auto shape = physics::java189::LegacyCollision(raw, x, y, z, get);
+            if (const auto aimed = level.JavaAimedBounds().of(raw >> 4)) {
+                shape.boxes = {*aimed};
+            }
+            return shape;
         }
         if (y < Chunk::MIN_Y)
             return {};

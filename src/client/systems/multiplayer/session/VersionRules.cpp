@@ -45,7 +45,9 @@ namespace perlin::session {
                     return eyeHeight(pose, 1.62f, 1.62f - 0.08f);
                 },
             .standingEye = 1.62f,
-            .pick = {.entityMargin = physics::java189::PickRadius, .farEntityCoversBlock = true},
+            .pick = {.entityMargin = physics::java189::PickRadius,
+                     .farEntityCoversBlock = true,
+                     .traces189 = true},
             .playerModel = PlayerModel::Java189,
             .hud = ui::HudStyle::Java,
             .dueTicks = physics::java189::AdvanceTickClock,

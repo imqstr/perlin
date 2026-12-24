@@ -133,7 +133,10 @@ namespace perlin::physics::interact {
             if (!fits(held.id, cell, face)) {
                 return nothing;
             }
-            const auto state = rules.PlacedState(held.id, held.damage, face, click.hitY, click.yaw, clicked);
+            const auto state = rules.PlacedAt(cell.x, cell.y, cell.z, held.id, held.damage, face, click.hitY,
+                                              click.yaw, clicked, [&](int x, int y, int z) {
+                                                  return world.state({x, y, z});
+                                              });
             return state ? use({{cell, *state}}, true) : success;
         }
 
@@ -302,6 +305,70 @@ namespace perlin::physics::interact {
             return click.fits(id, click.at, 1);
         }
         return click.fits(id, click.target(), click.face);
+    }
+
+    std::vector<PlacementResult::Change> ActivatedBlocks(const PlacementWorld& world, Cell at, int heldItem,
+                                                         float yaw, bool hungry) {
+        constexpr int open = 4, upperHalf = 8, pressed = 8, delay = 4, subtracts = 4, lastSlice = 6;
+        const uint16_t clicked = world.state(at);
+        const int id = BlockId(clicked), meta = BlockMeta(clicked);
+        const auto becomes = [&](int changed) -> std::vector<PlacementResult::Change> {
+            return {{at, BlockState(id, changed)}};
+        };
+        switch (id) {
+        case block::OakDoor:
+        case block::SpruceDoor:
+        case block::BirchDoor:
+        case block::JungleDoor:
+        case block::AcaciaDoor:
+        case block::DarkOakDoor: {
+            if ((meta & upperHalf) == 0) {
+                return becomes(meta ^ open);
+            }
+            const Cell lower{at.x, at.y - 1, at.z};
+            const uint16_t state = world.state(lower);
+            if (BlockId(state) != id) {
+                return {};
+            }
+            return {{lower, BlockState(id, BlockMeta(state) ^ open)}};
+        }
+        case block::Trapdoor:
+            return becomes(meta ^ open);
+        case block::OakFenceGate:
+        case block::SpruceFenceGate:
+        case block::BirchFenceGate:
+        case block::JungleFenceGate:
+        case block::DarkOakFenceGate:
+        case block::AcaciaFenceGate: {
+            // A gate opens away from the player.
+            const int facing = HorizontalFacing(yaw);
+            const bool turns = (meta & open) == 0 && (meta & 3) == ((facing + 2) & 3);
+            return becomes(((turns ? (meta & ~3) | facing : meta)) ^ open);
+        }
+        case block::StoneButton:
+        case block::WoodenButton:
+            return (meta & pressed) != 0 ? std::vector<PlacementResult::Change>{} : becomes(meta | pressed);
+        case block::UnpoweredRepeater:
+        case block::PoweredRepeater:
+            return becomes((meta & 3) | ((meta + delay) & 12));
+        case block::UnpoweredComparator:
+        case block::PoweredComparator:
+            return becomes(meta ^ subtracts);
+        case block::Cake:
+            if (!hungry) {
+                return {};
+            }
+            return {{at, meta < lastSlice ? BlockState(id, meta + 1) : uint16_t{0}}};
+        case block::Jukebox:
+            return becomes(0);
+        case block::Tnt:
+            if (heldItem == item::FlintAndSteel || heldItem == item::FireCharge) {
+                return {{at, uint16_t{0}}};
+            }
+            return {};
+        default:
+            return {};
+        }
     }
 
     PlacementResult UseItemOnBlock(const InteractionRules& rules, const PlacementWorld& world,

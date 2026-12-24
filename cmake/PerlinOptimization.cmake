@@ -17,6 +17,7 @@ foreach(PERLIN_PHYSICS_SOURCE IN ITEMS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/actor/system/bedrock/ProjectileSystem.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/actor/system/shared/FallingMotion.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/actor/system/java/FallingSystem.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/actor/system/java/VehicleDriftSystem.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/actor/system/java/ProjectileSystem.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/actor/system/shared/ProjectileFlight.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/actor/system/shared/InterpolationSystem.cpp"

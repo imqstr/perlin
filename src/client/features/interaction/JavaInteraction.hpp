@@ -92,6 +92,8 @@ namespace perlin::interaction {
         virtual bool useHeld(java::GameSession& live, const java::Slot& held, bool offhand);
         virtual bool mayPlace(java::GameSession& live, const java::Slot& held, const BlockUse& use);
         virtual Use useOn(java::GameSession& live, const java::Slot& held, const BlockUse& use, bool offhand);
+        // The block reacts to the click before the packet is sent.
+        virtual void activate(java::GameSession&, const java::Slot&, const glm::ivec3&) {}
         // What the player sees in this tick.
         virtual const std::vector<entity::Entity>* nearbyEntities() const;
 
@@ -113,6 +115,7 @@ namespace perlin::interaction {
         void rightClick(java::GameSession& live);
         bool useOnEntity(java::GameSession& live, const java::Slot& held, bool offhand);
         Use useOnBlock(java::GameSession& live, const java::Slot& held, const BlockUse& use, bool offhand);
+        bool upperDoorAlone(java::GameSession& live, const glm::ivec3& at) const;
         bool activates(java::GameSession& live, const java::Slot& held, const glm::ivec3& at) const;
 
         void leftClick(java::GameSession& live);

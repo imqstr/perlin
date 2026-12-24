@@ -32,6 +32,8 @@ namespace perlin::session {
         bool farEntityCoversBlock = false;
         // An entity must be nearer than the block by its margin.
         bool entityNeedsLead = false;
+        // The ray of 1.8.9, which ignores liquids and reaches entities no further than the last cell of air.
+        bool traces189 = false;
     };
 
     struct VersionRules {

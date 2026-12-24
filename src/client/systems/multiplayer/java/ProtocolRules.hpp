@@ -47,6 +47,8 @@ namespace perlin::java {
         std::string_view (*mobType)(int id);
         std::string_view (*objectType)(int id);
         std::pair<float, float> boatBox;
+        // Null when the renderer's sizes are close enough.
+        std::pair<float, float> (*mobBox)(std::string_view type, bool large) = nullptr;
         // 0 main hand, 1 off hand, 2 to 5 feet to head.
         int (*equipmentSlot)(Reader&);
         uint8_t effectParticleBits;

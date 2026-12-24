@@ -2,8 +2,14 @@
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/features/interaction/JavaInteraction.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
+#include "client/features/interaction/SectionOrder.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
+#include "util/JsonValue.hpp"
 #include "world/movement/java/1.8.9/Interaction.hpp"
+
+#include <algorithm>
+#include <string>
+#include <utility>
 
 namespace perlin::interaction {
     namespace {
@@ -34,6 +40,7 @@ namespace perlin::interaction {
             // and the entities where the previous tick left them.
             void aim(java::GameSession& live) {
                 live.Entities().Snapshot(entities);
+                sections.update(entities);
                 if (services.input.TouchInteract()) {
                     return;
                 }
@@ -44,7 +51,10 @@ namespace perlin::interaction {
                 const glm::dvec3 look(physics::java189::JavaSin(yaw) * level,
                                       physics::java189::JavaSin(pitch),
                                       physics::java189::JavaCos(yaw) * level);
-                hands.AimFrom(live, {player.JavaTickEye(player.EyeHeight(live)), look}, entities);
+                const auto order = [this](const entity::Entity& a, const entity::Entity& b) {
+                    return sections.rank(a.runtimeId) < sections.rank(b.runtimeId);
+                };
+                hands.AimFrom(live, {player.JavaTickEye(player.EyeHeight(live)), look, order}, entities);
             }
 
             const std::vector<entity::Entity>* nearbyEntities() const override {
@@ -89,7 +99,7 @@ namespace perlin::interaction {
                     return;
                 }
                 if (hands.ItemInUse()) {
-                    JavaInteraction::releaseUse(live);
+                    releaseUse(live);
                 }
                 holdAttack(live, false);
             }
@@ -124,6 +134,11 @@ namespace perlin::interaction {
                     }
                 }
                 if (knockback > 0) {
+                    const float yaw = player.JavaYaw() * 3.1415927f / 180.0f;
+                    const float strength = static_cast<float>(knockback);
+                    live.Entities().PushBoat(target.runtimeId,
+                                             {-physics::java189::JavaSin(yaw) * strength * 0.5f, 0.1,
+                                              physics::java189::JavaCos(yaw) * strength * 0.5f});
                     player.JavaAttackKnockback(live);
                 }
                 const auto& state = player.State();
@@ -145,7 +160,65 @@ namespace perlin::interaction {
                 }
             }
 
+            // The packet carries what is left of the held stack, so this comes first.
+            void activate(java::GameSession& live, const java::Slot& held, const glm::ivec3& at) override {
+                auto& vitals = live.Player().vitals;
+                constexpr float fullHunger = 20, slice = 2;
+                const bool creative = SessionGameMode(live) == ui::GameMode::Creative;
+                const bool hungry =
+                    vitals.known && vitals.hunger < fullHunger && !live.javaPlayer.Invulnerable();
+                const int block = BlockId(stateAt(live, at));
+                const int item = java::Empty(held) ? -1 : held.id;
+                const auto changes = ActivatedBlocks(placementWorld(live, held), {at.x, at.y, at.z}, item,
+                                                     services.player.JavaYaw(), hungry);
+                for (const auto& [cell, state] : changes) {
+                    live.javaWorld.PredictPlace(cell.x, cell.y, cell.z, state);
+                }
+                if (block == physics::block::FlowerPot) {
+                    json::Value pot;
+                    std::string error;
+                    const std::string nbt = R"({"id":"FlowerPot","Item":)" + std::to_string(item) +
+                                            R"(,"Data":)" + std::to_string(held.damage) + "}";
+                    if (json::Value::Parse(nbt, pot, error)) {
+                        live.BlockEntities().Set(at.x, at.y, at.z, pot);
+                    }
+                    if (!creative) {
+                        live.javaInventory.AdjustHeldCount(-1);
+                    }
+                }
+                if (changes.empty()) {
+                    return;
+                }
+                if (block == physics::block::Cake) {
+                    vitals.hunger = std::min(vitals.hunger + slice, fullHunger);
+                } else if (item == physics::item::FlintAndSteel && block == physics::block::Tnt) {
+                    live.javaInventory.DamageHeld(1);
+                } else if (item == physics::item::FireCharge && block == physics::block::Tnt && !creative) {
+                    live.javaInventory.AdjustHeldCount(-1);
+                }
+                if (opens(block)) {
+                    constexpr int open = 4;
+                    session::SoundRequest sound;
+                    sound.name = (BlockMeta(changes.front().state) & open) != 0 ? "random.door_open"
+                                                                                : "random.door_close";
+                    sound.x = static_cast<float>(at.x) + 0.5f;
+                    sound.y = static_cast<float>(at.y) + 0.5f;
+                    sound.z = static_cast<float>(at.z) + 0.5f;
+                    sound.volume = 1;
+                    sound.pitch = 1;
+                    live.Events().PushSound(std::move(sound));
+                }
+            }
+
+            static bool opens(int block) {
+                return block == physics::block::Trapdoor || block == physics::block::OakDoor ||
+                       (block >= physics::block::SpruceDoor && block <= physics::block::DarkOakDoor) ||
+                       block == physics::block::OakFenceGate ||
+                       (block >= physics::block::SpruceFenceGate && block <= physics::block::AcaciaFenceGate);
+            }
+
             std::vector<entity::Entity> entities;
+            SectionOrder sections;
             uint64_t stackInUse = 0;
         };
     }

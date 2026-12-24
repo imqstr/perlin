@@ -88,9 +88,15 @@ namespace perlin {
         const auto raw = reader.Get(x, y, z);
         if (!raw || !java::ContextualBlock(*raw))
             return;
-        const auto key = java::LegacyAppearanceKey(*raw, [&](int dx, int dy, int dz) {
-            return reader.Get(x + dx, y + dy, z + dz).value_or(0);
-        });
+        const auto joins = game.javaSession->Protocol() == java::Version::Release1122
+                               ? physics::java189::Connects1122
+                               : physics::java189::Connects;
+        const auto key = java::LegacyAppearanceKey(
+            *raw,
+            [&](int dx, int dy, int dz) {
+                return reader.Get(x + dx, y + dy, z + dz).value_or(0);
+            },
+            joins);
         auto found = play.appearanceCache.find(key);
         uint16_t mapped;
         if (found != play.appearanceCache.end())
@@ -525,6 +531,12 @@ namespace perlin {
                 break;
             case Kind::Baby:
                 setFlag(entity::flag::Baby, on);
+                // Baby zombies are as large as the others on the 1.8.9 client.
+                if (rules.legacy && rules.legacy->mobBox && !java::metadata::Zombie189({e.type})) {
+                    const auto [width, height] = rules.legacy->mobBox(e.type, false);
+                    const float size = on ? 0.5f : 1.0f;
+                    entities.SetBoundingBox(eid, width * size, height * size);
+                }
                 break;
             case Kind::ArmorStand: {
                 // Marker stands are point-sized, including for label placement and targeting.
@@ -536,6 +548,11 @@ namespace perlin {
                 entities.SetVariant(eid, std::nullopt, std::nullopt, field.integer & 15);
                 setFlag(entity::flag::Sheared, (field.integer & 16) != 0);
                 break;
+            case Kind::LargeVariant: {
+                const auto [width, height] = rules.legacy->mobBox(e.type, on);
+                entities.SetBoundingBox(eid, width, height);
+                break;
+            }
             case Kind::SlimeSize:
                 entities.SetScale(eid, static_cast<float>(std::clamp(field.integer, 1, 127)));
                 break;

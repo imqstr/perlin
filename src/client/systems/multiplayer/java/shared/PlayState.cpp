@@ -119,9 +119,10 @@ namespace perlin {
         game.Palette().SetSequential(false);
     }
 
-    void java::PlayState::OpenReplay(const std::string& name, const std::string& uuid) {
+    void java::PlayState::OpenReplay(const std::string& name, const std::string& uuid,
+                                     Connection::Sink sink) {
         PrepareProtocol(game.javaSession->Protocol());
-        game.javaSession->OpenReplay(name, uuid);
+        game.javaSession->OpenReplay(name, uuid, std::move(sink));
     }
 
     bool java::PlayState::Connect(const std::string& host, uint16_t port) {

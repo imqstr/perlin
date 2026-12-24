@@ -67,6 +67,16 @@ namespace perlin::physics::interact {
         Sapling,
         Torch,
         Ladder,
+        Button,
+        Lever,
+        Trapdoor,
+        Vine,
+        Gate,
+        TripwireHook,
+        Hopper,
+        FacesPlayer,
+        PortalFrame,
+        MushroomBlock,
         Anvil,
         EndRod,
         Unpredicted
@@ -96,6 +106,10 @@ namespace perlin::physics::interact {
         bool needsBlade = false; // only a sword or shears yield the drop
         bool anvilReplaces = false;
         bool rail = false, fence = false, potted = false;
+        // What 1.8.9 asks the block itself, no matter the state. Later versions ask for the face.
+        bool sturdy = false; // an opaque material and a full cube
+        bool full = false;   // a full cube that blocks movement
+        bool opaque = false; // hides what is behind it
     };
 
     enum class ToolClass : uint8_t { None, Sword, Digging };
@@ -160,7 +174,8 @@ namespace perlin::physics::interact {
         std::array<ItemRules, kItems> items;
         Box (*body)(const State& state);
         bool solidBlocksStopBelowTop = false;
-        int forgottenY = -1; // the height of the block being mined once it is gone
+        bool asksWholeBlock = false; // see BlockRules::sturdy
+        int forgottenY = -1;         // the height of the block being mined once it is gone
 
         const BlockRules& block(int id) const;
         const ItemRules& item(int id) const;
@@ -171,12 +186,19 @@ namespace perlin::physics::interact {
         bool SolidTop(uint16_t raw) const;
         // A full cube that blocks movement.
         bool NormalCube(uint16_t raw) const;
+        // Whether a torch holds on to the side of the block.
+        bool Sturdy(uint16_t raw) const;
+        bool TorchStands(uint16_t below) const;
         bool Grows(uint16_t raw) const;
         bool BlockActivates(uint16_t raw, int heldItem, int heldDamage, bool allowEdit, bool creative,
                             bool tileEntity = true, bool potEmpty = true) const;
         // Nothing when the server has to choose the state.
         std::optional<uint16_t> PlacedState(int item, int damage, int face, float hitY, float yaw,
                                             uint16_t clicked = 0) const;
+        // A torch or ladder without support on the clicked side turns to another one.
+        template <class Get>
+        std::optional<uint16_t> PlacedAt(int x, int y, int z, int item, int damage, int face, float hitY,
+                                         float yaw, uint16_t clicked, Get get) const;
         template <class Get>
         bool CanPlaceAt(int id, int x, int y, int z, int face, Get get, int light = 0) const;
 
@@ -190,17 +212,43 @@ namespace perlin::physics::interact {
     };
 
     template <class Get>
+    std::optional<uint16_t> InteractionRules::PlacedAt(int x, int y, int z, int id, int damage, int face,
+                                                       float hitY, float yaw, uint16_t clicked,
+                                                       Get get) const {
+        const auto state = PlacedState(id, damage, face, hitY, yaw, clicked);
+        const auto placement = block(id).placement;
+        if (placement != Placement::Torch && placement != Placement::Ladder)
+            return state;
+        if (placement == Placement::Torch && face == 1 && TorchStands(get(x, y - 1, z)))
+            return state;
+        const auto holds = [&](int side) {
+            const auto& off = kFaceOffset[side ^ 1];
+            const uint16_t behind = get(x + off[0], y + off[1], z + off[2]);
+            return placement == Placement::Torch ? Sturdy(behind) : NormalCube(behind);
+        };
+        if (face >= 2 && holds(face))
+            return state;
+        for (const int side : {2, 5, 3, 4})
+            if (holds(side))
+                return PlacedState(id, damage, side, hitY, yaw, clicked);
+        return PlacedState(id, damage, 1, hitY, yaw, clicked);
+    }
+
+    template <class Get>
     bool InteractionRules::CanPlaceAt(int id, int x, int y, int z, int face, Get get, int light) const {
         const uint16_t below = get(x, y - 1, z);
         const int ground = BlockId(below);
         const auto at = [&](int f) {
             return get(x + kFaceOffset[f][0], y + kFaceOffset[f][1], z + kFaceOffset[f][2]);
         };
-        const auto besideCube = [&] {
+        const auto beside = [&](const auto& holds) {
             for (int f = 2; f < 6; ++f)
-                if (NormalCube(at(f)))
+                if (holds(at(f)))
                     return true;
             return false;
+        };
+        const auto opaque = [&](uint16_t raw) {
+            return asksWholeBlock ? block(BlockId(raw)).opaque : NormalCube(raw);
         };
         const auto soil = [&] {
             return ground == block::Grass || ground == block::Dirt || ground == block::Farmland;
@@ -229,7 +277,7 @@ namespace perlin::physics::interact {
             constexpr int podzol = 2;
             if (ground == block::Mycelium || (ground == block::Dirt && BlockMeta(below) == podzol))
                 return true;
-            return light < 13 && NormalCube(below);
+            return light < 13 && opaque(below);
         }
         case Support::DoublePlant:
             return soil() && get(x, y + 1, z) == 0;
@@ -244,8 +292,8 @@ namespace perlin::physics::interact {
             if (ground != block::Grass && ground != block::Dirt && ground != block::Sand)
                 return false;
             for (int f = 2; f < 6; ++f) {
-                const int beside = BlockId(get(x + kFaceOffset[f][0], y - 1, z + kFaceOffset[f][2]));
-                if (beside == block::Water || beside == block::FlowingWater)
+                const int bank = BlockId(get(x + kFaceOffset[f][0], y - 1, z + kFaceOffset[f][2]));
+                if (bank == block::Water || bank == block::FlowingWater)
                     return true;
             }
             return false;
@@ -260,7 +308,7 @@ namespace perlin::physics::interact {
                 return true;
             if (ground == block::SnowLayer && BlockMeta(below) >= 6)
                 return true;
-            return NormalCube(below);
+            return opaque(below);
         case Support::AwayFromCactus:
             for (int f = 2; f < 6; ++f)
                 if (BlockId(at(f)) == block::Cactus)
@@ -280,10 +328,13 @@ namespace perlin::physics::interact {
             return chests <= 1;
         }
         case Support::Torch:
-            return besideCube() || SolidTop(below) || block(ground).fence || ground == block::Glass ||
-                   ground == block::CobblestoneWall || ground == block::StainedGlass;
+            return TorchStands(below) || beside([&](uint16_t raw) {
+                       return Sturdy(raw);
+                   });
         case Support::Ladder:
-            return besideCube();
+            return beside([&](uint16_t raw) {
+                return NormalCube(raw);
+            });
         case Support::Button:
             return face == 1 ? SolidTop(below) : NormalCube(at(face ^ 1));
         case Support::TripwireHook:
@@ -293,11 +344,16 @@ namespace perlin::physics::interact {
                 return false;
             const uint16_t behind = at(face ^ 1);
             const auto& holder = block(BlockId(behind));
+            if (asksWholeBlock)
+                return holder.sturdy || BlockId(behind) == block::Glowstone || holder.doubled != 0 ||
+                       holder.placement == Placement::Stairs;
             return NormalCube(behind) || BlockId(behind) == block::Glowstone || holder.doubled != 0 ||
                    (SolidTop(behind) && holder.box && holder.box->y1 >= 1);
         }
         case Support::Vine: {
             const auto full = [&](uint16_t n) {
+                if (asksWholeBlock)
+                    return block(BlockId(n)).full;
                 return NormalCube(n) && BlockId(n) != block::Chest && BlockId(n) != block::TrappedChest;
             };
             if (face == 1)

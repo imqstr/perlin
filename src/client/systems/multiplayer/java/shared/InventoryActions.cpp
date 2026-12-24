@@ -635,6 +635,8 @@ namespace perlin {
         if (game.javaPlay.inventory.window || game.Carried().window.open)
             return true;
         if (game.javaSession->Rules().reportsInventory && !game.javaPlayer.RidingHorse()) {
+            // The tick reports the held slot before it reads the inventory key.
+            game.javaPlayer.SyncHeldItem();
             java::Writer p;
             p.Var(2);
             game.javaPackets.Send(0x16, p);

@@ -30,7 +30,7 @@ namespace perlin::physics::interact {
             }
         }
 
-        constexpr InteractionRules rules189() {
+        constexpr InteractionRules sharedRules() {
             InteractionRules rules{
                 .blocks = {},
                 .items = {},
@@ -45,8 +45,24 @@ namespace perlin::physics::interact {
             return rules;
         }
 
+        constexpr InteractionRules rules189() {
+            InteractionRules rules = sharedRules();
+            rules.asksWholeBlock = true;
+            for (const int id : java189::kSturdyBlocks) {
+                rules.blocks[id].sturdy = rules.blocks[id].full = rules.blocks[id].opaque = true;
+            }
+            for (const int id : java189::kWeakCubes) {
+                rules.blocks[id].full = rules.blocks[id].opaque = true;
+            }
+            for (const int id : java189::kSeeThroughCubes) {
+                rules.blocks[id].full = true;
+                rules.blocks[id].opaque = false;
+            }
+            return rules;
+        }
+
         constexpr InteractionRules rules1122() {
-            InteractionRules rules = rules189();
+            InteractionRules rules = sharedRules();
             rules.body = [](const State& state) {
                 return around(state, 0.3, state.collisionHeight);
             };
@@ -144,12 +160,18 @@ namespace perlin::physics::interact {
     }
 
     bool InteractionRules::SolidTop(uint16_t raw) const {
-        constexpr int upperSlab = 8, upsideDown = 4;
-        switch (block(BlockId(raw)).top) {
-        case Top::Always:
+        constexpr int upperSlab = 8, upsideDown = 4, highSnow = 6;
+        const int id = BlockId(raw);
+        if (asksWholeBlock && block(id).sturdy) {
             return true;
+        }
+        switch (block(id).top) {
+        case Top::Always:
+            return !asksWholeBlock;
         case Top::Never:
-            return false;
+            // 1.8.9 means the full block of snow, but it is one layer short.
+            return asksWholeBlock &&
+                   (id == block::Hopper || (id == block::SnowLayer && BlockMeta(raw) == highSnow));
         case Top::UpperSlab:
             return (BlockMeta(raw) & upperSlab) != 0;
         case Top::UpsideDownStairs:
@@ -160,8 +182,21 @@ namespace perlin::physics::interact {
 
     bool InteractionRules::NormalCube(uint16_t raw) const {
         const auto& rules = block(BlockId(raw));
+        if (asksWholeBlock) {
+            return rules.sturdy && BlockId(raw) != block::RedstoneBlock;
+        }
         return SolidTop(raw) && rules.solid && rules.doubled == 0 && rules.box && rules.box->y1 >= 1 &&
                rules.box->x0 == 0;
+    }
+
+    bool InteractionRules::Sturdy(uint16_t raw) const {
+        return asksWholeBlock ? block(BlockId(raw)).sturdy : NormalCube(raw);
+    }
+
+    bool InteractionRules::TorchStands(uint16_t below) const {
+        const int ground = BlockId(below);
+        return SolidTop(below) || block(ground).fence || ground == block::Glass ||
+               ground == block::CobblestoneWall || ground == block::StainedGlass;
     }
 
     bool InteractionRules::Grows(uint16_t raw) const {
@@ -252,6 +287,38 @@ namespace perlin::physics::interact {
             return state(face >= 2 ? 6 - face : 5);
         case Placement::Ladder:
             return state(face >= 2 ? face : 2);
+        case Placement::Button:
+            return state(face >= 2 ? 6 - face : face == 1 ? 5 : 0);
+        case Placement::Lever: {
+            // On the floor and the ceiling it follows the way the player looks.
+            const bool alongX = facing % 2 != 0;
+            return state(face >= 2 ? 6 - face : face == 1 ? (alongX ? 6 : 5) : (alongX ? 0 : 7));
+        }
+        case Placement::Trapdoor:
+            return state(face >= 2 ? (face - 2) | (hitY > 0.5f ? 8 : 0) : 0);
+        case Placement::Vine: {
+            // One bit for each wall it holds on to: south, west, north and east.
+            static constexpr int walls[6] = {0, 0, 1, 4, 8, 2};
+            return state(walls[face]);
+        }
+        case Placement::Gate:
+            return state(facing);
+        case Placement::TripwireHook: {
+            static constexpr int directions[6] = {0, 0, 2, 0, 1, 3};
+            return state(directions[face]);
+        }
+        case Placement::Hopper:
+            return state(face >= 2 ? face ^ 1 : 0);
+        case Placement::FacesPlayer: {
+            static constexpr int behind[4] = {2, 5, 3, 4};
+            return state(behind[facing]);
+        }
+        case Placement::PortalFrame:
+            return state((facing + 2) & 3);
+        case Placement::MushroomBlock: {
+            constexpr int capOnEverySide = 14;
+            return state(capOnEverySide);
+        }
         case Placement::Anvil:
             return state(((facing + 1) & 3) | ((damage & 3) << 2));
         case Placement::EndRod:
