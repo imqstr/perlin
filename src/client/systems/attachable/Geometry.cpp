@@ -66,6 +66,7 @@ namespace perlin::attachable {
                 bone.polys.push_back(q);
             };
             if (polys->IsArray()) {
+                bone.polys.reserve(polys->ArrayOrEmpty().size());
                 for (const Json& poly : polys->ArrayOrEmpty()) {
                     if (!poly.IsArray() || poly.ArrayOrEmpty().size() < 3 || poly.ArrayOrEmpty().size() > 4)
                         continue;
@@ -120,6 +121,7 @@ namespace perlin::attachable {
         }
 
         void ParseBones(const Json& bones, Geometry& g) {
+            g.bones.reserve(bones.ArrayOrEmpty().size());
             for (const Json& b : bones.ArrayOrEmpty()) {
                 if (!b.IsObject())
                     continue;
@@ -152,6 +154,7 @@ namespace perlin::attachable {
                     bone.hasInflate = true;
                 }
                 if (const Json* cubes = b.Find("cubes"); cubes && cubes->IsArray()) {
+                    bone.cubes.reserve(cubes->ArrayOrEmpty().size());
                     for (const Json& c : cubes->ArrayOrEmpty()) {
                         Cube cube;
                         cube.origin = Vec3(c.Find("origin"));
@@ -184,10 +187,10 @@ namespace perlin::attachable {
                                         cube.faces[i].uv = Vec2(f->Find("uv"));
                                         cube.faces[i].size = Vec2(f->Find("uv_size"));
                                         if (const Json* r = f->Find("uv_rotation"))
-                                            cube.faces[i].rotation =
+                                            cube.faces[i].rotation = static_cast<uint8_t>(
                                                 ((static_cast<int>(std::lround(r->NumberOr(0) / 90.0)) % 4) +
                                                  4) %
-                                                4;
+                                                4);
                                     }
                             }
                         }
@@ -770,6 +773,7 @@ namespace perlin::attachable {
                 }
             }
             bone.cubes = std::move(kept);
+            bone.voxels.shrink_to_fit();
         }
         return out;
     }

@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -30,9 +31,10 @@ namespace perlin::attachable {
         bool boxUv = true;
         glm::vec2 uv{0.0f};
         struct FaceUv {
-            bool present = false;
             glm::vec2 uv{0.0f}, size{0.0f};
-            int rotation = 0;
+            bool present = false;
+            // Quarter turns.
+            uint8_t rotation = 0;
         } faces[6];
     };
 
