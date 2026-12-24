@@ -168,6 +168,12 @@ namespace perlin::ui {
                 pendingHeadIcons.insert(key);
             draw::TexInfo info = Load(key, false, false, &key);
             if (key.starts_with("mcfont:")) {
+                // A new version of the font lays every text out again before it is drawn.
+                if (const auto old = textures.find(fontKey); old != textures.end()) {
+                    if (old->second.handle)
+                        renderer->UiDestroyTexture(old->second.handle);
+                    textures.erase(old);
+                }
                 fontKey = key;
                 fontRevision = Font().Revision();
             }
