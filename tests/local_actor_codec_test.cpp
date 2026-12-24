@@ -1,10 +1,7 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/actor/LocalActor.hpp"
-#include <cassert>
+#include <gtest/gtest.h>
 #include <limits>
-int main() {
+TEST(LocalActorCodec, RoundTrip) {
     using namespace perlin::entity;
     LocalActor a;
     a.type = "example:actor";
@@ -20,22 +17,45 @@ int main() {
     uint64_t id = 0;
     bool removed = true;
     LocalActor b;
-    assert(DecodeLocalActor(bytes, id, removed, b));
-    assert(id == kLocalActorIdBase && !removed && b.type == a.type && b.nameTag == a.nameTag);
-    assert(b.x == a.x && b.y == a.y && b.z == a.z && b.scale == a.scale && b.variant == a.variant);
-    assert(b.variables == a.variables && b.headYaw == a.headYaw);
+    EXPECT_TRUE(DecodeLocalActor(bytes, id, removed, b));
+    EXPECT_EQ(id, kLocalActorIdBase);
+    EXPECT_FALSE(removed);
+    EXPECT_EQ(b.type, a.type);
+    EXPECT_EQ(b.nameTag, a.nameTag);
+    EXPECT_EQ(b.x, a.x);
+    EXPECT_EQ(b.y, a.y);
+    EXPECT_EQ(b.z, a.z);
+    EXPECT_EQ(b.scale, a.scale);
+    EXPECT_EQ(b.variant, a.variant);
+    EXPECT_EQ(b.variables, a.variables);
+    EXPECT_EQ(b.headYaw, a.headYaw);
     for (size_t i = 0; i < bytes.size(); ++i) {
         std::vector<uint8_t> truncated(bytes.begin(), bytes.begin() + i);
-        assert(!DecodeLocalActor(truncated, id, removed, b));
+        EXPECT_FALSE(DecodeLocalActor(truncated, id, removed, b));
     }
     bytes.push_back(0);
-    assert(!DecodeLocalActor(bytes, id, removed, b));
+    EXPECT_FALSE(DecodeLocalActor(bytes, id, removed, b));
     bytes = EncodeLocalActor(kLocalActorIdBase, true);
-    assert(DecodeLocalActor(bytes, id, removed, b) && removed);
-    assert(!DecodeLocalActor(EncodeLocalActor(123, true), id, removed, b));
+    EXPECT_TRUE(DecodeLocalActor(bytes, id, removed, b));
+    EXPECT_TRUE(removed);
+    EXPECT_FALSE(DecodeLocalActor(EncodeLocalActor(123, true), id, removed, b));
+}
+
+TEST(LocalActorCodec, RejectsBadActors) {
+    using namespace perlin::entity;
+    LocalActor a;
+    a.type = "example:actor";
+    a.nameTag = "Test";
+    a.x = -42.25;
+    a.y = 64;
+    a.z = 19.5;
+    a.variant = 3;
+    a.scale = 2;
+    a.headYaw = 35;
+    a.variables["animation.speed"] = 1.25f;
     a.x = std::numeric_limits<double>::infinity();
-    assert(!ValidLocalActor(a));
+    EXPECT_FALSE(ValidLocalActor(a));
     a.x = 0;
     a.variables["BAD!"] = 0;
-    assert(!ValidLocalActor(a));
+    EXPECT_FALSE(ValidLocalActor(a));
 }

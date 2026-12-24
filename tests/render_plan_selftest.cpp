@@ -1,9 +1,6 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/replay/RenderPlan.hpp"
 
-#include <cassert>
+#include <gtest/gtest.h>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -14,17 +11,15 @@ namespace {
     RenderPlan Read(const std::string& text) {
         RenderPlan plan;
         std::string error;
-        if (!ParseRenderPlan(text, plan, error)) {
-            std::printf("unexpected error: %s\n", error.c_str());
-            assert(false);
-        }
+        EXPECT_TRUE(ParseRenderPlan(text, plan, error)) << error;
         return plan;
     }
 
     std::string Error(const std::string& text) {
         RenderPlan plan;
         std::string error;
-        assert(!ParseRenderPlan(text, plan, error) && !error.empty());
+        EXPECT_FALSE(ParseRenderPlan(text, plan, error));
+        EXPECT_FALSE(error.empty());
         return error;
     }
 
@@ -32,13 +27,18 @@ namespace {
         return R"({"shots":[{"start":10,"end":20,)" + settings + "}]}";
     }
 
-    void CheckSettingsOnly() {
+    TEST(RenderPlan, SettingsOnly) {
         const RenderPlan plan = Read(R"({"container":"png","width":1280,"height":720,"fps":30,"comment":1})");
-        assert(plan.replay.empty() && !plan.shader && !plan.renderDistance && plan.shots.empty());
-        assert(plan.output.container == "png" && plan.output.width == 1280 && plan.output.fps == 30);
+        EXPECT_TRUE(plan.replay.empty());
+        EXPECT_FALSE(plan.shader);
+        EXPECT_FALSE(plan.renderDistance);
+        EXPECT_TRUE(plan.shots.empty());
+        EXPECT_EQ(plan.output.container, "png");
+        EXPECT_EQ(plan.output.width, 1280);
+        EXPECT_EQ(plan.output.fps, 30);
     }
 
-    void CheckFullPlan() {
+    TEST(RenderPlan, FullPlan) {
         const RenderPlan plan = Read(R"({
             "replay": "clip.perlinreplay", "shader": "", "renderDistance": 24, "container": "png",
             "shots": [
@@ -50,18 +50,26 @@ namespace {
                 {"start": 30, "end": 31, "timeOfDay": [{"t": 30, "value": 0}, {"t": 31, "value": 12000}]}
             ]
         })");
-        assert(plan.replay == "clip.perlinreplay" && plan.shader == "" && plan.renderDistance == 24);
-        assert(plan.output.container == "png" && plan.shots.size() == 2);
+        EXPECT_EQ(plan.replay, "clip.perlinreplay");
+        EXPECT_EQ(plan.shader, "");
+        EXPECT_EQ(plan.renderDistance, 24);
+        EXPECT_EQ(plan.output.container, "png");
+        ASSERT_EQ(plan.shots.size(), 2);
 
         const RenderShot& intro = plan.shots[0];
-        assert(intro.name == "intro" && intro.startMs == 12000 && intro.endMs == 20000);
-        assert(intro.timeline.SpeedAt(15000) == 0.5f);
+        EXPECT_EQ(intro.name, "intro");
+        EXPECT_EQ(intro.startMs, 12000);
+        EXPECT_EQ(intro.endMs, 20000);
+        EXPECT_EQ(intro.timeline.SpeedAt(15000), 0.5f);
         float ticks = 0;
-        assert(intro.timeline.TimeOfDayAt(19000, ticks) && ticks == 6000);
+        EXPECT_TRUE(intro.timeline.TimeOfDayAt(19000, ticks));
+        EXPECT_EQ(ticks, 6000);
 
         // South and down on the game's debug screen, then east and up.
         const auto& camera = intro.timeline.camera;
-        assert(camera.size() == 2 && camera[0].tMs == 12000 && camera[0].interp == Interp::Hold);
+        ASSERT_EQ(camera.size(), 2);
+        EXPECT_EQ(camera[0].tMs, 12000);
+        EXPECT_EQ(camera[0].interp, Interp::Hold);
         const auto looks = [](const CamKey& key, double x, double y, double z) {
             constexpr double radians = 3.14159265358979 / 180;
             const double yaw = key.yaw * radians, pitch = key.pitch * radians;
@@ -69,44 +77,46 @@ namespace {
                    std::fabs(std::sin(pitch) - y) < 1e-3 &&
                    std::fabs(std::sin(yaw) * std::cos(pitch) - z) < 1e-3;
         };
-        assert(looks(camera[0], 0, -0.5, 0.8660) && camera[0].fov == 70);
-        assert(looks(camera[1], 0.9397, 0.3420, 0) && camera[1].fov == 50);
+        EXPECT_TRUE(looks(camera[0], 0, -0.5, 0.8660));
+        EXPECT_EQ(camera[0].fov, 70);
+        EXPECT_TRUE(looks(camera[1], 0.9397, 0.3420, 0));
+        EXPECT_EQ(camera[1].fov, 50);
 
         const RenderShot& second = plan.shots[1];
-        assert(second.name == "shot_02" && second.timeline.camera.empty() && second.timeline.speed.empty());
-        assert(second.timeline.TimeOfDayAt(30500, ticks) && ticks == 6000);
+        EXPECT_EQ(second.name, "shot_02");
+        EXPECT_TRUE(second.timeline.camera.empty());
+        EXPECT_TRUE(second.timeline.speed.empty());
+        EXPECT_TRUE(second.timeline.TimeOfDayAt(30500, ticks));
+        EXPECT_EQ(ticks, 6000);
     }
 
-    void CheckErrors() {
-        assert(!Error("").empty() && !Error("[]").empty());
-        assert(Error(R"({"container":"mp5"})").contains("mp5"));
-        assert(Error(R"({"container":4})").contains("container"));
-        assert(Error(R"({"renderDistance":500})").contains("from 2 to 128"));
-        assert(Error(R"({"shots":[]})").contains("list"));
-        assert(Error(R"({"shots":[{"start":5,"end":5}]})").contains("end must be after start"));
-        assert(Error(R"({"shots":[{"name":"a","start":5}]})").starts_with("shot 1 (a): end "));
+    TEST(RenderPlan, Errors) {
+        EXPECT_FALSE(Error("").empty());
+        EXPECT_FALSE(Error("[]").empty());
+        EXPECT_TRUE(Error(R"({"container":"mp5"})").contains("mp5"));
+        EXPECT_TRUE(Error(R"({"container":4})").contains("container"));
+        EXPECT_TRUE(Error(R"({"renderDistance":500})").contains("from 2 to 128"));
+        EXPECT_TRUE(Error(R"({"shots":[]})").contains("list"));
+        EXPECT_TRUE(Error(R"({"shots":[{"start":5,"end":5}]})").contains("end must be after start"));
+        EXPECT_TRUE(Error(R"({"shots":[{"name":"a","start":5}]})").starts_with("shot 1 (a): end "));
         // Settings that would change nothing are mistakes.
-        assert(Error(R"({"range":2,"shots":[{"start":5,"end":6}]})").contains("range"));
-        assert(Error(R"({"renderDistence":9,"shots":[{"start":5,"end":6}]})").contains("renderDistence"));
-        assert(Error(Shot(R"("tod":1)")).contains("tod"));
-        assert(Error(Shot(R"("speed":0)")).contains("speed"));
-        assert(Error(Shot(R"("timeOfDay":[])")).contains("timeOfDay"));
+        EXPECT_TRUE(Error(R"({"range":2,"shots":[{"start":5,"end":6}]})").contains("range"));
+        EXPECT_TRUE(
+            Error(R"({"renderDistence":9,"shots":[{"start":5,"end":6}]})").contains("renderDistence"));
+        EXPECT_TRUE(Error(Shot(R"("tod":1)")).contains("tod"));
+        EXPECT_TRUE(Error(Shot(R"("speed":0)")).contains("speed"));
+        EXPECT_TRUE(Error(Shot(R"("timeOfDay":[])")).contains("timeOfDay"));
 
         const std::string at = R"("x":0,"y":0,"z":0,"yaw":0,"pitch":0)";
-        assert(Error(Shot(R"("camera":[{"t":10}])")).contains("camera key 1: x "));
-        assert(Error(Shot(R"("camera":[{"t":2,)" + at + "}]")).contains("t must be a number from 10 to 20"));
-        assert(Error(Shot(R"("camera":[{"t":10,"ease":"fast",)" + at + "}]")).contains("easeInOut"));
-        assert(Error(Shot(R"("camera":[{"t":11,)" + at + R"(},{"t":11.04,)" + at + "}]"))
-                   .contains("camera keys at 11000 and 11040 ms"));
-        assert(Read(Shot(R"("camera":[{"t":11.1,)" + at + R"(},{"t":11.15,)" + at + "}]"))
-                   .shots[0]
-                   .timeline.camera.size() == 2);
+        EXPECT_TRUE(Error(Shot(R"("camera":[{"t":10}])")).contains("camera key 1: x "));
+        EXPECT_TRUE(
+            Error(Shot(R"("camera":[{"t":2,)" + at + "}]")).contains("t must be a number from 10 to 20"));
+        EXPECT_TRUE(Error(Shot(R"("camera":[{"t":10,"ease":"fast",)" + at + "}]")).contains("easeInOut"));
+        EXPECT_TRUE(Error(Shot(R"("camera":[{"t":11,)" + at + R"(},{"t":11.04,)" + at + "}]"))
+                        .contains("camera keys at 11000 and 11040 ms"));
+        EXPECT_EQ(Read(Shot(R"("camera":[{"t":11.1,)" + at + R"(},{"t":11.15,)" + at + "}]"))
+                      .shots[0]
+                      .timeline.camera.size(),
+                  2);
     }
-}
-
-int main() {
-    CheckSettingsOnly();
-    CheckFullPlan();
-    CheckErrors();
-    std::puts("render_plan_selftest ok");
 }

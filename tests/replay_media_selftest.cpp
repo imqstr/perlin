@@ -1,13 +1,11 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/replay/MediaFilters.hpp"
 #include "client/systems/replay/Timeline.hpp"
-#include <cassert>
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
 #include <cmath>
 #include <iostream>
 using namespace perlin::replay;
-int main(int argc, char**) {
+TEST(ReplayMedia, TimelineRoundTrip) {
     Timeline t;
     t.scene.fog = 2;
     t.scene.fogDistance = 40;
@@ -16,12 +14,23 @@ int main(int argc, char**) {
     t.media.push_back({MediaKind::Audio, "clip_2.wav", "Music", 1000, 2500, 250});
     t.SetSpeed({0, 2.0f, Interp::Hold});
     Timeline u;
-    assert(Timeline::FromJson(t.ToJson(), u));
-    assert(u.scene == t.scene && u.media.size() == 2 && u.media[1].offsetMs == 250);
-    assert(!SafeMediaName("../escape.png") && !SafeMediaName("..") && SafeMediaName("clip_2.wav"));
-    assert(CountExportFrames(u, 0, 3000, 10) == 15);
+    EXPECT_TRUE(Timeline::FromJson(t.ToJson(), u));
+    EXPECT_EQ(u.scene, t.scene);
+    ASSERT_EQ(u.media.size(), 2);
+    EXPECT_EQ(u.media[1].offsetMs, 250);
+    EXPECT_FALSE(SafeMediaName("../escape.png"));
+    EXPECT_FALSE(SafeMediaName(".."));
+    EXPECT_TRUE(SafeMediaName("clip_2.wav"));
+    EXPECT_EQ(CountExportFrames(u, 0, 3000, 10), 15);
     auto times = ExportTimes(u, 0, 3000, 10, {2000, 0, 3000, 1000});
-    assert(times.size() == 4 && times[0] == 1 && times[1] == 0 && times[2] == 1.5 && times[3] == 0.5);
+    ASSERT_EQ(times.size(), 4);
+    EXPECT_EQ(times[0], 1);
+    EXPECT_EQ(times[1], 0);
+    EXPECT_EQ(times[2], 1.5);
+    EXPECT_EQ(times[3], 0.5);
+}
+
+TEST(ReplayMedia, MediaGraph) {
     ffmpeg::Settings s;
     s.width = 64;
     s.height = 48;
@@ -52,10 +61,9 @@ int main(int argc, char**) {
     s.media = {image, video, audio};
     bool hasAudio = false;
     auto graph = ffmpeg::MediaGraph(s, "setsar=1", "format=yuv420p", hasAudio);
-    assert(hasAudio && graph.find("[1:v]") != std::string::npos && graph.find("[2:a]") != std::string::npos);
-    assert(graph.find("[3:a]") != std::string::npos && graph.find("adelay=1000") != std::string::npos);
-    if (argc > 1)
-        std::cout << graph;
-    else
-        std::cout << "replay_media_selftest ok\n";
+    EXPECT_TRUE(hasAudio);
+    EXPECT_THAT(graph, testing::HasSubstr("[1:v]"));
+    EXPECT_THAT(graph, testing::HasSubstr("[2:a]"));
+    EXPECT_THAT(graph, testing::HasSubstr("[3:a]"));
+    EXPECT_THAT(graph, testing::HasSubstr("adelay=1000"));
 }

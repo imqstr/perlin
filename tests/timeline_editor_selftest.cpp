@@ -1,24 +1,15 @@
 #include "client/systems/replay/TimelineEditor.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <random>
 
 using namespace perlin::replay;
 
 namespace {
-    int failures = 0;
-#define CHECK(c)                                                                                             \
-    do {                                                                                                     \
-        if (!(c)) {                                                                                          \
-            std::printf("FAIL line %d: %s\n", __LINE__, #c);                                                 \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
-
     const float kValueLadder[] = {0.05f, 0.1f, 0.25f, 0.5f,  0.75f, 1.0f,  1.5f,
                                   2.0f,  4.0f, 8.0f,  16.0f, 32.0f, 64.0f, 100.0f};
 
@@ -181,12 +172,9 @@ namespace {
     void ExpectSame(const Reference& ref, const Timeline& tl, const KeySelection& sel, bool dirty, int step) {
         const bool same =
             ref.timeline.ToJson() == tl.ToJson() && ref.selTrack == sel.track && ref.selIndex == sel.index;
-        if (!same || ref.dirty != dirty) {
-            std::printf("FAIL differential at step %d (same=%d dirty ref=%d got=%d)\n", step, same, ref.dirty,
-                        dirty);
-            failures++;
-            std::exit(1);
-        }
+        EXPECT_TRUE(same) << "differential at step " << step << " (same=" << same
+                          << " dirty ref=" << ref.dirty << " got=" << dirty << ")";
+        EXPECT_EQ(ref.dirty, dirty) << "differential at step " << step << " (same=" << same;
     }
 
     void Differential(unsigned seed) {
@@ -290,7 +278,8 @@ namespace {
             r.viewSpan = std::clamp(r.viewSpan, std::min(200.0, dur), dur);
             r.viewStart = std::clamp(r.viewStart, 0.0, std::max(0.0, dur - r.viewSpan));
             v.Normalize(dur);
-            CHECK(v.start == r.viewStart && v.span == r.viewSpan);
+            EXPECT_EQ(v.start, r.viewStart);
+            EXPECT_EQ(v.span, r.viewSpan);
             const double t = real(-100, dur + 100), wheel = real(-5, 5);
             switch (i % 5) {
             case 0:
@@ -328,17 +317,23 @@ namespace {
                 break;
             }
             }
-            CHECK(v.start == r.viewStart && v.span == r.viewSpan);
-            CHECK(v.span >= std::min(200.0, dur) - 1e-9 && v.span <= dur + 1e-9);
-            CHECK(v.start >= 0 && v.start <= std::max(0.0, dur - v.span) + 1e-9);
+            EXPECT_EQ(v.start, r.viewStart);
+            EXPECT_EQ(v.span, r.viewSpan);
+            EXPECT_GE(v.span, std::min(200.0, dur) - 1e-9);
+            EXPECT_LE(v.span, dur + 1e-9);
+            EXPECT_GE(v.start, 0);
+            EXPECT_LE(v.start, std::max(0.0, dur - v.span) + 1e-9);
         }
     }
 }
 
-int main() {
-    for (unsigned seed = 1; seed <= 8; seed++)
+TEST(TimelineEditor, MatchesTheReference) {
+    for (unsigned seed = 1; seed <= 8; seed++) {
+        SCOPED_TRACE(seed);
         Differential(seed);
+    }
+}
+
+TEST(TimelineEditor, ViewportStaysOnTheTimeline) {
     Viewport(7);
-    std::printf(failures ? "timeline_editor_selftest FAILED\n" : "timeline_editor_selftest passed\n");
-    return failures ? 1 : 0;
 }

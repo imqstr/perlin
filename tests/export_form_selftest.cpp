@@ -3,6 +3,7 @@
 #include "client/systems/replay/Timeline.hpp"
 #include "util/Strings.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -13,8 +14,6 @@ using namespace perlin;
 using namespace perlin::replay;
 
 namespace {
-    int failures = 0;
-
     std::string Num(double v, int decimals = 0) {
         char buf[48];
         std::snprintf(buf, sizeof buf, "%.*f", decimals, v);
@@ -249,15 +248,11 @@ namespace {
     }
 
     void Compare(const ExportConfig& a, const ExportConfig& b, int step, const char* what) {
-        if (a.ToJson() != b.ToJson()) {
-            std::printf("FAIL %s differs at step %d\n", what, step);
-            failures++;
-            std::exit(1);
-        }
+        EXPECT_EQ(a.ToJson(), b.ToJson()) << what << " differs at step " << step;
     }
 }
 
-int main() {
+TEST(ExportForm, MatchesTheReference) {
     std::mt19937 rng(42);
     const char* const textIds[] = {"ex_w",    "ex_h",   "ex_fps", "ex_start",  "ex_end",
                                    "ex_name", "ex_dir", "ex_br",  "ex_preset", "ex_pix",
@@ -272,10 +267,8 @@ int main() {
             const std::string text = RandomText(rng);
             RefCommit(ref, id, text);
             CommitExportField(got, id, text);
-            if (RefFieldValue(ref, id) != ExportFieldText(got, id)) {
-                std::printf("FAIL field text %s at %d\n", id.c_str(), step);
-                failures++;
-            }
+            EXPECT_EQ(RefFieldValue(ref, id), ExportFieldText(got, id))
+                << "field text " << id << " at " << step;
         } else if (kind == 1) {
             const double dur = 1000.0 * (rng() % 600);
             const double in = static_cast<int>(rng() % 3) - 1 == 0 ? -1 : 1000.0 * (rng() % 700);
@@ -292,11 +285,7 @@ int main() {
             const bool same = rf.cont == d.container && rf.rs == d.rangeStartMs && rf.re == d.rangeEndMs &&
                               rf.presetIdx == d.resolutionPreset && rf.fpsIdx == d.fpsPreset &&
                               rf.asp == d.aspect && ffmpeg::FindCodec(ref.codec) == d.codec;
-            if (!same) {
-                std::printf("FAIL derive at %d\n", step);
-                failures++;
-                return 1;
-            }
+            ASSERT_TRUE(same) << "derive at " << step;
             const std::string base = stepIds[rng() % 9];
             const int dir = rng() % 2 ? 1 : -1;
             const bool shift = rng() % 2;
@@ -324,20 +313,22 @@ int main() {
         }
         Compare(ref, got, step, "config");
     }
+}
+
+TEST(ExportForm, FieldNames) {
     for (const char* id : {"ex_w", "ex_extra", "ex_gui", "ex_dl", "x"})
-        if (IsExportTextField(id) != (std::string(id) == "ex_w" || std::string(id) == "ex_extra")) {
-            std::printf("FAIL IsExportTextField %s\n", id);
-            failures++;
-        }
+        EXPECT_EQ(IsExportTextField(id), (std::string(id) == "ex_w" || std::string(id) == "ex_extra"))
+            << "IsExportTextField " << id;
     std::string base;
     int dir = 0;
-    if (!SplitCycleId("ex_res:+", base, dir) || base != "ex_res" || dir != 1 ||
-        !SplitCycleId("ex_crf:-", base, dir) || dir != -1 || !SplitCycleId("ex_x:n", base, dir) || dir != 1 ||
-        SplitCycleId("ex_res", base, dir) || SplitCycleId("a:q", base, dir) ||
-        SplitCycleId(":+", base, dir)) {
-        std::printf("FAIL SplitCycleId\n");
-        failures++;
-    }
-    std::printf(failures ? "export_form_selftest FAILED\n" : "export_form_selftest passed\n");
-    return failures ? 1 : 0;
+    EXPECT_TRUE(SplitCycleId("ex_res:+", base, dir));
+    EXPECT_EQ(base, "ex_res");
+    EXPECT_EQ(dir, 1);
+    EXPECT_TRUE(SplitCycleId("ex_crf:-", base, dir));
+    EXPECT_EQ(dir, -1);
+    EXPECT_TRUE(SplitCycleId("ex_x:n", base, dir));
+    EXPECT_EQ(dir, 1);
+    EXPECT_FALSE(SplitCycleId("ex_res", base, dir));
+    EXPECT_FALSE(SplitCycleId("a:q", base, dir));
+    EXPECT_FALSE(SplitCycleId(":+", base, dir));
 }

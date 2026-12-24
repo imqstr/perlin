@@ -1,11 +1,8 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
-#include <cassert>
+#include <gtest/gtest.h>
 #include <cstdio>
 #include "client/ui/ReplayControls.hpp"
 using namespace perlin::ui;
-int main() {
+TEST(EditorLayout, FitsEveryWindow) {
     for (int gw : {320, 427, 640, 960}) {
         const int gh = gw * 9 / 16;
         EditorModel m;
@@ -28,21 +25,23 @@ int main() {
         }
         const EditorBuilt b = BuildEditor(m, gw, gh);
         const EditorLayout l = ComputeEditorLayout(gw, gh, {}, kAllEditorTracks);
-        assert(!b.doc.scene.nodes.empty());
+        EXPECT_FALSE(b.doc.scene.nodes.empty());
         bool play = false, key = false, ruler = false;
         for (const EditorHit& h : b.hits) {
             play = play || h.id == "t_play";
             key = key || h.id == "key:0:1";
             ruler = ruler || h.id == "ruler";
-            assert(h.w > 0 && h.h > 0);
-            if (h.x + h.w > l.guiW + 1)
-                std::fprintf(stderr, "overflow gw=%d id=%s x=%.0f w=%.0f\n", gw, h.id.c_str(), h.x, h.w);
-            assert(h.x + h.w <= l.guiW + 1);
+            EXPECT_GT(h.w, 0);
+            EXPECT_GT(h.h, 0);
+            EXPECT_LE(h.x + h.w, l.guiW + 1) << h.id << " at width " << gw;
         }
-        assert(play && key && ruler);
-        assert((l.sideW == 0 || l.sideVisibleRows >= 1) && l.tlX1 > l.tlX0 + 50);
+        EXPECT_TRUE(play);
+        EXPECT_TRUE(key);
+        EXPECT_TRUE(ruler);
+        EXPECT_TRUE(l.sideW == 0 || l.sideVisibleRows >= 1);
+        EXPECT_GT(l.tlX1, l.tlX0 + 50);
         const double t = EditorTimeAtX(l, m, EditorXAtTime(l, m, 12345));
-        assert(t > 12344 && t < 12346);
+        EXPECT_GT(t, 12344);
+        EXPECT_LT(t, 12346);
     }
-    std::puts("editor_layout_selftest ok");
 }

@@ -1,18 +1,12 @@
 #include "client/systems/replay/ReplayTickClock.hpp"
 #include "client/systems/replay/ReplayPose.hpp"
 #include "util/SimClock.hpp"
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <cstdlib>
 #include <vector>
 using namespace perlin::replay;
-#define CHECK(...)                                                                                           \
-    do {                                                                                                     \
-        if (!(__VA_ARGS__)) {                                                                                \
-            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #__VA_ARGS__);                              \
-            std::exit(1);                                                                                    \
-        }                                                                                                    \
-    } while (0)
-int main() {
+
+TEST(ReplayTickClock, TicksDoNotDependOnTheFrameRate) {
     auto run = [](double frameMs) {
         ReplayTickClock clock;
         clock.Reset(0);
@@ -28,7 +22,7 @@ int main() {
                     now += d;
                 },
                 [&] {
-                    CHECK(std::abs(now - 50.0 * (observed.size() + 1)) < 1e-7);
+                    EXPECT_NEAR(now, 50.0 * (observed.size() + 1), 1e-7);
                     observed.push_back(packetCount);
                 });
         };
@@ -43,19 +37,23 @@ int main() {
             if (target == 1000.0)
                 break;
         }
-        CHECK(observed.size() == 20 && packetCount == packets.size());
-        CHECK(clock.Partial() == 0.0);
+        EXPECT_EQ(observed.size(), 20);
+        EXPECT_EQ(packetCount, packets.size());
+        EXPECT_EQ(clock.Partial(), 0.0);
         return observed;
     };
     auto reference = run(1000.0 / 30);
-    CHECK(reference == run(1000.0 / 60));
-    CHECK(reference == run(1000.0 / 144));
-    CHECK(reference == run(1000.0 / 240));
-    CHECK(reference == run(167));
-    CHECK(reference == run(1000));
+    EXPECT_EQ(reference, run(1000.0 / 60));
+    EXPECT_EQ(reference, run(1000.0 / 144));
+    EXPECT_EQ(reference, run(1000.0 / 240));
+    EXPECT_EQ(reference, run(167));
+    EXPECT_EQ(reference, run(1000));
+}
+
+TEST(ReplayTickClock, PartialTicks) {
     ReplayTickClock clock;
     clock.Reset(1025);
-    CHECK(clock.Partial() == 0.5);
+    EXPECT_EQ(clock.Partial(), 0.5);
     double elapsedMs = 0;
     int ticks = 0;
     const auto advance = [&](double deltaMs) {
@@ -65,33 +63,41 @@ int main() {
         ++ticks;
     };
     clock.AdvanceTo(1000, advance, tick);
-    CHECK(ticks == 0 && elapsedMs == 0 && clock.Partial() == 0.5);
+    EXPECT_EQ(ticks, 0);
+    EXPECT_EQ(elapsedMs, 0);
+    EXPECT_EQ(clock.Partial(), 0.5);
     clock.AdvanceTo(1050, advance, tick);
-    CHECK(ticks == 1 && elapsedMs == 25 && clock.Partial() == 0.0);
+    EXPECT_EQ(ticks, 1);
+    EXPECT_EQ(elapsedMs, 25);
+    EXPECT_EQ(clock.Partial(), 0.0);
+}
+
+TEST(ReplayTickClock, PoseInterpolation) {
     Pose a{0, 64, 0, 179, 10, true}, b{4, 66, 0, -179, 20, true};
     for (int i = 0; i <= 12; ++i) {
         auto p = InterpolateReplayPose(a, 0, b, 50, 50.0 * i / 12);
-        CHECK(std::abs(p.x - 4.0 * i / 12) < 1e-5);
-        CHECK(std::abs(p.yaw - (179.0 + 2.0 * i / 12)) < 1e-4);
+        EXPECT_NEAR(p.x, 4.0 * i / 12, 1e-5);
+        EXPECT_NEAR(p.yaw, (179.0 + 2.0 * i / 12), 1e-4);
     }
-    CHECK(InterpolateReplayPose(a, 0, b, 601, 300).x == a.x);
+    EXPECT_EQ(InterpolateReplayPose(a, 0, b, 601, 300).x, a.x);
     b.x = 100;
-    CHECK(InterpolateReplayPose(a, 0, b, 50, 25).x == a.x);
-    CHECK(!perlin::SimClock::IsVirtual());
+    EXPECT_EQ(InterpolateReplayPose(a, 0, b, 50, 25).x, a.x);
+    EXPECT_FALSE(perlin::SimClock::IsVirtual());
+}
+
+TEST(ReplayTickClock, SimClockIsVirtualDuringAnExport) {
     perlin::SimClock::Advance(1000);
-    CHECK(!perlin::SimClock::IsVirtual());
+    EXPECT_FALSE(perlin::SimClock::IsVirtual());
     perlin::SimClock::EnterVirtual();
-    CHECK(perlin::SimClock::IsVirtual());
+    EXPECT_TRUE(perlin::SimClock::IsVirtual());
     auto start = perlin::SimClock::Now();
-    CHECK(perlin::SimClock::Now() == start);
+    EXPECT_EQ(perlin::SimClock::Now(), start);
     perlin::SimClock::Advance(50);
     perlin::SimClock::Advance(-5);
-    CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(perlin::SimClock::Now() - start).count() ==
-          50);
+    EXPECT_EQ(std::chrono::duration_cast<std::chrono::milliseconds>(perlin::SimClock::Now() - start).count(),
+              50);
     perlin::SimClock::ExitVirtual();
-    CHECK(!perlin::SimClock::IsVirtual());
+    EXPECT_FALSE(perlin::SimClock::IsVirtual());
     const auto real = std::chrono::steady_clock::now();
-    CHECK(std::chrono::abs(perlin::SimClock::Now() - real) < std::chrono::seconds(1));
-    std::puts(
-        "replay tick clock: 30/60/144/240 FPS, irregular frames, pause, seek phase and pose interpolation passed");
+    EXPECT_LT(std::chrono::abs(perlin::SimClock::Now() - real), std::chrono::seconds(1));
 }

@@ -1,5 +1,7 @@
+#include "TempDirectory.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
-#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <string>
 #include <filesystem>
@@ -9,7 +11,7 @@
 #include "client/systems/replay/Ffmpeg.hpp"
 using namespace perlin::replay::ffmpeg;
 namespace {
-    bool CheckExportPlanning() {
+    TEST(Ffmpeg, ExportPlanning) {
         Settings settings;
         settings.ffmpegPath = "ffmpeg";
         Catalog catalog;
@@ -26,31 +28,30 @@ namespace {
             const auto codec = std::ranges::find(arguments, "-c:v");
             return codec != arguments.end() && codec + 1 != arguments.end() && codec[1] == expected;
         };
-        if (!selects("libopenh264"))
-            return false;
+        EXPECT_TRUE(selects("libopenh264"));
         settings.automaticHardware = true;
-        if (!selects("h264_nvenc"))
-            return false;
+        EXPECT_TRUE(selects("h264_nvenc"));
 
         settings.codec = "unknown";
         settings.encoderOverride = "libopenh264";
-        if (!selects("libopenh264"))
-            return false;
+        EXPECT_TRUE(selects("libopenh264"));
         settings.encoderOverride = "missing";
-        if (PlanEncode(settings, catalog, plan, error) || error != "no encoder \"missing\" in this build" ||
-            !plan.encoder.empty())
-            return false;
-        if (BuildArgs(settings, catalog, arguments, error) ||
-            error != "this ffmpeg build has no encoder \"missing\"" || arguments.empty())
-            return false;
+        EXPECT_FALSE(PlanEncode(settings, catalog, plan, error));
+        EXPECT_EQ(error, "no encoder \"missing\" in this build");
+        EXPECT_TRUE(plan.encoder.empty());
+        EXPECT_FALSE(BuildArgs(settings, catalog, arguments, error));
+        EXPECT_EQ(error, "this ffmpeg build has no encoder \"missing\"");
+        EXPECT_FALSE(arguments.empty());
 
         settings.fps = std::numeric_limits<double>::quiet_NaN();
-        return !PlanEncode(settings, catalog, plan, error) && error == "frame rate out of range" &&
-               !BuildArgs(settings, catalog, arguments, error) && error == "frame rate out of range" &&
-               arguments.empty();
+        EXPECT_FALSE(PlanEncode(settings, catalog, plan, error));
+        EXPECT_EQ(error, "frame rate out of range");
+        EXPECT_FALSE(BuildArgs(settings, catalog, arguments, error));
+        EXPECT_EQ(error, "frame rate out of range");
+        EXPECT_TRUE(arguments.empty());
     }
 
-    bool CheckProResProfiles() {
+    TEST(Ffmpeg, ProResProfiles) {
         Settings settings;
         settings.ffmpegPath = "ffmpeg";
         settings.container = "mov";
@@ -72,29 +73,28 @@ namespace {
             EncodePlan plan;
             std::string error;
             std::vector<std::string> arguments;
-            if (!PlanEncode(settings, catalog, plan, error) ||
-                !BuildArgs(settings, catalog, arguments, error))
-                return false;
+            ASSERT_TRUE(PlanEncode(settings, catalog, plan, error));
+            ASSERT_TRUE(BuildArgs(settings, catalog, arguments, error));
             const auto profile = std::ranges::find_if(plan.options, [](const auto& option) {
                 return option.first == "profile";
             });
-            if (profile == plan.options.end() || profile->second != expected)
-                return false;
+            ASSERT_NE(profile, plan.options.end());
+            ASSERT_EQ(profile->second, expected);
             const auto flag = std::ranges::find(arguments, "-profile:v");
-            if (flag == arguments.end() || flag + 1 == arguments.end() || flag[1] != expected)
-                return false;
+            ASSERT_NE(flag, arguments.end());
+            ASSERT_NE(flag + 1, arguments.end());
+            ASSERT_EQ(flag[1], expected);
         }
-        return true;
     }
 
-    // CI uses the same static SDK as Perlin; never shell out for this smoke test.
-    int EmbeddedSmoke(const std::filesystem::path& dir) {
+#ifdef PERLIN_TEST_EMBEDDED_FFMPEG
+    // The same static SDK as Perlin, never the installed program.
+    TEST(Ffmpeg, EmbeddedEncoders) {
+        const perlin::test::TempDirectory temporary;
+        const auto& dir = temporary.Path();
         const Catalog cat = QueryPreferred();
-        if (!cat.available || !cat.builtin) {
-            std::puts("FAIL: embedded FFmpeg was not selected");
-            return 1;
-        }
-        std::filesystem::create_directories(dir);
+        ASSERT_TRUE(cat.available);
+        ASSERT_TRUE(cat.builtin);
         struct Case {
             const char* container;
             const char* codec;
@@ -111,13 +111,10 @@ namespace {
             s.inputHeight = 96;
             s.fps = 240;
             s.outputPath = (dir / (std::string(c.codec) + "." + c.ext)).string();
-            std::filesystem::remove(s.outputPath);
+            SCOPED_TRACE(c.codec);
             Encoder e;
             std::string error;
-            if (!e.Start(s, cat, error)) {
-                std::printf("FAIL embedded %s start: %s\n", c.codec, error.c_str());
-                return 1;
-            }
+            ASSERT_TRUE(e.Start(s, cat, error)) << error;
             std::vector<uint8_t> pixels(128 * 96 * 4, 255);
             for (int frame = 0; frame < 12; ++frame) {
                 for (size_t i = 0; i < pixels.size(); i += 4) {
@@ -125,61 +122,31 @@ namespace {
                     pixels[i + 1] = static_cast<uint8_t>((i / 4) % 128);
                     pixels[i + 2] = static_cast<uint8_t>((i / 4) / 128);
                 }
-                if (!e.WriteFrame(pixels.data(), pixels.size())) {
-                    std::printf("FAIL embedded %s frame %d\n", c.codec, frame);
-                    return 1;
-                }
+                ASSERT_TRUE(e.WriteFrame(pixels.data(), pixels.size())) << "frame " << frame;
             }
-            if (!e.Finish(error)) {
-                std::printf("FAIL embedded %s finish: %s\n", c.codec, error.c_str());
-                return 1;
-            }
+            ASSERT_TRUE(e.Finish(error)) << error;
             std::ifstream file(s.outputPath, std::ios::binary);
             char header[12]{};
-            if (!file.read(header, sizeof header) ||
-                std::filesystem::file_size(s.outputPath) <= sizeof header) {
-                std::printf("FAIL embedded %s output\n", c.codec);
-                return 1;
-            }
-            if (std::string_view(c.container) == "mkv" && (static_cast<unsigned char>(header[0]) != 0x1a ||
-                                                           static_cast<unsigned char>(header[1]) != 0x45 ||
-                                                           static_cast<unsigned char>(header[2]) != 0xdf ||
-                                                           static_cast<unsigned char>(header[3]) != 0xa3)) {
-                std::puts("FAIL embedded Matroska header");
-                return 1;
-            }
-            if (std::string_view(c.container) != "mkv" && std::string_view(header + 4, 4) != "ftyp") {
-                std::puts("FAIL embedded MP4/MOV header");
-                return 1;
-            }
-            std::printf("PASS embedded %s at 240 FPS\n", c.codec);
+            ASSERT_TRUE(file.read(header, sizeof header));
+            EXPECT_GT(std::filesystem::file_size(s.outputPath), sizeof header);
+            if (std::string_view(c.container) == "mkv")
+                EXPECT_EQ(std::string_view(header, 4), "\x1a\x45\xdf\xa3");
+            else
+                EXPECT_EQ(std::string_view(header + 4, 4), "ftyp");
         }
-        return 0;
     }
+#endif
 }
 
-int main(int argc, char** argv) {
-    if (!CheckProResProfiles()) {
-        std::puts("FAIL ProRes profile boundaries");
-        return 1;
-    }
-    if (!CheckExportPlanning()) {
-        std::puts("FAIL export planning");
-        return 1;
-    }
-    if (argc > 2 && std::string_view(argv[1]) == "--embedded")
-        return EmbeddedSmoke(argv[2]);
-    std::string path = argc > 1 ? argv[1] : FindExecutable();
-    Catalog cat = Query(path);
-    if (!cat.available) {
-        std::puts("no ffmpeg; skipped");
-        return 0;
-    }
-    std::printf("%s | %zu encoders %zu muxers\n", cat.version.c_str(), cat.encoders.size(),
-                cat.muxers.size());
-    std::string dir = argc > 2 ? argv[2] : "/tmp/ffout";
-    std::filesystem::create_directories(dir);
-    int ok = 0, fail = 0, skip = 0;
+TEST(Ffmpeg, InstalledProgram) {
+    const char* given = std::getenv("PERLIN_TEST_FFMPEG");
+    if (!given)
+        GTEST_SKIP() << "set PERLIN_TEST_FFMPEG to the ffmpeg program";
+    const std::string path = given;
+    const Catalog cat = Query(path);
+    ASSERT_TRUE(cat.available);
+    const perlin::test::TempDirectory temporary;
+    const std::string dir = temporary.Path().string();
     {
         Settings s;
         s.ffmpegPath = path;
@@ -193,23 +160,14 @@ int main(int argc, char** argv) {
         s.outputPath = dir + "/ssaa.mp4";
         std::string err;
         Encoder e;
-        if (!e.Start(s, cat, err)) {
-            std::printf("FAIL ssaa start: %s\n", err.c_str());
-            return 1;
-        }
+        EXPECT_TRUE(e.Start(s, cat, err)) << "ssaa start: " << err;
         std::vector<uint8_t> f(128 * 96 * 4, 200);
         for (int i = 0; i < 10; i++)
             e.WriteFrame(f.data(), f.size());
-        if (!e.Finish(err)) {
-            std::printf("FAIL ssaa: %s\n", err.c_str());
-            return 1;
-        }
-        std::printf("ssaa ok\n");
-        if (!WritePngBgra(dir + "/p.png", 128, 96, f.data(), 128 * 4, false, false)) {
-            std::puts("FAIL png");
-            return 1;
-        }
-        std::printf("png ok\n");
+        EXPECT_TRUE(e.Finish(err)) << "ssaa: " << err;
+
+        EXPECT_TRUE(WritePngBgra(dir + "/p.png", 128, 96, f.data(), 128 * 4, false, false));
+
         {
             Settings b;
             b.container = "builtin";
@@ -221,28 +179,14 @@ int main(int argc, char** argv) {
             b.outputPath = dir + "/builtin.avi";
             Encoder be;
             std::string e2;
-            if (!be.Start(b, cat, e2)) {
-                std::printf("FAIL builtin: %s\n", e2.c_str());
-                return 1;
-            }
+            EXPECT_TRUE(be.Start(b, cat, e2)) << "builtin: " << e2;
             for (int i = 0; i < 5; i++)
-                if (!be.WriteFrame(f.data(), f.size())) {
-                    std::puts("FAIL builtin write");
-                    return 1;
-                }
-            if (!be.Finish(e2)) {
-                std::printf("FAIL builtin finish: %s\n", e2.c_str());
-                return 1;
-            }
-            std::printf("builtin ok\n");
+                ASSERT_TRUE(be.WriteFrame(f.data(), f.size())) << "builtin write";
+            EXPECT_TRUE(be.Finish(e2)) << "builtin finish: " << e2;
         }
         std::vector<uint8_t> d = DownscaleBgra(f.data(), 128, 96, 128 * 4, false, 64, 48);
-        if (d.size() != 64 * 48 * 4 || d[0] != 200) {
-            std::puts("FAIL downscale");
-            return 1;
-        }
-        if (argc > 3)
-            return 0;
+        ASSERT_EQ(d.size(), 64 * 48 * 4);
+        EXPECT_EQ(d[0], 200);
     }
     const int W = 130, H = 74;
     for (const Container& c : Containers()) {
@@ -268,15 +212,11 @@ int main(int argc, char** argv) {
                 s.outputPath = name + "." + c.ext;
             std::string err;
             std::vector<std::string> a;
-            if (!BuildArgs(s, cat, a, err)) {
-                std::printf("SKIP %s/%s: %s\n", c.id.c_str(), cid.c_str(), err.c_str());
-                skip++;
-                continue;
-            }
+            if (!BuildArgs(s, cat, a, err))
+                continue; // this build of ffmpeg has no such codec
             Encoder e;
             if (!e.Start(s, cat, err)) {
-                std::printf("FAIL start %s/%s: %s\n", c.id.c_str(), cid.c_str(), err.c_str());
-                fail++;
+                ADD_FAILURE() << "start " << c.id << "/" << cid << ": " << err;
                 continue;
             }
             std::vector<uint8_t> f(W * H * 4);
@@ -291,13 +231,8 @@ int main(int argc, char** argv) {
                     break;
             }
             if (!e.Finish(err)) {
-                std::printf("FAIL %s/%s: %s\n", c.id.c_str(), cid.c_str(), err.c_str());
-                fail++;
-            } else {
-                ok++;
+                ADD_FAILURE() << c.id << "/" << cid << ": " << err;
             }
         }
     }
-    std::printf("ok=%d fail=%d skip=%d\n", ok, fail, skip);
-    return 0;
 }
