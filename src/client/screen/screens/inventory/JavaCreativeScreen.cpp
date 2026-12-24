@@ -107,14 +107,17 @@ namespace perlin::screen {
                 icons[static_cast<size_t>(i)] = java::Of(live).javaScreens.CreativeIcon(i);
             java::Of(live).javaScreens.OpenCreative(); // initGui: onCraftGuiOpened on the player container
         }
+        std::string needle = Searching() ? str::Lower(search) : std::string();
+        if (loadedTab == tab && needle == shownNeedle)
+            return;
         if (loadedTab != tab) {
             items = java::Of(live).javaScreens.CreativeItems(tab);
             loadedTab = tab;
         }
+        shownNeedle = std::move(needle);
         shown.clear();
-        const std::string needle = Searching() ? str::Lower(search) : std::string();
         for (size_t i = 0; i < items.size(); ++i)
-            if (needle.empty() || SearchText(items[i], tab, i).contains(needle))
+            if (shownNeedle.empty() || SearchText(items[i], tab, i).contains(shownNeedle))
                 shown.push_back(static_cast<int>(i));
     }
 

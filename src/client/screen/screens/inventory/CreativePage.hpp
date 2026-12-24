@@ -41,6 +41,7 @@ namespace perlin::screen {
         }
         void Open() override {
             drawn.reset();
+            listed.reset();
             filled.clear();
             thumbGrip.reset();
         }
@@ -56,7 +57,17 @@ namespace perlin::screen {
 
     private:
         struct Page;
+        // What the shown cells were chosen by.
+        struct Listing {
+            int tab;
+            std::set<size_t> expanded;
+            std::string needle;
+            uint64_t language;
+            bool operator==(const Listing&) const = default;
+        };
         void ReadCatalog(const GameSession* live);
+        void ListCells();
+        const std::string& CellName(size_t cell);
         Page Layout(InventoryFrame& frame, ui::CreativeView& view);
         void Press(InventoryFrame& frame, const Page& page, const ui::HudItem& cursor,
                    InventoryPointer& pointer);
@@ -70,6 +81,9 @@ namespace perlin::screen {
         session::CreativeCatalog catalog;
         uint32_t catalogVersion = 0;
         const GameSession* catalogSession = nullptr;
+        std::optional<Listing> listed;
+        std::vector<perlin::creative::Cell> cells;
+        std::vector<std::string> cellNames; // of the cells that were visible
         std::optional<Drawn<ui::CreativeView>> drawn;
     };
 
@@ -109,6 +123,7 @@ namespace perlin::screen {
         bool opened = false;
         std::optional<int> loadedTab;
         std::vector<int> shown; // indices of the tab's items that match the search
+        std::string shownNeedle;
         std::vector<session::ItemStackInfo> items;
         std::array<session::ItemStackInfo, java::creative::kTabCount> icons;
         ui::SceneHit hover;

@@ -117,8 +117,48 @@ namespace perlin::screen {
         // The version must describe this snapshot, not a second read that
         // can already belong to a newer CreativeContent packet.
         catalogVersion = catalog.version;
+        listed.reset();
         expandedGroups.clear();
         scroll = 0.0f;
+    }
+
+    void BedrockCreative::ListCells() {
+        const bool searching = tab == ui::kCreativeSearchTab;
+        Listing wanted{tab, expandedGroups, searching ? str::Lower(search) : std::string(),
+                       i18n::Lang::Get().Version()};
+        if (listed == wanted)
+            return;
+        listed = std::move(wanted);
+        if (searching) {
+            auto& assets = ui::UiAssets::Instance();
+            const std::string& needle = listed->needle;
+            cells = perlin::creative::Search(catalog, [&](const auto& item) {
+                return needle.empty() || str::Lower(item.info.customName).contains(needle) ||
+                       str::Lower(assets.ItemName(item.info.name, item.info.aux)).contains(needle) ||
+                       str::Lower(item.info.name).contains(needle);
+            });
+        } else if (tab != ui::kCreativeSurvivalTab) {
+            cells = perlin::creative::Category(
+                catalog, perlin::creative::kTabCategories[static_cast<size_t>(tab)], expandedGroups);
+        } else {
+            cells.clear();
+        }
+        cellNames.assign(cells.size(), {});
+    }
+
+    const std::string& BedrockCreative::CellName(size_t cell) {
+        std::string& name = cellNames[cell];
+        if (!name.empty())
+            return name;
+        const size_t index = cells[cell].index;
+        if (cells[cell].IsHeader()) {
+            name = i18n::Tr(catalog.groups[index].name);
+        } else {
+            const auto& info = catalog.items[index].info;
+            name = info.customName.empty() ? ui::UiAssets::Instance().ItemName(info.name, info.aux)
+                                           : info.customName;
+        }
+        return name;
     }
 
     BedrockCreative::Page BedrockCreative::Layout(InventoryFrame& frame, ui::CreativeView& view) {
@@ -132,20 +172,8 @@ namespace perlin::screen {
         if (!page.tabs[static_cast<size_t>(tab)])
             tab = ui::kCreativeSearchTab;
 
-        auto& assets = ui::UiAssets::Instance();
-        std::vector<perlin::creative::Cell> shown;
-        if (tab == ui::kCreativeSearchTab) {
-            const std::string needle = str::Lower(search);
-            shown = perlin::creative::Search(catalog, [&](const auto& item) {
-                return needle.empty() || str::Lower(item.info.customName).contains(needle) ||
-                       str::Lower(assets.ItemName(item.info.name, item.info.aux)).contains(needle) ||
-                       str::Lower(item.info.name).contains(needle);
-            });
-        } else if (tab != ui::kCreativeSurvivalTab) {
-            shown = perlin::creative::Category(
-                catalog, perlin::creative::kTabCategories[static_cast<size_t>(tab)], expandedGroups);
-        }
-        const int rows = creative_scroll::RowCount(shown.size());
+        ListCells();
+        const int rows = creative_scroll::RowCount(cells.size());
         page.scrollable = rows > creative_scroll::kVisibleRows;
         scroll =
             page.scrollable ? creative_scroll::Wheel(scroll, frame.host.inputManager.Scroll(), rows) : 0.0f;
@@ -154,20 +182,16 @@ namespace perlin::screen {
             firstRow = std::clamp(std::atoi(row), 0, std::max(0, rows - creative_scroll::kVisibleRows));
 
         const auto first = static_cast<size_t>(firstRow * creative_scroll::kColumns);
-        for (size_t i = 0; i < page.entries.size() && first + i < shown.size(); i++) {
-            const auto& cell = shown[first + i];
+        for (size_t i = 0; i < page.entries.size() && first + i < cells.size(); i++) {
+            const auto& cell = cells[first + i];
             view.gridKinds[i] = cell.kind;
+            view.gridNames[i] = CellName(first + i);
             if (cell.IsHeader()) {
-                const auto& header = catalog.groups[cell.index];
-                view.grid[i] = ToHudItem(header.icon);
-                view.gridNames[i] = i18n::Tr(header.name);
+                view.grid[i] = ToHudItem(catalog.groups[cell.index].icon);
                 page.entries[i].group = cell.index;
             } else {
                 const auto& item = catalog.items[cell.index];
                 view.grid[i] = ToHudItem(item.info);
-                view.gridNames[i] = item.info.customName.empty()
-                                        ? assets.ItemName(item.info.name, item.info.aux)
-                                        : item.info.customName;
                 page.entries[i].item = item.entryId;
             }
             view.grid[i].count = 1;
