@@ -219,8 +219,10 @@ namespace perlin {
                 ui::CommandInfo info;
                 info.name = c.name;
                 info.description = c.description;
+                info.overloads.reserve(c.overloads.size());
                 for (const auto& o : c.overloads) {
                     std::vector<ui::CommandParam> params;
+                    params.reserve(o.parameters.size());
                     for (const auto& a : o.parameters) {
                         ui::CommandParam cp;
                         cp.name = a.parameterName;
@@ -236,10 +238,12 @@ namespace perlin {
                                 cp.softEnum = p.dynamicEnums[index].name;
                             }
                         } else if (flags & 0x20) {
-                            if (index < p.enums.size())
+                            if (index < p.enums.size()) {
+                                cp.values.reserve(p.enums[index].values.size());
                                 for (const uint32_t v : p.enums[index].values)
                                     if (v < p.enumValues.size())
                                         cp.values.push_back(p.enumValues[v]);
+                            }
                         } else if (a.valueType == VT::Target || a.valueType == VT::WildcardTarget) {
                             cp.target = true;
                         }
