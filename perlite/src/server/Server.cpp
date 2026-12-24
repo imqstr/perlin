@@ -235,7 +235,7 @@ namespace perlin::server {
             nethernet = CreateNetherNetListener(config, [this] {
                 std::ostringstream o;
                 o << "{\"name\":\"" << perlin::json::Escape(config.name)
-                  << "\",\"protocol\":" << perlin::kBedrockProtocol << ",\"version\":\"" << perlin::kBedrockVersion
+                  << "\",\"protocol\":" << kBedrockProtocol << ",\"version\":\"" << kBedrockVersion
                   << "\",\"level\":\"" << perlin::json::Escape(config.levelName)
                   << "\",\"players\":" << onlineCount.load() << ",\"maxPlayers\":" << config.maxPlayers
                   << ",\"gameType\":" << config.gameMode << "}";

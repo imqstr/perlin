@@ -1,4 +1,5 @@
 #include "server/commands/builtin/BuiltinSupport.hpp"
+#include "protocol/Version.hpp"
 #include "server/access/BanList.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
@@ -10,8 +11,9 @@ namespace perlin::server {
 
         add({"about", "version", "ver"}, "Show the server software and version", false, {""},
             [say](CommandCtx& c) {
-                say(c.source, "This server is running Perlite 0.2.0 for Minecraft: Bedrock Edition 1.26.60 "
-                              "(protocol 2225)");
+                say(c.source,
+                    std::string("This server is running Perlite 0.2.0 for Minecraft: Bedrock Edition ") +
+                        kBedrockVersion + " (protocol " + std::to_string(kBedrockProtocol) + ")");
             });
 
         add({"status", "tps"}, "Show the server's performance", true, {""}, [this, say](CommandCtx& c) {

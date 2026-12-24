@@ -1,5 +1,6 @@
 #include "world/level/storage/WorldStorage.hpp"
 
+#include "protocol/Version.hpp"
 #include "util/Json.hpp"
 #include "util/Log.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -12,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <sstream>
 #include <unordered_map>
 
 namespace perlin::server {
@@ -617,7 +619,7 @@ namespace perlin::server {
         if (!info.perliteGenerator.empty())
             root.SetString("PerliteGenerator", info.perliteGenerator);
         root.SetInt("StorageVersion", 10);
-        root.SetInt("NetworkVersion", 2259);
+        root.SetInt("NetworkVersion", kBedrockProtocol);
         root.SetInt("Platform", 2);
         root.SetLong("LastPlayed",
                      static_cast<int64_t>(std::chrono::duration_cast<std::chrono::seconds>(
@@ -651,11 +653,13 @@ namespace perlin::server {
         for (const char* key : {"lastOpenedWithVersion", "MinimumCompatibleClientVersion"}) {
             nbt::Value list = nbt::Value::Make(nbt::List);
             list.listType = nbt::Int;
-            for (int v : {1, 21, 60, 0, 0}) {
+            std::istringstream version(kBedrockVersion);
+            for (std::string part; std::getline(version, part, '.');) {
                 nbt::Value n = nbt::Value::Make(nbt::Int);
-                n.integer = v;
+                n.integer = std::stoi(part);
                 list.list.push_back(n);
             }
+            list.list.resize(5, nbt::Value::Make(nbt::Int));
             root.Set(key, std::move(list));
         }
         for (const auto& [name, value] : info.boolRules)
