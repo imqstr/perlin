@@ -279,6 +279,8 @@ namespace perlin {
                 return;
             }
             struct Shared {
+                const std::function<void(size_t)>* body = nullptr;
+                size_t count = 0, grain = 0, ranges = 0;
                 std::atomic<size_t> next{0};
                 std::atomic<bool> cancelled{false};
                 size_t active = 0;
@@ -286,40 +288,44 @@ namespace perlin {
                 std::exception_ptr error;
                 std::mutex m;
                 std::condition_variable cv;
-            };
-            auto shared = std::make_shared<Shared>();
-            const size_t helpers = std::min({workerCount, count - 1, maxHelpers});
-            const size_t grain = ParallelWorkGrain(count, helpers + 1);
-            const size_t ranges = count / grain + (count % grain != 0);
-            const auto drain = [shared, count, grain, ranges, &body] {
-                try {
-                    while (!shared->cancelled.load(std::memory_order_relaxed)) {
-                        const size_t n = shared->next.fetch_add(1, std::memory_order_relaxed);
-                        if (n >= ranges)
-                            break;
-                        const size_t first = n * grain;
-                        const size_t end = first + std::min(grain, count - first);
-                        for (size_t i = first; i < end; ++i)
-                            body(i);
+
+                void Drain() {
+                    try {
+                        while (!cancelled.load(std::memory_order_relaxed)) {
+                            const size_t n = next.fetch_add(1, std::memory_order_relaxed);
+                            if (n >= ranges)
+                                break;
+                            const size_t first = n * grain;
+                            const size_t end = first + std::min(grain, count - first);
+                            for (size_t i = first; i < end; ++i)
+                                (*body)(i);
+                        }
+                    } catch (...) {
+                        cancelled.store(true, std::memory_order_relaxed);
+                        std::lock_guard lock(m);
+                        if (!error)
+                            error = std::current_exception();
                     }
-                } catch (...) {
-                    shared->cancelled.store(true, std::memory_order_relaxed);
-                    std::lock_guard lock(shared->m);
-                    if (!shared->error)
-                        shared->error = std::current_exception();
                 }
             };
+            const size_t helpers = std::min({workerCount, count - 1, maxHelpers});
+            auto shared = std::make_shared<Shared>();
+            shared->body = &body;
+            shared->count = count;
+            shared->grain = ParallelWorkGrain(count, helpers + 1);
+            shared->ranges = count / shared->grain + (count % shared->grain != 0);
             // Frame work expires as soon as the caller drains the ranges.
             // Never queue stale helpers behind unrelated work or wait for
             // the queue mutex when this thread can make progress itself.
-            const auto help = [shared, ranges, drain] {
+            // One pointer fits into the job without another allocation.
+            const auto help = [shared] {
                 {
                     std::lock_guard lock(shared->m);
-                    if (shared->closed || shared->next.load(std::memory_order_relaxed) >= ranges)
+                    if (shared->closed || shared->next.load(std::memory_order_relaxed) >= shared->ranges)
                         return;
                     ++shared->active;
                 }
-                drain();
+                shared->Drain();
                 std::lock_guard lock(shared->m);
                 if (--shared->active == 0 && shared->closed)
                     shared->cv.notify_one();
@@ -341,7 +347,7 @@ namespace perlin {
             }
             for (size_t i = 0; i < wake; ++i)
                 cv.notify_one();
-            drain();
+            shared->Drain();
             // The caller can finish even while unrelated work occupies every
             // worker. Late helpers see closed before touching the caller's body.
             std::unique_lock lock(shared->m);
