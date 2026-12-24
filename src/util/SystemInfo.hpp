@@ -6,6 +6,8 @@ namespace perlin::sysinfo {
     std::string CpuName();
     // The hardware's own model name, written the way Bedrock writes it.
     std::string DeviceModel();
+    // "macOS 26.6 arm64"
+    std::string OsName();
     int CpuThreads();
     uint64_t TotalMemory();
     uint64_t ProcessMemory();

@@ -22,6 +22,7 @@ namespace perlin {
         bool headless = false;
         bool exportRequested = false;
         bool keepRunning = false;
+        bool preview = false;
         std::string replayPath;
         std::string worldPath;
         // --size: the window's initial size, or the offscreen render size with --headless. 0 = default.
@@ -40,4 +41,6 @@ namespace perlin {
     };
 
     LaunchArgs ParseLaunchArgs(int argc, char** argv);
+    // Somebody plays: not a test, a benchmark, an export, a preview or a run without a window.
+    bool IsPlayed(const LaunchArgs& args);
 }

@@ -1,4 +1,6 @@
 #include "client/platform/Startup.hpp"
+#include "client/systems/diagnostics/report/CrashMarker.hpp"
+#include "util/FileIo.hpp"
 #include "util/GraphicsDebugger.hpp"
 #include "util/Paths.hpp"
 
@@ -9,6 +11,7 @@
 #include <ctime>
 #include <filesystem>
 #include <iostream>
+#include <random>
 #include <string_view>
 #include <thread>
 
@@ -111,13 +114,21 @@ namespace perlin::platform {
             std::filesystem::rename(current, previous, ec);
         }
 
-        void StartLogCapture(const std::string& path) {
+        std::string NewRunId() {
+            std::random_device random;
+            char id[17];
+            std::snprintf(id, sizeof(id), "%08x%08x", random(), random());
+            return id;
+        }
+
+        void StartLogCapture(const std::string& path, LogOutput& output) {
             KeepPreviousLog(path);
-            FILE* log = std::fopen(path.c_str(), "wb");
+            if (!file::Write(path, crash::LogOpening(output.run)))
+                return;
+            // The crash handler writes to the same file, so everybody has to append.
+            FILE* log = std::fopen(path.c_str(), "ab");
             if (!log)
                 return;
-            std::fputs("[perlin] log opened\n", log);
-            std::fflush(log);
             std::fflush(stdout);
             std::fflush(stderr);
 #ifdef _WIN32
@@ -129,13 +140,12 @@ namespace perlin::platform {
             std::ios::sync_with_stdio(true);
 #else
             const int savedStdout = dup(STDOUT_FILENO);
+            output.file = fileno(log);
+            output.terminal = savedStdout;
             int fds[2];
-            if (pipe(fds) != 0) {
-                if (savedStdout >= 0)
-                    close(savedStdout);
-                std::fclose(log);
+            if (pipe(fds) != 0)
                 return;
-            }
+            output.pending = fds[0];
             dup2(fds[1], STDOUT_FILENO);
             dup2(fds[1], STDERR_FILENO);
             close(fds[1]);
@@ -199,12 +209,15 @@ namespace perlin::platform {
         }
     }
 
-    void StartLogging(const std::string& dataDir) {
+    LogOutput StartLogging(const std::string& dataDir) {
+        LogOutput output;
 #ifndef __EMSCRIPTEN__
-        StartLogCapture(dataDir + "/perlin.log");
+        output.run = NewRunId();
+        StartLogCapture(dataDir + "/perlin.log", output);
 #else
         (void)dataDir;
 #endif
         SDL_SetLogOutputFunction(SdlLogToPerlin, nullptr);
+        return output;
     }
 }

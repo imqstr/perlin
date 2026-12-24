@@ -2,7 +2,7 @@
 if(NOT PERLIN_BUNDLE_VERSION)
     set(PERLIN_BUNDLE_VERSION "${PROJECT_VERSION}")
 endif()
-# Only the window-title translation unit depends on the revision.
+# Only the files named below depend on the revision.
 set(PERLIN_BUILD_CHANNEL "" CACHE STRING "Window title ref override")
 set(PERLIN_TITLE_COMMIT "" CACHE STRING "Window title commit override")
 set(_perlin_channel "${PERLIN_BUILD_CHANNEL}")
@@ -34,8 +34,10 @@ endif()
 string(REGEX REPLACE "[^a-zA-Z0-9._+/-]" "_" _perlin_channel "${_perlin_channel}")
 string(SUBSTRING "${_perlin_channel}" 0 64 _perlin_channel)
 if(_perlin_commit MATCHES "^[0-9a-fA-F]+$")
+    string(SUBSTRING "${_perlin_commit}" 0 12 _perlin_report_commit)
     string(SUBSTRING "${_perlin_commit}" 0 6 _perlin_commit)
 else()
+    set(_perlin_report_commit "")
     set(_perlin_commit "")
 endif()
 set_property(SOURCE
@@ -43,6 +45,10 @@ set_property(SOURCE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/client/screen/screens/title/TitleController.cpp"
     APPEND PROPERTY COMPILE_DEFINITIONS
     "PERLIN_BUILD_CHANNEL=\"${_perlin_channel}\"" "PERLIN_TITLE_COMMIT=\"${_perlin_commit}\"")
+
+set(PERLIN_BUG_REPORT_URL "https://perlin-reports.pages.dev/report" CACHE STRING "Address that takes the reports of players (tools/bug-report)")
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/client/services/reports/Reports.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
+    "PERLIN_BUG_REPORT_URL=\"${PERLIN_BUG_REPORT_URL}\"" "PERLIN_REPORT_COMMIT=\"${_perlin_report_commit}\"")
 
 # Optional upstream snapshot hint. No network access is required for local builds.
 # The running client still verifies HEAD asynchronously; this is just an instant

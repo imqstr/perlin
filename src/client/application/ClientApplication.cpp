@@ -193,7 +193,7 @@ namespace perlin {
     void ClientApplication::startInitialScreen() {
         if (!args.replayPath.empty())
             return;
-        if (!PERLIN_ENV("PERLIN_PREVIEW")) {
+        if (!args.preview) {
             if (!launchWorld.root.empty()) {
                 Log("world", "opening {} in singleplayer", args.worldPath);
                 joinWorld({.folder = launchWorld.folder, .name = launchWorld.name}, launchWorld.root);
@@ -238,7 +238,7 @@ namespace perlin {
         const bool firstSetup = !options.eulaAccepted;
         if (!acceptEula())
             return false;
-        if (firstSetup && !args.headless && !args.offline && !PERLIN_ENV("PERLIN_PREVIEW")) {
+        if (firstSetup && !args.headless && !args.offline && !args.preview) {
             options.onlineLogin = true;
             onlineThisRun = true;
             options.Save();
@@ -265,7 +265,7 @@ namespace perlin {
             workers->Size(), options.vsync, options.EffectiveFpsCap());
         connectionWorker = std::make_unique<ThreadPool>(1, false, "perlin-connect");
         if (!args.headless && args.replayPath.empty() && args.server.empty() && args.worldPath.empty() &&
-            !PERLIN_ENV("PERLIN_PREVIEW")) {
+            !args.preview) {
             Accounts().BackfillGamertags(Clock::now());
             serverBrowser.RefreshFeatured(false);
         }

@@ -2,6 +2,7 @@
 #include "client/services/discord/DiscordLaunch.hpp"
 #include "client/platform/WindowSize.hpp"
 #include "client/services/discord/DiscordRpc.hpp"
+#include "client/systems/diagnostics/SceneTest.hpp"
 #include "client/systems/storage/LinkedWorld.hpp"
 #include "util/FileIo.hpp"
 #include "util/Platform.hpp"
@@ -175,8 +176,15 @@ namespace perlin {
         }
     }
 
+    bool IsPlayed(const LaunchArgs& args) {
+        return !args.headless && !args.hidden && !args.preview && !args.exportRequested &&
+               args.benchmarkSeconds <= 0 && args.controlPort == 0 &&
+               bench::SceneFromEnvironment().id == bench::Scene::None;
+    }
+
     LaunchArgs ParseLaunchArgs(int argc, char** argv) {
         LaunchArgs args;
+        args.preview = std::getenv("PERLIN_PREVIEW") != nullptr;
         if (std::getenv("PERLIN_PREVIEW_SHOT") && !std::getenv("PERLIN_PREVIEW_VISIBLE"))
             args.hidden = true;
         for (int i = 1; i < argc; i++) {

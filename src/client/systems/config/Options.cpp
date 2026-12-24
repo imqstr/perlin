@@ -112,7 +112,6 @@ namespace perlin {
             std::string cape;
             bool slimArms = false;
             bool onlineLogin = false;
-            std::string transport = "nethernet";
             HandSettings hand;
             int guiScale = 0;
             SoundSettings sound;
@@ -169,6 +168,7 @@ namespace perlin {
             bool centerCursor = false;
             bool autoUpdate = true;
             bool versionMismatchNoAsk = false;
+            bool sendCrashReports = false;
             bool discordPresence = true;
             bool discordShowServer = true;
             bool discordJoin = true;
@@ -300,7 +300,6 @@ namespace perlin {
                       o.cape,
                       o.slimArms,
                       o.onlineLogin,
-                      o.transport,
                       o.hand,
                       o.guiScale,
                       o.sound,
@@ -377,8 +376,6 @@ namespace perlin {
         o.cape = stored.cape;
         o.slimArms = stored.slimArms;
         o.onlineLogin = stored.onlineLogin;
-        // Migrate every legacy transport preference to the only supported transport.
-        o.transport = "nethernet";
 #ifndef PERLIN_MOBILE
         o.resourcePackDir = stored.resourcePackDir;
         o.bedrockSamplesDir = stored.bedrockSamplesDir;
@@ -589,6 +586,7 @@ namespace perlin {
         o.centerCursor = stored.centerCursor;
         o.autoUpdate = stored.autoUpdate;
         o.versionMismatchNoAsk = stored.versionMismatchNoAsk;
+        o.sendCrashReports = stored.sendCrashReports;
         o.discordPresence = stored.discordPresence;
         o.discordShowServer = stored.discordShowServer;
         o.discordJoin = stored.discordJoin;
@@ -648,7 +646,6 @@ namespace perlin {
                       cape,
                       slimArms,
                       onlineLogin,
-                      std::string("nethernet"),
                       hand,
                       guiScale,
                       sound,
@@ -710,6 +707,7 @@ namespace perlin {
         stored.chat = chat;
         stored.autoUpdate = autoUpdate;
         stored.versionMismatchNoAsk = versionMismatchNoAsk;
+        stored.sendCrashReports = sendCrashReports;
         stored.discordPresence = discordPresence;
         stored.discordShowServer = discordShowServer;
         stored.discordJoin = discordJoin;

@@ -158,6 +158,66 @@ namespace perlin::sysinfo {
         return model;
     }
 
+    std::string OsName() {
+        constexpr const char* architecture =
+#if defined(__aarch64__) || defined(_M_ARM64)
+            "arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+            "x64";
+#elif defined(__arm__)
+            "arm32";
+#elif defined(__EMSCRIPTEN__)
+            "wasm";
+#else
+            "unknown architecture";
+#endif
+        std::string name;
+#if defined(__EMSCRIPTEN__)
+        name = "Web browser";
+#elif defined(PERLIN_UWP)
+        uwp::EnsureApartment();
+        try {
+            const auto version = winrt::Windows::System::Profile::AnalyticsInfo::VersionInfo();
+            const uint64_t number = std::stoull(winrt::to_string(version.DeviceFamilyVersion()));
+            name =
+                winrt::to_string(version.DeviceFamily()) + " 10.0." + std::to_string((number >> 16) & 0xffff);
+        } catch (...) {
+            name = "Windows (UWP)";
+        }
+#elif defined(_WIN32)
+        using GetVersionFunction = LONG(WINAPI*)(OSVERSIONINFOW*);
+        const auto getVersion = reinterpret_cast<GetVersionFunction>(
+            reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion")));
+        OSVERSIONINFOW version{};
+        version.dwOSVersionInfoSize = sizeof(version);
+        name = "Windows";
+        if (getVersion && getVersion(&version) == 0) {
+            constexpr DWORD firstBuildOf11 = 22000;
+            name += version.dwBuildNumber >= firstBuildOf11 ? " 11"
+                                                            : " " + std::to_string(version.dwMajorVersion);
+            name += " (" + std::to_string(version.dwBuildNumber) + ")";
+        }
+#elif defined(__ANDROID__)
+        name = "Android " + AndroidProperty("ro.build.version.release");
+#elif defined(__APPLE__)
+        char version[64] = {};
+        size_t size = sizeof(version);
+        sysctlbyname("kern.osproductversion", version, &size, nullptr, 0);
+        name = std::string(TARGET_OS_IPHONE ? "iOS " : "macOS ") + version;
+#else
+        utsname system{};
+        if (uname(&system) >= 0)
+            name = std::string(system.sysname) + " " + system.release;
+#if defined(__linux__)
+        std::ifstream release("/etc/os-release");
+        for (std::string line; std::getline(release, line);)
+            if (line.starts_with("PRETTY_NAME="))
+                name = str::ReplaceAll(line.substr(12), "\"", "") + ", " + name;
+#endif
+#endif
+        return name + " " + architecture;
+    }
+
     int CpuThreads() {
         return static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
     }

@@ -100,6 +100,7 @@ namespace perlin {
         bool centerCursor = false;
         bool autoUpdate = true;
         bool versionMismatchNoAsk = false;
+        bool sendCrashReports = false;
         bool discordPresence = true;
         bool discordShowServer = true;
         bool discordJoin = true;
@@ -119,7 +120,6 @@ namespace perlin {
         std::string skin;
         std::string cape;
         bool slimArms = false;
-        std::string transport = "nethernet";
         bool onlineLogin = false;
         std::string resourcePackDir;
         std::string bedrockSamplesDir;
