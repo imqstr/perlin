@@ -8,6 +8,7 @@
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 #include "network/Stream.hpp"
 #include "network/java/JavaChunks.hpp"
+#include "network/java/JavaWindows.hpp"
 #include "SelfTestGlobals.hpp"
 #include "ItemFixtures.hpp"
 #include "MovementProtocolFixtures.hpp"
@@ -1188,6 +1189,33 @@ namespace perlin::test {
             different += columns.NetLevel().GetBlock(x, y, z) != changes.NetLevel().GetBlock(x, y, z);
         });
         EXPECT_EQ(different, 0);
+    }
+
+    TEST(HandlerDispatch, JavaVillagersShowTheirTrades) {
+        using namespace perlin;
+        java::GameSession session{java::Version::Release189};
+        session.BeginReplay("java", "00000000-0000-0000-0000-000000000001", 7);
+        java::Writer window;
+        window.U8(4);
+        window.String("minecraft:villager");
+        window.String(R"({"text":"Farmer"})");
+        window.U8(3);
+        session.InjectIncoming(0x2d, window.bytes);
+        java::Writer offers;
+        offers.String("MC|TrList");
+        offers.U32(4);
+        offers.U8(1);
+        java::WriteSlot(offers, java::MakeStack(388, 2, 0));
+        java::WriteSlot(offers, java::MakeStack(264, 1, 0));
+        offers.U8(0);
+        offers.U8(0);
+        offers.U32(0);
+        offers.U32(7);
+        session.InjectIncoming(0x3f, offers.bytes);
+        const auto trades = session.javaScreens.Snapshot().trades;
+        ASSERT_EQ(trades.size(), 1);
+        EXPECT_EQ(trades[0].buy.count, 2);
+        EXPECT_EQ(trades[0].sell.networkId, 264);
     }
 
     TEST(HandlerDispatch, AnimateEntity) {

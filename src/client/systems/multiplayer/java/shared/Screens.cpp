@@ -277,14 +277,14 @@ namespace perlin {
     bool java::Screens::HandleCustomPayload(const std::string& channel, java::Reader& in) {
         if (channel == "MC|TrList") {
             const int window = static_cast<int32_t>(in.U32());
-            std::vector<java::Trade> trades;
-            if (!java::ReadTrades(in, trades)) {
+            std::vector<java::Trade> offers;
+            if (!java::ReadTrades(in, offers)) {
                 Log("java", "Couldn't load trade info");
                 return true;
             }
             if (game.javaPlay.inventory.kind == java::WindowKind::Villager &&
                 window == game.javaPlay.inventory.window)
-                trades = std::move(trades);
+                SetOffers(std::move(offers));
             return true;
         }
         if (channel == "MC|BOpen") {
