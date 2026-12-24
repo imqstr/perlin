@@ -250,7 +250,7 @@ namespace perlin::worldview {
             return crack;
         };
         if (live)
-            for (const auto& c : live->Cracks()) {
+            for (const auto& c : live->BlockChanges().Cracks(live->NetLevel())) {
                 bool present = false;
                 const uint16_t cur = live->NetLevel().GetBlock(c.x, c.y, c.z, present);
                 if (present && cur == 0)

@@ -311,7 +311,7 @@ namespace perlin {
                     }
             RefreshColumnBorder(x, z);
             level.MarkComplete(x, z);
-            ++game.loadProgress.chunksReceived;
+            ++game.Loading().chunksReceived;
         }
         return ok;
     }

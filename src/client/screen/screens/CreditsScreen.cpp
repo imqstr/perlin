@@ -209,7 +209,7 @@ namespace perlin::screen {
             host.screens.Close(*this);
             return;
         }
-        if ((preview || live->TakeCreditsRequest()) && !IsOpen()) {
+        if ((preview || live->World().TakeCreditsRequest()) && !IsOpen()) {
             host.screens.Open(*this);
             scroll = 0;
             last = std::chrono::steady_clock::now();

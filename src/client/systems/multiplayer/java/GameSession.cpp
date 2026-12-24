@@ -177,7 +177,7 @@ namespace perlin {
     }
 
     bool java::GameSession::PlayerInWorld() const {
-        return loadProgress.Initialized() || javaPlayer.AwaitingSpawn();
+        return Loading().Initialized() || javaPlayer.AwaitingSpawn();
     }
 
     uint64_t java::GameSession::WatchedActor() const {
@@ -194,7 +194,7 @@ namespace perlin {
 
     void java::GameSession::RequestChunkRadiusNow() {
         // The Java tick sends C15 when the clamped view distance changes.
-        loadProgress.grantedRadius = loadProgress.chunkRadius;
+        Loading().grantedRadius = Loading().chunkRadius;
     }
 
     void java::GameSession::InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) {

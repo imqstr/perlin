@@ -8,8 +8,8 @@
 
 namespace perlin {
     void bedrock::Session::Update() {
-        auto& world = game.worldState;
-        auto& loading = game.loadProgress;
+        auto& world = game.World();
+        auto& loading = game.Loading();
 
         if (game.Connection().Failed() || game.Connection().stage == session::ConnectionStage::Disconnected)
             return;
@@ -186,7 +186,7 @@ namespace perlin {
         const auto receiveStart = std::chrono::steady_clock::now();
         int handled = 0;
         const auto receiveBudget = std::chrono::milliseconds(
-            !game.loadProgress.Initialized()
+            !game.Loading().Initialized()
                 ? 12
                 : (batchPipeline.PendingCount() >= 32 || batchPipeline.PendingBytes() >= 1024 * 1024 ? 8
                                                                                                      : 4));

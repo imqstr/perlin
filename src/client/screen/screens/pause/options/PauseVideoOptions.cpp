@@ -118,8 +118,8 @@ namespace perlin::screen {
                          if (distance != options.renderDistance) {
                              options.renderDistance = distance;
                              if (live) {
-                                 live->SetChunkRadius(options.renderDistance);
-                                 live->SetMaxViewDistance(std::max(32, options.renderDistance));
+                                 live->Loading().SetChunkRadius(options.renderDistance);
+                                 live->Loading().maxViewDistance = std::max(32, options.renderDistance);
                                  live->RequestChunkRadiusNow();
                              }
                          }

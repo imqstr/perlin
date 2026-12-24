@@ -111,7 +111,7 @@ namespace perlin {
             const int32_t hash = pal.NetworkId(local);
             if (local != 0 && pal.Name(local).empty() && pal.LearnName(hash, it->second)) {
                 Log("blocks", "learned {} for block id {} from an item stack", it->second, hash);
-                game.blockNamesLearned = true;
+                game.BlockChanges().namesLearned = true;
             }
         }
         if (const auto* with = std::get_if<ItemExtraDataWithBlockingTick>(&raw.extra)) {

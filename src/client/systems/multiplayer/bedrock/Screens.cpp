@@ -218,7 +218,7 @@ namespace perlin {
                 packet.type = Type::SwapPages;
                 break;
             }
-            if (open.world != worldState.Serial() || !Send(packet)) {
+            if (open.world != World().Serial() || !Send(packet)) {
                 return false;
             }
         }
@@ -231,6 +231,6 @@ namespace perlin {
         packet.title = document.title;
         packet.author = Connection().playerName;
         packet.xuid = Connection().onlineCreds.xuid;
-        return open.world == worldState.Serial() && Send(packet);
+        return open.world == World().Serial() && Send(packet);
     }
 }

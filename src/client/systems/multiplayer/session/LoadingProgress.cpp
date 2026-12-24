@@ -1,4 +1,7 @@
 #include "client/systems/multiplayer/session/LoadingProgress.hpp"
+#include "util/Platform.hpp"
+
+#include <algorithm>
 
 namespace perlin::session {
 
@@ -42,5 +45,11 @@ namespace perlin::session {
         initializedSent = false;
         spawnPlacementPending = false;
         spawnPoseConfirmed = false;
+    }
+
+    void LoadingProgress::SetChunkRadius(int radius) {
+        chunkRadius = platform::kAndroidArm32
+                          ? std::clamp(radius, 2, platform::kAndroidArm32MaxRenderDistance)
+                          : radius;
     }
 }

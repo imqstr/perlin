@@ -91,7 +91,7 @@ namespace perlin::screen {
             if (t >= 1.0)
                 return;
             s.screenAnimation =
-                std::string(anim) == "totem" ? GameSession::kTotemScreenAnimation : std::atoi(anim);
+                std::string(anim) == "totem" ? session::ScreenAnimation::kTotem : std::atoi(anim);
             s.screenAnimationT = static_cast<float>(t);
         }
 
@@ -216,7 +216,7 @@ namespace perlin::screen {
     }
 
     void HudScreen::FillHudScreenAnimation(ui::HudState& s, GameSession& live) {
-        if (auto next = live.TakeScreenAnimation(); next.effect >= 0)
+        if (auto next = live.World().TakeScreenAnimation(); next.effect >= 0)
             screenAnimation = next;
         if (screenAnimation.effect < 0)
             return;

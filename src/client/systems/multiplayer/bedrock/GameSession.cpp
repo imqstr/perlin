@@ -119,7 +119,7 @@ namespace perlin {
         cameraEffects.Reset();
         ServerUi().locatorWaypoints.clear();
         ServerUi().trackedPlayerLocations.clear();
-        worldState.screenAnimation = {};
+        World().screenAnimation = {};
         inventoryState.ResetRevisions();
         Player().vitals = session::Vitals{};
         Player().ResetEffects();
@@ -183,7 +183,7 @@ namespace perlin {
 
     void bedrock::GameSession::ResetWorldForDimension() {
         ClearLocalActors();
-        loadProgress.viewRadiusChunks = 0;
+        Loading().viewRadiusChunks = 0;
         std::lock_guard commitLock(chunkPipeline.commitMutex);
         ServerUi().DropForms();
         chunkPipeline.CancelQueuedWork();
@@ -229,6 +229,7 @@ namespace perlin {
     void bedrock::GameSession::NoteBrokenSupport(int x, int y, int z,
                                                  std::vector<std::pair<int, uint16_t>> above) {
         std::lock_guard commitLock(chunkPipeline.commitMutex);
-        blockChanges.brokenSupports.push_back({x, y, z, std::move(above), std::chrono::steady_clock::now()});
+        BlockChanges().brokenSupports.push_back(
+            {x, y, z, std::move(above), std::chrono::steady_clock::now()});
     }
 }

@@ -36,7 +36,7 @@ namespace perlin {
         auto& packets = game.javaPackets;
         auto& play = game.javaPlay;
 
-        if (!game.loadProgress.Initialized() && !play.awaitingSpawn)
+        if (!game.Loading().Initialized() && !play.awaitingSpawn)
             return false;
         java::PositionLook next;
         next.position = input.javaPosition.value_or(
@@ -164,7 +164,7 @@ namespace perlin {
             play.Transport()->GetState() != java::Connection::State::Play)
             return;
         SyncHeldItem();
-        if (play.joined && std::clamp(game.loadProgress.chunkRadius, 2, 16) != play.sentViewDistance)
+        if (play.joined && std::clamp(game.Loading().chunkRadius, 2, 16) != play.sentViewDistance)
             SendClientSettings();
     }
 
@@ -201,7 +201,7 @@ namespace perlin {
 
     // GameSettings.sendSettingsToServer: sent on join and when the options change.
     void java::PlayerActions::SendClientSettings() {
-        const int distance = std::clamp(game.loadProgress.chunkRadius, 2, 16);
+        const int distance = std::clamp(game.Loading().chunkRadius, 2, 16);
         java::Writer settings;
         settings.String(game.javaSession->Rules().locale);
         settings.U8(static_cast<uint8_t>(distance));

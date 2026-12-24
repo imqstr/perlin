@@ -67,7 +67,7 @@ namespace perlin {
         auto& level = game.netLevel;
         auto& items = game.inventoryState;
         auto& motion = game.Movement();
-        auto& changes = game.blockChanges;
+        auto& changes = game.BlockChanges();
 
         if (face < 0 || face > 5)
             return false;
@@ -182,8 +182,7 @@ namespace perlin {
             changes.itemUseDest[2] = dest[2];
         }
         if (use == 2) {
-            const int mode =
-                game.GameType() == 5 ? game.worldState.Settings().worldGameMode : game.GameType();
+            const int mode = game.GameType() == 5 ? game.World().Settings().worldGameMode : game.GameType();
             const bool creative = mode == 1 || mode == 6;
             if (!creative) {
                 const int held = heldAddress;
@@ -214,9 +213,9 @@ namespace perlin {
         p.transaction.transactionType = TransactionTransactionType::ItemUse;
         TransactionUseItem u;
         const int32_t legacyId = NextLegacyItemUseId();
-        const uint64_t worldAtUse = game.worldState.Serial();
+        const uint64_t worldAtUse = game.World().Serial();
         const int mode = game.GameType();
-        const bool creative = mode == 1 || (mode == 5 && game.worldState.Settings().worldGameMode == 1);
+        const bool creative = mode == 1 || (mode == 5 && game.World().Settings().worldGameMode == 1);
         int selected = 0;
         bool offhand = false, immediate = false, onCooldown = false;
         int armorSlot = -1;
@@ -344,7 +343,7 @@ namespace perlin {
         if (!game.Send(p))
             return false;
         if (immediate || !changes.empty()) {
-            if (epoch == items.itemStateRevision && worldAtUse == game.worldState.Serial()) {
+            if (epoch == items.itemStateRevision && worldAtUse == game.World().Serial()) {
                 const bool unchanged = std::ranges::all_of(changes, [&](const SlotChange& change) {
                     std::vector<uint8_t> bytes;
                     return change.revision == game.inventoryState.itemSlotRevisions[change.address] &&
@@ -586,7 +585,7 @@ namespace perlin {
 
     bool bedrock::Interactions::PredictPlaceState(int x, int y, int z, int32_t heldRuntimeId, bool resolved) {
         auto& level = game.netLevel;
-        auto& changes = game.blockChanges;
+        auto& changes = game.BlockChanges();
 
         if (heldRuntimeId == 0)
             return false;
@@ -715,7 +714,7 @@ namespace perlin {
     // The caller holds the chunk commit lock.
     bool bedrock::Interactions::ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous,
                                                uint64_t generation) {
-        auto& changes = game.blockChanges;
+        auto& changes = game.BlockChanges();
         std::erase_if(changes.predictedPlaces, [generation](const session::BlockChanges::PredictedPlace& p) {
             return p.generation != generation;
         });
@@ -729,7 +728,7 @@ namespace perlin {
 
     void bedrock::Interactions::ExpirePredictions() {
         auto& level = game.netLevel;
-        auto& changes = game.blockChanges;
+        auto& changes = game.BlockChanges();
 
         std::lock_guard commitLock(game.chunkPipeline.commitMutex);
         const auto generation = level.IngestGeneration();
@@ -763,7 +762,7 @@ namespace perlin {
     }
 
     bool bedrock::Interactions::ConfirmPlace(int x, int y, int z, int32_t runtimeId) {
-        auto& changes = game.blockChanges;
+        auto& changes = game.BlockChanges();
 
         {
             const uint16_t id = game.blockPalette.InternRuntime(runtimeId);
@@ -811,7 +810,7 @@ namespace perlin {
     }
 
     void bedrock::Interactions::NoteUnknownBlock(int32_t networkId) {
-        auto& seen = game.blockChanges.unknownBlocks;
+        auto& seen = game.BlockChanges().unknownBlocks;
         auto& pal = BlockPalette::Instance();
         if (!pal.Name(pal.InternRuntime(networkId)).empty())
             return;
@@ -822,13 +821,13 @@ namespace perlin {
     }
 
     void bedrock::Interactions::EndItemUseOn() {
-        if (!std::exchange(game.blockChanges.itemUseOnActive, false))
+        if (!std::exchange(game.BlockChanges().itemUseOnActive, false))
             return;
         PlayerActionPacket stop;
         stop.runtimeEntityId = game.Movement().runtimeId;
         stop.action = proto::Action::StopItemUseOn;
-        stop.position = {game.blockChanges.itemUseDest[0], game.blockChanges.itemUseDest[1],
-                         game.blockChanges.itemUseDest[2]};
+        stop.position = {game.BlockChanges().itemUseDest[0], game.BlockChanges().itemUseDest[1],
+                         game.BlockChanges().itemUseDest[2]};
         stop.resultPosition = {0, 0u, 0};
         stop.face = 0;
         game.Send(stop);

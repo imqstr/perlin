@@ -164,7 +164,7 @@ namespace perlin {
         const auto placeLocalActor = [&game](float x, float y, float z, bool onGround) {
             if (!game.Movement().pose.known || !SaneWorldPos(x, y, z))
                 return;
-            game.loadProgress.spawnPoseConfirmed = true;
+            game.Loading().spawnPoseConfirmed = true;
             game.Movement().pose.x = x;
             game.Movement().pose.y = y - kPlayerEyeHeight;
             game.Movement().pose.z = z;

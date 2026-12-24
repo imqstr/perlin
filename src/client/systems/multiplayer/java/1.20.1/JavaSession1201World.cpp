@@ -502,7 +502,7 @@ namespace perlin {
             in.U8();
         } else {
             in.Var();
-            game.loadProgress.grantedRadius = std::min(in.Var(), 32u);
+            game.Loading().grantedRadius = std::min(in.Var(), 32u);
             game.javaPlay.state1201.simulationDistance = in.Var();
             in.U8();
             in.U8();
@@ -522,7 +522,7 @@ namespace perlin {
         const int wire = type == "minecraft:the_nether" ? -1 : type == "minecraft:the_end" ? 1 : 0;
         if (respawn) {
             int difficulty;
-            difficulty = game.worldState.settings.difficulty;
+            difficulty = game.World().settings.difficulty;
 
             const bool changed = game.javaPlay.worldKey != key || game.javaPlay.wireDimension != wire;
             if (!RespawnWorld(mode, wire, difficulty, flat, changed))
@@ -908,7 +908,7 @@ namespace perlin {
                 game.blockEntities.Set(x * 16 + entityUpdate.x, entityUpdate.y, z * 16 + entityUpdate.z,
                                        entityUpdate.data);
             game.netLevel.MarkComplete(x, z);
-            ++game.loadProgress.chunksReceived;
+            ++game.Loading().chunksReceived;
         } else {
             game.netLevel.SetJavaLighting(x, z, std::move(light), true);
         }

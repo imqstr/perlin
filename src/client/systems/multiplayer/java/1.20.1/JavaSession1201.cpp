@@ -507,7 +507,7 @@ namespace perlin {
         }
 
         case 0x4f:
-            game.loadProgress.grantedRadius = std::min(in.Var(), 32u);
+            game.Loading().grantedRadius = std::min(in.Var(), 32u);
             return in.ok;
 
         case 0x29:
@@ -693,7 +693,7 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            game.worldState.settings.difficulty = difficulty;
+            game.World().settings.difficulty = difficulty;
             return true;
         }
 

@@ -78,10 +78,10 @@ namespace perlin::replay {
             replayed->SetPackDirectory(paths::DataDir() + "/server_packs");
             session = std::move(replayed);
         }
-        session->SetChunkRadius(options.renderDistance);
+        session->Loading().SetChunkRadius(options.renderDistance);
         if (meta.Java())
             session->RequestChunkRadiusNow();
-        session->SetMaxViewDistance(std::max(32, options.renderDistance));
+        session->Loading().maxViewDistance = std::max(32, options.renderDistance);
         sessionReady = true;
     }
 

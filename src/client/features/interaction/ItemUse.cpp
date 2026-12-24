@@ -112,7 +112,7 @@ namespace perlin::interaction {
             UpdateTechnicalBlocks(held, creative, live);
         UpdateAim(f, spectator, creative);
         ApplyTouchActions();
-        if (live && live->TakeBlockNamesLearned()) {
+        if (live && live->BlockChanges().TakeNamesLearned()) {
             MesherInvalidateCaches();
             live->NetLevel().MarkAllDirty();
         }

@@ -236,7 +236,7 @@ namespace perlin {
                 active = false;
             }
         } guard{pumping};
-        while (!game.worldState.IsEmbeddedPaused()) {
+        while (!game.World().IsEmbeddedPaused()) {
             ItemStackRequestPacket pkt;
             InventoryTransactionPacket legacyPacket;
             std::optional<InvSnapshot> legacyPrediction;

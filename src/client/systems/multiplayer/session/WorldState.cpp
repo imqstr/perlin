@@ -1,6 +1,9 @@
 #include "client/systems/multiplayer/session/WorldState.hpp"
+#include "client/systems/mods/ModManager.hpp"
 #include "util/SimClock.hpp"
 #include "world/level/Dimension.hpp"
+
+#include <utility>
 
 namespace perlin::session {
 
@@ -99,5 +102,46 @@ namespace perlin::session {
         if (timeTotal >= 0 && ClockRunning() && timeAt.time_since_epoch().count() != 0)
             timeTotal += WholeTicks(now - timeAt);
         timeAt = now;
+    }
+
+    void WorldState::NoteTime(int64_t ticks) {
+        timeTotal = ticks >= 0 ? ticks : ((ticks % kTicksPerDay) + kTicksPerDay) % kTicksPerDay;
+        timeAt = SimClock::Now();
+    }
+
+    void WorldState::NoteClock(int64_t ticks, bool paused) {
+        timeTotal = ticks;
+        clockPaused = paused;
+        timeAt = SimClock::Now();
+    }
+
+    void WorldState::SetEmbeddedPaused(bool paused) {
+        if (embeddedPaused == paused)
+            return;
+        CommitElapsedTicks();
+        embeddedPaused = paused;
+    }
+
+    void WorldState::SetDayCycle(bool running) {
+        CommitElapsedTicks();
+        dayCycleRunning = running;
+    }
+
+    ScreenAnimation WorldState::TakeScreenAnimation() {
+        return std::exchange(screenAnimation, ScreenAnimation{});
+    }
+
+    bool WorldState::TakeCreditsRequest() {
+        return std::exchange(creditsRequested, false);
+    }
+
+    void WorldState::NoteModChunk(bool loaded, int x, int z) const {
+        auto& manager = mods::ModManager::Instance();
+        const abi::Event event = loaded ? abi::Event::ChunkLoaded : abi::Event::ChunkUnloaded;
+        if (!manager.Wants(event))
+            return;
+        abi::Writer payload;
+        payload.write(abi::EventChunk{x, z, static_cast<abi::Dimension>(dimensionId.load())});
+        manager.Queue(event, std::move(payload));
     }
 }

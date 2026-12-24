@@ -54,7 +54,7 @@ namespace perlin {
         wireDimension = 0;
         ResetPlayExtras(true);
         ClearSkinRequests();
-        game.blockChanges.crackStates.clear();
+        game.BlockChanges().crackStates.clear();
         game.ServerUi().tabPlayers.clear();
         game.ServerUi().chatCompletions.clear();
         game.ServerUi().javaTabHeader.clear();
@@ -114,7 +114,7 @@ namespace perlin {
     void java::PlayState::PrepareProtocol(java::Version version) {
         game.Connection().SetProtocol(static_cast<int>(version));
         game.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
-        game.loadProgress.grantedRadius = game.loadProgress.chunkRadius;
+        game.Loading().grantedRadius = game.Loading().chunkRadius;
         ResetConnection();
         game.blockPalette.SetSequential(false);
     }

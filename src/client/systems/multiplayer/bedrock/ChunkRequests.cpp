@@ -43,11 +43,10 @@ namespace perlin {
             ClearRequests();
         }
         for (const auto& [pos, info] : cols) {
-            if (info.dim != game.worldState.dimensionId)
+            if (info.dim != game.World().dimensionId)
                 continue;
-            const bool distant =
-                std::max(std::abs(pos.x - game.loadProgress.viewCenterChunk[0]),
-                         std::abs(pos.z - game.loadProgress.viewCenterChunk[1])) > nearRadius;
+            const bool distant = std::max(std::abs(pos.x - game.Loading().viewCenterChunk[0]),
+                                          std::abs(pos.z - game.Loading().viewCenterChunk[1])) > nearRadius;
             if (distant) {
                 const int take = std::min(info.slots, 3);
                 QueueSubChunkRequests(info.dim, pos.x, pos.z, info.firstSubY + info.slots - take, take, true);
@@ -98,8 +97,8 @@ namespace perlin {
     }
 
     void bedrock::ChunkPipeline::FillUnstreamedColumns() {
-        auto& loading = game.loadProgress;
-        auto& world = game.worldState;
+        auto& loading = game.Loading();
+        auto& world = game.World();
 
         const auto now = std::chrono::steady_clock::now();
         if (now - lastFill < std::chrono::milliseconds(750))
@@ -161,7 +160,7 @@ namespace perlin {
     }
 
     void bedrock::ChunkPipeline::UpdateColumnLod() {
-        auto& loading = game.loadProgress;
+        auto& loading = game.Loading();
 
         const int cx = loading.viewCenterChunk[0], cz = loading.viewCenterChunk[1];
         if (cx == lodScanCentre[0] && cz == lodScanCentre[1] && nearRadius == lodScanRadius)
@@ -213,7 +212,7 @@ namespace perlin {
         for (const ChunkPos& p : demote) {
             game.netLevel.RemoveChunk(p.x, p.z);
             game.blockEntities.RemoveChunk(p.x, p.z);
-            game.NoteModChunk(false, p.x, p.z);
+            game.World().NoteModChunk(false, p.x, p.z);
         }
         if (!demote.empty()) {
             std::lock_guard<std::mutex> lk(requestMutex);
@@ -271,7 +270,7 @@ namespace perlin {
             }
         }
         FinishColumns(completed);
-        const auto deadline = now + std::chrono::microseconds(game.loadProgress.Initialized() ? 500 : 6000);
+        const auto deadline = now + std::chrono::microseconds(game.Loading().Initialized() ? 500 : 6000);
         for (int i = 0; i < budget && (i == 0 || std::chrono::steady_clock::now() < deadline); i++) {
             int dimension = 0, cx = 0, cz = 0, firstY = 0, count = 0;
             {
@@ -279,14 +278,12 @@ namespace perlin {
                 if (!lk.owns_lock())
                     break;
                 const size_t allowance =
-                    session::SubChunkRequestAllowance(inflight.size(), game.loadProgress.Initialized());
+                    session::SubChunkRequestAllowance(inflight.size(), game.Loading().Initialized());
                 if (allowance == 0)
                     break;
                 const bool farOk = game.netLevel.lodOnlyCount.load() < 1500;
-                reqQueue.setCenter(game.loadProgress.viewCenterChunk[0],
-                                   game.loadProgress.viewCenterChunk[1]);
-                reqQueueFar.setCenter(game.loadProgress.viewCenterChunk[0],
-                                      game.loadProgress.viewCenterChunk[1]);
+                reqQueue.setCenter(game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1]);
+                reqQueueFar.setCenter(game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1]);
                 const auto discardStale = [&](bedrock::ChunkPipeline::NearestQueue& q) {
                     while (!q.empty() && !requestedSlots.contains(q.front()))
                         q.pop();

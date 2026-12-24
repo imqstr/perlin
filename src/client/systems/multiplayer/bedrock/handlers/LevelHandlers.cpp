@@ -9,8 +9,8 @@ namespace perlin {
 
     void bedrock::Handlers::BindLevel(GameSession& game) {
         game.On<LevelEventPacket>([&game](const LevelEventPacket& p) {
-            auto& changes = game.blockChanges;
-            auto& world = game.worldState;
+            auto& changes = game.BlockChanges();
+            auto& world = game.World();
 
             if (p.event == LevelEventPacketEvent::BlockStartBreak ||
                 p.event == LevelEventPacketEvent::BlockStopBreak ||
@@ -186,13 +186,13 @@ namespace perlin {
         });
 
         game.On<SetCommandsEnabledPacket>([&game](const SetCommandsEnabledPacket& p) {
-            game.worldState.settings.commandsEnabled = p.enabled;
+            game.World().settings.commandsEnabled = p.enabled;
         });
         game.On<SetDifficultyPacket>([&game](const SetDifficultyPacket& p) {
-            game.worldState.settings.difficulty = static_cast<int>(p.difficulty);
+            game.World().settings.difficulty = static_cast<int>(p.difficulty);
         });
         game.On<GameRulesChangedPacket>([&game](const GameRulesChangedPacket& p) {
-            auto& world = game.worldState;
+            auto& world = game.World();
 
             for (const GameRuleI32& rule : p.rules) {
                 std::string name = rule.name;
@@ -205,7 +205,7 @@ namespace perlin {
             for (const GameRuleI32& rule : p.rules)
                 if (EqualsIgnoreCase(rule.name, "dodaylightcycle"))
                     if (const bool* enabled = std::get_if<bool>(&rule.value))
-                        game.SetDayCycle(*enabled);
+                        game.World().SetDayCycle(*enabled);
         });
 
         game.On<SetSpawnPositionPacket>([&game](const SetSpawnPositionPacket& p) {
@@ -215,10 +215,10 @@ namespace perlin {
                 static_cast<int>(p.spawnType), p.playerPosition.x, static_cast<int32_t>(p.playerPosition.y),
                 p.playerPosition.z, p.dimension, world.x, worldY, world.z);
             if (worldY < 1000) {
-                game.worldState.spawn[0] = world.x;
-                game.worldState.spawn[1] = worldY;
-                game.worldState.spawn[2] = world.z;
-                game.worldState.haveWorldSpawn = true;
+                game.World().spawn[0] = world.x;
+                game.World().spawn[1] = worldY;
+                game.World().spawn[2] = world.z;
+                game.World().haveWorldSpawn = true;
             }
         });
 
@@ -260,7 +260,7 @@ namespace perlin {
                 chunks.RecordChunkCellUpdate(x, y, z, 0, id);
                 const auto now = std::chrono::steady_clock::now();
                 std::erase_if(
-                    game.blockChanges.brokenSupports, [&](const session::BlockChanges::BrokenSupport& b) {
+                    game.BlockChanges().brokenSupports, [&](const session::BlockChanges::BrokenSupport& b) {
                         if (now - b.at > std::chrono::seconds(3))
                             return true;
                         if (b.x != x || b.y != y || b.z != z)

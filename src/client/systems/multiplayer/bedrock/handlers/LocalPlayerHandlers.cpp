@@ -52,13 +52,13 @@ namespace perlin {
                 return;
             }
             const Vec3F& eye = p.position;
-            const bool loadingPlacement = !game.loadProgress.Initialized();
-            game.loadProgress.spawnPoseConfirmed = true;
+            const bool loadingPlacement = !game.Loading().Initialized();
+            game.Loading().spawnPoseConfirmed = true;
             game.Movement().runtimeId = p.runtimeId;
             game.Movement().pose = {
                 eye.x, eye.y - kPlayerEyeHeight, eye.z, p.yaw, p.pitch, p.headYaw, p.onGround, true};
             game.Movement().haveLastAuthPos = false;
-            game.loadProgress.gotSpawn = true;
+            game.Loading().gotSpawn = true;
             const bool forced =
                 p.mode == MovePlayerPacketMode::Teleport || p.mode == MovePlayerPacketMode::Reset;
             if (forced || loadingPlacement) {
@@ -99,7 +99,7 @@ namespace perlin {
             player.deathCause.clear();
             player.deathPending = false;
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
-                game.loadProgress.spawnPoseConfirmed = true;
+                game.Loading().spawnPoseConfirmed = true;
                 game.Movement().pose = {p.position.x,
                                         p.position.y - kPlayerEyeHeight,
                                         p.position.z,
@@ -108,7 +108,7 @@ namespace perlin {
                                         game.Movement().pose.headYaw,
                                         false,
                                         true};
-                game.loadProgress.gotSpawn = true;
+                game.Loading().gotSpawn = true;
                 game.Movement().haveLastAuthPos = false;
                 session::ServerMotion motion;
                 motion.poseChanged = true;
@@ -136,7 +136,7 @@ namespace perlin {
             }
             if (p.predictionType != CorrectPlayerMovePredictionPacketPredictionType::Player)
                 return;
-            game.loadProgress.spawnPoseConfirmed = true;
+            game.Loading().spawnPoseConfirmed = true;
             game.Movement().pose.x = p.position.x;
             game.Movement().pose.y = p.position.y - kPlayerEyeHeight;
             game.Movement().pose.z = p.position.z;

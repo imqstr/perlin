@@ -147,7 +147,7 @@ namespace perlin {
     }
 
     void bedrock::Session::ResetForTransfer() {
-        auto& loading = game.loadProgress;
+        auto& loading = game.Loading();
         auto& motion = game.Movement();
 
         StopBatchPipeline();
@@ -160,7 +160,7 @@ namespace perlin {
         game.chunkPipeline.Start();
         game.entities.Clear();
         ResetNegotiation();
-        game.SetEmbeddedPaused(false);
+        game.World().SetEmbeddedPaused(false);
         loading.ResetSpawn();
         loading.initializedSent = false;
         loading.gotSpawn = false;
@@ -171,8 +171,8 @@ namespace perlin {
         motion.haveLastAuthPos = false;
         loading.haveStartPos = false;
         game.Movement().ResetProtocol();
-        game.loadProgress.ResetPlacement();
-        game.worldState.dimAckPending = false;
+        game.Loading().ResetPlacement();
+        game.World().dimAckPending = false;
         game.Stats().diagLostLogged = false;
         loading.chunksReceived = 0;
         game.Connection().stage = session::ConnectionStage::Connecting;

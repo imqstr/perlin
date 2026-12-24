@@ -8,7 +8,7 @@
 namespace perlin {
     struct MovementProtocolTestAccess {
         static void Initialize(GameSession& session) {
-            session.loadProgress.initializedSent = true;
+            session.Loading().initializedSent = true;
         }
         // A joined Java session whose packets are exchanged with the caller instead of a socket.
         static void OpenJava(java::GameSession& session, java::Connection::Sink sink) {
@@ -48,7 +48,7 @@ namespace perlin {
         }
         static void Reset(GameSession& session) {
             session.Movement().ResetProtocol();
-            session.loadProgress.ResetPlacement();
+            session.Loading().ResetPlacement();
         }
         static bool HasSentPosition(const GameSession& session) {
             return session.Movement().haveLastAuthPos;
@@ -60,17 +60,17 @@ namespace perlin {
             return session.bedrockSession.AcknowledgeSpawn();
         }
         static void MarkInitialSpawn(GameSession& session) {
-            session.loadProgress.spawnSeen = true;
-            session.loadProgress.startGameSeen = true;
+            session.Loading().spawnSeen = true;
+            session.Loading().startGameSeen = true;
         }
         static void FinishSpawn(bedrock::GameSession& session) {
             session.bedrockSession.FinishLoadingIfReady();
         }
         static bool RepeatedSpawn(const GameSession& session) {
-            return session.loadProgress.repeatSpawn;
+            return session.Loading().repeatSpawn;
         }
         static auto SpawnTime(const GameSession& session) {
-            return session.loadProgress.spawnAt;
+            return session.Loading().spawnAt;
         }
         static void Place(LocalPlayer& player, const physics::State& state) {
             movement::resetBody(player.actors, player.self);

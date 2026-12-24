@@ -380,7 +380,7 @@ namespace perlin {
             });
         screen::BedScreen& bed =
             screens.Emplace<screen::BedScreen>(screen::Id::Bed, screen::Traits{false}, screenHost);
-        GameSession::ScreenAnimation screenAnimation;
+        session::ScreenAnimation screenAnimation;
 
         screen::CreditsScreen& credits =
             screens.Emplace<screen::CreditsScreen>(screen::Id::Credits, screen::Traits{true}, screenHost);

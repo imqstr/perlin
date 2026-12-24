@@ -428,7 +428,7 @@ namespace perlin {
             auto difficulty = in.U8();
             if (!in.ok)
                 return false;
-            game.worldState.settings.difficulty = std::clamp<int>(difficulty, 0, 3);
+            game.World().settings.difficulty = std::clamp<int>(difficulty, 0, 3);
             return true;
         }
         case 0x42: {

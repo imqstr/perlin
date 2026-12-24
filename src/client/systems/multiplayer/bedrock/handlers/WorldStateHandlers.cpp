@@ -25,7 +25,7 @@ namespace perlin {
             }
         });
         game.On<NetworkChunkPublisherUpdatePacket>([&game](const NetworkChunkPublisherUpdatePacket& p) {
-            auto& loading = game.loadProgress;
+            auto& loading = game.Loading();
 
             const int cx = static_cast<int>(std::floor(static_cast<double>(p.coordinates.x) / 16.0));
             const int cz = static_cast<int>(std::floor(static_cast<double>(p.coordinates.z) / 16.0));
@@ -50,7 +50,7 @@ namespace perlin {
         });
 
         game.On<ChunkRadiusUpdatePacket>([&game](const ChunkRadiusUpdatePacket& p) {
-            auto& loading = game.loadProgress;
+            auto& loading = game.Loading();
 
             loading.grantedRadius = p.chunkRadius;
             Log("chunk", "server granted chunk radius {} (asked {})", p.chunkRadius, loading.chunkRadius);
@@ -115,7 +115,7 @@ namespace perlin {
         game.On<SetTimePacket>([&game](const SetTimePacket& p) {
             if (PERLIN_ENV("PERLIN_NETWORK_DEBUG"))
                 Log("bedrock", "SetTime {}", p.time);
-            game.NoteTime(p.time);
+            game.World().NoteTime(p.time);
         });
 
         game.On<SyncWorldClocksPacket>([&game](const SyncWorldClocksPacket& p) {
@@ -123,23 +123,23 @@ namespace perlin {
             if (p.payloadType == SyncWorldClocksPacketPayloadType::InitializeRegistry) {
                 for (const WorldClockData& clock : p.clocks)
                     if (clock.id == kOverworldClockId || clock.name == "minecraft:overworld") {
-                        game.worldState.overworldClockId = clock.id;
+                        game.World().overworldClockId = clock.id;
                         Log("bedrock", "clock init {} time={} paused={}", clock.name, clock.time,
                             clock.paused);
-                        game.NoteClock(clock.time, clock.paused);
+                        game.World().NoteClock(clock.time, clock.paused);
                     }
             } else if (p.payloadType == SyncWorldClocksPacketPayloadType::SyncState) {
                 for (const SyncWorldClockStateData& state : p.syncStates)
-                    if (state.clockId == game.worldState.overworldClockId ||
+                    if (state.clockId == game.World().overworldClockId ||
                         state.clockId == kOverworldClockId) {
                         Log("bedrock", "clock sync time={} paused={}", state.time, state.paused);
-                        game.NoteClock(state.time, state.paused);
+                        game.World().NoteClock(state.time, state.paused);
                     }
             }
         });
 
         game.On<ChangeDimensionPacket>([&game](const ChangeDimensionPacket& p) {
-            auto& world = game.worldState;
+            auto& world = game.World();
 
             game.entities.Clear();
             Log("bedrock", "ChangeDimension {} -> {} pos=({},{},{})", world.dimensionId.load(), p.dimension,
@@ -147,7 +147,7 @@ namespace perlin {
             world.dimensionId = p.dimension;
             game.ResetWorldForDimension();
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
-                game.loadProgress.spawnPoseConfirmed = true;
+                game.Loading().spawnPoseConfirmed = true;
                 game.Movement().pose = {p.position.x,
                                         p.position.y,
                                         p.position.z,

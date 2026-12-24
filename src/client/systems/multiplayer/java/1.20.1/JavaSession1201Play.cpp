@@ -22,7 +22,7 @@ namespace perlin {
     }
 
     void java::Screens::SetAdvancementsOpen(bool open, const std::string& tab) {
-        if (!game.loadProgress.Initialized() || !game.javaPlay.Transport() ||
+        if (!game.Loading().Initialized() || !game.javaPlay.Transport() ||
             !game.javaSession->Rules().reportsOpenBooks)
             return;
 

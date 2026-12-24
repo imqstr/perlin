@@ -87,7 +87,7 @@ namespace perlin {
         terrainProgressColumns = 0;
         terrainProgressSections = 0;
         terrainProgressAck = false;
-        game.loadProgress.lastRequestedChunkRadius = 0;
+        game.Loading().lastRequestedChunkRadius = 0;
     }
 
     void bedrock::Session::MountPacks() {
@@ -155,7 +155,7 @@ namespace perlin {
         });
 
         game.On<PlayStatusPacket>([this](const PlayStatusPacket& p) {
-            auto& loading = game.loadProgress;
+            auto& loading = game.Loading();
 
             Log("bedrock", "PlayStatus {}", static_cast<int>(p.status));
             const auto decision =
@@ -173,7 +173,7 @@ namespace perlin {
                 AdvertiseCache();
                 break;
             case Action::EnterGame:
-                game.worldState.dimSpawnAnnounced = true;
+                game.World().dimSpawnAnnounced = true;
                 if (session::BeginsSpawnCycle(loading.spawnSeen, loading.initializedSent)) {
                     loading.repeatSpawn = loading.initializedSent;
                     loading.initializedSent = false;
@@ -344,9 +344,9 @@ namespace perlin {
 
         game.OnPartial<StartGamePacket>([this](const StartGamePacket& p) {
             auto& palette = game.blockPalette;
-            auto& world = game.worldState;
+            auto& world = game.World();
             auto& motion = game.Movement();
-            auto& loading = game.loadProgress;
+            auto& loading = game.Loading();
 
             game.ServerUi().DropForms();
             palette.UseProtocol(game.Connection().Protocol());
@@ -431,7 +431,7 @@ namespace perlin {
                 if (!EqualsIgnoreCase(rule.name, "dodaylightcycle"))
                     continue;
                 if (const bool* enabled = std::get_if<bool>(&rule.value)) {
-                    game.SetDayCycle(*enabled);
+                    game.World().SetDayCycle(*enabled);
                     Log("bedrock", "doDaylightCycle={}", *enabled);
                 }
             }
@@ -439,11 +439,11 @@ namespace perlin {
             double known = 0.0;
             // Seed the sky until SetTime or SyncWorldClocks arrives. The simulation tick
             // can be unrelated to the daylight cycle, especially on server transfers.
-            if (!game.worldState.GetTicks(known)) {
+            if (!game.World().GetTicks(known)) {
                 if (p.dayCycleStopTime >= 0)
-                    game.NoteTime(p.dayCycleStopTime);
+                    game.World().NoteTime(p.dayCycleStopTime);
                 else if (p.currentTick > 0)
-                    game.NoteTime(p.currentTick);
+                    game.World().NoteTime(p.currentTick);
             }
             RequestChunkRadius();
             SendLoadingScreen(true);

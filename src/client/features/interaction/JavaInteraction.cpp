@@ -351,7 +351,7 @@ namespace perlin::interaction {
             return;
         }
         live.javaPlayer.SendDigging(AbortDigging, mined.at.x, mined.at.y, mined.at.z, 0);
-        live.ClearCrack(mined.at.x, mined.at.y, mined.at.z);
+        live.BlockChanges().ClearCrack(mined.at.x, mined.at.y, mined.at.z);
         mined.breaking = false;
         mined.progress = 0.0f;
         hands.localCrack.active = false;

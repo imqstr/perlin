@@ -242,7 +242,7 @@ namespace perlin {
         const auto lost = connection.report.Disconnect();
         const auto recovery =
             session::RecoverJoin(direct, realm, transfer, lost.connectionLost, lost.reason, lost.message,
-                                 packsCompletedSent, game.loadProgress.startGameSeen);
+                                 packsCompletedSent, game.Loading().startGameSeen);
         if (recovery != session::JoinRecovery::None) {
             const bool uncached = recovery == session::JoinRecovery::UncachedLogin;
             Log("bedrock", "{}",
@@ -371,8 +371,8 @@ namespace perlin {
         game.Connection().stage = session::ConnectionStage::Connecting;
         stats.diagLostLogged = false;
         game.Movement().ResetProtocol();
-        game.loadProgress.ResetPlacement();
-        game.loadProgress.ResetSpawn();
+        game.Loading().ResetPlacement();
+        game.Loading().ResetSpawn();
         stats.latencyRequests = 0;
         stats.latencyReplies = 0;
         stats.latencyReplyFailures = 0;
@@ -631,13 +631,12 @@ namespace perlin {
 
         std::string error;
         const bool useOnlineIdentity = !connection.onlineCreds.multiplayerToken.empty();
-        const auto login =
-            BuildOfflineLogin(connection.Protocol(), game.Connection().playerName, connection.gameVersion,
-                              connection.serverAddress, *game.identity, game.loadProgress.maxViewDistance,
-                              connection.inputDevice, game.Connection().skin,
-                              useOnlineIdentity ? &connection.onlineCreds : nullptr,
-                              connection.friendLease ? connection.friendLease->nonce : std::string(),
-                              connection.playerUuid, error);
+        const auto login = BuildOfflineLogin(
+            connection.Protocol(), game.Connection().playerName, connection.gameVersion,
+            connection.serverAddress, *game.identity, game.Loading().maxViewDistance, connection.inputDevice,
+            game.Connection().skin, useOnlineIdentity ? &connection.onlineCreds : nullptr,
+            connection.friendLease ? connection.friendLease->nonce : std::string(), connection.playerUuid,
+            error);
         if (!login) {
             game.Connection().Fail("login build failed: " + error);
             return false;

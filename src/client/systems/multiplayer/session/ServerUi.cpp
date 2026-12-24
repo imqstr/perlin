@@ -35,16 +35,8 @@ namespace perlin {
         return SendSignText(request->x, request->y, request->z, request->front, text);
     }
 
-    GameSession::ScreenAnimation GameSession::TakeScreenAnimation() {
-        return std::exchange(worldState.screenAnimation, ScreenAnimation{});
-    }
-
-    bool GameSession::TakeCreditsRequest() {
-        return std::exchange(worldState.creditsRequested, false);
-    }
-
     bool GameSession::RunBookCommand(uint64_t token, size_t page, size_t action) {
-        if (!ServerUi().BookOpen(token, worldState.Serial()))
+        if (!ServerUi().BookOpen(token, World().Serial()))
             return false;
         const auto& book = ServerUi().openBook->original;
         if (page >= book.pages.size() || book.editable || action >= book.pages[page].actions.size())
@@ -57,7 +49,7 @@ namespace perlin {
         if (GameType() == 6 || Connection().Cancelled())
             return false;
         OpenBookState state;
-        state.world = worldState.Serial();
+        state.world = World().Serial();
         state.slot = std::clamp(inventory.selected, 0, 8);
         const auto held = ReadHeldBook(state);
         if (held != HeldBook::Readable)
@@ -66,7 +58,7 @@ namespace perlin {
         // editor truncate them to its writable-page limit.
         if (state.original.pages.size() > book::kMaxPages)
             state.original.editable = false;
-        if (state.world != worldState.Serial())
+        if (state.world != World().Serial())
             return true;
         auto& ui = ServerUi();
         if (ui.openBook && !ui.openBook->pending && ui.openBook->original.editable)
@@ -77,7 +69,7 @@ namespace perlin {
     }
 
     bool GameSession::FinishBook(const book::Document& document, bool sign) {
-        if (!ServerUi().BookOpen(document.token, worldState.Serial()) ||
+        if (!ServerUi().BookOpen(document.token, World().Serial()) ||
             !book::ValidEdit(ServerUi().openBook->original, document, sign))
             return false;
         const OpenBookState state = *ServerUi().openBook;

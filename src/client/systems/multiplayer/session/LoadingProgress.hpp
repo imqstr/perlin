@@ -13,6 +13,7 @@ namespace perlin::session {
         bool HasSpawn() const;
         int ChunksReceived() const;
 
+        void SetChunkRadius(int radius);
         void ResetSpawn();
         void ResetPlacement();
 

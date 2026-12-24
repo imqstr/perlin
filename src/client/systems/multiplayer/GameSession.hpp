@@ -73,9 +73,6 @@ namespace perlin {
         GameSession(const GameSession&) = delete;
         GameSession& operator=(const GameSession&) = delete;
 
-        const session::WorldState& World() const;
-        const session::LoadingProgress& Loading() const;
-
         const session::ConnectionState& Connection() const {
             return connectionState;
         }
@@ -99,6 +96,21 @@ namespace perlin {
         }
         session::MovementState& Movement() {
             return motionState;
+        }
+        const session::WorldState& World() const {
+            return worldState;
+        }
+        session::WorldState& World() {
+            return worldState;
+        }
+        const session::LoadingProgress& Loading() const {
+            return loadProgress;
+        }
+        session::LoadingProgress& Loading() {
+            return loadProgress;
+        }
+        session::BlockChanges& BlockChanges() {
+            return blockChanges;
         }
         const session::ServerUiState& ServerUi() const {
             return serverUi;
@@ -136,8 +148,6 @@ namespace perlin {
         }
 
         // World and chunks
-        using WorldSettings = session::WorldSettings;
-        using BlockCrack = session::BlockCrack;
 
         Level& NetLevel();
         BlockEntityStore& BlockEntities();
@@ -156,23 +166,13 @@ namespace perlin {
         virtual std::optional<std::array<double, 4>> WorldBorder() const {
             return std::nullopt;
         }
-        void NoteModChunk(bool loaded, int x, int z) const;
-        bool TakeBlockNamesLearned();
         virtual bool ServerAuthoritativeBlockBreaking() const {
             return true;
         }
         // Blocks that fall with the one the player broke, until the server confirms them.
         virtual void NoteBrokenSupport(int, int, int, std::vector<std::pair<int, uint16_t>>) {}
-        std::vector<BlockCrack> Cracks();
-        void ClearCrack(int x, int y, int z);
 
-        void SetChunkRadius(int r);
         virtual void RequestChunkRadiusNow() = 0;
-        void SetMaxViewDistance(int r);
-        void SetEmbeddedPaused(bool paused);
-        void SetDayCycle(bool running);
-        void NoteClock(int64_t time, bool paused);
-        void NoteTime(int64_t totalOrTod);
 
         // Local player
         // Protocol 5 is "default", not Survival. Resolve it once here for all
@@ -183,7 +183,7 @@ namespace perlin {
         // Movement and vehicles
         // Whether the local player ticks yet.
         virtual bool PlayerInWorld() const {
-            return loadProgress.Initialized();
+            return Loading().Initialized();
         }
         // The actor whose eyes the player looks through, or zero.
         virtual uint64_t WatchedActor() const {
@@ -282,8 +282,6 @@ namespace perlin {
         std::vector<ParticleEvent> TakeParticles();
 
         // Server interface
-        using ScreenAnimation = session::ScreenAnimation;
-        static constexpr int kTotemScreenAnimation = 1000;
 
         bool SendFormResponse(uint32_t id, const std::string* data, bool busy);
         virtual bool SendDduiUpdate(const ui::DduiScreen&, const std::string&, const json::Value&) {
@@ -300,8 +298,6 @@ namespace perlin {
 
         virtual std::vector<session::BossBar> BossBars() const;
         std::shared_ptr<const session::ScoreboardView> ScoreboardSnapshot() const;
-        ScreenAnimation TakeScreenAnimation();
-        bool TakeCreditsRequest();
         virtual void RequestMapIfMissing(int64_t) {}
 
         // Local actors
@@ -360,8 +356,6 @@ namespace perlin {
 
         void RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor = {});
 
-        using CrackState = session::BlockChanges::CrackState;
-
         void PushChat(const std::string& line);
         void PushRichChat(java::RichChat line);
         void PushSound(SoundRequest request);
@@ -374,14 +368,10 @@ namespace perlin {
         session::EventInbox inbox;
         ModChannelQueue scriptMessages;
         session::Cooldowns cooldowns;
-        session::WorldState worldState;
-        session::LoadingProgress loadProgress;
         const session::VersionRules* rules = &session::bedrockRules;
 
         session::PacketObservers observers;
         Level netLevel;
-        bool blockNamesLearned = false;
-        session::BlockChanges blockChanges;
 
         entity::EntityTracker entities;
         struct OwnedLocalActor {
@@ -401,6 +391,9 @@ namespace perlin {
         session::NetworkStats networkStats;
         session::LocalPlayerState playerState;
         session::MovementState motionState;
+        session::WorldState worldState;
+        session::LoadingProgress loadProgress;
+        session::BlockChanges blockChanges;
         session::ServerUiState serverUi;
     };
 

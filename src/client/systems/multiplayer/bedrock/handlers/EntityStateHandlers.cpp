@@ -359,8 +359,8 @@ namespace perlin {
                 return;
             glm::dvec3 at{motion.pose.x, motion.pose.y - 0.72, motion.pose.z}; // local pose is eye position
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
-                game.worldState.screenAnimation = {GameSession::kTotemScreenAnimation,
-                                                   std::chrono::steady_clock::now()};
+                game.World().screenAnimation = {session::ScreenAnimation::kTotem,
+                                                std::chrono::steady_clock::now()};
             } else {
                 entity::Entity e;
                 if (!game.entities.Find(p.runtimeEntityId, e))

@@ -33,9 +33,9 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodePlayer(uint32_t id, java::Reader& in) {
-        auto& loading = game.loadProgress;
+        auto& loading = game.Loading();
         auto& protocol = game.javaSession;
-        auto& world = game.worldState;
+        auto& world = game.World();
         auto& play = game.javaPlay;
         auto& entities = game.entities;
         const auto& rules = protocol->Rules();
@@ -73,8 +73,8 @@ namespace perlin {
             game.Movement().serverTick = in.U64();
             auto ticks = static_cast<int64_t>(in.U64());
             if (in.ok) {
-                game.NoteTime(ticks == INT64_MIN ? 0 : std::abs(ticks));
-                game.SetDayCycle(ticks >= 0);
+                game.World().NoteTime(ticks == INT64_MIN ? 0 : std::abs(ticks));
+                game.World().SetDayCycle(ticks >= 0);
             }
             return in.ok;
         }
@@ -196,7 +196,7 @@ namespace perlin {
 
     bool java::PlayPackets::JoinWorld(uint32_t eid, uint8_t mode, int dim, int difficulty, bool flat) {
         auto& play = game.javaPlay;
-        auto& world = game.worldState;
+        auto& world = game.World();
 
         // GameType.getByID(mode & ~8): unknown ids are Survival.
         const int baseMode = mode & ~8;
@@ -240,13 +240,13 @@ namespace perlin {
     bool java::PlayPackets::RespawnWorld(uint8_t mode, int dim, int difficulty, bool flat,
                                          bool dimensionChanged) {
         auto& play = game.javaPlay;
-        auto& world = game.worldState;
+        auto& world = game.World();
 
         Log("java", "respawn dimension {} -> {} (reload={})", play.wireDimension, dim, dimensionChanged);
-        game.loadProgress.initializedSent = false;
-        game.loadProgress.gotSpawn = false;
-        game.loadProgress.haveStartPos = false;
-        game.blockChanges.crackStates.clear();
+        game.Loading().initializedSent = false;
+        game.Loading().gotSpawn = false;
+        game.Loading().haveStartPos = false;
+        game.BlockChanges().crackStates.clear();
         game.javaScreens.DropForms();
         play.ResetPlayExtras(false);
         // Compare the wire IDs, not the three render dimensions: proxy IDs can map to the same render dimension.

@@ -70,40 +70,40 @@ namespace perlin {
             }
             game.Player().gameType = static_cast<int>(p.gamemode);
             int worldGameType;
-            worldGameType = game.worldState.settings.worldGameMode;
+            worldGameType = game.World().settings.worldGameMode;
             game.Player().ApplyGameTypeAbilities(worldGameType);
         });
         game.On<SetDefaultGameTypePacket>([&game](const SetDefaultGameTypePacket& p) {
             const int mode = static_cast<int>(p.gamemode);
-            game.worldState.settings.worldGameMode = mode;
+            game.World().settings.worldGameMode = mode;
             if (game.Player().gameType == 5)
                 game.Player().ApplyGameTypeAbilities(mode);
         });
 
         game.On<UpdateAdventureSettingsPacket>([&game](const UpdateAdventureSettingsPacket& p) {
-            game.worldState.adventure = {p.noPvm, p.noMvp, p.immutableWorld, p.showNameTags, p.autoJump};
+            game.World().adventure = {p.noPvm, p.noMvp, p.immutableWorld, p.showNameTags, p.autoJump};
         });
 
         game.On<OnScreenTextureAnimationPacket>([&game](const OnScreenTextureAnimationPacket& p) {
-            auto& world = game.worldState;
+            auto& world = game.World();
 
             ui::EffectInfo info;
             if (p.animationType > 0x7fffffffu || !ui::GetEffectInfo(static_cast<int>(p.animationType), info))
                 return;
-            if (world.screenAnimation.effect != GameSession::kTotemScreenAnimation)
+            if (world.screenAnimation.effect != session::ScreenAnimation::kTotem)
                 world.screenAnimation = {static_cast<int>(p.animationType), std::chrono::steady_clock::now()};
         });
 
         game.On<ShowCreditsPacket>([&game](const ShowCreditsPacket& p) {
             if (p.status == 0 &&
                 (game.Movement().runtimeId == 0 || p.runtimeEntityId == game.Movement().runtimeId))
-                game.worldState.creditsRequested = true;
+                game.World().creditsRequested = true;
         });
 
         game.On<SetPlayerGameTypePacket>([&game](const SetPlayerGameTypePacket& p) {
             game.Player().gameType = static_cast<int>(p.gamemode);
             int worldGameType;
-            worldGameType = game.worldState.settings.worldGameMode;
+            worldGameType = game.World().settings.worldGameMode;
             game.Player().ApplyGameTypeAbilities(worldGameType);
         });
 

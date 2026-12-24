@@ -332,7 +332,7 @@ namespace perlin::interaction {
         if (const auto* breaking = actor.try_get<BreakingBlock>(); breaking && live && !java) {
             const glm::ivec3 cell = breaking->cell;
             live->Actions().SendBreakAction(1, cell.x, cell.y, cell.z, breaking->face);
-            live->ClearCrack(cell.x, cell.y, cell.z);
+            live->BlockChanges().ClearCrack(cell.x, cell.y, cell.z);
         }
         actor.get_or_emplace<StopBreakRequest>(StopBreakRequest::Abort);
         Run(stopBreak);
@@ -695,7 +695,7 @@ namespace perlin::interaction {
             if (!authoritative)
                 live.Actions().SendBreakAction(2, cell.x, cell.y, cell.z, face);
             FinishBlockBreak(live, cell.x, cell.y, cell.z, name);
-            live.ClearCrack(cell.x, cell.y, cell.z);
+            live.BlockChanges().ClearCrack(cell.x, cell.y, cell.z);
             SwingHand();
         }
         live.Movement().EndBlockActionTick();

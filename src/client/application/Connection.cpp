@@ -72,8 +72,8 @@ namespace perlin {
         });
         session->Connection().SetPlayerName(options.playerName);
         session->Connection().friendLease = serverBrowser.FriendLease();
-        session->SetChunkRadius(options.renderDistance);
-        session->SetMaxViewDistance(std::max(32, options.renderDistance));
+        session->Loading().SetChunkRadius(options.renderDistance);
+        session->Loading().maxViewDistance = std::max(32, options.renderDistance);
         session->Connection().joinOlderServers = options.joinOlderServers;
         session->Connection().inputDevice = input.ActiveDevice();
         ServerPacks::Instance().SetRoot(paths::DataDir() + "/server_packs_extracted");

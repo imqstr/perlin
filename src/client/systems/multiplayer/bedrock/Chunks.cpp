@@ -93,7 +93,7 @@ namespace perlin {
 
     void bedrock::ChunkPipeline::HandleLevelChunk(const LevelChunkPacket& pkt,
                                                   std::optional<ChunkLoadContext> resumed) {
-        auto& loading = game.loadProgress;
+        auto& loading = game.Loading();
         auto& level = game.netLevel;
         auto& palette = game.blockPalette;
 
@@ -105,7 +105,7 @@ namespace perlin {
         ChunkLoadContext context;
         {
             std::lock_guard commitLock(commitMutex);
-            if (generation != level.IngestGeneration() || pkt.dimension != game.worldState.dimensionId)
+            if (generation != level.IngestGeneration() || pkt.dimension != game.World().dimensionId)
                 return;
             loadOrder.Synchronize(generation);
             if (resumed) {
@@ -113,7 +113,7 @@ namespace perlin {
                 if (!ChunkContextCurrent(context, false))
                     return;
             } else {
-                game.NoteModChunk(true, pkt.x, pkt.z);
+                game.World().NoteModChunk(true, pkt.x, pkt.z);
                 if (level.HasChunk(pkt.x, pkt.z)) {
                     level.RemoveChunk(pkt.x, pkt.z);
                     game.blockEntities.RemoveChunk(pkt.x, pkt.z);
@@ -313,7 +313,7 @@ namespace perlin {
         const uint64_t generation = ReceivedGeneration(game.netLevel);
         {
             std::lock_guard commitLock(commitMutex);
-            if (generation != level.IngestGeneration() || pkt.dimension != game.worldState.dimensionId)
+            if (generation != level.IngestGeneration() || pkt.dimension != game.World().dimensionId)
                 return;
             loadOrder.Synchronize(generation);
             ++counters.subChunkReplies;

@@ -688,8 +688,8 @@ namespace perlin::screen {
             o.fov = saved.fov;
             o.renderDistance = saved.renderDistance;
             if (frame.live) {
-                frame.live->SetChunkRadius(o.renderDistance);
-                frame.live->SetMaxViewDistance(std::max(32, o.renderDistance));
+                frame.live->Loading().SetChunkRadius(o.renderDistance);
+                frame.live->Loading().maxViewDistance = std::max(32, o.renderDistance);
                 frame.live->RequestChunkRadiusNow();
             }
             break;

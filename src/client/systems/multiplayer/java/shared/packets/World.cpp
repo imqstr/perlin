@@ -35,8 +35,8 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodeWorld(uint32_t id, java::Reader& in) {
-        auto& changes = game.blockChanges;
-        auto& world = game.worldState;
+        auto& changes = game.BlockChanges();
+        auto& world = game.World();
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();
 

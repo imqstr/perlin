@@ -57,7 +57,7 @@ namespace perlin {
         const bool paused = localWorld && pause.IsOpen();
         const bool applied = singleplayerServer.SetPaused(paused) && paused;
         if (live)
-            live->SetEmbeddedPaused(applied);
+            live->World().SetEmbeddedPaused(applied);
         return applied;
 #else
         return false;

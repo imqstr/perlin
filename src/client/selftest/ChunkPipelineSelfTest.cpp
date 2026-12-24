@@ -710,20 +710,23 @@ namespace perlin::selftest {
             check.Check(rig.session.ServerUi().TakeServerForm(form) &&
                             form.json.find("queued-current") != std::string::npos,
                         "OpenSign observes earlier queued block-entity data");
-            const auto cracks = rig.session.Cracks();
+            const auto cracks = rig.session.BlockChanges().Cracks(rig.session.NetLevel());
             check.Check(std::ranges::any_of(cracks,
                                             [](const auto& crack) {
                                                 return crack.x == 112 && crack.y == 0 && crack.z == 0;
                                             }),
                         "a crack event observes the preceding queued air-to-solid update");
             rig.session.NetLevel().SetBlock(112, 0, 0, local(132));
-            check.Check(rig.session.Cracks().empty(), "a replacement block does not inherit cracks");
+            check.Check(rig.session.BlockChanges().Cracks(rig.session.NetLevel()).empty(),
+                        "a replacement block does not inherit cracks");
             cracking.event = proto::LevelEventPacketEvent::BlockBreakSpeed;
             rig.Send(cracking);
-            check.Check(rig.session.Cracks().empty(), "late break speed cannot restart a cancelled break");
+            check.Check(rig.session.BlockChanges().Cracks(rig.session.NetLevel()).empty(),
+                        "late break speed cannot restart a cancelled break");
             cracking.event = proto::LevelEventPacketEvent::BlockStartBreak;
             rig.Send(cracking);
-            check.Check(!rig.session.Cracks().empty(), "a fresh break can target the replacement");
+            check.Check(!rig.session.BlockChanges().Cracks(rig.session.NetLevel()).empty(),
+                        "a fresh break can target the replacement");
         }
         CheckResetDuringDecode(check);
         CheckBarrierPrefixAndStop(check);

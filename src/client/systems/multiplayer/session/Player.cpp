@@ -12,7 +12,7 @@ namespace perlin {
         if (player != Mode::InheritWorld) {
             return static_cast<int>(player);
         }
-        const auto world = static_cast<Mode>(worldState.settings.worldGameMode);
+        const auto world = static_cast<Mode>(World().settings.worldGameMode);
         return static_cast<int>(session::resolveGameMode(player, world));
     }
 

@@ -110,7 +110,7 @@ namespace perlin {
         for (const ChunkPos& p : loaded) {
             game.netLevel.RemoveChunk(p.x, p.z);
             game.blockEntities.RemoveChunk(p.x, p.z);
-            game.NoteModChunk(false, p.x, p.z);
+            game.World().NoteModChunk(false, p.x, p.z);
         }
         std::lock_guard<std::mutex> lk(requestMutex);
         // A publisher radius reduction can remove tens of thousands of

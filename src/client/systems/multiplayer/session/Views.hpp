@@ -187,6 +187,7 @@ namespace perlin::session {
     };
 
     struct ScreenAnimation {
+        static constexpr int kTotem = 1000;
         int effect = -1;
         std::chrono::steady_clock::time_point started;
     };

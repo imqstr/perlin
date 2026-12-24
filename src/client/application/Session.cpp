@@ -277,8 +277,8 @@ namespace perlin {
                                     : options.glass == "clear"          ? 3
                                                                         : 0);
         if (live && live->Loading().RequestedRadius() != options.renderDistance) {
-            live->SetChunkRadius(options.renderDistance);
-            live->SetMaxViewDistance(std::max(32, options.renderDistance));
+            live->Loading().SetChunkRadius(options.renderDistance);
+            live->Loading().maxViewDistance = std::max(32, options.renderDistance);
             live->RequestChunkRadiusNow();
         }
         levelRenderer->SetServerRadius(live ? live->Loading().GrantedRadius() : 0);
