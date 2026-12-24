@@ -224,8 +224,7 @@ TEST(SessionPolicy, JoinAdvertisements) {
     EXPECT_FALSE(IsInformativeAdvertisement(empty.advertisedProtocol, empty.advertisedVersion));
     EXPECT_EQ(empty.protocol, latest);
     EXPECT_EQ(empty.version, perlin::kBedrockVersion);
-    EXPECT_EQ(SignalingHeaders("GET").at("User-Agent"), "libhttpclient/1.0.0.0");
-    EXPECT_EQ(SignalingHeaders("POST").at("User-Agent"), "libhttpclient/1.0.0.0");
+    EXPECT_EQ(SignalingHeaders().at("User-Agent"), "libhttpclient/1.0.0.0");
     const std::string client =
         "&platform=" + std::to_string(static_cast<int>(perlin::CurrentDeviceOs())) + "&id=42";
     EXPECT_EQ(JoinRegistrationPath(empty, 42), std::string("/v1/join?version=") + perlin::kBedrockVersion +

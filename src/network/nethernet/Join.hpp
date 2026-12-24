@@ -1,8 +1,8 @@
 #pragma once
 #include "network/Transport.hpp"
 #include "util/DeviceOs.hpp"
+#include "util/ServerAddress.hpp"
 #include <algorithm>
-#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -85,45 +85,28 @@ namespace perlin::nethernet {
     }
     // The game's own HTTP library names itself on every request. Some servers answer any other name
     // with 403, then refuse the address for several minutes.
-    inline std::map<std::string, std::string> SignalingHeaders(std::string_view verb) {
-        return {{"Accept", verb == "GET" ? "application/json" : "application/sdp"},
-                {"User-Agent", "libhttpclient/1.0.0.0"}};
+    inline std::map<std::string, std::string> SignalingHeaders() {
+        return {{"User-Agent", "libhttpclient/1.0.0.0"}};
     }
+    // Never zero.
+    uint64_t RandomId();
+    // Names this program to every server, in the server list as well as in a join.
+    uint64_t NetworkId();
     inline std::string JoinRegistrationPath(const NetherNetServerInfo& info, uint64_t id) {
         const auto profile = SelectJoinProfile(info).value_or(JoinProfile{});
         return "/v1/join?version=" + profile.version + "&protocol=" + std::to_string(profile.protocol) +
                "&platform=" + std::to_string(static_cast<int>(CurrentDeviceOs())) +
                "&id=" + std::to_string(id);
     }
-    // A public advertisement can be fetched while the account signs in. Resolve the
-    // identity once, before any registration (including the 400/403 fallback).
-    struct JoinGate {
-        std::function<bool()> finish;
-        bool rejected = false;
 
-        bool Ready() {
-            if (finish) {
-                rejected = !finish();
-                finish = {};
-            }
-            return !rejected;
-        }
+    // Where a server answered and what it said. Later requests go straight there.
+    struct KnownServer {
+        SignalingRoute route;
+        NetherNetServerInfo info;
     };
-
-    // Some endpoints require the client profile even on the initial GET. Only
-    // use a real connection's registration, never create one for a list ping.
-    template <typename Get>
-    auto ProbeJoin(Get&& get, const std::string& registration, bool& registered, JoinGate* gate = nullptr) {
-        registered = false;
-        auto response = get("/v1/join");
-        if (gate && !gate->Ready())
-            return decltype(response){};
-        if ((response.status == 400 || response.status == 403) && !registration.empty()) {
-            response = get(registration);
-            registered = response.status >= 200 && response.status < 300;
-        }
-        return response;
-    }
+    void RememberServer(const std::string& host, SignalingRoute asked, KnownServer server);
+    void ForgetServer(const std::string& host, SignalingRoute asked);
+    std::optional<KnownServer> FindKnownServer(const std::string& host, SignalingRoute asked);
 
     inline bool ValidJoinRegistrationPath(std::string_view path) {
         constexpr std::string_view prefix = "/v1/join?version=";

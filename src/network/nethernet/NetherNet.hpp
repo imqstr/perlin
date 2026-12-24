@@ -9,6 +9,7 @@
 #include "network/nethernet/Join.hpp"
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -46,36 +47,46 @@ namespace perlin {
         NetherNet(const NetherNet&) = delete;
         NetherNet& operator=(const NetherNet&) = delete;
 
+        // Before the first connection.
         static void SetIceServers(const std::string& servers);
 
-        // Tries the signaling addresses in the game's order: HTTPS on the
-        // port (and on 443 for the default port), then plain HTTP on the same
-        // ports. The route that answers is kept for the join.
+        struct ProbeRequest {
+            std::string path;
+            int timeoutSecs = 0;
+            // The connection of a join, which carries the offer afterwards.
+            http::Session* join = nullptr;
+        };
+        // Asks the addresses of a server one after the other. The route that answers is kept.
         static bool Probe(const std::string& host, SignalingRoute& route, NetherNetServerInfo& info,
-                          std::string& error, int timeoutSecs, const std::string& registration = {},
-                          bool* registered = nullptr, http::Session* signaling = nullptr,
-                          nethernet::JoinGate* gate = nullptr) {
+                          std::string& error, const ProbeRequest& request) {
             const auto candidates = SignalingCandidates(route);
             std::string firstError;
+            uint16_t deadPort = 0;
             for (size_t i = 0; i < candidates.size(); ++i) {
                 const SignalingRoute candidate = candidates[i];
-                const bool last = i + 1 == candidates.size();
-                if (ProbeAt(host, candidate, info, error, last ? timeoutSecs : std::min(timeoutSecs, 3),
-                            registration, registered, signaling, gate)) {
+                if (candidate.port == deadPort)
+                    continue;
+                auto attempt = request;
+                if (i + 1 != candidates.size())
+                    attempt.timeoutSecs = std::min(request.timeoutSecs, 3);
+                bool unreachable = false;
+                if (ProbeAt(host, candidate, info, error, attempt, unreachable)) {
                     route = candidate;
                     return true;
                 }
-                if (gate && gate->rejected)
-                    return false;
+                if (unreachable)
+                    deadPort = candidate.port;
                 if (firstError.empty())
                     firstError = error;
             }
             error = firstError;
             return false;
         }
-        static bool ProbeLocal(const std::string& host, uint16_t port, NetherNetServerInfo& info,
-                               std::string& error, int timeoutSecs) {
-            return ProbeAt(host, {port, 0, false}, info, error, timeoutSecs);
+        // For the server list.
+        static bool Ping(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
+                         std::string& error, int timeoutSecs) {
+            return Probe(host, route, info, error,
+                         {nethernet::JoinRegistrationPath({}, nethernet::NetworkId()), timeoutSecs});
         }
 
         using ResolveIdentity = std::function<const ClientIdentity*()>;
@@ -118,18 +129,17 @@ namespace perlin {
 
     private:
         static bool ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
-                            std::string& error, int timeoutSecs, const std::string& registration = {},
-                            bool* registered = nullptr, http::Session* signaling = nullptr,
-                            nethernet::JoinGate* gate = nullptr);
+                            std::string& error, const ProbeRequest& request, bool& unreachable);
         void OnReliableMessage(const uint8_t* data, size_t size);
         void OnUnreliableMessage(const uint8_t* data, size_t size);
 
         bool Fail(std::string why);
         std::expected<void, std::string> BuildPeer(const rtc::Configuration& config);
         std::shared_ptr<nethernet::CandidateLog> WirePeerCallbacks();
-        std::expected<void, std::string> OpenChannels();
-        std::expected<std::string, std::string> BuildPeerOffer(const friendworld::Lease& lease,
-                                                               const ClientIdentity& identity);
+        std::expected<void, std::string> PrepareOffer();
+        // Without an identity the offer carries no assertion.
+        std::expected<std::string, std::string> BuildPeerOffer(const ClientIdentity* identity,
+                                                               const std::string& issuer);
         std::expected<void, std::string> SendOffer(friendworld::Lease& lease, const std::string& connectionId,
                                                    const std::string& offer,
                                                    const nethernet::CandidateLog& candidates);

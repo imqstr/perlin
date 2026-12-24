@@ -12,7 +12,6 @@
 namespace perlin {
     inline constexpr uint16_t kDefaultBedrockPort = 19132;
     inline constexpr uint16_t kHttpsPort = 443;
-    inline constexpr uint16_t kHttpPort = 80;
 
     // Call after parsing succeeds. Bare IPv6 colons belong to the host.
     inline bool HasExplicitPort(std::string_view address) {
@@ -64,16 +63,19 @@ namespace perlin {
         bool httpFallback = false;
     };
 
+    // The game's order: both schemes on the port, then HTTPS on its own port.
     inline std::vector<SignalingRoute> SignalingCandidates(SignalingRoute route) {
         std::vector<SignalingRoute> candidates{{route.port, 0, route.https, false}};
+        if (route.httpFallback && route.https)
+            candidates.push_back({route.port, 0, false, false});
         if (route.fallbackPort)
             candidates.push_back({route.fallbackPort, 0, route.https, false});
-        if (route.httpFallback && route.https) {
-            candidates.push_back({route.port, 0, false, false});
-            if (route.fallbackPort)
-                candidates.push_back({kHttpPort, 0, false, false});
-        }
         return candidates;
+    }
+
+    // For an address without a scheme.
+    inline SignalingRoute AnyScheme(uint16_t port) {
+        return {port, port == kHttpsPort ? uint16_t{0} : kHttpsPort, true, true};
     }
 
     struct ServerTarget {
@@ -100,9 +102,12 @@ namespace perlin {
             target.host == "localhost" || target.host == "127.0.0.1" || target.host == "::1";
         const bool https = forceHttps || explicitHttps || (!explicitHttp && !loopback);
         const bool explicitPort = HasExplicitPort(address);
-        target.signaling = {target.gamePort, 0, https,
-                            !explicitHttps && !explicitHttp && !forceHttps && !loopback};
-        if (https && !explicitPort && (explicitHttps || forceHttps)) {
+        if (https && !explicitHttps && !forceHttps) {
+            target.signaling = AnyScheme(target.gamePort);
+            return target;
+        }
+        target.signaling = {target.gamePort, 0, https, false};
+        if (https && !explicitPort) {
             target.signaling.port = kHttpsPort;
         } else if (https && target.gamePort == kDefaultBedrockPort) {
             target.signaling.fallbackPort = kHttpsPort;

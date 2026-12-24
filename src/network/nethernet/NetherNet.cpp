@@ -1,5 +1,4 @@
 #include "util/TaskGroup.hpp"
-#include "util/Paths.hpp"
 #include "network/nethernet/NetherNet.hpp"
 #include "network/nethernet/Signal.hpp"
 #include "network/nethernet/Join.hpp"
@@ -13,12 +12,9 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
-#include <deque>
 #include <expected>
 #include <functional>
 #include <cstring>
-#include <iostream>
-#include <random>
 #include <thread>
 #include "util/Log.hpp"
 #include "util/Strings.hpp"
@@ -26,15 +22,12 @@
 namespace perlin {
 
     namespace {
-        http::Response HttpRequest(http::Session* signaling, const std::string& host, SignalingRoute route,
-                                   const std::string& verb, const std::string& path, const std::string& body,
-                                   const std::string& contentType, int timeoutSecs = 15) {
-            const auto headers = nethernet::SignalingHeaders(verb);
-            if (signaling)
-                return signaling->Request(host, route.port, route.https, verb, path, body, contentType,
-                                          headers, timeoutSecs);
-            return http::Request(host, route.port, route.https, verb, path, body, contentType, headers,
-                                 timeoutSecs);
+        http::Response HttpRequest(http::Session& signaling, const std::string& host, SignalingRoute route,
+                                   const std::string& verb, const std::string& path,
+                                   const std::string& body = {}, int timeoutSecs = 15) {
+            return signaling.Request(host, route.port, route.https, verb, path, body,
+                                     body.empty() ? "" : "application/sdp", nethernet::SignalingHeaders(),
+                                     timeoutSecs);
         }
     }
 
@@ -82,16 +75,11 @@ namespace perlin {
     };
 
     namespace {
-        std::mutex iceMutex;
         std::string iceServers;
 
         rtc::Configuration DirectConfiguration() {
             rtc::Configuration config;
-            std::string configured;
-            {
-                std::lock_guard lock(iceMutex);
-                configured = iceServers;
-            }
+            const std::string& configured = iceServers;
             size_t from = 0;
             while (from < configured.size()) {
                 const size_t comma = configured.find(',', from);
@@ -113,13 +101,10 @@ namespace perlin {
                 config.iceServers.emplace_back("stun.l.google.com", uint16_t(19302));
                 config.iceServers.emplace_back("stun.cloudflare.com", uint16_t(3478));
             }
-            // Let ICE nominate the best reachable route. Do not force relay or
-            // alter the transport policy for servers requiring TURN.
             return config;
         }
     }
     void NetherNet::SetIceServers(const std::string& servers) {
-        std::lock_guard lock(iceMutex);
         iceServers = servers;
     }
 
@@ -130,32 +115,26 @@ namespace perlin {
     }
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
-                            std::string& error, int timeoutSecs, const std::string& registration,
-                            bool* registered, http::Session* signaling, nethernet::JoinGate* gate) {
-        bool usedRegistration = false;
-        auto response = nethernet::ProbeJoin(
-            [&](const std::string& path) {
-                return HttpRequest(signaling, host, route, "GET", path, "", "", timeoutSecs);
-            },
-            registration, usedRegistration, gate);
-        if (registered)
-            *registered = usedRegistration;
-        const int status = response.status;
-        const auto& body = response.body;
-        if (status == 0) {
+                            std::string& error, const ProbeRequest& request, bool& unreachable) {
+        http::Session ping(http::Session::Use::Ping);
+        const auto response = HttpRequest(request.join ? *request.join : ping, host, route, "GET",
+                                          request.path, {}, request.timeoutSecs);
+        unreachable = response.unreachable;
+        if (response.status == 0) {
             error = "HTTP connect failed (is the server running with transport=nethernet?)";
             return false;
         }
-        if (status < 200 || status >= 300) {
-            error = "GET /v1/join -> HTTP " + std::to_string(status) + " " + body;
+        if (response.status < 200 || response.status >= 300) {
+            error = "GET /v1/join -> HTTP " + std::to_string(response.status) + " " + response.body;
             return false;
         }
-        auto parsed = nethernet::ParseJoinAdvertisement(body);
-        if (!parsed) {
-            error = "GET /v1/join returned non-JSON: " + body;
+        auto parsed = nethernet::ParseJoinAdvertisement(response.body);
+        // Any success is enough to join. The list needs something to show.
+        if (!parsed && !request.join) {
+            error = "GET /v1/join returned non-JSON: " + response.body;
             return false;
         }
-        info = std::move(*parsed);
+        info = std::move(parsed).value_or(NetherNetServerInfo{});
         return true;
     }
 
@@ -178,113 +157,79 @@ namespace perlin {
             const auto elapsed = std::chrono::steady_clock::now() - started;
             return std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
         };
-        std::random_device rd;
-        std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
-        uint64_t netId = rng();
-        if (netId == 0)
-            netId = 1;
-        NetherNetServerInfo initial{};
-        nethernet::ApplyJoinProfile(initial, preference);
-        const auto registrationPath = nethernet::JoinRegistrationPath(initial, netId);
-        const ClientIdentity* resolved = nullptr;
-        nethernet::JoinGate gate{[&] {
-            resolved = resolveIdentity();
-            return resolved != nullptr;
-        }};
         // The routes to this machine do not depend on the server, so look for them during the probe.
         if (auto built = BuildPeer(DirectConfiguration()); !built)
             return Fail(std::move(built.error()));
-        const auto candidates = WirePeerCallbacks();
-        if (auto opened = OpenChannels(); !opened)
-            return Fail(std::move(opened.error()));
-        impl->pc->setLocalDescription();
+        WirePeerCallbacks();
+        if (auto prepared = PrepareOffer(); !prepared)
+            return Fail(std::move(prepared.error()));
+
+        const uint64_t networkId = nethernet::NetworkId();
+        NetherNetServerInfo initial{};
+        nethernet::ApplyJoinProfile(initial, preference);
+        const auto path = nethernet::JoinRegistrationPath(initial, networkId);
         http::Session signaling;
-        bool registered = false;
-        if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered,
-                   &signaling, &gate))
+        const SignalingRoute asked = route;
+        const auto probe = [&] {
+            route = asked;
+            if (!Probe(host, route, serverInfo, lastError, {path, probeTimeout, &signaling}))
+                return false;
+            nethernet::RememberServer(host, asked, {route, serverInfo});
+            Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
+                serverInfo.version);
+            return true;
+        };
+        const auto known = nethernet::FindKnownServer(host, asked);
+        // An older server gets the profile of its version, so ask it again.
+        const auto profile = known ? nethernet::SelectJoinProfile(known->info, preference) : std::nullopt;
+        const bool direct = profile && profile->protocol == kBedrockProtocol;
+        if (direct) {
+            route = known->route;
+            serverInfo = known->info;
+        } else if (!probe()) {
             return Fail(lastError);
-        const auto& identity = *resolved;
+        }
+        const ClientIdentity* identity = resolveIdentity();
+        if (!identity)
+            return Fail("no client identity for offer");
         Log("startup", "NetherNet signaling route and authentication ready after {} ms", elapsedMs());
-        Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
-            serverInfo.version);
         if (!nethernet::ApplyJoinProfile(serverInfo, preference))
             return Fail("No supported version for the requested Bedrock protocol");
         Log("nethernet", "join profile: protocol {} version {} (advertised {} {})", serverInfo.protocol,
             serverInfo.version, serverInfo.advertisedProtocol, serverInfo.advertisedVersion);
 
-        // A blocked STUN server must not hold back an offer that already names this machine.
-        if (!impl->signals->Wait(impl->signals->gatheringDone, std::chrono::milliseconds(500), cancelled) &&
-            candidates->Snapshot().empty() &&
-            !impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(14), cancelled))
-            return Fail("ICE gathering did not complete (no usable host candidates?)");
+        const auto offer = BuildPeerOffer(identity, {});
         if (cancelled && cancelled->load())
             return Fail("connection cancelled");
-
-        std::string offer;
-        try {
-            auto desc = impl->pc->localDescription();
-            if (!desc)
-                return Fail("no local description after gathering");
-            offer = std::string(*desc);
-        } catch (const std::exception& e) {
-            return Fail(std::string("localDescription failed: ") + e.what());
-        }
-        offer = nethernet::CollapseDoubledCarriageReturns(std::move(offer));
-
-        if (!identity.Valid() || identity.MultiplayerToken().empty()) {
-            lastError = "no client identity for offer";
-            Disconnect();
-            return false;
-        }
-        std::string identified = identity.AssertOffer(offer);
-        if (identified.empty()) {
-            lastError = "failed to build offer identity assertion";
-            Disconnect();
-            return false;
-        }
-        offer.swap(identified);
+        if (!offer)
+            return Fail(offer.error());
         Log("startup", "NetherNet ICE offer ready after {} ms", elapsedMs());
 
-        std::string netIdStr = std::to_string(netId);
-        if (!registered || registrationPath != nethernet::JoinRegistrationPath(serverInfo, netId)) {
-            const auto registration =
-                HttpRequest(&signaling, host, route, "GET",
-                            nethernet::JoinRegistrationPath(serverInfo, netId), "", "", 5);
+        if (const auto own = nethernet::JoinRegistrationPath(serverInfo, networkId); own != path) {
+            const auto registration = HttpRequest(signaling, host, route, "GET", own, {}, 5);
             Log("startup", "NetherNet registration HTTP {} after {} ms", registration.status, elapsedMs());
         }
-        std::string wpath = "/v1/join/" + netIdStr;
-        Log("nethernet", "offer ready ({} bytes), POSTing to /v1/join/{}...", offer.size(), netIdStr);
-        auto reply = HttpRequest(&signaling, host, route, "POST", wpath, offer, "application/sdp");
-        const int status = reply.status;
-        auto& answer = reply.body;
-        Log("startup", "NetherNet offer HTTP {} after {} ms ({} bytes)", status, elapsedMs(), answer.size());
-        if (status == 0) {
-            lastError = "POST offer: HTTP connect failed";
-            Disconnect();
-            return false;
+        const std::string offerPath = "/v1/join/" + std::to_string(networkId);
+        Log("nethernet", "offer ready ({} bytes), POSTing to {}...", offer->size(), offerPath);
+        auto reply = HttpRequest(signaling, host, route, "POST", offerPath, *offer);
+        if (reply.status == 0 && direct) {
+            nethernet::ForgetServer(host, asked);
+            const auto info = serverInfo;
+            if (!probe())
+                return Fail(lastError);
+            serverInfo = info;
+            reply = HttpRequest(signaling, host, route, "POST", offerPath, *offer);
         }
-        if (status < 200 || status >= 300) {
-            lastError = "POST /v1/join/" + netIdStr + " -> HTTP " + std::to_string(status) + " " +
-                        answer.substr(0, 300);
-            Disconnect();
-            return false;
-        }
-        if (!answer.empty()) {
-            std::cout << "[nethernet] answer head: ";
-            for (size_t i = 0; i < answer.size() && i < 120; i++) {
-                unsigned char c = answer[i];
-                if (c >= 32 && c < 127)
-                    std::cout << static_cast<char>(c);
-                else
-                    std::cout << "\\x" << std::hex << static_cast<int>(c) << std::dec;
-            }
-            std::cout << std::endl;
-        }
-        if (answer.size() < 16 || !answer.starts_with("v=")) {
-            lastError = "signaling refused the offer (session error " + answer.substr(0, 32) + ")";
-            Disconnect();
-            return false;
-        }
+        const auto& answer = reply.body;
+        Log("startup", "NetherNet offer HTTP {} after {} ms ({} bytes)", reply.status, elapsedMs(),
+            answer.size());
+        if (reply.status == 0)
+            return Fail("POST offer: HTTP connect failed");
+        if (reply.status < 200 || reply.status >= 300)
+            return Fail("POST " + offerPath + " -> HTTP " + std::to_string(reply.status) + " " +
+                        answer.substr(0, 300));
+        if (answer.size() < 16 || !answer.starts_with("v="))
+            return Fail("signaling refused the offer (session error " + answer.substr(0, 32) + ")");
 
         try {
             impl->pc->setRemoteDescription(
@@ -382,13 +327,6 @@ namespace perlin {
             friendworld::Signaling* signaling;
         };
 
-        uint64_t NewConnectionId() {
-            std::random_device rd;
-            std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
-            const uint64_t id = rng();
-            return id == 0 ? 1 : id;
-        }
-
     }
 
     bool NetherNet::Fail(std::string why) {
@@ -449,7 +387,7 @@ namespace perlin {
         return candidates;
     }
 
-    std::expected<void, std::string> NetherNet::OpenChannels() {
+    std::expected<void, std::string> NetherNet::PrepareOffer() {
         try {
             impl->reliable = impl->pc->createDataChannel("ReliableDataChannel");
             rtc::DataChannelInit unrel;
@@ -476,28 +414,30 @@ namespace perlin {
             if (auto* b = std::get_if<rtc::binary>(&msg))
                 rx->Unreliable(reinterpret_cast<const uint8_t*>(b->data()), b->size());
         });
+        try {
+            impl->pc->setLocalDescription();
+        } catch (const std::exception& e) {
+            return std::unexpected(std::string("setLocalDescription failed: ") + e.what());
+        }
         return {};
     }
 
-    std::expected<std::string, std::string> NetherNet::BuildPeerOffer(const friendworld::Lease& lease,
-                                                                      const ClientIdentity& identity) {
-        impl->pc->setLocalDescription();
-        if (!impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(15)))
-            return std::unexpected("ICE gathering did not complete (no usable candidates?)");
+    std::expected<std::string, std::string> NetherNet::BuildPeerOffer(const ClientIdentity* identity,
+                                                                      const std::string& issuer) {
         std::string offer;
         try {
-            auto desc = impl->pc->localDescription();
-            if (!desc)
+            if (!impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(15)))
+                return std::unexpected("ICE gathering did not complete (no usable candidates?)");
+            const auto description = impl->pc->localDescription();
+            if (!description)
                 return std::unexpected("no local description after gathering");
-            offer = std::string(*desc);
+            offer = nethernet::CollapseDoubledCarriageReturns(std::string(*description));
         } catch (const std::exception& e) {
             return std::unexpected(std::string("localDescription failed: ") + e.what());
         }
-        offer = nethernet::CollapseDoubledCarriageReturns(std::move(offer));
-        // LAN peers authenticate through the Bedrock login after the data channel opens.
-        if (lease.localNetwork)
+        if (!identity)
             return offer;
-        std::string identified = identity.AssertOffer(offer, lease.issuer);
+        std::string identified = identity->AssertOffer(offer, issuer);
         if (identified.empty())
             return std::unexpected("failed to build offer identity assertion");
         return identified;
@@ -584,12 +524,13 @@ namespace perlin {
     std::expected<void, std::string> NetherNet::NegotiateWithHost(friendworld::Lease& lease,
                                                                   const ClientIdentity& identity,
                                                                   const nethernet::CandidateLog& candidates) {
-        connectionId = std::to_string(NewConnectionId());
+        connectionId = std::to_string(nethernet::RandomId());
         auto inbox = std::make_shared<nethernet::SignalInbox>(lease.hostNetworkId, connectionId);
         HandlerScope handler(*lease.signaling, [inbox](const std::string& from, const std::string& text) {
             inbox->Receive(from, text);
         });
-        const auto outcome = BuildPeerOffer(lease, identity)
+        // LAN peers authenticate through the Bedrock login after the data channel opens.
+        const auto outcome = BuildPeerOffer(lease.localNetwork ? nullptr : &identity, lease.issuer)
                                  .and_then([&](const std::string& offer) {
                                      return SendOffer(lease, connectionId, offer, candidates);
                                  })
@@ -631,8 +572,8 @@ namespace perlin {
         if (auto built = BuildPeer(config); !built)
             return Fail(std::move(built.error()));
         const std::shared_ptr<nethernet::CandidateLog> candidates = WirePeerCallbacks();
-        if (auto opened = OpenChannels(); !opened)
-            return Fail(std::move(opened.error()));
+        if (auto prepared = PrepareOffer(); !prepared)
+            return Fail(std::move(prepared.error()));
         if (auto negotiated = NegotiateWithHost(lease, identity, *candidates); !negotiated)
             return Fail(std::move(negotiated.error()));
         connected = true;

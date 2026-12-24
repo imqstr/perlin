@@ -14,6 +14,8 @@ namespace perlin::http {
         std::string body;
         std::map<std::string, std::string> headers;
         std::string error;
+        // Nothing answered on this address and port, so another scheme there is pointless.
+        bool unreachable = false;
     };
 
     Response Request(const std::string& host, uint16_t port, bool tls, const std::string& method,

@@ -10,7 +10,7 @@ namespace {
     const std::string kClient = "&platform=" + kPlatform + "&id=42";
 }
 
-TEST(WebSignalingRoute, JoinGateRetriesOnce) {
+TEST(WebSignalingRoute, RelaysTheProbe) {
     const std::string base = "http://localhost:8080/__relay-nethernet";
     EXPECT_EQ(SignalingRelayUrl(base, "mco.cubecraft.net", 19132, true, "GET", "/v1/join"),
               base + "/https/mco.cubecraft.net/19132/v1/join");
@@ -18,61 +18,6 @@ TEST(WebSignalingRoute, JoinGateRetriesOnce) {
     info.protocol = 2225;
     info.version = "1.26.60";
     const auto registration = perlin::nethernet::JoinRegistrationPath(info, 15699385870366490501ULL);
-    for (bool signedIn : {false, true}) {
-        for (int status : {200, 400, 403, 500}) {
-            bool registered = true;
-            int requests = 0;
-            int resolutions = 0;
-            perlin::nethernet::JoinGate gate{[&] {
-                EXPECT_EQ(requests, 1);
-                ++resolutions;
-                return signedIn;
-            }};
-            const auto response = perlin::nethernet::ProbeJoin(
-                [&](const std::string& path) {
-                    EXPECT_EQ(resolutions, requests == 0 ? 0 : 1);
-                    EXPECT_EQ(path, requests++ ? registration : std::string("/v1/join"));
-                    return perlin::http::Response{requests == 1 ? status : 200, {}, {}, {}};
-                },
-                registration, registered, &gate);
-            const bool retry = signedIn && (status == 400 || status == 403);
-            EXPECT_EQ(response.status, !signedIn ? 0 : (retry ? 200 : status));
-            EXPECT_EQ(requests, retry ? 2 : 1);
-            EXPECT_EQ(registered, retry);
-            EXPECT_EQ(gate.Ready(), signedIn);
-            EXPECT_EQ(resolutions, 1);
-        }
-    }
-    for (int status : {200, 400, 403, 404, 500}) {
-        bool registered = false;
-        int requests = 0;
-        auto get = [&](const std::string& path) {
-            EXPECT_EQ(path, requests++ ? registration : std::string("/v1/join"));
-            return perlin::http::Response{requests == 1 ? status : 200, {}, {}, {}};
-        };
-        const auto result = perlin::nethernet::ProbeJoin(get, registration, registered);
-        const bool retry = status == 400 || status == 403;
-        EXPECT_EQ(result.status, retry ? 200 : status);
-        EXPECT_EQ(registered, retry);
-        EXPECT_EQ(requests, retry ? 2 : 1);
-        requests = 0;
-        EXPECT_EQ(perlin::nethernet::ProbeJoin(get, {}, registered).status, status);
-        EXPECT_EQ(requests, 1);
-        EXPECT_FALSE(registered);
-    }
-    {
-        bool registered = true;
-        int requests = 0;
-        const auto rejection = perlin::nethernet::ProbeJoin(
-            [&](const std::string&) {
-                ++requests;
-                return perlin::http::Response{403, "Forbidden", {}, {}};
-            },
-            registration, registered);
-        EXPECT_EQ(rejection.status, 403);
-        EXPECT_FALSE(registered);
-        EXPECT_EQ(requests, 2);
-    }
     EXPECT_EQ(registration,
               "/v1/join?version=1.26.60&protocol=2225&platform=" + kPlatform + "&id=15699385870366490501");
     EXPECT_EQ(SignalingRelayUrl(base, "swimgg.club", 19132, true, "GET", registration),

@@ -14,7 +14,6 @@
 #include <cstring>
 #include <mutex>
 #include <iostream>
-#include <random>
 #include <thread>
 #include "util/Log.hpp"
 
@@ -36,7 +35,6 @@ namespace perlin {
         NetherNet* g_active = nullptr;
         uint32_t g_activeGeneration = 0;
         std::atomic<uint32_t> g_nextGeneration{1};
-        std::mutex g_iceMutex;
         std::string g_iceServers = "stun:stun.l.google.com:19302";
 
         enum JsState { kIdle = 0, kGathering = 1, kOfferReady = 2, kOpen = 3, kFailed = 4, kAnswered = 5 };
@@ -74,7 +72,6 @@ namespace perlin {
     };
 
     void NetherNet::SetIceServers(const std::string& servers) {
-        std::lock_guard lock(g_iceMutex);
         g_iceServers = servers;
     }
 
@@ -85,17 +82,9 @@ namespace perlin {
     }
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
-                            std::string& error, int timeoutSecs, const std::string& registration,
-                            bool* registered, http::Session*, nethernet::JoinGate*) {
-        bool usedRegistration = false;
-        auto r = nethernet::ProbeJoin(
-            [&](const std::string& path) {
-                return http::RequestWebSignaling(host, route.port, route.https, "GET", path, "", "",
-                                                 timeoutSecs);
-            },
-            registration, usedRegistration);
-        if (registered)
-            *registered = usedRegistration;
+                            std::string& error, const ProbeRequest& request, bool&) {
+        const auto r = http::RequestWebSignaling(host, route.port, route.https, "GET", request.path, "", "",
+                                                 request.timeoutSecs);
         if (r.status == 0) {
             error =
                 "could not reach the NetherNet signaling endpoint (server down, relay unavailable, or blocked by CORS). "
@@ -154,16 +143,11 @@ namespace perlin {
         receive = std::make_shared<ReceiveState>();
         lastError.clear();
 
-        std::random_device rd;
-        std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
-        uint64_t netId = rng();
-        if (netId == 0)
-            netId = 1;
+        const uint64_t netId = nethernet::NetworkId();
         NetherNetServerInfo initial{};
         nethernet::ApplyJoinProfile(initial, preference);
         const auto registrationPath = nethernet::JoinRegistrationPath(initial, netId);
-        bool registered = false;
-        if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered))
+        if (!Probe(host, route, serverInfo, lastError, {registrationPath, probeTimeout}))
             return false;
         Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
             serverInfo.version);
@@ -187,12 +171,7 @@ namespace perlin {
             g_activeGeneration = generation;
         }
 
-        std::string ice;
-        {
-            std::lock_guard lock(g_iceMutex);
-            ice = g_iceServers;
-        }
-        perlin_nn_js_begin(generation, ice.c_str());
+        perlin_nn_js_begin(generation, g_iceServers.c_str());
         Log("nethernet", "offer requested, gathering ICE...");
         if (!WaitForState(generation, kOfferReady, 20000, cancelled)) {
             lastError = "WebRTC offer failed: " + JsError(generation);
@@ -244,7 +223,7 @@ namespace perlin {
             if (identified.empty())
                 return false;
             netIdStr = std::to_string(id);
-            if (!registered || registrationPath != nethernet::JoinRegistrationPath(serverInfo, id)) {
+            if (registrationPath != nethernet::JoinRegistrationPath(serverInfo, id)) {
                 const auto registration =
                     http::RequestWebSignaling(host, route.port, route.https, "GET",
                                               nethernet::JoinRegistrationPath(serverInfo, id), "", "", 5);
@@ -270,8 +249,8 @@ namespace perlin {
             if (compatible != offer && perlin_nn_js_state(generation) == kOfferReady) {
                 uint64_t retryId;
                 do {
-                    retryId = rng();
-                } while (retryId == 0 || retryId == netId);
+                    retryId = nethernet::RandomId();
+                } while (retryId == netId);
                 Log("nethernet", "HTTP 400; retrying once with a normalized data-channel SDP");
                 if (!postOffer(retryId, compatible)) {
                     lastError = "failed to sign normalized WebRTC offer";

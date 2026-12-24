@@ -4,11 +4,14 @@
 #include <memory>
 
 namespace perlin::http {
-    // Sequential native requests for one operation. Never shared across joins or accounts.
+    // Sequential requests to the signaling address of one server, written the way the game writes
+    // them. Never shared across joins or accounts.
     class Session {
     public:
         struct Connection;
-        Session();
+        // An offer follows the first request of a join. A ping is alone.
+        enum class Use { Join, Ping };
+        explicit Session(Use use = Use::Join);
         ~Session();
 
         Response Request(const std::string& host, uint16_t port, bool tls, const std::string& method,

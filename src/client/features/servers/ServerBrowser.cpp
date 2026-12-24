@@ -287,14 +287,18 @@ namespace perlin::servers {
                     return;
                 }
                 const auto target = ParseServerTarget(address);
-                const auto probe = [&](SignalingRoute route) -> std::optional<NetherNetServerInfo> {
-                    NetherNetServerInfo info;
+                const auto probe = [&](SignalingRoute route) -> std::optional<nethernet::KnownServer> {
+                    nethernet::KnownServer server{route, {}};
                     std::string error;
-                    if (NetherNet::Probe(target->host, route, info, error, 3))
-                        return info;
+                    if (NetherNet::Ping(target->host, route, server.info, error, 3))
+                        return server;
                     return std::nullopt;
                 };
-                const auto publish = [&](NetherNetServerInfo info, std::chrono::milliseconds elapsed) {
+                const auto publish = [&](nethernet::KnownServer server, std::chrono::milliseconds elapsed) {
+                    // Plain HTTP may only have been faster. A join finds out before it sends a token there.
+                    if (server.route.https)
+                        nethernet::RememberServer(target->host, target->signaling, server);
+                    NetherNetServerInfo& info = server.info;
                     ui::ServerEntry result;
                     result.status = ui::ServerEntry::Status::Online;
                     result.pingMs = static_cast<int>(elapsed.count());
@@ -307,8 +311,15 @@ namespace perlin::servers {
                 const auto cancelled = [&] {
                     return stop.stop_requested();
                 };
-                const bool answered =
-                    target && ProbeServerStatus(target->signaling, probe, publish, cancelled);
+                bool answered = false;
+                if (target) {
+                    const auto known = nethernet::FindKnownServer(target->host, target->signaling);
+                    answered = known && ProbeServerStatus(known->route, probe, publish, cancelled);
+                    if (!answered) {
+                        nethernet::ForgetServer(target->host, target->signaling);
+                        answered = ProbeServerStatus(target->signaling, probe, publish, cancelled);
+                    }
+                }
                 if (!answered && !stop.stop_requested()) {
                     r.status = ui::ServerEntry::Status::Offline;
                     r.pingMs = static_cast<int>(
@@ -481,7 +492,7 @@ namespace perlin::servers {
                         for (size_t i = next++; i < hosts.size() && !cancelLanScan; i = next++) {
                             NetherNetServerInfo info;
                             std::string why;
-                            if (!NetherNet::ProbeLocal(hosts[i], 19132, info, why, 1))
+                            if (!NetherNet::Ping(hosts[i], {kDefaultBedrockPort, 0, false}, info, why, 1))
                                 continue;
                             ui::ServerEntry e;
                             e.kind = ui::ServerEntry::Kind::Lan;

@@ -457,11 +457,10 @@ namespace perlin {
                 std::string error;
                 NetherNetServerInfo info;
                 const bool https = q.host != "localhost" && q.host != "127.0.0.1" && q.host != "::1";
-                SignalingRoute route{q.port, static_cast<uint16_t>(https && q.port == 19132 ? 443 : 0),
-                                     https};
+                const SignalingRoute route = https ? AnyScheme(q.port) : SignalingRoute{q.port, 0, false};
                 abi::EventServerPing e;
                 e.id = id;
-                e.ok = NetherNet::Probe(q.host, route, info, error, 3);
+                e.ok = NetherNet::Ping(q.host, route, info, error, 3);
                 e.latencyMs = std::chrono::duration<float, std::milli>(Clock::now() - start).count();
                 if (e.ok) {
                     e.motd = info.name;

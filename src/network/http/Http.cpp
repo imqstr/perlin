@@ -317,6 +317,17 @@ namespace perlin::http {
             return client;
         }
 
+        // The game's fields, in its order. The library's own Accept, Accept-Encoding and close stay out.
+        ssize_t WriteSignalingHeaders(httplib::Stream& stream, httplib::Headers& headers) {
+            std::string text;
+            for (const char* name : {"content-type", "User-Agent", "Host", "Content-Length"}) {
+                if (const auto field = headers.find(name); field != headers.end())
+                    text.append(name).append(": ").append(field->second).append("\r\n");
+            }
+            text += "Connection: Keep-Alive\r\n\r\n";
+            return stream.write(text.data(), text.size());
+        }
+
         // cpp-httplib exposes socket setup to derived clients. Use its virtual
         // connection routine on a fresh, exclusively owned client, including
         // the normal SSLClient certificate and hostname checks. Send no HTTP.
@@ -338,6 +349,11 @@ namespace perlin::http {
         bool tls = false;
         NativeClient client;
         std::future<NativeClient> pending;
+        Session::Use use = Session::Use::Join;
+
+        void Point(const std::string& toHost, uint16_t toPort, bool secure) {
+            *this = {toHost, toPort, secure, {}, {}, use};
+        }
 
         void PrepareNext() {
             try {
@@ -365,7 +381,9 @@ namespace perlin::http {
         }
     };
 
-    Session::Session() : connection(std::make_unique<Connection>()) {}
+    Session::Session(Use use) : connection(std::make_unique<Connection>()) {
+        connection->use = use;
+    }
     Session::~Session() = default;
 
     static Response OpenSslRequest(const std::string& host, uint16_t port, bool tls,
@@ -388,10 +406,11 @@ namespace perlin::http {
             if (!res) {
                 Response failed;
                 failed.error = Describe(res);
+                failed.unreachable = res.error() == httplib::Error::ConnectionTimeout;
                 Log("http", "{} {}{} failed: {}", method, host, path.substr(0, path.find('?')), failed.error);
                 return failed;
             }
-            Response out{res->status, res->body, {}, {}};
+            Response out{.status = res->status, .body = res->body};
             for (auto& [k, v] : res->headers) {
                 std::string key = k;
                 for (char& c : key)
@@ -403,7 +422,7 @@ namespace perlin::http {
         if (connection) {
             auto& current = *connection;
             if (host != current.host || port != current.port || tls != current.tls)
-                current = {host, port, tls, {}, {}};
+                current.Point(host, port, tls);
             if (current.pending.valid()) {
                 current.client = current.TakePrepared();
                 // Registration already has its socket. Only prepare the next
@@ -413,14 +432,15 @@ namespace perlin::http {
             }
             if (!current.client)
                 current.client = MakeClient(host, port, tls);
+            current.client->set_header_writer(WriteSignalingHeaders);
             // Only keep the socket between GETs and the final offer. Let the HTTP library
             // handle Connection: close. Never replay a POST on a stale connection.
             current.client->set_keep_alive(method == "GET");
             auto response = run(*current.client);
             if (!response.status || method != "GET") {
-                current = {};
+                current.Point({}, 0, false);
             } else if (response.status == 200 && !current.client->is_socket_open() &&
-                       !current.pending.valid()) {
+                       !current.pending.valid() && current.use == Session::Use::Join) {
                 // Some signaling endpoints close every connection. Hide the next
                 // handshake behind account sign-in and ICE gathering.
                 current.PrepareNext();

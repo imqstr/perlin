@@ -266,6 +266,8 @@ namespace perlin {
                                                     meshThreads * 2 + 3 + terrainThreads * 2);
         Log("performance", "logical_cpus={} frame_workers={} vsync={} foreground_cap={}", HardwareThreads(),
             workers->Size(), options.vsync, options.EffectiveFpsCap());
+        if (!args.stun.empty())
+            NetherNet::SetIceServers(args.stun);
         connectionWorker = std::make_unique<ThreadPool>(1, false, "perlin-connect");
         if (!args.headless && args.replayPath.empty() && args.server.empty() && args.worldPath.empty() &&
             !args.preview) {

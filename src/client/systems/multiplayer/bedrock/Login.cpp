@@ -493,11 +493,9 @@ namespace perlin {
         } else {
             SignalingRoute route = game.signalingRoute;
             if ((transfer && !preference.reuseRoute) || route.port == 0) {
-                route.port = port;
-                if (transfer)
-                    route.https = host != "localhost" && host != "127.0.0.1" && host != "::1";
-                route.fallbackPort = route.https && port == 19132 ? 443 : 0;
-                route.httpFallback = route.https;
+                const bool loopback = host == "localhost" || host == "127.0.0.1" || host == "::1";
+                const bool https = transfer ? !loopback : route.https;
+                route = https ? AnyScheme(port) : SignalingRoute{port, 0, false, false};
             }
             auto nether = std::make_unique<NetherNet>();
             if (!(game.Connection().friendLease

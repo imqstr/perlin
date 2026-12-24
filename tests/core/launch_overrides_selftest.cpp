@@ -67,7 +67,8 @@ namespace {
         const TargetCase targets[] = {
             {"swimgg.club", false, "swimgg.club", 19132, 19132, 443, true, true},
             {" playmrg.net:19132 ", false, "playmrg.net", 19132, 19132, 443, true, true},
-            {"example.org:8443", false, "example.org", 8443, 8443, 0, true, true},
+            {"example.org:8443", false, "example.org", 8443, 8443, 443, true, true},
+            {"example.org:443", false, "example.org", 443, 443, 0, true, true},
             {"https://example.org/", false, "example.org", 19132, 443, 0, true, false},
             {"https://example.org:8443/", false, "example.org", 8443, 8443, 0, true, false},
             {"example.org", true, "example.org", 19132, 443, 0, true, false},
@@ -86,7 +87,7 @@ namespace {
             EXPECT_EQ(target->signaling.port, test.signalingPort);
             EXPECT_EQ(target->signaling.fallbackPort, test.fallbackPort);
             EXPECT_EQ(target->signaling.https, test.https);
-            // Without a scheme, plain HTTP is tried after HTTPS, as the game does.
+            // Without a scheme, plain HTTP and port 443 are tried as well, as the game does.
             EXPECT_EQ(target->signaling.httpFallback, test.httpFallback);
         }
         EXPECT_FALSE(perlin::ParseServerTarget("https://"));

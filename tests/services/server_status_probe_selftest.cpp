@@ -54,18 +54,35 @@ TEST(ServerStatusProbe, FasterSchemeAnswersFirst) {
     CheckEarlyResponse(false);
 }
 
-TEST(ServerStatusProbe, JoinsTryHttpsFirst) {
-    const auto joinRoutes = perlin::SignalingCandidates({19132, 443, true, true});
-    ASSERT_EQ(joinRoutes.size(), 4) << "joins must retain their HTTPS-first fallback order";
-    EXPECT_TRUE(joinRoutes[0].https);
-    EXPECT_EQ(joinRoutes[0].port, 19132);
-    EXPECT_TRUE(joinRoutes[1].https);
-    EXPECT_EQ(joinRoutes[1].port, 443);
-    EXPECT_FALSE(joinRoutes[2].https);
-    EXPECT_EQ(joinRoutes[2].port, 19132);
-    EXPECT_FALSE(joinRoutes[3].https);
-    EXPECT_EQ(joinRoutes[3].port, 80);
+TEST(ServerStatusProbe, AddressesInTheOrderOfTheGame) {
+    using Routes = std::vector<std::pair<bool, uint16_t>>;
+    const auto routes = [](uint16_t port) {
+        Routes result;
+        for (const auto& candidate : perlin::SignalingCandidates(perlin::AnyScheme(port)))
+            result.emplace_back(candidate.https, candidate.port);
+        return result;
+    };
+    EXPECT_EQ(routes(19132), (Routes{{true, 19132}, {false, 19132}, {true, 443}}));
+    EXPECT_EQ(routes(8000), (Routes{{true, 8000}, {false, 8000}, {true, 443}}));
+    EXPECT_EQ(routes(443), (Routes{{true, 443}, {false, 443}}));
+}
 
+TEST(ServerStatusProbe, AsksOneAddressAtATime) {
+    int asked = 0;
+    EXPECT_TRUE(ProbeServerStatus(
+        perlin::AnyScheme(19132),
+        [&](SignalingRoute) -> std::optional<int> {
+            ++asked;
+            return 1;
+        },
+        [](int, auto) {},
+        [] {
+            return false;
+        }));
+    EXPECT_EQ(asked, 1);
+}
+
+TEST(ServerStatusProbe, StaysOnHttps) {
     std::vector<uint16_t> attempted;
     const bool answered = ProbeServerStatus(
         {19132, 443, true, false},

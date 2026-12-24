@@ -249,8 +249,6 @@ namespace perlin {
         resetLoadingForConnect();
         setStatusHint({});
         sessionReady = false;
-        if (!args.stun.empty())
-            NetherNet::SetIceServers(args.stun);
         const auto target = nextConnection();
         inSingleplayer = target && target->route == ConnectionTarget::Route::Singleplayer;
         if (!target) {
