@@ -30,7 +30,7 @@ namespace perlin::replay {
             feet.y += kPlayerEyeHeight;
         return feet;
     }
-    inline bool ReadAuthInputPose(const Record& record, Pose& out) {
+    inline bool ReadAuthInputPose(const RecordView& record, Pose& out) {
         // Version 1 archives store the Bedrock packet prefix directly.
         float fields[5];
         static_assert(sizeof(fields) == 20);

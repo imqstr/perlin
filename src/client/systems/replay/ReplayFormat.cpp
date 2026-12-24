@@ -113,17 +113,18 @@ namespace perlin::replay {
                     mz_zip_reader_end(&za);
             }
         };
-        bool ExtractAll(mz_zip_archive& za, const std::string& name, std::vector<uint8_t>& out) {
+        ArchiveFile Extract(mz_zip_archive& za, const std::string& name) {
             const int idx = mz_zip_reader_locate_file(&za, name.c_str(), nullptr, 0);
             if (idx < 0)
-                return false;
+                return {};
             size_t size = 0;
             void* mem = mz_zip_reader_extract_to_heap(&za, static_cast<mz_uint>(idx), &size, 0);
             if (!mem)
-                return false;
-            out.assign(static_cast<uint8_t*>(mem), static_cast<uint8_t*>(mem) + size);
-            mz_free(mem);
-            return true;
+                return {};
+            return {std::shared_ptr<const uint8_t>(static_cast<uint8_t*>(mem), mz_free), size};
+        }
+        std::string_view Text(const ArchiveFile& file) {
+            return {reinterpret_cast<const char*>(file.data.get()), file.size};
         }
         json::Value PoseJson(const Pose& p) {
             json::Value o = json::Value::MakeObject();
@@ -268,7 +269,7 @@ namespace perlin::replay {
         out.insert(out.end(), body.begin(), body.end());
     }
 
-    size_t DecodeRecord(const uint8_t* data, size_t size, Record& out) {
+    size_t DecodeRecord(const uint8_t* data, size_t size, RecordView& out) {
         constexpr size_t kTimeOffset = 1;
         constexpr size_t kIdOffset = kTimeOffset + sizeof(uint32_t);
         constexpr size_t kLengthOffset = kIdOffset + sizeof(uint32_t);
@@ -284,7 +285,7 @@ namespace perlin::replay {
             out.dir = data[0] ? Dir::ToServer : Dir::ToClient;
         out.timeMs = GetU32(data + kTimeOffset);
         out.id = GetU32(data + kIdOffset);
-        out.body.assign(data + kHeaderSize, data + kHeaderSize + length);
+        out.body = {data + kHeaderSize, length};
         return kHeaderSize + static_cast<size_t>(length);
     }
 
@@ -822,19 +823,20 @@ namespace perlin::replay {
             return false;
         }
         zh.open = true;
-        std::vector<uint8_t> text;
-        if (!ExtractAll(zh.za, "metadata.json", text)) {
+        const ArchiveFile text = Extract(zh.za, "metadata.json");
+        if (!text.data) {
             error = "metadata.json missing";
             return false;
         }
         json::Value j;
-        if (!json::Value::Parse(std::string_view(reinterpret_cast<const char*>(text.data()), text.size()), j,
-                                error))
+        if (!json::Value::Parse(Text(text), j, error))
             return false;
         if (!Metadata::FromJson(j, out, error))
             return false;
-        if (thumbnail && !ExtractAll(zh.za, "thumbnail.png", *thumbnail))
-            thumbnail->clear();
+        if (thumbnail) {
+            const ArchiveFile png = Extract(zh.za, "thumbnail.png");
+            thumbnail->assign(png.data.get(), png.data.get() + png.size);
+        }
         return true;
     }
 
@@ -846,14 +848,13 @@ namespace perlin::replay {
             return false;
         }
         holder->open = true;
-        std::vector<uint8_t> text;
-        if (!ExtractAll(holder->za, "metadata.json", text)) {
+        const ArchiveFile text = Extract(holder->za, "metadata.json");
+        if (!text.data) {
             error = "metadata.json missing";
             return false;
         }
         json::Value j;
-        if (!json::Value::Parse(std::string_view(reinterpret_cast<const char*>(text.data()), text.size()), j,
-                                error))
+        if (!json::Value::Parse(Text(text), j, error))
             return false;
         if (!Metadata::FromJson(j, meta, error))
             return false;
@@ -861,29 +862,32 @@ namespace perlin::replay {
         return true;
     }
 
-    bool Reader::LoadChunk(size_t index, std::vector<Record>& out, std::string& error) {
-        out.clear();
+    bool Reader::LoadChunk(size_t index, ArchiveFile& out, std::string& error) {
+        out = {};
         if (index >= meta.chunks.size() || !zip) {
             error = "chunk out of range";
             return false;
         }
         auto* holder = static_cast<ZipHolder*>(zip.get());
-        std::vector<uint8_t> raw;
-        if (!ExtractAll(holder->za, meta.chunks[index].file, raw)) {
+        ArchiveFile file = Extract(holder->za, meta.chunks[index].file);
+        if (!file.data) {
             error = "missing " + meta.chunks[index].file;
             return false;
         }
         size_t pos = 0;
-        while (pos < raw.size()) {
-            Record r;
-            const size_t n = DecodeRecord(raw.data() + pos, raw.size() - pos, r);
+        while (pos < file.size) {
+            RecordView record;
+            const size_t n = DecodeRecord(file.data.get() + pos, file.size - pos, record);
             if (!n) {
                 error = "truncated chunk " + meta.chunks[index].file;
-                return !out.empty();
+                if (pos == 0)
+                    return false;
+                file.size = pos;
+                break;
             }
             pos += n;
-            out.push_back(std::move(r));
         }
+        out = std::move(file);
         return true;
     }
 
@@ -891,10 +895,7 @@ namespace perlin::replay {
         if (!zip)
             return {};
         auto* holder = static_cast<ZipHolder*>(zip.get());
-        std::vector<uint8_t> data;
-        if (!ExtractAll(holder->za, name, data))
-            return {};
-        return std::string(data.begin(), data.end());
+        return std::string(Text(Extract(holder->za, name)));
     }
 
     bool Reader::ExtractFile(const std::string& name, const std::string& diskPath) {

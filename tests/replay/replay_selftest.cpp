@@ -284,3 +284,35 @@ TEST_F(ReplayTest, RecordsAndPlaysBack) {
         EXPECT_EQ(replaced.ReadFile("packs/pack.zip"), "replacement");
     }
 }
+
+TEST_F(ReplayTest, SnapshotsLargerThanTheBufferStayWhole) {
+    constexpr uint32_t chunkId = 58;
+    constexpr size_t bodySize = 3u << 20;
+    Recorder recorder;
+    std::string error;
+    ASSERT_TRUE(recorder.Start((base / "work").string(), Metadata{},
+                               [](const SnapshotSink& sink) {
+                                   for (const uint8_t fill : {1, 2, 3}) {
+                                       sink(chunkId, std::vector<uint8_t>(bodySize, fill));
+                                   }
+                               },
+                               error));
+    const std::string file = (base / "large.perlinreplay").string();
+    ASSERT_TRUE(recorder.Stop(file, {}, error));
+
+    Reader reader;
+    ASSERT_TRUE(reader.Open(file, error));
+    ASSERT_EQ(reader.Meta().chunks.size(), 1);
+    EXPECT_EQ(reader.Meta().chunks[0].records, 3);
+    ArchiveFile chunk;
+    ASSERT_TRUE(reader.LoadChunk(0, chunk, error));
+    std::vector<uint8_t> fills;
+    for (size_t at = 0; at < chunk.size;) {
+        RecordView record;
+        at += DecodeRecord(chunk.data.get() + at, chunk.size - at, record);
+        EXPECT_EQ(record.id, chunkId);
+        EXPECT_EQ(record.body.size(), bodySize);
+        fills.push_back(record.body.back());
+    }
+    EXPECT_EQ(fills, (std::vector<uint8_t>{1, 2, 3}));
+}

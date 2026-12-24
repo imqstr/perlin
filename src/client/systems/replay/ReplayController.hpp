@@ -134,6 +134,8 @@ namespace perlin::replay {
     private:
         std::function<void(const Record&)> clientSink;
         void LoadChunkFor(size_t index);
+        void DropChunk();
+        void NextChunk();
         void RestoreRecordedPose(size_t index);
         Recorder recorder;
         std::vector<LiveInfo::Pack> recordingPacks;
@@ -148,8 +150,9 @@ namespace perlin::replay {
         std::unique_ptr<Reader> reader;
         Metadata meta;
         std::string path;
-        std::vector<Record> chunkRecords;
-        size_t chunkIndex = 0, recordIndex = 0;
+        ArchiveFile chunk;
+        size_t chunkIndex = 0, recordIndex = 0, recordOffset = 0;
+        Record current; // reused, so that its body is not allocated for every record
         bool chunkLoaded = false;
         double timeMs = 0, speed = 1.0, seekTarget = -1.0;
         bool paused = false, ended = false, restartRequested = false, useSnapshot = false;
@@ -158,6 +161,8 @@ namespace perlin::replay {
         mutable bool poseLookaheadReady = false;
         mutable Pose nextRecorded;
         mutable double nextRecordedAtMs = 0;
+        mutable ArchiveFile laterChunk; // read ahead for the next pose
+        mutable size_t laterIndex = 0;
         std::map<size_t, std::pair<Pose, double>> checkpointPoses;
     };
 }

@@ -12,6 +12,7 @@
 #include <set>
 #include <string_view>
 #include <cstdlib>
+#include <utility>
 #include "util/Log.hpp"
 #include "util/FileIo.hpp"
 
@@ -199,7 +200,7 @@ namespace perlin::replay {
             size_t pos = 0;
             bool first = true;
             while (pos < raw.size()) {
-                Record record;
+                RecordView record;
                 const size_t consumed = DecodeRecord(raw.data() + pos, raw.size() - pos, record);
                 if (!consumed)
                     break;
@@ -264,8 +265,6 @@ namespace perlin::replay {
         speed = 1.0;
         seekTarget = -1;
         restartRequested = false;
-        chunkRecords.clear();
-        chunkLoaded = false;
         checkpointPoses.clear();
         Rewind();
         return true;
@@ -273,8 +272,9 @@ namespace perlin::replay {
 
     void ReplayController::Close() {
         reader.reset();
-        chunkRecords.clear();
-        chunkLoaded = false;
+        DropChunk();
+        laterChunk = {};
+        current = {};
         path.clear();
         meta = Metadata{};
         checkpointPoses.clear();
@@ -288,9 +288,8 @@ namespace perlin::replay {
 
     void ReplayController::Rewind() {
         chunkIndex = 0;
-        recordIndex = 0;
-        chunkLoaded = false;
-        chunkRecords.clear();
+        DropChunk();
+        laterChunk = {};
         timeMs = 0;
         ended = false;
         useSnapshot = false;
@@ -307,9 +306,8 @@ namespace perlin::replay {
         if (backwards) {
             restartRequested = true;
             chunkIndex = checkpoint;
-            recordIndex = 0;
-            chunkLoaded = false;
-            chunkRecords.clear();
+            DropChunk();
+            laterChunk = {};
             timeMs = checkpoint == 0 ? 0 : meta.chunks[checkpoint].startMs;
             useSnapshot = checkpoint != 0;
             RestoreRecordedPose(checkpoint);
@@ -332,17 +330,18 @@ namespace perlin::replay {
         // A world snapshot contains incoming packets, not the outgoing local
         // player's pose. Recover the last AuthInput before the checkpoint.
         // Cache the result so repeated scrubbing across the same checkpoint is cheap.
-        std::vector<Record> previous;
+        ArchiveFile previous;
         std::string error;
         for (size_t i = index; i > 0; --i) {
-            if (!reader->LoadChunk(i - 1, previous, error))
+            if (meta.chunks[i - 1].snapshot || !reader->LoadChunk(i - 1, previous, error))
                 continue;
             bool found = false;
-            for (auto it = previous.rbegin(); it != previous.rend(); ++it) {
-                if (ReadAuthInputPose(*it, recorded)) {
-                    recordedAtMs = it->timeMs;
+            for (size_t at = 0; at < previous.size;) {
+                RecordView record;
+                at += DecodeRecord(previous.data.get() + at, previous.size - at, record);
+                if (ReadAuthInputPose(record, recorded)) {
+                    recordedAtMs = record.timeMs;
                     found = true;
-                    break;
                 }
             }
             if (found)
@@ -351,11 +350,29 @@ namespace perlin::replay {
         checkpointPoses.emplace(index, std::pair{recorded, recordedAtMs});
     }
 
+    void ReplayController::DropChunk() {
+        chunk = {};
+        chunkLoaded = false;
+        recordIndex = recordOffset = 0;
+    }
+
+    void ReplayController::NextChunk() {
+        DropChunk();
+        chunkIndex++;
+        if (chunkIndex < meta.chunks.size() && meta.chunks[chunkIndex].snapshot)
+            checkpointPoses.try_emplace(chunkIndex, std::pair{recorded, recordedAtMs});
+    }
+
     void ReplayController::LoadChunkFor(size_t index) {
+        DropChunk();
+        if (laterChunk.data && laterIndex == index) {
+            chunk = std::exchange(laterChunk, {});
+            chunkLoaded = true;
+            return;
+        }
+        laterChunk = {};
         std::string error;
-        chunkRecords.clear();
-        chunkLoaded = reader && reader->LoadChunk(index, chunkRecords, error);
-        recordIndex = 0;
+        chunkLoaded = reader && reader->LoadChunk(index, chunk, error);
     }
 
     bool ReplayController::Advance(double dtMs, const std::function<void(const Record&)>& inject,
@@ -385,6 +402,14 @@ namespace perlin::replay {
                     ended = true;
                     break;
                 }
+                if (meta.chunks[chunkIndex].snapshot && !useSnapshot) {
+                    // Only a seek needs the stored state.
+                    if (meta.chunks[chunkIndex].startMs > targetMs)
+                        break;
+                    clockTo(meta.chunks[chunkIndex].startMs);
+                    NextChunk();
+                    continue;
+                }
                 LoadChunkFor(chunkIndex);
                 if (!chunkLoaded) {
                     ended = true;
@@ -392,25 +417,35 @@ namespace perlin::replay {
                 }
             }
             bool progressed = false;
-            while (recordIndex < chunkRecords.size()) {
-                const Record& record = chunkRecords[recordIndex];
+            while (recordOffset < chunk.size) {
+                RecordView record;
+                const size_t size =
+                    DecodeRecord(chunk.data.get() + recordOffset, chunk.size - recordOffset, record);
                 if (record.timeMs > targetMs)
                     break;
                 clockTo(record.timeMs);
+                const auto whole = [&]() -> const Record& {
+                    current.dir = record.dir;
+                    current.timeMs = record.timeMs;
+                    current.id = record.id;
+                    current.body.assign(record.body.begin(), record.body.end());
+                    return current;
+                };
                 if (record.dir == Dir::Snapshot) {
                     if (useSnapshot)
-                        inject(record);
+                        inject(whole());
                 } else if (record.dir == Dir::ToServer) {
                     if (ReadAuthInputPose(record, recorded)) {
                         recordedAtMs = record.timeMs;
                         poseLookaheadReady = false;
                     }
                     if (clientSink)
-                        clientSink(record);
+                        clientSink(whole());
                 } else {
-                    inject(record);
+                    inject(whole());
                 }
                 recordIndex++;
+                recordOffset += size;
                 progressed = true;
                 if (budgetMs > 0 && recordIndex % kBudgetCheckInterval == 0 &&
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started)
@@ -418,12 +453,9 @@ namespace perlin::replay {
                     return true;
                 }
             }
-            if (recordIndex >= chunkRecords.size()) {
+            if (recordOffset >= chunk.size) {
                 useSnapshot = false;
-                chunkIndex++;
-                if (chunkIndex < meta.chunks.size() && meta.chunks[chunkIndex].snapshot)
-                    checkpointPoses.try_emplace(chunkIndex, std::pair{recorded, recordedAtMs});
-                chunkLoaded = false;
+                NextChunk();
                 if (!progressed && chunkIndex >= meta.chunks.size())
                     break;
                 continue;
@@ -472,9 +504,10 @@ namespace perlin::replay {
             nextRecorded = {};
             nextRecordedAtMs = 0;
             const double horizonMs = recordedAtMs + kMaxPoseGapMs;
-            const auto scan = [&](const std::vector<Record>& records, size_t first) {
-                for (size_t i = first; i < records.size(); ++i) {
-                    const Record& record = records[i];
+            const auto scan = [&](const ArchiveFile& file, size_t offset) {
+                while (offset < file.size) {
+                    RecordView record;
+                    offset += DecodeRecord(file.data.get() + offset, file.size - offset, record);
                     if (record.timeMs > horizonMs)
                         return true;
                     if (record.timeMs <= recordedAtMs || !ReadAuthInputPose(record, nextRecorded))
@@ -484,16 +517,20 @@ namespace perlin::replay {
                 }
                 return false;
             };
-            if (!chunkLoaded || !scan(chunkRecords, recordIndex)) {
+            if (!chunkLoaded || !scan(chunk, recordOffset)) {
                 // A dense burst of world/entity packets or a snapshot boundary
                 // must not interrupt the recorded player's interpolation.
-                std::vector<Record> future;
                 std::string error;
                 for (size_t i = chunkIndex + (chunkLoaded ? 1 : 0);
                      i < meta.chunks.size() && meta.chunks[i].startMs <= horizonMs; ++i) {
-                    if (!reader->LoadChunk(i, future, error))
-                        break;
-                    if (scan(future, 0))
+                    if (meta.chunks[i].snapshot)
+                        continue;
+                    if (!laterChunk.data || laterIndex != i) {
+                        if (!reader->LoadChunk(i, laterChunk, error))
+                            break;
+                        laterIndex = i;
+                    }
+                    if (scan(laterChunk, 0))
                         break;
                 }
             }

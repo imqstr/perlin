@@ -32,6 +32,19 @@ namespace perlin::replay {
         std::vector<uint8_t> body;
     };
 
+    // A record that is still part of its chunk.
+    struct RecordView {
+        RecordView() = default;
+        RecordView(Dir dir, uint32_t timeMs, uint32_t id, std::span<const uint8_t> body)
+            : dir(dir), timeMs(timeMs), id(id), body(body) {}
+        RecordView(const Record& record) : RecordView(record.dir, record.timeMs, record.id, record.body) {}
+
+        Dir dir = Dir::ToClient;
+        uint32_t timeMs = 0;
+        uint32_t id = 0;
+        std::span<const uint8_t> body;
+    };
+
     struct Marker {
         uint32_t timeMs = 0;
         std::string name;
@@ -69,7 +82,7 @@ namespace perlin::replay {
 
     void EncodeRecord(Dir dir, uint32_t timeMs, uint32_t id, std::span<const uint8_t> body,
                       std::vector<uint8_t>& out);
-    size_t DecodeRecord(const uint8_t* data, size_t size, Record& out);
+    size_t DecodeRecord(const uint8_t* data, size_t size, RecordView& out);
 
     bool IsHandshakePacket(uint32_t id);
 
@@ -163,6 +176,12 @@ namespace perlin::replay {
         bool nextChunkSnapshot = false;
     };
 
+    // A file unpacked from a replay.
+    struct ArchiveFile {
+        std::shared_ptr<const uint8_t> data;
+        size_t size = 0;
+    };
+
     class Reader {
     public:
         bool Open(const std::string& path, std::string& error);
@@ -171,7 +190,8 @@ namespace perlin::replay {
         const Metadata& Meta() const {
             return meta;
         }
-        bool LoadChunk(size_t index, std::vector<Record>& out, std::string& error);
+        // The records of the chunk follow each other in the file, all of them complete.
+        bool LoadChunk(size_t index, ArchiveFile& out, std::string& error);
         std::string ReadFile(const std::string& name);
         bool ExtractFile(const std::string& name, const std::string& diskPath);
         const std::string& Path() const {
