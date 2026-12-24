@@ -204,95 +204,81 @@ namespace perlin::server {
     }
 
     void WorldStorage::Close() {
-        DrainSaves();
         {
             std::lock_guard lock(saveMutex);
             saverStopping = true;
         }
         saveWake.notify_all();
-        if (saver.joinable())
+        if (saver.joinable()) {
             saver.join();
+        }
+        saverStopping = false;
         db.Close();
     }
 
     void WorldStorage::QueueChunk(int dimension, ChunkPos pos, std::shared_ptr<const ChunkColumn> column) {
-        if (!db.IsOpen() || !column)
+        if (!db.IsOpen() || !column) {
             return;
-        {
-            std::lock_guard lock(saveMutex);
-            const SaveKey key{dimension, pos.x, pos.z};
-            const bool queued = pendingSaves.contains(key);
-            pendingSaves[key] = std::move(column);
-            if (!queued)
-                saveQueue.push_back(key);
-            if (!saver.joinable()) {
-                saverStopping = false;
-                saver = std::thread([this] {
-                    SaverLoop();
-                });
-            }
+        }
+        std::lock_guard lock(saveMutex);
+        queued[{dimension, pos.x, pos.z}] = std::move(column);
+        WakeSaver();
+    }
+
+    void WorldStorage::FlushSoon() {
+        std::lock_guard lock(saveMutex);
+        flushWanted = true;
+        WakeSaver();
+    }
+
+    // Called with the mutex held.
+    void WorldStorage::WakeSaver() {
+        if (!saver.joinable()) {
+            saver = std::thread([this] {
+                SaverLoop();
+            });
         }
         saveWake.notify_one();
     }
 
     void WorldStorage::SaverLoop() {
-        std::vector<std::pair<SaveKey, std::shared_ptr<const ChunkColumn>>> written;
+        constexpr size_t kChunksPerCommit = 64;
+        std::unique_lock lock(saveMutex);
         for (;;) {
-            SaveKey key;
-            std::shared_ptr<const ChunkColumn> column;
-            {
-                std::unique_lock lock(saveMutex);
-                if (saveQueue.empty() && !written.empty()) {
-                    // Commit what was written, then forget it: loads read it from the disk from now on.
-                    lock.unlock();
-                    db.Commit();
-                    lock.lock();
-                    for (auto& [k, c] : written)
-                        if (const auto it = pendingSaves.find(k); it != pendingSaves.end() && it->second == c)
-                            pendingSaves.erase(it);
-                    savesInFlight -= written.size();
-                    written.clear();
-                    saveIdle.notify_all();
-                    continue;
+            saveWake.wait(lock, [&] {
+                return saverStopping || flushWanted || !queued.empty();
+            });
+            if (queued.empty() && !flushWanted) {
+                return;
+            }
+            flushWanted = false;
+            writing.swap(queued);
+            lock.unlock();
+            std::string error;
+            size_t count = 0;
+            for (const auto& [key, column] : writing) {
+                const auto [dimension, x, z] = key;
+                SaveChunk(dimension, {x, z}, *column);
+                if (++count % kChunksPerCommit == 0) {
+                    db.Commit(&error);
                 }
-                saveWake.wait(lock, [&] {
-                    return saverStopping || !saveQueue.empty();
-                });
-                if (saveQueue.empty())
-                    return;
-                key = saveQueue.front();
-                saveQueue.pop_front();
-                const auto it = pendingSaves.find(key);
-                if (it == pendingSaves.end())
-                    continue;
-                column = it->second;
-                savesInFlight++;
             }
-            SaveChunk(std::get<0>(key), {std::get<1>(key), std::get<2>(key)}, *column);
-            written.emplace_back(key, std::move(column));
-            if (written.size() >= 64) {
-                db.Commit();
-                std::lock_guard lock(saveMutex);
-                for (auto& [k, c] : written)
-                    if (const auto it = pendingSaves.find(k); it != pendingSaves.end() && it->second == c)
-                        pendingSaves.erase(it);
-                savesInFlight -= written.size();
-                written.clear();
-                saveIdle.notify_all();
+            if (!db.Commit(&error)) {
+                LogError("perlite", "Saving the world failed: {}", error);
             }
+            lock.lock();
+            writing.clear();
+            saveIdle.notify_all();
         }
     }
 
-    void WorldStorage::DrainSaves() {
-        std::unique_lock lock(saveMutex);
-        if (!saver.joinable())
-            return;
-        saveIdle.wait(lock, [&] {
-            return saveQueue.empty() && savesInFlight == 0;
-        });
-    }
-
     bool WorldStorage::Flush(std::string* error) {
+        {
+            std::unique_lock lock(saveMutex);
+            saveIdle.wait(lock, [&] {
+                return queued.empty() && writing.empty();
+            });
+        }
         return db.Commit(error);
     }
 
@@ -428,9 +414,11 @@ namespace perlin::server {
             return false;
         {
             std::lock_guard lock(saveMutex);
-            if (const auto it = pendingSaves.find({dimension, pos.x, pos.z}); it != pendingSaves.end()) {
-                out = it->second->Clone();
-                return true;
+            for (const Chunks* saves : {&queued, &writing}) {
+                if (const auto it = saves->find({dimension, pos.x, pos.z}); it != saves->end()) {
+                    out = it->second->Clone();
+                    return true;
+                }
             }
         }
         std::string value;

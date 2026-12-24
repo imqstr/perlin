@@ -1,6 +1,9 @@
 #include "world/level/storage/LevelDb.hpp"
 
+#include <map>
 #include <mutex>
+#include <optional>
+#include <utility>
 
 #if defined(PERLITE_HAS_LEVELDB)
 #include <leveldb/cache.h>
@@ -18,9 +21,10 @@ namespace perlin::server {
         leveldb::Options options;
         const leveldb::FilterPolicy* filter = nullptr;
         leveldb::Cache* cache = nullptr;
-        leveldb::WriteBatch batch;
-        size_t pending = 0;
-        mutable std::mutex batchMutex;
+        // By key, without a value for a deleted one. Every thread that loads or saves uses them.
+        using Changes = std::map<std::string, std::optional<std::string>, std::less<>>;
+        Changes pending, committing;
+        std::mutex changesMutex, commitMutex;
 
         ~Impl() {
             delete db;
@@ -80,6 +84,18 @@ namespace perlin::server {
         missing = false;
         if (!IsOpen())
             return false;
+        {
+            std::lock_guard lock(impl->changesMutex);
+            for (const Impl::Changes* changes : {&impl->pending, &impl->committing}) {
+                if (const auto it = changes->find(key); it != changes->end()) {
+                    missing = !it->second;
+                    if (it->second) {
+                        value = *it->second;
+                    }
+                    return !missing;
+                }
+            }
+        }
         const leveldb::Status s =
             impl->db->Get(leveldb::ReadOptions(), leveldb::Slice(key.data(), key.size()), &value);
         missing = s.IsNotFound();
@@ -87,49 +103,49 @@ namespace perlin::server {
     }
 
     void LevelDb::Put(std::string_view key, std::string_view value) {
-        if (!IsOpen())
-            return;
-        std::lock_guard lock(impl->batchMutex);
-        impl->batch.Put(leveldb::Slice(key.data(), key.size()), leveldb::Slice(value.data(), value.size()));
-        impl->pending++;
+        if (IsOpen()) {
+            std::lock_guard lock(impl->changesMutex);
+            impl->pending.insert_or_assign(std::string(key), std::string(value));
+        }
     }
 
     void LevelDb::Delete(std::string_view key) {
-        if (!IsOpen())
-            return;
-        std::lock_guard lock(impl->batchMutex);
-        impl->batch.Delete(leveldb::Slice(key.data(), key.size()));
-        impl->pending++;
+        if (IsOpen()) {
+            std::lock_guard lock(impl->changesMutex);
+            impl->pending.insert_or_assign(std::string(key), std::nullopt);
+        }
     }
 
     bool LevelDb::Commit(std::string* error) {
-        if (!IsOpen())
+        if (!IsOpen()) {
             return false;
-        std::lock_guard lock(impl->batchMutex);
-        if (impl->pending == 0)
-            return true;
-        const leveldb::Status s = impl->db->Write(leveldb::WriteOptions(), &impl->batch);
-        impl->batch.Clear();
-        impl->pending = 0;
-        if (!s.ok() && error)
-            *error = s.ToString();
-        return s.ok();
-    }
-
-    void LevelDb::ForEachPrefix(std::string_view prefix,
-                                const std::function<bool(std::string_view, std::string_view)>& fn) const {
-        if (!IsOpen())
-            return;
-        std::unique_ptr<leveldb::Iterator> it(impl->db->NewIterator(leveldb::ReadOptions()));
-        for (it->Seek(leveldb::Slice(prefix.data(), prefix.size())); it->Valid(); it->Next()) {
-            const leveldb::Slice k = it->key();
-            const std::string_view key(k.data(), k.size());
-            if (!key.starts_with(prefix))
-                break;
-            const leveldb::Slice v = it->value();
-            if (!fn(key, std::string_view(v.data(), v.size())))
-                break;
         }
+        std::lock_guard oneCommit(impl->commitMutex);
+        {
+            std::lock_guard lock(impl->changesMutex);
+            impl->committing.swap(impl->pending);
+        }
+        if (impl->committing.empty()) {
+            return true;
+        }
+        leveldb::WriteBatch batch;
+        for (const auto& [key, value] : impl->committing) {
+            if (value) {
+                batch.Put(key, *value);
+            } else {
+                batch.Delete(key);
+            }
+        }
+        const leveldb::Status status = impl->db->Write(leveldb::WriteOptions(), &batch);
+        std::lock_guard lock(impl->changesMutex);
+        if (!status.ok()) {
+            impl->pending.merge(impl->committing);
+            if (error) {
+                *error = status.ToString();
+            }
+        }
+        impl->committing.clear();
+        return status.ok();
     }
 #else
     struct LevelDb::Impl {};
@@ -158,7 +174,5 @@ namespace perlin::server {
     bool LevelDb::Commit(std::string*) {
         return false;
     }
-    void LevelDb::ForEachPrefix(std::string_view,
-                                const std::function<bool(std::string_view, std::string_view)>&) const {}
 #endif
 }

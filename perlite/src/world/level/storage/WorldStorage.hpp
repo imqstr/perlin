@@ -5,7 +5,6 @@
 
 #include <condition_variable>
 #include <cstdint>
-#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -64,11 +63,13 @@ namespace perlin::server {
         ~WorldStorage() override;
         bool LoadChunk(int dimension, ChunkPos pos, ChunkColumn& out) override;
         void SaveChunk(int dimension, ChunkPos pos, const ChunkColumn& column) override;
-        // Chunk saves are encoded and written by a background thread, so unloading or autosaving
-        // many chunks never stalls the tick. Loads see queued saves before they reach the disk.
+        // Encoded and written by a background thread, only the newest version of a chunk that is queued
+        // again. Loads see queued saves before they reach the disk.
         void QueueChunk(int dimension, ChunkPos pos, std::shared_ptr<const ChunkColumn> column) override;
-        // Blocks until every queued chunk save is written and committed.
-        void DrainSaves();
+        // The background thread writes everything saved so far.
+        void FlushSoon();
+        // Everything saved so far is on the disk when this returns true.
+        bool Flush(std::string* error = nullptr);
 
         bool LoadLevel(LevelInfo& info) const;
         bool SaveLevel(const LevelInfo& info) const;
@@ -76,7 +77,6 @@ namespace perlin::server {
         bool LoadPlayer(const std::string& id, nbt::Value& data) const;
         void SavePlayer(const std::string& id, const nbt::Value& data);
 
-        bool Flush(std::string* error = nullptr);
         // Perlite's versioned entity snapshot. It deliberately does not claim BDS actorprefix/digp interoperability.
         bool BindCustomDimension(const std::string& id) {
             const std::string key = "perlite:dimension:v1:3";
@@ -105,16 +105,17 @@ namespace perlin::server {
         static void ReadLevelTags(const nbt::Value& root, LevelInfo& info);
 
     private:
-        using SaveKey = std::tuple<int, int32_t, int32_t>;
+        using Chunks = std::map<std::tuple<int, int32_t, int32_t>, std::shared_ptr<const ChunkColumn>>;
+        void WakeSaver();
         void SaverLoop();
 
         std::string dir;
         LevelDb db;
+        // Between the threads that load and save chunks and the saver.
         std::mutex saveMutex;
         std::condition_variable saveWake, saveIdle;
-        std::deque<SaveKey> saveQueue;
-        std::map<SaveKey, std::shared_ptr<const ChunkColumn>> pendingSaves;
-        size_t savesInFlight = 0;
+        Chunks queued, writing;
+        bool flushWanted = false;
         bool saverStopping = false;
         std::thread saver;
     };

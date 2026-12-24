@@ -1,6 +1,5 @@
 #pragma once
 
-#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -20,14 +19,14 @@ namespace perlin::server {
         void Close();
         bool IsOpen() const;
 
+        // The newest value, written to the disk or not. An absent key and a failed read both return false.
         bool Get(std::string_view key, std::string& value) const;
-        // Distinguish an absent key from a failed read when an empty value is meaningful.
         bool Get(std::string_view key, std::string& value, bool& missing) const;
+        // Kept in memory until the next Commit.
         void Put(std::string_view key, std::string_view value);
         void Delete(std::string_view key);
+        // Writes the changes at once; they are kept for the next Commit when that fails.
         bool Commit(std::string* error = nullptr);
-        void ForEachPrefix(std::string_view prefix,
-                           const std::function<bool(std::string_view key, std::string_view value)>& fn) const;
 
     private:
         struct Impl;

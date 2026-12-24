@@ -175,11 +175,11 @@ namespace perlin::server {
                 storage->SaveActors(d, MobsIn(d).SavePersistent());
         SavePortals();
         fight->Save();
-        if (announce)
-            storage->DrainSaves();
         storage->SaveLevel(CurrentLevelInfo());
         std::string error;
-        if (!storage->Flush(&error) && !error.empty())
+        if (!announce)
+            storage->FlushSoon();
+        else if (!storage->Flush(&error))
             LogError("perlite", "Saving the world failed: {}", error);
         lastSave = std::chrono::steady_clock::now();
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(lastSave - began).count();

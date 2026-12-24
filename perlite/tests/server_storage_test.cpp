@@ -196,6 +196,36 @@ static void NetherBiomes(const fs::path& dir) {
     storage.Close();
 }
 
+// Saves are seen at once, and the last of many saves of one chunk is the one on the disk.
+static void QueuedSaves(const fs::path& dir) {
+    WorldStorage storage;
+    std::string error;
+    CHECK(storage.Open((dir / "queued").string(), error));
+    namespace nbt = perlin::nbt;
+    nbt::Value player = nbt::Value::Make(nbt::Compound);
+    player.SetInt("Level", 7);
+    storage.SavePlayer("steve", player);
+    nbt::Value loaded;
+    CHECK(storage.LoadPlayer("steve", loaded) && loaded.Int("Level") == 7);
+
+    constexpr int kSaves = 300;
+    const auto mark = [](int i) {
+        return BlockRegistry::Instance().Intern("test:save_" + std::to_string(i));
+    };
+    for (int i = 0; i < kSaves; ++i) {
+        auto column = std::make_shared<ChunkColumn>();
+        column->Set(1, 10, 1, mark(i));
+        storage.QueueChunk(kOverworld, {5, 6}, std::move(column));
+        ChunkColumn seen;
+        CHECK(storage.LoadChunk(kOverworld, {5, 6}, seen) && seen.Get(1, 10, 1) == mark(i));
+    }
+    storage.Close();
+    CHECK(storage.Open((dir / "queued").string(), error));
+    ChunkColumn last;
+    CHECK(storage.LoadChunk(kOverworld, {5, 6}, last) && last.Get(1, 10, 1) == mark(kSaves - 1));
+    CHECK(storage.LoadPlayer("steve", loaded) && loaded.Int("Level") == 7);
+}
+
 int main() {
     RoundTripSections();
 
@@ -204,6 +234,7 @@ int main() {
     fs::remove_all(dir, ec);
     fs::create_directories(dir);
     NetherBiomes(dir);
+    QueuedSaves(dir);
 
     uint16_t gold = 0;
     {
