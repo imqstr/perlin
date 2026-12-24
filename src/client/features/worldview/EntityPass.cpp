@@ -432,11 +432,7 @@ namespace perlin::worldview {
             };
         }
 
-        pw.block = [&](int x, int y, int z) -> uint16_t {
-            bool loaded = false;
-            const uint16_t id = entityLevel.GetBlock(x, y, z, loaded);
-            return loaded ? id : uint16_t(0);
-        };
+        pw.level = &entityLevel;
         ParticleBlockCache collisionBlocks(entityLevel);
         pw.solid = [&](int x, int y, int z) {
             const uint16_t id = collisionBlocks.Get(x, y, z);

@@ -3,6 +3,7 @@
 #include <vector>
 #include <thread>
 #include "world/level/Level.hpp"
+#include "world/level/NearbyBlocks.hpp"
 using namespace perlin;
 TEST(LevelUndo, DrainsDirtyChunksInBatches) {
     Level level;
@@ -222,4 +223,19 @@ TEST(LevelUndo, HistoryHasABudget) {
     limitedLevel.SetEpoch(2);
     limitedLevel.SetBlock(1, 5, 1, 3);
     EXPECT_FALSE(limitedLevel.CanRewindTo(0));
+}
+
+TEST(NearbyBlocks, ReadsWhatTheLevelHolds) {
+    Level level;
+    for (int cx = -2; cx <= 1; ++cx)
+        level.EnsureChunk(cx, 0);
+    for (int i = -20; i <= 20; ++i)
+        level.SetBlock(i, i, (i + 20) % 16, static_cast<uint16_t>(i + 30));
+    for (const int y : {-70, -64, 0, 5, 319, 330}) {
+        const NearbyBlocks nearby(level, 3, y, -2);
+        for (int z = -17; z <= 14; ++z)
+            for (int x = -12; x <= 19; ++x)
+                for (int dy = -15; dy <= 16; ++dy)
+                    ASSERT_EQ(nearby.Get(x, y + dy, z), level.GetBlock(x, y + dy, z));
+    }
 }

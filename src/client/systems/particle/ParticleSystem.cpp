@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "world/level/NearbyBlocks.hpp"
 #include "world/level/block/BlockDefinition.hpp"
 #include "world/level/block/Blocks.hpp"
 
@@ -900,15 +901,16 @@ namespace perlin::particle {
     }
 
     void ParticleSystem::Ambient(const WorldAccess& world, const glm::dvec3& around) {
-        if (!world.block)
+        if (!world.level)
             return;
         auto& pal = BlockRegistry::Instance();
         const int cx = static_cast<int>(std::floor(around.x)), cy = static_cast<int>(std::floor(around.y)),
                   cz = static_cast<int>(std::floor(around.z));
+        const NearbyBlocks nearby(*world.level, cx, cy, cz);
         for (int i = 0; i < 667; i++) {
             const int x = cx + RandInt(16) - RandInt(16), y = cy + RandInt(16) - RandInt(16),
                       z = cz + RandInt(16) - RandInt(16);
-            const uint16_t id = world.block(x, y, z);
+            const uint16_t id = nearby.Get(x, y, z);
             if (id == 0)
                 continue;
             if (id >= ambientBlocks.size())
@@ -947,7 +949,7 @@ namespace perlin::particle {
                 break;
             }
             case Lava: {
-                if (world.block(x, y + 1, z) == 0 && RandInt(100) == 0)
+                if (nearby.Get(x, y + 1, z) == 0 && RandInt(100) == 0)
                     Spawn(Kind::Lava, {x + Rand(), y + 1.0, z + Rand()});
                 break;
             }

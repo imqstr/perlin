@@ -58,6 +58,10 @@ namespace perlin {
             return y >= MIN_Y && y < MIN_Y + HEIGHT && sections[(y - MIN_Y) >> 4] != nullptr;
         }
         uint16_t Get(int x, int y, int z) const;
+        // The section around y to read on after the lock, or none.
+        std::shared_ptr<const ChunkSection> SharedSection(int y) const {
+            return HasSection(y) ? sections[(y - MIN_Y) >> 4] : nullptr;
+        }
         // Pure predicate: uniform sections need only one classification.
         int FindBlockBelowPure(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept,
                                bool includeLiquid = false) const;

@@ -11,6 +11,7 @@
 #include "network/java/JavaWorldEvents.hpp"
 
 namespace perlin {
+    class Level;
     struct Frustum;
 }
 
@@ -59,7 +60,7 @@ namespace perlin::particle {
 
     struct WorldAccess {
         std::function<bool(int, int, int)> solid;
-        std::function<uint16_t(int, int, int)> block;
+        const Level* level = nullptr;
         std::function<glm::vec3(const glm::dvec3&)> light;
         std::function<std::string(uint16_t)> blockName;
 
