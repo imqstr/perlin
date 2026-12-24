@@ -1,31 +1,26 @@
 #include "world/level/lighting/LightRegistry.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <utility>
 
 using namespace perlin;
 
-static int failures = 0;
-#define CHECK(c)                                                                                             \
-    do {                                                                                                     \
-        if (!(c)) {                                                                                          \
-            std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c);                                          \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
-
-int main() {
+TEST(LightRegistry, BehaviorPackChangesOnlyWhenItExists) {
     LightRegistry& registry = LightRegistry::Instance();
     const auto initial = registry.Generation();
     auto missing = LightRegistry::ReadBehaviorPack("");
-    CHECK(!missing.available);
-    CHECK(registry.Generation() == initial);
+    EXPECT_FALSE(missing.available);
+    EXPECT_EQ(registry.Generation(), initial);
     registry.ApplyBehaviorPack(std::move(missing));
-    CHECK(registry.Generation() == initial);
+    EXPECT_EQ(registry.Generation(), initial);
     LightRegistry::BehaviorPack empty;
     empty.available = true;
     registry.ApplyBehaviorPack(std::move(empty));
-    CHECK(registry.Generation() == initial + 1);
+    EXPECT_EQ(registry.Generation(), initial + 1);
+}
+
+TEST(LightRegistry, OcclusionIsCachedAndShared) {
+    LightRegistry& registry = LightRegistry::Instance();
 
     constexpr uint16_t kSlab = 7;
     constexpr uint16_t kTwin = 8;
@@ -48,26 +43,22 @@ int main() {
     // A result computed across an invalidation must not be cached over it.
     invalidateDuringCompute = true;
     const FaceOcclusion* first = registry.Occlusion(kSlab);
-    CHECK(first != nullptr);
-    CHECK(computations == 1);
+    EXPECT_NE(first, nullptr);
+    EXPECT_EQ(computations, 1);
     const FaceOcclusion* second = registry.Occlusion(kSlab);
-    CHECK(computations == 2);
-    CHECK(registry.Occlusion(kSlab) == second);
-    CHECK(computations == 2);
+    EXPECT_EQ(computations, 2);
+    EXPECT_EQ(registry.Occlusion(kSlab), second);
+    EXPECT_EQ(computations, 2);
 
     // Equal shapes share one stored entry, also after an invalidation.
-    CHECK(registry.Occlusion(kTwin) == second);
+    EXPECT_EQ(registry.Occlusion(kTwin), second);
     registry.Invalidate();
-    CHECK(registry.Occlusion(kSlab) == second);
-    CHECK(first == second);
+    EXPECT_EQ(registry.Occlusion(kSlab), second);
+    EXPECT_EQ(first, second);
 
     // A block without occlusion is cached as such.
     const int before = computations;
-    CHECK(registry.Occlusion(kOpen) == nullptr);
-    CHECK(registry.Occlusion(kOpen) == nullptr);
-    CHECK(computations == before + 1);
-
-    if (failures == 0)
-        std::printf("light_registry_selftest: ok\n");
-    return failures == 0 ? 0 : 1;
+    EXPECT_EQ(registry.Occlusion(kOpen), nullptr);
+    EXPECT_EQ(registry.Occlusion(kOpen), nullptr);
+    EXPECT_EQ(computations, before + 1);
 }

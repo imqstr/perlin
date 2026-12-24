@@ -1,30 +1,31 @@
 #include "client/systems/blocks/BlockTextureReadCache.hpp"
-#include <iostream>
+#include "TempDirectory.hpp"
+#include <gtest/gtest.h>
 #include <fstream>
-#include <chrono>
 using namespace perlin;
-int main() {
-    namespace fs = std::filesystem;
-    auto dir = fs::temp_directory_path() / ("perlin-texture-index-" + std::to_string(
-        std::chrono::steady_clock::now().time_since_epoch().count()));
-    struct Cleanup { fs::path path; ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); } } cleanup{dir};
+namespace fs = std::filesystem;
+TEST(BlockTextureReadCache, IndexFindsFilesIgnoringCase) {
+    const perlin::test::TempDirectory temporary;
+    const auto& dir = temporary.Path();
     fs::create_directories(dir / "textures");
     std::ofstream(dir / "textures" / "sheet.PNG").put('x');
     std::ofstream(dir / "textures" / "flat.texture_set.json").put('x');
     BlockTextureDirectoryIndex index;
-    auto candidate = [&](std::string_view name) { return (dir / "textures" / name).string(); };
-    if (!index.MaybeContains(candidate("sheet.png")) || !index.MaybeContains(candidate("flat.tga")))
-        return 10;
+    auto candidate = [&](std::string_view name) {
+        return (dir / "textures" / name).string();
+    };
+    EXPECT_TRUE(index.MaybeContains(candidate("sheet.png")));
+    EXPECT_TRUE(index.MaybeContains(candidate("flat.tga")));
     for (int i = 0; i < 10000; ++i)
-        if (index.MaybeContains(candidate("missing" + std::to_string(i) + ".png")))
-            return 11;
-    if (index.MaybeContains((dir / "absent" / "file.png").string()))
-        return 12;
+        ASSERT_FALSE(index.MaybeContains(candidate("missing" + std::to_string(i) + ".png")));
+    EXPECT_FALSE(index.MaybeContains((dir / "absent" / "file.png").string()));
     std::ofstream(dir / "textures" / "new.png").put('x');
     index.Clear();
-    if (!index.MaybeContains(candidate("new.png")) || !index.MaybeContains(candidate("SHEET~1.PNG")))
-        return 13;
-    std::cout << "10000 absent texture candidates skipped; texture_set, case and generation invalidation checked\n";
+    EXPECT_TRUE(index.MaybeContains(candidate("new.png")));
+    EXPECT_TRUE(index.MaybeContains(candidate("SHEET~1.PNG")));
+}
+
+TEST(BlockTextureReadCache, DecodesEachFileOnce) {
     BlockTextureReadCache cache;
     Texture scratch;
     int decodes = 0;
@@ -45,21 +46,28 @@ int main() {
     for (int i = 0; i < 256; ++i) {
         const auto* t =
             cache.Read(i % 2 ? "pack/textures/./sheet.png" : "pack/textures/sheet.png", scratch, load);
-        if (!t)
-            return 1;
+        ASSERT_TRUE(t);
         const int x = i % 16 * 16, y = i / 16 * 16;
         const float uv[4] = {x / 256.f, y / 256.f, (x + 16) / 256.f, (y + 16) / 256.f};
         auto c = CropBlockTexture(*t, uv);
-        if (c.width != 16 || c.height != 16 || c.pixels[0] != x || c.pixels[1] != y || c.pixels.back() != 255)
-            return 2;
-        if (cache.Read("pack/textures/missing.png", scratch, load))
-            return 3;
+        ASSERT_EQ(c.width, 16);
+        ASSERT_EQ(c.height, 16);
+        ASSERT_EQ(c.pixels[0], x);
+        ASSERT_EQ(c.pixels[1], y);
+        ASSERT_EQ(c.pixels.back(), 255);
+        ASSERT_FALSE(cache.Read("pack/textures/missing.png", scratch, load));
     }
-    if (decodes != 2)
-        return 4;
+    EXPECT_EQ(decodes, 2);
     cache.Clear();
-    if (!cache.Read("pack/textures/sheet.png", scratch, load) || decodes != 3)
-        return 5;
+    EXPECT_TRUE(cache.Read("pack/textures/sheet.png", scratch, load));
+    EXPECT_EQ(decodes, 3);
+}
+
+TEST(BlockTextureReadCache, ResolvesThroughThePackStack) {
+    const perlin::test::TempDirectory temporary;
+    const auto& dir = temporary.Path();
+    BlockTextureDirectoryIndex index;
+    Texture scratch;
     // Preserve pack precedence and cache both resolutions and misses until a generation change.
     fs::create_directories(dir / "high" / "textures");
     fs::create_directories(dir / "low" / "textures");
@@ -75,15 +83,16 @@ int main() {
         return nullptr;
     };
     for (int i = 0; i < 256; ++i)
-        if (index.Resolve("sheet", dirs, tries, read) != &scratch) return 14;
-    if (searches != 256) return 15;
+        ASSERT_EQ(index.Resolve("sheet", dirs, tries, read), &scratch);
+    EXPECT_EQ(searches, 256);
     // Missing path remains missing until invalidation, even if a new file arrives.
     const std::vector<std::string> missing{"textures/new.png"};
-    if (index.Resolve("missing", dirs, missing, read)) return 16;
+    EXPECT_FALSE(index.Resolve("missing", dirs, missing, read));
     std::ofstream(dir / "high" / "textures" / "new.png").put('x');
-    auto newRead = [&](const std::string&) -> const Texture* { return &scratch; };
-    if (index.Resolve("missing", dirs, missing, newRead)) return 17;
+    auto newRead = [&](const std::string&) -> const Texture* {
+        return &scratch;
+    };
+    EXPECT_FALSE(index.Resolve("missing", dirs, missing, newRead));
     index.Clear();
-    if (index.Resolve("missing", dirs, missing, newRead) != &scratch) return 18;
-    std::cout << "256 cells: 1 image decode, 1 missing-file probe; exact crops and invalidation passed\n";
+    EXPECT_EQ(index.Resolve("missing", dirs, missing, newRead), &scratch);
 }

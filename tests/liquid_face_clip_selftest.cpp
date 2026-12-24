@@ -1,28 +1,30 @@
 #include "client/systems/renderer/chunk/mesh/LiquidFaceClip.hpp"
+#include <gtest/gtest.h>
 #include <bit>
-#include <cstdio>
 #include <cmath>
 
 using namespace perlin::mesh_detail::liquidclip;
-static int checks = 0, failures = 0;
-#define CHECK(...) do { ++checks; if (!(__VA_ARGS__)) { ++failures; std::printf("FAIL line %d\n", __LINE__); } } while (0)
-int main() {
-    CHECK(Slab(false) == 0x33 && Slab(true) == 0xcc);
-    CHECK(Stair(0, false, 0) == 0xbb);
+namespace {}
+
+TEST(LiquidFaceClip, ShapesCoverTheirFaces) {
+    EXPECT_EQ(Slab(false), 0x33);
+    EXPECT_EQ(Slab(true), 0xcc);
+    EXPECT_EQ(Stair(0, false, 0), 0xbb);
     for (int dir = 0; dir < 4; ++dir)
         for (bool top : {false, true})
             for (int corner = 0; corner < 5; ++corner) {
                 const Mask mask = Stair(dir, top, corner);
-                CHECK(std::popcount(mask) == (corner == 0 ? 6 : corner <= 2 ? 7 : 5));
+                EXPECT_EQ(std::popcount(mask), (corner == 0 ? 6 : corner <= 2 ? 7 : 5));
                 for (int x = 0; x < 2; ++x)
                     for (int z = 0; z < 2; ++z) {
-                        CHECK(Occupied(mask, x, top, z));
-                        CHECK(Occupied(mask, x, 0, z) == Occupied(Stair(dir, !top, corner), x, 1, z));
+                        EXPECT_TRUE(Occupied(mask, x, top, z));
+                        EXPECT_EQ(Occupied(mask, x, 0, z), Occupied(Stair(dir, !top, corner), x, 1, z));
                     }
             }
     // Check every pair of partial shapes against each boundary cell.
     std::array<Mask, 43> masks{};
-    masks[1] = Slab(false); masks[2] = Slab(true);
+    masks[1] = Slab(false);
+    masks[2] = Slab(true);
     int k = 3;
     for (int dir = 0; dir < 4; ++dir)
         for (bool top : {false, true})
@@ -35,14 +37,18 @@ int main() {
                     for (int a = 0; a < 2; ++a)
                         for (int b = 0; b < 2; ++b) {
                             int edge = sign > 0;
-                            const Bounds box = FaceBounds(own, adj, axis == 0 ? sign : 0, 0,
-                                                          axis == 2 ? sign : 0, a, b);
-                            const bool occupied = axis == 0
-                                ? Occupied(own, edge, b, a) || Occupied(adj, 1-edge, b, a)
-                                : Occupied(own, a, b, edge) || Occupied(adj, a, b, 1-edge);
-                            CHECK(box.visible == !occupied);
-                            CHECK(box.lo[1] == b * 0.5f && box.hi[1] == (b+1) * 0.5f);
+                            const Bounds box =
+                                FaceBounds(own, adj, axis == 0 ? sign : 0, 0, axis == 2 ? sign : 0, a, b);
+                            const bool occupied =
+                                axis == 0 ? Occupied(own, edge, b, a) || Occupied(adj, 1 - edge, b, a)
+                                          : Occupied(own, a, b, edge) || Occupied(adj, a, b, 1 - edge);
+                            EXPECT_EQ(box.visible, !occupied);
+                            EXPECT_EQ(box.lo[1], b * 0.5f);
+                            EXPECT_EQ(box.hi[1], (b + 1) * 0.5f);
                         }
+}
+
+TEST(LiquidFaceClip, ClipsPolygons) {
     // Clip a sloped liquid triangle and ensure interpolated UVs and shape
     // preserve its original plane instead of flattening the surface.
     Polygon p;
@@ -52,17 +58,20 @@ int main() {
     p.v[2] = {{{1, 0.75f, 1}}, {{1, 1}}};
     p = Clip(p, 0, 0.5f, true);
     p = Clip(p, 2, 0.5f, false);
-    CHECK(p.count >= 3);
+    EXPECT_GE(p.count, 3);
     for (int i = 0; i < p.count; ++i) {
         const auto& v = p.v[i];
-        CHECK(v.position[0] >= 0.5f && v.position[2] <= 0.5f);
-        CHECK(std::abs(v.position[1] - (0.25f + 0.5f*v.position[0])) < 1e-6f);
-        CHECK(v.position[0] == v.uv[0] && v.position[2] == v.uv[1]);
+        EXPECT_GE(v.position[0], 0.5f);
+        EXPECT_LE(v.position[2], 0.5f);
+        EXPECT_NEAR(v.position[1], (0.25f + 0.5f * v.position[0]), 1e-6f);
+        EXPECT_EQ(v.position[0], v.uv[0]);
+        EXPECT_EQ(v.position[2], v.uv[1]);
     }
-    CHECK(!FaceBounds(Stair(0, false, 0), 0, 0, 1, 0, 1, 0).visible);
-    CHECK(FaceBounds(Stair(0, false, 0), 0, 0, 1, 0, 0, 0).lo[1] > 0.5f);
-    CHECK(FaceBounds(0, Slab(false), 0, 1, 0, 0, 0).hi[1] < 1.0f);
-    CHECK(!FaceBounds(0, Slab(true), 0, -1, 0, 0, 0).visible);
-    std::printf("liquid clipping: %d checks, %d failures\n", checks, failures);
-    return failures != 0;
+}
+
+TEST(LiquidFaceClip, HiddenFacesAreNotVisible) {
+    EXPECT_FALSE(FaceBounds(Stair(0, false, 0), 0, 0, 1, 0, 1, 0).visible);
+    EXPECT_GT(FaceBounds(Stair(0, false, 0), 0, 0, 1, 0, 0, 0).lo[1], 0.5f);
+    EXPECT_LT(FaceBounds(0, Slab(false), 0, 1, 0, 0, 0).hi[1], 1.0f);
+    EXPECT_FALSE(FaceBounds(0, Slab(true), 0, -1, 0, 0, 0).visible);
 }

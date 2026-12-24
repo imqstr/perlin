@@ -1,33 +1,40 @@
 #include "client/application/WorldIconCapture.hpp"
 #include "util/JsonText.hpp"
 
+#include <gtest/gtest.h>
 #include <chrono>
 
-int main() {
+TEST(WorldIcon, IsTakenOncePerWorld) {
     using namespace std::chrono_literals;
     const auto start = std::chrono::steady_clock::time_point{};
     for (bool initial : {true, false}) {
         bool hud = initial;
         perlin::WorldIconCapture capture;
         capture.Start(hud);
-        if (capture.Advance(start, true, false, hud) || capture.Advance(start + 3s, false, false, hud) ||
-            capture.Advance(start + 4s, true, false, hud) || capture.Advance(start + 8s, true, true, hud) ||
-            hud != initial)
-            return 1;
-        for (int frame = 0; frame < 3; ++frame)
-            if (capture.Advance(start + 9s, true, false, hud) || hud)
-                return 2;
-        if (!capture.Advance(start + 9s, true, false, hud) || hud)
-            return 3;
-        if (capture.Advance(start + 9s, true, false, hud) || hud != initial || capture.Active())
-            return 4;
+        ASSERT_FALSE(capture.Advance(start, true, false, hud));
+        ASSERT_FALSE(capture.Advance(start + 3s, false, false, hud));
+        ASSERT_FALSE(capture.Advance(start + 4s, true, false, hud));
+        ASSERT_FALSE(capture.Advance(start + 8s, true, true, hud));
+        ASSERT_EQ(hud, initial);
+        for (int frame = 0; frame < 3; ++frame) {
+            ASSERT_FALSE(capture.Advance(start + 9s, true, false, hud));
+            ASSERT_FALSE(hud);
+        }
+        ASSERT_TRUE(capture.Advance(start + 9s, true, false, hud));
+        ASSERT_FALSE(hud);
+        ASSERT_FALSE(capture.Advance(start + 9s, true, false, hud));
+        ASSERT_EQ(hud, initial);
+        ASSERT_FALSE(capture.Active());
         capture.Start(hud);
-        if (capture.Advance(start, true, false, hud) || capture.Advance(start + 4s, true, false, hud))
-            return 5;
+        ASSERT_FALSE(capture.Advance(start, true, false, hud));
+        ASSERT_FALSE(capture.Advance(start + 4s, true, false, hud));
         capture.Cancel(hud);
-        if (hud != initial || capture.Active())
-            return 6;
+        ASSERT_EQ(hud, initial);
+        ASSERT_FALSE(capture.Active());
     }
-    if (perlin::json::Quote("a\n\"b") != R"("a\n\"b")")
-        return 7;
+}
+
+TEST(WorldIcon, QuotesItsPath) {
+    using namespace std::chrono_literals;
+    EXPECT_EQ(perlin::json::Quote("a\n\"b"), R"("a\n\"b")");
 }

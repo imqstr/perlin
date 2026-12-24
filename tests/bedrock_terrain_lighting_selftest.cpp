@@ -2,8 +2,8 @@
 #include "client/systems/renderer/chunk/mesh/BlockMesher.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
-#include <cstdio>
 #include <optional>
 
 using namespace perlin;
@@ -36,18 +36,19 @@ namespace {
     }
 }
 
-int main() {
+TEST(BedrockTerrainLighting, MaterialOcclusion) {
     BlockAppearance appearance{};
     appearance.ambientOcclusionExponent = 2.0f;
     using mesh_detail::MaterialOcclusion;
-    if (MaterialOcclusion(0.5f, &appearance, TerrainLighting::Java) != 0.5f ||
-        MaterialOcclusion(0.5f, &appearance, TerrainLighting::Bedrock) != 0.5f ||
-        MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyle) != 0.25f ||
-        MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyleJavaLighting) != 0.5f ||
-        MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyle, 0.0f) != 1.0f) {
-        std::fprintf(stderr, "wrong material or profile ambient occlusion override\n");
-        return 1;
-    }
+    EXPECT_EQ(MaterialOcclusion(0.5f, &appearance, TerrainLighting::Java), 0.5f)
+        << "wrong material or profile ambient occlusion override";
+    EXPECT_EQ(MaterialOcclusion(0.5f, &appearance, TerrainLighting::Bedrock), 0.5f);
+    EXPECT_EQ(MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyle), 0.25f);
+    EXPECT_EQ(MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyleJavaLighting), 0.5f);
+    EXPECT_EQ(MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyle, 0.0f), 1.0f);
+}
+
+TEST(BedrockTerrainLighting, SwitchingTheModeRebuildsTheMesh) {
     Level level;
     level.EnsureChunk(0, 0);
     auto& palette = BlockPalette::Instance();
@@ -62,17 +63,12 @@ int main() {
         const bool nether =
             lighting == TerrainLighting::BedrockNether || lighting == TerrainLighting::BedrockStyleNether;
         const auto mesh = Build(level, reuse, lighting);
-        if (!CheckHorizontalFace(*mesh, kBlockY + 1, nether ? 0.9f : 1.0f) ||
-            !CheckHorizontalFace(*mesh, kBlockY, nether ? 0.9f : 0.5f)) {
-            std::fprintf(stderr, "wrong horizontal face colours in lighting mode %d\n",
-                         static_cast<int>(lighting));
-            return 1;
-        }
-        if ((reuse.copied > 0) != (previous == lighting)) {
-            std::fprintf(stderr, "lighting-mode switches must rebuild cached mesh sections\n");
-            return 1;
-        }
+        ASSERT_TRUE(CheckHorizontalFace(*mesh, kBlockY + 1, nether ? 0.9f : 1.0f))
+            << "wrong horizontal face colours in lighting mode " << static_cast<int>(lighting);
+        ASSERT_TRUE(CheckHorizontalFace(*mesh, kBlockY, nether ? 0.9f : 0.5f))
+            << "wrong horizontal face colours in lighting mode " << static_cast<int>(lighting);
+        ASSERT_EQ((reuse.copied > 0), (previous == lighting))
+            << "lighting-mode switches must rebuild cached mesh sections";
         previous = lighting;
     }
-    return 0;
 }

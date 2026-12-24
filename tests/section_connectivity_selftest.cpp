@@ -1,5 +1,6 @@
 #include "client/systems/renderer/chunk/SectionConnectivity.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -10,14 +11,6 @@
 
 namespace {
     using perlin::sectionvis::Mask;
-    int checks = 0, failures = 0;
-    void Check(bool ok, const char* name) {
-        checks++;
-        if (!ok) {
-            failures++;
-            std::printf("FAIL %s\n", name);
-        }
-    }
 
     // Deliberately independent reference: visit every component with a FIFO and explicit 3D bounds.
     uint16_t Reference(const Mask& opaque) {
@@ -69,8 +62,8 @@ namespace {
 
     void Compare(const Mask& opaque, const char* name) {
         const Mask before = opaque;
-        Check(perlin::sectionvis::Compute(opaque) == Reference(opaque), name);
-        Check(opaque == before, "input occupancy remains unchanged");
+        EXPECT_EQ(perlin::sectionvis::Compute(opaque), Reference(opaque)) << name;
+        EXPECT_EQ(opaque, before) << "input occupancy remains unchanged";
     }
 
     Mask Dense(const std::vector<uint8_t>& padded, int yBase, int section) {
@@ -161,65 +154,13 @@ namespace {
         }
         return conn;
     }
-
-    void Benchmark() {
-        constexpr const char* names[] = {"air",    "solid", "sealed cavities", "terrain",
-                                         "sparse", "dense", "random"};
-        std::mt19937 random(2984);
-        uint64_t checksum = 0;
-        for (int kind = 0; kind < 7; kind++) {
-            std::array<std::vector<uint8_t>, 32> samples;
-            for (auto& sample : samples) {
-                sample.resize(16 * 324);
-                for (int y = 0; y < 16; y++)
-                    for (int z = 0; z < 18; z++)
-                        for (int x = 0; x < 18; x++) {
-                            bool solid = kind == 1;
-                            if (kind == 2)
-                                solid = x <= 1 || x >= 16 || z <= 1 || z >= 16 || y == 0 || y == 15 ||
-                                        random() % 5 == 0;
-                            if (kind == 3)
-                                solid = y <= 6 + (x + z) / 5;
-                            if (kind >= 4)
-                                solid = random() % 100 < (kind == 4 ? 5u : kind == 5 ? 95u : 50u);
-                            sample[(y * 18 + z) * 18 + x] = static_cast<uint8_t>(solid);
-                        }
-            }
-            for (const auto& sample : samples)
-                Check(Legacy(sample, 0, 0) == perlin::sectionvis::ComputePadded(sample, 0, 0),
-                      "benchmark output agrees");
-            constexpr int rounds = 100;
-            const auto run = [&](auto fn) {
-                const auto start = std::chrono::steady_clock::now();
-                uint64_t sum = 0;
-                for (int round = 0; round < rounds; round++)
-                    for (const auto& sample : samples)
-                        sum += fn(sample, 0, 0);
-                checksum += sum;
-                return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                    .count();
-            };
-            double before = 0, after = 0;
-            for (bool candidate : {false, true, true, false}) {
-                if (candidate)
-                    after += run([](const auto& a, int b, int c) {
-                        return perlin::sectionvis::ComputePadded(a, b, c);
-                    });
-                else
-                    before += run(Legacy);
-            }
-            std::printf("BENCH %-16s old_ms=%.3f new_ms=%.3f speedup=%.2f sections=%zu order=ABBA\n",
-                        names[kind], before / 2, after / 2, before / after, samples.size() * rounds);
-        }
-        std::printf("BENCH checksum=%llu\n", static_cast<unsigned long long>(checksum));
-    }
 }
 
-int main(int argc, char** argv) {
+TEST(SectionConnectivity, CavitiesAndTunnels) {
     Mask mask{};
-    Check(perlin::sectionvis::Compute(mask) == 0x7FFF, "empty section connects every face pair");
+    EXPECT_EQ(perlin::sectionvis::Compute(mask), 0x7FFF) << "empty section connects every face pair";
     mask.fill(1);
-    Check(perlin::sectionvis::Compute(mask) == 0, "opaque section connects no faces");
+    EXPECT_EQ(perlin::sectionvis::Compute(mask), 0) << "opaque section connects no faces";
     mask.fill(0xFF);
     Compare(mask, "nonzero opacity bytes are blocked");
     mask[7 + 7 * 16 + 7 * 256] = 0;
@@ -232,8 +173,12 @@ int main(int argc, char** argv) {
     mask[7 + 7 * 16] = 0;
     Compare(mask, "cavity touching one face contributes no pair");
     mask[7 + 7 * 16 + 15 * 256] = 0;
-    Check(perlin::sectionvis::Compute(mask) == 1, "cavity tunnel connects only bottom and top");
+    EXPECT_EQ(perlin::sectionvis::Compute(mask), 1) << "cavity tunnel connects only bottom and top";
     Compare(mask, "two-face cavity exact pair numbering");
+}
+
+TEST(SectionConnectivity, CornersAndStraightTunnels) {
+    Mask mask{};
     for (int corner = 0; corner < 8; corner++) {
         mask.fill(1);
         mask[(corner & 1 ? 15 : 0) + (corner & 2 ? 15 : 0) * 16 + (corner & 4 ? 15 : 0) * 256] = 0;
@@ -252,6 +197,10 @@ int main(int argc, char** argv) {
         for (int z = 0; z < 16; z++)
             mask[8 + z * 16 + y * 256] = 1;
     Compare(mask, "opaque wall separates opposite X faces");
+}
+
+TEST(SectionConnectivity, SlabsMatchTheReference) {
+    Mask mask{};
 
     for (int first = 0; first < 16; ++first)
         for (int last = first; last < 16; ++last) {
@@ -261,6 +210,10 @@ int main(int argc, char** argv) {
             mask[first * 256 + 255] = 0;
             Compare(mask, "hole at the edge of a slab");
         }
+}
+
+TEST(SectionConnectivity, RandomSectionsMatchTheReference) {
+    Mask mask{};
 
     std::mt19937 random(0xA2C418u);
     for (int density : {0, 1, 5, 20, 40, 50, 60, 80, 95, 99, 100})
@@ -277,6 +230,10 @@ int main(int argc, char** argv) {
             mask[random() % 4096] = 1;
         Compare(mask, "fewer than sixteen blocked cells cannot disconnect faces");
     }
+}
+
+TEST(SectionConnectivity, ThinWallsSeparateTheirSides) {
+    Mask mask{};
     for (int axis = 0; axis < 3; ++axis) {
         mask.fill(0);
         for (int y = 0; y < 16; ++y)
@@ -286,6 +243,10 @@ int main(int argc, char** argv) {
                         mask[x + 16 * z + 256 * y] = 1;
         Compare(mask, "sparse full plane blocks opposite faces despite open volume");
     }
+}
+
+TEST(SectionConnectivity, WindowsOfAColumn) {
+    std::mt19937 random(0xA2C418u);
     for (int base : {-64, -33, -16, -5, 0, 13, 40})
         for (int rows : {0, 1, 15, 16, 17, 33}) {
             std::vector<uint8_t> padded(static_cast<size_t>(rows) * 324);
@@ -293,14 +254,31 @@ int main(int argc, char** argv) {
                 cell = random() % 5 ? 1 : 0;
             const auto before = padded;
             for (int section = -5; section <= 4; section++)
-                Check(perlin::sectionvis::ComputePadded(padded, base, section) ==
-                          Reference(Dense(padded, base, section)),
-                      "padded stride and partial vertical windows preserve out-of-range air");
-            Check(padded == before, "padded input remains unchanged");
+                EXPECT_EQ(perlin::sectionvis::ComputePadded(padded, base, section),
+                          Reference(Dense(padded, base, section)))
+                    << "padded stride and partial vertical windows preserve out-of-range air";
+            EXPECT_EQ(padded, before) << "padded input remains unchanged";
         }
-    if (argc > 1 && std::string_view(argv[1]) == "--bench")
-        Benchmark();
-    std::printf("section_connectivity_selftest: %s (%d checks, %d failures)\n", failures ? "FAIL" : "ok",
-                checks, failures);
-    return failures ? 1 : 0;
+}
+
+TEST(SectionConnectivity, RoomsAndTerrainMatchTheReference) {
+    std::mt19937 random(2984);
+    for (int kind = 0; kind < 4; kind++) {
+        SCOPED_TRACE(kind);
+        for (int round = 0; round < 32; round++) {
+            std::vector<uint8_t> sample(16 * 324);
+            for (int y = 0; y < 16; y++)
+                for (int z = 0; z < 18; z++)
+                    for (int x = 0; x < 18; x++) {
+                        bool solid = kind == 1;
+                        if (kind == 2)
+                            solid = x <= 1 || x >= 16 || z <= 1 || z >= 16 || y == 0 || y == 15 ||
+                                    random() % 5 == 0;
+                        if (kind == 3)
+                            solid = y <= 6 + (x + z) / 5;
+                        sample[(y * 18 + z) * 18 + x] = static_cast<uint8_t>(solid);
+                    }
+            EXPECT_EQ(Legacy(sample, 0, 0), perlin::sectionvis::ComputePadded(sample, 0, 0));
+        }
+    }
 }

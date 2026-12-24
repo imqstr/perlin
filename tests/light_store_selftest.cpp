@@ -7,6 +7,7 @@
 #include "world/level/lighting/LightRegistry.hpp"
 #include "world/level/lighting/LightStore.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -95,139 +96,127 @@ namespace {
         level.MarkComplete(cx, cz);
     }
 
-    int failures = 0;
-    long long cellsCompared = 0;
-
-    bool Compare(Level& level, const ChunkPos& pos, const char* when) {
+    void Compare(Level& level, const ChunkPos& pos, const char* when) {
         ChunkLighting::Result want, got;
         constexpr int yLo = Chunk::MIN_Y, yHi = Chunk::MIN_Y + Chunk::HEIGHT - 1;
         if (!ChunkLighting::Compute(level, pos, yLo, yHi, want))
-            return true;
+            return;
         LightStore::ExtractMesh(level, LightRegistry::Instance(), pos, yLo, yHi, got);
-        int bad = 0;
         for (int y = yLo; y <= yHi; y++)
             for (int z = -1; z <= 16; z++)
                 for (int x = -1; x <= 16; x++) {
-                    cellsCompared++;
                     const uint8_t a = want.At(x, y, z), b = got.At(x, y, z);
-                    if (a != b) {
-                        if (bad < 4 && failures < 12)
-                            std::printf(
-                                "  %s: chunk (%d,%d) cell (%d,%d,%d): window sky %d block %d, store sky %d block %d\n",
-                                when, pos.x, pos.z, x, y, z, a >> 4, a & 15, b >> 4, b & 15);
-                        bad++;
-                    }
+                    ASSERT_EQ(a, b) << "  " << when << ": chunk (" << pos.x << "," << pos.z << ") cell (" << x
+                                    << "," << y << "," << z << "): window sky " << (a >> 4) << " block "
+                                    << (a & 15) << ", store sky " << (b >> 4) << " block " << (b & 15);
                 }
-        if (bad)
-            failures++;
-        return bad == 0;
     }
 }
 
-int main(int argc, char** argv) {
-    const unsigned seed = argc > 1 ? static_cast<unsigned>(std::atoi(argv[1])) : 1;
-    const int rounds = argc > 2 ? std::atoi(argv[2]) : 3;
-    kStone = Intern("minecraft:stone", -910001);
-    kDirt = Intern("minecraft:dirt", -910002);
-    kGrass = Intern("minecraft:grass_block", -910003);
-    kLeaves = Intern("minecraft:oak_leaves", -910004);
-    kWater = Intern("minecraft:water", -910005);
-    kGlow = Intern("minecraft:glowstone", -910006);
-    kTorch = Intern("minecraft:torch", -910007);
-    kSlab = Intern("minecraft:stone_slab", -910008);
-    kGlass = Intern("minecraft:glass", -910009);
+class LightStoreTest : public testing::Test {
+protected:
+    LightStoreTest() {
+        kStone = Intern("minecraft:stone", -910001);
+        kDirt = Intern("minecraft:dirt", -910002);
+        kGrass = Intern("minecraft:grass_block", -910003);
+        kLeaves = Intern("minecraft:oak_leaves", -910004);
+        kWater = Intern("minecraft:water", -910005);
+        kGlow = Intern("minecraft:glowstone", -910006);
+        kTorch = Intern("minecraft:torch", -910007);
+        kSlab = Intern("minecraft:stone_slab", -910008);
+        kGlass = Intern("minecraft:glass", -910009);
+        registry.SetCustom("minecraft:glowstone", 15, 15);
+        registry.SetCustom("minecraft:torch", 14, 0);
+        registry.SetCustom("minecraft:oak_leaves", 0, 1);
+        registry.SetCustom("minecraft:water", 0, 2);
+        registry.SetCustom("minecraft:glass", 0, 0);
+        registry.SetCustom("minecraft:stone_slab", 0, 0);
+        registry.SetDerivedOpacity([](uint16_t id) {
+            return id == 0 ? 0 : 15;
+        });
+        // The slab covers its whole bottom face and the lower half of each side.
+        registry.SetOcclusion([](uint16_t id, FaceOcclusion& out) {
+            if (id != kSlab)
+                return false;
+            for (int w = 0; w < 4; w++)
+                out.bits[0][w] = ~0ull;
+            for (int dir = 2; dir < 6; dir++)
+                out.bits[dir][0] = out.bits[dir][1] = ~0ull;
+            return true;
+        });
+    }
 
     LightRegistry& registry = LightRegistry::Instance();
-    registry.SetCustom("minecraft:glowstone", 15, 15);
-    registry.SetCustom("minecraft:torch", 14, 0);
-    registry.SetCustom("minecraft:oak_leaves", 0, 1);
-    registry.SetCustom("minecraft:water", 0, 2);
-    registry.SetCustom("minecraft:glass", 0, 0);
-    registry.SetCustom("minecraft:stone_slab", 0, 0);
-    registry.SetDerivedOpacity([](uint16_t id) {
-        return id == 0 ? 0 : 15;
-    });
-    // The slab covers its whole bottom face and the lower half of each side.
-    registry.SetOcclusion([](uint16_t id, FaceOcclusion& out) {
-        if (id != kSlab)
-            return false;
-        for (int w = 0; w < 4; w++)
-            out.bits[0][w] = ~0ull;
-        for (int dir = 2; dir < 6; dir++)
-            out.bits[dir][0] = out.bits[dir][1] = ~0ull;
-        return true;
-    });
+};
 
+TEST_F(LightStoreTest, PluginRulesRelight) {
     // A real plugin override must alter propagation, not only a rendered gamma value.
-    {
-        Level level;
-        level.EnsureChunk(0, 0);
-        level.SetBlock(8, 64, 8, kStone);
-        level.MarkComplete(0, 0);
-        auto sample = [&] {
-            ChunkLighting::Result lit;
-            std::lock_guard lock(level.mutex);
-            LightStore::For(level, registry).Extract(level, {0, 0}, 64, 64, lit);
-            return ChunkLighting::Result::Block(lit.At(9, 64, 8));
-        };
-        if (sample() != 0)
-            ++failures;
-        const auto epoch = registry.PluginEpoch();
-        if (!registry.ReplacePluginRules("lighting_test", {{"stone", 15, 0}}))
-            ++failures;
-        if (registry.PluginEpoch() == epoch || registry.Resolve(kStone).emission != 15 || sample() != 14)
-            ++failures;
-        registry.DropPluginLighting("lighting_test");
-        if (registry.Resolve(kStone).emission != 0 || sample() != 0)
-            ++failures;
-    }
+    Level level;
+    level.EnsureChunk(0, 0);
+    level.SetBlock(8, 64, 8, kStone);
+    level.MarkComplete(0, 0);
+    auto sample = [&] {
+        ChunkLighting::Result lit;
+        std::lock_guard lock(level.mutex);
+        LightStore::For(level, registry).Extract(level, {0, 0}, 64, 64, lit);
+        return ChunkLighting::Result::Block(lit.At(9, 64, 8));
+    };
+    EXPECT_EQ(sample(), 0);
+    const auto epoch = registry.PluginEpoch();
+    EXPECT_TRUE(registry.ReplacePluginRules("lighting_test", {{"stone", 15, 0}}));
+    EXPECT_NE(registry.PluginEpoch(), epoch);
+    EXPECT_EQ(registry.Resolve(kStone).emission, 15);
+    EXPECT_EQ(sample(), 14);
+    registry.DropPluginLighting("lighting_test");
+    EXPECT_EQ(registry.Resolve(kStone).emission, 0);
+    EXPECT_EQ(sample(), 0);
+}
+
+TEST_F(LightStoreTest, BorderEditsRedrawNeighboursOnce) {
     // Neighbours are drawn again when an edit away from the border changes the light on it, and only then.
-    {
-        Level level;
-        for (int cx = -1; cx <= 1; cx++)
-            for (int cz = -1; cz <= 1; cz++) {
-                level.EnsureChunk(cx, cz);
-                level.MarkComplete(cx, cz);
-            }
-        const auto drain = [&] {
-            std::vector<DirtyChunk> dirty;
-            level.DrainDirty(dirty);
-            return dirty;
-        };
-        const auto mesh = [&](const ChunkPos& pos) {
-            ChunkLighting::Result lit;
-            LightStore::ExtractMesh(level, registry, pos, 48, 80, lit);
-            return lit;
-        };
-        uint64_t border = 0;
-        const auto redrawsNeighbours = [&](int x, int y, int z, uint16_t block) {
-            level.SetBlock(x, y, z, block);
-            for (const DirtyChunk& d : drain())
-                border = d.borderVersion;
-            mesh({0, 0});
-            const auto after = drain();
-            return after.size() == 1 && after.front().pos == ChunkPos{0, 0} &&
-                   after.front().borderVersion > border;
-        };
-        const auto check = [&](bool ok, const char* what) {
-            if (ok)
-                return;
-            std::printf("  border light: %s\n", what);
-            ++failures;
-        };
+    Level level;
+    for (int cx = -1; cx <= 1; cx++)
+        for (int cz = -1; cz <= 1; cz++) {
+            level.EnsureChunk(cx, cz);
+            level.MarkComplete(cx, cz);
+        }
+    const auto drain = [&] {
+        std::vector<DirtyChunk> dirty;
+        level.DrainDirty(dirty);
+        return dirty;
+    };
+    const auto mesh = [&](const ChunkPos& pos) {
+        ChunkLighting::Result lit;
+        LightStore::ExtractMesh(level, registry, pos, 48, 80, lit);
+        return lit;
+    };
+    uint64_t border = 0;
+    const auto redrawsNeighbours = [&](int x, int y, int z, uint16_t block) {
+        level.SetBlock(x, y, z, block);
+        for (const DirtyChunk& d : drain())
+            border = d.borderVersion;
         mesh({0, 0});
-        drain();
-        check(redrawsNeighbours(3, 64, 8, kTorch), "a torch placed near the border reaches the neighbours");
-        check(ChunkLighting::Result::Block(mesh({-1, 0}).At(15, 64, 8)) == 10,
-              "the neighbour holds the torch's light");
-        check(redrawsNeighbours(3, 64, 8, 0), "removing it takes the light back from the neighbours");
-        check(ChunkLighting::Result::Block(mesh({-1, 0}).At(15, 64, 8)) == 0, "the neighbour is dark again");
-        check(!redrawsNeighbours(8, 64, 8, kGlass), "an edit that lights nothing redraws one chunk");
-        check(!redrawsNeighbours(0, 64, 8, kTorch), "an edit on the border redraws the neighbours only once");
-    }
-    std::mt19937 rng(seed);
+        const auto after = drain();
+        return after.size() == 1 && after.front().pos == ChunkPos{0, 0} &&
+               after.front().borderVersion > border;
+    };
+    mesh({0, 0});
+    drain();
+    EXPECT_TRUE(redrawsNeighbours(3, 64, 8, kTorch))
+        << "a torch placed near the border reaches the neighbours";
+    EXPECT_EQ(ChunkLighting::Result::Block(mesh({-1, 0}).At(15, 64, 8)), 10)
+        << "the neighbour holds the torch's light";
+    EXPECT_TRUE(redrawsNeighbours(3, 64, 8, 0)) << "removing it takes the light back from the neighbours";
+    EXPECT_EQ(ChunkLighting::Result::Block(mesh({-1, 0}).At(15, 64, 8)), 0) << "the neighbour is dark again";
+    EXPECT_FALSE(redrawsNeighbours(8, 64, 8, kGlass)) << "an edit that lights nothing redraws one chunk";
+    EXPECT_FALSE(redrawsNeighbours(0, 64, 8, kTorch))
+        << "an edit on the border redraws the neighbours only once";
+}
+
+TEST_F(LightStoreTest, MatchesAFreshSolveUnderEdits) {
+    std::mt19937 rng(1);
     const int radius = 3;
-    for (int round = 0; round < rounds; round++) {
+    for (int round = 0; round < 3; round++) {
         Level level;
         std::vector<ChunkPos> order;
         for (int cx = -radius; cx <= radius; cx++)
@@ -282,65 +271,28 @@ int main(int argc, char** argv) {
         }
         for (const ChunkPos& p : present)
             Compare(level, p, "final");
+    }
+}
 
-        // Speed: meshing every chunk once with each, the store having lit nothing beforehand.
-        {
-            Level fresh;
-            for (const ChunkPos& p : order)
-                FillChunk(fresh, p.x, p.z);
+TEST_F(LightStoreTest, ForgetsUnloadedChunks) {
+    // A player moving along leaves chunks behind with no meshed neighbour; the store must let them go.
+    Level trail;
+    for (int x = 0; x < 80; x++)
+        for (int z = 0; z < 2; z++) {
+            FillChunk(trail, x, z);
+            std::lock_guard lock(trail.mutex);
             ChunkLighting::Result r;
-            const auto t0 = std::chrono::steady_clock::now();
-            for (const ChunkPos& p : order)
-                ChunkLighting::Compute(fresh, p, -20, 120, r);
-            const auto t1 = std::chrono::steady_clock::now();
-            for (const ChunkPos& p : order) {
-                std::lock_guard lock(fresh.mutex);
-                LightStore::For(fresh, LightRegistry::Instance()).Extract(fresh, p, -20, 120, r);
-            }
-            const auto t2 = std::chrono::steady_clock::now();
-            for (const ChunkPos& p : order) {
-                std::lock_guard lock(fresh.mutex);
-                LightStore::For(fresh, LightRegistry::Instance()).Extract(fresh, p, -20, 120, r);
-            }
-            const auto t3 = std::chrono::steady_clock::now();
-            const auto ms = [](auto a, auto b) {
-                return std::chrono::duration<double, std::milli>(b - a).count();
-            };
-            const LightStore::Stats& st = LightStore::For(fresh, LightRegistry::Instance()).Counters();
-            std::printf(
-                "round %d: %zu chunks: window %.2f ms/chunk, store first time %.2f ms/chunk, store again %.3f ms/chunk, %zu KiB kept; "
-                "%llu relights, %llu increase and %llu decrease steps\n",
-                round, order.size(), ms(t0, t1) / order.size(), ms(t1, t2) / order.size(),
-                ms(t2, t3) / order.size(), LightStore::For(fresh, LightRegistry::Instance()).Bytes() / 1024,
-                static_cast<unsigned long long>(st.relit), static_cast<unsigned long long>(st.increaseSteps),
-                static_cast<unsigned long long>(st.decreaseSteps));
+            LightStore::For(trail, LightRegistry::Instance()).Extract(trail, {x, z}, -20, 120, r);
         }
-    }
+    for (int x = 0; x < 76; x++)
+        for (int z = 0; z < 2; z++)
+            trail.RemoveChunk(x, z);
     {
-        // A player moving along leaves chunks behind with no meshed neighbour; the store must let them go.
-        Level trail;
-        for (int x = 0; x < 80; x++)
-            for (int z = 0; z < 2; z++) {
-                FillChunk(trail, x, z);
-                std::lock_guard lock(trail.mutex);
-                ChunkLighting::Result r;
-                LightStore::For(trail, LightRegistry::Instance()).Extract(trail, {x, z}, -20, 120, r);
-            }
-        for (int x = 0; x < 76; x++)
-            for (int z = 0; z < 2; z++)
-                trail.RemoveChunk(x, z);
-        {
-            ChunkLighting::Result r;
-            LightStore::ExtractMesh(trail, LightRegistry::Instance(), {79, 0}, -20, 120, r);
-        }
-        const size_t kept = LightStore::For(trail, LightRegistry::Instance()).Chunks();
-        std::printf("trail: %zu chunks loaded, %zu kept by the store\n", trail.chunks.size(), kept);
-        if (kept > trail.chunks.size()) {
-            std::printf("FAIL the store keeps unloaded chunks\n");
-            failures++;
-        }
-        Compare(trail, {77, 0}, "after the trail sweep");
+        ChunkLighting::Result r;
+        LightStore::ExtractMesh(trail, LightRegistry::Instance(), {79, 0}, -20, 120, r);
     }
-    std::printf("LightStore: %lld cells compared, %d chunk comparisons differ\n", cellsCompared, failures);
-    return failures ? 1 : 0;
+    const size_t kept = LightStore::For(trail, LightRegistry::Instance()).Chunks();
+
+    EXPECT_LE(kept, trail.chunks.size()) << "the store keeps unloaded chunks";
+    Compare(trail, {77, 0}, "after the trail sweep");
 }

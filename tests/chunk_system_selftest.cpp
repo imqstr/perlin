@@ -1,74 +1,68 @@
 #include "render/chunk/GreedyMesher.hpp"
 #include "render/chunk/Residency.hpp"
 
+#include <gtest/gtest.h>
 #include <cmath>
-#include <cstdio>
 #include <map>
 #include <random>
 #include <set>
 
 using namespace perlin::render;
 
-static int g_failed = 0;
-#define CHECK(cond)                                                                                          \
-    do {                                                                                                     \
-        if (!(cond)) {                                                                                       \
-            std::fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);                             \
-            g_failed++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
+namespace {
 
-static BlockTable MakeTable() {
-    BlockTable t;
-    t.Set(1, BlockTable::Opaque | BlockTable::Meshed, 10);
-    t.Set(2, BlockTable::Opaque | BlockTable::Meshed, 20);
+    BlockTable MakeTable() {
+        BlockTable t;
+        t.Set(1, BlockTable::Opaque | BlockTable::Meshed, 10);
+        t.Set(2, BlockTable::Opaque | BlockTable::Meshed, 20);
 
-    t.Set(3, BlockTable::Meshed, 30);
-    return t;
-}
-
-struct Section {
-    std::vector<uint16_t> cells = std::vector<uint16_t>(kSectionCells, 0);
-    SectionBlocks View() const {
-        return {cells.data(), 0};
+        t.Set(3, BlockTable::Meshed, 30);
+        return t;
     }
-    uint16_t& At(int x, int y, int z) {
-        return cells[static_cast<size_t>((y * 16 + z) * 16 + x)];
-    }
-};
 
-static const int kDir[6][3] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+    struct Section {
+        std::vector<uint16_t> cells = std::vector<uint16_t>(kSectionCells, 0);
+        SectionBlocks View() const {
+            return {cells.data(), 0};
+        }
+        uint16_t& At(int x, int y, int z) {
+            return cells[static_cast<size_t>((y * 16 + z) * 16 + x)];
+        }
+    };
 
-static std::set<std::array<int, 4>> NaiveFaces(const Section& s, const SectionNeighbours& nb,
-                                               const BlockTable& t) {
-    std::set<std::array<int, 4>> faces;
-    for (int y = 0; y < 16; y++)
-        for (int z = 0; z < 16; z++)
-            for (int x = 0; x < 16; x++) {
-                const uint16_t id = s.cells[static_cast<size_t>((y * 16 + z) * 16 + x)];
-                if (!(t.Flags(id) & BlockTable::Meshed))
-                    continue;
-                for (int f = 0; f < 6; f++) {
-                    const int nx = x + kDir[f][0], ny = y + kDir[f][1], nz = z + kDir[f][2];
-                    bool opaque;
-                    if (nx < 0 || nx > 15 || ny < 0 || ny > 15 || nz < 0 || nz > 15) {
-                        opaque = true;
-                        if (nb.Known(f))
-                            opaque = (t.Flags(nb.section[static_cast<size_t>(f)].At(
-                                          (nx + 16) & 15, (ny + 16) & 15, (nz + 16) & 15)) &
+    static const int kDir[6][3] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+
+    std::set<std::array<int, 4>> NaiveFaces(const Section& s, const SectionNeighbours& nb,
+                                            const BlockTable& t) {
+        std::set<std::array<int, 4>> faces;
+        for (int y = 0; y < 16; y++)
+            for (int z = 0; z < 16; z++)
+                for (int x = 0; x < 16; x++) {
+                    const uint16_t id = s.cells[static_cast<size_t>((y * 16 + z) * 16 + x)];
+                    if (!(t.Flags(id) & BlockTable::Meshed))
+                        continue;
+                    for (int f = 0; f < 6; f++) {
+                        const int nx = x + kDir[f][0], ny = y + kDir[f][1], nz = z + kDir[f][2];
+                        bool opaque;
+                        if (nx < 0 || nx > 15 || ny < 0 || ny > 15 || nz < 0 || nz > 15) {
+                            opaque = true;
+                            if (nb.Known(f))
+                                opaque = (t.Flags(nb.section[static_cast<size_t>(f)].At(
+                                              (nx + 16) & 15, (ny + 16) & 15, (nz + 16) & 15)) &
+                                          BlockTable::Opaque) != 0;
+                        } else {
+                            opaque = (t.Flags(s.cells[static_cast<size_t>((ny * 16 + nz) * 16 + nx)]) &
                                       BlockTable::Opaque) != 0;
-                    } else {
-                        opaque = (t.Flags(s.cells[static_cast<size_t>((ny * 16 + nz) * 16 + nx)]) &
-                                  BlockTable::Opaque) != 0;
+                        }
+                        if (!opaque)
+                            faces.insert({x, y, z, f});
                     }
-                    if (!opaque)
-                        faces.insert({x, y, z, f});
                 }
-            }
-    return faces;
+        return faces;
+    }
 }
 
-static void TestSingleBlock() {
+TEST(ChunkSystem, SingleBlockHasSixFaces) {
     const BlockTable t = MakeTable();
     Section s;
     s.At(5, 6, 7) = 1;
@@ -76,39 +70,42 @@ static void TestSingleBlock() {
     for (int f = 0; f < 6; f++)
         nb.Set(f, {nullptr, 0});
     const FaceMask m = ComputeFaceMask(s.View(), nb, t);
-    CHECK(m.faceCount == 6);
-    CHECK(m.borderUnknown == 0);
+    EXPECT_EQ(m.faceCount, 6);
+    EXPECT_EQ(m.borderUnknown, 0);
     std::vector<PackedQuad> q;
     const MeshStats st = GreedyMesh(s.View(), m, t, {}, q);
-    CHECK(st.quads == 6 && q.size() == 6);
+    EXPECT_EQ(st.quads, 6);
+    EXPECT_EQ(q.size(), 6);
 }
 
-static void TestSolidSection() {
+TEST(ChunkSystem, SolidSectionMergesItsFaces) {
     const BlockTable t = MakeTable();
     const SectionBlocks solid{nullptr, 1};
     SectionNeighbours none;
     FaceMask m = ComputeFaceMask(solid, none, t);
-    CHECK(m.faceCount == 0);
-    CHECK(m.borderUnknown == 63);
+    EXPECT_EQ(m.faceCount, 0);
+    EXPECT_EQ(m.borderUnknown, 63);
 
     SectionNeighbours air;
     for (int f = 0; f < 6; f++)
         air.Set(f, {nullptr, 0});
     m = ComputeFaceMask(solid, air, t);
-    CHECK(m.faceCount == 6 * 256);
+    EXPECT_EQ(m.faceCount, 6 * 256);
     std::vector<PackedQuad> q;
     GreedyMesh(solid, m, t, {}, q);
-    CHECK(q.size() == 6);
-    for (const PackedQuad& p : q)
-        CHECK(p.W() == 16 && p.H() == 16);
+    EXPECT_EQ(q.size(), 6);
+    for (const PackedQuad& p : q) {
+        EXPECT_EQ(p.W(), 16);
+        EXPECT_EQ(p.H(), 16);
+    }
 
     SectionNeighbours stone;
     for (int f = 0; f < 6; f++)
         stone.Set(f, {nullptr, 1});
-    CHECK(ComputeFaceMask(solid, stone, t).faceCount == 0);
+    EXPECT_EQ(ComputeFaceMask(solid, stone, t).faceCount, 0);
 }
 
-static void TestRandomAgainstNaive() {
+TEST(ChunkSystem, RandomSectionsMatchTheSlowMesher) {
     const BlockTable t = MakeTable();
     std::mt19937 rng(1234);
     for (int round = 0; round < 60; round++) {
@@ -139,12 +136,12 @@ static void TestRandomAgainstNaive() {
         }
         const FaceMask m = ComputeFaceMask(s.View(), nb, t);
         const auto naive = NaiveFaces(s, nb, t);
-        CHECK(m.faceCount == naive.size());
+        EXPECT_EQ(m.faceCount, naive.size());
 
         std::vector<PackedQuad> quads;
         const MeshStats st = GreedyMesh(s.View(), m, t, {}, quads);
-        CHECK(st.quads == quads.size());
-        CHECK(quads.size() <= naive.size());
+        EXPECT_EQ(st.quads, quads.size());
+        EXPECT_LE(quads.size(), naive.size());
 
         std::set<std::array<int, 4>> covered;
         for (const PackedQuad& q : quads) {
@@ -164,15 +161,15 @@ static void TestRandomAgainstNaive() {
                         x += i;
                         y += j;
                     }
-                    CHECK(covered.insert({x, y, z, face}).second);
-                    CHECK(q.Tile() == t.Tile(s.cells[static_cast<size_t>((y * 16 + z) * 16 + x)], face));
+                    EXPECT_TRUE(covered.insert({x, y, z, face}).second);
+                    EXPECT_EQ(q.Tile(), t.Tile(s.cells[static_cast<size_t>((y * 16 + z) * 16 + x)], face));
                 }
         }
-        CHECK(covered == naive);
+        EXPECT_EQ(covered, naive);
     }
 }
 
-static void TestWinding() {
+TEST(ChunkSystem, FacesPointOutwards) {
     for (int face = 0; face < 6; face++) {
         const PackedQuad q = PackedQuad::Make(2, 3, 4, 3, 2, face, 7, 0);
         const QuadCorners c = CornersOf(q);
@@ -184,7 +181,7 @@ static void TestWinding() {
         const float n[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
         const float dot = n[0] * static_cast<float>(kDir[face][0]) +
                           n[1] * static_cast<float>(kDir[face][1]) + n[2] * static_cast<float>(kDir[face][2]);
-        CHECK(dot > 0);
+        EXPECT_GT(dot, 0);
 
         const int axis = AxisOf(face);
         const float plane = static_cast<float>(axis == 0   ? q.X()
@@ -192,12 +189,15 @@ static void TestWinding() {
                                                            : q.Z()) +
                             (Positive(face) ? 1.0f : 0.0f);
         for (int i = 0; i < 4; i++)
-            CHECK(c.pos[i][axis] == plane);
-        CHECK(q.W() == 3 && q.H() == 2 && q.Tile() == 7 && q.FaceIndex() == face);
+            EXPECT_EQ(c.pos[i][axis], plane);
+        EXPECT_EQ(q.W(), 3);
+        EXPECT_EQ(q.H(), 2);
+        EXPECT_EQ(q.Tile(), 7);
+        EXPECT_EQ(q.FaceIndex(), face);
     }
 }
 
-static void TestExtraKeySplits() {
+TEST(ChunkSystem, DifferentKeysDoNotMerge) {
     const BlockTable t = MakeTable();
     const SectionBlocks solid{nullptr, 1};
     SectionNeighbours air;
@@ -216,12 +216,12 @@ static void TestExtraKeySplits() {
             return coord < 8 ? 1 : 2;
         },
         q);
-    CHECK(q.size() > 6);
+    EXPECT_GT(q.size(), 6);
     for (const PackedQuad& p : q)
-        CHECK(p.Extra() == 1 || p.Extra() == 2);
+        EXPECT_TRUE(p.Extra() == 1 || p.Extra() == 2);
 }
 
-static void TestMaskCache() {
+TEST(ChunkSystem, MaskCacheFollowsEdits) {
     const BlockTable t = MakeTable();
     Section s;
     s.At(0, 0, 0) = 1;
@@ -230,88 +230,91 @@ static void TestMaskCache() {
     FaceMaskCache cache;
     const SectionKey key{1, 2, 3};
     const uint32_t faces0 = cache.Get(key, 1, s.View(), nb, t).faceCount;
-    CHECK(cache.Misses() == 1 && cache.Hits() == 0);
-    CHECK(cache.Get(key, 1, s.View(), nb, t).faceCount == faces0);
-    CHECK(cache.Hits() == 1);
+    EXPECT_EQ(cache.Misses(), 1);
+    EXPECT_EQ(cache.Hits(), 0);
+    EXPECT_EQ(cache.Get(key, 1, s.View(), nb, t).faceCount, faces0);
+    EXPECT_EQ(cache.Hits(), 1);
 
     nb.Set(NegY, {nullptr, 0});
-    CHECK(cache.Get(key, 1, s.View(), nb, t).faceCount == faces0 + 1);
-    CHECK(cache.Misses() == 2);
-    CHECK(cache.Get(key, 2, s.View(), nb, t).faceCount == faces0 + 1);
-    CHECK(cache.Misses() == 3);
+    EXPECT_EQ(cache.Get(key, 1, s.View(), nb, t).faceCount, faces0 + 1);
+    EXPECT_EQ(cache.Misses(), 2);
+    EXPECT_EQ(cache.Get(key, 2, s.View(), nb, t).faceCount, faces0 + 1);
+    EXPECT_EQ(cache.Misses(), 3);
     cache.InvalidateAround(key);
-    CHECK(cache.Size() == 0);
+    EXPECT_EQ(cache.Size(), 0);
 }
 
-static bool InRangeCoverage(const ChunkResidency& r, const std::set<std::pair<int, int>>& present,
-                            std::map<std::pair<int, int>, int>& count) {
-    std::vector<ChunkResidency::DrawItem> draw;
-    r.CollectDraw(draw);
-    count.clear();
-    for (const auto& d : draw) {
-        const int w = d.unit.Width();
-        for (int dz = 0; dz < w; dz++)
-            for (int dx = 0; dx < w; dx++)
-                count[{d.unit.x + dx, d.unit.z + dz}]++;
-    }
-    for (const auto& p : present)
-        if (!count.count(p))
-            return false;
-    return true;
-}
-
-static ResidencyConfig SmallConfig() {
-    ResidencyConfig c;
-    c.fullRadius = 3;
-    c.lodStep = 2;
-    c.maxLevel = 2;
-    c.lodRadius = 12;
-    c.hysteresis = 0;
-    c.retainMs = 1000;
-    c.retainBudgetBytes = 1 << 30;
-    c.maxBuildsPerTick = 100;
-    c.maxInFlight = 1000;
-    return c;
-}
-
-static void Populate(ChunkResidency& r, std::set<std::pair<int, int>>& present, int radius) {
-    for (int z = -radius; z <= radius; z++)
-        for (int x = -radius; x <= radius; x++) {
-            r.SetData({x, z}, true);
-            present.insert({x, z});
+namespace {
+    bool InRangeCoverage(const ChunkResidency& r, const std::set<std::pair<int, int>>& present,
+                         std::map<std::pair<int, int>, int>& count) {
+        std::vector<ChunkResidency::DrawItem> draw;
+        r.CollectDraw(draw);
+        count.clear();
+        for (const auto& d : draw) {
+            const int w = d.unit.Width();
+            for (int dz = 0; dz < w; dz++)
+                for (int dx = 0; dx < w; dx++)
+                    count[{d.unit.x + dx, d.unit.z + dz}]++;
         }
-}
+        for (const auto& p : present)
+            if (!count.count(p))
+                return false;
+        return true;
+    }
 
-static void Settle(ChunkResidency& r, uint64_t& now, ColumnPos cam, float vx = 0, float vz = 0) {
-    for (int i = 0; i < 20; i++) {
-        Plan plan;
-        r.Tick(now, cam, vx, vz, plan);
-        for (const BuildRequest& b : plan.build)
-            r.OnBuilt(b.unit, b.version, b.neighbourMask, 1000);
-        now += 16;
-        if (plan.build.empty() && plan.evict.empty())
-            break;
+    ResidencyConfig SmallConfig() {
+        ResidencyConfig c;
+        c.fullRadius = 3;
+        c.lodStep = 2;
+        c.maxLevel = 2;
+        c.lodRadius = 12;
+        c.hysteresis = 0;
+        c.retainMs = 1000;
+        c.retainBudgetBytes = 1 << 30;
+        c.maxBuildsPerTick = 100;
+        c.maxInFlight = 1000;
+        return c;
+    }
+
+    void Populate(ChunkResidency& r, std::set<std::pair<int, int>>& present, int radius) {
+        for (int z = -radius; z <= radius; z++)
+            for (int x = -radius; x <= radius; x++) {
+                r.SetData({x, z}, true);
+                present.insert({x, z});
+            }
+    }
+
+    void Settle(ChunkResidency& r, uint64_t& now, ColumnPos cam, float vx = 0, float vz = 0) {
+        for (int i = 0; i < 20; i++) {
+            Plan plan;
+            r.Tick(now, cam, vx, vz, plan);
+            for (const BuildRequest& b : plan.build)
+                r.OnBuilt(b.unit, b.version, b.neighbourMask, 1000);
+            now += 16;
+            if (plan.build.empty() && plan.evict.empty())
+                break;
+        }
     }
 }
 
-static void TestLevels() {
+TEST(ChunkSystem, LevelsFollowTheDistance) {
     ChunkResidency r;
     r.Configure(SmallConfig());
-    CHECK(r.LevelForDistance(0) == 0);
-    CHECK(r.LevelForDistance(3) == 0);
-    CHECK(r.LevelForDistance(4) == 1);
-    CHECK(r.LevelForDistance(5) == 1);
-    CHECK(r.LevelForDistance(6) == 2);
-    CHECK(r.LevelForDistance(12) == 2);
-    CHECK(r.LevelForDistance(13) == -1);
+    EXPECT_EQ(r.LevelForDistance(0), 0);
+    EXPECT_EQ(r.LevelForDistance(3), 0);
+    EXPECT_EQ(r.LevelForDistance(4), 1);
+    EXPECT_EQ(r.LevelForDistance(5), 1);
+    EXPECT_EQ(r.LevelForDistance(6), 2);
+    EXPECT_EQ(r.LevelForDistance(12), 2);
+    EXPECT_EQ(r.LevelForDistance(13), -1);
     int prev = 0;
     for (int d = 0; d <= 12; d++) {
-        CHECK(r.LevelForDistance(d) >= prev);
+        EXPECT_GE(r.LevelForDistance(d), prev);
         prev = r.LevelForDistance(d);
     }
 }
 
-static void TestSteadyStateCoverage() {
+TEST(ChunkSystem, StandingStillShowsEverything) {
     ChunkResidency r;
     r.Configure(SmallConfig());
     std::set<std::pair<int, int>> present;
@@ -319,25 +322,27 @@ static void TestSteadyStateCoverage() {
     uint64_t now = 1000;
     Settle(r, now, {0, 0});
     std::map<std::pair<int, int>, int> count;
-    CHECK(InRangeCoverage(r, present, count));
+    EXPECT_TRUE(InRangeCoverage(r, present, count));
     for (const auto& [col, n] : count)
-        CHECK(n == 1);
+        EXPECT_EQ(n, 1);
 
     std::vector<ChunkResidency::DrawItem> draw;
     r.CollectDraw(draw);
     size_t level0 = 0, coarse = 0;
     for (const auto& d : draw)
         (d.unit.level == 0 ? level0 : coarse)++;
-    CHECK(level0 >= 49 && level0 <= 100);
-    CHECK(coarse > 0);
-    CHECK(draw.size() < present.size());
+    EXPECT_GE(level0, 49);
+    EXPECT_LE(level0, 100);
+    EXPECT_GT(coarse, 0);
+    EXPECT_LT(draw.size(), present.size());
 
     Plan plan;
     r.Tick(now, {0, 0}, 0, 0, plan);
-    CHECK(plan.build.empty() && plan.evict.empty());
+    EXPECT_TRUE(plan.build.empty());
+    EXPECT_TRUE(plan.evict.empty());
 }
 
-static void TestBuildOrderAndLimits() {
+TEST(ChunkSystem, BuildsTheNearestFirst) {
     ChunkResidency r;
     ResidencyConfig c = SmallConfig();
     c.maxBuildsPerTick = 5;
@@ -347,28 +352,29 @@ static void TestBuildOrderAndLimits() {
     Populate(r, present, 3);
     Plan plan;
     r.Tick(0, {0, 0}, 0, 0, plan);
-    CHECK(plan.build.size() == 5);
+    ASSERT_EQ(plan.build.size(), 5);
 
-    CHECK(plan.build[0].unit.x == 0 && plan.build[0].unit.z == 0);
+    EXPECT_EQ(plan.build[0].unit.x, 0);
+    EXPECT_EQ(plan.build[0].unit.z, 0);
     for (size_t i = 1; i < plan.build.size(); i++) {
         const auto d = [](const UnitKey& u) {
             return std::max(std::abs(u.x), std::abs(u.z));
         };
-        CHECK(d(plan.build[i - 1].unit) <= d(plan.build[i].unit));
+        EXPECT_LE(d(plan.build[i - 1].unit), d(plan.build[i].unit));
     }
 
     Plan second;
     r.Tick(16, {0, 0}, 0, 0, second);
-    CHECK(second.build.size() == 3);
+    EXPECT_EQ(second.build.size(), 3);
     for (const auto& b : second.build)
         for (const auto& a : plan.build)
-            CHECK(!(a.unit == b.unit));
+            EXPECT_NE(a.unit, b.unit);
     Plan third;
     r.Tick(32, {0, 0}, 0, 0, third);
-    CHECK(third.build.empty());
+    EXPECT_TRUE(third.build.empty());
 }
 
-static void TestRetention() {
+TEST(ChunkSystem, KeepsMeshesUntilReplacementsAreReady) {
     ChunkResidency r;
     r.Configure(SmallConfig());
     std::set<std::pair<int, int>> present;
@@ -376,7 +382,8 @@ static void TestRetention() {
     uint64_t now = 0;
     Settle(r, now, {0, 0});
     const UnitKey distantUnit{0, -3, 0};
-    CHECK(r.HasMesh(distantUnit) && !r.IsRetained(distantUnit));
+    EXPECT_TRUE(r.HasMesh(distantUnit));
+    EXPECT_FALSE(r.IsRetained(distantUnit));
 
     ColumnPos cam{0, 0};
     for (int i = 0; i < 12; i++) {
@@ -384,11 +391,11 @@ static void TestRetention() {
         Settle(r, now, cam);
     }
 
-    CHECK(r.IsRetained(distantUnit));
+    EXPECT_TRUE(r.IsRetained(distantUnit));
     std::vector<ChunkResidency::DrawItem> draw;
     r.CollectDraw(draw);
     for (const auto& d : draw)
-        CHECK(!(d.unit == distantUnit));
+        EXPECT_NE(d.unit, distantUnit);
     const uint64_t revivedBefore = r.Stats().retainedRevived;
 
     for (int i = 0; i < 12; i++) {
@@ -397,30 +404,31 @@ static void TestRetention() {
         r.Tick(now, cam, 0, 0, plan);
         now += 16;
         for (const auto& b : plan.build)
-            CHECK(!(b.unit == distantUnit));
+            EXPECT_NE(b.unit, distantUnit);
         for (const BuildRequest& b : plan.build)
             r.OnBuilt(b.unit, b.version, b.neighbourMask, 1000);
     }
     Plan plan;
     r.Tick(now, cam, 0, 0, plan);
-    CHECK(!r.IsRetained(distantUnit) && r.HasMesh(distantUnit));
-    CHECK(r.Stats().retainedRevived > revivedBefore);
+    EXPECT_FALSE(r.IsRetained(distantUnit));
+    EXPECT_TRUE(r.HasMesh(distantUnit));
+    EXPECT_GT(r.Stats().retainedRevived, revivedBefore);
 
     for (int i = 0; i < 12; i++)
         cam.x += 2;
     Settle(r, now, cam);
-    CHECK(r.IsRetained(distantUnit));
+    EXPECT_TRUE(r.IsRetained(distantUnit));
     now += 5000;
     Plan late;
     r.Tick(now, cam, 0, 0, late);
     bool evicted = false;
     for (const UnitKey& k : late.evict)
         evicted = evicted || k == distantUnit;
-    CHECK(evicted);
-    CHECK(!r.HasMesh(distantUnit));
+    EXPECT_TRUE(evicted);
+    EXPECT_FALSE(r.HasMesh(distantUnit));
 }
 
-static void TestRetentionBudget() {
+TEST(ChunkSystem, RetentionHasABudget) {
     ChunkResidency r;
     ResidencyConfig c = SmallConfig();
     c.retainMs = 1000000;
@@ -434,18 +442,18 @@ static void TestRetentionBudget() {
     ColumnPos cam{100, 0};
     Plan plan;
     r.Tick(now, cam, 0, 0, plan);
-    CHECK(r.Stats().retainedBytes <= 3000);
-    CHECK(r.Stats().retained == 3);
-    CHECK(plan.evict.size() == 46);
+    EXPECT_LE(r.Stats().retainedBytes, 3000);
+    EXPECT_EQ(r.Stats().retained, 3);
+    EXPECT_EQ(plan.evict.size(), 46);
 
     int eastern = 0;
     for (int z = -3; z <= 3; z++)
         if (r.HasMesh({0, 3, z}))
             eastern++;
-    CHECK(eastern == 3);
+    EXPECT_EQ(eastern, 3);
 }
 
-static void TestLookaheadKeepsForwardMeshes() {
+TEST(ChunkSystem, LookaheadKeepsForwardMeshes) {
     ChunkResidency r;
     ResidencyConfig c = SmallConfig();
     c.retainMs = 1000000;
@@ -459,14 +467,14 @@ static void TestLookaheadKeepsForwardMeshes() {
 
     Plan plan;
     r.Tick(now, {60, 0}, -2.0f, 0.0f, plan);
-    CHECK(r.Stats().retained == 1);
+    EXPECT_EQ(r.Stats().retained, 1);
     bool west = false;
     for (int z = -3; z <= 3; z++)
         west = west || r.HasMesh({0, -3, z});
-    CHECK(west);
+    EXPECT_TRUE(west);
 }
 
-static void TestDirtyAndStale() {
+TEST(ChunkSystem, DirtySectionsRebuild) {
     ChunkResidency r;
     r.Configure(SmallConfig());
     std::set<std::pair<int, int>> present;
@@ -476,26 +484,28 @@ static void TestDirtyAndStale() {
     r.MarkDirty({1, 1});
     Plan plan;
     r.Tick(now, {0, 0}, 0, 0, plan);
-    CHECK(plan.build.size() == 1);
-    CHECK(plan.build[0].unit.x == 1 && plan.build[0].unit.z == 1);
+    ASSERT_EQ(plan.build.size(), 1);
+    EXPECT_EQ(plan.build[0].unit.x, 1);
+    EXPECT_EQ(plan.build[0].unit.z, 1);
 
     std::map<std::pair<int, int>, int> count;
-    CHECK(InRangeCoverage(r, present, count));
-    CHECK((count[std::make_pair(1, 1)] == 1));
+    EXPECT_TRUE(InRangeCoverage(r, present, count));
+    EXPECT_EQ(count[std::make_pair(1, 1)], 1);
 }
 
-static void TestNeighbourArrival() {
+TEST(ChunkSystem, ArrivingNeighboursRebuildTheEdge) {
     ChunkResidency r;
     r.Configure(SmallConfig());
     r.SetData({0, 0}, true);
     uint64_t now = 0;
     Plan plan;
     r.Tick(now, {0, 0}, 0, 0, plan);
-    CHECK(plan.build.size() == 1 && plan.build[0].neighbourMask == 0);
+    ASSERT_EQ(plan.build.size(), 1);
+    EXPECT_EQ(plan.build[0].neighbourMask, 0);
     r.OnBuilt(plan.build[0].unit, plan.build[0].version, plan.build[0].neighbourMask, 100);
     Plan quiet;
     r.Tick(now + 16, {0, 0}, 0, 0, quiet);
-    CHECK(quiet.build.empty());
+    EXPECT_TRUE(quiet.build.empty());
 
     r.SetData({1, 0}, true);
     Plan again;
@@ -504,28 +514,28 @@ static void TestNeighbourArrival() {
     for (const auto& b : again.build)
         if (b.unit.x == 0 && b.unit.z == 0) {
             rebuilt = true;
-            CHECK((b.neighbourMask & 2) != 0);
+            EXPECT_NE((b.neighbourMask & 2), 0);
         }
-    CHECK(rebuilt);
+    EXPECT_TRUE(rebuilt);
 }
 
-static void TestFailureBackoff() {
+TEST(ChunkSystem, FailedBuildsWait) {
     ChunkResidency r;
     r.Configure(SmallConfig());
     r.SetData({0, 0}, true);
     Plan plan;
     r.Tick(1000, {0, 0}, 0, 0, plan);
-    CHECK(plan.build.size() == 1);
+    ASSERT_EQ(plan.build.size(), 1);
     r.OnBuildFailed(plan.build[0].unit);
     Plan soon;
     r.Tick(1016, {0, 0}, 0, 0, soon);
-    CHECK(soon.build.empty());
+    EXPECT_TRUE(soon.build.empty());
     Plan later;
     r.Tick(2000, {0, 0}, 0, 0, later);
-    CHECK(later.build.size() == 1);
+    EXPECT_EQ(later.build.size(), 1);
 }
 
-static void TestNoHolesWhileMoving() {
+TEST(ChunkSystem, NoHolesWhileMoving) {
     ChunkResidency r;
     ResidencyConfig c = SmallConfig();
     c.maxBuildsPerTick = 3;
@@ -575,34 +585,9 @@ static void TestNoHolesWhileMoving() {
             if (present.count(p) &&
                 std::max(std::abs(p.first - cam.x), std::abs(p.second - cam.z)) <= c.lodRadius)
                 mustCover.insert(p);
-        CHECK(InRangeCoverage(r, mustCover, count));
+        EXPECT_TRUE(InRangeCoverage(r, mustCover, count));
         wasCovered.clear();
         for (const auto& [col, n] : count)
             wasCovered.insert(col);
     }
-}
-
-int main() {
-    TestSingleBlock();
-    TestSolidSection();
-    TestRandomAgainstNaive();
-    TestWinding();
-    TestExtraKeySplits();
-    TestMaskCache();
-    TestLevels();
-    TestSteadyStateCoverage();
-    TestBuildOrderAndLimits();
-    TestRetention();
-    TestRetentionBudget();
-    TestLookaheadKeepsForwardMeshes();
-    TestDirtyAndStale();
-    TestNeighbourArrival();
-    TestFailureBackoff();
-    TestNoHolesWhileMoving();
-    if (g_failed) {
-        std::fprintf(stderr, "%d check(s) failed\n", g_failed);
-        return 1;
-    }
-    std::puts("chunk_system_selftest ok");
-    return 0;
 }

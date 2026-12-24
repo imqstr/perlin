@@ -8,10 +8,10 @@
 #include "util/FileIo.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
+#include "TempDirectory.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
-#include <chrono>
 #include <filesystem>
-#include <iostream>
 #include <miniz.h>
 #include <vector>
 
@@ -19,27 +19,14 @@ using namespace perlin;
 namespace fs = std::filesystem;
 
 namespace {
-    int failures = 0;
-
-    void Check(bool ok, const char* message) {
-        if (!ok) {
-            std::cerr << message << '\n';
-            ++failures;
-        }
-    }
 
     struct Fixture {
-        fs::path root =
-            fs::temp_directory_path() /
-            ("perlin-grass-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        const perlin::test::TempDirectory temporary;
+        const fs::path& root = temporary.Path();
         fs::path rp = root / "resource_pack";
-        ~Fixture() {
-            std::error_code error;
-            fs::remove_all(root, error);
-        }
 
         static void Write(const fs::path& path, std::string_view content) {
-            Check(file::Write(path, content), "could not write fixture");
+            EXPECT_TRUE(file::Write(path, content)) << "could not write fixture";
         }
 
         template <typename Pixel> void Texture(const char* path, int size, Pixel pixel) {
@@ -56,7 +43,7 @@ namespace {
                 }
             size_t bytes = 0;
             void* png = tdefl_write_image_to_png_file_in_memory(rgba.data(), size, size, 4, &bytes);
-            Check(png != nullptr, "could not encode fixture image");
+            EXPECT_NE(png, nullptr) << "could not encode fixture image";
             if (png)
                 Write(path, {static_cast<const char*>(png), bytes});
             mz_free(png);
@@ -159,7 +146,8 @@ namespace {
         return PackColor(rgb[0] * shade, rgb[1] * shade, rgb[2] * shade);
     }
 
-    bool CheckQuads(const Tessellator& mesh, int x, int y, int z, int tile, uint32_t color, int expected) {
+    testing::AssertionResult HasQuads(const Tessellator& mesh, int x, int y, int z, int tile, uint32_t color,
+                                      int expected) {
         int found = 0;
         for (size_t i = 0; i < mesh.Quads().size(); i++) {
             const QuadInfo& quad = mesh.Quads()[i];
@@ -173,92 +161,122 @@ namespace {
             if (!std::all_of(vertices, vertices + 4, [&](const Vertex& v) {
                     return v.rgba == packed;
                 })) {
-                std::cerr << "grass quad at " << x << ',' << y << ',' << z << " got 0x" << std::hex
-                          << vertices[0].rgba << " expected 0x" << packed << std::dec << '\n';
-                return false;
+                return testing::AssertionFailure()
+                       << std::hex << "got 0x" << vertices[0].rgba << ", expected 0x" << packed;
             }
         }
         // The hand-built cross and bundled double-sided models use two and four quads respectively.
-        const bool ok = found == expected || (expected == 2 && found == 4);
-        if (!ok)
-            std::cerr << "found " << found << " grass quads at " << x << ',' << y << ',' << z << '\n';
-        return ok;
+        if (found != expected && !(expected == 2 && found == 4))
+            return testing::AssertionFailure() << "found " << found << " quads";
+        return testing::AssertionSuccess();
     }
 }
 
-int main() {
-    Fixture fixture;
-    fixture.Assets();
-    const auto rp = fixture.rp.string();
-    BiomeTints tints;
-    Check(tints.EnsureLoaded(rp), "grass biome assets did not load");
-    Check(tints.Grass("minecraft:plains") == TintRgb(0x91bd59), "wrong Java plains grass");
-    Check(tints.Grass("minecraft:roofed_forest") == TintRgb(0x507a32), "wrong Java dark forest grass");
-    Check(tints.Grass("minecraft:pale_garden") == TintRgb(0x778272), "wrong Java pale garden grass");
-    Check(tints.Grass("minecraft:ice_plains") == TintRgb(0x80b497), "wrong Java snowy grass");
-    Check(tints.Grass("minecraft:swampland", 0, 0) == TintRgb(0x6a7039), "wrong Java swamp grass");
-    Check(tints.Grass("fixture:plains") == TintRgb(0x92bc58), "wrong plains climate sample");
-    Check(tints.Grass("fixture:roofed_forest") == TintRgb(0x507932), "wrong dark forest shading");
-    Check(tints.Grass("fixture:cherry_grove") == TintRgb(0xb6db61), "wrong explicit grass color");
-    Check(tints.Grass("fixture:ice_plains") == TintRgb(0xffffff), "white map sample was replaced");
-    Check(tints.Grass("fixture:swampland", 0, 0) == TintRgb(0x6a7039), "wrong swamp color at origin");
-    Check(tints.Grass("fixture:swampland", -10, -10) == TintRgb(0x4c763c),
-          "wrong swamp color at negative coordinates");
-
-    BlockLibrary blocks;
-    if (!blocks.EnsureLoaded((fixture.root / "perlin").string(), rp)) {
-        Check(false, "grass block appearances did not load");
-        return 1;
+class GrassBiomeTest : public testing::Test {
+protected:
+    void SetUp() override {
+        fixture.Assets();
+        rp = fixture.rp.string();
+        ASSERT_TRUE(tints.EnsureLoaded(rp));
+        ASSERT_TRUE(blocks.EnsureLoaded((fixture.root / "perlin").string(), rp));
+        grass = id("minecraft:grass_block");
+        shortGrass = id("minecraft:short_grass");
+        tallLower = tallId(0);
+        tallUpper = tallId(1);
+        Tessellator::SetCaptureQuadInfo(true);
     }
-    auto& palette = BlockPalette::Instance();
-    const auto id = [&](const char* name) {
-        return palette.Intern(BlockPalette::HashState(name, {}));
-    };
-    const auto grass = id("minecraft:grass_block"), shortGrass = id("minecraft:short_grass");
-    const auto tallId = [&](int upper) {
-        return palette.Intern(BlockPalette::HashState(
+    void TearDown() override {
+        TexturePack::Instance().Close();
+    }
+    static uint16_t id(const char* name) {
+        return BlockPalette::Instance().Intern(BlockPalette::HashState(name, {}));
+    }
+    static uint16_t tallId(int upper) {
+        return BlockPalette::Instance().Intern(BlockPalette::HashState(
             "minecraft:tall_grass", {{"upper_block_bit", {BlockPalette::StateValue::Bool, upper, {}}}}));
-    };
-    const auto tallLower = tallId(0), tallUpper = tallId(1);
+    }
+    const BlockAppearance& ground() const {
+        return blocks.Look(grass);
+    }
+    const BlockAppearance& tall() const {
+        return blocks.Look(tallLower);
+    }
 
+    Fixture fixture;
+    std::string rp, error;
+    BiomeTints tints;
+    BlockLibrary blocks;
+    Tessellator mesh;
+    std::array<uint8_t, 4096> biomes{};
+    uint16_t grass = 0, shortGrass = 0, tallLower = 0, tallUpper = 0;
+};
+
+TEST_F(GrassBiomeTest, JavaAndBedrockTints) {
+    EXPECT_EQ(tints.Grass("minecraft:plains"), TintRgb(0x91bd59)) << "wrong Java plains grass";
+    EXPECT_EQ(tints.Grass("minecraft:roofed_forest"), TintRgb(0x507a32)) << "wrong Java dark forest grass";
+    EXPECT_EQ(tints.Grass("minecraft:pale_garden"), TintRgb(0x778272)) << "wrong Java pale garden grass";
+    EXPECT_EQ(tints.Grass("minecraft:ice_plains"), TintRgb(0x80b497)) << "wrong Java snowy grass";
+    EXPECT_EQ(tints.Grass("minecraft:swampland", 0, 0), TintRgb(0x6a7039)) << "wrong Java swamp grass";
+    EXPECT_EQ(tints.Grass("fixture:plains"), TintRgb(0x92bc58)) << "wrong plains climate sample";
+    EXPECT_EQ(tints.Grass("fixture:roofed_forest"), TintRgb(0x507932)) << "wrong dark forest shading";
+    EXPECT_EQ(tints.Grass("fixture:cherry_grove"), TintRgb(0xb6db61)) << "wrong explicit grass color";
+    EXPECT_EQ(tints.Grass("fixture:ice_plains"), TintRgb(0xffffff)) << "white map sample was replaced";
+    EXPECT_EQ(tints.Grass("fixture:swampland", 0, 0), TintRgb(0x6a7039)) << "wrong swamp color at origin";
+    EXPECT_EQ(tints.Grass("fixture:swampland", -10, -10), TintRgb(0x4c763c))
+        << "wrong swamp color at negative coordinates";
+}
+
+TEST_F(GrassBiomeTest, PlantsAndBlocksTakeTheBiomeTint) {
     Level level;
     level.EnsureChunk(0, 0);
     level.SetBlock(4, 0, 4, grass);
     level.SetBlock(8, 0, 8, shortGrass);
     level.SetBlock(12, 0, 12, tallLower);
     level.SetBlock(12, 1, 12, tallUpper);
-    Tessellator::SetCaptureQuadInfo(true);
-    Tessellator mesh;
     mesh.Begin();
     BuildChunkMesh(level, {0, 0}, mesh, &blocks, &tints);
     mesh.End();
-    const auto& ground = blocks.Look(grass);
-    const auto& tall = blocks.Look(tallLower);
-    const auto& held = ground.carriedFaces;
-    Check(held[0] == ground.bottom && held[1] && held[1] != ground.top && held[2] != ground.side,
-          "carried grass must use its own top and sides with dirt below");
-    Check(held[2] == held[3] && held[3] == held[4] && held[4] == held[5], "inconsistent carried sides");
+    const auto& held = ground().carriedFaces;
+    EXPECT_EQ(held[0], ground().bottom) << "carried grass must use its own top and sides with dirt below";
+    EXPECT_TRUE(held[1]);
+    EXPECT_NE(held[1], ground().top);
+    EXPECT_NE(held[2], ground().side);
+    EXPECT_EQ(held[2], held[3]) << "inconsistent carried sides";
+    EXPECT_EQ(held[3], held[4]);
+    EXPECT_EQ(held[4], held[5]);
     std::vector<uint8_t> sidePixels;
-    Check(blocks.TilePixels(held[2], sidePixels) && sidePixels.size() >= 4 && sidePixels[0] == 0 &&
-              sidePixels[1] == 205 && sidePixels[2] == 0 && sidePixels[3] == 255,
-          "carried overlay should use the pack colour without modifying the terrain mask");
+    EXPECT_TRUE(blocks.TilePixels(held[2], sidePixels))
+        << "carried overlay should use the pack colour without modifying the terrain mask";
+    ASSERT_GE(sidePixels.size(), 4);
+    EXPECT_EQ(sidePixels[0], 0);
+    EXPECT_EQ(sidePixels[1], 205);
+    EXPECT_EQ(sidePixels[2], 0);
+    EXPECT_EQ(sidePixels[3], 255);
     const auto cube = BlockGeometry::CarriedCube(held);
-    Check(cube.size() == 6, "missing held cube faces");
-    for (size_t i = 0; i < cube.size(); ++i)
-        Check(cube[i].tile == held[i] && cube[i].dir == i && cube[i].tint == -1, "wrong held face");
-    Check(BlockGeometry::CarriedCube({1, 2, 0, 4, 5, 6}).empty(), "partial cube must use fallback");
-    Check(CheckQuads(mesh, 4, 0, 4, ground.top, 0x92bc58, 1), "wrong tint on grass block top");
-    Check(CheckQuads(mesh, 4, 0, 4, ground.overlayTile, 0x92bc58, 4), "wrong tint on grass side overlay");
-    Check(CheckQuads(mesh, 4, 0, 4, ground.side, 0xffffff, 4), "grass side dirt took the biome tint");
-    Check(CheckQuads(mesh, 4, 0, 4, ground.bottom, 0xffffff, 1), "grass block bottom took the biome tint");
-    Check(CheckQuads(mesh, 8, 0, 8, blocks.Look(shortGrass).side, 0x92bc58, 2), "wrong short grass tint");
-    Check(tall.side == tall.bottom && tall.bottom > 0 &&
-              CheckQuads(mesh, 12, 0, 12, tall.bottom, 0x92bc58, 2),
-          "wrong tall grass lower half");
-    Check(tall.top > 0 && CheckQuads(mesh, 12, 1, 12, tall.top, 0x92bc58, 2), "wrong tall grass upper half");
+    ASSERT_EQ(cube.size(), 6) << "missing held cube faces";
+    for (size_t i = 0; i < cube.size(); ++i) {
+        EXPECT_EQ(cube[i].tile, held[i]) << "wrong held face";
+        EXPECT_EQ(cube[i].dir, i);
+        EXPECT_EQ(cube[i].tint, -1);
+    }
+    EXPECT_TRUE(BlockGeometry::CarriedCube({1, 2, 0, 4, 5, 6}).empty()) << "partial cube must use fallback";
+    EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, ground().top, 0x92bc58, 1)) << "wrong tint on grass block top";
+    EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, ground().overlayTile, 0x92bc58, 4))
+        << "wrong tint on grass side overlay";
+    EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, ground().side, 0xffffff, 4)) << "grass side dirt took the biome tint";
+    EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, ground().bottom, 0xffffff, 1))
+        << "grass block bottom took the biome tint";
+    EXPECT_TRUE(HasQuads(mesh, 8, 0, 8, blocks.Look(shortGrass).side, 0x92bc58, 2))
+        << "wrong short grass tint";
+    EXPECT_EQ(tall().side, tall().bottom) << "wrong tall grass lower half";
+    EXPECT_GT(tall().bottom, 0);
+    EXPECT_TRUE(HasQuads(mesh, 12, 0, 12, tall().bottom, 0x92bc58, 2));
+    EXPECT_GT(tall().top, 0) << "wrong tall grass upper half";
+    EXPECT_TRUE(HasQuads(mesh, 12, 1, 12, tall().top, 0x92bc58, 2));
+}
 
+TEST_F(GrassBiomeTest, SwampsHaveTwoColors) {
     Level swamp;
-    std::array<uint8_t, 4096> biomes;
     biomes.fill(6);
     for (int cx : {-1, 0, 1})
         for (int cz : {-1, 0, 1}) {
@@ -271,11 +289,13 @@ int main() {
     mesh.Begin();
     BuildChunkMesh(swamp, {0, 0}, mesh, &blocks, &tints);
     mesh.End();
-    Check(CheckQuads(mesh, 0, 0, 0, blocks.Look(shortGrass).side, 0x6a7039, 2),
-          "wrong light swamp grass mesh");
-    Check(CheckQuads(mesh, 12, 0, 12, blocks.Look(shortGrass).side, 0x4c763c, 2),
-          "wrong dark swamp grass mesh");
+    EXPECT_TRUE(HasQuads(mesh, 0, 0, 0, blocks.Look(shortGrass).side, 0x6a7039, 2))
+        << "wrong light swamp grass mesh";
+    EXPECT_TRUE(HasQuads(mesh, 12, 0, 12, blocks.Look(shortGrass).side, 0x4c763c, 2))
+        << "wrong dark swamp grass mesh";
+}
 
+TEST_F(GrassBiomeTest, BlendsAcrossChunkBorders) {
     Level border;
     border.EnsureChunk(-1, 0);
     border.SetBlock(-5, 4, 8, shortGrass);
@@ -292,16 +312,18 @@ int main() {
     mesh.Begin();
     BuildChunkMesh(border, {-1, 0}, mesh, &blocks, &tints);
     mesh.End();
-    Check(CheckQuads(mesh, -5, 4, 8, blocks.Look(shortGrass).side, 0x9bc45a, 2),
-          "grass tint omitted the four-block grid sample at the chunk boundary");
-    Check(CheckQuads(mesh, -1, 4, 8, blocks.Look(shortGrass).side, 0xa7ce5d, 2),
-          "grass tint used the wrong weights across the chunk boundary");
-    Check(CheckQuads(mesh, -4, 4, 4, ground.top, 0x9ec65b, 1),
-          "grass block top skipped the three-dimensional blend");
-    Check(CheckQuads(mesh, -4, 4, 12, tall.bottom, 0x9ec65b, 2) &&
-              CheckQuads(mesh, -4, 5, 12, tall.top, 0x9dc65b, 2),
-          "tall grass halves used the wrong height for the blend");
+    EXPECT_TRUE(HasQuads(mesh, -5, 4, 8, blocks.Look(shortGrass).side, 0x9bc45a, 2))
+        << "grass tint omitted the four-block grid sample at the chunk boundary";
+    EXPECT_TRUE(HasQuads(mesh, -1, 4, 8, blocks.Look(shortGrass).side, 0xa7ce5d, 2))
+        << "grass tint used the wrong weights across the chunk boundary";
+    EXPECT_TRUE(HasQuads(mesh, -4, 4, 4, ground().top, 0x9ec65b, 1))
+        << "grass block top skipped the three-dimensional blend";
+    EXPECT_TRUE(HasQuads(mesh, -4, 4, 12, tall().bottom, 0x9ec65b, 2))
+        << "tall grass halves used the wrong height for the blend";
+    EXPECT_TRUE(HasQuads(mesh, -4, 5, 12, tall().top, 0x9dc65b, 2));
+}
 
+TEST_F(GrassBiomeTest, SamplesTheGridAroundTheSubchunkCentre) {
     Level snap;
     snap.EnsureChunk(0, 0);
     snap.SetBlock(5, 4, 8, shortGrass);
@@ -315,9 +337,11 @@ int main() {
     mesh.Begin();
     BuildChunkMesh(snap, {0, 0}, mesh, &blocks, &tints);
     mesh.End();
-    Check(CheckQuads(mesh, 5, 4, 8, blocks.Look(shortGrass).side, 0x9bc45a, 2),
-          "grass blend floored the negative offset from the subchunk center");
+    EXPECT_TRUE(HasQuads(mesh, 5, 4, 8, blocks.Look(shortGrass).side, 0x9bc45a, 2))
+        << "grass blend floored the negative offset from the subchunk center";
+}
 
+TEST_F(GrassBiomeTest, BlendsTheFourMostFrequentBiomes) {
     Level dominant;
     dominant.EnsureChunk(0, 0);
     dominant.SetBlock(8, 0, 8, shortGrass);
@@ -337,9 +361,11 @@ int main() {
     mesh.Begin();
     BuildChunkMesh(dominant, {0, 0}, mesh, &blocks, &tints);
     mesh.End();
-    Check(CheckQuads(mesh, 8, 0, 8, blocks.Look(shortGrass).side, 0x6d893e, 2),
-          "grass blend used the wrong four dominant biome frequencies");
+    EXPECT_TRUE(HasQuads(mesh, 8, 0, 8, blocks.Look(shortGrass).side, 0x6d893e, 2))
+        << "grass blend used the wrong four dominant biome frequencies";
+}
 
+TEST_F(GrassBiomeTest, BiomeUpdatesAboveRebuildTheMesh) {
     Level vertical;
     for (int cx : {0, 1})
         for (int cz : {0, 1})
@@ -351,8 +377,8 @@ int main() {
     oldMesh->Begin();
     BuildChunkMesh(vertical, {0, 0}, *oldMesh, &blocks, &tints, &reuse);
     oldMesh->End();
-    Check(CheckQuads(*oldMesh, 8, 15, 8, blocks.Look(shortGrass).side, 0x92bc58, 2),
-          "wrong grass tint before a vertical biome update");
+    EXPECT_TRUE(HasQuads(*oldMesh, 8, 15, 8, blocks.Look(shortGrass).side, 0x92bc58, 2))
+        << "wrong grass tint before a vertical biome update";
     reuse.mesh = oldMesh;
     biomes.fill(1);
     for (int x = 0; x < 16; ++x)
@@ -365,27 +391,28 @@ int main() {
     mesh.Begin();
     BuildChunkMesh(vertical, {0, 0}, mesh, &blocks, &tints, &reuse);
     mesh.End();
-    Check(reuse.rebuilt == 1 && reuse.copied == 1 &&
-              CheckQuads(mesh, 8, 15, 8, blocks.Look(shortGrass).side, 0x9bc45a, 2),
-          "grass reused a stale mesh after a biome update above the subchunk");
-    Check(CheckQuads(mesh, 8, -12, 8, blocks.Look(shortGrass).side, 0x92bc58, 2),
-          "vertical biome update changed grass in an unaffected subchunk");
+    EXPECT_EQ(reuse.rebuilt, 1) << "grass reused a stale mesh after a biome update above the subchunk";
+    EXPECT_EQ(reuse.copied, 1);
+    EXPECT_TRUE(HasQuads(mesh, 8, 15, 8, blocks.Look(shortGrass).side, 0x9bc45a, 2));
+    EXPECT_TRUE(HasQuads(mesh, 8, -12, 8, blocks.Look(shortGrass).side, 0x92bc58, 2))
+        << "vertical biome update changed grass in an unaffected subchunk";
+}
 
+TEST_F(GrassBiomeTest, PacksReplaceTheGrassMap) {
     BiomeTints serverTints;
-    Check(serverTints.EnsureLoaded(rp, true) && !serverTints.UsesVanillaGrassBlend(),
-          "server-pack biomes selected the stock grass blend");
+    EXPECT_TRUE(serverTints.EnsureLoaded(rp, true)) << "server-pack biomes selected the stock grass blend";
+    EXPECT_FALSE(serverTints.UsesVanillaGrassBlend());
 
     Fixture::Write(fixture.root / "packs/Override/biomes/swampland.client_biome.json", R"({
         "minecraft:client_biome":{"description":{"identifier":"fixture:swampland"},
         "components":{"minecraft:grass_appearance":{"color":{"color_map":"grass"}}}}})");
-    std::string error;
-    Check(TexturePack::Instance().Open((fixture.root / "packs").string(), "Override", error),
-          "grass override pack did not load");
+    EXPECT_TRUE(TexturePack::Instance().Open((fixture.root / "packs").string(), "Override", error))
+        << "grass override pack did not load";
     BiomeTints overrideTints;
-    Check(overrideTints.EnsureLoaded(rp), "grass override biome did not load");
-    Check(overrideTints.Grass("fixture:swampland", 0, 0) == TintRgb(0x92bc58) &&
-              !overrideTints.GrassVariesWithPosition("fixture:swampland"),
-          "the regular grass map did not replace the swamp map");
+    EXPECT_TRUE(overrideTints.EnsureLoaded(rp)) << "grass override biome did not load";
+    EXPECT_EQ(overrideTints.Grass("fixture:swampland", 0, 0), TintRgb(0x92bc58))
+        << "the regular grass map did not replace the swamp map";
+    EXPECT_FALSE(overrideTints.GrassVariesWithPosition("fixture:swampland"));
     Level packBorder;
     packBorder.EnsureChunk(0, 0);
     packBorder.SetBlock(15, 0, 8, shortGrass);
@@ -397,9 +424,11 @@ int main() {
     mesh.Begin();
     BuildChunkMesh(packBorder, {0, 0}, mesh, &blocks, &overrideTints);
     mesh.End();
-    Check(CheckQuads(mesh, 15, 0, 8, blocks.Look(shortGrass).side, 0x99c25a, 2),
-          "custom pack grass lost the second biome column across the chunk edge");
+    EXPECT_TRUE(HasQuads(mesh, 15, 0, 8, blocks.Look(shortGrass).side, 0x99c25a, 2))
+        << "custom pack grass lost the second biome column across the chunk edge";
+}
 
+TEST_F(GrassBiomeTest, JavaPacksKeepTheirOwnSides) {
     // Java packs use independent side and tint-mask images. Exercise the full
     // pack resolver, atlas build and shared mesher, not just the path aliases.
     const auto packs = fixture.root / "packs";
@@ -429,36 +458,32 @@ int main() {
 
     auto checkPack = [&](const std::vector<std::string>& names, int expectedPx, uint32_t expectedBase,
                          uint32_t expectedOverlay, bool transparentMask, bool checkBetterGrass) {
-        Check(TexturePack::Instance().OpenStack(packs.string(), names, error),
-              "Java grass pack did not open");
+        EXPECT_TRUE(TexturePack::Instance().OpenStack(packs.string(), names, error))
+            << "Java grass pack did not open";
         BlockLibrary packed;
         packed.SetTexturePack(true);
-        Check(packed.OwnTilePx() == expectedPx, "grass overlay resolution not included in atlas size");
-        if (!packed.EnsureLoaded((fixture.root / "perlin").string(), rp)) {
-            Check(false, "packed grass block appearances did not load");
-            return;
-        }
+        EXPECT_EQ(packed.OwnTilePx(), expectedPx) << "grass overlay resolution not included in atlas size";
+        ASSERT_TRUE(packed.EnsureLoaded((fixture.root / "perlin").string(), rp));
         const auto& look = packed.Look(grass);
         std::vector<uint8_t> base, overlay;
-        Check(look.overlayTile > 0 && look.overlayFrac > 0 && !look.tintSide,
-              "Java grass side lost its independent untinted base or tint layer");
-        Check(packed.TilePixels(look.side, base) && packed.TilePixels(look.overlayTile, overlay),
-              "packed grass tiles missing");
-        if (base.size() < 4 || overlay.size() < 4)
-            return;
+        EXPECT_GT(look.overlayTile, 0) << "Java grass side lost its independent untinted base or tint layer";
+        EXPECT_GT(look.overlayFrac, 0);
+        EXPECT_FALSE(look.tintSide);
+        EXPECT_TRUE(packed.TilePixels(look.side, base)) << "packed grass tiles missing";
+        EXPECT_TRUE(packed.TilePixels(look.overlayTile, overlay));
+        ASSERT_GE(base.size(), 4);
+        ASSERT_GE(overlay.size(), 4);
         const auto pixel = [](const std::vector<uint8_t>& rgba, size_t i) {
             return (uint32_t(rgba[i + 3]) << 24) | (uint32_t(rgba[i]) << 16) | (uint32_t(rgba[i + 1]) << 8) |
                    uint32_t(rgba[i + 2]);
         };
-        Check(pixel(base, base.size() - 4) == expectedBase, "pack changed the untinted side dirt");
-        Check(pixel(overlay, 0) == expectedOverlay, "wrong grass overlay selected from pack stack");
-        Check(overlay.back() == 0, "grass overlay alpha was lost");
-        Check(!packed.AlphaOf(look.side).holes, "grass base became transparent");
+        EXPECT_EQ(pixel(base, base.size() - 4), expectedBase) << "pack changed the untinted side dirt";
+        EXPECT_EQ(pixel(overlay, 0), expectedOverlay) << "wrong grass overlay selected from pack stack";
+        EXPECT_EQ(overlay.back(), 0) << "grass overlay alpha was lost";
+        EXPECT_FALSE(packed.AlphaOf(look.side).holes) << "grass base became transparent";
         if (transparentMask) {
-            bool allClear = true;
             for (size_t i = 3; i < overlay.size(); i += 4)
-                allClear &= overlay[i] == 0;
-            Check(allClear, "transparent Java overlay incorrectly inherited another mask");
+                ASSERT_EQ(overlay[i], 0);
         }
         Level single;
         single.EnsureChunk(0, 0);
@@ -466,28 +491,29 @@ int main() {
         mesh.Begin();
         BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints);
         mesh.End();
-        Check(CheckQuads(mesh, 4, 0, 4, look.side, 0xffffff, 4), "packed side base got a biome tint");
-        Check(CheckQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 4),
-              "packed grass overlay lost its biome tint");
+        EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, look.side, 0xffffff, 4)) << "packed side base got a biome tint";
+        EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 4))
+            << "packed grass overlay lost its biome tint";
         if (checkBetterGrass) {
             packed.SetBetterGrass(1);
             mesh.Begin();
             BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints);
             mesh.End();
-            Check(CheckQuads(mesh, 4, 0, 4, look.top, 0x92bc58, 5), "Better Grass failed with Java textures");
-            Check(CheckQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 0),
-                  "Better Grass left side overlays");
+            EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, look.top, 0x92bc58, 5))
+                << "Better Grass failed with Java textures";
+            EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 0))
+                << "Better Grass left side overlays";
             mesh.Begin();
             BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints, nullptr, TerrainLighting::BedrockStyle);
             mesh.End();
-            Check(CheckQuads(mesh, 4, 0, 4, look.side, 0xffffff, 0),
-                  "Better Grass must also replace the dirt side in Bedrock style");
+            EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, look.side, 0xffffff, 0))
+                << "Better Grass must also replace the dirt side in Bedrock style";
             packed.SetBetterGrass(0);
             mesh.Begin();
             BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints, nullptr, TerrainLighting::BedrockStyle);
             mesh.End();
-            Check(CheckQuads(mesh, 4, 0, 4, look.side, 0xffffff, 4),
-                  "disabling Better Grass restores the dirt side in Bedrock style");
+            EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, look.side, 0xffffff, 4))
+                << "disabling Better Grass restores the dirt side in Bedrock style";
         }
     };
     checkPack({"LegacyGrass"}, 16, 0xff9b6532, 0xffb0b0b0, false, true);
@@ -497,6 +523,10 @@ int main() {
     checkPack({"OverlayGrass", "LegacyGrass"}, 16, 0xff9b6532, 0, true, true);
     checkPack({"OverlayGrass"}, 16, 0xff835d3c, 0, true, false);
     checkPack({"NativeGrass", "LegacyGrass"}, 16, 0xff835d3c, 0xff777777, false, false);
+}
+
+TEST_F(GrassBiomeTest, BedrockStyleUsesTheClientBiome) {
+    const std::string cherry = "minecraft:cherry_grove";
 
     // Test the actual vanilla registry, rather than the synthetic Bedrock
     // blend fixture above. A bush and short grass share the Java biome tint.
@@ -511,8 +541,8 @@ int main() {
                       "minecraft:sky_color":{"sky_color":"#66aaff"},
                       "minecraft:fog_appearance":{"fog_identifier":"fixture:mist"}}}})");
     BiomeTints javaTints;
-    Check(javaTints.EnsureLoaded(rp) && !javaTints.UsesVanillaGrassBlend(),
-          "Java biome blending not selected");
+    EXPECT_TRUE(javaTints.EnsureLoaded(rp)) << "Java biome blending not selected";
+    EXPECT_FALSE(javaTints.UsesVanillaGrassBlend());
     Level javaLevel;
     javaLevel.EnsureChunk(0, 0);
     javaLevel.SetBlock(4, 0, 4, shortGrass);
@@ -523,13 +553,13 @@ int main() {
     mesh.Begin();
     BuildChunkMesh(javaLevel, {0, 0}, mesh, &blocks, &javaTints);
     mesh.End();
-    Check(CheckQuads(mesh, 4, 0, 4, -1, 0xb6db61, 2), "short grass lacks Java cherry tint");
-    Check(CheckQuads(mesh, 8, 0, 8, -1, 0xb6db61, 2), "bush lacks Java cherry tint");
+    EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, -1, 0xb6db61, 2)) << "short grass lacks Java cherry tint";
+    EXPECT_TRUE(HasQuads(mesh, 8, 0, 8, -1, 0xb6db61, 2)) << "bush lacks Java cherry tint";
 
-    const std::string cherry = "minecraft:cherry_grove";
     const auto* appearance = javaTints.Appearance(cherry);
-    Check(appearance && appearance->sky == TintRgb(0x66aaff) && appearance->fog == "fixture:mist",
-          "client biome sky and fog are available to the Bedrock profile");
+    ASSERT_TRUE(appearance) << "client biome sky and fog are available to the Bedrock profile";
+    EXPECT_EQ(appearance->sky, TintRgb(0x66aaff));
+    EXPECT_EQ(appearance->fog, "fixture:mist");
     Fixture::Write(fixture.rp / "fogs/mist.json", R"({"minecraft:fog_settings":{
         "description":{"identifier":"fixture:mist"},"distance":{
           "air":{"fog_start":0.1,"fog_end":0.9,"render_distance_type":"render","fog_color":"#ff0000"},
@@ -543,23 +573,29 @@ int main() {
     const std::vector<std::string> mist{appearance ? appearance->fog : ""};
     const auto air = fogs.Resolve(mist, FogType::Air);
     const auto rain = fogs.Resolve(mist, FogType::Weather);
-    Check(air.relative && air.end == 0.9f && air.color == glm::vec3(1, 0, 0), "wrong biome air fog");
-    Check(!rain.relative && rain.start == 2 && rain.end == 16 && rain.color == air.color,
-          "weather did not override biome air distances");
+    EXPECT_TRUE(air.relative) << "wrong biome air fog";
+    EXPECT_EQ(air.end, 0.9f);
+    EXPECT_EQ(air.color, glm::vec3(1, 0, 0));
+    EXPECT_FALSE(rain.relative) << "weather did not override biome air distances";
+    EXPECT_EQ(rain.start, 2);
+    EXPECT_EQ(rain.end, 16);
+    EXPECT_EQ(rain.color, air.color);
     const auto camera = fogs.Resolve({"fixture:server"}, FogType::Air, air);
-    Check(camera.relative && camera.end == air.end && camera.color == glm::vec3(0, 1, 0),
-          "camera fog lost inherited biome distances");
-    Check(
-        fogs.Resolve(mist, FogType::Lava).end == 1 && fogs.Resolve(mist, FogType::LavaResistance).end == 4 &&
-            fogs.Resolve(mist, FogType::Water).end == 12 && fogs.Resolve(mist, FogType::PowderSnow).end == 3,
-        "wrong fluid or powder snow fog");
-    Check(javaTints.Water(cherry) == TintRgb(0x2266ff) && javaTints.WaterOpacity(cherry) == 0.4f,
-          "water uses the biome surface color and opacity");
-    Check(javaTints.Foliage(cherry, true) == TintRgb(0x338822), "Bedrock foliage ignores Java tint tables");
+    EXPECT_TRUE(camera.relative) << "camera fog lost inherited biome distances";
+    EXPECT_EQ(camera.end, air.end);
+    EXPECT_EQ(camera.color, glm::vec3(0, 1, 0));
+    EXPECT_EQ(fogs.Resolve(mist, FogType::Lava).end, 1) << "wrong fluid or powder snow fog";
+    EXPECT_EQ(fogs.Resolve(mist, FogType::LavaResistance).end, 4);
+    EXPECT_EQ(fogs.Resolve(mist, FogType::Water).end, 12);
+    EXPECT_EQ(fogs.Resolve(mist, FogType::PowderSnow).end, 3);
+    EXPECT_EQ(javaTints.Water(cherry), TintRgb(0x2266ff)) << "water uses the biome surface color and opacity";
+    EXPECT_EQ(javaTints.WaterOpacity(cherry), 0.4f);
+    EXPECT_EQ(javaTints.Foliage(cherry, true), TintRgb(0x338822))
+        << "Bedrock foliage ignores Java tint tables";
     mesh.Begin();
     BuildChunkMesh(javaLevel, {0, 0}, mesh, &blocks, &javaTints, nullptr, TerrainLighting::BedrockStyle);
     mesh.End();
-    Check(CheckQuads(mesh, 4, 0, 4, -1, 0x448822, 2), "Bedrock style uses the client biome grass tint");
+    EXPECT_TRUE(HasQuads(mesh, 4, 0, 4, -1, 0x448822, 2)) << "Bedrock style uses the client biome grass tint";
     const auto closeEnough = [](float a, float b) {
         return std::abs(a - b) < 0.00001f;
     };
@@ -572,13 +608,13 @@ int main() {
             ++count;
             for (int k = 0; k < 4; ++k) {
                 const auto& v = mesh.Vertices()[4 * i + k];
-                Check(closeEnough(std::abs(v.x - cx), 0.45f) && closeEnough(std::abs(v.z - cz), 0.45f) &&
-                          (closeEnough(v.y, bottom) || closeEnough(v.y, bottom + 1)),
-                      "wrong Bedrock plant vertex");
-                Check(static_cast<int>(v.light >> 16) == tile, "wrong Bedrock plant texture");
+                EXPECT_TRUE(closeEnough(std::abs(v.x - cx), 0.45f)) << "wrong Bedrock plant vertex";
+                EXPECT_TRUE(closeEnough(std::abs(v.z - cz), 0.45f));
+                EXPECT_TRUE(closeEnough(v.y, bottom) || closeEnough(v.y, bottom + 1));
+                EXPECT_EQ(static_cast<int>(v.light >> 16), tile) << "wrong Bedrock plant texture";
             }
         }
-        Check(count == 2, "expected two Bedrock crossed planes");
+        EXPECT_EQ(count, 2) << "expected two Bedrock crossed planes";
     };
     checkCross(4, 0, 4, 4.3833333f, -0.20916667f, 4.6166667f, blocks.Look(shortGrass).side);
     javaLevel.SetBlock(12, 0, 12, tallLower);
@@ -587,17 +623,17 @@ int main() {
     BuildChunkMesh(javaLevel, {0, 0}, mesh, &blocks, &javaTints, nullptr,
                    TerrainLighting::BedrockStyleJavaLighting);
     mesh.End();
-    checkCross(12, 0, 12, 12.75f, 0, 12.35f, tall.bottom);
-    checkCross(12, 1, 12, 12.75f, 1, 12.35f, tall.top);
+    checkCross(12, 0, 12, 12.75f, 0, 12.35f, tall().bottom);
+    checkCross(12, 1, 12, 12.75f, 1, 12.35f, tall().top);
     using namespace mesh_detail;
     const auto flower = BedrockPlantOffset(BedrockPlant("minecraft:poppy"), 4, 0, 4);
-    Check(closeEnough(flower.x, -0.11666667f) && closeEnough(flower.z, 0.11666667f) && flower.y == 0,
-          "flowers should only shift horizontally");
+    EXPECT_TRUE(closeEnough(flower.x, -0.11666667f)) << "flowers should only shift horizontally";
+    EXPECT_TRUE(closeEnough(flower.z, 0.11666667f));
+    EXPECT_EQ(flower.y, 0);
     const auto fern = BedrockPlantOffset(BedrockPlant("minecraft:fern"), -5, 4, 8);
-    Check(closeEnough(fern.x, -0.01666667f) && closeEnough(fern.y, -0.05333333f) &&
-              closeEnough(fern.z, -0.25f),
-          "wrong fern offset at negative coordinates");
-    Check(BedrockPlant("fixture:short_grass") == PlantPlacement::None, "custom plant was overridden");
-    Check(javaTints.Grass(cherry) == TintRgb(0xb6db61), "Bedrock meshing leaves the Java palette intact");
-    return failures ? 1 : 0;
+    EXPECT_TRUE(closeEnough(fern.x, -0.01666667f)) << "wrong fern offset at negative coordinates";
+    EXPECT_TRUE(closeEnough(fern.y, -0.05333333f));
+    EXPECT_TRUE(closeEnough(fern.z, -0.25f));
+    EXPECT_EQ(BedrockPlant("fixture:short_grass"), PlantPlacement::None) << "custom plant was overridden";
+    EXPECT_EQ(javaTints.Grass(cherry), TintRgb(0xb6db61)) << "Bedrock meshing leaves the Java palette intact";
 }

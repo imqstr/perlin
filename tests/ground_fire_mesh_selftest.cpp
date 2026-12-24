@@ -3,13 +3,13 @@
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
+#include "TempDirectory.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <miniz.h>
 #include <string>
 #include <string_view>
@@ -18,26 +18,16 @@ namespace fs = std::filesystem;
 using namespace perlin;
 
 namespace {
-    bool Write(const fs::path& path, std::string_view contents) {
+    void Write(const fs::path& path, std::string_view contents) {
         fs::create_directories(path.parent_path());
         std::ofstream out(path, std::ios::binary);
         out.write(contents.data(), static_cast<std::streamsize>(contents.size()));
-        return out.good();
+        ASSERT_TRUE(out.good()) << path;
     }
 
-    struct Fixture {
-        fs::path root = fs::temp_directory_path() /
-                        ("perlin-ground-fire-" +
-                         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-        fs::path pack = root / "resource_pack";
-
-        ~Fixture() {
-            std::error_code error;
-            fs::remove_all(root, error);
-        }
-
-        bool Prepare() const {
-            if (!Write(root / "metadata/vanilladata_modules/mojang-blocks.json", R"({
+    void WritePack(const fs::path& root) {
+        const fs::path pack = root / "resource_pack";
+        Write(root / "metadata/vanilladata_modules/mojang-blocks.json", R"({
                     "block_properties":[
                         {"name":"wall_connection_type_east","type":"string","values":[{"value":"none"},{"value":"short"},{"value":"tall"}]},
                         {"name":"wall_connection_type_north","type":"string","values":[{"value":"none"},{"value":"short"},{"value":"tall"}]},
@@ -52,46 +42,41 @@ namespace {
                     {"name":"wall_connection_type_west"},{"name":"wall_post_bit"}]},
                     {"name":"minecraft:netherrack"},{"name":"minecraft:soul_sand"},{"name":"minecraft:soul_soil"},
                     {"name":"minecraft:fire","properties":[{"name":"age"},{"name":"minecraft:connection_north"}]},
-                    {"name":"minecraft:soul_fire","properties":[{"name":"age"}]}]})") ||
-                !Write(pack / "blocks.json", R"({
+                    {"name":"minecraft:soul_fire","properties":[{"name":"age"}]}]})");
+        Write(pack / "blocks.json", R"({
                     "test_wall":{"textures":"ground"},
                     "netherrack":{"textures":"ground"},
                     "soul_sand":{"textures":"ground"},
                     "soul_soil":{"textures":"ground"},
                     "fire":{"textures":{"up":"fire_0","side":"fire_0","down":"fire_1"}},
-                    "soul_fire":{"textures":{"up":"soul_fire_0","side":"soul_fire_0","down":"soul_fire_1"}}})") ||
-                !Write(pack / "textures/terrain_texture.json", R"({"texture_data":{
+                    "soul_fire":{"textures":{"up":"soul_fire_0","side":"soul_fire_0","down":"soul_fire_1"}}})");
+        Write(pack / "textures/terrain_texture.json", R"({"texture_data":{
                     "ground":{"textures":"textures/blocks/ground"},
                     "fire_0":{"textures":"textures/blocks/fire_0"},
                     "fire_1":{"textures":"textures/blocks/fire_1"},
                     "soul_fire_0":{"textures":"textures/blocks/soul_fire_0"},
-                    "soul_fire_1":{"textures":"textures/blocks/soul_fire_1"}}})"))
-                return false;
-            std::array<unsigned char, 16 * 16 * 4> pixels;
-            pixels.fill(255);
-            unsigned char red = 0;
-            for (const char* name : {"ground", "fire_0", "fire_1", "soul_fire_0", "soul_fire_1"}) {
-                pixels[0] = red++;
-                size_t size = 0;
-                void* png = tdefl_write_image_to_png_file_in_memory(pixels.data(), 16, 16, 4, &size);
-                if (!png)
-                    return false;
-                const bool ok = Write(pack / "textures/blocks" / (std::string(name) + ".png"),
-                                      {static_cast<const char*>(png), size});
-                mz_free(png);
-                if (!ok)
-                    return false;
-            }
-            return true;
+                    "soul_fire_1":{"textures":"textures/blocks/soul_fire_1"}}})");
+        std::array<unsigned char, 16 * 16 * 4> pixels;
+        pixels.fill(255);
+        unsigned char red = 0;
+        for (const char* name : {"ground", "fire_0", "fire_1", "soul_fire_0", "soul_fire_1"}) {
+            pixels[0] = red++;
+            size_t size = 0;
+            void* png = tdefl_write_image_to_png_file_in_memory(pixels.data(), 16, 16, 4, &size);
+            ASSERT_TRUE(png);
+            Write(pack / "textures/blocks" / (std::string(name) + ".png"),
+                  {static_cast<const char*>(png), size});
+            mz_free(png);
         }
-    };
+    }
 
     uint16_t BlockId(const char* name) {
         return BlockPalette::Instance().Intern(BlockPalette::HashState(name, {}));
     }
 
     // A synthetic wall has no bundled model, forcing the procedural mesh path.
-    bool CheckWall(const Tessellator& mesh, int x, std::array<float, 3> min, std::array<float, 3> max) {
+    testing::AssertionResult HasWall(const Tessellator& mesh, int x, std::array<float, 3> min,
+                                     std::array<float, 3> max) {
         std::array<float, 3> lo{16, 16, 16}, hi{};
         for (size_t i = 0; i < mesh.Quads().size(); ++i) {
             const QuadInfo& quad = mesh.Quads()[i];
@@ -109,18 +94,22 @@ namespace {
                 // Each edge must span exactly its own length on the tile.
                 const float length = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
                 if (length == 0 || std::abs(length - std::hypot(a.u - b.u, a.v - b.v)) > 0.0001f)
-                    return false;
+                    return testing::AssertionFailure() << "quad " << i << " has a wrong texture scale";
                 if (a.y != b.y && std::abs(a.v - (2 - a.y)) > 0.0001f)
-                    return false;
+                    return testing::AssertionFailure() << "quad " << i << " has a wrong texture height";
             }
         }
-        return lo == min && hi == max;
+        if (lo != min || hi != max)
+            return testing::AssertionFailure()
+                   << "bounds are " << testing::PrintToString(lo) << " to " << testing::PrintToString(hi);
+        return testing::AssertionSuccess();
     }
 
-    bool CheckFire(const Tessellator& mesh, const BlockLibrary& blocks, uint16_t fire, int x, int y, int z) {
+    testing::AssertionResult HasFire(const Tessellator& mesh, const BlockLibrary& blocks, uint16_t fire,
+                                     int x, int y, int z) {
         const auto& appearance = blocks.Look(fire);
         if (appearance.top <= 0 || appearance.bottom <= 0 || appearance.top == appearance.bottom)
-            return false;
+            return testing::AssertionFailure() << "fire needs two textures";
 
         // The narrow axis identifies each strip, including its base and top offsets.
         struct Strip {
@@ -150,7 +139,7 @@ namespace {
             if (quad.block != fire || quad.bx != x || quad.by != y || quad.bz != z)
                 continue;
             if (found == expected.size() || quad.layer != static_cast<uint8_t>(RenderLayer::Cutout))
-                return false;
+                return testing::AssertionFailure() << "quad " << i << " is not an expected cutout quad";
             const Strip& strip = expected[found++];
             const auto tile = static_cast<uint32_t>(strip.bottomTexture ? appearance.bottom : appearance.top);
             for (int corner = 0; corner < 4; ++corner) {
@@ -165,21 +154,23 @@ namespace {
                     !approxEqual(across, tip ? strip.top : strip.base) ||
                     !approxEqual(v.u, highU ? 1.0f : 0.0f) || !approxEqual(v.v, tip ? 0.0f : 1.0f) ||
                     (v.light >> 16) != tile)
-                    return false;
+                    return testing::AssertionFailure()
+                           << "strip " << found - 1 << " corner " << corner << " at " << v.x << "," << v.y
+                           << "," << v.z << " uv " << v.u << "," << v.v;
             }
         }
-        return found == expected.size();
+        if (found != expected.size())
+            return testing::AssertionFailure() << "found " << found << " strips";
+        return testing::AssertionSuccess();
     }
 }
 
-int main() {
-    const Fixture fixture;
+TEST(GroundFireMesh, WallsAndFireMatchBedrock) {
+    const perlin::test::TempDirectory temporary;
+    const auto& root = temporary.Path();
+    WritePack(root);
     BlockLibrary blocks;
-    if (!fixture.Prepare() ||
-        !blocks.EnsureLoaded((fixture.root / "perlin").string(), fixture.pack.string())) {
-        std::cerr << "Could not load the fire mesh fixture\n";
-        return 1;
-    }
+    ASSERT_TRUE(blocks.EnsureLoaded((root / "perlin").string(), (root / "resource_pack").string()));
 
     const BlockPalette::StateValue age{BlockPalette::StateValue::Int, 0, {}};
     const BlockPalette::StateValue north{BlockPalette::StateValue::Bool, 1, {}};
@@ -216,21 +207,12 @@ int main() {
     mesh.Begin();
     BuildChunkMesh(level, {-1, 0}, mesh, &blocks, nullptr);
     mesh.End();
-    if (!CheckWall(mesh, -12, {4, 0, 4}, {12, 16, 12}) || !CheckWall(mesh, -9, {5, 0, 0}, {11, 14, 16}) ||
-        !CheckWall(mesh, -6, {0, 0, 5}, {16, 16, 11}) || !CheckWall(mesh, -3, {0, 0, 4}, {12, 16, 16})) {
-        std::cerr << "Fallback wall geometry or texture scale is incorrect\n";
-        return 1;
-    }
-    if (!CheckWall(mesh, -15, {4, 0, 4}, {12, 16, 16})) {
-        std::cerr << "The end of a wall lost its post\n";
-        return 1;
-    }
-    if (!CheckFire(mesh, blocks, fire, -12, 1, 3)) {
-        std::cerr << "Ground fire did not match the Bedrock strips\n";
-        return 1;
-    }
-    if (!CheckFire(mesh, blocks, soulFire, -8, 1, 8) || !CheckFire(mesh, blocks, soulFire, -4, 1, 13)) {
-        std::cerr << "Ground soul fire did not match the Bedrock strips\n";
-        return 1;
-    }
+    EXPECT_TRUE(HasWall(mesh, -12, {4, 0, 4}, {12, 16, 12})) << "a lone post";
+    EXPECT_TRUE(HasWall(mesh, -9, {5, 0, 0}, {11, 14, 16}));
+    EXPECT_TRUE(HasWall(mesh, -6, {0, 0, 5}, {16, 16, 11}));
+    EXPECT_TRUE(HasWall(mesh, -3, {0, 0, 4}, {12, 16, 16}));
+    EXPECT_TRUE(HasWall(mesh, -15, {4, 0, 4}, {12, 16, 16})) << "The end of a wall lost its post";
+    EXPECT_TRUE(HasFire(mesh, blocks, fire, -12, 1, 3));
+    EXPECT_TRUE(HasFire(mesh, blocks, soulFire, -8, 1, 8));
+    EXPECT_TRUE(HasFire(mesh, blocks, soulFire, -4, 1, 13));
 }

@@ -1,16 +1,12 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/blocks/BiomeTints.hpp"
 #include "client/systems/blocks/GrassSideBase.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
-#include <cassert>
 #include <cstdint>
-#include <cstdio>
 #include <vector>
 
-int main() {
+TEST(GrassSideBase, TintsTheMaskedPixels) {
     using namespace perlin;
 
     // Texel 0 is grey grass artwork under the mask, texel 1 is dirt outside it,
@@ -30,12 +26,17 @@ int main() {
         100, 200, 50, 255, //
         90,  60,  40, 255,
     };
-    assert(tile == expected);
+    EXPECT_EQ(tile, expected);
+}
+
+TEST(GrassSideBase, UsesTheDefaultGrassColor) {
+    using namespace perlin;
 
     // The default grass color never darkens a grass texel to the grey seam colour and keeps it in range.
     std::vector<uint8_t> white = {255, 255, 255, 255};
     TintGrassSideBase(white, BiomeTints::kDefaultGrass);
-    assert(white[0] == 0x91 && white[1] == 0xbd && white[2] == 0x59 && white[3] == 255);
-
-    std::puts("grass side base tint passed");
+    EXPECT_EQ(white[0], 0x91);
+    EXPECT_EQ(white[1], 0xbd);
+    EXPECT_EQ(white[2], 0x59);
+    EXPECT_EQ(white[3], 255);
 }
