@@ -168,6 +168,8 @@ namespace perlin::gpu {
         static_assert(kLayers.size() == std::tuple_size_v<decltype(RecordBlock::runs)>);
         struct Entry : RecordBlock {
             uint32_t caveSlot = ~0u;
+            // Valid after SyncChunks until the store changes again.
+            const ChunkMeshStore::Chunk* chunk = nullptr;
         };
         struct Key {
             int64_t key;
@@ -245,6 +247,7 @@ namespace perlin::gpu {
         uint32_t caveHigh = 0;
         std::vector<uint32_t> caveBits, caveUploaded;
         uint64_t caveBuilt = ~0ull;
+        bool cavePending = false;
         bool resync = true;
         std::vector<std::pair<uint32_t, uint32_t>> dirtyRanges;
 

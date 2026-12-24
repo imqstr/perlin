@@ -190,10 +190,8 @@ namespace perlin::gpu {
                 return false;
         if (graphPipeline && chunkTableDirty)
             UploadChunkTable();
-        if (in.caveCulling && caveBuilt != meshes->CaveEpoch()) {
+        if (in.caveCulling && (cavePending || caveBuilt != meshes->CaveEpoch()))
             UploadCave();
-            caveBuilt = meshes->CaveEpoch();
-        }
         // Estimate visible work, not the entire resident terrain (which may
         // mostly be behind the camera). Amortize the CPU probe across frames.
         if (in.adaptiveOcclusion && in.occlusion) {

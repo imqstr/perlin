@@ -533,11 +533,13 @@ namespace perlin::gpu {
                 ready = false;
                 return;
             }
-            caveBuilt = ~0ull;
+            caveBits[caveSlot] = g.secVis;
+            cavePending = true;
         }
         BuildRecords(g, key.lod, caveSlot, built);
         Entry e;
         e.caveSlot = caveSlot;
+        e.chunk = &g;
         e.size = static_cast<uint32_t>(built.size());
         if (e.size) {
             static_cast<RecordBlock&>(e) =
@@ -803,14 +805,15 @@ namespace perlin::gpu {
     }
 
     void GpuTerrain::UploadCave() {
+        if (caveBuilt != meshes->CaveEpoch()) {
+            for (const auto& [key, e] : entries)
+                if (e.caveSlot != ~0u)
+                    caveBits[e.caveSlot] = e.chunk->secVis;
+            caveBuilt = meshes->CaveEpoch();
+        }
+        cavePending = false;
         if (caveHigh == 0)
             return;
-        for (const auto& [key, e] : entries) {
-            if (key.lod || e.caveSlot == ~0u)
-                continue;
-            const auto it = meshes->ChunkMap().find(key.key);
-            caveBits[e.caveSlot] = it == meshes->ChunkMap().end() ? ~0u : it->second.secVis;
-        }
         const std::span<const uint32_t> current(caveBits.data(), caveHigh);
         submission::DirtySpans(
             current, std::span<const uint32_t>(caveUploaded), 16, [&](size_t first, size_t count) {
