@@ -500,18 +500,7 @@ namespace {
             for (int step = 1; step <= 400 * 4; ++step) {
                 pack.used = step / 4.0f;
                 pack.prepare();
-                // The game overshoots more in the middle of `ease_in_out_back` than the engine of the packs.
-                const double x = 2 * std::min(pack.used / static_cast<float>(item.spear->raiseTicks), 1.0f);
-                const auto back = [](double u, double over) {
-                    return u * u * ((over + 1) * u - over) / 2;
-                };
-                const auto raised = [&](double over) {
-                    return x < 1 ? back(x, over) : 1 - back(2 - x, over);
-                };
-                pack.set("fp_melee_spear_use_item_rotation_z",
-                         pack.get("fp_melee_spear_use_item_rotation_z") -
-                             60 * (raised(1.70158 * 1.525) - raised(1.70158)));
-                ASSERT_LT(gap(shown(0, pack.used), expected(true, false), 16), 32 * exact) << name << step;
+                ASSERT_LT(gap(shown(0, pack.used), expected(true, false), 16), 16 * exact) << name << step;
             }
         }
     }
