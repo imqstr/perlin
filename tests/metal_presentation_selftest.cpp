@@ -1,27 +1,30 @@
 #include "client/systems/renderer/gpu/device/MetalPresentation.hpp"
 
-int main() {
+#include <gtest/gtest.h>
+
+TEST(MetalPresentation, OlderSwapchainsReportNothing) {
     using perlin::gpu::MetalPresentation;
     struct Legacy {
     } legacy;
     MetalPresentation::Configure(legacy);
-    if (MetalPresentation::TakeDisplayed() != -1)
-        return 1;
+    EXPECT_EQ(MetalPresentation::TakeDisplayed(), -1);
+}
+
+TEST(MetalPresentation, CountsPresentedFrames) {
+    using perlin::gpu::MetalPresentation;
 
     struct Swapchain {
         bool async_acquire = false;
         void (*on_presented)(bool) noexcept = nullptr;
     } sc;
     MetalPresentation::Configure(sc);
-    if (!sc.async_acquire || !sc.on_presented)
-        return 2;
+    EXPECT_TRUE(sc.async_acquire);
+    EXPECT_TRUE(sc.on_presented);
     sc.on_presented(false);
-    if (MetalPresentation::TakeDisplayed() != 0)
-        return 3;
+    EXPECT_EQ(MetalPresentation::TakeDisplayed(), 0);
     sc.on_presented(true);
     sc.on_presented(false);
     sc.on_presented(true);
-    if (MetalPresentation::TakeDisplayed() != 2 || MetalPresentation::TakeDisplayed() != -1)
-        return 4;
-    return 0;
+    EXPECT_EQ(MetalPresentation::TakeDisplayed(), 2);
+    EXPECT_EQ(MetalPresentation::TakeDisplayed(), -1);
 }

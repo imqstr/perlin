@@ -2,8 +2,8 @@
 #include "client/systems/renderer/gpu/passes/SkinWorkPolicy.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainRecordSummary.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
-#include <cstdio>
 #include <numeric>
 #include <random>
 #include <unordered_set>
@@ -57,7 +57,7 @@ namespace {
     };
 }
 
-int main() {
+TEST(TerrainRecords, CommandBoundCoversEveryMask) {
     std::mt19937_64 random(12378);
     uint64_t oldBound = 0, newBound = 0;
     size_t terrainChecks = 0;
@@ -70,8 +70,7 @@ int main() {
         oldBound += LocalRunBound(std::accumulate(faces.begin(), faces.end(), 0u), std::min(groups, 4u));
         newBound += TerrainRecordCommandBound(TerrainRecordFlags(false, faces), faces);
         for (uint32_t mask = 0; mask < 128; ++mask) {
-            if (!CheckBound(faces, mask))
-                return 1;
+            ASSERT_TRUE(CheckBound(faces, mask));
             ++terrainChecks;
         }
     }
@@ -80,12 +79,13 @@ int main() {
         for (auto& face : faces)
             if (random() % 3)
                 face = 6 * static_cast<uint32_t>(random() % (i % 7 ? 30000 : 2000000));
-        if (!CheckBound(faces, static_cast<uint32_t>(random() % 128)))
-            return 2;
+        ASSERT_TRUE(CheckBound(faces, static_cast<uint32_t>(random() % 128)));
         ++terrainChecks;
     }
-    std::printf("%zu terrain command bounds; exhaustive mask reservations %llu -> %llu\n", terrainChecks,
-                static_cast<unsigned long long>(oldBound), static_cast<unsigned long long>(newBound));
+}
+
+TEST(ChunkChanges, AreASet) {
+    std::mt19937_64 random(12378);
 
     ChunkChangeSet changes;
     std::unordered_set<Key, Hash> reference;
@@ -98,12 +98,14 @@ int main() {
         for (size_t i = 0; i < n; ++i) {
             const int64_t key = static_cast<int64_t>(random() % 4000) - 2000;
             const bool lod = random() % 2 != 0;
-            if (changes.Insert(key, lod) != reference.insert({key, lod}).second)
-                return 3;
+            ASSERT_EQ(changes.Insert(key, lod), reference.insert({key, lod}).second);
             ++chunkChecks;
         }
     }
-    std::printf("%zu exact chunk insertion/order checks\n", chunkChecks);
+}
+
+TEST(SkinBatches, OrderIsStable) {
+    std::mt19937_64 random(12378);
 
     std::vector<SkinBatchInput> jobs;
     std::vector<uint32_t> order, expected;
@@ -125,8 +127,6 @@ int main() {
             return key(jobs[a]) < key(jobs[b]);
         });
         OrderSkinBatches(jobs, order);
-        if (order != expected)
-            return 4;
+        ASSERT_EQ(order, expected);
     }
-    std::puts("2000 skin batch order comparisons passed");
 }

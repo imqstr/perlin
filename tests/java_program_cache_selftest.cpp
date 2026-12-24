@@ -1,21 +1,12 @@
 #include "client/systems/renderer/gpu/pack/JavaProgramCache.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 
 namespace {
     using perlin::gpu::program_cache::Program;
-
-    int failures = 0;
-
-    void Check(bool ok, const char* what) {
-        if (!ok) {
-            std::fprintf(stderr, "FAIL: %s\n", what);
-            failures++;
-        }
-    }
 
     Program Sample() {
         Program p;
@@ -53,7 +44,7 @@ namespace {
     }
 }
 
-int main() {
+TEST(JavaProgramCache, RoundTripsEveryStage) {
     namespace pc = perlin::gpu::program_cache;
     const std::filesystem::path dir =
         std::filesystem::temp_directory_path() / "perlin_program_cache_selftest";
@@ -63,32 +54,34 @@ int main() {
     const Program original = Sample();
     pc::Store(file, original);
     const auto loaded = pc::Load(file);
-    Check(loaded.has_value(), "stored program loads back");
+    EXPECT_TRUE(loaded.has_value()) << "stored program loads back";
     if (loaded) {
-        Check(loaded->uniformRegs == original.uniformRegs, "uniform registers survive");
-        Check(loaded->uniforms.size() == 1 && loaded->uniforms[0].name == "gbufferModelView",
-              "uniforms survive");
-        Check(loaded->drawBuffers == original.drawBuffers, "draw buffers survive");
-        Check(loaded->samplers.size() == 1 && loaded->samplers[0].shadow && loaded->samplers[0].slot == 5,
-              "samplers survive");
-        Check(loaded->images == original.images, "images survive");
-        Check(loaded->vertex == original.vertex && loaded->fragment == original.fragment, "code survives");
+        EXPECT_EQ(loaded->uniformRegs, original.uniformRegs) << "uniform registers survive";
+        ASSERT_EQ(loaded->uniforms.size(), 1) << "uniforms survive";
+        EXPECT_EQ(loaded->uniforms[0].name, "gbufferModelView");
+        EXPECT_EQ(loaded->drawBuffers, original.drawBuffers) << "draw buffers survive";
+        ASSERT_EQ(loaded->samplers.size(), 1) << "samplers survive";
+        EXPECT_TRUE(loaded->samplers[0].shadow);
+        EXPECT_EQ(loaded->samplers[0].slot, 5);
+        EXPECT_EQ(loaded->images, original.images) << "images survive";
+        EXPECT_EQ(loaded->vertex, original.vertex) << "code survives";
+        EXPECT_EQ(loaded->fragment, original.fragment);
     }
 
     const std::string bytes = ReadAll(file);
     for (size_t keep = 0; keep < bytes.size(); keep++) {
         WriteAll(dir / "cut.prog", bytes.substr(0, keep));
-        Check(!pc::Load(dir / "cut.prog").has_value(), "every truncation is rejected");
+        EXPECT_FALSE(pc::Load(dir / "cut.prog").has_value()) << "every truncation is rejected";
     }
 
     std::string hostile = bytes;
     const size_t countOffset = sizeof(uint32_t) * 2;
     hostile.replace(countOffset, sizeof(uint32_t), "\xff\xff\xff\xff");
     WriteAll(dir / "hostile.prog", hostile);
-    Check(!pc::Load(dir / "hostile.prog").has_value(), "an absurd element count is rejected");
+    EXPECT_FALSE(pc::Load(dir / "hostile.prog").has_value()) << "an absurd element count is rejected";
 
-    Check(!pc::Load(dir / "missing.prog").has_value(), "a missing file is a miss");
-    Check(!pc::Load({}).has_value(), "an empty path is a miss");
+    EXPECT_FALSE(pc::Load(dir / "missing.prog").has_value()) << "a missing file is a miss";
+    EXPECT_FALSE(pc::Load({}).has_value()) << "an empty path is a miss";
 
     Program tess = Sample();
     tess.patchControlPoints = 3;
@@ -96,30 +89,32 @@ int main() {
     tess.tessEvaluation = {21, 22, 23, 24};
     pc::Store(file, tess);
     const auto loadedTess = pc::Load(file);
-    Check(loadedTess && loadedTess->patchControlPoints == 3 && loadedTess->tessControl == tess.tessControl &&
-              loadedTess->tessEvaluation == tess.tessEvaluation,
-          "four-stage code and patch size survive");
+    ASSERT_TRUE(loadedTess) << "four-stage code and patch size survive";
+    EXPECT_EQ(loadedTess->patchControlPoints, 3);
+    EXPECT_EQ(loadedTess->tessControl, tess.tessControl);
+    EXPECT_EQ(loadedTess->tessEvaluation, tess.tessEvaluation);
     tess.tessControl.clear();
     pc::Store(file, tess);
-    Check(!pc::Load(file), "incomplete tessellation cache entry is rejected");
+    EXPECT_FALSE(pc::Load(file)) << "incomplete tessellation cache entry is rejected";
 
     Program geom = Sample();
     geom.geometry = {31, 32, 33, 34};
     pc::Store(file, geom);
     const auto loadedGeom = pc::Load(file);
-    Check(loadedGeom && loadedGeom->geometry == geom.geometry, "geometry payload survives");
+    ASSERT_TRUE(loadedGeom) << "geometry payload survives";
+    EXPECT_EQ(loadedGeom->geometry, geom.geometry);
     const auto geomBytes = ReadAll(file);
     for (size_t keep = 0; keep < geomBytes.size(); ++keep) {
         WriteAll(dir / "cut.prog", geomBytes.substr(0, keep));
-        Check(!pc::Load(dir / "cut.prog"), "truncated geometry payload rejected");
+        EXPECT_FALSE(pc::Load(dir / "cut.prog")) << "truncated geometry payload rejected";
     }
     WriteAll(dir / "trailing.prog", geomBytes + "extra");
-    Check(!pc::Load(dir / "trailing.prog"), "trailing cache bytes rejected");
+    EXPECT_FALSE(pc::Load(dir / "trailing.prog")) << "trailing cache bytes rejected";
     geom.patchControlPoints = 3;
     geom.tessControl = {1};
     geom.tessEvaluation = {2};
     pc::Store(file, geom);
-    Check(!pc::Load(file), "mixed geometry and tessellation cache rejected");
+    EXPECT_FALSE(pc::Load(file)) << "mixed geometry and tessellation cache rejected";
     perlin::jshader::ExpandedSource vs, fs, gs;
     vs.text = "vertex";
     fs.text = "fragment";
@@ -128,11 +123,8 @@ int main() {
     const auto plain = pc::PathFor(vs, fs, opts, 0);
     const auto path = pc::PathFor(vs, fs, opts, 0, nullptr, nullptr, &gs);
     gs.text += " changed";
-    Check(!plain.empty() && path != plain && path != pc::PathFor(vs, fs, opts, 0, nullptr, nullptr, &gs),
-          "geometry stages participate in cache key");
+    EXPECT_FALSE(plain.empty()) << "geometry stages participate in cache key";
+    EXPECT_NE(path, plain);
+    EXPECT_NE(path, pc::PathFor(vs, fs, opts, 0, nullptr, nullptr, &gs));
     std::filesystem::remove_all(dir);
-    if (failures)
-        return 1;
-    std::puts("java_program_cache_selftest ok");
-    return 0;
 }

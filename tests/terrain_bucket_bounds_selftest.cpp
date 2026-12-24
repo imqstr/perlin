@@ -1,10 +1,10 @@
 #include "client/systems/renderer/gpu/terrain/NearStreamPlan.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <limits>
 #include <random>
 #include <vector>
@@ -50,7 +50,7 @@ namespace {
     }
 }
 
-int main() {
+TEST(TerrainBucketBounds, MatchTheReference) {
     constexpr unsigned buckets = 90;
     std::mt19937 rng(293812);
     std::uniform_real_distribution<float> pos(-500, 500), delta(-24, 24), normal(-1, 1);
@@ -72,16 +72,16 @@ int main() {
         records.push_back({0, 0, 0, 0, 0, 0, UINT32_MAX});
         const auto span = std::span<const Record>(records);
         plan.Rebuild(span, buckets, 3, 0);
-        if (!plan.Matches(span.size(), buckets, 3, 0))
-            return 1;
+        ASSERT_TRUE(plan.Matches(span.size(), buckets, 3, 0));
         for (unsigned frame = 0; frame < 12; ++frame) {
             const float camera[3] = {origin + pos(rng), pos(rng), origin + pos(rng)};
             // Verify exact agreement with the previous conservative near/far plan.
             plan.Update(span, camera, true);
             OldPlan(span, camera, buckets, n, f);
-            for (unsigned b = 0; b < buckets; b += 3)
-                if (plan.Near(b) != bool(n[b]) || plan.Far(b) != bool(f[b]))
-                    return 2;
+            for (unsigned b = 0; b < buckets; b += 3) {
+                ASSERT_EQ(plan.Near(b), bool(n[b]));
+                ASSERT_EQ(plan.Far(b), bool(f[b]));
+            }
             float planes[6][4];
             for (auto& p : planes) {
                 p[0] = normal(rng);
@@ -96,43 +96,46 @@ int main() {
                 if (r.bucket >= buckets)
                     continue;
                 const bool possible = ShaderVisible(r, planes, false) || ShaderVisible(r, planes, true);
-                if ((!plan.MayDraw(r.bucket) || !plan.MayDrawInPlanes(r.bucket, planes)) && possible)
-                    return 3;
+                ASSERT_FALSE((!plan.MayDraw(r.bucket) || !plan.MayDrawInPlanes(r.bucket, planes)) &&
+                             possible);
                 if (!plan.MayDraw(r.bucket))
                     ++skipped;
                 if (possible && r.bucket % 3 == 0) {
                     const float d = Distance(r, camera);
-                    if ((d <= NearStreamPlan::kNearLimit && !plan.Near(r.bucket)) ||
-                        (d >= NearStreamPlan::kFarLimit && !plan.Far(r.bucket)))
-                        return 4;
+                    ASSERT_FALSE(d <= NearStreamPlan::kNearLimit && !plan.Near(r.bucket));
+                    ASSERT_FALSE(d >= NearStreamPlan::kFarLimit && !plan.Far(r.bucket));
                 }
                 ++checked;
             }
         }
         plan.Invalidate();
-        if (plan.Matches(span.size(), buckets, 3, 0))
-            return 5;
+        ASSERT_FALSE(plan.Matches(span.size(), buckets, 3, 0));
     }
+    EXPECT_TRUE(skipped);
+}
+
+TEST(TerrainBucketBounds, SkipOnlyWhatTheShaderSkips) {
+    NearStreamPlan plan;
     // Streaming can replace a bucket without changing record count or camera.
     const float camera[3]{};
     std::vector<Record> one{{0, 0, 0, 16, 16, 16, 0}};
     plan.Build(std::span<const Record>(one), camera, 3, 3, 0);
-    if (!plan.Near(0) || plan.Far(0))
-        return 6;
+    EXPECT_TRUE(plan.Near(0));
+    EXPECT_FALSE(plan.Far(0));
     one[0] = {200, 0, 0, 216, 16, 16, 0};
     plan.Invalidate();
     plan.Rebuild(std::span<const Record>(one), 3, 3, 0);
     plan.Update(std::span<const Record>(one), camera, true);
-    if (plan.Near(0) || !plan.Far(0))
-        return 7;
+    EXPECT_FALSE(plan.Near(0));
+    EXPECT_TRUE(plan.Far(0));
     plan.BuildUncached(std::span<const Record>(one), camera, 3, 3, 0, true);
-    if (plan.Near(0) || !plan.Far(0) || !plan.MayDraw(0) || plan.Matches(one.size(), 3, 3, 0))
-        return 10;
+    EXPECT_FALSE(plan.Near(0));
+    EXPECT_TRUE(plan.Far(0));
+    EXPECT_TRUE(plan.MayDraw(0));
+    EXPECT_FALSE(plan.Matches(one.size(), 3, 3, 0));
     one[0].minX = std::numeric_limits<float>::quiet_NaN();
     plan.Build(std::span<const Record>(one), camera, 3, 3, 0);
-    if (!plan.Near(0) || !plan.Far(0) || !plan.MayDraw(0))
-        return 8;
-    std::printf("%zu record/frame checks; %zu safely excluded from whole-bucket submissions\n", checked,
-                skipped);
-    return skipped ? 0 : 9;
+    EXPECT_TRUE(plan.Near(0));
+    EXPECT_TRUE(plan.Far(0));
+    EXPECT_TRUE(plan.MayDraw(0));
 }

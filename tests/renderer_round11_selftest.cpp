@@ -5,6 +5,7 @@
 #include "client/systems/renderer/gpu/device/RecentMaterialGroups.hpp"
 #include "client/systems/renderer/gpu/passes/RecentSkinJobs.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -16,13 +17,6 @@
 #include <vector>
 
 namespace {
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
-            std::abort();                                                                                    \
-        }                                                                                                    \
-    } while (0)
     using Clock = std::chrono::steady_clock;
     using Columns = std::vector<std::pair<int, int>>;
 
@@ -63,17 +57,20 @@ namespace {
         for (unsigned i = 0; i < plan.count; ++i) {
             const auto rect = plan.rectangles[i];
             const int x = rect.cell % 16, y = rect.cell / 16;
-            CHECK(rect.width && rect.height && x + rect.width <= 16 && y + rect.height <= 16);
+            EXPECT_TRUE(rect.width);
+            EXPECT_TRUE(rect.height);
+            EXPECT_LE(x + rect.width, 16);
+            EXPECT_LE(y + rect.height, 16);
             for (int dy = 0; dy < rect.height; ++dy) {
                 for (int dx = 0; dx < rect.width; ++dx) {
                     const auto bit = uint16_t(1u << (x + dx));
-                    CHECK(pending[y + dy] & bit);
-                    CHECK(g.Match(rect.cell, (y + dy) * 16 + x + dx, dx, dy));
+                    EXPECT_TRUE(pending[y + dy] & bit);
+                    EXPECT_TRUE(g.Match(rect.cell, (y + dy) * 16 + x + dx, dx, dy));
                     pending[y + dy] &= uint16_t(~bit);
                 }
             }
         }
-        CHECK(std::ranges::all_of(pending, [](uint16_t row) {
+        EXPECT_TRUE(std::ranges::all_of(pending, [](uint16_t row) {
             return row == 0;
         }));
     }
@@ -87,34 +84,16 @@ namespace {
             true, combine);
     }
 
-    void Terrain() {
+    TEST(GreedyRectangles, RegionalPlansAreSmaller) {
         const auto grids = Grids();
-        uint64_t before = 0, after = 0;
         size_t improved = 0;
         for (const auto& g : grids) {
             const auto old = Plan(g, false), next = Plan(g, true);
-            CHECK(next.count <= old.count);
+            EXPECT_LE(next.count, old.count);
             ValidatePlan(g, next);
-            before += old.count;
-            after += next.count;
             improved += next.count < old.count;
         }
-        CHECK(improved > 0);
-        std::printf("20000 face grids: %llu -> %llu triangles; %zu improved planes\n",
-                    static_cast<unsigned long long>(2 * before), static_cast<unsigned long long>(2 * after),
-                    improved);
-        // Repeat both algorithms over identical inputs. Timings are diagnostic,
-        // not a pass/fail condition and not a frame-rate measurement.
-        for (bool combine : {false, true}) {
-            const auto start = Clock::now();
-            uint64_t count = 0;
-            for (int repeat = 0; repeat < 3; ++repeat)
-                for (const auto& g : grids)
-                    count += Plan(g, combine).count;
-            std::printf("rectangle planning %s: %.3f ms (%llu quads)\n", combine ? "regional" : "two-axis",
-                        std::chrono::duration<double, std::milli>(Clock::now() - start).count(),
-                        static_cast<unsigned long long>(count));
-        }
+        EXPECT_GT(improved, 0);
     }
 
     void ReferenceColumns(const perlin::MeshDemandView& view, const Columns& dirty, Columns& out) {
@@ -132,7 +111,7 @@ namespace {
 
     void NewColumns(const perlin::MeshDemandView& view, const Columns& dirty, perlin::DirtyMeshColumns& grid,
                     Columns& out) {
-        CHECK(grid.Reset(view.x, view.z, view.radius));
+        EXPECT_TRUE(grid.Reset(view.x, view.z, view.radius));
         for (const auto& [x, z] : dirty)
             if (view.NearBoundary(x, z))
                 grid.AddNeighborhood(x, z);
@@ -142,11 +121,10 @@ namespace {
         });
     }
 
-    void DirtyColumns() {
+    TEST(DirtyMeshColumns, MatchTheReference) {
         std::mt19937 rng(392741);
         perlin::DirtyMeshColumns grid;
         Columns dirty, expected, actual;
-        size_t total = 0;
         for (int n = 0; n < 4000; ++n) {
             const int origin = n % 7 == 0   ? std::numeric_limits<int>::min()
                                : n % 7 == 1 ? std::numeric_limits<int>::max()
@@ -164,31 +142,13 @@ namespace {
             }
             ReferenceColumns(view, dirty, expected);
             NewColumns(view, dirty, grid, actual);
-            CHECK(expected == actual);
-            total += actual.size();
+            EXPECT_EQ(expected, actual);
         }
-        CHECK(!grid.Reset(0, 0, 0) && !grid.Reset(0, 0, 129));
-        std::printf("4000 dirty batches, %zu ordered column visits identical\n", total);
-        const perlin::MeshDemandView view{0, 0, 128};
-        dirty.clear();
-        for (int i = 0; i < 4096; ++i)
-            dirty.emplace_back(int(rng() % 80) - 40, int(rng() % 80) - 40);
-        for (bool dense : {false, true}) {
-            const auto start = Clock::now();
-            size_t count = 0;
-            for (int i = 0; i < 300; ++i) {
-                if (dense)
-                    NewColumns(view, dirty, grid, actual);
-                else
-                    ReferenceColumns(view, dirty, actual);
-                count += actual.size();
-            }
-            std::printf("dirty columns %s: %.3f ms (%zu visits)\n", dense ? "bit rows" : "sort/unique",
-                        std::chrono::duration<double, std::milli>(Clock::now() - start).count(), count);
-        }
+        EXPECT_FALSE(grid.Reset(0, 0, 0));
+        EXPECT_FALSE(grid.Reset(0, 0, 129));
     }
 
-    void Materials() {
+    TEST(MaterialGroups, RecentOnesSurvive) {
         using Cache = perlin::gpu::RecentMaterialGroups<unsigned, unsigned, 4>;
         Cache cache;
         std::array<unsigned, 4> fifo{};
@@ -204,41 +164,45 @@ namespace {
                 }
                 const auto found = cache.Find(key);
                 if (found) {
-                    CHECK(found == key + 1);
+                    EXPECT_EQ(found, key + 1);
                     ++hits;
                 } else
                     cache.Remember(key, key + 1);
             }
         }
-        CHECK(hits > oldHits);
+        EXPECT_GT(hits, oldHits);
         cache.ForgetIf([](unsigned key) {
             return key == 2;
         });
-        CHECK(!cache.Find(2) && cache.Find(1) == 2 && cache.Find(3) == 4);
+        EXPECT_FALSE(cache.Find(2));
+        EXPECT_EQ(cache.Find(1), 2);
+        EXPECT_EQ(cache.Find(3), 4);
         cache.Remember(2, 19);
-        CHECK(cache.Find(2) == 19 && cache.Find(1) == 2);
+        EXPECT_EQ(cache.Find(2), 19);
+        EXPECT_EQ(cache.Find(1), 2);
         cache.Clear();
-        CHECK(!cache.Find(1) && !cache.Find(2));
-        std::printf("40000 material requests: %zu -> %zu cache hits; invalidation passed\n", oldHits, hits);
+        EXPECT_FALSE(cache.Find(1));
+        EXPECT_FALSE(cache.Find(2));
     }
 
-    void SkinHistory() {
+    TEST(SkinHistoryPoses, AreFoundAgain) {
         using namespace perlin::gpu;
         SkinPoseBytes poses, previous;
         std::array<uint8_t, 256> a{}, b{};
         a.fill(77);
         b.fill(22);
         size_t offset = poses.Append(a.data(), a.size());
-        CHECK(offset == 0);
+        EXPECT_EQ(offset, 0);
         for (unsigned i = 0; i < 10000; ++i)
-            CHECK(poses.Append(a.data(), a.size()) == offset);
+            EXPECT_EQ(poses.Append(a.data(), a.size()), offset);
         const size_t next = poses.Append(b.data(), b.size());
-        CHECK(next == a.size());
-        CHECK(poses.Matches(offset, a.data(), a.size()) && poses.Matches(next, b.data(), b.size()));
+        EXPECT_EQ(next, a.size());
+        EXPECT_TRUE(poses.Matches(offset, a.data(), a.size()));
+        EXPECT_TRUE(poses.Matches(next, b.data(), b.size()));
         poses.Swap(previous);
-        CHECK(previous.Append(b.data(), b.size()) == next);
+        EXPECT_EQ(previous.Append(b.data(), b.size()), next);
         poses.Reset();
-        CHECK(poses.Append(b.data(), b.size()) == 0);
+        EXPECT_EQ(poses.Append(b.data(), b.size()), 0);
         struct Params {
             uint32_t outBase, tint;
         };
@@ -251,19 +215,18 @@ namespace {
         for (unsigned repeat = 0; repeat < 500; ++repeat) {
             for (unsigned i = 0; i < 200; ++i) {
                 const unsigned j = repeat & 1 ? 199 - i : i;
-                CHECK(history.Matches(1 + j, {j * 256, j}, a.data(), a.size()));
-                CHECK(!history.Matches(1 + j, {j * 256 + 1, j}, a.data(), a.size()));
+                EXPECT_TRUE(history.Matches(1 + j, {j * 256, j}, a.data(), a.size()));
+                EXPECT_FALSE(history.Matches(1 + j, {j * 256 + 1, j}, a.data(), a.size()));
             }
         }
         history.Forget(101);
-        CHECK(!history.Matches(101, {100 * 256, 100}, a.data(), a.size()));
-        CHECK(history.Matches(102, {101 * 256, 101}, a.data(), a.size()));
+        EXPECT_FALSE(history.Matches(101, {100 * 256, 100}, a.data(), a.size()));
+        EXPECT_TRUE(history.Matches(102, {101 * 256, 101}, a.data(), a.size()));
         history.Clear();
-        CHECK(!history.Matches(102, {101 * 256, 101}, a.data(), a.size()));
-        std::puts("10000 repeated pose copies eliminated; 200000 exact history queries passed");
+        EXPECT_FALSE(history.Matches(102, {101 * 256, 101}, a.data(), a.size()));
     }
 
-    void Passes() {
+    TEST(PassFusion, SkipsEmptyPasses) {
         enum Kind { EmptyCompatible, DrawCompatible, Blocked, WrongTarget };
         const auto skip = [](Kind kind) {
             return kind == EmptyCompatible;
@@ -286,16 +249,7 @@ namespace {
                     expected = i;
                 break;
             }
-            CHECK(FindFusionAfterEmpty(std::span<const Kind>(passes), start, skip, compatible) == expected);
+            EXPECT_EQ(FindFusionAfterEmpty(std::span<const Kind>(passes), start, skip, compatible), expected);
         }
-        std::puts("10000 pass sequences: incompatible and synchronization boundaries preserved");
     }
-}
-
-int main() {
-    Terrain();
-    DirtyColumns();
-    Materials();
-    SkinHistory();
-    Passes();
 }

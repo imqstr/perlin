@@ -1,17 +1,17 @@
 #include "client/systems/entity/NametagGlyphMesh.hpp"
 #include "client/systems/renderer/gpu/passes/DepthClearPolicy.hpp"
+#include <gtest/gtest.h>
 #include <conduit/types.hpp>
 #include "client/systems/gfx/QuadIndices.hpp"
 #include <cstddef>
 #include <span>
 #include <cstdint>
-#include <iostream>
 #include <vector>
 
 using namespace perlin;
 
 namespace {
-    void CheckDepthLifetime() {
+    TEST(RenderCapturePolicy, DepthLifetime) {
         struct Plan {
             bool active = true, scaled = true, temporal = false, sceneCopy = false, finalAA = false;
         };
@@ -47,47 +47,39 @@ namespace {
         static_assert(!gpu::DiscardAfterPass(std::span<const Stage>(cull), 1, true));
     }
 
-    int CheckDepthDescriptors() {
+    TEST(RenderCapturePolicy, DepthDescriptors) {
         struct LegacyTextureDesc {
             float unrelated = 42.0f;
         };
         LegacyTextureDesc legacy;
         gpu::SetOptimizedDepthClear(legacy, true);
-        if (legacy.unrelated != 42.0f || gpu::DepthClearValue(true) != 0.0f ||
-            gpu::DepthClearValue(false) != 1.0f)
-            return 1;
+        EXPECT_EQ(legacy.unrelated, 42.0f);
+        EXPECT_EQ(gpu::DepthClearValue(true), 0.0f);
+        EXPECT_EQ(gpu::DepthClearValue(false), 1.0f);
         struct NewTextureDesc {
             float optimized_depth_clear = 1.0f;
         };
         NewTextureDesc current;
         gpu::SetOptimizedDepthClear(current, true);
-        if (current.optimized_depth_clear != gpu::DepthClearValue(true))
-            return 2;
+        EXPECT_EQ(current.optimized_depth_clear, gpu::DepthClearValue(true));
         gpu::SetOptimizedDepthClear(current, false);
-        if (current.optimized_depth_clear != gpu::DepthClearValue(false))
-            return 3;
+        EXPECT_EQ(current.optimized_depth_clear, gpu::DepthClearValue(false));
         // In the real descriptor, test the member when supplied by Conduit.
         const auto checkActual = []<class Desc>(Desc desc) {
             if constexpr (requires { desc.optimized_depth_clear; }) {
-                if (desc.optimized_depth_clear != 1.0f)
-                    return false;
+                EXPECT_EQ(desc.optimized_depth_clear, 1.0f);
                 gpu::SetOptimizedDepthClear(desc, true);
-                if (desc.optimized_depth_clear != 0.0f)
-                    return false;
+                EXPECT_EQ(desc.optimized_depth_clear, 0.0f);
                 gpu::SetOptimizedDepthClear(desc, false);
-                if (desc.optimized_depth_clear != 1.0f)
-                    return false;
+                EXPECT_EQ(desc.optimized_depth_clear, 1.0f);
             } else {
                 gpu::SetOptimizedDepthClear(desc, true);
             }
-            return true;
         };
-        if (!checkActual(conduit::texture_desc{}))
-            return 4;
-        return 0;
+        checkActual(conduit::texture_desc{});
     }
 
-    int CheckNametagOrder(unsigned& checks) {
+    TEST(RenderCapturePolicy, NametagShadowsComeFirst) {
         constexpr uint32_t shadowBase = 1000;
         constexpr uint32_t foregroundBase = 2000;
         constexpr uint32_t quad[] = {0, 1, 2, 0, 2, 3};
@@ -111,25 +103,12 @@ namespace {
                 const uint32_t quads = static_cast<uint32_t>(vertices.size() / 4);
                 std::vector<uint32_t> indices(quads * 6);
                 WriteQuadIndices(indices.data(), 0, quads);
-                if (indices.size() != expected.size())
-                    return 5;
+                ASSERT_EQ(indices.size(), expected.size());
                 for (size_t i = 0; i < expected.size(); ++i) {
-                    if (indices[i] >= vertices.size() || vertices[indices[i]] != expected[i])
-                        return 6;
-                    ++checks;
+                    ASSERT_LT(indices[i], vertices.size());
+                    ASSERT_EQ(vertices[indices[i]], expected[i]);
                 }
             }
         }
-        return 0;
     }
-}
-
-int main() {
-    CheckDepthLifetime();
-    if (const int failure = CheckDepthDescriptors())
-        return failure;
-    unsigned checks = 0;
-    if (const int failure = CheckNametagOrder(checks))
-        return failure;
-    std::cout << checks << " ordered nametag index comparisons and depth clear policies passed\n";
 }

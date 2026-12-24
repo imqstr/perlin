@@ -1,15 +1,11 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "world/level/Level.hpp"
 #include "world/level/chunk/ChunkLoadOrder.hpp"
 #include "client/systems/multiplayer/InventorySnapshots.hpp"
 #include "util/SnapshotCache.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
-#include <cassert>
 #include <chrono>
-#include <iostream>
 #include <limits>
 #include <map>
 #include <random>
@@ -18,43 +14,45 @@
 #include <vector>
 
 using namespace perlin;
-using Key = std::pair<int, int>;
-using Clock = std::chrono::steady_clock;
-static std::set<Key> OutsideReference(const std::set<Key>& keys, int x, int z, int r) {
-    std::set<Key> out;
-    for (auto p : keys) {
-        auto dx = int64_t(p.first) - x, dz = int64_t(p.second) - z;
-        if (dx < -int64_t(r) || dx > r || dz < -int64_t(r) || dz > r)
-            out.insert(p);
+namespace {
+    using Key = std::pair<int, int>;
+    using Clock = std::chrono::steady_clock;
+    std::set<Key> OutsideReference(const std::set<Key>& keys, int x, int z, int r) {
+        std::set<Key> out;
+        for (auto p : keys) {
+            auto dx = int64_t(p.first) - x, dz = int64_t(p.second) - z;
+            if (dx < -int64_t(r) || dx > r || dz < -int64_t(r) || dz > r)
+                out.insert(p);
+        }
+        return out;
     }
-    return out;
+    void Compare(Level& level, const std::set<Key>& keys, int x, int z, int r) {
+        std::vector<ChunkPos> out;
+        level.CollectOutsideChunks(x, z, r, out);
+        std::set<Key> actual;
+        for (auto p : out)
+            actual.emplace(p.x, p.z);
+        EXPECT_EQ(actual.size(), out.size());
+        EXPECT_EQ(actual, OutsideReference(keys, x, z, r));
+    }
+    struct Item {
+        std::string name;
+        int count = 0, aux = 0;
+        std::vector<std::string> lore;
+        std::vector<std::pair<int, int>> enchants;
+        bool operator==(const Item&) const = default;
+    };
+    struct Inventory {
+        Item hotbar[9], main[27], offhand, armor[4], craft[4], work[9], output, cursor, horse[17], chest[54];
+        int selected = 0;
+    };
+    struct Row {
+        std::string name;
+        int score = 0, order = 0;
+        bool operator==(const Row&) const = default;
+    };
 }
-static void Compare(Level& level, const std::set<Key>& keys, int x, int z, int r) {
-    std::vector<ChunkPos> out;
-    level.CollectOutsideChunks(x, z, r, out);
-    std::set<Key> actual;
-    for (auto p : out)
-        actual.emplace(p.x, p.z);
-    assert(actual.size() == out.size());
-    assert(actual == OutsideReference(keys, x, z, r));
-}
-struct Item {
-    std::string name;
-    int count = 0, aux = 0;
-    std::vector<std::string> lore;
-    std::vector<std::pair<int, int>> enchants;
-    bool operator==(const Item&) const = default;
-};
-struct Inventory {
-    Item hotbar[9], main[27], offhand, armor[4], craft[4], work[9], output, cursor, horse[17], chest[54];
-    int selected = 0;
-};
-struct Row {
-    std::string name;
-    int score = 0, order = 0;
-    bool operator==(const Row&) const = default;
-};
-int main() {
+TEST(ChunkPruning, MatchesTheReference) {
     std::mt19937 rng(0x12341234);
     Level level;
     SeenChunkColumns seen;
@@ -85,10 +83,10 @@ int main() {
             }
             seen.EraseOutside(x, z, r);
             order.ForgetOutside(x, z, r);
-            assert(seen.size() == keys.size());
+            EXPECT_EQ(seen.size(), keys.size());
             for (const auto& [k, t] : tickets) {
-                assert(seen.contains(k) == keys.contains(k));
-                assert(order.CurrentColumn(t) == keys.contains(k));
+                EXPECT_EQ(seen.contains(k), keys.contains(k));
+                EXPECT_EQ(order.CurrentColumn(t), keys.contains(k));
             }
             for (int j = 0; j < 3; ++j) {
                 Compare(level, keys, x, z, r);
@@ -120,7 +118,7 @@ int main() {
                 seen.clear();
                 order.Synchronize(level.IngestGeneration());
                 for (auto& [k, t] : tickets)
-                    assert(!order.CurrentColumn(t));
+                    EXPECT_FALSE(order.CurrentColumn(t));
             }
             break;
         }
@@ -135,14 +133,18 @@ int main() {
     rewind.EnableUndo(1 << 20);
     rewind.SetEpoch(1);
     rewind.RemoveChunk(-20, 30);
-    assert(rewind.RewindTo(1));
+    EXPECT_TRUE(rewind.RewindTo(1));
     Compare(rewind, {{-20, 30}}, 0, 0, 5);
     rewind.EnsureChunk(50, -50, true, true);
-    assert(rewind.RemoveLodOnly(50, -50));
+    EXPECT_TRUE(rewind.RemoveLodOnly(50, -50));
     Compare(rewind, {{-20, 30}}, 0, 0, 5);
     Level extreme;
     extreme.EnsureChunk(std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
     Compare(extreme, {{std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}}, 0, 0, 100);
+}
+
+TEST(EquipmentSnapshot, CopiesTheInventory) {
+    std::mt19937 rng(0x12341234);
 
     Inventory inv;
     EquipmentSnapshot<Item> reused;
@@ -162,14 +164,21 @@ int main() {
         inv.selected = int(rng() % 9);
         const auto snapshot = CopyEquipment<Item>(inv);
         CopyEquipmentInto(inv, reused);
-        assert(reused.hotbar == snapshot.hotbar && reused.armor == snapshot.armor);
-        assert(reused.offhand == snapshot.offhand && reused.selected == snapshot.selected);
+        EXPECT_EQ(reused.hotbar, snapshot.hotbar);
+        EXPECT_EQ(reused.armor, snapshot.armor);
+        EXPECT_EQ(reused.offhand, snapshot.offhand);
+        EXPECT_EQ(reused.selected, snapshot.selected);
         auto armor = CopyArmor<Item>(inv);
-        assert(std::equal(snapshot.hotbar.begin(), snapshot.hotbar.end(), inv.hotbar));
-        assert(std::equal(snapshot.armor.begin(), snapshot.armor.end(), inv.armor));
-        assert(std::equal(armor.begin(), armor.end(), inv.armor));
-        assert(snapshot.offhand == inv.offhand && snapshot.selected == inv.selected);
+        EXPECT_TRUE(std::equal(snapshot.hotbar.begin(), snapshot.hotbar.end(), inv.hotbar));
+        EXPECT_TRUE(std::equal(snapshot.armor.begin(), snapshot.armor.end(), inv.armor));
+        EXPECT_TRUE(std::equal(armor.begin(), armor.end(), inv.armor));
+        EXPECT_EQ(snapshot.offhand, inv.offhand);
+        EXPECT_EQ(snapshot.selected, inv.selected);
     }
+}
+
+TEST(SnapshotCache, BuildsOncePerChange) {
+    std::mt19937 rng(0x12341234);
     SnapshotCache<std::vector<Row>> cache;
     std::vector<Row> rows;
     int builds = 0;
@@ -191,35 +200,27 @@ int main() {
         auto next = cache.Get(build);
         int before = builds;
         for (int j = 0; j < 100; ++j)
-            assert(cache.Get(build) == next);
-        assert(builds == before && *old == oldRows);
-        assert(*next == build());
+            EXPECT_EQ(cache.Get(build), next);
+        EXPECT_EQ(builds, before);
+        EXPECT_EQ(*old, oldRows);
+        EXPECT_EQ(*next, build());
     }
-    // Benchmark the exact production Level pruning entry point vs the former
-    // locked full scan in a loaded stationary square. Not a gameplay FPS test.
+}
+
+TEST(ChunkPruning, LoadedSquareStays) {
     Level stationary;
     for (int x = -10; x <= 10; ++x)
         for (int z = -10; z <= 10; ++z)
             stationary.EnsureChunk(x, z);
-    const int repetitions = 100000;
+    const int repetitions = 100;
     std::vector<ChunkPos> found;
-    const auto before = Clock::now();
     for (int i = 0; i < repetitions; ++i) {
         std::lock_guard lock(stationary.mutex);
         for (const auto& entry : stationary.chunks)
             if (ChunkBounds::Outside(entry.first.x, entry.first.z, i % 2, 0, 12))
                 found.push_back(entry.first);
     }
-    const auto middle = Clock::now();
     for (int i = 0; i < repetitions; ++i)
         stationary.CollectOutsideChunks(i % 2, 0, 12, found);
-    const auto after = Clock::now();
-    assert(found.empty());
-    auto ms = [](auto a, auto b) {
-        return std::chrono::duration<double, std::milli>(b - a).count();
-    };
-    std::cout << "publisher differential prunes=" << prunes
-              << "; 30000 world operations; 20000 equipment snapshots; 200000 cache hits\n";
-    std::cout << "441 loaded columns, " << repetitions << " no-eviction checks: full scan "
-              << ms(before, middle) << " ms; bounds " << ms(middle, after) << " ms\n";
+    EXPECT_TRUE(found.empty());
 }

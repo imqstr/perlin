@@ -1,30 +1,29 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/renderer/gpu/device/GpuCore.hpp"
-#include <cassert>
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <random>
 #include "util/ThreadPool.hpp"
 #include <atomic>
 using namespace conduit;
 using namespace perlin::gpu;
-int main() {
-    assert(GpuSettings{}.indexedAtlas);
+TEST(IndexedAtlas, TextureKeys) {
+    EXPECT_TRUE(GpuSettings{}.indexedAtlas);
     TextureSet key;
     for (size_t i = 0; i < kTextureSlots; ++i) {
         auto other = key;
-        assert(other == key);
+        EXPECT_EQ(other, key);
         other.texture[i].value ^= 0x80000000u;
-        assert(other != key);
+        EXPECT_NE(other, key);
         key = other;
         other.sampler[i] = SamplerKind::LinearMipClamp;
-        assert(other != key);
+        EXPECT_NE(other, key);
         key = other;
     }
     auto indexedKey = key;
     indexedKey.indexedAtlas = true;
-    assert(indexedKey != key);
+    EXPECT_NE(indexedKey, key);
+}
+
+TEST(IndexedAtlas, NeedsTheDeviceFeatures) {
     device_caps caps{};
     unsigned policies = 0;
     for (auto backend : {api::none, api::vulkan, api::d3d12, api::d3d11, api::metal, api::webgpu, api::gles})
@@ -39,10 +38,12 @@ int main() {
                             const bool expected =
                                 requested && (backend == api::vulkan || backend == api::d3d12) &&
                                 (bindless || nonuniform) && limit >= 5 && count >= 4 && count + 1 <= limit;
-                            assert(IndexedAtlasSupported(backend, caps, count, requested) == expected);
+                            EXPECT_EQ(IndexedAtlasSupported(backend, caps, count, requested), expected);
                             ++policies;
                         }
-    std::printf("indexed atlas: %u automatic selection cases checked\n", policies);
+}
+
+TEST(IndexedAtlas, TableMatchesTheReference) {
     auto instance = create_instance(api::none);
     auto dev = instance->create_device({});
     texture_desc td{};
@@ -52,14 +53,14 @@ int main() {
     std::array<texture_handle, 16> textures{};
     for (auto& h : textures) {
         h = dev->create_texture(td);
-        assert(h);
+        EXPECT_TRUE(h);
     }
     IndexedAtlasTable table;
-    assert(table.Init(textures[0]));
+    EXPECT_TRUE(table.Init(textures[0]));
     const bind_layout_entry entry{kAtlasTableBinding, binding_type::sampled_texture, shader_stage::fragment,
                                   kAtlasTableCount, texture_dim::tex2d_array};
     const auto layout = dev->create_bind_layout({std::span(&entry, 1)});
-    assert(layout);
+    EXPECT_TRUE(layout);
     std::mt19937 rng(20731);
     std::vector<bind_group_entry> snapshot, previous;
     std::array<texture_handle, 4> pages{};
@@ -68,19 +69,21 @@ int main() {
             page = rng() % 4 ? textures[rng() % textures.size()] : texture_handle{};
         const auto old = previous;
         snapshot.clear();
-        assert(table.Append(*dev, pages, snapshot));
-        assert(snapshot.size() == kAtlasTableCount && snapshot[0].texture.texture == textures[0]);
+        EXPECT_TRUE(table.Append(*dev, pages, snapshot));
+        ASSERT_EQ(snapshot.size(), kAtlasTableCount);
+        EXPECT_EQ(snapshot[0].texture.texture, textures[0]);
         for (uint32_t i = 0; i < pages.size(); ++i) {
             const auto& e = snapshot[i + 1];
-            assert(e.binding == kAtlasTableBinding && e.array_index == i + 1);
-            assert(e.texture.texture == (pages[i] ? pages[i] : textures[0]));
-            assert(e.texture.view_dim == texture_dim::tex2d_array);
+            EXPECT_EQ(e.binding, kAtlasTableBinding);
+            EXPECT_EQ(e.array_index, i + 1);
+            EXPECT_EQ(e.texture.texture, (pages[i] ? pages[i] : textures[0]));
+            EXPECT_EQ(e.texture.view_dim, texture_dim::tex2d_array);
         }
         for (size_t i = 0; i < old.size(); ++i)
-            assert(old[i].texture.texture == previous[i].texture.texture);
+            EXPECT_EQ(old[i].texture.texture, previous[i].texture.texture);
         if (n % 97 == 0) {
             auto group = dev->create_bind_group({layout, snapshot});
-            assert(group);
+            EXPECT_TRUE(group);
             dev->destroy(group);
             dev->wait_idle();
         }
@@ -91,17 +94,20 @@ int main() {
     const auto wrong = dev->create_texture(td);
     pages[0] = wrong;
     const auto count = snapshot.size();
-    assert(!table.Append(*dev, pages, snapshot) && snapshot.size() == count);
+    EXPECT_FALSE(table.Append(*dev, pages, snapshot));
+    EXPECT_EQ(snapshot.size(), count);
     pages[0] = {};
     snapshot.clear();
-    assert(table.Append(*dev, pages, snapshot));
+    EXPECT_TRUE(table.Append(*dev, pages, snapshot));
     dev->destroy(wrong);
     for (auto h : textures)
         dev->destroy(h);
     dev->destroy(layout);
     dev->wait_idle();
-    assert(dev->debug_report().empty());
-    std::puts("indexed_atlas_selftest: 20000 atlas table snapshots checked");
+    EXPECT_TRUE(dev->debug_report().empty());
+}
+
+TEST(IndexedAtlas, ParallelGrain) {
     for (size_t threads : {0u, 1u, 2u, 4u, 8u}) {
         perlin::ThreadPool pool(threads);
         for (size_t count : {0u, 1u, 63u, 64u, 255u, 257u, 1023u, 2048u, 10001u}) {
@@ -110,9 +116,8 @@ int main() {
                 ++visited[i];
             });
             for (const auto& v : visited)
-                assert(v.load() == 1);
+                EXPECT_EQ(v.load(), 1);
         }
     }
-    assert(perlin::ParallelWorkGrain(4096, 4) == 16);
-    std::puts("parallel range scheduling: 45 workloads checked");
+    EXPECT_EQ(perlin::ParallelWorkGrain(4096, 4), 16);
 }

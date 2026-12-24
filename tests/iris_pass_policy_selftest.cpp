@@ -1,16 +1,12 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/javashaders/PassPolicy.hpp"
 #include "client/systems/renderer/gpu/pack/PackAttachmentRouting.hpp"
 #include "client/systems/renderer/gpu/pack/PackFrameWork.hpp"
+#include <gtest/gtest.h>
 #include <array>
-#include <cassert>
-#include <iostream>
 #include <map>
 #include <vector>
 
-int main() {
+TEST(IrisPassPolicy, Particles) {
     using namespace perlin::jshader;
     using namespace perlin::gpu;
     static_assert(EffectiveParticleOrder(ParticleOrder::Automatic, true) == ParticleOrder::After);
@@ -34,34 +30,44 @@ int main() {
     static_assert(!DrawPartitionIndependent("imageStore(x,p,c)"));
     static_assert(!DrawPartitionIndependent("gl_DrawIDARB"));
     static_assert(!DrawPartitionIndependent("gl_VertexID"));
+}
+
+TEST(IrisPassPolicy, AttachmentsAreRouted) {
+    using namespace perlin::jshader;
+    using namespace perlin::gpu;
     std::vector<int> targets;
     const std::array<int, 2> alternate{21, 22};
     const auto resolve = [&](int index) {
         return alternate[index];
     };
-    assert(ResolvePackAttachments(std::vector<int>{1, 0}, 2, 2, resolve, targets));
-    assert((targets == std::vector<int>{22, 21}));
-    assert(!ResolvePackAttachments(std::vector<int>{2}, 2, 2, resolve, targets));
-    assert(!ResolvePackAttachments(std::vector<int>{1, 1}, 2, 2, resolve, targets));
-    assert(targets.empty());
-    assert(!ResolvePackAttachments(std::vector<int>{0, -1}, 2, 2, resolve, targets));
-    assert(targets.empty());
-    assert(!ResolvePackAttachments(std::vector<int>{0, 1}, 2, 1, resolve, targets));
-    assert(!ResolvePackAttachments(
+    EXPECT_TRUE(ResolvePackAttachments(std::vector<int>{1, 0}, 2, 2, resolve, targets));
+    EXPECT_EQ(targets, (std::vector<int>{22, 21}));
+    EXPECT_FALSE(ResolvePackAttachments(std::vector<int>{2}, 2, 2, resolve, targets));
+    EXPECT_FALSE(ResolvePackAttachments(std::vector<int>{1, 1}, 2, 2, resolve, targets));
+    EXPECT_TRUE(targets.empty());
+    EXPECT_FALSE(ResolvePackAttachments(std::vector<int>{0, -1}, 2, 2, resolve, targets));
+    EXPECT_TRUE(targets.empty());
+    EXPECT_FALSE(ResolvePackAttachments(std::vector<int>{0, 1}, 2, 1, resolve, targets));
+    EXPECT_FALSE(ResolvePackAttachments(
         std::vector<int>{0, 1}, 2, 2,
         [](int) {
             return 42;
         },
         targets));
-    assert(targets.empty());
-    assert(!ResolvePackAttachments(
+    EXPECT_TRUE(targets.empty());
+    EXPECT_FALSE(ResolvePackAttachments(
         std::vector<int>{0}, 2, 2,
         [](int) {
             return 0;
         },
         targets));
+}
+
+TEST(IrisPassPolicy, FlipMask) {
+    using namespace perlin::jshader;
+    using namespace perlin::gpu;
     const std::vector<int> written{0, 1};
     const auto mask = PackFlipMask<2>(written, std::map<int, bool>{{1, false}});
-    assert(mask[0] && !mask[1]);
-    std::cout << "Iris shadow target routing, flips, particle order and draw eligibility checks passed\n";
+    EXPECT_TRUE(mask[0]);
+    EXPECT_FALSE(mask[1]);
 }

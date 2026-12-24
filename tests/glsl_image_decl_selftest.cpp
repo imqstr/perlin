@@ -2,7 +2,7 @@
 // directory (a shader pack checked out for local testing), every file under it is compared too.
 #include "client/systems/javashaders/GlslTokens.hpp"
 
-#include <chrono>
+#include <gtest/gtest.h>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -13,11 +13,6 @@
 using namespace perlin::jshader::glsl;
 
 namespace {
-    struct Results {
-        int failures = 0;
-        double fastMs = 0, slowMs = 0;
-    };
-
     bool Same(const std::vector<ImageDecl>& a, const std::vector<ImageDecl>& b) {
         if (a.size() != b.size())
             return false;
@@ -27,25 +22,14 @@ namespace {
         return true;
     }
 
-    size_t Compare(Results& results, const std::string& text, const std::string& what) {
-        const auto t0 = std::chrono::steady_clock::now();
-        const auto fast = FindImageDeclarations(text);
-        const auto t1 = std::chrono::steady_clock::now();
+    size_t Compare(const std::string& text, const std::string& what) {
         const auto slow = FindImageDeclarationsSlow(text);
-        const auto t2 = std::chrono::steady_clock::now();
-        results.fastMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
-        results.slowMs += std::chrono::duration<double, std::milli>(t2 - t1).count();
-        if (!Same(fast, slow)) {
-            std::printf("FAIL %s: %zu declarations vs %zu from the whole-text regex\n", what.c_str(),
-                        fast.size(), slow.size());
-            results.failures++;
-        }
+        EXPECT_TRUE(Same(FindImageDeclarations(text), slow)) << what;
         return slow.size();
     }
 }
 
-int main(int argc, char** argv) {
-    Results results;
+TEST(GlslImageDecl, MatchesTheWholeTextSearch) {
     const char* cases[] = {
         "layout(rgba8) uniform image2D colorimg0;",
         "void main(){}\nlayout (r32ui) uniform uimage3D voxel_img;\n",
@@ -62,30 +46,22 @@ int main(int argc, char** argv) {
     };
     size_t found = 0;
     for (const char* c : cases)
-        found += Compare(results, c, c);
-    if (found < 11) {
-        std::printf("FAIL synthetic cases found only %zu declarations\n", found);
-        results.failures++;
+        found += Compare(c, c);
+    EXPECT_GE(found, 11);
+}
+
+TEST(GlslImageDecl, ShaderPack) {
+    const char* folder = std::getenv("PERLIN_TEST_SHADERS");
+    if (!folder)
+        GTEST_SKIP() << "set PERLIN_TEST_SHADERS to a folder of shader packs";
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(folder)) {
+        const std::string ext = entry.path().extension().string();
+        if (!entry.is_regular_file() || (ext != ".glsl" && ext != ".fsh" && ext != ".vsh" && ext != ".csh" &&
+                                         ext != ".gsh" && ext != ".inc"))
+            continue;
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::stringstream source;
+        source << in.rdbuf();
+        Compare(source.str(), entry.path().string());
     }
-    if (argc > 1) {
-        size_t files = 0, decls = 0;
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(argv[1])) {
-            if (!entry.is_regular_file())
-                continue;
-            const std::string ext = entry.path().extension().string();
-            if (ext != ".glsl" && ext != ".fsh" && ext != ".vsh" && ext != ".csh" && ext != ".gsh" &&
-                ext != ".inc")
-                continue;
-            std::ifstream in(entry.path(), std::ios::binary);
-            std::stringstream source;
-            source << in.rdbuf();
-            decls += Compare(results, source.str(), entry.path().string());
-            files++;
-        }
-        std::printf("%zu files, %zu declarations: fast %.1f ms, whole-text regex %.1f ms\n", files, decls,
-                    results.fastMs, results.slowMs);
-    }
-    std::printf("%s\n", results.failures ? "glsl image declaration selftest FAILED"
-                                         : "glsl image declaration selftest ok");
-    return results.failures ? 1 : 0;
 }

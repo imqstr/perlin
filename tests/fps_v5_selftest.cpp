@@ -1,15 +1,11 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/renderer/gpu/terrain/ArenaEvacuation.hpp"
 #include "client/systems/renderer/gpu/passes/RecentSkinJobs.hpp"
 #include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
 #include "client/systems/renderer/RangeAllocator.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
-#include <cassert>
 #include <cstdint>
-#include <iostream>
 #include <random>
 #include <utility>
 #include <vector>
@@ -17,7 +13,7 @@
 namespace {
     using namespace perlin;
     using namespace perlin::gpu;
-    void CheckRejectedDestination() {
+    TEST(ArenaEvacuation, RejectedPlansReleaseEverything) {
         const std::array<ArenaAllocation, 2> allocations{{{0, 4}, {4, 8}}};
         const std::array<size_t, 1> pages{7};
         std::vector<ArenaMove> moves;
@@ -33,17 +29,19 @@ namespace {
                     return true;
                 },
                 [&](size_t page, uint32_t offset, uint32_t count) {
-                    assert(page == 7 && count == (released.empty() ? 4u : 8u));
+                    EXPECT_EQ(page, 7);
+                    EXPECT_EQ(count, (released.empty() ? 4u : 8u));
                     released.push_back(offset);
                 });
-            assert(!ok && moves.empty());
-            assert((released == std::vector<uint32_t>{0, last}));
+            EXPECT_FALSE(ok);
+            EXPECT_TRUE(moves.empty());
+            EXPECT_EQ(released, (std::vector<uint32_t>{0, last}));
         }
     }
 
-    std::pair<unsigned, unsigned> CheckArenaPlans() {
+    TEST(ArenaEvacuation, RandomPlansKeepTheData) {
         std::mt19937 rng(20261202);
-        unsigned successes = 0, failures = 0;
+        unsigned successes = 0, refusals = 0;
         for (int trial = 0; trial < 20000; ++trial) {
             const uint32_t cap = 256;
             std::array<RangeAllocator, 3> pages{RangeAllocator(cap), RangeAllocator(cap),
@@ -94,65 +92,74 @@ namespace {
                 });
             if (ok) {
                 ++successes;
-                assert(moves.size() == allocs.size());
+                EXPECT_EQ(moves.size(), allocs.size());
                 for (size_t i = 0; i < moves.size(); ++i) {
                     auto m = moves[i];
-                    assert(m.from == allocs[i].offset && m.count == allocs[i].count &&
-                           m.to + m.count <= limit);
+                    EXPECT_EQ(m.from, allocs[i].offset);
+                    EXPECT_EQ(m.count, allocs[i].count);
+                    EXPECT_LE(m.to + m.count, limit);
                     for (uint32_t j = 0; j < m.count; ++j) {
-                        assert(data[m.page][m.to + j] == 0);
+                        EXPECT_EQ(data[m.page][m.to + j], 0);
                         data[m.page][m.to + j] = source[m.from + j];
                     }
                     for (uint32_t q = 0; q <= m.count / 4; ++q)
-                        assert(RelocatedIndex(m.from / 4 * 6 + q * 6, m.from, m.to) == m.to / 4 * 6 + q * 6);
+                        EXPECT_EQ(RelocatedIndex(m.from / 4 * 6 + q * 6, m.from, m.to), m.to / 4 * 6 + q * 6);
                 }
                 for (auto m : moves)
-                    assert(std::equal(source.begin() + m.from, source.begin() + m.from + m.count,
-                                      data[m.page].begin() + m.to));
+                    EXPECT_TRUE(std::equal(source.begin() + m.from, source.begin() + m.from + m.count,
+                                           data[m.page].begin() + m.to));
                 for (size_t p = 0; p < data.size(); ++p)
                     for (size_t j = 0; j < cap; ++j)
                         if (original[p][j])
-                            assert(data[p][j] == original[p][j]);
+                            EXPECT_EQ(data[p][j], original[p][j]);
             } else {
-                ++failures;
-                assert(moves.empty());
+                ++refusals;
+                EXPECT_TRUE(moves.empty());
                 auto before = previous;
                 for (size_t p = 0; p < pages.size(); ++p) {
-                    assert(before[p].FreeTotal() == pages[p].FreeTotal());
+                    EXPECT_EQ(before[p].FreeTotal(), pages[p].FreeTotal());
                     for (;;) {
                         uint32_t a = 0, b = 0;
                         bool aa = before[p].Alloc(4, a), bb = pages[p].Alloc(4, b);
-                        assert(aa == bb);
+                        EXPECT_EQ(aa, bb);
                         if (!aa)
                             break;
-                        assert(a == b);
+                        EXPECT_EQ(a, b);
                     }
                 }
             }
         }
-        assert(successes && failures);
-        return {successes, failures};
+        EXPECT_TRUE(successes);
+        EXPECT_TRUE(refusals);
     }
 
-    uint32_t CheckSkinReuse() {
+    TEST(RecentSkinJobs, ReusesUnchangedJobs) {
         RecentSkinJobs cache;
         cache.Reset(1);
         for (uint32_t i = 0; i < 4; ++i)
             cache.Touch(i);
-        assert(cache.Find(4, [](uint32_t i) {
-            return i == 0;
-        }) == 0);
+        EXPECT_EQ(cache.Find(4,
+                             [](uint32_t i) {
+                                 return i == 0;
+                             }),
+                  0);
         cache.Touch(4);
-        assert(cache.Find(5, [](uint32_t i) {
-            return i == 1;
-        }) == RecentSkinJobs::missing);
-        assert(cache.Find(5, [](uint32_t i) {
-            return i == 0;
-        }) == 0);
+        EXPECT_EQ(cache.Find(5,
+                             [](uint32_t i) {
+                                 return i == 1;
+                             }),
+                  RecentSkinJobs::missing);
+        EXPECT_EQ(cache.Find(5,
+                             [](uint32_t i) {
+                                 return i == 0;
+                             }),
+                  0);
         cache.Reset(2);
-        assert(cache.Find(5, [](uint32_t) {
-            return true;
-        }) == RecentSkinJobs::missing);
+        EXPECT_EQ(cache.Find(5,
+                             [](uint32_t) {
+                                 return true;
+                             }),
+                  RecentSkinJobs::missing);
         // Repeated, interleaved exact model/pose inputs: compare cached result
         // against full evaluation and verify no cross-frame reuse.
         uint32_t dispatches = 0, hits = 0;
@@ -172,49 +179,40 @@ namespace {
                     jobs.push_back(target);
                     ++dispatches;
                 } else {
-                    assert(jobs[match] == target);
+                    EXPECT_EQ(jobs[match], target);
                     ++hits;
                 }
             }
         }
-        assert(dispatches == 6400 && hits == 93600);
-        return hits;
+        EXPECT_EQ(dispatches, 6400);
+        EXPECT_EQ(hits, 93600);
     }
 
-    void CheckShrinkDelay() {
+    TEST(ShrinkDelay, WaitsBeforeShrinking) {
         uint32_t low = 0;
         for (int i = 0; i < 239; ++i)
-            assert(!BufferShrinkDue(64ull << 20, 1ull << 20, 0, 4ull << 20, low));
-        assert(BufferShrinkDue(64ull << 20, 1ull << 20, 0, 4ull << 20, low));
+            EXPECT_FALSE(BufferShrinkDue(64ull << 20, 1ull << 20, 0, 4ull << 20, low));
+        EXPECT_TRUE(BufferShrinkDue(64ull << 20, 1ull << 20, 0, 4ull << 20, low));
         for (int i = 0; i < 239; ++i)
-            assert(!BufferShrinkDue(64ull << 20, 1ull << 20, 0, 4ull << 20, low));
-        assert(!BufferShrinkDue(64ull << 20, 32ull << 20, 0, 4ull << 20, low) && low == 0);
-        assert(!BufferShrinkDue(64ull << 20, 0, 128ull << 20, 4ull << 20, low) && low == 0);
+            EXPECT_FALSE(BufferShrinkDue(64ull << 20, 1ull << 20, 0, 4ull << 20, low));
+        EXPECT_FALSE(BufferShrinkDue(64ull << 20, 32ull << 20, 0, 4ull << 20, low));
+        EXPECT_EQ(low, 0);
+        EXPECT_FALSE(BufferShrinkDue(64ull << 20, 0, 128ull << 20, 4ull << 20, low));
+        EXPECT_EQ(low, 0);
     }
 
-    void CheckInstanceBounds() {
+    TEST(InstanceCulling, BoundsMatchTheReference) {
         struct Draw {
             bool cullable;
             float bounds[4];
         };
         Draw a{true, {1, 2, 3, 4}}, b = a;
-        assert(SameInstanceCull(a, b));
+        EXPECT_TRUE(SameInstanceCull(a, b));
         b.bounds[3] = 3;
-        assert(!SameInstanceCull(a, b));
+        EXPECT_FALSE(SameInstanceCull(a, b));
         b.cullable = false;
-        assert(!SameInstanceCull(a, b));
+        EXPECT_FALSE(SameInstanceCull(a, b));
         a.cullable = false;
-        assert(SameInstanceCull(a, b));
+        EXPECT_TRUE(SameInstanceCull(a, b));
     }
-}
-
-int main() {
-    CheckRejectedDestination();
-    const auto [successes, failures] = CheckArenaPlans();
-    const auto hits = CheckSkinReuse();
-    CheckShrinkDelay();
-    CheckInstanceBounds();
-    std::cout << "20000 randomized arena plans (" << successes << " committed, " << failures
-              << " rolled back); 100000 interleaved pose lookups (" << hits
-              << " exact reuse hits); shrink hysteresis and identical cull bounds passed\n";
 }

@@ -1,16 +1,11 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/renderer/DynamicLights.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
-#include <cassert>
-#include <chrono>
-#include <iostream>
 #include <random>
 #include <tuple>
 using namespace perlin;
-int main() {
+TEST(CollisionSnapshot, MatchesTheFullSnapshot) {
     entity::EntityTracker tracker;
     std::mt19937 rng(7420);
     for (uint64_t i = 1; i <= 2048; ++i) {
@@ -48,34 +43,28 @@ int main() {
                        cush = e.type == "minecraft:cushion";
             if (!mob && !stack && !fall && !cush)
                 continue;
-            assert(n < compactActors.size());
+            EXPECT_LT(n, compactActors.size());
             const auto& a = compactActors[n++];
-            assert(a.runtimeId == e.runtimeId && a.uniqueId == e.uniqueId && a.pos == e.pos);
-            assert(a.boxWidth == (e.boxWidth < 0.0f ? 0.0f : e.boxWidth));
-            assert(a.boxHeight == (e.boxHeight < 0.0f ? 0.0f : e.boxHeight));
-            assert(a.mob == mob && a.stackable == stack && a.fallingBlock == fall && a.cushion == cush);
-            assert(a.type == (e.boxWidth > 0 && e.boxHeight > 0 ? std::string() : e.type));
+            EXPECT_EQ(a.runtimeId, e.runtimeId);
+            EXPECT_EQ(a.uniqueId, e.uniqueId);
+            EXPECT_EQ(a.pos, e.pos);
+            EXPECT_EQ(a.boxWidth, (e.boxWidth < 0.0f ? 0.0f : e.boxWidth));
+            EXPECT_EQ(a.boxHeight, (e.boxHeight < 0.0f ? 0.0f : e.boxHeight));
+            EXPECT_EQ(a.mob, mob);
+            EXPECT_EQ(a.stackable, stack);
+            EXPECT_EQ(a.fallingBlock, fall);
+            EXPECT_EQ(a.cushion, cush);
+            EXPECT_EQ(a.type, (e.boxWidth > 0 && e.boxHeight > 0 ? std::string() : e.type));
         }
-        assert(n == compactActors.size());
+        EXPECT_EQ(n, compactActors.size());
         if (pass < 10)
             tracker.RemoveRuntime(pass + 1);
     }
-    auto time = [&](auto&& f) {
-        auto start = std::chrono::steady_clock::now();
-        for (int i = 0; i < 200; ++i)
-            f();
-        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    };
-    std::cout << "Snapshot 200 iterations: full " << time([&] {
-        tracker.Snapshot(full);
-    }) << " ms; compact "
-              << time([&] {
-                     tracker.SnapshotCollision(compactActors);
-                 })
-              << " ms\n";
-    std::cout << "Snapshot elements: " << full.size() << " full, " << compactActors.size()
-              << " compact; sizeof: " << sizeof(entity::Entity) << " / " << sizeof(entity::CollisionActor)
-              << " bytes\n";
+}
+
+TEST(DynamicLightSelection, MatchesTheReference) {
+    std::mt19937 rng(7420);
+
     for (int trial = 0; trial < 1000; ++trial) {
         std::vector<dynlight::Light> original;
         for (unsigned i = 0; i < rng() % 64 + 10; ++i)
@@ -94,17 +83,23 @@ int main() {
         if (original.size() > limit)
             original.resize(limit);
         dynlight::Select(changed, camera, limit);
-        assert(original.size() == changed.size());
-        for (size_t j = 0; j < original.size(); ++j)
-            assert(original[j].pos == changed[j].pos && original[j].level == changed[j].level);
+        ASSERT_EQ(original.size(), changed.size());
+        for (size_t j = 0; j < original.size(); ++j) {
+            EXPECT_EQ(original[j].pos, changed[j].pos);
+            EXPECT_EQ(original[j].level, changed[j].level);
+        }
     }
     // Equal scores at the selection boundary must not depend on input order.
     std::vector<dynlight::Light> tied{{{1, 0, 0}, 4}, {{-1, 0, 0}, 4}, {{0, 0, 1}, 4}};
     dynlight::Select(tied, {0, 0, 0}, 2);
-    assert(tied.size() == 2 && tied[0].pos == glm::dvec3(-1, 0, 0) && tied[1].pos == glm::dvec3(0, 0, 1));
-    assert(dynlight::ItemLevel("minecraft:torch") == 14);
-    assert(dynlight::ItemLevel("minecraft:yellow_candle") == 3);
-    assert(dynlight::ItemLevel("torch") == 14);
-    assert(dynlight::ItemLevel("other:torch") == 0);
-    std::cout << "Collision snapshot and 1000 dynamic-light selection comparisons passed\n";
+    ASSERT_EQ(tied.size(), 2);
+    EXPECT_EQ(tied[0].pos, glm::dvec3(-1, 0, 0));
+    EXPECT_EQ(tied[1].pos, glm::dvec3(0, 0, 1));
+}
+
+TEST(DynamicLightSelection, ItemLevels) {
+    EXPECT_EQ(dynlight::ItemLevel("minecraft:torch"), 14);
+    EXPECT_EQ(dynlight::ItemLevel("minecraft:yellow_candle"), 3);
+    EXPECT_EQ(dynlight::ItemLevel("torch"), 14);
+    EXPECT_EQ(dynlight::ItemLevel("other:torch"), 0);
 }

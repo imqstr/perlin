@@ -3,48 +3,39 @@
 // give exactly the image that ordinary texture copies give.
 #include "client/systems/renderer/gpu/transfer/TextureScatter.hpp"
 
+#include <gtest/gtest.h>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <random>
 #include <vector>
 
 using namespace perlin::gpu;
 
-static int checks = 0, failures = 0;
-#define CHECK(condition)                                                                                     \
-    do {                                                                                                     \
-        ++checks;                                                                                            \
-        if (!(condition)) {                                                                                  \
-            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition);                                \
-            ++failures;                                                                                      \
-        }                                                                                                    \
-    } while (0)
+namespace {}
 
-int main() {
+TEST(TextureScatter, MatchesTheReference) {
     // The shader stores float(byte) / 255 to an RGBA8 UNORM texel. Graphics APIs
     // convert with round-to-nearest, which must give the byte back exactly.
-    bool exact = true;
+
     for (uint32_t v = 0; v < 256; ++v) {
         const float stored = static_cast<float>(v) / 255.0f;
-        exact = exact && static_cast<uint32_t>(std::nearbyint(stored * 255.0f)) == v &&
-                std::fabs(stored * 255.0f - static_cast<float>(v)) < 0.01f;
+        EXPECT_EQ(static_cast<uint32_t>(std::nearbyint(stored * 255.0f)), v);
+        EXPECT_NEAR(stored * 255.0f, static_cast<float>(v), 0.01f);
     }
-    CHECK(exact);
 
     std::mt19937 rng(77);
     ScatterCoverage coverage;
     {
         ScatterWrite w{1, 0, 0, 15, 15, 2, 2, 0};
-        CHECK(!coverage.MayOverlap(w, true));
+        EXPECT_FALSE(coverage.MayOverlap(w, true));
         w.x = w.y = 16;
-        CHECK(coverage.MayOverlap(w, false));
+        EXPECT_TRUE(coverage.MayOverlap(w, false));
         w.width = 512;
-        CHECK(coverage.MayOverlap(w, false));
+        EXPECT_TRUE(coverage.MayOverlap(w, false));
         w.width = 1;
         w.x = 500;
-        CHECK(coverage.MayOverlap(w, false));
-        CHECK(!coverage.MayOverlap(w, true));
+        EXPECT_TRUE(coverage.MayOverlap(w, false));
+        EXPECT_FALSE(coverage.MayOverlap(w, true));
     }
     for (int round = 0; round < 200; ++round) {
         const uint32_t textures = 1 + rng() % 3, layers = 1 + rng() % 40, tile = 1u << (rng() % 6);
@@ -78,7 +69,7 @@ int main() {
             bool overlaps = false;
             for (const ScatterWrite& other : writes)
                 overlaps = overlaps || ScatterWritesOverlap(w, other);
-            CHECK(coverage.MayOverlap(w, writes.empty()) || !overlaps);
+            EXPECT_TRUE(coverage.MayOverlap(w, writes.empty()) || !overlaps);
             if (overlaps)
                 continue; // the renderer turns overlapping writes into ordinary copies
             w.texel = texels.size();
@@ -97,36 +88,37 @@ int main() {
         const uint32_t maxJobs = round % 2 ? 7 : kScatterMaxJobs;
         PlanScatterBatches(writes, order, batches, maxJobs);
         uint32_t covered = 0;
-        bool grouped = true;
+
         for (const ScatterBatch& b : batches) {
-            grouped = grouped && b.count >= 1 && b.count <= maxJobs && b.first == covered;
+            EXPECT_GE(b.count, 1);
+            EXPECT_LE(b.count, maxJobs);
+            EXPECT_EQ(b.first, covered);
             uint64_t words = uint64_t{b.count} * kScatterJobWords;
             for (uint32_t j = 0; j < b.count; ++j) {
                 const ScatterWrite& w = writes[order[b.first + j]];
-                grouped = grouped && w.texture == b.texture && w.mip == b.mip && w.width <= b.maxWidth &&
-                          w.height <= b.maxHeight;
+                EXPECT_EQ(w.texture, b.texture);
+                EXPECT_EQ(w.mip, b.mip);
+                EXPECT_LE(w.width, b.maxWidth);
+                EXPECT_LE(w.height, b.maxHeight);
                 words += uint64_t{w.width} * w.height;
             }
-            grouped = grouped && words == b.words;
+            EXPECT_EQ(words, b.words);
             covered += b.count;
             std::vector<uint32_t> packed(b.words);
             PackScatterBatch(b, order, writes, texels, packed.data());
             const uint32_t s = std::max(1u, tile >> b.mip);
             ApplyScatterBatch(packed, b.count, s, s, viaScatter[b.texture][b.mip]);
         }
-        CHECK(grouped);
-        CHECK(covered == writes.size());
-        CHECK(viaScatter == viaCopy);
+
+        EXPECT_EQ(covered, writes.size());
+        EXPECT_EQ(viaScatter, viaCopy);
     }
 
     ScatterWrite a{1, 0, 2, 0, 0, 4, 4, 0}, b = a;
     b.x = 4;
-    CHECK(!ScatterWritesOverlap(a, b));
+    EXPECT_FALSE(ScatterWritesOverlap(a, b));
     b.x = 3;
-    CHECK(ScatterWritesOverlap(a, b));
+    EXPECT_TRUE(ScatterWritesOverlap(a, b));
     b.layer = 3;
-    CHECK(!ScatterWritesOverlap(a, b));
-
-    std::printf("texture_scatter_selftest: %d checks, %d failures\n", checks, failures);
-    return failures ? 1 : 0;
+    EXPECT_FALSE(ScatterWritesOverlap(a, b));
 }

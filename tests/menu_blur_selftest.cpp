@@ -1,4 +1,5 @@
 #include "client/systems/renderer/gpu/passes/MenuBlurKernel.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,7 +9,7 @@
 
 using perlin::gpu::BuildMenuBlurKernel;
 
-int main() {
+TEST(MenuBlur, FoldedKernelMatchesTheFullOne) {
     std::mt19937 rng(8675309);
     std::uniform_real_distribution<float> value(0, 1), randomRadius(0.011f, 32.0f);
     constexpr std::array<double, 5> weights{.2270270270, .1945945946, .1216216216, .0540540541, .0162162162};
@@ -41,17 +42,16 @@ int main() {
             folded += kernel.weights[tap] * (sample(position + offset) + sample(position - offset));
         }
         worst = std::max(worst, std::abs(reference - folded));
-        if (std::abs(reference - folded) > 2e-6)
-            return 1;
+        ASSERT_NEAR(reference, folded, 2e-6);
     }
-    if (!accepted || BuildMenuBlurKernel(40).pairs || BuildMenuBlurKernel(0).pairs ||
-        BuildMenuBlurKernel(0.01f).pairs || BuildMenuBlurKernel(-1).pairs ||
-        BuildMenuBlurKernel(std::numeric_limits<float>::quiet_NaN()).pairs ||
-        BuildMenuBlurKernel(std::numeric_limits<float>::infinity()).pairs)
-        return 2;
-    std::printf("%u accepted blur kernels, max error %.9g\n", accepted, worst);
-    for (float radius : {2.0f, 4.0f, 6.0f, 8.0f, 12.0f, 16.0f}) {
-        const auto kernel = BuildMenuBlurKernel(radius);
-        std::printf("radius %.0f: %u samples\n", radius, kernel.pairs ? 2 * kernel.pairs + 1 : 9);
-    }
+    EXPECT_TRUE(accepted);
+}
+
+TEST(MenuBlur, RejectsBadRadii) {
+    EXPECT_FALSE(BuildMenuBlurKernel(40).pairs);
+    EXPECT_FALSE(BuildMenuBlurKernel(0).pairs);
+    EXPECT_FALSE(BuildMenuBlurKernel(0.01f).pairs);
+    EXPECT_FALSE(BuildMenuBlurKernel(-1).pairs);
+    EXPECT_FALSE(BuildMenuBlurKernel(std::numeric_limits<float>::quiet_NaN()).pairs);
+    EXPECT_FALSE(BuildMenuBlurKernel(std::numeric_limits<float>::infinity()).pairs);
 }

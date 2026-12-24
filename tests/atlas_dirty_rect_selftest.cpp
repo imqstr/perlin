@@ -1,15 +1,9 @@
 #include "client/systems/renderer/gpu/transfer/AtlasMipCache.hpp"
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <cstdlib>
 #include <random>
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x);                                             \
-            std::abort();                                                                                    \
-        }                                                                                                    \
-    } while (0)
-int main() {
+
+TEST(AtlasDirtyRect, CoversEveryWrite) {
     using namespace perlin::gpu;
     std::mt19937 rng(372462);
     uint64_t oldBytes = 0, newBytes = 0;
@@ -30,9 +24,10 @@ int main() {
                     after[(size_t{iy} * w + ix) * 4 + rng() % 4] ^= 0x80;
         }
         auto rect = ChangedRgbaRect(before, after, w, h);
-        CHECK(bool(rect) == (before != after));
+        EXPECT_EQ(bool(rect), (before != after));
         if (rect) {
-            CHECK(rect.x + rect.width <= w && rect.y + rect.height <= h);
+            EXPECT_LE(rect.x + rect.width, w);
+            EXPECT_LE(rect.y + rect.height, h);
             uint32_t minX = w, minY = h, maxX = 0, maxY = 0;
             for (uint32_t iy = 0; iy < h; ++iy)
                 for (uint32_t ix = 0; ix < w; ++ix) {
@@ -44,8 +39,10 @@ int main() {
                         maxY = std::max(maxY, iy + 1);
                     }
                 }
-            CHECK(rect.x == minX && rect.y == minY && rect.width == maxX - minX &&
-                  rect.height == maxY - minY);
+            EXPECT_EQ(rect.x, minX);
+            EXPECT_EQ(rect.y, minY);
+            EXPECT_EQ(rect.width, maxX - minX);
+            EXPECT_EQ(rect.height, maxY - minY);
             for (uint32_t iy = rect.y; iy < rect.y + rect.height; ++iy) {
                 size_t off = (size_t{iy} * w + rect.x) * 4;
                 std::memcpy(before.data() + off, after.data() + off, rect.width * 4);
@@ -53,9 +50,7 @@ int main() {
             oldBytes += uint64_t{w} * h * 4;
             newBytes += uint64_t{rect.width} * rect.height * 4;
         }
-        CHECK(before == after);
+        EXPECT_EQ(before, after);
     }
-    CHECK(newBytes < oldBytes);
-    std::printf("10000 exact texture update comparisons; %llu -> %llu pixel bytes\n",
-                static_cast<unsigned long long>(oldBytes), static_cast<unsigned long long>(newBytes));
+    EXPECT_LT(newBytes, oldBytes);
 }

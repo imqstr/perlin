@@ -1,3 +1,6 @@
+
+#include <gtest/gtest.h>
+
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -8,8 +11,7 @@
 #include <unordered_map>
 #include <cassert>
 #include <array>
-#include <cstdio>
-int main() {
+TEST(PackMipValidity, DepthWritesAndClears) {
     using namespace perlin::gpu;
     using namespace conduit;
     static_assert(PackExternalDepthWrite(true, true, false));
@@ -28,17 +30,22 @@ int main() {
                                   {false, true, false, false},
                                   {false, true, true, false}};
     constexpr std::array<size_t, 4> indices{0, 1, 2, 3};
-    assert(!PackHandWritesDepth(hands, {}));
-    assert(!PackHandWritesDepth(hands, std::span(indices).first(3)));
-    assert(PackHandWritesDepth(hands, indices));
+    EXPECT_FALSE(PackHandWritesDepth(hands, {}));
+    EXPECT_FALSE(PackHandWritesDepth(hands, std::span(indices).first(3)));
+    EXPECT_TRUE(PackHandWritesDepth(hands, indices));
     constexpr auto target = format_use::color_target;
     for (auto backend : {api::d3d12, api::vulkan}) {
-        assert(PackImageTargetClear(backend, texture_dim::tex2d, target, true));
-        assert(!PackImageTargetClear(backend, texture_dim::tex3d, target, true));
-        assert(!PackImageTargetClear(backend, texture_dim::tex2d, target, false));
-        assert(!PackImageTargetClear(backend, texture_dim::tex2d, format_use::sampled, true));
+        EXPECT_TRUE(PackImageTargetClear(backend, texture_dim::tex2d, target, true));
+        EXPECT_FALSE(PackImageTargetClear(backend, texture_dim::tex3d, target, true));
+        EXPECT_FALSE(PackImageTargetClear(backend, texture_dim::tex2d, target, false));
+        EXPECT_FALSE(PackImageTargetClear(backend, texture_dim::tex2d, format_use::sampled, true));
     }
     static_assert(!PackImageTargetClear(api::metal, texture_dim::tex2d, target, true));
+}
+
+TEST(PackMipValidity, ResizeBudget) {
+    using namespace perlin::gpu;
+    using namespace conduit;
     constexpr memory_budget budget{.device_budget = 1000, .device_usage = 200, .valid = true};
     static_assert(CanOverlapPackResize(budget, 100, 200));
     static_assert(CanOverlapPackResize(budget, 200, 100));
@@ -50,11 +57,16 @@ int main() {
     static_assert(!NativePackBufferFill(api::vulkan, 1025));
     static_assert(!NativePackBufferFill(api::vulkan, 0));
     static_assert(!NativePackBufferFill(api::d3d12, 1024));
+}
+
+TEST(PackMipValidity, SampledMips) {
+    using namespace perlin::gpu;
+    using namespace conduit;
     struct Commands {
         bool direct = false, legacy = false;
         bool available = true;
         bool generate_sampled_mips(texture_handle, state before) {
-            assert(before == state::color_target);
+            EXPECT_EQ(before, state::color_target);
             direct = true;
             return available;
         }
@@ -95,18 +107,24 @@ int main() {
             Commands commands;
             commands.available = available;
             Device device{backend};
-            assert(BuildSampledMips(device, commands, texture_handle{1}));
+            EXPECT_TRUE(BuildSampledMips(device, commands, texture_handle{1}));
             const bool eligible = backend == api::vulkan || backend == api::d3d12;
-            assert(commands.direct == eligible);
-            assert(commands.legacy == !(eligible && available));
-            assert(device.current == state::shader_read);
-            assert(device.transitions == (commands.legacy ? 2 : 0));
+            EXPECT_EQ(commands.direct, eligible);
+            EXPECT_EQ(commands.legacy, !(eligible && available));
+            EXPECT_EQ(device.current, state::shader_read);
+            EXPECT_EQ(device.transitions, (commands.legacy ? 2 : 0));
         }
     }
     OlderCommands old;
     Device fallback{api::vulkan};
-    assert(!BuildSampledMips(fallback, old, texture_handle{1}));
-    assert(fallback.transitions == 1 && fallback.current == state::copy_dst);
+    EXPECT_FALSE(BuildSampledMips(fallback, old, texture_handle{1}));
+    EXPECT_EQ(fallback.transitions, 1);
+    EXPECT_EQ(fallback.current, state::copy_dst);
+}
+
+TEST(PackMipValidity, DepthUsage) {
+    using namespace perlin::gpu;
+    using namespace conduit;
     for (unsigned mask = 0; mask < 256; ++mask) {
         PackDepthUsage batch;
         bool tests = false, writes = false;
@@ -116,60 +134,84 @@ int main() {
             tests |= (mode & 1) != 0;
             writes |= mode == 3;
         }
-        assert(batch.canSample(true, false) == (tests && !writes));
-        assert(!batch.canSample(false, false) && !batch.canSample(true, true));
+        EXPECT_EQ(batch.canSample(true, false), (tests && !writes));
+        EXPECT_FALSE(batch.canSample(false, false));
+        EXPECT_FALSE(batch.canSample(true, true));
     }
+}
+
+TEST(PackMipValidity, PendingWrites) {
+    using namespace perlin::gpu;
+    using namespace conduit;
+    pack_detail::PendingImageWrites<2> pending;
+    const texture_handle a{31}, b{32}, c{33};
+    EXPECT_FALSE(pending.consume(a));
+    EXPECT_TRUE(pending.add(a));
+    EXPECT_TRUE(pending.add(b));
+    EXPECT_TRUE(pending.add(a));
+    EXPECT_FALSE(pending.add(c));
+    EXPECT_TRUE(pending.consume(a));
+    EXPECT_FALSE(pending.consume(a));
+    EXPECT_TRUE(pending.add(c));
+    EXPECT_TRUE(pending.consume(b));
+    EXPECT_TRUE(pending.consume(c));
+    EXPECT_TRUE(pending.add(a));
+    pending.clear();
+    EXPECT_FALSE(pending.consume(a));
+}
+
+TEST(PackMipValidity, BarriersAreBatched) {
+    using namespace perlin::gpu;
+    using namespace conduit;
+    const std::array textures{texture_handle{1}, texture_handle{2}};
+    const std::array buffers{buffer_handle{3}};
     struct Legacy {
         unsigned calls = 0;
         void uav_barrier(texture_handle t) {
-            assert(t.value == ++calls);
+            EXPECT_EQ(t.value, ++calls);
         }
         void uav_barrier(buffer_handle b) {
-            assert(b.value == ++calls);
+            EXPECT_EQ(b.value, ++calls);
         }
     } legacy;
     struct Batch {
         unsigned calls = 0;
         void uav_barriers(std::span<const texture_handle> images, std::span<const buffer_handle> buffers) {
             ++calls;
-            assert(images.size() == 2 && buffers.size() == 1);
-            assert(images[0].value == 1 && images[1].value == 2 && buffers[0].value == 3);
+            ASSERT_EQ(images.size(), 2);
+            ASSERT_EQ(buffers.size(), 1);
+            EXPECT_EQ(images[0].value, 1);
+            EXPECT_EQ(images[1].value, 2);
+            EXPECT_EQ(buffers[0].value, 3);
         }
     } batch;
     static_assert(!pack_detail::BatchImageWrites<decltype(legacy)>(api::vulkan));
     static_assert(!pack_detail::BatchImageWrites<command_list>(api::metal));
-    {
-        pack_detail::PendingImageWrites<2> pending;
-        const texture_handle a{31}, b{32}, c{33};
-        assert(!pending.consume(a));
-        assert(pending.add(a) && pending.add(b) && pending.add(a));
-        assert(!pending.add(c));
-        assert(pending.consume(a) && !pending.consume(a));
-        assert(pending.add(c) && pending.consume(b) && pending.consume(c));
-        assert(pending.add(a));
-        pending.clear();
-        assert(!pending.consume(a));
-    }
-    const std::array textures{texture_handle{1}, texture_handle{2}};
-    const std::array buffers{buffer_handle{3}};
     pack_detail::StorageBarriers(legacy, {}, {});
     pack_detail::StorageBarriers(batch, {}, {});
-    assert(!legacy.calls && !batch.calls);
+    EXPECT_FALSE(legacy.calls);
+    EXPECT_FALSE(batch.calls);
     pack_detail::StorageBarriers(legacy, textures, buffers);
     pack_detail::StorageBarriers(batch, textures, buffers);
-    assert(legacy.calls == 3 && batch.calls == 1);
+    EXPECT_EQ(legacy.calls, 3);
+    EXPECT_EQ(batch.calls, 1);
+}
+
+TEST(PackMipValidity, TextureSets) {
+    using namespace perlin::gpu;
+    using namespace conduit;
     const pack_detail::TextureSet<48> base{};
     for (size_t i = 0; i < base.texture.size(); ++i) {
         auto key = base;
-        assert(key == base);
+        EXPECT_EQ(key, base);
         key.texture[i] = texture_handle{0x01000001u};
-        assert(key != base);
+        EXPECT_NE(key, base);
         key = base;
         key.sampler[i] = 1;
-        assert(key != base);
+        EXPECT_NE(key, base);
         key = base;
         key.dim[i] = texture_dim::tex3d;
-        assert(key != base);
+        EXPECT_NE(key, base);
     }
     using Set = pack_detail::TextureSet<48>;
     struct Hash {
@@ -185,35 +227,47 @@ int main() {
     recent.insertAfterMiss({&stored->first}, stored->second);
     groups.rehash(1024);
     unsigned result = 0;
-    assert(recent.get({&query}, result) && result == 7);
+    EXPECT_TRUE(recent.get({&query}, result));
+    EXPECT_EQ(result, 7);
     query.dim[47] = texture_dim::tex3d;
-    assert(!recent.get({&query}, result));
+    EXPECT_FALSE(recent.get({&query}, result));
     groups.clear();
     recent.clear();
-    assert(!recent.get({&query}, result));
+    EXPECT_FALSE(recent.get({&query}, result));
+}
+
+TEST(PackMipValidity, MipValidity) {
+    using namespace perlin::gpu;
+    using namespace conduit;
     PackMipValidity mips;
     texture_handle a{1}, b{2}, recycled{0x01000001u};
-    assert(!mips.valid(a));
+    EXPECT_FALSE(mips.valid(a));
     mips.generated(a);
     mips.generated(a);
     mips.generated(b);
-    assert(mips.valid(a) && mips.valid(b) && !mips.valid(recycled));
+    EXPECT_TRUE(mips.valid(a));
+    EXPECT_TRUE(mips.valid(b));
+    EXPECT_FALSE(mips.valid(recycled));
     for (int i = 0; i < 100; ++i) {
         mips.beginFrame(false);
-        assert(mips.valid(a) && mips.valid(b));
+        EXPECT_TRUE(mips.valid(a));
+        EXPECT_TRUE(mips.valid(b));
     }
     mips.written(a);
-    assert(!mips.valid(a) && mips.valid(b));
+    EXPECT_FALSE(mips.valid(a));
+    EXPECT_TRUE(mips.valid(b));
     mips.generated(a);
     mips.generated(recycled);
     mips.written(b);
-    assert(mips.valid(a) && mips.valid(recycled) && !mips.valid(b));
+    EXPECT_TRUE(mips.valid(a));
+    EXPECT_TRUE(mips.valid(recycled));
+    EXPECT_FALSE(mips.valid(b));
     mips.beginFrame(true);
-    assert(!mips.valid(a) && !mips.valid(recycled));
+    EXPECT_FALSE(mips.valid(a));
+    EXPECT_FALSE(mips.valid(recycled));
     mips.generated({});
-    assert(!mips.valid({}));
-    assert(PackMipCount(1920, 1080, true, format_use::mip_blit) == 11);
-    assert(PackMipCount(1920, 1080, true, format_use::sampled) == 0);
-    assert(PackMipCount(1920, 1080, false, format_use::sampled) == 1);
-    std::puts("mip reuse, writes, handle generations and resize reset passed");
+    EXPECT_FALSE(mips.valid({}));
+    EXPECT_EQ(PackMipCount(1920, 1080, true, format_use::mip_blit), 11);
+    EXPECT_EQ(PackMipCount(1920, 1080, true, format_use::sampled), 0);
+    EXPECT_EQ(PackMipCount(1920, 1080, false, format_use::sampled), 1);
 }

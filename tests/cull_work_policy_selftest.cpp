@@ -1,19 +1,11 @@
 #include "client/systems/renderer/gpu/terrain/TerrainPlan.hpp"
 #include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
-#include <cstdio>
-#include <cstdlib>
 #include <random>
 
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x);                                             \
-            std::abort();                                                                                    \
-        }                                                                                                    \
-    } while (0)
 using namespace perlin::gpu;
-int main() {
+TEST(CullWorkPolicy, PlansTheWork) {
     constexpr TerrainWork work{400, false, false, true, true, false};
     static_assert(planTerrain({true, true}, work).preferred == TerrainPath::CompactCount);
     static_assert(planTerrain({false, true}, work).preferred == TerrainPath::FixedSlots);
@@ -23,27 +15,30 @@ int main() {
     static_assert(!planTerrain({true, true}, {400, false, false, true, false, false}).measure);
     static_assert(!planTerrain({true, true}, {80, false, false, true, true, true}).baselineCpu);
     static_assert(planTerrain({true, true}, {80, false, false, true, true, false}).baselineCpu);
-    CHECK(!ForceGpuCull(nullptr));
-    CHECK(!ForceGpuCull(""));
-    CHECK(!ForceGpuCull("0"));
-    CHECK(ForceGpuCull("1"));
-    CHECK(PreferCpuCull(256, CpuTerrainLimit(false), false));
-    CHECK(!PreferCpuCull(257, CpuTerrainLimit(false), false));
-    CHECK(PreferCpuCull(384, CpuTerrainLimit(true), false));
-    CHECK(!PreferCpuCull(385, CpuTerrainLimit(true), false));
-    CHECK(!PreferCpuCull(0, CpuTerrainLimit(true), true));
-    CHECK(PreferCpuCull(512, kCpuEntityDraws, false));
-    CHECK(!PreferCpuCull(513, kCpuEntityDraws, false));
+    EXPECT_FALSE(ForceGpuCull(nullptr));
+    EXPECT_FALSE(ForceGpuCull(""));
+    EXPECT_FALSE(ForceGpuCull("0"));
+    EXPECT_TRUE(ForceGpuCull("1"));
+    EXPECT_TRUE(PreferCpuCull(256, CpuTerrainLimit(false), false));
+    EXPECT_FALSE(PreferCpuCull(257, CpuTerrainLimit(false), false));
+    EXPECT_TRUE(PreferCpuCull(384, CpuTerrainLimit(true), false));
+    EXPECT_FALSE(PreferCpuCull(385, CpuTerrainLimit(true), false));
+    EXPECT_FALSE(PreferCpuCull(0, CpuTerrainLimit(true), true));
+    EXPECT_TRUE(PreferCpuCull(512, kCpuEntityDraws, false));
+    EXPECT_FALSE(PreferCpuCull(513, kCpuEntityDraws, false));
+}
+
+TEST(CullWorkPolicy, SphereTestIsConservative) {
     float planes[6][4] = {{1, 0, 0, 1},  {-1, 0, 0, 1}, {0, 1, 0, 1},
                           {0, -1, 0, 1}, {0, 0, 1, 1},  {0, 0, -1, 1}};
     float sphere[4] = {2, 0, 0, 1};
-    CHECK(!SphereOutside(planes, sphere));
+    EXPECT_FALSE(SphereOutside(planes, sphere));
     sphere[0] = 2.001f;
-    CHECK(SphereOutside(planes, sphere));
+    EXPECT_TRUE(SphereOutside(planes, sphere));
     sphere[3] = -1;
-    CHECK(!SphereOutside(planes, sphere));
+    EXPECT_FALSE(SphereOutside(planes, sphere));
     sphere[3] = std::numeric_limits<float>::infinity();
-    CHECK(!SphereOutside(planes, sphere));
+    EXPECT_FALSE(SphereOutside(planes, sphere));
     std::mt19937 rng(390125u);
     std::uniform_real_distribution<float> coord(-30000000.f, 30000000.f), normal(-1.f, 1.f), rad(0, 100.f);
     unsigned rejected = 0;
@@ -68,11 +63,8 @@ int main() {
             const float distance = p[0] * sphere[0] + p[1] * sphere[1] + p[2] * sphere[2] + p[3];
             shaderOutside |= distance < -sphere[3];
         }
-        CHECK(!outside || shaderOutside);
+        EXPECT_TRUE(!outside || shaderOutside);
         rejected += outside;
     }
-    CHECK(rejected > 100000);
-    std::printf(
-        "500000 sphere/frustum comparisons, %u conservative rejections; CPU crossover and force-GPU tests passed\n",
-        rejected);
+    EXPECT_GT(rejected, 100000);
 }

@@ -4,26 +4,18 @@
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/gfx/SkyGeometry.hpp"
 
+#include <gtest/gtest.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <random>
 #include <vector>
 
 using namespace perlin;
 
-static int checks = 0, failures = 0;
-#define CHECK(condition)                                                                                     \
-    do {                                                                                                     \
-        ++checks;                                                                                            \
-        if (!(condition)) {                                                                                  \
-            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition);                                \
-            ++failures;                                                                                      \
-        }                                                                                                    \
-    } while (0)
+namespace {}
 
 namespace {
     CloudTexture RandomClouds(std::mt19937& rng, int size, double coverage) {
@@ -63,42 +55,49 @@ namespace {
     }
 }
 
-static void CheckCloudStyles() {
+TEST(CloudCull, CloudStyles) {
     CloudTexture texture;
     texture.width = texture.height = 8;
     texture.solid.assign(64, 0);
     texture.bedrockSolid.assign(64, 0);
     texture.bedrockSolid[0] = 1;
     const auto java = ComputeCloudFrame(0, 64, 0, 192.33f, 400, texture);
-    CHECK(java.cellX == 1 && java.zInCell == 3.96f);
-    CHECK(BuildCloudMesh(texture, java, true, 2).vertices.empty());
+    EXPECT_EQ(java.cellX, 1);
+    EXPECT_EQ(java.zInCell, 3.96f);
+    EXPECT_TRUE(BuildCloudMesh(texture, java, true, 2).vertices.empty());
 
     const auto below = ComputeCloudFrame(0, 64, 0, 192.33f, 0, texture, true);
-    CHECK(below.cellX == 0 && below.cellZ == 0 && below.zInCell == 0);
+    EXPECT_EQ(below.cellX, 0);
+    EXPECT_EQ(below.cellZ, 0);
+    EXPECT_EQ(below.zInCell, 0);
     const auto wrapped = ComputeCloudFrame(-0.5, 64, -16.5, 192.33f, 6400, texture, true);
-    CHECK(wrapped.cellX == 7 && wrapped.cellZ == 6);
-    CHECK(wrapped.xInCell == 15.5f && wrapped.zInCell == 15.5f);
+    EXPECT_EQ(wrapped.cellX, 7);
+    EXPECT_EQ(wrapped.cellZ, 6);
+    EXPECT_EQ(wrapped.xInCell, 15.5f);
+    EXPECT_EQ(wrapped.zInCell, 15.5f);
     const auto moved = ComputeCloudFrame(0, 64, 0, 192.33f, 800, texture, true);
-    CHECK(std::abs(moved.cellX * 16.0f + moved.xInCell - 16.0f) < 0.00001f);
-    CHECK(ComputeCloudFrame(0, 64, 0, 192.33f, 801, texture, true).cellX == 1);
+    EXPECT_LT(std::abs(moved.cellX * 16.0f + moved.xInCell - 16.0f), 0.00001f);
+    EXPECT_EQ(ComputeCloudFrame(0, 64, 0, 192.33f, 801, texture, true).cellX, 1);
     const auto isolated = BuildCloudMesh(texture, below, true, 2);
-    CHECK(isolated.vertices.size() == 20);
+    EXPECT_EQ(isolated.vertices.size(), 20);
     if (isolated.vertices.size() == 20) {
-        CHECK(isolated.vertices[0].u == 191 / 255.0f);
-        CHECK(isolated.vertices[4].u == 1.0f && isolated.vertices[12].u == 235 / 255.0f);
-        CHECK(isolated.vertices[0].x == 16 && isolated.vertices[1].z == 16);
-        CHECK(isolated.vertices[5].y == 4);
+        EXPECT_EQ(isolated.vertices[0].u, 191 / 255.0f);
+        EXPECT_EQ(isolated.vertices[4].u, 1.0f);
+        EXPECT_EQ(isolated.vertices[12].u, 235 / 255.0f);
+        EXPECT_EQ(isolated.vertices[0].x, 16);
+        EXPECT_EQ(isolated.vertices[1].z, 16);
+        EXPECT_EQ(isolated.vertices[5].y, 4);
     }
     const auto above = ComputeCloudFrame(0, 193, 0, 192.33f, 0, texture, true);
-    CHECK(above.position == CloudCameraPos::Above);
+    EXPECT_EQ(above.position, CloudCameraPos::Above);
     const auto flat = BuildCloudMesh(texture, above, false, 2);
-    CHECK(flat.vertices.size() == 4 && flat.vertices.front().y == 4);
+    ASSERT_EQ(flat.vertices.size(), 4);
+    EXPECT_EQ(flat.vertices.front().y, 4);
     texture.bedrockSolid[7] = 1;
-    CHECK(BuildCloudMesh(texture, below, true, 2).vertices.size() == 32);
+    EXPECT_EQ(BuildCloudMesh(texture, below, true, 2).vertices.size(), 32);
 }
 
-int main() {
-    CheckCloudStyles();
+TEST(CloudCull, NeverHidesAVisibleFace) {
     std::mt19937 rng(1234);
     const CloudTexture texture = RandomClouds(rng, 256, 0.45);
     const CloudCameraPos positions[3] = {CloudCameraPos::Above, CloudCameraPos::Inside,
@@ -124,14 +123,15 @@ int main() {
 
                 // Cell ranges tile the mesh contiguously, in order.
                 uint32_t next = 0;
-                bool contiguous = true;
+
                 for (const CloudCell& c : mesh.cells) {
-                    contiguous = contiguous && c.firstFace == next && c.faceCount > 0;
+                    EXPECT_EQ(c.firstFace, next);
+                    EXPECT_GT(c.faceCount, 0);
                     next = c.firstFace + c.faceCount;
                 }
-                CHECK(contiguous);
-                CHECK(static_cast<size_t>(next) * 4 == mesh.vertices.size());
-                CHECK(mesh.indices.size() == mesh.vertices.size() / 4 * 6);
+
+                EXPECT_EQ(static_cast<size_t>(next) * 4, mesh.vertices.size());
+                ASSERT_EQ(mesh.indices.size(), mesh.vertices.size() / 4 * 6);
 
                 const float offsetX = -frame.xInCell, offsetZ = -frame.zInCell;
                 for (int view = 0; view < 24; view++) {
@@ -149,7 +149,7 @@ int main() {
                                                           offsetZ, grid, bedrock);
                     std::vector<uint32_t> indices;
                     AppendVisibleCloudIndices(mesh.cells, grid, indices);
-                    CHECK(indices.size() == static_cast<size_t>(kept) * 6);
+                    ASSERT_EQ(indices.size(), static_cast<size_t>(kept) * 6);
                     frames++;
 
                     // The compacted list is the original list with whole faces removed.
@@ -167,15 +167,13 @@ int main() {
                             keptFace[face] = 1;
                         at += 6;
                     }
-                    CHECK(subsequence);
+                    EXPECT_TRUE(subsequence);
 
                     const glm::dmat4 vpd(vp);
-                    bool conservative = true;
+
                     for (uint32_t face = 0; face < keptFace.size(); face++)
-                        if (!keptFace[face] &&
-                            !FaceOutsideClip(vpd, mesh, face, offsetX, frame.relativeBottomY, offsetZ))
-                            conservative = false;
-                    CHECK(conservative);
+                        EXPECT_FALSE(!keptFace[face] && !FaceOutsideClip(vpd, mesh, face, offsetX,
+                                                                         frame.relativeBottomY, offsetZ));
 
                     // Face ranges (Java pack path): ascending, disjoint, within the mesh, at most
                     // maxRanges, and covering every kept face. Unlimited ranges cover exactly them.
@@ -183,7 +181,7 @@ int main() {
                     for (size_t maxRanges : {size_t{1}, size_t{3}, size_t{32}, size_t{1} << 20}) {
                         std::vector<CloudFaceRange> ranges;
                         const uint32_t covered = VisibleCloudFaceRanges(mesh.cells, grid, maxRanges, ranges);
-                        CHECK(ranges.size() <= maxRanges);
+                        EXPECT_LE(ranges.size(), maxRanges);
                         bool ordered = true;
                         uint32_t sum = 0, end = 0;
                         std::vector<uint8_t> drawn(totalFaces, 0);
@@ -197,15 +195,15 @@ int main() {
                             for (uint32_t f = ranges[r].first; f < end; f++)
                                 drawn[f] = 1;
                         }
-                        CHECK(ordered);
-                        CHECK(covered == sum);
+                        EXPECT_TRUE(ordered);
+                        EXPECT_EQ(covered, sum);
                         bool covers = ordered;
                         for (uint32_t f = 0; f < totalFaces && covers; f++)
                             covers = !keptFace[f] || drawn[f];
-                        CHECK(covers);
+                        EXPECT_TRUE(covers);
                         if (maxRanges > ranges.size() + 1 || maxRanges == (size_t{1} << 20))
-                            CHECK(covered == kept);
-                        CHECK(kept == 0 ? ranges.empty() : !ranges.empty());
+                            EXPECT_EQ(covered, kept);
+                        EXPECT_TRUE(kept == 0 ? ranges.empty() : !ranges.empty());
                     }
                     if (kept * 6 < mesh.indices.size())
                         culledSomething++;
@@ -218,12 +216,9 @@ int main() {
                 all.state.assign(static_cast<size_t>(all.side) * all.side, 1);
                 std::vector<uint32_t> full;
                 AppendVisibleCloudIndices(mesh.cells, all, full);
-                CHECK(full == mesh.indices);
+                EXPECT_EQ(full, mesh.indices);
             }
         }
     }
-    CHECK(culledSomething > frames / 2);
-    std::printf("cloud_cull_selftest: %d checks, %d failures (%zu views, %zu culled)\n", checks, failures,
-                frames, culledSomething);
-    return failures ? 1 : 0;
+    EXPECT_GT(culledSomething, frames / 2);
 }

@@ -1,6 +1,3 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/renderer/gpu/terrain/FixedCullPlan.hpp"
 #include "client/systems/renderer/gpu/pack/PackBlockCache.hpp"
 #include "client/systems/gfx/QuadIndices.hpp"
@@ -8,16 +5,16 @@
 #include "client/systems/renderer/gpu/terrain/ArenaMaintenancePolicy.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/ui/draw/Premultiply.hpp"
-#include <cassert>
+#include <gtest/gtest.h>
 #include <fstream>
 #include <random>
 #include <thread>
 
 using namespace perlin::gpu;
-int main() {
+TEST(StreamingWork, AlignmentAndBatches) {
     for (uint64_t a : {0, 1, 3, 4, 12, 16, 24, 48, 64, 128, 192, 256, 512, 65536}) {
         for (uint64_t v = 0; v < 131073; ++v)
-            assert(upload::AlignUp(v, a) == (a ? ((v + a - 1) / a) * a : v));
+            EXPECT_EQ(upload::AlignUp(v, a), (a ? ((v + a - 1) / a) * a : v));
     }
     constexpr uint64_t mib = 1ull << 20;
     static_assert(upload::InlineLiveBatch(true, true, mib));
@@ -31,10 +28,12 @@ int main() {
             if (n <= previous)
                 continue;
             previous = upload::TransferCapacity(n, previous, limit);
-            assert(previous >= n && previous <= limit && previous - n <= 4 * mib);
+            EXPECT_GE(previous, n);
+            EXPECT_LE(previous, limit);
+            EXPECT_LE(previous - n, 4 * mib);
             ++allocations;
         }
-        assert(allocations <= 19);
+        EXPECT_LE(allocations, 19);
     }
     static_assert(SharedTerrainPatternQuads(20) == 212992);
     static_assert(SharedTerrainPatternQuads(28) <= SharedTerrainPatternQuads(20));
@@ -51,22 +50,27 @@ int main() {
     static_assert(PatternCapacity(16384, 262144, false, false) == 32768);
     static_assert(PatternCapacity(400000, 500000, false, true) == 500000);
     static_assert(PatternCapacity(16384, 1000000, false, true) * 24 <= (8ull << 20));
+}
 
+TEST(StreamingWork, PackLookupKeepsItsRoots) {
     // A second reader must see the same priority order, including late local folders.
     perlin::ServerPacks registry;
     perlin::ServerPacks::LookupSnapshot roots;
     registry.RefreshLookup(roots);
-    assert(roots.roots.empty());
+    EXPECT_TRUE(roots.roots.empty());
     registry.AddDirectory("low");
     registry.RefreshLookup(roots);
-    assert(roots.roots.size() == 1 && !roots.roots.front().extracted);
+    ASSERT_EQ(roots.roots.size(), 1);
+    EXPECT_FALSE(roots.roots.front().extracted);
     const auto* stable = roots.roots.data();
     registry.RefreshLookup(roots);
-    assert(stable == roots.roots.data());
+    EXPECT_EQ(stable, roots.roots.data());
     registry.AddDirectory("high");
     registry.RefreshLookup(roots);
-    assert(roots.roots.size() == 2 && roots.roots.back().path == "high");
-    assert(!roots.roots.back().extracted && roots.version == registry.Generation());
+    ASSERT_EQ(roots.roots.size(), 2);
+    EXPECT_EQ(roots.roots.back().path, "high");
+    EXPECT_FALSE(roots.roots.back().extracted);
+    EXPECT_EQ(roots.version, registry.Generation());
 
     // Partially transparent and unaligned glyph rows, empty spans and incomplete tails.
     for (size_t pixels = 0; pixels < 260; ++pixels) {
@@ -85,11 +89,13 @@ int main() {
         auto out = input;
         std::fill(out.begin() + 1, out.end() - 1, 123);
         perlin::ui::draw::PremultiplyRgba(out.data() + 1, input.data() + 1, pixels);
-        assert(out == expected);
+        EXPECT_EQ(out, expected);
         perlin::ui::draw::PremultiplyRgba(input.data() + 1, input.data() + 1, pixels);
-        assert(input == expected);
+        EXPECT_EQ(input, expected);
     }
+}
 
+TEST(StreamingWork, PackBlockCacheIsShared) {
     PackBlockCache palette;
     palette.Reset();
     std::vector<std::thread> workers;
@@ -99,24 +105,29 @@ int main() {
                 auto p = palette.Get(static_cast<uint16_t>(index), [&] {
                     return PackBlock{int(index >> 1) - 1, bool(index & 1)};
                 });
-                assert(p.id == std::min(int(index >> 1) - 1, 32000) && p.fluid == bool(index & 1));
+                EXPECT_EQ(p.id, std::min(int(index >> 1) - 1, 32000));
+                EXPECT_EQ(p.fluid, bool(index & 1));
             }
         });
     for (auto& worker : workers)
         worker.join();
     auto p = palette.Get(65535, [] {
-        std::abort();
+        ADD_FAILURE();
         return PackBlock{};
     });
-    assert(p.id == 32000 && p.fluid);
+    EXPECT_EQ(p.id, 32000);
+    EXPECT_TRUE(p.fluid);
     palette.Reset();
-    assert(palette
-               .Get(65535,
-                    [] {
-                        return PackBlock{12, false};
-                    })
-               .id == 12);
+    EXPECT_EQ(palette
+                  .Get(65535,
+                       [] {
+                           return PackBlock{12, false};
+                       })
+                  .id,
+              12);
+}
 
+TEST(StreamingWork, QuadIndicesInParts) {
     std::mt19937 rng(421);
     std::vector<uint32_t> actual(6 * 200000), expected(actual.size());
     perlin::WriteQuadIndices(expected.data(), 0, 200000);
@@ -125,7 +136,11 @@ int main() {
         perlin::WriteQuadSuffix(actual.data() + 6 * first, first, end);
         first = end;
     }
-    assert(actual == expected);
+    EXPECT_EQ(actual, expected);
+}
+
+TEST(StreamingWork, CullColumnsAreOrdered) {
+    std::mt19937 rng(421);
     struct Chunk {
         int page;
         uint32_t vOff;
@@ -135,13 +150,17 @@ int main() {
     for (int i = 0; i < 2000; ++i)
         (i % 5 ? chunks : lods).push_back({i, {int(rng() % 16), uint32_t(i) * 4}});
     OrderCullColumns(chunks, lods, columns);
-    assert(columns.size() == 2000);
+    ASSERT_EQ(columns.size(), 2000);
     for (size_t i = 1; i < columns.size(); ++i) {
         const auto& a = columns[i - 1];
         const auto& b = columns[i];
-        assert(a.page < b.page || (a.page == b.page && a.chunk->vOff < b.chunk->vOff));
-        assert(b.lod == ((b.chunk->vOff / 4) % 5 == 0));
+        EXPECT_TRUE(a.page < b.page || (a.page == b.page && a.chunk->vOff < b.chunk->vOff));
+        EXPECT_EQ(b.lod, ((b.chunk->vOff / 4) % 5 == 0));
     }
+}
+
+TEST(StreamingWork, CullWritesMatchTheReference) {
+    std::mt19937 rng(421);
     std::vector<uint32_t> previous, next, gpu;
     FixedCullWrites plan;
     for (int step = 0; step < 3000; ++step) {
@@ -155,24 +174,28 @@ int main() {
             gpu.clear();
         plan.Plan(previous, next, reset);
         gpu.resize(next.size());
-        assert(plan.count <= 8);
+        EXPECT_LE(plan.count, 8);
         for (size_t i = 0; i < plan.count; ++i) {
             auto r = plan.ranges[i];
-            assert(r.end <= next.size() && r.first < r.end);
+            EXPECT_LE(r.end, next.size());
+            EXPECT_LT(r.first, r.end);
             std::copy(next.begin() + r.first, next.begin() + r.end, gpu.begin() + r.first);
         }
-        assert(gpu == next);
+        EXPECT_EQ(gpu, next);
         previous.swap(next);
     }
+}
+
+TEST(StreamingWork, PackFileLookup) {
     namespace fs = std::filesystem;
     auto dir = fs::temp_directory_path() / ("perlin-lookup-" + std::to_string(std::random_device{}()));
-    assert(fs::create_directory(dir));
+    EXPECT_TRUE(fs::create_directory(dir));
     std::ofstream(dir / "Foo.png") << "test";
     perlin::ui::PackFileLookup files;
-    assert(files.MayExist(1, dir.string(), "foo.PNG"));
-    assert(!files.MayExist(1, dir.string(), "absent.png"));
-    assert(!files.MayExist(1, dir.string(), "missing/asset.png"));
+    EXPECT_TRUE(files.MayExist(1, dir.string(), "foo.PNG"));
+    EXPECT_FALSE(files.MayExist(1, dir.string(), "absent.png"));
+    EXPECT_FALSE(files.MayExist(1, dir.string(), "missing/asset.png"));
     std::ofstream(dir / "absent.png") << "test";
-    assert(files.MayExist(2, dir.string(), "absent.png"));
+    EXPECT_TRUE(files.MayExist(2, dir.string(), "absent.png"));
     fs::remove_all(dir);
 }

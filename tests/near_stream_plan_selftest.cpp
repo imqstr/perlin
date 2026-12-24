@@ -1,9 +1,8 @@
 // NearStreamPlan never skips a near/far terrain stream the cull shader could write.
 #include "client/systems/renderer/gpu/terrain/NearStreamPlan.hpp"
 
+#include <gtest/gtest.h>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 #include <random>
 #include <vector>
 
@@ -25,10 +24,10 @@ namespace {
     }
 }
 
-int main() {
+TEST(NearStreamPlan, NeverSkipsAVisibleRecord) {
     std::mt19937 rng(11);
     std::uniform_real_distribution<float> pos(-200.0f, 200.0f);
-    int failures = 0, skippedNear = 0, skippedFar = 0;
+    int skippedNear = 0, skippedFar = 0;
     uint64_t advertised = 0, original = 0;
     for (int trial = 0; trial < 300; trial++) {
         const float cam[3] = {pos(rng) + 12345.6f, pos(rng) * 0.2f + 64.0f, pos(rng) - 7654.3f};
@@ -62,14 +61,8 @@ int main() {
                 continue;
             for (bool fused : {false, true}) {
                 const bool nearSide = ShaderNear(r, cam, fused);
-                if (nearSide && !plan.Near(r.bucket)) {
-                    std::fprintf(stderr, "FAIL near stream skipped\n");
-                    ++failures;
-                }
-                if (!nearSide && !plan.Far(r.bucket)) {
-                    std::fprintf(stderr, "FAIL far stream skipped\n");
-                    ++failures;
-                }
+                EXPECT_FALSE(nearSide && !plan.Near(r.bucket)) << "near stream skipped";
+                EXPECT_FALSE(!nearSide && !plan.Far(r.bucket)) << "far stream skipped";
             }
         }
         auto span = std::span<const Rec>(recs);
@@ -91,26 +84,21 @@ int main() {
                     continue;
                 const auto a = plan.CommandLimit(b, true, full[b]);
                 const auto d = plan.CommandLimit(b, false, full[b]);
-                if (a < close[b] || d < distant[b])
-                    ++failures;
+                EXPECT_GE(a, close[b]);
+                EXPECT_GE(d, distant[b]);
                 original += 2 * full[b];
                 advertised += a + d;
             }
         }
         plan.Invalidate();
-        if (plan.CommandLimit(0, true, 9876) != 9876)
-            ++failures;
+        EXPECT_EQ(plan.CommandLimit(0, true, 9876), 9876);
         plan.Build(span, cam, buckets, 3, 0);
         for (uint32_t b = 0; b < buckets; b += 3) {
             skippedNear += !plan.Near(b);
             skippedFar += !plan.Far(b);
         }
     }
-    std::printf("     skipped %d near and %d far submissions across 300 frames\n", skippedNear, skippedFar);
-    std::printf("split command bounds %llu -> %llu\n", static_cast<unsigned long long>(original),
-                static_cast<unsigned long long>(advertised));
-    if (failures || skippedNear == 0 || advertised >= original)
-        return EXIT_FAILURE;
-    std::puts("near_stream_plan_selftest: ok");
-    return 0;
+
+    EXPECT_NE(skippedNear, 0);
+    EXPECT_LT(advertised, original);
 }

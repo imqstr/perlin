@@ -1,8 +1,8 @@
 #include "client/systems/renderer/gpu/pack/PackConvert.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 #include <glm/glm.hpp>
 #include <random>
@@ -11,14 +11,6 @@ using namespace perlin;
 using namespace perlin::gpu;
 
 namespace {
-    int failures = 0;
-
-    void Check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            failures++;
-        }
-    }
 
     void ReferenceConvert(const std::vector<Vertex>& verts, const std::vector<QuadInfo>& quads,
                           const PackConvertContext& c, std::vector<uint8_t>& out) {
@@ -241,7 +233,7 @@ namespace {
     }
 }
 
-int main() {
+TEST(PackConvert, MatchesTheReference) {
     std::mt19937 rng(777);
     int compared = 0;
     for (int trial = 0; trial < 300; trial++) {
@@ -251,64 +243,79 @@ int main() {
         std::vector<uint8_t> expected, actual;
         ReferenceConvert(w.verts, w.quads, ctx, expected);
         ConvertQuads(w.verts, w.quads, ctx, actual);
-        Check(expected == actual, "converted bytes match corrected reference");
+        EXPECT_EQ(expected, actual) << "converted bytes match corrected reference";
         compared += static_cast<int>(w.verts.size() / 4);
     }
+}
+
+TEST(PackConvert, WorksWithoutCallbacks) {
+    std::mt19937 rng(777);
     PackConvertContext noCallbacks;
     World w = RandomWorld(rng, 5, true);
     std::vector<uint8_t> out;
     ConvertQuads(w.verts, w.quads, noCallbacks, out);
-    Check(out.size() == w.verts.size() * kPackVertexBytes, "output sized per vertex without callbacks");
+    EXPECT_EQ(out.size(), w.verts.size() * kPackVertexBytes) << "output sized per vertex without callbacks";
+}
+
+TEST(PackConvert, TracesTranslucentQuads) {
+    std::mt19937 rng(777);
+    World w = RandomWorld(rng, 5, true);
+    std::vector<uint8_t> out;
 
     int traced = 0;
     PackConvertContext tracing = Context(false, false, true);
     tracing.traceTranslucent = [&](uint16_t block, int packId, uint32_t) {
         traced++;
-        Check(block == 0 || packId >= 0, "trace sees ids before they are dropped");
+        EXPECT_TRUE(block == 0 || packId >= 0) << "trace sees ids before they are dropped";
     };
     int translucent = 0;
     for (const QuadInfo& q : w.quads)
         translucent += q.layer == static_cast<uint8_t>(RenderLayer::Translucent) ||
                        q.layer == static_cast<uint8_t>(RenderLayer::TranslucentCull);
     ConvertQuads(w.verts, w.quads, tracing, out);
-    Check(traced == translucent, "trace is called for translucent quads only");
+    EXPECT_EQ(traced, translucent) << "trace is called for translucent quads only";
+}
 
+TEST(PackConvert, ThinPlates) {
+    PackConvertContext noCallbacks;
+    std::vector<uint8_t> out;
     // A gold/iron pressure plate top is below the block midpoint.
     // Its normal must still point up, and mirrored UVs must reverse handedness.
-    {
-        std::vector<Vertex> plate(4);
-        const float x[] = {0.0625f, 0.9375f, 0.9375f, 0.0625f};
-        const float z[] = {0.0625f, 0.0625f, 0.9375f, 0.9375f};
-        for (int i = 0; i < 4; ++i) {
-            plate[i].x = x[i];
-            plate[i].y = 0.0625f;
-            plate[i].z = z[i];
-            plate[i].u = x[i];
-            plate[i].v = z[i];
-        }
-        std::vector<QuadInfo> info(1);
-        ConvertQuads(plate, info, noCallbacks, out);
-        uint16_t normal[4], tangent[4];
-        std::memcpy(normal, out.data() + kNormal, sizeof(normal));
-        std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
-        Check(normal[1] == ToHalf(1.0f), "thin plate top faces upward");
-        const uint16_t firstSign = tangent[3];
-        for (auto& v : plate)
-            v.u = 1.0f - v.u;
-        ConvertQuads(plate, info, noCallbacks, out);
-        std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
-        Check(firstSign == ToHalf(-1.0f) && tangent[3] == ToHalf(1.0f), "mirrored UV reverses tangent sign");
-        for (auto& v : plate)
-            v.u = 1.0f - v.u;
-        plate[2].x = (plate[0].x + plate[1].x) * 0.5f;
-        plate[2].z = plate[0].z;
-        ConvertQuads(plate, info, noCallbacks, out);
-        std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
-        Check(tangent[3] == ToHalf(1.0f), "collinear first triangle has stable fallback handedness");
+    std::vector<Vertex> plate(4);
+    const float x[] = {0.0625f, 0.9375f, 0.9375f, 0.0625f};
+    const float z[] = {0.0625f, 0.0625f, 0.9375f, 0.9375f};
+    for (int i = 0; i < 4; ++i) {
+        plate[i].x = x[i];
+        plate[i].y = 0.0625f;
+        plate[i].z = z[i];
+        plate[i].u = x[i];
+        plate[i].v = z[i];
     }
-    Check(ToHalf(1.0f) == 0x3C00 && ToHalf(0.0f) == 0 && ToHalf(-2.0f) == 0xC000 && ToHalf(1e9f) == 0x7BFF,
-          "half conversion");
-    if (failures == 0)
-        std::printf("pack_convert_selftest OK (%d quads)\n", compared);
-    return failures == 0 ? 0 : 1;
+    std::vector<QuadInfo> info(1);
+    ConvertQuads(plate, info, noCallbacks, out);
+    uint16_t normal[4], tangent[4];
+    std::memcpy(normal, out.data() + kNormal, sizeof(normal));
+    std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
+    EXPECT_EQ(normal[1], ToHalf(1.0f)) << "thin plate top faces upward";
+    const uint16_t firstSign = tangent[3];
+    for (auto& v : plate)
+        v.u = 1.0f - v.u;
+    ConvertQuads(plate, info, noCallbacks, out);
+    std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
+    EXPECT_EQ(firstSign, ToHalf(-1.0f)) << "mirrored UV reverses tangent sign";
+    EXPECT_EQ(tangent[3], ToHalf(1.0f));
+    for (auto& v : plate)
+        v.u = 1.0f - v.u;
+    plate[2].x = (plate[0].x + plate[1].x) * 0.5f;
+    plate[2].z = plate[0].z;
+    ConvertQuads(plate, info, noCallbacks, out);
+    std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
+    EXPECT_EQ(tangent[3], ToHalf(1.0f)) << "collinear first triangle has stable fallback handedness";
+}
+
+TEST(PackConvert, HalfFloats) {
+    EXPECT_EQ(ToHalf(1.0f), 0x3C00) << "half conversion";
+    EXPECT_EQ(ToHalf(0.0f), 0);
+    EXPECT_EQ(ToHalf(-2.0f), 0xC000);
+    EXPECT_EQ(ToHalf(1e9f), 0x7BFF);
 }

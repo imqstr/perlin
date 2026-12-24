@@ -1,17 +1,15 @@
 #include "client/systems/renderer/gpu/pack/PackSkyMesh.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 using namespace perlin::gpu;
 
 namespace {
-    int failures = 0;
-
     struct Reference {
         std::vector<uint8_t> bytes;
         uint32_t count = 0;
@@ -39,13 +37,6 @@ namespace {
             Vertex(p3.x, p3.y, p3.z, rgba, u0, v0);
         }
     };
-
-    void Check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            failures++;
-        }
-    }
 
     bool Same(const Reference& ref, const PackMesh& mesh) {
         return ref.count == mesh.count && ref.bytes == mesh.bytes;
@@ -179,27 +170,27 @@ namespace {
     }
 }
 
-int main() {
-    Check(Same(RefEnd(), sky::EndBox()), "end box matches original");
+TEST(PackSkyMesh, MatchesTheReference) {
+    EXPECT_TRUE(Same(RefEnd(), sky::EndBox())) << "end box matches original";
     uint32_t refStars = 0;
     const Reference stars = RefStars(refStars);
     const sky::StarField field = sky::Stars();
-    Check(Same(stars, field.mesh) && field.starVertices == refStars, "stars match original");
-    Check(field.starVertices == 1500u * 6u && field.mesh.count == field.starVertices + 6, "star counts");
+    EXPECT_TRUE(Same(stars, field.mesh)) << "stars match original";
+    EXPECT_EQ(field.starVertices, refStars);
+    EXPECT_EQ(field.starVertices, 1500u * 6u) << "star counts";
+    EXPECT_EQ(field.mesh.count, field.starVertices + 6);
     for (const auto& colour :
          {std::array<float, 3>{0.4f, 0.6f, 1.0f}, std::array<float, 3>{-1.0f, 2.0f, 0.5f}})
-        Check(Same(RefDome(colour.data()), sky::Dome(colour.data())), "dome matches original");
+        EXPECT_TRUE(Same(RefDome(colour.data()), sky::Dome(colour.data()))) << "dome matches original";
     for (float angle : {0.0f, 1.0f, 3.5f, 5.9f}) {
         const float sunrise[4] = {1.0f, 0.5f, 0.2f, 0.7f};
-        Check(Same(RefSunrise(sunrise, angle), sky::SunriseFan(sunrise, angle)), "sunrise matches original");
+        EXPECT_TRUE(Same(RefSunrise(sunrise, angle), sky::SunriseFan(sunrise, angle)))
+            << "sunrise matches original";
     }
     for (float phase : {0.0f, 1.0f, 3.0f, 4.0f, 7.0f, 9.0f, -1.0f})
-        Check(Same(RefMoon(phase), sky::MoonQuad(phase)), "moon matches original");
-    Check(Same(RefDisc(), sky::DarkDisc()), "dark disc matches original");
-    Check(sky::Dome(std::array<float, 3>{0, 0, 0}.data()).count == 12u * 24u * 6u, "dome vertex count");
-    Check(sky::SunriseFan(std::array<float, 4>{1, 1, 1, 1}.data(), 0.0f).count == 16u * 3u,
-          "sunrise vertex count");
-    if (failures == 0)
-        std::printf("pack_sky_mesh_selftest OK\n");
-    return failures == 0 ? 0 : 1;
+        EXPECT_TRUE(Same(RefMoon(phase), sky::MoonQuad(phase))) << "moon matches original";
+    EXPECT_TRUE(Same(RefDisc(), sky::DarkDisc())) << "dark disc matches original";
+    EXPECT_EQ(sky::Dome(std::array<float, 3>{0, 0, 0}.data()).count, 12u * 24u * 6u) << "dome vertex count";
+    EXPECT_EQ(sky::SunriseFan(std::array<float, 4>{1, 1, 1, 1}.data(), 0.0f).count, 16u * 3u)
+        << "sunrise vertex count";
 }

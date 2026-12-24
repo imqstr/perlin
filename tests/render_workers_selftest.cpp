@@ -1,63 +1,74 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "util/ThreadPool.hpp"
 #include "util/FairSharedMutex.hpp"
-#include <cassert>
+#include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
 #include <future>
 #include <numeric>
 #include <random>
-#include <iostream>
 #include <vector>
 
-int main() {
+TEST(RenderWorkers, NearChunksAreUrgent) {
     using namespace perlin;
     for (int cam = -80; cam <= 80; ++cam)
         for (int pos = -10; pos <= 10; ++pos) {
             const int chunk = (cam - (cam < 0 ? 15 : 0)) / 16;
             if (std::abs(pos * 16 + 8 - cam) <= 40)
-                assert(HasUrgentMesh(chunk, -3, [&](int x, int z) {
+                EXPECT_TRUE(HasUrgentMesh(chunk, -3, [&](int x, int z) {
                     return x == pos && z == -3;
                 }));
         }
     int probes = 0;
-    assert(!HasUrgentMesh(0, 0, [&](int, int) {
+    EXPECT_FALSE(HasUrgentMesh(0, 0, [&](int, int) {
         ++probes;
         return false;
     }));
-    assert(probes == 49);
+    EXPECT_EQ(probes, 49);
+}
+
+TEST(RenderWorkers, WorkerCounts) {
+    using namespace perlin;
     for (unsigned c = 1; c <= 256; ++c)
         for (bool mobile : {false, true}) {
             const auto p = ChooseRenderWorkers(c, mobile);
-            assert(p.mesh >= 1 && p.mesh <= (mobile ? 4u : 16u));
-            assert(p.decode <= 4 && p.generation >= 1 && p.uploadBytes >= (4ull << 20));
+            EXPECT_GE(p.mesh, 1);
+            EXPECT_LE(p.mesh, (mobile ? 4u : 16u));
+            EXPECT_LE(p.decode, 4);
+            EXPECT_GE(p.generation, 1);
+            EXPECT_GE(p.uploadBytes, (4ull << 20));
             if (c >= 4)
-                assert(p.mesh + p.decode + p.generation <= c - 2);
+                EXPECT_LE(p.mesh + p.decode + p.generation, c - 2);
         }
-    assert(TerrainPageBytes(1ull << 30, 4, false) == (16ull << 20));
-    assert(TerrainPageBytes(4ull << 30, 4, false) == (32ull << 20));
-    assert(TerrainPageBytes(16ull << 30, 16, false) == (256ull << 20));
-    assert(ChooseRenderWorkers(2, false, true).mesh == 1);
-    assert(ChooseRenderWorkers(6, false, true).mesh == 2);
-    assert(ChooseRenderWorkers(12, false, true).mesh == 3);
-    assert(ChooseRenderWorkers(12, false, true).generation == 2);
-    assert(ChooseRenderWorkers(12, false, true).uploadBytes == (8ull << 20));
+    EXPECT_EQ(TerrainPageBytes(1ull << 30, 4, false), (16ull << 20));
+}
+
+TEST(RenderWorkers, PageAndUploadSizes) {
+    using namespace perlin;
+    EXPECT_EQ(TerrainPageBytes(4ull << 30, 4, false), (32ull << 20));
+    EXPECT_EQ(TerrainPageBytes(16ull << 30, 16, false), (256ull << 20));
+    EXPECT_EQ(ChooseRenderWorkers(2, false, true).mesh, 1);
+    EXPECT_EQ(ChooseRenderWorkers(6, false, true).mesh, 2);
+    EXPECT_EQ(ChooseRenderWorkers(12, false, true).mesh, 3);
+    EXPECT_EQ(ChooseRenderWorkers(12, false, true).generation, 2);
+    EXPECT_EQ(ChooseRenderWorkers(12, false, true).uploadBytes, (8ull << 20));
     if (sizeof(void*) >= 8) {
-        assert(ChooseRenderWorkers(12, false).general == 8);
-        assert(ChooseRenderWorkers(6, false).general == 4);
+        EXPECT_EQ(ChooseRenderWorkers(12, false).general, 8);
+        EXPECT_EQ(ChooseRenderWorkers(6, false).general, 4);
     }
-    assert(ChooseRenderWorkers(12, false, false, true).general <= 2);
-    assert(ChooseRenderWorkers(4, false).decode == 0);
-    assert(ChooseRenderWorkers(4, false).mesh == 1);
-    assert(WorkerOverride("0", 4, 0, 32) == 0);
-    assert(WorkerOverride("3bad", 4, 0, 32) == 4);
-    assert(WorkerOverride("-1", 4, 0, 32) == 4);
-    assert(MeshMaintenanceMs(80, 120) < MeshMaintenanceMs(16, 60));
-    assert(CanUploadMesh(0, 100, 10, 0));
-    assert(!CanUploadMesh(100, 1, 10, 1));
-    assert(CanUploadMesh(4, 6, 10, 1));
+    EXPECT_LE(ChooseRenderWorkers(12, false, false, true).general, 2);
+    EXPECT_EQ(ChooseRenderWorkers(4, false).decode, 0);
+    EXPECT_EQ(ChooseRenderWorkers(4, false).mesh, 1);
+    EXPECT_EQ(WorkerOverride("0", 4, 0, 32), 0);
+    EXPECT_EQ(WorkerOverride("3bad", 4, 0, 32), 4);
+    EXPECT_EQ(WorkerOverride("-1", 4, 0, 32), 4);
+    EXPECT_LT(MeshMaintenanceMs(80, 120), MeshMaintenanceMs(16, 60));
+    EXPECT_TRUE(CanUploadMesh(0, 100, 10, 0));
+    EXPECT_FALSE(CanUploadMesh(100, 1, 10, 1));
+    EXPECT_TRUE(CanUploadMesh(4, 6, 10, 1));
+}
+
+TEST(RenderWorkers, LoopsVisitEveryItemOnce) {
+    using namespace perlin;
     for (size_t threads : {0u, 1u, 2u, 4u, 8u}) {
         ThreadPool pool(threads);
         std::vector<std::atomic<unsigned>> counts(10000);
@@ -66,12 +77,12 @@ int main() {
                 ++counts[i];
             });
         for (auto& c : counts)
-            assert(c == 10);
+            EXPECT_EQ(c, 10);
         const auto caller = std::this_thread::get_id();
         pool.ParallelFor(
             1000,
             [&](size_t) {
-                assert(std::this_thread::get_id() == caller);
+                EXPECT_EQ(std::this_thread::get_id(), caller);
             },
             0);
         if (threads) {
@@ -83,31 +94,38 @@ int main() {
                 });
                 done.set_value();
             });
-            assert(ready.wait_for(std::chrono::seconds(3)) == std::future_status::ready);
+            EXPECT_EQ(ready.wait_for(std::chrono::seconds(3)), std::future_status::ready);
         }
     }
-    {
-        FairSharedMutex level;
-        int data = 0;
-        std::vector<std::thread> group;
-        for (int i = 0; i < 6; ++i)
-            group.emplace_back([&, i] {
-                for (int j = 0; j < 10000; ++j) {
-                    if (i < 2) {
-                        std::unique_lock lock(level);
-                        ++data;
-                    } else {
-                        std::shared_lock lock(level);
-                        assert(data >= 0 && data <= 20000);
-                    }
+}
+
+TEST(RenderWorkers, ReadersAndWritersTakeTurns) {
+    using namespace perlin;
+    FairSharedMutex level;
+    int data = 0;
+    std::vector<std::thread> group;
+    for (int i = 0; i < 6; ++i)
+        group.emplace_back([&, i] {
+            for (int j = 0; j < 10000; ++j) {
+                if (i < 2) {
+                    std::unique_lock lock(level);
+                    ++data;
+                } else {
+                    std::shared_lock lock(level);
+                    EXPECT_GE(data, 0);
+                    EXPECT_LE(data, 20000);
                 }
-            });
-        for (auto& thread : group)
-            thread.join();
-        assert(data == 20000);
-        assert(level.try_lock_shared());
-        level.unlock_shared();
-    }
+            }
+        });
+    for (auto& thread : group)
+        thread.join();
+    EXPECT_EQ(data, 20000);
+    EXPECT_TRUE(level.try_lock_shared());
+    level.unlock_shared();
+}
+
+TEST(RenderWorkers, MeshQueueSelectsTheNearest) {
+    using namespace perlin;
     // Count real comparison calls in the production prefix selector vs full sorting.
     std::vector<unsigned> pending(65536);
     std::iota(pending.begin(), pending.end(), 0);
@@ -124,9 +142,13 @@ int main() {
         ++prefixComparisons;
         return a < b;
     });
-    assert(pending == baseline && prefixComparisons < fullComparisons);
-    std::cout << "65536 jobs, best 128: " << fullComparisons << " full-sort comparisons, "
-              << prefixComparisons << " prefix comparisons; identical selected jobs\n";
+    EXPECT_EQ(pending, baseline);
+    EXPECT_LT(prefixComparisons, fullComparisons);
+}
+
+TEST(RenderWorkers, CallersOnlyDoTheirOwnWork) {
+    using namespace perlin;
+
     // Controlled queue order and starvation prevention.
     ThreadPool pool(1);
     std::promise<void> release, started, finished;
@@ -144,7 +166,8 @@ int main() {
         pool.ParallelFor(512, [&](size_t) {
             ++callerWork;
         });
-    assert(callerWork == 64 * 512 && pool.Pending() == 0);
+    EXPECT_EQ(callerWork, 64 * 512);
+    EXPECT_EQ(pool.Pending(), 0);
     pool.Submit([&] {
         order.push_back(0);
     });
@@ -161,11 +184,7 @@ int main() {
     release.set_value();
     end.wait();
     pool.Stop();
-    assert(order.size() == 10 && order[0] == 1 && order[4] == 0);
-    std::cout << "worker policy, nested parallel loops, priorities, upload bounds passed\n";
-    for (auto c : {2u, 4u, 8u, 16u, 32u}) {
-        auto p = ChooseRenderWorkers(c, false);
-        std::cout << c << " cores: " << p.mesh << " mesh, " << p.decode << " decode helpers, " << p.generation
-                  << " generation, " << (p.uploadBytes >> 20) << " MiB\n";
-    }
+    ASSERT_EQ(order.size(), 10);
+    EXPECT_EQ(order[0], 1);
+    EXPECT_EQ(order[4], 0);
 }

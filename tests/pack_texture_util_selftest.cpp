@@ -1,6 +1,6 @@
 #include "client/systems/javashaders/PackTextureUtil.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <random>
 #include <string>
 
@@ -35,22 +35,14 @@ namespace {
     }
 }
 
-int main() {
-    int failures = 0;
-
-    const auto check = [&](bool ok, const std::string& what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what.c_str());
-            failures++;
-        }
-    };
-    check(ParseSamplerFlags("{\"texture\":{\"blur\":true,\"clamp\":false}}") == SamplerFlags{true, false},
-          "blur only");
-    check(ParseSamplerFlags("{\"texture\":{\"blur\":false,\"clamp\":true}}") == SamplerFlags{false, true},
-          "clamp only");
-    check(ParseSamplerFlags("") == SamplerFlags{}, "empty metadata");
-    check(ParseSamplerFlags("{\"blur\":false,\"clamp\":true}") == SamplerFlags{false, true},
-          "later true does not leak into earlier key");
+TEST(PackTextureUtil, SamplerFlags) {
+    EXPECT_EQ(ParseSamplerFlags("{\"texture\":{\"blur\":true,\"clamp\":false}}"), (SamplerFlags{true, false}))
+        << "blur only";
+    EXPECT_EQ(ParseSamplerFlags("{\"texture\":{\"blur\":false,\"clamp\":true}}"), (SamplerFlags{false, true}))
+        << "clamp only";
+    EXPECT_EQ(ParseSamplerFlags(""), SamplerFlags{}) << "empty metadata";
+    EXPECT_EQ(ParseSamplerFlags("{\"blur\":false,\"clamp\":true}"), (SamplerFlags{false, true}))
+        << "later true does not leak into earlier key";
 
     const std::vector<std::string> pieces = {"\"blur\"", "\"clamp\"", ":", "true", "false",
                                              ",",        "}",         "{", " ",    "x"};
@@ -60,25 +52,21 @@ int main() {
         for (int i = 0, n = static_cast<int>(rng() % 10); i < n; i++)
             meta += pieces[rng() % pieces.size()];
         const SamplerFlags flags = ParseSamplerFlags(meta);
-        check(flags.blur == ReferenceFlag(meta, "blur") && flags.clamp == ReferenceFlag(meta, "clamp"),
-              "flags match original for " + meta);
-        if (failures > 10)
-            break;
+        EXPECT_EQ(flags.blur, ReferenceFlag(meta, "blur")) << meta;
+        EXPECT_EQ(flags.clamp, ReferenceFlag(meta, "clamp")) << meta;
     }
+}
 
+TEST(PackTextureUtil, LeadingSlashes) {
     for (const std::string& path : {std::string(), std::string("/"), std::string("///a/b.png"),
                                     std::string("a//b"), std::string("noise.png")})
-        check(StripLeadingSlashes(path) == ReferenceStrip(path), "strip matches original for '" + path + "'");
+        EXPECT_EQ(StripLeadingSlashes(path), ReferenceStrip(path)) << path;
+}
 
+TEST(PackTextureUtil, Noise) {
     for (int res : {0, 1, 2, 3, 16, 64, 257})
-        check(GenerateNoise(res) == ReferenceNoise(res), "noise matches original");
+        EXPECT_EQ(GenerateNoise(res), ReferenceNoise(res)) << "noise matches original";
     const auto noise = GenerateNoise(8);
-    bool opaque = true;
     for (size_t i = 3; i < noise.size(); i += 4)
-        opaque = opaque && noise[i] == 255;
-    check(opaque, "noise alpha is opaque");
-
-    if (failures == 0)
-        std::printf("pack_texture_util_selftest OK\n");
-    return failures == 0 ? 0 : 1;
+        EXPECT_EQ(noise[i], 255);
 }

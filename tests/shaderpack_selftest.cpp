@@ -1,9 +1,9 @@
 #include "TempDirectory.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
 
+#include <gtest/gtest.h>
 #include <miniz.h>
 
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -12,16 +12,7 @@
 using namespace perlin;
 namespace fs = std::filesystem;
 
-static int failures = 0;
-#define CHECK(c)                                                                                             \
-    do {                                                                                                     \
-        if (!(c)) {                                                                                          \
-            std::printf("FAIL line %d: %s\n", __LINE__, #c);                                                 \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
-
-int main() {
+TEST(Shaderpack, ReadsFoldersAndArchives) {
     const test::TempDirectory temporary;
     const auto& root = temporary.Path();
     fs::create_directories(root / "Folder" / "nested" / "spirv");
@@ -33,24 +24,31 @@ int main() {
 
     std::string error;
     ShaderPack& pack = ShaderPack::Instance();
-    CHECK(pack.Open(root.string(), "Folder", error));
-    CHECK(pack.Active() && pack.HasBackend("spirv") && !pack.HasBackend("dxbc"));
+    EXPECT_TRUE(pack.Open(root.string(), "Folder", error));
+    EXPECT_TRUE(pack.Active());
+    EXPECT_TRUE(pack.HasBackend("spirv"));
+    EXPECT_FALSE(pack.HasBackend("dxbc"));
     std::vector<char> bytes;
-    CHECK(pack.Read("spirv", "vs_terrain", bytes) && bytes.size() == 3 && bytes[0] == 'A');
-    CHECK(!pack.Read("spirv", "fs_sky", bytes));
-    CHECK(pack.Description() == "Folder Pack");
+    EXPECT_TRUE(pack.Read("spirv", "vs_terrain", bytes));
+    ASSERT_EQ(bytes.size(), 3);
+    EXPECT_EQ(bytes[0], 'A');
+    EXPECT_FALSE(pack.Read("spirv", "fs_sky", bytes));
+    EXPECT_EQ(pack.Description(), "Folder Pack");
 
     const std::string zipPath = (root / "Zipped.zip").string();
-    CHECK(mz_zip_add_mem_to_archive_file_in_place(zipPath.c_str(), "Top/dxbc/vs_terrain.bin", "XYZW", 4,
-                                                  nullptr, 0, 0));
-    CHECK(mz_zip_add_mem_to_archive_file_in_place(zipPath.c_str(), "Top/glsl/vs_terrain.bin", "Q", 1, nullptr,
-                                                  0, 0));
-    CHECK(pack.Open(root.string(), "Zipped", error));
-    CHECK(pack.HasBackend("dxbc") && pack.HasBackend("glsl") && !pack.HasBackend("spirv"));
-    CHECK(pack.Read("dxbc", "vs_terrain", bytes) && bytes.size() == 4 && bytes[3] == 'W');
+    EXPECT_TRUE(mz_zip_add_mem_to_archive_file_in_place(zipPath.c_str(), "Top/dxbc/vs_terrain.bin", "XYZW", 4,
+                                                        nullptr, 0, 0));
+    EXPECT_TRUE(mz_zip_add_mem_to_archive_file_in_place(zipPath.c_str(), "Top/glsl/vs_terrain.bin", "Q", 1,
+                                                        nullptr, 0, 0));
+    EXPECT_TRUE(pack.Open(root.string(), "Zipped", error));
+    EXPECT_TRUE(pack.HasBackend("dxbc"));
+    EXPECT_TRUE(pack.HasBackend("glsl"));
+    EXPECT_FALSE(pack.HasBackend("spirv"));
+    EXPECT_TRUE(pack.Read("dxbc", "vs_terrain", bytes));
+    ASSERT_EQ(bytes.size(), 4);
+    EXPECT_EQ(bytes[3], 'W');
 
-    CHECK(!pack.Open(root.string(), "Missing", error) && !error.empty());
-    CHECK(!pack.Active());
-    std::printf(failures ? "shaderpack_selftest FAILED\n" : "shaderpack_selftest ok\n");
-    return failures ? 1 : 0;
+    EXPECT_FALSE(pack.Open(root.string(), "Missing", error));
+    EXPECT_FALSE(error.empty());
+    EXPECT_FALSE(pack.Active());
 }

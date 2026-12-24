@@ -1,15 +1,11 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/renderer/gpu/terrain/TerrainRecordSummary.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainProbeCache.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainVertexPacking.hpp"
 #include "client/systems/renderer/gpu/passes/SkinWorkPolicy.hpp"
 #include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
-#include <cassert>
-#include <cstdio>
 #include <limits>
 #include <random>
 #include <utility>
@@ -17,36 +13,38 @@
 
 using namespace perlin;
 using namespace perlin::gpu;
-using Run = std::pair<uint32_t, uint32_t>;
-using Runs = std::vector<Run>;
-using Faces = std::array<uint32_t, 7>;
+namespace {
+    using Run = std::pair<uint32_t, uint32_t>;
+    using Runs = std::vector<Run>;
+    using Faces = std::array<uint32_t, 7>;
 
-// Model the original contiguous index runs, including empty face groups.
-static Runs reference(const Faces& faces, uint32_t mask, uint32_t first) {
-    Runs out;
-    for (uint32_t i = 0; i < faces.size(); ++i) {
-        uint32_t n = faces[i];
-        if (n && (mask & (1u << i))) {
-            if (!out.empty() && out.back().first + out.back().second == first)
-                out.back().second += n;
-            else
-                out.emplace_back(first, n);
+    // Model the original contiguous index runs, including empty face groups.
+    Runs reference(const Faces& faces, uint32_t mask, uint32_t first) {
+        Runs out;
+        for (uint32_t i = 0; i < faces.size(); ++i) {
+            uint32_t n = faces[i];
+            if (n && (mask & (1u << i))) {
+                if (!out.empty() && out.back().first + out.back().second == first)
+                    out.back().second += n;
+                else
+                    out.emplace_back(first, n);
+            }
+            first += n;
         }
-        first += n;
+        return out;
     }
-    return out;
+    // Mirrors the shader's two shortcuts; the mixed mask retains the old path.
+    Runs summarized(const Faces& faces, uint32_t mask, uint32_t first, uint32_t flags) {
+        auto total = TerrainRecordTotal(flags);
+        auto occupied = TerrainRecordMask(flags);
+        if (total && !(occupied & mask))
+            return {};
+        if (total && (occupied & mask) == occupied)
+            return {{first, total}};
+        return reference(faces, mask, first);
+    }
 }
-// Mirrors the shader's two shortcuts; the mixed mask retains the old path.
-static Runs summarized(const Faces& faces, uint32_t mask, uint32_t first, uint32_t flags) {
-    auto total = TerrainRecordTotal(flags);
-    auto occupied = TerrainRecordMask(flags);
-    if (total && !(occupied & mask))
-        return {};
-    if (total && (occupied & mask) == occupied)
-        return {{first, total}};
-    return reference(faces, mask, first);
-}
-int main() {
+TEST(TerrainRecords, FlagsKeepTheRuns) {
     std::mt19937 random(7231);
     unsigned shortcuts = 0;
     for (unsigned i = 0; i < 4000; ++i) {
@@ -65,38 +63,42 @@ int main() {
         }
         bool lod = i % 2;
         auto flags = TerrainRecordFlags(lod, faces);
-        assert((flags & 1u) == uint32_t(lod));
-        assert(TerrainRecordTotal(flags) == (total > 0xffffffu ? 0 : total));
-        assert(TerrainRecordMask(flags) == (total > 0xffffffu ? 0 : occupied));
+        EXPECT_EQ((flags & 1u), uint32_t(lod));
+        EXPECT_EQ(TerrainRecordTotal(flags), (total > 0xffffffu ? 0 : total));
+        EXPECT_EQ(TerrainRecordMask(flags), (total > 0xffffffu ? 0 : occupied));
         for (uint32_t mask = 0; mask < 128; ++mask) {
             const uint32_t first = i * 6;
-            assert(reference(faces, mask, first) == summarized(faces, mask, first, flags));
+            EXPECT_EQ(reference(faces, mask, first), summarized(faces, mask, first, flags));
             if (TerrainRecordTotal(flags) && ((occupied & mask) == occupied || !(occupied & mask)))
                 ++shortcuts;
         }
     }
-    std::printf("512000 terrain-run model comparisons; %u shortcut cases\n", shortcuts);
+}
 
+TEST(TerrainProbe, RunsOnlyOnChange) {
     TerrainProbeCache probe;
     TerrainProbeKey key{};
-    assert(probe.NeedsProbe(key));
+    EXPECT_TRUE(probe.NeedsProbe(key));
     for (unsigned i = 0; i < 10000; ++i)
-        assert(!probe.NeedsProbe(key));
+        EXPECT_FALSE(probe.NeedsProbe(key));
     key.camera[0] = 1;
-    assert(probe.NeedsProbe(key));
+    EXPECT_TRUE(probe.NeedsProbe(key));
     for (unsigned i = 0; i < 31; ++i) {
         key.camera[0] += 1;
-        assert(!probe.NeedsProbe(key));
+        EXPECT_FALSE(probe.NeedsProbe(key));
     }
-    assert(probe.NeedsProbe(key));
+    EXPECT_TRUE(probe.NeedsProbe(key));
     ++key.radius;
-    assert(probe.NeedsProbe(key));
+    EXPECT_TRUE(probe.NeedsProbe(key));
     key.faces = true;
-    assert(probe.NeedsProbe(key));
+    EXPECT_TRUE(probe.NeedsProbe(key));
     key.cave = true;
-    assert(probe.NeedsProbe(key));
+    EXPECT_TRUE(probe.NeedsProbe(key));
     probe.Reset();
-    assert(probe.NeedsProbe(key));
+    EXPECT_TRUE(probe.NeedsProbe(key));
+}
+
+TEST(TerrainProbe, SectionsAreCountedOncePerEpoch) {
     TerrainSectionCount counts;
     unsigned visits = 0;
     auto count = [&] {
@@ -104,8 +106,12 @@ int main() {
     };
     for (uint64_t e = 0; e < 100; ++e)
         for (int j = 0; j < 100; ++j)
-            assert(counts.Get(e, count) == e + 1);
-    assert(visits == 100);
+            EXPECT_EQ(counts.Get(e, count), e + 1);
+    EXPECT_EQ(visits, 100);
+}
+
+TEST(TerrainRecords, HalfTerrainLayout) {
+    std::mt19937 random(7231);
 
     constexpr std::array<float, 9> values{0.f,
                                           -0.f,
@@ -131,35 +137,40 @@ int main() {
         for (bool pos : {false, true}) {
             auto actual = CheckHalfTerrainLayout(vertices, pos);
             bool uv = std::all_of(vertices.begin(), vertices.end(), HalfUv);
-            assert(actual.uv == uv);
-            assert(actual.position ==
-                   (uv && pos && std::all_of(vertices.begin(), vertices.end(), HalfPosition)));
+            EXPECT_EQ(actual.uv, uv);
+            EXPECT_EQ(actual.position,
+                      (uv && pos && std::all_of(vertices.begin(), vertices.end(), HalfPosition)));
         }
     }
+}
+
+TEST(SkinBudget, FollowsItsCost) {
     SkinCpuBudget budget;
-    assert(budget.limit == 4096);
+    EXPECT_EQ(budget.limit, 4096);
     budget.Observe(64, 64000);
     budget.Reset();
-    assert(budget.limit == 250 && budget.nsPerVertex == 1000);
-    assert(budget.Take(192, false));
-    assert(!budget.Take(59, false));
-    assert(!budget.Take(1, true));
+    EXPECT_EQ(budget.limit, 250);
+    EXPECT_EQ(budget.nsPerVertex, 1000);
+    EXPECT_TRUE(budget.Take(192, false));
+    EXPECT_FALSE(budget.Take(59, false));
+    EXPECT_FALSE(budget.Take(1, true));
     budget.Reset();
-    assert(budget.Take(192, false));
+    EXPECT_TRUE(budget.Take(192, false));
     budget.Observe(192, 10000000);
     budget.Reset();
-    assert(budget.limit == 192);
+    EXPECT_EQ(budget.limit, 192);
     for (unsigned i = 0; i < 100; ++i) {
         budget.Observe(192, 1920);
         budget.Reset();
     }
-    assert(budget.limit == 4096);
+    EXPECT_EQ(budget.limit, 4096);
+}
+
+TEST(FilteredOutput, IsFused) {
     for (unsigned bits = 0; bits < 128; ++bits) {
         bool s = bits & 1, t = bits & 2, sh = bits & 4, fmt = bits & 8, builtin = bits & 16,
              effects = bits & 32, disabled = bits & 64;
-        assert(FuseFilteredOutput(s, t, sh, fmt, builtin, effects, disabled) ==
-               ((s || (t && sh)) && fmt && builtin && !effects && !disabled));
+        EXPECT_EQ(FuseFilteredOutput(s, t, sh, fmt, builtin, effects, disabled),
+                  ((s || (t && sh)) && fmt && builtin && !effects && !disabled));
     }
-    std::puts(
-        "10000 stationary checks, 10000 count cache checks, 100000 layout comparisons, adaptive budget and 128 fusion policy cases passed");
 }

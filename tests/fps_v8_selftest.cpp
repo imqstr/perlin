@@ -1,20 +1,15 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <bit>
-#include <cassert>
 #include <cstdint>
-#include <iostream>
 #include <random>
 // Model the original and hoisted voice-gain calculations, including fades
 // that finish mid-callback. No platform/audio libraries required.
-int main() {
+TEST(VoiceGain, CachedGainMatches) {
     std::mt19937 rng(20261202);
     auto randomGain = [&] {
         return static_cast<float>(rng() % 30001) / 10000.0f;
     };
-    uint64_t samples = 0;
     for (int i = 0; i < 10000; ++i) {
         const float start = randomGain(), target = randomGain(), category = randomGain(),
                     attenuation = randomGain();
@@ -32,9 +27,7 @@ int main() {
             const float previous = std::clamp(volume * category, 0.0f, 1.0f) * attenuation;
             const float fade = randomGain(), sample = randomGain(), pan = randomGain();
             const float a = sample * (previous * fade) * pan, b = sample * (cached * fade) * pan;
-            assert(std::bit_cast<uint32_t>(a) == std::bit_cast<uint32_t>(b));
-            ++samples;
+            EXPECT_EQ(std::bit_cast<uint32_t>(a), std::bit_cast<uint32_t>(b));
         }
     }
-    std::cout << samples << " gain-hoisting sample comparisons passed\n";
 }

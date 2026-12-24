@@ -1,13 +1,11 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/renderer/gpu/terrain/OcclusionTuner.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainCrossover.hpp"
-#include <cassert>
-#include <iostream>
+
+#include <gtest/gtest.h>
+
 using namespace perlin::gpu;
 
-int main() {
+TEST(OcclusionStability, SettlesOnTheFasterMode) {
     OcclusionScene scene;
     scene.width = 1280;
     scene.height = 720;
@@ -26,31 +24,32 @@ int main() {
                 tuner.Observe({id, enabled ? 6.0 : wins ? 3.0 : 6.1});
             }
         }
-        assert(samples == 8);
+        EXPECT_EQ(samples, 8);
         auto moved = scene;
         for (int frame = 0; frame < 1500; ++frame) {
             moved.camera[0] += .1f;
             moved.meshEpoch++;
             moved.work = 950000 + (frame % 100) * 1000;
-            assert(tuner.Select(moved, true, true) == !wins);
-            assert(!tuner.Sample() && !tuner.Busy());
+            EXPECT_EQ(tuner.Select(moved, true, true), !wins);
+            EXPECT_FALSE(tuner.Sample());
+            EXPECT_FALSE(tuner.Busy());
             if (frame % 29 == 0)
                 tuner.CancelTrial();
         }
         moved.width = 1920;
-        assert(tuner.Select(moved, true, true));
+        EXPECT_TRUE(tuner.Select(moved, true, true));
         tuner.Reset();
-        assert(tuner.Select(scene, true, true));
+        EXPECT_TRUE(tuner.Select(scene, true, true));
     }
     OcclusionTuner interrupted;
     for (int frame = 0; frame < 18; ++frame)
         interrupted.Select(scene, true, true);
-    assert(interrupted.Busy());
+    EXPECT_TRUE(interrupted.Busy());
     auto next = scene;
     next.camera[0] += 1;
     for (int frame = 0; frame < 100; ++frame) {
-        assert(interrupted.Select(next, true, true));
-        assert(!interrupted.Sample());
+        EXPECT_TRUE(interrupted.Select(next, true, true));
+        EXPECT_FALSE(interrupted.Sample());
     }
     // Allow cooldown to end and ensure a full trial still has time to finish.
     unsigned samples = 0;
@@ -61,7 +60,8 @@ int main() {
             interrupted.Observe({sample, enabled ? 8.0 : 4.0});
         }
     }
-    assert(samples == 8 && !interrupted.Select(next, true, true));
+    EXPECT_EQ(samples, 8);
+    EXPECT_FALSE(interrupted.Select(next, true, true));
     TerrainCrossover crossover;
     TerrainTimingKey key;
     key.sections = 700;
@@ -73,9 +73,7 @@ int main() {
     for (int frame = 0; frame < 1500; ++frame) {
         key.camera[0] += 0.1f;
         key.meshEpoch++;
-        assert(!crossover.Select(key, true, false));
-        assert(!crossover.Sample());
+        EXPECT_FALSE(crossover.Select(key, true, false));
+        EXPECT_FALSE(crossover.Sample());
     }
-    std::cout
-        << "occlusion decision reuse, stale readback rejection, interrupted trial cooldown and CPU/GPU tie cooldown passed\n";
 }

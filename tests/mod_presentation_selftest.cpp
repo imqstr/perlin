@@ -1,17 +1,10 @@
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/ui/WidgetOverrides.hpp"
 #include "world/movement/VerticalMotion.hpp"
-#include <cstdio>
 
-#define CHECK(condition)                                                                                     \
-    do {                                                                                                     \
-        if (!(condition)) {                                                                                  \
-            std::fprintf(stderr, "failed line %d: %s\n", __LINE__, #condition);                              \
-            return 1;                                                                                        \
-        }                                                                                                    \
-    } while (false)
+#include <gtest/gtest.h>
 
-int main() {
+TEST(ModPresentation, WidgetOverrides) {
     using namespace perlin;
     auto& overrides = mods::PresentationOverrides::Get();
     ui::Scene source;
@@ -26,21 +19,28 @@ int main() {
     overrides.SetWidgets("first", {{"inventory", "title", false, 8, 3, "Tools"}});
     auto generation = overrides.Revision();
     overrides.SetWidgets("first", {{"inventory", "title", false, 8, 3, "Tools"}});
-    CHECK(generation == overrides.Revision());
+    EXPECT_EQ(generation, overrides.Revision());
     auto original = overrides.Widgets();
     auto scene = source;
     ui::ApplyWidgetOverrides(scene, *original);
     auto& label = scene.nodes.front().children.front();
-    CHECK(label.x == 8 && label.y == 3 && label.runs.front().text == "Tools");
+    EXPECT_EQ(label.x, 8);
+    EXPECT_EQ(label.y, 3);
+    EXPECT_EQ(label.runs.front().text, "Tools");
     overrides.SetWidgets("second", {{"*", "panel", true}});
     ui::ApplyWidgetOverrides(scene, *overrides.Widgets());
-    CHECK(scene.nodes.empty());
+    EXPECT_TRUE(scene.nodes.empty());
     overrides.SetWidgets("first", {});
     overrides.SetWidgets("second", {});
-    CHECK(!overrides.Widgets());
-    CHECK(source.nodes.front().children.front().runs.empty());
+    EXPECT_FALSE(overrides.Widgets());
+    EXPECT_TRUE(source.nodes.front().children.front().runs.empty());
     ui::ApplyWidgetOverrides(source, *original);
-    CHECK(source.nodes.front().children.front().x == 8);
+    EXPECT_EQ(source.nodes.front().children.front().x, 8);
+}
+
+TEST(ModPresentation, MovementOverrides) {
+    using namespace perlin;
+    auto& overrides = mods::PresentationOverrides::Get();
 
     struct Input {
         float gravityScale = 1, jumpScale = 1;
@@ -51,7 +51,9 @@ int main() {
     } attributes;
     overrides.SetMovement("test", {0.5f, 2, 1.5f, true}, true);
     overrides.ApplyMovement(input, attributes);
-    CHECK(input.noClip && input.jumpScale == 2 && attributes.speed == 0.15f);
+    EXPECT_TRUE(input.noClip);
+    EXPECT_EQ(input.jumpScale, 2);
+    EXPECT_EQ(attributes.speed, 0.15f);
     float fall = 0;
     const auto drop = [&](float scale) {
         auto gravity = *physics::bds::GroundGravity(0, {}, false);
@@ -59,11 +61,16 @@ int main() {
         return physics::bds::GroundVerticalDrag(physics::bds::ApplyGravity(0, fall, gravity), true);
     };
     const auto normal = drop(1), tuned = drop(input.gravityScale);
-    CHECK(tuned == normal * 0.5f);
+    EXPECT_EQ(tuned, normal * 0.5f);
     overrides.SetMovement("test", {}, false);
     input = {};
     overrides.ApplyMovement(input, attributes);
-    CHECK(!input.noClip && input.gravityScale == 1);
+    EXPECT_FALSE(input.noClip);
+    EXPECT_EQ(input.gravityScale, 1);
+}
+
+TEST(Tessellator, DropsUncapturedQuads) {
+    using namespace perlin;
 
     Tessellator t;
     t.Begin();
@@ -74,16 +81,15 @@ int main() {
     const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     t.AddQuad(xyz, xyz, uv, false, 0.0f, 0.0f);
     t.End();
-    CHECK(t.Indices(RenderLayer::Solid).empty());
-    CHECK(t.Indices(RenderLayer::TranslucentCull).size() == 6);
-    CHECK((t.Vertices()[0].rgba >> 24) == 64);
-    CHECK((t.Vertices()[0].light & 65535) == PackLight(15, 15));
+    EXPECT_TRUE(t.Indices(RenderLayer::Solid).empty());
+    EXPECT_EQ(t.Indices(RenderLayer::TranslucentCull).size(), 6);
+    EXPECT_EQ((t.Vertices()[0].rgba >> 24), 64);
+    EXPECT_EQ((t.Vertices()[0].light & 65535), PackLight(15, 15));
     t.Begin();
     t.EnterSection(0);
     t.SetLayer(RenderLayer::Solid);
     t.AddQuad(xyz, xyz, uv, false, 0.0f, 0.0f);
     t.End();
-    CHECK(t.Indices(RenderLayer::Solid).size() == 6);
-    CHECK((t.Vertices()[0].rgba >> 24) == 255);
-    std::puts("mod widget, movement and terrain override checks passed");
+    EXPECT_EQ(t.Indices(RenderLayer::Solid).size(), 6);
+    EXPECT_EQ((t.Vertices()[0].rgba >> 24), 255);
 }

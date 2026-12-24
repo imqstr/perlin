@@ -1,19 +1,15 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/renderer/gpu/terrain/ActiveTerrainBuckets.hpp"
 #include "client/systems/renderer/gpu/terrain/ArenaMaintenancePolicy.hpp"
 #include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainCrossover.hpp"
 #include "util/ThreadPool.hpp"
-#include <cassert>
+#include <gtest/gtest.h>
 #include <future>
-#include <iostream>
 #include <random>
 #include <vector>
 using namespace perlin::gpu;
 
-static void timing() {
+TEST(TerrainTiming, PicksTheFasterPath) {
     for (bool baseline : {false, true})
         for (unsigned scenario = 0; scenario < 6; ++scenario) {
             TerrainCrossover t;
@@ -38,7 +34,7 @@ static void timing() {
                     delayed.pop_back();
                     if (t.Observe(sample))
                         ++accepted;
-                    assert(!t.Observe(sample));
+                    EXPECT_FALSE(t.Observe(sample));
                 }
             }
             while (!delayed.empty()) {
@@ -47,12 +43,12 @@ static void timing() {
                 delayed.pop_back();
             }
             if (scenario != 3 && scenario != 5) {
-                assert(accepted == 1);
-                assert(t.ChoiceCpu() == (scenario == 0 ? !baseline : baseline));
+                EXPECT_EQ(accepted, 1);
+                EXPECT_EQ(t.ChoiceCpu(), (scenario == 0 ? !baseline : baseline));
             } else if (scenario == 3)
-                assert(accepted == 0);
-            assert(t.Select(key, false, baseline) == baseline);
-            assert(!t.Sample());
+                EXPECT_EQ(accepted, 0);
+            EXPECT_EQ(t.Select(key, false, baseline), baseline);
+            EXPECT_FALSE(t.Sample());
         }
     // Delayed samples from an invalidated trial cannot affect a new trial.
     TerrainCrossover t;
@@ -63,14 +59,13 @@ static void timing() {
         if (t.Sample())
             stale = t.Sample();
     }
-    assert(stale);
+    EXPECT_TRUE(stale);
     ++key.meshEpoch;
     t.Select(key, true, false);
-    assert(!t.Observe({stale, 1, 1}));
-    std::cout << "12 timing scenarios plus stale and duplicate readback checks passed\n";
+    EXPECT_FALSE(t.Observe({stale, 1, 1}));
 }
 
-static void buckets() {
+TEST(TerrainTiming, Buckets) {
     std::mt19937 rng(2147);
     std::array<std::vector<uint32_t>, 3> active;
     uint64_t visits = 0, oldVisits = 0;
@@ -86,15 +81,14 @@ static void buckets() {
             for (uint32_t b = layer; b < needs.size(); b += 3)
                 if (needs[b] && caps[b])
                     expected.push_back(b);
-            assert(active[layer] == expected);
+            EXPECT_EQ(active[layer], expected);
             visits += active[layer].size();
             oldVisits += needs.size() / 3;
         }
     }
-    std::cout << "10000 material bucket layouts: " << oldVisits << " -> " << visits << " draw-loop visits\n";
 }
 
-static void workers() {
+TEST(ThreadPoolBatches, UrgentJobsRunFirst) {
     perlin::ThreadPool pool(1);
     std::promise<void> ready, start;
     auto gate = start.get_future();
@@ -113,7 +107,7 @@ static void workers() {
     pool.SubmitBatch(batch);
     start.set_value();
     pool.Stop();
-    assert((order == std::vector<int>{1, 3, 5, 7, 0, 2, 4, 6}));
+    EXPECT_EQ(order, (std::vector<int>{1, 3, 5, 7, 0, 2, 4, 6}));
     perlin::ThreadPool many(4);
     std::atomic<int> count{0};
     for (int j = 0; j < 4000; ++j) {
@@ -126,27 +120,25 @@ static void workers() {
         many.SubmitBatch(work);
     }
     many.Stop();
-    assert(count == 16000);
-    std::cout << "16000 batched jobs executed once; urgent FIFO checked\n";
+    EXPECT_EQ(count, 16000);
 }
-int main() {
-    timing();
-    buckets();
-    workers();
+TEST(TerrainMemory, Pressure) {
     for (uint64_t b : {100ull, 10000000ull, 18446744073709551615ull}) {
-        assert(!TerrainMemoryPressure(false, true, b, b - b / 10 - 1));
-        assert(TerrainMemoryPressure(false, true, b, b - b / 10));
-        assert(TerrainMemoryPressure(true, true, b, b - b / 5));
-        assert(!TerrainMemoryPressure(true, true, b, b - b / 5 - 1));
+        EXPECT_FALSE(TerrainMemoryPressure(false, true, b, b - b / 10 - 1));
+        EXPECT_TRUE(TerrainMemoryPressure(false, true, b, b - b / 10));
+        EXPECT_TRUE(TerrainMemoryPressure(true, true, b, b - b / 5));
+        EXPECT_FALSE(TerrainMemoryPressure(true, true, b, b - b / 5 - 1));
     }
-    assert(!TerrainMemoryPressure(true, false, 100, 100));
-    assert(TerrainIdleFrames(false, false, 3) == 600);
-    assert(TerrainIdleFrames(false, true, 3) == 8);
-    assert(TerrainIdleFrames(true, false, 10) == 12);
+    EXPECT_FALSE(TerrainMemoryPressure(true, false, 100, 100));
+    EXPECT_EQ(TerrainIdleFrames(false, false, 3), 600);
+    EXPECT_EQ(TerrainIdleFrames(false, true, 3), 8);
+    EXPECT_EQ(TerrainIdleFrames(true, false, 10), 12);
+}
+
+TEST(FrameSchedule, GraphicsPrefixOverlaps) {
     for (unsigned i = 0; i < 64; ++i) {
         const bool a = i & 1, b = i & 2, c = i & 4, d = i & 8, e = i & 16, f = i & 32;
-        assert(OverlapGraphicsPrefix(a, b, c, d ? 64 : 63, e ? 8192 : 8191, f) ==
-               (a && !b && !c && (d || (e && f))));
+        EXPECT_EQ(OverlapGraphicsPrefix(a, b, c, d ? 64 : 63, e ? 8192 : 8191, f),
+                  (a && !b && !c && (d || (e && f))));
     }
-    std::cout << "pressure hysteresis and 64 overlap policy combinations passed\n";
 }

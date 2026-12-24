@@ -1,8 +1,8 @@
 #include "client/systems/javashaders/ShaderUsage.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <random>
@@ -12,17 +12,6 @@
 using namespace perlin::jshader;
 
 namespace {
-    struct Checks {
-        int failures = 0;
-
-        void operator()(bool ok, const std::string& what) {
-            if (!ok) {
-                std::printf("FAIL %s\n", what.c_str());
-                failures++;
-            }
-        }
-    };
-
     struct Reference {
         bool colorTex[kMaxColorTex] = {};
         bool shadowColor[2] = {};
@@ -111,19 +100,22 @@ namespace {
                r.shadow == u.shadow && r.depth1 == u.depthTex1 && r.depth2 == u.depthTex2;
     }
 
-    void Differential(Checks& check, const std::string& text, const std::string& label) {
-        check(Same(ReferenceScan(text), ScanShaderText(text)), "matches original: " + label);
+    void Differential(const std::string& text, const std::string& label) {
+        EXPECT_TRUE(Same(ReferenceScan(text), ScanShaderText(text))) << "matches original: " + label;
     }
 }
 
-int main() {
-    Checks check;
-    check(!ScanShaderText("uniform sampler2D shadowtex0HW, shadowcolor0;").shadowTex1, "single shadow depth");
+TEST(ShaderUsage, ShadowDepthTextures) {
+    EXPECT_FALSE(ScanShaderText("uniform sampler2D shadowtex0HW, shadowcolor0;").shadowTex1)
+        << "single shadow depth";
     for (const char* name : {"shadowtex1", "shadowtex1HW", "watershadow", "shadowtex ## N"}) {
         auto merged = ScanShaderText("shadow");
         merged.Merge(ScanShaderText(name));
-        check(merged.shadowTex1, name);
+        EXPECT_TRUE(merged.shadowTex1) << name;
     }
+}
+
+TEST(ShaderUsage, MatchesTheReference) {
     const std::vector<std::string> corpus = {
         "",
         "uniform sampler2D colortex0, colortex7;",
@@ -139,7 +131,7 @@ int main() {
         "colortex8colortex9 colortex3\ncolortex4;colortex5",
     };
     for (size_t i = 0; i < corpus.size(); i++)
-        Differential(check, corpus[i], "corpus " + std::to_string(i));
+        Differential(corpus[i], "corpus " + std::to_string(i));
 
     const std::vector<std::string> vocabulary = {
         "colortex", "gaux", "gcolor", "gdepth", "shadowcolor", "shadowtex", "shadow", "colorimg",
@@ -151,22 +143,23 @@ int main() {
         const int pieces = static_cast<int>(rng() % 12);
         for (int p = 0; p < pieces; p++)
             text += vocabulary[rng() % vocabulary.size()];
-        Differential(check, text, "fuzz '" + text + "'");
-        if (check.failures > 10)
-            break;
+        Differential(text, "fuzz '" + text + "'");
     }
+}
 
+TEST(ShaderUsage, OnlyShadowSamplersNeedShadows) {
     const ShaderUsage water = ScanShaderText("uniform sampler2DShadow watershadow;");
-    check(water.shadow, "watershadow requires shadow resources");
-    check(!ScanShaderText("uniform sampler2D noise;").shadow, "unrelated source does not use shadows");
+    EXPECT_TRUE(water.shadow) << "watershadow requires shadow resources";
+    EXPECT_FALSE(ScanShaderText("uniform sampler2D noise;").shadow)
+        << "unrelated source does not use shadows";
+}
 
+TEST(ShaderUsage, MergeAccumulates) {
     ShaderUsage merged;
     merged.Merge(ScanShaderText("colortex2"));
     merged.Merge(ScanShaderText("colorimg4 depthtex1"));
-    check(merged.colorTex[2] && merged.colorImage[4] && merged.depthTex1 && !merged.depthTex2,
-          "merge accumulates");
-
-    if (check.failures == 0)
-        std::printf("shader_usage_selftest OK\n");
-    return check.failures == 0 ? 0 : 1;
+    EXPECT_TRUE(merged.colorTex[2]) << "merge accumulates";
+    EXPECT_TRUE(merged.colorImage[4]);
+    EXPECT_TRUE(merged.depthTex1);
+    EXPECT_FALSE(merged.depthTex2);
 }

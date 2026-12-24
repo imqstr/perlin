@@ -1,23 +1,15 @@
 #include "client/systems/renderer/gpu/transfer/UniformStore.hpp"
 #include "client/systems/renderer/gpu/passes/ViewProjectionCache.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <random>
 #include <string>
 #include <vector>
-
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x);                                             \
-            std::abort();                                                                                    \
-        }                                                                                                    \
-    } while (0)
 
 namespace {
     struct Matrix {
@@ -35,7 +27,7 @@ namespace {
     };
 }
 
-int main() {
+TEST(RenderPrepare, UniformRevisions) {
     std::mt19937 rng(20261209u);
     perlin::gpu::UniformStore store;
     constexpr size_t uniforms = 200, programs = 16;
@@ -58,7 +50,7 @@ int main() {
             dependencies[i].push_back(at);
             p.uniforms.push_back({names[at], static_cast<uint32_t>(j * 4), 4});
         }
-        CHECK(store.Revision(store.For(p, static_cast<int>(i))) == 0);
+        EXPECT_EQ(store.Revision(store.For(p, static_cast<int>(i))), 0);
     }
     // The original algorithm reduces every reflection entry's latest revision.
     // Compare that exact result for frequent, infrequent and recreated binders.
@@ -73,11 +65,11 @@ int main() {
             store.Set(ids[index], &bits, 1);
         }
         if (next != values[index]) {
-            CHECK(store.Version() == previous + 1);
+            EXPECT_EQ(store.Version(), previous + 1);
             values[index] = next;
             revisions[index] = store.Version();
         } else
-            CHECK(store.Version() == previous);
+            EXPECT_EQ(store.Version(), previous);
         if (step % 5003 == 0)
             store.ForgetBinders();
         const size_t program = step % 3 ? 15 : rng() % programs;
@@ -86,24 +78,24 @@ int main() {
         uint64_t expected = 0;
         for (size_t j : dependencies[program])
             expected = std::max(expected, revisions[j]);
-        CHECK(store.Revision(binder) == expected);
+        EXPECT_EQ(store.Revision(binder), expected);
         if (step % 127 == 0) {
             std::vector<uint8_t> bytes(p.uniform_bytes);
             store.Write(binder, bytes.data());
             for (size_t i = 0; i < dependencies[program].size(); ++i) {
                 int32_t actual = 0;
                 std::memcpy(&actual, bytes.data() + i * 4, 4);
-                CHECK(actual == values[dependencies[program][i]]);
+                EXPECT_EQ(actual, values[dependencies[program][i]]);
             }
         }
     }
     // Hand-built binders (without a reflection index) use the full scan.
     perlin::gpu::UniformStore::Binder direct;
     direct.entries.push_back({ids[0], 0, 4});
-    CHECK(store.Revision(direct) == revisions[0]);
+    EXPECT_EQ(store.Revision(direct), revisions[0]);
     const int32_t replacement = values[0] ^ 1;
     store.SetI(ids[0], &replacement, 1);
-    CHECK(store.Revision(direct) == store.Version());
+    EXPECT_EQ(store.Revision(direct), store.Version());
 
     // Compare the entire slice, including gaps and overlapping reflected members.
     for (unsigned trial = 0; trial < 400; ++trial) {
@@ -120,7 +112,7 @@ int main() {
         }
         store.ForgetBinders();
         store.Write(store.For(layout, 0), actual.data());
-        CHECK(actual == expected);
+        EXPECT_EQ(actual, expected);
     }
     // A wide ID range falls back to the full reduction without a large index.
     for (int i = 0; i < 1200; ++i)
@@ -130,9 +122,13 @@ int main() {
     sparse.uniforms.push_back({names[0], 0, 4});
     sparse.uniforms.push_back({"extra1199", 4, 4});
     const auto& wide = store.For(sparse, 1);
-    CHECK(store.Revision(wide) == store.Version());
+    EXPECT_EQ(store.Revision(wide), store.Version());
     store.SetI("extra1199", 42);
-    CHECK(store.Revision(wide) == store.Version());
+    EXPECT_EQ(store.Revision(wide), store.Version());
+}
+
+TEST(RenderPrepare, ViewProjectionIsReused) {
+    std::mt19937 rng(20261209u);
 
     Matrix p{}, v{};
     for (unsigned i = 0; i < 4; ++i)
@@ -150,9 +146,7 @@ int main() {
         const Matrix& actual = cache.Get(p, v);
         recomputed += Matrix::products - before;
         const auto expected = p * v;
-        CHECK(std::memcmp(&actual, &expected, sizeof(Matrix)) == 0);
+        EXPECT_EQ(std::memcmp(&actual, &expected, sizeof(Matrix)), 0);
     }
-    CHECK(recomputed < 3000);
-    std::printf("200000 uniform revision comparisons; 100000 view matrix comparisons (%llu products)\n",
-                static_cast<unsigned long long>(recomputed));
+    EXPECT_LT(recomputed, 3000);
 }

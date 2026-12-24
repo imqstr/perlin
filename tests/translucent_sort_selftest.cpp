@@ -1,5 +1,6 @@
 #include "client/systems/renderer/gpu/terrain/TranslucentSort.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,13 +13,6 @@
 #include <random>
 #include <numeric>
 
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x);                                             \
-            std::abort();                                                                                    \
-        }                                                                                                    \
-    } while (0)
 namespace {
     using namespace perlin::gpu;
 
@@ -28,16 +22,17 @@ namespace {
         nearby.ForEach(
             x, z, 1, count,
             [](int, int) -> size_t {
-                std::abort();
+                ADD_FAILURE();
+                return 0;
             },
             [&](size_t index) {
-                CHECK(index == visited);
+                EXPECT_EQ(index, visited);
                 ++visited;
             });
-        CHECK(visited == count);
+        EXPECT_EQ(visited, count);
     }
 
-    void CheckNeighborhood() {
+    TEST(TranslucentSort, Neighborhood) {
         CheckLinearFallback(0, 0, 2047);
         CheckLinearFallback(67108864.f, 0, 2048);
         CheckLinearFallback(0, -67108864.f, 2048);
@@ -73,35 +68,35 @@ namespace {
                     if (inRange(i))
                         actual.push_back(i);
                 });
-                CHECK(expected == actual);
+                EXPECT_EQ(expected, actual);
             }
-            CHECK(probes < 20000);
+            EXPECT_LT(probes, 20000);
             size_t matches = 0, slot = 0;
             auto sparse = [&](int cx, int cz) {
                 return cx == 0 && cz == 0 ? slot : SIZE_MAX;
             };
             for (size_t revision = 0; revision < 2; ++revision) {
                 nearby.ForEach(0, 0, epoch + revision, columns.size(), sparse, [&](size_t i) {
-                    CHECK(i == slot);
+                    EXPECT_EQ(i, slot);
                     ++matches;
                 });
                 ++slot;
             }
-            CHECK(matches == 2);
+            EXPECT_EQ(matches, 2);
         }
     }
 
-    void CheckUploadRanges() {
+    TEST(TranslucentSort, UploadRanges) {
         for (size_t gapBytes : {4095u, 4096u}) {
             QuadUploadRanges ranges;
             ranges.Include({0, 1}, gapBytes);
             ranges.Include({2, 3}, gapBytes);
-            CHECK(ranges.Spans().size() == (gapBytes == 4096 ? 2 : 1));
+            EXPECT_EQ(ranges.Spans().size(), (gapBytes == 4096 ? 2 : 1));
         }
         QuadUploadRanges split;
         split.Include({1, 3}, 400);
         split.Include({1000, 1002}, 400);
-        CHECK(split.Spans().size() == 2);
+        EXPECT_EQ(split.Spans().size(), 2);
         std::mt19937 scatter(507);
         for (int trial = 0; trial < 5000; ++trial) {
             QuadUploadRanges writes;
@@ -111,18 +106,21 @@ namespace {
                 writes.Include({start, end}, 400);
                 std::fill(needed.begin() + start, needed.begin() + end, true);
             }
-            CHECK(writes && writes.Spans().size() <= 4);
+            EXPECT_TRUE(writes);
+            EXPECT_LE(writes.Spans().size(), 4);
             uint32_t last = 0;
             for (auto range : writes.Spans()) {
-                CHECK(range.first >= last && range.end <= needed.size());
+                EXPECT_GE(range.first, last);
+                EXPECT_LE(range.end, needed.size());
                 last = range.end;
                 std::fill(needed.begin() + range.first, needed.begin() + range.end, false);
             }
-            CHECK(std::ranges::find(needed, true) == needed.end());
+            EXPECT_EQ(std::ranges::find(needed, true), needed.end());
         }
     }
 
-    void CheckStableOrder(std::mt19937& rng) {
+    TEST(TranslucentSort, StableOrder) {
+        std::mt19937 rng(187245);
         std::vector<QuadSortKey> keys;
         for (int sample = 0; sample < 80; ++sample) {
             keys.resize(1024 + rng() % 12000);
@@ -133,11 +131,12 @@ namespace {
                 return a.first > b.first;
             });
             SortQuadKeys(keys);
-            CHECK(keys == reference);
+            EXPECT_EQ(keys, reference);
         }
     }
 
-    void CheckStagedBytes(std::mt19937& rng) {
+    TEST(TranslucentSort, StagedBytes) {
+        std::mt19937 rng(187245);
         std::vector<QuadSortKey> keys;
         std::vector<uint32_t> scratch;
         // Re-sort a section in place across frames, retaining stale GPU bytes
@@ -165,16 +164,17 @@ namespace {
                 QuadUploadRanges writes;
                 IncludeMovedQuads(writes, base, keys, span, bytes);
                 if (frame % 3)
-                    CHECK(writes.used == 2);
+                    EXPECT_EQ(writes.used, 2);
                 for (const auto part : writes.Spans())
                     StageQuadOrder(staged.data() + part.first * bytes, source.data(), bytes,
                                    std::span<const uint32_t>(order).subspan(part.first, part.Count()));
-                CHECK(staged == expected);
+                EXPECT_EQ(staged, expected);
             }
         }
     }
 
-    void CheckPermutations(std::mt19937& rng) {
+    TEST(TranslucentSort, Permutations) {
+        std::mt19937 rng(187245);
         std::vector<QuadSortKey> keys;
         std::vector<uint32_t> scratch;
         uint64_t oldWords = 0, newWords = 0;
@@ -217,37 +217,28 @@ namespace {
                 moved |= reference[i].second != i;
             }
             const auto span = SortQuadKeys(keys);
-            CHECK(keys == reference);
-            CHECK(bool(span) == moved);
+            EXPECT_EQ(keys, reference);
+            EXPECT_EQ(bool(span), moved);
             PermuteQuadSpan(actual.data(), stride, keys, span, scratch);
-            CHECK(actual == expected);
+            EXPECT_EQ(actual, expected);
             if (span) {
-                CHECK(span.end <= n && reference[span.first].second != span.first &&
-                      reference[span.end - 1].second != span.end - 1);
+                EXPECT_LE(span.end, n);
+                EXPECT_NE(reference[span.first].second, span.first);
+                EXPECT_NE(reference[span.end - 1].second, span.end - 1);
                 std::copy_n(actual.begin() + span.first * stride, span.Count() * stride,
                             simulatedGpu.begin() + span.first * stride);
                 oldWords += n * stride;
                 newWords += span.Count() * stride;
             }
-            CHECK(simulatedGpu == expected);
+            EXPECT_EQ(simulatedGpu, expected);
         }
         QuadSpan merged;
         merged.Include({4, 8});
         merged.Include({});
         merged.Include({20, 24});
         merged.Include({2, 5});
-        CHECK(merged.first == 2 && merged.end == 24);
-        CHECK(newWords < oldWords);
-        std::printf("20000 exact permutation and upload comparisons; %llu -> %llu words\n",
-                    static_cast<unsigned long long>(oldWords), static_cast<unsigned long long>(newWords));
+        EXPECT_EQ(merged.first, 2);
+        EXPECT_EQ(merged.end, 24);
+        EXPECT_LT(newWords, oldWords);
     }
-}
-
-int main() {
-    CheckNeighborhood();
-    CheckUploadRanges();
-    std::mt19937 rng(187245);
-    CheckStableOrder(rng);
-    CheckStagedBytes(rng);
-    CheckPermutations(rng);
 }

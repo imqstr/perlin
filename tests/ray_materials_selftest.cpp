@@ -1,17 +1,10 @@
 #include "client/systems/blocks/RayTextureSet.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 
 using namespace perlin::raymaterials;
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
-            return 1;                                                                                        \
-        }                                                                                                    \
-    } while (false)
 
-int main() {
+TEST(RayMaterials, DecodesTextureSets) {
     int loads = 0;
     const auto load = [&](const std::string& name, perlin::Texture& out) {
         ++loads;
@@ -31,30 +24,41 @@ int main() {
         return false;
     };
     Atlas atlas;
-    CHECK(atlas.Bytes().empty() && !atlas.Emission(0));
-    CHECK(Decode("bad", load).Empty());
-    CHECK(Decode(R"({"minecraft:texture_set":{"normal":"../bad","heightmap":"C:\\bad"}})", load).Empty());
-    CHECK(loads == 0);
-    CHECK(Decode(R"({"minecraft:texture_set":{"normal":"bad.png"}})", load).Empty());
+    EXPECT_TRUE(atlas.Bytes().empty());
+    EXPECT_FALSE(atlas.Emission(0));
+    EXPECT_TRUE(Decode("bad", load).Empty());
+    EXPECT_TRUE(
+        Decode(R"({"minecraft:texture_set":{"normal":"../bad","heightmap":"C:\\bad"}})", load).Empty());
+    EXPECT_EQ(loads, 0);
+    EXPECT_TRUE(Decode(R"({"minecraft:texture_set":{"normal":"bad.png"}})", load).Empty());
     auto maps = Decode(R"({"minecraft:texture_set":{
         "metalness_emissive_roughness":"stone mer", "heightmap":"relief.png"}})",
                        load);
-    CHECK(loads == 4);
+    EXPECT_EQ(loads, 4);
     atlas.Add(8191, maps);
-    CHECK(atlas.Count() == 1 && atlas.Emission(8191) == 8 && atlas.Emission(8192) == 0);
+    EXPECT_EQ(atlas.Count(), 1);
+    EXPECT_EQ(atlas.Emission(8191), 8);
+    EXPECT_EQ(atlas.Emission(8192), 0);
     const auto bytes = atlas.Bytes();
-    CHECK(bytes.size() == kWidth * (kHeader + 32) * 4);
-    CHECK(bytes[8191 * 4 + 2] == 3 && bytes[8191 * 4 + 3] == 128);
-    CHECK(bytes[kHeader * kWidth * 4] == 45 && bytes[kHeader * kWidth * 4 + 2] == 32);
-    CHECK(bytes[(kHeader + 16) * kWidth * 4] < 128 && bytes[(kHeader + 16) * kWidth * 4 + 1] == 128);
+    ASSERT_EQ(bytes.size(), kWidth * (kHeader + 32) * 4);
+    EXPECT_EQ(bytes[8191 * 4 + 2], 3);
+    EXPECT_EQ(bytes[8191 * 4 + 3], 128);
+    EXPECT_EQ(bytes[kHeader * kWidth * 4], 45);
+    EXPECT_EQ(bytes[kHeader * kWidth * 4 + 2], 32);
+    EXPECT_LT(bytes[(kHeader + 16) * kWidth * 4], 128);
+    EXPECT_EQ(bytes[(kHeader + 16) * kWidth * 4 + 1], 128);
     maps = Decode(R"({"minecraft:texture_set":{
         "metalness_emissive_roughness":[255,255,0],"normal":[128,128,255],"heightmap":"ignored"}})",
                   load);
-    CHECK(loads == 4 && maps.normal.width == 1 && maps.height.pixels.empty());
+    EXPECT_EQ(loads, 4);
+    EXPECT_EQ(maps.normal.width, 1);
+    EXPECT_TRUE(maps.height.pixels.empty());
     for (int i = 0; i < 64; ++i)
         atlas.Add(i, maps);
-    CHECK(atlas.Bytes()[63 * 4] == 0 && atlas.Bytes()[63 * 4 + 1] == 1);
-    CHECK(atlas.Bytes()[(kHeader + 32) * kWidth * 4] == 255 && atlas.Emission(63) == 15);
-    CHECK(atlas.Bytes()[64 * 4 + 2] == 0 && atlas.Emission(64) == 0);
-    std::puts("ray material tests passed");
+    EXPECT_EQ(atlas.Bytes()[63 * 4], 0);
+    EXPECT_EQ(atlas.Bytes()[63 * 4 + 1], 1);
+    EXPECT_EQ(atlas.Bytes()[(kHeader + 32) * kWidth * 4], 255);
+    EXPECT_EQ(atlas.Emission(63), 15);
+    EXPECT_EQ(atlas.Bytes()[64 * 4 + 2], 0);
+    EXPECT_EQ(atlas.Emission(64), 0);
 }

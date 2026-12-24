@@ -1,34 +1,29 @@
 #include "client/systems/actor/Molang.hpp"
 #include "util/StableOwnerCompaction.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <bit>
 #include <chrono>
 #include <cstdlib>
-#include <iostream>
 #include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
 using namespace perlin;
 using namespace perlin::molang;
-static size_t checks = 0;
-static void Check(bool value) {
-    ++checks;
-    if (!value) {
-        std::cerr << "FAILED check " << checks << '\n';
-        std::exit(1);
-    }
+
+namespace {
+    struct Owner {
+        uint64_t id = 0;
+        bool done = false;
+        std::string data;
+    };
+    struct Particle {
+        size_t emitter;
+        uint64_t id;
+    };
 }
-struct Owner {
-    uint64_t id = 0;
-    bool done = false;
-    std::string data;
-};
-struct Particle {
-    size_t emitter;
-    uint64_t id;
-};
-int main() {
+TEST(MolangArrays, SharedTablesMatchCopies) {
     std::mt19937 rng(213);
     auto expr = Expr::Parse("array.frames[v.index]");
     Scope old, shared;
@@ -46,28 +41,39 @@ int main() {
         for (int i = -5; i < 36; ++i) {
             old.variables["index"] = shared.variables["index"] = Value::Num(i);
             const auto a = expr->Eval(old), b = expr->Eval(shared);
-            Check(a.n == b.n && a.s == b.s && a.isString == b.isString);
+            EXPECT_EQ(a.n, b.n);
+            EXPECT_EQ(a.s, b.s);
+            EXPECT_EQ(a.isString, b.isString);
         }
     }
     std::weak_ptr<const ArrayTable> prior = shared.sharedArrays;
     Scope copied = shared;
     shared.UseArrays(nullptr);
-    Check(!prior.expired());
-    Check(!shared.FindArray("array.frames"));
+    EXPECT_FALSE(prior.expired());
+    EXPECT_FALSE(shared.FindArray("array.frames"));
     copied.UseArrays(nullptr);
-    Check(prior.expired());
+    EXPECT_TRUE(prior.expired());
+}
+
+TEST(MolangArrays, ConstantExpressions) {
     for (auto text : {"0.5", "1+2*3", "-(3/4)", "1<2", "!0"}) {
         auto e = Expr::Parse(text);
-        Check(e->Ok() && e->IsConstant());
+        EXPECT_TRUE(e->Ok());
+        EXPECT_TRUE(e->IsConstant());
         Scope a, b;
         b.variables["particle_age"] = Value::Num(99);
-        Check(std::bit_cast<uint64_t>(e->Number(a)) == std::bit_cast<uint64_t>(e->Number(b)));
+        EXPECT_EQ(std::bit_cast<uint64_t>(e->Number(a)), std::bit_cast<uint64_t>(e->Number(b)));
     }
     for (auto text :
          {"v.particle_age", "t.x", "q.life_time", "math.random(0,1)", "v.a=1;v.a", "array.frames[1]"}) {
         auto e = Expr::Parse(text);
-        Check(e->Ok() && !e->IsConstant());
+        EXPECT_TRUE(e->Ok());
+        EXPECT_FALSE(e->IsConstant());
     }
+}
+
+TEST(ParticleOwners, CompactLikeTheReference) {
+    std::mt19937 rng(213);
     std::vector<Owner> owners;
     std::vector<Particle> particles;
     std::vector<size_t> remap;
@@ -92,22 +98,29 @@ int main() {
         CompactParticleOwners(owners, particles, remap, [](const Owner& o) {
             return o.done;
         });
-        Check(owners.size() == expected.size());
+        EXPECT_EQ(owners.size(), expected.size());
         if (owners.size() == priorSize)
-            Check(remap.capacity() == priorCapacity);
-        for (size_t i = 0; i < owners.size(); ++i)
-            Check(owners[i].id == expected[i].id && owners[i].data == expected[i].data);
-        for (const auto& p : particles)
-            Check(p.emitter < owners.size() && owners[p.emitter].id == p.id);
+            EXPECT_EQ(remap.capacity(), priorCapacity);
+        for (size_t i = 0; i < owners.size(); ++i) {
+            EXPECT_EQ(owners[i].id, expected[i].id);
+            EXPECT_EQ(owners[i].data, expected[i].data);
+        }
+        for (const auto& p : particles) {
+            EXPECT_LT(p.emitter, owners.size());
+            EXPECT_EQ(owners[p.emitter].id, p.id);
+        }
     }
+}
+
+TEST(MolangArrays, SharedTablesCanBeSwapped) {
+    Scope old, shared;
     // Model the actual controller array-copy path with a representative large array.
     auto table = std::make_shared<ArrayTable>();
     for (int i = 0; i < 16; ++i)
         for (int j = 0; j < 24; ++j)
             (*table)["array." + std::to_string(i)].push_back(
                 Value::Str("textures/entity/long_server_model_texture_" + std::to_string(j)));
-    constexpr int repeats = 30000;
-    auto t0 = std::chrono::steady_clock::now();
+    constexpr int repeats = 100;
     size_t count = 0;
     for (int i = 0; i < repeats; ++i) {
         old.arrays.clear();
@@ -115,14 +128,9 @@ int main() {
             old.arrays[name] = values;
         count += old.FindArray("array.0")->size();
     }
-    auto t1 = std::chrono::steady_clock::now();
     for (int i = 0; i < repeats; ++i) {
         shared.UseArrays(table);
         count += shared.FindArray("array.0")->size();
     }
-    auto t2 = std::chrono::steady_clock::now();
-    Check(count == size_t(repeats) * 48);
-    std::cout << "array copy / shared (ms): " << std::chrono::duration<double, std::milli>(t1 - t0).count()
-              << " / " << std::chrono::duration<double, std::milli>(t2 - t1).count() << '\n';
-    std::cout << "fps_v13_selftest passed " << checks << " checks\n";
+    EXPECT_EQ(count, size_t(repeats) * 48);
 }
