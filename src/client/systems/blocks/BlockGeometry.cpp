@@ -573,9 +573,11 @@ namespace perlin {
             byName[b.name] = &b;
 
         for (const Bone& bone : g.bones) {
-            std::vector<const Bone*> chain;
-            for (const Bone* b = &bone; b && chain.size() < 16;) {
-                chain.push_back(b);
+            std::vector<std::pair<const float*, Mat3>> turns;
+            int depth = 0;
+            for (const Bone* b = &bone; b && depth < 16; depth++) {
+                if (b->rot[0] != 0 || b->rot[1] != 0 || b->rot[2] != 0)
+                    turns.emplace_back(b->pivot, BedrockRotation(b->rot));
                 auto it = b->parent.empty() ? byName.end() : byName.find(b->parent);
                 b = it == byName.end() ? nullptr : it->second;
             }
@@ -693,11 +695,8 @@ namespace perlin {
                             p[a] = kFaceVerts[f][i][a] ? hi[a] : lo[a];
                         if (rotated)
                             Apply(cubeRot, cube.pivot, p);
-                        for (const Bone* b : chain) {
-                            const bool br = b->rot[0] != 0 || b->rot[1] != 0 || b->rot[2] != 0;
-                            if (br)
-                                Apply(BedrockRotation(b->rot), b->pivot, p);
-                        }
+                        for (const auto& [pivot, rotation] : turns)
+                            Apply(rotation, pivot, p);
                         place(p);
                         for (int a = 0; a < 3; a++)
                             q.pos[i][a] = p[a];
@@ -742,9 +741,8 @@ namespace perlin {
                 q.shade = (dit == c.lighting.end() || dit->second.dimming) ? 1 : 0;
                 for (int i = 0; i < 4; i++) {
                     float p[3] = {poly.pos[i][0], poly.pos[i][1], poly.pos[i][2]};
-                    for (const Bone* b : chain)
-                        if (b->rot[0] != 0 || b->rot[1] != 0 || b->rot[2] != 0)
-                            Apply(BedrockRotation(b->rot), b->pivot, p);
+                    for (const auto& [pivot, rotation] : turns)
+                        Apply(rotation, pivot, p);
                     place(p);
                     std::copy_n(p, 3, q.pos[i]);
 
