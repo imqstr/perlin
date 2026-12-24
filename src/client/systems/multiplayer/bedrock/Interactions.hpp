@@ -81,5 +81,7 @@ namespace perlin::bedrock {
         GameSession& game;
         Pointed pointed;
         Reports reported;
+        // Set while a predicted block may still wait for its answer.
+        bool predicting = false;
     };
 }

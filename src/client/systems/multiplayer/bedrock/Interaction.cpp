@@ -866,6 +866,7 @@ namespace perlin {
             game.Movement().LastAuthTick());
         changes.predictedPlaces.push_back(
             {x, y, z, id, previous, liquid, std::chrono::steady_clock::now(), generation});
+        predicting = true;
         return true;
     }
 
@@ -877,13 +878,16 @@ namespace perlin {
     }
 
     void bedrock::Interactions::ExpirePredictions() {
+        if (!predicting)
+            return;
         auto& level = game.NetLevel();
         auto& changes = game.BlockChanges();
 
         std::lock_guard commitLock(game.chunkPipeline.commitMutex);
         const auto generation = level.IngestGeneration();
         std::vector<session::BlockChanges::PredictedPlace> expired;
-        if (changes.predictedPlaces.empty())
+        predicting = !changes.predictedPlaces.empty();
+        if (!predicting)
             return;
         const auto now = std::chrono::steady_clock::now();
         for (auto it = changes.predictedPlaces.begin(); it != changes.predictedPlaces.end();) {
