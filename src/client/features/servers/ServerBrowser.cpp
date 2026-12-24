@@ -25,6 +25,7 @@
 #include <charconv>
 #include <filesystem>
 #include <future>
+#include <span>
 #include <thread>
 
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
@@ -662,6 +663,7 @@ namespace perlin::servers {
         if (!activeIsMicrosoft()) {
             std::lock_guard lock(tabMutex);
             tabFeatured.clear();
+            tabDirty = true;
             return;
         }
 
@@ -1026,13 +1028,14 @@ namespace perlin::servers {
         {
             std::lock_guard lock(tabMutex);
             joinedFriend = std::move(friendLeaseReady);
-            title.featured = tabFeatured;
             if (tabDirty) {
+                title.featured = tabFeatured;
                 title.lan = tabLan;
                 title.realms = tabRealms;
-                tabDirty = false;
             }
-            RebuildFriendSections(title);
+            if (tabDirty || !std::ranges::equal(openSections, std::span(title.friendsOpen).first<3>()))
+                RebuildFriendSections(title);
+            tabDirty = false;
             title.tabMessage = title.tab == ui::ServerTab::Lan      ? tabLanMsg
                                : title.tab == ui::ServerTab::Realms ? tabRealmsMsg
                                                                     : tabFriendsMsg;
@@ -1062,6 +1065,7 @@ namespace perlin::servers {
 
     void ServerBrowser::RebuildFriendSections(ui::TitleModel& title) {
         static constexpr const char* kNames[3] = {"Hosting", "Online", "Offline"};
+        std::copy_n(title.friendsOpen, openSections.size(), openSections.begin());
         std::vector<ui::ServerEntry> sections[3];
         for (const ui::ServerEntry& f : tabFriends)
             sections[f.hosting ? 0 : (f.offline ? 2 : 1)].push_back(f);

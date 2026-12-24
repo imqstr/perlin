@@ -7,6 +7,7 @@
 #include "network/nethernet/LanSession.hpp"
 #include "util/TaskGroup.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -102,6 +103,7 @@ namespace perlin::servers {
         featured::PlayerCountsCache featuredCountsCache;
         std::string tabLanMsg, tabRealmsMsg, tabFriendsMsg, tabJoinMsg, realmJoinAddress;
         bool tabDirty = false, realmJoinReady = false;
+        std::array<bool, 3> openSections{};
         std::atomic<bool> cancelLanScan{false};
         std::atomic<bool> lanBusy{false}, realmsBusy{false}, friendsBusy{false}, realmJoinBusy{false};
         std::atomic<bool> experienceJoinBusy{false};
