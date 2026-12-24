@@ -72,6 +72,24 @@ namespace perlin::entity::bedrock {
             return c.useOffhand ? c.e->offHand : c.e->mainHand;
         }
 
+        struct ConsumeProgress {
+            float lift = 0, bite = 0;
+        };
+
+        // The arm rises over the ticks that come before the last 24, then bites every four ticks.
+        ConsumeProgress ConsumeAt(float tick, float duration) {
+            const float grace = duration - 24;
+            if (tick < grace)
+                return {tick / grace, 0};
+            return {1, std::fmod(tick - grace, 4.0f) / 4};
+        }
+
+        ConsumeProgress Consume(float ticks, float duration) {
+            const float tick = std::floor(ticks);
+            const auto from = ConsumeAt(tick, duration), to = ConsumeAt(tick + 1, duration);
+            return {std::lerp(from.lift, to.lift, ticks - tick), std::lerp(from.bite, to.bite, ticks - tick)};
+        }
+
         void UseItem(attachable::Pose& pose, const QueryContext& c, HeldUse use, bool left, float yaw) {
             const auto& e = *c.e;
             auto& arm = pose[left ? "leftarm" : "rightarm"];
@@ -103,9 +121,9 @@ namespace perlin::entity::bedrock {
                     e.Has(flag::Gliding) || c.swimAmount > 0.0f);
                 arm.rotation = glm::degrees(glm::vec3(angles.x, angles.y, angles.z));
             } else if (use == HeldUse::Food) {
-                const float lift = std::clamp(c.usedTicks / 4.0f, 0.0f, 1.0f);
-                const float bite = 11.25f * std::abs(std::sin(c.usedTicks * pi / 4));
-                arm.rotation += lift * glm::vec3(bite - 60, side * (bite - 22.5f), side * (bite - 5.625f));
+                const auto [lift, bite] = Consume(c.usedTicks, c.maxUseTicks);
+                arm.rotation += lift * glm::vec3(-60, side * -22.5f, side * -5.625f) +
+                                11.25f * bite * glm::vec3(1, side, side);
             }
         }
 
@@ -467,14 +485,51 @@ namespace perlin::entity::bedrock {
         pose["head"].rotation = {e.Has(flag::Gliding) ? -45.0f : c.pitch, yaw, 0};
         Walk(pose, c, leftHanded, std::min(c.limbAmount, 1.0f) * (e.Has(flag::Baby) ? 1.5f : 1.0f),
              Tool(use) ? 0.0f : IdleSway(c));
-        // Spyglass aim precedes the swim and attack layers.
+        // Spyglass and trident aim precede the swim and attack layers.
         if (use == HeldUse::Spyglass)
             aimTool(pose);
+        else if (use == HeldUse::Trident)
+            UseItem(pose, c, use, activeLeft, yaw);
         if (crouch) {
             Crouch(pose);
             pose["rightleg"].rotation += glm::vec3(0, 0.1f, 0.1f);
             pose["leftleg"].rotation -= glm::vec3(0, 0.1f, 0.1f);
         }
+        if (e.Has(flag::Riding) && e.riderRootYOffset != 0)
+            pose["root"].position.y = e.riderRootYOffset;
+        if (e.Has(flag::SpinAttack)) {
+            pose["leftarm"].rotation = {-45, 0, 0};
+            pose["rightarm"].rotation = {45, 0, 0};
+            pose["leftleg"].rotation = {45, -0.1f, -0.1f};
+            pose["rightleg"].rotation = {-45, 0.1f, 0.1f};
+        }
+        if (c.swimAmount > 0 || e.crawling) {
+            const Stroke stroke = LieInWater(pose, c);
+            if (e.Has(flag::Swimming))
+                pose["head"].rotation.x = SwimmingHeadPitch(c);
+            for (const bool left : {false, true}) {
+                const float side = left ? -1.0f : 1.0f;
+                pose[left ? "leftleg" : "rightleg"].rotation = {side * stroke.kick * c.swimAmount,
+                                                                side * 0.1f, side * 0.1f};
+                // Later poses add to the arm, so it keeps its half-turns on Y and Z.
+                if (!(left == leftHanded ? mainSpear : offSpear))
+                    pose[left ? "leftarm" : "rightarm"].rotation =
+                        stroke.Arm(side) + glm::vec3(180, 180, -side * 180);
+            }
+        }
+        if (e.sleeping) {
+            pose["head"].rotation = {30, 0, 0};
+            if (e.bedDirection >= 0) {
+                constexpr std::array<float, 4> rotations = {90, 0, 270, 180};
+                const float bedYaw = rotations[e.bedDirection & 3] + c.bodyYaw;
+                const float radians = glm::radians(bedYaw);
+                auto& root = pose["root"];
+                root.position = {24 * std::cos(radians), 0, 24 * std::sin(radians)};
+                root.rotation = {-90, 270 - bedYaw, 0};
+            }
+        }
+        if (attack > 0 && attack < 1 && !(offhandSwing ? offSpear : mainSpear))
+            Strike(pose, attack, attackLeft, 10);
         for (const bool left : {false, true}) {
             const bool main = left == leftHanded;
             if (!c.blocking ||
@@ -494,39 +549,6 @@ namespace perlin::entity::bedrock {
                                       : loaded ? 50
                                                : 65)};
         }
-        if (e.Has(flag::Riding) && e.riderRootYOffset != 0)
-            pose["root"].position.y = e.riderRootYOffset;
-        if (e.Has(flag::SpinAttack)) {
-            pose["leftarm"].rotation = {-45, 0, 0};
-            pose["rightarm"].rotation = {45, 0, 0};
-            pose["leftleg"].rotation = {45, -0.1f, -0.1f};
-            pose["rightleg"].rotation = {-45, 0.1f, 0.1f};
-        }
-        if (c.swimAmount > 0 || e.crawling) {
-            const Stroke stroke = LieInWater(pose, c);
-            if (e.Has(flag::Swimming))
-                pose["head"].rotation.x = SwimmingHeadPitch(c);
-            for (const bool left : {false, true}) {
-                const float side = left ? -1.0f : 1.0f;
-                pose[left ? "leftleg" : "rightleg"].rotation = {side * stroke.kick * c.swimAmount,
-                                                                side * 0.1f, side * 0.1f};
-                if (!(left == leftHanded ? mainSpear : offSpear))
-                    pose[left ? "leftarm" : "rightarm"].rotation = stroke.Arm(side);
-            }
-        }
-        if (e.sleeping) {
-            pose["head"].rotation = {30, 0, 0};
-            if (e.bedDirection >= 0) {
-                constexpr std::array<float, 4> rotations = {90, 0, 270, 180};
-                const float bedYaw = rotations[e.bedDirection & 3] + c.bodyYaw;
-                const float radians = glm::radians(bedYaw);
-                auto& root = pose["root"];
-                root.position = {24 * std::cos(radians), 0, 24 * std::sin(radians)};
-                root.rotation = {-90, 270 - bedYaw, 0};
-            }
-        }
-        if (attack > 0 && attack < 1 && !(offhandSwing ? offSpear : mainSpear))
-            Strike(pose, attack, attackLeft, 10);
         // The default look animation is entity-relative. The special poses face with the body.
         if (!e.sleeping && !e.Has(flag::Gliding) && !e.Has(flag::Swimming)) {
             auto& head = pose["head"];
@@ -550,8 +572,6 @@ namespace perlin::entity::bedrock {
             pose["body"].rotation.y += twist;
             auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
             arm.x = aim - (crouch ? 27 : 0) + motion.armRotation.x;
-            if (!usingSpear && jab > 0 && jab < 1)
-                arm.x += glm::degrees(hand::spear::ThirdPersonAttackArm(jab)) - motion.armRotation.x;
             arm.y = side * (std::clamp(side * yaw, -60.0f, 45.0f) + motion.armRotation.y) - twist;
             arm.z += side * motion.armRotation.z;
             auto& grip = pose[left ? "leftitem" : "rightitem"];
@@ -561,7 +581,7 @@ namespace perlin::entity::bedrock {
         }
         if (use == HeldUse::Horn || use == HeldUse::Brush)
             aimTool(pose);
-        else
+        else if (use != HeldUse::Trident && !(c.useOffhand ? offSpear : mainSpear))
             UseItem(pose, c, use, activeLeft, yaw);
         if (use == HeldUse::Horn) {
             const float side = activeLeft ? -1.0f : 1.0f;

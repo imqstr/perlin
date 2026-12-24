@@ -172,7 +172,7 @@ namespace perlin::entity {
             case HeldUse::Crossbow:
                 return static_cast<float>(bedrock::CrossbowChargeTicks(crossbow.quickCharge));
             case HeldUse::Food:
-                return 32.0f;
+                return static_cast<float>(items::find(item).useTicks);
             case HeldUse::Spyglass:
                 return 1200.0f;
             default:

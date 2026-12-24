@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/entity/EntityHost.hpp"
 #include "util/FileIo.hpp"
@@ -37,8 +38,8 @@ namespace perlin::test {
         // `variables` are the ones the game sets in code, such as attack_time.
         attachable::Pose pose(const entity::QueryContext& context,
                               const std::vector<std::pair<std::string_view, double>>& variables = {}) const {
-            entity::EntityHost host;
-            static_cast<entity::QueryContext&>(host) = context;
+            Host host;
+            static_cast<entity::QueryContext&>(host.actor) = context;
             molang::Scope scope;
             scope.host = &host;
             const auto set = [&](std::string_view name, double value) {
@@ -58,6 +59,37 @@ namespace perlin::test {
         }
 
     private:
+        // Answers for the crossbow and the spear too, which the client's own queries leave out.
+        struct Host final : molang::Host {
+            entity::EntityHost actor;
+
+            bool Query(const std::string& name, const molang::Args& args, molang::Value& out) override {
+                if (name == "item_is_charged") {
+                    out = molang::Value::Num(actor.e->mainHandCrossbow.projectile !=
+                                             CrossbowState::Projectile::None);
+                    return true;
+                }
+                if (const auto* spear = bedrock::FindSpear(actor.e->mainHand)) {
+                    const std::map<std::string_view, double> answers{
+                        {"equipped_item_any_tag", 1},
+                        {"base_swing_duration", spear->swingTicks / 20.0},
+                        {"kinetic_weapon_delay", spear->raiseTicks},
+                        {"kinetic_weapon_dismount_duration", spear->dismountTicks},
+                        {"kinetic_weapon_knockback_duration", spear->knockbackTicks},
+                        {"kinetic_weapon_damage_duration", spear->damageTicks},
+                    };
+                    if (const auto found = answers.find(name); found != answers.end()) {
+                        out = molang::Value::Num(found->second);
+                        return true;
+                    }
+                }
+                return actor.Query(name, args, out);
+            }
+            bool Context(const std::string& name, molang::Value& out) override {
+                return actor.Context(name, out);
+            }
+        };
+
         void play(const std::string& controller, const std::string& state, molang::Scope& scope,
                   attachable::Pose& pose) const {
             for (const auto& [name, weight] :

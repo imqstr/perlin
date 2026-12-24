@@ -25,7 +25,7 @@ namespace perlin::entity::bedrock {
         float EaseInOutElastic(float t) {
             if (t <= 0.0f || t >= 1.0f)
                 return t;
-            const float wave = std::sin((20 * t - 11.125f) * (2 * pi / 4.5f));
+            const float wave = std::sin((20 * t - 10.75f) * (2 * pi / 3));
             return t < 0.5f ? -std::exp2(20 * t - 10) * wave / 2 : 1 + std::exp2(10 - 20 * t) * wave / 2;
         }
 
@@ -311,7 +311,8 @@ namespace perlin::entity::bedrock {
 
     glm::mat4 ShieldAttachmentTransform(bool mainHand, bool left) {
         const glm::mat4 mirror = glm::scale(glm::mat4(1), glm::vec3(left == mainHand ? -1 : 1, 1, 1));
-        const glm::vec3 position(mainHand ? -0.4f : -1.6f, 9.0f, 9.3f);
+        // The authored position counts from the model's own pivot, 24 pixels above the hand.
+        const glm::vec3 position(mainHand ? 0.6f : -0.6f, 0.5f, 12.3f);
         return glm::translate(mirror, position) * attachable::EulerZYX({-90, 0, 90}) *
                glm::scale(glm::mat4(1), glm::vec3(mainHand ? 1 : -1, -1, mainHand ? -1 : 1));
     }

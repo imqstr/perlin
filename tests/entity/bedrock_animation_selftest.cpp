@@ -10,6 +10,7 @@
 #include <cmath>
 #include <chrono>
 #include <cstdlib>
+#include <optional>
 
 using namespace perlin::entity;
 
@@ -1194,9 +1195,53 @@ TEST_F(BedrockAnimationTest, TridentAndFoodPose) {
         << "trident reaches full charge and cancels the resting arm roll on either hand";
     EXPECT_NEAR(pose(0, true).at("leftarm").rotation.z, 0, 0.0001f);
     player.mainHand = "minecraft:apple";
+    c.maxUseTicks = 32;
     c.usedTicks = 4;
-    EXPECT_NEAR(pose().at("rightarm").rotation.x, -78, 0.0001f) << "lift food";
+    EXPECT_NEAR(pose().at("rightarm").rotation.x, -48, 0.0001f) << "food rises during the first eight ticks";
+    c.usedTicks = 8;
+    EXPECT_NEAR(pose().at("rightarm").rotation.x, -78, 0.0001f);
+    c.usedTicks = 11;
+    EXPECT_NEAR(pose().at("rightarm").rotation.x, -69.5625f, 0.0001f) << "each bite lowers the arm again";
+    c.usedTicks = 12;
+    EXPECT_NEAR(pose().at("rightarm").rotation.x, -78, 0.0001f);
     c.using_ = false;
+}
+
+TEST_F(BedrockAnimationTest, ItemUseMovesTheArmsWithoutJumps) {
+    struct Use {
+        const char* item;
+        float start, end, duration;
+    };
+    constexpr int stepsPerTick = 12;
+    // The bow and the crossbow snap to the aim when the draw starts, in the pack too.
+    for (const auto& [item, start, end, duration] : {Use{"minecraft:apple", 0, 32, 32},
+                                                     {"minecraft:dried_kelp", 0, 16, 16},
+                                                     {"minecraft:honey_bottle", 0, 40, 40},
+                                                     {"minecraft:bow", 0.1f, 40, 72000},
+                                                     {"minecraft:crossbow", 0, 25, 25},
+                                                     {"minecraft:trident", 0, 30, 72000},
+                                                     {"minecraft:iron_spear", 0, 260, 72000}}) {
+        player.mainHand = item;
+        c.using_ = true;
+        c.maxUseTicks = duration;
+        for (const uint64_t flags : {uint64_t{0}, uint64_t{flag::Sneaking}, uint64_t{flag::Riding}}) {
+            player.flags = flags;
+            std::optional<perlin::attachable::Pose> last;
+            for (int step = 0; step <= (end - start) * stepsPerTick; ++step) {
+                c.usedTicks = start + static_cast<float>(step) / stepsPerTick;
+                c.life = c.usedTicks / 20;
+                std::array<bedrock::SpearAttachmentMotion, 2> spears;
+                auto now = bedrock::PlayerPose(c, 0, false, false, &spears);
+                for (const char* bone : {"rightarm", "leftarm", "rightitem"}) {
+                    if (last)
+                        for (int axis = 0; axis < 3; ++axis)
+                            ASSERT_LT(std::abs(now[bone].rotation[axis] - (*last)[bone].rotation[axis]), 2)
+                                << item << ": " << bone << " after " << c.usedTicks << " ticks";
+                }
+                last = std::move(now);
+            }
+        }
+    }
 }
 
 TEST_F(BedrockAnimationTest, SwimBlend) {
@@ -1244,7 +1289,7 @@ TEST_F(BedrockAnimationTest, EnteringTheWater) {
     EXPECT_NEAR(enteringWater.at("root").rotation.x, 30, 0.0001f)
         << "the stroke uses its full angle while the trunk, head, and kick ease into swimming";
     EXPECT_NEAR(enteringWater.at("head").rotation.x, 11.25f, 0.0001f);
-    EXPECT_NEAR(enteringWater.at("rightarm").rotation.z, -107.2f, 0.0001f);
+    EXPECT_NEAR(enteringWater.at("rightarm").rotation.z, -287.2f, 0.0001f);
     EXPECT_NEAR(enteringWater.at("rightleg").rotation.x, 4.3f, 0.0001f);
     swimmer.flags = 0;
     EXPECT_NEAR(bedrock::PlayerPose(transition, 0, false).at("head").rotation.x, 30, 0.0001f)
@@ -1255,7 +1300,7 @@ TEST_F(BedrockAnimationTest, EnteringTheWater) {
     const auto startingCrawl = bedrock::PlayerPose(transition, 0, false);
     EXPECT_NEAR(startingCrawl.at("root").rotation.x, 0, 0.0001f)
         << "crawl starts the distance-driven arm stroke before the first full tick";
-    EXPECT_NEAR(startingCrawl.at("rightarm").rotation.z, -107.2f, 0.0001f);
+    EXPECT_NEAR(startingCrawl.at("rightarm").rotation.z, -287.2f, 0.0001f);
 }
 
 TEST_F(BedrockAnimationTest, SwimmingPose) {
@@ -1267,9 +1312,9 @@ TEST_F(BedrockAnimationTest, SwimmingPose) {
     EXPECT_NEAR(pose().at("root").rotation.x, 120, 0.0001f) << "swim follows pitch";
     c.life = 21;
     c.swimTime = 0.7f;
-    EXPECT_NEAR(pose().at("rightarm").rotation.z, -107.2f, 0.0001f) << "stroke follows swim time";
+    EXPECT_NEAR(pose().at("rightarm").rotation.z, -287.2f, 0.0001f) << "stroke follows swim time";
     c.swimTime += 1.3f;
-    EXPECT_NEAR(pose().at("rightarm").rotation.z, -107.2f, 0.0001f) << "stroke repeats";
+    EXPECT_NEAR(pose().at("rightarm").rotation.z, -287.2f, 0.0001f) << "stroke repeats";
     player.crawling = true;
     const auto crawling = pose();
     c.life += 0.5f;
