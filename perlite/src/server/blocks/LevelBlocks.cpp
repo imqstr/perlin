@@ -13,9 +13,10 @@ namespace perlin::server {
     std::optional<uint16_t> LevelBlocks::Read(const BlockPos& at) const {
         const auto range = RangeOf(at.dimension);
         const ChunkManager* world = dimensions.Loaded(at.dimension);
-        if (!world || at.y < range.minY || at.y > range.MaxY() || !world->Column(at.x >> 4, at.z >> 4))
+        if (!world || at.y < range.minY || at.y > range.MaxY())
             return std::nullopt;
-        return world->GetBlock(at.x, at.y, at.z);
+        const ChunkColumn* column = world->Column(at.x >> 4, at.z >> 4);
+        return column ? std::optional(column->Get(at.x & 15, at.y, at.z & 15)) : std::nullopt;
     }
 
     uint16_t LevelBlocks::ReadLiquid(const BlockPos& at) const {

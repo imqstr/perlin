@@ -73,8 +73,8 @@ namespace perlin::server {
     }
 
     uint16_t Dimensions::BlockAt(const BlockPos& at) {
-        ChunkManager& world = World(at.dimension);
-        return world.Column(at.x >> 4, at.z >> 4) ? world.GetBlock(at.x, at.y, at.z) : BlockRegistry::kAir;
+        const ChunkColumn* column = World(at.dimension).Column(at.x >> 4, at.z >> 4);
+        return column ? column->Get(at.x & 15, at.y, at.z & 15) : BlockRegistry::kAir;
     }
 
     void Dimensions::Pump() {
