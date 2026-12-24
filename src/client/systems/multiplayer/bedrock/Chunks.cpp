@@ -206,7 +206,12 @@ namespace perlin {
                 prepared[i].valid =
                     PrepareSubChunk(pkt.x, pkt.z, parsed[i].first, parsed[i].second, prepared[i].chunk);
             };
-            if (parsed.size() >= 4 && decodePool)
+            // Sections of one block are not worth waking a thread for.
+            const auto mixed = std::ranges::count_if(parsed, [](const auto& section) {
+                const auto& storages = section.second.storages;
+                return storages.size() > 1 || (storages.size() == 1 && storages[0].bitsPerBlock != 0);
+            });
+            if (mixed >= 4 && decodePool)
                 decodePool->ParallelFor(parsed.size(), prepare);
             else
                 for (size_t i = 0; i < parsed.size(); ++i)
