@@ -422,8 +422,7 @@ namespace {
                     if (!line.empty() && line.back() == '\r')
                         line.pop_back();
                     if (line.starts_with("a=candidate:"))
-                        lines.push_back(line.substr(2) +
-                                        " generation 0 ufrag x network-id 1 network-cost 10");
+                        lines.push_back(line.substr(2));
                     else if (line != "a=end-of-candidates")
                         bare += line + "\r\n";
                 }

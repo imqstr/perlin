@@ -178,15 +178,12 @@ int main(int argc, char** argv) {
     const std::string full = std::string(*pc->localDescription());
     std::string bare;
     std::vector<std::string> cands;
-    std::string ufrag;
     {
         std::istringstream in(full);
         std::string line;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r')
                 line.pop_back();
-            if (line.starts_with("a=ice-ufrag:"))
-                ufrag = line.substr(12);
             if (line.starts_with("a=candidate:"))
                 cands.push_back(line.substr(2));
             if (line != "a=end-of-candidates")
@@ -195,10 +192,7 @@ int main(int argc, char** argv) {
     }
     sendLan({.kind = lan::Message, .recipient = server, .text = "CONNECTREQUEST 4242 " + bare});
     for (auto& c : cands)
-        sendLan({.kind = lan::Message,
-                 .recipient = server,
-                 .text = "CANDIDATEADD 4242 " + c + " generation 0 ufrag " + ufrag +
-                         " network-id 1 network-cost 10"});
+        sendLan({.kind = lan::Message, .recipient = server, .text = "CANDIDATEADD 4242 " + c});
     {
         bool answered = false;
         lan::Packet packet;

@@ -10,6 +10,7 @@ on:
       - cmake/PerlinApi*.cmake
       - cmake/PerlinCommon.cmake
       - cmake/PerlinIce.cmake
+      - cmake/ice/**
       - cmake/PerlinOpenSSL.cmake
       - cmake/PerlinSharedDependencies.cmake
       - cmake/PerlinWasm.cmake

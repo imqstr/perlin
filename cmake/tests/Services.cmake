@@ -1,6 +1,8 @@
 set(PERLIN_SERVICES_TEST_SOURCES)
 if(TARGET datachannel-static AND UNIX)
-    list(APPEND PERLIN_SERVICES_TEST_SOURCES tests/services/peer_handshake_selftest.cpp)
+    list(APPEND PERLIN_SERVICES_TEST_SOURCES
+        tests/services/peer_handshake_selftest.cpp
+        tests/services/peer_wire_selftest.cpp)
 endif()
 perlin_test_program(perlin_services_tests SOURCES
     tests/services/auth_selftest.cpp

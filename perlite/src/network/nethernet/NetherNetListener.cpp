@@ -563,12 +563,12 @@ namespace perlin::server {
                     SignalLan(sender, nethernet::kConnectResponse, connection, answer);
                     // Vanilla trickles candidates after the answer; send ours that way too.
                     const auto ufrag = SdpValues(answer, "a=ice-ufrag:");
-                    int index = 0;
+                    constexpr std::string_view generation = " generation 0";
                     for (const std::string& c : SdpValues(answer, "a=candidate:")) {
-                        std::string line = "candidate:" + c + " generation 0";
-                        if (!ufrag.empty())
-                            line += " ufrag " + ufrag.front();
-                        line += " network-id " + std::to_string(index++) + " network-cost 0";
+                        std::string line = "candidate:" + c;
+                        if (const size_t at = line.find(generation);
+                            at != std::string::npos && !ufrag.empty())
+                            line.insert(at + generation.size(), " ufrag " + ufrag.front());
                         SignalLan(sender, nethernet::kCandidateAdd, connection, line);
                     }
                 }

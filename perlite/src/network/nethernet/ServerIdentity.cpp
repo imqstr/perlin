@@ -412,7 +412,8 @@ namespace perlin::server {
                     insertAt = i + 1;
         }
         lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(insertAt),
-                     "a=candidate:9 1 UDP 2113937151 " + address + " " + std::to_string(port) + " typ host");
+                     "a=candidate:9 1 udp 2113937151 " + address + " " + std::to_string(port) +
+                         " typ host generation 0");
         return Join(lines);
     }
 }
