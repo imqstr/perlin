@@ -145,6 +145,7 @@ namespace {
             for (int i = 0; i < count; ++i) {
                 session.Update();
                 player.Update(session, controls, camera, blocks, 0.0501f);
+                session.FlushPackets();
             }
         }
 
