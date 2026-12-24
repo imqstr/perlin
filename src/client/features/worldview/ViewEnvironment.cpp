@@ -26,8 +26,32 @@ namespace perlin::worldview {
             return enter;
         }
 
-        std::optional<glm::vec3> CameraClip(const BlockRegistry& palette, const Level& level,
-                                            const LevelCollision& col, glm::vec3 from, glm::vec3 to) {
+        struct CameraBlock {
+            glm::ivec3 cell;
+            std::vector<physics::Box> boxes;
+        };
+
+        // The rays of one camera cross mostly the same blocks.
+        const std::vector<physics::Box>& CameraBoxes(std::vector<CameraBlock>& seen,
+                                                     const BlockRegistry& palette, const Level& level,
+                                                     const LevelCollision& col, glm::ivec3 cell) {
+            for (const CameraBlock& block : seen)
+                if (block.cell == cell)
+                    return block.boxes;
+            physics::BlockShape shape = col.Query(cell.x, cell.y, cell.z);
+            bool loaded = false;
+            const std::string& name = palette.Name(level.GetBlock(cell.x, cell.y, cell.z, loaded));
+            if (name.ends_with("copper_grate"))
+                shape.boxes.clear();
+            else if (name == "minecraft:soul_sand" || name == "minecraft:mud")
+                shape.boxes = {{0, 0, 0, 1, 1, 1}};
+            seen.push_back({cell, std::move(shape.boxes)});
+            return seen.back().boxes;
+        }
+
+        std::optional<glm::vec3> CameraClip(std::vector<CameraBlock>& seen, const BlockRegistry& palette,
+                                            const Level& level, const LevelCollision& col, glm::vec3 from,
+                                            glm::vec3 to) {
             glm::ivec3 cell(static_cast<int>(std::floor(from.x)), static_cast<int>(std::floor(from.y)),
                             static_cast<int>(std::floor(from.z)));
             const glm::ivec3 last(static_cast<int>(std::floor(to.x)), static_cast<int>(std::floor(to.y)),
@@ -43,15 +67,8 @@ namespace perlin::worldview {
                 next[i] = step[i] != 0 ? (edge - from[i]) / d[i] : std::numeric_limits<float>::infinity();
             }
             for (int visited = 0; visited < 200; ++visited) {
-                physics::BlockShape shape = col.Query(cell.x, cell.y, cell.z);
-                bool loaded = false;
-                const std::string& name = palette.Name(level.GetBlock(cell.x, cell.y, cell.z, loaded));
-                if (name.ends_with("copper_grate"))
-                    shape.boxes.clear();
-                else if (name == "minecraft:soul_sand" || name == "minecraft:mud")
-                    shape.boxes = {{0, 0, 0, 1, 1, 1}};
                 float best = 2.0f;
-                for (const physics::Box& b : shape.boxes) {
+                for (const physics::Box& b : CameraBoxes(seen, palette, level, col, cell)) {
                     const glm::vec3 lo(static_cast<float>(cell.x + b.x0), static_cast<float>(cell.y + b.y0),
                                        static_cast<float>(cell.z + b.z0));
                     const glm::vec3 hi(static_cast<float>(cell.x + b.x1), static_cast<float>(cell.y + b.y1),
@@ -108,11 +125,14 @@ namespace perlin::worldview {
             const glm::vec3 wanted = pivot + dir * desired;
             const float nearClip = camera.nearPlane;
             float best = std::numeric_limits<float>::max();
+            std::vector<CameraBlock> seen;
+            seen.reserve(32);
             for (int i = 0; i < 8; ++i) {
                 const glm::vec3 o(static_cast<float>(((2 * i) & 2) - 1) * 0.1f,
                                   static_cast<float>((i & 2) - 1) * 0.1f,
                                   static_cast<float>(((i >> 1) & 2) - 1) * 0.1f);
-                if (const auto hit = CameraClip(blockRegistry, live->NetLevel(), col, pivot + o, wanted + o))
+                if (const auto hit =
+                        CameraClip(seen, blockRegistry, live->NetLevel(), col, pivot + o, wanted + o))
                     best = std::min(std::max(nearClip, glm::length(pivot - *hit) - nearClip), best);
             }
             target = desired < best ? desired : std::max(best, 0.0f);
