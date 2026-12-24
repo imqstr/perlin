@@ -103,8 +103,8 @@ namespace perlin::test {
         std::vector<Layer> layers;
         float scale = 0.0f;
 
-        explicit Stage(const std::string& type) {
-            tracker.AddEntity(id, 9, "minecraft:" + type, pos, 0, 0, 0, 0, 1, 0, 0, 0);
+        explicit Stage(const std::string& type, int64_t uniqueId = 9) {
+            tracker.AddEntity(id, uniqueId, "minecraft:" + type, pos, 0, 0, 0, 0, 1, 0, 0, 0);
             in.playerModel = PlayerModel::Bedrock;
             in.bedrockAnimations = true;
             in.firstPerson = false;

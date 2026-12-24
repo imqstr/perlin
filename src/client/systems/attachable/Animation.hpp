@@ -61,6 +61,7 @@ namespace perlin::attachable {
         bool overridePrevious = false;
         std::shared_ptr<molang::Expr> animTimeUpdate;
         std::shared_ptr<molang::Expr> blendWeight;
+        std::shared_ptr<molang::Expr> startDelay; // seconds
         std::map<std::string, BoneAnimation> bones;
 
         std::vector<std::pair<float, ParticleCue>> particles;

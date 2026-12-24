@@ -165,6 +165,8 @@ namespace perlin::attachable {
                                  def.Find("override_previous_animation")->BoolOr(false);
             if (const Json* u = def.Find("anim_time_update"))
                 a.animTimeUpdate = ParseValue(*u);
+            if (const Json* d = def.Find("start_delay"))
+                a.startDelay = ParseValue(*d);
             if (const Json* w = def.Find("blend_weight"))
                 a.blendWeight = ParseValue(*w);
             if (const Json* bones = def.Find("bones"); bones && bones->IsObject()) {

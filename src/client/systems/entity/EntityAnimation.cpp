@@ -453,10 +453,12 @@ namespace perlin::entity {
         molang::Scope& scope = v.scope;
         const double now = v.now;
         const uint32_t epoch = ++v.animEpoch;
-        const auto activate = [&](const std::string& key) -> View::AnimStamp& {
+        const auto activate = [&](const std::string& key, const Animation& clip) -> View::AnimStamp& {
             auto it = v.animStart.find(key);
-            if (it == v.animStart.end())
-                it = v.animStart.emplace(key, View::AnimStamp{{now}, epoch}).first;
+            if (it == v.animStart.end()) {
+                const double delay = clip.startDelay ? std::max(clip.startDelay->Number(scope), 0.0) : 0.0;
+                it = v.animStart.emplace(key, View::AnimStamp{{now + delay}, epoch}).first;
+            }
             it->second.seen = epoch;
             return it->second;
         };
@@ -565,7 +567,9 @@ namespace perlin::entity {
             if (!a)
                 return;
             scratchKey.assign(path).append(id);
-            auto& stamp = activate(scratchKey);
+            auto& stamp = activate(scratchKey, *a);
+            if (now < stamp.clock.start)
+                return;
             const double since = stamp.clock.Update(*a, scope, now, host->animTime);
             if (!a->particles.empty()) {
                 const double prev = stamp.last;

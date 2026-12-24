@@ -357,7 +357,7 @@ TEST_F(VanillaMobs, MovesWithoutJumps) {
         for (const float speed : {0.0f, 0.12f}) {
             Stage stage(type);
             stage.speed = speed;
-            auto last = stage.run(1.5);
+            auto last = stage.run(2.5); // longer than the longest start delay
             float most = 0.0f;
             for (int i = 0; i < 960; ++i) {
                 auto now = stage.frame(1.0 / 240.0);
@@ -423,6 +423,21 @@ TEST_F(VanillaMobs, ShulkerOpensAsSmoothlyAsItsLidMoves) {
             last = std::move(now);
         }
     }
+}
+
+TEST_F(VanillaMobs, PhantomsDoNotFlapInStep) {
+    // Each one waits up to 2.417 seconds before its first beat, without any pose until then.
+    std::set<int> beats;
+    for (int id = 1; id <= 8; ++id) {
+        Stage phantom("phantom", id);
+        const auto still = phantom.run(0.01);
+        int frames = 0;
+        while (distance(still, phantom.frame(1.0 / 240.0)) < 1.0f && frames < 700)
+            ++frames;
+        EXPECT_LT(frames, 600);
+        beats.insert(frames / 24);
+    }
+    EXPECT_GE(beats.size(), 4);
 }
 
 TEST_F(VanillaMobs, WitherHasItsFullSize) {
