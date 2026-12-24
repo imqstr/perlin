@@ -125,11 +125,14 @@ namespace perlin::nbt {
                             return false;
                         if (t == End)
                             break;
-                        std::string name = Str();
-                        Value child;
-                        if (!Payload(t, child, depth + 1))
+                        if (v.compound.empty())
+                            v.compound.reserve(4);
+                        Value::Entry& child = v.compound.emplace_back();
+                        child.first = Str();
+                        if (!Payload(t, child.second, depth + 1)) {
+                            v.compound.pop_back();
                             return false;
-                        v.compound.emplace_back(std::move(name), std::move(child));
+                        }
                     }
                     break;
                 case IntArray:

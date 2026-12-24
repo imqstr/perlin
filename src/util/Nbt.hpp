@@ -29,12 +29,12 @@ namespace perlin::nbt {
 
     struct Value {
         Tag type = End;
+        Tag listType = End;
         int64_t integer = 0;
         double real = 0;
         std::string text;
         std::vector<uint8_t> bytes;
         std::vector<int64_t> numbers;
-        Tag listType = End;
         std::vector<Value> list;
         struct Entry;
         std::vector<Entry> compound;
