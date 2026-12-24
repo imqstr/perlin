@@ -1278,10 +1278,19 @@ int main(int argc, char** argv) {
                 started |= e.event == proto::LevelEventPacketEvent::BlockStartBreak && e.data > 0 &&
                            e.data < 65535 && e.position.x == 2.5f && e.position.y == -59.5f;
             CHECK(started);
+            // The client says nothing more until the end. The others still see the punches.
+            in.blockAction.reset();
+            in.tick = 2;
+            carol.Send(in);
+            carol.Settle();
+            const auto digging = carol.Take<proto::LevelEventPacket>();
+            CHECK(std::ranges::any_of(digging, [](const auto& e) {
+                return e.event == proto::LevelEventPacketEvent::ParticlePunchBlockUp;
+            }));
             proto::PlayerAuthInputPacketBlockActionEntry abort = start;
             abort.action = proto::Action::AbortBreak;
             in.blockAction = std::vector{abort};
-            in.tick = 2;
+            in.tick = 3;
             carol.Send(in);
             carol.Settle();
             bool stopped = false;

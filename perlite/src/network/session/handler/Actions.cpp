@@ -18,16 +18,14 @@ namespace perlin::server::handler {
             case Action::StartBreak:
                 if (who.Creative()) {
                     digging.Finish(who, at);
-                } else {
-                    who.NoteActive();
-                    digging.Start(who, at);
+                    break;
                 }
-                break;
+                [[fallthrough]];
             case Action::CrackBreak:
             case Action::ContinueBreak:
                 who.NoteActive();
                 if (!who.Creative()) {
-                    digging.Continue(who, at, face);
+                    digging.Start(who, at, face);
                 }
                 break;
             case Action::AbortBreak:

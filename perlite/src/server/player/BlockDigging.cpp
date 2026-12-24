@@ -99,7 +99,7 @@ namespace perlin::server {
                 s->SendLevelEvent(event, at.x + 0.5, at.y + 0.5, at.z + 0.5, data);
     }
 
-    void BlockDigging::Start(Session& who, const BlockPos& at) {
+    void BlockDigging::Start(Session& who, const BlockPos& at, int face) {
         const uint16_t block = blocks.Read(at).value_or(BlockRegistry::kAir);
         if (const auto* digging = who.Find<player::Digging>();
             digging && digging->at == at && digging->block == block && who.CanBuild())
@@ -111,18 +111,15 @@ namespace perlin::server {
         const double speed = ProgressPerTick(who, BlockRegistry::Instance().Name(block));
         if (speed <= 0.0)
             return;
-        who.Put(player::Digging{.at = at, .block = block, .speed = speed});
+        who.Put(player::Digging{.at = at, .block = block, .face = std::clamp(face, 0, 5), .speed = speed});
         ShowCracks(static_cast<int>(Event::BlockStartBreak), at, CrackSpeed(speed));
     }
 
-    void BlockDigging::Continue(Session& who, const BlockPos& at, int face) {
-        Start(who, at);
-        if (!who.Is<player::Digging>())
-            return;
-        auto& digging = who.Get<player::Digging>();
+    void BlockDigging::ShowPunch(player::Digging& digging) const {
+        const BlockPos& at = digging.at;
         const int32_t hash = BlockRegistry::Instance().Hash(digging.block);
         // A punch particle every tick and a sound every fourth. Each face has its own event.
-        ShowCracks(static_cast<int>(Event::ParticlePunchBlockDown) + std::clamp(face, 0, 5), at, hash);
+        ShowCracks(static_cast<int>(Event::ParticlePunchBlockDown) + digging.face, at, hash);
         if (digging.punches++ % 4 != 0)
             return;
         for (Session* s : players.In(at.dimension))
@@ -157,6 +154,7 @@ namespace perlin::server {
                                  : 0.0;
         if (speed <= 0.0)
             return Stop(who);
+        ShowPunch(digging);
         if (std::abs(speed - digging.speed) <= 1e-4)
             return;
         digging.speed = speed;

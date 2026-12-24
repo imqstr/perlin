@@ -4,6 +4,9 @@
 #include <string>
 
 namespace perlin::server {
+    namespace player {
+        struct Digging;
+    }
     class BlockBreaking;
     class BlockTouches;
     class PlayerList;
@@ -15,17 +18,16 @@ namespace perlin::server {
         BlockDigging(const BlockWorld& blocks, const BlockTouches& touches, const PlayerList& players,
                      BlockBreaking& breaking);
 
-        void Start(Session& who, const BlockPos& at);
-        // The player still digs there: bits fly off the face that is hit.
-        void Continue(Session& who, const BlockPos& at, int face);
+        void Start(Session& who, const BlockPos& at, int face);
         void Stop(Session& who);
         void Finish(Session& who, const BlockPos& at);
-        // Follows a change of the tool, the effects or the block.
+        // One tick: bits fly off the block, and the cracks follow the tool, the effects and the block.
         void Update(Session& who);
 
     private:
         double ProgressPerTick(const Session& who, const std::string& block) const;
         void ShowCracks(int event, const BlockPos& at, int data) const;
+        void ShowPunch(player::Digging& digging) const;
 
         const BlockWorld& blocks;
         const BlockTouches& touches;
