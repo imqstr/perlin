@@ -9,6 +9,7 @@
 
 #include "protocol/Packets.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <thread>
@@ -318,6 +319,14 @@ int main() {
         server.dimensions.World(kOverworld).Load({-3, 5});
         CHECK(server.dimensions.World(kOverworld).GetBlock(1, -50, 2) == gold);
         CHECK(server.dimensions.World(kOverworld).GetBlock(-40, -45, 85) == gold);
+        // Another program left a sign beside the chest and the brewing stand.
+        WorldStorage& storage = *server.saver.Storage();
+        auto actors = storage.LoadBlockEntities(kOverworld, {0, 1});
+        const size_t containers = actors.size();
+        CHECK(containers == 2);
+        actors.push_back(perlin::nbt::Value::Make(perlin::nbt::Compound));
+        actors.back().SetString("id", "Sign");
+        storage.SaveBlockEntities(kOverworld, {0, 1}, actors);
         Client steve(server, "Steve");
         steve.Join();
         Session* s = server.players.FindByName("Steve");
@@ -345,6 +354,13 @@ int main() {
             server.windows.Close(*s);
         }
         CHECK(steve.start && std::abs(steve.start->playerPosition.x - 10.5f) < 0.01f);
+        for (int save = 0; save < 3; save++) {
+            server.saver.Save();
+            const auto saved = storage.LoadBlockEntities(kOverworld, {0, 1});
+            CHECK(saved.size() == containers + 1 && std::ranges::count_if(saved, [](const auto& e) {
+                                                        return e.String("id") == "Sign";
+                                                    }) == 1);
+        }
         steve.Leave();
         server.Stop();
     }

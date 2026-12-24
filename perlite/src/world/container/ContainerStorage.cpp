@@ -14,6 +14,12 @@ namespace perlin::server {
         constexpr size_t kMaxModData = 4096;
     }
 
+    bool Containers::Writes(const std::string& actorId) const {
+        return std::ranges::any_of(behaviours, [&](const auto& behaviour) {
+            return behaviour && !actorId.empty() && actorId == behaviour->shape.actorId;
+        });
+    }
+
     void Containers::Save(WorldStorage& storage) {
         std::map<ChunkKey, std::vector<nbt::Value>> byChunk;
         for (const ChunkKey& key : chunksWithActors)
@@ -32,17 +38,17 @@ namespace perlin::server {
             behaviour.Save(c, e);
             byChunk[KeyOf(at)].push_back(std::move(e));
         }
-        const auto ours = [this](const std::string& id) {
-            return std::ranges::any_of(behaviours, [&](const auto& behaviour) {
-                return behaviour && !id.empty() && id == behaviour->shape.actorId;
-            });
-        };
         chunksWithActors.clear();
         for (auto& [key, actors] : byChunk) {
             // Block actors that are not containers stay as they were.
-            for (auto& saved : storage.LoadBlockEntities(key.dimension, {key.x, key.z}))
-                if (!ours(saved.String("id")))
-                    actors.push_back(std::move(saved));
+            if (!onlyContainers.contains(key)) {
+                const size_t containersHere = actors.size();
+                for (auto& saved : storage.LoadBlockEntities(key.dimension, {key.x, key.z}))
+                    if (!Writes(saved.String("id")))
+                        actors.push_back(std::move(saved));
+                if (actors.size() == containersHere)
+                    onlyContainers.insert(key);
+            }
             storage.SaveBlockEntities(key.dimension, {key.x, key.z}, actors);
             if (!actors.empty())
                 chunksWithActors.insert(key);
@@ -50,7 +56,8 @@ namespace perlin::server {
     }
 
     void Containers::Load(WorldStorage& storage, int dimension, ChunkPos chunk) {
-        for (const nbt::Value& e : storage.LoadBlockEntities(dimension, chunk)) {
+        const std::vector<nbt::Value> saved = storage.LoadBlockEntities(dimension, chunk);
+        for (const nbt::Value& e : saved) {
             const BlockPos at{dimension, static_cast<int>(e.Int("x")), static_cast<int>(e.Int("y")),
                               static_cast<int>(e.Int("z"))};
             const auto block = blocks.Read(at);
@@ -67,5 +74,11 @@ namespace perlin::server {
                 if (s->HasSent(chunk))
                     SendActor(*s, at);
         }
+        const ChunkKey key{dimension, chunk.x, chunk.z};
+        if (chunksWithActors.contains(key) && !saved.empty() &&
+            std::ranges::all_of(saved, [this](const nbt::Value& e) {
+                return Writes(e.String("id"));
+            }))
+            onlyContainers.insert(key);
     }
 }

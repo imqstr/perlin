@@ -71,6 +71,8 @@ namespace perlin::server {
         static ChunkKey KeyOf(const BlockPos& at) {
             return {at.dimension, at.x >> 4, at.z >> 4};
         }
+        // Whether this class writes the block actors with this id.
+        bool Writes(const std::string& actorId) const;
         BlockContainer& Create(const BlockPos& at, int kind);
         void Break(const BlockPos& at);
         void PairChest(const BlockPos& at, uint16_t block);
@@ -85,6 +87,7 @@ namespace perlin::server {
         std::array<std::unique_ptr<ContainerBehaviour>, container::KindCount> behaviours;
         std::unordered_map<BlockPos, BlockContainer, BlockPosHash> containers;
         std::set<ChunkKey> chunksWithActors;
+        std::set<ChunkKey> onlyContainers; // chunks without other block actors on disk
         std::set<BlockPos> changed;
     };
 }
