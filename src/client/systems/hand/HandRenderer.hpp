@@ -79,6 +79,9 @@ namespace perlin {
             bool offhand;
         };
         SwingState BedrockSwing(float partial) const;
+        const std::string& UsedItem() const {
+            return usedItemName;
+        }
         bool UseOffhandAnim() const {
             return useOffhandAnim;
         }

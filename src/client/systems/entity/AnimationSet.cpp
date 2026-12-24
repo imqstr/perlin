@@ -78,6 +78,10 @@ namespace perlin::entity {
         }
 
         std::optional<float> ownBedrockUse(const std::string& item, const OwnItemUse& use) {
+            // The hands follow a new slot at the next tick.
+            if (item != use.item) {
+                return ownBedrockUse(item, {.item = item});
+            }
             switch (HeldUseOf(item)) {
             case HeldUse::Bow:
             case HeldUse::Crossbow:

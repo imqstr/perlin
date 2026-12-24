@@ -5,12 +5,14 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace perlin::entity {
     // Progress of the item the local player is using, from the first-person hands. Negative while idle.
     struct OwnItemUse {
         float rangedTicks = -1.0f, consumeTicks = -1.0f;
         bool scoping = false;
+        std::string_view item;
     };
 
     // What the actors of one version do differently.

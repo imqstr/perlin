@@ -255,8 +255,9 @@ namespace perlin::entity {
                 host.using_ = v.usingSince.has_value();
                 host.usedTicks = host.using_ ? static_cast<float>((v.now - *v.usingSince) * 20.0) : 0.0f;
                 if (e.isSelf && animations.thirdPerson == PlayerLook::Bedrock)
-                    if (const auto ticks = rules.ownUseTicks(
-                            usedItem, {in.ownRangedUseTicks, in.ownConsumeTicks, in.ownSpyglassScope})) {
+                    if (const auto ticks =
+                            rules.ownUseTicks(usedItem, {in.ownRangedUseTicks, in.ownConsumeTicks,
+                                                         in.ownSpyglassScope, in.ownUsedItem})) {
                         host.using_ = *ticks >= 0.0f;
                         host.usedTicks = std::max(0.0f, *ticks);
                     }

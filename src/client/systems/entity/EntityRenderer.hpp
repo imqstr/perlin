@@ -202,6 +202,7 @@ namespace perlin::entity {
             bool ownSpyglassScope = false;
             bool selfShadow = false;
             int capePhysics = 1;
+            std::string ownUsedItem;
         };
         struct SceneCounts {
             size_t considered = 0, drawn = 0;

@@ -118,6 +118,20 @@ namespace {
         EXPECT_LT(raised.y, idle.y) << "sneaking alone does not raise the shield of a Java player";
     }
 
+    TEST(AnimationSet, UseTicksBelongToTheItemThatWasUsed) {
+        const Entity e = player("minecraft:trident", "", false);
+        const auto& rules = set(PlayerModel::Bedrock, true).For(e);
+        const OwnItemUse drawingBow{
+            .rangedTicks = 9, .consumeTicks = 9, .scoping = true, .item = "minecraft:bow"};
+        EXPECT_EQ(rules.ownUseTicks("minecraft:bow", drawingBow), 9);
+        for (const char* next : {"minecraft:trident", "minecraft:apple", "minecraft:spyglass"}) {
+            const auto ticks = rules.ownUseTicks(next, drawingBow);
+            ASSERT_TRUE(ticks);
+            EXPECT_LT(*ticks, 0) << next << " is not raised for the rest of the tick after a slot change";
+        }
+        EXPECT_FALSE(rules.ownUseTicks("minecraft:stick", drawingBow));
+    }
+
     TEST(AnimationSet, Projectiles) {
         std::optional<glm::vec2> angles;
         Entity e;

@@ -174,6 +174,7 @@ namespace perlin::worldview {
         ein.ownRangedUseTicks = handRenderer.RangedUseTicks(f.handPartial);
         ein.ownConsumeTicks = handRenderer.ConsumeTicks(f.handPartial);
         ein.ownSpyglassScope = handRenderer.Scoping();
+        ein.ownUsedItem = handRenderer.UsedItem();
         ein.frustum = &frustum;
         ein.sectionReached = [&renderer = stage.renderer](int sx, int sy, int sz) {
             return renderer.SectionReached(sx, sy, sz);
