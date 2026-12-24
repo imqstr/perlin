@@ -312,7 +312,13 @@ namespace perlin {
             // shadows): opaque draws of the same section may move before it.
             bool afterOpaque = false;
             float bounds[4] = {};
+            uint32_t firstRun = 0, runCount = 0; // direct terrain draws in terrainRuns
         };
+        struct TerrainRun {
+            uint32_t firstIndex, indexCount;
+            int32_t baseVertex;
+        };
+        std::vector<TerrainRun> terrainRuns;
         void GroupOpaqueDraws(View view);
         void BatchUiDraws(View view, bool cull);
         void CoalesceUiInstances(View view, bool preserveCull = false);

@@ -329,7 +329,8 @@ namespace perlin {
                 return false;
             size_t n = 0;
             for (View v : pass.views)
-                n += views[static_cast<size_t>(v)].draws.size();
+                for (const DrawCall& draw : views[static_cast<size_t>(v)].draws)
+                    n += std::max(1u, draw.runCount);
             if (!n && !pass.clearColor && !pass.clearDepth)
                 continue;
             auto& work = plan[count++];

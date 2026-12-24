@@ -281,6 +281,17 @@ namespace perlin {
                 r.count, 1, local ? 0u : r.first,
                 local ? static_cast<int32_t>(gpu::LocalVertexBase(r.first)) : 0, 0};
         };
+        if (!multi) {
+            dc.firstRun = static_cast<uint32_t>(terrainRuns.size());
+            dc.runCount = static_cast<uint32_t>(runs.size());
+            terrainRuns.resize(terrainRuns.size() + runs.size());
+            std::ranges::transform(runs, terrainRuns.end() - dc.runCount, [&](const auto& r) {
+                const auto c = command(r);
+                return TerrainRun{c.first_index, c.index_count, c.vertex_offset};
+            });
+            draws.push_back(dc);
+            return;
+        }
         const bool dx12 = gpu.Api() == conduit::api::d3d12 && !javaActive && !packActive && !PackRunning() &&
                           !PERLIN_ENV("PERLIN_NO_SMALL_DIRECT_DRAWS");
         if (gpu::BatchCpuTerrainRuns(runs.size(), multi, dx12, gpu.Caps().limits.max_indirect_draw_count)) {
@@ -725,6 +736,9 @@ namespace perlin {
             } else if (drawCount)
                 list.draw_indexed_indirect(dc.indirect, dc.indirectOffset, drawCount,
                                            sizeof(conduit::draw_indexed_indirect_command));
+            else if (dc.runCount)
+                for (const TerrainRun& r : std::span(terrainRuns).subspan(dc.firstRun, dc.runCount))
+                    list.draw_indexed(r.indexCount, dc.instanceCount, r.firstIndex, r.baseVertex, 0);
             else if (dc.indices)
                 list.draw_indexed(dc.count, dc.instanceCount, direct.valid ? direct.firstIndex : dc.first,
                                   direct.valid ? direct.baseVertex : dc.baseVertex,
@@ -772,6 +786,7 @@ namespace perlin {
     }
 
     void RenderContext_rhi::PlanViews(const FrameParams& params) {
+        terrainRuns.clear();
         for (ViewData& v : views) {
             v.draws.clear();
             v.x = v.y = 0;

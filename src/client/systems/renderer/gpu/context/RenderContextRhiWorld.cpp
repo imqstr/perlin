@@ -403,9 +403,20 @@ namespace perlin {
         bool tryLocal = androidGl && stock && !PERLIN_ENV("PERLIN_NO_CPU_LOCAL_INDICES");
         // Bound transient index uploads to 32 KiB per layer on mobile.
         uint32_t budget = canGather && stock ? (androidGl ? 8192u : 32768u) : 0;
+        const auto gatherable = [&](size_t i) {
+            return budget && gpu::GatherableRuns(runs.subspan(i), meshes.PatternIndices(), budget).runs >= 3;
+        };
+        const auto fitsLocal = [&](size_t i) {
+            return gpu::CanUseLocalCpuRun(runs[i].first, runs[i].count);
+        };
+        const auto joins = [&](size_t i, size_t j) {
+            return runs[j].page == runs[i].page &&
+                   (multi ||
+                    (!tryLocal && !gatherable(j) && (!localIndices || fitsLocal(j) == fitsLocal(i))));
+        };
         for (size_t i = 0; i < runs.size();) {
             size_t j = i + 1;
-            while (multi && j < runs.size() && runs[j].page == runs[i].page)
+            while (j < runs.size() && joins(i, j))
                 j++;
             const uint32_t page = runs[i].page;
             const DrawCall* selected = templateFor(page);
@@ -441,7 +452,7 @@ namespace perlin {
                     localIndices = meshes.LocalIndices();
                 tryLocal = false;
             }
-            const auto pattern = androidGl && j - i > 1 ? conduit::buffer_handle{} : localIndices;
+            const auto pattern = androidGl && multi && j - i > 1 ? conduit::buffer_handle{} : localIndices;
             PushTerrainRuns(view, *selected, vb, ib, pattern, runs.subspan(i, j - i), multi);
             i = j;
         }
