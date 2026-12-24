@@ -60,6 +60,7 @@ namespace {
 
         std::unique_ptr<RenderContext> renderer;
         std::unique_ptr<LevelRenderer> levelRenderer;
+        std::unique_ptr<ThreadPool> worldWorkers;
         std::unique_ptr<ui::Hud> hud;
         ui::HudState hudState;
         HandRenderer handRenderer;
@@ -83,6 +84,7 @@ namespace {
                                                             selftest::G().lightRegistry,
                                                             renderer,
                                                             levelRenderer,
+                                                            worldWorkers,
                                                             hud,
                                                             entityRenderer,
                                                             handRenderer,
