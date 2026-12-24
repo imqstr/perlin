@@ -6,8 +6,8 @@
 #include "client/selftest/MovementProtocolFixtures.hpp"
 #include "client/systems/multiplayer/CustomBlocks.hpp"
 #include "client/systems/player/AmmoRules.hpp"
-#include "client/systems/player/component/PressAnswered.hpp"
-#include "client/systems/player/component/UseClock.hpp"
+#include "client/systems/player/component/bedrock/interaction/PressAnswered.hpp"
+#include "client/systems/player/component/bedrock/interaction/UseClock.hpp"
 #include "network/Stream.hpp"
 #include "network/Transport.hpp"
 

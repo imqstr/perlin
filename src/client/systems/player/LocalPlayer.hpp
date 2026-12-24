@@ -18,7 +18,7 @@
 #include "client/systems/player/component/bedrock/SwimAmount.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
 #include "client/systems/player/component/bedrock/PredictedTick.hpp"
-#include "client/systems/player/component/bedrock/RiderInput.hpp"
+#include "client/systems/player/component/bedrock/vehicle/RiderInput.hpp"
 #include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/component/shared/Sneaking.hpp"
 #include "client/systems/player/component/shared/Sprinting.hpp"

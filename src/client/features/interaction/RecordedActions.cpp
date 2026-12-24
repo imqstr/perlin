@@ -1,6 +1,6 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
-#include "client/systems/player/component/BreakClock.hpp"
+#include "client/systems/player/component/bedrock/interaction/BreakClock.hpp"
 #include "protocol/Packets.hpp"
 
 #include <algorithm>

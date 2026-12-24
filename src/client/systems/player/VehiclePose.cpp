@@ -1,11 +1,11 @@
 #include "client/systems/player/VehiclePose.hpp"
 
 #include "client/systems/player/component/shared/SetFlag.hpp"
-#include "client/systems/player/component/bedrock/AngularVelocity.hpp"
-#include "client/systems/player/component/bedrock/OnGround.hpp"
-#include "client/systems/player/component/bedrock/Position.hpp"
-#include "client/systems/player/component/bedrock/Rotation.hpp"
-#include "client/systems/player/component/bedrock/Velocity.hpp"
+#include "client/systems/player/component/bedrock/vehicle/AngularVelocity.hpp"
+#include "client/systems/player/component/bedrock/vehicle/OnGround.hpp"
+#include "client/systems/player/component/bedrock/vehicle/Position.hpp"
+#include "client/systems/player/component/bedrock/vehicle/Rotation.hpp"
+#include "client/systems/player/component/bedrock/vehicle/Velocity.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <cmath>
