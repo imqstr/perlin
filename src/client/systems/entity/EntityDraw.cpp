@@ -615,7 +615,7 @@ namespace perlin::entity {
                 // The pack can move the item apart from the arm. Attachables and spears do that below.
                 const bool plain =
                     kind == HeldKind::Other || kind == HeldKind::GoatHorn || kind == HeldKind::Brush;
-                if (hasBone && plain && in.bedrockAnimations && !classic && !e.javaEdition)
+                if (hasBone && plain && in.bedrockAnimations && !classic && look.nativeActions)
                     grip = model * bedrock::ShoulderOfItemBone(itemBone, left);
                 if (nativeActions) {
                     const bool inUse = useTicks >= 0.0f;
