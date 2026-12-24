@@ -751,6 +751,9 @@ namespace perlin::ui::draw {
                 // top of their line, so the baseline sits one ascent below it.
                 const bool explicitLabel = c.n->kind == SceneNode::Text;
                 const float baselineLine = s.line;
+                const SceneRun* styled = nullptr;
+                Face face = base;
+                Color runColor = s.color;
                 for (const Line& line : lines) {
                     float x = c.ax + offX;
                     if (s.align == 1)
@@ -762,10 +765,12 @@ namespace perlin::ui::draw {
                                       : top + (baselineLine - (m.ascent + m.descent)) * 0.5f + m.ascent;
                     for (const Frag& f : line.frags) {
                         const SceneRun* run = f.run;
-                        const Face face = RunFace(s, run);
-                        Color color = s.color;
-                        if (run && run->colored == "1" && !run->color.empty())
-                            color = ParseOr(run->color, s.color);
+                        if (run != styled) {
+                            styled = run;
+                            face = RunFace(s, run);
+                            runColor = run && run->colored == "1" ? ParseOr(run->color, s.color) : s.color;
+                        }
+                        Color color = runColor;
                         const float fx = x + f.x;
                         if (run && !run->background.empty() && run->background != "transparent") {
                             Color bg;
