@@ -145,12 +145,7 @@ namespace perlin::audio {
         javaDefinitions.clear();
         events = {};
         blockSoundType.clear();
-        cache.clear();
-        cacheOrder.clear();
-        cacheBytes = 0;
-        // Decodes started for the previous packs finish in the background and are ignored.
-        decoding.clear();
-        pendingVoices.clear();
+        DropSamples();
         const auto load = [&](const auto& read, bool java = false) {
             std::string text;
             if (java) {
@@ -188,6 +183,15 @@ namespace perlin::audio {
             loadDirectory(*it);
         Log("audio", "{} sound definitions, {} block sound types, {} entities with sounds",
             definitions.size() + javaDefinitions.size(), events.BlockCount(), events.EntityCount());
+    }
+
+    void SoundSystem::DropSamples() {
+        cache.clear();
+        cacheOrder.clear();
+        cacheBytes = 0;
+        // Decodes that were started finish in the background and are ignored.
+        decoding.clear();
+        pendingVoices.clear();
     }
 
     std::string SoundSystem::BlockSoundType(const std::string& blockName) const {
@@ -432,7 +436,8 @@ namespace perlin::audio {
         voice.pitch = std::clamp(pitch * eventPitch * entryPitch, 0.1f, 4.0f);
         voice.category = CategoryFor(def.category, definition);
         const bool positionalRequested = positional && chosen->positional && def.category != "ui" &&
-                                         voice.category != Category::Music && voice.category != Category::Record;
+                                         voice.category != Category::Music &&
+                                         voice.category != Category::Record;
         voice.positional = positionalRequested && (deferred || !javaFile || voice.pcm->channels == 1);
         voice.position = position;
         voice.range = (chosen->attenuationDistance > 0 && std::isfinite(chosen->attenuationDistance)

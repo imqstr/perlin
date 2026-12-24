@@ -117,9 +117,12 @@ namespace perlin::i18n {
     void Lang::Configure(const std::string& resourceRoot, const std::string& dataDir,
                          const std::string& language) {
         std::lock_guard lock(mutex);
-        if (configured && root == resourceRoot && data == dataDir && configuredCode == language)
+        const uint32_t mounted = ServerPacks::Instance().Generation();
+        if (configured && root == resourceRoot && data == dataDir && configuredCode == language &&
+            packs == mounted)
             return;
         configured = true;
+        packs = mounted;
         root = resourceRoot;
         data = dataDir;
         configuredCode = language;

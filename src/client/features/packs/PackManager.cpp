@@ -4,7 +4,6 @@
 #include "client/features/packs/PackManager.hpp"
 #include "client/systems/audio/AudioEngine.hpp"
 #include "world/level/block/Blocks.hpp"
-#include "client/systems/i18n/Lang.hpp"
 #include "client/systems/javashaders/PackSource.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
@@ -129,8 +128,7 @@ namespace perlin::packs {
         audioEngine.StopAll();
         if (!keptHud) {
             mcFont.UnloadLevelResources();
-            i18n::Lang::Get().Invalidate();
-            sounds.Configure({});
+            sounds.DropSamples();
         }
         hudState = {};
         stopHeldBuild();

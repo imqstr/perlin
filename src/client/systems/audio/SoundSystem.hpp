@@ -44,6 +44,8 @@ namespace perlin::audio {
             Configure(root, packs, {});
         }
         void Configure(const std::string& root, const std::vector<std::string>& packs, PackAssets assets);
+        // Forgets the decoded sounds, but not which sounds there are.
+        void DropSamples();
         void Reload() {
             const std::string r = root;
             configured = false;

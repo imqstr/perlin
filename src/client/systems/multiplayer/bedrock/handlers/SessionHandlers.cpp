@@ -91,10 +91,8 @@ namespace perlin {
     }
 
     void bedrock::Session::MountPacks() {
-        if (packs.ReadyToMount()) {
+        if (packs.ReadyToMount())
             packs.MountAll();
-            i18n::Lang::Get().Invalidate();
-        }
         if (!RespondToPacks(game, PackStatus::HaveAllPacks, "downloadingfinished")) {
             game.Connection().Lose("failed to send HaveAllPacks");
         }
@@ -254,7 +252,6 @@ namespace perlin {
                 return;
             }
             packs.MountAll();
-            i18n::Lang::Get().Invalidate();
             CompletePackNegotiation();
         });
 
@@ -263,10 +260,8 @@ namespace perlin {
             packs.RequestValidation();
             if (!packs.ReadyToMount())
                 return;
-            if (!packs.HasStack()) {
+            if (!packs.HasStack())
                 packs.MountAll();
-                i18n::Lang::Get().Invalidate();
-            }
             CompletePackNegotiation();
         });
 

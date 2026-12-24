@@ -53,6 +53,7 @@ namespace perlin::i18n {
         std::unordered_map<std::string, std::string> strings;
         std::vector<LanguageInfo> languages;
         std::atomic<uint64_t> version{1};
+        uint32_t packs = 0;
         bool configured = false;
     };
 
