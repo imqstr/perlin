@@ -21,6 +21,8 @@ namespace perlin {
         bool slimArms = false;
         std::string skinId;
         std::string capeId;
+        // The name of the skin tells other players that this one uses Perlin.
+        bool perlinBadge = false;
         bool hasSkin() const {
             return !skinRgba.empty();
         }

@@ -117,6 +117,7 @@ namespace perlin::entity {
             bool nametagBackground = true;
             bool nametagShadow = false;
             bool perlinBadges = true;
+            bool ownPerlinBadge = true;
             bool nametags = true;
             bool nametagDepth = false;
             std::function<std::optional<std::string>(const Entity&, bool, bool, bool)> javaNameTag;

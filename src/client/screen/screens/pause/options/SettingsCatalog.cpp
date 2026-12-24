@@ -745,6 +745,7 @@ namespace perlin::screen {
             o.nametagBackground = saved.nametagBackground;
             o.nametagShadow = saved.nametagShadow;
             o.perlinBadges = saved.perlinBadges;
+            o.showPerlinBadge = saved.showPerlinBadge;
             o.paperDoll = saved.paperDoll;
             o.paperDollAlways = saved.paperDollAlways;
             o.paperDollScale = saved.paperDollScale;

@@ -227,6 +227,7 @@ namespace perlin::screen {
         if (deps.live && (deps.live->gameEdition() == SessionEdition::Bedrock || javaCompatible)) {
             if (deps.live->gameEdition() == SessionEdition::Bedrock)
                 ApplyDefaultSkin(loaded, deps.uiAssets.VanillaRoot());
+            loaded.perlinBadge = deps.live->Connection().skin.perlinBadge;
             deps.live->Connection().skin = std::move(loaded);
             deps.live->SendSkinUpdate();
         }

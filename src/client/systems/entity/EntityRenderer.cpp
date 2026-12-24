@@ -550,7 +550,8 @@ namespace perlin::entity {
         t.sneaking = e.Has(flag::Sneaking);
         if (java && t.sneaking)
             t.at.y -= 0.25;
-        if (in.perlinBadges && e.isPlayer && (e.isSelf || (e.skin && brand::IsPerlinSkinId(e.skin->skinId))))
+        if (in.perlinBadges && e.isPlayer &&
+            (e.isSelf ? in.ownPerlinBadge : e.skin && brand::IsPerlinSkinId(e.skin->skinId)))
             t.badgeName = e.name.empty() ? std::string(" ") : e.name;
         tags.push_back(std::move(t));
     }

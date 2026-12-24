@@ -108,6 +108,7 @@ namespace perlin {
                 (loadedSkin.hasCape() ? ", cape " + skinConfig.capePath : std::string()),
                 (loadedSkin.slimArms ? ", slim arms" : ""));
         }
+        loadedSkin.perlinBadge = options.showPerlinBadge;
         return loadedSkin;
     }
 

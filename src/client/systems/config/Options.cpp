@@ -181,11 +181,11 @@ namespace perlin {
             bool bedrockBetterGrass = false;
             bool clouds = true;
             bool perlinBadges = true;
+            bool showPerlinBadge = true;
             int backgroundFps = 30;
             ChatSettings chat{};
             float paperDollScale = 1.0f;
             float glintSpeed = 1.0f, glintStrength = 1.0f;
-            int transportPolicyVersion = 0;
             bool mouseWheelHotbar = true;
             bool upscalerUserSelected = false;
             int antiAliasing = -1; // absent in older options files
@@ -603,6 +603,7 @@ namespace perlin {
                                 : std::string("crosshair");
         o.clouds = stored.clouds;
         o.perlinBadges = stored.perlinBadges;
+        o.showPerlinBadge = stored.showPerlinBadge;
         o.joinOlderServers = stored.joinOlderServers;
         o.backgroundFps = std::clamp(stored.backgroundFps, 0, 240);
         o.paperDollScale = std::clamp(stored.paperDollScale, 0.5f, 2.5f);
@@ -722,13 +723,13 @@ namespace perlin {
         stored.attackIndicator = attackIndicator;
         stored.clouds = clouds;
         stored.perlinBadges = perlinBadges;
+        stored.showPerlinBadge = showPerlinBadge;
         stored.joinOlderServers = joinOlderServers;
         stored.backgroundFps = backgroundFps;
         stored.emoteSlots = emotes::SavePages(emotePages);
         stored.paperDollScale = paperDollScale;
         stored.glintSpeed = glintSpeed;
         stored.glintStrength = glintStrength;
-        stored.transportPolicyVersion = 2;
         stored.mouseWheelHotbar = mouseWheelHotbar;
         stored.antiAliasing = antialiasing::Clamp(antiAliasing);
         stored.upscalerUserSelected = upscalerUserSelected;

@@ -1,4 +1,6 @@
 #pragma once
+#include "client/systems/resources/SkinLoader.hpp"
+
 #include <string>
 #include <string_view>
 
@@ -9,7 +11,11 @@ namespace perlin::brand {
         return id.starts_with(kSkinIdTag);
     }
 
-    inline std::string MarkSkinId(const std::string& id) {
-        return IsPerlinSkinId(id) ? id : std::string(kSkinIdTag) + id;
+    // The name that a server and its players see.
+    inline std::string SentSkinId(const LoadedSkin& skin) {
+        const std::string id = !skin.skinId.empty() ? skin.skinId
+                               : skin.slimArms      ? "default_CustomSlim"
+                                                    : "default_Custom";
+        return skin.perlinBadge ? std::string(kSkinIdTag) + id : id;
     }
 }

@@ -134,6 +134,7 @@ namespace perlin::worldview {
         ein.nametagBackground = options.nametagBackground;
         ein.nametagShadow = options.nametagShadow;
         ein.perlinBadges = options.perlinBadges;
+        ein.ownPerlinBadge = options.showPerlinBadge;
         if (f.live && f.live->Rules().scoreboardNameTags) {
             ein.javaNameTag = [live = f.live](const entity::Entity& e, bool pointed, bool withinScoreRange,
                                               bool ridden) {

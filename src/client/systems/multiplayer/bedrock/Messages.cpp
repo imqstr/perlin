@@ -69,7 +69,7 @@ namespace perlin {
             return false;
         }
         p.uuid = *uuid;
-        const std::string skinId = brand::MarkSkinId(skin.skinId);
+        const std::string skinId = brand::SentSkinId(skin);
         p.skin.skinId = skinId;
         p.skin.fullSkinId = skinId;
         if (skin.hasSkin()) {

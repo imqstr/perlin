@@ -181,7 +181,7 @@ namespace perlin {
             if (config.autoSlim)
                 out.slimArms = DetectSlimSkin(out.skinRgba, out.skinWidth, out.skinHeight);
             out.skinId =
-                HashId("Perlin", out.skinRgba, out.skinWidth, out.skinHeight) + (out.slimArms ? "_slim" : "");
+                HashId("Custom", out.skinRgba, out.skinWidth, out.skinHeight) + (out.slimArms ? "_slim" : "");
         }
         if (!config.capePath.empty()) {
             Texture tex;
@@ -197,7 +197,7 @@ namespace perlin {
             out.capeRgba = std::move(tex.pixels);
             out.capeWidth = tex.width;
             out.capeHeight = tex.height;
-            out.capeId = HashId("PerlinCape", out.capeRgba, out.capeWidth, out.capeHeight);
+            out.capeId = HashId("Cape", out.capeRgba, out.capeWidth, out.capeHeight);
         }
         return true;
     }

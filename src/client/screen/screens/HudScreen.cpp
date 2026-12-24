@@ -339,7 +339,8 @@ namespace perlin::screen {
                 assets.SetHead(key, ui::DefaultHeadTexture());
             }
             const bool perlinUser =
-                (p.skin && brand::IsPerlinSkinId(p.skin->skinId)) || p.name == live.Connection().playerName;
+                p.name == live.Connection().playerName ? options.showPerlinBadge
+                                                       : p.skin && brand::IsPerlinSkinId(p.skin->skinId);
             s.tabEntries.push_back({p.javaDisplayName.value_or(p.name), key,
                                     perlinUser ? badgeKey : std::string(), p.javaLatency,
                                     p.javaGameMode == 3});

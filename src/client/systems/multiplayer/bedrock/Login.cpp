@@ -125,8 +125,7 @@ namespace perlin {
             skin.DeviceId = deviceId;
             skin.GameVersion = gameVersion;
             skin.SelfSignedId = DeriveSelfSignedId(clientRandomId, deviceId);
-            skin.SkinId =
-                brand::MarkSkinId(std::string("default_") + (loadedSkin.slimArms ? "CustomSlim" : "Custom"));
+            skin.SkinId = brand::SentSkinId(loadedSkin);
             skin.SkinColor = "#b37b62";
             skin.ServerAddress = serverAddress;
             skin.Nonce = nonce;
@@ -135,7 +134,6 @@ namespace perlin {
             if (loadedSkin.hasSkin()) {
                 skin.SkinImageWidth = loadedSkin.skinWidth;
                 skin.SkinImageHeight = loadedSkin.skinHeight;
-                skin.SkinId = brand::MarkSkinId(loadedSkin.skinId);
             }
             const char* geometry =
                 loadedSkin.slimArms ? "geometry.humanoid.customSlim" : "geometry.humanoid.custom";

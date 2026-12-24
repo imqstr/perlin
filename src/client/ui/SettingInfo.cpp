@@ -97,6 +97,10 @@ namespace perlin::ui {
             {"Perlin User Badges", "perlin.options.perlinBadges", "",
              "Shows the Perlin logo next to the names of players who also use Perlin, yourself included, in nametags and the tab list.",
              0},
+            {"Show Me as a Perlin Player", "perlin.options.showPerlinBadge", "",
+             "Marks your skin so that other Perlin players see your badge. Servers can read the mark too. "
+             "Other players see a change the next time you join.",
+             0},
             {"Third Person Nametag", "perlin.options.thirdNametag", "",
              "Show your own nametag in third-person views.", 0},
             {"Zoom Level", "", "", "How strongly the zoom key magnifies the view.", 0},

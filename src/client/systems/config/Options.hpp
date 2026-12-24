@@ -137,6 +137,7 @@ namespace perlin {
         bool nametagBackground = true;
         bool nametagShadow = false;
         bool perlinBadges = true;
+        bool showPerlinBadge = true;
         int backgroundFps = 30;
         bool customSkies = true;
         std::string renderingStyle = "java";

@@ -1,4 +1,8 @@
 #include "AccountFixture.hpp"
+#include "../support/SavedEnvironment.hpp"
+#include "../support/TempDirectory.hpp"
+#include "client/systems/config/Options.hpp"
+#include "client/systems/resources/Brand.hpp"
 #include "network/Transport.hpp"
 
 #include <gtest/gtest.h>
@@ -209,6 +213,42 @@ TEST(Auth, Skins) {
     EXPECT_FALSE(LoadSkinConfig(cfg, out, err));
     EXPECT_TRUE(err.contains("cape"));
     fs::remove_all(dir);
+}
+
+TEST(Auth, OnlyTheBadgeNamesPerlin) {
+    const test::TempDirectory dir;
+    WritePng((dir.Path() / "skin.png").string(), 64, 64, Gradient(64, 64));
+    WritePng((dir.Path() / "cape.png").string(), 64, 32, Gradient(64, 32));
+    SkinConfig worn;
+    worn.skinPath = (dir.Path() / "skin.png").string();
+    worn.capePath = (dir.Path() / "cape.png").string();
+    LoadedSkin own, none, noneSlim;
+    noneSlim.slimArms = true;
+    std::string err;
+    ASSERT_TRUE(LoadSkinConfig(worn, own, err)) << err;
+    EXPECT_FALSE(own.capeId.contains("Perlin"));
+    for (LoadedSkin* skin : {&own, &none, &noneSlim}) {
+        skin->perlinBadge = false;
+        const std::string plain = brand::SentSkinId(*skin);
+        EXPECT_FALSE(plain.empty());
+        EXPECT_FALSE(plain.contains("Perlin")) << plain;
+        EXPECT_FALSE(brand::IsPerlinSkinId(plain));
+        skin->perlinBadge = true;
+        EXPECT_TRUE(brand::IsPerlinSkinId(brand::SentSkinId(*skin)));
+        EXPECT_TRUE(brand::SentSkinId(*skin).ends_with(plain));
+    }
+}
+
+TEST(Auth, TheBadgeIsShownUntilThePlayerTurnsItOffAndIsSaved) {
+    const test::TempDirectory data;
+    const test::SavedEnvironment environment{"PERLIN_DATA_DIR"};
+    env::Set("PERLIN_DATA_DIR", data.Path().string());
+    Options options = Options::Load();
+    EXPECT_TRUE(options.showPerlinBadge);
+    options.showPerlinBadge = false;
+    options.Save();
+    EXPECT_FALSE(Options::Load().showPerlinBadge);
+    EXPECT_TRUE(Options::Load().perlinBadges);
 }
 
 namespace {
