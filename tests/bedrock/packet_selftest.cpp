@@ -486,6 +486,39 @@ TEST(Packet, MovePlayerInEveryProtocol) {
     }
 }
 
+TEST(Packet, MoveEntityDeltaInEveryProtocol) {
+    for (const int version : {944, 975, 1001, 2168, 2193, 2225, 0}) {
+        SCOPED_TRACE(version);
+        net::context::SetProtocol(version);
+        MoveEntityDeltaPacket sent;
+        sent.runtimeEntityId = 5;
+        sent.y = 70.5f;
+        sent.rotY = uint8_t{0x40};
+        for (const auto told : {&MoveEntityDeltaPacket::onGround, &MoveEntityDeltaPacket::forceMove,
+                                &MoveEntityDeltaPacket::forceMoveLocalEntity}) {
+            sent.onGround = sent.forceMove = sent.forceMoveLocalEntity = false;
+            sent.*told = true;
+            MoveEntityDeltaPacket got;
+            ASSERT_TRUE(Decode(net::Encode(sent), got));
+            EXPECT_FALSE(got.x || got.z || got.rotX || got.rotZ);
+            EXPECT_EQ(got.y, 70.5f);
+            EXPECT_EQ(got.rotY, 0x40);
+            EXPECT_EQ(got.onGround, sent.onGround);
+            EXPECT_EQ(got.forceMove, sent.forceMove);
+            EXPECT_EQ(got.forceMoveLocalEntity, sent.forceMoveLocalEntity);
+        }
+    }
+
+    net::context::SetProtocol(1001);
+    MoveEntityDeltaPacket got;
+    ASSERT_TRUE(Decode({0x05, 0x42, 0x00, 0x00, 0x00, 0x80, 0x3f}, got));
+    EXPECT_FALSE(got.x || got.z || got.rotX || got.rotY || got.rotZ);
+    EXPECT_EQ(got.y, 1.0f);
+    EXPECT_TRUE(got.onGround);
+    EXPECT_FALSE(got.forceMove);
+    net::context::SetProtocol(0);
+}
+
 TEST(Packet, EveryLegacyPacketRoundTrips) {
     for (const int version : {944, 975, 1001, 2168, 2193}) {
         net::context::SetProtocol(version);
