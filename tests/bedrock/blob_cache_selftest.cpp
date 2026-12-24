@@ -97,6 +97,15 @@ TEST(BlobCache, SurvivesRestartsAndDamage) {
         BlobCache cache(path);
         std::vector<uint8_t> out;
         EXPECT_FALSE(cache.Get(1, out));
+        EXPECT_TRUE(cache.Get(2, out)) << "a damaged blob does not take the others with it";
+        EXPECT_EQ(out, b);
+        cache.Put(1, a.data(), a.size());
+    }
+    {
+        BlobCache cache(path);
+        std::vector<uint8_t> out;
+        EXPECT_TRUE(cache.Get(1, out)) << "the blob that was stored again replaces the damaged one";
+        EXPECT_EQ(out, a);
     }
 }
 

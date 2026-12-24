@@ -3,6 +3,7 @@
 #include "util/Log.hpp"
 #include "util/Paths.hpp"
 
+#include <algorithm>
 #include <concepts>
 #include <cstring>
 #include <filesystem>
@@ -16,6 +17,7 @@ namespace perlin {
         constexpr size_t kRecordHeader = kChecksumOffset + sizeof(uint32_t);
         constexpr uint64_t kCapBytes = 256ull << 20;
         constexpr uint32_t kMaxBlob = 1u << 20;
+        constexpr size_t kIndexWindow = 64u << 10;
 
         uint32_t BlobChecksum(const uint8_t* data, size_t size) {
             constexpr uint32_t fnvOffsetBasis = 2166136261u;
@@ -77,28 +79,32 @@ namespace perlin {
             ResetLocked();
             return;
         }
-        // Only index the valid prefix. A partial write leaves a tail to truncate before appending.
+        // Only index whole records; Get checks the bytes. A partial write leaves a tail to truncate.
         end = sizeof(kMagic);
-        uint8_t head[kRecordHeader];
-        std::vector<uint8_t> body;
-        for (;;) {
-            file.seekg(static_cast<std::streamoff>(end));
-            if (!file.read(reinterpret_cast<char*>(head), kRecordHeader))
-                break;
+        file.seekg(0, std::ios::end);
+        const auto fileSize = static_cast<uint64_t>(file.tellg());
+        std::vector<uint8_t> window;
+        uint64_t windowStart = end;
+        while (fileSize - end >= kRecordHeader) {
+            if (end + kRecordHeader > windowStart + window.size()) {
+                windowStart = end;
+                window.resize(static_cast<size_t>(std::min<uint64_t>(kIndexWindow, fileSize - end)));
+                file.seekg(static_cast<std::streamoff>(end));
+                if (!file.read(reinterpret_cast<char*>(window.data()),
+                               static_cast<std::streamsize>(window.size())))
+                    break;
+            }
+            const uint8_t* head = window.data() + (end - windowStart);
             const uint64_t hash = ReadLittleEndian<uint64_t>(head);
             const uint32_t size = ReadLittleEndian<uint32_t>(head + kSizeOffset);
             const uint32_t check = ReadLittleEndian<uint32_t>(head + kChecksumOffset);
-            if (size == 0 || size > kMaxBlob)
-                break;
-            body.resize(size);
-            if (!file.read(reinterpret_cast<char*>(body.data()), size) ||
-                BlobChecksum(body.data(), size) != check)
+            if (size == 0 || size > kMaxBlob || size > fileSize - end - kRecordHeader)
                 break;
             index[hash] = {end + kRecordHeader, size, check};
             end += kRecordHeader + size;
         }
         file.clear();
-        if (std::filesystem::file_size(path, ec) != end && !ec)
+        if (fileSize != end)
             std::filesystem::resize_file(path, end, ec);
         Log("chunk", "blob cache: {} blobs, {} KB", index.size(), end / 1024);
     }
