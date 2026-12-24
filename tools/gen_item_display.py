@@ -230,8 +230,8 @@ for n in sorted(names):
     item = n.rsplit("/", 1)[-1][:-5]
     tree = load(n).get("model")
     row = {}
-    # "hand_use" is the hand model while the item is in use (minecraft:using_item), e.g. shield_blocking;
-    # it is only written when it differs from "hand".
+    # "hand_use" is the hand model while the item is in use (minecraft:using_item), e.g. shield_blocking.
+    # The other contexts are only written when they differ from "hand".
     for ctx, using in (("hand", False), ("ground", False), ("gui", False), ("hand_use", True)):
         d = describe(pick(tree, "hand" if ctx == "hand_use" else ctx, None, using))
         if not d:
@@ -249,7 +249,7 @@ for n in sorted(names):
         extra = {k: v for k, v in d["extra"].items() if not (k == "light" and v == "side")}
         if extra:
             entry.append(extra)
-        if ctx == "hand_use" and entry == row.get("hand"):
+        if entry == row.get("hand"):
             continue
         row[ctx] = entry
     if row:

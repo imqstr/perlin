@@ -225,3 +225,19 @@ TEST(SpecialItemModel, CubeTexturesMatchJava) {
     EXPECT_LT(quads[3].n.z, -0.99f);
     EXPECT_GT(quads[5].n.z, 0.99f);
 }
+
+TEST(ItemDisplay, ContextsWithoutARowOfTheirOwnUseTheHand) {
+    using perlin::itemdisplay::Context;
+    using perlin::itemdisplay::Lookup;
+    const auto model = [](const char* name, Context context) {
+        return Lookup(name, context).model;
+    };
+    EXPECT_EQ(model("minecraft:stone", Context::Hand), "block/stone");
+    EXPECT_EQ(model("minecraft:stone", Context::Ground), "block/stone");
+    EXPECT_EQ(model("minecraft:stone", Context::Gui), "block/stone");
+    EXPECT_EQ(model("minecraft:stone", Context::HandUse), "block/stone");
+    EXPECT_EQ(model("minecraft:trident", Context::Hand), "item/trident_in_hand");
+    EXPECT_EQ(model("minecraft:trident", Context::Ground), "item/trident");
+    EXPECT_EQ(model("minecraft:trident", Context::HandUse), "item/trident_throwing");
+    EXPECT_FALSE(Lookup("minecraft:no_such_item", Context::Gui).found);
+}

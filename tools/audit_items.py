@@ -217,6 +217,8 @@ def main():
     blocks = {s[1].removeprefix('minecraft:') for s in json.load(open(os.path.join(data, 'blocks/block_states.json')))}
     extra = {l.strip() for l in open(os.path.join(ROOT, 'tools/modelgen/extra_items.txt')) if l.strip() and not l.startswith('#')}
     rows = disp['items']
+    for row in rows.values():
+        row.setdefault('gui', row['hand'])
     unmapped = sorted(b for b in blocks | extra if jname(b) not in rows)
     print(f'{len(blocks | extra)} Bedrock ids, {len(unmapped)} without a Java item (kept on the Bedrock path):')
     print('  ' + ' '.join(unmapped))

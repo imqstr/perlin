@@ -1,5 +1,8 @@
 #include "client/systems/sprites/ItemDisplay.hpp"
 
+#include <array>
+#include <cstdint>
+#include <deque>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -13,8 +16,8 @@
 namespace perlin::itemdisplay {
     namespace {
         struct Table {
-            std::unordered_map<std::string, Entry> rows[4];
-            Entry missing;
+            std::deque<Entry> entries{1}; // the first one is for an item without a row
+            std::unordered_map<std::string, std::array<uint32_t, 4>> rows;
         };
 
         Transform ReadTransform(json::View v) {
@@ -40,10 +43,29 @@ namespace perlin::itemdisplay {
             return s;
         }
 
-        Entry Build(json::View row, const std::vector<json::View>& styles) {
+        Entry ReadStyle(json::View s) {
             Entry e;
+            e.firstRight = ReadTransform(s["firstperson_righthand"]);
+            e.firstLeft = ReadTransform(s["firstperson_lefthand"]);
+            e.thirdRight = ReadTransform(s["thirdperson_righthand"]);
+            e.thirdLeft = ReadTransform(s["thirdperson_lefthand"]);
+            e.ground = ReadTransform(s["ground"]);
+            e.head = ReadTransform(s["head"]);
+            e.fixed = ReadTransform(s["fixed"]);
+            e.gui = ReadTransform(s["gui"]);
+            // Tables written before the generator resolved left hands per file.
+            if (!e.firstLeft.present)
+                e.firstLeft = e.firstRight;
+            if (!e.thirdLeft.present)
+                e.thirdLeft = e.thirdRight;
+            return e;
+        }
+
+        Entry Build(json::View row, const std::vector<Entry>& styles) {
             if (!row.isArray() || row.size() < 3)
-                return e;
+                return {};
+            const size_t index = static_cast<size_t>(row[1].integer(-1));
+            Entry e = index < styles.size() ? styles[index] : Entry();
             const std::string kind = row[0].str();
             if (kind == "flat") {
                 e.kind = Entry::Kind::Flat;
@@ -55,23 +77,6 @@ namespace perlin::itemdisplay {
                 e.special = kind.starts_with("special:") ? kind.substr(8) : kind;
             }
             e.model = row[2].str();
-            const size_t index = static_cast<size_t>(row[1].integer(-1));
-            if (index < styles.size()) {
-                const json::View s = styles[index];
-                e.firstRight = ReadTransform(s["firstperson_righthand"]);
-                e.firstLeft = ReadTransform(s["firstperson_lefthand"]);
-                e.thirdRight = ReadTransform(s["thirdperson_righthand"]);
-                e.thirdLeft = ReadTransform(s["thirdperson_lefthand"]);
-                e.ground = ReadTransform(s["ground"]);
-                e.head = ReadTransform(s["head"]);
-                e.fixed = ReadTransform(s["fixed"]);
-                e.gui = ReadTransform(s["gui"]);
-                // Tables written before the generator resolved left hands per file.
-                if (!e.firstLeft.present)
-                    e.firstLeft = e.firstRight;
-                if (!e.thirdLeft.present)
-                    e.thirdLeft = e.thirdRight;
-            }
             if (row.size() > 3 && row[3].isObject()) {
                 const json::View extra = row[3];
                 const json::View light = extra["light"];
@@ -103,15 +108,21 @@ namespace perlin::itemdisplay {
                 if (!doc)
                     return t;
                 const json::View root = doc->root();
-                std::vector<json::View> styles;
+                std::vector<Entry> styles;
                 for (json::View s : root["styles"].items())
-                    styles.push_back(s);
+                    styles.push_back(ReadStyle(s));
                 static const char* const kContexts[4] = {"hand", "ground", "gui", "hand_use"};
                 for (const auto [name, row] : root["items"].members()) {
-                    const json::View hand = row["hand"];
-                    for (int c = 0; c < 4; c++) {
+                    const json::View hand = row[kContexts[0]];
+                    auto& contexts = t.rows[name];
+                    contexts.fill(static_cast<uint32_t>(t.entries.size()));
+                    t.entries.push_back(Build(hand, styles));
+                    for (size_t c = 1; c < contexts.size(); c++) {
                         const json::View own = row[kContexts[c]];
-                        t.rows[c][std::string(name)] = Build(own.isArray() ? own : hand, styles);
+                        if (!own.isArray())
+                            continue;
+                        contexts[c] = static_cast<uint32_t>(t.entries.size());
+                        t.entries.push_back(Build(own, styles));
                     }
                 }
                 return t;
@@ -244,16 +255,12 @@ namespace perlin::itemdisplay {
     }
 
     const Entry& Lookup(const std::string& name, int aux, Context context) {
-        const Table& t = Get();
-        const auto& map = t.rows[static_cast<int>(context)];
-        const auto it = map.find(JavaItemName(name, aux));
-        return it == map.end() ? t.missing : it->second;
+        return LookupJava(JavaItemName(name, aux), context);
     }
 
     const Entry& LookupJava(const std::string& javaName, Context context) {
         const Table& t = Get();
-        const auto& map = t.rows[static_cast<int>(context)];
-        const auto it = map.find(javaName);
-        return it == map.end() ? t.missing : it->second;
+        const auto it = t.rows.find(javaName);
+        return t.entries[it == t.rows.end() ? 0 : it->second[static_cast<size_t>(context)]];
     }
 }
