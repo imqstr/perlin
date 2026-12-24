@@ -135,7 +135,7 @@ TEST_F(BlockPaletteTest, StatesFollowTheOrderOfTheGame) {
     palette.UseProtocol(2259);
     palette.SetSequential(true);
     const auto state = [&](const char* name, int offset, const char* key) {
-        const int32_t first = palette.RuntimeId(registry.FindState(name));
+        const int32_t first = palette.RuntimeId(registry.GameStates(name).front());
         return registry.StateInt(palette.InternRuntime(first + offset), key, -1);
     };
     EXPECT_EQ(state("minecraft:oak_fence", 1, "minecraft:connection_north"), 1);

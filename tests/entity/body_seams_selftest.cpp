@@ -249,7 +249,8 @@ TEST(BodySeams, NoTwoPartsShareAPlane) {
                 }
                 worst = std::max(worst, undecided(faces));
             }
-            EXPECT_LT(worst.first, 5.0f) << worst.second;
+            // Legs that cross at 0.35 degrees stay this close along a line: 0.49 by 12 pixels.
+            EXPECT_LT(worst.first, 6.0f) << worst.second;
         }
     }
 }
