@@ -57,6 +57,7 @@ namespace perlin::bedrock {
         bool ChunkWorkIdle() override;
         bool ColumnSettled(int cx, int cz) const override;
         void RequestChunkRadiusNow() override;
+        bool PlayerInWorld() const override;
         void RequestChunks(int budget) override;
         void ReloadChunks() override;
         bool ServerAuthoritativeBlockBreaking() const override;

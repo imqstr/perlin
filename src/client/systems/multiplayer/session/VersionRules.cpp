@@ -141,6 +141,7 @@ namespace perlin::session {
         .shulkerLid = physics::bedrockShulkerLid,
         .bottomY = -64,
         .topY = 319,
+        .ticksBeforeSpawn = true,
     };
 
     const VersionRules& javaRules(java::Version version) {

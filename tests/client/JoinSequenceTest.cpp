@@ -179,4 +179,21 @@ namespace perlin::test {
         EXPECT_EQ(screen.type, 1);
         EXPECT_FALSE(screen.loadingScreenId) << "the first loading screen has no id";
     }
+
+    TEST(JoinSequence, SpawnWithAnEmptyHand) {
+        Join join;
+        join.wire.sent.clear();
+        join.Tick(2);
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre()) << "nothing moves before the player spawns";
+
+        join.wire.PlayerSpawn();
+        join.Tick(2);
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(2)) << "the player moves behind the loading screen";
+        const auto first = join.wire.sent[0].As<proto::PlayerAuthInputPacket>();
+        const auto second = join.wire.sent[1].As<proto::PlayerAuthInputPacket>();
+        EXPECT_EQ(first.tick, 3u) << "the player counts the ticks since StartGame, not those of the server";
+        EXPECT_EQ(second.tick, 4u);
+        EXPECT_FLOAT_EQ(first.position.y, 65.62001f + 1.62001f) << "the player stands on the start position";
+        EXPECT_EQ(second.position.y, first.position.y) << "nobody falls before the world is there";
+    }
 }

@@ -70,6 +70,8 @@ namespace perlin::session {
         bool respawnReplacesWorld = false;
         physics::ShulkerLidRules shulkerLid;
         int bottomY, topY;
+        // The ticks of the world are counted while the player waits to spawn in it.
+        bool ticksBeforeSpawn = false;
     };
 
     extern const VersionRules bedrockRules;

@@ -48,6 +48,11 @@ namespace perlin {
         bedrockSession.Disconnect();
     }
 
+    // The player moves from PlayerSpawn on, behind the loading screen too.
+    bool bedrock::GameSession::PlayerInWorld() const {
+        return Loading().spawnSeen || Loading().Initialized();
+    }
+
     bool bedrock::GameSession::CanUpdate() const {
         return !Connection().Cancelled() && (!Connection().transferring.load(std::memory_order_acquire) ||
                                              bedrockSession.IsTransferWorker());

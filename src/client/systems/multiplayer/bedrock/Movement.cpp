@@ -14,7 +14,7 @@ namespace perlin {
         auto& motion = game.Movement();
 
         const net::context::ScopedSettings codecScope(game.PacketCodecSettings());
-        if (!game.Loading().Initialized() || !movement::ValidMoveInput(input))
+        if (!game.PlayerInWorld() || !movement::ValidMoveInput(input))
             return false;
         game.Connection().inputDevice = input.device;
 

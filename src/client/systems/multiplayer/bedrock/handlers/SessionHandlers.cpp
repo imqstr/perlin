@@ -414,7 +414,8 @@ namespace perlin {
                 (world.clientGen ? "true" : "false"), loading.chunkRadius, loading.maxViewDistance);
             loading.gotSpawn = true;
             motion.serverTick = static_cast<uint64_t>(std::max<int64_t>(p.currentTick, 0));
-            motion.authTick = motion.serverTick;
+            // The player counts its own ticks. Only the time of a trial world goes on from the server's.
+            motion.authTick = p.isTrial ? motion.serverTick : 0;
             motion.rewindHistorySize = p.rewindHistorySize;
             Log("bedrock", "movement rewind history={} ticks", motion.rewindHistorySize);
             world.dimensionId = static_cast<int>(p.dimension);

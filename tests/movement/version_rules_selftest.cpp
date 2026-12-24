@@ -112,6 +112,7 @@ TEST(VersionRules, BedrockRulesDifferFromJavaRules) {
     EXPECT_FALSE(bedrockRules.scoreboardNameTags) << "Bedrock name tags come from the actor";
     EXPECT_FALSE(bedrockRules.fixedBiomeClimate) << "a Bedrock server can send its climate";
     EXPECT_FALSE(bedrockRules.respawnReplacesWorld) << "a Bedrock respawn stays in its world";
+    EXPECT_TRUE(bedrockRules.ticksBeforeSpawn) << "the Bedrock world ticks behind the loading screen";
     EXPECT_TRUE(bedrockRules.limitsAdventureOutline) << "Bedrock only outlines blocks an adventurer can use";
     for (const auto* rules : {&java189, &java1122, &java1201}) {
         EXPECT_TRUE(rules->everyUseSlows) << "using any item slows a Java player";
@@ -119,6 +120,7 @@ TEST(VersionRules, BedrockRulesDifferFromJavaRules) {
         EXPECT_TRUE(rules->fixedBiomeClimate) << "a Java server does not send a climate";
         EXPECT_TRUE(rules->respawnReplacesWorld) << "a Java respawn is a new world in the same dimension";
         EXPECT_FALSE(rules->limitsAdventureOutline) << "Java outlines every block in adventure mode";
+        EXPECT_FALSE(rules->ticksBeforeSpawn) << "a Java player starts its clock with the world";
     }
 }
 

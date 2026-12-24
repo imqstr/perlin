@@ -569,8 +569,8 @@ namespace perlin::test {
         EXPECT_EQ(started, MovementProtocolTestAccess::SpawnTime(rig.session))
             << "duplicate pending spawn does not restart the loading deadline";
         MovementProtocolTestAccess::FinishSpawn(rig.session);
-        EXPECT_FALSE(rig.session.Loading().Initialized()) << "movement waits for current spawn terrain";
-        EXPECT_FALSE(rig.session.Actions().SendMove(rig.move));
+        EXPECT_FALSE(rig.session.Loading().Initialized()) << "the world waits for current spawn terrain";
+        EXPECT_TRUE(rig.session.Actions().SendMove(rig.move)) << "the player goes on reporting its input";
         // At the corner of four columns, merely announcing the central
         // column cannot prove that the collision footprint is loaded.
         for (int z = -1; z <= 0; ++z)
@@ -587,10 +587,10 @@ namespace perlin::test {
         EXPECT_TRUE(rig.session.Loading().Initialized())
             << "new spawn is acknowledged when its collision footprint is ready";
         EXPECT_FALSE(MovementProtocolTestAccess::RepeatedSpawn(rig.session));
-        EXPECT_EQ(rig.session.Movement().LastAuthTick(), tick)
+        EXPECT_EQ(rig.session.Movement().LastAuthTick(), tick + 1)
             << "same-connection spawn preserves the movement tick sequence";
         EXPECT_TRUE(rig.session.Actions().SendMove(rig.move));
-        EXPECT_EQ(rig.session.Movement().LastAuthTick(), tick + 1);
+        EXPECT_EQ(rig.session.Movement().LastAuthTick(), tick + 2);
     }
 
     TEST(MovementProtocol, StartPosition) {

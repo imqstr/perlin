@@ -170,11 +170,12 @@ namespace perlin {
 
         const LevelCollision world(session.NetLevel(), &blocks);
         const session::VersionRules& rules = session.Rules();
-        int due = 0;
-        if (session.PlayerInWorld()) {
-            due = rules.dueTicks(accumulator, dt);
-        } else {
-            accumulator = 0.0;
+        const bool inWorld = session.PlayerInWorld();
+        int due = inWorld || rules.ticksBeforeSpawn ? rules.dueTicks(accumulator, dt) : 0;
+        if (!inWorld) {
+            if (!rules.ticksBeforeSpawn)
+                accumulator = 0.0;
+            session.Movement().authTick += static_cast<uint64_t>(std::exchange(due, 0));
             previous = state;
         }
         for (; due > 0; --due) {

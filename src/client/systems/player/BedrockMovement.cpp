@@ -295,7 +295,8 @@ namespace perlin {
             beforeTick();
         previous = state;
         const auto effects = session.Player().EffectsAt(session.Movement().LastAuthTick());
-        const bool simulate = session.ColumnSettled(static_cast<int>(std::floor(state.x)) >> 4,
+        const bool simulate = session.Loading().Initialized() &&
+                              session.ColumnSettled(static_cast<int>(std::floor(state.x)) >> 4,
                                                     static_cast<int>(std::floor(state.z)) >> 4) &&
                               !asleep && !dimensionChanging;
         ReadInput(session, input, camera);
