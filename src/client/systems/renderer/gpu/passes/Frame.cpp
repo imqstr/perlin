@@ -827,7 +827,7 @@ namespace perlin {
                     firstOverlay = i;
                     break;
                 }
-            const bool colorOnly = gpu::ColorOnlyUpscale(
+            const bool colorOnly = gpu::ColorOnlyPost(
                 plan, frame.antiAliasing, javaActive || packActive || PackRunning() || frame.modPost.enabled,
                 generate);
             for (size_t i = 0; i < stages.size(); i++) {

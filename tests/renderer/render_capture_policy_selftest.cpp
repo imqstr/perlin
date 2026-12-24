@@ -13,15 +13,16 @@ using namespace perlin;
 namespace {
     TEST(RenderCapturePolicy, DepthLifetime) {
         struct Plan {
-            bool active = true, scaled = true, temporal = false, sceneCopy = false, finalAA = false;
+            bool active = true, temporal = false, sceneCopy = false, finalAA = false;
         };
-        static_assert(gpu::ColorOnlyUpscale(Plan{}, 0, false, false));
-        static_assert(!gpu::ColorOnlyUpscale(Plan{.temporal = true}, 0, false, false));
-        static_assert(!gpu::ColorOnlyUpscale(Plan{.sceneCopy = true}, 0, false, false));
-        static_assert(!gpu::ColorOnlyUpscale(Plan{.finalAA = true}, 0, false, false));
-        static_assert(!gpu::ColorOnlyUpscale(Plan{}, 2, false, false));
-        static_assert(!gpu::ColorOnlyUpscale(Plan{}, 0, true, false));
-        static_assert(!gpu::ColorOnlyUpscale(Plan{}, 0, false, true));
+        static_assert(gpu::ColorOnlyPost(Plan{}, 0, false, false));
+        static_assert(!gpu::ColorOnlyPost(Plan{.active = false}, 0, false, false));
+        static_assert(!gpu::ColorOnlyPost(Plan{.temporal = true}, 0, false, false));
+        static_assert(!gpu::ColorOnlyPost(Plan{.sceneCopy = true}, 0, false, false));
+        static_assert(!gpu::ColorOnlyPost(Plan{.finalAA = true}, 0, false, false));
+        static_assert(!gpu::ColorOnlyPost(Plan{}, 2, false, false));
+        static_assert(!gpu::ColorOnlyPost(Plan{}, 0, true, false));
+        static_assert(!gpu::ColorOnlyPost(Plan{}, 0, false, true));
         struct Stage {
             enum class Kind { Pass, Copy, Occlusion } kind = Kind::Pass;
             struct {

@@ -3,13 +3,13 @@
 #include <span>
 
 namespace perlin::gpu {
-    // A scaled world can finish on the tile when post-processing only needs color.
+    // The world can finish on the tile when post-processing only needs color.
     // Copies and later attachment loads are tracked separately in the stage list.
     template <class Plan>
-    constexpr bool ColorOnlyUpscale(const Plan& plan, int antiAliasing, bool customPipeline,
-                                    bool generate) noexcept {
-        return plan.active && plan.scaled && !plan.temporal && !plan.sceneCopy && !plan.finalAA &&
-               !antiAliasing && !customPipeline && !generate;
+    constexpr bool ColorOnlyPost(const Plan& plan, int antiAliasing, bool customPipeline,
+                                 bool generate) noexcept {
+        return plan.active && !plan.temporal && !plan.sceneCopy && !plan.finalAA && !antiAliasing &&
+               !customPipeline && !generate;
     }
 
     template <class Stage, class Handle>
