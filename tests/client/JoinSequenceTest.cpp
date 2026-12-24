@@ -158,7 +158,17 @@ namespace {
         }
     };
 
+    proto::ItemV4 Stick(uint16_t count) {
+        proto::ItemV4 item;
+        item.networkId = 320;
+        item.count = count;
+        item.extra = proto::ItemExtraDataWithoutBlockingTick{};
+        return item;
+    }
+
     constexpr auto kInput = proto::PlayerAuthInputPacket::kId;
+    constexpr auto kInteract = proto::InteractPacket::kId;
+    constexpr auto kEquipment = proto::MobEquipmentPacket::kId;
     constexpr auto kInitialized = proto::SetLocalPlayerAsInitializedPacket::kId;
     constexpr auto kLoadingScreen = proto::ServerboundLoadingScreenPacket::kId;
     constexpr auto kRadius = proto::RequestChunkRadiusPacket::kId;
@@ -210,6 +220,61 @@ namespace perlin::test {
         EXPECT_EQ(join.wire.sent[1].As<proto::ServerboundLoadingScreenPacket>().type, 2);
         EXPECT_EQ(join.wire.sent[2].As<proto::PlayerAuthInputPacket>().playMode,
                   proto::PlayerAuthInputPacketPlayMode::Screen);
+    }
+
+    TEST(JoinSequence, HeldItem) {
+        Join join;
+        join.wire.sent.clear();
+        MovementProtocolTestAccess::Stock(join.session, 0, Stick(3));
+        join.wire.PlayerSpawn();
+        join.Tick(2);
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(4));
+        const auto pointed = join.wire.sent[0].As<proto::InteractPacket>();
+        EXPECT_EQ(pointed.actionId, proto::InteractPacketActionId::MouseOverEntity);
+        EXPECT_EQ(pointed.targetEntityId, 0u);
+        EXPECT_FALSE(pointed.position);
+        const auto held = join.wire.sent[1].As<proto::MobEquipmentPacket>();
+        EXPECT_EQ(held.runtimeEntityId, 7u);
+        EXPECT_EQ(held.item.networkId, 320);
+        EXPECT_EQ(held.item.count, 3);
+        EXPECT_FALSE(held.item.hasStackId);
+        EXPECT_EQ(held.windowId, proto::WindowID::Inventory);
+        EXPECT_EQ(join.wire.sent[2].id, kInput);
+        EXPECT_EQ(join.wire.sent[3].id, kInput) << "an item is told once";
+
+        join.wire.sent.clear();
+        MovementProtocolTestAccess::Stock(join.session, 0, Stick(2));
+        join.Tick();
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kEquipment, kInput)) << "a new count is told";
+
+        join.session.Inventory().SelectHotbarSlot(5);
+        join.Tick();
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kEquipment, kInteract, kInput));
+        join.session.Inventory().SelectHotbarSlot(5);
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre()) << "the slot did not change";
+    }
+
+    TEST(JoinSequence, PointedEntity) {
+        Join join;
+        join.wire.PlayerSpawn();
+        join.Tick();
+        join.wire.sent.clear();
+
+        join.session.Actions().PointAt(9, {1, 2, 3});
+        join.Tick();
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(2));
+        const auto over = join.wire.sent[0].As<proto::InteractPacket>();
+        EXPECT_EQ(over.targetEntityId, 9u);
+        ASSERT_TRUE(over.position);
+        EXPECT_EQ(over.position->y, 2);
+        join.wire.sent.clear();
+        join.session.Actions().PointAt(9, {1, 2.5f, 3});
+        join.Tick();
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kInput)) << "a moving target is told once";
+        join.session.Actions().PointAt(0, {});
+        join.Tick();
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(2));
+        EXPECT_EQ(join.wire.sent[0].As<proto::InteractPacket>().targetEntityId, 0u);
     }
 
     TEST(JoinSequence, AnotherSpawnAndAnotherWorld) {

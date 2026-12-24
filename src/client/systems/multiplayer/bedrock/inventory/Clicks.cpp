@@ -207,17 +207,8 @@ namespace perlin {
     bool bedrock::InventoryState::SelectHotbarSlot(int slot) {
         if (slot < 0 || slot >= inventory::kHotbarCount)
             return false;
-        MobEquipmentPacket packet;
         game.Carried().inventory.selected = slot;
-        packet.item = inventoryRaw[slot];
-        // The client builds this descriptor from the held stack without its net ID.
-        packet.item.hasStackId = false;
-        packet.item.stackId.reset();
-        packet.runtimeEntityId = game.Movement().runtimeId;
-        packet.slot = static_cast<uint8_t>(slot);
-        packet.selectedSlot = packet.slot;
-        packet.windowId = WindowID::Inventory;
-        return game.Send(packet);
+        return game.bedrockPlayer.ReportEquipment();
     }
 
     void bedrock::InventoryState::HotbarKey(int addr, int hotbar) {

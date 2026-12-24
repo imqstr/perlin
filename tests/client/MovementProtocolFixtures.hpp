@@ -48,6 +48,9 @@ namespace perlin {
             session.chunkPipeline.seenColumns.insert({x, z});
             session.chunkPipeline.colPending.erase({x, z});
         }
+        static void Stock(bedrock::GameSession& session, int slot, proto::ItemV4 item) {
+            session.inventoryState.inventoryRaw[slot] = std::move(item);
+        }
         static void ReplayTransport(GameSession& session, bool available) {
             session.Observers().replayMode = available;
         }

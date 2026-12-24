@@ -2,6 +2,11 @@
 #include "client/systems/actor/Emote.hpp"
 #include "client/systems/multiplayer/session/PlayerActions.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
+#include "protocol/Packets.hpp"
+
+#include <array>
+#include <cstdint>
+#include <utility>
 
 namespace perlin::bedrock {
     class GameSession;
@@ -22,6 +27,12 @@ namespace perlin::bedrock {
         bool SendPredictionSync();
         bool SendPlayerAction(uint32_t action, int x, int y, int z, int face);
         void QueueMotion(perlin::session::ServerMotion motion);
+        // Tells the server what the player holds, when that is not what it heard last.
+        bool ReportEquipment();
+        // The player that StartGame creates has not told the server anything yet.
+        void ForgetReports() {
+            reported = {};
+        }
 
         bool SendMove(const movement::MoveInput& input) override;
         bool SendSwingArm(const char* source) override;
@@ -39,14 +50,30 @@ namespace perlin::bedrock {
         bool SendLeaveVehicle() override;
         bool SendPickBlock(int bx, int by, int bz) override;
         bool SendPickEntity(uint64_t runtimeId) override;
+        void PointAt(uint64_t runtimeId, const std::array<float, 3>& point) override;
         bool SendCreditsFinished() override;
         bool DropSelected(int count) override;
 
     private:
+        struct Pointed {
+            uint64_t entity = 0;
+            std::array<float, 3> point{};
+        };
+        struct Reports {
+            uint64_t entity = 0;
+            std::pair<int16_t, uint32_t> item{};
+            int slot = 0;
+            proto::ItemV4 held, offhand;
+        };
+
+        void ReportPointedEntity();
+        bool SendEquipment(const proto::ItemV4& item, uint8_t slot, uint8_t selected, proto::WindowID window);
         bool ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous, uint64_t generation);
         void TickPredictionSync();
         int SwingTicks() const;
         void SendBreakTransaction(int x, int y, int z, int face);
         GameSession& game;
+        Pointed pointed;
+        Reports reported;
     };
 }

@@ -347,6 +347,7 @@ namespace perlin {
                 loading.ResetSpawn();
                 loading.ResetPlacement();
             }
+            game.bedrockPlayer.ForgetReports();
             game.ServerUi().DropForms();
             palette.UseProtocol(game.Connection().Protocol());
             world.name = p.worldName;

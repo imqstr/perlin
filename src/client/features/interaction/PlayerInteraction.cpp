@@ -409,6 +409,9 @@ namespace perlin::interaction {
             Java(live).tick(java::Of(live));
             return;
         }
+        const bool onEntity = aimHit.kind == AimHit::Kind::Entity;
+        const glm::vec3 point(aimHit.point);
+        live.Actions().PointAt(onEntity ? aimHit.entity : 0, {point.x, point.y, point.z});
         const auto& held = player.Equipped().held();
         // The frame of the press answers it after its ticks.
         const bool holds = input.Captured() && !input.TextMode() && !replayPlaying() &&

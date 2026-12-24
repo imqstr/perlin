@@ -17,6 +17,8 @@ namespace perlin {
         if (!game.PlayerInWorld() || !movement::ValidMoveInput(input))
             return false;
         game.Connection().inputDevice = input.device;
+        ReportPointedEntity();
+        ReportEquipment();
 
         std::vector<uint32_t> inputFlags;
         inputFlags.reserve(input.flags.size() + 3);

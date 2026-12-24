@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/systems/multiplayer/MoveInput.hpp"
+#include <array>
 #include <cstdint>
 
 namespace perlin::session {
@@ -27,6 +28,8 @@ namespace perlin::session {
         virtual bool SendPickEntity(uint64_t runtimeId) = 0;
         virtual bool SendCreditsFinished() = 0;
         virtual bool DropSelected(int count) = 0;
+        // What the crosshair rests on in this tick, or zero.
+        virtual void PointAt(uint64_t, const std::array<float, 3>&) {}
 
     protected:
         ~PlayerActions() = default;

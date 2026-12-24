@@ -483,6 +483,63 @@ namespace perlin {
         return game.Send(p);
     }
 
+    void bedrock::Interactions::PointAt(uint64_t runtimeId, const std::array<float, 3>& point) {
+        pointed = {runtimeId, point};
+    }
+
+    void bedrock::Interactions::ReportPointedEntity() {
+        const auto& held = game.inventoryState.inventoryRaw[game.Carried().inventory.selected];
+        const std::pair item{held.networkId, held.metadata};
+        if (pointed.entity == reported.entity && item == reported.item)
+            return;
+        InteractPacket packet;
+        packet.actionId = InteractPacketActionId::MouseOverEntity;
+        packet.targetEntityId = pointed.entity;
+        packet.hasPosition = pointed.entity != 0;
+        if (packet.hasPosition)
+            packet.position = V(pointed.point.data());
+        if (game.Send(packet)) {
+            reported.entity = pointed.entity;
+            reported.item = item;
+        }
+    }
+
+    bool bedrock::Interactions::SendEquipment(const ItemV4& item, uint8_t slot, uint8_t selected,
+                                              WindowID window) {
+        MobEquipmentPacket packet;
+        packet.runtimeEntityId = game.Movement().runtimeId;
+        packet.item = item;
+        // The client builds this descriptor from the held stack without its net ID.
+        packet.item.hasStackId = false;
+        packet.item.stackId.reset();
+        packet.slot = slot;
+        packet.selectedSlot = selected;
+        packet.windowId = window;
+        return game.Send(packet);
+    }
+
+    bool bedrock::Interactions::ReportEquipment() {
+        const auto same = [](const ItemV4& a, const ItemV4& b) {
+            return a.count == b.count && inventory::SameStack(a, b);
+        };
+        const int slot = game.Carried().inventory.selected;
+        const ItemV4& held = game.inventoryState.inventoryRaw[slot];
+        bool ok = true;
+        if (slot != reported.slot || !same(held, reported.held)) {
+            ok = SendEquipment(held, static_cast<uint8_t>(slot), static_cast<uint8_t>(slot),
+                               WindowID::Inventory);
+            if (ok) {
+                reported.slot = slot;
+                reported.held = held;
+            }
+        }
+        const ItemV4& offhand =
+            game.inventoryState.extraRaw[inventory::kOffhand - inventory::kInventoryCount];
+        if (!same(offhand, reported.offhand) && SendEquipment(offhand, 1, 0, WindowID::Offhand))
+            reported.offhand = offhand;
+        return ok;
+    }
+
     bool bedrock::Interactions::SendLeaveVehicle() {
         const int64_t uid = game.Movement().ridingUid;
         if (uid == 0)
