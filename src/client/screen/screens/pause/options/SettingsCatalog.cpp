@@ -801,6 +801,7 @@ namespace perlin::screen {
             o.touchOpacity = saved.touchOpacity;
             o.touchInteraction = saved.touchInteraction;
             o.touchDpad = saved.touchDpad;
+            o.touchAutoSprint = saved.touchAutoSprint;
             o.touchCircle = saved.touchCircle;
             o.touchCircleSize = saved.touchCircleSize;
             o.touchHoldDelay = saved.touchHoldDelay;
