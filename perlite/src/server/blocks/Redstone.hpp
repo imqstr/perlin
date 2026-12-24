@@ -122,14 +122,16 @@ namespace perlin::server {
         std::set<BlockPos> poweredOpenables;
         std::map<BlockPos, int> plateContacts;
         std::map<BlockPos, uint64_t> activePlates;
-        Info Describe(uint16_t id);
+        const Info& Describe(uint16_t id);
         bool Relevant(uint16_t id);
         void Enqueue(const BlockPos& p);
         void Update(const BlockPos& p, uint64_t tick);
         void Change(const BlockPos& p, uint16_t old, uint16_t id);
         int DirectPower(const BlockPos& source, const BlockPos& target, bool strongOnly);
+        int PowerOf(const Info& i, const BlockPos& source, const BlockPos& target, bool strongOnly) const;
         int Input(const BlockPos& p, bool wire);
         int WirePower(const BlockPos& source, const BlockPos& target);
+        static int PowerOfWire(uint16_t id, const Info& i, const BlockPos& source, const BlockPos& target);
         int RepeaterInput(const BlockPos& p, const Info& i);
         int ComparatorInput(const BlockPos& p, const Info& i);
         int ComparatorLevel(const BlockPos& p) const;

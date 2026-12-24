@@ -131,7 +131,7 @@ namespace perlin::server {
     Redstone::Redstone(BlockWorld& blocks, const WorldClock& clock, Outside outside)
         : blocks(blocks), clock(clock), outside(std::move(outside)) {}
 
-    Redstone::Info Redstone::Describe(uint16_t id) {
+    const Redstone::Info& Redstone::Describe(uint16_t id) {
         if (const auto found = info.find(id); found != info.end())
             return found->second;
         Info r;
@@ -270,8 +270,7 @@ namespace perlin::server {
         r.pushable = Pushable(name);
         r.fragile = container::ShulkerName(name);
         haveCircuit |= r.kind != Kind::Other;
-        info.emplace(id, r);
-        return r;
+        return info.emplace(id, r).first->second;
     }
     bool Redstone::Relevant(uint16_t id) {
         return id != BlockRegistry::kAir && Describe(id).kind != Kind::Other;
@@ -319,7 +318,7 @@ namespace perlin::server {
             return;
         if (!old && !next)
             return;
-        const auto before = Describe(old), after = Describe(next);
+        const Info &before = Describe(old), &after = Describe(next);
         if (before.kind == Kind::Openable &&
             (after.kind != Kind::Openable || before.upper != after.upper || !SameName(old, next))) {
             poweredOpenables.erase(before.upper ? p.Offset(0, -1, 0) : p);
@@ -343,7 +342,7 @@ namespace perlin::server {
                 const auto id = blocks.Read(q);
                 if (!id)
                     continue;
-                const auto i = Describe(*id);
+                const Info& i = Describe(*id);
                 if (i.kind == Kind::Observer && q.Offset(i.support) == p) {
                     observerChanges.insert(q);
                     Enqueue(q);
@@ -377,9 +376,10 @@ namespace perlin::server {
     }
     int Redstone::DirectPower(const BlockPos& source, const BlockPos& target, bool strongOnly) {
         const auto id = blocks.Read(source);
-        if (!id)
-            return 0;
-        const Info i = Describe(*id);
+        return id ? PowerOf(Describe(*id), source, target, strongOnly) : 0;
+    }
+    int Redstone::PowerOf(const Info& i, const BlockPos& source, const BlockPos& target,
+                          bool strongOnly) const {
         switch (i.kind) {
         case Kind::Block:
             return strongOnly ? 0 : 15;
@@ -409,16 +409,19 @@ namespace perlin::server {
     }
     int Redstone::WirePower(const BlockPos& source, const BlockPos& target) {
         const auto id = blocks.Read(source);
-        if (!id || Describe(*id).kind != Kind::Wire)
+        return id ? PowerOfWire(*id, Describe(*id), source, target) : 0;
+    }
+    int Redstone::PowerOfWire(uint16_t id, const Info& i, const BlockPos& source, const BlockPos& target) {
+        if (i.kind != Kind::Wire)
             return 0;
         if (source.y == target.y + 1 && source.x == target.x && source.z == target.z)
-            return Describe(*id).power;
+            return i.power;
         if (source.y != target.y)
             return 0;
-        const auto states = BlockRegistry::Instance().States(*id);
+        const auto states = BlockRegistry::Instance().States(id);
         for (int k = 0; k < 4; ++k)
             if (source.Offset(kSides[k]) == target && Text(states, kWireState[k]) != "none")
-                return Describe(*id).power;
+                return i.power;
         return 0;
     }
     int Redstone::Input(const BlockPos& p, bool wire) {
@@ -428,9 +431,10 @@ namespace perlin::server {
             const auto id = blocks.Read(q);
             if (!id)
                 continue;
-            power = std::max(power, DirectPower(q, p, false));
+            const Info& i = Describe(*id);
+            power = std::max(power, PowerOf(i, q, p, false));
             if (!wire)
-                power = std::max(power, WirePower(q, p));
+                power = std::max(power, PowerOfWire(*id, i, q, p));
             if (outside.conducts(*id))
                 for (const auto& second : kSides)
                     power = std::max(power, DirectPower(q.Offset(second), q, true));
