@@ -93,10 +93,11 @@ namespace perlin::entity {
                     }
                 if (const Json* s = scripts->Find("scale"))
                     d.scale = ParseExpression(*s);
-                static constexpr const char* kAxes[3] = {"scaleX", "scaleY", "scaleZ"};
-                for (int axis = 0; axis < 3; axis++)
-                    if (const Json* s = scripts->Find(kAxes[axis]))
-                        d.scaleAxis[axis] = ParseExpression(*s);
+                static constexpr std::string_view kAxes[3] = {"scalex", "scaley", "scalez"};
+                for (const auto& [key, value] : scripts->ObjectOrEmpty())
+                    for (int axis = 0; axis < 3; axis++)
+                        if (str::Lower(key) == kAxes[axis])
+                            d.scaleAxis[axis] = ParseExpression(value);
             }
             if (d.animate.empty())
                 if (const Json* acs = desc->Find("animation_controllers"); acs && acs->IsArray())

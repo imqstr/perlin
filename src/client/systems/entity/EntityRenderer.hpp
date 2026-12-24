@@ -63,6 +63,7 @@ namespace perlin::entity {
             itemRenderer = items;
         }
         void ResolveSeats(std::vector<Entity>& entities, bool bedrockAnimations);
+        void ResolveTargets(std::vector<Entity>& entities, double partialTick);
         void Shutdown();
         void ClearCaches();
         void ResetReplayViews();

@@ -147,11 +147,11 @@ namespace perlin::entity {
         const glm::mat4 orientation =
             glm::rotate(glm::mat4(1.0f), rotation * kDeg, glm::vec3(0, 1, 0)) * tilt * mirrorZ;
         glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(v.pos)) * orientation;
-        if (v.deathTime > 0.0f) {
+        if (v.deathTime > 0.0f && v.deathFall != 0.0f) {
             const float t = v.deathTime * 20.0f;
             const float f = std::min(std::sqrt(std::max(0.0f, (t - 1.0f) / 20.0f * 1.6f)), 1.0f);
             model = glm::translate(model, glm::vec3(0, 0.0f, 0));
-            model = glm::rotate(model, f * 90.0f * kDeg, glm::vec3(0, 0, 1));
+            model = glm::rotate(model, f * v.deathFall * kDeg, glm::vec3(0, 0, 1));
         }
         const bool bedrockSleep = nativeActions && !v.fp && e.sleeping && e.bedDirection >= 0;
         const bool riptide = nativeActions && !v.fp && e.Has(flag::SpinAttack);

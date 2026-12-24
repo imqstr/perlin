@@ -21,6 +21,8 @@ namespace perlin::entity {
             {"minecraft:cushion", {.playerSeatDrop = 0.35, .blobShadow = false}},
             {"minecraft:armor_stand", {.labelAtSentHeight = true, .labelWhileHidden = true}},
             {"minecraft:lightning_bolt", {.lightning = true}},
+            {"minecraft:guardian", {.watchesTarget = true}},
+            {"minecraft:elder_guardian", {.watchesTarget = true}},
 
             {"minecraft:arrow", {.lodges = true}},
             {"minecraft:thrown_trident", {.lodges = true}},

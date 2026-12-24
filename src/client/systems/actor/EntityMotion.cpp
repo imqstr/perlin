@@ -382,8 +382,7 @@ namespace perlin::entity {
         const auto actor = actors->find(rid);
         if (actor == entt::null)
             return;
-        if (auto* fuse = actors->world.try_get<Fuse>(actor))
-            fuse->fuseTicks = std::clamp(ticks, 0, 72000);
+        actors->world.emplace_or_replace<Fuse>(actor, std::clamp(ticks, -1, 72000));
     }
 
     void EntityTracker::ArrowShake(uint64_t rid) {

@@ -234,7 +234,28 @@ namespace perlin::handlers {
                 boxHeight = static_cast<float>(n);
                 break;
             case MetadataDictionaryEntryKey::FuseLength:
-                tracker.SetFuseLength(rid, static_cast<int>(std::clamp(n, 0.0, 72000.0)));
+                tracker.SetFuseLength(rid, static_cast<int>(std::clamp(n, -1.0, 72000.0)));
+                break;
+            case MetadataDictionaryEntryKey::ChargeAmount:
+                tracker.SetChargeAmount(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::LimitedLife:
+                tracker.SetLimitedLife(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::ShulkerPeekId:
+                tracker.SetShulkerPeek(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::ShulkerAttachFace:
+                tracker.SetShulkerFace(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::WitherInvulnerableTicks:
+                tracker.SetWitherInvulnerable(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::WitherAerialAttack:
+                tracker.SetWitherAerialAttack(rid, n != 0.0);
+                break;
+            case MetadataDictionaryEntryKey::HeartbeatIntervalTicks:
+                tracker.SetHeartbeatInterval(rid, static_cast<int>(n));
                 break;
             case MetadataDictionaryEntryKey::Variant:
                 variant = static_cast<int>(n);

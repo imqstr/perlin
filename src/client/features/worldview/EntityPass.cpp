@@ -73,6 +73,7 @@ namespace perlin::worldview {
                            entities.end());
         }
         entityRenderer.ResolveSeats(entities, options.bedrockAnimations);
+        entityRenderer.ResolveTargets(entities, f.partial);
         if (live)
             for (entity::Entity& e : entities)
                 if (e.sleeping && e.isPlayer)

@@ -3,18 +3,24 @@
 
 #include "client/systems/actor/BedrockRiderRotation.hpp"
 #include "client/systems/actor/component/bedrock/Emoting.hpp"
+#include "client/systems/actor/component/shared/AttackAnimation.hpp"
 #include "client/systems/actor/component/shared/CollisionBox.hpp"
+#include "client/systems/actor/component/shared/FlightHistory.hpp"
 #include "client/systems/actor/component/shared/Fuse.hpp"
 #include "client/systems/actor/component/java/Motion.hpp"
 #include "client/systems/actor/component/shared/LocalOnly.hpp"
 #include "client/systems/actor/component/shared/MoveSerial.hpp"
+#include "client/systems/actor/component/shared/OfferFlower.hpp"
 #include "client/systems/actor/component/shared/PreviousTransform.hpp"
 #include "client/systems/actor/component/shared/ProjectileView.hpp"
 #include "client/systems/actor/component/shared/Properties.hpp"
 #include "client/systems/actor/component/java/Rowing.hpp"
+#include "client/systems/actor/component/shared/ShulkerShell.hpp"
 #include "client/systems/actor/component/shared/SquishView.hpp"
 #include "client/systems/actor/component/shared/Transform.hpp"
 #include "client/systems/actor/component/shared/Velocity.hpp"
+#include "client/systems/actor/component/shared/WardenSenses.hpp"
+#include "client/systems/actor/component/shared/WitherState.hpp"
 #include <algorithm>
 #include <optional>
 #include <atomic>
@@ -112,6 +118,10 @@ namespace perlin::entity {
             AlwaysShowName = 1ull << 15,
             Immobile = 1ull << 16,
             WallClimbing = 1ull << 18,
+            CanClimb = 1ull << 19,
+            CanSwim = 1ull << 20,
+            CanFly = 1ull << 21,
+            CanWalk = 1ull << 22,
             Resting = 1ull << 23,
             Sitting = 1ull << 24,
             Angry = 1ull << 25,
@@ -129,7 +139,9 @@ namespace perlin::entity {
             Stackable = 1ull << 37,
 
             Rearing = 1ull << 39,
+            Shaking = 1ull << 40,
             Idling = 1ull << 41,
+            Casting = 1ull << 42,
             Silent = 1ull << 17,
             Linger = 1ull << 47,
             HasCollision = 1ull << 48,
@@ -153,7 +165,36 @@ namespace perlin::entity {
             uint64_t bit;
         };
         inline constexpr Extended LayingDown{1ull << 0};
+        inline constexpr Extended Sneezing{1ull << 1};
+        inline constexpr Extended Rolling{1ull << 3};
+        inline constexpr Extended Scared{1ull << 4};
         inline constexpr Extended Blocking{1ull << 8};
+        inline constexpr Extended IllagerCaptain{1ull << 18};
+        inline constexpr Extended Stunned{1ull << 19};
+        inline constexpr Extended Roaring{1ull << 20};
+        inline constexpr Extended DelayedAttacking{1ull << 21};
+        inline constexpr Extended AvoidingMobs{1ull << 22};
+        inline constexpr Extended AvoidingBlock{1ull << 23};
+        inline constexpr Extended Stalking{1ull << 27};
+        inline constexpr Extended Emoting{1ull << 28};
+        inline constexpr Extended Celebrating{1ull << 29};
+        inline constexpr Extended Admiring{1ull << 30};
+        inline constexpr Extended CelebratingSpecial{1ull << 31};
+        inline constexpr Extended OutOfControl{1ull << 32};
+        inline constexpr Extended RamAttack{1ull << 33};
+        inline constexpr Extended PlayingDead{1ull << 34};
+        inline constexpr Extended Croaking{1ull << 37};
+        inline constexpr Extended EatingMob{1ull << 38};
+        inline constexpr Extended JumpGoalJump{1ull << 39};
+        inline constexpr Extended Emerging{1ull << 40};
+        inline constexpr Extended Sniffing{1ull << 41};
+        inline constexpr Extended Digging{1ull << 42};
+        inline constexpr Extended SonicBoom{1ull << 43};
+        inline constexpr Extended DashCooldown{1ull << 44};
+        inline constexpr Extended Searching{1ull << 49};
+        inline constexpr Extended Timer1{1ull << 51};
+        inline constexpr Extended Timer2{1ull << 52};
+        inline constexpr Extended Timer3{1ull << 53};
     }
 
     struct JavaPassengerSeat {
@@ -189,6 +230,8 @@ namespace perlin::entity {
         bool crawling = false;
         float scale = 1.0f;
         int variant = 0, markVariant = 0, color = 0;
+        int chargeAmount = 0;
+        std::optional<int> limitedLife; // ticks
         float health = -1.0f;
         uint32_t hurtSerial = 0;
         uint32_t jumpSerial = 0;
@@ -207,8 +250,10 @@ namespace perlin::entity {
         bool itemEnchanted = false;
         double born = -1.0;
         int64_t targetUid = 0;
+        std::optional<glm::dvec3> targetEye; // of a mob whose own eye follows its target
         int64_t ownerUid = 0;
         int64_t vehicleUid = 0;
+        std::string vehicleType;
         std::optional<std::array<float, 3>> riderSeatOffset;
         BedrockRiderRotation riderRotation;
         float riderRootYOffset = 0;
@@ -245,7 +290,8 @@ namespace perlin::entity {
     // Every actor has the core.
     using ActorCore = ActorView<Transform, PreviousTransform, Velocity, MoveSerial, Actor>;
     using ActorExtras = ActorView<CollisionBox, JavaMotion, ProjectileView, Fuse, SquishView, Rowing,
-                                  Properties, LocalOnly, Emoting>;
+                                  Properties, LocalOnly, Emoting, AttackAnimation, FlightHistory, OfferFlower,
+                                  ShulkerShell, WardenSenses, WitherState>;
 
     // One actor as rendering and gameplay read it.
     struct Entity : ActorCore, ActorExtras {
@@ -399,6 +445,15 @@ namespace perlin::entity {
 
         void SetVariant(uint64_t rid, std::optional<int> variant, std::optional<int> markVariant,
                         std::optional<int> color);
+        void SetChargeAmount(uint64_t rid, int amount);
+        void SetLimitedLife(uint64_t rid, int ticks);
+        void SetShulkerPeek(uint64_t rid, int percent);
+        void SetShulkerFace(uint64_t rid, int face);
+        void SetWitherInvulnerable(uint64_t rid, int ticks);
+        void SetWitherAerialAttack(uint64_t rid, bool aerial);
+        void SetHeartbeatInterval(uint64_t rid, int ticks);
+        void DetectVibration(uint64_t rid);
+        void SetOfferFlower(uint64_t rid, bool offer);
         void SetHealth(uint64_t rid, float health);
         void SetAttribute(uint64_t rid, const std::string& name, float min, float value, float max);
         void SetOwner(uint64_t rid, int64_t ownerUid);

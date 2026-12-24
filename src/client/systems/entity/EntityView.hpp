@@ -41,8 +41,8 @@ namespace perlin::entity {
         std::optional<double> usingSince;
         bedrock::HeldItemUse nativeItemUse;
         hand::Swing remotePlayerSwing;
-        float attackTime = 0, hurtTimer = 0, deathTime = 0;
-        double born = 0, lastSeen = 0, now = 0;
+        float attackTime = 0, hurtTimer = 0, deathTime = 0, deathSeconds = 1, deathFall = 90;
+        double born = 0, lastSeen = 0, now = 0, scriptsAt = -1;
         float dt = 0;
         std::optional<glm::vec2> flightAngles;
         bedrock::SwimBlend swimBlend;

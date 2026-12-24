@@ -114,6 +114,7 @@ namespace perlin::entity {
             if (it == ridden.end() || it->second == entities.size())
                 continue;
             const Entity& v = entities[it->second];
+            e.vehicleType = v.type;
             const ActorLook& look = LookOf(e);
             const ActorLook& vehicle = LookOf(v);
             const bool nativeRider = nativePlayers && e.isPlayer && look.nativeActions;
@@ -168,6 +169,18 @@ namespace perlin::entity {
                 e.yaw = v.yaw + turn;
                 e.prevYaw = v.prevYaw + turn;
             }
+        }
+    }
+
+    void EntityRenderer::ResolveTargets(std::vector<Entity>& entities, double partialTick) {
+        for (Entity& e : entities) {
+            if (e.targetUid == 0 || !LookOf(e).watchesTarget)
+                continue;
+            const auto target = std::ranges::find(entities, e.targetUid, &Entity::uniqueId);
+            if (target == entities.end())
+                continue;
+            const double eyes = target->isPlayer ? kPlayerEye : HitBox(*target).second * 0.85;
+            e.targetEye = target->InterpolatedPosition(partialTick) + glm::dvec3(0.0, eyes, 0.0);
         }
     }
 
@@ -484,7 +497,7 @@ namespace perlin::entity {
             return;
         if (e.isItem) {
             DrawShadow(v.pos, 0.15f, 0.75f, in);
-        } else if (!e.dying || v.deathTime < 0.9f) {
+        } else if (!e.dying || v.deathTime < v.deathSeconds - 0.1f) {
             const float scale = e.scale > 0 ? e.scale : 1.0f;
             const auto hb = HitBox(e);
             DrawShadow(v.pos, std::min(hb.first / scale, 1.4f) * 0.8f * scale, 1.0f, in);
@@ -702,7 +715,7 @@ namespace perlin::entity {
         if (!actor.view || (actor.hidden && !actor.equipment) || in.modStyle)
             return;
         View& v = *actor.view;
-        if (e.isItem || (e.dying && v.deathTime >= 1.0f) || actor.look->model != ActorModel::Rig)
+        if (e.isItem || (e.dying && v.deathTime >= v.deathSeconds) || actor.look->model != ActorModel::Rig)
             return;
         const glm::dvec3 delta = v.pos - in.camera;
         const double dist2 = glm::dot(delta, delta);
@@ -847,7 +860,7 @@ namespace perlin::entity {
         const glm::dvec3 delta = v.pos - in.camera;
         if (glm::dot(delta, delta) > static_cast<double>(in.maxDistance) * in.maxDistance)
             return;
-        if (e.dying && v.deathTime >= 1.0f)
+        if (e.dying && v.deathTime >= v.deathSeconds)
             return;
         if (in.frustum && !shadowOnlySelf && OutsideFrustum(e, look, v, in)) {
             culled++;

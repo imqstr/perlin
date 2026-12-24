@@ -33,6 +33,7 @@ namespace perlin::entity {
         bool offhandParity = false;
         float offArmHeight = 1;
         float deathTicks = 0;
+        float attackTime = 0;
         std::function<bool(const std::string&, int, double&)> bonePivot;
     };
 

@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include "client/systems/entity/EntityQuery.hpp"
 #include "client/systems/actor/PropertyQuery.hpp"
+#include "client/systems/actor/SpearTiming.hpp"
+#include "client/systems/entity/HeldUse.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +26,21 @@ namespace perlin::entity {
 
         int Axis(const molang::Args& a, size_t i = 0) {
             return a.size() > i ? static_cast<int>(a[i].n) : 0;
+        }
+
+        // Where a guardian's eye sits on its body, in pixels, to look at its target.
+        glm::vec2 WatchingEye(const QueryContext& c) {
+            const double height = c.e->boxHeight > 0.0f ? c.e->boxHeight : 0.85;
+            const glm::dvec3 away =
+                c.pos + glm::dvec3(0.0, height * 0.5, 0.0) - c.e->targetEye.value_or(c.camera);
+            const double flat = std::hypot(away.x, away.z);
+            const float up = away.y < 0.0 ? 1.0f : 0.0f;
+            if (flat < 1e-4)
+                return {0.0f, up};
+            const double yaw = glm::radians(static_cast<double>(c.headYaw));
+            const double side = (-std::sin(yaw) * away.z - std::cos(yaw) * away.x) / flat *
+                                std::cos(glm::radians(static_cast<double>(c.pitch)));
+            return {static_cast<float>(std::copysign(2.0 * std::sqrt(std::abs(side)), side)), up};
         }
 
         std::string SlotItem(const Entity& e, const molang::Value& slot, int index) {
@@ -113,9 +130,6 @@ namespace perlin::entity {
         const auto yes = [&](bool b) {
             return num(b ? 1.0 : 0.0);
         };
-        const auto has = [&](uint64_t f) {
-            return yes(e.Has(f));
-        };
 
         static const struct {
             const char* name;
@@ -164,15 +178,69 @@ namespace perlin::entity {
             {"has_gravity", flag::Gravity},
             {"is_lingering", flag::Linger},
             {"is_rearing", flag::Rearing},
+            {"is_shaking", flag::Shaking},
+            {"is_casting", flag::Casting},
+            {"is_charging", flag::Charging},
+            {"can_damage_nearby_mobs", flag::SpinAttack},
+            {"can_climb", flag::CanClimb},
+            {"can_swim", flag::CanSwim},
+            {"can_fly", flag::CanFly},
+            {"can_walk", flag::CanWalk},
         };
-        static const std::unordered_map<std::string, uint64_t> kFlagMap = [] {
-            std::unordered_map<std::string, uint64_t> m;
+        static const struct {
+            const char* name;
+            flag::Extended flag;
+        } kExtendedFlags[] = {
+            {"is_laying_down", flag::LayingDown},
+            {"is_sneezing", flag::Sneezing},
+            {"is_rolling", flag::Rolling},
+            {"is_scared", flag::Scared},
+            {"is_illager_captain", flag::IllagerCaptain},
+            {"is_stunned", flag::Stunned},
+            {"is_roaring", flag::Roaring},
+            {"is_delayed_attacking", flag::DelayedAttacking},
+            {"is_avoiding_mobs", flag::AvoidingMobs},
+            {"is_avoiding_block", flag::AvoidingBlock},
+            {"facing_target_to_range_attack", {flag::FacingTargetToRangeAttack}},
+            {"is_facing_target_to_range_attack", {flag::FacingTargetToRangeAttack}},
+            {"is_stalking", flag::Stalking},
+            {"is_emoting", flag::Emoting},
+            {"is_celebrating", flag::Celebrating},
+            {"is_admiring", flag::Admiring},
+            {"is_celebrating_special", flag::CelebratingSpecial},
+            {"out_of_control", flag::OutOfControl},
+            {"is_ram_attacking", flag::RamAttack},
+            {"is_playing_dead", flag::PlayingDead},
+            {"is_croaking", flag::Croaking},
+            {"is_eating_mob", flag::EatingMob},
+            {"is_jump_goal_jumping", flag::JumpGoalJump},
+            {"is_emerging", flag::Emerging},
+            {"is_sniffing", flag::Sniffing},
+            {"is_digging", flag::Digging},
+            {"is_sonic_boom", flag::SonicBoom},
+            {"has_dash_cooldown", flag::DashCooldown},
+            {"is_searching", flag::Searching},
+            {"is_scenting", flag::Timer1},
+            {"timer_flag_1", flag::Timer1},
+            {"is_rising", flag::Timer2},
+            {"is_feeling_happy", flag::Timer2},
+            {"timer_flag_2", flag::Timer2},
+            {"timer_flag_3", flag::Timer3},
+        };
+        struct FlagMask {
+            uint64_t bits = 0;
+            flag::Extended extended{0};
+        };
+        static const std::unordered_map<std::string, FlagMask> kFlagMap = [] {
+            std::unordered_map<std::string, FlagMask> m;
             for (const auto& f : kFlags)
-                m.emplace(f.name, f.bit);
+                m.emplace(f.name, FlagMask{f.bit});
+            for (const auto& f : kExtendedFlags)
+                m.emplace(f.name, FlagMask{0, f.flag});
             return m;
         }();
         if (const auto f = kFlagMap.find(name); f != kFlagMap.end())
-            return f->second ? has(f->second) : yes(false);
+            return yes(e.Has(f->second.bits) || e.Has(f->second.extended));
         // Jump to the first section of the chain below that can match `name`; one hash
         // lookup replaces up to ~150 string comparisons. Unknown names start at the top.
         // Every top-level `if` must test `name` for equality: a test on anything else
@@ -182,7 +250,6 @@ namespace perlin::entity {
             {"is_alive"sv, 0},
             {"is_first_person"sv, 0},
             {"is_jumping"sv, 0},
-            {"is_laying_down"sv, 0},
             {"is_moving"sv, 0},
             {"is_on_ground"sv, 0},
             {"modified_swing_duration"sv, 0},
@@ -197,7 +264,6 @@ namespace perlin::entity {
             {"is_spectator"sv, 1},
             {"block_neighbor_has_any_tag"sv, 2},
             {"blocking"sv, 2},
-            {"facing_target_to_range_attack"sv, 2},
             {"has_biome_tag"sv, 2},
             {"has_block_property"sv, 2},
             {"has_cape"sv, 2},
@@ -205,42 +271,17 @@ namespace perlin::entity {
             {"has_owner"sv, 2},
             {"has_rider"sv, 2},
             {"has_target"sv, 2},
-            {"is_admiring"sv, 2},
             {"is_attached_to_entity"sv, 2},
-            {"is_avoiding_block"sv, 2},
-            {"is_avoiding_mobs"sv, 2},
             {"is_blocking"sv, 2},
             {"is_breeding_stock"sv, 2},
             {"is_carrying_block"sv, 2},
-            {"is_casting"sv, 2},
-            {"is_celebrating"sv, 2},
-            {"is_celebrating_special"sv, 2},
-            {"is_charging"sv, 2},
-            {"is_croaking"sv, 2},
-            {"is_delayed_attacking"sv, 2},
-            {"is_digging"sv, 2},
-            {"is_eating_mob"sv, 2},
-            {"is_emerging"sv, 2},
-            {"is_emoting"sv, 2},
-            {"is_facing_target_to_range_attack"sv, 2},
             {"is_ghost"sv, 2},
             {"is_grazing"sv, 2},
-            {"is_illager_captain"sv, 2},
-            {"is_jump_goal_jumping"sv, 2},
-            {"is_playing_dead"sv, 2},
-            {"is_roaring"sv, 2},
-            {"is_rolling"sv, 2},
-            {"is_scared"sv, 2},
             {"is_selected_item"sv, 2},
-            {"is_shaking"sv, 2},
             {"is_shield_powered"sv, 2},
-            {"is_sneezing"sv, 2},
-            {"is_stalking"sv, 2},
             {"is_standing"sv, 2},
-            {"is_stunned"sv, 2},
             {"is_trading"sv, 2},
             {"item_is_charged"sv, 2},
-            {"out_of_control"sv, 2},
             {"show_bottom"sv, 2},
             {"anim_time"sv, 3},
             {"delta_time"sv, 3},
@@ -334,20 +375,15 @@ namespace perlin::entity {
             {"bone_aabb"sv, 10},
             {"bone_origin"sv, 10},
             {"bone_rotation"sv, 10},
-            {"can_damage_nearby_mobs"sv, 10},
             {"get_equipped_item_name"sv, 10},
             {"has_any_leashed_entity_of_type"sv, 10},
-            {"has_dash_cooldown"sv, 10},
             {"has_player_rider"sv, 10},
             {"heartbeat_phase"sv, 10},
             {"is_crawling"sv, 10},
             {"is_in_lava"sv, 10},
             {"is_item_equipped"sv, 10},
             {"is_riding_any_entity_of_type"sv, 10},
-            {"is_searching"sv, 10},
             {"is_shaking_wetness"sv, 10},
-            {"is_sniffing"sv, 10},
-            {"is_sonic_boom"sv, 10},
             {"is_using_item"sv, 10},
             {"item_in_use_duration"sv, 10},
             {"item_max_use_duration"sv, 10},
@@ -365,9 +401,6 @@ namespace perlin::entity {
             {"surface_particle_texture_coordinate"sv, 10},
             {"surface_particle_texture_size"sv, 10},
             {"time_since_last_vibration_detection"sv, 10},
-            {"timer_flag_1"sv, 10},
-            {"timer_flag_2"sv, 10},
-            {"timer_flag_3"sv, 10},
             {"trade_tier"sv, 10},
             {"equipped_item_all_tags"sv, 11},
             {"equipped_item_any_tag"sv, 11},
@@ -400,8 +433,6 @@ namespace perlin::entity {
         switch (found == kSection.end() ? 0 : found->second) {
 
         case 0:
-            if (name == "is_laying_down"sv)
-                return yes(e.Has(flag::LayingDown));
             if (name == "is_alive"sv)
                 return yes(e.health != 0);
             if (name == "is_on_ground"sv)
@@ -443,27 +474,18 @@ namespace perlin::entity {
                 return yes(e.skin && e.skin->capeWidth > 0);
             if (name == "has_target"sv)
                 return yes(e.targetUid != 0 && e.targetUid != -1);
-            if (name == "facing_target_to_range_attack"sv || name == "is_facing_target_to_range_attack"sv)
-                return yes((e.flagsExtended & flag::FacingTargetToRangeAttack) != 0);
-            if (name == "is_charging"sv)
-                return has(flag::Charging);
             if (name == "has_rider"sv || name == "has_owner"sv || name == "is_attached_to_entity"sv)
                 return yes(e.Has(flag::Tamed) && name == "has_owner"sv);
-            if (name == "is_shield_powered"sv || name == "is_blocking"sv || name == "blocking"sv)
+            if (name == "is_blocking"sv || name == "blocking"sv)
                 return yes(c.blocking);
-            if (name == "is_roaring"sv || name == "is_stunned"sv || name == "is_delayed_attacking"sv ||
-                name == "is_playing_dead"sv || name == "is_casting"sv || name == "is_celebrating"sv ||
-                name == "is_celebrating_special"sv || name == "is_croaking"sv || name == "is_digging"sv ||
-                name == "is_emerging"sv || name == "is_emoting"sv || name == "is_ghost"sv ||
-                name == "is_grazing"sv || name == "is_admiring"sv || name == "is_avoiding_block"sv ||
-                name == "is_avoiding_mobs"sv || name == "is_breeding_stock"sv ||
-                name == "is_carrying_block"sv || name == "is_eating_mob"sv ||
-                name == "is_illager_captain"sv || name == "is_jump_goal_jumping"sv ||
-                name == "is_rolling"sv || name == "is_scared"sv || name == "is_shaking"sv ||
-                name == "is_stalking"sv || name == "is_standing"sv || name == "out_of_control"sv ||
-                name == "is_selected_item"sv || name == "has_biome_tag"sv || name == "has_block_property"sv ||
-                name == "block_neighbor_has_any_tag"sv || name == "item_is_charged"sv ||
-                name == "show_bottom"sv || name == "is_trading"sv || name == "is_sneezing"sv)
+            if (name == "is_shield_powered"sv)
+                return yes(!e.aerialAttack);
+            if (name == "is_carrying_block"sv)
+                return yes(!EmptyHand(e.mainHand));
+            if (name == "is_ghost"sv || name == "is_grazing"sv || name == "is_breeding_stock"sv ||
+                name == "is_standing"sv || name == "is_selected_item"sv || name == "has_biome_tag"sv ||
+                name == "has_block_property"sv || name == "block_neighbor_has_any_tag"sv ||
+                name == "item_is_charged"sv || name == "show_bottom"sv || name == "is_trading"sv)
                 return yes(false);
 
             [[fallthrough]];
@@ -539,11 +561,13 @@ namespace perlin::entity {
         case 6:
             if (name == "target_x_rotation"sv)
                 return num(!e.javaEdition && e.type == "minecraft:arrow" ? -c.pitch : c.pitch);
-            if (name == "head_x_rotation"sv || name == "body_x_rotation"sv ||
-                name == "eye_target_x_rotation"sv)
+            if (name == "head_x_rotation"sv || name == "body_x_rotation"sv)
                 return num(c.pitch);
-            if (name == "head_y_rotation"sv || name == "target_y_rotation"sv ||
-                name == "eye_target_y_rotation"sv)
+            if (name == "eye_target_x_rotation"sv)
+                return num(WatchingEye(c).x);
+            if (name == "eye_target_y_rotation"sv)
+                return num(WatchingEye(c).y);
+            if (name == "head_y_rotation"sv || name == "target_y_rotation"sv)
                 return num(math::WrapDegrees(c.headYaw - c.bodyYaw));
             if (name == "body_y_rotation"sv)
                 return num(math::WrapDegrees(c.bodyYaw));
@@ -551,9 +575,11 @@ namespace perlin::entity {
                 name == "wing_flap_position"sv || name == "wing_flap_speed"sv || name == "roll_counter"sv ||
                 name == "sneeze_counter"sv || name == "unhappy_counter"sv ||
                 name == "shield_blocking_bob"sv || name == "surface_particle_color"sv ||
-                name == "spellcolor"sv || name == "lod_index"sv || name == "invulnerable_ticks"sv ||
-                name == "hurt_direction"sv || name == "texture_frame_index"sv)
+                name == "spellcolor"sv || name == "lod_index"sv || name == "hurt_direction"sv ||
+                name == "texture_frame_index"sv)
                 return num(name == "hurt_direction"sv ? 0 : 0);
+            if (name == "invulnerable_ticks"sv)
+                return num(e.invulnerableTicks);
             if (name == "hurt_time"sv)
                 return num(c.hurtTime);
             if (name == "sit_amount"sv)
@@ -565,7 +591,7 @@ namespace perlin::entity {
             if (name == "lie_amount"sv)
                 return num(c.lieAmount);
             if (name == "swell_amount"sv)
-                return num(c.swellAmount);
+                return num(c.swellAmount * 30.0 / 28.0);
             if (name == "standing_scale"sv)
                 return num(90.0 / 63.0 - (90.0 / 63.0 - 1.0) * c.standAmount);
             if (name == "sleep_rotation"sv)
@@ -630,7 +656,7 @@ namespace perlin::entity {
             if (name == "swelling_dir"sv)
                 return num(e.Has(flag::Ignited) ? 1.0 : -1.0);
             if (name == "fuse_time"sv)
-                return num(e.Has(flag::Ignited) ? c.swellAmount * 30.0 : -1.0);
+                return num(e.fuseTicks);
             if (name == "ticks_since_last_kinetic_weapon_hit"sv)
                 return num(-1);
             [[fallthrough]];
@@ -640,29 +666,43 @@ namespace perlin::entity {
                 return true;
             }
             if (name == "life_span"sv)
-                return num(22);
+                return num(std::max(e.limitedLife.value_or(22), 0));
             if (name == "is_crawling"sv)
                 return yes(e.crawling);
-            if (name == "is_in_lava"sv || name == "is_searching"sv || name == "is_sniffing"sv ||
-                name == "is_sonic_boom"sv || name == "is_shaking_wetness"sv ||
-                name == "has_dash_cooldown"sv || name == "has_player_rider"sv ||
-                name == "can_damage_nearby_mobs"sv || name == "is_riding_any_entity_of_type"sv ||
-                name == "has_any_leashed_entity_of_type"sv || name == "timer_flag_1"sv ||
-                name == "timer_flag_2"sv || name == "timer_flag_3"sv)
+            if (name == "is_in_lava"sv || name == "is_shaking_wetness"sv || name == "has_player_rider"sv ||
+                name == "has_any_leashed_entity_of_type"sv)
                 return yes(false);
-            if (name == "kinetic_weapon_delay"sv || name == "kinetic_weapon_dismount_duration"sv ||
-                name == "kinetic_weapon_knockback_duration"sv || name == "kinetic_weapon_damage_duration"sv ||
-                name == "key_frame_lerp_time"sv || name == "heartbeat_phase"sv || name == "overlay_alpha"sv ||
-                name == "time_since_last_vibration_detection"sv || name == "trade_tier"sv ||
+            if (name == "is_riding_any_entity_of_type"sv)
+                return yes(!e.vehicleType.empty() && std::ranges::any_of(args, [&](const Value& type) {
+                    return type.isString &&
+                           str::StripNamespace(str::Lower(type.s)) == str::StripNamespace(e.vehicleType);
+                }));
+            if (name.starts_with("kinetic_weapon_"sv)) {
+                const auto* spear = perlin::bedrock::FindSpear(e.mainHand);
+                return num(!spear                                          ? 0
+                           : name == "kinetic_weapon_delay"sv              ? spear->raiseTicks
+                           : name == "kinetic_weapon_dismount_duration"sv  ? spear->dismountTicks
+                           : name == "kinetic_weapon_knockback_duration"sv ? spear->knockbackTicks
+                                                                           : spear->damageTicks);
+            }
+            if (name == "heartbeat_phase"sv)
+                return num(e.beatLength > 0
+                               ? std::min((e.beatTicks + c.partial) / static_cast<float>(e.beatLength), 1.0f)
+                               : 0.0f);
+            if (name == "overlay_alpha"sv)
+                return num(e.spawnOverlay);
+            if (name == "time_since_last_vibration_detection"sv)
+                return num(e.vibrationTicks < 0 ? -1.0f : (e.vibrationTicks + c.partial) * 0.05f);
+            if (name == "key_frame_lerp_time"sv || name == "trade_tier"sv ||
                 name == "surface_particle_texture_coordinate"sv ||
                 name == "surface_particle_texture_size"sv || name == "bone_origin"sv ||
                 name == "bone_rotation"sv || name == "bone_aabb"sv)
                 return num(0);
 
             if (name == "is_item_equipped"sv) {
-                const std::string item =
-                    args.empty() ? e.mainHand : (args[0].n == 1.0 ? e.offHand : e.mainHand);
-                return yes(!item.empty());
+                const bool off =
+                    !args.empty() && (args[0].isString ? args[0].s == "off_hand" : args[0].n == 1.0);
+                return yes(!EmptyHand(off ? e.offHand : e.mainHand));
             }
             if (molang::ItemUseQuery(name, args, out, c.using_, c.useOffhand, c.usedTicks, c.maxUseTicks))
                 return true;
@@ -684,6 +724,13 @@ namespace perlin::entity {
                         str::StripNamespace(str::Lower(args[i].s)) == str::StripNamespace(item))
                         return yes(true);
                 return yes(false);
+            }
+            if (name == "equipped_item_any_tag"sv && args.size() >= 2 && args[0].isString) {
+                const std::string item = SlotItem(e, args[0], 0);
+                return yes(perlin::bedrock::FindSpear(item) &&
+                           std::any_of(args.begin() + 1, args.end(), [](const Value& tag) {
+                               return tag.isString && str::StripNamespace(tag.s) == "is_spear";
+                           }));
             }
             if (name == "equipped_item_any_tag"sv || name == "equipped_item_all_tags"sv ||
                 name == "equipped_item_is_attachable"sv)

@@ -4,19 +4,22 @@
 #include "client/systems/actor/system/java/FallingSystem.hpp"
 #include "client/systems/actor/system/java/ProjectileSystem.hpp"
 #include "client/systems/actor/system/shared/DroppedItemSystem.hpp"
+#include "client/systems/actor/system/shared/FlightHistorySystem.hpp"
 #include "client/systems/actor/system/shared/InterpolationSystem.hpp"
+#include "client/systems/actor/system/shared/MobStateSystem.hpp"
 #include "client/systems/actor/system/shared/SquishSystem.hpp"
 #include "client/systems/actor/system/shared/StartTickSystem.hpp"
 
 namespace perlin::entity {
     namespace {
         constexpr System release189[]{
-            system<startTick>,          system<squish>,   system<interpolate>, system<moveDroppedItems>,
-            system<flyJavaProjectiles>, system<fallJava>,
+            system<startTick>,    system<squish>,           system<tickMobStates>,      system<interpolate>,
+            system<recordFlight>, system<moveDroppedItems>, system<flyJavaProjectiles>, system<fallJava>,
         };
 
         constexpr System withPaddles[]{
-            system<startTick>,        system<rowBoats>,           system<squish>,   system<interpolate>,
+            system<startTick>,        system<rowBoats>,           system<squish>,
+            system<tickMobStates>,    system<interpolate>,        system<recordFlight>,
             system<moveDroppedItems>, system<flyJavaProjectiles>, system<fallJava>,
         };
     }

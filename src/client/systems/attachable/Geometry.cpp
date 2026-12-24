@@ -230,6 +230,64 @@ namespace perlin::attachable {
         return {-glm::degrees(x), glm::degrees(y), -glm::degrees(z)};
     }
 
+    namespace {
+        bool OlderThan113(const Json& doc) {
+            const Json* version = doc.Find("format_version");
+            int major = 0, minor = 0;
+            std::sscanf(version ? version->StringOr("").c_str() : "", "%d.%d", &major, &minor);
+            return major < 1 || (major == 1 && minor <= 12);
+        }
+
+        // The game itself joins the limbs of an old dragon model and copies its neck piece along the neck and tail.
+        void AssembleDragon(Geometry& g) {
+            static const std::map<std::string_view, std::string_view> kLimbs{
+                {"wingtip", "wing"},           {"wingtip1", "wing1"},          {"frontlegtip", "frontleg"},
+                {"frontlegtip1", "frontleg1"}, {"rearlegtip", "rearleg"},      {"rearlegtip1", "rearleg1"},
+                {"frontfoot", "frontlegtip"},  {"frontfoot1", "frontlegtip1"}, {"rearfoot", "rearlegtip"},
+                {"rearfoot1", "rearlegtip1"}};
+            constexpr float wingSweep = 14.3f;
+            const glm::vec3 origin(0.0f, 24.0f, 0.0f);
+            std::map<std::string, glm::vec3, std::less<>> pivots;
+            for (const Bone& bone : g.bones)
+                pivots[bone.name] = bone.pivot;
+            const std::function<glm::vec3(std::string_view)> placed = [&](std::string_view name) {
+                const auto limb = kLimbs.find(name);
+                const glm::vec3 own = pivots.find(name)->second;
+                return limb == kLimbs.end() || !pivots.contains(limb->second)
+                           ? own
+                           : placed(limb->second) + own - origin;
+            };
+            std::vector<Bone> pieces;
+            for (Bone& bone : g.bones) {
+                const auto limb = kLimbs.find(bone.name);
+                if (bone.parentName.empty() && bone.name != "root")
+                    bone.parentName = limb == kLimbs.end() ? "root" : limb->second;
+                const glm::vec3 shift = placed(bone.name) - bone.pivot;
+                bone.pivot += shift;
+                for (Cube& cube : bone.cubes) {
+                    cube.origin += shift;
+                    cube.pivot += shift;
+                }
+                if (bone.name == "wing" || bone.name == "wing1")
+                    bone.rotation.y += wingSweep;
+                if (bone.name == "wing1")
+                    bone.rotation.z += 180.0f;
+                if (bone.name == "neck")
+                    for (const auto& [part, count] : {std::pair("neck", 5), std::pair("tail", 12)})
+                        for (int i = 1; i <= count; ++i) {
+                            pieces.push_back(bone);
+                            pieces.back().name = part + std::to_string(i);
+                        }
+            }
+            if (pieces.empty())
+                return;
+            std::erase_if(g.bones, [](const Bone& bone) {
+                return bone.name == "neck";
+            });
+            std::ranges::move(pieces, std::back_inserter(g.bones));
+        }
+    }
+
     void GeometryLibrary::Load(const std::string& text) {
         Json doc;
         std::string error;
@@ -262,6 +320,8 @@ namespace perlin::attachable {
                 }
                 if (const Json* bones = entry.Find("bones"); bones && bones->IsArray())
                     ParseBones(*bones, g);
+                if (g.id == "geometry.dragon" && OlderThan113(doc))
+                    AssembleDragon(g);
                 geometries[g.id] = std::move(g);
             }
         }

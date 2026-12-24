@@ -214,6 +214,12 @@ namespace perlin {
 
             if (p.eventId == EntityEventPacketEventId::ArmSwing && !self)
                 entities.Swing(p.runtimeEntityId);
+            if (p.eventId == EntityEventPacketEventId::VibrationDetected)
+                entities.DetectVibration(p.runtimeEntityId);
+            if (p.eventId == EntityEventPacketEventId::IronGolemOfferFlower ||
+                p.eventId == EntityEventPacketEventId::IronGolemWithdrawFlower)
+                entities.SetOfferFlower(p.runtimeEntityId,
+                                        p.eventId == EntityEventPacketEventId::IronGolemOfferFlower);
         });
 
         game.On<UpdateAttributesPacket>([&game](const UpdateAttributesPacket& p) {

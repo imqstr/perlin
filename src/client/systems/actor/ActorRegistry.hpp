@@ -79,11 +79,14 @@ namespace perlin::entity {
 
         void assignType(entt::entity actor, const std::string& type) {
             world.get<Actor>(actor).type = type;
-            const bool slime = type == "minecraft:slime" || type == "minecraft:magma_cube";
+            const bool slime =
+                type == "minecraft:slime" || type == "minecraft:magma_cube" || type.ends_with(":sulfur_cube");
             set<Squish>(actor, slime);
             set<SquishView>(actor, slime);
             set<Rowing>(actor, type == "minecraft:boat" || type == "minecraft:chest_boat");
-            set<Boss>(actor, type == "minecraft:wither" || type == "minecraft:ender_dragon");
+            const bool dragon = type == "minecraft:ender_dragon";
+            set<Boss>(actor, type == "minecraft:wither" || dragon);
+            set<FlightHistory>(actor, dragon);
         }
 
         template <class Visit> void visitBosses(Visit&& visit) {

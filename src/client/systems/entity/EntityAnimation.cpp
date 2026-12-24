@@ -258,7 +258,7 @@ namespace perlin::entity {
             while (v.limbAcc >= 0.05 && ticks < 8) {
                 v.limbAcc -= 0.05;
                 ticks++;
-                if (bedrockPlayer)
+                if (bedrockPlayer || !e.isPlayer)
                     v.swimBlend.Tick(e);
                 if (remotePlayer)
                     v.remotePlayerSwing.Tick(swingTicks(v.remotePlayerSwing.offhand));
@@ -390,10 +390,13 @@ namespace perlin::entity {
         v.hurtTimer = std::max(0.0f, v.hurtTimer - dt);
         bool deathPoof = false;
         if (e.dying) {
-            const bool fallen = v.deathTime >= 1.0f;
-            v.deathTime = std::min(v.deathTime + dt, 1.0f);
-            v.hurtTimer = 0.5f;
-            deathPoof = !fallen && v.deathTime >= 1.0f && !(e.isSelf && in.firstPerson);
+            v.deathFall = look == PlayerLook::Java ? 90.0f : v.traits.bedrockDeathFall;
+            v.deathSeconds = v.deathFall == 0.0f ? 10.0f : 1.0f;
+            const bool fallen = v.deathTime >= v.deathSeconds;
+            v.deathTime = std::min(v.deathTime + dt, v.deathSeconds);
+            if (!e.flightFrames) // a dragon dissolves instead of turning red
+                v.hurtTimer = 0.5f;
+            deathPoof = !fallen && v.deathTime >= v.deathSeconds && !(e.isSelf && in.firstPerson);
         } else
             v.deathTime = 0.0f;
         const auto ease = [&](float& value, bool on, float seconds) {

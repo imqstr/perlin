@@ -19,6 +19,7 @@ namespace perlin::entity {
         bool labelWhileHidden = false;
         bool fishingLine = false;
         bool lightning = false;
+        bool watchesTarget = false;
 
         bool nativeActions = false;
         bool crowdPose = false;

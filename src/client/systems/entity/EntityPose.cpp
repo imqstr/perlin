@@ -4,6 +4,7 @@
 #include "client/systems/entity/HeldItemView.hpp"
 #include "client/systems/entity/HeldUse.hpp"
 #include "client/systems/entity/EntityHost.hpp"
+#include "client/systems/entity/MobVariables.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
@@ -227,13 +228,16 @@ namespace perlin::entity {
         host.yawSpeed = v.yawSpeed;
         host.standAmount = v.standAmount;
         host.sitAmount = v.sitAmount;
-        host.swimAmount =
-            nativePlayerActor ? v.swimBlend.Sample(static_cast<float>(v.limbAcc / 0.05)) : v.swimAmount;
+        const bool bedrockMob = !e.isPlayer && !javaLook;
+        host.swimAmount = nativePlayerActor || bedrockMob
+                              ? v.swimBlend.Sample(static_cast<float>(v.limbAcc / 0.05))
+                              : v.swimAmount;
         host.swimTime = v.swimTime;
         host.lieAmount = v.lieAmount;
         host.swellAmount = v.swellAmount;
         host.hurtTime = v.hurtTimer * 20.0f;
         host.deathTicks = v.deathTime * 20.0f;
+        host.attackTime = v.attackTime;
         host.pos = v.pos;
         host.camera = in.camera;
         host.cameraYaw = in.cameraYaw;
@@ -342,6 +346,8 @@ namespace perlin::entity {
             vars.SetNumber(kXRotation, v.pitch);
             vars.SetNumber(kPaperDoll, paperDoll);
             vars.SetNumber(kSpear, 0);
+            if (bedrockMob)
+                SetMobVariables(host, vars);
             applyOverrides();
             if (!v.initialised) {
                 v.initialised = true;
@@ -350,6 +356,10 @@ namespace perlin::entity {
                     s->Eval(scope);
             }
             applyOverrides();
+            // A pose can be reused for a few frames, and its scripts count in seconds.
+            if (v.scriptsAt >= 0.0 && in.time >= v.scriptsAt)
+                host.dt = static_cast<float>(std::min(in.time - v.scriptsAt, 0.25));
+            v.scriptsAt = in.time;
             for (const auto& s : def->preAnimation)
                 s->Eval(scope);
             applyOverrides();

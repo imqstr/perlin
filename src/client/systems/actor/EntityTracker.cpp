@@ -392,6 +392,51 @@ namespace perlin::entity {
         }
     }
 
+    void EntityTracker::SetChargeAmount(uint64_t rid, int amount) {
+        if (auto* entity = FindActor(rid))
+            entity->chargeAmount = amount;
+    }
+
+    void EntityTracker::SetLimitedLife(uint64_t rid, int ticks) {
+        if (auto* entity = FindActor(rid))
+            entity->limitedLife = ticks;
+    }
+
+    void EntityTracker::SetShulkerPeek(uint64_t rid, int percent) {
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<ShulkerShell>(actor).peekTarget = std::clamp(percent, 0, 100);
+    }
+
+    void EntityTracker::SetShulkerFace(uint64_t rid, int face) {
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<ShulkerShell>(actor).attachFace = face;
+    }
+
+    void EntityTracker::SetWitherInvulnerable(uint64_t rid, int ticks) {
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<WitherState>(actor).invulnerableTicks = ticks;
+    }
+
+    void EntityTracker::SetWitherAerialAttack(uint64_t rid, bool aerial) {
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<WitherState>(actor).aerialAttack = aerial;
+    }
+
+    void EntityTracker::SetHeartbeatInterval(uint64_t rid, int ticks) {
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<WardenSenses>(actor).heartbeatInterval = std::max(ticks, 0);
+    }
+
+    void EntityTracker::DetectVibration(uint64_t rid) {
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<WardenSenses>(actor).vibrationTicks = 0;
+    }
+
+    void EntityTracker::SetOfferFlower(uint64_t rid, bool offer) {
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<OfferFlower>(actor).offerFlowerTicks = offer ? 400 : 0;
+    }
+
     void EntityTracker::SetHealth(uint64_t rid, float health) {
         const auto actor = actors->find(rid);
         if (actor == entt::null)
@@ -473,10 +518,14 @@ namespace perlin::entity {
     }
 
     void EntityTracker::Swing(uint64_t rid, std::optional<bool> offhand) {
-        if (auto* entity = FindActor(rid)) {
-            entity->swingSerial++;
-            entity->swingOffhand = offhand;
-        }
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
+            return;
+        auto& entity = actors->world.get<Actor>(actor);
+        entity.swingSerial++;
+        entity.swingOffhand = offhand;
+        if (!entity.isPlayer)
+            actors->world.get_or_emplace<AttackAnimation>(actor).attackTicks = 10;
     }
 
     void EntityTracker::SetSwingEffect(uint64_t rid, int effectId, int amplifier,
