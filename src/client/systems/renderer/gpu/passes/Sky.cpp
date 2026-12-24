@@ -240,13 +240,11 @@ namespace perlin {
             const glm::mat4 pose = celestial * rotation;
             const conduit::buffer_handle box =
                 slot < customSkyVb.size() && customSkyVb[slot] ? customSkyVb[slot] : customSkyBox;
-            for (int side = 0; side < 6; side++) {
-                SetMatrix(glm::value_ptr(pose));
-                uni.Vec4("u_modulator", mod[0], mod[1], mod[2], mod[3]);
-                BindTexture("s_sky", customSkyTex[slot].handle, gpu::SamplerKind::LinearMipClamp);
-                Submit(View::World, s, {box, static_cast<uint64_t>(side) * 4 * sizeof(TextureVertex)}, &quad,
-                       conduit::index_type::u16, 0, 6);
-            }
+            SetMatrix(glm::value_ptr(pose));
+            uni.Vec4("u_modulator", mod[0], mod[1], mod[2], mod[3]);
+            BindTexture("s_sky", customSkyTex[slot].handle, gpu::SamplerKind::LinearMipClamp);
+            const Source quads{starIdx, 0};
+            Submit(View::World, s, {box, 0}, &quads, conduit::index_type::u16, 0, kBoxIndices);
         }
     }
 
