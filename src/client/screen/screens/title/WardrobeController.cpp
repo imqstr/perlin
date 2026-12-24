@@ -227,7 +227,7 @@ namespace perlin::screen {
         if (deps.live && (deps.live->gameEdition() == SessionEdition::Bedrock || javaCompatible)) {
             if (deps.live->gameEdition() == SessionEdition::Bedrock)
                 ApplyDefaultSkin(loaded, deps.uiAssets.VanillaRoot());
-            deps.live->SetSkin(std::move(loaded));
+            deps.live->Connection().skin = std::move(loaded);
             deps.live->SendSkinUpdate();
         }
         // A Java account's skin and cape live on its Minecraft profile: upload the chosen skin

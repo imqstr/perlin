@@ -110,7 +110,7 @@ namespace perlin::screen {
         double hudRetry = 0;
         bool hudBootstrap = false;
 
-        GameSession::ScreenAnimation screenAnimation;
+        session::ScreenAnimation screenAnimation;
         GuiDataState::Notice pickNotice;
         int pickNoticeTicks = 0;
         void DrawPaperDoll(FrameContext& f, int fbW, int fbH);

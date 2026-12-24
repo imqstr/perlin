@@ -53,7 +53,7 @@ namespace perlin::screen {
                                 (host.hudState.health <= 0.0f || live->Player().DeathPending()));
         if (live && live->Player().DeathPending() && host.hudState.health > 0.0f && IsOpen() &&
             std::chrono::steady_clock::now() - openedAt > std::chrono::seconds(2))
-            live->ClearDeath();
+            live->Player().deathPending = false;
         const auto now = std::chrono::steady_clock::now();
 
         if (dead && respawnSent) {

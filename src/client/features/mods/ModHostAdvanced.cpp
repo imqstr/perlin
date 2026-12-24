@@ -231,8 +231,8 @@ namespace perlin {
             if (!modLive)
                 return Status::Unavailable;
             std::vector<abi::PacketCount> list;
-            for (const auto& [id, n] : modLive->PacketCounts())
-                list.push_back({id, n});
+            for (const auto& [id, n] : modLive->Stats().PacketCounts())
+                list.push_back({id, static_cast<uint32_t>(n)});
             w.write(list);
             return Status::Ok;
         });
@@ -293,8 +293,8 @@ namespace perlin {
         std::vector<uint32_t> outgoing;
         collectPacketDrops(modAdv.outDrops, outgoing);
         if (deps.session) {
-            deps.session->SetDroppedPackets(std::move(incoming));
-            deps.session->SetDroppedOutgoing(std::move(outgoing));
+            deps.session->Observers().SetDroppedPackets(std::move(incoming));
+            deps.session->Observers().SetDroppedOutgoing(std::move(outgoing));
         }
     }
 }

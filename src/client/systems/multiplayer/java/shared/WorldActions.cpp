@@ -54,12 +54,12 @@ namespace perlin {
             return ResolveBlock(16);
         if (play.blocksKnown[value])
             return play.blocks[value];
-        const auto& registry = game.blockPalette.Registry();
+        const auto& registry = game.Palette().Registry();
         const auto& rules = game.javaSession->Rules();
         const auto name = rules.blockName(value);
         if (name.ends_with("_shulker_box")) {
             play.blocksKnown[value] = true;
-            return play.blocks[value] = game.blockPalette.ShulkerBox(name, value & 7);
+            return play.blocks[value] = game.Palette().ShulkerBox(name, value & 7);
         }
         uint16_t local = registry.FindMatching(name, rules.blockProperties(value));
         // 1.12.2 names that Bedrock spells differently (these fell back to stone).
@@ -97,21 +97,21 @@ namespace perlin {
             mapped = found->second;
         else {
             const auto appearance = java::LegacyAppearance(key);
-            const auto id = game.blockPalette.Registry().FindMatching(appearance.first, appearance.second);
+            const auto id = game.Palette().Registry().FindMatching(appearance.first, appearance.second);
             mapped = id ? id : ResolveBlock(*raw);
             if (play.appearanceCache.size() < 16384)
                 play.appearanceCache.emplace(key, mapped);
         }
-        game.netLevel.SetJavaAppearance(x, y, z, mapped);
+        game.NetLevel().SetJavaAppearance(x, y, z, mapped);
     }
 
     void java::WorldActions::RefreshColumnBorder(int cx, int cz) {
-        JavaBlockSnapshotReader reader(game.netLevel);
+        JavaBlockSnapshotReader reader(game.NetLevel());
         // Also refresh already-loaded columns when an adjacent column arrives or unloads.
         for (const auto& side : std::array<std::array<int, 4>, 4>{
                  {{-1, 0, 15, -1}, {1, 0, 0, -1}, {0, -1, -1, 15}, {0, 1, -1, 0}}}) {
             const int nx = cx + side[0], nz = cz + side[1];
-            auto states = game.netLevel.JavaStatesSnapshot(nx, nz);
+            auto states = game.NetLevel().JavaStatesSnapshot(nx, nz);
             if (!states)
                 continue;
             for (int sy = 0; sy < 16; ++sy)
@@ -131,15 +131,15 @@ namespace perlin {
         if (y < dimension.Bottom() || y >= dimension.Top())
             return;
 
-        auto previous = game.netLevel.GetJavaBlock(x, y, z);
+        auto previous = game.NetLevel().GetJavaBlock(x, y, z);
         if (previous && (*previous >> 4) != (state >> 4))
-            game.blockEntities.Remove(x, y, z);
-        game.netLevel.SetJavaBlock(x, y, z, ResolveBlock(state), state);
+            game.BlockEntities().Remove(x, y, z);
+        game.NetLevel().SetJavaBlock(x, y, z, ResolveBlock(state), state);
 
         if (!game.javaSession->Rules().statesNeedNeighbours)
             return;
 
-        JavaBlockSnapshotReader reader(game.netLevel);
+        JavaBlockSnapshotReader reader(game.NetLevel());
         for (int dz = -1; dz <= 1; ++dz)
             for (int dx = -1; dx <= 1; ++dx)
                 RefreshAppearance(x + dx, y, z + dz, reader);
@@ -181,15 +181,15 @@ namespace perlin {
                         &*column))
             return false;
         if (column->full)
-            game.blockEntities.RemoveChunk(column->x, column->z);
+            game.BlockEntities().RemoveChunk(column->x, column->z);
         for (const auto& tile : tiles)
-            game.blockEntities.Set(tile.x, tile.y, tile.z, tile.nbt);
+            game.BlockEntities().Set(tile.x, tile.y, tile.z, tile.nbt);
         return true;
     }
 
     bool java::WorldActions::ReadColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full,
                                         const java::v1122::Column* modern) {
-        auto& level = game.netLevel;
+        auto& level = game.NetLevel();
 
         if (!SaneColumn(x, z) || (!modern && in.Remaining() < java::ColumnBytes(mask, sky, full)))
             return false;
@@ -287,7 +287,7 @@ namespace perlin {
             if (!level.SetJavaColumn(x, z, prepared, std::move(states), std::move(lighting), mask, full,
                                      target))
                 return false;
-            JavaBlockSnapshotReader reader(game.netLevel);
+            JavaBlockSnapshotReader reader(game.NetLevel());
             for (const auto& c : contextual)
                 RefreshAppearance(c[0], c[1], c[2], reader);
             // Partial sections can change a door or tall plant crossing a section boundary.
@@ -308,7 +308,7 @@ namespace perlin {
                     }
             RefreshColumnBorder(x, z);
             level.MarkComplete(x, z);
-            ++game.loadProgress.chunksReceived;
+            ++game.Loading().chunksReceived;
         }
         return ok;
     }
@@ -330,13 +330,13 @@ namespace perlin {
     }
 
     std::pair<std::string, std::string> java::WorldActions::TabDecoration() const {
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
 
         return {uiState.javaTabHeader, uiState.javaTabFooter};
     }
 
     std::vector<perlin::session::TabPlayer> java::WorldActions::TabPlayers() const {
-        auto players = game.serverUi.PlayerList();
+        auto players = game.ServerUi().PlayerList();
         auto key = [&](const perlin::session::TabPlayer& p) {
             auto* team = game.javaPlay.teams.Find(p.name);
             return std::tuple(p.javaGameMode == 3, team ? team->id : std::string{}, p.name);
@@ -351,9 +351,9 @@ namespace perlin {
     }
 
     void java::WorldActions::SetSleeping(uint64_t eid, bool asleep) {
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
-        if (eid == game.motionState.runtimeId) {
+        if (eid == game.Movement().runtimeId) {
             const auto flag = proto::FlagsMetadataFlags2::Sleeping;
             if (asleep)
                 player.ownFlagWords[1] |= flag;
@@ -361,7 +361,7 @@ namespace perlin {
                 player.ownFlagWords[1] &= ~static_cast<uint64_t>(flag);
             player.ownFlagWordsKnown[1] = true;
         }
-        game.entities.SetSleeping(eid, asleep, true);
+        game.Entities().SetSleeping(eid, asleep, true);
     }
 
     void java::WorldActions::PredictBreak(int x, int y, int z) {
@@ -383,7 +383,7 @@ namespace perlin {
 
     std::optional<std::string> java::WorldActions::NameTag(const entity::Entity& e, bool pointed,
                                                            bool withinScoreRange, bool ridden) const {
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
         auto& play = game.javaPlay;
 
         if (e.spectator || e.isItem || e.dying || e.scale <= 0)
@@ -430,7 +430,7 @@ namespace perlin {
         // without a team the player must be visible and carry no passenger.
         const auto* team = play.teams.Find(e.name);
         if (team) {
-            if (!play.teams.NameVisible(e.name, game.playerName, false))
+            if (!play.teams.NameVisible(e.name, game.Connection().playerName, false))
                 return std::nullopt;
         } else if (ridden || (e.HiddenByMetadata() && game.GameType() != 6))
             return std::nullopt;
@@ -455,14 +455,14 @@ namespace perlin {
             {java::UsingItem, entity::flag::UsingItem}, {java::Invisible, entity::flag::Invisible},
             {java::Swimming, entity::flag::Swimming},   {java::Gliding, entity::flag::Gliding}};
 
-        auto& player = game.playerState;
-        auto& entities = game.entities;
+        auto& player = game.Player();
+        auto& entities = game.Entities();
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();
 
         entity::Entity e;
         const bool known = entities.Find(eid, e);
-        const bool local = eid == game.motionState.runtimeId;
+        const bool local = eid == game.Movement().runtimeId;
         uint64_t flags = known ? e.flags : 0;
         if (local) {
             flags = player.ownFlagWords[0];
@@ -545,7 +545,7 @@ namespace perlin {
                 const auto name = rules.itemName(field.item);
                 uint32_t block = 0;
                 if (field.item.id <= rules.lastBlockItem)
-                    block = static_cast<uint32_t>(game.blockPalette.RuntimeId(ResolveBlock(
+                    block = static_cast<uint32_t>(game.Palette().RuntimeId(ResolveBlock(
                         static_cast<uint16_t>((field.item.id << 4) | (field.item.damage & 15)))));
                 entities.AddItem(eid, eid, e.pos, name, field.item.count, field.item.damage, block, false,
                                  game.javaInventory.DescribeItem(field.item).headTexture);
@@ -559,7 +559,7 @@ namespace perlin {
                 entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(field.integer & 7));
                 break;
             case Kind::RocketTarget: {
-                if (field.integer > 0 && uint64_t(field.integer) == game.motionState.runtimeId)
+                if (field.integer > 0 && uint64_t(field.integer) == game.Movement().runtimeId)
                     play.attachedRockets.insert(eid);
                 else
                     play.attachedRockets.erase(eid);
@@ -600,11 +600,11 @@ namespace perlin {
                                          const std::shared_ptr<const entity::SkinData>& data) {
         if (!data)
             return;
-        for (auto& p : game.serverUi.tabPlayers)
+        for (auto& p : game.ServerUi().tabPlayers)
             if (p.uuid == uuid)
                 p.skin = data;
-        game.entities.SetSkin(uuid, data);
-        if (uuid == game.connectionState.playerUuid && !game.javaPlay.localAppearance &&
+        game.Entities().SetSkin(uuid, data);
+        if (uuid == game.Connection().playerUuid && !game.javaPlay.localAppearance &&
             !data->skinRgba.empty()) {
             LoadedSkin loaded;
             loaded.skinWidth = data->skinWidth;
@@ -616,7 +616,7 @@ namespace perlin {
             loaded.slimArms = data->slim;
             loaded.skinId = data->skinId;
             loaded.capeId = data->capeRgba.empty() ? "" : std::to_string(data->serial);
-            game.SetSkin(std::move(loaded));
+            game.Connection().skin = std::move(loaded);
         }
     }
 
@@ -651,7 +651,7 @@ namespace perlin {
             return req.uuid == uuid;
         });
         if (play.skinQueue.size() < 512) {
-            if (uuid == game.connectionState.playerUuid)
+            if (uuid == game.Connection().playerUuid)
                 play.skinQueue.push_front({uuid, textures});
             else
                 play.skinQueue.push_back({uuid, textures});
@@ -705,22 +705,22 @@ namespace perlin {
     }
 
     bool java::WorldActions::Predict1201(int x, int y, int z, java::v763::VerifiedBlock block) {
-        const auto states = game.netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
+        const auto states = game.NetLevel().JavaStatesSnapshot(x >> 4, z >> 4);
         const auto dimension = Dimension1201();
         const int section = (y >> 4) - dimension.bottom;
         if (!states || !game.javaPlay.sequence || section < 0 || section >= dimension.sections)
             return false;
 
-        const java::v763::VerifiedBlock original{game.netLevel.GetBlock(x, y, z), states->Get(x, y, z),
+        const java::v763::VerifiedBlock original{game.NetLevel().GetBlock(x, y, z), states->Get(x, y, z),
                                                  states->WireState(x, y, z)};
         game.javaPlay.predictions.Predict({x, y, z}, game.javaPlay.sequence, original,
                                           game.javaPlay.position);
-        game.netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
+        game.NetLevel().SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
         return true;
     }
 
     bool java::WorldActions::Allied(const std::string& member) const {
-        const auto* own = game.javaPlay.teams.Find(game.playerName);
+        const auto* own = game.javaPlay.teams.Find(game.Connection().playerName);
         return own && game.javaPlay.teams.Find(member) == own;
     }
 }

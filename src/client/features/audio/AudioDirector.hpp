@@ -35,7 +35,7 @@ namespace perlin::audio {
             const Camera& camera;
             const LocalPlayer& player;
             BlockPalette& palette;
-            std::function<void(const GameSession::SoundRequest&)> noteSound;
+            std::function<void(const session::SoundRequest&)> noteSound;
             std::function<std::string()> vanillaRoot;
             std::function<std::vector<std::string>()> packDirectories;
             std::function<int()> random;
@@ -57,7 +57,7 @@ namespace perlin::audio {
         void UpdateListener(GameSession* live, bool background);
         void DispatchRequests(GameSession& live);
         void UpdateMovement(GameSession& live, float dt);
-        bool EchoesLocalPlace(const GameSession::SoundRequest& r, const std::string& lowered) const;
+        bool EchoesLocalPlace(const session::SoundRequest& r, const std::string& lowered) const;
 
         Deps deps;
         Subtitles subtitles;

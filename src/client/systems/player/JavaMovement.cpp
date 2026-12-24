@@ -161,7 +161,7 @@ namespace perlin {
 
         int jumpBoost = 0, levitation = 0;
         bool blind = false, slowFalling = false, dolphinsGrace = false;
-        for (const auto& effect : session.GetEffects()) {
+        for (const auto& effect : session.Player().EffectsAt(session.Movement().LastAuthTick())) {
             if (effect.id == 8)
                 jumpBoost = effect.amplifier + 1;
             if (effect.id == 15)
@@ -196,7 +196,7 @@ namespace perlin {
         const bool asleep = session.Player().Sleeping();
         const bool spectator = session.Spectator();
         const bool mayFly = session.Player().MayFly();
-        const auto vitals = session.GetVitals();
+        const auto& vitals = session.Player().vitals;
         const auto flag = [&]<class Flag>(Flag, bool on) {
             movement::setFlag<Flag>(actors, self, on);
         };
@@ -206,17 +206,17 @@ namespace perlin {
         flag(movement::FlightToggleEnabled{}, mayFly && !spectator);
         flag(movement::Hungry{}, vitals.known && vitals.hunger <= 6 && !mayFly);
         flag(movement::ServerGliding{}, session.Player().ServerGliding());
-        flag(movement::ArmorFlyEnabled{}, EnablesFlight(session.GetArmorItem(1)));
+        flag(movement::ArmorFlyEnabled{}, EnablesFlight(session.Carried().inventory.armor[1]));
         // EntityPlayerSP.isSneaking: movementInput.sneak && !sleeping.
         flag(movement::Sneaking{}, actors.get<movement::SneakInput>(self).held && !asleep);
 
         actors.emplace_or_replace<java::MovementAttribute>(self, session.javaPlayer.SpeedAttribute());
         actors.emplace_or_replace<movement::ArmorPerks>(
             self, movement::ArmorPerks{
-                      .depthStrider = session.WaterWalkSpeedEnchant(),
-                      .swiftSneak = session.SwiftSneakEnchant(),
-                      .soulSpeed = session.SoulSpeedEnchant() > 0,
-                      .leatherBoots = session.GetArmorItem(3).name == "minecraft:leather_boots",
+                      .depthStrider = session.Carried().WaterWalkSpeedEnchant(session.Rules().depthStrider),
+                      .swiftSneak = session.Carried().SwiftSneakEnchant(),
+                      .soulSpeed = session.Carried().SoulSpeedEnchant() > 0,
+                      .leatherBoots = session.Carried().inventory.armor[3].name == "minecraft:leather_boots",
                   });
         actors.emplace_or_replace<movement::AttachedRockets>(self, session.javaPlayer.AttachedRocketCount());
         state.yaw = javaYaw;
@@ -237,7 +237,7 @@ namespace perlin {
         if (!session.Spectator())
             session.Entities().SnapshotJavaCollisionBoxes(
                 session.Movement().RidingUid(), terrain.obstacles,
-                static_cast<java::Version>(session.ServerProtocol()));
+                static_cast<java::Version>(session.Connection().Protocol()));
         terrain.addLids(session.NetLevel().ShulkerLids());
         actors.ctx().insert_or_assign(std::move(terrain));
     }
@@ -276,7 +276,7 @@ namespace perlin {
         const auto& stick = actors.get<movement::StickInput>(self);
         const bool jump = actors.get<movement::JumpInput>(self).held;
         const bool sneak = actors.get<movement::SneakInput>(self).held;
-        GameSession::MoveInput packet;
+        movement::MoveInput packet;
         packet.javaPosition = std::array<double, 3>{state.x, state.y, state.z};
         packet.position[0] = static_cast<float>(state.x);
         packet.position[1] = static_cast<float>(state.y);
@@ -401,7 +401,7 @@ namespace perlin {
     void LocalPlayer::TickJava(GameSession& joined, const InputManager& input, const Camera& camera,
                                const physics::World& world, const BeforeTick& beforeTick) {
         auto& session = java::Of(joined);
-        session.TickItemCooldowns();
+        session.Cooldowns().running.Tick();
         // Minecraft.runTick: the controller syncs the held item, received packets are applied
         // (the server's sprint flag), then key bindings, clicks and the held-block controller
         // run before the player entity's update sends its movement packets.

@@ -28,12 +28,12 @@ namespace perlin::interaction {
             recorded.reset();
         }
         const bool java = live.gameEdition() == SessionEdition::Java;
-        using Event = GameSession::ReplayClientEvent;
+        using Event = session::ReplayClientEvent;
         std::vector<Event> events;
-        live.TakeReplayClientEvents(events);
+        live.Observers().TakeReplayClientEvents(events);
         for (const Event& event : events) {
             if (event.kind == Event::Kind::Hotbar)
-                live.ReplaySelectSlot(event.slot);
+                live.Carried().SelectSlot(event.slot);
             else if (event.kind == Event::Kind::BlockAction)
                 PlayRecordedBlockAction(live, event);
             else if (view.seeking)
@@ -55,7 +55,7 @@ namespace perlin::interaction {
         localCrack = recorded ? CrackOf(*recorded, java) : LocalCrack{};
     }
 
-    void Player::PlayRecordedBlockAction(GameSession& live, const GameSession::ReplayClientEvent& event) {
+    void Player::PlayRecordedBlockAction(GameSession& live, const session::ReplayClientEvent& event) {
         const bool java = live.gameEdition() == SessionEdition::Java;
         const glm::ivec3 cell{event.x, event.y, event.z};
         const bool same = recorded && recorded->cell == cell;

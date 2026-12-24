@@ -11,7 +11,7 @@ namespace perlin {
     using proto::ItemV4;
 
     namespace {
-        bool IsChargedCrossbow(const GameSession::ItemStackInfo& item,
+        bool IsChargedCrossbow(const session::ItemStackInfo& item,
                                const std::map<int, std::string>& registry) {
             if (item.Empty() || item.name != "minecraft:crossbow" || item.chargedItemCount <= 0 ||
                 item.chargedItemName.empty() || item.chargedItemName == "minecraft:air")
@@ -24,9 +24,9 @@ namespace perlin {
         }
     }
 
-    std::vector<GameSession::RecipeEntry> bedrock::GameSession::GetRecipes(int side) const {
+    std::vector<session::RecipeEntry> bedrock::GameSession::GetRecipes(int side) const {
         const bool filterLocked = inventoryState.RecipeBookUsesUnlocks();
-        std::vector<RecipeEntry> out;
+        std::vector<session::RecipeEntry> out;
         std::vector<bool> unlocked;
         std::map<std::string, size_t> byKey;
         for (size_t ri = 0; ri < inventoryState.recipes.size(); ri++) {
@@ -35,14 +35,15 @@ namespace perlin {
                 continue;
             int counts[36];
             for (int i = 0; i < 36; i++)
-                counts[i] = (i < 9 ? inventory.hotbar[i] : inventory.main[i - 9]).count;
+                counts[i] = (i < 9 ? Carried().inventory.hotbar[i] : Carried().inventory.main[i - 9]).count;
             bool craftable = true;
             for (const auto& src : r.in) {
                 if (src.empty)
                     continue;
                 bool found = false;
                 for (int i = 0; i < 36 && !found; i++) {
-                    const ItemStackInfo& it = i < 9 ? inventory.hotbar[i] : inventory.main[i - 9];
+                    const session::ItemStackInfo& it =
+                        i < 9 ? Carried().inventory.hotbar[i] : Carried().inventory.main[i - 9];
                     if (counts[i] > 0 && !it.Empty() && src.Matches(it)) {
                         counts[i]--;
                         found = true;
@@ -59,7 +60,7 @@ namespace perlin {
             if (const auto seen = byKey.find(key); seen != byKey.end()) {
                 unlocked[seen->second] =
                     unlocked[seen->second] || inventoryState.recipeUnlocks.Allows(r.id, r.alwaysUnlocked);
-                RecipeEntry& prev = out[seen->second];
+                session::RecipeEntry& prev = out[seen->second];
                 if (craftable && !prev.craftable) {
                     prev.craftable = true;
                     prev.index = static_cast<int>(ri);
@@ -67,7 +68,7 @@ namespace perlin {
                 continue;
             }
             byKey[key] = out.size();
-            RecipeEntry e;
+            session::RecipeEntry e;
             e.index = static_cast<int>(ri);
             e.craftable = craftable;
             e.out = r.outInfo;
@@ -75,7 +76,7 @@ namespace perlin {
             unlocked.push_back(inventoryState.recipeUnlocks.Allows(r.id, r.alwaysUnlocked));
         }
         if (filterLocked) {
-            std::vector<RecipeEntry> visible;
+            std::vector<session::RecipeEntry> visible;
             for (size_t i = 0; i < out.size(); i++)
                 if (unlocked[i])
                     visible.push_back(std::move(out[i]));
@@ -97,37 +98,37 @@ namespace perlin {
     }
 
     void bedrock::GameSession::ResetSessionItems() {
-        previewOffhand = false;
+        Carried().offhandParity = false;
         inventoryState.ResetRevisions();
-        cooldowns.running.Clear();
+        Cooldowns().running.Clear();
         inventoryState.ResetContainerState();
         inventoryState.ForgetInventoryRequests(false);
     }
 
     void bedrock::GameSession::ResetCreativeCatalog() {
         inventoryState.recipeUnlocks.Clear();
-        creative.groups.clear();
-        creative.items.clear();
-        ++creative.version;
+        Carried().creative.groups.clear();
+        Carried().creative.items.clear();
+        ++Carried().creative.version;
         inventoryState.creativeRaw.clear();
     }
 
     bool bedrock::GameSession::HeldItemUseOnCooldown() const {
-        const int selected = std::clamp(inventory.selected, 0, 8);
-        const ItemV4& item = useOffhand ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
-                                        : inventoryState.inventoryRaw[selected];
+        const int selected = std::clamp(Carried().inventory.selected, 0, 8);
+        const ItemV4& item = Carried().useOffhand
+                                 ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
+                                 : inventoryState.inventoryRaw[selected];
         return inventoryState.ItemOnCooldown(item, itemcooldown::Type::Use);
     }
 
     bool bedrock::GameSession::HeldItemIsChargedCrossbow() const {
-        const auto& item =
-            useOffhand ? inventory.offhand : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
+        const auto& item = Carried().Held();
         return IsChargedCrossbow(item, inventoryState.itemNames);
     }
 
     bool bedrock::GameSession::CanStartUsingHeldItem(bool inWaterOrRain) const {
-        const int selected = std::clamp(inventory.selected, 0, 8);
-        const auto& item = useOffhand ? inventory.offhand : inventory.hotbar[selected];
+        const int selected = std::clamp(Carried().inventory.selected, 0, 8);
+        const auto& item = Carried().Held();
         if (item.Empty())
             return false;
         if (item.name == "minecraft:crossbow")
@@ -135,8 +136,9 @@ namespace perlin {
         const auto& definition = items::find(item.name);
         if (definition.useKind != items::UseKind::Trident && definition.useKind != items::UseKind::Spear)
             return true;
-        const ItemV4& raw = useOffhand ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
-                                       : inventoryState.inventoryRaw[selected];
+        const ItemV4& raw = Carried().useOffhand
+                                ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
+                                : inventoryState.inventoryRaw[selected];
         const auto* nbt = bedrock::actions::NbtOf(raw);
         if (!nbt)
             return true;
@@ -157,9 +159,10 @@ namespace perlin {
     }
 
     int bedrock::GameSession::HeldItemEnchantLevel(int id) const {
-        const int selected = std::clamp(inventory.selected, 0, 8);
-        const ItemV4& raw = useOffhand ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
-                                       : inventoryState.inventoryRaw[selected];
+        const int selected = std::clamp(Carried().inventory.selected, 0, 8);
+        const ItemV4& raw = Carried().useOffhand
+                                ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
+                                : inventoryState.inventoryRaw[selected];
         if (raw.networkId == 0 || raw.count == 0)
             return 0;
         const auto* nbt = bedrock::actions::NbtOf(raw);

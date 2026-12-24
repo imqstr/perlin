@@ -669,7 +669,7 @@ namespace perlin {
             default:
                 return;
             }
-            game.PushSound(std::move(request));
+            game.Events().PushSound(std::move(request));
         });
 
         game.On<LevelSoundEventOldPacket>([&game](const LevelSoundEventOldPacket& p) {
@@ -685,7 +685,7 @@ namespace perlin {
             r.extra = p.blockId;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<LevelSoundEventV2Packet>([&game](const LevelSoundEventV2Packet& p) {
@@ -702,11 +702,11 @@ namespace perlin {
             r.entityType = p.entityType;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<UpdateSoftEnumPacket>([&game](const UpdateSoftEnumPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             for (ui::CommandInfo& command : uiState.commands)
                 for (auto& overload : command.overloads)
@@ -730,18 +730,18 @@ namespace perlin {
 
         game.On<BlockEventPacket>([&game](const BlockEventPacket& p) {
             if (p.type == BlockEventPacketType::ChangeState)
-                game.blockEntities.SetLidOpen(p.position.x, p.position.y, p.position.z, p.data > 0);
+                game.BlockEntities().SetLidOpen(p.position.x, p.position.y, p.position.z, p.data > 0);
         });
         game.On<MotionPredictionHintsPacket>([&game](const MotionPredictionHintsPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
 
             if (motion.runtimeId != 0 && p.entityRuntimeId == motion.runtimeId) {
-                game.NoteKnockback(p.velocity.x, p.velocity.z);
+                game.Player().NoteKnockback(p.velocity.x, p.velocity.z);
                 return;
             }
             if (p.entityRuntimeId != motion.predictedVehicleRuntime)
-                game.entities.SetMotion(p.entityRuntimeId, {p.velocity.x, p.velocity.y, p.velocity.z},
-                                        p.onGround);
+                game.Entities().SetMotion(p.entityRuntimeId, {p.velocity.x, p.velocity.y, p.velocity.z},
+                                          p.onGround);
         });
     }
 
@@ -749,7 +749,7 @@ namespace perlin {
         // Kept for the mod host (the Perlin mod channel); only "perlin:" messages, and a bounded
         // number, so a server flooding them costs nothing.
         game.On<ScriptMessagePacket>([&game](const ScriptMessagePacket& p) {
-            game.scriptMessages.Push(p.messageId, p.data);
+            game.Events().scriptMessages.Push(p.messageId, p.data);
         });
         auto accept = [&game]<class... T>() {
             (game.On<T>([](const T&) {}), ...);

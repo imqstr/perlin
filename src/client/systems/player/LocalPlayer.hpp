@@ -309,7 +309,7 @@ namespace perlin {
         void TickVehicle(GameSession& session, const movement::RiderInput& rider,
                          const physics::World& world);
         void ReadInput(const GameSession& session, const InputManager& input, const Camera& camera);
-        void ReadSession(GameSession& session, const std::vector<GameSession::EffectState>& effects);
+        void ReadSession(GameSession& session, const std::vector<session::EffectState>& effects);
         void ApplyMods(physics::Attributes& attributes);
         TickTrace Trace(uint64_t tick) const;
         void ShowVehicle(GameSession& session);
@@ -357,7 +357,7 @@ namespace perlin {
         static const Version bedrockVersion;
         static Version javaVersion(java::Version version);
         Version version = bedrockVersion;
-        EquipmentSnapshot<GameSession::ItemStackInfo> received;
+        EquipmentSnapshot<session::ItemStackInfo> received;
         std::optional<uint64_t> worldSeen;
         double accumulator = 0.0;
         WalkBob walkBob;

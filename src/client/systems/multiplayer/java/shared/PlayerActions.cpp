@@ -12,7 +12,7 @@ namespace perlin {
     java::PlayerActions::PlayerActions(GameSession& owner) : game(owner) {}
 
     bool java::PlayerActions::SendAbilities(bool fly) {
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
         const bool next = fly && player.mayFly;
         java::Writer p;
@@ -32,11 +32,11 @@ namespace perlin {
     // entity) the C03 family chosen by onUpdateWalkingPlayer. Abilities are sent from
     // onLivingUpdate, which runs before either.
     bool java::PlayerActions::SendMove(const movement::MoveInput& input) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
         auto& packets = game.javaPackets;
         auto& play = game.javaPlay;
 
-        if (!game.loadProgress.Initialized() && !play.awaitingSpawn)
+        if (!game.Loading().Initialized() && !play.awaitingSpawn)
             return false;
         java::PositionLook next;
         next.position = input.javaPosition.value_or(
@@ -59,7 +59,8 @@ namespace perlin {
         play.eyeHeight = input.eyeHeight;
         play.collisionPose = input.javaCollisionPose;
 
-        game.SetPose(input.position[0], input.position[1], input.position[2], input.yaw, input.pitch);
+        game.Movement().SetPose(input.position[0], input.position[1], input.position[2], input.yaw,
+                                input.pitch);
         motion.pose.onGround = input.onGround;
         // Java only reports what changed, so a replay gets the whole pose every tick.
         const auto pose = recording::EncodePose(input.position[0], input.position[1] + kPlayerEyeHeight,
@@ -99,7 +100,7 @@ namespace perlin {
 
     bool java::PlayerActions::SendCommand(uint32_t action, uint32_t data) {
         java::Writer p;
-        p.Var(static_cast<uint32_t>(game.motionState.runtimeId));
+        p.Var(static_cast<uint32_t>(game.Movement().runtimeId));
         p.Var(action);
         p.Var(data);
         return game.javaPackets.Send(0x0b, p);
@@ -107,7 +108,7 @@ namespace perlin {
 
     const movement::MoveInput::JavaVehiclePose*
     java::PlayerActions::SteeredVehicle(const movement::MoveInput& input) const {
-        const auto& motion = game.motionState;
+        const auto& motion = game.Movement();
         const auto& vehicle = input.javaVehicle;
         const bool steered = vehicle && motion.ridingDriver && uint64_t(motion.ridingUid) == vehicle->runtime;
         return steered ? &*vehicle : nullptr;
@@ -146,7 +147,7 @@ namespace perlin {
     // from the slot last reported, including after the server moved the selection with S09.
     void java::PlayerActions::SyncHeldItem() {
         int selected;
-        selected = std::clamp(game.inventory.selected, 0, 8);
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
         if (selected == game.javaPlay.sentHeldSlot)
             return;
         java::Writer p;
@@ -163,7 +164,7 @@ namespace perlin {
             play.Transport()->GetState() != java::Connection::State::Play)
             return;
         SyncHeldItem();
-        if (play.joined && std::clamp(game.loadProgress.chunkRadius, 2, 16) != play.sentViewDistance)
+        if (play.joined && std::clamp(game.Loading().chunkRadius, 2, 16) != play.sentViewDistance)
             SendClientSettings();
     }
 
@@ -200,7 +201,7 @@ namespace perlin {
 
     // GameSettings.sendSettingsToServer: sent on join and when the options change.
     void java::PlayerActions::SendClientSettings() {
-        const int distance = std::clamp(game.loadProgress.chunkRadius, 2, 16);
+        const int distance = std::clamp(game.Loading().chunkRadius, 2, 16);
         java::Writer settings;
         settings.String(game.javaSession->Rules().locale);
         settings.U8(static_cast<uint8_t>(distance));
@@ -281,11 +282,11 @@ namespace perlin {
 
     // PlayerControllerMP.isRidingHorse.
     bool java::PlayerActions::RidingHorse() const {
-        const int64_t vehicle = game.motionState.ridingUid;
+        const int64_t vehicle = game.Movement().ridingUid;
         if (!vehicle)
             return false;
         entity::Entity e;
-        if (!game.entities.FindUnique(vehicle, e))
+        if (!game.Entities().FindUnique(vehicle, e))
             return false;
         return std::ranges::contains(game.javaSession->Rules().horses, std::string_view(e.type));
     }
@@ -299,7 +300,7 @@ namespace perlin {
     }
 
     void java::PlayerActions::ResetAttributes() {
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
         game.javaPlay.movementAttribute = {};
         game.javaPlay.attackCooldown = {};
@@ -310,11 +311,11 @@ namespace perlin {
 
     // PlayerCapabilities follow the game type (WorldSettings.GameType.configurePlayerCapabilities).
     void java::PlayerActions::ApplyGameType(int type) {
-        auto& player = game.playerState;
+        auto& player = game.Player();
         auto& play = game.javaPlay;
 
         player.gameType = type;
-        game.ApplyGameTypeAbilities(type);
+        game.Player().ApplyGameTypeAbilities(type);
         const auto mode = static_cast<perlin::session::GameMode>(type);
         if (mode == perlin::session::GameMode::Creative) {
             play.invulnerable = true;
@@ -351,7 +352,7 @@ namespace perlin {
     }
 
     void java::PlayerActions::AdjustFlySpeed(float delta) {
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
         player.flySpeed = std::clamp(player.flySpeed + delta, 0.0f, 0.2f);
         ++player.abilitiesSeq;
@@ -382,8 +383,8 @@ namespace perlin {
     }
 
     void java::PlayerActions::SetRotation(float yaw, float pitch) {
-        game.motionState.pose.yaw = yaw;
-        game.motionState.pose.pitch = pitch;
+        game.Movement().pose.yaw = yaw;
+        game.Movement().pose.pitch = pitch;
     }
 
     bool java::PlayerActions::AwaitingSpawn() const {
@@ -404,7 +405,7 @@ namespace perlin {
 
     void java::PlayerActions::EndEntityTick(double x, double y, double z) {
         game.javaPlay.presence.EndTick(x, y, z, [this](int cx, int cz) {
-            return game.netLevel.JavaStatesSnapshot(cx, cz) != nullptr;
+            return game.NetLevel().JavaStatesSnapshot(cx, cz) != nullptr;
         });
     }
 
@@ -422,7 +423,7 @@ namespace perlin {
         // Minecraft.rightClickMouse: INTERACT_AT with the hit offset; a non-marker armor
         // stand accepts it on the client, any other entity is then sent INTERACT.
         entity::Entity target;
-        if (!game.entities.Find(targetRuntimeId, target))
+        if (!game.Entities().Find(targetRuntimeId, target))
             return false;
         if (!SendInteractAt(targetRuntimeId, static_cast<float>(click[0] - target.pos.x),
                             static_cast<float>(click[1] - target.pos.y),
@@ -484,11 +485,11 @@ namespace perlin {
     }
 
     int java::PlayerActions::PassengerIndex() const {
-        return game.motionState.javaPassengerIndex;
+        return game.Movement().javaPassengerIndex;
     }
 
     int java::PlayerActions::PassengerCount() const {
-        return game.motionState.javaPassengerCount;
+        return game.Movement().javaPassengerCount;
     }
 
     void java::PlayerActions::SetProfileId(std::string uuid) {

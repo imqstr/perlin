@@ -36,7 +36,7 @@ namespace perlin {
     void bedrock::InventoryState::SetChestSize(int size) {
         size = std::clamp(size, 0, inventory::kMaxContainerSlots);
         const auto capacity = static_cast<size_t>(std::max(size, inventory::kChestCount));
-        auto& view = game.inventory;
+        auto& view = game.Carried().inventory;
         const int oldSize = view.chestSlots;
         for (int c = size; c < oldSize; ++c)
             ++itemSlotRevisions[inventory::kChest0 + c];
@@ -50,7 +50,7 @@ namespace perlin {
     }
 
     session::ItemStackInfo& bedrock::InventoryState::Info(int a) {
-        auto& slots = game.inventory;
+        auto& slots = game.Carried().inventory;
 
         if (a < inventory::kHotbarCount)
             return slots.hotbar[a];
@@ -111,7 +111,7 @@ namespace perlin {
         return a < inventory::kInventoryCount ? raw[a] : extra[a - inventory::kInventoryCount];
     }
 
-    const GameSession::ItemStackInfo& bedrock::InventoryState::InvSnapshot::Info(int a) const {
+    const session::ItemStackInfo& bedrock::InventoryState::InvSnapshot::Info(int a) const {
         if (a < inventory::kHotbarCount)
             return view.hotbar[a];
         if (a < inventory::kInventoryCount)
@@ -135,7 +135,7 @@ namespace perlin {
 
     bedrock::InventoryState::InvSnapshot bedrock::InventoryState::CaptureInventory() const {
         InvSnapshot snapshot;
-        snapshot.view = game.inventory;
+        snapshot.view = game.Carried().inventory;
         std::copy(std::begin(inventoryRaw), std::end(inventoryRaw), std::begin(snapshot.raw));
         std::copy(std::begin(extraRaw), std::end(extraRaw), std::begin(snapshot.extra));
         snapshot.chest = chestRaw;
@@ -166,7 +166,7 @@ namespace perlin {
             Raw(a) = snapshot.Raw(a);
             Info(a) = snapshot.Info(a);
             ++itemSlotRevisions[a];
-            craftChanged |= game.IsCraftAddr(a) || a == inventory::kOutput;
+            craftChanged |= inventory::IsCraftAddr(a) || a == inventory::kOutput;
         }
         if (craftChanged)
             RecomputeOutput();
@@ -236,7 +236,7 @@ namespace perlin {
                 active = false;
             }
         } guard{pumping};
-        while (!game.worldState.IsEmbeddedPaused()) {
+        while (!game.World().IsEmbeddedPaused()) {
             ItemStackRequestPacket pkt;
             InventoryTransactionPacket legacyPacket;
             std::optional<InvSnapshot> legacyPrediction;
@@ -262,7 +262,7 @@ namespace perlin {
                 closeWanted = false;
                 close = true;
             } else {
-                drag = queue.front().drag && game.ServerProtocol() >= kCursorDragProtocol;
+                drag = queue.front().drag && game.Connection().Protocol() >= kCursorDragProtocol;
                 do {
                     const Action run = std::move(queue.front().run);
                     queue.pop_front();

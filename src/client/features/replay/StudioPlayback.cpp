@@ -78,10 +78,10 @@ namespace perlin::replay {
             replayed->SetPackDirectory(paths::DataDir() + "/server_packs");
             session = std::move(replayed);
         }
-        session->SetChunkRadius(options.renderDistance);
+        session->Loading().SetChunkRadius(options.renderDistance);
         if (meta.Java())
             session->RequestChunkRadiusNow();
-        session->SetMaxViewDistance(std::max(32, options.renderDistance));
+        session->Loading().maxViewDistance = std::max(32, options.renderDistance);
         sessionReady = true;
     }
 
@@ -185,7 +185,7 @@ namespace perlin::replay {
         particleLevel = nullptr;
         sessionReady = false;
         if (session) {
-            if (!session->Transferring())
+            if (!session->Connection().transferring)
                 session->Disconnect();
             retiredSessions.push_back(std::move(session));
         }
@@ -317,13 +317,13 @@ namespace perlin::replay {
     void Studio::Pump(float dt) {
         replayActorDelta = 0.0f;
         replayActorTicks = 0;
-        if (!replayCtl.Playing() || !session || !session->IsReplay())
+        if (!replayCtl.Playing() || !session || !session->Observers().replayMode)
             return;
         if (replayCtl.NeedsRestart()) {
             replayCtl.ClearRestart();
             const int64_t epoch = static_cast<int64_t>(replayCtl.SeekTargetMs()) / 1000;
-            bool keepWorld =
-                host.LoadingDone() && session->ReplayCanRewind(epoch) && session->ReplayRewindWorld(epoch);
+            bool keepWorld = host.LoadingDone() && session->NetLevel().CanRewindTo(epoch) &&
+                             session->ReplayRewindWorld(epoch);
             std::unique_ptr<GameSession> previousSession = std::move(session);
             particleLevel = nullptr;
             MakeSession();
@@ -336,7 +336,7 @@ namespace perlin::replay {
                 replayWorldFromMs = 0;
                 host.ResetLoading();
             }
-            if (!previousSession->Transferring())
+            if (!previousSession->Connection().transferring)
                 previousSession->Disconnect();
             retiredSessions.push_back(std::move(previousSession));
             replayTickClock.Reset(replayCtl.TimeMs());
@@ -368,7 +368,7 @@ namespace perlin::replay {
             dtMs,
             [s, worldFrom, java, version](const replay::Record& r) {
                 const bool retained = static_cast<double>(r.timeMs) < worldFrom;
-                s->ReplayRetainWorld(retained);
+                s->Observers().worldRetained = retained;
                 if (java ? IsJavaWorldPacket(version, r.id) : bedrock::IsReplayWorldPacket(r.id)) {
                     if (retained)
                         return;
@@ -718,21 +718,21 @@ namespace perlin::replay {
 
     void Studio::ToggleRecording(bool start) {
         if (start) {
-            if (!session || session->IsReplay() || session->GetState() != GameSession::State::InGame ||
-                session->Transferring() || replayCtl.Recording()) {
+            if (!session || session->Observers().replayMode || !session->Connection().InGame() ||
+                session->Connection().transferring || replayCtl.Recording()) {
                 recordingError = "A live in-game session is required, and must not already be recording";
                 return;
             }
             recordingError.clear();
             lastRecordingPath.clear();
             replay::ReplayController::LiveInfo info;
-            info.server = session->ServerAddress();
-            info.gameVersion = session->GameVersion();
-            info.playerName = session->PlayerName();
-            info.protocol = session->ServerProtocol();
+            info.server = session->Connection().serverAddress;
+            info.gameVersion = session->Connection().gameVersion;
+            info.playerName = session->Connection().playerName;
+            info.protocol = session->Connection().Protocol();
             info.java = session->gameEdition() == SessionEdition::Java;
             if (info.java)
-                info.playerUuid = session->PlayerUuid();
+                info.playerUuid = session->Connection().playerUuid;
             info.runtimeId = session->Movement().RuntimeId();
             const auto pose = session->Movement().Pose();
             info.pose = {pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.known};

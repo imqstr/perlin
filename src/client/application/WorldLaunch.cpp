@@ -123,7 +123,7 @@ namespace perlin {
 #ifdef PERLIN_SINGLEPLAYER
         // A loopback transport is single-use. Never route a local retry through
         // the remote server address or the Microsoft authentication flow.
-        if (connectsInFlight.load() != 0 || (session && session->Transferring()))
+        if (connectsInFlight.load() != 0 || (session && session->Connection().transferring))
             return;
         if (session)
             session->Disconnect();
@@ -172,11 +172,11 @@ namespace perlin {
             inSingleplayer = true;
             sessionReady = false;
             if (session) {
-                session->CancelConnect();
+                session->Connection().Cancel();
                 retiredSessions.push_back(std::move(session));
             }
             session = std::make_unique<bedrock::GameSession>();
-            session->FailConnect("local server could not open a connection");
+            session->Connection().Fail("local server could not open a connection");
             titleScreen.active = false;
             return;
         }

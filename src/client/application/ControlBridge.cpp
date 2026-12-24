@@ -106,7 +106,7 @@ namespace perlin {
                 else
                     input.OnMouseUp(c.button, false);
             } else if (c.op == "command" || c.op == "chat") {
-                if (!session || session->GetState() != GameSession::State::InGame)
+                if (!session || !session->Connection().InGame())
                     state.commandError = "Not connected";
                 else if (!(c.op == "command" ? session->SendCommand(c.text) : session->SendChat(c.text)))
                     state.commandError = "Send failed";
@@ -149,8 +149,8 @@ namespace perlin {
         out.flying = player.Flying();
         out.yaw = camera.yaw;
         out.pitch = camera.pitch;
-        out.connectionState = ctx.session ? static_cast<int>(ctx.session->GetState()) : 0;
-        out.connected = ctx.session && ctx.session->GetState() == GameSession::State::InGame;
+        out.connectionState = ctx.session ? static_cast<int>(ctx.session->Connection().stage.load()) : 0;
+        out.connected = ctx.session && ctx.session->Connection().InGame();
         out.initialized = session && session->Loading().Initialized();
         out.sleeping = session && session->Player().Sleeping();
         out.dimension = session ? session->World().DimensionId() : 0;
@@ -160,7 +160,7 @@ namespace perlin {
         out.predictionHistorySize = player.PredictionHistorySize();
         out.authTick = session ? session->Movement().LastAuthTick() : 0;
         out.corrections = session ? session->Movement().CorrectionCount() : 0;
-        out.error = ctx.session ? ctx.session->LastError() : std::string();
+        out.error = ctx.session ? ctx.session->Connection().report.Error() : std::string();
         out.effectIds.clear();
         out.actors.clear();
         if (session) {
@@ -181,9 +181,9 @@ namespace perlin {
                 sample.hurtSerial = actor.hurtSerial;
                 out.actors.push_back(std::move(sample));
             }
-            for (const auto& effect : session->GetEffects())
+            for (const auto& effect : session->Player().EffectsAt(session->Movement().LastAuthTick()))
                 out.effectIds.push_back(effect.id);
-            const auto vitals = session->GetVitals();
+            const auto& vitals = session->Player().vitals;
             out.vitalsKnown = vitals.known;
             out.health = vitals.health;
             out.hunger = vitals.hunger;

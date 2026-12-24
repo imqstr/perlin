@@ -96,7 +96,7 @@ namespace perlin {
         state.z = pose.z;
         version = bedrockVersion;
         if (session.gameEdition() == SessionEdition::Java) {
-            version = javaVersion(static_cast<java::Version>(session.ServerProtocol()));
+            version = javaVersion(static_cast<java::Version>(session.Connection().Protocol()));
             EnterJavaWorld(java::Of(session), camera, blocks);
         }
         previous = state;
@@ -139,8 +139,8 @@ namespace perlin {
             history.ticks.clear();
         ApplyAttributeUpdates(session);
         if (Riding()) {
-            session.TakeEffectUpdates();
-            session.TakeMovementFlagUpdates();
+            session.Player().TakeEffectUpdates();
+            session.Player().TakeMovementFlagUpdates();
             upcoming.motion.clear();
             upcoming.teleports.clear();
         } else {
@@ -149,7 +149,7 @@ namespace perlin {
             ApplyMovementFlagUpdates(session);
         }
         session::ServerMotion motion;
-        while (session.TakeServerMotion(motion))
+        while (session.Movement().TakeServerMotion(motion))
             (this->*version.receive)(session, camera, motion);
         ApplyVehicleCorrections(session);
         SyncFreeze(session);
@@ -247,7 +247,7 @@ namespace perlin {
     }
 
     void LocalPlayer::ReadEquipment(const GameSession& session) {
-        session.ReadEquipment(received);
+        CopyEquipmentInto(session.Carried().inventory, received);
         for (size_t i = 0; i < equipment.hotbar.size(); ++i) {
             UpdateHudItem(equipment.hotbar[i], received.hotbar[i]);
         }

@@ -24,7 +24,7 @@ namespace perlin::detail {
         };
         if (!live)
             return ammo(equipment.offhand) || std::ranges::any_of(equipment.hotbar, ammo);
-        const auto inv = live->GetInventory();
+        const auto inv = live->Carried().inventory;
         return ammo(inv.offhand) || std::ranges::any_of(inv.hotbar, ammo) ||
                std::ranges::any_of(inv.main, ammo);
     }

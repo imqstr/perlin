@@ -77,7 +77,7 @@ namespace perlin {
 
         auto uuid = game.javaPlay.Transport() ? game.javaPlay.Transport()->UUID() : std::string();
         std::erase(uuid, '-');
-        std::thread(Fetch1201Pack, job, url, game.playerName, std::move(uuid)).detach();
+        std::thread(Fetch1201Pack, job, url, game.Connection().playerName, std::move(uuid)).detach();
     }
 
     void java::Screens::Fetch1201Pack(std::shared_ptr<PackJob> job, std::string url, std::string username,

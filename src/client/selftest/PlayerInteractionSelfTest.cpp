@@ -59,7 +59,7 @@ namespace perlin::selftest {
                                               camera,
                                               player,
                                               selftest::G().blockPalette,
-                                              [](const GameSession::SoundRequest&) {},
+                                              [](const session::SoundRequest&) {},
                                               [] {
                                                   return std::string();
                                               },
@@ -115,7 +115,7 @@ namespace perlin::selftest {
     }
     void ReceiveGameMode(GameSession& session, ui::GameMode mode) {
         const proto::SetPlayerGameTypePacket packet{static_cast<proto::GameMode>(mode)};
-        const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+        const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
         session.InjectIncoming(packet.kId, net::Encode(packet));
     }
 
@@ -127,7 +127,7 @@ namespace perlin::selftest {
         proto::UpdateAttributesPacket packet;
         packet.runtimeEntityId = session.Movement().RuntimeId();
         packet.attributes.push_back(std::move(entry));
-        const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+        const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
         session.InjectIncoming(packet.kId, net::Encode(packet));
     }
 
@@ -250,7 +250,7 @@ namespace perlin::selftest {
             session.NetLevel().EnsureChunk(0, 0);
             session.NetLevel().SetBlock(2, 64, 3, selftest::G().blockRegistry.Intern("minecraft:stone"));
             int destroys = 0, predictions = 0;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 net::ReadStream stream(body.data(), body.size());
                 if (id == proto::PlayerActionPacket::kId) {
                     proto::PlayerActionPacket packet;
@@ -284,7 +284,7 @@ namespace perlin::selftest {
             r.Press(Action::Attack);
             interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame, {}, 0.05);
             session.Actions().SendMove({});
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
             t.Equal(destroys, 1, "creative attack sends one standalone destroy action");
             t.Equal(predictions, 1, "creative attack retains server-authoritative prediction");
         }
@@ -331,7 +331,8 @@ namespace perlin::selftest {
             slot.runtimeEntityId = 7;
             slot.slot = slot.selectedSlot = 3;
             play(slot, true);
-            t.Equal(session.GetInventory().selected, 3, "the held slot follows the recording during a seek");
+            t.Equal(session.Carried().inventory.selected, 3,
+                    "the held slot follows the recording during a seek");
 
             const auto& crack = r.interactionPlayer.localCrack;
             act(proto::Action::StartBreak);
@@ -658,7 +659,7 @@ namespace perlin::selftest {
                 return interaction::InteractionTestAccess::PressAnswered(r.interactionPlayer);
             };
             std::vector<proto::InventoryTransactionPacket> sent;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::InventoryTransactionPacket::kId)
                     return;
                 net::ReadStream in(body.data(), body.size());
@@ -725,7 +726,7 @@ namespace perlin::selftest {
 
             sent.clear();
             const float eye[3] = {1, 2, 3};
-            session.SetUseOffhand(true);
+            session.Carried().useOffhand = true;
             session.Actions().SendUseItemInAir(eye, true);
             session.Actions().SendReleaseItem(eye);
             t.Check(use(0) && use(0)->hotbarSlot == 0 &&
@@ -737,7 +738,7 @@ namespace perlin::selftest {
             t.Check(use(0) && use(0)->playerPos.x == 1 && use(0)->playerPos.y == 2 &&
                         use(0)->playerPos.z == 3,
                     "before any movement input the given position is used");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
         {
             InteractionRig r;
@@ -758,7 +759,7 @@ namespace perlin::selftest {
             proto::ClientStartItemCooldownPacket cooldown{"test:food", 2};
             session.InjectIncoming(cooldown.kId, net::Encode(cooldown));
             int sent = 0;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>&) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>&) {
                 if (id == proto::InventoryTransactionPacket::kId)
                     ++sent;
             });
@@ -779,8 +780,8 @@ namespace perlin::selftest {
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
             t.Equal(sent, 1, "releasing a cooldown-blocked use does not release an unstarted item action");
-            session.TickItemCooldowns();
-            session.TickItemCooldowns();
+            session.Cooldowns().running.Tick();
+            session.Cooldowns().running.Tick();
             r.Press(Action::Use);
             f = FrameContext{};
             f.frameStart += std::chrono::milliseconds(250);
@@ -789,7 +790,7 @@ namespace perlin::selftest {
             t.Check(answered() && r.interactionPlayer.ItemInUse(),
                     "local eating starts again after the server cooldown expires");
             t.Equal(sent, 2, "the next use after cooldown sends one new attempt");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
         {
             InteractionRig r;
@@ -797,7 +798,7 @@ namespace perlin::selftest {
             session.BeginReplayMode("held-food", 7, 2193);
             MovementProtocolTestAccess::Initialize(session);
             MovementProtocolTestAccess::SettleColumn(session, 0, 0);
-            session.SetPose(0.5f, 64, 0.5f, 0, 0);
+            session.Movement().SetPose(0.5f, 64, 0.5f, 0, 0);
             r.player.ReplayPlace(0.5, 64, 0.5);
             proto::ItemRegistryPacket registry;
             proto::ItemstatesEntry definition;
@@ -821,7 +822,7 @@ namespace perlin::selftest {
                 }
             } air;
             int airUses = 0, releases = 0, legacyConsumes = 0;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::InventoryTransactionPacket::kId)
                     return;
                 net::ReadStream stream(body.data(), body.size());
@@ -872,7 +873,7 @@ namespace perlin::selftest {
             frame();
             t.Check(airUses == 2 && releases == 1,
                     "an idle frame cannot restart eating or duplicate its release");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
         CheckHeldItemUse(t);
         {
@@ -908,7 +909,7 @@ namespace perlin::selftest {
             r.player.Equipped().hotbar[0].count = 64;
             r.player.Equipped().hotbar[0].blockRuntimeId = static_cast<uint32_t>(stoneHash);
             std::vector<proto::TransactionUseItem> placements;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::InventoryTransactionPacket::kId)
                     return;
                 net::ReadStream stream(body.data(), body.size());
@@ -935,18 +936,18 @@ namespace perlin::selftest {
             frame(2);
             t.Check(placements.size() == 1 &&
                         placements[0].triggerType == proto::TransactionUseItemTriggerType::PlayerInput &&
-                        session.GetInventory().hotbar[0].count == 63,
+                        session.Carried().inventory.hotbar[0].count == 63,
                     "one right-button press emits one placement and predicts one item decrement");
             r.input.OnMouseDown(Mouse::Right);
             frame(4);
-            t.Check(placements.size() == 1 && session.GetInventory().hotbar[0].count == 63,
+            t.Check(placements.size() == 1 && session.Carried().inventory.hotbar[0].count == 63,
                     "duplicate down notification while held cannot place a second block");
             r.input.OnMouseUp(Mouse::Right);
             frame(4);
             t.Equal(placements.size(), size_t{1}, "releasing the button never places a block");
             r.input.OnMouseDown(Mouse::Right);
             frame(6);
-            t.Check(placements.size() == 2 && session.GetInventory().hotbar[0].count == 62,
+            t.Check(placements.size() == 2 && session.Carried().inventory.hotbar[0].count == 62,
                     "a genuine second press remains responsive without a blanket click cooldown");
             r.input.OnMouseUp(Mouse::Right);
             frame(6);
@@ -972,7 +973,7 @@ namespace perlin::selftest {
                         placements.back().clientPrediction ==
                             proto::TransactionUseItemClientPrediction::Success,
                     "an empty bow can still interact with a chest before its own item-use checks");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
             palette.SetSequential(sequential);
         }
         {
@@ -1087,7 +1088,7 @@ namespace perlin::selftest {
             session.BeginReplayMode("dropper", 1, kBedrockProtocol);
             std::vector<std::string> swings;
             bool dropSent = false;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 dropSent = dropSent || id == proto::ItemStackRequestPacket::kId ||
                            id == proto::InventoryTransactionPacket::kId;
                 if (id != proto::AnimatePacket::kId)
@@ -1112,7 +1113,7 @@ namespace perlin::selftest {
             t.Check(dropSent, "dropping a held item sends the drop");
             t.Equal(r.interactionPlayer.selfSwing, before + 1, "dropping swings the local arm");
             t.Check(swings.size() == 1 && swings[0] == "dropitem", "dropping tells the server the arm swung");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
         return t.Finish();
     }

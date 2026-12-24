@@ -87,7 +87,7 @@ namespace perlin::selftest {
             bedrock::GameSession session;
             session.BeginReplayMode("sound", 7, protocol);
             size_t replies = 0;
-            session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+            session.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
                 ++replies;
             });
             const auto inject = [&]<class P>(const P& packet) {
@@ -153,7 +153,7 @@ namespace perlin::selftest {
             engine.Mix(tail, 1024);
             t.Equal(engine.Active(), size_t{0}, "stop removes the mapped voice");
             t.Equal(replies, size_t{0}, "sound control dispatch produces no protocol reply");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
             play.handle = 11;
             play.playbackPositionSeconds = 0.75f;
             inject(play);

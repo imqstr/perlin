@@ -56,9 +56,10 @@ namespace perlin::interaction::combat {
 
     bool blinded(java::GameSession& live) {
         constexpr int blindness = 15;
-        return std::ranges::any_of(live.GetEffects(), [](const auto& effect) {
-            return effect.id == blindness;
-        });
+        return std::ranges::any_of(live.Player().EffectsAt(live.Movement().LastAuthTick()),
+                                   [](const auto& effect) {
+                                       return effect.id == blindness;
+                                   });
     }
 
     AttackInput describe(java::GameSession& live, const LocalPlayer& player, bool charged) {

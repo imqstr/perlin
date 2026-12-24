@@ -623,7 +623,7 @@ namespace perlin::replay {
             ExportFinish(true, "");
             return;
         }
-        if (!replayCtl.Playing() || !session || !session->IsReplay()) {
+        if (!replayCtl.Playing() || !session || !session->Observers().replayMode) {
             ExportFinish(true, "the replay was closed");
             return;
         }

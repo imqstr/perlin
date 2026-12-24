@@ -278,13 +278,13 @@ namespace perlin::selftest {
             t.Equal(r.hudState.itemNameSerial, serial, "render frames do not replay a consumed popup");
             for (int i = 0; i < 40; ++i) {
                 r.hudScreen.TickHud();
-                r.session->TickServerGui();
+                r.session->ServerUi().guiData.Tick();
             }
             r.Fill();
             t.Check(r.hudState.itemName.empty(), "popup presentation expires independently of inventory");
             r.session->InjectIncoming(pick.kId, net::Encode(pick));
             r.Fill();
-            r.session->ResetServerGui();
+            r.session->ServerUi().Reset();
             r.Fill();
             t.Check(r.hudState.itemName.empty(), "reset does not leave a popup from the previous server");
         }

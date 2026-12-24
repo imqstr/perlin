@@ -138,7 +138,7 @@ namespace perlin::screen {
     void InventoryScreen::Leave(GameSession* live) {
         OverlayScreen::Leave(live);
         // The next world may already have opened a window of its own.
-        if (live && !live->ContainerJustOpened())
+        if (live && !live->Carried().ContainerJustOpened())
             live->Inventory().Close();
         pointer.hover = {};
     }
@@ -152,9 +152,9 @@ namespace perlin::screen {
     }
 
     void InventoryScreen::OpenWhenAsked(GameSession* live, TimePoint now) {
-        const bool workbenchOpened = live && live->TakeWorkbenchOpened();
+        const bool workbenchOpened = live && live->Carried().TakeWorkbenchOpened();
         const bool horseOpened = live && live->TakeHorseOpened();
-        const bool containerOpened = live && live->TakeChestOpened();
+        const bool containerOpened = live && live->Carried().TakeChestOpened();
         if (containerOpened)
             menuPage = 0;
         const bool packs = live && edition->HasPackLayouts();
@@ -184,7 +184,7 @@ namespace perlin::screen {
         }
         if (IsOpen() && live && mountAsked && now - *mountAsked > kMountOpenTimeout) {
             mountAsked.reset();
-            if (live->Movement().RidingUid() != 0 && !live->HorseOpen())
+            if (live->Movement().RidingUid() != 0 && !live->Carried().inventory.horseOpen)
                 live->Inventory().Open();
         }
     }
@@ -519,7 +519,7 @@ namespace perlin::screen {
         }
         if (slot) {
             // A held stack can start to be spread, which is decided on release.
-            if (!frame.live->GetInventory().cursor.Empty() && !event.shift)
+            if (!frame.live->Carried().inventory.cursor.Empty() && !event.shift)
                 pointer.drag.Start(secondary, *slot);
             else
                 frame.ClickSlot(*slot, secondary, event.shift);

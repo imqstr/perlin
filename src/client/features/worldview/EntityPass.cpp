@@ -108,7 +108,7 @@ namespace perlin::worldview {
         ein.replay = replayCtl.Playing();
         ein.paused = f.localPaused && !ein.replay;
         ein.playerModel = f.live ? f.live->Rules().playerModel : PlayerModel::Bedrock;
-        ein.bedrockOffhandParity = f.live && f.live->BedrockOffhandParity();
+        ein.bedrockOffhandParity = f.live && f.live->Carried().offhandParity;
         if (ein.replay) {
             ein.time = replayCtl.TimeMs() / 1000.0;
             ein.dt = replayStudio.ActorFrameDelta();
@@ -251,7 +251,7 @@ namespace perlin::worldview {
             return crack;
         };
         if (live)
-            for (const auto& c : live->Cracks()) {
+            for (const auto& c : live->BlockChanges().Cracks(live->NetLevel())) {
                 bool present = false;
                 const uint16_t cur = live->NetLevel().GetBlock(c.x, c.y, c.z, present);
                 if (present && cur == 0)
@@ -467,7 +467,7 @@ namespace perlin::worldview {
         dataParticles.PollConfiguration();
         if (live) {
             size_t javaBudget = 4096;
-            for (const GameSession::ParticleEvent& pe : live->TakeParticles()) {
+            for (const session::ParticleEvent& pe : live->Events().TakeParticles()) {
                 if (pe.javaCriticalTarget) {
                     const auto id = *pe.javaCriticalTarget;
                     entity::Entity target;
@@ -575,7 +575,7 @@ namespace perlin::worldview {
         ein.worldMap = [live](int64_t id) -> std::optional<entity::EntityRenderer::FrameIn::MapView> {
             if (!live || id < std::numeric_limits<int32_t>::min() || id > std::numeric_limits<int32_t>::max())
                 return std::nullopt;
-            if (auto map = live->Map(static_cast<int32_t>(id))) {
+            if (auto map = live->ServerUi().Map(static_cast<int32_t>(id))) {
                 entity::EntityRenderer::FrameIn::MapView out;
                 out.width = map->width;
                 out.height = map->height;

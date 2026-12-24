@@ -1,10 +1,12 @@
 #pragma once
+#include "client/systems/multiplayer/session/MovementAttribute.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include <array>
 #include <chrono>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace perlin::session {
@@ -43,6 +45,25 @@ namespace perlin::session {
         bool IsImmobile() const;
         std::string NameTag() const;
 
+        std::vector<EffectState> EffectsAt(uint64_t tick) const;
+        Vitals VitalsAt(uint64_t tick) const;
+
+        static bool IsMovementAttribute(std::string_view name);
+        void ApplyAttributeUpdate(const AttributeUpdate& update);
+        void ApplyGameTypeAbilities(int worldGameType);
+        void NoteHurt();
+        void NoteKnockback(float vx, float vz);
+
+        std::vector<EffectUpdate> TakeEffectUpdates();
+        std::vector<ServerMovementEffect> TakeMovementEffects();
+        std::vector<AttributeUpdate> TakeAttributeUpdates();
+        std::vector<FreezeUpdate> TakeFreezeUpdates();
+        std::vector<MovementFlagUpdate> TakeMovementFlagUpdates();
+        bool TakeChargedItemUseReset();
+        bool TakeServerStoppedUsingItem();
+
+        void Reset();
+        void ResetEffects();
         void ResetAbilities();
         void ResetAttributes();
 
@@ -64,7 +85,6 @@ namespace perlin::session {
         int64_t ownPlayerFlags = 0;
         std::optional<glm::ivec3> ownBedPosition;
         float ownScale = 1.0f, ownWidth = 0.6f, ownHeight = 1.8f;
-        int predictionSyncCountdown = -1;
 
         bool mayFly = false;
         bool noClip = false;
@@ -98,6 +118,8 @@ namespace perlin::session {
             int32_t duration = 0;
             uint64_t appliedTick = 0;
             bool ambient = false, particles = true;
+            // The effect stays after its time until the server removes it.
+            bool serverEnds = false;
         };
         std::vector<ActiveEffect> activeEffects;
         std::vector<EffectUpdate> pendingEffectUpdates;

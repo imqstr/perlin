@@ -112,7 +112,7 @@ namespace perlin {
             if (local != 0 && pal.Registry().Name(local).empty() &&
                 pal.Registry().LearnName(hash, it->second)) {
                 Log("blocks", "learned {} for block id {} from an item stack", it->second, hash);
-                game.blockNamesLearned = true;
+                game.BlockChanges().namesLearned = true;
             }
         }
         if (const auto* with = std::get_if<ItemExtraDataWithBlockingTick>(&raw.extra)) {
@@ -172,9 +172,9 @@ namespace perlin {
         const auto name = itemNames.find(item.networkId);
         if (name == itemNames.end())
             return false;
-        const auto* cooldown = game.cooldowns.find(name->second);
+        const auto* cooldown = game.Cooldowns().find(name->second);
         return cooldown && (!action || cooldown->type == *action) &&
-               game.cooldowns.running.Active(cooldown->category);
+               game.Cooldowns().running.Active(cooldown->category);
     }
 
     void bedrock::InventoryState::ResetRevisions() {

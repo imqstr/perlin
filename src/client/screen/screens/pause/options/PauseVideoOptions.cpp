@@ -118,8 +118,8 @@ namespace perlin::screen {
                          if (distance != options.renderDistance) {
                              options.renderDistance = distance;
                              if (live) {
-                                 live->SetChunkRadius(options.renderDistance);
-                                 live->SetMaxViewDistance(std::max(32, options.renderDistance));
+                                 live->Loading().SetChunkRadius(options.renderDistance);
+                                 live->Loading().maxViewDistance = std::max(32, options.renderDistance);
                                  live->RequestChunkRadiusNow();
                              }
                          }
@@ -148,7 +148,7 @@ namespace perlin::screen {
             m.Toggle(i18n::TrOr("perlin.options.joinOlderServers", "Join Older Servers"),
                      options.joinOlderServers);
             if (live)
-                live->SetJoinOlderServers(options.joinOlderServers);
+                live->Connection().joinOlderServers = options.joinOlderServers;
         }
 
         void AddVideoLighting(OptionsModel& m, Options& options) {

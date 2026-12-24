@@ -35,8 +35,8 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodeWorld(uint32_t id, java::Reader& in) {
-        auto& changes = game.blockChanges;
-        auto& world = game.worldState;
+        auto& changes = game.BlockChanges();
+        auto& world = game.World();
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();
 
@@ -51,8 +51,8 @@ namespace perlin {
             if (!SaneColumn(x, z))
                 return true;
             if (full && mask == 0) {
-                game.netLevel.RemoveChunk(x, z);
-                game.blockEntities.RemoveChunk(x, z);
+                game.NetLevel().RemoveChunk(x, z);
+                game.BlockEntities().RemoveChunk(x, z);
                 game.javaWorld.RefreshColumnBorder(x, z);
                 play.presence.ChunkUnloaded(x, z);
                 return true;
@@ -105,7 +105,7 @@ namespace perlin {
             if (action.y < play.dimension.Bottom() || action.y >= play.dimension.Top())
                 return true;
             if (action.ChestLid())
-                game.blockEntities.SetLidOpen(action.x, action.y, action.z, action.value > 0);
+                game.BlockEntities().SetLidOpen(action.x, action.y, action.z, action.value > 0);
             if (action.block == 25 && action.value < 25) {
                 static constexpr const char* instruments[] = {"note.harp", "note.bd", "note.snare",
                                                               "note.hat", "note.bass"};
@@ -117,7 +117,7 @@ namespace perlin {
                 r.volume = 3;
                 r.pitch = std::pow(2.f, (int(action.value) - 12) / 12.f);
                 r.serverInitiated = true;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
                 java::ParticleBurst burst;
                 burst.id = 23;
                 burst.position = {action.x + .5f, action.y + 1.2f, action.z + .5f};
@@ -125,7 +125,7 @@ namespace perlin {
                 burst.speed = 1;
                 perlin::session::ParticleEvent event;
                 event.javaBurst = burst;
-                game.PushParticle(std::move(event));
+                game.Events().PushParticle(std::move(event));
             }
             return true;
         }
@@ -133,7 +133,7 @@ namespace perlin {
             java::BlockBreakAnimation animation;
             if (!java::ReadBreakAnimation(in, animation))
                 return false;
-            if (animation.entity == game.motionState.runtimeId)
+            if (animation.entity == game.Movement().runtimeId)
                 return true;
             std::erase_if(changes.crackStates, [&](const perlin::session::BlockChanges::CrackState& c) {
                 return c.javaBreaker == animation.entity;
@@ -206,7 +206,7 @@ namespace perlin {
             if (!in.ok)
                 return false;
             if (valid)
-                game.QueueServerMotion(motion);
+                game.Movement().QueueServerMotion(motion);
             if (finite) {
                 perlin::session::SoundRequest boom;
                 boom.name = "random.explode";
@@ -216,14 +216,14 @@ namespace perlin {
                 boom.volume = 4;
                 boom.pitch = .7f;
                 boom.serverInitiated = true;
-                game.PushSound(std::move(boom));
+                game.Events().PushSound(std::move(boom));
                 java::ParticleBurst burst;
                 burst.id = (radius >= 2 && std::isfinite(radius)) ? 2 : 1;
                 burst.position = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
                 burst.count = 1;
                 perlin::session::ParticleEvent event;
                 event.javaBurst = burst;
-                game.PushParticle(std::move(event));
+                game.Events().PushParticle(std::move(event));
             }
             return true;
         }
@@ -242,7 +242,7 @@ namespace perlin {
                 r.global = effect.global;
                 r.serverInitiated = true;
                 r.bypassListenerRangeCheck = effect.global;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
             };
             auto particle = [&](uint32_t id, uint32_t count, float spread) {
                 perlin::session::ParticleEvent e;
@@ -253,7 +253,7 @@ namespace perlin {
                 p.count = count;
                 p.speed = .1f;
                 e.javaBurst = p;
-                game.PushParticle(std::move(e));
+                game.Events().PushParticle(std::move(e));
             };
             switch (effect.id) {
             case 1000:
@@ -311,14 +311,14 @@ namespace perlin {
                 particle(11, 10, .2f);
                 break;
             case 2001: {
-                auto runtime = game.blockPalette.RuntimeId(game.javaWorld.ResolveBlock(effect.BreakState()));
+                auto runtime = game.Palette().RuntimeId(game.javaWorld.ResolveBlock(effect.BreakState()));
                 perlin::session::ParticleEvent e;
                 e.event = 2001;
                 e.x = effect.x;
                 e.y = effect.y;
                 e.z = effect.z;
                 e.data = runtime;
-                game.PushParticle(std::move(e));
+                game.Events().PushParticle(std::move(e));
                 perlin::session::SoundRequest r;
                 r.kind = perlin::session::SoundRequest::Kind::Level;
                 r.name = "break";
@@ -326,7 +326,7 @@ namespace perlin {
                 r.y = effect.y + .5f;
                 r.z = effect.z + .5f;
                 r.extra = runtime;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
                 break;
             }
             case 2002:
@@ -362,7 +362,7 @@ namespace perlin {
             r.volume = sound.volume;
             r.pitch = sound.pitch;
             r.serverInitiated = true;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
             return true;
         }
         case 0x2a: {
@@ -375,7 +375,7 @@ namespace perlin {
             if (burst.IsBlock())
                 event.data = game.javaWorld.ResolveBlock(burst.BlockState());
             event.javaBurst = burst;
-            game.PushParticle(std::move(event));
+            game.Events().PushParticle(std::move(event));
             return true;
         }
         case 0x2b: {
@@ -385,7 +385,7 @@ namespace perlin {
                 return false;
             // NetHandlerPlayClient.handleChangeGameState.
             if (reason == 0)
-                game.PushRichChat(java::ReadRichChat(R"({"translate":"tile.bed.notValid"})"));
+                game.Events().PushRichChat(java::ReadRichChat(R"({"translate":"tile.bed.notValid"})"));
             else if (reason == 1)
                 world.rainTarget = 1;
             else if (reason == 2)
@@ -405,7 +405,7 @@ namespace perlin {
                 r.volume = .18f;
                 r.pitch = .45f;
                 r.serverInitiated = true;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
             } else if (reason == 7 && std::isfinite(value))
                 world.rainTarget = std::clamp(value, 0.f, 1.f);
             else if (reason == 8 && std::isfinite(value))
@@ -419,7 +419,7 @@ namespace perlin {
                 r.volume = 1;
                 r.pitch = 1;
                 r.serverInitiated = true;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
             }
             return true;
         }
@@ -431,11 +431,11 @@ namespace perlin {
                 return false;
             if (kind == 1) {
                 if (play.lightning.size() >= 128) {
-                    game.entities.RemoveRuntime(play.lightning.begin()->first);
+                    game.Entities().RemoveRuntime(play.lightning.begin()->first);
                     play.lightning.erase(play.lightning.begin());
                 }
-                game.entities.AddEntity(eid, eid, "minecraft:lightning_bolt", pos, 0, 0, 0, 0, 1, 0, 0, 0,
-                                        true);
+                game.Entities().AddEntity(eid, eid, "minecraft:lightning_bolt", pos, 0, 0, 0, 0, 1, 0, 0, 0,
+                                          true);
                 play.lightning[eid] = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
                 perlin::session::SoundRequest thunder;
                 thunder.name = "ambient.weather.thunder";
@@ -444,10 +444,10 @@ namespace perlin {
                 thunder.z = float(pos.z);
                 thunder.volume = 8;
                 thunder.serverInitiated = true;
-                game.PushSound(thunder);
+                game.Events().PushSound(thunder);
                 thunder.name = "random.explode";
                 thunder.volume = 2;
-                game.PushSound(thunder);
+                game.Events().PushSound(thunder);
             }
             return true;
         }

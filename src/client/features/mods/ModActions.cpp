@@ -378,7 +378,7 @@ namespace perlin {
             const uint32_t id = r.get<uint32_t>();
             if (!r.Ok())
                 return Status::BadArguments;
-            const char* name = GameSession::PacketName(id);
+            const char* name = proto::PacketName(id);
             const std::string text = name ? name : "";
             w.raw(text.data(), text.size());
             return Status::Ok;

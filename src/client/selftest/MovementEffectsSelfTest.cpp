@@ -49,7 +49,7 @@ namespace {
             MovementProtocolTestAccess::Initialize(session);
             MovementProtocolTestAccess::SettleColumn(session, 0, 0);
             Place(0);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::PlayerAuthInputPacket::kId)
                     return;
                 proto::PlayerAuthInputPacket packet;
@@ -60,7 +60,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Place(float vertical, bool grounded = false) {
@@ -71,7 +71,7 @@ namespace {
             state.onGround = grounded;
             state.fallDistance = 11.25f;
             MovementProtocolTestAccess::Place(player, state);
-            session.SetPose(0.5f, 64, 0.5f, 0, 0);
+            session.Movement().SetPose(0.5f, 64, 0.5f, 0, 0);
         }
 
         void Effect(int id, int amplifier, int duration,
@@ -87,12 +87,12 @@ namespace {
             packet.particles = true;
             // Tick zero is the native immediate path. Stamped rewind semantics
             // have separate tests and must not be inferred from this fixture.
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
         }
 
-        std::optional<GameSession::EffectState> Effect(int id) const {
-            for (const auto& effect : session.GetEffects())
+        std::optional<session::EffectState> Effect(int id) const {
+            for (const auto& effect : session.Player().EffectsAt(session.Movement().LastAuthTick()))
                 if (effect.id == id)
                     return effect;
             return std::nullopt;
@@ -106,7 +106,7 @@ namespace {
             flags.key = proto::MetadataDictionaryEntryKey::Flags;
             flags.type = proto::MetadataDictionaryEntryType::Long;
             flags.value.emplace<1>(gliding ? static_cast<int64_t>(proto::FlagsMetadataFlags1::Gliding) : 0);
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
             MovementProtocolTestAccess::Flags(player, session);
         }
@@ -118,7 +118,7 @@ namespace {
             constexpr uint32_t flyingBit = 1u << 9, mayFlyBit = 1u << 10;
             layer.allowed = flyingBit | mayFlyBit;
             layer.enabled = (mayFly ? mayFlyBit : 0) | (flying ? flyingBit : 0);
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
         }
 

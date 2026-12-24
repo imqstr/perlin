@@ -24,6 +24,14 @@ namespace perlin::session {
         bool GetTicks(double& outTicks) const;
         bool GetTime(int64_t& outDay, int& outTicksOfDay) const;
 
+        void NoteTime(int64_t totalOrTod);
+        void NoteClock(int64_t time, bool paused);
+        void SetEmbeddedPaused(bool paused);
+        void SetDayCycle(bool running);
+        ScreenAnimation TakeScreenAnimation();
+        bool TakeCreditsRequest();
+        void NoteModChunk(bool loaded, int x, int z) const;
+
         bool clientGen = false;
         bool flatWorld = false;
         uint64_t serial = 0;

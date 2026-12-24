@@ -11,8 +11,9 @@ namespace perlin {
         // Collision is part of session simulation, not of drawing the entity pass.
         // Query neighbor-dependent shapes (fences, doors, walls), including boxes
         // that extend out of the block cell. Unknown chunks remain solid.
-        game.entities.SetItemCollider([collision = LevelCollision(game.netLevel, nullptr)](
-                                          double x0, double y0, double z0, double x1, double y1, double z1) {
+        game.Entities().SetItemCollider([collision = LevelCollision(game.NetLevel(), nullptr)](
+                                            double x0, double y0, double z0, double x1, double y1,
+                                            double z1) {
             for (int bx = static_cast<int>(std::floor(x0)); bx <= static_cast<int>(std::floor(x1)); ++bx)
                 for (int bz = static_cast<int>(std::floor(z0)); bz <= static_cast<int>(std::floor(z1)); ++bz)
                     for (int by = static_cast<int>(std::floor(y0)) - 1;
@@ -28,17 +29,17 @@ namespace perlin {
                     }
             return false;
         });
-        game.entities.SetPredictionTerrain(
+        game.Entities().SetPredictionTerrain(
             {[&game](int cx, int cz) {
-                 return game.netLevel.ColumnReady(cx, cz);
+                 return game.NetLevel().ColumnReady(cx, cz);
              },
-             [collision = LevelCollision(game.netLevel, nullptr)](int x, int y, int z) {
+             [collision = LevelCollision(game.NetLevel(), nullptr)](int x, int y, int z) {
                  return collision.QueryTerrain(x, y, z);
              }});
         game.On<AddPlayerPacket>([&game](const AddPlayerPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
-            if (game.motionState.runtimeId != 0 && p.runtimeId == game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeId == game.Movement().runtimeId)
                 return;
             uiState.permByUid[p.uniqueId] = static_cast<int>(p.permissionLevel);
             for (session::TabPlayer& t : uiState.tabPlayers)
@@ -48,14 +49,14 @@ namespace perlin {
             if (const auto it = game.inventoryState.itemNames.find(p.heldItem.networkId);
                 p.heldItem.networkId != 0 && it != game.inventoryState.itemNames.end())
                 held = it->second;
-            game.entities.AddPlayer(p.runtimeId, p.uniqueId, UuidKey(p.uuid), p.username,
-                                    {p.position.x, p.position.y, p.position.z}, p.pitch, p.yaw, p.headYaw,
-                                    MetaFlags(p.metadata), held);
-            game.entities.SetSpectator(p.uniqueId, IsSpectator(game, p.gamemode));
+            game.Entities().AddPlayer(p.runtimeId, p.uniqueId, UuidKey(p.uuid), p.username,
+                                      {p.position.x, p.position.y, p.position.z}, p.pitch, p.yaw, p.headYaw,
+                                      MetaFlags(p.metadata), held);
+            game.Entities().SetSpectator(p.uniqueId, IsSpectator(game, p.gamemode));
             const CrossbowState crossbow = held == "minecraft:crossbow"
                                                ? game.inventoryState.ConvertItemStack(p.heldItem).crossbow
                                                : CrossbowState{};
-            game.entities.SetHeld(p.runtimeId, held, static_cast<int>(p.heldItem.metadata), {}, crossbow);
+            game.Entities().SetHeld(p.runtimeId, held, static_cast<int>(p.heldItem.metadata), {}, crossbow);
             if (std::getenv("PERLIN_DEBUG_NAMETAGS") != nullptr) {
                 std::string flat = p.username;
                 for (char& c : flat)
@@ -63,14 +64,14 @@ namespace perlin {
                         c = '|';
                 Log("npcname", "addplayer rid={} user={}", p.runtimeId, flat);
             }
-            ApplyMetadata(game.entities, p.runtimeId, p.metadata, true);
+            ApplyMetadata(game.Entities(), p.runtimeId, p.metadata, true);
             for (const auto& link : p.links)
                 ApplyEntityLink(game, link);
             game.bedrockSession.ApplyEntityProperties(p.runtimeId, "minecraft:player", p.properties);
         });
 
         game.On<AddPaintingPacket>([&game](const AddPaintingPacket& p) {
-            auto& entities = game.entities;
+            auto& entities = game.Entities();
 
             entities.AddEntity(p.runtimeEntityId, p.entityIdSelf, "minecraft:painting",
                                {p.coordinates.x, p.coordinates.y, p.coordinates.z}, 0.0f, 0.0f, 0.0f, 0, 1.0f,
@@ -80,15 +81,15 @@ namespace perlin {
         });
 
         game.On<AddEntityPacket>([&game](const AddEntityPacket& p) {
-            auto& entities = game.entities;
+            auto& entities = game.Entities();
 
-            if (game.motionState.runtimeId != 0 && p.runtimeId == game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeId == game.Movement().runtimeId)
                 return;
             entities.AddEntity(p.runtimeId, p.uniqueId, p.entityType,
                                {p.position.x, p.position.y, p.position.z}, p.pitch, p.yaw, p.headYaw,
                                MetaFlags(p.metadata), 1.0f, 0, 0, 0);
             entities.SetMotion(p.runtimeId, {p.velocity.x, p.velocity.y, p.velocity.z});
-            ApplyMetadata(game.entities, p.runtimeId, p.metadata);
+            ApplyMetadata(game.Entities(), p.runtimeId, p.metadata);
             for (const auto& link : p.links)
                 ApplyEntityLink(game, link);
             game.bedrockSession.ApplyEntityProperties(p.runtimeId, p.entityType, p.properties);
@@ -113,19 +114,19 @@ namespace perlin {
             if (items.droppedRaw.size() > 1024)
                 items.droppedRaw.clear();
             items.droppedRaw[p.runtimeEntityId] = p.item;
-            game.entities.AddItem(p.runtimeEntityId, p.entityIdSelf,
-                                  {p.position.x, p.position.y, p.position.z}, it->second, p.item.count,
-                                  static_cast<int>(p.item.metadata), p.item.blockRuntimeId, false);
-            game.entities.SetMotion(p.runtimeEntityId, {p.velocity.x, p.velocity.y, p.velocity.z});
+            game.Entities().AddItem(p.runtimeEntityId, p.entityIdSelf,
+                                    {p.position.x, p.position.y, p.position.z}, it->second, p.item.count,
+                                    static_cast<int>(p.item.metadata), p.item.blockRuntimeId, false);
+            game.Entities().SetMotion(p.runtimeEntityId, {p.velocity.x, p.velocity.y, p.velocity.z});
         });
         game.On<SetEntityMotionPacket>([&game](const SetEntityMotionPacket& p) {
-            game.entities.SetMotion(p.runtimeEntityId, {p.velocity.x, p.velocity.y, p.velocity.z});
+            game.Entities().SetMotion(p.runtimeEntityId, {p.velocity.x, p.velocity.y, p.velocity.z});
         });
 
         game.On<TakeItemEntityPacket>([&game](const TakeItemEntityPacket& p) {
             game.inventoryState.droppedRaw.erase(p.itemRuntimeId);
             entity::Entity taken;
-            const bool found = game.entities.Find(p.itemRuntimeId, taken);
+            const bool found = game.Entities().Find(p.itemRuntimeId, taken);
             if (found && taken.type != "minecraft:xp_orb") {
                 // Servers send no sound for a pickup: the client plays the pop for every collector.
                 session::SoundRequest r;
@@ -134,9 +135,9 @@ namespace perlin {
                 r.x = static_cast<float>(taken.pos.x);
                 r.y = static_cast<float>(taken.pos.y);
                 r.z = static_cast<float>(taken.pos.z);
-                game.PushSound(std::move(r));
-            } else if (found && game.motionState.runtimeId != 0 &&
-                       p.takerRuntimeId == game.motionState.runtimeId) {
+                game.Events().PushSound(std::move(r));
+            } else if (found && game.Movement().runtimeId != 0 &&
+                       p.takerRuntimeId == game.Movement().runtimeId) {
                 session::SoundRequest r;
                 r.kind = session::SoundRequest::Kind::Named;
                 r.name = "random.orb";
@@ -145,7 +146,7 @@ namespace perlin {
                 r.z = static_cast<float>(taken.pos.z);
                 r.volume = 0.35f;
                 r.pitch = 1.0f + (static_cast<float>(taken.runtimeId % 5) * 0.03f);
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
                 auto& orb = game.bedrockSession.lastOrb;
                 orb.timeMs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                                        std::chrono::steady_clock::now().time_since_epoch())
@@ -154,31 +155,31 @@ namespace perlin {
                 orb.y = r.y;
                 orb.z = r.z;
             }
-            game.entities.Pickup(p.itemRuntimeId, p.takerRuntimeId);
+            game.Entities().Pickup(p.itemRuntimeId, p.takerRuntimeId);
         });
 
         game.On<RemoveEntityPacket>([&game](const RemoveEntityPacket& p) {
-            game.entities.Remove(p.entityIdSelf);
+            game.Entities().Remove(p.entityIdSelf);
         });
 
         const auto placeLocalActor = [&game](float x, float y, float z, bool onGround) {
-            if (!game.motionState.pose.known || !SaneWorldPos(x, y, z))
+            if (!game.Movement().pose.known || !SaneWorldPos(x, y, z))
                 return;
-            game.loadProgress.spawnPoseConfirmed = true;
-            game.motionState.pose.x = x;
-            game.motionState.pose.y = y - kPlayerEyeHeight;
-            game.motionState.pose.z = z;
-            game.motionState.pose.onGround = onGround;
-            game.motionState.haveLastAuthPos = false;
+            game.Loading().spawnPoseConfirmed = true;
+            game.Movement().pose.x = x;
+            game.Movement().pose.y = y - kPlayerEyeHeight;
+            game.Movement().pose.z = z;
+            game.Movement().pose.onGround = onGround;
+            game.Movement().haveLastAuthPos = false;
             session::ServerMotion motion;
             motion.poseChanged = true;
             motion.onGround = onGround;
             game.bedrockPlayer.QueueMotion(motion);
             Log("move", "server actor placement pos=({},{},{}) afterAuthTick={}", x, y, z,
-                game.motionState.LastAuthTick());
+                game.Movement().LastAuthTick());
         };
         game.On<MoveEntityPacket>([&game, placeLocalActor](const MoveEntityPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
                 constexpr uint8_t teleport = 1u << 1, forceLocal = 1u << 2;
@@ -189,15 +190,15 @@ namespace perlin {
             if (p.runtimeEntityId == motion.predictedVehicleRuntime)
                 return;
             constexpr float kByte = 360.0f / 256.0f;
-            game.entities.Move(p.runtimeEntityId, {p.position.x, p.position.y, p.position.z},
-                               p.rotation.pitch * kByte, p.rotation.yaw * kByte, p.rotation.headYaw * kByte,
-                               (p.flags & 1) != 0,
-                               (p.flags & 2) != 0 ? entity::EntityTracker::MoveKind::Teleport
-                                                  : entity::EntityTracker::MoveKind::Lerp);
+            game.Entities().Move(p.runtimeEntityId, {p.position.x, p.position.y, p.position.z},
+                                 p.rotation.pitch * kByte, p.rotation.yaw * kByte, p.rotation.headYaw * kByte,
+                                 (p.flags & 1) != 0,
+                                 (p.flags & 2) != 0 ? entity::EntityTracker::MoveKind::Teleport
+                                                    : entity::EntityTracker::MoveKind::Lerp);
         });
 
         game.On<MoveEntityDeltaPacket>([&game, placeLocalActor](const MoveEntityDeltaPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
                 if ((p.forceMove || p.forceMoveLocalEntity) && (p.x || p.y || p.z))
@@ -223,31 +224,31 @@ namespace perlin {
                 yaw = *p.rotY * kByte;
             if (p.rotZ)
                 head = *p.rotZ * kByte;
-            game.entities.MoveDelta(p.runtimeEntityId, p.x ? &x : nullptr, p.y ? &y : nullptr,
-                                    p.z ? &z : nullptr, p.rotX ? &pitch : nullptr, p.rotY ? &yaw : nullptr,
-                                    p.rotZ ? &head : nullptr, p.onGround, p.forceMove, p.ticks,
-                                    p.forceCompletion);
+            game.Entities().MoveDelta(p.runtimeEntityId, p.x ? &x : nullptr, p.y ? &y : nullptr,
+                                      p.z ? &z : nullptr, p.rotX ? &pitch : nullptr, p.rotY ? &yaw : nullptr,
+                                      p.rotZ ? &head : nullptr, p.onGround, p.forceMove, p.ticks,
+                                      p.forceCompletion);
         });
 
         game.On<MovePlayerPacket>([&game](const MovePlayerPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeId == game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeId == game.Movement().runtimeId)
                 return;
             if (!SanePlayerMove(p))
                 return;
             if (p.mode == MovePlayerPacketMode::Rotation) {
-                game.entities.RotateHead(p.runtimeId, p.pitch, p.headYaw, p.onGround);
+                game.Entities().RotateHead(p.runtimeId, p.pitch, p.headYaw, p.onGround);
                 return;
             }
-            game.entities.Move(p.runtimeId, {p.position.x, p.position.y, p.position.z}, p.pitch, p.yaw,
-                               p.headYaw, p.onGround,
-                               p.mode == MovePlayerPacketMode::Normal
-                                   ? entity::EntityTracker::MoveKind::Lerp
-                                   : entity::EntityTracker::MoveKind::Teleport);
+            game.Entities().Move(p.runtimeId, {p.position.x, p.position.y, p.position.z}, p.pitch, p.yaw,
+                                 p.headYaw, p.onGround,
+                                 p.mode == MovePlayerPacketMode::Normal
+                                     ? entity::EntityTracker::MoveKind::Lerp
+                                     : entity::EntityTracker::MoveKind::Teleport);
         });
 
         game.On<SetEntityDataPacket>([&game](const SetEntityDataPacket& p) {
-            auto& motion = game.motionState;
-            auto& player = game.playerState;
+            auto& motion = game.Movement();
+            auto& player = game.Player();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
                 game.bedrockSession.ApplyEntityProperties(p.runtimeEntityId, "minecraft:player",
@@ -303,9 +304,9 @@ namespace perlin {
                     player.ownBedPosition.reset();
                 return;
             }
-            ApplyMetadata(game.entities, p.runtimeEntityId, p.metadata);
+            ApplyMetadata(game.Entities(), p.runtimeEntityId, p.metadata);
             entity::Entity target;
-            if (game.entities.Find(p.runtimeEntityId, target))
+            if (game.Entities().Find(p.runtimeEntityId, target))
                 game.bedrockSession.ApplyEntityProperties(p.runtimeEntityId, target.type, p.properties);
         });
     }

@@ -17,8 +17,8 @@ namespace perlin::screen {
         // What a click in the item grid takes from the catalog.
         enum TakeMode : int { TakeStack = 0, TakeOne = 1, QuickMove = 2 };
 
-        GameSession::CreativeCatalog PreviewCatalog() {
-            GameSession::CreativeCatalog catalog;
+        session::CreativeCatalog PreviewCatalog() {
+            session::CreativeCatalog catalog;
             const char* names[4][6] = {{"minecraft:brick_block", "minecraft:stone", "minecraft:oak_planks",
                                         "minecraft:glass", "minecraft:cobblestone", "minecraft:sandstone"},
                                        {"minecraft:grass_block", "minecraft:dirt", "minecraft:oak_log",
@@ -28,12 +28,12 @@ namespace perlin::screen {
                                        {"minecraft:apple", "minecraft:bucket", "minecraft:diamond",
                                         "minecraft:stick", "minecraft:torch", "minecraft:redstone"}};
             for (int g = 0; g < 4; g++) {
-                GameSession::CreativeGroup group;
+                session::CreativeGroup group;
                 group.category = g + 1;
                 catalog.groups.push_back(group);
                 for (int rep = 0; rep < 12; rep++)
                     for (int k = 0; k < 6; k++) {
-                        GameSession::CreativeItem item;
+                        session::CreativeItem item;
                         item.entryId = static_cast<uint32_t>(1 + g * 100 + rep * 6 + k);
                         item.info.name = names[g][k];
                         item.info.count = 1;
@@ -43,7 +43,7 @@ namespace perlin::screen {
             }
             if (PERLIN_ENV("PERLIN_PREVIEW_ICONS")) {
                 catalog = {};
-                GameSession::CreativeGroup group;
+                session::CreativeGroup group;
                 group.category = 1;
                 catalog.groups.push_back(group);
                 uint32_t id = 1;
@@ -54,7 +54,7 @@ namespace perlin::screen {
                 for (const std::string& name : PreviewBlockList()) {
                     if (!only.empty() && !only.contains("," + name.substr(10) + ","))
                         continue;
-                    GameSession::CreativeItem item;
+                    session::CreativeItem item;
                     item.entryId = id++;
                     item.info.name = name;
                     item.info.count = 1;
@@ -110,10 +110,10 @@ namespace perlin::screen {
 
     void BedrockCreative::ReadCatalog(const GameSession* live) {
         if (catalogSession == live &&
-            (live ? live->CreativeVersion() == catalogVersion : !catalog.items.empty()))
+            (live ? live->Carried().creative.version == catalogVersion : !catalog.items.empty()))
             return;
         catalogSession = live;
-        catalog = live ? live->Creative() : PreviewCatalog();
+        catalog = live ? live->Carried().creative : PreviewCatalog();
         // The version must describe this snapshot, not a second read that
         // can already belong to a newer CreativeContent packet.
         catalogVersion = catalog.version;

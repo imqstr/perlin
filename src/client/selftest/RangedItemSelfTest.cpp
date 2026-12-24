@@ -81,7 +81,7 @@ namespace {
 
         explicit Rig(int protocol) {
             session.BeginReplayMode("ranged-items", 7, protocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::InventoryTransactionPacket::kId)
                     return;
                 proto::InventoryTransactionPacket packet;
@@ -111,11 +111,11 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         template <class Packet> void Inject(const Packet& packet) {
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(Packet::kId, net::Encode(packet));
         }
 
@@ -167,15 +167,15 @@ namespace perlin::selftest {
             test.Check(rig.session.CanStartUsingHeldItem(false),
                        "unloaded crossbow startup remains separate from the inventory ammo check");
             rig.Slot(0, EnchantedItem(10, 101, 35, 3));
-            test.Check(rig.session.GetInventory().hotbar[0].crossbow.quickCharge == 3,
+            test.Check(rig.session.Carried().inventory.hotbar[0].crossbow.quickCharge == 3,
                        "the crossbow appearance uses active Quick Charge from incoming inventory data");
             rig.Slot(0, EnchantedItem(10, 101, 35, 3, std::nullopt, true));
-            test.Check(rig.session.GetInventory().hotbar[0].crossbow.quickCharge == 0,
+            test.Check(rig.session.Carried().inventory.hotbar[0].crossbow.quickCharge == 0,
                        "stored enchantments do not change the draw animation");
             for (const std::string_view projectile : {"minecraft:arrow", "minecraft:firework_rocket"}) {
                 const auto loaded = Item(10, 101, projectile);
                 rig.Slot(0, loaded);
-                const auto view = rig.session.GetInventory().hotbar[0];
+                const auto view = rig.session.Carried().inventory.hotbar[0];
                 test.Check(view.crossbow.projectile == (projectile == "minecraft:arrow"
                                                             ? CrossbowState::Projectile::Arrow
                                                             : CrossbowState::Projectile::Rocket),
@@ -231,16 +231,16 @@ namespace perlin::selftest {
             rig.Slot(0, Item(10, 104, "minecraft:arrow"), true);
             test.Check(!rig.Ammo(),
                        "an offhand loaded crossbow does not mark the selected unloaded crossbow ready");
-            rig.session.SetUseOffhand(true);
+            rig.session.Carried().useOffhand = true;
             test.Check(rig.Ammo() && rig.session.HeldItemIsChargedCrossbow(),
                        "an offhand use queries the same loaded item selected by its transaction path");
             rig.Slot(0, {}, true);
             test.Check(!rig.Ammo() && !rig.session.HeldItemIsChargedCrossbow(),
                        "clearing the authoritative offhand stack clears its loaded readiness");
-            rig.session.SetUseOffhand(false);
+            rig.session.Carried().useOffhand = false;
             for (int level : {0, 1, 2, 3}) {
                 rig.Slot(0, EnchantedItem(10, 105, 35, static_cast<int16_t>(level)));
-                const auto view = rig.session.GetInventory().hotbar[0];
+                const auto view = rig.session.Carried().inventory.hotbar[0];
                 test.Check(view.enchants.size() == 1 && view.enchants[0] == std::pair{35, level} &&
                                rig.session.HeldItemEnchantLevel(35) == level &&
                                items::useTicks(items::find(view.name),
@@ -259,10 +259,10 @@ namespace perlin::selftest {
                                            rig.session.HeldItemEnchantLevel(35)) == 25,
                        "native enchant loading narrows ids to a byte and preserves signed short levels");
             rig.Slot(0, {}, true);
-            rig.session.SetUseOffhand(true);
+            rig.session.Carried().useOffhand = true;
             test.Check(rig.session.HeldItemEnchantLevel(35) == 0,
                        "an empty selected offhand cannot inherit main-hand enchantments");
-            rig.session.SetUseOffhand(false);
+            rig.session.Carried().useOffhand = false;
             rig.Slot(0, Item(14, 106));
             test.Check(rig.session.CanStartUsingHeldItem(false),
                        "an undamaged trident without Riptide can start use while dry");
@@ -289,7 +289,7 @@ namespace perlin::selftest {
             rig.Slot(0, EnchantedItem(14, 107, 30, 1), true);
             test.Check(rig.session.CanStartUsingHeldItem(false),
                        "an offhand Riptide enchantment does not restrict the main-hand trident");
-            rig.session.SetUseOffhand(true);
+            rig.session.Carried().useOffhand = true;
             test.Check(!rig.session.CanStartUsingHeldItem(false) && rig.session.CanStartUsingHeldItem(true) &&
                            rig.session.HeldItemEnchantLevel(30) == 1,
                        "offhand trident startup uses that hand's active enchantment");

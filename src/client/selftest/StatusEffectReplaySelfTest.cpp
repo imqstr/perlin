@@ -20,13 +20,13 @@ namespace {
             physics::State state;
             state.y = 64;
             MovementProtocolTestAccess::Place(player, state);
-            session.SetPose(0, 64, 0, 0, 0);
+            session.Movement().SetPose(0, 64, 0, 0, 0);
         }
 
         void Frames(int id, int amplifier, int duration) {
             for (int frame = 0; frame < 8; ++frame) {
                 const int remaining = duration == -1 ? -1 : std::max(0, duration - frame);
-                std::vector<GameSession::EffectState> effects;
+                std::vector<session::EffectState> effects;
                 movement::StatusEffects status;
                 if (remaining) {
                     effects.push_back({id, amplifier, remaining, false, true});
@@ -56,7 +56,7 @@ namespace {
             MovementProtocolTestAccess::Effects(player, session);
         }
 
-        std::optional<GameSession::EffectState> Effect(size_t index, int id) const {
+        std::optional<session::EffectState> Effect(size_t index, int id) const {
             const auto& effects = MovementProtocolTestAccess::FrameEffects(player, index);
             const auto found = std::find_if(effects.begin(), effects.end(), [id](const auto& effect) {
                 return effect.id == id;

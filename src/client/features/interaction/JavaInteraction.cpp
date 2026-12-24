@@ -72,7 +72,7 @@ namespace perlin::interaction {
                                          ? std::optional(std::array<int, 3>{aim.bx, aim.by, aim.bz})
                                          : std::nullopt);
         queuePresses(live);
-        live.SetUseOffhand(hands.UsesOffhand());
+        live.Carried().useOffhand = hands.UsesOffhand();
     }
 
     void JavaInteraction::tick(java::GameSession& live) {
@@ -81,7 +81,7 @@ namespace perlin::interaction {
 
     void JavaInteraction::settleItemUse(java::GameSession& live) {
         hands.SettleHeldUse(&live, hands.UsesOffhand() ? Hand::Off : Hand::Main);
-        if (live.TakeServerStoppedUsingItem()) {
+        if (live.Player().TakeServerStoppedUsingItem()) {
             hands.StopItemUse();
         }
         hands.SlowForItemUse(&live);
@@ -216,7 +216,7 @@ namespace perlin::interaction {
                 conditions.aquaAffinity = true;
             }
         }
-        for (const auto& effect : live.GetEffects()) {
+        for (const auto& effect : live.Player().EffectsAt(live.Movement().LastAuthTick())) {
             if (effect.id == haste) {
                 conditions.haste = std::max(conditions.haste, effect.amplifier + 1);
             }
@@ -352,7 +352,7 @@ namespace perlin::interaction {
             return;
         }
         live.javaPlayer.SendDigging(AbortDigging, mined.at.x, mined.at.y, mined.at.z, 0);
-        live.ClearCrack(mined.at.x, mined.at.y, mined.at.z);
+        live.BlockChanges().ClearCrack(mined.at.x, mined.at.y, mined.at.z);
         mined.breaking = false;
         mined.progress = 0.0f;
         hands.localCrack.active = false;
@@ -441,7 +441,7 @@ namespace perlin::interaction {
     }
 
     void JavaInteraction::beginUse(java::GameSession& live, bool offhand, int duration) {
-        live.SetUseOffhand(offhand);
+        live.Carried().useOffhand = offhand;
         hands.BeginItemUse(live, offhand ? Hand::Off : Hand::Main, duration);
         live.javaInventory.SetItemInUse(live.javaInventory.HeldStack().object);
     }

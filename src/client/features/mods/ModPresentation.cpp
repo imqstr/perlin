@@ -451,7 +451,7 @@ namespace perlin {
 
         static bool wasIn = false;
         static int wasDim = -1;
-        const bool in = live && live->GetState() == GameSession::State::InGame;
+        const bool in = live && live->Connection().InGame();
         const int dim = in ? live->World().DimensionId() : -1;
         if (wasIn && (!in || dim != wasDim))
             mm.Dispatch(abi::Event::LevelUnloaded);

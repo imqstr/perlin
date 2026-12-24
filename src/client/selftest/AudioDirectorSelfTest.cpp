@@ -21,12 +21,12 @@ namespace {
         Camera camera;
         LocalPlayer player;
         ui::HudState hudState;
-        std::vector<GameSession::SoundRequest> noted;
+        std::vector<session::SoundRequest> noted;
         int vanillaCalls = 0;
         std::string root;
         audio::AudioDirector director{audio::AudioDirector::Deps{options, sounds, engine, camera, player,
                                                                  selftest::G().blockPalette,
-                                                                 [this](const GameSession::SoundRequest& r) {
+                                                                 [this](const session::SoundRequest& r) {
                                                                      noted.push_back(r);
                                                                  },
                                                                  [this] {
@@ -90,7 +90,7 @@ namespace perlin::selftest {
             t.Equal(r.noted.size(), size_t{4}, "every queued request is dispatched exactly once");
             if (r.noted.size() == 4) {
                 const auto& named = r.noted[0];
-                t.Check(named.kind == GameSession::SoundRequest::Kind::Named && named.name == "random.click",
+                t.Check(named.kind == session::SoundRequest::Kind::Named && named.name == "random.click",
                         "named sound keeps its name");
                 t.Check(named.x == 10.0f && named.y == 20.0f && named.z == 1.0f,
                         "named sound coordinates are converted from eighths");
@@ -98,13 +98,13 @@ namespace perlin::selftest {
                             !named.global,
                         "range bypass is preserved independently of spatial playback");
                 const auto& lvl = r.noted[1];
-                t.Check(lvl.kind == GameSession::SoundRequest::Kind::Level && lvl.name == "break" &&
+                t.Check(lvl.kind == session::SoundRequest::Kind::Level && lvl.name == "break" &&
                             lvl.extra == 7 && lvl.entityType == "minecraft:cow" && lvl.baby,
                         "level sound keeps event details");
-                t.Check(r.noted[2].kind == GameSession::SoundRequest::Kind::Stop && !r.noted[2].stopAll &&
+                t.Check(r.noted[2].kind == session::SoundRequest::Kind::Stop && !r.noted[2].stopAll &&
                             r.noted[2].name == "music.game",
                         "named stop request preserved");
-                t.Check(r.noted[3].kind == GameSession::SoundRequest::Kind::Stop && r.noted[3].stopAll,
+                t.Check(r.noted[3].kind == session::SoundRequest::Kind::Stop && r.noted[3].stopAll,
                         "stop-all request preserved");
             }
             r.director.Update(&session, 2.1, 0.016f);
