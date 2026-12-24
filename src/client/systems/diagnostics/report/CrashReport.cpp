@@ -21,7 +21,7 @@ namespace perlin::crash {
 #if __has_include(<cxxabi.h>)
             int status = 0;
             const std::unique_ptr<char, decltype(&std::free)> text(
-                abi::__cxa_demangle(name.c_str(), nullptr, nullptr, &status), &std::free);
+                ::abi::__cxa_demangle(name.c_str(), nullptr, nullptr, &status), &std::free);
             if (status == 0 && text)
                 return text.get();
 #endif

@@ -108,6 +108,18 @@
       }
     },
     {
+      "name": "unix-ninja-dev",
+      "displayName": "Linux (Ninja, Clang, fast rebuilds)",
+      "description": "The optimized build of unix-ninja-fast with Clang, lld and a precompiled header. Compiles several times faster and with much less memory.",
+      "inherits": "unix-ninja-fast",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_LINKER_TYPE": "LLD",
+        "PERLIN_PRECOMPILED_HEADER": "ON"
+      }
+    },
+    {
       "name": "unix-ninja-debug",
       "displayName": "Linux / macOS (Ninja, Debug)",
       "inherits": "unix-ninja",
@@ -169,6 +181,10 @@
     {
       "name": "unix-ninja-fast",
       "configurePreset": "unix-ninja-fast"
+    },
+    {
+      "name": "unix-ninja-dev",
+      "configurePreset": "unix-ninja-dev"
     }
   ],
   "testPresets": [
@@ -196,6 +212,13 @@
     {
       "name": "unix-ninja-fast",
       "configurePreset": "unix-ninja-fast",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "unix-ninja-dev",
+      "configurePreset": "unix-ninja-dev",
       "output": {
         "outputOnFailure": true
       }

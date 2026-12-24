@@ -12,6 +12,8 @@ Start at [CMakePresets.json](CMakePresets.json) for the available configurations
 
 The Bedrock JSON UI engine is provided by `jsonui::jsonui`. CMake fetches `theperlinproject/jsonui` from `main` by default. Set `-DPERLIN_JSONUI_DIR=/path/to/jsonui` to develop both repositories together, or `-DPERLIN_JSONUI_REF=<commit>` to pin an upstream revision. Perlin retains its game-specific renderers and input integration.
 
+With Clang and lld installed, use the preset `unix-ninja-dev` while you work on Linux. It precompiles the largest client headers, which makes it several times faster than the other presets.
+
 Tests are off by default:
 
 ```sh
