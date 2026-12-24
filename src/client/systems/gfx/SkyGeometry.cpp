@@ -339,6 +339,21 @@ namespace perlin {
                                offsetY + kCloudCellHeight, offsetZ + radius + size);
     }
 
+    uint32_t CloudColor(const std::array<float, 4>& color, float shade) {
+        const auto byte = [](float v) {
+            return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
+        };
+        return byte(color[0] * shade) | (byte(color[1] * shade) << 8) | (byte(color[2] * shade) << 16) |
+               (byte(color[3]) << 24);
+    }
+
+    bool SameCloudColors(const std::array<float, 4>& a, const std::array<float, 4>& b) {
+        const auto same = [&](float shade) {
+            return CloudColor(a, shade) == CloudColor(b, shade);
+        };
+        return a == b || (std::ranges::all_of(kFaceShade, same) && std::ranges::all_of(kBedrockShade, same));
+    }
+
     CloudMesh BuildCloudMesh(const CloudTexture& texture, const CloudFrame& frame, bool fancy,
                              int rangeChunks) {
         CloudMesh mesh;

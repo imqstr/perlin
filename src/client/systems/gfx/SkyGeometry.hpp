@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -90,6 +91,10 @@ namespace perlin {
                                  double gameTicks, const CloudTexture& texture, bool bedrock = false);
     bool CloudMeshVisible(const Frustum& frustum, float offsetX, float offsetY, float offsetZ,
                           int rangeChunks, bool bedrock = false);
+    // The colour of a cloud face as bytes, red first.
+    uint32_t CloudColor(const std::array<float, 4>& color, float shade);
+    // Whether no face of any cloud gets other bytes.
+    bool SameCloudColors(const std::array<float, 4>& a, const std::array<float, 4>& b);
     CloudMesh BuildCloudMesh(const CloudTexture& texture, const CloudFrame& frame, bool fancy,
                              int rangeChunks);
     // Classifies the mesh's blocks with padded bounds, so a block is outside (0) only when none of its

@@ -9,6 +9,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -261,4 +262,38 @@ TEST(CloudCull, AKeptViewHoldsEveryVisibleBlock) {
                 EXPECT_GT(reused, 150);
         }
     }
+}
+
+TEST(CloudCull, SameColorsGiveSameBytes) {
+    CloudTexture texture;
+    texture.width = texture.height = 8;
+    texture.solid.assign(64, 0);
+    texture.solid[0] = texture.solid[3] = 1;
+    texture.bedrockSolid = texture.solid;
+    std::vector<float> shades;
+    for (bool bedrock : {false, true})
+        for (bool fancy : {false, true})
+            for (auto position : {CloudCameraPos::Above, CloudCameraPos::Inside, CloudCameraPos::Below}) {
+                CloudFrame frame;
+                frame.bedrock = bedrock;
+                frame.position = position;
+                for (const TextureVertex& vertex : BuildCloudMesh(texture, frame, fancy, 8).vertices)
+                    shades.push_back(vertex.u);
+            }
+
+    std::mt19937 rng(5);
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    int same = 0;
+    for (int n = 0; n < 2000; ++n) {
+        std::array<float, 4> a{unit(rng), unit(rng), unit(rng), 0.7f}, b = a;
+        b[n % 4] += (unit(rng) - 0.5f) * 0.01f;
+        if (!SameCloudColors(a, b))
+            continue;
+        ++same;
+        for (float shade : shades)
+            ASSERT_EQ(CloudColor(a, shade), CloudColor(b, shade));
+    }
+    EXPECT_GT(same, 100);
+    EXPECT_LT(same, 1900);
+    EXPECT_FALSE(SameCloudColors({1, 1, 1, 0.8f}, {1, 1, 1, 0.7f}));
 }

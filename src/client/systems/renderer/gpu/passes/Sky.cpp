@@ -401,14 +401,6 @@ namespace perlin {
     }
 
     namespace {
-        uint32_t CloudColor(const std::array<float, 4>& color, float shade) {
-            const auto byte = [](float v) {
-                return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
-            };
-            return byte(color[0] * shade) | (byte(color[1] * shade) << 8) | (byte(color[2] * shade) << 16) |
-                   (byte(color[3]) << 24);
-        }
-
         // Faces of one shape and shade that turn the same side to the camera differ only in their position.
         struct CloudFaceKind {
             std::array<float, 10> shape;
@@ -606,8 +598,8 @@ namespace perlin {
                 static_cast<int>(std::floor(local[2] / CloudCellSize(now.bedrock)))};
             const std::array<float, 4> color = {clouds.color[0], clouds.color[1], clouds.color[2],
                                                 clouds.color[3]};
-            if (cloudPackSerial != cloudSerial || cloudPackSide != side || cloudPackColor != color ||
-                !cloudPackVb.Buffer()) {
+            if (cloudPackSerial != cloudSerial || cloudPackSide != side ||
+                !SameCloudColors(cloudPackColor, color) || !cloudPackVb.Buffer()) {
                 cloudPackCount = static_cast<uint32_t>(cloudCpu.vertices.size() / 4 * 6);
                 if (cloudPackCount > cloudPackCapacity || !cloudPackVb.Buffer()) {
                     cloudPackVb.Destroy(gpu.Dev());
