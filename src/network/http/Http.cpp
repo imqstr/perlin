@@ -174,6 +174,64 @@ namespace perlin::http {
 #endif
     }
 
+    namespace {
+        struct Roots {
+            X509_STORE* store = nullptr;
+            // All that the client for a redirect to another host gets.
+            std::string text;
+        };
+
+        Roots ReadRoots() {
+            namespace tls = httplib::tls;
+            Roots roots;
+            tls::ctx_t context = tls::create_client_context();
+            if (!context)
+                return roots;
+#if defined(__ANDROID__)
+            roots.text = AndroidCaBundle();
+#elif defined(_WIN32)
+            roots.text = CombinedCaPem();
+#endif
+            std::string file, dir;
+            bool read = !roots.text.empty();
+            if (read)
+                tls::load_ca_pem(context, roots.text.data(), roots.text.size());
+            else if (!SystemCaPaths(file, dir))
+                read = tls::load_system_certs(context);
+            else if (file.empty())
+                read = tls::load_ca_dir(context, dir.c_str());
+            else
+                read = tls::load_ca_file(context, file.c_str()) && file::Read(file, roots.text);
+            if (read) {
+                roots.store = SSL_CTX_get_cert_store(static_cast<SSL_CTX*>(context));
+                X509_STORE_up_ref(roots.store);
+            }
+            tls::free_context(context);
+            return roots;
+        }
+
+        const Roots& SharedRoots() {
+            static const Roots roots = ReadRoots();
+            return roots;
+        }
+    }
+
+    void* TrustedRoots() {
+        const Roots& roots = SharedRoots();
+        if (roots.store)
+            X509_STORE_up_ref(roots.store);
+        return roots.store;
+    }
+
+    void TrustAfterRedirect(httplib::ClientImpl& client) {
+        struct RedirectSetup : httplib::ClientImpl {
+            static void Give(httplib::ClientImpl& client, const std::string& text) {
+                client.*(&RedirectSetup::ca_cert_pem_) = text;
+            }
+        };
+        RedirectSetup::Give(client, SharedRoots().text);
+    }
+
     template <class HttpResult> std::string Describe(const HttpResult& res) {
         std::string out = httplib::to_string(res.error());
         if (res.ssl_error() != 0 || res.ssl_backend_error() != 0)

@@ -3,6 +3,11 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <type_traits>
+
+namespace httplib {
+    class ClientImpl;
+}
 
 namespace perlin::download {
     struct Progress;
@@ -47,24 +52,15 @@ namespace perlin::http {
     }
 #endif
 
+    // Read once. The caller owns the reference; null when the device has no roots.
+    void* TrustedRoots();
+    void TrustAfterRedirect(httplib::ClientImpl& client);
+
     template <class HttpClient> void UseSystemCa(HttpClient& cli) {
-#if defined(__ANDROID__)
-        const std::string& pem = AndroidCaBundle();
-        if (!pem.empty()) {
-            cli.load_ca_cert_store(pem.c_str(), pem.size());
-            return;
-        }
-#endif
-#if defined(_WIN32)
-        const std::string& pem = CombinedCaPem();
-        if (!pem.empty()) {
-            cli.load_ca_cert_store(pem.c_str(), pem.size());
-            return;
-        }
-#endif
-        std::string file, dir;
-        if (SystemCaPaths(file, dir))
-            cli.set_ca_cert_path(file, dir);
+        if (void* roots = TrustedRoots())
+            cli.set_ca_cert_store(roots);
+        if constexpr (std::is_base_of_v<httplib::ClientImpl, HttpClient>)
+            TrustAfterRedirect(cli);
     }
 
     template <class HttpResult> std::string Describe(const HttpResult& res);

@@ -85,3 +85,28 @@ TEST(JoinHttp, ReusesItsConnection) {
     EXPECT_NE(ports[4], ports[5]);
     EXPECT_FALSE(accepted.try_acquire());
 }
+
+TEST(TrustedRoots, AreReadOnceForAllClients) {
+    namespace tls = httplib::tls;
+    void* roots = perlin::http::TrustedRoots();
+    if (!roots)
+        GTEST_SKIP() << "this machine has no certificates";
+    tls::free_ca_store(roots);
+    const auto count = [](const auto& client) {
+        std::vector<tls::cert_t> certificates;
+        const size_t found = tls::get_ca_certs(client.tls_context(), certificates);
+        for (const auto certificate : certificates)
+            tls::free_cert(certificate);
+        return found;
+    };
+    httplib::SSLClient first("localhost");
+    perlin::http::UseSystemCa(first);
+    const size_t trusted = count(first);
+    {
+        httplib::SSLClient second("localhost");
+        perlin::http::UseSystemCa(second);
+        EXPECT_EQ(SSL_CTX_get_cert_store(static_cast<SSL_CTX*>(second.tls_context())), roots);
+        EXPECT_EQ(count(second), trusted);
+    }
+    EXPECT_EQ(count(first), trusted) << "a client that closes takes nothing from the others";
+}
