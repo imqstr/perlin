@@ -380,6 +380,7 @@ namespace perlin {
         std::map<std::string, bool> modKeyDown;
         std::atomic<bool> modWantPackets{false};
         TimePoint nextLocalActorSweep{};
+        std::optional<TimePoint> saveOptionsAt;
         bool modWasConnected = false, modWasDead = false;
         bool modGrabMouseWas = false, modGrabKeyboardWas = false;
         std::atomic<int> modFbW{0}, modFbH{0};

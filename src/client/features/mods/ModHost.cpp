@@ -457,9 +457,11 @@ namespace perlin {
                 if (o.key == key) {
                     if (!o.set)
                         return Status::Denied;
+                    const std::string before = o.get();
                     if (!o.set(value))
                         return Status::BadArguments;
-                    deps.options.Save();
+                    if (o.get() != before && !saveOptionsAt)
+                        saveOptionsAt = Clock::now() + std::chrono::seconds(1);
                     return Status::Ok;
                 }
             return Status::NotFound;

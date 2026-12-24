@@ -528,6 +528,10 @@ namespace perlin {
 
     void ModHost::PumpMods(GameSession* live, Level* level, ui::Hud* hudPtr, float dt) {
         auto& mm = deps.manager;
+        if (saveOptionsAt && Clock::now() >= *saveOptionsAt) {
+            saveOptionsAt.reset();
+            deps.options.Save();
+        }
         mm.SetAutoReload(deps.options.hotReload);
         mm.SetTick(deps.hudTicks());
         modLive = live;
