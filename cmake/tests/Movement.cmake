@@ -1,41 +1,72 @@
-include(cmake/tests/MovementCore.cmake)
+perlin_test_program(perlin_movement_tests STRICT_MATH SOURCES
+    tests/physics_selftest.cpp
+    tests/bedrock/movement/bds_block_geometry_selftest.cpp
+    tests/bedrock/movement/bds_block_offset_selftest.cpp
+    tests/bedrock/movement/bds_block_slowdown_selftest.cpp
+    tests/bedrock/movement/bds_cache_difference_selftest.cpp
+    tests/bedrock/movement/bds_cache_refresh_records_selftest.cpp
+    tests/bedrock/movement/bds_cache_refresh_selftest.cpp
+    tests/bedrock/movement/bds_collision_cache_selftest.cpp
+    tests/bedrock/movement/bds_collision_selftest.cpp
+    tests/bedrock/movement/bds_finalization_selftest.cpp
+    tests/bedrock/movement/bds_fluid_state_selftest.cpp
+    tests/bedrock/movement/bds_gliding_selftest.cpp
+    tests/bedrock/movement/bds_gliding_trace_selftest.cpp
+    tests/bedrock/movement/bds_honey_selftest.cpp
+    tests/bedrock/movement/bds_inside_query_selftest.cpp
+    tests/bedrock/movement/bds_jump_predicate_selftest.cpp
+    tests/bedrock/movement/bds_jump_requests_selftest.cpp
+    tests/bedrock/movement/bds_jump_selftest.cpp
+    tests/bedrock/movement/bds_landing_selftest.cpp
+    tests/bedrock/movement/bds_liquid_cells_selftest.cpp
+    tests/bedrock/movement/bds_movement_effects_selftest.cpp
+    tests/bedrock/movement/bds_numeric_selftest.cpp
+    tests/bedrock/movement/bds_sneak_selftest.cpp
+    tests/bedrock/movement/bds_sprint_trace_selftest.cpp
+    tests/bedrock/movement/bds_support_selftest.cpp
+    tests/bedrock/movement/bds_terrain_query_selftest.cpp
+    tests/bedrock/movement/bds_trig_selftest.cpp
+    tests/bedrock/movement/bds_vertical_selftest.cpp
+    tests/bedrock/movement/bds_water_drag_selftest.cpp
+    tests/bedrock/movement/bds_world_collision_selftest.cpp
+    tests/bedrock/movement/motion_replay_selftest.cpp
+    tests/version_rules_selftest.cpp
+    tests/block_breaking_selftest.cpp
+    tests/crawling_selftest.cpp
+    tests/flight_selftest.cpp
+    tests/gliding_selftest.cpp
+    tests/item_use_selftest.cpp
+    tests/java_movement_selftest.cpp
+    tests/player_tick_selftest.cpp
+    tests/sneaking_selftest.cpp
+    tests/sprinting_selftest.cpp
+    tests/swimming_selftest.cpp
+    tests/vehicle_prediction_selftest.cpp
+    tests/player_correction_offset_selftest.cpp
+    tests/bamboo_shape_selftest.cpp
+    tests/bedsim_trace_selftest.cpp
+    tests/prediction_correction_selftest.cpp
+    tests/voxel_shapes_selftest.cpp
+    tests/block_offset_definition_selftest.cpp
+    tests/heldbuild_selftest.cpp
+    tests/helddestroy_selftest.cpp
+    tests/targeting_selftest.cpp
+    tests/player_fov_selftest.cpp
+    tests/movement_speed_effect_selftest.cpp
+    tests/interaction_rules_selftest.cpp
+    tests/sign_placement_selftest.cpp
+    tests/shulker_lid_selftest.cpp
+    tests/java/1.8.9/java189_movement_selftest.cpp
+    tests/java/1.8.9/java189_world_selftest.cpp
+    tests/java/1.8.9/java189_parity_selftest.cpp
+    tests/java/1.8.9/java189_play_selftest.cpp
+    tests/java/1.8.9/java189_mining_selftest.cpp
+    tests/java/1.12.2/java1122_physics_selftest.cpp
+    tests/java/1.12.2/java1122_boat_selftest.cpp
+    tests/java/java_placement_selftest.cpp
+    tests/physics/TestWorld.cpp
+    tests/physics/FluidAndFlight.cpp
+    tests/physics/WorldMovement.cpp)
 
-perlin_selftest(prediction_correction_selftest tests/prediction_correction_selftest.cpp
-    src/client/systems/player/correction/MovementFlagCorrection.cpp
-    src/client/systems/player/correction/PositionCorrection.cpp
-    src/client/systems/player/correction/Replay.cpp
-    src/client/systems/player/correction/UpcomingUpdates.cpp
-    $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
-target_include_directories(prediction_correction_selftest PRIVATE
-    "${CMAKE_CURRENT_BINARY_DIR}/generated" "${glm_SOURCE_DIR}")
-target_link_libraries(prediction_correction_selftest PRIVATE perlin_protocol EnTT::EnTT)
-
-perlin_selftest(shulker_lid_selftest tests/shulker_lid_selftest.cpp
-    src/client/systems/player/correction/Replay.cpp
-    $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
-target_include_directories(shulker_lid_selftest PRIVATE
-    "${CMAKE_CURRENT_BINARY_DIR}/generated" "${glm_SOURCE_DIR}")
-target_link_libraries(shulker_lid_selftest PRIVATE perlin_protocol EnTT::EnTT)
-
-add_executable(voxel_shapes_selftest tests/voxel_shapes_selftest.cpp src/world/movement/VoxelShapes.cpp)
-target_include_directories(voxel_shapes_selftest PRIVATE src)
-target_link_libraries(voxel_shapes_selftest PRIVATE perlin_protocol)
-add_test(NAME voxel_shapes_selftest COMMAND voxel_shapes_selftest)
-
-add_executable(block_offset_definition_selftest tests/block_offset_definition_selftest.cpp
-    src/client/systems/resources/BlockOffsetDefinition.cpp src/client/systems/resources/ServerBlocks.cpp
-    src/util/JsonValue.cpp)
-target_include_directories(block_offset_definition_selftest PRIVATE src)
-target_compile_features(block_offset_definition_selftest PRIVATE cxx_std_23)
-add_test(NAME block_offset_definition_selftest COMMAND block_offset_definition_selftest
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/bds_block_offset.txt")
-
-perlin_selftest(panorama_selftest tests/panorama_selftest.cpp src/client/ui/TitlePanorama.cpp)
-
-add_executable(trace_diff
-    tests/trace_diff.cpp
-    $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
-target_include_directories(trace_diff PRIVATE src "${glm_SOURCE_DIR}")
-target_link_libraries(trace_diff PRIVATE EnTT::EnTT)
-target_compile_features(trace_diff PRIVATE cxx_std_23)
-
+add_executable(trace_diff tests/trace_diff.cpp)
+target_link_libraries(trace_diff PRIVATE perlin_client)

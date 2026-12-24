@@ -1115,7 +1115,7 @@ jobs:
           status=$(cat bsd-build-status.txt)
           if [ "$status" != 0 ]; then
             echo "NetBSD build/smoke test failed (exit $status)"
-            for log in bsd-elf.log bsd-loader.log bsd-boot.log bsd-title_ports.log bsd-title_controller.log; do
+            for log in bsd-elf.log bsd-loader.log bsd-boot.log; do
               if [ -f "$log" ]; then cat "$log"; fi
             done
             exit 1
@@ -1261,10 +1261,6 @@ jobs:
           node tests/web_viewport_recovery_selftest.mjs
           node tests/web_contextmenu_selftest.mjs
           node tests/web_nethernet_handshake_selftest.mjs
-          for test in web_frame_schedule web_offer_compatibility surface_resize; do
-            c++ -std=c++20 -I src "tests/${test}_selftest.cpp" -o /tmp/perlin-selftest && /tmp/perlin-selftest || exit 1
-          done
-          c++ -std=c++20 -I tools/web/shader-translator tests/web_wgsl_resources_selftest.cpp tools/web/shader-translator/WgslResources.cpp -o /tmp/perlin-wgsl && /tmp/perlin-wgsl
       - name: Validate general feature tools and static mod catalog
         run: |
           python3 tests/general_features_selftest.py
@@ -1484,11 +1480,7 @@ jobs:
       - name: Check Android ABI configuration
         run: |
           python3 tests/android_abi_selftest.py
-          c++ -std=c++23 -O2 -pthread -Isrc tests/android_arm32_selftest.cpp -o "$RUNNER_TEMP/android_arm32_selftest"
-          "$RUNNER_TEMP/android_arm32_selftest"
           bash tests/android_jni_selftest.sh
-          "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.compiler }}" \
-            -std=c++23 -O2 -Isrc -fsyntax-only tests/android_arm32_selftest.cpp
           "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.compiler }}" \
             -std=c++23 -Isrc -fsyntax-only '-DPERLIN_EXPECT_ANDROID_ABI="${{ matrix.abi }}"' tests/android_abi_compile.cpp
       - name: Build APK

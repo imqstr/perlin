@@ -82,8 +82,8 @@ pin in its key.
 With `PERLIN_BUILD_TESTS=ON`, run:
 
 ```sh
-cmake --build build --target Perlin material_selftest
-ctest --test-dir build -R '^(material_selftest|renderdragon_shader_selftest)$' --output-on-failure
+cmake --build build --target Perlin perlin_interface_tests
+ctest --test-dir build -R '^(Material[.].*|renderdragon_shader_selftest)$' --output-on-failure
 ```
 
 The shader test compiles all generated programs for the native build profiles

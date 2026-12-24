@@ -34,7 +34,22 @@ See [Source layout](docs/source-layout.md) for the session, renderer and screen 
 - Shared helpers have one home: string handling is `src/util/Strings.hpp`, paths `src/util/Paths.hpp`, file I/O `src/util/FileIo.hpp`. Before writing a local `Trim`, `Lower` or `StartsWith`, check those and the standard library (`std::string_view::starts_with`, `ends_with` and `contains` cover the prefix and substring cases).
 - Avoid legacy Windows SDK macro names (`near`, `far`, `small`, `NEAR`, `FAR`) as C/C++ identifiers. `tools/check_win32_identifiers.py` checks this at configure time on every platform; do not globally undefine SDK macros.
 - Comments only where the code cannot say it: non-obvious algorithms, platform requirements, thread-safety and lifetime rules, protocol behavior.
-- A change that fixes a bug or adds behaviour comes with a test in `tests/`; register the target in the relevant [test module](cmake/tests/).
+- A change that fixes a bug or adds behaviour comes with a test, see [Tests](#tests).
+
+## Tests
+
+The C++ tests use [GoogleTest](https://google.github.io/googletest/) and are built with `-DPERLIN_BUILD_TESTS=ON`. Each area has a folder in `tests/`, one program and one file in `cmake/tests/`: the tests of `tests/movement/` run in `perlin_movement_tests` and are listed in `cmake/tests/Movement.cmake`.
+
+- Add a `TEST` to the file about the same subject, or a new file to the list of its area. A test does not depend on the tests before it, and its name says what holds: `TEST(Swimming, FlyingPlayersDoNotSwim)`.
+- The tests of one area share a program. Keep the helpers of a file in an unnamed namespace. Helpers and data that several areas use are in `tests/support/`.
+- Compare with `EXPECT_EQ`, `EXPECT_NEAR` and the other macros that print both values. Use `ASSERT_*` only when the lines after it make no sense without it. Add a message only for what the line does not say.
+- A test that needs something that is not always there (a graphics device, an extracted vanilla pack) calls `GTEST_SKIP()` without it.
+
+```sh
+cmake --build build --target perlin_movement_tests
+build/perlin_movement_tests --gtest_filter='Swimming.*'
+ctest --test-dir build --output-on-failure -j4
+```
 
 ## Plugins and the API
 

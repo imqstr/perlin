@@ -11,7 +11,7 @@ Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src
 | [platforms](../platforms/) | Platform entry projects, manifests, icons, installers and distribution assets. Android's Gradle project is in `platforms/android`. Web shell, loader and browser library live in `platforms/web`. Linux packaging includes `linux/appimage` and `linux/flatpak`. |
 | [resources](../resources/) | Files embedded by `cmake/PerlinEmbed.cmake`. Paths relative to this directory are runtime resource names. |
 | [tools](../tools/) | Code generators, audits, CI helpers and packaging scripts. Bedrock input schemas live in `tools/protogen/specs`. The static mod catalog and its validator and resolver live in `tools/mods`. |
-| [tests](../tests/) | Standalone test programs, scripts, fixtures and reference data. The tests that require the application itself live in `src/client/selftest`. |
+| [tests](../tests/) | Tests, scripts, fixtures and reference data. The tests of the application itself live in `tests/client`. |
 | [cmake](../cmake/) | Build dependencies, target setup, source groups, compiler flags and test registration. |
 | [docs](./) | Design notes, platform instructions, protocol audits and contributor guides. |
 
@@ -72,8 +72,8 @@ The screen families live under `src/client/screen/screens/`. Start at `connectio
 
 [CMakeLists.txt](../CMakeLists.txt) orders configuration, target creation and packaging. `cmake/PerlinApplication.cmake` discovers client sources. Register GPU translation units explicitly in `src/client/systems/renderer/gpu/CMakeLists.txt`. Maintain reusable source groups in `cmake/PerlinSourceGroups.cmake`. Update `cmake/PerlinOptimization.cmake` and `tools/check_simulation_compile_options.py` together when splitting simulation code.
 
-`cmake/PerlinTests.cmake` loads the domain files under `cmake/tests/`. Use `perlin_selftest` for a standard standalone C++ test with no arguments. Register tests with fixtures, extra dependencies or custom commands in the corresponding domain file.
+`cmake/PerlinTests.cmake` loads the domain files under `cmake/tests/`. Each file lists the sources of one GoogleTest program, and CTest runs every test of a program on its own. Register tests with fixtures, extra dependencies or custom commands in the corresponding domain file.
 
-Run the source checks before building. Run `tools/check_simulation_compile_options.py` against the configured compile database. For Java protocol changes use `java_version_session_selftest` and the version-specific fixtures. For Bedrock schema changes run `tests/protocol_audit_selftest.py` and compare generated output for all configured profiles.
+Run the source checks before building. Run `tools/check_simulation_compile_options.py` against the configured compile database. For Java protocol changes use the `JavaVersionSession` tests and the version-specific fixtures. For Bedrock schema changes run `tests/protocol_audit_selftest.py` and compare generated output for all configured profiles.
 
-The existing `java189_gui_backdrop_selftest`, `java189_screens_selftest` and `hud_text_background_selftest` cover shared backdrop geometry, GUI scale rounding, and independent text/backplate opacity. The web workflow's `web_wgsl_resources_selftest` covers both abstract and explicitly unsigned Tint resource bindings. Run full platform builds and exercise vanilla and server-authored layouts when changing these boundaries.
+The `JavaGuiBackdrop`, `Java189Screens` and `HudTextBackground` tests cover shared backdrop geometry, GUI scale rounding, and independent text/backplate opacity. The `WebWgslResources` tests cover both abstract and explicitly unsigned Tint resource bindings. Run full platform builds and exercise vanilla and server-authored layouts when changing these boundaries.
