@@ -665,6 +665,11 @@ namespace perlin {
         state.using_ = use.drawing && InUse(held) && usedItemName == item.name;
         state.usedTicks = state.using_ ? RangedUseTicks(in.partial) : 0;
         state.blocking = use.shieldRaised;
+        const float drawnTicks = state.using_ ? state.usedTicks : -1.0f;
+        if (look.kind == ItemKind::Bow)
+            state.animationFrame = entity::bedrock::BowFrame(drawnTicks);
+        else if (look.kind == ItemKind::Crossbow)
+            state.animationFrame = std::max(0, entity::bedrock::CrossbowFrame(item.crossbow, drawnTicks));
         const auto frame = attachables.Evaluate(state, main ? 0 : 1);
         if (!frame.valid)
             return false;
@@ -682,13 +687,19 @@ namespace perlin {
         return true;
     }
 
+    // Java has its own way to hold what the game knows, so only a pack's own model replaces it.
+    bool HandRenderer::DrawPackModel(const Pass& pass, const Held& held) {
+        attachables.Configure(uiAssets.VanillaRoot());
+        return attachables.HasOwnModel(held.item.name) && DrawPackItem(pass, held);
+    }
+
     void HandRenderer::DrawPackOrJavaItem(const Pass& pass, const Held& held) {
-        if (!DrawPackItem(pass, held))
+        if (!DrawPackModel(pass, held))
             DrawJavaItem(pass, held);
     }
 
     void HandRenderer::DrawPackOrJava189Item(const Pass& pass, const Held& held) {
-        if (DrawPackItem(pass, held))
+        if (DrawPackModel(pass, held))
             return;
         if (held.look.afterJava189() || held.look.kind == ItemKind::Skull)
             DrawJavaItem(pass, held);

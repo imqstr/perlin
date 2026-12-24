@@ -6,6 +6,7 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "util/FileIo.hpp"
 
+#include "../support/TempDirectory.hpp"
 #include "../support/TestData.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -230,6 +231,32 @@ TEST(Attachable, MountedLayers) {
     items.Clear();
     EXPECT_TRUE(items.HasMounted("test:late"));
     EXPECT_FALSE(items.Has("test:late"));
+}
+
+TEST(Attachable, KnowsAPackThatOnlyCopiesTheGame) {
+    test::TempDirectory directory;
+    const auto& root = directory.Path();
+    const auto define = [&](const std::string& path, const std::string& item, const std::string& model) {
+        EXPECT_TRUE(file::Write(root / path,
+                                R"({"minecraft:attachable": {"description": {"identifier": "minecraft:)" +
+                                    item + R"(", "geometry": {"default": "geometry.)" + model + R"("}}}})"));
+    };
+    define("game/attachables/bow.json", "bow", "bow_standby");
+    define("game/attachables/trident.entity.json", "trident", "trident");
+    define("pack/attachables/a.json", "bow", "bow_standby");
+    define("pack/attachables/b.json", "trident", "golden_trident");
+    define("pack/attachables/c.json", "stick", "wand");
+    ServerPacks::Instance().AddDirectory((root / "pack").string());
+    attachable::Attachables items([](const std::string&, Texture&) {
+        return false;
+    });
+    items.Configure((root / "game").string());
+    EXPECT_TRUE(items.HasMounted("minecraft:bow"));
+    EXPECT_FALSE(items.HasOwnModel("minecraft:bow"));
+    EXPECT_TRUE(items.HasOwnModel("minecraft:trident"));
+    EXPECT_TRUE(items.HasOwnModel("minecraft:stick"));
+    EXPECT_FALSE(items.HasOwnModel("minecraft:shield"));
+    ServerPacks::Instance().Clear();
 }
 
 class AttachableTest : public testing::Test {

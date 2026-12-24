@@ -59,6 +59,8 @@ namespace perlin::attachable {
         bool PrepareServerIndex();
         bool Has(const std::string& identifier);
         bool HasMounted(const std::string& identifier);
+        // A pack brings another model for the item, not a copy of the game's own definition.
+        bool HasOwnModel(const std::string& identifier);
         struct Instance;
         Frame Evaluate(const ItemState& state, int slot);
         Frame Evaluate(const ItemState& state, std::shared_ptr<Instance>& instance);
@@ -76,7 +78,7 @@ namespace perlin::attachable {
             std::vector<std::pair<std::string, entity::ExprPtr>> renderControllers;
         };
 
-        Entry* Load(const std::string& identifier, bool vanillaArmor = false);
+        Entry* Load(const std::string& identifier, bool vanilla = false);
         Frame BuildFrame(const Entry& entry, molang::Scope& scope, const Pose& pose, bool enchanted,
                          const entity::RenderResources& resources);
         void AppendLayer(Frame& frame, const Entry& entry, molang::Scope& scope, const Pose& pose,
@@ -96,7 +98,7 @@ namespace perlin::attachable {
         std::function<bool(const std::string&, Texture&)> loadTexture;
         std::string root;
         std::unordered_map<std::string, Entry> entries;
-        std::unordered_map<std::string, Entry> vanillaArmorEntries;
+        std::unordered_map<std::string, Entry> vanillaEntries;
         AnimationLibrary animations;
         GeometryLibrary geometries;
         entity::RenderControllers controllers;

@@ -156,7 +156,7 @@ namespace perlin::attachable {
 
     void Attachables::Clear() {
         entries.clear();
-        vanillaArmorEntries.clear();
+        vanillaEntries.clear();
         animations = AnimationLibrary();
         geometries = GeometryLibrary();
         controllers.clear();
@@ -226,17 +226,17 @@ namespace perlin::attachable {
         }
     }
 
-    Attachables::Entry* Attachables::Load(const std::string& identifier, bool vanillaArmor) {
-        if (!vanillaArmor)
+    Attachables::Entry* Attachables::Load(const std::string& identifier, bool vanilla) {
+        if (!vanilla)
             RefreshServerIndex();
-        auto& table = vanillaArmor ? vanillaArmorEntries : entries;
+        auto& table = vanilla ? vanillaEntries : entries;
         auto [it, inserted] = table.try_emplace(identifier);
         Entry& e = it->second;
         if (!inserted)
             return e.ok ? &e : nullptr;
         const std::string name = Shorten(identifier);
         std::string text;
-        if (!vanillaArmor)
+        if (!vanilla)
             if (const auto server = serverFiles.find(identifier); server != serverFiles.end())
                 text = file::Read(server->second);
         e.mounted = !text.empty();
@@ -261,7 +261,7 @@ namespace perlin::attachable {
         };
         readMap("textures", e.textures);
         readMap("geometry", e.geometries);
-        if (vanillaArmor) {
+        if (vanilla) {
             e.ok = true;
             return &e;
         }
@@ -352,6 +352,14 @@ namespace perlin::attachable {
     bool Attachables::HasMounted(const std::string& identifier) {
         RefreshServerIndex();
         return serverFiles.contains(identifier);
+    }
+
+    bool Attachables::HasOwnModel(const std::string& identifier) {
+        const Entry* pack = HasMounted(identifier) ? Load(identifier) : nullptr;
+        if (!pack || !pack->mounted)
+            return false;
+        const Entry* game = Load(identifier, true);
+        return !game || game->geometries != pack->geometries;
     }
 
     const Texture* Attachables::TextureFor(const std::string& path) {
