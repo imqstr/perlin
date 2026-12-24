@@ -2,8 +2,10 @@
 #include "client/systems/javashaders/GlslTokens.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -11,11 +13,22 @@ namespace perlin::jshader {
     namespace {
         constexpr size_t kMinIdentifier = 5, kMaxIdentifier = 12;
 
+        enum CharClass : uint8_t { Other, Digit, Letter };
+        constexpr auto kCharClass = [] {
+            std::array<uint8_t, 256> classes{};
+            for (int c = '0'; c <= '9'; c++)
+                classes[static_cast<size_t>(c)] = Digit;
+            for (int c = 'a'; c <= 'z'; c++)
+                classes[static_cast<size_t>(c)] = classes[static_cast<size_t>(c - 'a' + 'A')] = Letter;
+            classes['_'] = Letter;
+            return classes;
+        }();
+
         bool IdentifierStart(char c) {
-            return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+            return kCharClass[static_cast<unsigned char>(c)] == Letter;
         }
         bool IdentifierPart(char c) {
-            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+            return kCharClass[static_cast<unsigned char>(c)] != Other;
         }
 
         std::string_view NextIdentifier(std::string_view text, size_t& at) {
@@ -63,7 +76,8 @@ namespace perlin::jshader {
         }
 
         void Classify(std::string_view word, ShaderUsage& usage) {
-            if (word.size() < kMinIdentifier || word.size() > kMaxIdentifier)
+            if (word.size() < kMinIdentifier || word.size() > kMaxIdentifier ||
+                (word[0] != 'c' && word[0] != 'g' && word[0] != 's' && word[0] != 'w'))
                 return;
             constexpr std::string_view colorPrefix = "colortex";
             constexpr std::string_view shadowPrefix = "shadowcolor";
