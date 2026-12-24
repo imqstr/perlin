@@ -38,7 +38,7 @@ namespace perlin::java {
         explicit PlayState(GameSession& game);
         java::Connection* Transport() const;
         bool Connect(const std::string& host, uint16_t port);
-        void OpenReplay(const std::string& name, const std::string& uuid);
+        void OpenReplay(const std::string& name, const std::string& uuid, Connection::Sink sink = {});
         void ResetPlayExtras(bool newConnection);
         void Update();
 

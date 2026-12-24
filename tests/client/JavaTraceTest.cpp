@@ -2,6 +2,7 @@
 // session, player and interaction code, and compares every outgoing packet and the raw bits of
 // the player's position and motion after each tick.
 #include "InteractionFixture.hpp"
+#include "world/level/block/BlockData.hpp"
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "MovementProtocolFixtures.hpp"
 #include "util/EnvVar.hpp"
@@ -216,6 +217,8 @@ namespace perlin::test {
         } else
             files.emplace_back(directory);
         std::ranges::sort(files);
+        // Clicks find blocks by their definitions.
+        LoadBlockData();
         for (const auto& file : files) {
             std::ifstream in(file, std::ios::binary);
             TraceReplay replay;

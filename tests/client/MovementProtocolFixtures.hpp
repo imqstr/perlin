@@ -12,12 +12,8 @@ namespace perlin {
         }
         // A joined Java session whose packets are exchanged with the caller instead of a socket.
         static void OpenJava(java::GameSession& session, java::Connection::Sink sink) {
-            const auto version = session.javaSession->Protocol();
-            session.Connection().SetProtocol(static_cast<int>(version));
-            session.NetLevel().SetJavaProtocol(static_cast<uint32_t>(version));
-            session.Palette().SetSequential(false);
-            session.javaSession->OpenReplay("PerlinTest", "00000000-0000-0001-0000-000000000002",
-                                            std::move(sink));
+            session.javaPlay.OpenReplay("PerlinTest", "00000000-0000-0001-0000-000000000002",
+                                        std::move(sink));
         }
         static bool ReceiveJava(java::GameSession& session, uint32_t id, java::Reader& body) {
             return session.javaPackets.Handle(id, body);
