@@ -34,6 +34,8 @@ async function accept(request, env) {
     const size = Number(request.headers.get("content-length"));
     if (!size) throw new Rejected(411, "length_required");
     if (size > MAX_BODY_BYTES) throw new Rejected(413, "too_large");
+    const address = request.headers.get("cf-connecting-ip");
+    if (!address) throw new Rejected(400, "no_address");
     let form;
     try {
         form = await request.formData();
@@ -42,7 +44,6 @@ async function accept(request, env) {
     }
     const { report, logs } = await readReport(form);
 
-    const address = request.headers.get("cf-connecting-ip") ?? "";
     const { id, refused } = await askLimits(env, { address, text: report.title + "\n" + report.description });
     if (refused) throw new Rejected(refused === "duplicate" ? 409 : 429, refused);
 
