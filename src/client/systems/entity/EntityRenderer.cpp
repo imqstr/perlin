@@ -732,7 +732,7 @@ namespace perlin::entity {
     void EntityRenderer::PrebuildActor(const Entity& e, const PreparedActor& actor, const FrameIn& in) {
         // Mirrors the early exits of RenderEntity and DrawModelEntity. Anything
         // not built here is built (or skipped) by the draw pass as before.
-        if (!actor.view || (actor.hidden && !actor.equipment) || in.modStyle)
+        if (!actor.view || (actor.hidden && !actor.equipment))
             return;
         View& v = *actor.view;
         if (e.isItem || (e.dying && v.deathTime >= v.deathSeconds) || actor.look->model != ActorModel::Rig)
@@ -749,6 +749,9 @@ namespace perlin::entity {
             if (!in.frustum->Visible(x - r, y - 0.5f, z - r, x + r, y + std::max(hb.second, 0.5f) + r, z + r))
                 return;
         }
+        if (in.modStyle)
+            if (const FrameIn::ModStyle* style = in.modStyle(e); style && style->hidden)
+                return;
         if (PoseReusable(e, *actor.look, v, in, dist2))
             return;
         v.cachedLayers.clear();

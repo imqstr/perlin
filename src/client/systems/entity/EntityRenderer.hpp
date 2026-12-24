@@ -148,6 +148,7 @@ namespace perlin::entity {
                 int nameTag = 0;
                 std::string nameText;
             };
+            // Also called from the frame workers.
             std::function<const ModStyle*(const Entity&)> modStyle;
 
             struct ModMesh {
