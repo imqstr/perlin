@@ -145,7 +145,10 @@ namespace perlin {
 
                 Add(actors.get<movement::SprintInput>(self).held, {Flag::SprintDown});
                 Add(Is<movement::Sprinting>(), {Flag::Sprinting});
-                AddRequest<movement::SprintRequest>(Flag::StartSprinting, Flag::StopSprinting);
+                if (const auto* sprint = actors.try_get<movement::SprintRequest>(self)) {
+                    Add(*sprint != movement::SprintRequest::Stop, {Flag::StartSprinting});
+                    Add(*sprint != movement::SprintRequest::Start, {Flag::StopSprinting});
+                }
                 AddRequest<movement::SwimRequest>(Flag::StartSwimming, Flag::StopSwimming);
                 AddRequest<movement::CrawlRequest>(Flag::StartCrawling, Flag::StopCrawling);
                 AddRequest<movement::GlideRequest>(Flag::StartGliding, Flag::StopGliding);

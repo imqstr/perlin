@@ -1,6 +1,7 @@
 #include "client/systems/player/component/bedrock/MoveAttempt.hpp"
 #include "client/systems/player/component/shared/Blind.hpp"
 #include "client/systems/player/component/shared/Crawling.hpp"
+#include "client/systems/player/component/bedrock/HeadInWater.hpp"
 #include "client/systems/player/component/bedrock/Headroom.hpp"
 #include "client/systems/player/component/shared/Hungry.hpp"
 #include "client/systems/player/component/bedrock/ItemUseSlowdown.hpp"
@@ -8,6 +9,7 @@
 #include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/bedrock/SprintRequest.hpp"
 #include "client/systems/player/component/shared/Sprinting.hpp"
+#include "client/systems/player/component/shared/Swimming.hpp"
 #include "client/systems/player/component/bedrock/TouchInput.hpp"
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
@@ -141,6 +143,35 @@ TEST(Sprinting, SwimmingUpEndsIt) {
     runner.actors.emplace<Jumping>(runner.player);
     runner.tick();
     EXPECT_FALSE(runner.sprinting()) << "swimming up ends the sprint";
+}
+
+TEST(Sprinting, StartThatEndsAtOnceIsReported) {
+    Runner runner;
+    runner.actors.emplace<TouchesWater>(runner.player);
+    runner.actors.emplace<HeadInWater>(runner.player);
+    runner.actors.emplace<Jumping>(runner.player);
+    runner.sprint();
+    EXPECT_FALSE(runner.sprinting()) << "nobody sprints while swimming up";
+    EXPECT_TRUE(runner.requested(SprintRequest::StartAndStop))
+        << "the server learns of the start and the end";
+    EXPECT_TRUE(runner.actors.all_of<Swimming>(runner.player)) << "the wish to sprint starts the swim";
+    runner.tick();
+    EXPECT_TRUE(runner.sprinting()) << "a swimmer sprints although the jump key is held";
+    EXPECT_TRUE(runner.requested(SprintRequest::Start));
+}
+
+TEST(Sprinting, SwimmerWhoUsesAnItemStopsATickLater) {
+    Runner runner;
+    runner.actors.emplace<TouchesWater>(runner.player);
+    runner.actors.emplace<HeadInWater>(runner.player);
+    runner.sprint();
+    ASSERT_TRUE(runner.actors.all_of<Swimming>(runner.player));
+    runner.actors.emplace<ItemUseSlowdown>(runner.player);
+    runner.tick();
+    EXPECT_FALSE(runner.actors.all_of<Swimming>(runner.player)) << "the slowed player stops swimming";
+    EXPECT_TRUE(runner.sprinting()) << "the sprint of a swimmer only ends out of the water";
+    runner.tick();
+    EXPECT_FALSE(runner.sprinting());
 }
 
 TEST(Sprinting, CrawlingEndsIt) {

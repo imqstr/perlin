@@ -1,5 +1,6 @@
 #pragma once
 
 namespace perlin::movement {
-    enum class SprintRequest { Start, Stop };
+    // A start that ends in the same tick is still reported to the server.
+    enum class SprintRequest { Start, Stop, StartAndStop };
 }

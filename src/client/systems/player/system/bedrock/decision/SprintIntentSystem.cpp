@@ -32,15 +32,9 @@ namespace perlin::movement {
         releases.clear();
         for (const auto [actor, state, move, push, sneak, key] : actors.each()) {
             const bool sprints = actors.has<Sprinting>(actor);
-            if (actors.has<ItemUseSlowdown>(actor)) {
-                if (sprints) {
-                    requests.put(actor, SprintRequest::Stop);
-                }
-                continue;
-            }
             const bool hungry = actors.has<Hungry>(actor), inWater = actors.has<TouchesWater>(actor);
             bool starts = false;
-            if (!sprints && push.held && !hungry && !actors.has<Blind>(actor)) {
+            if (!sprints && push.held && !hungry && !actors.hasAny<Blind, ItemUseSlowdown>(actor)) {
                 const bool steady = inWater || state.onGround || actors.has<Flying>(actor);
                 const bool tapped = push.pressed && !sneak.wasHeld() && steady;
                 starts = key.held || (tapped && actors.has<SprintTap>(actor));
@@ -67,10 +61,13 @@ namespace perlin::movement {
             const bool stops = actors.has<Swimming>(actor)
                                    ? !inWater
                                    : (inWater && actors.has<Jumping>(actor)) || blocked || hungry;
-            if (sprints && stops) {
+            if (starts) {
+                requests.put(actor, stops ? SprintRequest::StartAndStop : SprintRequest::Start);
+            } else if (stops) {
                 requests.put(actor, SprintRequest::Stop);
-            } else if (starts && !stops) {
-                requests.put(actor, SprintRequest::Start);
+            }
+            if (stops) {
+                byKey.remove(actor);
             }
         }
     }
