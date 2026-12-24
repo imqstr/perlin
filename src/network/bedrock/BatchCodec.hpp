@@ -20,12 +20,16 @@ namespace perlin {
         bool Compressing() const {
             return enabled;
         }
+        // Whether a batch of this size is worth compressing, and with what.
         Compression CompressionFor(size_t size) const;
         // Two codecs with the same key seal the same content to the same bytes.
         uint32_t SettingsKey() const;
 
         static void AppendPacket(std::vector<uint8_t>& content, uint32_t id, std::span<const uint8_t> body);
+        // The same bytes as the game's for the same packets.
         std::vector<uint8_t> Seal(std::span<const uint8_t> content) const;
+        // For a server that seals much and often: a few percent larger and several times quicker.
+        std::vector<uint8_t> SealQuickly(std::span<const uint8_t> content) const;
 
         // Decrypts and unpacks in place. The packets start at the returned offset.
         std::expected<size_t, std::string> Open(std::vector<uint8_t>& batch, PacketCipher* cipher) const;
@@ -35,6 +39,9 @@ namespace perlin {
         static bool Split(std::span<const uint8_t> content, const PacketFn& fn);
 
     private:
+        using Deflate = bool (*)(std::span<const uint8_t> in, std::vector<uint8_t>& out);
+        std::vector<uint8_t> SealWith(Deflate deflate, std::span<const uint8_t> content) const;
+
         bool enabled = false;
         Compression algorithm = Compression::Deflate;
         uint16_t threshold = 0;
@@ -46,5 +53,6 @@ namespace perlin::batchcodec {
     void SnappyCompress(std::span<const uint8_t> in, std::vector<uint8_t>& out);
     bool SnappyDecompress(std::span<const uint8_t> in, std::vector<uint8_t>& out);
     bool RawDeflate(std::span<const uint8_t> in, std::vector<uint8_t>& out);
+    bool QuickDeflate(std::span<const uint8_t> in, std::vector<uint8_t>& out);
     bool RawInflate(std::span<const uint8_t> in, std::vector<uint8_t>& out);
 }

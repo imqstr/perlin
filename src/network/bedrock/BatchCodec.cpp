@@ -183,7 +183,7 @@ namespace perlin::batchcodec {
         };
     }
 
-    bool RawDeflate(std::span<const uint8_t> in, std::vector<uint8_t>& out) {
+    bool QuickDeflate(std::span<const uint8_t> in, std::vector<uint8_t>& out) {
         thread_local const auto compressor = std::make_unique<tdefl_compressor>();
         // Small batches get the thorough search. Big ones, such as chunks, get a greedy one:
         // a few percent larger and several times quicker.
@@ -236,15 +236,14 @@ namespace perlin::batchcodec {
 
 namespace perlin {
     void BatchCodec::EnableCompression(uint16_t newThreshold, uint16_t newAlgorithm) {
-        enabled = true;
+        // Without an algorithm the batches stay as they were, without the byte that names one.
+        enabled = newAlgorithm != 0xFFFF;
         threshold = newThreshold;
-        algorithm = newThreshold == 0 || newAlgorithm == 0xFFFF ? Compression::None
-                    : newAlgorithm == 1                         ? Compression::Snappy
-                                                                : Compression::Deflate;
+        algorithm = newAlgorithm == 1 ? Compression::Snappy : Compression::Deflate;
     }
 
     BatchCodec::Compression BatchCodec::CompressionFor(size_t size) const {
-        return size < threshold ? Compression::None : algorithm;
+        return !enabled || threshold == 0 || size < threshold ? Compression::None : algorithm;
     }
 
     uint32_t BatchCodec::SettingsKey() const {
@@ -260,15 +259,29 @@ namespace perlin {
     }
 
     std::vector<uint8_t> BatchCodec::Seal(std::span<const uint8_t> content) const {
+        return SealWith(batchcodec::RawDeflate, content);
+    }
+
+    std::vector<uint8_t> BatchCodec::SealQuickly(std::span<const uint8_t> content) const {
+        return SealWith(batchcodec::QuickDeflate, content);
+    }
+
+    std::vector<uint8_t> BatchCodec::SealWith(Deflate deflate, std::span<const uint8_t> content) const {
         if (!enabled)
             return {content.begin(), content.end()};
         std::vector<uint8_t> out;
         const Compression compression = CompressionFor(content.size());
         out.reserve(compression == Compression::None ? content.size() + 1 : content.size() / 2 + 64);
         out.push_back(static_cast<uint8_t>(compression));
+        bool compressed = false;
         if (compression == Compression::Snappy) {
             batchcodec::SnappyCompress(content, out);
-        } else if (compression == Compression::None || !batchcodec::RawDeflate(content, out)) {
+            compressed = true;
+        } else if (compression == Compression::Deflate) {
+            compressed = deflate(content, out);
+        }
+        // What does not get smaller goes as it is.
+        if (!compressed || out.size() - 1 >= content.size()) {
             out.assign(1, static_cast<uint8_t>(Compression::None));
             out.insert(out.end(), content.begin(), content.end());
         }
@@ -285,7 +298,10 @@ namespace perlin {
             return std::unexpected("empty batch");
         const std::span<const uint8_t> packed = std::span<const uint8_t>(batch).subspan(1);
         std::vector<uint8_t> content;
-        switch (static_cast<Compression>(batch.front())) {
+        const auto compression = static_cast<Compression>(batch.front());
+        if (compression != Compression::None && compression != algorithm)
+            return std::unexpected("batch with an unexpected compressor " + std::to_string(batch.front()));
+        switch (compression) {
         case Compression::None:
             return 1;
         case Compression::Deflate:
@@ -296,8 +312,6 @@ namespace perlin {
             if (!batchcodec::SnappyDecompress(packed, content))
                 return std::unexpected("batch snappy decompress failed");
             break;
-        default:
-            return std::unexpected("bad compressor byte " + std::to_string(batch.front()));
         }
         batch = std::move(content);
         return 0;

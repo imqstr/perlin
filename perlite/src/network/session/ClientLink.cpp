@@ -38,7 +38,7 @@ namespace perlin::server {
             Close();
         if (outgoing.empty())
             return;
-        std::vector<uint8_t> wire = codec.Seal(outgoing);
+        std::vector<uint8_t> wire = codec.SealQuickly(outgoing);
         outgoing.clear();
         if (cipher.Active())
             wire = cipher.Encrypt(wire);
@@ -54,7 +54,7 @@ namespace perlin::server {
         }
         std::vector<uint8_t> content;
         BatchCodec::AppendPacket(content, id, body);
-        std::vector<uint8_t> wire = codec.Seal(content);
+        std::vector<uint8_t> wire = codec.SealQuickly(content);
         if (cipher.Active())
             wire = cipher.Encrypt(wire);
         connection->Send(wire.data(), wire.size(), true);

@@ -5,7 +5,9 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cstdlib>
+#include <miniz.h>
 #include <random>
+#include <string>
 
 using namespace perlin;
 using namespace perlin::batchcodec;
@@ -23,14 +25,27 @@ TEST(BatchCodec, RandomBlocksRoundTrip) {
             SnappyCompress(source, packed);
             EXPECT_TRUE(SnappyDecompress(packed, decoded));
             EXPECT_EQ(decoded, source);
-            packed.clear();
-            EXPECT_TRUE(RawDeflate(source, packed));
-            EXPECT_TRUE(RawInflate(packed, decoded));
-            EXPECT_EQ(decoded, source);
-            if (packed.size() > 1)
-                EXPECT_FALSE(RawInflate(std::span(packed).first(packed.size() / 2), decoded));
+            for (const auto deflate : {RawDeflate, QuickDeflate}) {
+                packed.clear();
+                EXPECT_TRUE(deflate(source, packed));
+                EXPECT_TRUE(RawInflate(packed, decoded));
+                EXPECT_EQ(decoded, source);
+                if (packed.size() > 1)
+                    EXPECT_FALSE(RawInflate(std::span(packed).first(packed.size() / 2), decoded));
+            }
         }
     }
+}
+
+TEST(BatchCodec, DeflatesToTheGamesBytes) {
+    std::string text;
+    for (int i = 0; i < 400; ++i)
+        text += "{\"slot\":" + std::to_string(i * i * 7 % 99991) + ",\"item\":\"minecraft:stone\"},";
+    std::vector<uint8_t> packed;
+    ASSERT_TRUE(RawDeflate({reinterpret_cast<const uint8_t*>(text.data()), text.size()}, packed));
+    // zlib 1.3.1 at level 7. The levels next to it give other bytes.
+    EXPECT_EQ(packed.size(), 1522);
+    EXPECT_EQ(mz_crc32(MZ_CRC32_INIT, packed.data(), packed.size()), 0x9a8aa10);
 }
 
 TEST(BatchCodec, RejectsBrokenSnappy) {
@@ -63,7 +78,7 @@ TEST(BatchCodec, CompressionFollowsTheThreshold) {
     EXPECT_EQ(plain.Seal(content), content);
     EXPECT_FALSE(plain.Compressing());
     EXPECT_EQ(plain.Open(content, nullptr), size_t{0});
-    for (const uint16_t algorithm : {0, 1, 0xFFFF}) {
+    for (const uint16_t algorithm : {0, 1}) {
         BatchCodec codec;
         codec.EnableCompression(256, algorithm);
         EXPECT_NE(codec.SettingsKey(), plain.SettingsKey());
@@ -80,6 +95,42 @@ TEST(BatchCodec, CompressionFollowsTheThreshold) {
     BatchCodec never;
     never.EnableCompression(0);
     EXPECT_EQ(never.CompressionFor(1 << 20), Compression::None);
+    EXPECT_EQ(never.Seal(content).front(), 0xff);
+}
+
+TEST(BatchCodec, WithoutAnAlgorithmBatchesHaveNoCompressorByte) {
+    BatchCodec codec;
+    codec.EnableCompression(256, 0xFFFF);
+    std::vector<uint8_t> content(1000, 3);
+    EXPECT_FALSE(codec.Compressing());
+    EXPECT_EQ(codec.Seal(content), content);
+    EXPECT_EQ(codec.Open(content, nullptr), size_t{0});
+}
+
+TEST(BatchCodec, ABatchThatDoesNotShrinkGoesAsItIs) {
+    std::mt19937 random(7);
+    std::vector<uint8_t> content(300);
+    std::ranges::generate(content, random);
+    for (const uint16_t algorithm : {0, 1}) {
+        BatchCodec codec;
+        codec.EnableCompression(256, algorithm);
+        for (const auto& batch : {codec.Seal(content), codec.SealQuickly(content)}) {
+            EXPECT_EQ(batch.front(), 0xff);
+            EXPECT_TRUE(std::ranges::equal(std::span(batch).subspan(1), content));
+        }
+    }
+}
+
+TEST(BatchCodec, RefusesACompressorThatWasNotAgreedOn) {
+    BatchCodec deflate, snappy;
+    deflate.EnableCompression(1, 0);
+    snappy.EnableCompression(1, 1);
+    auto batch = snappy.Seal(std::vector<uint8_t>(1000, 3));
+    ASSERT_EQ(batch.front(), 1);
+    EXPECT_FALSE(deflate.Open(batch, nullptr));
+    batch = deflate.Seal(std::vector<uint8_t>(1000, 3));
+    ASSERT_EQ(batch.front(), 0);
+    EXPECT_FALSE(snappy.Open(batch, nullptr));
 }
 
 TEST(BatchCodec, SplitsPackets) {

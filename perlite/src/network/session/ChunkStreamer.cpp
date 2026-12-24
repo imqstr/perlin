@@ -129,7 +129,7 @@ namespace perlin::server {
         }
         std::vector<uint8_t> content;
         BatchCodec::AppendPacket(content, proto::LevelChunkPacket::kId, body);
-        entry.sealed = codec.Seal(content);
+        entry.sealed = codec.SealQuickly(content);
         entry.sealedVersion = entry.payloadVersion;
         entry.sealedSettings = settings;
         return true;
