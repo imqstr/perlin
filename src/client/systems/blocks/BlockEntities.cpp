@@ -16,6 +16,18 @@ namespace perlin {
             if (const json::Value* g = node->Find("IgnoreLighting"))
                 face.glow = g->NumberOr(0) != 0 || g->BoolOr(false);
         }
+
+        void ReadSherds(const json::Value* list, BlockEntity& be) {
+            if (!list || !list->IsArray())
+                return;
+            // Java lists them from the north, by way of the west and the east, to the south.
+            constexpr std::array<size_t, 4> kBedrock{0, 1, 2, 3}, kJava{2, 0, 3, 1};
+            const auto& sides = be.id.starts_with("minecraft:") ? kJava : kBedrock;
+            size_t side = 0;
+            for (const json::Value& sherd : list->ArrayOrEmpty())
+                if (side < sides.size())
+                    be.sherds[sides[side++]] = sherd.StringOr("");
+        }
     }
 
     void BlockEntityStore::Set(int x, int y, int z, const json::Value& nbt) {
@@ -63,6 +75,7 @@ namespace perlin {
                     be.patterns.emplace_back(code->StringOr(""),
                                              col ? static_cast<int>(col->NumberOr(0)) : 0);
             }
+        ReadSherds(nbt.Find("sherds"), be);
         const json::Value* px = nbt.Find("pairx");
         const json::Value* pz = nbt.Find("pairz");
         if (px && pz) {

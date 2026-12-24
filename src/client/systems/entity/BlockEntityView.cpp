@@ -152,7 +152,17 @@ namespace perlin::entity {
         using Model = BlockEntityModel;
 
         struct BlockEntityLook {
-            enum class Kind : uint8_t { Bed, Chest, Banner, Skull, Statue, Conduit, Sign, ShulkerBox };
+            enum class Kind : uint8_t {
+                Bed,
+                Chest,
+                Banner,
+                Skull,
+                Statue,
+                Conduit,
+                Sign,
+                ShulkerBox,
+                DecoratedPot
+            };
             Kind kind = Kind::Sign;
             Model model = Model::Chest;
             std::optional<Model> doubled{};
@@ -170,6 +180,7 @@ namespace perlin::entity {
             {"standing_banner", {.kind = Kind::Banner, .model = Model::StandingBanner}},
             {"wall_banner", {.kind = Kind::Banner, .model = Model::WallBanner, .wall = true}},
             {"conduit", {.kind = Kind::Conduit, .model = Model::Conduit}},
+            {"decorated_pot", {.kind = Kind::DecoratedPot}},
             {"skeleton_skull", {.kind = Kind::Skull, .model = Model::SkeletonSkull}},
             {"wither_skeleton_skull", {.kind = Kind::Skull, .model = Model::WitherSkeletonSkull}},
             {"zombie_head", {.kind = Kind::Skull, .model = Model::ZombieHead}},
@@ -310,6 +321,15 @@ namespace perlin::entity {
                 d.yaw = d.onWall ? FacingYaw(facing) : hasData ? be.rotation : 0.0f;
             }
 
+            void DecoratedPot(const SpecialBlock& s, BlockEntityDraw& d) const {
+                static constexpr float kTurns[] = {-90.0f, 180.0f, 90.0f, 0.0f};
+                d.kind = BlockEntityDraw::Kind::DecoratedPot;
+                d.yaw = kTurns[blocks.StateInt(s.id, "direction", 0) & 3];
+                BlockEntity be;
+                if (store.Get(s.x, s.y, s.z, be))
+                    d.sherds = be.sherds;
+            }
+
             bool Sign(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
                 BlockEntity be;
                 if (!store.Get(s.x, s.y, s.z, be) || (be.front.text.empty() && be.back.text.empty()))
@@ -357,6 +377,9 @@ namespace perlin::entity {
                     return true;
                 case Kind::ShulkerBox:
                     ShulkerBox(s, look, d);
+                    return true;
+                case Kind::DecoratedPot:
+                    DecoratedPot(s, d);
                     return true;
                 case Kind::Sign:
                     return Sign(s, look, d);

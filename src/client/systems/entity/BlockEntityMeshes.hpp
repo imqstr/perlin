@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/gfx/RenderContext.hpp"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <glm/glm.hpp>
@@ -51,7 +52,7 @@ namespace perlin::entity {
     };
 
     struct BlockEntityDraw {
-        enum class Kind { Bed, Sign, Model };
+        enum class Kind { Bed, Sign, Model, DecoratedPot };
         BlockEntityModel model = BlockEntityModel::SkeletonSkull;
         std::vector<std::pair<std::string, int>> patterns;
         bool onWall = false;
@@ -67,6 +68,7 @@ namespace perlin::entity {
         uint32_t frontColor = 0xFF000000u, backColor = 0xFF000000u;
         bool frontGlow = false, backGlow = false;
         std::string headTexture;
+        std::array<std::string, 4> sherds;
         bool operator==(const BlockEntityDraw&) const = default;
     };
 

@@ -659,6 +659,46 @@ TEST(EntityRender, CorpsesStayUntilTheirAnimationEnds) {
     })) << "respawned entity was removed with the corpses";
 }
 
+TEST(EntityRender, DecoratedPotsTurnAndShowTheirSherds) {
+    using entity::BlockEntityDraw;
+
+    auto& palette = BlockPalette::Instance();
+    const auto parse = [](const char* text) {
+        json::Value nbt;
+        std::string error;
+        EXPECT_TRUE(json::Value::Parse(text, nbt, error)) << "invalid pot fixture";
+        return nbt;
+    };
+    BlockEntityStore store;
+    store.Set(0, 60, 0, parse(R"({"id":"DecoratedPot","sherds":["a","b","c","d"]})"));
+    store.Set(1, 60, 0,
+              parse(R"({"id":"minecraft:decorated_pot","sherds":["north","west","east","south"]})"));
+
+    std::vector<SpecialBlock> pots;
+    for (const int32_t direction : {0, 1, 2, 3})
+        pots.push_back({direction, 60, 0,
+                        palette.Registry().Intern("minecraft:decorated_pot", {{"direction", direction}})});
+    std::vector<BlockEntityDraw> draws;
+    entity::BuildBlockEntityDraws(pots, store, palette, {}, 1.0f, draws);
+    ASSERT_EQ(draws.size(), 4);
+    const float yaws[] = {-90.0f, 180.0f, 90.0f, 0.0f};
+    for (size_t i = 0; i < draws.size(); ++i) {
+        EXPECT_EQ(draws[i].kind, BlockEntityDraw::Kind::DecoratedPot);
+        EXPECT_EQ(draws[i].yaw, yaws[i]) << "direction " << i;
+    }
+    EXPECT_EQ(draws[0].sherds, (std::array<std::string, 4>{"a", "b", "c", "d"}));
+    EXPECT_EQ(draws[1].sherds, (std::array<std::string, 4>{"west", "south", "north", "east"}));
+
+    entity::BlockEntityPieces pieces;
+    entity::BlockEntityScene scene;
+    scene.bedrockStyle = true;
+    const auto batches = entity::BuildBlockEntityBatches({draws[3]}, scene, pieces);
+    ASSERT_TRUE(batches.models.contains("textures/blocks/decorated_pot_base"));
+    ASSERT_TRUE(batches.models.contains("textures/blocks/decorated_pot_side"));
+    EXPECT_EQ(batches.models.at("textures/blocks/decorated_pot_base").vertices.size(), size_t{14 * 4});
+    EXPECT_EQ(batches.models.at("textures/blocks/decorated_pot_side").vertices.size(), size_t{4 * 4});
+}
+
 TEST(EntityRender, BedsAndNamedChests) {
     using entity::java::PlayerBodyPitch;
 

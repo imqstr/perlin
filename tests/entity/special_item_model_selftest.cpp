@@ -151,6 +151,46 @@ TEST(SpecialItemModel, ChestFillsItsBlock) {
     EXPECT_NEAR(k.hi.z, 1.0f, 1e-4f); // the latch faces south
 }
 
+TEST(SpecialItemModel, PotHasABodyAndANeck) {
+    std::vector<perlin::ui::special::Part> parts;
+
+    Entry pot;
+    pot.found = true;
+    pot.kind = Entry::Kind::Special;
+    pot.special = "decorated_pot";
+    EXPECT_TRUE(perlin::ui::special::Build(pot, "minecraft:decorated_pot", parts));
+    ASSERT_EQ(parts.size(), 5);
+    const Bounds b = Measure(parts, glm::mat4(1.0f));
+    EXPECT_NEAR(b.lo.x, 1.0f / 16.0f, 1e-4f);
+    EXPECT_NEAR(b.hi.x, 15.0f / 16.0f, 1e-4f);
+    EXPECT_NEAR(b.lo.y, 0.0f, 1e-4f);
+    EXPECT_NEAR(b.hi.y, 19.9f / 16.0f, 1e-4f);
+    EXPECT_EQ(parts[0].texture, "textures/blocks/decorated_pot_base");
+    EXPECT_EQ(parts[1].texture, "textures/blocks/decorated_pot_side");
+}
+
+TEST(SpecialItemModel, PotShowsItsSherdsAllAround) {
+    std::vector<perlin::ui::special::Part> parts;
+    perlin::ui::special::AddDecoratedPot(
+        parts, glm::mat4(1.0f),
+        {"minecraft:angler_pottery_sherd", "minecraft:brick", "", "heart_pottery_sherd"});
+    ASSERT_EQ(parts.size(), 5);
+    const char* const textures[] = {"angler_pottery_pattern", "decorated_pot_side", "decorated_pot_side",
+                                    "heart_pottery_pattern"};
+    const glm::vec3 outward[] = {{-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {1, 0, 0}};
+    for (size_t side = 0; side < 4; ++side) {
+        const auto& part = parts[side + 1];
+        EXPECT_EQ(part.texture, std::string("textures/blocks/") + textures[side]);
+        ASSERT_EQ(part.quads.size(), 1);
+        const auto& quad = part.quads[0];
+        EXPECT_NEAR(glm::dot(quad.n, outward[side]), 1.0f, 1e-4f) << "side " << side;
+        for (int i = 0; i < 4; ++i)
+            EXPECT_NEAR(quad.uv[i].y, 1.0f - quad.p[i].y / 16.0f, 1e-4f);
+        EXPECT_NEAR(quad.uv[1].x, 1.0f / 16.0f, 1e-4f) << "the pattern starts beside the clear edge";
+        EXPECT_NEAR(quad.uv[0].x, 15.0f / 16.0f, 1e-4f);
+    }
+}
+
 TEST(SpecialItemModel, CubeTexturesMatchJava) {
     // ModelPart.Cube: a 2x3x4 box at texOffs(10, 20) on a 64x64 texture.
     std::vector<perlin::attachable::Quad> quads;

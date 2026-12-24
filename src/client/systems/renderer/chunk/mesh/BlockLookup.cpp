@@ -288,7 +288,8 @@ namespace perlin::mesh_detail {
             const bool skull = ends("_skull") ||
                                (ends("_head") && shortName != "piston_head" && !shortName.contains("bed")) ||
                                shortName.contains("copper_golem_statue") || shortName == "conduit" ||
-                               shortName == "standing_banner" || shortName == "wall_banner";
+                               shortName == "decorated_pot" || shortName == "standing_banner" ||
+                               shortName == "wall_banner";
             const bool chest = shortName == "chest" || shortName == "trapped_chest" ||
                                shortName == "ender_chest" || ends("copper_chest") || ends("_shulker_box");
             m = shortName == "bed"             ? 1

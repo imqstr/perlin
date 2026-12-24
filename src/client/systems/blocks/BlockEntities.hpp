@@ -33,6 +33,8 @@ namespace perlin {
         std::string headTexture;
         int skullType = -1;
         int facing = -1;
+        // The items that a decorated pot shows on its west, south, north and east side before it is turned.
+        std::array<std::string, 4> sherds;
     };
 
     inline constexpr std::string_view kShulkerBoxSuffix = "_shulker_box";

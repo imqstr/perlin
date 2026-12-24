@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -26,7 +27,7 @@ namespace perlin::ui::special {
     // Builds the model in the space ItemTransform.apply works in: the quads already include the special
     // renderer's own pose and the item definition's "transformation", so a display context only has to
     // apply itemdisplay::Pose(transform, leftHand). Returns false for a special type with no model here
-    // (decorated pot, trident), so the caller keeps its own fallback.
+    // (trident), so the caller keeps its own fallback.
     bool Build(const itemdisplay::Entry& entry, const std::string& itemName, std::vector<Part>& out);
 
     // Adds a Java ModelPart cube exactly as ModelPart.Cube builds it: the same six polygons, vertex order
@@ -35,4 +36,11 @@ namespace perlin::ui::special {
     void AddJavaCube(std::vector<attachable::Quad>& out, const glm::mat4& pose, glm::vec3 origin,
                      glm::vec3 size, glm::vec2 uv, glm::vec2 textureSize, float grow = 0.0f,
                      bool mirror = false);
+
+    // The sherds on the west, south, north and east side of a pot that is not turned.
+    using PotSherds = std::array<std::string, 4>;
+
+    // Adds the neck, the rim and the body of a decorated pot. A side without a sherd is plain. `pose` places
+    // model pixels, like that of AddJavaCube.
+    void AddDecoratedPot(std::vector<Part>& out, const glm::mat4& pose, const PotSherds& sherds = {});
 }

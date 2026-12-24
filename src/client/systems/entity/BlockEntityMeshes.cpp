@@ -4,6 +4,7 @@
 #include "client/systems/entity/EntityColor.hpp"
 #include "client/systems/gfx/FaceLight.hpp"
 #include "client/systems/gfx/Frustum.hpp"
+#include "client/systems/sprites/SpecialItemModels.hpp"
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/systems/text/McFont.hpp"
 
@@ -526,6 +527,25 @@ namespace perlin::entity {
             }
         }
 
+        void EmitDecoratedPot(std::vector<BlockEntityPiece>& pieces, const BlockEntityDraw& d,
+                              const glm::vec3& base, bool packLit, bool bedrock) {
+            glm::mat4 pose = glm::translate(glm::mat4(1.0f), base + 0.5f);
+            pose = glm::rotate(pose, d.yaw * kDeg, glm::vec3(0, 1, 0));
+            pose = glm::translate(pose, glm::vec3(-0.5f));
+            pose = glm::scale(pose, glm::vec3(1.0f / 16.0f));
+            std::vector<ui::special::Part> parts;
+            ui::special::AddDecoratedPot(parts, pose, d.sherds);
+            const FaceShading shading = bedrock ? FaceShading::Bedrock : FaceShading::Java;
+            for (ui::special::Part& part : parts) {
+                BlockEntityPiece& piece = pieces.emplace_back();
+                piece.texture = std::move(part.texture);
+                piece.block = "minecraft:decorated_pot";
+                for (const attachable::Quad& q : part.quads)
+                    AddQuad(piece, q.p[1], q.p[0], q.p[3], q.p[2], q.uv[1].x, q.uv[1].y, q.uv[3].x, q.uv[3].y,
+                            {.face = packLit ? 1.0f : FaceLight(shading, q.n)});
+            }
+        }
+
         // False when the letters change by themselves.
         bool EmitSignText(BlockEntityPiece& piece, const BlockEntityDraw& d, const Placement& at,
                           ui::McFont& font) {
@@ -641,6 +661,9 @@ namespace perlin::entity {
             case BlockEntityDraw::Kind::Model:
                 EmitModel(pieces, d, at, scene.packLit, scene.bedrockStyle, scene.worldTicks);
                 return SkullModelFor(d.model).flagPart < 0;
+            case BlockEntityDraw::Kind::DecoratedPot:
+                EmitDecoratedPot(pieces, d, at.base, scene.packLit, scene.bedrockStyle);
+                return true;
             case BlockEntityDraw::Kind::Sign:
                 return EmitSignText(pieces.emplace_back(), d, at, *scene.font);
             }
@@ -788,7 +811,7 @@ namespace perlin::entity {
                 }
             }
             for (const BlockEntityPiece& piece : entry.pieces) {
-                if (d.kind != BlockEntityDraw::Kind::Model) {
+                if (sign || d.kind == BlockEntityDraw::Kind::Bed) {
                     MeshBatch& batch = sign ? out.text : out.beds[std::clamp(d.color, 0, 15)];
                     Append(batch, piece, light);
                     sync(batch);
