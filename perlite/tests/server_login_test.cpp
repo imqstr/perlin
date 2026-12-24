@@ -5,6 +5,7 @@
 #include "network/bedrock/PacketCipher.hpp"
 #include "server/Server.hpp"
 #include "util/Json.hpp"
+#include "util/TaskGroup.hpp"
 
 #include "protocol/Packets.hpp"
 
@@ -300,6 +301,7 @@ int main() {
         CHECK(guest.Take<proto::PlayStatusPacket>().empty());
         strictServer.Stop();
     }
+    perlin::ProcessTasks().Shutdown();
     fs::remove_all(dir, ec);
     if (g_failed) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failed);
