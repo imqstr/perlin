@@ -4,7 +4,7 @@
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/ui/PluginLayer.hpp"
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Log.hpp"
 #include <perlin/peer_api.hpp>

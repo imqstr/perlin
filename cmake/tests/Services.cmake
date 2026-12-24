@@ -1,13 +1,13 @@
 perlin_selftest(nethernet_signal_selftest
     tests/nethernet_signal_selftest.cpp
-    src/network/NetherNetSignal.cpp)
+    src/network/nethernet/Signal.cpp)
 
 perlin_selftest(server_status_probe_selftest tests/server_status_probe_selftest.cpp)
 target_link_libraries(server_status_probe_selftest PRIVATE Threads::Threads)
 
 perlin_selftest(lan_signaling_selftest
     tests/lan_signaling_selftest.cpp
-    src/network/LanDiscoveryWire.cpp)
+    src/network/nethernet/LanWire.cpp)
 target_link_libraries(lan_signaling_selftest PRIVATE OpenSSL::Crypto)
 
 perlin_selftest(web_offer_compatibility_selftest tests/web_offer_compatibility_selftest.cpp)
@@ -114,7 +114,7 @@ perlin_selftest(join_recovery_selftest tests/join_recovery_selftest.cpp
 
 add_executable(session_policy_selftest
     tests/session_policy_selftest.cpp
-    src/network/NetherNetJoin.cpp
+    src/network/nethernet/Join.cpp
     src/client/systems/multiplayer/SessionPolicy.cpp)
 target_link_libraries(session_policy_selftest PRIVATE glaze::glaze)
 target_include_directories(session_policy_selftest PRIVATE src)
@@ -200,7 +200,7 @@ if(TARGET datachannel-static AND UNIX AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT
 endif()
 
 if(NOT ANDROID AND NOT EMSCRIPTEN)
-    perlin_selftest(join_http_selftest tests/join_http_selftest.cpp src/network/Http.cpp src/network/CaBundle.cpp)
+    perlin_selftest(join_http_selftest tests/join_http_selftest.cpp src/network/http/Http.cpp src/network/http/CaBundle.cpp)
     target_include_directories(join_http_selftest PRIVATE "${httplib_SOURCE_DIR}")
     target_compile_definitions(join_http_selftest PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT OPENSSL_SUPPRESS_DEPRECATED)
     target_link_libraries(join_http_selftest PRIVATE OpenSSL::SSL OpenSSL::Crypto Threads::Threads)

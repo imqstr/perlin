@@ -1,8 +1,8 @@
 #include "client/systems/multiplayer/session/NetworkStats.hpp"
 #include "network/bedrock/BatchPipeline.hpp"
-#include "network/ReceiveQueue.hpp"
+#include "network/nethernet/ReceiveQueue.hpp"
 #include "network/LatencySamples.hpp"
-#include "network/NetherNetFraming.hpp"
+#include "network/nethernet/Framing.hpp"
 #include <atomic>
 #include <chrono>
 #include <cstdio>

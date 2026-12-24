@@ -11,8 +11,8 @@
 #include "client/systems/resources/BedrockSamples.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
-#include "network/NetherNet.hpp"
-#include "network/XboxAuth.hpp"
+#include "network/nethernet/NetherNet.hpp"
+#include "network/xbox/Auth.hpp"
 #include "util/Log.hpp"
 #include "util/Paths.hpp"
 

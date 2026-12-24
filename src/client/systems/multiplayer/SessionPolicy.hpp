@@ -1,5 +1,5 @@
 #pragma once
-#include "network/NetherNetJoin.hpp"
+#include "network/nethernet/Join.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

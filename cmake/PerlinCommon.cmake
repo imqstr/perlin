@@ -4,8 +4,8 @@ include_guard(GLOBAL)
 # here, and may use nothing outside src/util, src/network and src/world.
 get_filename_component(PERLIN_COMMON_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(PERLIN_COMMON_SOURCES
-    src/network/LanDiscoveryWire.cpp
-    src/network/NetherNetSignal.cpp
+    src/network/nethernet/LanWire.cpp
+    src/network/nethernet/Signal.cpp
     src/network/bedrock/BatchCodec.cpp
     src/network/bedrock/Es384.cpp
     src/network/bedrock/PacketCipher.cpp
@@ -15,9 +15,9 @@ set(PERLIN_COMMON_SOURCES
     src/util/Nbt.cpp
     src/util/WebSocket.cpp)
 if(EMSCRIPTEN)
-    list(APPEND PERLIN_COMMON_SOURCES src/network/HttpWeb.cpp)
+    list(APPEND PERLIN_COMMON_SOURCES src/network/http/Web.cpp)
 else()
-    list(APPEND PERLIN_COMMON_SOURCES src/network/CaBundle.cpp src/network/Http.cpp)
+    list(APPEND PERLIN_COMMON_SOURCES src/network/http/CaBundle.cpp src/network/http/Http.cpp)
 endif()
 list(TRANSFORM PERLIN_COMMON_SOURCES PREPEND "${PERLIN_COMMON_ROOT}/")
 

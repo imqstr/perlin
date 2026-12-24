@@ -143,7 +143,7 @@ jobs:
           else
             git fetch --no-tags --depth=1 origin "$BASE_SHA"
             git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/pr-paths.txt"
-            if grep -Eq '^(tools/protogen/|tools/bds_.*\.py$|tools/bedrock-smoke\.json$|tools/bedrock_update\.py$|cmake/PerlinProtocol\.cmake$|src/network/(Transport\.hpp|NetherNetJoin\.cpp)$|src/client/systems/multiplayer/SessionPolicy\.cpp$|resources/data/blocks/block_(states|versions)\.json$)' "$RUNNER_TEMP/pr-paths.txt"; then
+            if grep -Eq '^(tools/protogen/|tools/bds_.*\.py$|tools/bedrock-smoke\.json$|tools/bedrock_update\.py$|cmake/PerlinProtocol\.cmake$|src/network/(Transport\.hpp|nethernet/Join\.cpp)$|src/client/systems/multiplayer/SessionPolicy\.cpp$|resources/data/blocks/block_(states|versions)\.json$)' "$RUNNER_TEMP/pr-paths.txt"; then
               echo 'run=true' >> "$GITHUB_OUTPUT"
             fi
           fi

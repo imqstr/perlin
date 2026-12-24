@@ -3,7 +3,7 @@
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/TestEnvironment.hpp"
-#include "network/Featured.hpp"
+#include "network/xbox/Featured.hpp"
 
 #include <chrono>
 #include <future>

@@ -1,4 +1,4 @@
-#include "network/NetherNetSignal.hpp"
+#include "network/nethernet/Signal.hpp"
 
 #include <cstdio>
 #include <cstdlib>

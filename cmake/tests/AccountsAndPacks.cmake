@@ -2,19 +2,19 @@ add_executable(auth_selftest
     tests/auth_selftest.cpp
     tests/auth/AccountFixture.cpp tests/auth/AccountLifecycle.cpp
     ${PERLIN_XBOX_AUTH_SOURCES}
-    src/network/XboxRelyingParties.cpp
-    src/network/TokenStore.cpp
-    src/network/AtomicFile.cpp
-    src/network/SecretVault.cpp
-    src/network/vault/DpapiVault.cpp
-    src/network/vault/KeychainVault.cpp
-    src/network/vault/LibsecretVault.cpp
-    src/network/vault/KeystoreVault.cpp
+    src/network/xbox/RelyingParties.cpp
+    src/network/xbox/TokenStore.cpp
+    src/network/xbox/AtomicFile.cpp
+    src/network/xbox/SecretVault.cpp
+    src/network/xbox/DpapiVault.cpp
+    src/network/xbox/KeychainVault.cpp
+    src/network/xbox/LibsecretVault.cpp
+    src/network/xbox/KeystoreVault.cpp
     src/network/bedrock/LoginBuilder.cpp
     src/network/bedrock/ClientIdentity.cpp
     src/network/bedrock/Es384.cpp
-    src/network/Http.cpp
-    src/network/CaBundle.cpp
+    src/network/http/Http.cpp
+    src/network/http/CaBundle.cpp
     src/network/bedrock/PacketCipher.cpp
     src/network/bedrock/PacketCipherHandshake.cpp
     src/client/systems/resources/SkinLoader.cpp
@@ -34,13 +34,13 @@ add_test(NAME auth_selftest COMMAND auth_selftest)
 
 add_executable(token_store_selftest
     tests/token_store_selftest.cpp
-    src/network/TokenStore.cpp
-    src/network/AtomicFile.cpp
-    src/network/SecretVault.cpp
-    src/network/vault/DpapiVault.cpp
-    src/network/vault/KeychainVault.cpp
-    src/network/vault/LibsecretVault.cpp
-    src/network/vault/KeystoreVault.cpp
+    src/network/xbox/TokenStore.cpp
+    src/network/xbox/AtomicFile.cpp
+    src/network/xbox/SecretVault.cpp
+    src/network/xbox/DpapiVault.cpp
+    src/network/xbox/KeychainVault.cpp
+    src/network/xbox/LibsecretVault.cpp
+    src/network/xbox/KeystoreVault.cpp
     src/util/Json.cpp)
 target_include_directories(token_store_selftest PRIVATE src)
 target_link_libraries(token_store_selftest PRIVATE glaze::glaze OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS})

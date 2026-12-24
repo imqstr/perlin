@@ -61,8 +61,8 @@ set(PERLIN_PHYSICS_SOURCES
     src/world/movement/PlayerCollision.cpp)
 
 set(PERLIN_XBOX_AUTH_SOURCES
-    src/network/XboxAuth.cpp
-    src/network/XboxRequests.cpp)
+    src/network/xbox/Auth.cpp
+    src/network/xbox/Requests.cpp)
 
 set(PERLIN_MOLANG_SOURCES)
 

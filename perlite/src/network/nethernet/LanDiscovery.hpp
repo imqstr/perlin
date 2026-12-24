@@ -1,5 +1,5 @@
 #pragma once
-#include "network/LanDiscoveryWire.hpp"
+#include "network/nethernet/LanWire.hpp"
 
 #include <atomic>
 #include <chrono>

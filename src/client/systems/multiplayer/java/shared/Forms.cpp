@@ -1,7 +1,7 @@
 #include "network/java/1.12.2/Java1122Registry.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/multiplayer/java/VersionActions.hpp"
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "network/java/JavaChat.hpp"
 #include "network/java/1.8.9/JavaCreative189.hpp"
 #include "network/java/JavaWindows.hpp"

@@ -1,6 +1,6 @@
 #include "client/systems/model/BlockEntities.hpp"
 #include "client/systems/resources/PlayerHeadTextures.hpp"
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "network/java/JavaSlot.hpp"
 #include "network/java/JavaTextures.hpp"
 

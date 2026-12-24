@@ -9,9 +9,9 @@
 #include "protocol/Version.hpp"
 
 #include "support/MiniHttp.hpp"
-#include "network/LanDiscoveryWire.hpp"
-#include "network/NetherNetFraming.hpp"
-#include "network/PeerChannel.hpp"
+#include "network/nethernet/LanWire.hpp"
+#include "network/nethernet/Framing.hpp"
+#include "network/nethernet/PeerChannel.hpp"
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>

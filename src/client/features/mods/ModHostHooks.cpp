@@ -1,5 +1,5 @@
 #include "client/features/mods/ModViews.hpp"
-#include "network/NetherNet.hpp"
+#include "network/nethernet/NetherNet.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"

@@ -1,6 +1,6 @@
 #include "client/systems/multiplayer/java/GameSession.hpp"
 
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/FileIo.hpp"
 
 #include <filesystem>

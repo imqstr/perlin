@@ -3,9 +3,9 @@
 #include "client/systems/multiplayer/session/ConnectionReport.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
-#include "network/FriendWorld.hpp"
+#include "network/xbox/FriendWorld.hpp"
 #include "network/Stream.hpp"
-#include "network/XboxAuth.hpp"
+#include "network/xbox/Auth.hpp"
 #include <atomic>
 #include <future>
 #include <memory>

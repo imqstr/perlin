@@ -1,7 +1,7 @@
 #include <jni.h>
 #include <string>
-#include "network/Http.hpp"
-#include "network/FastDownload.hpp"
+#include "network/http/Http.hpp"
+#include "network/http/FastDownload.hpp"
 
 namespace {
     thread_local JNIEnv* currentEnv = nullptr;

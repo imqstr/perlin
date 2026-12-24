@@ -1,5 +1,5 @@
-#include "network/WebSignalingRoute.hpp"
-#include "network/Http.hpp"
+#include "network/http/WebSignalingRoute.hpp"
+#include "network/http/Http.hpp"
 #include <cstdlib>
 #include <iostream>
 

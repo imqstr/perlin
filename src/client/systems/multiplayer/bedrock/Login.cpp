@@ -16,7 +16,7 @@
 
 #include "network/bedrock/ClientIdentity.hpp"
 
-#include "network/NetherNet.hpp"
+#include "network/nethernet/NetherNet.hpp"
 #include "util/VarInt.hpp"
 #include "network/bedrock/LoginClaims.hpp"
 #include "network/bedrock/LoginBuilder.hpp"

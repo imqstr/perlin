@@ -1,0 +1,776 @@
+#include "util/TaskGroup.hpp"
+#include "util/Paths.hpp"
+#include "network/nethernet/NetherNet.hpp"
+#include "network/nethernet/Signal.hpp"
+#include "network/nethernet/Join.hpp"
+#include "network/nethernet/PeerChannel.hpp"
+
+#include "network/xbox/FriendWorld.hpp"
+#include "network/http/Session.hpp"
+
+#include <rtc/rtc.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <expected>
+#include <functional>
+#include <cstring>
+#include <iostream>
+#include <random>
+#include <thread>
+#include "util/Log.hpp"
+#include "util/Strings.hpp"
+
+namespace perlin {
+
+    namespace {
+        http::Response HttpRequest(http::Session* signaling, const std::string& host, SignalingRoute route,
+                                   const std::string& verb, const std::string& path, const std::string& body,
+                                   const std::string& contentType, int timeoutSecs = 15) {
+            const auto headers = nethernet::SignalingHeaders(verb);
+            if (signaling)
+                return signaling->Request(host, route.port, route.https, verb, path, body, contentType,
+                                          headers, timeoutSecs);
+            return http::Request(host, route.port, route.https, verb, path, body, contentType, headers,
+                                 timeoutSecs);
+        }
+    }
+
+    struct NetherNet::Signals {
+        std::atomic<bool> gatheringDone{false};
+        std::atomic<bool> reliableOpen{false};
+        std::atomic<bool> failed{false};
+        std::atomic<const char*> reason{nullptr};
+        void Fail(const char* why) {
+            const char* expected = nullptr;
+            reason.compare_exchange_strong(expected, why);
+            Set(failed);
+        }
+        std::mutex mutex;
+        std::condition_variable cv;
+        void Set(std::atomic<bool>& flag) {
+            {
+                std::lock_guard lock(mutex);
+                flag = true;
+            }
+            cv.notify_all();
+        }
+        bool Wait(std::atomic<bool>& flag, std::chrono::milliseconds timeout,
+                  const std::atomic<bool>* cancelled = nullptr) {
+            const auto end = std::chrono::steady_clock::now() + timeout;
+            std::unique_lock lock(mutex);
+            while (!flag.load() && !failed.load()) {
+                if (cancelled && cancelled->load())
+                    return false;
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= end)
+                    return false;
+                cv.wait_until(lock, cancelled ? std::min(end, now + std::chrono::milliseconds(100)) : end);
+            }
+            return flag.load() && !failed.load() && !(cancelled && cancelled->load());
+        }
+    };
+
+    struct NetherNet::Impl {
+        std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+        std::shared_ptr<Signals> signals = std::make_shared<Signals>();
+        std::shared_ptr<rtc::PeerConnection> pc;
+        std::shared_ptr<rtc::DataChannel> reliable;
+        std::shared_ptr<rtc::DataChannel> unreliable;
+    };
+
+    namespace {
+        std::mutex iceMutex;
+        std::string iceServers;
+
+        rtc::Configuration DirectConfiguration() {
+            rtc::Configuration config;
+            std::string configured;
+            {
+                std::lock_guard lock(iceMutex);
+                configured = iceServers;
+            }
+            size_t from = 0;
+            while (from < configured.size()) {
+                const size_t comma = configured.find(',', from);
+                const auto segment =
+                    configured.substr(from, comma == std::string::npos ? comma : comma - from);
+                const auto url = str::Trim(segment);
+                if (!url.empty()) {
+                    try {
+                        config.iceServers.emplace_back(std::string(url));
+                    } catch (const std::exception&) {
+                        Log("nethernet", "ignoring invalid ICE server URL");
+                    }
+                }
+                if (comma == std::string::npos)
+                    break;
+                from = comma + 1;
+            }
+            if (config.iceServers.empty()) {
+                config.iceServers.emplace_back("stun.l.google.com", uint16_t(19302));
+                config.iceServers.emplace_back("stun.cloudflare.com", uint16_t(3478));
+            }
+            // Let ICE nominate the best reachable route. Do not force relay or
+            // alter the transport policy for servers requiring TURN.
+            return config;
+        }
+    }
+    void NetherNet::SetIceServers(const std::string& servers) {
+        std::lock_guard lock(iceMutex);
+        iceServers = servers;
+    }
+
+    NetherNet::NetherNet() = default;
+    NetherNet::~NetherNet() {
+        Disconnect();
+        life.reset();
+    }
+
+    bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
+                            std::string& error, int timeoutSecs, const std::string& registration,
+                            bool* registered, http::Session* signaling, nethernet::JoinGate* gate) {
+        bool usedRegistration = false;
+        auto response = nethernet::ProbeJoin(
+            [&](const std::string& path) {
+                return HttpRequest(signaling, host, route, "GET", path, "", "", timeoutSecs);
+            },
+            registration, usedRegistration, gate);
+        if (registered)
+            *registered = usedRegistration;
+        const int status = response.status;
+        const auto& body = response.body;
+        if (status == 0) {
+            error = "HTTP connect failed (is the server running with transport=nethernet?)";
+            return false;
+        }
+        if (status < 200 || status >= 300) {
+            error = "GET /v1/join -> HTTP " + std::to_string(status) + " " + body;
+            return false;
+        }
+        auto parsed = nethernet::ParseJoinAdvertisement(body);
+        if (!parsed) {
+            error = "GET /v1/join returned non-JSON: " + body;
+            return false;
+        }
+        info = std::move(*parsed);
+        return true;
+    }
+
+    void NetherNet::OnReliableMessage(const uint8_t* data, size_t size) {
+        receive->Reliable(data, size);
+    }
+    void NetherNet::OnUnreliableMessage(const uint8_t* data, size_t size) {
+        receive->Unreliable(data, size);
+    }
+
+    bool NetherNet::Connect(const std::string& host, SignalingRoute route,
+                            const ResolveIdentity& resolveIdentity, int probeTimeout,
+                            const nethernet::JoinPreference& preference, const std::atomic<bool>* cancelled) {
+        Disconnect();
+        receive = std::make_shared<ReceiveState>();
+        lastError.clear();
+
+        const auto started = std::chrono::steady_clock::now();
+        const auto elapsedMs = [&] {
+            const auto elapsed = std::chrono::steady_clock::now() - started;
+            return std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+        };
+        std::random_device rd;
+        std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
+        uint64_t netId = rng();
+        if (netId == 0)
+            netId = 1;
+        NetherNetServerInfo initial{};
+        nethernet::ApplyJoinProfile(initial, preference);
+        const auto registrationPath = nethernet::JoinRegistrationPath(initial, netId);
+        const ClientIdentity* resolved = nullptr;
+        nethernet::JoinGate gate{[&] {
+            resolved = resolveIdentity();
+            return resolved != nullptr;
+        }};
+        // The routes to this machine do not depend on the server, so look for them during the probe.
+        if (auto built = BuildPeer(DirectConfiguration()); !built)
+            return Fail(std::move(built.error()));
+        const auto candidates = WirePeerCallbacks();
+        if (auto opened = OpenChannels(); !opened)
+            return Fail(std::move(opened.error()));
+        impl->pc->setLocalDescription();
+        http::Session signaling;
+        bool registered = false;
+        if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered,
+                   &signaling, &gate))
+            return Fail(lastError);
+        const auto& identity = *resolved;
+        Log("startup", "NetherNet signaling route and authentication ready after {} ms", elapsedMs());
+        Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
+            serverInfo.version);
+        if (!nethernet::ApplyJoinProfile(serverInfo, preference))
+            return Fail("No supported version for the requested Bedrock protocol");
+        Log("nethernet", "join profile: protocol {} version {} (advertised {} {})", serverInfo.protocol,
+            serverInfo.version, serverInfo.advertisedProtocol, serverInfo.advertisedVersion);
+
+        // A blocked STUN server must not hold back an offer that already names this machine.
+        if (!impl->signals->Wait(impl->signals->gatheringDone, std::chrono::milliseconds(500), cancelled) &&
+            candidates->Snapshot().empty() &&
+            !impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(14), cancelled))
+            return Fail("ICE gathering did not complete (no usable host candidates?)");
+        if (cancelled && cancelled->load())
+            return Fail("connection cancelled");
+
+        std::string offer;
+        try {
+            auto desc = impl->pc->localDescription();
+            if (!desc)
+                return Fail("no local description after gathering");
+            offer = std::string(*desc);
+        } catch (const std::exception& e) {
+            return Fail(std::string("localDescription failed: ") + e.what());
+        }
+        offer = nethernet::CollapseDoubledCarriageReturns(std::move(offer));
+
+        if (!identity.Valid() || identity.MultiplayerToken().empty()) {
+            lastError = "no client identity for offer";
+            Disconnect();
+            return false;
+        }
+        std::string identified = identity.AssertOffer(offer);
+        if (identified.empty()) {
+            lastError = "failed to build offer identity assertion";
+            Disconnect();
+            return false;
+        }
+        offer.swap(identified);
+        Log("startup", "NetherNet ICE offer ready after {} ms", elapsedMs());
+
+        std::string netIdStr = std::to_string(netId);
+        if (!registered || registrationPath != nethernet::JoinRegistrationPath(serverInfo, netId)) {
+            const auto registration =
+                HttpRequest(&signaling, host, route, "GET",
+                            nethernet::JoinRegistrationPath(serverInfo, netId), "", "", 5);
+            Log("startup", "NetherNet registration HTTP {} after {} ms", registration.status, elapsedMs());
+        }
+        std::string wpath = "/v1/join/" + netIdStr;
+        Log("nethernet", "offer ready ({} bytes), POSTing to /v1/join/{}...", offer.size(), netIdStr);
+        auto reply = HttpRequest(&signaling, host, route, "POST", wpath, offer, "application/sdp");
+        const int status = reply.status;
+        auto& answer = reply.body;
+        Log("startup", "NetherNet offer HTTP {} after {} ms ({} bytes)", status, elapsedMs(), answer.size());
+        if (status == 0) {
+            lastError = "POST offer: HTTP connect failed";
+            Disconnect();
+            return false;
+        }
+        if (status < 200 || status >= 300) {
+            lastError = "POST /v1/join/" + netIdStr + " -> HTTP " + std::to_string(status) + " " +
+                        answer.substr(0, 300);
+            Disconnect();
+            return false;
+        }
+        if (!answer.empty()) {
+            std::cout << "[nethernet] answer head: ";
+            for (size_t i = 0; i < answer.size() && i < 120; i++) {
+                unsigned char c = answer[i];
+                if (c >= 32 && c < 127)
+                    std::cout << static_cast<char>(c);
+                else
+                    std::cout << "\\x" << std::hex << static_cast<int>(c) << std::dec;
+            }
+            std::cout << std::endl;
+        }
+        if (answer.size() < 16 || !answer.starts_with("v=")) {
+            lastError = "signaling refused the offer (session error " + answer.substr(0, 32) + ")";
+            Disconnect();
+            return false;
+        }
+
+        try {
+            impl->pc->setRemoteDescription(
+                rtc::Description(nethernet::StripIdentityLines(answer), rtc::Description::Type::Answer));
+        } catch (const std::exception& e) {
+            lastError = std::string("setRemoteDescription failed: ") + e.what();
+            Disconnect();
+            return false;
+        }
+
+        Log("nethernet", "remote description set after {} ms, the {} starts the handshake", elapsedMs(),
+            answer.contains("a=setup:active") ? "server" : "client");
+        // Leave time for ICE retransmissions and DTLS/SCTP setup after a
+        // successful HTTP answer. Terminal peer events still wake immediately.
+        const bool openFlag =
+            impl->signals->Wait(impl->signals->reliableOpen, std::chrono::seconds(20), cancelled);
+        if (!openFlag) {
+            const auto* why = impl->signals->reason.load();
+            lastError = cancelled && cancelled->load() ? "connection cancelled"
+                        : why ? why
+                              : "ReliableDataChannel timed out after 20s (check server UDP reachability)";
+            Log("nethernet", "channel setup stopped after {} ms: {}", elapsedMs(), lastError);
+            Disconnect();
+            return false;
+        }
+
+        connected = true;
+        Log("nethernet", "ReliableDataChannel open");
+        Log("startup", "NetherNet data channel ready after {} ms", elapsedMs());
+        return true;
+    }
+
+    namespace {
+        bool MakeIceServer(const friendworld::IceServerInfo& info, const std::string& url,
+                           rtc::IceServer& out) {
+            const size_t colon = url.find(':');
+            if (colon == std::string::npos)
+                return false;
+            const std::string scheme = str::Lower(url.substr(0, colon));
+            std::string rest = url.substr(colon + 1);
+            std::string transport = "udp";
+            if (const size_t q = rest.find('?'); q != std::string::npos) {
+                const std::string query = str::Lower(rest.substr(q + 1));
+                if (query.contains("transport=tcp"))
+                    transport = "tcp";
+                rest.resize(q);
+            }
+            std::string host = rest;
+            uint16_t port = scheme == "turns" || scheme == "stuns" ? 5349 : 3478;
+            if (const size_t p = rest.rfind(':'); p != std::string::npos && !rest.contains(']')) {
+                host = rest.substr(0, p);
+                port = static_cast<uint16_t>(std::atoi(rest.c_str() + p + 1));
+            }
+            if (host.empty())
+                return false;
+            if (scheme == "stun" || scheme == "stuns") {
+                out = rtc::IceServer(host, port);
+            } else if (scheme == "turn" || scheme == "turns") {
+                const auto relay = scheme == "turns"    ? rtc::IceServer::RelayType::TurnTls
+                                   : transport == "tcp" ? rtc::IceServer::RelayType::TurnTcp
+                                                        : rtc::IceServer::RelayType::TurnUdp;
+                out = rtc::IceServer(host, port, info.username, info.password, relay);
+            } else {
+                return false;
+            }
+            return true;
+        }
+    }
+
+    namespace {
+        class HandlerScope {
+        public:
+            HandlerScope(friendworld::Signaling& s,
+                         std::function<void(const std::string&, const std::string&)> fn)
+                : signaling(&s) {
+                signaling->SetHandler(std::move(fn));
+            }
+            ~HandlerScope() {
+                Detach();
+            }
+            HandlerScope(const HandlerScope&) = delete;
+            HandlerScope& operator=(const HandlerScope&) = delete;
+
+            void Keep() {
+                signaling = nullptr;
+            }
+
+            void Detach() {
+                if (signaling)
+                    signaling->SetHandler(nullptr);
+                signaling = nullptr;
+            }
+
+        private:
+            friendworld::Signaling* signaling;
+        };
+
+        uint64_t NewConnectionId() {
+            std::random_device rd;
+            std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
+            const uint64_t id = rng();
+            return id == 0 ? 1 : id;
+        }
+
+    }
+
+    bool NetherNet::Fail(std::string why) {
+        lastError = std::move(why);
+        Disconnect();
+        return false;
+    }
+
+    std::expected<void, std::string> NetherNet::BuildPeer(const rtc::Configuration& config) {
+        nethernet::ApplyPeerTiming();
+        impl = std::make_unique<Impl>();
+        Log("nethernet", "{} ICE servers", config.iceServers.size());
+        try {
+            impl->pc = std::make_shared<rtc::PeerConnection>(config);
+        } catch (const std::exception& e) {
+            return std::unexpected(std::string("PeerConnection create failed: ") + e.what());
+        }
+        return {};
+    }
+
+    std::shared_ptr<nethernet::CandidateLog> NetherNet::WirePeerCallbacks() {
+        impl->pc->onGatheringStateChange(
+            [sig = impl->signals, w = std::weak_ptr<int>(life)](rtc::PeerConnection::GatheringState state) {
+                const auto keep = w.lock();
+                if (keep && state == rtc::PeerConnection::GatheringState::Complete)
+                    sig->Set(sig->gatheringDone);
+            });
+        auto candidates = std::make_shared<nethernet::CandidateLog>();
+        impl->pc->onLocalCandidate([candidates](rtc::Candidate c) {
+            std::string text = std::string(c);
+            if (text.starts_with("a="))
+                text.erase(0, 2);
+            candidates->Add(std::move(text));
+        });
+        impl->pc->onIceStateChange(
+            [sig = impl->signals, started = impl->started](rtc::PeerConnection::IceState state) {
+                Log("nethernet",
+                    "ICE state {} after {} ms (0 new, 1 checking, 2 connected, 3 completed, 4 failed, 5 "
+                    "disconnected, 6 closed)",
+                    static_cast<int>(state),
+                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                          started)
+                        .count());
+                if (state == rtc::PeerConnection::IceState::Failed)
+                    sig->Fail("NetherNet ICE connectivity failed");
+            });
+        impl->pc->onStateChange([sig = impl->signals,
+                                 w = std::weak_ptr<int>(life)](rtc::PeerConnection::State state) {
+            const auto keep = w.lock();
+            if (!keep)
+                return;
+            Log("nethernet",
+                "peer state {} (0 new, 1 connecting, 2 connected, 3 disconnected, 4 failed, 5 closed)",
+                static_cast<int>(state));
+            if (state == rtc::PeerConnection::State::Failed || state == rtc::PeerConnection::State::Closed)
+                sig->Fail("NetherNet peer connection closed");
+        });
+        return candidates;
+    }
+
+    std::expected<void, std::string> NetherNet::OpenChannels() {
+        try {
+            impl->reliable = impl->pc->createDataChannel("ReliableDataChannel");
+            rtc::DataChannelInit unrel;
+            unrel.reliability.unordered = true;
+            unrel.reliability.maxRetransmits = 0u;
+            impl->unreliable = impl->pc->createDataChannel("UnreliableDataChannel", unrel);
+        } catch (const std::exception& e) {
+            return std::unexpected(std::string("DataChannel create failed: ") + e.what());
+        }
+        impl->reliable->onOpen([sig = impl->signals, w = std::weak_ptr<int>(life)]() {
+            if (const auto keep = w.lock())
+                sig->Set(sig->reliableOpen);
+        });
+        impl->reliable->onClosed([sig = impl->signals, w = std::weak_ptr<int>(life)]() {
+            if (const auto keep = w.lock())
+                sig->Fail("NetherNet reliable data channel closed");
+        });
+        impl->reliable->onMessage([rx = receive](rtc::message_variant msg) {
+            if (auto* b = std::get_if<rtc::binary>(&msg))
+                rx->Reliable(reinterpret_cast<const uint8_t*>(b->data()), b->size());
+        });
+        impl->unreliable->onMessage([rx = receive](rtc::message_variant msg) {
+            if (auto* b = std::get_if<rtc::binary>(&msg))
+                rx->Unreliable(reinterpret_cast<const uint8_t*>(b->data()), b->size());
+        });
+        return {};
+    }
+
+    std::expected<std::string, std::string> NetherNet::BuildPeerOffer(const friendworld::Lease& lease,
+                                                                      const ClientIdentity& identity) {
+        impl->pc->setLocalDescription();
+        if (!impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(15)))
+            return std::unexpected("ICE gathering did not complete (no usable candidates?)");
+        std::string offer;
+        try {
+            auto desc = impl->pc->localDescription();
+            if (!desc)
+                return std::unexpected("no local description after gathering");
+            offer = std::string(*desc);
+        } catch (const std::exception& e) {
+            return std::unexpected(std::string("localDescription failed: ") + e.what());
+        }
+        offer = nethernet::CollapseDoubledCarriageReturns(std::move(offer));
+        // LAN peers authenticate through the Bedrock login after the data channel opens.
+        if (lease.localNetwork)
+            return offer;
+        std::string identified = identity.AssertOffer(offer, lease.issuer);
+        if (identified.empty())
+            return std::unexpected("failed to build offer identity assertion");
+        return identified;
+    }
+
+    std::expected<void, std::string> NetherNet::SendOffer(friendworld::Lease& lease,
+                                                          const std::string& connectionId,
+                                                          const std::string& offer,
+                                                          const nethernet::CandidateLog& candidates) {
+        Log("nethernet", "sending the offer to {} (connection {})", lease.hostNetworkId, connectionId);
+        std::string sendError;
+        if (!lease.signaling->Send(lease.hostNetworkId,
+                                   nethernet::SignalText(nethernet::kConnectRequest, connectionId, offer),
+                                   true, sendError))
+            return std::unexpected("could not reach the host: " + sendError);
+        const std::vector<std::string> mine = candidates.Snapshot();
+        Log("nethernet", "sending {} local candidates", mine.size());
+        for (const std::string& c : mine) {
+            std::string ignored;
+            lease.signaling->Send(lease.hostNetworkId,
+                                  nethernet::SignalText(nethernet::kCandidateAdd, connectionId, c), false,
+                                  ignored);
+        }
+        return {};
+    }
+
+    void NetherNet::AddRemoteCandidate(const std::string& text) {
+        try {
+            std::string mid = "0";
+            if (auto remote = impl->pc->remoteDescription(); remote && remote->mediaCount() > 0)
+                mid = std::visit(
+                    [](auto* m) {
+                        return m->mid();
+                    },
+                    remote->media(0));
+            Log("nethernet", "remote candidate: {}", text);
+            impl->pc->addRemoteCandidate(rtc::Candidate(text, mid));
+        } catch (const std::exception& e) {
+            Log("nethernet", "bad remote candidate: {}", e.what());
+        }
+    }
+
+    std::expected<void, std::string> NetherNet::AwaitChannelOpen(const friendworld::Lease& lease,
+                                                                 nethernet::SignalInbox& inbox) {
+        bool haveAnswer = false;
+        std::vector<std::string> pendingCandidates;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (!impl->signals->reliableOpen.load()) {
+            if (impl->signals->failed.load() || std::chrono::steady_clock::now() > deadline)
+                break;
+            if (!lease.signaling->Alive() && !haveAnswer)
+                break;
+            const auto signal = inbox.Next(std::chrono::milliseconds(50));
+            if (!signal)
+                continue;
+            if (signal->command == nethernet::kConnectResponse && !haveAnswer) {
+                try {
+                    impl->pc->setRemoteDescription(rtc::Description(
+                        nethernet::StripIdentityLines(signal->payload), rtc::Description::Type::Answer));
+                    haveAnswer = true;
+                    Log("nethernet", "answer received ({} bytes)", signal->payload.size());
+                    for (const std::string& c : pendingCandidates)
+                        AddRemoteCandidate(c);
+                    pendingCandidates.clear();
+                } catch (const std::exception& e) {
+                    return std::unexpected(std::string("setRemoteDescription failed: ") + e.what());
+                }
+            } else if (signal->command == nethernet::kCandidateAdd) {
+                if (haveAnswer)
+                    AddRemoteCandidate(signal->payload);
+                else
+                    pendingCandidates.push_back(signal->payload);
+            } else if (signal->command == nethernet::kConnectError) {
+                return std::unexpected("the host refused the connection (error " + signal->payload + ")");
+            }
+        }
+        if (!impl || !impl->signals->reliableOpen.load() || impl->signals->failed.load())
+            return std::unexpected(haveAnswer ? "the connection to the host never opened (ICE/DTLS failed; "
+                                                "the host's network may block peer-to-peer)"
+                                              : "the host did not answer");
+        return {};
+    }
+
+    std::expected<void, std::string> NetherNet::NegotiateWithHost(friendworld::Lease& lease,
+                                                                  const ClientIdentity& identity,
+                                                                  const nethernet::CandidateLog& candidates) {
+        connectionId = std::to_string(NewConnectionId());
+        auto inbox = std::make_shared<nethernet::SignalInbox>(lease.hostNetworkId, connectionId);
+        HandlerScope handler(*lease.signaling, [inbox](const std::string& from, const std::string& text) {
+            inbox->Receive(from, text);
+        });
+        const auto outcome = BuildPeerOffer(lease, identity)
+                                 .and_then([&](const std::string& offer) {
+                                     return SendOffer(lease, connectionId, offer, candidates);
+                                 })
+                                 .and_then([&] {
+                                     return AwaitChannelOpen(lease, *inbox);
+                                 });
+        if (outcome) {
+            ListenAfterConnect(lease, inbox);
+            handler.Keep();
+        }
+        return outcome;
+    }
+
+    bool NetherNet::ConnectFriend(friendworld::Lease& lease, const ClientIdentity& identity) {
+        Disconnect();
+        receive = std::make_shared<ReceiveState>();
+        lastError.clear();
+        if (!lease.signaling || !lease.signaling->Alive())
+            return Fail("the signalling connection to Minecraft is closed");
+        if (!identity.Valid() || identity.MultiplayerToken().empty())
+            return Fail("no client identity for offer");
+        serverInfo = {};
+        serverInfo.name = lease.worldName.empty() ? lease.hostName : lease.worldName;
+        serverInfo.protocol = lease.protocol > 0 ? lease.protocol : kBedrockProtocol;
+        serverInfo.version = lease.version.empty() ? kBedrockVersion : lease.version;
+
+        std::vector<friendworld::IceServerInfo> relays;
+        std::string relayError;
+        if (!lease.signaling->Credentials(relays, relayError))
+            Log("nethernet", "no relay servers: {}", relayError);
+
+        rtc::Configuration config;
+        for (const auto& relay : relays)
+            for (const std::string& url : relay.urls) {
+                rtc::IceServer server("localhost", uint16_t(0));
+                if (MakeIceServer(relay, url, server))
+                    config.iceServers.push_back(server);
+            }
+        if (auto built = BuildPeer(config); !built)
+            return Fail(std::move(built.error()));
+        const std::shared_ptr<nethernet::CandidateLog> candidates = WirePeerCallbacks();
+        if (auto opened = OpenChannels(); !opened)
+            return Fail(std::move(opened.error()));
+        if (auto negotiated = NegotiateWithHost(lease, identity, *candidates); !negotiated)
+            return Fail(std::move(negotiated.error()));
+        connected = true;
+        Log("nethernet", "ReliableDataChannel open");
+        return true;
+    }
+
+    void NetherNet::ListenAfterConnect(friendworld::Lease& lease,
+                                       const std::shared_ptr<nethernet::SignalInbox>& inbox) {
+        std::weak_ptr<rtc::PeerConnection> weakPc = impl->pc;
+        inbox->Forward([weakPc](nethernet::Signal signal) {
+            const auto pc = weakPc.lock();
+            if (!pc)
+                return;
+            if (signal.command == nethernet::kCandidateAdd) {
+                try {
+                    std::string mid = "0";
+                    if (auto remote = pc->remoteDescription(); remote && remote->mediaCount() > 0)
+                        mid = std::visit(
+                            [](auto* m) {
+                                return m->mid();
+                            },
+                            remote->media(0));
+                    pc->addRemoteCandidate(rtc::Candidate(signal.payload, mid));
+                } catch (const std::exception& e) {
+                    Log("nethernet", "bad late remote candidate: {}", e.what());
+                }
+            } else if (signal.command == nethernet::kConnectError) {
+                Log("nethernet", "host reported connection error {}", signal.payload);
+            }
+        });
+        lateSignaling = lease.signaling;
+    }
+
+    void NetherNet::Disconnect() {
+        connected = false;
+        if (const auto signaling = lateSignaling.lock())
+            signaling->SetHandler(nullptr);
+        lateSignaling.reset();
+        if (impl) {
+            try {
+                if (impl->reliable) {
+                    impl->reliable->onMessage(nullptr);
+                    impl->reliable->onOpen(nullptr);
+                    impl->reliable->onClosed(nullptr);
+                }
+                if (impl->unreliable)
+                    impl->unreliable->onMessage(nullptr);
+                if (impl->pc) {
+                    impl->pc->onStateChange(nullptr);
+                    impl->pc->onGatheringStateChange(nullptr);
+                    impl->pc->onIceStateChange(nullptr);
+                    impl->pc->onLocalCandidate(nullptr);
+                    impl->pc->close();
+                }
+            } catch (const std::exception&) {}
+            ProcessTasks().Run([owned = std::move(impl)]() mutable {
+                owned.reset();
+            });
+        }
+        receive->queue.Close();
+    }
+
+    static bool SendFramed(const std::shared_ptr<rtc::DataChannel>& dc, const std::vector<uint8_t>& data) {
+        if (!dc || !dc->isOpen())
+            return false;
+        if (data.empty())
+            return true;
+        try {
+            return nethernet::SendFragments(data, nethernet::FragmentSizeFor(dc->maxMessageSize()),
+                                            [&](uint8_t remaining, std::span<const uint8_t> payload) {
+                                                // send(false) is successful buffering. Continue the whole message.
+                                                dc->send(nethernet::PeerMessage(remaining, payload));
+                                            });
+        } catch (const std::exception& e) {
+            Log("nethernet", "data channel send failed: {}", e.what());
+            return false;
+        }
+    }
+
+    std::string NetherNet::LastError() const {
+        if (!lastError.empty())
+            return lastError;
+        if (impl) {
+            if (const char* reason = impl->signals->reason.load())
+                return reason;
+        }
+        return {};
+    }
+
+    bool NetherNet::IsConnected() const {
+        return connected && impl && !impl->signals->failed.load();
+    }
+
+    TransportStats NetherNet::Stats() const {
+        TransportStats out;
+        if (!impl || !impl->pc)
+            return out;
+        out.bufferedReceiveBytes = receive->queue.PendingBytes();
+        try {
+            if (auto rtt = impl->pc->rtt())
+                out.rttMs = rtt->count();
+            rtc::Candidate local, remote;
+            if (impl->pc->getSelectedCandidatePair(&local, &remote)) {
+                out.route = local.type() == rtc::Candidate::Type::Relayed ||
+                                    remote.type() == rtc::Candidate::Type::Relayed
+                                ? "relay"
+                                : "direct";
+            }
+            if (impl->reliable)
+                out.bufferedSendBytes += impl->reliable->bufferedAmount();
+            if (impl->unreliable)
+                out.bufferedSendBytes += impl->unreliable->bufferedAmount();
+        } catch (const std::exception&) {}
+        return out;
+    }
+
+    bool NetherNet::SendReliable(const std::vector<uint8_t>& data) {
+        if (!IsConnected())
+            return false;
+        if (!SendFramed(impl->reliable, data)) {
+            // A partial reliable message cannot safely be retried in-place.
+            impl->signals->Fail("NetherNet reliable send failed");
+            receive->queue.Close();
+            return false;
+        }
+        return true;
+    }
+
+    bool NetherNet::SendUnreliable(const std::vector<uint8_t>& data) {
+        if (!connected || !impl)
+            return false;
+        if (data.size() > kFragmentSize)
+            return false;
+        return SendFramed(impl->unreliable, data);
+    }
+
+    bool NetherNet::TryReceive(std::vector<uint8_t>& out) {
+        return receive->queue.Pop(out);
+    }
+
+}

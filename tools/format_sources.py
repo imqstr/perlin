@@ -13,7 +13,7 @@ EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".mm"}
 # Generated protocol codecs live in the build tree. These tracked files
 # contain generated or bundled data rather than hand-written implementation.
 EXCLUDED = {
-    ROOT / "src/network/CaBundle.cpp",
+    ROOT / "src/network/http/CaBundle.cpp",
     ROOT / "src/client/systems/text/JavaFont189.hpp",
     ROOT / "src/network/java/1.12.2/Java1122Sounds.hpp",
     ROOT / "src/network/java/1.8.9/JavaCreative189.hpp",

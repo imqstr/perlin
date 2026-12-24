@@ -3,9 +3,9 @@
 #include "util/ThreadName.hpp"
 #include "server/Server.hpp"
 #include "network/Connection.hpp"
-#include "network/NetherNetFraming.hpp"
-#include "network/NetherNetSignal.hpp"
-#include "network/PeerChannel.hpp"
+#include "network/nethernet/Framing.hpp"
+#include "network/nethernet/Signal.hpp"
+#include "network/nethernet/PeerChannel.hpp"
 
 #include "network/nethernet/LanDiscovery.hpp"
 #include "network/nethernet/ServerIdentity.hpp"

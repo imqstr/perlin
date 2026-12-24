@@ -20,8 +20,8 @@
 
 #include "client/systems/resources/AssetJobs.hpp"
 #include "util/JsonValue.hpp"
-#include "network/FastDownload.hpp"
-#include "network/Http.hpp"
+#include "network/http/FastDownload.hpp"
+#include "network/http/Http.hpp"
 
 #include <miniz.h>
 

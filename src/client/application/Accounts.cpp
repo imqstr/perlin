@@ -6,7 +6,7 @@
 #include "client/systems/multiplayer/bedrock/Session.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include "network/XboxAuth.hpp"
+#include "network/xbox/Auth.hpp"
 #include "network/java/JavaTarget.hpp"
 #include "network/java/JavaTextures.hpp"
 #include "util/Env.hpp"

@@ -1,5 +1,5 @@
 #include "client/systems/resources/ThemeFontCache.hpp"
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/FileIo.hpp"
 #include "util/Log.hpp"
 

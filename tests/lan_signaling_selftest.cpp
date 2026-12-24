@@ -1,5 +1,5 @@
-#include "network/LanDiscovery.hpp"
-#include "network/LanDiscoveryWire.hpp"
+#include "network/nethernet/LanSession.hpp"
+#include "network/nethernet/LanWire.hpp"
 
 #include <algorithm>
 #include <charconv>

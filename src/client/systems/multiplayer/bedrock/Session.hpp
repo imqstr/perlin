@@ -1,10 +1,10 @@
 #pragma once
-#include "network/NetherNetJoin.hpp"
+#include "network/nethernet/Join.hpp"
 #include "client/systems/multiplayer/PackDownloader.hpp"
 #include <chrono>
 #include <optional>
 #include <unordered_map>
-#include "network/XboxAuth.hpp"
+#include "network/xbox/Auth.hpp"
 
 #include "network/bedrock/BatchCodec.hpp"
 #include "network/bedrock/BatchPipeline.hpp"

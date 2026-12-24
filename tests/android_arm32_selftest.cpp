@@ -1,6 +1,6 @@
 #include "util/RenderWorkerBudget.hpp"
 #include "util/Platform.hpp"
-#include "network/FastDownload.hpp"
+#include "network/http/FastDownload.hpp"
 #include "client/systems/gfx/MeshPlaneChannels.hpp"
 #include <atomic>
 #include <cstdlib>

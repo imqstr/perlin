@@ -1,7 +1,7 @@
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "util/ThreadPool.hpp"
-#include "network/Featured.hpp"
-#include "network/Realms.hpp"
+#include "network/xbox/Featured.hpp"
+#include "network/xbox/Realms.hpp"
 #include "util/Log.hpp"
 
 #include <exception>

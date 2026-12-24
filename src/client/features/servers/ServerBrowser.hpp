@@ -2,9 +2,9 @@
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/ui/TitleModel.hpp"
-#include "network/Featured.hpp"
-#include "network/FriendWorld.hpp"
-#include "network/LanDiscovery.hpp"
+#include "network/xbox/Featured.hpp"
+#include "network/xbox/FriendWorld.hpp"
+#include "network/nethernet/LanSession.hpp"
 #include "util/TaskGroup.hpp"
 
 #include <atomic>

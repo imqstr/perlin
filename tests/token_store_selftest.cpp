@@ -1,5 +1,5 @@
-#include "network/TokenStore.hpp"
-#include "network/SecretVault.hpp"
+#include "network/xbox/TokenStore.hpp"
+#include "network/xbox/SecretVault.hpp"
 #include "util/FileIo.hpp"
 #include "util/Json.hpp"
 

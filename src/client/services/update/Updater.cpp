@@ -22,8 +22,8 @@
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 #else
-#include "network/FastDownload.hpp"
-#include "network/Http.hpp"
+#include "network/http/FastDownload.hpp"
+#include "network/http/Http.hpp"
 #include "util/JsonValue.hpp"
 #include "util/ZipFile.hpp"
 #endif

@@ -1,4 +1,4 @@
-#include "network/PeerChannel.hpp"
+#include "network/nethernet/PeerChannel.hpp"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>

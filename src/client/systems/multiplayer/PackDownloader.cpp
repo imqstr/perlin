@@ -1,6 +1,6 @@
 #include "client/systems/multiplayer/PackDownloader.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/Strings.hpp"
 #include "client/systems/multiplayer/PackStackOrder.hpp"
 

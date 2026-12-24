@@ -1,13 +1,13 @@
 #pragma once
 #include "client/systems/resources/SkinLoader.hpp"
 #include "network/bedrock/ClientIdentity.hpp"
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "network/bedrock/LoginBuilder.hpp"
 #include "network/bedrock/PacketCipher.hpp"
-#include "network/TokenStore.hpp"
+#include "network/xbox/TokenStore.hpp"
 #include "util/FileIo.hpp"
-#include "network/XboxAuth.hpp"
-#include "network/XboxRelyingParties.hpp"
+#include "network/xbox/Auth.hpp"
+#include "network/xbox/RelyingParties.hpp"
 #include "util/Json.hpp"
 
 #include <httplib.h>

@@ -28,7 +28,7 @@
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/session/WorldState.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
-#include "network/XboxAuth.hpp"
+#include "network/xbox/Auth.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
 #include "network/java/JavaChat.hpp"
 #include "protocol/Packets.hpp"

@@ -1,5 +1,5 @@
 #include "WardrobePanel.hpp"
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "network/java/JavaTextures.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 

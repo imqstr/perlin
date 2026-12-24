@@ -1,6 +1,6 @@
 #include "network/auth/LoginVerifier.hpp"
 
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "network/bedrock/Es384.hpp"
 #include "protocol/Version.hpp"
 #include "util/Base64.hpp"

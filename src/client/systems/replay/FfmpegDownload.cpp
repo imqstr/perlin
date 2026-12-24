@@ -1,7 +1,7 @@
 #include "client/systems/replay/FfmpegDownload.hpp"
 
 #if defined(_WIN32) && !defined(PERLIN_UWP) && (defined(_M_X64) || defined(__x86_64__))
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/Paths.hpp"
 
 #include <cstdlib>

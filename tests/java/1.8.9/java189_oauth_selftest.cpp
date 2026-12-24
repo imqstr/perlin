@@ -1,6 +1,6 @@
 #include "network/java/JavaOAuth.hpp"
-#include "network/Http.hpp"
-#include "network/TokenStore.hpp"
+#include "network/http/Http.hpp"
+#include "network/xbox/TokenStore.hpp"
 #include "client/services/account/JavaLogin.hpp"
 #include <cstdlib>
 #include <iostream>
