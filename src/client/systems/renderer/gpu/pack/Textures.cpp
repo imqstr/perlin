@@ -339,9 +339,7 @@ namespace perlin::gpu {
             if (ct.raw) {
                 conduit::texture_dim dim = conduit::texture_dim::tex2d;
                 if (const conduit::texture_handle t = LoadRawTexture(ct, dim)) {
-                    customTextures[key] = t;
-                    customSamplers[key] = SamplerForPackTexture(ct.path);
-                    customDims[key] = dim;
+                    customTextures[key] = {t, SamplerForPackTexture(ct.path), dim};
                     if (dim == conduit::texture_dim::tex3d)
                         customTypedKeys[ct.stage + ":" + CanonicalSamplerName(ct.sampler) + ":3D"] = key;
                 } else {
@@ -355,8 +353,7 @@ namespace perlin::gpu {
                 continue;
             }
             if (const conduit::texture_handle t = LoadPackTexture(ct.path)) {
-                customTextures[key] = t;
-                customSamplers[key] = SamplerForPackTexture(ct.path);
+                customTextures[key] = {t, SamplerForPackTexture(ct.path), {}};
             } else {
                 Log("jshader", "texture {}: {} could not be loaded", ct.sampler.c_str(), ct.path.c_str());
             }
@@ -673,7 +670,7 @@ namespace perlin::gpu {
             bool persistent = t == white || t == flatNormal || t == blackTex || t == noise ||
                               std::ranges::find(staticTextures, t) != staticTextures.end();
             for (auto& kv : customTextures)
-                persistent = persistent || kv.second == t;
+                persistent = persistent || kv.second.texture == t;
             if (persistent) {
                 keep.push_back(t);
             } else {

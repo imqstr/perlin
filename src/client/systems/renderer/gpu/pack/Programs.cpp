@@ -106,8 +106,8 @@ namespace perlin::gpu {
                 continue;
             }
             auto binding = ResolveSampler(s);
-            const bool custom3D = binding.kind == Kind::Custom && customDims.contains(binding.customKey) &&
-                                  customDims.at(binding.customKey) == conduit::texture_dim::tex3d;
+            const bool custom3D =
+                binding.kind == Kind::Custom && binding.custom->dim == conduit::texture_dim::tex3d;
             const bool image3D =
                 binding.kind == Kind::Image && binding.index >= 0 &&
                 static_cast<size_t>(binding.index) < images.size() &&

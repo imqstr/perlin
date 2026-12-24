@@ -227,10 +227,8 @@ namespace perlin::gpu {
             return noiseSampler;
         case Kind::Atlas:
             return textureOverride && overrideRepeat ? SPointRepeat : SAtlas;
-        case Kind::Custom: {
-            const auto it = customSamplers.find(s.customKey);
-            return it != customSamplers.end() ? it->second : SLinearClamp;
-        }
+        case Kind::Custom:
+            return s.custom->sampler;
         case Kind::Image:
 
             return images[static_cast<size_t>(s.index)].integer ? SPointClamp : SLinearClamp;
@@ -314,13 +312,10 @@ namespace perlin::gpu {
             case Kind::Overlay:
                 t = blackTex;
                 break;
-            case Kind::Custom: {
-                t = customTextures[s.customKey];
-                const auto dim = customDims.find(s.customKey);
-                set.dim[static_cast<size_t>(s.slot)] =
-                    dim != customDims.end() ? dim->second : conduit::texture_dim::tex2d;
+            case Kind::Custom:
+                t = s.custom->texture;
+                set.dim[static_cast<size_t>(s.slot)] = s.custom->dim.value_or(conduit::texture_dim::tex2d);
                 break;
-            }
             case Kind::Image: {
                 const Image& img = images[static_cast<size_t>(s.index)];
                 t = img.tex;

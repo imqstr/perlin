@@ -246,8 +246,6 @@ namespace perlin::gpu {
         atlas = {};
         white = flatNormal = blackTex = noise = {};
         customTextures.clear();
-        customSamplers.clear();
-        customDims.clear();
         customTypedKeys.clear();
         customAtlasKeys.clear();
     }
@@ -746,7 +744,7 @@ namespace perlin::gpu {
                 const auto it = customTypedKeys.find(stage + ":" + canonical + ":3D");
                 if (it != customTypedKeys.end()) {
                     b.kind = Kind::Custom;
-                    b.customKey = it->second;
+                    b.custom = &customTextures.at(it->second);
                     return b;
                 }
             }
@@ -763,13 +761,12 @@ namespace perlin::gpu {
                 b.kind = Kind::Atlas;
                 return b;
             }
-            if (customTextures.contains(key)) {
-                const auto dim = customDims.find(key);
-                if (dim != customDims.end() && (dim->second == conduit::texture_dim::tex3d) != needsVolume &&
-                    !s.type.empty())
+            if (const auto found = customTextures.find(key); found != customTextures.end()) {
+                const auto& dim = found->second.dim;
+                if (dim && (*dim == conduit::texture_dim::tex3d) != needsVolume && !s.type.empty())
                     continue;
                 b.kind = Kind::Custom;
-                b.customKey = key;
+                b.custom = &found->second;
                 return b;
             }
         }

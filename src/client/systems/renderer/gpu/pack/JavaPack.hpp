@@ -276,13 +276,18 @@ namespace perlin::gpu {
             Custom,
             Image
         };
+        struct CustomTexture {
+            conduit::texture_handle texture;
+            int sampler = 0;
+            std::optional<conduit::texture_dim> dim;
+        };
         struct SamplerBind {
             int slot = 0;
             Kind kind = Kind::Dummy;
             int index = 0;
             bool shadow = false;
             std::string name;
-            std::string customKey;
+            const CustomTexture* custom = nullptr;
         };
 
         struct Image {
@@ -693,9 +698,7 @@ namespace perlin::gpu {
         bool shadowReadsHistory = true;
         bool sharedShadowSnapshot = false;
         conduit::texture_handle white, flatNormal, blackTex, noise;
-        std::map<std::string, conduit::texture_handle> customTextures;
-        std::map<std::string, int> customSamplers;
-        std::map<std::string, conduit::texture_dim> customDims;
+        std::map<std::string, CustomTexture> customTextures;
         std::map<std::string, std::string> customTypedKeys;
         std::set<std::string> customAtlasKeys;
         std::string resolvingProgram;
