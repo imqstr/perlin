@@ -9,63 +9,64 @@
 #include "util/java/MiningConditions.hpp"
 
 namespace perlin::java::v763 {
+    // Preserve the IDs used by the Java controller and the shared equipment readers.
+    // Entries without a gameplay ID point directly into the tooltip display list.
+    int EnchantmentId(std::string_view name) {
+        if (name.starts_with("minecraft:"))
+            name.remove_prefix(10);
+
+        constexpr int display = kDisplayOnlyEnchant;
+        static const std::unordered_map<std::string_view, int> ids = {
+            {"protection", 0},
+            {"fire_protection", 1},
+            {"feather_falling", 2},
+            {"blast_protection", 3},
+            {"projectile_protection", 4},
+            {"respiration", 5},
+            {"aqua_affinity", 6},
+            {"thorns", 7},
+            {"depth_strider", 8},
+            {"frost_walker", display + 25},
+            {"binding_curse", display + 27},
+            {"soul_speed", 36},
+            {"swift_sneak", 37},
+            {"sharpness", 16},
+            {"smite", 17},
+            {"bane_of_arthropods", 18},
+            {"knockback", 19},
+            {"fire_aspect", 20},
+            {"looting", 21},
+            {"sweeping", display + 42},
+            {"efficiency", 32},
+            {"silk_touch", 33},
+            {"unbreaking", 34},
+            {"fortune", 35},
+            {"power", 48},
+            {"punch", 49},
+            {"flame", 50},
+            {"infinity", 51},
+            {"luck_of_the_sea", 61},
+            {"lure", 62},
+            {"loyalty", display + 31},
+            {"impaling", display + 29},
+            {"riptide", display + 30},
+            {"channeling", display + 32},
+            {"multishot", display + 33},
+            {"quick_charge", display + 35},
+            {"piercing", display + 34},
+            {"mending", display + 26},
+            {"vanishing_curse", display + 28},
+        };
+
+        const auto entry = ids.find(name);
+        return entry == ids.end() ? -1 : entry->second;
+    }
+
     namespace {
-        // Preserve the IDs used by the Java controller and the shared equipment readers.
-        // Entries without a gameplay ID point directly into the tooltip display list.
-        int EnchantmentId(std::string_view name) {
-            if (name.starts_with("minecraft:"))
-                name.remove_prefix(10);
-
-            constexpr int display = kDisplayOnlyEnchant;
-            static const std::unordered_map<std::string_view, int> ids = {
-                {"protection", 0},
-                {"fire_protection", 1},
-                {"feather_falling", 2},
-                {"blast_protection", 3},
-                {"projectile_protection", 4},
-                {"respiration", 5},
-                {"aqua_affinity", 6},
-                {"thorns", 7},
-                {"depth_strider", 8},
-                {"frost_walker", display + 25},
-                {"binding_curse", display + 27},
-                {"soul_speed", 36},
-                {"swift_sneak", 37},
-                {"sharpness", 16},
-                {"smite", 17},
-                {"bane_of_arthropods", 18},
-                {"knockback", 19},
-                {"fire_aspect", 20},
-                {"looting", 21},
-                {"sweeping", display + 41},
-                {"efficiency", 32},
-                {"silk_touch", 33},
-                {"unbreaking", 34},
-                {"fortune", 35},
-                {"power", 48},
-                {"punch", 49},
-                {"flame", 50},
-                {"infinity", 51},
-                {"luck_of_the_sea", 61},
-                {"lure", 62},
-                {"loyalty", display + 31},
-                {"impaling", display + 29},
-                {"riptide", display + 30},
-                {"channeling", display + 32},
-                {"multishot", display + 33},
-                {"quick_charge", display + 35},
-                {"piercing", display + 34},
-                {"mending", display + 26},
-                {"vanishing_curse", display + 28},
-            };
-
-            const auto entry = ids.find(name);
-            return entry == ids.end() ? -1 : entry->second;
-        }
-
         int Integer(const json::Value& tag, std::string_view key, int fallback = 0) {
             const auto* value = tag.Find(key);
-            if (!value || !value->IsNumber() || value->NumberOr() < INT32_MIN || value->NumberOr() > INT32_MAX)
+            if (!value || !value->IsNumber() || value->NumberOr() < INT32_MIN ||
+                value->NumberOr() > INT32_MAX)
                 return fallback;
 
             return static_cast<int>(value->NumberOr());
@@ -113,6 +114,9 @@ namespace perlin::java::v763 {
 
         auto& details = item.display;
         details.headTexture = HeadProfileTexture(root);
+        details.contents = StoredStacks(root);
+        for (auto& stack : details.contents)
+            stack.name = stack.name.empty() ? std::string() : ChatText(stack.name);
         if (const auto* display = root.Find("display")) {
             details.color = Integer(*display, "color", -1);
             if (const auto* name = display->Find("Name"); name && name->IsString())
@@ -619,20 +623,6 @@ namespace perlin::java::v763 {
         }
     }
 
-    void AttackCooldown::Tick(const Slot& held) {
-        const int next = Empty(held) ? -1 : held.id;
-        // The legacy adapter stores distinct item types (e.g. wool colours) in damage.
-        // Actual 1.20.1 durability is in NBT and does not change item identity.
-        const int nextVariant = next < 0 || Damageable(next) ? 0 : held.damage;
-        if (item != next || variant != nextVariant) {
-            item = next;
-            variant = nextVariant;
-            ticks = 0;
-        } else {
-            ++ticks;
-        }
-    }
-
     bool Recipe::Fits(unsigned side) const {
         if (type == "minecraft:crafting_shaped")
             return width <= side && height <= side;
@@ -743,6 +733,9 @@ namespace perlin::java::v763 {
 
         const auto name = SlotName(stack);
         switch (kind) {
+        case WindowKind::ShulkerBox:
+            return !ShulkerBox(stack.id) && !name.ends_with("shulker_box");
+
         case WindowKind::Grindstone:
             return (slot == 0 || slot == 1) && (Damageable(stack.id) || name == "minecraft:enchanted_book" ||
                                                 DescribeItem(stack).enchanted);

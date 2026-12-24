@@ -191,6 +191,7 @@ namespace perlin {
             if (json::Value::Parse(text, json, error))
                 if (const json::Value* header = json.Find("header"); header && header->IsObject()) {
                     meta.hasManifest = true;
+                    meta.options = ReadPackOptions(json, rawName);
                     if (const json::Value* u = header->Find("uuid"))
                         meta.uuid = u->StringOr("");
                     if (const json::Value* n = header->Find("name"))
@@ -234,6 +235,14 @@ namespace perlin {
         // Resolve manifest translation keys in the pack itself, not the active
         // global language table (another pack may use the same keys).
         if (meta.hasManifest) {
+            std::vector<std::string*> texts = {&meta.name, &meta.description};
+            for (PackSetting& setting : meta.options.settings) {
+                texts.push_back(&setting.text);
+                for (PackSetting::Option& option : setting.options)
+                    texts.push_back(&option.text);
+            }
+            for (Subpack& subpack : meta.options.subpacks)
+                texts.push_back(&subpack.name);
             const auto resolve = [&](const std::string& lang) {
                 if (lang.empty() || lang.find_first_not_of(
                                         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
@@ -253,10 +262,9 @@ namespace perlin {
                     auto value = line.substr(eq + 1);
                     if (const auto comment = value.find("\t#"); comment != std::string::npos)
                         value.resize(comment);
-                    if (key == meta.name && !value.empty())
-                        meta.name = value;
-                    if (key == meta.description && !value.empty())
-                        meta.description = value;
+                    for (std::string* text : texts)
+                        if (key == *text && !value.empty())
+                            *text = value;
                 }
             };
             resolve(language);

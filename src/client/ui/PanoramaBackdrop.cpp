@@ -65,10 +65,11 @@ namespace perlin::ui {
             retryAt = now + std::chrono::milliseconds(150);
             faceJobStamp = packStamp;
             facesStale = false;
-            faceJob = std::async(std::launch::async, [&assets = assets] {
+            faceJob = std::async(std::launch::async, [root = assets.VanillaRoot()] {
                 std::array<Texture, 6> faces;
                 for (int i = 0; i < 6; i++)
-                    if (!assets.Image("textures/ui/panorama_" + std::to_string(i), faces[static_cast<size_t>(i)]))
+                    if (!UiAssets::DecodeDetached(root, "textures/ui/panorama_" + std::to_string(i),
+                                                  faces[static_cast<size_t>(i)]))
                         faces[static_cast<size_t>(i)] = {};
                 return faces;
             });
@@ -81,14 +82,18 @@ namespace perlin::ui {
             return;
         std::array<Texture, 6> faces = faceJob.get();
         const bool current = faceJobStamp == packStamp;
-        if (std::ranges::all_of(faces, [](const Texture& t) { return t.width > 0; })) {
+        if (std::ranges::all_of(faces, [](const Texture& t) {
+                return t.width > 0;
+            })) {
             for (int i = 0; i < 6; i++) {
                 if (textures[i])
                     renderer->UiDestroyTexture(textures[i]);
                 const Texture& t = faces[static_cast<size_t>(i)];
                 textures[i] = renderer->UiCreateTexture(t.width, t.height, t.pixels.data(), true);
             }
-            ready = std::ranges::all_of(textures, [](uint32_t id) { return id != 0; });
+            ready = std::ranges::all_of(textures, [](uint32_t id) {
+                return id != 0;
+            });
             if (ready && !clock.time_since_epoch().count())
                 clock = now;
         } else if (current) {
@@ -136,13 +141,14 @@ namespace perlin::ui {
             blurJobKey = radius;
             blurJobStamp = packStamp;
 
-            blurJob = std::async(std::launch::async, [radius, &assets = assets]() {
+            blurJob = std::async(std::launch::async, [radius, root = assets.VanillaRoot()]() {
                 // Decoding runs here too, so the main thread never decodes the six faces.
                 ui::PanoramaImage src[6];
                 int size = 512;
                 for (int i = 0; i < 6; i++) {
                     Texture t;
-                    if (!assets.Image("textures/ui/panorama_" + std::to_string(i), t) || t.width <= 0)
+                    if (!UiAssets::DecodeDetached(root, "textures/ui/panorama_" + std::to_string(i), t) ||
+                        t.width <= 0)
                         return std::vector<ui::PanoramaImage>{};
                     size = std::min(size, std::max(t.width, t.height));
                     src[i].width = t.width;

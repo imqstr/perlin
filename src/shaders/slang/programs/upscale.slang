@@ -201,6 +201,8 @@ vec3 sharpen(vec2 uv)
     vec3 mn = min(min(b, d), min(f, h));
     vec3 mx = max(max(b, d), max(f, h));
     float contrast = lumaOf(max(mx, e)) - lumaOf(min(mn, e));
+    // Below the smoothstep threshold the original weight is exactly zero.
+    [branch] if (contrast <= 0.006) return e;
     // Use luma headroom so one constant channel cannot switch off
     // sharpening on saturated textures. Retain the per-channel envelope.
     float lum = lumaOf(e);

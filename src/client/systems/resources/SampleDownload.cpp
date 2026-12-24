@@ -20,8 +20,8 @@
 
 #include "client/systems/resources/AssetJobs.hpp"
 #include "util/JsonValue.hpp"
-#include "network/FastDownload.hpp"
-#include "network/Http.hpp"
+#include "network/http/FastDownload.hpp"
+#include "network/http/Http.hpp"
 
 #include <miniz.h>
 
@@ -65,6 +65,8 @@ namespace {
             "behavior_pack/entities",
             "resource_pack/sounds",
             "resource_pack/biomes",
+            "resource_pack/fogs",
+            "resource_pack/particles",
         };
         return dirs;
     }

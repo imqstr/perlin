@@ -61,6 +61,7 @@ namespace perlin {
         std::vector<std::string> ServerPackDirectories() override;
         std::string BuildLabel() override;
         UpdateInfo UpdateStatus() override;
+        bool InstallPending() override;
         bool ActOnUpdate() override;
         void Quit() override;
 

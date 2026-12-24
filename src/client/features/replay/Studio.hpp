@@ -23,6 +23,7 @@
 #include "client/systems/replay/ReplayController.hpp"
 #include "client/systems/replay/ReplayTickClock.hpp"
 #include "client/systems/replay/OwnedJobs.hpp"
+#include "client/systems/replay/RenderPlan.hpp"
 #include "client/systems/replay/Timeline.hpp"
 #include "client/systems/replay/TimelineEditor.hpp"
 #include "client/ui/ChatLog.hpp"
@@ -33,6 +34,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -93,6 +95,10 @@ namespace perlin::replay {
         void PublishAutomation();
         bool StartAutomationExport(const ExportConfig& cfg, bool screenshot, std::string& error);
         bool OpenAutomationReplay(const std::string& path, std::string& error);
+        // Exports one shot of a render plan with its own timeline. The project's timeline is set aside
+        // until FinishShots and never saved with the shot in it.
+        bool StartShot(const RenderShot& shot, ExportConfig cfg, std::string& error);
+        void FinishShots();
 
         void ToggleRecording(bool start);
         void FinishRecording(const char* why);
@@ -112,15 +118,14 @@ namespace perlin::replay {
             return exportJob.active;
         }
         bool MenuOpen() const {
-            return exportUi.open || kfUi.open;
+            return exportUi.open;
         }
         bool EditorVisible() const {
             return editorUi.open && !editorUi.cleanPreview;
         }
         int GuiScaleOption(int w, int h) const {
-            return replayCtl.Playing() &&
-                           (exportUi.open || (editorUi.open && !editorUi.cleanPreview && !kfUi.open)) &&
-                           !exportJob.active && !host.PauseOpen() && host.LoadingDone()
+            return replayCtl.Playing() && (exportUi.open || EditorVisible()) && !exportJob.active &&
+                           !host.PauseOpen() && host.LoadingDone()
                        ? ui::ReplayEditorScale(w, h)
                        : options.guiScale;
         }
@@ -154,10 +159,21 @@ namespace perlin::replay {
         float ActorFrameDelta() const {
             return replayActorDelta;
         }
+        // Game ticks played by the last step, none while it catches up with a seek.
+        int ActorTicks() const {
+            return replaySeeking ? 0 : replayActorTicks;
+        }
+        // The last step only caught up with a seek.
+        bool Seeking() const {
+            return replaySeeking;
+        }
         void Finalize();
 
         void ExportPreFrame(std::chrono::steady_clock::time_point& frameStart, float& dt);
         void ExportPostRender();
+        bool ExportSceneReady() const;
+        // True once nothing about the wait has moved for the whole timeout.
+        bool ExportStalled(std::chrono::steady_clock::time_point now);
         void ExportOverlay(ui::Hud& hud, int fbW, int fbH);
         void FramebufferSizeEffective(int& w, int& h);
 
@@ -175,11 +191,15 @@ namespace perlin::replay {
 
         void MakeSession();
         void MountPacks();
+        bool PrepareJavaBiomes();
+        void OpenReplayBlobs();
+        void FinishRecordingBlobs();
         void ExitPlayback(ui::Hud& hud);
         void ReleaseCameraInput();
         uint8_t EditorTracks() const;
         void SetStatus(const std::string& text);
-        bool UpdateKeyframePanel(ui::Hud& hud, int fbW, int fbH);
+        // Until its shaders are ready, a draw is skipped and a shader pack leaves the built-in look.
+        bool ShadersCompiling() const;
         bool UpdateEditor(ui::Hud& hud, int fbW, int fbH);
         void ExportCloseMenu(ui::Hud& hud, TimePoint now);
         void ExportPollDownload();
@@ -189,10 +209,12 @@ namespace perlin::replay {
         struct EditorFrame;
         bool EditorKeyEdge(int code);
         void EditorSeek(const EditorFrame& f, double ms, bool force);
-        void EditorTogglePlay();
+        void TogglePlayback();
+        static CameraMode NextCameraMode(CameraMode mode);
         void EditorGoToView(const CamKey& key);
         void AdoptCameraKey(const CamKey& key);
         void EditorOpenOptions(const EditorFrame& f);
+        CamKey CurrentCameraKey() const;
         void EditorAddCameraKey();
         void EditorAddMarker(double tMs, bool announce);
         bool EditorShortcuts(const EditorFrame& f);
@@ -206,6 +228,8 @@ namespace perlin::replay {
         void EditorSideAction(const EditorFrame& f, const std::string& id);
         void EditorDrag(const EditorFrame& f);
         void EditorFinishDrag();
+        void RestoreVisibility();
+        void CaptureEditorSettings(Timeline& state) const;
         Timeline EditorState() const;
         void EditorRecord(Timeline before);
         void EditorRestore(Timeline state);
@@ -272,30 +296,26 @@ namespace perlin::replay {
             float roll = 0, fovOverride = -1;
         } replayUi;
         replay::Timeline timeline;
+        std::optional<replay::Timeline> projectTimeline; // set while a shot replaces it
         bool timelineDirty = false;
-        struct KeyframeUi {
-            bool open = false;
-            int tab = 0, scroll = 0;
-            int sel[3] = {-1, -1, -1};
-            int interp = 0;
-            float fov = 70, roll = 0, speed = 1.0f, timeTicks = 6000;
-            std::string signature;
-            bool leftDown = false;
-            ui::ScrollbarDrag scrollDrag;
-            TimePoint openedAt;
-        } kfUi;
+        struct KeyframeDefaults {
+            Interp interpolation = Interp::Smooth;
+            float fov = 70, roll = 0, timeTicks = 6000;
+        } keyframeDefaults;
         struct EditorUi {
             bool open = false, leftDown = false;
             replay::TimelineViewport view;
             replay::KeySelection sel;
-            int sideScroll = 0, mediaSelection = -1, inspectorTab = 3;
+            int sideScroll = 0, mediaSelection = -1;
+            ui::ReplayInspector inspectorTab = ui::ReplayInspector::Help;
             ui::EditorLayoutPrefs layout;
             replay::EditorHistory history;
             std::optional<Timeline> dragStart;
             std::optional<MediaClip> trimStart;
             bool cleanPreview = false;
             ui::ScrollbarDrag sideDrag;
-            int drag = 0, dragTrack = -1;
+            ui::ReplayDrag drag = ui::ReplayDrag::Idle;
+            int dragTrack = -1;
             double dragOffset = 0;
             float dragMouseX = 0, dragMouseY = 0;
             bool dragMoved = false;
@@ -309,7 +329,13 @@ namespace perlin::replay {
         } editorUi;
         ReplayTickClock replayTickClock;
         float replayActorDelta = 0.0f;
+        int replayActorTicks = 0;
+        bool replaySeeking = false;
         double replayWorldFromMs = 0;
+        std::string replayJavaPack; // the server pack stored in a Java replay
+        std::shared_ptr<BlobCache> replayBlobs;
+        std::future<void> blobCopy;
+        bool javaBiomesNamed = false;
 
         struct ExportUi {
             bool open = false, cfgLoaded = false, catQueried = false, leftDown = false;
@@ -329,12 +355,11 @@ namespace perlin::replay {
         } exportUi;
         struct ExportJob {
             bool offscreen = false, targetInitialized = false;
-            bool active = false, screenshot = false, useFfmpeg = true, imageSeq = false, finishing = false,
-                 advanceNow = false;
+            bool active = false, screenshot = false, useFfmpeg = true;
             replay::ExportConfig cfg;
-            replay::ffmpeg::Settings fs;
+            ffmpeg::Settings settings;
             std::unique_ptr<replay::ffmpeg::Encoder> encoder;
-            std::string outPath, name, error;
+            std::string outPath, name;
             int renderW = 0, renderH = 0, outW = 0, outH = 0;
             double startMs = 0, endMs = 0, targetMs = 0, stepMs = 0;
             long long frame = 0, total = 0;
@@ -342,14 +367,19 @@ namespace perlin::replay {
                 Seeking,
                 Settle,
                 Capture,
-                Waiting,
-                Captured,
+                Captured = 4,
                 Advance,
                 Draining
             } phase = Phase::Seeking;
-            int settleIters = 0, quietIters = 0, waitIters = 0;
+            int settleIters = 0, quietIters = 0;
             long long virtualUs = 0;
             TimePoint virtualBase, realStart, phaseStart, lastOverlay;
+            struct Progress {
+                size_t waiting = 0, drawn = 0;
+                int received = 0;
+                double timeMs = 0;
+                bool operator==(const Progress&) const = default;
+            } progress;
             struct CapturedFrame {
                 std::vector<uint8_t> data;
             };
@@ -371,6 +401,10 @@ namespace perlin::replay {
             std::vector<std::vector<uint8_t>> recycled;
             double savedSpeed = 1, savedTimeMs = 0;
             replay::CameraMode savedMode = replay::CameraMode::Free;
+
+            void ConfigureEncoder(const ffmpeg::Catalog& catalog);
+            bool StartEncoder(const ffmpeg::Catalog& catalog, bool imageSequence, std::string& status);
+
             ~ExportJob() {
                 {
                     std::lock_guard lk(capMutex);

@@ -3,11 +3,17 @@
 #include <cmath>
 #include <limits>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 namespace perlin::replay::http {
     namespace {
+        constexpr size_t kMaxActionBytes = 64 * 1024;
+        constexpr size_t kMaxKeysPerTrack = 10'000;
+        constexpr int kMaxEnumInput = 1024;
+
         using J = json::Value;
-        struct Read {
+        struct FieldReader {
             const J& j;
             bool ok = true;
             template <class T> void Number(const char* key, T& out) {
@@ -18,7 +24,7 @@ namespace perlin::replay::http {
                         return;
                     }
                     if constexpr (std::is_enum_v<T>) {
-                        if (std::trunc(n) != n || n < 0 || n > 1024) {
+                        if (std::trunc(n) != n || n < 0 || n > kMaxEnumInput) {
                             ok = false;
                             return;
                         }
@@ -57,13 +63,13 @@ namespace perlin::replay::http {
             auto* track = j.Find(name);
             if (!track)
                 return true;
-            if (!track->IsArray() || track->ArrayOrEmpty().size() > 10000)
+            if (!track->IsArray() || track->ArrayOrEmpty().size() > kMaxKeysPerTrack)
                 return false;
             for (const auto& item : track->ArrayOrEmpty()) {
                 if (!item.IsObject())
                     return false;
                 Key k{};
-                Read r{item};
+                FieldReader r{item};
                 r.Number("timeMs", k.timeMs);
                 r.Number("interpolation", k.interpolation);
                 fields(r, k);
@@ -76,14 +82,14 @@ namespace perlin::replay::http {
         bool ReadTimeline(const J& j, abi::ReplayTimelineData& t) {
             if (!j.IsObject())
                 return false;
-            Read r{j};
+            FieldReader r{j};
             r.Bool("freezeTimeOfDay", t.freezeTimeOfDay);
-            auto scalar = [](Read& a, auto& k) {
+            auto scalar = [](FieldReader& a, auto& k) {
                 a.Number("value", k.value);
             };
             return r.ok &&
                    ReadTrack(j, "camera", t.camera,
-                             [](Read& a, auto& k) {
+                             [](FieldReader& a, auto& k) {
                                  a.Number("x", k.x);
                                  a.Number("y", k.y);
                                  a.Number("z", k.z);
@@ -94,6 +100,30 @@ namespace perlin::replay::http {
                              }) &&
                    ReadTrack(j, "speed", t.speed, scalar) && ReadTrack(j, "timeOfDay", t.timeOfDay, scalar);
         }
+        bool ReadExportSettings(const J& object, abi::ReplayExportSettings& settings) {
+            if (!object.IsObject())
+                return false;
+            FieldReader reader{object};
+            reader.String("container", settings.container);
+            reader.String("codec", settings.codec);
+            reader.Number("width", settings.width);
+            reader.Number("height", settings.height);
+            reader.Number("fps", settings.fps);
+            reader.Number("crf", settings.crf);
+            reader.Number("bitrateKbps", settings.bitrateKbps);
+            reader.Number("ssaa", settings.ssaa);
+            reader.Bool("hideGui", settings.hideGui);
+            reader.Bool("transparent", settings.transparent);
+            reader.Number("startMs", settings.startMs);
+            reader.Number("endMs", settings.endMs);
+            reader.String("outputDir", settings.outputDir);
+            reader.String("nameTemplate", settings.nameTemplate);
+            reader.String("preset", settings.preset);
+            reader.String("pixelFormat", settings.pixelFormat);
+            reader.Bool("screenshot", settings.screenshot);
+            return reader.ok;
+        }
+
         template <class T> void Put(J& j, const char* key, T val) {
             if constexpr (std::is_same_v<T, bool>)
                 j.Set(key, J(val));
@@ -104,50 +134,30 @@ namespace perlin::replay::http {
         }
     }
     bool ReadAction(std::string_view text, abi::ReplayActionData& out) {
-        J j;
+        J object;
         std::string error;
-        if (text.size() > 65536 || !J::Parse(text, j, error) || !j.IsObject() || !j.Has("action"))
+        if (text.size() > kMaxActionBytes || !J::Parse(text, object, error) || !object.IsObject() ||
+            !object.Has("action"))
             return false;
-        abi::ReplayActionData a;
-        Read r{j};
-        r.Number("action", a.action);
-        r.String("path", a.path);
-        r.Number("timeMs", a.timeMs);
-        r.Bool("paused", a.paused);
-        r.Number("speed", a.speed);
-        r.Number("cameraMode", a.cameraMode);
-        r.String("marker", a.marker);
-        if (!r.ok || static_cast<int>(a.action) < 0 || static_cast<int>(a.action) > 10)
+        abi::ReplayActionData action;
+        FieldReader reader{object};
+        reader.Number("action", action.action);
+        reader.String("path", action.path);
+        reader.Number("timeMs", action.timeMs);
+        reader.Bool("paused", action.paused);
+        reader.Number("speed", action.speed);
+        reader.Number("cameraMode", action.cameraMode);
+        reader.String("marker", action.marker);
+        if (!reader.ok || action.action < abi::ReplayAction::RecordStart ||
+            action.action > abi::ReplayAction::MarkerAdd)
             return false;
-        if (const auto* timeline = j.Find("timeline"))
-            if (!ReadTimeline(*timeline, a.timeline))
+        if (const auto* timeline = object.Find("timeline"))
+            if (!ReadTimeline(*timeline, action.timeline))
                 return false;
-        if (const auto* e = j.Find("exportSettings")) {
-            if (!e->IsObject())
-                return false;
-            auto& x = a.exportSettings;
-            Read z{*e};
-            z.String("container", x.container);
-            z.String("codec", x.codec);
-            z.Number("width", x.width);
-            z.Number("height", x.height);
-            z.Number("fps", x.fps);
-            z.Number("crf", x.crf);
-            z.Number("bitrateKbps", x.bitrateKbps);
-            z.Number("ssaa", x.ssaa);
-            z.Bool("hideGui", x.hideGui);
-            z.Bool("transparent", x.transparent);
-            z.Number("startMs", x.startMs);
-            z.Number("endMs", x.endMs);
-            z.String("outputDir", x.outputDir);
-            z.String("nameTemplate", x.nameTemplate);
-            z.String("preset", x.preset);
-            z.String("pixelFormat", x.pixelFormat);
-            z.Bool("screenshot", x.screenshot);
-            if (!z.ok)
-                return false;
-        }
-        out = std::move(a);
+        if (const auto* settings = object.Find("exportSettings");
+            settings && !ReadExportSettings(*settings, action.exportSettings))
+            return false;
+        out = std::move(action);
         return true;
     }
     std::string WriteResult(const abi::ReplayCommandInfo& s) {
@@ -161,27 +171,25 @@ namespace perlin::replay::http {
     }
     std::string WriteState(const abi::ReplayStateInfo& s) {
         J j = J::MakeObject();
-#define FIELD(name) Put(j, #name, s.name)
-        FIELD(recording);
-        FIELD(recordingMs);
-        FIELD(recordingBytes);
-        FIELD(playing);
-        FIELD(path);
-        FIELD(timeMs);
-        FIELD(durationMs);
-        FIELD(speed);
-        FIELD(paused);
-        FIELD(seeking);
-        FIELD(atEnd);
-        FIELD(cameraMode);
-        FIELD(exportState);
-        FIELD(framesWritten);
-        FIELD(framesTotal);
-        FIELD(exportPath);
-        FIELD(exportError);
-        FIELD(lastRecordingPath);
-        FIELD(recordingError);
-#undef FIELD
+        Put(j, "recording", s.recording);
+        Put(j, "recordingMs", s.recordingMs);
+        Put(j, "recordingBytes", s.recordingBytes);
+        Put(j, "playing", s.playing);
+        Put(j, "path", s.path);
+        Put(j, "timeMs", s.timeMs);
+        Put(j, "durationMs", s.durationMs);
+        Put(j, "speed", s.speed);
+        Put(j, "paused", s.paused);
+        Put(j, "seeking", s.seeking);
+        Put(j, "atEnd", s.atEnd);
+        Put(j, "cameraMode", s.cameraMode);
+        Put(j, "exportState", s.exportState);
+        Put(j, "framesWritten", s.framesWritten);
+        Put(j, "framesTotal", s.framesTotal);
+        Put(j, "exportPath", s.exportPath);
+        Put(j, "exportError", s.exportError);
+        Put(j, "lastRecordingPath", s.lastRecordingPath);
+        Put(j, "recordingError", s.recordingError);
         return j.Dump();
     }
     std::string WriteTimeline(const abi::ReplayTimelineData& t) {

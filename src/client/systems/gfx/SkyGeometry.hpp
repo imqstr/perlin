@@ -25,6 +25,7 @@ namespace perlin {
         int width = 0;
         int height = 0;
         std::vector<uint8_t> solid;
+        std::vector<uint8_t> bedrockSolid;
     };
 
     struct CloudFrame {
@@ -34,29 +35,32 @@ namespace perlin {
         float zInCell = 0.0f;
         float relativeBottomY = 0.0f;
         CloudCameraPos position = CloudCameraPos::Inside;
+        bool bedrock = false;
     };
 
     // The faces of one cloud cell, in mesh order. Every face is four vertices
     // and six indices, so face f uses vertices 4f..4f+3 and indices 6f..6f+5.
     struct CloudCell {
+        uint32_t firstFace = 0, faceCount = 0, block = 0;
+    };
+
+    // 4x4 cells that are culled together.
+    struct CloudBlock {
         int16_t x = 0, z = 0;
-        uint32_t firstFace = 0, faceCount = 0;
+        uint32_t faceCount = 0;
     };
 
     struct CloudMesh {
         std::vector<TextureVertex> vertices;
         std::vector<uint32_t> indices;
         std::vector<CloudCell> cells;
-    };
-
-    // Frustum state of the 4x4-cell blocks of a cloud mesh: 0 no faces,
-    // 1 possibly visible, 2 outside the frustum.
-    struct CloudCullGrid {
-        int minBlock = 0, side = 0;
-        std::vector<uint8_t> state;
+        std::vector<CloudBlock> blocks;
     };
 
     constexpr float kCloudCellSize = 12.0f;
+    constexpr float CloudCellSize(bool bedrock) {
+        return bedrock ? 16.0f : kCloudCellSize;
+    }
     constexpr float kCloudCellHeight = 4.0f;
     constexpr int kCloudTicksPerCell = 400;
 
@@ -71,20 +75,22 @@ namespace perlin {
     std::vector<uint16_t> FanIndices(int vertexCount);
     std::vector<uint16_t> QuadIndices(int quadCount);
 
+    float BedrockCloudDrift(double gameTicks, int width);
     CloudFrame ComputeCloudFrame(double cameraX, double cameraY, double cameraZ, float bottomY,
-                                 double gameTicks, const CloudTexture& texture);
+                                 double gameTicks, const CloudTexture& texture, bool bedrock = false);
     bool CloudMeshVisible(const Frustum& frustum, float offsetX, float offsetY, float offsetZ,
-                          int rangeChunks);
+                          int rangeChunks, bool bedrock = false);
     CloudMesh BuildCloudMesh(const CloudTexture& texture, const CloudFrame& frame, bool fancy,
                              int rangeChunks);
-    // Classifies the mesh's blocks with padded bounds, so a block is outside only when none of its
-    // faces can reach the clip volume. Returns the number of faces in possibly visible blocks.
-    uint32_t CloudCullBlocks(const std::vector<CloudCell>& cells, const Frustum& frustum, float offsetX,
-                             float offsetY, float offsetZ, CloudCullGrid& grid);
+    // Classifies the mesh's blocks with padded bounds, so a block is outside (0) only when none of its
+    // faces can reach the clip volume. Returns the number of faces in possibly visible blocks (1).
+    uint32_t CloudCullBlocks(const std::vector<CloudBlock>& blocks, const Frustum& frustum, float offsetX,
+                             float offsetY, float offsetZ, std::vector<uint8_t>& visible,
+                             bool bedrock = false);
     // Appends the indices of the faces in possibly visible blocks, in mesh order. They are the
     // same values the full index buffer holds for those faces, so the drawn triangles and their
     // relative order (which blending depends on) are unchanged.
-    void AppendVisibleCloudIndices(const std::vector<CloudCell>& cells, const CloudCullGrid& grid,
+    void AppendVisibleCloudIndices(const std::vector<CloudCell>& cells, const std::vector<uint8_t>& visible,
                                    std::vector<uint32_t>& out);
 
     // A run of consecutive faces, in mesh order.
@@ -95,6 +101,6 @@ namespace perlin {
     // Covers the faces of possibly visible blocks with at most maxRanges ascending runs. Runs are
     // joined across the smallest gaps first, so some hidden faces may be included, but every face of
     // a possibly visible block is, and in mesh order. Returns the number of faces covered.
-    uint32_t VisibleCloudFaceRanges(const std::vector<CloudCell>& cells, const CloudCullGrid& grid,
+    uint32_t VisibleCloudFaceRanges(const std::vector<CloudCell>& cells, const std::vector<uint8_t>& visible,
                                     size_t maxRanges, std::vector<CloudFaceRange>& out);
 }

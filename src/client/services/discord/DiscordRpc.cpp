@@ -1,4 +1,5 @@
 #include "client/services/discord/DiscordRpc.hpp"
+#include "client/services/discord/DiscordLaunch.hpp"
 #include "util/UrlHandlerRegistration.hpp"
 
 #include <cctype>
@@ -15,6 +16,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 
 #if defined(_WIN32) && !defined(PERLIN_UWP)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -45,16 +47,22 @@
 namespace perlin::discord {
     namespace {
         enum Opcode : uint32_t { Handshake = 0, Frame = 1, Close = 2, Ping = 3, Pong = 4 };
-        std::string Field(std::string s, size_t max = 128) {
-            if (s.size() > max) {
-                size_t cut = max;
-                while (cut > 0 && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80)
+
+        constexpr int kIpcSlotCount = 10;
+        constexpr size_t kMaxActivityJoins = 4;
+        constexpr size_t kMaxAcceptedRequests = 8;
+        constexpr size_t kMaxUserIdBytes = 32;
+
+        std::string Field(std::string text, size_t maxBytes = 128) {
+            if (text.size() > maxBytes) {
+                size_t cut = maxBytes;
+                while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80)
                     cut--;
-                s.resize(cut);
+                text.resize(cut);
             }
-            if (!s.empty() && s.size() < 2)
-                s += ' ';
-            return s;
+            if (!text.empty() && text.size() < 2)
+                text += ' ';
+            return text;
         }
 
         int ProcessId() {
@@ -72,7 +80,7 @@ namespace perlin::discord {
     struct Client::Pipe {
         HANDLE handle = INVALID_HANDLE_VALUE;
         bool Open() {
-            for (int i = 0; i < 10; i++) {
+            for (int i = 0; i < kIpcSlotCount; i++) {
                 const std::string name = "\\\\.\\pipe\\discord-ipc-" + std::to_string(i);
                 handle = CreateFileA(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0,
                                      nullptr);
@@ -91,7 +99,8 @@ namespace perlin::discord {
             return WriteFile(handle, data, static_cast<DWORD>(len), &wrote, nullptr) && wrote == len;
         }
         int Available(int timeoutMs) {
-            for (int waited = 0;; waited += 20) {
+            constexpr int pollIntervalMs = 20;
+            for (int waited = 0;; waited += pollIntervalMs) {
                 DWORD avail = 0;
                 if (!PeekNamedPipe(handle, nullptr, 0, nullptr, &avail, nullptr))
                     return -1;
@@ -99,7 +108,7 @@ namespace perlin::discord {
                     return 1;
                 if (waited >= timeoutMs)
                     return 0;
-                Sleep(20);
+                Sleep(pollIntervalMs);
             }
         }
         bool Read(void* data, size_t len) {
@@ -134,7 +143,7 @@ namespace perlin::discord {
                                              ".flatpak/dev.vencord.Vesktop/xdg-run/"};
             for (const std::string& root : roots)
                 for (const char* sub : kSubdirs)
-                    for (int i = 0; i < 10; i++) {
+                    for (int i = 0; i < kIpcSlotCount; i++) {
                         std::string path = root;
                         if (!path.empty() && path.back() != '/')
                             path += '/';
@@ -221,11 +230,12 @@ namespace perlin::discord {
 
     namespace {
         template <class P> bool Send(P& pipe, uint32_t op, const std::string& json) {
-            std::vector<uint8_t> frame(8 + json.size());
+            constexpr size_t headerBytes = 2 * sizeof(uint32_t);
+            std::vector<uint8_t> frame(headerBytes + json.size());
             const uint32_t len = static_cast<uint32_t>(json.size());
-            std::memcpy(frame.data(), &op, 4);
-            std::memcpy(frame.data() + 4, &len, 4);
-            std::memcpy(frame.data() + 8, json.data(), json.size());
+            std::memcpy(frame.data(), &op, sizeof(op));
+            std::memcpy(frame.data() + sizeof(op), &len, sizeof(len));
+            std::memcpy(frame.data() + headerBytes, json.data(), json.size());
             return pipe.Write(frame.data(), frame.size());
         }
 
@@ -233,11 +243,13 @@ namespace perlin::discord {
             uint32_t header[2];
             if (!pipe.Read(header, sizeof header))
                 return false;
-            if (header[1] > (1u << 20))
+            constexpr uint32_t maxPayloadBytes = 1u << 20;
+            const auto payloadBytes = header[1];
+            if (payloadBytes > maxPayloadBytes)
                 return false;
             op = header[0];
-            json.resize(header[1]);
-            return header[1] == 0 || pipe.Read(json.data(), header[1]);
+            json.resize(payloadBytes);
+            return payloadBytes == 0 || pipe.Read(json.data(), payloadBytes);
         }
     }
 
@@ -299,53 +311,56 @@ namespace perlin::discord {
         return std::to_string(++nonce);
     }
 
-    std::string Client::ActivityJson(const std::optional<Presence>& p) const {
-        if (!p)
+    std::string Client::ActivityJson(const std::optional<Presence>& presence) const {
+        if (!presence)
             return "null";
-        std::string a = "{";
+        std::string activity = "{";
         bool first = true;
         const auto add = [&](const std::string& key, const std::string& value) {
-            a += (first ? "\"" : ",\"") + key + "\":" + value;
+            activity += (first ? "\"" : ",\"") + key + "\":" + value;
             first = false;
         };
-        const auto str = [](const std::string& s) {
-            return "\"" + json::Escape(s) + "\"";
-        };
-        if (!p->details.empty())
-            add("details", str(Field(p->details)));
-        if (!p->state.empty())
-            add("state", str(Field(p->state)));
-        if (p->startUnix > 0)
-            add("timestamps", "{\"start\":" + std::to_string(p->startUnix) + "}");
+        if (!presence->details.empty())
+            add("details", json::Quote(Field(presence->details)));
+        if (!presence->state.empty())
+            add("state", json::Quote(Field(presence->state)));
+        if (presence->startUnix > 0)
+            add("timestamps", "{\"start\":" + std::to_string(presence->startUnix) + "}");
+        constexpr size_t maxAssetBytes = 256;
         std::string assets;
-        const auto asset = [&](const char* key, const std::string& v) {
-            if (!v.empty())
-                assets += (assets.empty() ? "\"" : ",\"") + std::string(key) + "\":" + str(Field(v, 256));
+        const auto asset = [&](const char* key, const std::string& value) {
+            if (!value.empty())
+                assets += (assets.empty() ? "\"" : ",\"") + std::string(key) +
+                          "\":" + json::Quote(Field(value, maxAssetBytes));
         };
-        asset("large_image", p->largeImage);
-        asset("large_text", p->largeText);
-        asset("small_image", p->smallImage);
-        asset("small_text", p->smallText);
+        asset("large_image", presence->largeImage);
+        asset("large_text", presence->largeText);
+        asset("small_image", presence->smallImage);
+        asset("small_text", presence->smallText);
         if (!assets.empty())
             add("assets", "{" + assets + "}");
-        if (!p->partyId.empty()) {
-            std::string party = "{\"id\":" + str(Field(p->partyId));
-            if (p->partyMax > 0)
-                party += ",\"size\":[" + std::to_string(std::max(1, p->partySize)) + "," +
-                         std::to_string(std::max({1, p->partySize, p->partyMax})) + "]";
+        if (!presence->partyId.empty()) {
+            std::string party = "{\"id\":" + json::Quote(Field(presence->partyId));
+            if (presence->partyMax > 0)
+                party += ",\"size\":[" + std::to_string(std::max(1, presence->partySize)) + "," +
+                         std::to_string(std::max({1, presence->partySize, presence->partyMax})) + "]";
             add("party", party + "}");
         }
-        if (!p->joinSecret.empty()) {
-            add("secrets", "{\"join\":" + str(Field(p->joinSecret)) + "}");
-        } else if (!p->buttons.empty()) {
-            std::string b = "[";
-            for (size_t i = 0; i < p->buttons.size() && i < 2; i++)
-                b += (i ? ",{\"label\":" : "{\"label\":") + str(Field(p->buttons[i].first, 32)) +
-                     ",\"url\":" + str(Field(p->buttons[i].second, 512)) + "}";
-            add("buttons", b + "]");
+        if (!presence->joinSecret.empty()) {
+            add("secrets", "{\"join\":" + json::Quote(Field(presence->joinSecret)) + "}");
+        } else if (!presence->buttons.empty()) {
+            constexpr size_t maxButtons = 2;
+            constexpr size_t maxLabelBytes = 32;
+            constexpr size_t maxUrlBytes = 512;
+            std::string buttons = "[";
+            for (size_t i = 0; i < presence->buttons.size() && i < maxButtons; i++)
+                buttons += (i ? ",{\"label\":" : "{\"label\":") +
+                           json::Quote(Field(presence->buttons[i].first, maxLabelBytes)) +
+                           ",\"url\":" + json::Quote(Field(presence->buttons[i].second, maxUrlBytes)) + "}";
+            add("buttons", buttons + "]");
         }
         add("instance", "false");
-        return a + "}";
+        return activity + "}";
     }
 
     void Client::Handle(Pipe& pipe, const std::string& text) {
@@ -368,11 +383,12 @@ namespace perlin::discord {
             return;
         if (evt == "ACTIVITY_JOIN") {
             std::lock_guard lock(mutex);
-            if (joins.size() < 4)
+            if (joins.size() < kMaxActivityJoins)
                 joins.push_back(root["data"]["secret"].str());
         } else if (evt == "ACTIVITY_JOIN_REQUEST") {
             JoinRequest r{root["data"]["user"]["id"].str(), root["data"]["user"]["username"].str()};
-            if (r.userId.empty() || r.userId.size() > 32 || !std::ranges::all_of(r.userId, [](char c) {
+            if (r.userId.empty() || r.userId.size() > kMaxUserIdBytes ||
+                !std::ranges::all_of(r.userId, [](char c) {
                     return c >= '0' && c <= '9';
                 }))
                 return;
@@ -382,7 +398,7 @@ namespace perlin::discord {
                      "\",\"args\":{\"user_id\":\"" + r.userId + "\"},\"nonce\":\"" + Nonce() + "\"}");
             if (yes) {
                 std::lock_guard lock(mutex);
-                if (accepted.size() < 8)
+                if (accepted.size() < kMaxAcceptedRequests)
                     accepted.push_back(std::move(r));
             }
         }
@@ -393,7 +409,8 @@ namespace perlin::discord {
             return false;
         uint32_t op = 0;
         std::string text;
-        if (pipe.Available(5000) <= 0 || !Receive(pipe, op, text) || op != Frame)
+        constexpr int handshakeTimeoutMs = 5000;
+        if (pipe.Available(handshakeTimeoutMs) <= 0 || !Receive(pipe, op, text) || op != Frame)
             return false;
         Handle(pipe, text);
         connected = true;
@@ -405,7 +422,10 @@ namespace perlin::discord {
                           "\"}"))
                 return false;
         uint64_t sentGeneration = 0;
-        auto lastSent = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+        constexpr auto initialActivityAge = std::chrono::seconds(10);
+        constexpr auto activityInterval = std::chrono::seconds(4);
+        constexpr int pollTimeoutMs = 250;
+        auto lastSent = std::chrono::steady_clock::now() - initialActivityAge;
         while (!stop) {
             std::optional<Presence> presence;
             uint64_t generation = 0;
@@ -415,7 +435,7 @@ namespace perlin::discord {
                 presence = wanted;
             }
             const auto now = std::chrono::steady_clock::now();
-            if (generation != sentGeneration && now - lastSent >= std::chrono::seconds(4)) {
+            if (generation != sentGeneration && now - lastSent >= activityInterval) {
                 const std::string body =
                     "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(ProcessId()) +
                     ",\"activity\":" + ActivityJson(presence) + "},\"nonce\":\"" + Nonce() + "\"}";
@@ -424,7 +444,7 @@ namespace perlin::discord {
                 sentGeneration = generation;
                 lastSent = now;
             }
-            const int ready = pipe.Available(250);
+            const int ready = pipe.Available(pollTimeoutMs);
             if (ready < 0)
                 return false;
             if (ready == 0)
@@ -445,7 +465,9 @@ namespace perlin::discord {
     }
 
     void Client::Run() {
-        int delay = 2;
+        constexpr int maxBackoffSeconds = 30;
+        constexpr int reconnectSeconds = 5;
+        int delaySeconds = 2;
         while (!stop) {
             Pipe pipe;
             if (pipe.Open()) {
@@ -453,31 +475,30 @@ namespace perlin::discord {
                 pipe.Shut();
                 if (connected.exchange(false))
                     Log("discord", "disconnected from Discord");
-                delay = 5;
+                delaySeconds = reconnectSeconds;
             } else {
-                delay = std::min(delay * 2, 30);
+                delaySeconds = std::min(delaySeconds * 2, maxBackoffSeconds);
             }
             std::unique_lock lock(mutex);
-            wake.wait_for(lock, std::chrono::seconds(delay), [this] {
+            wake.wait_for(lock, std::chrono::seconds(delaySeconds), [this] {
                 return stop.load();
             });
         }
     }
 
     std::string ServerFromUrl(const std::string& url) {
-        constexpr const char* kScheme = "perlin://";
-        if (url.size() <= 9 || url.compare(0, 9, kScheme) != 0)
+        if (url.size() <= kLaunchUrlPrefix.size() || !url.starts_with(kLaunchUrlPrefix))
             return {};
-        std::string rest = url.substr(9);
-        if (const size_t q = rest.find_first_of("?#"); q != std::string::npos) {
-
-            const std::string query = rest.substr(q + 1);
-            rest.erase(q);
+        std::string rest = url.substr(kLaunchUrlPrefix.size());
+        if (const size_t querySeparator = rest.find_first_of("?#"); querySeparator != std::string::npos) {
+            const std::string query = rest.substr(querySeparator + 1);
+            rest.erase(querySeparator);
             if (rest.empty() || rest == "join" || rest == "connect") {
-                const size_t k = query.find("server=");
-                if (k == std::string::npos)
+                constexpr std::string_view serverKey = "server=";
+                const size_t keyPosition = query.find(serverKey);
+                if (keyPosition == std::string::npos)
                     return {};
-                rest = query.substr(k + 7);
+                rest = query.substr(keyPosition + serverKey.size());
                 rest = rest.substr(0, rest.find('&'));
             }
         }
@@ -486,22 +507,22 @@ namespace perlin::discord {
                 rest.erase(0, std::char_traits<char>::length(verb));
         while (!rest.empty() && rest.back() == '/')
             rest.pop_back();
-        std::string out;
+        std::string address;
         for (size_t i = 0; i < rest.size(); i++) {
-            if (rest[i] == '%' && i + 2 < rest.size() + 0 &&
+            if (rest[i] == '%' && i + 2 < rest.size() &&
                 std::isxdigit(static_cast<unsigned char>(rest[i + 1])) &&
                 std::isxdigit(static_cast<unsigned char>(rest[i + 2]))) {
-                out += static_cast<char>(std::stoi(rest.substr(i + 1, 2), nullptr, 16));
+                address += static_cast<char>(std::stoi(rest.substr(i + 1, 2), nullptr, 16));
                 i += 2;
             } else
-                out += rest[i];
+                address += rest[i];
         }
 
-        for (char c : out)
+        for (char c : address)
             if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == ':' ||
                   c == '_' || c == '[' || c == ']'))
                 return {};
-        return out;
+        return address;
     }
 
     bool RegisterUrlScheme(const std::string& scheme, const std::string& executable) {

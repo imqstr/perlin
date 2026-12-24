@@ -25,7 +25,8 @@ namespace perlin::display {
     }
 
     inline Extent PixelsFromDips(double width, double height, double dpi) {
-        const double scale = dpi / 96.0;
+        constexpr double dipsPerInch = 96.0;
+        const double scale = dpi / dipsPerInch;
         const double w = std::round(width * scale), h = std::round(height * scale);
         constexpr double limit = (std::numeric_limits<int>::max)();
         if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(w) || !std::isfinite(h) || w < 1 || h < 1 ||
@@ -40,8 +41,11 @@ namespace perlin::display {
     }
 
     constexpr float PointerSpeed(float seconds, int framebufferHeight) {
-        return 980.0f * seconds * static_cast<float>(framebufferHeight > 0 ? framebufferHeight : 720) /
-               720.0f;
+        constexpr int referenceHeight = 720;
+        constexpr float referencePixelsPerSecond = 980.0f;
+        return referencePixelsPerSecond * seconds *
+               static_cast<float>(framebufferHeight > 0 ? framebufferHeight : referenceHeight) /
+               static_cast<float>(referenceHeight);
     }
 
     struct Metrics {

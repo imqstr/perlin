@@ -4,6 +4,7 @@
 
 namespace perlin::screen {
 
+    ui::McFont& PackMenuFont();
     void SubmitPackOverlay(ui::Hud& hud, const ui::SceneDoc& doc, const char* label);
 
     struct PauseFrame {

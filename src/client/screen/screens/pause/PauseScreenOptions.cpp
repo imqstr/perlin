@@ -1,3 +1,5 @@
+#include "client/screen/PauseNavigation.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/javashaders/ShaderScreens.hpp"
@@ -15,41 +17,65 @@ namespace perlin::screen {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
         packUi.modRowTips.clear();
         OptionsModel m;
-        m.navigate = [this](int page) {
+        const auto navigate = [this](int page) {
             optionsUi.page = page;
             optionsUi.sub = 0;
             optionsUi.signature.clear();
             optionsUi.bindCapture = -1;
         };
+        m.navigate = navigate;
+        const bool redesigned = ui::UiExperiments() && this->view == pause_view::kOptions &&
+                                optionsUi.page == options_page::kMain;
+        if (redesigned && panelSaved && !down && !leftDown && optionsUi.bindCapture < 0 && !panel.focused &&
+            !optionsUi.rightDown && !host.input.IsMouseDown(Mouse::Right) && optionsUi.typingRow < 0 &&
+            !host.inputManager.Scroll() && panel.lastX == mx && panel.lastY == my &&
+            guiW == panel.lastWidth && guiH == panel.lastHeight && now < panel.refresh &&
+            !optionsUi.signature.empty() && hud.Overlay().HasOverlay()) {
+            hud.Overlay().MouseMove(mx / scale, my / scale);
+            hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
+            return;
+        }
+        if (redesigned) {
+            panel.refresh = now + std::chrono::milliseconds(250);
+            panel.lastX = mx;
+            panel.lastY = my;
+            panel.lastWidth = guiW;
+            panel.lastHeight = guiH;
+        }
         const auto buildModel = [&](OptionsModel& m) {
-            if (this->view == 3)
+            if (redesigned)
+                BuildSettingsPanel(m, f);
+            else if (this->view == pause_view::kWorld)
                 BuildWorldOptions(m, f);
-            else if (this->view == 4)
+            else if (this->view == pause_view::kMods)
                 BuildModsOptions(m, f);
-            else if (optionsUi.page == 0)
+            else if (optionsUi.page == options_page::kMain)
                 BuildMainOptions(m, f);
-            else if (optionsUi.page == 1)
+            else if (optionsUi.page == options_page::kVideo)
                 BuildVideoOptions(m, f);
-            else if (optionsUi.page == 7)
+            else if (optionsUi.page == options_page::kResourcePacks)
                 BuildResourcePacksOptions(m, f);
-            else if (optionsUi.page == 8)
+            else if (optionsUi.page == options_page::kShaderPacks)
                 BuildShaderPacksOptions(m, f);
-            else if (optionsUi.page == 2)
+            else if (optionsUi.page == options_page::kSound)
                 BuildSoundOptions(m, f);
-            else if (optionsUi.page == 3)
+            else if (optionsUi.page == options_page::kControls)
                 BuildControlsOptions(m, f);
-            else if (optionsUi.page == 11)
+            else if (optionsUi.page == options_page::kModSettings)
                 BuildModSettingsOptions(m, f);
-            else if (optionsUi.page == 10 && services.renderer && services.renderer->JavaShaderPackActive())
+            else if (optionsUi.page == options_page::kShaderSettings && services.renderer &&
+                     services.renderer->JavaShaderPackActive())
                 BuildJavaShaderSettingsOptions(m, f);
-            else if (optionsUi.page == 10)
+            else if (optionsUi.page == options_page::kShaderSettings)
                 BuildShaderSettingsOptions(m, f);
-            else if (optionsUi.page == 9)
+            else if (optionsUi.page == options_page::kSkin)
                 BuildSkinOptions(m, f);
-            else if (optionsUi.page == 4)
+            else if (optionsUi.page == options_page::kPerlin)
                 BuildPerlinOptions(m, f);
-            else if (optionsUi.page == 12)
+            else if (optionsUi.page == options_page::kChat)
                 BuildChatOptions(m, f);
+            else if (optionsUi.page == options_page::kPackSettings)
+                BuildPackSettingsOptions(m, f);
             else
                 BuildKeyBindsOptions(m, f);
         };
@@ -62,7 +88,7 @@ namespace perlin::screen {
             optionsUi.drag = -1;
             optionsUi.dragLabel.clear();
         }
-        const int typingKey = this->view * 100 + optionsUi.page;
+        const int typingKey = PageKey(this->view, optionsUi.page);
         if (optionsUi.typingRow >= 0 &&
             (optionsUi.typingKey != typingKey || optionsUi.typingRow >= static_cast<int>(m.rows.size()) ||
              m.rows[static_cast<size_t>(optionsUi.typingRow)].fraction < 0.0f ||
@@ -120,22 +146,23 @@ namespace perlin::screen {
                     valueAt(hi, vHi);
                     const float best = std::abs(vHi - target) <= std::abs(vLo - target) ? hi : lo;
                     m.rows[row].apply(best, false);
-                    services.options.Save();
+                    if (redesigned)
+                        panel.changed.set(static_cast<size_t>(m.rows[row].category));
+                    else
+                        services.options.Save();
                 } else {
                     m.rows[row].apply(original, false);
                 }
                 m = OptionsModel{};
-                m.navigate = [this](int page) {
-                    optionsUi.page = page;
-                    optionsUi.sub = 0;
-                    optionsUi.signature.clear();
-                    optionsUi.bindCapture = -1;
-                };
+                m.navigate = navigate;
                 buildModel(m);
             }
         }
         if (optionsUi.typingRow >= 0)
             m.rows[static_cast<size_t>(optionsUi.typingRow)].value = "> " + optionsUi.typingText + "_ <";
+
+        if (redesigned)
+            return UpdateSettingsPanel(m, f);
 
         std::vector<ui::OptionsRow> view;
         for (const OptRow& r : m.rows) {
@@ -151,15 +178,16 @@ namespace perlin::screen {
             }
             row.icon = r.icon;
             row.formatted = r.formatted;
-            if ((optionsUi.page == 11 && this->view == 1) ||
-                (optionsUi.page == 10 && services.renderer && services.renderer->JavaShaderPackActive())) {
+            if ((optionsUi.page == options_page::kModSettings && this->view == pause_view::kOptions) ||
+                (optionsUi.page == options_page::kShaderSettings && services.renderer &&
+                 services.renderer->JavaShaderPackActive())) {
                 const size_t idx = view.size();
                 if (idx < packUi.modRowTips.size())
                     row.tip = packUi.modRowTips[idx];
             }
             view.push_back(row);
         }
-        const int scrollKey = this->view * 100 + optionsUi.page;
+        const int scrollKey = PageKey(this->view, optionsUi.page);
         if (scrollKey != optionsUi.scrollKey) {
             optionsUi.scrollKey = scrollKey;
             optionsUi.scroll = 0.0f;
@@ -309,16 +337,23 @@ namespace perlin::screen {
                 if (inside(layout.doneX, layout.doneY, layout.doneW, layout.h) && optionsUi.drag < 0 &&
                     !optionsUi.scrollDrag) {
                     services.options.Save();
-                    if (this->view == 1 && optionsUi.page == 11) {
+                    if (this->view == pause_view::kOptions && optionsUi.page == options_page::kModSettings) {
                         services.manager.SettingsClosed(services.modRequest.settingsFor);
-                        this->view = 4;
-                        optionsUi.page = 0;
+                        this->view = pause_view::kMods;
+                        optionsUi.page = options_page::kMain;
                         optionsUi.sub = 0;
-                    } else if (this->view == 1 && optionsUi.page != 0) {
-                        optionsUi.page = optionsUi.page == 5 ? 3 : optionsUi.page == 10 ? 8 : 0;
+                    } else if (this->view == pause_view::kOptions && optionsUi.page != options_page::kMain) {
+                        if (optionsUi.page == options_page::kPackSettings)
+                            ClosePackSettings();
+                        else if (optionsUi.page == options_page::kKeyBindings)
+                            optionsUi.page = options_page::kControls;
+                        else if (optionsUi.page == options_page::kShaderSettings)
+                            optionsUi.page = panelSaved ? options_page::kMain : options_page::kShaderPacks;
+                        else
+                            optionsUi.page = options_page::kMain;
                         optionsUi.sub = 0;
                     } else {
-                        this->view = 0;
+                        this->view = pause_view::kMenu;
                         this->signature.clear();
                     }
                     optionsUi.signature.clear();
@@ -338,8 +373,8 @@ namespace perlin::screen {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
         m.title = i18n::TrOr("perlin.worldOptions", "World Options");
-        const GameSession::WorldSettings ws = live ? live->World().Settings() : GameSession::WorldSettings{};
-        const int perm = live ? live->OwnPermission() : 2;
+        const session::WorldSettings ws = live ? live->World().Settings() : session::WorldSettings{};
+        const int perm = live ? live->ServerUi().Permission(live->Movement().SelfUid()) : 2;
         const bool isOp = perm >= 2;
         const bool cheats = isOp && (!live || ws.commandsEnabled);
         const double nowSec = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
@@ -382,6 +417,11 @@ namespace perlin::screen {
                                       pick((safe + 1) % static_cast<int>(names.size()));
                               }});
             m.rows.back().locked = !enabled;
+            if (m.panel) {
+                m.rows.back().items = names;
+                m.rows.back().select = std::move(pick);
+                m.rows.back().choice = true;
+            }
         };
         const auto rule = [&](const std::string& label, const std::string& key, bool enabled) {
             const bool on = ruleValue(key) != 0;
@@ -512,16 +552,16 @@ namespace perlin::screen {
                      services.options.fov = std::round(30.0f + std::clamp(f, 0.0f, 1.0f) * 80.0f);
                  });
         m.rows.back().wide = true;
-        m.Nav(i18n::TrOr("perlin.wardrobe.skinCustomization", "Skin Customization..."), 9);
-        m.Nav(i18n::TrOr("options.sounds.title", "Music & Sounds..."), 2);
-        m.Nav(i18n::TrOr("options.videoTitle", "Video Settings..."), 1);
-        m.Nav(i18n::TrOr("options.controls", "Controls..."), 3);
-        m.Nav(i18n::TrOr("options.language", "Language..."), 6);
-        m.Nav(i18n::TrOr("options.chat", "Chat Settings..."), 12);
-        m.Nav(i18n::TrOr("resourcePack.title", "Resource Packs..."), 7);
-        m.Nav(i18n::TrOr("perlin.shaderPacks", "Shader Packs..."), 8);
-        m.Nav(i18n::TrOr("perlin.options.perlin", "Perlin Settings..."), 4);
-        m.Nav(i18n::TrOr("perlin.options.storage", "Storage..."), 13);
+        m.Nav(i18n::TrOr("perlin.wardrobe.skinCustomization", "Skin Customization..."), options_page::kSkin);
+        m.Nav(i18n::TrOr("options.sounds.title", "Music & Sounds..."), options_page::kSound);
+        m.Nav(i18n::TrOr("options.videoTitle", "Video Settings..."), options_page::kVideo);
+        m.Nav(i18n::TrOr("options.controls", "Controls..."), options_page::kControls);
+        m.Nav(i18n::TrOr("options.language", "Language..."), options_page::kLanguage);
+        m.Nav(i18n::TrOr("options.chat", "Chat Settings..."), options_page::kChat);
+        m.Nav(i18n::TrOr("resourcePack.title", "Resource Packs..."), options_page::kResourcePacks);
+        m.Nav(i18n::TrOr("perlin.shaderPacks", "Shader Packs..."), options_page::kShaderPacks);
+        m.Nav(i18n::TrOr("perlin.options.perlin", "Perlin Settings..."), options_page::kPerlin);
+        m.Nav(i18n::TrOr("perlin.options.storage", "Storage..."), options_page::kStorage);
     }
 
     void PauseScreen::BuildChatOptions(OptionsModel& m, PauseFrame&) {
@@ -564,6 +604,7 @@ namespace perlin::screen {
                              services.options.chat = ChatSettings{};
                      }};
         reset.wide = true;
+        reset.reset = true;
         m.rows.push_back(reset);
     }
 
@@ -574,7 +615,8 @@ namespace perlin::screen {
         const auto head = [&](const std::string& text) {
             m.Header(text);
         };
-        head(i18n::TrOr("perlin.options.header.graphics", "Graphics"));
+        if (!m.panel)
+            head(i18n::TrOr("perlin.options.header.graphics", "Graphics"));
         {
             std::vector<std::pair<std::string, std::string>> apis = {
                 {"auto", platform::kOs == platform::Os::Android ? "Auto (OpenGL ES)" : "Auto"}};
@@ -594,15 +636,19 @@ namespace perlin::screen {
             const std::string label =
                 apis[at].second +
                 (services.options.renderer != services.runningRenderer ? " (restart to apply)" : "");
-            m.Slider("Renderer", label, last ? static_cast<float>(at) / static_cast<float>(last) : 0.0f,
-                     [this, apis, last](float f) {
-                         services.options.renderer =
-                             apis[static_cast<size_t>(
-                                      std::lround(std::clamp(f, 0.0f, 1.0f) * static_cast<float>(last)))]
-                                 .first;
-                     });
+            if (m.panel) {
+                m.Choice("Renderer", services.options.renderer, std::move(apis));
+            } else
+                m.Slider("Renderer", label, last ? static_cast<float>(at) / static_cast<float>(last) : 0.0f,
+                         [this, apis, last](float f) {
+                             services.options.renderer =
+                                 apis[static_cast<size_t>(
+                                          std::lround(std::clamp(f, 0.0f, 1.0f) * static_cast<float>(last)))]
+                                     .first;
+                         });
             m.rows.back().wide = true;
         }
+        m.Group(settings::Page::Perlin, "Network");
         head(i18n::TrOr("perlin.options.header.network", "Network"));
         m.rows.push_back({i18n::TrOr("perlin.options.versionMismatchAsk", "Ask On Version Mismatch"),
                           OnOff(!services.options.versionMismatchNoAsk), -1.0f, [this](float, bool click) {
@@ -625,12 +671,25 @@ namespace perlin::screen {
             }
         }
         head(i18n::TrOr("perlin.options.header.app", "App"));
-        m.Nav("Logs...", 14);
+        m.Nav("Logs...", options_page::kLogs);
         m.rows.back().wide = true;
-        if (services.updateSupported())
+        const bool updates = services.updateSupported();
+        if (updates)
             m.Toggle(i18n::TrOr("perlin.options.autoUpdate", "Auto Update"), services.options.autoUpdate);
-        m.Toggle("Hot Reload On Save", services.options.hotReload);
-        m.rows.back().wide = !services.updateSupported();
+        if (!m.panel)
+            m.Toggle("Hot Reload On Save", services.options.hotReload);
+        m.rows.back().wide = !updates;
+        if (updates && services.updateChoices && services.selectUpdate) {
+            for (const auto& [id, label] : services.updateChoices()) {
+                m.rows.emplace_back(
+                    label, "", -1.0f,
+                    [this, id](float, bool click) {
+                        if (click && id)
+                            services.selectUpdate(id);
+                    },
+                    false, !id, true);
+            }
+        }
 #ifndef __ANDROID__
         m.rows.push_back({i18n::TrOr("perlin.options.dataFolder", "Open Data Folder"), "", -1.0f,
                           [this](float, bool click) {
@@ -643,6 +702,14 @@ namespace perlin::screen {
                           }});
         m.rows.back().wide = true;
 #endif
+        head(i18n::TrOr("perlin.options.header.reports", "Reports"));
+        m.Nav(i18n::TrOr("perlin.report.title", "Report Issues"), options_page::kReport);
+        m.rows.back().wide = true;
+        if (services.reportSetup.detectsCrashes) {
+            m.Toggle(i18n::TrOr("perlin.options.crashReports", "Send Crash Reports Automatically"),
+                     services.options.sendCrashReports);
+            m.rows.back().wide = true;
+        }
     }
 
 }

@@ -6,7 +6,6 @@ namespace perlin {
             return false;
 
         const size_t cost = id.size() + data.size() + sizeof(Message);
-        std::lock_guard lock(mutex);
         if (messages.size() >= MaxMessages || cost > MaxBytes - bytes)
             return false;
         messages.push_back({std::string(id), std::string(data)});
@@ -16,20 +15,17 @@ namespace perlin {
 
     std::vector<ModChannelQueue::Message> ModChannelQueue::Take() {
         std::vector<Message> batch;
-        std::lock_guard lock(mutex);
         batch.swap(messages);
         bytes = 0;
         return batch;
     }
 
     void ModChannelQueue::Clear() {
-        std::lock_guard lock(mutex);
         messages.clear();
         bytes = 0;
     }
 
     size_t ModChannelQueue::Bytes() const {
-        std::lock_guard lock(mutex);
         return bytes;
     }
 }

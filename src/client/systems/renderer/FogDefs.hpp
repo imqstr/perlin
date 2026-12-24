@@ -13,8 +13,10 @@ namespace perlin {
         bool relative = false;
     };
 
+    enum class FogType { Air, Water, Lava, LavaResistance, Weather, PowderSnow };
+
     struct FogSettings {
-        FogMedium air, water, lava, lavaResistance, weather;
+        FogMedium air, water, lava, lavaResistance, weather, powderSnow;
     };
 
     class FogDefs {
@@ -23,7 +25,7 @@ namespace perlin {
         bool Has(const std::string& identifier) const {
             return defs.find(identifier) != defs.end();
         }
-        FogMedium Resolve(const std::vector<std::string>& stack, int medium) const;
+        FogMedium Resolve(const std::vector<std::string>& stack, FogType medium, FogMedium base = {}) const;
 
     private:
         std::string key;

@@ -14,54 +14,12 @@
 #include <utility>
 #include <vector>
 #include "world/level/chunk/ChunkBounds.hpp"
+#include "world/level/chunk/ChunkSection.hpp"
 #include "world/level/BiomeWeather.hpp"
+#include "world/movement/ShulkerLid.hpp"
 #include "world/movement/java/1.20.1/Pistons.hpp"
 
 namespace perlin {
-    struct ChunkPos {
-        int x, z;
-        bool operator==(const ChunkPos& o) const {
-            return x == o.x && z == o.z;
-        }
-    };
-
-    struct ChunkPosHash {
-        size_t operator()(const ChunkPos& p) const noexcept {
-            // Power-of-two bucket tables must see both coordinates in their low bits.
-            // Use unsigned packing (negative X previously shifted a signed value).
-            uint64_t v =
-                (static_cast<uint64_t>(static_cast<uint32_t>(p.x)) << 32) | static_cast<uint32_t>(p.z);
-            v = (v ^ (v >> 30)) * 0xbf58476d1ce4e5b9ull;
-            v = (v ^ (v >> 27)) * 0x94d049bb133111ebull;
-            return static_cast<size_t>(v ^ (v >> 31));
-        }
-    };
-
-    class Cells16 {
-    public:
-        bool Empty() const {
-            return !narrow && !wide;
-        }
-        uint16_t Get(int cell) const {
-            return narrow ? palette[narrow[static_cast<size_t>(cell)]] : wide[static_cast<size_t>(cell)];
-        }
-        void Reset();
-        void Fill(uint16_t value);
-        void Set(int cell, uint16_t value);
-        void Load(const uint16_t* cells);
-        void CopyOut(int cell, int n, uint16_t* out) const;
-        bool AllZero(int cell, int n) const;
-        bool Equals(const Cells16& other) const;
-        size_t Bytes() const;
-        Cells16 Clone() const;
-
-    private:
-        void Widen();
-        std::unique_ptr<uint8_t[]> narrow;
-        std::unique_ptr<uint16_t[]> wide;
-        std::vector<uint16_t> palette;
-    };
-
     struct JavaPiston {
         physics::java1201::MovingBlock block;
         uint16_t finalId;
@@ -92,51 +50,27 @@ namespace perlin {
     class Chunk {
     public:
         static constexpr int SIZE = 16;
-        static constexpr int MIN_Y = -64;
-        static constexpr int HEIGHT = 384;
-        static constexpr int SECTION_COUNT = HEIGHT / 16;
-        static constexpr uint8_t DEFAULT_BIOME = 1;
-
-        // Prepared without holding Level::mutex. Biomes belong to the existing
-        // section and are deliberately not part of a block-storage replacement.
-        struct PreparedSection {
-            Cells16 blocks;
-            Cells16 liquid;
-            uint16_t uniform = 0;
-            void SetBlock(int cell, uint16_t id) {
-                if (blocks.Empty()) {
-                    if (id == uniform)
-                        return;
-                    blocks.Fill(uniform);
-                }
-                blocks.Set(cell, id);
-            }
-            void SetLiquid(int cell, uint16_t id) {
-                if (!liquid.Empty() || id != 0)
-                    liquid.Set(cell, id);
-            }
-        };
-        static PreparedSection PrepareSection(const uint16_t* cells, const uint16_t* liquidCells = nullptr);
-        // Java packets and Cells16 both store cells in Y/Z/X order.
-        static PreparedSection PrepareJavaSection(const uint16_t* cells);
+        static constexpr int MIN_Y = kMinY;
+        static constexpr int HEIGHT = kHeight;
+        static constexpr int SECTION_COUNT = kSections;
 
         bool HasSection(int y) const {
             return y >= MIN_Y && y < MIN_Y + HEIGHT && sections[(y - MIN_Y) >> 4] != nullptr;
         }
         uint16_t Get(int x, int y, int z) const;
+        // The section around y to read on after the lock, or none.
+        std::shared_ptr<const ChunkSection> SharedSection(int y) const {
+            return HasSection(y) ? sections[(y - MIN_Y) >> 4] : nullptr;
+        }
         // Pure predicate: uniform sections need only one classification.
-        int FindBlockBelowPure(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept) const;
+        int FindBlockBelowPure(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept,
+                               bool includeLiquid = false) const;
         void Set(int x, int y, int z, uint16_t id);
         uint16_t GetLiquid(int x, int y, int z) const;
         void SetLiquid(int x, int y, int z, uint16_t id);
-        void ReadLiquid(int x, int z, int yLo, int yHi, uint16_t* out, size_t stride) const;
         uint8_t GetBiome(int x, int y, int z) const;
 
         bool YRange(int& lo, int& hi) const;
-        void ReadColumn(int x, int z, int yLo, int yHi, uint16_t* blocks, uint8_t* biomes,
-                        size_t stride) const;
-
-        void ReadBlocks(int x, int z, int yLo, int yHi, uint16_t* blocks, size_t stride) const;
         // True when every block of the section is the same (an absent section is all air); id is that block.
         bool SectionUniform(int section, uint16_t& id) const {
             const auto& s = sections[static_cast<size_t>(section)];
@@ -144,23 +78,32 @@ namespace perlin {
                 id = 0;
                 return true;
             }
-            if (s->blocks.Empty()) {
+            if (s->Uniform()) {
                 id = s->uniform;
                 return true;
             }
             return false;
         }
+        // Null where nothing is stored.
+        const ChunkSection* Section(int section) const {
+            return sections[static_cast<size_t>(section)].get();
+        }
         // rows z0..z0+zn-1 of one y layer, n blocks from x0 each, written zStride apart; air where nothing is stored
         void CopyRows(int y, int z0, int zn, int x0, int n, uint16_t* blocks, size_t zStride) const;
-        void CopyRun(int y, int z, int x0, int n, uint16_t* blocks, uint8_t* biomes, uint16_t* liquid) const;
 
+        // Cells in wire order.
         void SetSection(int section, const uint16_t* cells, const uint16_t* liquidCells = nullptr);
-        void SetSection(int section, PreparedSection&& prepared);
+        // Keeps the biomes of the section.
+        void SetSection(int section, SectionBlocks&& blocks);
         void SetBiomeSection(int section, const uint8_t* cells);
+        // The last section seen at each height.
+        using SharedSections = std::array<std::weak_ptr<ChunkSection>, SECTION_COUNT>;
+        // Gives up the sections that equal the last ones of other chunks and uses those instead.
+        void ShareSections(SharedSections& latest);
 
         Chunk Clone() const;
         bool SectionEquals(int section, const uint16_t* cells, const uint16_t* liquidCells) const;
-        bool SectionEquals(int section, const PreparedSection& prepared) const;
+        bool SectionEquals(int section, const SectionBlocks& blocks) const;
         bool BiomeSectionEquals(int section, const uint8_t* cells) const;
         size_t ApproxBytes() const;
 
@@ -168,6 +111,8 @@ namespace perlin {
         std::shared_ptr<const JavaChunkStates> javaStates;
         uint64_t version = 0;
         uint64_t borderVersion = 0;
+        // Counts the edits away from the border that still changed the light on it.
+        uint64_t borderLightVersion = 0;
         uint64_t incarnation = 0;
         bool streaming = false;
         uint64_t readyAt = 0;
@@ -176,38 +121,12 @@ namespace perlin {
         bool lodOnly = false;
 
     private:
-        struct Section {
-            Cells16 blocks;
-            Cells16 liquid;
-            std::unique_ptr<std::array<uint8_t, 4096>> biomes;
-            uint16_t uniform = 0;
-            uint8_t uniformBiome = DEFAULT_BIOME;
-            uint16_t Block(int cell) const {
-                return blocks.Empty() ? uniform : blocks.Get(cell);
-            }
-            uint8_t Biome(int cell) const {
-                return biomes ? (*biomes)[static_cast<size_t>(cell)] : uniformBiome;
-            }
-            void SetBlock(int cell, uint16_t id) {
-                if (blocks.Empty()) {
-                    if (id == uniform)
-                        return;
-                    blocks.Fill(uniform);
-                }
-                blocks.Set(cell, id);
-            }
-        };
-
-        static int Local(int x, int y, int z) {
-            return (((y & 15) << 4) + z) * 16 + x;
-        }
         static bool InBounds(int x, int y, int z) {
             return x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= MIN_Y && y < MIN_Y + HEIGHT;
         }
-        Section& Ensure(int section);
 
-        // Snapshots share immutable sections. All writes go through Ensure, which detaches first.
-        std::array<std::shared_ptr<Section>, SECTION_COUNT> sections;
+        // Snapshots share the sections; every write goes through OwnSection.
+        std::array<SectionPtr, SECTION_COUNT> sections;
     };
 
     struct DirtyChunk {
@@ -219,6 +138,7 @@ namespace perlin {
         uint64_t firstSeen = 0;
         uint64_t readyAt = 0;
         bool lodOnly = false;
+        bool localBreak = false;
     };
 
     class Level {
@@ -228,8 +148,11 @@ namespace perlin {
             uint64_t incarnation = 0;
         };
         // A failed nonblocking attempt leaves both the queue and output untouched.
-        bool DrainDirty(std::vector<DirtyChunk>& out, bool wait = true);
+        bool DrainDirty(std::vector<DirtyChunk>& out, bool wait = true, size_t limit = SIZE_MAX);
         void MarkAllDirty();
+        // The light on the border of these chunks changed, so their neighbours have to be drawn again.
+        void MarkBorderLight(const std::vector<ChunkPos>& changed);
+        void PrioritizeBreak(int x, int z);
         static uint64_t NowMs();
 
         struct SnapshotCell {
@@ -248,6 +171,13 @@ namespace perlin {
         void SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw, uint16_t wireState = UINT16_MAX,
                           const JavaPiston* piston = nullptr);
         std::vector<physics::java1201::MovingBlock> AdvanceJavaPistons();
+        // The shulker boxes that were not closed in the last tick.
+        const std::vector<physics::ShulkerLid>& ShulkerLids() const {
+            return shulkerLids;
+        }
+        void SetShulkerLids(std::vector<physics::ShulkerLid> lids) {
+            shulkerLids = std::move(lids);
+        }
         void SetJavaAppearance(int x, int y, int z, uint16_t id);
         std::shared_ptr<const JavaChunkStates> JavaStatesSnapshot(int cx, int cz) const;
         std::optional<uint16_t> GetJavaBlock(int x, int y, int z) const;
@@ -265,7 +195,7 @@ namespace perlin {
         void SetJavaStates(int cx, int cz, JavaChunkStates states, uint16_t mask, bool full);
         struct JavaColumnSection {
             int y = 0;
-            Chunk::PreparedSection blocks;
+            SectionBlocks blocks;
             // Biome input uses the same X/Z/Y order as SetBiomeSubChunk.
             std::shared_ptr<const std::array<uint8_t, 4096>> biomes;
         };
@@ -279,7 +209,11 @@ namespace perlin {
         void MarkComplete(int cx, int cz);
         bool HasChunk(int cx, int cz) const;
         bool ColumnReady(int cx, int cz) const;
+        // Whether any loaded column holds a block other than air.
+        bool HasBlocks() const;
         uint64_t AreaVersion(int cx, int cz) const;
+        // Caller holds mutex shared or exclusive.
+        uint64_t AreaVersionHeld(int cx, int cz) const;
         bool HasSectionAt(int x, int y, int z) const;
         // Appends only loaded columns outside the publisher square.
         void CollectOutsideChunks(int cx, int cz, int radius, std::vector<ChunkPos>& out) const;
@@ -287,7 +221,7 @@ namespace perlin {
         bool RemoveChunkIf(int cx, int cz, uint64_t incarnation);
         void SetSubChunk(int cx, int cz, int absSubY, const uint16_t* cells,
                          const uint16_t* liquidCells = nullptr);
-        bool SetPreparedSubChunk(int cx, int cz, int absSubY, Chunk::PreparedSection&& prepared,
+        bool SetPreparedSubChunk(int cx, int cz, int absSubY, SectionBlocks&& prepared,
                                  ChunkWriteTarget target);
         ChunkWriteTarget CaptureChunkWriteTarget(int cx, int cz) const;
         // Unlike the renderer's clearCounter, this also invalidates work that was
@@ -305,14 +239,19 @@ namespace perlin {
                 ++biomeWeatherRevision;
             }
         }
+        std::array<uint8_t, 25> BiomeNeighborhood(int x, int y, int z) const;
         uint8_t GetBiomeWithWeather(int x, int y, int z, std::optional<BiomeWeather>& climate) const;
         std::optional<BiomeWeather> WeatherForBiome(uint8_t id) const {
             std::lock_guard lock(mutex);
             return biomeWeather[id];
         }
-        uint64_t BiomeWeatherRevision() const { return biomeWeatherRevision.load(); }
+        uint64_t BiomeWeatherRevision() const {
+            return biomeWeatherRevision.load();
+        }
         // Caller holds mutex when accessing the table together with chunk data.
-        std::optional<BiomeWeather> WeatherForBiomeLocked(uint8_t id) const { return biomeWeather[id]; }
+        std::optional<BiomeWeather> WeatherForBiomeLocked(uint8_t id) const {
+            return biomeWeather[id];
+        }
         void Clear();
 
         void EnableUndo(size_t capBytes);
@@ -341,8 +280,10 @@ namespace perlin {
         bool undoOn = false;
         int64_t undoFloor = 0;
         std::atomic<int64_t> currentEpoch{0};
+        Chunk::SharedSections sharedSections;
         std::atomic<uint64_t> ingestGeneration{0};
         BiomeWeatherTable biomeWeather{};
+        std::vector<physics::ShulkerLid> shulkerLids;
         std::atomic<uint64_t> biomeWeatherRevision{0};
         // Protected by mutex; only Level mutates chunk membership.
         mutable ChunkBounds loadedBounds;
@@ -350,7 +291,7 @@ namespace perlin {
         void Touch(const ChunkPos& pos, Chunk& chunk) {
             if (!chunk.queued) {
                 chunk.queued = true;
-                dirty.push_back(pos);
+                dirty.push_back({pos});
             }
         }
         void TouchNeighbors(int cx, int cz);
@@ -363,7 +304,14 @@ namespace perlin {
         int FindBlockBelowPure(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept) const;
 
         std::unordered_map<ChunkPos, Chunk, ChunkPosHash> chunks;
-        std::vector<ChunkPos> dirty;
+        // Writers hold mutex exclusively. Drainers share it with mesh readers,
+        // and serialize access to dirty and Chunk::queued with drainMutex.
+        std::mutex drainMutex;
+        struct DirtyEntry {
+            ChunkPos pos;
+            bool localBreak = false;
+        };
+        std::deque<DirtyEntry> dirty;
         // Reader/writer: block reads (physics, rendering, the mesher's lighting) share it; chunk and
         // block writes take it exclusively, ahead of new readers. Lighting held it exclusively for
         // milliseconds while relighting columns, stalling every GetBlock on the render thread

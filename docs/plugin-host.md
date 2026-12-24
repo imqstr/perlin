@@ -23,8 +23,10 @@ A plugin is in exactly one of these states (`ModInfo::state`):
 | `disabled` | switched off by the user |
 | `loading` | module is being instantiated |
 | `running` | loaded and receiving events |
-| `unresponsive` | an event ran past its budget, or loading never finished; the instance was interrupted and its commands, key binds, layers and textures were dropped |
+| `unresponsive` | an event computed longer than its budget, an event or loading never finished; the instance was interrupted and its commands, key binds, layers and textures were dropped |
 | `error` | the module is invalid or `init` failed; `ModInfo::error` has the reason |
+
+Only processor time counts against an event's budget (at least 50 ms). An event that took longer because its worker waited, for example on a busy machine, is logged and the plugin keeps running. An event that has not finished after 2 seconds stops the plugin in every case.
 
 Changing a `.wasm` or its manifest on disk reloads that plugin (`SetAutoReload` turns this off). A failure in one plugin does not stop the others: events are delivered to each plugin separately, and a plugin that blows its time budget is stopped alone.
 

@@ -4,6 +4,8 @@
 #include "util/ResourcePaths.hpp"
 #include "util/Resources.hpp"
 
+#include <utility>
+
 namespace perlin::ui {
     namespace {
         bool ReadTable(const json::Value& root, const char* key, size_t expected, std::vector<uint32_t>& out,
@@ -13,20 +15,24 @@ namespace perlin::ui {
                 error = std::string("glyph table '") + key + "' is missing";
                 return false;
             }
-            if (list->ArrayOrEmpty().size() != expected) {
-                error = std::string("glyph table '") + key + "' has " + std::to_string(list->ArrayOrEmpty().size()) +
+            const auto& cells = list->ArrayOrEmpty();
+            if (cells.size() != expected) {
+                error = std::string("glyph table '") + key + "' has " + std::to_string(cells.size()) +
                         " entries, expected " + std::to_string(expected);
                 return false;
             }
             out.clear();
             out.reserve(expected);
-            for (const json::Value& v : list->ArrayOrEmpty()) {
-                if (!v.IsNumber() || v.NumberOr() < 0 || v.NumberOr() > 0x10FFFF ||
-                    v.NumberOr() != static_cast<double>(static_cast<uint32_t>(v.NumberOr()))) {
+            constexpr uint32_t maxCodePoint = 0x10FFFF;
+            for (const json::Value& cell : cells) {
+                // Integral real numbers are valid too. Use an out-of-range fallback for non-numbers.
+                const double codePoint = cell.NumberOr(-1.0);
+                if (codePoint < 0 || codePoint > maxCodePoint ||
+                    codePoint != static_cast<double>(static_cast<uint32_t>(codePoint))) {
                     error = std::string("glyph table '") + key + "' holds a value that is not a code point";
                     return false;
                 }
-                out.push_back(static_cast<uint32_t>(v.NumberOr()));
+                out.push_back(static_cast<uint32_t>(codePoint));
             }
             return true;
         }

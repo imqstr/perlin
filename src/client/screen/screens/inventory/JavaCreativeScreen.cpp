@@ -1,276 +1,238 @@
 // Java creative inventory: twelve tabs filled from the client's own
 // creative lists, with changes sent through java::Screens::ClickCreative.
-#include "client/screen/screens/inventory/CreativeScreen.hpp"
-#include "client/screen/screens/inventory/CreativeScroll.hpp"
-#include "client/screen/screens/inventory/InventoryScreen.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/screen/screens/inventory/CreativePage.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
-#include "client/ui/GuiViewport.hpp"
 #include "client/ui/Hud.hpp"
 #include "client/ui/ItemTooltip.hpp"
 #include "network/java/1.8.9/JavaCreative189.hpp"
 #include "util/Strings.hpp"
 
 #include <algorithm>
-#include <vector>
-#include <array>
-#include <cctype>
 
 namespace perlin::screen {
     namespace {
-        constexpr const char* kTitles[12] = {
+        namespace creativeMenu = java::creative;
+        constexpr const char* kTitles[creativeMenu::kTabCount] = {
             "Building Blocks", "Decoration Blocks", "Redstone",   "Transportation",
             "Miscellaneous",   "Search Items",      "Foodstuffs", "Tools",
             "Combat",          "Brewing",           "Materials",  "Survival Inventory"};
-        // GuiContainerCreative.handleMouseClick targets (java::Screens::ClickCreative).
-        struct Target {
-            int kind = 0, index = 0;
-        };
-        Target TargetFor(const std::string& id, int tab, const std::vector<int>& shown, int firstRow,
-                         bool outside) {
-            if (id.empty())
-                return {outside ? 1 : 0, 0};
-            if (id == "del")
-                return {5, 0};
-            if (id == "off" && tab == 11)
-                return {4, 45};
-            const int n = id.size() > 1 ? std::atoi(id.c_str() + 1) : -1;
-            if (id[0] == 'g' && tab != 11) {
-                const int at = firstRow * 9 + n;
-                if (at < 0 || at >= static_cast<int>(shown.size()))
-                    return {0, 0}; // an empty tab slot
-                return {2, shown[static_cast<size_t>(at)]};
-            }
-            if (id[0] == 's' && n >= 0 && n < 36) {
-                if (tab != 11)
-                    return n < 9 ? Target{3, n} : Target{0, 0};
-                return {4, n < 9 ? 36 + n : n};
-            }
-            if (id[0] == 'a' && n >= 0 && n < 4 && tab == 11)
-                return {4, 5 + n};
-            return {0, 0};
+        enum Button : int { LeftButton = 0, RightButton = 1, MiddleButton = 2 };
+
+        std::string SearchText(const session::ItemStackInfo& item, int tab, size_t index) {
+            const auto& tabDef = java::creative189::kTabs[tab];
+            if (index >= tabDef.count)
+                return str::Lower(item.name);
+            const auto& entry = java::creative189::kEntries[tabDef.first + index];
+            std::string text = str::Lower(entry.name);
+            constexpr int unenchanted = 255;
+            if (entry.ench != unenchanted)
+                text += "\n" + str::Lower(ui::JavaEnchantmentName(entry.ench, entry.level));
+            return text;
         }
     }
 
-    bool InventoryScreen::JavaCreativeKey(GameSession& live, const InputManager::Typed& t) {
-        const auto is = [&](Action a) {
-            const Binding& b = host.options.GetKey(a);
-            if (t.mouse >= 0)
-                return b.device == Binding::Device::Mouse && b.code == t.mouse;
-            return !t.character && b.device == Binding::Device::Keyboard && t.key == b.code;
-        };
-        const bool hoverSlot = !hoverId.empty() && hoverId != "del" && hoverId[0] != 't' &&
-                               hoverId != "scroll" && hoverId != "sbar";
-        if (!hoverSlot)
-            return false;
-        const auto inv = live.GetInventory();
-        const Target target = TargetFor(
-            hoverId, javaTab, javaShown,
-            creative_scroll::FirstRow(javaScroll, static_cast<int>((javaShown.size() + 8) / 9)), false);
-        if (target.kind < 2)
+    JavaCreative::Target JavaCreative::TargetOf(const ui::SceneHit& hit, bool outside) const {
+        const bool inventoryTab = tab == creativeMenu::kInventoryTab;
+        if (const auto* control = std::get_if<ui::ControlRef>(&hit.target)) {
+            if (control->kind == ui::ControlKind::DestroyItem)
+                return {creativeMenu::Destroy, 0};
+            if (control->kind != ui::ControlKind::CatalogItem || inventoryTab)
+                return {};
+            const auto at = static_cast<size_t>(FirstRow() * creative_scroll::kColumns + control->index);
+            return at < shown.size() ? Target{creativeMenu::CatalogItem, shown[at]} : Target{};
+        }
+        const auto slot = ui::SlotOf(hit.target);
+        if (!slot)
+            return {hit.Empty() && outside ? creativeMenu::Outside : creativeMenu::Panel, 0};
+        const bool hotbar = slot->part == ui::SlotPart::Inventory && slot->index < creativeMenu::kHotbarSize;
+        if (!inventoryTab)
+            return hotbar ? Target{creativeMenu::Hotbar, slot->index} : Target{};
+        switch (slot->part) {
+        case ui::SlotPart::Inventory:
+            return {creativeMenu::PlayerSlot,
+                    hotbar ? creativeMenu::kFirstHotbarSlot + slot->index : slot->index};
+        case ui::SlotPart::Armor:
+            return {creativeMenu::PlayerSlot, creativeMenu::kFirstArmorSlot + slot->index};
+        case ui::SlotPart::Offhand:
+            return {creativeMenu::PlayerSlot, creativeMenu::kOffhandSlot};
+        default:
+            return {};
+        }
+    }
+
+    bool JavaCreative::Scrollable() const {
+        return tab != creativeMenu::kInventoryTab &&
+               creative_scroll::RowCount(shown.size()) > creative_scroll::kVisibleRows;
+    }
+
+    int JavaCreative::FirstRow() const {
+        return creative_scroll::FirstRow(scroll, creative_scroll::RowCount(shown.size()));
+    }
+
+    bool JavaCreative::Key(const InputManager::Typed& typed, const ui::InventoryView& inventory,
+                           GameSession* live, const Host& host) {
+        const Target target = TargetOf(hover, false);
+        if (target.kind != creativeMenu::CatalogItem && target.kind != creativeMenu::Hotbar &&
+            target.kind != creativeMenu::PlayerSlot)
             return false;
         // GuiContainer.checkHotbarKeys: only with an empty cursor.
-        for (int h = 0; h < 9; h++)
-            if (is(static_cast<Action>(static_cast<int>(Action::Hotbar1) + h))) {
-                if (inv.cursor.Empty())
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, h, 2);
-                return true;
-            }
-        if (javaTab == 5)
-            return false; // the search field takes every other key
-        if (is(Action::Drop)) {
-            live.javaScreens.ClickCreative(javaTab, target.kind, target.index, t.ctrl ? 1 : 0, 4);
+        for (int key = 0; key < creativeMenu::kHotbarSize; key++) {
+            if (!MatchesBinding(host.options, typed,
+                                static_cast<Action>(static_cast<int>(Action::Hotbar1) + key)))
+                continue;
+            if (inventory.cursor.Empty())
+                java::Of(*live).javaScreens.ClickCreative(tab, target.kind, target.index, key,
+                                                          creativeMenu::Swap);
             return true;
         }
-        return false;
+        // The search field takes every other key.
+        if (Searching() || !MatchesBinding(host.options, typed, Action::Drop))
+            return false;
+        java::Of(*live).javaScreens.ClickCreative(tab, target.kind, target.index, typed.ctrl ? 1 : 0,
+                                                  creativeMenu::Drop);
+        return true;
     }
 
-    void InventoryScreen::UpdateJavaCreative(ui::Hud& hud, GameSession& live, int fbW, int fbH) {
-        const auto now = Clock::now();
-        if (javaOpenedFor != openedAt) {
-            javaOpenedFor = openedAt;
-            javaLoadedTab = -1;
-            for (int tab = 0; tab < 12; ++tab)
-                javaTabIcons[tab] = live.javaScreens.CreativeIcon(tab);
-
-            javaSignature.clear();
-            live.javaScreens.OpenCreative(); // initGui: onCraftGuiOpened on the player container
+    void JavaCreative::OpenTab(GameSession& live) {
+        if (!opened) {
+            opened = true;
+            loadedTab.reset();
+            drawn.reset();
+            draggingThumb = false;
+            dragButton.reset();
+            dragSlots.clear();
+            for (int i = 0; i < creativeMenu::kTabCount; ++i)
+                icons[static_cast<size_t>(i)] = java::Of(live).javaScreens.CreativeIcon(i);
+            java::Of(live).javaScreens.OpenCreative(); // initGui: onCraftGuiOpened on the player container
         }
-        javaTab = std::clamp(javaTab, 0, 11);
-        if (javaLoadedTab != javaTab) {
-            javaTabItems = live.javaScreens.CreativeItems(javaTab);
-            javaLoadedTab = javaTab;
+        if (loadedTab != tab) {
+            items = java::Of(live).javaScreens.CreativeItems(tab);
+            loadedTab = tab;
         }
+        shown.clear();
+        const std::string needle = Searching() ? str::Lower(search) : std::string();
+        for (size_t i = 0; i < items.size(); ++i)
+            if (needle.empty() || SearchText(items[i], tab, i).contains(needle))
+                shown.push_back(static_cast<int>(i));
+    }
 
-        const auto& tabDef = java::creative189::kTabs[javaTab];
-        javaShown.clear();
-        const std::string needle = str::Lower(creative.search);
-        for (size_t i = 0; i < javaTabItems.size(); ++i) {
-            if (javaTab == 5 && !needle.empty()) {
-                std::string text = str::Lower(javaTabItems[i].name);
-                if (i < tabDef.count) {
-                    const auto& entry = java::creative189::kEntries[tabDef.first + i];
-                    text = str::Lower(entry.name);
-                    if (entry.ench != 255)
-                        text += "\n" + str::Lower(ui::JavaEnchantmentName(entry.ench, entry.level));
-                }
-                if (!text.contains(needle))
-                    continue;
-            }
+    void JavaCreative::Update(InventoryFrame& frame, const ui::InventoryView& inventory, InventoryPointer&) {
+        OpenTab(*frame.live);
+        const bool scrollable = Scrollable();
+        scroll = scrollable ? creative_scroll::Wheel(scroll, frame.host.inputManager.Scroll(),
+                                                     creative_scroll::RowCount(shown.size()))
+                            : 0.0f;
 
-            javaShown.push_back(static_cast<int>(i));
+        ui::JavaCreativeView view;
+        view.ReadPlayer(inventory);
+        view.tab = tab;
+        for (size_t i = 0; i < view.icons.size(); ++i) {
+            view.icons[i] = ToHudItem(icons[i]);
+            view.titles[i] = kTitles[i];
         }
+        const auto first = static_cast<size_t>(FirstRow() * creative_scroll::kColumns);
+        if (tab != creativeMenu::kInventoryTab)
+            for (size_t i = 0; i < view.grid.size() && first + i < shown.size(); ++i)
+                view.grid[i] = ToHudItem(items[static_cast<size_t>(shown[first + i])]);
+        view.hasOffhand = frame.live->Rules().offhand;
+        view.search = search;
+        view.scrollable = scrollable;
 
-        const int rows = static_cast<int>((javaShown.size() + 8) / 9);
-        const bool scrollable = javaTab != 11 && rows > 5;
-        if (!scrollable)
-            javaScroll = 0.0f;
-        else
-            javaScroll = creative_scroll::Wheel(javaScroll, host.inputManager.Scroll(), rows);
-        int firstRow = creative_scroll::FirstRow(javaScroll, rows);
+        auto& overlay = frame.hud.Overlay();
+        if (overlay.HasOverlay())
+            hover = frame.HitAt(frame.pointer);
+        view.hovered = hover;
 
-        ui::JavaCreativeView v;
-        v.tab = javaTab;
-        for (int t = 0; t < 12; ++t) {
-            v.icons[static_cast<size_t>(t)] = ToHudItem(javaTabIcons[static_cast<size_t>(t)]);
-            v.titles[static_cast<size_t>(t)] = kTitles[t];
-        }
-        for (int i = 0; i < 45; ++i) {
-            const size_t at = static_cast<size_t>(firstRow * 9 + i);
-            if (javaTab != 11 && at < javaShown.size() &&
-                static_cast<size_t>(javaShown[at]) < javaTabItems.size())
-                v.grid[static_cast<size_t>(i)] = ToHudItem(javaTabItems[static_cast<size_t>(javaShown[at])]);
-        }
-        const auto inv = live.GetInventory();
-        for (int i = 0; i < 9; i++)
-            v.slots[static_cast<size_t>(i)] = ToHudItem(inv.hotbar[i]);
-        for (int i = 0; i < 27; i++)
-            v.slots[static_cast<size_t>(9 + i)] = ToHudItem(inv.main[i]);
-        for (int i = 0; i < 4; i++)
-            v.armor[static_cast<size_t>(i)] = ToHudItem(inv.armor[i]);
-        v.hasOffhand =
-            live.IsJava1122() || live.ServerProtocol() == static_cast<int>(java::Version::Release1201);
-        if (v.hasOffhand)
-            v.offhand = ToHudItem(inv.offhand);
-        v.cursor = ToHudItem(inv.cursor);
-        v.search = creative.search;
-        v.effects = host.hudState.effects;
-        v.advancedTooltips = host.advancedTooltips;
-
-        const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
-        const glm::vec2 pointer = screen::PointerOrPreview(host.input);
-        const float gx = pointer.x / static_cast<float>(scale), gy = pointer.y / static_cast<float>(scale);
-        if (hud.Overlay().HasOverlay()) {
-            hud.Overlay().MouseMove(gx, gy);
-            hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
-            hoverId = hud.Overlay().OverlayHover();
-        }
-        v.hovered = hoverId;
-        v.mouseX = gx;
-        v.mouseY = gy;
-        const int px = (guiW - ui::kCreativeW) / 2, py = (guiH - ui::kCreativeH) / 2;
-        const bool outside = gx < px || gy < py || gx >= px + ui::kCreativeW || gy >= py + ui::kCreativeH;
-
-        const bool left = host.input.IsMouseDown(Mouse::Left), right = host.input.IsMouseDown(Mouse::Right);
-        const bool middle = host.input.IsMouseDown(Mouse::Middle);
-        const bool leftEdge = left && !leftDown, rightEdge = right && !rightDown,
-                   middleEdge = middle && !middleDown;
-        const bool shift = host.input.IsKeyDown(Key::Shift);
-        const Target target = TargetFor(hoverId, javaTab, javaShown, firstRow, outside);
-        bool refresh = false;
-        if (leftEdge && hoverId.size() > 1 && hoverId[0] == 't' &&
-            std::isdigit(static_cast<unsigned char>(hoverId[1]))) {
-            // setCurrentCreativeTab (on release in the reference client; no packets).
-            const int t = std::atoi(hoverId.c_str() + 1);
-            if (t != javaTab) {
-                javaTab = t;
-                javaScroll = 0.0f;
-                creative.search.clear();
-            }
-            refresh = true;
-        } else if (leftEdge && scrollable && gx >= px + 174 && gx < px + 190 && gy >= py + 18 &&
-                   gy < py + 130) {
-            javaScrollDrag = true;
-        } else if (leftEdge || rightEdge || middleEdge) {
-            const int button = leftEdge ? 0 : rightEdge ? 1 : 2;
-            if (inv.cursor.Empty()) {
-                // GuiContainer.mouseClicked without a held stack.
-                if (button == 2)
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, 2, 3);
-                else
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, button,
-                                                   target.kind != 1 && shift ? 1
-                                                   : target.kind == 1        ? 4
-                                                                             : 0);
-            } else {
-                dragButton = button + 1;
-                dragSlots.clear();
-            }
-            refresh = true;
-        }
-        // Drag splitting over hotbar (item tabs) or player slots (inventory tab).
-        if (dragButton != 0) {
-            const bool held = dragButton == 1 ? left : dragButton == 2 ? right : middle;
-            if (held) {
-                if (target.kind == 3 || target.kind == 4) {
-                    if (std::ranges::find(dragSlots, target.index) == dragSlots.end())
-                        dragSlots.push_back(target.index);
-                }
-            } else {
-                const int button = dragButton - 1;
-                if (dragSlots.size() > 1)
-                    live.javaScreens.DragCreative(javaTab, dragSlots, button == 1 ? 2 : button == 2 ? 3 : 1);
-                else if (button == 2)
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, 2, 3);
-                else
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, button,
-                                                   target.kind != 1 && shift ? 1 : 0);
-                dragButton = 0;
-                dragSlots.clear();
-                refresh = true;
-            }
-        }
-        if (!left)
-            javaScrollDrag = false;
-        if (javaScrollDrag && scrollable)
-            javaScroll = creative_scroll::Track(gy, static_cast<float>(py + 18) + 7.5f, 97.0f);
-        leftDown = left;
-        rightDown = right;
-        middleDown = middle;
-        (void)now;
-        v.scroll = javaScroll;
-        v.scrollable = scrollable;
-        v.tab = javaTab;
-
-        std::string signature = std::to_string(guiW) + "x" + std::to_string(guiH) + "|" + hoverId + "|" +
-                                std::to_string(javaTab) + "|" +
-                                std::to_string(static_cast<int>(javaScroll * 1000)) + "|" + creative.search;
-        const auto sig = [&](const ui::HudItem& it) {
-            signature += it.Key() + ":" + std::to_string(it.count) + ":" + std::to_string(it.aux) +
-                         (it.enchanted ? "g;" : ";");
-        };
-        for (const auto& it : v.slots)
-            sig(it);
-        for (const auto& it : v.armor)
-            sig(it);
-        sig(v.offhand);
-        sig(v.cursor);
-        if (refresh)
-            javaSignature.clear();
-        if (javaLoadedTab != javaTab)
+        const glm::ivec2 panel{(frame.guiW - ui::kCreativeW) / 2, (frame.guiH - ui::kCreativeH) / 2};
+        const auto at = frame.pointer;
+        const bool outside = at.x < panel.x || at.y < panel.y || at.x >= panel.x + ui::kCreativeW ||
+                             at.y >= panel.y + ui::kCreativeH;
+        const Target target = TargetOf(hover, outside);
+        if (frame.left.pressed || frame.right.pressed || frame.middle.pressed)
+            Press(frame, panel, target, inventory.cursor.Empty());
+        Drag(frame, target);
+        if (!frame.left.down)
+            draggingThumb = false;
+        if (draggingThumb && scrollable)
+            scroll = creative_scroll::Track(at.y,
+                                            static_cast<float>(panel.y + creative_scroll::kTrackTop) +
+                                                creative_scroll::kThumbCenter,
+                                            creative_scroll::kTravel);
+        if (loadedTab != tab)
             return;
-        if (signature != javaSignature || !hud.Overlay().HasOverlay()) {
-            javaSignature = signature;
+        view.scroll = scroll;
+
+        Drawn<ui::JavaCreativeView> next{std::move(view), frame.guiW, frame.guiH};
+        if (drawn != next || !overlay.HasOverlay()) {
+            drawn = std::move(next);
             std::string error;
-            hud.Overlay().SetOverlay(ui::BuildJavaCreativeScreen(v, guiW, guiH), error);
-            hud.Overlay().MouseMove(gx, gy);
+            overlay.SetOverlay(
+                ui::WithInventoryClose(ui::BuildJavaCreativeScreen(drawn->view, at, frame.guiW, frame.guiH),
+                                       frame.guiW),
+                error);
+            overlay.MouseMove(at.x, at.y);
         }
-        hud.Overlay().MoveOverlayElement("cursor", static_cast<int>(gx) - 8, static_cast<int>(gy) - 8);
-        {
-            int tx, ty;
-            ui::PlaceTooltip(static_cast<int>(gx), static_cast<int>(gy), guiW, guiH, tx, ty);
-            hud.Overlay().MoveOverlayElement("tip", tx, ty);
+        frame.FollowPointer();
+    }
+
+    void JavaCreative::Click(GameSession& live, const Target& target, int button, bool shift) const {
+        const auto mode = button == MiddleButton                          ? creativeMenu::Clone
+                          : shift && target.kind != creativeMenu::Outside ? creativeMenu::QuickMove
+                                                                          : creativeMenu::Pickup;
+        java::Of(live).javaScreens.ClickCreative(tab, target.kind, target.index, button, mode);
+    }
+
+    void JavaCreative::Press(InventoryFrame& frame, glm::ivec2 panel, const Target& target,
+                             bool cursorEmpty) {
+        const auto* control = std::get_if<ui::ControlRef>(&hover.target);
+        if (frame.left.pressed && control && control->kind == ui::ControlKind::CreativeTab) {
+            // setCurrentCreativeTab (on release in the reference client; no packets).
+            if (control->index != tab) {
+                tab = control->index;
+                scroll = 0.0f;
+                search.clear();
+            }
+            return;
         }
-        hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
+        if (frame.left.pressed && Scrollable() &&
+            creative_scroll::HitTrack(frame.pointer.x, frame.pointer.y, panel.x, panel.y)) {
+            draggingThumb = true;
+            return;
+        }
+        const int button = frame.left.pressed ? LeftButton : frame.right.pressed ? RightButton : MiddleButton;
+        if (!cursorEmpty) {
+            dragButton = button;
+            dragSlots.clear();
+        } else if (target.kind == creativeMenu::Outside && button != MiddleButton) {
+            // GuiContainer.mouseClicked without a held stack.
+            java::Of(*frame.live)
+                .javaScreens.ClickCreative(tab, target.kind, target.index, button, creativeMenu::Drop);
+        } else {
+            Click(*frame.live, target, button, frame.shift);
+        }
+    }
+
+    // Splits the held stack over the hotbar on an item tab, or over the player's slots.
+    void JavaCreative::Drag(InventoryFrame& frame, const Target& target) {
+        if (!dragButton)
+            return;
+        const auto& button = *dragButton == LeftButton    ? frame.left
+                             : *dragButton == RightButton ? frame.right
+                                                          : frame.middle;
+        if (button.down) {
+            if ((target.kind == creativeMenu::Hotbar || target.kind == creativeMenu::PlayerSlot) &&
+                !std::ranges::contains(dragSlots, target.index))
+                dragSlots.push_back(target.index);
+            return;
+        }
+        // The quick-craft kinds of the session: split evenly, one each, a full stack each.
+        if (dragSlots.size() > 1)
+            java::Of(*frame.live).javaScreens.DragCreative(tab, dragSlots, *dragButton + 1);
+        else
+            Click(*frame.live, target, *dragButton, frame.shift);
+        dragButton.reset();
+        dragSlots.clear();
     }
 }

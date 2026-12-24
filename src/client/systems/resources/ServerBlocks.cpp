@@ -1,4 +1,6 @@
 #include "client/systems/resources/ServerBlocks.hpp"
+#include "util/Strings.hpp"
+#include "world/item/Items.hpp"
 
 namespace perlin {
     ServerBlocks& ServerBlocks::Instance() {
@@ -6,14 +8,24 @@ namespace perlin {
         return instance;
     }
 
-    void ServerBlocks::Add(CustomBlockDef def) {
+    void ServerBlocks::Replace(std::vector<CustomBlockDef> defs, Collisions newCollisions) {
         std::lock_guard lock(mutex);
-        index[def.name] = all.size();
-        built.erase(def.name);
-
-        wanted.insert(def.name);
-        pending.push_back(def);
-        all.push_back(std::move(def));
+        waiting.clear();
+        waitingSet.clear();
+        collisions = std::move(newCollisions);
+        collisionRevision.fetch_add(1, std::memory_order_release);
+        if (defs == all) {
+            return;
+        }
+        index.clear();
+        wanted.clear();
+        built.clear();
+        for (size_t i = 0; i < defs.size(); i++) {
+            index[defs[i].name] = i;
+            wanted.insert(defs[i].name);
+        }
+        pending = defs;
+        all = std::move(defs);
     }
 
     std::optional<float> ServerBlocks::MiningHardness(const std::string& name) const {
@@ -52,6 +64,10 @@ namespace perlin {
 
     void ServerBlocks::Return(std::vector<CustomBlockDef> rest) {
         std::lock_guard lock(mutex);
+        if (pending.empty()) {
+            pending.swap(rest);
+            return;
+        }
         pending.insert(pending.begin(), std::make_move_iterator(rest.begin()),
                        std::make_move_iterator(rest.end()));
     }
@@ -131,6 +147,15 @@ namespace perlin {
             return false;
         out = it->second;
         return true;
+    }
+
+    items::ItemDefinition ServerBlocks::ItemRules(const std::string& name) const {
+        if (str::StripNamespace(name).contains(':')) {
+            std::lock_guard lock(mutex);
+            if (const auto it = items.find(name); it != items.end())
+                return it->second;
+        }
+        return items::find(name);
     }
 
     void ServerBlocks::ClearItems() {

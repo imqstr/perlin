@@ -1,14 +1,12 @@
 #pragma once
 #include "client/systems/replay/ExportConfig.hpp"
+#include "client/systems/replay/ExportLimits.hpp"
 #include "client/systems/replay/Ffmpeg.hpp"
 
 #include <string>
 #include <string_view>
 
 namespace perlin::replay {
-    inline constexpr int kMinExportSide = 16;
-    inline constexpr int kMaxExportSide = 16384;
-
     struct ExportDerived {
         const ffmpeg::Container* container = nullptr;
         const ffmpeg::Codec* codec = nullptr;

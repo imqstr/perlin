@@ -1,0 +1,390 @@
+{
+  "server_version": "1.26.66.1",
+  "measurement": "Unique /locate command results in fresh Nether worlds, normalized to containing start chunks",
+  "observations": [
+    {
+      "seed": 1,
+      "type": "fortress",
+      "block": [
+        -336,
+        80
+      ],
+      "chunk": [
+        -21,
+        5
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        376,
+        152
+      ],
+      "chunk": [
+        23,
+        9
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "fortress",
+      "block": [
+        592,
+        -272
+      ],
+      "chunk": [
+        37,
+        -17
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        632,
+        264
+      ],
+      "chunk": [
+        39,
+        16
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        -184,
+        584
+      ],
+      "chunk": [
+        -12,
+        36
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        -1288,
+        -136
+      ],
+      "chunk": [
+        -81,
+        -9
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "fortress",
+      "block": [
+        -464,
+        -784
+      ],
+      "chunk": [
+        -29,
+        -49
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        40,
+        -552
+      ],
+      "chunk": [
+        2,
+        -35
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "fortress",
+      "block": [
+        608,
+        544
+      ],
+      "chunk": [
+        38,
+        34
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        1320,
+        1032
+      ],
+      "chunk": [
+        82,
+        64
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "fortress",
+      "block": [
+        -560,
+        -1232
+      ],
+      "chunk": [
+        -35,
+        -77
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        -1304,
+        -1144
+      ],
+      "chunk": [
+        -82,
+        -72
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "fortress",
+      "block": [
+        1312,
+        -1600
+      ],
+      "chunk": [
+        82,
+        -100
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        1448,
+        -1528
+      ],
+      "chunk": [
+        90,
+        -96
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "fortress",
+      "block": [
+        -864,
+        992
+      ],
+      "chunk": [
+        -54,
+        62
+      ]
+    },
+    {
+      "seed": 1,
+      "type": "bastion_remnant",
+      "block": [
+        -1576,
+        1656
+      ],
+      "chunk": [
+        -99,
+        103
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "fortress",
+      "block": [
+        -480,
+        -272
+      ],
+      "chunk": [
+        -30,
+        -17
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        392,
+        296
+      ],
+      "chunk": [
+        24,
+        18
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "fortress",
+      "block": [
+        992,
+        -304
+      ],
+      "chunk": [
+        62,
+        -19
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        520,
+        232
+      ],
+      "chunk": [
+        32,
+        14
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "fortress",
+      "block": [
+        -464,
+        496
+      ],
+      "chunk": [
+        -29,
+        31
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        8,
+        712
+      ],
+      "chunk": [
+        0,
+        44
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        -712,
+        280
+      ],
+      "chunk": [
+        -45,
+        17
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        344,
+        -648
+      ],
+      "chunk": [
+        21,
+        -41
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "fortress",
+      "block": [
+        1760,
+        208
+      ],
+      "chunk": [
+        110,
+        13
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        1128,
+        984
+      ],
+      "chunk": [
+        70,
+        61
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "fortress",
+      "block": [
+        -1040,
+        -288
+      ],
+      "chunk": [
+        -65,
+        -18
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        -1224,
+        -1416
+      ],
+      "chunk": [
+        -77,
+        -89
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "fortress",
+      "block": [
+        1248,
+        -1664
+      ],
+      "chunk": [
+        78,
+        -104
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        1368,
+        -2056
+      ],
+      "chunk": [
+        85,
+        -129
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "fortress",
+      "block": [
+        -1728,
+        1168
+      ],
+      "chunk": [
+        -108,
+        73
+      ]
+    },
+    {
+      "seed": 42,
+      "type": "bastion_remnant",
+      "block": [
+        -1816,
+        1800
+      ],
+      "chunk": [
+        -114,
+        112
+      ]
+    }
+  ]
+}

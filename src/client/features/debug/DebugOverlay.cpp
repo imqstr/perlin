@@ -1,30 +1,31 @@
 #include "client/features/debug/DebugOverlay.hpp"
+#include "client/ui/HudFeed.hpp"
+#include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/resources/Brand.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/SystemInfo.hpp"
 #include "util/Version.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <stdexcept>
 
 namespace perlin::debug {
     using Clock = std::chrono::steady_clock;
     Overlay::Overlay(Deps d)
-        : options(d.options), blockPalette(d.blockPalette), uiAssets(d.uiAssets), input(d.input),
-          inputManager(d.inputManager), camera(d.camera), chat(d.chat), hudState(d.hudState),
-          entityRenderer(d.entityRenderer), sounds(d.sounds), levelRenderer(d.levelRenderer),
-          renderer(d.renderer), hud(d.hud), aimHit(d.aimHit), hudTicks(d.hudTicks),
-          framebufferSize(std::move(d.framebufferSize)), setClipboard(std::move(d.setClipboard)),
-          applyModDebugLines(std::move(d.applyModDebugLines)) {}
+        : options(d.options), blockRegistry(d.blockRegistry), uiAssets(d.uiAssets), input(d.input),
+          inputManager(d.inputManager), camera(d.camera), chat(d.chat), entityRenderer(d.entityRenderer),
+          sounds(d.sounds), levelRenderer(d.levelRenderer), renderer(d.renderer), hud(d.hud),
+          aimHit(d.aimHit), hudTicks(d.hudTicks), framebufferSize(std::move(d.framebufferSize)),
+          setClipboard(std::move(d.setClipboard)), applyModDebugLines(std::move(d.applyModDebugLines)),
+          crash(std::move(d.crash)) {}
 
     void Overlay::RayTargets(Level& level, glm::vec3 origin, glm::vec3 dir, double reach,
                              ui::DebugInfo& info) {
-        BlockPalette& palette = blockPalette;
+        BlockRegistry& palette = blockRegistry;
         const auto classify = [&](uint16_t id) {
             const auto it = blockKinds.find(id);
             if (it != blockKinds.end())
@@ -49,19 +50,7 @@ namespace perlin::debug {
                 std::string k = key;
                 if (k.starts_with("minecraft:"))
                     k.erase(0, 10);
-                std::string v;
-                switch (value.kind) {
-                case BlockPalette::StateValue::Bool:
-                    v = value.i ? "true" : "false";
-                    break;
-                case BlockPalette::StateValue::Int:
-                    v = std::to_string(value.i);
-                    break;
-                default:
-                    v = value.s;
-                    break;
-                }
-                t.properties.emplace_back(k, v);
+                t.properties.emplace_back(k, StateText(value));
             }
         };
         int x = static_cast<int>(std::floor(origin.x)), y = static_cast<int>(std::floor(origin.y)),
@@ -112,10 +101,10 @@ namespace perlin::debug {
             return;
         const auto now = Clock::now();
         if (live && now - state.rateAt >= std::chrono::seconds(1)) {
-            state.txRate = static_cast<int>(live->PacketsSent() - state.rateTx);
-            state.rxRate = static_cast<int>(live->PacketsReceived() - state.rateRx);
-            state.rateTx = live->PacketsSent();
-            state.rateRx = live->PacketsReceived();
+            state.txRate = static_cast<int>(live->Stats().txPackets - state.rateTx);
+            state.rxRate = static_cast<int>(live->Stats().ReceiveTotals().packets - state.rateRx);
+            state.rateTx = live->Stats().txPackets;
+            state.rateRx = live->Stats().ReceiveTotals().packets;
             state.rateAt = now;
         }
         // The text only changes at 10 Hz. Avoid OS process queries,
@@ -131,13 +120,15 @@ namespace perlin::debug {
         if (brand.empty())
             brand = live ? "unknown" : "none";
         d.version = std::string("Perlin ") + kVersion +
-                    (live && live->IsJava() ? " (Java " + live->GameVersion() + "/"
-                                            : std::string(" (Bedrock ") + kBedrockVersion + "/") +
+                    (live && live->gameEdition() == SessionEdition::Java
+                         ? " (Java " + live->Connection().gameVersion + "/"
+                         : std::string(" (Bedrock ") + kBedrockVersion + "/") +
                     brand + ")";
         d.serverBrand = brand;
         d.fps = state.fps;
         d.lowFps = state.lowFps;
         d.renderedFps = state.renderedFps;
+        d.displayedFps = state.displayedFps;
         d.maxFps = options.maxFps;
         d.vsync = options.vsync;
         d.fancyGraphics = options.fancyGraphics;
@@ -179,9 +170,23 @@ namespace perlin::debug {
         d.customSky = state.customSky;
         d.blockLight = state.block;
         d.compiler = sysinfo::Compiler();
+#ifdef __ANDROID__
+        // These queries open procfs files on the render thread.
+        if (!memTotal || now - memoryQueryAt >= std::chrono::milliseconds(500)) {
+            memoryQueryAt = now;
+            memUsed = sysinfo::ProcessMemory();
+            memPeak = sysinfo::ProcessPeakMemory();
+            if (!memTotal)
+                memTotal = sysinfo::TotalMemory();
+        }
+        d.memUsed = memUsed;
+        d.memPeak = memPeak;
+        d.memTotal = memTotal;
+#else
         d.memUsed = sysinfo::ProcessMemory();
         d.memPeak = sysinfo::ProcessPeakMemory();
         d.memTotal = sysinfo::TotalMemory();
+#endif
         {
             const auto now = std::chrono::steady_clock::now();
             if (renderer && now - vramQueryAt > std::chrono::milliseconds(500)) {
@@ -213,7 +218,7 @@ namespace perlin::debug {
             if (loaded) {
                 if (now - state.heightAt > std::chrono::milliseconds(500)) {
                     state.heightAt = now;
-                    BlockPalette& palette = blockPalette;
+                    BlockRegistry& palette = blockRegistry;
                     state.heightSurface = level->FindBlockBelowPure(bx, bz, 319, [&](uint16_t id) {
                         return palette.Name(id) != "minecraft:air";
                     }) + 1;
@@ -238,6 +243,7 @@ namespace perlin::debug {
 
     void Overlay::HandleKeys(FrameContext& f, Level* previewLevel) {
         auto& live = f.live;
+        const ui::GameMode mode = live ? ui::GameModeFromProtocol(live->GameType()) : ui::GameMode::Survival;
         const bool f3 = input.IsKeyDown(Key::F3) && !input.TextMode();
         const auto edge = [&](int key) {
             const bool down = f3 && input.IsKeyDown(key);
@@ -263,7 +269,7 @@ namespace perlin::debug {
         (void)dimName;
         if (edge('A')) {
             if (live)
-                live->chunkPipeline.Reload();
+                live->ReloadChunks();
             else if (levelRenderer)
                 levelRenderer->RemeshAll();
             say(i18n::Tr("perlin.state.reload_chunks"));
@@ -281,7 +287,7 @@ namespace perlin::debug {
             if (!cDown)
                 cHeld = false;
             else if (cHeld && std::chrono::steady_clock::now() - cHeldSince > std::chrono::seconds(10))
-                throw std::runtime_error(i18n::Tr("perlin.state.manual_crash"));
+                crash();
         }
         if (edge('B')) {
             state.hitboxes = !state.hitboxes;
@@ -306,7 +312,7 @@ namespace perlin::debug {
                 bool loaded = false;
                 Level& l = live ? live->NetLevel() : *previewLevel;
                 const std::string name =
-                    blockPalette.Name(l.GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded));
+                    blockRegistry.Name(l.GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded));
                 const std::string cmd = "/setblock " + std::to_string(aimHit.bx) + " " +
                                         std::to_string(aimHit.by) + " " + std::to_string(aimHit.bz) + " " +
                                         name;
@@ -324,14 +330,17 @@ namespace perlin::debug {
                 say(i18n::Tr("perlin.state.nothing_targeted"));
             }
         }
+        if (edge('M')) {
+            mods::showPluginStats = !mods::showPluginStats;
+            state.on = true;
+        }
         if (edge('N')) {
-            const ui::GameMode current = hudState.mode;
             const auto modeName = [](int m) {
                 return m == 0 ? "survival" : m == 1 ? "creative" : m == 2 ? "adventure" : "spectator";
             };
             if (live) {
-                if (current != ui::GameMode::Spectator) {
-                    previousMode = static_cast<int>(current);
+                if (mode != ui::GameMode::Spectator) {
+                    previousMode = static_cast<int>(mode);
                     live->SendCommand("gamemode spectator");
                 } else {
                     live->SendCommand(std::string("gamemode ") + modeName(previousMode));
@@ -357,7 +366,7 @@ namespace perlin::debug {
         }
         if (edge(Key::F4)) {
             if (state.switcherIndex < 0) {
-                const int cur = static_cast<int>(hudState.mode);
+                const int cur = static_cast<int>(mode);
                 state.switcherIndex = cur == 1 ? 0 : cur == 0 ? 1 : cur == 2 ? 2 : 3;
             }
             state.switcherIndex = (state.switcherIndex + 1) % 4;
@@ -381,28 +390,30 @@ namespace perlin::debug {
         f3Was = f3;
         if (!f3)
             std::fill(std::begin(keyWas), std::end(keyWas), false);
-        if (state.switcherIndex >= 0) {
-            static const char* kKeys[4] = {"selectWorld.gameMode.creative", "selectWorld.gameMode.survival",
-                                           "selectWorld.gameMode.adventure",
-                                           "selectWorld.gameMode.spectator"};
-            std::string line;
-            for (int i = 0; i < 4; i++) {
-                const std::string name = i18n::Tr(kKeys[i]);
-                line += (i == state.switcherIndex ? "\u00a7"
-                                                    "e[ " +
-                                                        name +
-                                                        " ]\u00a7"
-                                                        "r"
-                                                  : "\u00a7"
-                                                    "7" +
-                                                        name +
-                                                        "\u00a7"
-                                                        "r");
-                if (i < 3)
-                    line += "   ";
-            }
-            hudState.actionBar = i18n::Tr("perlin.gamemode.switcher") + ": " + line;
-            hudState.actionBarAlpha = 1.0f;
+    }
+
+    void Overlay::ShowSwitcher(ui::HudState& s) const {
+        if (state.switcherIndex < 0)
+            return;
+        static const char* kKeys[4] = {"selectWorld.gameMode.creative", "selectWorld.gameMode.survival",
+                                       "selectWorld.gameMode.adventure", "selectWorld.gameMode.spectator"};
+        std::string line;
+        for (int i = 0; i < 4; i++) {
+            const std::string name = i18n::Tr(kKeys[i]);
+            line += (i == state.switcherIndex ? "\u00a7"
+                                                "e[ " +
+                                                    name +
+                                                    " ]\u00a7"
+                                                    "r"
+                                              : "\u00a7"
+                                                "7" +
+                                                    name +
+                                                    "\u00a7"
+                                                    "r");
+            if (i < 3)
+                line += "   ";
         }
+        s.actionBar = i18n::Tr("perlin.gamemode.switcher") + ": " + line;
+        s.actionBarAlpha = 1.0f;
     }
 }

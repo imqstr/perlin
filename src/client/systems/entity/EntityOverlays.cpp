@@ -1,15 +1,15 @@
 #include "client/systems/entity/EntityView.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/model/ProjectileMotion.hpp"
+#include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
 #include <string_view>
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/entity/NametagGlyphMesh.hpp"
-#include "client/systems/model/ClassicVisuals.hpp"
+#include "client/systems/actor/ClassicVisuals.hpp"
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/entity/EntityColor.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/entity/CapeGeometry.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
 
@@ -18,7 +18,7 @@
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
-#include "client/systems/entity/EntityScale.hpp"
+#include "client/systems/actor/EntityScale.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/sprites/ItemData.hpp"
@@ -45,7 +45,7 @@
 #include "util/Log.hpp"
 #include "client/systems/resources/Brand.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include "client/systems/sprites/PerlinBadge.hpp"
+#include "client/systems/sprites/ClientBadge.hpp"
 #include "util/Strings.hpp"
 #include "util/Angles.hpp"
 
@@ -128,10 +128,9 @@ namespace perlin::entity {
 
     // Lightning has no model: it is a jagged bolt from the sky to the strike point, a bright core with a
     // wider glow, re-shaped a few times a second while the entity lives (about a second).
-    void EntityRenderer::QueueLightning(const std::vector<Entity>& entities, const FrameIn& in) {
-        for (const Entity& bolt : entities) {
-            if (bolt.type != "minecraft:lightning_bolt")
-                continue;
+    void EntityRenderer::QueueLightning(std::span<const Entity* const> bolts, const FrameIn& in) {
+        for (const Entity* entity : bolts) {
+            const Entity& bolt = *entity;
             const auto bv = views.find(bolt.runtimeId);
             const glm::dvec3 ground = bv != views.end() ? bv->second->pos : bolt.pos;
             const uint64_t flicker = static_cast<uint64_t>(in.time * 12.0);
@@ -166,10 +165,10 @@ namespace perlin::entity {
         }
     }
 
-    void EntityRenderer::QueueFishingLines(const std::vector<Entity>& entities, const FrameIn& in) {
-        for (const Entity& hook : entities) {
-            if (hook.type != "minecraft:fishing_hook" || hook.ownerUid == 0)
-                continue;
+    void EntityRenderer::QueueFishingLines(std::span<const Entity* const> hooks,
+                                           const std::vector<Entity>& entities, const FrameIn& in) {
+        for (const Entity* entity : hooks) {
+            const Entity& hook = *entity;
             const Entity* owner = nullptr;
             for (const Entity& o : entities)
                 if (o.uniqueId == hook.ownerUid && !o.isItem) {
@@ -322,22 +321,52 @@ namespace perlin::entity {
         }
         if (outlineFirstPiece == static_cast<size_t>(-1))
             outlineFirstPiece = pieces.size();
+        double halfWidth = in.lineWidthPx * 0.5 * pixel;
+        // Classic selection uses twelve line primitives at native resolution.
+        // Our world pipeline submits triangles, so expand each edge by half a
+        // pixel in screen space, independent of FOV, distance and view angle.
+        const bool thinOutline = in.bedrockOutline && !in.upscaledOutline;
+        glm::vec3 forward{};
+        if (thinOutline && outlineFirstPiece < pieces.size()) {
+            const float yaw = glm::radians(in.cameraYaw), pitch = glm::radians(in.cameraPitch);
+            forward = {-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
+        }
         for (const Line& l : pieces) {
-            const float layer = lineIndex++ >= outlineFirstPiece ? 0.99975586f : 1.0f;
+            if (lineIndex == outlineFirstPiece && in.upscaledOutline) {
+                const auto center = (in.outlineLo + in.outlineHi) * 0.5;
+                const float distance = static_cast<float>(glm::distance(center, in.camera));
+                const float factor = (distance - 2.0f) * 0.5f;
+                halfWidth = factor > 3.0f ? 0.001f : 0.003f / std::max(1.0f, factor);
+            }
+            const bool outline = lineIndex++ >= outlineFirstPiece;
+            const bool thin = outline && thinOutline;
+            // The outside of a triangle strip can fall behind an adjoining
+            // face (notably the floor). Bias toward the eye by a pixel without
+            // changing the projected endpoints or disabling depth testing.
+            const float layer = outline && in.bedrockOutline
+                                    ? 1.0f - static_cast<float>(std::min(pixel, 0.003))
+                                : outline ? 0.99975586f
+                                          : 1.0f;
             const glm::vec3 a = glm::vec3(l.a - in.camera) * layer, b = glm::vec3(l.b - in.camera) * layer;
             const glm::vec3 dir = b - a;
             const float length = glm::length(dir);
             if (length < 1e-5f)
                 continue;
             const glm::vec3 mid = (a + b) * 0.5f;
-            glm::vec3 side = glm::cross(dir, mid);
+            const glm::vec3 normal = glm::cross(dir, mid);
+            const glm::vec3 side = thin ? normal - forward * glm::dot(normal, forward) : normal;
             if (glm::length(side) < 1e-8f)
                 continue;
-            const float halfA = static_cast<float>(in.lineWidthPx * l.width * 0.5 * pixel * glm::length(a));
-            const float halfB = static_cast<float>(in.lineWidthPx * l.width * 0.5 * pixel * glm::length(b));
+            const auto radius = [&](glm::vec3 point) {
+                if (thin)
+                    return static_cast<float>(0.5 * pixel * glm::dot(point, forward));
+                return static_cast<float>(halfWidth * l.width * glm::length(point));
+            };
+            const float halfA = radius(a), halfB = radius(b);
             const glm::vec3 sideDir = glm::normalize(side);
             const glm::vec3 along = dir / length;
-            const glm::vec3 p0 = a - along * halfA, p1 = b + along * halfB;
+            const glm::vec3 p0 = thin ? a : a - along * halfA;
+            const glm::vec3 p1 = thin ? b : b + along * halfB;
             const glm::vec3 sideA = sideDir * halfA, sideB = sideDir * halfB;
             const uint32_t base = static_cast<uint32_t>(vertices.size());
             const uint32_t endColour = l.colourEnd ? l.colourEnd : l.colour;
@@ -394,6 +423,7 @@ namespace perlin::entity {
             draw.blend = 1;
             draw.depth = m.depthTest;
             draw.depthWrite = false;
+            draw.packKind = UiDraw::PackKind::ModMesh;
             glm::mat4 model(1.0f);
             model[3] = glm::vec4(glm::vec3(m.origin), 1.0f);
             std::copy_n(&model[0][0], 16, draw.model);
@@ -452,6 +482,7 @@ namespace perlin::entity {
             draw.blend = 1;
             draw.depth = m.depthTest;
             draw.depthWrite = false;
+            draw.packKind = UiDraw::PackKind::ModMesh;
             glm::mat4 model(1.0f);
             model[0] = glm::vec4(glm::vec3(left), 0.0f);
             model[1] = glm::vec4(glm::vec3(up), 0.0f);

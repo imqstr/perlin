@@ -1,5 +1,6 @@
 #include "client/ui/draw/Style.hpp"
 
+#include <cstdint>
 #include <cstring>
 #include <string_view>
 
@@ -22,14 +23,33 @@ namespace perlin::ui::draw {
     }
 
     namespace {
+        // Each style checks many selectors against the same few class names.
+        // Reject absent initials cheaply, always verifying possible matches in full.
+        constexpr std::uint64_t InitialBit(char c) {
+            return std::uint64_t{1} << (static_cast<unsigned char>(c) & 63);
+        }
+
+        std::uint64_t ClassInitials(std::string_view classes) {
+            std::uint64_t mask = 0;
+            bool start = true;
+            for (char c : classes) {
+                if (start && c != ' ')
+                    mask |= InitialBit(c);
+                start = c == ' ';
+            }
+            return mask;
+        }
+
         struct Ctx {
             const SceneNode& n;
             const std::vector<const SceneNode*>& anc;
             const HoverSet& hover;
             Style& s;
+            const bool primaryDown = false;
+            const std::uint64_t initials = ClassInitials(n.cls);
 
             bool Has(const char* c) const {
-                return HasClass(n, c);
+                return (!*c || (initials & InitialBit(*c))) && HasClass(n, c);
             }
             const SceneNode* Ancestor(const char* c) const {
                 for (auto it = anc.rbegin(); it != anc.rend(); ++it)
@@ -289,7 +309,32 @@ namespace perlin::ui::draw {
                 c.Bg(0x808080);
         }
 
-        void Slots(Ctx& c, bool inventory) {
+        // A JSON UI button shows its pressed_control ("pr") while held, its hover_control ("hv") while
+        // hovered and its default_control ("df") otherwise. "up" artwork hides while the button is held.
+        void ButtonStates(Ctx& c) {
+            const bool showOnHover = c.Has("hv"), showOnPress = c.Has("pr"), hideOnPress = c.Has("up");
+            if (!showOnHover && !showOnPress && !hideOnPress && !c.Has("df"))
+                return;
+            c.s.hoverDependent = true;
+            const auto* button = c.Ancestor("bt");
+            bool hot = c.Hot(button);
+            // Item artwork and stack labels are siblings of the slot button.
+            // A hit on either still hovers the button covering the entire cell.
+            if (!hot && button && button->x == 0 && button->y == 0) {
+                const auto* slot = c.Ancestor("slot");
+                if (c.Hot(slot) && button->w == slot->w && button->h == slot->h)
+                    hot = true;
+            }
+            // Hover artwork may extend across another cell. It must not hold the pointer there.
+            if (showOnHover && c.Ancestor("slot"))
+                c.s.pointer = false;
+            const bool held = hot && c.primaryDown;
+            if ((showOnPress && !held) || (hideOnPress && held) || (showOnHover && !hot) ||
+                (c.Has("df") && hot))
+                c.s.hidden = true;
+        }
+
+        void Slots(Ctx& c, Theme theme) {
             if (c.Has("label")) {
                 c.s.family = "minecraft";
                 c.Text(0x404040);
@@ -303,17 +348,30 @@ namespace perlin::ui::draw {
                     c.s.pointer = false;
                     if (!c.Hot(slot))
                         c.s.hidden = true;
-                    else
+                    else {
                         c.Bg(0xffffff, 128);
+                        if (theme == Theme::Chest) {
+                            c.s.border = 1;
+                            c.s.borderColor = Rgb(0xffffff);
+                        }
+                    }
                 }
+            }
+            if (c.Has("ghdr")) {
+                c.s.pointer = false;
+                c.Bg(0x000000, 96);
+            }
+            if (c.Has("gbg")) {
+                c.s.pointer = false;
+                c.Bg(0x000000, 64);
             }
             if (c.Has("cnt"))
                 c.s.align = 2;
             if (c.Has("fxd"))
                 c.Text(0x7f7f7f);
-            if (c.Has("ticon"))
+            if (c.Has("ticon") || c.Has("cursor-effect"))
                 c.s.pointer = false;
-            if (inventory) {
+            if (theme == Theme::Inventory) {
                 c.OnlyOnHover("rh", "rbtn");
                 c.OnlyOnHover("ph", "pg");
             }
@@ -321,6 +379,7 @@ namespace perlin::ui::draw {
                 c.s.line = 10;
             if (c.n.id == "tip" || c.n.id == "cursor" || c.n.id == "top")
                 c.s.pointer = false;
+            ButtonStates(c);
         }
 
         void Engine(Ctx& c) {
@@ -337,13 +396,10 @@ namespace perlin::ui::draw {
             }
             if (c.Has("bt"))
                 c.s.pointer = true;
+            if (c.Has("player"))
+                c.s.pointer = false;
             c.OnlyOnHover("ul", "link");
-            c.OnlyOnHover("hv", "bt");
-            if (c.Has("df")) {
-                c.s.hoverDependent = true;
-                if (c.Hot(c.Ancestor("bt")))
-                    c.s.hidden = true;
-            }
+            ButtonStates(c);
         }
 
         void Misc(Ctx& c, Theme theme) {
@@ -424,7 +480,7 @@ namespace perlin::ui::draw {
     }
 
     Style ResolveStyle(Theme theme, const SceneNode& n, const Style& parent,
-                       const std::vector<const SceneNode*>& anc, const HoverSet& hover) {
+                       const std::vector<const SceneNode*>& anc, const HoverSet& hover, bool primaryDown) {
         Style s;
         s.family = parent.family;
         s.size = parent.size;
@@ -434,7 +490,14 @@ namespace perlin::ui::draw {
         s.nowrap = parent.nowrap;
         s.pre = parent.pre;
         s.pointer = parent.pointer;
-        Ctx c{n, anc, hover, s};
+        if (n.cls.empty()) {
+            if (n.kind == SceneNode::Label && n.w > 0)
+                s.nowrap = false;
+            if (n.id == "tip" || n.id == "cursor" || n.id == "top")
+                s.pointer = false;
+            return s;
+        }
+        Ctx c{n, anc, hover, s, primaryDown};
         if (c.Has("clip"))
             s.clip = true;
         if (c.Has("ctr") || c.Has("center"))
@@ -472,11 +535,9 @@ namespace perlin::ui::draw {
                 Options(c);
                 break;
             case Theme::Inventory:
-                Slots(c, true);
-                break;
             case Theme::Creative:
             case Theme::Chest:
-                Slots(c, false);
+                Slots(c, theme);
                 break;
             case Theme::Hud:
                 Engine(c);

@@ -8,5 +8,5 @@
 
 namespace perlin {
     bool BuildPreviewWorld(Level& level, int radiusChunks);
-    std::vector<std::pair<int32_t, std::string>> PreviewBlockList();
+    std::vector<std::string> PreviewBlockList();
 }

@@ -61,11 +61,6 @@ namespace perlin::services {
         return accepted;
     }
 
-    bool AccountService::ActiveIsMicrosoft() const {
-        const AccountEntry* a = store.Active();
-        return a && a->microsoft && !a->IsJava();
-    }
-
     std::string AccountService::ActiveAuthPath() const {
         const AccountEntry* a = store.Active();
         return a && a->microsoft ? store.AuthPath(*a) : config.dataDir + "/auth.json";
@@ -111,12 +106,12 @@ namespace perlin::services {
             cancelling->Cancel();
     }
 
-    void AccountService::BeginSignIn(bool java) {
+    void AccountService::BeginSignIn(AccountEdition edition) {
         CancelSignIn();
         std::shared_ptr<Login> flow;
         {
             std::lock_guard lock(mutex);
-            authFile = store.NewAuthFile(java);
+            authFile = store.NewAuthFile(edition);
             flow = config.openLogin(config.dataDir + "/" + authFile);
             login = flow;
             url.clear();

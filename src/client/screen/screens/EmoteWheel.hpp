@@ -1,6 +1,6 @@
 #pragma once
 
-#include "client/systems/model/EmoteCatalog.hpp"
+#include "client/systems/actor/EmoteCatalog.hpp"
 #include "client/ui/Scene.hpp"
 
 #include <array>

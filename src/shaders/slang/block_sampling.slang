@@ -7,7 +7,7 @@ float atlasLod(float du2, float dv2, float pixelSize)
     return 0.5 * log2(max(footprint / pixel2, 1.0));
 }
 
-vec4 sampleNearest(vec2 uv, float layer, float pixelSize, vec2 screenSize2, float lod)
+vec2 nearestUv(vec2 uv, float pixelSize, vec2 screenSize2)
 {
     // For a known POT atlas, both the tile dimension and its reciprocal
     // are exactly representable. Older hosts and NPOT atlases keep division.
@@ -23,14 +23,13 @@ vec4 sampleNearest(vec2 uv, float layer, float pixelSize, vec2 screenSize2, floa
         vec2 phase = fract(texelCoords);
         const float guard = 0.03125;
         [branch] if (all(phase > vec2_splat(guard)) && all(phase < vec2_splat(1.0 - guard)))
-            return perlinAtlasLod(vec3(uv, layer), lod);
+            return uv;
     }
     vec2 texelCenter = floor(texelCoords + 0.5) - 0.5;
     vec2 texelOffset = texelCoords - texelCenter;
     texelOffset = (texelOffset - 0.5) * pixelSize / max(sqrt(screenSize2), vec2_splat(1.0e-8)) + 0.5;
     texelOffset = clamp(texelOffset, vec2_splat(0.0), vec2_splat(1.0));
-    vec2 sampleUv = (texelCenter + texelOffset) * pixelSize;
-    return perlinAtlasLod(vec3(sampleUv, layer), lod);
+    return (texelCenter + texelOffset) * pixelSize;
 }
 
 vec4 sampleBlock(vec2 uv, float layer)
@@ -46,16 +45,17 @@ vec4 sampleBlock(vec2 uv, float layer)
     {
         float lod = atlasLod(du2, dv2, pixelSize);
         // Only a known complete power-of-two mip chain ends in a 1x1 tile.
-        [branch] if (u_textureInfo.z > 0.0 && lod >= u_textureInfo.z - 1.0)
-            return perlinAtlasLod(vec3(uv, layer), lod);
-        return sampleNearest(uv, layer, pixelSize, screenSize2, lod);
+        // Reconverge lanes before descriptor selection and sampling.
+        vec2 coords = uv;
+        [branch] if (!(u_textureInfo.z > 0.0 && lod >= u_textureInfo.z - 1.0))
+            coords = nearestUv(uv, pixelSize, screenSize2);
+        return perlinAtlasLod(vec3(coords, layer), lod);
     }
 
     // sqrt(length(du)*length(dv)) / pixelSize equals the fourth root of
     // the product of squared derivatives in texels. For valid tile sizes
     // the original 1e-8 lower bound always maps to mip zero.
     float mipExact = 0.25 * log2(max((du2 / pixel2) * (dv2 / pixel2), 1.0));
-    vec4 rgss;
     // PointMipRepeat is nearest within each mip and linear between mips.
     // For a POT atlas both mip grids are nested. If every rotated tap
     // lands inside the same finer-level texel, both mip samples are equal.
@@ -86,17 +86,21 @@ vec4 sampleBlock(vec2 uv, float layer)
                     tapPattern = 2;
                 else if (safeX && edge.y < 0.125 * stepSize - guard)
                     tapPattern = 3;
+                // Only the outermost tap crosses an edge. The other
+                // three addresses agree in both nested mip grids.
+                else if (safeY && edge.x > 0.125 * stepSize + guard && edge.x < 0.375 * stepSize - guard)
+                    tapPattern = phase.x < 0.5 ? 4 : 5;
+                else if (safeX && edge.y > 0.125 * stepSize + guard && edge.y < 0.375 * stepSize - guard)
+                    tapPattern = phase.y < 0.5 ? 6 : 7;
             }
         }
     }
-    [branch] if (tapPattern == 1)
-        rgss = perlinAtlasLod(vec3(uv, layer), mipExact);
-    else
-        rgss = perlinAtlasRgss(uv, layer, pixelSize, mipExact, tapPattern);
+    vec4 rgss = perlinAtlasRgss(uv, layer, pixelSize, mipExact, tapPattern);
     // Avoid computing the nearest-filter offset or the transition's square
     // root when all four rotated-grid samples are required anyway.
     [branch] if (maxSize2 >= pixel2 * 4.0)
         return rgss;
     float blendFactor = smoothstep(pixelSize, pixelSize * 2.0, sqrt(maxSize2));
-    return mix(sampleNearest(uv, layer, pixelSize, screenSize2, atlasLod(du2, dv2, pixelSize)), rgss, blendFactor);
+    vec2 coords = nearestUv(uv, pixelSize, screenSize2);
+    return mix(perlinAtlasLod(vec3(coords, layer), atlasLod(du2, dv2, pixelSize)), rgss, blendFactor);
 }

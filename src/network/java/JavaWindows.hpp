@@ -533,6 +533,7 @@ namespace perlin::java {
     struct BeaconButton {
         int id, effect, tier, x, y;
         bool enabled, selected;
+        bool operator==(const BeaconButton&) const = default;
     };
     // GuiBeacon.updateScreen: power buttons, relative to the GUI's left and top.
     inline std::vector<BeaconButton> BeaconButtons(int levels, int primary, int secondary) {

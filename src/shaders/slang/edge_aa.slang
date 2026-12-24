@@ -43,42 +43,49 @@ float3 perlinEdgeAATuned(float2 uv, float2 texel, float3 center, float quality, 
     float edgeLuma = 0.5 * (m + (towardA ? sideA : sideB));
     float threshold = gradient * 0.25;
     int steps = int(clamp(quality, 1.0, 16.0));
-    float leftDist = 1.0, rightDist = 1.0;
-    float leftDelta = 0.0, rightDelta = 0.0;
-    bool leftDone = false, rightDone = false;
-    [loop] for (int i = 1; i <= 16; ++i)
-    {
-        if (i > steps || (leftDone && rightDone)) break;
-        if (!leftDone)
-        {
-            leftDist = float(i);
-            leftDelta = perlinAALumaAt(edge - tangent * leftDist) - edgeLuma;
-            leftDone = abs(leftDelta) >= threshold;
-        }
-        if (!rightDone)
-        {
-            rightDist = float(i);
-            rightDelta = perlinAALumaAt(edge + tangent * rightDist) - edgeLuma;
-            rightDone = abs(rightDelta) >= threshold;
-        }
-    }
-
-    bool useLeft = leftDist <= rightDist;
-    float nearDist = min(leftDist, rightDist);
-    float edgeDelta = useLeft ? leftDelta : rightDelta;
-    bool endpoint = useLeft ? leftDone : rightDone;
-    // A straight pixel-aligned edge has no coverage to reconstruct. Only use
-    // the endpoint shift when the endpoint is on the opposite side of the edge.
-    float coverage = 0.0;
-    if (endpoint && ((edgeDelta < 0.0) != (m < edgeLuma)))
-        coverage = max(0.0, 0.5 - nearDist / (leftDist + rightDist));
-
     // A small, bounded subpixel component catches single-pixel geometry while
     // avoiding the wide texture-smearing taps of the old filter.
     float average = (2.0 * (n + s + w + e) + nw + ne + sw + se) / 12.0;
     float subpixel = saturate(abs(average - m) / max(contrast, 1.0e-5));
     subpixel = subpixel * subpixel * (3.0 - 2.0 * subpixel);
     subpixel = subpixel * subpixel * subpixelStrength;
+
+    // At distance i the largest remaining coverage is 0.5 - i/(i + steps).
+    // Stop once even that endpoint cannot change the final subpixel offset.
+    // Keep near ties in the search to cover floating-point rounding.
+    float searchLimit = (0.5 - subpixel) * float(steps) + 1.0e-5;
+    float searchSlope = 0.5 + subpixel;
+    // Both searches end at steps even if their last sample misses. Equal
+    // distances have zero coverage, so the final samples cannot affect it.
+    float coverage = 0.0;
+    [loop] for (int i = 1; i < steps; ++i)
+    {
+        if (float(i) * searchSlope > searchLimit) break;
+        float left = perlinAALumaAt(edge - tangent * float(i)) - edgeLuma;
+        float right = perlinAALumaAt(edge + tangent * float(i)) - edgeLuma;
+        bool hitLeft = abs(left) >= threshold;
+        bool hitRight = abs(right) >= threshold;
+        if (!hitLeft && !hitRight) continue;
+        if (hitLeft && hitRight) break;
+
+        // The nearer endpoint is fixed. Only an opposite-side endpoint
+        // can contribute, and only the distance on the far side matters.
+        float delta = hitLeft ? left : right;
+        if ((delta < 0.0) == (m < edgeLuma)) break;
+        float2 farStep = hitLeft ? tangent : -tangent;
+        int farDistance = steps;
+        [loop] for (int j = i + 1; j < steps; ++j)
+        {
+            if (abs(perlinAALumaAt(edge + farStep * float(j)) - edgeLuma) >= threshold)
+            {
+                farDistance = j;
+                break;
+            }
+        }
+        coverage = max(0.0, 0.5 - float(i) / float(i + farDistance));
+        break;
+    }
+
     float offset = max(coverage, subpixel);
     [branch] if (offset < 1.0e-4) return center;
     return texture2DLod(s_cur, uv + normal * min(offset, 0.5), 0.0).rgb;

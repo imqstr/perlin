@@ -1,7 +1,7 @@
 #include "client/systems/preview/PreviewWorld.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/resources/BlockBoxDefinition.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -35,8 +35,8 @@ namespace perlin {
                     valueText = stateFragment.substr(comma + 1, stateFragment.rfind(']') - comma - 1);
                     valueText.erase(std::remove(valueText.begin(), valueText.end(), '"'), valueText.end());
                 }
-                const uint16_t id = BlockPalette::Instance().Intern(
-                    BlockPalette::Instance().FindHash("minecraft:" + name, stateKey, valueText));
+                const uint16_t id =
+                    BlockRegistry::Instance().FindState("minecraft:" + name, stateKey, valueText);
                 cache[key] = id;
                 return id;
             }
@@ -67,22 +67,25 @@ namespace perlin {
         }
     }
 
-    std::vector<std::pair<int32_t, std::string>> PreviewBlockList() {
-        std::vector<std::pair<int32_t, std::string>> blocks;
-        for (auto& entry : BlockPalette::Instance().OneStatePerName())
-            if (entry.second.starts_with("minecraft:"))
-                blocks.push_back(std::move(entry));
-        return blocks;
+    std::vector<std::string> PreviewBlockList() {
+        auto names = BlockRegistry::Instance().GameNames();
+        std::erase_if(names, [](const std::string& name) {
+            return !name.starts_with("minecraft:");
+        });
+        return names;
     }
 
     namespace {
         bool BuildGallery(Level& level, int radius, const char* spec) {
             int page = 0, columns = 12, rows = 7;
             std::sscanf(spec, "%d,%d,%d", &page, &columns, &rows);
-            std::vector<std::pair<int32_t, std::string>> blocks = PreviewBlockList();
+            const auto& registry = BlockRegistry::Instance();
+            std::vector<std::pair<uint16_t, std::string>> blocks;
+            for (std::string& name : PreviewBlockList())
+                blocks.emplace_back(registry.FindState(name), std::move(name));
             std::vector<std::string> partners;
             if (const char* only = std::getenv("PERLIN_PREVIEW_ONLY")) {
-                std::vector<std::pair<int32_t, std::string>> picked;
+                std::vector<std::pair<uint16_t, std::string>> picked;
                 std::string list = only;
                 for (size_t from = 0; from <= list.size();) {
                     size_t comma = list.find(',', from);
@@ -103,8 +106,7 @@ namespace perlin {
                         if (b.second == "minecraft:" + item) {
                             auto chosen = b;
                             if (!overrides.empty()) {
-                                BlockPalette& pal = BlockPalette::Instance();
-                                auto states = pal.States(pal.Intern(b.first));
+                                auto states = registry.States(b.first);
                                 for (size_t at = 0; at <= overrides.size();) {
                                     size_t semi = overrides.find(';', at);
                                     if (semi == std::string::npos)
@@ -114,17 +116,15 @@ namespace perlin {
                                         for (auto& st : states)
                                             if (st.first == kv.substr(0, eq)) {
                                                 const std::string val = kv.substr(eq + 1);
-                                                if (st.second.kind == BlockPalette::StateValue::String)
-                                                    st.second.s = val;
+                                                if (StateNumber(st.second))
+                                                    st.second = NumberLike(st.second, std::atoi(val.c_str()));
                                                 else
-                                                    st.second.i = std::atoi(val.c_str());
+                                                    st.second = val;
                                             }
                                     at = semi + 1;
                                 }
-                                std::ranges::sort(states, [](const auto& x, const auto& y) {
-                                    return x.first < y.first;
-                                });
-                                chosen.first = BlockPalette::HashState(b.second, states);
+                                chosen.first =
+                                    BlockRegistry::Instance().Intern(BlockNetworkHash(b.second, states));
                             }
                             picked.push_back(chosen);
                             partners.push_back(partner);
@@ -155,17 +155,12 @@ namespace perlin {
                     break;
                 const int col = i % columns, row = i / columns;
                 const int x = col * 3, z = row * 3;
-                level.SetBlock(x, 61, z, BlockPalette::Instance().Intern(blocks[index].first));
+                level.SetBlock(x, 61, z, blocks[index].first);
                 if (index < partners.size() && !partners[index].empty())
-                    for (const auto& b : blocks)
-                        (void)b;
-                if (index < partners.size() && !partners[index].empty()) {
-                    const int32_t partner =
-                        partners[index] == "same"
-                            ? blocks[index].first
-                            : BlockPalette::Instance().FindHash("minecraft:" + partners[index], "", "");
-                    level.SetBlock(x + 1, 61, z, BlockPalette::Instance().Intern(partner));
-                }
+                    level.SetBlock(x + 1, 61, z,
+                                   partners[index] == "same"
+                                       ? blocks[index].first
+                                       : registry.FindState("minecraft:" + partners[index]));
                 names += std::to_string(row) + "," + std::to_string(col) + " " + blocks[index].second + "\n";
             }
             std::cout << "[gallery] page " << page << " of " << (blocks.size() + perPage - 1) / perPage
@@ -176,7 +171,7 @@ namespace perlin {
     }
 
     bool BuildPreviewWorld(Level& level, int radius) {
-        if (!BlockPalette::Instance().NamesLoaded())
+        if (!BlockRegistry::Instance().Loaded())
             return false;
         if (const char* path = std::getenv("PERLIN_PREVIEW_BOX_FILE")) {
             std::ifstream file(path);

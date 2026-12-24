@@ -22,6 +22,8 @@ namespace perlin::ui {
         bool signing = false;
         std::string pendingUrl;
         std::string error;
+        std::string tooltip; // of the text under the pointer
+        float tooltipX = 0, tooltipY = 0;
         TextEdit editor;
         size_t caret = 0;
         std::array<size_t, 2> scroll{};
@@ -42,6 +44,11 @@ namespace perlin::ui {
             return document.editable && focus != -1 && pendingUrl.empty();
         }
         bool Click(std::string_view id, float x, float y);
+        struct ActionRef {
+            size_t page, index;
+        };
+        // The page action behind the id of a link.
+        std::optional<ActionRef> FindAction(std::string_view id) const;
         SceneDoc Build(int w, int h, bool caretVisible, UiAssets& assets, McFont& font,
                        const TexturePack& textures, const ServerPacks& serverPacks);
     };

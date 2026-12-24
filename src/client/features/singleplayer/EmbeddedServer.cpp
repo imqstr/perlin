@@ -1,361 +1,217 @@
 #include "client/features/singleplayer/EmbeddedServer.hpp"
 
-#include "perlite/perlite.h"
+#include "client/systems/i18n/Lang.hpp"
+#include "perlite/LocalWorld.hpp"
+#include "util/Json.hpp"
 #include "util/Log.hpp"
+#include "util/ThreadPool.hpp"
+#include "world/level/block/BlockData.hpp"
 
-#include <algorithm>
-#include <atomic>
+#include <chrono>
 #include <condition_variable>
-#include <cstdlib>
-#include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 namespace perlin {
+    using server::StartStep;
+
     namespace {
-        constexpr int kPerliteProtocol = PERLIN_PERLITE_PROTOCOL;
-#ifndef PERLITE_HAS_EMBEDDED_PROTOCOL_INFO
-        constexpr const char* kPerliteVersion = PERLIN_PERLITE_VERSION;
-#endif
-
-        struct Handle {
-            perlite_server* server;
-            explicit Handle(perlite_server* s) : server(s) {}
-            ~Handle() {
-                perlite_destroy(server);
+        std::string StepText(StartStep step) {
+            switch (step) {
+            case StartStep::OpenWorld:
+                return i18n::TrOr("perlin.loading.openWorld", "Opening the world");
+            case StartStep::LoadData:
+                return i18n::TrOr("perlin.loading.gameData", "Loading blocks and items");
+            case StartStep::PrepareTerrain:
+                return i18n::TrOr("perlin.loading.terrain", "Preparing the terrain");
+            case StartStep::LoadMods:
+                return i18n::TrOr("perlin.loading.mods", "Loading mods");
+            case StartStep::Ready:
+                break;
             }
-            Handle(const Handle&) = delete;
-            Handle& operator=(const Handle&) = delete;
-        };
-
-        // What the server is doing while it sets up, fed by Perlite's log lines.
-        struct Setup {
-            std::mutex mutex;
-            std::condition_variable changed;
-            enum class Phase { Idle, Starting, Ready, Failed } phase = Phase::Idle;
-            std::shared_ptr<Handle> handle;
-            bool cancelled = false;
-            bool paused = false;
-            std::string error;
-            std::string text;
-            float progress = -1.0f;
-        };
-
-        std::string Plain(const char* text) {
-            std::string out;
-            for (const char* c = text; *c; c++) {
-                if (static_cast<unsigned char>(c[0]) == 0xC2 && static_cast<unsigned char>(c[1]) == 0xA7) {
-                    c += c[2] ? 2 : 1;
-                    continue;
-                }
-                out += *c;
-            }
-            return out;
+            return {};
         }
 
-        float PercentIn(const std::string& line) {
-            const size_t at = line.find('%');
-            if (at == std::string::npos || at == 0)
-                return -1.0f;
-            size_t begin = at;
-            while (begin > 0 && line[begin - 1] >= '0' && line[begin - 1] <= '9')
-                begin--;
-            if (begin == at)
-                return -1.0f;
-            return std::clamp(std::atoi(line.c_str() + begin) / 100.0f, 0.0f, 1.0f);
-        }
-
-        void OnPerliteLog(int level, const char* text, void* user) {
-            const std::string line = Plain(text ? text : "");
-            if (level >= 3)
-                Log("perlite", "error: {}", line);
-            else if (level == 2)
-                Log("perlite", "warning: {}", line);
-            else
-                Log("perlite", "{}", line);
-            if (level != 1 || line.empty())
-                return;
-            auto* setup = static_cast<Setup*>(user);
-            std::lock_guard lock(setup->mutex);
-            if (setup->phase != Setup::Phase::Starting)
-                return;
-            setup->text = line;
-            setup->progress = PercentIn(line);
-        }
-
-        class LoopbackTransport final : public Transport {
-        public:
-            explicit LoopbackTransport(std::shared_ptr<Setup> setup) : setup(std::move(setup)) {
-                info.name = "Singleplayer";
-#ifdef PERLITE_HAS_EMBEDDED_PROTOCOL_INFO
-                info.version = perlite_bedrock_version();
-#else
-                info.version = kPerliteVersion;
-#endif
+        const char* StepName(StartStep step) {
+            switch (step) {
+            case StartStep::OpenWorld:
+                return "opens the world";
+            case StartStep::LoadData:
+                return "loads blocks and items";
+            case StartStep::PrepareTerrain:
+                return "prepares the terrain";
+            case StartStep::LoadMods:
+                return "loads mods";
+            case StartStep::Ready:
+                break;
             }
-            ~LoopbackTransport() override {
-                Disconnect();
-            }
-
-            void Disconnect() override {
-                closed = true;
-                if (conn) {
-                    perlite_conn_close(conn);
-                    conn = nullptr;
-                }
-                owner.reset();
-            }
-            bool SendReliable(const std::vector<uint8_t>& data) override {
-                return Open() && perlite_conn_send(conn, data.data(), data.size()) == 1;
-            }
-            bool SendUnreliable(const std::vector<uint8_t>& data) override {
-                return SendReliable(data);
-            }
-            bool TryReceive(std::vector<uint8_t>& out) override {
-                if (!Open())
-                    return false;
-                size_t size = 0;
-                if (perlite_conn_receive(conn, nullptr, 0, &size) == 0)
-                    return false;
-                out.resize(size);
-                const int r = perlite_conn_receive(conn, out.data(), out.size(), &size);
-                out.resize(size);
-                return r == 1;
-            }
-            bool IsConnected() const override {
-                return Open() && perlite_conn_alive(conn);
-            }
-            bool IsLocalLoopback() const override {
-                return true;
-            }
-
-            bool HasLivenessTimeout() const override {
-                return true;
-            }
-            std::string LastError() const override {
-                return error;
-            }
-            // The session reads Info() first, on its connect thread, so that is where the wait happens.
-            const NetherNetServerInfo& Info() const override {
-#ifdef PERLITE_HAS_EMBEDDED_PROTOCOL_INFO
-                const int protocol = perlite_bedrock_protocol();
-                if (protocol != kPerliteProtocol) {
-                    error = "Embedded Perlite changed protocol. Rebuild Perlin and Perlite together.";
-                    info.protocol = 0;
-                    return info;
-                }
-#else
-                constexpr int protocol = kPerliteProtocol;
-#endif
-                info.protocol = Open() ? protocol : 0;
-                return info;
-            }
-
-        private:
-            bool Open() const {
-                if (conn)
-                    return true;
-                if (closed || tried)
-                    return false;
-                tried = true;
-                std::unique_lock lock(setup->mutex);
-                setup->changed.wait(lock, [&] {
-                    return setup->phase != Setup::Phase::Starting;
-                });
-                if (setup->phase != Setup::Phase::Ready || !setup->handle) {
-                    error = setup->error.empty() ? "the singleplayer server did not start" : setup->error;
-                    return false;
-                }
-                owner = setup->handle;
-                lock.unlock();
-                conn = perlite_connect_loopback(owner->server);
-                if (!conn)
-                    error = "the singleplayer server refused the connection";
-                return conn != nullptr;
-            }
-
-            std::shared_ptr<Setup> setup;
-            mutable std::shared_ptr<Handle> owner;
-            mutable perlite_conn* conn = nullptr;
-            mutable bool tried = false;
-            bool closed = false;
-            mutable std::string error;
-            mutable NetherNetServerInfo info;
-        };
-
-        perlite_server* CreateAndStart(const std::string& dataDir, const std::string& configJson,
-                                       std::string& error) {
-            perlite_options options{};
-            options.data_dir = dataDir.c_str();
-            options.config_json = configJson.empty() ? nullptr : configJson.c_str();
-            options.loopback_only = 1;
-            perlite_server* server = perlite_create(&options);
-            if (!server || perlite_start(server) != 0) {
-                const char* why = perlite_last_error();
-                error = why && *why ? why : "the server did not start";
-                if (server)
-                    perlite_destroy(server);
-                return nullptr;
-            }
-            perlite_run_async(server);
-            return server;
+            return "is ready";
         }
     }
 
-    struct EmbeddedServer::Impl {
-        std::shared_ptr<Setup> setup = std::make_shared<Setup>();
-        // Starting and stopping run here, one after the other, so leaving a world never waits on the UI thread.
-        std::thread worker;
-        std::atomic<bool> running{false};
+    struct EmbeddedServer::World {
+        enum class Phase { Starting, Playing, Saving, Closed };
 
-        template <class F> void Then(F&& work) {
-            worker = std::thread([previous = std::move(worker), work = std::forward<F>(work)]() mutable {
-                if (previous.joinable())
-                    previous.join();
-                work();
+        explicit World(ThreadPool& workers) : workers(workers) {}
+
+        ThreadPool& workers;
+        std::string dataDir, config, folder;
+        bool hasMods = false;
+        std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
+        std::shared_ptr<server::LocalWorld> local = std::make_shared<server::LocalWorld>();
+        bool paused = false;
+
+        // The world's thread writes these. The render thread and later worlds read them.
+        mutable std::mutex mutex;
+        std::condition_variable changed;
+        Phase phase = Phase::Starting;
+        StartStep step = StartStep::OpenWorld;
+
+        std::thread thread;
+
+        void Enter(Phase next) {
+            {
+                std::lock_guard lock(mutex);
+                phase = next;
+            }
+            changed.notify_all();
+        }
+        void WaitFor(Phase wanted) {
+            std::unique_lock lock(mutex);
+            changed.wait(lock, [&] {
+                return phase >= wanted;
             });
         }
-        void Wait() {
-            if (worker.joinable())
-                worker.join();
+        Phase Now() const {
+            std::lock_guard lock(mutex);
+            return phase;
+        }
+        void Trace(const char* what) const {
+            const auto elapsed = std::chrono::steady_clock::now() - began;
+            Log("startup", "Singleplayer server {} after {} ms", what,
+                std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+        }
+
+        // Mods change data that all worlds share, and a world's files have one owner.
+        bool MustWaitForSaveOf(const World& earlier) const {
+            return hasMods || earlier.hasMods || folder == earlier.folder;
+        }
+
+        void Live(std::vector<std::shared_ptr<World>> earlier, const std::shared_future<void>& prepared) {
+            for (const auto& world : earlier) {
+                world->WaitFor(MustWaitForSaveOf(*world) ? Phase::Closed : Phase::Saving);
+            }
+            earlier.clear();
+            if (hasMods && prepared.valid()) {
+                prepared.wait();
+            }
+            LoadBlockData();
+            const auto started = local->Start(dataDir, config, workers, [this](StartStep next) {
+                Trace(StepName(next));
+                std::lock_guard lock(mutex);
+                step = next;
+            });
+            if (!started) {
+                Log("singleplayer", "{}", started.error());
+                Enter(Phase::Closed);
+                return;
+            }
+            Enter(Phase::Playing);
+            local->Play();
+            Enter(Phase::Saving);
+            local->Close();
+            Enter(Phase::Closed);
         }
     };
 
-    EmbeddedServer::EmbeddedServer() : impl(std::make_unique<Impl>()) {}
     EmbeddedServer::~EmbeddedServer() {
         Stop();
-        impl->Wait();
-        perlite_set_log(nullptr, nullptr);
+        for (const auto& world : leaving) {
+            world->thread.join();
+        }
     }
 
-    bool EmbeddedServer::Start(const std::string& dataDir, const std::string& configJson,
-                               std::string& error) {
-        StartAsync(dataDir, configJson);
-        impl->Wait();
-        std::lock_guard lock(impl->setup->mutex);
-        if (impl->setup->phase == Setup::Phase::Ready)
+    void EmbeddedServer::Prepare(ThreadPool& workers) {
+        if (prepared.valid()) {
+            return;
+        }
+        const auto task = std::make_shared<std::packaged_task<void()>>([] {
+            LoadBlockData();
+            server::PrepareWorlds();
+        });
+        // A full pool is no loss: the world loads the data itself.
+        if (workers.TrySubmit([task] {
+                (*task)();
+            })) {
+            prepared = task->get_future().share();
+        }
+    }
+
+    void EmbeddedServer::ForgetClosedWorlds() {
+        std::erase_if(leaving, [](const auto& world) {
+            if (world->Now() != World::Phase::Closed) {
+                return false;
+            }
+            world->thread.join();
             return true;
-        error = impl->setup->error;
-        return false;
-    }
-
-    void EmbeddedServer::StartAsync(const std::string& dataDir, const std::string& configJson) {
-        Stop();
-        auto setup = std::make_shared<Setup>();
-        setup->phase = Setup::Phase::Starting;
-        setup->text = "Starting the server";
-        perlite_set_log(&OnPerliteLog, setup.get());
-        impl->setup = setup;
-        impl->running = true;
-        impl->Then([setup, dataDir, configJson] {
-            std::string error;
-            perlite_server* server = CreateAndStart(dataDir, configJson, error);
-            bool cancelled = false;
-            {
-                std::lock_guard lock(setup->mutex);
-                cancelled = setup->cancelled;
-                if (server && !cancelled) {
-                    setup->handle = std::make_shared<Handle>(server);
-                    setup->phase = Setup::Phase::Ready;
-                } else {
-                    setup->error = cancelled ? "the world was closed while it loaded" : error;
-                    setup->phase = Setup::Phase::Failed;
-                }
-            }
-            setup->changed.notify_all();
-            if (!server)
-                Log("singleplayer", "{}", error);
-            else if (cancelled) {
-                perlite_stop(server);
-                perlite_destroy(server);
-            }
         });
     }
 
-    void EmbeddedServer::Stop() {
-        if (!impl->running.exchange(false))
-            return;
-        std::shared_ptr<Handle> handle;
-        {
-            std::lock_guard lock(impl->setup->mutex);
-            if (impl->setup->phase == Setup::Phase::Starting)
-                impl->setup->cancelled = true;
-            handle = std::move(impl->setup->handle);
+    void EmbeddedServer::StartAsync(const std::string& dataDir, const std::string& configJson,
+                                    ThreadPool& workers) {
+        Stop();
+        ForgetClosedWorlds();
+        current = std::make_shared<World>(workers);
+        current->dataDir = dataDir;
+        current->config = configJson;
+        if (const auto config = json::Document::Parse(configJson)) {
+            const json::View root = config->root();
+            current->folder = dataDir + "/" + root["world_folder"].str();
+            current->hasMods = !root["host_plugins"].empty();
         }
-        if (handle)
-            impl->Then([handle = std::move(handle)] {
-                perlite_stop(handle->server);
+        current->thread =
+            std::thread([world = current.get(), earlier = leaving, prepared = prepared]() mutable {
+                world->Live(std::move(earlier), prepared);
             });
     }
 
-    bool EmbeddedServer::Starting() const {
-        std::lock_guard lock(impl->setup->mutex);
-        return impl->setup->phase == Setup::Phase::Starting;
+    void EmbeddedServer::Stop() {
+        if (!current) {
+            return;
+        }
+        current->local->Leave();
+        leaving.push_back(std::move(current));
     }
 
     EmbeddedServer::SetupStatus EmbeddedServer::Status() const {
-        std::lock_guard lock(impl->setup->mutex);
-        SetupStatus s;
-        s.starting = impl->setup->phase == Setup::Phase::Starting;
-        if (s.starting) {
-            s.text = impl->setup->text;
-            s.progress = impl->setup->progress;
+        if (!current) {
+            return {};
         }
-        return s;
+        std::lock_guard lock(current->mutex);
+        if (current->phase != World::Phase::Starting) {
+            return {};
+        }
+        return {.starting = true,
+                .text = StepText(current->step),
+                .progress = static_cast<float>(current->step) / static_cast<float>(StartStep::Ready)};
     }
 
     bool EmbeddedServer::Running() const {
-        if (!impl->running)
-            return false;
-        std::shared_ptr<Handle> handle;
-        {
-            std::lock_guard lock(impl->setup->mutex);
-            if (impl->setup->phase == Setup::Phase::Starting)
-                return true;
-            handle = impl->setup->handle;
-        }
-        if (handle && perlite_is_running(handle->server))
-            return true;
-        const_cast<EmbeddedServer*>(this)->Stop();
-        return false;
+        return current && current->Now() <= World::Phase::Playing;
     }
 
     bool EmbeddedServer::SetPaused(bool paused) {
-        std::lock_guard lock(impl->setup->mutex);
-        auto& setup = *impl->setup;
-        if (!setup.handle || !impl->running)
+        if (!current || current->Now() != World::Phase::Playing) {
             return false;
-        if (setup.paused == paused)
-            return true;
-        if (perlite_set_paused(setup.handle->server, paused ? 1 : 0) != 0)
-            return false;
-        setup.paused = paused;
+        }
+        if (std::exchange(current->paused, paused) != paused) {
+            current->local->SetPaused(paused);
+        }
         return true;
     }
 
-    void EmbeddedServer::Tick() {
-        std::shared_ptr<Handle> handle;
-        {
-            std::lock_guard lock(impl->setup->mutex);
-            handle = impl->setup->handle;
-        }
-        if (handle)
-            perlite_tick(handle->server);
-    }
-
-    void EmbeddedServer::Command(const std::string& line) {
-        std::shared_ptr<Handle> handle;
-        {
-            std::lock_guard lock(impl->setup->mutex);
-            handle = impl->setup->handle;
-        }
-        if (handle)
-            perlite_command(handle->server, line.c_str());
-    }
-
     std::unique_ptr<Transport> EmbeddedServer::Connect() {
-        if (!impl->running)
-            return nullptr;
-        return std::make_unique<LoopbackTransport>(impl->setup);
+        return current ? current->local->Connect() : nullptr;
     }
 }

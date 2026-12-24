@@ -8,6 +8,7 @@
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"
+#include "world/level/block/BlockData.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "world/level/Level.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
@@ -46,51 +47,39 @@ namespace perlin {
             return 62 +
                    static_cast<int>(Value(x / 40.0f, z / 40.0f) * 48.0f + Value(x / 9.0f, z / 9.0f) * 6.0f);
         }
-        uint16_t kStone, kDirt, kGrass, kSnow, kLog, kLeaves, kOre, kWater;
-        void InternBlocks(bool real) {
-            BlockPalette& pal = BlockPalette::Instance();
-            std::unordered_map<std::string, int32_t> hashOf;
-            if (real)
-                for (const auto& [hash, name] : pal.OneStatePerName())
-                    hashOf.emplace(name, hash);
-            int32_t fake = -900001;
+        struct BenchmarkBlocks {
+            uint16_t stone, dirt, grass, snow, log, leaves, ore, water;
+        };
+
+        BenchmarkBlocks InternBlocks(bool real) {
+            auto& registry = BlockRegistry::Instance();
             const auto id = [&](const char* name) {
-                if (const auto it = hashOf.find(name); it != hashOf.end())
-                    return pal.Intern(it->second);
-                const int32_t net = fake--;
-                const uint16_t local = pal.Intern(net);
-                pal.LearnName(net, name);
-                return local;
+                const uint16_t known = real ? registry.FindState(name) : BlockRegistry::kAir;
+                return known ? known : registry.Intern(name);
             };
-            kStone = id("minecraft:stone");
-            kDirt = id("minecraft:dirt");
-            kGrass = id("minecraft:grass_block");
-            kSnow = id("minecraft:snow");
-            kLog = id("minecraft:oak_log");
-            kLeaves = id("minecraft:oak_leaves");
-            kOre = id("minecraft:iron_ore");
-            kWater = id("minecraft:water");
+            return {id("minecraft:stone"),    id("minecraft:dirt"),    id("minecraft:grass_block"),
+                    id("minecraft:snow"),     id("minecraft:oak_log"), id("minecraft:oak_leaves"),
+                    id("minecraft:iron_ore"), id("minecraft:water")};
         }
-    }
-    namespace {
-        uint16_t BlockAt(int x, int y, int z) {
+
+        uint16_t BlockAt(const BenchmarkBlocks& blocks, int x, int y, int z) {
             const int h = Height(x, z);
             if (y < -64)
                 return 0;
             if (y <= -60)
-                return kStone;
+                return blocks.stone;
             if (y < h) {
                 const float c = Value(x / 11.0f + y * 0.37f, z / 11.0f - y * 0.21f);
                 if (y < h - 6 && c > 0.72f)
                     return 0;
                 if ((Hash(x, y, z) & 63) == 0)
-                    return kOre;
-                return y < h - 3 ? kStone : kDirt;
+                    return blocks.ore;
+                return y < h - 3 ? blocks.stone : blocks.dirt;
             }
             if (y == h)
-                return h > 90 ? kSnow : kGrass;
+                return h > 90 ? blocks.snow : blocks.grass;
             if (y < 64)
-                return kWater;
+                return blocks.water;
             for (int tx = x - 2; tx <= x + 2; tx++)
                 for (int tz = z - 2; tz <= z + 2; tz++) {
                     if ((Hash(tx, 7, tz) % 97) != 0)
@@ -99,15 +88,37 @@ namespace perlin {
                     if (th < 64)
                         continue;
                     if (tx == x && tz == z && y > th && y <= th + 5)
-                        return kLog;
+                        return blocks.log;
                     if (y >= th + 4 && y <= th + 7 && std::abs(tx - x) + std::abs(tz - z) <= 3)
-                        return kLeaves;
+                        return blocks.leaves;
                 }
             return 0;
         }
-    }
 
-    namespace {
+        void PopulateTerrain(Level& level, const BenchmarkBlocks& blocks, int radius,
+                             std::vector<uint16_t>& cells) {
+            // Include the neighbours sampled by lighting and face culling at the outer edge.
+            const int paddedRadius = radius + 1;
+            for (int cx = -paddedRadius; cx <= paddedRadius; cx++)
+                for (int cz = -paddedRadius; cz <= paddedRadius; cz++) {
+                    level.EnsureChunk(cx, cz);
+                    for (int sy = -4; sy < 20; sy++) {
+                        bool any = false;
+                        for (int x = 0; x < 16; x++)
+                            for (int z = 0; z < 16; z++)
+                                for (int y = 0; y < 16; y++) {
+                                    const uint16_t id =
+                                        BlockAt(blocks, cx * 16 + x, sy * 16 + y, cz * 16 + z);
+                                    cells[static_cast<size_t>(x * 256 + z * 16 + y)] = id;
+                                    any |= id != 0;
+                                }
+                        if (any)
+                            level.SetSubChunk(cx, cz, sy, cells.data());
+                    }
+                    level.MarkComplete(cx, cz);
+                }
+        }
+
         // Merging exactness: every point of every face of the unmerged mesh is drawn by the merged mesh
         // with the same colour, light, AO and texture position (the merged mesh is what the GPU
         // interpolates, so this is the pixel-exact check for the face merge).
@@ -147,6 +158,24 @@ namespace perlin {
             out.ao = mix(fr(a.tangent), fr(b.tangent), fr(c.tangent));
             out.u = mix(a.u, b.u, c.u);
             out.v = mix(a.v, b.v, c.v);
+            return true;
+        }
+
+        bool SameMesh(const Tessellator& a, const Tessellator& b) {
+            if (a.Vertices().size() != b.Vertices().size() ||
+                std::memcmp(a.Vertices().data(), b.Vertices().data(),
+                            a.Vertices().size() * sizeof(a.Vertices()[0])))
+                return false;
+            for (int l = 0; l < kRenderLayerCount; l++)
+                if (a.Indices(static_cast<RenderLayer>(l)) != b.Indices(static_cast<RenderLayer>(l)))
+                    return false;
+            if (a.Sections().size() != b.Sections().size())
+                return false;
+            for (size_t i = 0; i < a.Sections().size(); i++) {
+                const MeshSection &x = a.Sections()[i], &y = b.Sections()[i];
+                if (x.sy != y.sy || x.start != y.start || x.count != y.count || x.faces != y.faces)
+                    return false;
+            }
             return true;
         }
 
@@ -234,10 +263,9 @@ namespace perlin {
         std::shared_ptr<BiomeTints> tints;
         if (const char* samples = std::getenv("PERLIN_SAMPLES")) {
             const std::string root = samples;
+            LoadBlockData();
             BlockPalette::Instance().LoadVanillaDefinitions(
                 root + "/metadata/vanilladata_modules/mojang-blocks.json");
-            if (std::string table; resources::Read(resources::path::kBlockStates, table))
-                BlockPalette::Instance().LoadServerStatesText(table, "block_states.json");
             library = std::make_shared<BlockLibrary>();
             const std::string packDir = root + "/../perlin-pack";
             if (!library->EnsureLoaded(packDir, root + "/resource_pack")) {
@@ -252,38 +280,22 @@ namespace perlin {
             std::printf("[meshbench] textured: library ready=%d complete=%d, tints ready=%d\n",
                         library->Ready(), library->Complete(), tints->Ready());
         }
-        InternBlocks(library != nullptr);
+        const auto blocks = InternBlocks(library != nullptr);
         BlockLibrary* lib = library.get();
         BiomeTints* tint = tints.get();
         LightRegistry& registry = LightRegistry::Instance();
         if (const std::string rules = resources::ReadRequiredText(resources::path::kLight); !rules.empty())
             registry.LoadRules(rules);
-        registry.SetDerivedOpacity([](uint16_t id) {
-            return id == 0 || id == kWater || id == kLeaves ? 1 : 15;
+        // The registry retains the opacity callback after the benchmark exits.
+        registry.SetDerivedOpacity([water = blocks.water, leaves = blocks.leaves](uint16_t id) {
+            return id == 0 || id == water || id == leaves ? 1 : 15;
         });
         registry.SetOcclusion([](uint16_t id, FaceOcclusion& out) {
             return BlockFaceOcclusion(id, out);
         });
         Level level;
-        const int r = radius + 1;
         std::vector<uint16_t> cells(4096);
-        for (int cx = -r; cx <= r; cx++)
-            for (int cz = -r; cz <= r; cz++) {
-                level.EnsureChunk(cx, cz);
-                for (int sy = -4; sy < 20; sy++) {
-                    bool any = false;
-                    for (int x = 0; x < 16; x++)
-                        for (int z = 0; z < 16; z++)
-                            for (int y = 0; y < 16; y++) {
-                                const uint16_t id = BlockAt(cx * 16 + x, sy * 16 + y, cz * 16 + z);
-                                cells[static_cast<size_t>(x * 256 + z * 16 + y)] = id;
-                                any |= id != 0;
-                            }
-                    if (any)
-                        level.SetSubChunk(cx, cz, sy, cells.data());
-                }
-                level.MarkComplete(cx, cz);
-            }
+        PopulateTerrain(level, blocks, radius, cells);
         std::vector<ChunkPos> todo;
         for (int cx = -radius; cx <= radius; cx++)
             for (int cz = -radius; cz <= radius; cz++)
@@ -357,41 +369,27 @@ namespace perlin {
                     static_cast<double>(vertices) / static_cast<double>(times.size()));
         MeshProfilePrint();
 
-        const auto same = [](const Tessellator& a, const Tessellator& b) {
-            if (a.Vertices().size() != b.Vertices().size() ||
-                std::memcmp(a.Vertices().data(), b.Vertices().data(),
-                            a.Vertices().size() * sizeof(a.Vertices()[0])))
-                return false;
-            for (int l = 0; l < kRenderLayerCount; l++)
-                if (a.Indices(static_cast<RenderLayer>(l)) != b.Indices(static_cast<RenderLayer>(l)))
-                    return false;
-            if (a.Sections().size() != b.Sections().size())
-                return false;
-            for (size_t i = 0; i < a.Sections().size(); i++) {
-                const MeshSection &x = a.Sections()[i], &y = b.Sections()[i];
-                if (x.sy != y.sy || x.start != y.start || x.count != y.count || x.faces != y.faces)
-                    return false;
-            }
-            return true;
-        };
+        enum class EditKind { SurfaceOffset, Absolute, DigShaft };
         struct Edit {
-            const char* what;
+            const char* description;
             int x, z;
-            int y;
-            uint16_t id;
+            EditKind kind;
+            int height;
+            uint16_t block;
         };
         const ChunkPos col{0, 0};
-        const int sx = 5, sz = 7;
-        const Edit edits[] = {{"block on the surface", sx, sz, -2000 + 1, kStone},
-                              {"block removed at the surface", sx, sz, -2000 + 1, 0},
-                              {"block dug a section down", sx + 3, sz, -2000 - 20, 0},
-                              {"block dug deep", sx + 1, sz + 2, -40, 0},
-                              {"shaft opened down to a cave", sx + 4, sz + 4, 0, 0},
-                              {"shaft capped (relights below)", sx + 4, sz + 4, -2000 + 1, kStone},
-                              {"block at the chunk edge", 15, sz, -2000 + 1, kLog},
-                              {"neighbour chunk edit at the border", 16, sz, -2000 + 1, kLog},
-                              {"water placed", sx + 2, sz + 5, -2000 + 1, kWater},
-                              {"leaves placed", sx + 6, sz + 1, -2000 + 2, kLeaves}};
+        constexpr int sx = 5, sz = 7;
+        const Edit edits[] = {
+            {"block on the surface", sx, sz, EditKind::SurfaceOffset, 1, blocks.stone},
+            {"block removed at the surface", sx, sz, EditKind::SurfaceOffset, 1, 0},
+            {"block dug a section down", sx + 3, sz, EditKind::SurfaceOffset, -20, 0},
+            {"block dug deep", sx + 1, sz + 2, EditKind::Absolute, -40, 0},
+            {"shaft opened down to a cave", sx + 4, sz + 4, EditKind::DigShaft, 40, 0},
+            {"shaft capped (relights below)", sx + 4, sz + 4, EditKind::SurfaceOffset, 1, blocks.stone},
+            {"block at the chunk edge", 15, sz, EditKind::SurfaceOffset, 1, blocks.log},
+            {"neighbour chunk edit at the border", 16, sz, EditKind::SurfaceOffset, 1, blocks.log},
+            {"water placed", sx + 2, sz + 5, EditKind::SurfaceOffset, 1, blocks.water},
+            {"leaves placed", sx + 6, sz + 1, EditKind::SurfaceOffset, 2, blocks.leaves}};
         MeshReuse reuse;
         auto prev = std::make_shared<Tessellator>();
         prev->Begin();
@@ -400,15 +398,14 @@ namespace perlin {
         reuse.mesh = prev;
         int failures = 0;
         double fullMs = 0, partialMs = 0;
-        for (const Edit& e : edits) {
-            int y = e.y;
-            if (y < -1000)
-                y = Height(e.x, e.z) + (y + 2000);
-            if (e.y == 0) {
-                for (int d = 0; d < 40; d++)
-                    level.SetBlock(e.x, Height(e.x, e.z) - d, e.z, 0);
+        for (const Edit& edit : edits) {
+            if (edit.kind == EditKind::DigShaft) {
+                for (int depth = 0; depth < edit.height; ++depth)
+                    level.SetBlock(edit.x, Height(edit.x, edit.z) - depth, edit.z, edit.block);
             } else {
-                level.SetBlock(e.x, y, e.z, e.id);
+                const int y =
+                    edit.kind == EditKind::SurfaceOffset ? Height(edit.x, edit.z) + edit.height : edit.height;
+                level.SetBlock(edit.x, y, edit.z, edit.block);
             }
             Tessellator full;
             auto t0 = std::chrono::steady_clock::now();
@@ -424,9 +421,9 @@ namespace perlin {
             next->End();
             partialMs +=
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-            const bool ok = same(full, *next);
+            const bool ok = SameMesh(full, *next);
             failures += ok ? 0 : 1;
-            std::printf("[meshbench] %-38s %s (%d sections rebuilt, %d copied)\n", e.what,
+            std::printf("[meshbench] %-38s %s (%d sections rebuilt, %d copied)\n", edit.description,
                         ok ? "same" : "DIFFERS", reuse.rebuilt, reuse.copied);
             reuse.mesh = next;
         }

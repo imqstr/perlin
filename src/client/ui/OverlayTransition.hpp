@@ -1,4 +1,5 @@
 #pragma once
+#include "client/ui/Scene.hpp"
 #include <array>
 #include <chrono>
 #include <utility>
@@ -8,6 +9,15 @@ namespace perlin::ui {
     inline constexpr std::array<int, 4> kUiInputSlots{kSlotOverlay, kSlotPlugin, kSlotServer, kSlotDocument};
     inline constexpr std::array<int, 5> kUiDrawSlots{kSlotDocument, kSlotServer, kSlotPlugin, kSlotExit,
                                                      kSlotOverlay};
+
+    // Connection screens can run without a HUD update, leaving the last world's
+    // document and server controls cached beneath the overlay.
+    constexpr bool SlotVisible(int slot, Theme overlay) {
+        if (slot == kSlotOverlay || slot == kSlotPlugin)
+            return true;
+        return overlay != Theme::Loading && overlay != Theme::Download && overlay != Theme::Disconnect &&
+               overlay != Theme::Title;
+    }
 
     // An outgoing layer retains visuals only. The caller clears the previous
     // outgoing slot before moving the currently interactive document into it.

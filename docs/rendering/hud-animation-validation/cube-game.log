@@ -1,6 +1,0 @@
-GL_RENDERER=llvmpipe (LLVM 19.1.7, 256 bits) GL_VERSION=4.5 (Compatibility Profile) Mesa 25.0.7-2 window=2097154
-bitmap_font=Perlin_builtin_fallback
-build_ms=0.39811 eval_ms=62.7608 evaluated_nodes=614 visible_nodes=486
-scroll_content=257.25 scroll_viewport=182.2
-nodes=4830 batches=50 vertices=2708 missing_controls=0 unresolved_vars=0 missing_textures=1 custom_renderers=0
-missing texture: textures/ui/filled_progress_bar

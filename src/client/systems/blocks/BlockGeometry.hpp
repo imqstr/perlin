@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/blocks/BlockModels.hpp"
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -21,6 +22,11 @@ namespace perlin {
         friend struct MesherTestAccess;
 
     public:
+        struct MaterialLighting {
+            bool dimming = true;
+            float aoExponent = -1.0f;
+        };
+
         using FetchFn = std::function<int(const std::string& relPath, const std::string& root)>;
 
         void ScanPack(const std::string& packRoot, const std::string& blocksDir, const FetchFn& fetch);
@@ -34,12 +40,18 @@ namespace perlin {
             std::shared_lock lock(mutex);
             return blocks.empty();
         }
+        bool Has(const std::string& name) const {
+            std::shared_lock lock(mutex);
+            return blocks.contains(name);
+        }
         size_t Count() const {
             std::shared_lock lock(mutex);
             return blocks.size();
         }
 
         const ModelEntry* Find(uint16_t localId);
+        static std::vector<ModelQuad> CarriedCube(const std::array<int, 6>& tiles);
+        std::vector<ModelQuad> ItemQuads(const std::string& name, uint32_t runtimeId);
 
     private:
         struct Cube {
@@ -77,7 +89,7 @@ namespace perlin {
             std::string geometry;
             bool hasMaterials = false;
             std::unordered_map<std::string, int> tiles;
-            std::unordered_map<std::string, bool> dimming;
+            std::unordered_map<std::string, MaterialLighting> lighting;
 
             std::unordered_map<std::string, std::string> paths;
             std::unordered_map<std::string, int> cells;
@@ -87,12 +99,15 @@ namespace perlin {
         struct Block {
             Components base;
             std::vector<std::pair<std::string, Components>> perms;
+            bool cut = false; // every part of its sheets has a tile
         };
 
         void LoadGeometries(const std::string& dir);
-        void CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const;
+        // False when a geometry or a tile is still missing.
+        bool CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const;
         static void ReadPolyMesh(json::View mesh, Bone& bone);
         std::vector<ModelQuad> Bake(const Geometry& g, const Components& c) const;
+        const Geometry* ResolveGeometry(const std::string& identifier) const;
 
         std::unordered_map<std::string, Geometry> geometries;
         std::unordered_map<std::string, Block> blocks;

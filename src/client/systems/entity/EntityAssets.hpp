@@ -2,7 +2,7 @@
 #include <future>
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/attachable/RenderController.hpp"
 #include "client/systems/entity/Materials.hpp"
 
 #include <array>
@@ -11,21 +11,26 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
-namespace perlin::entity {
-    using ExprPtr = std::shared_ptr<molang::Expr>;
+namespace perlin {
+    class ServerPacks;
+}
 
+namespace perlin::entity {
     struct ClientEntityDef {
         std::string identifier;
         std::map<std::string, std::string> textures, geometries, animations, controllers;
-        std::map<std::string, std::string> materials;
+        std::map<std::string, std::string, std::less<>> materials;
 
         std::map<std::string, std::string> particleEffects;
         std::vector<ExprPtr> initialize, preAnimation;
         struct Animate {
             std::string name;
             ExprPtr weight;
+            // From the older list of controllers, not the one of animations.
+            bool controller = false;
         };
         std::vector<Animate> animate;
         ExprPtr scale;
@@ -40,38 +45,10 @@ namespace perlin::entity {
         bool ok = false;
     };
 
-    struct RenderControllerDef {
-        ExprPtr geometry;
-        std::vector<ExprPtr> textures;
-        std::shared_ptr<const molang::ArrayTable> arrays;
-        struct Part {
-            std::string pattern;
-            ExprPtr visible;
-        };
-        std::vector<Part> parts;
-        struct MaterialRule {
-            std::string pattern;
-            ExprPtr value;
-        };
-        std::vector<MaterialRule> materials;
-        ExprPtr color[4];
-        bool hasColor = false;
-        bool translucent = false;
-
-        bool ignoreLighting = false;
-        float lightMultiplier = 1.0f;
-
-        ExprPtr lightMultiplierExpr;
-
-        ExprPtr overlay[4], hurtColor[4], fireColor[4];
-        bool hasOverlay = false, hasHurtColor = false, hasFireColor = false;
-
-        ExprPtr uvOffset[2], uvScale[2];
-        bool hasUvAnim = false;
-    };
-
     class EntityAssets {
     public:
+        EntityAssets(ServerPacks& packs, material::Registry& materials)
+            : packs(packs), materials(materials) {}
         void Configure(const std::string& root);
         bool ConfigureAsync(const std::string& root);
         void SyncOverlays();
@@ -83,6 +60,14 @@ namespace perlin::entity {
             return revision;
         }
         const ClientEntityDef* Entity(const std::string& identifier, bool nativePlayer = false) const;
+        // The player of the packs with only the render controllers that they add, null without any.
+        const ClientEntityDef* PlayerExtras() const {
+            return playerExtras ? &*playerExtras : nullptr;
+        }
+        // A bone of the game's own player, its cape or its armor.
+        bool NativePlayerBone(const std::string& name) const {
+            return nativePlayerRig && nativePlayerRig->bones.contains(name);
+        }
         const RenderControllerDef* RenderController(const std::string& id, bool nativePlayer = false) const;
         const attachable::Geometry* Geometry(const std::string& id, bool nativePlayer) const;
         MaterialInfo Material(const std::string& name, bool nativePlayer) const;
@@ -91,6 +76,10 @@ namespace perlin::entity {
         attachable::AnimationLibrary animations;
         attachable::AnimationLibrary javaAnimationOverrides;
         attachable::GeometryLibrary geometries;
+        ActivePackSettings packSettings;
+        RenderResources Resources() const {
+            return {geometries, animations, controllers, revision, &packSettings};
+        }
         size_t EntityCount() const {
             return entities.size();
         }
@@ -102,13 +91,17 @@ namespace perlin::entity {
         bool Seat(const std::string& identifier, float& x, float& y, float& z) const;
 
     private:
+        ServerPacks& packs;
+        material::Registry& materials;
         struct NativePlayerRig {
             ClientEntityDef definition;
             std::unordered_map<std::string, RenderControllerDef> controllers;
             std::unordered_map<std::string, attachable::Geometry> geometries;
+            std::unordered_set<std::string> bones;
             std::unordered_map<std::string, MaterialInfo> materials;
         };
         void CaptureNativePlayerRig();
+        void CapturePlayerExtras();
         void LoadAll();
         void LoadDirectory(const std::string& dir, bool overlay);
         uint32_t overlayGeneration = 0;
@@ -118,6 +111,7 @@ namespace perlin::entity {
         std::unordered_map<std::string, ClientEntityDef> entities;
         std::unordered_map<std::string, RenderControllerDef> controllers;
         std::optional<NativePlayerRig> nativePlayerRig;
+        std::optional<ClientEntityDef> playerExtras;
         std::unordered_map<std::string, std::pair<float, float>> collisionBoxes;
         std::unordered_map<std::string, std::array<float, 3>> seats;
         std::shared_ptr<EntityAssets> staged;
@@ -127,6 +121,4 @@ namespace perlin::entity {
         material::Mode stagedMode = material::Mode::Fancy, loadedMode = material::Mode::Fancy;
         uint64_t revision = 0;
     };
-
-    std::string AfterDot(const std::string& ref);
 }

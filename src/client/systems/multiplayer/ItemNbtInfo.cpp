@@ -1,30 +1,44 @@
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "client/systems/multiplayer/ItemDamage.hpp"
 
+#include "util/Nbt.hpp"
+
 #include <cstring>
 
 namespace perlin {
     namespace {
+        constexpr int kMaxPayloadDepth = 32;
+        constexpr int kMaxEnchantments = 64;
+        constexpr int kMaxActiveEnchantmentId = 41;
+        constexpr int kMaxLoreLines = 64;
+        constexpr int kMaxStoredPages = 1024;
+        constexpr int kMaxStoredItems = 64;
+        constexpr uint8_t kLockInSlot = 1;
+
         struct Reader {
-            const std::vector<uint8_t>& b;
-            size_t p = 0;
-            bool net = false;
+            const std::vector<uint8_t>& bytes;
+            size_t offset = 0;
+            bool network = false;
             bool fail = false;
 
+            void Fail() {
+                fail = true;
+            }
+
             uint8_t U8() {
-                if (p >= b.size()) {
+                if (offset >= bytes.size()) {
                     fail = true;
                     return 0;
                 }
-                return b[p++];
+                return bytes[offset++];
             }
             uint64_t Var(int maxBytes) {
-                uint64_t v = 0;
+                uint64_t value = 0;
                 for (int i = 0; i < maxBytes; i++) {
-                    const uint8_t c = U8();
-                    v |= static_cast<uint64_t>(c & 0x7f) << (7 * i);
-                    if (!(c & 0x80))
-                        return v;
+                    const uint8_t byte = U8();
+                    value |= static_cast<uint64_t>(byte & 0x7f) << (7 * i);
+                    if (!(byte & 0x80))
+                        return value;
                     if (fail)
                         return 0;
                 }
@@ -32,199 +46,207 @@ namespace perlin {
                 return 0;
             }
             int16_t I16() {
-                if (p + 2 > b.size()) {
+                if (offset + 2 > bytes.size()) {
                     fail = true;
                     return 0;
                 }
-                int16_t v;
-                std::memcpy(&v, &b[p], 2);
-                p += 2;
-                return v;
+                int16_t value;
+                std::memcpy(&value, &bytes[offset], 2);
+                offset += 2;
+                return value;
             }
             int32_t I32() {
-                if (net) {
-                    const uint32_t r = static_cast<uint32_t>(Var(5));
-                    return static_cast<int32_t>((r >> 1) ^ (~(r & 1) + 1));
+                if (network) {
+                    const uint32_t encoded = static_cast<uint32_t>(Var(5));
+                    return static_cast<int32_t>((encoded >> 1) ^ (~(encoded & 1) + 1));
                 }
-                if (p + 4 > b.size()) {
+                if (offset + 4 > bytes.size()) {
                     fail = true;
                     return 0;
                 }
-                int32_t v;
-                std::memcpy(&v, &b[p], 4);
-                p += 4;
-                return v;
+                int32_t value;
+                std::memcpy(&value, &bytes[offset], 4);
+                offset += 4;
+                return value;
             }
             int64_t I64() {
-                if (net) {
-                    const uint64_t v = Var(10);
-                    return static_cast<int64_t>((v >> 1) ^ (uint64_t{0} - (v & 1)));
+                if (network) {
+                    const uint64_t value = Var(10);
+                    return static_cast<int64_t>((value >> 1) ^ (uint64_t{0} - (value & 1)));
                 }
-                if (p + 8 > b.size()) {
+                if (offset + 8 > bytes.size()) {
                     fail = true;
                     return 0;
                 }
-                int64_t v;
-                std::memcpy(&v, &b[p], 8);
-                p += 8;
-                return v;
+                int64_t value;
+                std::memcpy(&value, &bytes[offset], 8);
+                offset += 8;
+                return value;
             }
-            void Skip(size_t n) {
-                if (p + n > b.size()) {
+            void Skip(size_t length) {
+                if (offset + length > bytes.size()) {
                     fail = true;
                     return;
                 }
-                p += n;
+                offset += length;
             }
+            void SkipLong() {
+                if (network)
+                    Var(10);
+                else
+                    Skip(8);
+            }
+
             std::string Str() {
-                size_t n = net ? static_cast<size_t>(Var(5)) : static_cast<uint16_t>(I16());
-                if (fail || p + n > b.size()) {
+                const size_t length = network ? static_cast<size_t>(Var(5)) : static_cast<uint16_t>(I16());
+                if (fail || offset + length > bytes.size()) {
                     fail = true;
                     return {};
                 }
-                std::string s(reinterpret_cast<const char*>(b.data() + p), n);
-                p += n;
-                return s;
+                std::string text(reinterpret_cast<const char*>(bytes.data() + offset), length);
+                offset += length;
+                return text;
             }
         };
 
-        struct Walk {
-            Reader r;
+        struct ItemNbtWalker {
+            Reader reader;
             ItemNbtInfo info;
             int depth = 0;
             bool readBook = false;
 
             void SkipPayload(uint8_t type) {
-                if (r.fail || depth > 32)
-                    return r.fail = true, void();
+                if (reader.fail || depth > kMaxPayloadDepth)
+                    return reader.Fail();
                 switch (type) {
-                case 1:
-                    r.Skip(1);
+                case nbt::Byte:
+                    reader.Skip(1);
                     break;
-                case 2:
-                    r.Skip(2);
+                case nbt::Short:
+                    reader.Skip(2);
                     break;
-                case 3:
-                    r.I32();
+                case nbt::Int:
+                    reader.I32();
                     break;
-                case 4:
-                    r.net ? static_cast<void>(r.Var(10)) : r.Skip(8);
+                case nbt::Long:
+                    reader.SkipLong();
                     break;
-                case 5:
-                    r.Skip(4);
+                case nbt::Float:
+                    reader.Skip(4);
                     break;
-                case 6:
-                    r.Skip(8);
+                case nbt::Double:
+                    reader.Skip(8);
                     break;
-                case 7: {
-                    const int32_t n = r.I32();
-                    if (n < 0)
-                        return r.fail = true, void();
-                    r.Skip(static_cast<size_t>(n));
+                case nbt::ByteArray: {
+                    const int32_t count = reader.I32();
+                    if (count < 0)
+                        return reader.Fail();
+                    reader.Skip(static_cast<size_t>(count));
                     break;
                 }
-                case 8:
-                    r.Str();
+                case nbt::String:
+                    reader.Str();
                     break;
-                case 9: {
-                    const uint8_t t = r.U8();
-                    const int32_t n = r.I32();
-                    if (n < 0)
-                        return r.fail = true, void();
+                case nbt::List: {
+                    const uint8_t elementType = reader.U8();
+                    const int32_t count = reader.I32();
+                    if (count < 0)
+                        return reader.Fail();
                     depth++;
-                    for (int32_t i = 0; i < n && !r.fail; i++)
-                        SkipPayload(t);
+                    for (int32_t i = 0; i < count && !reader.fail; i++)
+                        SkipPayload(elementType);
                     depth--;
                     break;
                 }
-                case 10: {
+                case nbt::Compound: {
                     depth++;
-                    while (!r.fail) {
-                        const uint8_t t = r.U8();
-                        if (t == 0)
+                    while (!reader.fail) {
+                        const uint8_t type = reader.U8();
+                        if (type == nbt::End)
                             break;
-                        r.Str();
-                        SkipPayload(t);
+                        reader.Str();
+                        SkipPayload(type);
                     }
                     depth--;
                     break;
                 }
-                case 11: {
-                    const int32_t n = r.I32();
-                    if (n < 0)
-                        return r.fail = true, void();
-                    for (int32_t i = 0; i < n && !r.fail; i++)
-                        r.I32();
+                case nbt::IntArray: {
+                    const int32_t count = reader.I32();
+                    if (count < 0)
+                        return reader.Fail();
+                    for (int32_t i = 0; i < count && !reader.fail; i++)
+                        reader.I32();
                     break;
                 }
-                case 12: {
-                    const int32_t n = r.I32();
-                    if (n < 0)
-                        return r.fail = true, void();
-                    for (int32_t i = 0; i < n && !r.fail; i++)
-                        r.net ? static_cast<void>(r.Var(10)) : r.Skip(8);
+                case nbt::LongArray: {
+                    const int32_t count = reader.I32();
+                    if (count < 0)
+                        return reader.Fail();
+                    for (int32_t i = 0; i < count && !reader.fail; i++)
+                        reader.SkipLong();
                     break;
                 }
                 default:
-                    r.fail = true;
+                    reader.fail = true;
                     break;
                 }
             }
 
             void Enchants(bool active) {
-                const uint8_t t = r.U8();
-                const int32_t n = r.I32();
-                if (t != 10 || n < 0 || n > 64)
-                    return r.fail = true, void();
-                for (int32_t i = 0; i < n && !r.fail; i++) {
-                    int id = -1, lvl = 0;
+                const uint8_t type = reader.U8();
+                const int32_t count = reader.I32();
+                if (type != nbt::Compound || count < 0 || count > kMaxEnchantments)
+                    return reader.Fail();
+                for (int32_t i = 0; i < count && !reader.fail; i++) {
+                    int id = -1;
+                    int level = 0;
                     bool hasId = false;
-                    while (!r.fail) {
-                        const uint8_t ct = r.U8();
-                        if (ct == 0)
+                    while (!reader.fail) {
+                        const uint8_t fieldType = reader.U8();
+                        if (fieldType == nbt::End)
                             break;
-                        const std::string name = r.Str();
-                        if (ct == 2 && name == "id") {
-                            id = r.I16();
+                        const std::string name = reader.Str();
+                        if (fieldType == nbt::Short && name == "id") {
+                            id = reader.I16();
                             hasId = true;
-                        } else if (ct == 2 && name == "lvl")
-                            lvl = r.I16();
+                        } else if (fieldType == nbt::Short && name == "lvl")
+                            level = reader.I16();
                         else
-                            SkipPayload(ct);
+                            SkipPayload(fieldType);
                     }
                     if (id >= 0)
-                        info.enchants.emplace_back(id, lvl);
+                        info.enchants.emplace_back(id, level);
                     if (active) {
                         // ItemEnchants::_fromList narrows its ShortTag id to
                         // an unsigned byte and ignores ids outside its table.
                         const int nativeId = hasId ? static_cast<uint8_t>(id) : 0;
-                        if (nativeId <= 41)
-                            info.activeEnchants.emplace_back(nativeId, lvl);
+                        if (nativeId <= kMaxActiveEnchantmentId)
+                            info.activeEnchants.emplace_back(nativeId, level);
                     }
                 }
             }
 
             void Display() {
-                while (!r.fail) {
-                    const uint8_t t = r.U8();
-                    if (t == 0)
+                while (!reader.fail) {
+                    const uint8_t type = reader.U8();
+                    if (type == nbt::End)
                         break;
-                    const std::string name = r.Str();
-                    if (t == 8 && name == "Name")
-                        info.customName = r.Str();
-                    else if (t == 9 && name == "Lore") {
-                        const uint8_t et = r.U8();
-                        const int32_t n = r.I32();
-                        if (n < 0 || n > 64)
-                            return r.fail = true, void();
-                        for (int32_t i = 0; i < n && !r.fail; i++) {
-                            if (et == 8)
-                                info.lore.push_back(r.Str());
+                    const std::string name = reader.Str();
+                    if (type == nbt::String && name == "Name")
+                        info.customName = reader.Str();
+                    else if (type == nbt::List && name == "Lore") {
+                        const uint8_t elementType = reader.U8();
+                        const int32_t count = reader.I32();
+                        if (count < 0 || count > kMaxLoreLines)
+                            return reader.Fail();
+                        for (int32_t i = 0; i < count && !reader.fail; i++) {
+                            if (elementType == nbt::String)
+                                info.lore.push_back(reader.Str());
                             else
-                                SkipPayload(et);
+                                SkipPayload(elementType);
                         }
                     } else
-                        SkipPayload(t);
+                        SkipPayload(type);
                 }
             }
 
@@ -232,21 +254,21 @@ namespace perlin {
                 info.chargedItemName.clear();
                 info.chargedItemCount = 0;
                 ++depth;
-                while (!r.fail) {
-                    const uint8_t type = r.U8();
-                    if (type == 0)
+                while (!reader.fail) {
+                    const uint8_t type = reader.U8();
+                    if (type == nbt::End)
                         break;
-                    const std::string name = r.Str();
+                    const std::string name = reader.Str();
                     if (name == "Name") {
                         info.chargedItemName.clear();
-                        if (type == 8)
-                            info.chargedItemName = r.Str();
+                        if (type == nbt::String)
+                            info.chargedItemName = reader.Str();
                         else
                             SkipPayload(type);
                     } else if (name == "Count") {
                         info.chargedItemCount = 0;
-                        if (type == 1)
-                            info.chargedItemCount = r.U8();
+                        if (type == nbt::Byte)
+                            info.chargedItemCount = reader.U8();
                         else
                             SkipPayload(type);
                     } else {
@@ -256,27 +278,79 @@ namespace perlin {
                 --depth;
             }
 
+            // Calls field(type, name) for each tag. It reads the tag or returns false to skip it.
+            template <class Field> void Tags(Field field) {
+                ++depth;
+                while (!reader.fail) {
+                    const uint8_t type = reader.U8();
+                    if (type == nbt::End)
+                        break;
+                    const std::string name = reader.Str();
+                    if (!field(type, name))
+                        SkipPayload(type);
+                }
+                --depth;
+            }
+
+            void StoredItems() {
+                const uint8_t type = reader.U8();
+                const int32_t count = reader.I32();
+                if (count < 0 || count > kMaxStoredItems || (type != nbt::Compound && count > 0))
+                    return reader.Fail();
+                for (int32_t i = 0; i < count && !reader.fail; ++i) {
+                    StoredItem item;
+                    const auto display = [&](uint8_t type, const std::string& name) {
+                        if (type != nbt::String || name != "Name")
+                            return false;
+                        item.customName = reader.Str();
+                        return true;
+                    };
+                    const auto extra = [&](uint8_t type, const std::string& name) {
+                        if (type != nbt::Compound || name != "display")
+                            return false;
+                        Tags(display);
+                        return true;
+                    };
+                    Tags([&](uint8_t type, const std::string& name) {
+                        if (type == nbt::String && name == "Name")
+                            item.name = reader.Str();
+                        else if (type == nbt::Byte && name == "Count")
+                            item.count = reader.U8();
+                        else if (type == nbt::Short && name == "Damage")
+                            item.aux = reader.I16();
+                        else if (type == nbt::Compound && name == "tag")
+                            Tags(extra);
+                        else
+                            return false;
+                        return true;
+                    });
+                    if (!item.name.empty() && item.count > 0)
+                        info.contents.push_back(std::move(item));
+                }
+            }
+
             void BookPages() {
-                const uint8_t type = r.U8();
-                const int32_t count = r.I32();
-                if (count < 0 || count > 1024 || (type != 10 && type != 8 && !(type == 0 && count == 0))) {
-                    r.fail = true;
+                const uint8_t type = reader.U8();
+                const int32_t count = reader.I32();
+                if (count < 0 || count > kMaxStoredPages ||
+                    (type != nbt::Compound && type != nbt::String && !(type == nbt::End && count == 0))) {
+                    reader.fail = true;
                     return;
                 }
-                for (int32_t i = 0; i < count && !r.fail; ++i) {
+                for (int32_t i = 0; i < count && !reader.fail; ++i) {
                     book::Page page;
-                    if (type == 8)
-                        page.text = r.Str();
+                    if (type == nbt::String)
+                        page.text = reader.Str();
                     else {
-                        while (!r.fail) {
-                            const auto tag = r.U8();
-                            if (!tag)
+                        while (!reader.fail) {
+                            const auto tag = reader.U8();
+                            if (tag == nbt::End)
                                 break;
-                            const auto name = r.Str();
-                            if (tag == 8 && name == "text")
-                                page.text = r.Str();
-                            else if (tag == 8 && name == "photoName")
-                                page.photo = r.Str();
+                            const auto name = reader.Str();
+                            if (tag == nbt::String && name == "text")
+                                page.text = reader.Str();
+                            else if (tag == nbt::String && name == "photoName")
+                                page.photo = reader.Str();
                             else
                                 SkipPayload(tag);
                         }
@@ -286,58 +360,60 @@ namespace perlin {
             }
 
             bool Run() {
-                if (r.U8() != 10)
+                if (reader.U8() != nbt::Compound)
                     return false;
-                r.Str();
-                while (!r.fail) {
-                    const uint8_t t = r.U8();
-                    if (t == 0)
+                reader.Str();
+                while (!reader.fail) {
+                    const uint8_t type = reader.U8();
+                    if (type == nbt::End)
                         break;
-                    const std::string name = r.Str();
+                    const std::string name = reader.Str();
                     info.tagCount++;
-                    if (t == 2 && name == "Damage") {
+                    if (type == nbt::Short && name == "Damage") {
                         info.hasDamage = true;
-                        info.damageTagType = t;
-                        info.damage = r.I16();
-                    } else if (t == 3 && name == "Damage") {
+                        info.damageTagType = type;
+                        info.damage = reader.I16();
+                    } else if (type == nbt::Int && name == "Damage") {
                         info.hasDamage = true;
-                        info.damageTagType = t;
-                        info.damage = r.I32();
-                    } else if (t == 1 && name == "minecraft:item_lock") {
-                        info.lockedInSlot = r.U8() == 1;
-                    } else if (t == 3 && name == "customColor") {
-                        info.color = r.I32();
+                        info.damageTagType = type;
+                        info.damage = reader.I32();
+                    } else if (type == nbt::Byte && name == "minecraft:item_lock") {
+                        info.lockedInSlot = reader.U8() == kLockInSlot;
+                    } else if (type == nbt::Int && name == "customColor") {
+                        info.color = reader.I32();
                         info.hasColor = true;
-                    } else if (t == 4 && name == "map_uuid") {
-                        info.mapId = r.I64();
-                    } else if (t == 9 && (name == "ench" || name == "StoredEnchantments"))
+                    } else if (type == nbt::Long && name == "map_uuid") {
+                        info.mapId = reader.I64();
+                    } else if (type == nbt::List && (name == "ench" || name == "StoredEnchantments"))
                         Enchants(name == "ench");
-                    else if (readBook && t == 9 && name == "pages")
+                    else if (type == nbt::List && name == "Items")
+                        StoredItems();
+                    else if (readBook && type == nbt::List && name == "pages")
                         BookPages();
-                    else if (readBook && t == 8 && name == "title")
-                        info.bookTitle = r.Str();
-                    else if (readBook && t == 8 && name == "author")
-                        info.bookAuthor = r.Str();
-                    else if (t == 10 && name == "display")
+                    else if (readBook && type == nbt::String && name == "title")
+                        info.bookTitle = reader.Str();
+                    else if (readBook && type == nbt::String && name == "author")
+                        info.bookAuthor = reader.Str();
+                    else if (type == nbt::Compound && name == "display")
                         Display();
-                    else if (t == 10 && name == "chargedItem")
+                    else if (type == nbt::Compound && name == "chargedItem")
                         ChargedItem();
                     else
-                        SkipPayload(t);
+                        SkipPayload(type);
                 }
                 // The item codec supplies exactly one NBT root. Requiring its
                 // full extent also prevents a malformed little-endian root
                 // from looking like an empty network-NBT root on fallback.
-                return !r.fail && r.p == r.b.size();
+                return !reader.fail && reader.offset == reader.bytes.size();
             }
         };
 
-        bool Attempt(const std::vector<uint8_t>& bytes, bool net, ItemNbtInfo& out, bool readBook) {
-            Walk w{Reader{bytes, 0, net, false}, {}, 0, readBook};
-            if (!w.Run())
+        bool Attempt(const std::vector<uint8_t>& bytes, bool network, ItemNbtInfo& out, bool readBook) {
+            ItemNbtWalker walk{Reader{bytes, 0, network, false}, {}, 0, readBook};
+            if (!walk.Run())
                 return false;
-            w.info.ok = true;
-            out = std::move(w.info);
+            walk.info.ok = true;
+            out = std::move(walk.info);
             return true;
         }
     }
@@ -367,48 +443,48 @@ namespace perlin {
     }
 
     bool SetItemNbtDamage(std::vector<uint8_t>& bytes, int16_t damage) {
-        static const std::vector<uint8_t> emptyCompound{10, 0, 0, 0};
+        static const std::vector<uint8_t> emptyCompound{nbt::Compound, 0, 0, nbt::End};
         const auto& source = bytes.empty() ? emptyCompound : bytes;
-        Walk walk{Reader{source, 0, false, false}, {}, 0};
-        if (walk.r.U8() != 10)
+        ItemNbtWalker walk{Reader{source, 0, false, false}, {}, 0};
+        if (walk.reader.U8() != nbt::Compound)
             return false;
-        walk.r.Str();
-        if (walk.r.fail)
+        walk.reader.Str();
+        if (walk.reader.fail)
             return false;
 
-        std::vector<uint8_t> result(source.begin(), source.begin() + walk.r.p);
+        std::vector<uint8_t> result(source.begin(), source.begin() + walk.reader.offset);
         const auto appendDamage = [&] {
-            static constexpr uint8_t name[]{3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e'};
+            static constexpr uint8_t name[]{nbt::Int, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e'};
             result.insert(result.end(), std::begin(name), std::end(name));
             const uint32_t value = static_cast<uint32_t>(static_cast<int32_t>(damage));
             for (unsigned shift = 0; shift < 32; shift += 8)
                 result.push_back(static_cast<uint8_t>(value >> shift));
         };
         bool replaced = false;
-        while (!walk.r.fail) {
-            const size_t start = walk.r.p;
-            const uint8_t type = walk.r.U8();
-            if (walk.r.fail)
+        while (!walk.reader.fail) {
+            const size_t start = walk.reader.offset;
+            const uint8_t type = walk.reader.U8();
+            if (walk.reader.fail)
                 return false;
-            if (type == 0) {
-                if (walk.r.p != source.size())
+            if (type == nbt::End) {
+                if (walk.reader.offset != source.size())
                     return false;
                 if (!replaced)
                     appendDamage();
-                result.push_back(0);
+                result.push_back(nbt::End);
                 bytes = std::move(result);
                 return true;
             }
-            const std::string name = walk.r.Str();
+            const std::string name = walk.reader.Str();
             walk.SkipPayload(type);
-            if (walk.r.fail)
+            if (walk.reader.fail)
                 return false;
             if (name == "Damage") {
                 if (!replaced)
                     appendDamage();
                 replaced = true;
             } else {
-                result.insert(result.end(), source.begin() + start, source.begin() + walk.r.p);
+                result.insert(result.end(), source.begin() + start, source.begin() + walk.reader.offset);
             }
         }
         return false;

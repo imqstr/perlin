@@ -1,11 +1,52 @@
 # Nightly builds and auto update
 
-Every push to `main` builds all platforms and replaces the assets of the `nightly` release:
+## Publishing
 
-Published builds carry their commit, build sequence, and repository. Main follows
-the nightly channel. Tagged builds follow the latest versioned release. Each
-download is matched to its format and architecture and checked against the
-release's SHA-256 manifest before installation.
+The root `VERSION` file contains the public version in `MAJOR.MINOR.PATCH` form.
+To publish a stable release, change that one value on `main` (for example from
+`0.1.0` to `0.1.1`), commit and push. The Build workflow creates the matching
+`v0.1.1` tag and GitHub release. An unchanged value skips stable publication. A lower
+version or an existing tag fails the publication check.
+
+Every commit pushed to `main` gets its own nightly, including commits pushed
+together. The push builds the tip directly so platform checks appear in the
+commit summary. Intermediate commits get separate archive builds that cannot
+replace the rolling nightly. A version bump also produces a separate stable build. The two
+builds follow their own update channels.
+The rolling [nightly prerelease](https://github.com/theperlinproject/perlin/releases/tag/nightly)
+contains the latest published packages. Release notes list any missing platforms.
+Pull requests and manual builds without a nightly revision do not publish.
+
+The workflow run number keeps installer upgrades ordered across channels and the
+public version reset. Keep the existing Build workflow and Android signing key.
+
+## Choosing a channel
+
+Stable installations check stable releases. To try the latest nightly, open
+**Options → Perlin Settings → App → Download latest nightly**. The download
+works with Auto Update off. Return to the title screen to confirm installation.
+Closing a stable client without confirming leaves it on stable. Installed
+nightlies follow the nightly channel. Choose **Return to stable** to switch back.
+**Nightly history** shows compatible packages from the ten most recent archived
+nightlies. The list fills as new builds publish. A missing platform is skipped.
+Xbox packages join their original build when available.
+
+Writable desktop ZIP installations and AppImages keep one previous installation
+after an in-game update. Choose **Restore previous** and confirm on the title
+screen. After three consecutive launches that fail before renderer startup,
+the next interactive launch offers recovery before loading the renderer.
+A rollback skips automatic updates through the build you rolled back from
+on clients with this feature. Turn off Auto Update to stay on an older build.
+
+Restoring the application does not restore world saves, packs, accounts or
+preferences. Back up worlds before opening them with an older client.
+For installer-managed versions, Perlin offers older packages for manual
+download. The OS may prevent downgrades, especially on Android and iOS.
+Perlin never uninstalls the app to force a downgrade.
+
+Published builds carry their commit, build sequence and repository. The native
+updater matches the package format and architecture and verifies the download
+against the release SHA-256 manifest. The web client opens the nightly release page.
 
 | Download | Update behavior |
 |---|---|

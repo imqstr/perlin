@@ -85,8 +85,6 @@ endif()
 
 add_compile_definitions(GLM_FORCE_DEPTH_ZERO_TO_ONE)
 
-set(PERLIN_BUILD_APP ON)
-
 if(EMSCRIPTEN)
     # Some dependencies (Tint, SPIRV-Tools, etc.) append -fno-exceptions.
     # Emscripten 4.0.10 otherwise selects JS SjLj for those translation units,

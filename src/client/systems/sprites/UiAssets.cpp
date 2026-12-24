@@ -1,13 +1,16 @@
 #include "client/systems/sprites/UiImagePath.hpp"
-#include "client/systems/model/DialFrames.hpp"
+#include "client/systems/sprites/PackFileLookup.hpp"
+#include "client/systems/hud/DialFrames.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
+#include "client/systems/sprites/IconCursor.hpp"
 #include "client/systems/sprites/ItemDisplay.hpp"
 #include "client/systems/sprites/SpecialItemModels.hpp"
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ItemVisualDefinition.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/item/Potions.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "util/Paths.hpp"
@@ -74,10 +77,23 @@ namespace perlin::ui {
         }
     }
 
+    const std::vector<ServerPacks::LookupRoot>& UiAssets::ImageRoots() const {
+        serverPacks.RefreshLookup(packRoots);
+        return packRoots.roots;
+    }
+
+    bool UiAssets::MayHaveAsset(const ServerPacks::LookupRoot& dir, const std::string& name) const {
+        return !dir.extracted || packFiles.MayExist(packRoots.version, dir.path, name);
+    }
+
     static uint64_t TextureGeneration() {
         return (static_cast<uint64_t>(ServerPacks::Instance().Generation()) << 32) ^
                TexturePack::Instance().Generation();
     }
+
+    UiAssets::UiAssets()
+        : serverPacks(ServerPacks::Instance()), texturePack(TexturePack::Instance()),
+          serverBlocks(ServerBlocks::Instance()) {}
 
     UiAssets& UiAssets::Instance() {
         static UiAssets instance;
@@ -86,8 +102,11 @@ namespace perlin::ui {
 
     void UiAssets::Configure(const std::string& vanillaRoot, const BlockLibrary* blockLibrary) {
         std::lock_guard lock(mutex);
-        if (root != vanillaRoot)
+        if (root != vanillaRoot) {
+            sizeCache.clear();
+            preparedImages.clear();
             RootGeneration().fetch_add(1, std::memory_order_release);
+        }
         root = vanillaRoot;
         blocks = blockLibrary;
         items.clear();
@@ -193,29 +212,35 @@ namespace perlin::ui {
 
     bool UiAssets::FindImage(const std::string& rel, Texture& out, bool includeVanilla) const {
         const auto candidates = UiImageCandidates(rel);
-        const auto dirs = ServerPacks::Instance().Directories();
+        const auto& dirs = ImageRoots();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             for (const auto& name : candidates)
-                if (LoadTexture(*it + "/" + name, out))
+                if (MayHaveAsset(*it, name) && LoadTexture(it->path + "/" + name, out))
                     return true;
-        auto& pack = TexturePack::Instance();
+        auto& pack = texturePack;
         if (pack.Active() && pack.LoadCandidates(candidates, out))
             return true;
         if (includeVanilla && !root.empty())
             for (const auto& name : candidates)
                 if (LoadTexture(root + "/" + name, out))
                     return true;
-        return false;
+        // The game keeps its crosshair in the corner of the icon sheet.
+        Texture icons;
+        if (!rel.starts_with("textures/ui/cross_hair") ||
+            !FindImage("textures/gui/icons", icons, includeVanilla))
+            return false;
+        out = ui::BedrockCursorFromIcons(icons);
+        return out.width > 0;
     }
 
     bool UiAssets::FindImageSize(const std::string& rel, int& w, int& h) const {
         const auto candidates = UiImageCandidates(rel);
-        const auto dirs = ServerPacks::Instance().Directories();
+        const auto& dirs = ImageRoots();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             for (const auto& name : candidates)
-                if (ProbeTextureSize(*it + "/" + name, w, h))
+                if (MayHaveAsset(*it, name) && ProbeTextureSize(it->path + "/" + name, w, h))
                     return true;
-        auto& pack = TexturePack::Instance();
+        auto& pack = texturePack;
         if (pack.Active()) {
             Texture t; // packs can be archives: decode as FindImage does
             if (pack.LoadCandidates(candidates, t)) {
@@ -228,12 +253,72 @@ namespace perlin::ui {
             for (const auto& name : candidates)
                 if (ProbeTextureSize(root + "/" + name, w, h))
                     return true;
+        if (Texture cursor; rel.starts_with("textures/ui/cross_hair") && FindImage(rel, cursor)) {
+            w = cursor.width;
+            h = cursor.height;
+            return true;
+        }
         w = h = 0;
         return false;
     }
 
+    void UiAssets::PrepareHudImages(const std::string& vanilla, const std::vector<std::string>& paths) {
+        // This object belongs to the worker. Never hold the live UI mutex during file IO.
+        root = vanilla;
+        preparedGeneration = TextureGeneration();
+        // The first custom icon can otherwise walk every downloaded texture
+        // directory while painting the hotbar under the shared asset mutex.
+        LoadItemTextureTable();
+        BuildStemIndex();
+        size_t remaining = 8 * 1024 * 1024;
+        for (const auto& path : paths) {
+            if (preparedGeneration != TextureGeneration())
+                return;
+            Sidecar(path);
+            int w = 0, h = 0;
+            if (!ImageSize(path, w, h) || w <= 0 || h <= 0 || static_cast<uint64_t>(w) * h > remaining / 4)
+                continue;
+            Texture t;
+            if (FindImage(path, t) && t.pixels.size() <= remaining) {
+                remaining -= t.pixels.size();
+                preparedImages.emplace(path, std::move(t));
+            }
+        }
+    }
+
+    void UiAssets::PublishHudImages(UiAssets& prepared) {
+        std::lock_guard lock(mutex);
+        if (prepared.root != root || prepared.preparedGeneration != TextureGeneration())
+            return;
+        sizeGeneration = sidecarGeneration = preparedGeneration = prepared.preparedGeneration;
+        std::swap(packRoots, prepared.packRoots);
+        std::swap(packFiles, prepared.packFiles);
+        sizeCache.swap(prepared.sizeCache);
+        sidecars.swap(prepared.sidecars);
+        preparedImages.swap(prepared.preparedImages);
+        itemTextures.swap(prepared.itemTextures);
+        itemTableLoaded = prepared.itemTableLoaded;
+        itemTableGeneration = prepared.itemTableGeneration;
+        stemIndex.swap(prepared.stemIndex);
+        stemIndexBuilt = prepared.stemIndexBuilt;
+    }
+
+    bool UiAssets::DecodeDetached(const std::string& vanilla, const std::string& rel, Texture& out) {
+        // Decoder threads own their directory caches. No file IO or pixel decoding
+        // while holding the live HUD's asset lock. The pack archive has its own lock.
+        static thread_local UiAssets reader;
+        reader.root = vanilla;
+        return reader.FindImage(rel, out);
+    }
+
     bool UiAssets::Image(const std::string& rel, Texture& out) {
         std::lock_guard lock(mutex);
+        if (!preparedImages.empty() && preparedGeneration == TextureGeneration()) {
+            if (auto entry = preparedImages.extract(rel)) {
+                out = std::move(entry.mapped());
+                return true;
+            }
+        }
         return FindImage(rel, out);
     }
 
@@ -245,8 +330,13 @@ namespace perlin::ui {
     bool UiAssets::ModelTexture(const std::string& rel, Texture& out) {
         if (Image(rel, out) && out.width > 0)
             return true;
-        return rel.find('/') == std::string::npos && LoadTexture(paths::DataDir() + "/assets/" + rel, out) &&
-               out.width > 0;
+        if (rel.find('/') == std::string::npos && LoadTexture(paths::DataDir() + "/assets/" + rel, out) &&
+            out.width > 0)
+            return true;
+        for (const auto& name : UiImageCandidates("java/" + rel))
+            if (LoadTexture(paths::DataDir() + "/assets/" + name, out) && out.width > 0)
+                return true;
+        return false;
     }
 
     bool UiAssets::ImageSize(const std::string& rel, int& w, int& h) {
@@ -264,8 +354,7 @@ namespace perlin::ui {
         std::string base = rel;
         if (fs::path(base).extension().empty())
             base += ".png";
-        const bool layered =
-            TexturePack::Instance().Active() || !ServerPacks::Instance().Directories().empty();
+        const bool layered = texturePack.Active() || !ImageRoots().empty();
         if (!layered) {
             std::ifstream f(root + "/" + base, std::ios::binary);
             unsigned char b[24];
@@ -305,14 +394,15 @@ namespace perlin::ui {
             base.resize(base.size() - extension.size());
         std::string text;
         bool found = false;
-        const auto dirs = ServerPacks::Instance().Directories();
+        const std::string metadata = base + ".json";
+        const auto& dirs = ImageRoots();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
-            if (Slurp(*it + "/" + base + ".json", text)) {
+            if (MayHaveAsset(*it, metadata) && Slurp(it->path + "/" + metadata, text)) {
                 found = true;
                 break;
             }
-        if (!found && TexturePack::Instance().Active()) {
-            const std::vector<std::string> layers = TexturePack::Instance().ReadTextLayers(base + ".json");
+        if (!found && texturePack.Active()) {
+            const std::vector<std::string> layers = texturePack.ReadTextLayers(base + ".json");
             if (!layers.empty()) {
                 text = layers.front();
                 found = true;
@@ -337,30 +427,14 @@ namespace perlin::ui {
 
     std::string UiAssets::ItemName(const std::string& identifier, int aux) {
         const std::string name = std::string(str::StripAnyNamespace(identifier));
-        const bool splash = name == "splash_potion", linger = name == "lingering_potion";
-        if (name == "potion" || splash || linger) {
-            static const char* kBase[] = {
-                "emptyPotion",    "mundane",     "mundane",        "thick",          "awkward",
-                "nightVision",    "nightVision", "invisibility",   "invisibility",   "jump",
-                "jump",           "jump",        "fireResistance", "fireResistance", "moveSpeed",
-                "moveSpeed",      "moveSpeed",   "moveSlowdown",   "moveSlowdown",   "waterBreathing",
-                "waterBreathing", "heal",        "heal",           "harm",           "harm",
-                "poison",         "poison",      "poison",         "regeneration",   "regeneration",
-                "regeneration",   "damageBoost", "damageBoost",    "damageBoost",    "weakness",
-                "weakness",       "wither",      "turtleMaster",   "turtleMaster",   "turtleMaster",
-                "slowFalling",    "slowFalling", "moveSlowdown",   "windCharged",    "weaving",
-                "oozing",         "infested"};
-            if (aux >= 0 && aux < static_cast<int>(sizeof(kBase) / sizeof(kBase[0]))) {
-                std::string key = std::string("potion.") + kBase[aux];
-                if (aux == 2)
-                    key += ".extended";
-                key += splash ? ".splash.name" : linger ? ".linger.name" : ".name";
-                std::string text;
-                if (i18n::Lang::Get().Find(key, text))
-                    return text;
-            }
-        }
+        std::string text;
+        if (const auto key = items::potionNameKey(name, aux); key && i18n::Lang::Get().Find(*key, text))
+            return text;
         return ItemName(identifier);
+    }
+
+    std::optional<bool> UiAssets::HandEquipped(const std::string& identifier) const {
+        return serverBlocks.ItemRules(identifier).handEquipped;
     }
 
     std::string UiAssets::ItemName(const std::string& identifier) {
@@ -371,7 +445,7 @@ namespace perlin::ui {
             if (i18n::Lang::Get().Find(std::string(prefix) + identifier + ".name", text))
                 return text;
         CustomItemDef custom;
-        if (ServerBlocks::Instance().Item(identifier, custom) && !custom.displayName.empty()) {
+        if (serverBlocks.Item(identifier, custom) && !custom.displayName.empty()) {
             if (i18n::Lang::Get().Find(custom.displayName, text))
                 return text;
             return custom.displayName;
@@ -402,7 +476,7 @@ namespace perlin::ui {
     }
 
     void UiAssets::LoadItemTextureTable() {
-        const uint32_t generation = ServerPacks::Instance().Generation();
+        const uint32_t generation = serverPacks.Generation();
         if (itemTableLoaded && generation == itemTableGeneration)
             return;
         if (itemTableLoaded) {
@@ -413,7 +487,7 @@ namespace perlin::ui {
         itemTableLoaded = true;
         itemTableGeneration = generation;
         std::vector<std::string> files = {root + "/textures/item_texture.json"};
-        for (const std::string& dir : ServerPacks::Instance().Directories())
+        for (const std::string& dir : serverPacks.Directories())
             files.push_back(dir + "/textures/item_texture.json");
         for (const std::string& file : files) {
             std::string text;
@@ -474,6 +548,10 @@ namespace perlin::ui {
                 }
             }
         }
+        if (const auto* potion = items::potionItem(name, aux)) {
+            candidates.emplace_back(potion->pictures);
+            aux = items::potionFrame(*potion, aux);
+        }
         candidates.push_back(name);
         const auto replaceWord = [&](const std::string& from, const std::string& to) {
             std::string s;
@@ -498,7 +576,6 @@ namespace perlin::ui {
                 {"tropical_fish", "clownfish"},
                 {"enchanted_golden_apple", "apple_golden"},
                 {"melon_slice", "melon"},
-                {"potion", "potion_bottle_drinkable"},
                 {"glass_bottle", "potion_bottle_empty"},
                 {"milk_bucket", "bucket_milk"},
                 {"tropical_fish_bucket", "bucket_tropical"},
@@ -516,8 +593,6 @@ namespace perlin::ui {
                 {"totem_of_undying", "totem"},
                 {"fire_charge", "fireball"},
                 {"firework_rocket", "fireworks"},
-                {"splash_potion", "potion_bottle_splash"},
-                {"lingering_potion", "potion_bottle_lingering"},
                 {"oak_sign", "sign"},
                 {"popped_chorus_fruit", "chorus_fruit_popped"},
                 {"sugar_cane", "reeds"},
@@ -580,7 +655,16 @@ namespace perlin::ui {
                 path = "textures/items/" + c;
             }
             Texture t;
-            if (!FindImage(path, t) && !FindImage("textures/items/spawn_eggs/" + c, t)) {
+            bool found = FindImage(path, t);
+            if (!found) {
+                for (const char* sub : {"spawn_eggs/", "candles/", "harness/", "spear/", "nautilus_armor/"}) {
+                    if (FindImage(std::string("textures/items/") + sub + c, t)) {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (!found) {
                 if (it == itemTextures.end() ||
                     !FindImage(it->second[static_cast<size_t>(
                                    std::clamp(aux, 0, static_cast<int>(it->second.size()) - 1))],

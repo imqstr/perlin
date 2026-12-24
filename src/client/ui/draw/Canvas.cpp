@@ -18,8 +18,8 @@ namespace perlin::ui::draw {
         }
     }
 
-    Canvas::Canvas(TextureSource& textures, std::vector<Batch>& out)
-        : tex(textures), out(out), device(std::max(1, textures.Device())) {
+    Canvas::Canvas(TextureSource& textures, std::vector<Batch>& out, std::vector<Batch>* spare)
+        : tex(textures), out(out), spare(spare), device(std::max(1, textures.Device())) {
         scissors.push_back({false, {0, 0, 0, 0}});
     }
 
@@ -54,6 +54,14 @@ namespace perlin::ui::draw {
         }
         Batch b;
         b.bounds = box;
+        // Only CPU storage is reusable. Never inherit a mesh handle, bounds or draw state.
+        if (spare && out.size() < spare->size()) {
+            auto& old = (*spare)[out.size()];
+            b.vertices.swap(old.vertices);
+            b.indices.swap(old.indices);
+            b.vertices.clear();
+            b.indices.clear();
+        }
         b.vertices.reserve(4);
         b.indices.reserve(6);
         b.texture = texture;
@@ -135,6 +143,16 @@ namespace perlin::ui::draw {
     void Canvas::Item(const std::string& key, float x, float y, float w, float h, float alpha, bool glint) {
         if (key.empty() || w <= 0 || h <= 0 || alpha <= 0)
             return;
+        // Custom models can extend beyond the slot. Cull before requesting
+        // their CPU bake only if even the expanded, snapped bounds are clipped.
+        if (scissors.back().on && shift < 0) {
+            constexpr float margin =
+                float(ui::kOverflowIconPx - ui::kOverflowIconSlotPx) / (2.f * ui::kOverflowIconSlotPx);
+            const float mx = w * margin, my = h * margin;
+            if (Outside({Snap(x - mx), Snap(y - my), Snap((x - mx) + (w + 2 * mx)),
+                         Snap((y - my) + (h + 2 * my))}))
+                return;
+        }
         const TexInfo t = tex.Get("mcicon:" + key);
         if (!t.handle) {
             starved = true;

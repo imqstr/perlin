@@ -1,12 +1,10 @@
 #pragma once
-#include <cstdint>
 #include <vector>
 
 namespace perlin::entity {
-    // Shadow primitives must precede foreground primitives for alpha blending.
-    // Both reference the same glyph vertex buffer and use identical draw state.
-    inline void FinishNametagGlyphs(std::vector<uint32_t>& shadowIndices,
-                                    const std::vector<uint32_t>& textIndices) {
-        shadowIndices.insert(shadowIndices.end(), textIndices.begin(), textIndices.end());
+    // Store shadow quads first so one shared quad index buffer preserves blend order.
+    template <class Vertex>
+    inline void FinishNametagGlyphs(std::vector<Vertex>& shadows, const std::vector<Vertex>& foreground) {
+        shadows.insert(shadows.end(), foreground.begin(), foreground.end());
     }
 }

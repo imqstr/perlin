@@ -153,7 +153,7 @@ namespace perlin::particle {
             return;
         }
 
-        particles.push_back(std::move(p));
+        Enqueue(p);
     }
 
     void ParticleSystem::CollectJavaSprite(const Particle& p, Quad quad, std::vector<Quad>& out) const {

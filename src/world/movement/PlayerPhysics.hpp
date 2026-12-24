@@ -1,14 +1,11 @@
 #pragma once
 #include <cstdint>
-#include "world/movement/PerlinCollision.hpp"
-#include "world/movement/PerlinVerticalMotion.hpp"
-#include "world/movement/PerlinMovementEffects.hpp"
-#include "world/movement/PerlinRotation.hpp"
-#include "world/movement/PerlinLanding.hpp"
-#include "world/movement/PerlinWorldCollision.hpp"
-#include "world/movement/PerlinBlockOffset.hpp"
-#include "world/movement/PerlinJump.hpp"
-#include "world/movement/PerlinScaffolding.hpp"
+#include "world/movement/LiquidWall.hpp"
+#include "world/movement/Collision.hpp"
+#include "world/movement/Landing.hpp"
+#include "world/movement/WorldCollision.hpp"
+#include "world/movement/BlockOffset.hpp"
+#include "world/movement/Scaffolding.hpp"
 
 #include <vector>
 
@@ -72,8 +69,13 @@ namespace perlin::physics {
         bool javaBedBounce = false;
         bool javaLilyPad = false;
         bool javaSuffocates = false;
+        std::optional<LiquidWall> liquidWall;
         bool Empty() const {
             return boxes.empty();
+        }
+        LiquidWall WallForLiquid() const {
+            const bool solid = !Empty() && !climbable && !web;
+            return liquidWall.value_or(solid ? kFullLiquidWall : kNoLiquidWall);
         }
         bds::Float3 OffsetAt(int x, int y, int z) const {
             return randomOffset ? bds::GenerateBlockOffset(*randomOffset, {x, y, z}) : bds::Float3{};
@@ -105,67 +107,19 @@ namespace perlin::physics {
     };
 
     struct Attributes {
+        // The older rounding of the server software that recorded some of our traces.
         bool currentMovementMath = true;
         float speed = 0.1f;
-        float flySpeed = 0.05f;
-        float verticalFlySpeed = 1.0f;
         std::optional<float> airDrag;
         std::optional<float> jumpHeight;
-        int jumpBoost = 0;
-        int levitation = 0;
-        bool slowFalling = false;
-        bool weaving = false;
         float maxAutoStep = static_cast<float>(kStepHeight);
         int waterWalkSpeedEnchant = 0;
         bool soulSpeed = false;
-        std::optional<float> waterDrag;
         std::optional<float> underwaterSpeed = 0.02f;
 
         float lavaSpeed = 0.02f;
-        bool dolphin = false;
 
         std::optional<float> airSpeed;
-    };
-
-    struct Input {
-        float forward = 0;
-        float strafe = 0;
-        bool jump = false;
-        bool immobile = false;
-        bool sneak = false;
-        bool sprint = false;
-        bool flying = false;
-
-        bool flyToggled = false;
-        bool flyUp = false;
-        bool flyDown = false;
-        bool flyUpSlow = false;
-        bool flyDownSlow = false;
-        bool noClip = false;
-        bool creativeFlight = false;
-        bool swimming = false;
-        bool headInWater = false;
-        float lookY = 0;
-        bool gliding = false;
-
-        bool glideLift = false;
-        float pitch = 0;
-        bool crawl = false;
-        bool forceCrouch = false;
-
-        int riptideLevel = 0;
-
-        std::vector<Box> mobBoxes;
-        bool overDescendableBlock = false;
-        bool inAscendableBlock = false;
-        bool canStandOnPowderSnow = false;
-        bool canClimb = true, wallClimbing = false;
-        bool pushTowardsClosestSpace = false;
-        uint8_t actorMovementFlags = 0;
-        bds::GravityFlags gravity;
-        std::vector<bds::MovementEffect> movementEffects;
-
-        std::optional<bds::Float3> mobIntent;
     };
 
     struct State {
@@ -179,56 +133,57 @@ namespace perlin::physics {
         bool horizontalCollisionZ = false;
         bool verticalCollision = false;
         bool collision = false;
-        bool collidableMobNear = false;
         bool inWater = false;
         bool inLava = false;
-        std::optional<uint32_t> waterSplashRequest;
         bool onClimbable = false;
         bool crawling = false;
         bool swimming = false;
         bool gliding = false;
 
         bool spinAttack = false;
-        int spinTicks = 0;
         float collisionHeight = static_cast<float>(kStandHeight);
-        float swimAmount = 0;
-        int jumpDelay = 0;
-        bool javaWebPending = false;
-        bool javaOutsideBorder = false;
-        float javaAirSpeed = 0.02f;
-        float javaWalkDistance = 0;
-        float javaPreviousWalkDistance = 0;
-        float stuckX = 0, stuckY = 0, stuckZ = 0;
 
-        float requestX = 0, requestZ = 0, requestFromX = 0, requestFromZ = 0;
         float fallDistance = 0;
-        bds::MovementEffects movementEffects;
-        bds::Rotation previousRotation;
-        bds::Float3 previousJumpPosition{};
-        std::optional<bds::Float3> restitution;
-
-        bds::RecoveryState recovery;
-        bool canAlwaysAutoStep = false;
 
         Box box;
         bool hasBox = false;
-        bool hasTeleported = false;
 
         bool HorizontalPose() const {
             return crawling || swimming || gliding || spinAttack;
         }
         double Height(bool sneaking) const {
-            if (mobSize)
-                return (*mobSize)[1];
+            if (bodySize)
+                return (*bodySize)[1];
             return HorizontalPose() ? kCrawlHeight : sneaking ? kSneakHeight : kStandHeight;
         }
 
-        std::optional<std::array<float, 2>> mobSize;
+        // The width and height of a mob, or those that the server gave the player.
+        std::optional<std::array<float, 2>> bodySize;
     };
+
+    inline bds::Float3 PositionOf(const State& state) {
+        return {static_cast<float>(state.x), static_cast<float>(state.y), static_cast<float>(state.z)};
+    }
+    inline bds::Float3 VelocityOf(const State& state) {
+        return {static_cast<float>(state.vx), static_cast<float>(state.vy), static_cast<float>(state.vz)};
+    }
+    inline void SetVelocity(State& state, bds::Float3 velocity) {
+        state.vx = velocity.x;
+        state.vy = velocity.y;
+        state.vz = velocity.z;
+    }
 
     Box BoundingBox(const State& state, bool sneaking);
     bool PoseFits(const State& state, const World& world, double height);
-    bool TouchingWater(const State& state, const World& world);
+    BlockShape FeetBlock(const State& state, const World& world);
+
+    constexpr uint32_t kWaterMaterial = 5, kLavaMaterial = 6;
+    constexpr uint32_t FluidMaterial(const BlockShape& block) {
+        return block.fluid == 1 ? kWaterMaterial : block.fluid == 2 ? kLavaMaterial : 0u;
+    }
+    // The fluid that the body is in, or 0.
+    uint32_t FluidAround(const World& world, const Box& body);
+    bool TouchesFluid(const World& world, const Box& box, uint32_t material);
 
     struct MoveVector {
         float forward = 0, strafe = 0;
@@ -236,8 +191,6 @@ namespace perlin::physics {
 
     MoveVector ProcessMoveInput(float forward, float strafe, bool sneaking, bool inWater,
                                 float itemUseModifier = 1.0f, float sneakScale = 0.3f);
-
-    float SneakSpeed(int swiftSneakLevel, bool sneaking);
 
     struct AttributeModifierValue {
         float amount = 0;
@@ -250,9 +203,6 @@ namespace perlin::physics {
     float RecalculateAttribute(const std::array<float, 3>& base,
                                const std::vector<AttributeModifierValue>& modifiers, float current,
                                std::array<float, 2>& limits);
-
-    // Returns whether a ground jump started during this tick.
-    bool Step(State& state, const Input& input, const Attributes& attributes, const World& world);
 
     struct BoxMove {
         float x = 0, y = 0, z = 0;

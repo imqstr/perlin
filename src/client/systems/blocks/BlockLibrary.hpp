@@ -28,6 +28,7 @@ namespace perlin {
         std::vector<int> varTop, varSide, varBottom;
         int sideTile[4] = {0, 0, 0, 0};
         float overlayFrac = 0;
+        float ambientOcclusionExponent = 1.0f;
         int overlayTile = 0;
         float tintR = 1, tintG = 1, tintB = 1;
         bool tintTop = false;
@@ -41,6 +42,8 @@ namespace perlin {
         Shape shape = Shape::Cube;
         bool cutout = false;
         std::string texTop, texSide, texBottom;
+        // The faces of a block shown as a cube in the hand: down, up, north, south, west, east.
+        std::array<int, 6> carriedFaces{};
     };
 
     class AppearanceBuilder;
@@ -260,6 +263,7 @@ namespace perlin {
                               const std::string& vanillaRpRoot);
         const BlockAppearance* FindVanillaBaseFor(const std::string& blockName) const;
         void StoreAppearance(const std::string& blockName, BlockAppearance appearance);
+        void StoreCustomAppearance(const std::string& blockName, BlockAppearance appearance);
         void AddCustomAppearance(const CustomBlockDef& def, const std::string& vanillaRpRoot);
         BlockTextureReadCache serverTextureReads;
         BlockTextureDirectoryIndex serverTextureIndex;

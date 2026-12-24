@@ -7,10 +7,14 @@
 #include <functional>
 #include <exception>
 #include <mutex>
+#include <span>
 #include <thread>
 #include <utility>
 
 namespace perlin {
+    class BatchCodec;
+    class PacketCipher;
+
     struct PreparedBatch {
         std::vector<uint8_t> bytes;
         NetworkClock::time_point received{}, decoding{}, ready{};
@@ -18,6 +22,10 @@ namespace perlin {
         std::string error;
         bool barrier = false;
     };
+
+    // Opens a batch and looks for a packet after which the owner must negotiate again.
+    PreparedBatch PrepareBatch(ReceivedBatch incoming, const BatchCodec& codec, PacketCipher* cipher,
+                               std::span<const uint32_t> barrierIds = {});
 
     // Exactly one receiver/decoder, preserving receive order. The owner alone
     // starts/stops/consumes the worker.

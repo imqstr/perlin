@@ -2,7 +2,7 @@
 #include "client/ui/Crosshair.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/ui/HudData.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/JsonUi.hpp"
 #include "client/ui/UiBackend.hpp"
 #include "client/ui/SceneEmit.hpp"
@@ -11,14 +11,22 @@
 #include <future>
 #include <memory>
 #include <string>
+#include <glm/vec2.hpp>
+#include <optional>
 #include <unordered_map>
 
 namespace perlin {
     class RenderContext;
+    class TexturePack;
 }
 
 namespace perlin::ui {
-    std::string ExtractPackUi(const std::string& dataDir, const std::string& folder = "pack_ui");
+    // The ui folders of the active texture packs, the top pack first.
+    std::vector<std::string> ExtractPackUi(const std::string& dataDir, const std::string& folder);
+
+    // A pack that replaces the HUD content drops F3, the Java sidebar and the subtitles. Adds them to the root
+    // again and returns whether they were missing.
+    bool RestoreOverlays(UiLibrary& library, Node& root);
 
     class Hud {
     public:
@@ -34,23 +42,25 @@ namespace perlin::ui {
             return tree != nullptr;
         }
         void Shutdown();
-        void UnloadLevelUi();
+        bool UnloadLevelUi(bool keepVanilla = false);
 
         int Update(const HudState& state, int framebufferW, int framebufferH, int guiScaleOption);
         void Render();
 
-        bool Cursor(float& x, float& y, float& w, float& hgt, float& attackX, float& attackY) const {
+        bool Cursor(bool java, int attack, CursorLayers& layers) const {
             float dx = 0, dy = 0;
-            if (!cursorValid || !FilterHudElement("cursor_renderer", dx, dy))
+            const auto& center = hudCursor ? hudCursor : screenCursor;
+            if (!center || !FilterHudElement("cursor_renderer", dx, dy))
                 return false;
+            if (!java) {
+                layers = BedrockCursorLayers(center->x + dx, center->y + dy, scale);
+                return true;
+            }
             const float centerX = guiW * 0.5f + dx, centerY = guiH * 0.5f + dy;
             const auto rect = CrosshairRect(centerX, centerY, scale);
             const auto indicator = AttackIndicatorRect(centerX, centerY, scale);
-            attackX = indicator.x;
-            attackY = indicator.y;
-            x = rect.x;
-            y = rect.y;
-            w = hgt = rect.size;
+            layers =
+                BuildCursorLayers(rect.x, rect.y, rect.size, rect.size, attack, indicator.x, indicator.y);
             return true;
         }
         bool Ready() const {
@@ -85,19 +95,22 @@ namespace perlin::ui {
         void Reload() {
             reloadRequested = true;
         }
-        void SetJavaStyle(bool java);
         const std::vector<std::string>& ChatVisibilityExpressions() const {
             return chatVisibilityExpressions;
+        }
+        const std::shared_ptr<const Node>& ChatRows(bool open) const {
+            return open || !hudChatRows ? openChatRows : hudChatRows;
         }
         bool Overrides(const std::string& ns) const {
             return tree && library->RootCount() > 3 && library->DefinedBefore(ns, library->RootCount() - 3);
         }
 
     private:
+        TexturePack& texturePack;
         struct Prepared;
         static std::unique_ptr<Prepared> Prepare(std::string data, std::string vanilla,
                                                  std::vector<std::string> server, uint32_t generation,
-                                                 uint64_t textureGeneration, int slot);
+                                                 uint64_t textureGeneration, int slot, bool prefetch);
         bool Publish(std::unique_ptr<Prepared> ready);
         bool Rebuild();
         bool PollRebuild();
@@ -108,6 +121,7 @@ namespace perlin::ui {
         std::future<std::unique_ptr<Prepared>> rebuildJob;
         int packUiSlot = 0;
         std::vector<std::string> chatVisibilityExpressions;
+        std::shared_ptr<const Node> hudChatRows, openChatRows;
         std::vector<std::string> builtPackDirs;
         bool builtPackDirsKnown = false;
         std::unique_ptr<Node> tree;
@@ -116,8 +130,10 @@ namespace perlin::ui {
         SceneEmitter emitter;
         std::unique_ptr<Node> crosshairTree;
         SceneEmitter cursorEmitter;
-        bool cursorValid = false;
-        float cursorCenterX = 0, cursorCenterY = 0;
+        bool cursorStale = true;
+        void RecordCursorRect() const;
+        // Packs move the crosshair from its own screen into the HUD, or leave it out to draw another.
+        std::optional<glm::vec2> screenCursor, hudCursor;
         HudState state;
         std::unique_ptr<HudData> data;
         UiServices services;
@@ -140,10 +156,10 @@ namespace perlin::ui {
         size_t rebuilds = 0;
         bool reloadRequested = false;
 
+        uint64_t publishedTextureGeneration = 0;
         uint32_t serverPackGeneration = 0;
         double serverPacksChangedAt = -1.0;
         bool dumped = false;
-        bool javaStyle = false;
         uint64_t fontVersion = 0;
         uint64_t filterVersion = 0;
     };

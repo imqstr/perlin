@@ -51,24 +51,27 @@ vec3 sampleSrc(vec2 uv)
     return texture2DLod(s_cur, uv, 0.0).rgb;
 }
 
-vec3 downsample(vec2 uv, vec2 t)
+vec3 downsampleInner(vec2 uv, vec2 t)
 {
-    vec3 a = sampleSrc(uv + t * vec2(-2.0, -2.0));
-    vec3 b = sampleSrc(uv + t * vec2(0.0, -2.0));
-    vec3 c = sampleSrc(uv + t * vec2(2.0, -2.0));
     vec3 d = sampleSrc(uv + t * vec2(-1.0, -1.0));
     vec3 e = sampleSrc(uv + t * vec2(1.0, -1.0));
-    vec3 f = sampleSrc(uv + t * vec2(-2.0, 0.0));
     vec3 g = sampleSrc(uv);
-    vec3 h = sampleSrc(uv + t * vec2(2.0, 0.0));
     vec3 i = sampleSrc(uv + t * vec2(-1.0, 1.0));
     vec3 j = sampleSrc(uv + t * vec2(1.0, 1.0));
-    vec3 k = sampleSrc(uv + t * vec2(-2.0, 2.0));
+    vec3 b = sampleSrc(uv + t * vec2(0.0, -2.0));
+    vec3 f = sampleSrc(uv + t * vec2(-2.0, 0.0));
+    vec3 h = sampleSrc(uv + t * vec2(2.0, 0.0));
     vec3 l = sampleSrc(uv + t * vec2(0.0, 2.0));
+    return (d + e + g + i + j) * 0.125 + (b + f + h + l) * 0.0625;
+}
+
+vec3 downsampleCorners(vec2 uv, vec2 t)
+{
+    vec3 a = sampleSrc(uv + t * vec2(-2.0, -2.0));
+    vec3 c = sampleSrc(uv + t * vec2(2.0, -2.0));
+    vec3 k = sampleSrc(uv + t * vec2(-2.0, 2.0));
     vec3 m = sampleSrc(uv + t * vec2(2.0, 2.0));
-    // Collect repeated coefficients before the multiply-adds.
-    return (d + e + g + i + j) * 0.125 + (b + f + h + l) * 0.0625 +
-           (a + c + k + m) * 0.03125;
+    return (a + c + k + m) * 0.03125;
 }
 
 vec3 upsample(vec2 uv, vec2 t)
@@ -105,7 +108,15 @@ void stageMain()
     vec3 color;
     if (u_bloomParams.x < 0.5)
     {
-        color = downsample(v_texcoord0, t);
+        vec3 inner = downsampleInner(v_texcoord0, t);
+        // Only UNORM extraction supplies a positive cutoff. Even four white
+        // corners cannot reach the soft knee below this conservative bound.
+        [branch] if (u_bloomTexel.z > 0.0 && max(inner.r, max(inner.g, inner.b)) < u_bloomTexel.z)
+        {
+            gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+            return;
+        }
+        color = inner + downsampleCorners(v_texcoord0, t);
         float br = max(color.r, max(color.g, color.b));
         float knee = max(u_bloomParams.z, 1.0e-4);
         float delta = br - u_bloomParams.y;
@@ -122,7 +133,7 @@ void stageMain()
     }
     else if (u_bloomParams.x < 1.5)
     {
-        color = downsample(v_texcoord0, t);
+        color = downsampleInner(v_texcoord0, t) + downsampleCorners(v_texcoord0, t);
     }
     else if (u_bloomParams.x < 2.5)
     {

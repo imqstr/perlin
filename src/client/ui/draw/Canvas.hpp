@@ -67,7 +67,7 @@ namespace perlin::ui::draw {
 
     class Canvas final : public TextSink {
     public:
-        Canvas(TextureSource& textures, std::vector<Batch>& out);
+        Canvas(TextureSource& textures, std::vector<Batch>& out, std::vector<Batch>* spare = nullptr);
 
         int Device() const override {
             return device;
@@ -119,6 +119,7 @@ namespace perlin::ui::draw {
 
         TextureSource& tex;
         std::vector<Batch>& out;
+        std::vector<Batch>* spare;
         int device;
         UiLayer layer = UiLayer::Gui;
         int shift = -1;

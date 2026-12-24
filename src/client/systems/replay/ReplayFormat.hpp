@@ -13,8 +13,13 @@
 #include "util/JsonValue.hpp"
 
 namespace perlin::replay {
-    inline constexpr int kFormatVersion = 1;
+    // Version 2 holds the packets of a Java server. Bedrock recordings stay at version 1, so older
+    // builds can still open them.
+    inline constexpr int kFormatVersion = 2;
+    inline constexpr int kBedrockFormatVersion = 1;
     inline constexpr const char* kExtension = ".perlinreplay";
+    // The terrain that chunk packets only name by hash, in the format of the chunk cache.
+    inline constexpr const char* kBlobFile = "blobs.bin";
 
     enum class Dir : uint8_t { ToClient = 0, ToServer = 1, Snapshot = 2 };
 
@@ -43,8 +48,9 @@ namespace perlin::replay {
     };
 
     struct Metadata {
-        int version = kFormatVersion;
+        int version = kBedrockFormatVersion;
         std::string name, server, gameVersion, playerName, perlinVersion;
+        std::string playerUuid; // Java only
         int protocol = 0;
         int64_t createdUnix = 0;
         uint32_t durationMs = 0;
@@ -54,6 +60,9 @@ namespace perlin::replay {
         std::vector<Marker> markers;
         json::Value ToJson() const;
         static bool FromJson(const json::Value& j, Metadata& out, std::string& error);
+        bool Java() const {
+            return version >= 2;
+        }
     };
 
     void EncodeRecord(const Record& r, std::vector<uint8_t>& out);
@@ -61,10 +70,22 @@ namespace perlin::replay {
 
     bool IsHandshakePacket(uint32_t id);
 
+    // Follows the packets of a session, so that a recording can start and a seek can resume from its
+    // state at that moment.
+    class SessionCache {
+    public:
+        virtual ~SessionCache() = default;
+        // Whether a replay has any use for the packet.
+        virtual bool Keeps(Dir dir, uint32_t id) const = 0;
+        virtual void OnPacket(Dir dir, uint32_t id, const std::vector<uint8_t>& body) = 0;
+        virtual std::vector<Record> Snapshot() const = 0;
+    };
+
     class StateCache {
     public:
         void Reset();
         void OnToClient(uint32_t id, const std::vector<uint8_t>& body);
+        void OnToServer(uint32_t id, const std::vector<uint8_t>& body);
         std::vector<Record> Snapshot() const;
         size_t Bytes() const;
 
@@ -119,7 +140,7 @@ namespace perlin::replay {
         Metadata meta;
         std::vector<uint8_t> buffer;
         uint32_t bufferStartMs = 0, lastMs = 0, bufferRecords = 0;
-        int64_t startTick = 0;
+        int64_t startedAtMs = 0;
         uint64_t bytesTotal = 0;
         std::vector<ChunkInfo> chunkInfos;
         SnapshotProvider provider;
@@ -138,6 +159,7 @@ namespace perlin::replay {
         }
         bool LoadChunk(size_t index, std::vector<Record>& out, std::string& error);
         std::string ReadFile(const std::string& name);
+        bool ExtractFile(const std::string& name, const std::string& diskPath);
         const std::string& Path() const {
             return path;
         }

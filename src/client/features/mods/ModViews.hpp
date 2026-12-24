@@ -1,7 +1,15 @@
 #pragma once
-#include "client/features/mods/ModHost.hpp"
-#include "client/systems/model/HudState.hpp"
-#include "client/systems/multiplayer/session/Views.hpp"
+#include "perlin/abi.hpp"
+
+namespace perlin::entity {
+    struct Entity;
+}
+namespace perlin::session {
+    struct ItemStackInfo;
+}
+namespace perlin::ui {
+    struct HudItem;
+}
 
 namespace perlin::mods {
     abi::Item ToItem(const session::ItemStackInfo& stack);

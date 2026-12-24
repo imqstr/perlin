@@ -1,6 +1,8 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/multiplayer/java/1.12.2/Session.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "network/java/1.12.2/Java1122Extras.hpp"
+#include "network/java/1.12.2/Java1122Registry.hpp"
 #include "network/java/1.12.2/Java1122Sounds.hpp"
 #include "util/Log.hpp"
 #include <algorithm>
@@ -9,15 +11,11 @@
 
 namespace perlin {
     java::v1122::AdvancementState java::Screens::Advancements() const {
-        std::lock_guard lock(game.worldExtraMutex);
         return game.javaPlay.advancements1122;
     }
 
     bool java::Screens::SelectAdvancementTab(const std::optional<std::string>& tab) {
-        if (!game.IsJava1122())
-            return false;
         if (tab) {
-            std::lock_guard lock(game.worldExtraMutex);
             auto found = game.javaPlay.advancements1122.definitions.find(*tab);
             if (found == game.javaPlay.advancements1122.definitions.end() || !found->second.parent.empty())
                 return false;
@@ -25,53 +23,34 @@ namespace perlin {
         return game.javaPackets.Send1122(java::v1122::SelectAdvancement(tab));
     }
 
-    bool java::Screens::SetRecipeBookSettings(bool open, bool filter) {
-        if (!game.IsJava1122() || !game.javaPackets.Send1122(java::v1122::RecipeSettings(open, filter)))
-            return false;
-        std::lock_guard lock(game.worldExtraMutex);
-        game.javaPlay.recipeBookOpen1122 = open;
-        game.javaPlay.recipeBookFilter1122 = filter;
-        return true;
+    bool java::PlayerActions::Use1122(const std::optional<java::session::BlockHit>& hit, bool offhand) {
+        return game.javaSession->SendNative(java::session::v1122::EncodeUse(hit, offhand));
     }
 
-    bool java::Screens::MarkRecipeShown(uint32_t recipe) {
-        if (!game.IsJava1122())
-            return false;
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            if (!game.javaPlay.highlightedRecipes1122.contains(recipe))
-                return false;
-        }
-        if (!game.javaPackets.Send1122(java::v1122::RecipeShown(recipe)))
-            return false;
-        std::lock_guard lock(game.worldExtraMutex);
-        game.javaPlay.highlightedRecipes1122.erase(recipe);
-        return true;
-    }
+    bool java::PlayerActions::Ride1122(const movement::MoveInput& input) {
+        auto& packets = game.javaPackets;
+        const auto* vehicle = SteeredVehicle(input);
+        if (!vehicle)
+            return SendRiderInput(input);
 
-    bool java::Screens::RequestRecipe(uint8_t window, uint32_t recipe, bool all) {
-        if (!game.IsJava1122())
-            return false;
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            if (!game.javaPlay.recipes1122.contains(recipe))
-                return false;
-        }
-        return game.javaPackets.Send1122(java::v1122::RequestRecipe(window, recipe, all));
+        return java::ValidPositionLook({vehicle->position, vehicle->yaw, vehicle->pitch}) &&
+               packets.Send1122(java::v1122::BoatPaddles(vehicle->paddles[0], vehicle->paddles[1])) &&
+               SendRiderInput(input) &&
+               packets.Send1122(
+                   java::v1122::VehiclePosition({vehicle->position, vehicle->yaw, vehicle->pitch}));
     }
 
     bool java::PlayPackets::Decode1122(uint32_t id, java::Reader& in) {
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
         auto& play = game.javaPlay;
-        auto& motion = game.motionState;
-        auto& entities = game.entities;
+        auto& motion = game.Movement();
+        auto& entities = game.Entities();
 
         switch (id) {
         case 0x10c: {
             java::v1122::BossUpdate update;
             if (!java::v1122::ReadBossUpdate(in, update))
                 return false;
-            std::lock_guard lock(uiState.mutex);
             const auto key = java_session_detail::HexUuid(update.uuid);
             auto existing = play.bossIds.find(key);
             if (update.action == 0) {
@@ -110,11 +89,8 @@ namespace perlin {
             const auto item = in.Var(), ticks = in.Var();
             if (!java::v1122::Complete(in) || item > 32767 || ticks > 0x7fffffffu)
                 return false;
-            std::lock_guard lock(game.statusMutex);
-            if (ticks)
-                play.cooldowns1122[static_cast<int>(item)] = static_cast<int>(ticks);
-            else
-                play.cooldowns1122.erase(static_cast<int>(item));
+            game.javaPlayer.SetItemCooldown(java::v1122::ItemName(static_cast<int>(item), 0),
+                                            static_cast<int>(ticks));
             return true;
         }
         case 0x129: {
@@ -124,55 +100,28 @@ namespace perlin {
             const float yaw = in.F32(), pitch = in.F32();
             if (!java::v1122::Complete(in) || !std::isfinite(yaw) || !std::isfinite(pitch))
                 return false;
-            if (const auto vehicle = motion.ridingUid.load(); vehicle && motion.ridingDriver.load()) {
+            if (const auto vehicle = motion.ridingUid; vehicle && motion.ridingDriver) {
                 entities.CorrectJavaVehicle(vehicle, {pos[0], pos[1], pos[2]}, yaw, pitch);
                 return Send1122(java::v1122::VehiclePosition({pos, yaw, pitch}));
             }
             return true;
         }
         case 0x12b: {
-            const int window = std::bit_cast<int8_t>(in.U8());
-            const auto recipe = in.Var();
-            if (!java::v1122::Complete(in))
-                return false;
-            std::lock_guard lock(game.worldExtraMutex);
-            play.lastRecipe1122 = std::pair{window, recipe};
-            return true;
+            in.U8();
+            in.Var();
+            return java::v1122::Complete(in);
         }
         case 0x131: {
             java::v1122::RecipesUpdate update;
-            if (!java::v1122::ReadRecipes(in, update))
-                return false;
-            std::lock_guard lock(game.worldExtraMutex);
-            play.recipeBookOpen1122 = update.open;
-            play.recipeBookFilter1122 = update.filter;
-            if (update.action == 0) {
-                play.recipes1122.clear();
-                play.highlightedRecipes1122.clear();
-                play.highlightedRecipes1122.insert(update.highlighted.begin(), update.highlighted.end());
-            }
-            for (auto recipe : update.recipes) {
-                if (update.action == 2) {
-                    play.recipes1122.erase(recipe);
-                    play.highlightedRecipes1122.erase(recipe);
-                } else {
-                    play.recipes1122.insert(recipe);
-                    if (update.action == 1)
-                        play.highlightedRecipes1122.insert(recipe);
-                }
-            }
-            return true;
+            return java::v1122::ReadRecipes(in, update);
         }
         case 0x137: {
             bool present;
             if (!java::v1122::ReadBool(in, present))
                 return false;
-            auto tab = present ? in.String() : std::string{};
-            if (!java::v1122::Complete(in))
-                return false;
-            std::lock_guard lock(game.worldExtraMutex);
-            play.advancementTab1122 = std::move(tab);
-            return true;
+            if (present)
+                in.String();
+            return java::v1122::Complete(in);
         }
         case 0x143: {
             java::v1122::PassengerUpdate update;
@@ -195,7 +144,7 @@ namespace perlin {
                 motion.javaPassengerCount = static_cast<int>(update.riders.size());
                 motion.ridingUid = update.vehicle;
                 motion.ridingDriver = self == update.riders.begin();
-            } else if (motion.ridingUid.load() == update.vehicle) {
+            } else if (motion.ridingUid == update.vehicle) {
                 motion.DismountJava();
             }
             return true;
@@ -214,7 +163,7 @@ namespace perlin {
             if (soundId < java::v1122::Sounds.size() && sound.volume > 0) {
                 sound.name = java::v1122::Sounds[soundId];
                 sound.serverInitiated = true;
-                game.PushSound(std::move(sound));
+                game.Events().PushSound(std::move(sound));
             }
             return true;
         }
@@ -222,7 +171,6 @@ namespace perlin {
             java::v1122::AdvancementUpdate update;
             if (!java::v1122::ReadAdvancements(in, update))
                 return false;
-            std::lock_guard lock(game.worldExtraMutex);
             play.advancements1122.Apply(std::move(update));
             return true;
         }
@@ -236,8 +184,8 @@ namespace perlin {
             const int x = std::bit_cast<int32_t>(in.U32()), z = std::bit_cast<int32_t>(in.U32());
             if (!in.ok || in.Remaining() || !java_session_detail::SaneColumn(x, z))
                 return false;
-            game.netLevel.RemoveChunk(x, z);
-            game.blockEntities.RemoveChunk(x, z);
+            game.NetLevel().RemoveChunk(x, z);
+            game.BlockEntities().RemoveChunk(x, z);
             game.javaWorld.RefreshColumnBorder(x, z);
             return true;
         }

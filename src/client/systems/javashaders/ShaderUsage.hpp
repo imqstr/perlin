@@ -13,6 +13,8 @@ namespace perlin::jshader {
         std::array<bool, kMaxColorTex> colorImage{};
         std::array<bool, 2> shadowColor{};
         bool shadow = false;
+        // A separate depth snapshot is needed only for pre-water sampling.
+        bool shadowTex1 = false;
         bool depthTex1 = false;
         bool depthTex2 = false;
 

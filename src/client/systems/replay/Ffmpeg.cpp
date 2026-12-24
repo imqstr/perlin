@@ -1,4 +1,5 @@
 #include "client/systems/replay/Ffmpeg.hpp"
+#include "client/systems/replay/ExportLimits.hpp"
 #include "client/systems/replay/MediaFilters.hpp"
 
 #include <algorithm>
@@ -258,13 +259,44 @@ namespace perlin::replay::ffmpeg {
             o << std::setprecision(15) << v;
             return o.str();
         }
-        std::string StripFfmpegFlagsPrefix(const std::string& s) {
-            return s;
+        bool AllowsHardwareProbe(const Settings& settings) {
+            return settings.automaticHardware && settings.encoderOverride.empty() &&
+                   settings.preset.empty() && settings.pixelFormat.empty() && settings.extraArgs.empty() &&
+                   !settings.transparent;
+        }
+
+        std::string HardwareEncoderPrefix(const std::string& codec) {
+            if (codec == "h264")
+                return "h264";
+            if (codec == "h265")
+                return "hevc";
+            if (codec == "av1")
+                return "av1";
+            return {};
+        }
+
+        void AppendEmbeddedCandidates(const Settings& settings, const Catalog& catalog,
+                                      std::vector<std::string>& candidates) {
+            const auto* codec = FindCodec(settings.codec);
+            if (!AllowsHardwareProbe(settings) || !codec)
+                return;
+            const auto prefix = HardwareEncoderPrefix(settings.codec);
+            if (prefix.empty())
+                return;
+
+            // Embedded and external FFmpeg have different device priorities.
+            for (const char* suffix : {"_videotoolbox", "_mediacodec", "_mf", "_nvenc", "_qsv", "_amf"})
+                if (catalog.HasEncoder(prefix + suffix))
+                    candidates.push_back(prefix + suffix);
+            if (catalog.HasEncoder(codec->encoder))
+                candidates.push_back(codec->encoder);
+            for (const auto& fallback : codec->fallbackEncoders)
+                if (catalog.HasEncoder(fallback) &&
+                    std::ranges::find(candidates, fallback) == candidates.end())
+                    candidates.push_back(fallback);
         }
 
         std::string PickEncoder(const Settings& s, const Codec& codec, const Catalog& cat) {
-            if (!s.encoderOverride.empty())
-                return s.encoderOverride;
             if (!cat.available || cat.HasEncoder(codec.encoder))
                 return codec.encoder;
             for (const std::string& f : codec.fallbackEncoders)
@@ -276,92 +308,165 @@ namespace perlin::replay::ffmpeg {
             return codec.encoder;
         }
 
-        void QualityArgs(const Settings& s, const std::string& enc, std::vector<std::string>& a) {
+        const Container* ValidateOutput(const Settings& settings, std::string& error) {
+            if (settings.width < kMinExportSide || settings.height < kMinExportSide ||
+                settings.width > kMaxExportSide || settings.height > kMaxExportSide) {
+                error = "resolution out of range (16..16384)";
+                return nullptr;
+            }
+            if (!(settings.fps > 0.0) || settings.fps > kMaxExportFps) {
+                error = "frame rate out of range";
+                return nullptr;
+            }
+            const auto* container = FindContainer(settings.container);
+            if (!container)
+                error = "unknown container " + settings.container;
+            return container;
+        }
+
+        enum class Backend { Embedded, External };
+
+        bool SelectVideoEncoder(const Settings& settings, const Container& container, const Catalog& catalog,
+                                Backend backend, const Codec*& codec, std::string& encoder,
+                                std::string& error) {
+            const bool custom = settings.container == "custom";
+            codec = custom ? nullptr : FindCodec(settings.codec);
+            if (!settings.encoderOverride.empty()) {
+                encoder = settings.encoderOverride;
+            } else if (custom) {
+                error = "custom export needs an encoder name";
+                return false;
+            } else if (!codec) {
+                error = "unknown codec " + settings.codec;
+                return false;
+            } else if (std::ranges::find(container.codecs, codec->id) == container.codecs.end()) {
+                error = codec->label + " can't be stored in " + container.label +
+                        " (choose another codec or container)";
+                return false;
+            } else {
+                encoder = PickEncoder(settings, *codec, catalog);
+            }
+            if (catalog.available && !catalog.HasEncoder(encoder)) {
+                if (backend == Backend::Embedded)
+                    error = "no encoder \"" + encoder + "\" in this build";
+                else
+                    error = "this ffmpeg build has no encoder \"" + encoder + "\"";
+                return false;
+            }
+            if (encoder == "dnxhd" && (settings.width < 256 || settings.height < 120)) {
+                error = "DNxHD needs at least 256x120 pixels";
+                return false;
+            }
+            return true;
+        }
+
+        bool NeedsColorTags(const std::string& pixelFormat) {
+            return (pixelFormat.starts_with("yuv") && !pixelFormat.starts_with("yuvj")) ||
+                   pixelFormat == "nv12";
+        }
+
+        enum class ProResProfile { Proxy = 0, LT = 1, Standard = 2, HQ = 3, ProRes4444 = 4 };
+
+        ProResProfile ProResProfileForCrf(int crf) {
+            if (crf <= 8)
+                return ProResProfile::ProRes4444;
+            if (crf <= 16)
+                return ProResProfile::HQ;
+            if (crf <= 24)
+                return ProResProfile::Standard;
+            if (crf <= 32)
+                return ProResProfile::LT;
+            return ProResProfile::Proxy;
+        }
+
+        void QualityArgs(const Settings& s, const std::string& encoder, std::vector<std::string>& args) {
             const int crf = std::clamp(s.crf, 0, 63);
-            const bool br = s.bitrateKbps > 0;
-            const std::string b = std::to_string(s.bitrateKbps) + "k";
-            if (enc == "libx264" || enc == "libx265") {
-                if (br) {
-                    a.insert(a.end(), {"-b:v", b});
+            const bool useBitrate = s.bitrateKbps > 0;
+            const std::string bitrate = std::to_string(s.bitrateKbps) + "k";
+            if (encoder == "libx264" || encoder == "libx265") {
+                if (useBitrate) {
+                    args.insert(args.end(), {"-b:v", bitrate});
                 } else {
-                    a.insert(a.end(), {"-crf", std::to_string(std::min(crf, 51))});
+                    args.insert(args.end(), {"-crf", std::to_string(std::min(crf, 51))});
                 }
-                a.insert(a.end(), {"-preset", s.preset.empty() ? "veryfast" : s.preset});
-                if (enc == "libx265")
-                    a.insert(a.end(), {"-tag:v", "hvc1"});
-            } else if (enc.contains("nvenc")) {
-                if (br)
-                    a.insert(a.end(), {"-rc", "vbr", "-b:v", b});
+                args.insert(args.end(), {"-preset", s.preset.empty() ? "veryfast" : s.preset});
+                if (encoder == "libx265")
+                    args.insert(args.end(), {"-tag:v", "hvc1"});
+            } else if (encoder.contains("nvenc")) {
+                if (useBitrate)
+                    args.insert(args.end(), {"-rc", "vbr", "-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-rc", "vbr", "-cq", std::to_string(std::min(crf, 51)), "-b:v", "0"});
-                a.insert(a.end(), {"-preset", s.preset.empty() ? "p5" : s.preset});
-                if (enc.starts_with("hevc"))
-                    a.insert(a.end(), {"-tag:v", "hvc1"});
-            } else if (enc.contains("videotoolbox")) {
-                a.insert(a.end(), {"-allow_sw", "0"});
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(),
+                                {"-rc", "vbr", "-cq", std::to_string(std::min(crf, 51)), "-b:v", "0"});
+                args.insert(args.end(), {"-preset", s.preset.empty() ? "p5" : s.preset});
+                if (encoder.starts_with("hevc"))
+                    args.insert(args.end(), {"-tag:v", "hvc1"});
+            } else if (encoder.contains("videotoolbox")) {
+                args.insert(args.end(), {"-allow_sw", "0"});
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-q:v", std::to_string(std::clamp(100 - crf * 2, 1, 100))});
-            } else if (enc.contains("qsv")) {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-q:v", std::to_string(std::clamp(100 - crf * 2, 1, 100))});
+            } else if (encoder.contains("qsv")) {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-global_quality", std::to_string(std::min(crf, 51))});
+                    args.insert(args.end(), {"-global_quality", std::to_string(std::min(crf, 51))});
                 if (!s.preset.empty())
-                    a.insert(a.end(), {"-preset", s.preset});
-            } else if (enc.contains("amf")) {
-                if (br)
-                    a.insert(a.end(), {"-rc", "vbr_peak", "-b:v", b});
+                    args.insert(args.end(), {"-preset", s.preset});
+            } else if (encoder.contains("amf")) {
+                if (useBitrate)
+                    args.insert(args.end(), {"-rc", "vbr_peak", "-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-rc", "cqp", "-qp_i", std::to_string(crf), "-qp_p",
-                                       std::to_string(crf + 2), "-qp_b", std::to_string(crf + 4)});
-            } else if (enc == "libvpx-vp9" || enc == "libvpx") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-rc", "cqp", "-qp_i", std::to_string(crf), "-qp_p",
+                                             std::to_string(crf + 2), "-qp_b", std::to_string(crf + 4)});
+            } else if (encoder == "libvpx-vp9" || encoder == "libvpx") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-crf", std::to_string(std::min(crf + 10, 63)), "-b:v", "0"});
-                a.insert(a.end(), {"-deadline", "good", "-cpu-used", "2", "-row-mt", "1"});
-            } else if (enc == "libsvtav1") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-crf", std::to_string(std::min(crf + 10, 63)), "-b:v", "0"});
+                args.insert(args.end(), {"-deadline", "good", "-cpu-used", "2", "-row-mt", "1"});
+            } else if (encoder == "libsvtav1") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-crf", std::to_string(std::min(crf + 8, 63))});
-                a.insert(a.end(), {"-preset", s.preset.empty() ? "8" : s.preset});
-            } else if (enc == "libaom-av1") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-crf", std::to_string(std::min(crf + 8, 63))});
+                args.insert(args.end(), {"-preset", s.preset.empty() ? "8" : s.preset});
+            } else if (encoder == "libaom-av1") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-crf", std::to_string(std::min(crf + 8, 63)), "-b:v", "0"});
-                a.insert(a.end(), {"-cpu-used", "6", "-row-mt", "1"});
-            } else if (enc == "librav1e") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-crf", std::to_string(std::min(crf + 8, 63)), "-b:v", "0"});
+                args.insert(args.end(), {"-cpu-used", "6", "-row-mt", "1"});
+            } else if (encoder == "librav1e") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-qp", std::to_string(std::min(crf * 4, 255))});
-            } else if (enc == "prores_ks" || enc == "prores") {
-                const int profile = crf <= 8 ? 4 : crf <= 16 ? 3 : crf <= 24 ? 2 : crf <= 32 ? 1 : 0;
-                a.insert(a.end(), {"-profile:v", std::to_string(profile)});
-            } else if (enc == "dnxhd") {
-                a.insert(a.end(), {"-profile:v", "dnxhr_hq"});
-            } else if (enc == "mpeg4" || enc == "mpeg2video" || enc == "mjpeg") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-qp", std::to_string(std::min(crf * 4, 255))});
+            } else if (encoder == "prores_ks" || encoder == "prores") {
+                args.insert(args.end(),
+                            {"-profile:v", std::to_string(static_cast<int>(ProResProfileForCrf(crf)))});
+            } else if (encoder == "dnxhd") {
+                args.insert(args.end(), {"-profile:v", "dnxhr_hq"});
+            } else if (encoder == "mpeg4" || encoder == "mpeg2video" || encoder == "mjpeg") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-q:v", std::to_string(std::clamp(1 + crf / 6, 1, 31))});
-            } else if (enc == "libopenh264" || enc.contains("_mf") || enc.contains("mediacodec")) {
+                    args.insert(args.end(), {"-q:v", std::to_string(std::clamp(1 + crf / 6, 1, 31))});
+            } else if (encoder == "libopenh264" || encoder.contains("_mf") ||
+                       encoder.contains("mediacodec")) {
                 const int kbps = static_cast<int>(
                     std::clamp(s.width * double(s.height) * s.fps *
                                    std::clamp(0.12 + (24 - crf) * 0.004, 0.035, 0.22) / 1000.0,
                                2000.0, 600000.0));
-                a.insert(a.end(), {"-b:v", br ? b : std::to_string(kbps) + "k"});
-            } else if (enc == "libwebp_anim" || enc == "libwebp") {
-                a.insert(a.end(),
-                         {"-quality", std::to_string(std::clamp(100 - crf * 2, 0, 100)), "-loop", "0"});
-            } else if (enc == "ffv1") {
-                a.insert(a.end(), {"-level", "3", "-slicecrc", "1"});
-            } else if (br) {
-                a.insert(a.end(), {"-b:v", b});
+                args.insert(args.end(), {"-b:v", useBitrate ? bitrate : std::to_string(kbps) + "k"});
+            } else if (encoder == "libwebp_anim" || encoder == "libwebp") {
+                args.insert(args.end(),
+                            {"-quality", std::to_string(std::clamp(100 - crf * 2, 0, 100)), "-loop", "0"});
+            } else if (encoder == "ffv1") {
+                args.insert(args.end(), {"-level", "3", "-slicecrc", "1"});
+            } else if (useBitrate) {
+                args.insert(args.end(), {"-b:v", bitrate});
             }
         }
 
@@ -369,23 +474,16 @@ namespace perlin::replay::ffmpeg {
             if (enc.contains("qsv") || enc.contains("amf") || enc.contains("videotoolbox") ||
                 enc.ends_with("_mf"))
                 return "nv12";
-            if (enc == "libx264" || enc == "libx265" || enc.contains("nvenc") || enc.contains("qsv") ||
-                enc.contains("amf") || enc == "libsvtav1" || enc == "libaom-av1" || enc == "librav1e" ||
-                enc == "mpeg4" || enc == "mpeg2video" || enc == "libopenh264" || enc.contains("_mf") ||
-                enc.contains("mediacodec") || enc == "libvpx")
-                return alpha && enc == "libvpx" ? "yuva420p" : "yuv420p";
-            if (enc == "libvpx-vp9")
+            if (enc == "libvpx" || enc == "libvpx-vp9")
                 return alpha ? "yuva420p" : "yuv420p";
             if (enc == "mjpeg")
                 return "yuvj444p";
             if (enc == "prores_ks" || enc == "prores")
                 return alpha ? "yuva444p10le" : "yuv422p10le";
-            if (enc == "dnxhd")
+            if (enc == "dnxhd" || enc == "huffyuv")
                 return "yuv422p";
             if (enc == "ffv1" || enc == "utvideo")
                 return alpha ? "bgra" : "bgr0";
-            if (enc == "huffyuv")
-                return "yuv422p";
             if (enc == "qtrle")
                 return alpha ? "argb" : "rgb24";
             if (enc == "apng" || enc == "libwebp_anim" || enc == "libwebp")
@@ -400,19 +498,9 @@ namespace perlin::replay::ffmpeg {
 
     bool PlanEncode(const Settings& s, const Catalog& cat, EncodePlan& p, std::string& error) {
         p = EncodePlan{};
-        if (s.width < 16 || s.height < 16 || s.width > 16384 || s.height > 16384) {
-            error = "resolution out of range (16..16384)";
+        const Container* cont = ValidateOutput(s, error);
+        if (!cont)
             return false;
-        }
-        if (!(s.fps > 0.0) || s.fps > 1000.0) {
-            error = "frame rate out of range";
-            return false;
-        }
-        const Container* cont = FindContainer(s.container);
-        if (!cont) {
-            error = "unknown container " + s.container;
-            return false;
-        }
         const auto addExtra = [&] {
             const std::vector<std::string> extra = SplitArgs(s.extraArgs);
             for (size_t i = 0; i + 1 < extra.size(); i++) {
@@ -463,36 +551,8 @@ namespace perlin::replay::ffmpeg {
         }
         const Codec* codec = nullptr;
         std::string enc;
-        if (s.container == "custom") {
-            enc = s.encoderOverride;
-            if (enc.empty()) {
-                error = "custom export needs an encoder name";
-                return false;
-            }
-        } else {
-            codec = FindCodec(s.codec);
-            if (!codec && s.encoderOverride.empty()) {
-                error = "unknown codec " + s.codec;
-                return false;
-            }
-            if (codec && s.encoderOverride.empty() &&
-                std::ranges::find(cont->codecs, codec->id) == cont->codecs.end()) {
-                error = codec->label + " can't be stored in " + cont->label +
-                        " (choose another codec or container)";
-                return false;
-            }
-            enc = codec ? PickEncoder(s, *codec, cat) : s.encoderOverride;
-            if (!s.encoderOverride.empty())
-                enc = s.encoderOverride;
-        }
-        if (cat.available && !cat.HasEncoder(enc)) {
-            error = "no encoder \"" + enc + "\" in this build";
+        if (!SelectVideoEncoder(s, *cont, cat, Backend::Embedded, codec, enc, error))
             return false;
-        }
-        if (enc == "dnxhd" && (s.width < 256 || s.height < 120)) {
-            error = "DNxHD needs at least 256x120 pixels";
-            return false;
-        }
         p.encoder = enc;
         p.muxer = !s.muxerOverride.empty() ? s.muxerOverride : cont->muxer;
         if (cat.available && !p.muxer.empty() && !cat.HasMuxer(p.muxer)) {
@@ -521,7 +581,7 @@ namespace perlin::replay::ffmpeg {
                 else
                     p.options.emplace_back(key, q[i + 1]);
             }
-            if ((p.pixFmt.starts_with("yuv") && !p.pixFmt.starts_with("yuvj")) || p.pixFmt == "nv12")
+            if (NeedsColorTags(p.pixFmt))
                 p.tagColors = true;
         }
         addExtra();
@@ -529,14 +589,9 @@ namespace perlin::replay::ffmpeg {
     }
 
     std::string ProbeHardwareEncoder(const Settings& s, const Catalog& cat) {
-        if (!s.automaticHardware || !s.encoderOverride.empty() || !s.preset.empty() ||
-            !s.pixelFormat.empty() || !s.extraArgs.empty() || s.transparent || cat.builtin ||
-            cat.path.empty())
+        if (!AllowsHardwareProbe(s) || cat.builtin || cat.path.empty())
             return {};
-        const std::string prefix = s.codec == "h264"   ? "h264"
-                                   : s.codec == "h265" ? "hevc"
-                                   : s.codec == "av1"  ? "av1"
-                                                       : "";
+        const auto prefix = HardwareEncoderPrefix(s.codec);
         if (prefix.empty())
             return {};
         const auto* cont = FindContainer(s.container);
@@ -580,19 +635,9 @@ namespace perlin::replay::ffmpeg {
             error = "ffmpeg was not found";
             return false;
         }
-        if (s.width < 16 || s.height < 16 || s.width > 16384 || s.height > 16384) {
-            error = "resolution out of range (16..16384)";
+        const Container* cont = ValidateOutput(s, error);
+        if (!cont)
             return false;
-        }
-        if (!(s.fps > 0.0) || s.fps > 1000.0) {
-            error = "frame rate out of range";
-            return false;
-        }
-        const Container* cont = FindContainer(s.container);
-        if (!cont) {
-            error = "unknown container " + s.container;
-            return false;
-        }
         argv = {s.ffmpegPath,
                 "-hide_banner",
                 "-loglevel",
@@ -623,39 +668,26 @@ namespace perlin::replay::ffmpeg {
             for (const auto& clip : s.media)
                 argv.insert(argv.end(), {"-i", clip.path});
         }
-        std::vector<std::string> vf;
-        if ((s.inputWidth > 0 && s.inputWidth != s.width) || (s.inputHeight > 0 && s.inputHeight != s.height))
-            vf.push_back("scale=" + std::to_string(s.width) + ":" + std::to_string(s.height) + ":flags=area");
-        vf.push_back("setsar=1");
         std::string baseFilters;
-        for (const auto& v : vf)
-            baseFilters += (baseFilters.empty() ? "" : ",") + v;
+        if ((s.inputWidth > 0 && s.inputWidth != s.width) || (s.inputHeight > 0 && s.inputHeight != s.height))
+            baseFilters =
+                "scale=" + std::to_string(s.width) + ":" + std::to_string(s.height) + ":flags=area,";
+        baseFilters += "setsar=1";
 
         if (cont->imageSequence) {
             EncodePlan plan;
             if (!PlanEncode(s, cat, plan, error))
                 return false;
-            if (s.container == "png")
-                argv.insert(argv.end(), {"-c:v", "png", "-pix_fmt", s.transparent ? "rgba" : "rgb24"});
-            else if (s.container == "jpg")
-                argv.insert(argv.end(), {"-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v",
-                                         std::to_string(std::clamp(2 + s.crf / 6, 1, 31))});
-            else if (s.container == "bmp")
-                argv.insert(argv.end(), {"-c:v", "bmp", "-pix_fmt", "bgr24"});
-            else if (s.container == "tiff")
-                argv.insert(argv.end(), {"-c:v", "tiff", "-pix_fmt", s.transparent ? "rgba" : "rgb24"});
-            else if (s.container == "exr")
-                argv.insert(argv.end(),
-                            {"-c:v", "exr", "-pix_fmt", s.transparent ? "gbrapf32le" : "gbrpf32le"});
-            else if (s.container == "webpseq")
-                argv.insert(argv.end(), {"-c:v", "libwebp", "-quality",
-                                         std::to_string(std::clamp(100 - s.crf * 2, 0, 100))});
-            {
-                std::string seqVf;
-                for (size_t i = 0; i < vf.size(); i++)
-                    seqVf += (i ? "," : "") + vf[i];
-                argv.insert(argv.end(), {"-vf", seqVf});
+            argv.insert(argv.end(), {"-c:v", plan.encoder});
+            if (s.container == "webpseq") {
+                argv.insert(argv.end(), {"-quality", std::to_string(std::clamp(100 - s.crf * 2, 0, 100))});
+            } else {
+                argv.insert(argv.end(), {"-pix_fmt", plan.pixFmt});
+                // PlanEncode applies user overrides to qscale. The CLI needs its default before extraArgs.
+                if (s.container == "jpg")
+                    argv.insert(argv.end(), {"-q:v", std::to_string(std::clamp(2 + s.crf / 6, 1, 31))});
             }
+            argv.insert(argv.end(), {"-vf", baseFilters});
             if (!s.extraArgs.empty())
                 for (const std::string& e : SplitArgs(s.extraArgs))
                     argv.push_back(e);
@@ -663,39 +695,10 @@ namespace perlin::replay::ffmpeg {
             return true;
         }
 
-        std::string enc;
         const Codec* codec = nullptr;
-        if (s.container == "custom") {
-            enc = s.encoderOverride;
-            if (enc.empty()) {
-                error = "custom export needs an encoder name";
-                return false;
-            }
-            codec = nullptr;
-        } else {
-            codec = FindCodec(s.codec);
-            if (!codec && s.encoderOverride.empty()) {
-                error = "unknown codec " + s.codec;
-                return false;
-            }
-            if (codec && s.encoderOverride.empty() &&
-                std::ranges::find(cont->codecs, codec->id) == cont->codecs.end()) {
-                error = codec->label + " can't be stored in " + cont->label +
-                        " (choose another codec or container)";
-                return false;
-            }
-            enc = codec ? PickEncoder(s, *codec, cat) : s.encoderOverride;
-            if (s.encoderOverride.empty() == false)
-                enc = s.encoderOverride;
-        }
-        if (cat.available && !cat.HasEncoder(enc)) {
-            error = "this ffmpeg build has no encoder \"" + enc + "\"";
+        std::string enc;
+        if (!SelectVideoEncoder(s, *cont, cat, Backend::External, codec, enc, error))
             return false;
-        }
-        if (enc == "dnxhd" && (s.width < 256 || s.height < 120)) {
-            error = "DNxHD needs at least 256x120 pixels";
-            return false;
-        }
         const std::string muxer = !s.muxerOverride.empty() ? s.muxerOverride : cont->muxer;
         if (cat.available && !muxer.empty() && !cat.HasMuxer(muxer)) {
             error = "this ffmpeg build has no muxer \"" + muxer + "\"";
@@ -705,30 +708,25 @@ namespace perlin::replay::ffmpeg {
         const bool alpha = s.transparent && ((codec && codec->hasAlpha) || !s.pixelFormat.empty());
         std::string pix = s.pixelFormat.empty() ? DefaultPixFmt(enc, alpha) : s.pixelFormat;
 
+        std::string outputFilter;
         if (enc == "gif") {
-            vf.push_back(
+            outputFilter =
                 "split[a][b];[a]palettegen=max_colors=" + std::to_string(std::clamp(s.gifColors, 2, 256)) +
-                "[p];[b][p]paletteuse=dither=bayer:bayer_scale=3");
+                "[p];[b][p]paletteuse=dither=bayer:bayer_scale=3";
             argv.insert(argv.end(), {"-c:v", "gif", "-loop", "0"});
         } else {
-            vf.push_back("format=" + pix);
+            outputFilter = "format=" + pix;
             argv.insert(argv.end(), {"-c:v", enc});
             QualityArgs(s, enc, argv);
-            if ((pix.starts_with("yuv") && !pix.starts_with("yuvj")) || pix == "nv12") {
-                vf.back() = "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=" + pix;
+            if (NeedsColorTags(pix)) {
+                outputFilter = "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=" + pix;
                 argv.insert(argv.end(), {"-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc",
                                          "bt709", "-color_range", "tv"});
             }
         }
-        std::string vfs;
-        for (size_t i = 0; i < vf.size(); i++) {
-            if (i)
-                vfs += (vf[i].starts_with("split") ? "," : ",");
-            vfs += vf[i];
-        }
         if (!s.media.empty()) {
             bool audio = false;
-            const std::string graph = MediaGraph(s, baseFilters, vf.back(), audio);
+            const std::string graph = MediaGraph(s, baseFilters, outputFilter, audio);
             argv.insert(argv.end(),
                         {"-filter_complex_threads", "2", "-filter_complex", graph, "-map", "[vout]"});
             if (audio)
@@ -736,7 +734,7 @@ namespace perlin::replay::ffmpeg {
                                          cont->id == "webm" || cont->id == "ogv" ? "libopus" : "aac"});
             argv.insert(argv.end(), {"-t", FilterNumber(s.duration)});
         } else
-            argv.insert(argv.end(), {"-vf", vfs});
+            argv.insert(argv.end(), {"-vf", baseFilters + "," + outputFilter});
         if (s.media.empty() && !s.audioPath.empty())
             argv.insert(argv.end(), {"-map", "0:v:0", "-map", "1:a:0", "-c:a",
                                      cont->id == "webm" ? "libopus" : "aac", "-shortest"});
@@ -750,7 +748,6 @@ namespace perlin::replay::ffmpeg {
             for (const std::string& e : SplitArgs(s.extraArgs))
                 argv.push_back(e);
         argv.push_back(s.outputPath);
-        (void)StripFfmpegFlagsPrefix;
         return true;
     }
 
@@ -769,20 +766,7 @@ namespace perlin::replay::ffmpeg {
             // Try hardware at the actual requested resolution and rate. An encoder
             // being compiled into FFmpeg does not mean the device can open it.
             std::vector<std::string> candidates;
-            const auto* codec = FindCodec(s.codec);
-            if (s.automaticHardware && s.encoderOverride.empty() && s.preset.empty() &&
-                s.pixelFormat.empty() && s.extraArgs.empty() && !s.transparent && codec &&
-                (s.codec == "h264" || s.codec == "h265" || s.codec == "av1")) {
-                const std::string prefix = s.codec == "h264" ? "h264" : s.codec == "h265" ? "hevc" : "av1";
-                for (const char* suffix : {"_videotoolbox", "_mediacodec", "_mf", "_nvenc", "_qsv", "_amf"})
-                    if (cat.HasEncoder(prefix + suffix))
-                        candidates.push_back(prefix + suffix);
-                if (cat.HasEncoder(codec->encoder))
-                    candidates.push_back(codec->encoder);
-                for (const auto& f : codec->fallbackEncoders)
-                    if (cat.HasEncoder(f) && std::ranges::find(candidates, f) == candidates.end())
-                        candidates.push_back(f);
-            }
+            AppendEmbeddedCandidates(s, cat, candidates);
             if (candidates.empty())
                 candidates.push_back(s.encoderOverride);
             std::string failures;

@@ -1,5 +1,6 @@
 file(GLOB_RECURSE PERLIN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/network/Nbt\\.cpp")
+list(REMOVE_ITEM PERLIN_SOURCES ${PERLIN_COMMON_SOURCES})
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/client/features/singleplayer/EmbeddedServer\\.cpp$")
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/rhi/")
 if(NOT ANDROID AND NOT PERLIN_IOS)
@@ -18,9 +19,9 @@ else()
     list(APPEND PERLIN_SOURCES ${PERLIN_API_HOST_CORE_SOURCES} ${PERLIN_API_HOST_WASMEDGE_SOURCES})
 endif()
 if(EMSCRIPTEN)
-    list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/network/(NetherNet|Http)\\.cpp")
+    list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/network/(nethernet/NetherNet|http/Http)\\.cpp$")
 else()
-    list(FILTER PERLIN_SOURCES EXCLUDE REGEX "_web\\.cpp$")
+    list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/network/(nethernet|http)/Web\\.cpp$")
 endif()
 
 if(ANDROID)
@@ -40,13 +41,15 @@ elseif(WIN32)
     file(WRITE "${PERLIN_ICON_RC}" "101 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/platforms/windows/perlin.ico\"\n")
     set_source_files_properties("${PERLIN_ICON_RC}" PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/platforms/windows/perlin.ico")
     add_executable(Perlin WIN32 ${PERLIN_SOURCES} ${PERLIN_EMBED_SOURCE} ${PERLIN_EMBED_NAMES_SOURCE} "${PERLIN_ICON_RC}")
+    # Merged into the linker's manifest: UTF-8 becomes the process code page, so narrow paths are lossless.
+    target_sources(Perlin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/platforms/windows/perlin.manifest")
 elseif(PERLIN_IOS)
     add_executable(Perlin MACOSX_BUNDLE ${PERLIN_SOURCES} ${PERLIN_EMBED_SOURCE} ${PERLIN_EMBED_NAMES_SOURCE})
     set_target_properties(Perlin PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/platforms/ios/Info.plist.in"
         MACOSX_BUNDLE_BUNDLE_NAME "Perlin"
         MACOSX_BUNDLE_GUI_IDENTIFIER "io.perlin.client"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PERLIN_BUNDLE_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PERLIN_BUNDLE_VERSION}")
 
     file(GLOB PERLIN_IOS_ICONS "${CMAKE_CURRENT_SOURCE_DIR}/platforms/ios/AppIcon*.png")
@@ -76,7 +79,7 @@ elseif(APPLE)
         MACOSX_BUNDLE_BUNDLE_NAME "Perlin"
         MACOSX_BUNDLE_GUI_IDENTIFIER "io.perlin.client"
         MACOSX_BUNDLE_ICON_FILE "Perlin.icns"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PERLIN_BUNDLE_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PERLIN_BUNDLE_VERSION}")
 else()
     add_executable(Perlin ${PERLIN_SOURCES} ${PERLIN_EMBED_SOURCE} ${PERLIN_EMBED_NAMES_SOURCE})

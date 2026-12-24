@@ -18,6 +18,74 @@ namespace perlin::ui {
         json::Value N(double v) {
             return json::Value(v);
         }
+
+        constexpr auto kTitleChannel = "#perlin_title_channel:"sv;
+
+        // Only specialize the literal substring filter. Other predicates continue
+        // to use the current packet and the regular JSON UI expression evaluator.
+        void RouteTitleChannel(Node& node, const std::string& expr, const std::string& saved) {
+            const std::string prefix =
+                "(not (#hud_title_text_string = " + saved + ") and not ((#hud_title_text_string - '";
+            constexpr auto suffix = "') = #hud_title_text_string))"sv;
+            if (!expr.starts_with(prefix) || !expr.ends_with(suffix) ||
+                expr.size() <= prefix.size() + suffix.size())
+                return;
+            const auto marker = expr.substr(prefix.size(), expr.size() - prefix.size() - suffix.size());
+            if (marker.find_first_of("'\\") != std::string::npos)
+                return;
+            for (size_t i = 0; i < node.bindings.size(); ++i) {
+                auto& binding = node.bindings[i];
+                const auto* name = binding.Find("binding_name");
+                if (!name || name->StringOrEmpty() != "#hud_title_text_string")
+                    continue;
+                const auto* dest = binding.Find("binding_name_override");
+                if (dest && dest->StringOrEmpty() != saved)
+                    continue;
+                if (!dest)
+                    binding.Set("binding_name_override", json::Value(std::string("#hud_title_text_string")));
+                binding.Set("binding_name", json::Value(std::string(kTitleChannel) + marker));
+                if (i < node.bindingSignatures.size())
+                    node.bindingSignatures[i] = binding.Dump();
+            }
+        }
+    }
+
+    // Packs multiplex HUD fields over a single title stream. A control that compares
+    // its saved value with that stream must only capture matching messages. Sampling
+    // the falling edge would replace the saved value with the next field's payload.
+    void PrepareHudBindings(Node& node) {
+        for (size_t i = 0; i < node.bindings.size(); ++i) {
+            auto& binding = node.bindings[i];
+            const auto* condition = binding.Find("binding_condition");
+            if (!condition || condition->StringOrEmpty() != "visibility_changed")
+                continue;
+            const auto* source = binding.Find("binding_name");
+            const auto* saved = binding.Find("binding_name_override");
+            if (!source || !saved || saved->StringOrEmpty().empty())
+                continue;
+            const auto& name = source->StringOrEmpty();
+            if (name != "#hud_title_text_string" && name != "#hud_subtitle_text_string" &&
+                name != "#hud_actionbar_text_string")
+                continue;
+            for (const auto& view : node.bindings) {
+                const auto* target = view.Find("target_property_name");
+                const auto* expr = view.Find("source_property_name");
+                if (!target || target->StringOrEmpty() != "#visible" || !expr ||
+                    view.Find("source_control_name") || !expr->StringOrEmpty().contains(name) ||
+                    !expr->StringOrEmpty().contains(saved->StringOrEmpty()))
+                    continue;
+                if (name == "#hud_title_text_string")
+                    RouteTitleChannel(node, expr->StringOrEmpty(), saved->StringOrEmpty());
+                binding.Set("binding_condition", json::Value(std::string("always_when_visible")));
+                if (i < node.bindingSignatures.size())
+                    node.bindingSignatures[i] = binding.Dump();
+                break;
+            }
+        }
+        for (auto& child : node.children)
+            PrepareHudBindings(*child);
+        if (node.gridTemplate)
+            PrepareHudBindings(*node.gridTemplate);
     }
 
     Vars EngineRootVariables() {
@@ -65,7 +133,10 @@ namespace perlin::ui {
                                "$edu_ignore_cloud_storage",
                                "$supports_user_configured_safezone"})
             v[on] = json::Value(true);
-        for (const char* off : {"$is_console",
+        // Perlin owns loading screens. The base screen's transparent exit spinner
+        // otherwise keeps the HUD and every idle form animating indefinitely.
+        for (const char* off : {"$use_loading_bars",
+                                "$is_console",
                                 "$console_edition",
                                 "$pocket_edition",
                                 "$osx_edition",
@@ -134,6 +205,13 @@ namespace perlin::ui {
         return v;
     }
 
+    Vars ChestTitleVariables(const std::string& title) {
+        Vars vars = EngineRootVariables();
+        vars["$container_title"] = json::Value(title);
+        vars["$localize_title"] = json::Value(false);
+        return vars;
+    }
+
     bool HudData::Global(const std::string& name, json::Value& out) const {
         const bool survival = s.Survival();
         const bool spectator = s.mode == GameMode::Spectator;
@@ -143,8 +221,10 @@ namespace perlin::ui {
             return true;
         };
 
-        if (name == "#hud_visible"sv)
+        if (name == "#hud_visible"sv || name == "#show_cursor"sv)
             return set(B(hud));
+        if (name == "#helper_description"sv)
+            return set(json::Value(s.aimsAtEntity ? "hudScreen.tooltip.hit" : ""));
         if (name == "#hud_visible_centered"sv || name == "#hud_visible_centered_gui_elements"sv)
             return set(B(hud));
         if (name == "#hud_visible_centered_touch"sv || name == "#hud_visible_not_centered"sv ||
@@ -223,6 +303,17 @@ namespace perlin::ui {
             return set(N(s.titleAlpha));
         if (name == "#hud_actionbar_text_string"sv)
             return set(json::Value(s.actionBar));
+        if (name == "#tip_text"sv)
+            return set(json::Value(s.tipText));
+        if (name.starts_with(kTitleChannel)) {
+            const auto marker = std::string_view(name).substr(kTitleChannel.size());
+            if (s.recentTitles && !s.title.empty() && !s.title.contains(marker)) {
+                for (auto it = s.recentTitles->rbegin(); it != s.recentTitles->rend(); ++it)
+                    if (it->contains(marker))
+                        return set(json::Value(*it));
+            }
+            return set(json::Value(s.title));
+        }
         if (name == "#hud_title_text_string"sv)
             return set(json::Value(s.title));
         if (name == "#hud_subtitle_text_string"sv)
@@ -232,7 +323,7 @@ namespace perlin::ui {
         if (name == "#status_effects_visible"sv)
             return set(B(hud && !s.effects.empty()));
         if (name == "#scoreboard_sidebar_visible"sv)
-            return set(B(hud && s.sidebarVisible && !s.javaSidebar));
+            return set(B(hud && s.sidebarVisible && s.style == HudStyle::Bedrock));
         if (name == "#objective_sidebar_name"sv)
             return set(json::Value(s.sidebarTitle));
         if (name == "#scoreboard_sidebar_size"sv)
@@ -246,6 +337,14 @@ namespace perlin::ui {
         if (name == "#hud_text_background_alpha"sv)
             return set(N(kHudTextBackgroundOpacity));
         return false;
+    }
+
+    namespace {
+        // Chat factory rows use an index derived from the message id, above any position.
+        constexpr int kChatIdIndexBase = 1 << 30;
+        int ChatIdIndex(uint64_t id) {
+            return kChatIdIndexBase + static_cast<int>(id % static_cast<uint64_t>(kChatIdIndexBase - 1));
+        }
     }
 
     int HudData::CollectionSize(const std::string& collection) const {
@@ -265,9 +364,21 @@ namespace perlin::ui {
             return true;
         };
         if (collection == "chat_text_grid"sv) {
-            if (index < 0 || static_cast<size_t>(index) >= s.rawChat.size())
+            const HudState::RawChatMessage* found = nullptr;
+            if (index >= kChatIdIndexBase) {
+                // Factory rows address their message by id, so a new message (which shifts every
+                // position) does not invalidate the rows that are already on screen.
+                for (const auto& m : s.rawChat)
+                    if (ChatIdIndex(m.id) == index) {
+                        found = &m;
+                        break;
+                    }
+            } else if (index >= 0 && static_cast<size_t>(index) < s.rawChat.size()) {
+                found = &s.rawChat[static_cast<size_t>(index)];
+            }
+            if (!found)
                 return false;
-            const auto& message = s.rawChat[static_cast<size_t>(index)];
+            const auto& message = *found;
             if (binding == "#chat_text"sv || binding == "#text"sv)
                 return set(json::Value(message.text));
             if (binding == "#chat_visible"sv)
@@ -307,6 +418,8 @@ namespace perlin::ui {
             return set(B(s.visible));
         if (binding == "#item_id_aux"sv)
             return set(N(item.Empty() ? 0 : 1));
+        if (binding == "#show_item"sv)
+            return set(B(!item.Empty()));
         if (binding == "#inventory_stack_count"sv)
             return set(
                 json::Value(!item.Empty() && item.count > 1 ? std::to_string(item.count) : std::string()));
@@ -335,7 +448,7 @@ namespace perlin::ui {
             if (s.visible)
                 for (size_t i = 0; i < s.rawChat.size(); ++i) {
                     const auto& message = s.rawChat[i];
-                    FactoryItem item{"chat_item", {}, "chat_text_grid", static_cast<int>(i), {}, 0};
+                    FactoryItem item{"chat_item", {}, "chat_text_grid", ChatIdIndex(message.id), {}, 0};
                     item.identity = "message:" + std::to_string(message.id);
                     item.age = message.age;
                     item.vars["$chat_text"] = json::Value(message.text);
@@ -361,6 +474,13 @@ namespace perlin::ui {
                 f.collection = "hud_actionbar_instance";
                 f.identity = "actionbar:" + std::to_string(s.actionBarSerial);
                 f.age = s.actionBarAge;
+                items.push_back(std::move(f));
+            }
+        } else if (name == "hud_tip_text_factory") {
+            if (s.visible && s.tipVisible && !s.tipText.empty()) {
+                FactoryItem f{"hud_tip_text", {}, {}, -1, {}, 0};
+                f.identity = "tip:" + std::to_string(s.tipSerial);
+                f.age = s.tipAge;
                 items.push_back(std::move(f));
             }
         } else if (name == "hud_title_text_factory" || name == "hud_transition_image_factory") {
@@ -433,13 +553,17 @@ namespace perlin::ui {
             mix(static_cast<uint64_t>(bar.overlay));
         }
         mix(s.sidebarVisible);
-        mix(s.javaSidebar);
+        mix(static_cast<uint64_t>(s.style));
         mixs(s.sidebarTitle);
         for (const HudSidebarRow& r : s.sidebar) {
             mixs(r.name);
             mix(static_cast<uint64_t>(static_cast<int64_t>(r.score)));
         }
         mix(s.visible);
+        mix(s.fpsCounter);
+        mix(s.hudOpacity);
+        mix(s.hudTextBackground);
+        mix(s.hudContrast);
         mix(static_cast<uint64_t>(s.mode));
         mixf(s.xpProgress);
         mix(s.locatorActive);
@@ -460,43 +584,45 @@ namespace perlin::ui {
         mix(static_cast<uint64_t>(s.xpLevel));
         mix(static_cast<uint64_t>(s.armor));
         mix(static_cast<uint64_t>(s.selectedSlot));
+        mix(static_cast<uint64_t>(s.javaHotbarAttack + 1));
+        mix(s.offhandRight);
         const auto mixItem = [&](const HudItem& it) {
             mixs(it.name);
             mix(static_cast<uint64_t>(DialFrame(it.name) + 1));
             mix(static_cast<uint64_t>(it.count));
             mix(static_cast<uint64_t>(it.aux));
+            mix(static_cast<uint64_t>(it.maxDamage));
             mix(it.blockRuntimeId);
             mix(it.enchanted);
+            mix(it.hasColor);
+            mix(static_cast<uint64_t>(static_cast<uint32_t>(it.color)));
             mixs(it.customName);
             mixs(it.headTexture);
-            mix(it.maxDamage);
-            mix(it.hasColor);
-            mix(static_cast<uint32_t>(it.color));
         };
-        for (const HudItem& it : s.hotbar)
-            mixItem(it);
+        for (int i = 0; i < 9; ++i) {
+            mixItem(s.hotbar[i]);
+            mixf(s.hotbarCooldown[i]);
+        }
         mixItem(s.offhand);
-        mix(s.offhandRight);
-        mix(static_cast<uint64_t>(s.javaHotbarAttack + 1));
         mix(s.slotOverlays.size());
         for (const auto& overlay : s.slotOverlays) {
-            mix(overlay.slot);
+            mix(static_cast<uint64_t>(overlay.slot));
             mixs(overlay.text);
             mix(overlay.textColor);
-            mix(overlay.corner);
+            mix(static_cast<uint64_t>(overlay.corner));
             mix(overlay.background);
-            mixf(overlay.bar);
+            mix(static_cast<uint64_t>(std::lround(overlay.bar * 10000.0f)));
             mix(overlay.barColor);
         }
         mixs(s.itemName);
-        mix(s.burning);
-        if (s.burning)
-            mix(static_cast<uint64_t>(s.fireFrame));
         mixq(s.itemNameAlpha);
         mix(s.itemNameSerial);
         mixs(s.actionBar);
         mixq(s.actionBarAlpha);
         mix(s.actionBarSerial);
+        mixs(s.tipText);
+        mix(s.tipVisible);
+        mix(s.tipSerial);
         mixs(s.title);
         mixs(s.subtitle);
         mix(s.titleSerial);
@@ -524,13 +650,12 @@ namespace perlin::ui {
         mix(static_cast<uint64_t>(s.maxAir));
         mix(s.saturation <= 0.0f);
         mix(s.healthBlinkUntil > static_cast<int>(s.tick));
-        mix(static_cast<uint64_t>(s.regenIndex + 1));
         mixf(s.guiW);
         mixf(s.guiH);
         mix(s.chatOpen);
         mix(s.tabOpen);
+        mix(s.aimsAtEntity);
         if (s.tabOpen) {
-            mix(s.javaTab);
             mixs(s.tabHeader);
             mixs(s.tabFooter);
             for (const auto& t : s.tabEntries) {
@@ -542,8 +667,6 @@ namespace perlin::ui {
             }
         }
         mix(s.debug);
-        mixs(s.moveStatus);
-        mixs(s.gameModeSwitcher);
         if (s.debug) {
             for (const std::string& l : s.debugLeft)
                 mixs(l);
@@ -565,6 +688,15 @@ namespace perlin::ui {
         for (const auto& l : s.chatLines) {
             mixs(l.text);
             mixq(l.alpha);
+            mixf(l.textOffset);
+            if (!l.image.texture.empty()) {
+                mixs(l.image.texture);
+                mixf(l.image.x);
+                mixf(l.image.y);
+                mixf(l.image.width);
+                mixf(l.image.height);
+                mixf(l.image.alpha);
+            }
             mix(static_cast<uint64_t>(l.row));
             mix(l.clicks.size());
             for (const auto& click : l.clicks) {
@@ -574,6 +706,11 @@ namespace perlin::ui {
             }
         }
         if (s.chatOpen) {
+            mixs(s.chatTooltip);
+            if (!s.chatTooltip.empty()) {
+                mix(s.chatTooltipX);
+                mix(s.chatTooltipY);
+            }
             mixs(s.chatInput);
             mixs(s.chatColors);
             mix(static_cast<uint64_t>(s.chatCaret));

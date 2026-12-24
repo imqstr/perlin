@@ -1,4 +1,0 @@
-[cycle] dependency cycle among client/systems/attachable, client/systems/input, client/systems/sprites, client/ui
-[layer] simulation module client/systems/multiplayer includes presentation module client/ui: client/systems/multiplayer/BedrockSession.hpp -> client/ui/DduiState.hpp
-[layer] content module client/systems/sprites includes presentation module client/ui: client/systems/sprites/UiAssets.hpp -> client/ui/UiTextureMeta.hpp
-3 layering violation(s)

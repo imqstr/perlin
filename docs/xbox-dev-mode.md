@@ -24,9 +24,10 @@ vcpkg. Perlin consumes Conduit as an unmodified dependency and checks its public
 time with an explicit message. Once a known-good revision is verified, pin it.
 
 The workflow builds the normal `Perlin` target, stages its runtime DLLs, checks
-that Perlin.exe is x64 and AppContainer-linked, then packs and signs it. Download
-`Perlin-xbox-x64.zip` from the `xbox` job or the successful nightly/tag release;
-it should contain Perlin-xbox-x64.appx, the Microsoft-signed x64 UWP VCLibs
+that Perlin.exe is x64 and AppContainer-linked, then packs and signs it. Stable and nightly releases publish without waiting for Xbox.
+When the Xbox job succeeds, a follow-up job adds `Perlin-xbox-x64.zip` to the
+matching release and updates its checksums and download manifest. The same ZIP
+is in the `xbox-sideload` workflow artifact. It should contain Perlin-xbox-x64.appx, the Microsoft-signed x64 UWP VCLibs
 framework, PerlinXboxDev.cer, and build-info.txt.
 A successful package build is not proof of console runtime compatibility.
 

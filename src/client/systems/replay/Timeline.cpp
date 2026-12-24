@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cctype>
+#include <cstdint>
+#include <cstdio>
+#include <iterator>
 #include <limits>
 
 #include "util/JsonValue.hpp"
@@ -47,6 +50,10 @@ namespace perlin::replay {
     }
 
     namespace {
+        constexpr double kExportBoundaryToleranceMs = 0.01;
+        constexpr long long kMaxExportFrames = 100'000'000;
+        constexpr double kMaxTimestampMs = std::numeric_limits<std::uint32_t>::max();
+
         double Shape(Interp i, double u) {
             u = std::clamp(u, 0.0, 1.0);
             switch (i) {
@@ -177,7 +184,7 @@ namespace perlin::replay {
     namespace {
         template <class K> void Put(std::vector<K>& v, const K& k) {
             for (K& e : v) {
-                if (std::fabs(e.tMs - k.tMs) < 50.0) {
+                if (std::fabs(e.tMs - k.tMs) < kKeyMergeMs) {
                     e = k;
                     return;
                 }
@@ -204,6 +211,21 @@ namespace perlin::replay {
         }
     }
 
+    std::string CloseKeyError(const char* track, std::vector<double> timesMs) {
+        std::ranges::sort(timesMs);
+        const auto close = std::ranges::adjacent_find(timesMs, [](double a, double b) {
+            return b - a < kKeyMergeMs;
+        });
+        if (close == timesMs.end())
+            return {};
+        char text[160];
+        std::snprintf(text, sizeof text,
+                      "%s keys at %.0f and %.0f ms are less than %.0f ms apart; for a cut, make the key "
+                      "before it a hold",
+                      track, *close, *std::next(close), kKeyMergeMs);
+        return text;
+    }
+
     void Timeline::SetCamera(const CamKey& k) {
         Put(camera, k);
     }
@@ -214,7 +236,11 @@ namespace perlin::replay {
         Put(timeOfDay, k);
     }
     bool Timeline::RemoveNear(int track, double t, double tol) {
-        return track == 0 ? Drop(camera, t, tol) : track == 1 ? Drop(speed, t, tol) : Drop(timeOfDay, t, tol);
+        if (track == kCameraTrack)
+            return Drop(camera, t, tol);
+        if (track == kSpeedTrack)
+            return Drop(speed, t, tol);
+        return Drop(timeOfDay, t, tol);
     }
     void Timeline::Clear() {
         camera.clear();
@@ -296,6 +322,11 @@ namespace perlin::replay {
             const json::Value* f = o.Find(k);
             return f ? f->NumberOr(d) : d;
         };
+        const auto interpolation = [&](const json::Value& key, Interp fallback) {
+            const int value = static_cast<int>(num(key, "i", static_cast<int>(fallback)));
+            return static_cast<Interp>(
+                std::clamp(value, static_cast<int>(Interp::Smooth), static_cast<int>(Interp::EaseInOut)));
+        };
         if (const json::Value* a = root.Find("camera"); a && a->IsArray())
             for (const json::Value& o : a->ArrayOrEmpty()) {
                 CamKey k;
@@ -307,7 +338,7 @@ namespace perlin::replay {
                 k.pitch = static_cast<float>(num(o, "pitch", 0));
                 k.roll = static_cast<float>(num(o, "roll", 0));
                 k.fov = static_cast<float>(num(o, "fov", 70));
-                k.interp = static_cast<Interp>(std::clamp(static_cast<int>(num(o, "i", 0)), 0, 5));
+                k.interp = interpolation(o, Interp::Smooth);
                 tl.camera.push_back(k);
             }
         const auto readVals = [&](const char* name, std::vector<ValueKey>& v) {
@@ -316,7 +347,7 @@ namespace perlin::replay {
                     ValueKey k;
                     k.tMs = num(o, "t", 0);
                     k.value = static_cast<float>(num(o, "v", 1));
-                    k.interp = static_cast<Interp>(std::clamp(static_cast<int>(num(o, "i", 1)), 0, 5));
+                    k.interp = interpolation(o, Interp::Linear);
                     v.push_back(k);
                 }
         };
@@ -329,8 +360,8 @@ namespace perlin::replay {
             const double n = num(o, key, fallback);
             return std::isfinite(n) ? std::clamp(n, lo, hi) : fallback;
         };
-        tl.inMs = bounded(root, "in", -1, -1, 4294967295.0);
-        tl.outMs = bounded(root, "out", -1, -1, 4294967295.0);
+        tl.inMs = bounded(root, "in", -1, -1, kMaxTimestampMs);
+        tl.outMs = bounded(root, "out", -1, -1, kMaxTimestampMs);
         if (tl.inMs >= 0 && tl.outMs >= 0 && tl.inMs >= tl.outMs)
             tl.outMs = -1;
         const auto string = [](const json::Value& o, const char* key) {
@@ -361,11 +392,11 @@ namespace perlin::replay {
                 if (!SafeMediaName(c.file))
                     continue;
                 c.kind = static_cast<MediaKind>(static_cast<int>(bounded(o, "kind", 0, 0, 2)));
-                c.startMs = bounded(o, "start", 0, 0, 4294967295.0);
-                c.endMs = bounded(o, "end", 5000, 0, 4294967295.0);
+                c.startMs = bounded(o, "start", 0, 0, kMaxTimestampMs);
+                c.endMs = bounded(o, "end", 5000, 0, kMaxTimestampMs);
                 if (c.endMs <= c.startMs)
                     continue;
-                c.offsetMs = bounded(o, "offset", 0, 0, 4294967295.0);
+                c.offsetMs = bounded(o, "offset", 0, 0, kMaxTimestampMs);
                 c.width = static_cast<float>(bounded(o, "width", 0.3, 0.02, 1));
                 c.height = static_cast<float>(bounded(o, "height", 0.3, 0.02, 1));
                 c.x = static_cast<float>(bounded(o, "x", 0.05, 0, 1 - c.width));
@@ -381,6 +412,16 @@ namespace perlin::replay {
         std::ranges::sort(tl.timeOfDay, byTime);
         out = std::move(tl);
         return true;
+    }
+
+    namespace {
+        void AdvanceExportFrames(const Timeline& timeline, double targetMs, double stepMs, double& timeMs,
+                                 long long& frame) {
+            while (timeMs < targetMs - kExportBoundaryToleranceMs && frame < kMaxExportFrames) {
+                timeMs += stepMs * timeline.SpeedAt(timeMs);
+                ++frame;
+            }
+        }
     }
 
     std::vector<double> ExportTimes(const Timeline& tl, double startMs, double endMs, double fps,
@@ -404,10 +445,7 @@ namespace perlin::replay {
         const double step = 1000.0 / fps;
         for (size_t i : order) {
             const double target = std::clamp(boundaries[i], startMs, endMs);
-            while (t < target - 0.01 && frame < 100000000LL) {
-                t += step * tl.SpeedAt(t);
-                ++frame;
-            }
+            AdvanceExportFrames(tl, target, step, t, frame);
             out[i] = static_cast<double>(frame) / fps;
         }
         return out;
@@ -419,13 +457,11 @@ namespace perlin::replay {
         const double stepBase = 1000.0 / fps;
         if (tl.speed.empty())
             return static_cast<long long>(
-                std::clamp(std::ceil((endMs - startMs - 0.01) / stepBase), 0.0, 100000000.0));
+                std::clamp(std::ceil((endMs - startMs - kExportBoundaryToleranceMs) / stepBase), 0.0,
+                           static_cast<double>(kMaxExportFrames)));
         double t = startMs;
         long long n = 0;
-        while (t < endMs - 0.01 && n < 100000000LL) {
-            t += stepBase * tl.SpeedAt(t);
-            n++;
-        }
+        AdvanceExportFrames(tl, endMs, stepBase, t, n);
         return n;
     }
 }

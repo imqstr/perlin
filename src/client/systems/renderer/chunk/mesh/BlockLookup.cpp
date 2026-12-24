@@ -6,7 +6,7 @@ namespace perlin::mesh_detail {
                TexHas(t, "water_still");
     }
     static bool IsLavaName(uint16_t id) {
-        const std::string name = BlockPalette::Instance().Name(id);
+        const std::string name = BlockRegistry::Instance().Name(id);
         return name == "minecraft:lava" || name == "minecraft:flowing_lava";
     }
 
@@ -28,12 +28,15 @@ namespace perlin::mesh_detail {
 
         GeomInfo g;
         {
-            auto& pal = BlockPalette::Instance();
+            auto& pal = BlockRegistry::Instance();
             {
                 const std::string nm = pal.Name(id);
                 g.stoneStairs = nm == "minecraft:stone_stairs";
                 g.fire = nm == "minecraft:fire" || nm == "minecraft:soul_fire";
                 g.endPortal = nm == "minecraft:end_portal";
+                g.endGateway = nm.ends_with(":end_gateway");
+                g.scaffolding = pal.HasState(id, "stability_check");
+                g.hangingScaffolding = pal.StateInt(id, "stability_check", 0) != 0;
                 if (g.fire && pal.HasState(id, "minecraft:connection_north")) {
                     g.fireConnKnown = true;
                     static const char* kConn[5] = {"minecraft:connection_north", "minecraft:connection_east",
@@ -45,6 +48,7 @@ namespace perlin::mesh_detail {
                 }
                 g.kelp = nm == "minecraft:kelp" || nm == "minecraft:kelp_plant";
                 g.grassPlant = JavaGrassPlant(nm);
+                g.plant = BedrockPlant(nm);
                 g.grass = JavaGrassBlock(nm) || g.grassPlant;
                 g.foliage = JavaFoliageKind(nm);
                 static const char* kBurn[] = {
@@ -67,7 +71,7 @@ namespace perlin::mesh_detail {
                 !pal.Name(id).contains("double")) {
                 g.slab = true;
                 g.slabTop = pal.StateString(id, "minecraft:vertical_half",
-                                           pal.StateString(id, "vertical_half", "bottom")) == "top";
+                                            pal.StateString(id, "vertical_half", "bottom")) == "top";
             }
             if (!g.slab && pal.HasState(id, "top_slot_bit") && pal.Name(id).ends_with("_slab") &&
                 !pal.Name(id).contains("double")) {
@@ -95,7 +99,13 @@ namespace perlin::mesh_detail {
                                 : (c == "outer_right") ? 4
                                                        : 0;
             }
-            if (pal.HasState(id, "minecraft:connection_north")) {
+            if (pal.Name(id) == "minecraft:chorus_plant") {
+                static constexpr const char* kSides[6] = {"east", "west", "south", "north", "up", "down"};
+                g.chorusArms.emplace();
+                for (size_t side = 0; side < 6; ++side)
+                    (*g.chorusArms)[side] =
+                        pal.StateInt(id, std::string("minecraft:connection_") + kSides[side], 0) != 0;
+            } else if (pal.HasState(id, "minecraft:connection_north")) {
                 g.fence = true;
                 g.fenceArm[0] = pal.StateInt(id, "minecraft:connection_east", 0) != 0;
                 g.fenceArm[1] = pal.StateInt(id, "minecraft:connection_west", 0) != 0;
@@ -124,17 +134,24 @@ namespace perlin::mesh_detail {
         return slot.info;
     }
 
-    struct IdMemo {
-        std::vector<const BlockAppearance*> app = std::vector<const BlockAppearance*>(65536, nullptr);
-        std::vector<int8_t> solid = std::vector<int8_t>(65536, -1);
-        std::vector<int8_t> water = std::vector<int8_t>(65536, -1);
-        std::vector<int8_t> translucent = std::vector<int8_t>(65536, -1);
-        std::vector<int8_t> ao = std::vector<int8_t>(65536, -1);
-        std::vector<int8_t> leaves = std::vector<int8_t>(65536, -1);
-        std::vector<const ModelEntry*> model = std::vector<const ModelEntry*>(65536, nullptr);
-        std::vector<int8_t> modelKnown = std::vector<int8_t>(65536, 0);
-        std::vector<int8_t> bambooKind = std::vector<int8_t>(65536, -1);
-        std::vector<uint32_t> stamp = std::vector<uint32_t>(65536, 0);
+    // What the mesher found out about one block.
+    struct BlockMemo {
+        const BlockAppearance* app = nullptr;
+        const ModelEntry* model = nullptr;
+        uint32_t epoch = 0;
+        uint16_t wall = 0;
+        int8_t solid = -1;
+        int8_t water = -1;
+        int8_t translucent = -1;
+        int8_t ao = -1;
+        int8_t leaves = -1;
+        int8_t bambooKind = -1;
+        bool modelKnown = false;
+    };
+
+    struct BlockMemos {
+        static constexpr size_t kPageSize = 256;
+        std::array<std::unique_ptr<BlockMemo[]>, 65536 / kPageSize> pages;
         uint32_t epoch = 1;
         uint32_t seenGlobal = 0;
         uint64_t seenLibrary = 0;
@@ -144,35 +161,33 @@ namespace perlin::mesh_detail {
                 seenGlobal = global;
                 seenLibrary = library;
                 if (++epoch == 0) {
-                    std::ranges::fill(stamp, 0);
+                    pages = {};
                     epoch = 1;
                 }
             }
         }
-        void Touch(uint16_t id) {
-            if (stamp[id] == epoch)
-                return;
-            stamp[id] = epoch;
-            app[id] = nullptr;
-            solid[id] = -1;
-            water[id] = -1;
-            translucent[id] = -1;
-            ao[id] = -1;
-            leaves[id] = -1;
-            modelKnown[id] = 0;
-            bambooKind[id] = -1;
-            model[id] = nullptr;
-        }
     };
     std::atomic<uint32_t> gMemoGlobal{1};
-    static IdMemo& Memo() {
-        static thread_local IdMemo m;
-        return m;
+    static BlockMemos& Memos() {
+        static thread_local BlockMemos memos;
+        return memos;
+    }
+    static BlockMemo& Memo(BlockMemos& memos, uint16_t id) {
+        auto& page = memos.pages[id / BlockMemos::kPageSize];
+        if (!page)
+            page = std::make_unique<BlockMemo[]>(BlockMemos::kPageSize);
+        BlockMemo& memo = page[id % BlockMemos::kPageSize];
+        if (memo.epoch != memos.epoch) {
+            memo = {};
+            memo.epoch = memos.epoch;
+        }
+        return memo;
+    }
+    static BlockMemo& Memo(uint16_t id) {
+        return Memo(Memos(), id);
     }
     const BlockAppearance* LookupApp(BlockLibrary* library, uint16_t id) {
-        IdMemo& m = Memo();
-        m.Touch(id);
-        const BlockAppearance*& slot = m.app[id];
+        const BlockAppearance*& slot = Memo(id).app;
         if (!slot)
             slot = &library->Look(id);
         return slot;
@@ -180,11 +195,9 @@ namespace perlin::mesh_detail {
 
     // Only consulted for position-offset models, cached with the existing mesher epoch.
     int BambooKind(uint16_t id) {
-        auto& memo = Memo();
-        memo.Touch(id);
-        auto& kind = memo.bambooKind[id];
+        auto& kind = Memo(id).bambooKind;
         if (kind < 0) {
-            const auto& palette = BlockPalette::Instance();
+            const auto& palette = BlockRegistry::Instance();
             const auto name = palette.Name(id);
             if (name.empty())
                 return 0;
@@ -202,13 +215,31 @@ namespace perlin::mesh_detail {
         return kind;
     }
 
+    // Bedrock leaves the post out of straight walls only, whatever the state says.
+    uint16_t ResolveWall(uint16_t id, BlockRegistry& palette) {
+        const GeomInfo& geometry = GeomFor(id);
+        const auto& [east, west, south, north] = geometry.wallArm;
+        const bool straight = (east && west && !south && !north) || (south && north && !east && !west);
+        if (!geometry.wall || geometry.wallPost || straight)
+            return id;
+        uint16_t& resolved = Memo(id).wall;
+        if (!resolved) {
+            auto states = palette.States(id);
+            for (auto& [name, value] : states)
+                if (name == "wall_post_bit")
+                    value = NumberLike(value, 1);
+            resolved = palette.Intern(BlockNetworkHash(palette.Name(id), states));
+        }
+        return resolved;
+    }
+
     uint16_t ResolveDoor(uint16_t self, uint16_t other, bool selfUpper) {
         thread_local std::unordered_map<uint32_t, uint16_t> memo;
         const uint32_t key =
             (static_cast<uint32_t>(self) << 17) | (static_cast<uint32_t>(other) << 1) | (selfUpper ? 1u : 0u);
         if (const auto it = memo.find(key); it != memo.end())
             return it->second;
-        BlockPalette& pal = BlockPalette::Instance();
+        BlockRegistry& pal = BlockRegistry::Instance();
         uint16_t result = self;
         const std::string name = pal.Name(self);
         if (pal.Name(other) == name) {
@@ -217,8 +248,7 @@ namespace perlin::mesh_detail {
             auto states = pal.States(self);
             const auto lowerStates = pal.States(lower);
             const auto upperStates = pal.States(upper);
-            const auto find = [](const std::vector<std::pair<std::string, BlockPalette::StateValue>>& v,
-                                 const char* k) -> const BlockPalette::StateValue* {
+            const auto find = [](const StateList& v, const char* k) -> const StateValue* {
                 for (const auto& e : v)
                     if (e.first == k)
                         return &e.second;
@@ -231,10 +261,7 @@ namespace perlin::mesh_detail {
                     if (const auto* v = find(src, e.first.c_str()))
                         e.second = *v;
             }
-            std::ranges::sort(states, [](const auto& a, const auto& b) {
-                return a.first < b.first;
-            });
-            result = pal.Intern(BlockPalette::HashState(name, states));
+            result = pal.Intern(BlockNetworkHash(name, states));
         }
         memo[key] = result;
         return result;
@@ -255,7 +282,7 @@ namespace perlin::mesh_detail {
             return known;
         int8_t m = -1;
         {
-            const std::string name = BlockPalette::Instance().Name(id);
+            const std::string name = BlockRegistry::Instance().Name(id);
             if (name.empty())
                 return 0;
             const std::string shortName = name.starts_with("minecraft:") ? name.substr(10) : name;
@@ -268,9 +295,10 @@ namespace perlin::mesh_detail {
             const bool skull = ends("_skull") ||
                                (ends("_head") && shortName != "piston_head" && !shortName.contains("bed")) ||
                                shortName.contains("copper_golem_statue") || shortName == "conduit" ||
-                               shortName == "standing_banner" || shortName == "wall_banner";
+                               shortName == "decorated_pot" || shortName == "standing_banner" ||
+                               shortName == "wall_banner";
             const bool chest = shortName == "chest" || shortName == "trapped_chest" ||
-                               shortName == "ender_chest" || ends("copper_chest");
+                               shortName == "ender_chest" || ends("copper_chest") || ends("_shulker_box");
             m = shortName == "bed"             ? 1
                 : sign                         ? 2
                 : skull                        ? 3
@@ -286,10 +314,10 @@ namespace perlin::mesh_detail {
         static KindMemo memo;
         int8_t m = memo.v[id].load(std::memory_order_relaxed);
         if (m < 0) {
-            BlockPalette& pal = BlockPalette::Instance();
+            BlockRegistry& pal = BlockRegistry::Instance();
             const std::string name = pal.Name(id);
             m = name.size() > 5 && name.compare(name.size() - 5, 5, "_door") == 0 &&
-                        pal.BlockHasProperty(name, "door_hinge_bit")
+                        pal.HasProperty(name, "door_hinge_bit")
                     ? 1
                     : 0;
             memo.v[id].store(m, std::memory_order_relaxed);
@@ -297,13 +325,26 @@ namespace perlin::mesh_detail {
         return m == 1;
     }
 
+    // A newer version may split the states of a block by one more property. The model of the state
+    // without it still fits.
+    static const ModelEntry* ModelBeforeSplit(const BlockModels& models, uint16_t id) {
+        const BlockRegistry& palette = BlockRegistry::Instance();
+        const StateList states = palette.States(id);
+        for (size_t added = 0; added < states.size(); ++added) {
+            StateList older = states;
+            older.erase(older.begin() + static_cast<std::ptrdiff_t>(added));
+            if (const ModelEntry* model = models.Find(BlockNetworkHash(palette.Name(id), older)))
+                return model;
+        }
+        return nullptr;
+    }
+
     const ModelEntry* ModelFor(BlockLibrary* library, uint16_t id) {
         if (!library)
             return nullptr;
-        IdMemo& m = Memo();
-        m.Touch(id);
-        if (!m.modelKnown[id]) {
-            m.modelKnown[id] = 1;
+        BlockMemo& m = Memo(id);
+        if (!m.modelKnown) {
+            m.modelKnown = true;
             const ModelEntry* geo = library->Geometry().Empty() ? nullptr : library->Geometry().Find(id);
             const auto& geometry = GeomFor(id);
             // The bundled model refers to the original single side texture. A layered
@@ -316,25 +357,25 @@ namespace perlin::mesh_detail {
                                app->bottom && app->overlayTile && app->overlayFrac > 0;
             }
             if (!geo && !layeredGrass && !geometry.kelp && library->Models().Loaded()) {
-                const BlockPalette& pal = BlockPalette::Instance();
-                geo = library->Models().Find(pal.NetworkId(id));
+                const BlockRegistry& pal = BlockRegistry::Instance();
+                geo = library->Models().Find(pal.Hash(id));
                 if (!geo)
-                    if (const int32_t current = pal.CurrentHash(id); current != pal.NetworkId(id))
+                    if (const int32_t current = pal.CurrentHash(id); current != pal.Hash(id))
                         geo = library->Models().Find(current);
+                if (!geo)
+                    geo = ModelBeforeSplit(library->Models(), id);
             }
-            m.model[id] = geo;
+            m.model = geo;
         }
-        return m.model[id];
+        return m.model;
     }
 
     int LiquidKind(BlockLibrary* library, uint16_t id) {
-        IdMemo& m = Memo();
-        m.Touch(id);
-        int8_t& slot = m.water[id];
+        int8_t& slot = Memo(id).water;
         if (slot < 0) {
             const BlockAppearance* a = library ? LookupApp(library, id) : nullptr;
             slot = a && (IsWaterTex(a->texTop) || IsWaterTex(a->texSide)) ? 1 : (a && IsLavaName(id) ? 2 : 0);
-            if (!slot && BlockPalette::Instance().Name(id) == "minecraft:bubble_column")
+            if (!slot && BlockRegistry::Instance().Name(id) == "minecraft:bubble_column")
                 slot = 1;
         }
         return slot;
@@ -344,9 +385,7 @@ namespace perlin::mesh_detail {
     }
 
     bool IsTranslucentId(BlockLibrary* library, uint16_t id) {
-        IdMemo& m = Memo();
-        m.Touch(id);
-        int8_t& slot = m.translucent[id];
+        int8_t& slot = Memo(id).translucent;
         if (slot < 0) {
             slot = 0;
             if (library) {
@@ -361,7 +400,7 @@ namespace perlin::mesh_detail {
     }
 
     static bool LightsByShape(uint16_t id) {
-        std::string n = BlockPalette::Instance().Name(id);
+        std::string n = BlockRegistry::Instance().Name(id);
         if (n.starts_with("minecraft:"))
             n.erase(0, 10);
         auto ends = [&](const char* s) {
@@ -377,11 +416,10 @@ namespace perlin::mesh_detail {
     bool IsLeafBlock(uint16_t id) {
         if (id == 0)
             return false;
-        IdMemo& m = Memo();
-        m.Touch(id);
-        if (m.leaves[id] < 0)
-            m.leaves[id] = BlockPalette::Instance().Name(id).contains("leaves") ? 1 : 0;
-        return m.leaves[id] == 1;
+        int8_t& slot = Memo(id).leaves;
+        if (slot < 0)
+            slot = BlockRegistry::Instance().Name(id).contains("leaves") ? 1 : 0;
+        return slot == 1;
     }
     float AoShadeUncached(const BlockCache& cache, BlockLibrary* library, int x, int y, int z) {
         const uint16_t id = cache.Get(x, y, z);
@@ -389,21 +427,20 @@ namespace perlin::mesh_detail {
             return 1.0f;
         if (cache.Occ(x, y, z))
             return 0.2f;
-        IdMemo& m = Memo();
-        m.Touch(id);
-        if (m.ao[id] < 0) {
-            const std::string name = BlockPalette::Instance().Name(id);
+        int8_t& slot = Memo(id).ao;
+        if (slot < 0) {
+            const std::string name = BlockRegistry::Instance().Name(id);
             const BlockAppearance* a = library ? LookupApp(library, id) : nullptr;
             const bool cube =
                 a && a->shape == BlockAppearance::Shape::Cube && (a->top | a->side | a->bottom) != 0;
-            m.ao[id] = cube &&
-                               (name.contains("leaves") || name == "minecraft:ice" ||
-                                name == "minecraft:frosted_ice") &&
-                               !IsLiquidId(library, id)
-                           ? 1
-                           : 0;
+            slot = cube &&
+                           (name.contains("leaves") || name == "minecraft:ice" ||
+                            name == "minecraft:frosted_ice") &&
+                           !IsLiquidId(library, id)
+                       ? 1
+                       : 0;
         }
-        return m.ao[id] == 1 ? 0.2f : 1.0f;
+        return slot == 1 ? 0.2f : 1.0f;
     }
 
     void BlockCache::FillRaw(const Snapshot& snapshot, int yLo, int yHi, bool blendGrass) {
@@ -412,9 +449,9 @@ namespace perlin::mesh_detail {
         const size_t n = static_cast<size_t>(18) * static_cast<size_t>(yRows) * 18;
         cells.assign(n, 0);
         liquid.assign(n, 0);
-        anyLiquid = false;
+        bubbleColumns = false;
         solid.assign(n, 0);
-        biome.assign(static_cast<size_t>(yRows) * kBiomeWidth * kBiomeWidth, Chunk::DEFAULT_BIOME);
+        biome.assign(static_cast<size_t>(yRows) * kBiomeWidth * kBiomeWidth, kDefaultBiome);
         aoCell.assign(n, 0xFF);
         const Chunk* around[3][3];
         for (int dz = 0; dz < 3; dz++)
@@ -423,30 +460,60 @@ namespace perlin::mesh_detail {
                 around[dz][dx] = chunk ? &*chunk : nullptr;
             }
 
-        for (int y = yLo; y <= yHi; y++)
-            for (int z = -kBiomeBlendRadius; z < 16 + kBiomeBlendRadius; z++) {
-                const Chunk* const* row = around[z < 0 ? 0 : (z > 15 ? 2 : 1)];
-                const int zz = z & 15;
-                uint8_t* colours = biome.data() + static_cast<size_t>(y - yBase) * kBiomeWidth * kBiomeWidth +
-                                   BiomeColumn(0, z);
-                if (row[0])
-                    row[0]->CopyRun(y, zz, 16 - kBiomeBlendRadius, kBiomeBlendRadius, nullptr,
-                                    colours - kBiomeBlendRadius, nullptr);
-                if (row[2])
-                    row[2]->CopyRun(y, zz, 0, kBiomeBlendRadius, nullptr, colours + 16, nullptr);
-                if (z < -1 || z > 16) {
-                    if (row[1])
-                        row[1]->CopyRun(y, zz, 0, 16, nullptr, colours, nullptr);
-                } else {
-                    const size_t base = Idx(0, y, z);
-                    if (row[1])
-                        row[1]->CopyRun(y, zz, 0, 16, &cells[base], colours, &liquid[base]);
-                    if (row[0])
-                        row[0]->CopyRun(y, zz, 15, 1, &cells[base - 1], nullptr, &liquid[base - 1]);
-                    if (row[2])
-                        row[2]->CopyRun(y, zz, 0, 1, &cells[base + 16], nullptr, &liquid[base + 16]);
+        struct Span {
+            int first, count;
+        };
+        // The part of the neighbour at -1, 0 or +1 that the blocks and the biomes of the mesh reach.
+        static constexpr Span kBlockSpan[3] = {{15, 1}, {0, 16}, {0, 1}};
+        static constexpr Span kBiomeSpan[3] = {
+            {16 - kBiomeBlendRadius, kBiomeBlendRadius}, {0, 16}, {0, kBiomeBlendRadius}};
+        const auto copyRows = [](Span xs, Span zs, int first, int last, auto&& copy) {
+            for (int y = first; y <= last; y++)
+                for (int z = zs.first; z < zs.first + zs.count; z++)
+                    copy(y, z, CellIndex(xs.first, y, z), static_cast<size_t>(xs.count));
+        };
+        for (int sy = yLo >> 4; sy <= yHi >> 4; sy++) {
+            const int first = std::max(yLo, sy * 16), last = std::min(yHi, sy * 16 + 15);
+            for (int dz = 0; dz < 3; dz++)
+                for (int dx = 0; dx < 3; dx++) {
+                    const Chunk* chunk = around[dz][dx];
+                    const ChunkSection* section = chunk ? chunk->Section(sy - (Chunk::MIN_Y >> 4)) : nullptr;
+                    if (!section)
+                        continue;
+                    const auto at = [&](int y, int z) {
+                        return Idx((dx - 1) * 16 + kBlockSpan[dx].first, y, (dz - 1) * 16 + z);
+                    };
+                    const auto biomeAt = [&](int y, int z) {
+                        return static_cast<size_t>(y - yBase) * kBiomeWidth * kBiomeWidth +
+                               BiomeColumn((dx - 1) * 16 + kBiomeSpan[dx].first, (dz - 1) * 16 + z);
+                    };
+                    if (!section->Uniform())
+                        copyRows(kBlockSpan[dx], kBlockSpan[dz], first, last,
+                                 [&](int y, int z, int cell, size_t n) {
+                                     section->blocks.CopyOut(cell, static_cast<int>(n), &cells[at(y, z)]);
+                                 });
+                    else if (section->uniform)
+                        copyRows(kBlockSpan[dx], kBlockSpan[dz], first, last,
+                                 [&](int y, int z, int, size_t n) {
+                                     std::fill_n(&cells[at(y, z)], n, section->uniform);
+                                 });
+                    if (!section->liquid.Empty())
+                        copyRows(kBlockSpan[dx], kBlockSpan[dz], first, last,
+                                 [&](int y, int z, int cell, size_t n) {
+                                     section->liquid.CopyOut(cell, static_cast<int>(n), &liquid[at(y, z)]);
+                                 });
+                    if (section->biomes)
+                        copyRows(kBiomeSpan[dx], kBiomeSpan[dz], first, last,
+                                 [&](int y, int z, int cell, size_t n) {
+                                     std::memcpy(&biome[biomeAt(y, z)], section->biomes->data() + cell, n);
+                                 });
+                    else if (section->uniformBiome != kDefaultBiome)
+                        copyRows(kBiomeSpan[dx], kBiomeSpan[dz], first, last,
+                                 [&](int y, int z, int, size_t n) {
+                                     std::memset(&biome[biomeAt(y, z)], section->uniformBiome, n);
+                                 });
                 }
-            }
+        }
         grassBiomes.clear();
         if (!blendGrass)
             return;
@@ -464,29 +531,38 @@ namespace perlin::mesh_detail {
     }
 
     void BlockCache::Classify(BlockLibrary* library) {
-        IdMemo& m = Memo();
         const size_t n = cells.size();
-        // Terrain runs are often the same block ID for hundreds of cells.
-        // Only look up the memo and its epoch on a change of ID.
+        BlockMemos& memos = Memos();
         uint16_t lastId = 0;
-        uint8_t lastSolid = 0;
+        uint8_t lastSolid = 0, lastAo = 0;
         for (size_t ci = 0; ci < n; ci++) {
             const uint16_t id = cells[ci];
-            if (id != lastId) {
-                lastId = id;
-                if (id == 0) {
-                    lastSolid = 0;
-                } else {
-                    m.Touch(id);
-                    int8_t sv = m.solid[id];
-                    if (sv < 0) {
-                        sv = ComputeSolid(library, id) ? 1 : 0;
-                        m.solid[id] = sv;
-                    }
-                    lastSolid = static_cast<uint8_t>(sv);
+            if (id == lastId) {
+                // Terrain runs are often the same block for hundreds of cells.
+                uint64_t four;
+                while (ci + 4 <= n &&
+                       (std::memcpy(&four, &cells[ci], sizeof(four)), four == id * 0x0001000100010001ull)) {
+                    std::memset(&solid[ci], lastSolid, 4);
+                    std::memset(&aoCell[ci], lastAo, 4);
+                    ci += 4;
                 }
+                if (ci == n || cells[ci] != id) {
+                    ci--;
+                    continue;
+                }
+            } else if (id == 0) {
+                lastSolid = lastAo = 0;
+            } else {
+                bubbleColumns |= SpecialKind(id) == 4;
+                int8_t& known = Memo(memos, id).solid;
+                if (known < 0)
+                    known = ComputeSolid(library, id) ? 1 : 0;
+                lastSolid = static_cast<uint8_t>(known);
+                lastAo = lastSolid ? 1 : 0xFF;
             }
+            lastId = id;
             solid[ci] = lastSolid;
+            aoCell[ci] = lastAo;
         }
     }
 
@@ -503,7 +579,7 @@ namespace perlin::mesh_detail {
         if (a.shape != BlockAppearance::Shape::Cube)
             return false;
         const GeomInfo& g = GeomFor(id);
-        if (g.stair || g.fence || g.wall || g.cakeBites >= 0)
+        if (g.stair || g.fence || g.chorusArms || g.wall || g.cakeBites >= 0)
             return false;
         BlockLibrary::TileAlpha at = library->AlphaOf(a.top);
         BlockLibrary::TileAlpha as = library->AlphaOf(a.side);
@@ -518,7 +594,7 @@ namespace perlin::mesh_detail {
     }
 
     void ResetBlockMemo(BlockLibrary* library) {
-        Memo().Reset(gMemoGlobal.load(), library ? library->CacheIdentity() : 0);
+        Memos().Reset(gMemoGlobal.load(), library ? library->CacheIdentity() : 0);
     }
 
 }
@@ -584,7 +660,7 @@ namespace perlin {
             }
             return kMaxLight;
         }
-        if (g.fence || g.wall || g.cakeBites >= 0)
+        if (g.fence || g.chorusArms || g.wall || g.cakeBites >= 0)
             return 0;
         if (IsWaterTex(a.texTop) || IsWaterTex(a.texSide) || IsLavaName(id))
             return 1;

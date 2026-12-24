@@ -4,7 +4,11 @@
 #include <string>
 #include <string_view>
 
+#include <vector>
+
 namespace perlin::java {
+    bool DownloadTexture(const std::string& texturePath, std::vector<uint8_t>& out);
+
     inline std::string CanonicalUuid(std::string_view uuid) {
         std::string hex;
         for (char c : uuid) {

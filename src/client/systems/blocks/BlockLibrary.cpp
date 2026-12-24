@@ -5,10 +5,12 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "util/JsonValue.hpp"
 #include "client/systems/blocks/BiomeTints.hpp"
+#include "client/systems/blocks/GrassSideBase.hpp"
 #include <cstring>
 #include <map>
 #include <unordered_set>
 #include <algorithm>
+#include "world/level/block/BlockData.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "util/Resources.hpp"
@@ -73,37 +75,35 @@ namespace perlin {
 
     }
     namespace {
-        void PrefetchTextures(const std::string& root, const std::string& terrainText) {
-            namespace fs = std::filesystem;
-            std::vector<std::string> paths;
-            std::error_code ec;
+        // Decodes the file that FetchTile takes for each texture, under the name it asks for first.
+        void PrefetchTextures(const std::string& root, const std::string& terrainText, bool fancy) {
+            std::vector<std::string> stems;
             size_t at = 0;
             while ((at = terrainText.find("\"textures/", at)) != std::string::npos) {
                 const size_t end = terrainText.find('"', at + 1);
                 if (end == std::string::npos)
                     break;
-                const std::string stem = terrainText.substr(at + 1, end - at - 1);
+                stems.push_back(terrainText.substr(at + 1, end - at - 1));
                 at = end + 1;
-                for (const char* ext : {".png", ".tga"}) {
-                    const std::string path = root + "/" + stem + ext;
-                    paths.push_back(path);
-                }
             }
-            std::ranges::sort(paths);
-            paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
-            std::erase_if(paths, [&](const auto& path) { return !fs::is_regular_file(path, ec); });
-            std::vector<Texture> decoded(paths.size());
-            std::vector<char> ok(paths.size(), 0);
+            std::ranges::sort(stems);
+            stems.erase(std::unique(stems.begin(), stems.end()), stems.end());
+            std::vector<Texture> decoded(stems.size());
+            std::vector<std::string> paths(stems.size());
             ThreadPool pool(BackgroundThreads(), true);
-            pool.ParallelFor(paths.size(), [&](size_t i) {
-                ok[i] = LoadTexture(paths[i], decoded[i]) ? 1 : 0;
+            pool.ParallelFor(stems.size(), [&](size_t i) {
+                for (const std::string& candidate : BlockTextureCandidates(stems[i], fancy))
+                    if (LoadTexture(root + "/" + candidate, decoded[i])) {
+                        paths[i] = BlockTextureReadCache::Key(root + "/" + candidate);
+                        return;
+                    }
             });
             auto& cache = PrefetchCache();
             cache.clear();
             cache.reserve(paths.size());
             for (size_t i = 0; i < paths.size(); i++)
-                if (ok[i])
-                    cache.emplace(BlockTextureReadCache::Key(paths[i]), std::move(decoded[i]));
+                if (!paths[i].empty())
+                    cache.emplace(std::move(paths[i]), std::move(decoded[i]));
         }
 
         struct PrefetchGuard {
@@ -119,7 +119,7 @@ namespace perlin {
         struct VanillaDefinitions {
             std::optional<json::Document> blocksDocument, terrainDocument, flipbookDocument;
             json::View blocks, terrainData;
-            std::unordered_map<std::string, json::View> flipbooks;
+            std::unordered_map<std::string, json::View> flipbooks, flipbooksByPath;
 
             bool Load(const std::string& vanillaRpRoot, bool prefetch,
                       const std::function<void(const std::string&)>& prefetchTextures) {
@@ -154,6 +154,13 @@ namespace perlin {
                     for (const json::View e : flipbookDocument->root().items())
                         if (e.isObject() && e["atlas_tile"].isString() && e["flipbook_texture"].isString())
                             flipbooks[e["atlas_tile"].str()] = e;
+                // Terrain aliases can use a different atlas name for the same strip.
+                // A shared strip (e.g. fire) needs an explicit name to select its sequence.
+                for (const auto& [name, def] : flipbooks) {
+                    const auto [it, inserted] = flipbooksByPath.emplace(def["flipbook_texture"].str(), def);
+                    if (!inserted)
+                        it->second = {};
+                }
             }
         };
 
@@ -252,12 +259,21 @@ namespace perlin {
             : lib(library), root(vanillaRoot), vanilla(vanilla) {}
 
         int Resolve(const std::string& texName, std::string* resolvedPath = nullptr);
+        int ResolveCarried(const std::string& name);
         bool ApplyJavaGrassSide(BlockAppearance& app, const std::string& path) {
             return lib.ApplyJavaGrassSide(app, root, path);
         }
 
     private:
+        int FetchFlipbook(json::View def, std::string* resolvedPath);
         int Fetch(const std::string& path, std::string* resolvedPath = nullptr) {
+            if (const auto it = vanilla.flipbooksByPath.find(path);
+                it != vanilla.flipbooksByPath.end() && it->second) {
+                const int tile = FetchFlipbook(it->second, resolvedPath);
+                if (tile)
+                    lib.tileByPng.try_emplace(path, tile);
+                return tile;
+            }
             const int tile = lib.FetchTile(path, root);
             if (tile && resolvedPath)
                 *resolvedPath = path;
@@ -268,6 +284,7 @@ namespace perlin {
         void NoteOverlay(const json::View& e, int tile);
         void RememberBaseTint(const std::string& texName, const json::View& entry);
 
+        std::unordered_map<std::string, int> carriedTiles;
         BlockLibrary& lib;
         const std::string& root;
         const VanillaDefinitions& vanilla;
@@ -276,10 +293,11 @@ namespace perlin {
     class AppearanceBuilder {
     public:
         AppearanceBuilder(BlockLibrary& library, TextureResolver& textures, const VanillaDefinitions& vanilla,
-                          const LocalDefinitions& local)
-            : lib(library), textures(textures), vanilla(vanilla), local(local) {}
+                          const LocalDefinitions& local, const BlockPalette& palette)
+            : lib(library), textures(textures), vanilla(vanilla), local(local), palette(palette) {}
 
         std::optional<BlockAppearance> Build(const std::string& name) const;
+        void ResolveCarriedFaces(const std::string& name, BlockAppearance& app) const;
 
     private:
         struct VanillaFlags {
@@ -303,6 +321,7 @@ namespace perlin {
         TextureResolver& textures;
         const VanillaDefinitions& vanilla;
         const LocalDefinitions& local;
+        const BlockPalette& palette;
     };
 
     void TextureResolver::NoteOverlay(const json::View& e, int tile) {
@@ -362,28 +381,32 @@ namespace perlin {
         return first;
     }
 
+    int TextureResolver::FetchFlipbook(json::View def, std::string* resolvedPath) {
+        BlockLibrary::Flipbook flipbook;
+        flipbook.atlasTile = def["atlas_tile"].str();
+        constexpr int maxInt = std::numeric_limits<int>::max();
+        const double ticks = def["ticks_per_frame"].number(1);
+        if (ticks >= 1 && ticks <= maxInt)
+            flipbook.ticksPerFrame = static_cast<int>(ticks);
+        flipbook.blendFrames = def["blend_frames"].boolean(true);
+        for (const json::View frame : def["frames"].items()) {
+            const double index = frame.number(-1);
+            if (index >= 0 && index <= maxInt && std::floor(index) == index)
+                flipbook.order.push_back(static_cast<int>(index));
+        }
+        const auto path = def["flipbook_texture"].str();
+        const int tile = lib.FetchTile(path, root, &flipbook);
+        if (tile && resolvedPath)
+            *resolvedPath = path;
+        return tile;
+    }
+
     int TextureResolver::Resolve(const std::string& texName, std::string* resolvedPath) {
         if (texName.starts_with("path:"))
             return Fetch(texName.substr(5), resolvedPath);
         if (const auto fb = vanilla.flipbooks.find(texName); fb != vanilla.flipbooks.end()) {
-            const json::View def = fb->second;
-            BlockLibrary::Flipbook flipbook;
-            flipbook.atlasTile = texName;
-            constexpr int maxInt = std::numeric_limits<int>::max();
-            const double ticks = def["ticks_per_frame"].number(1);
-            if (ticks >= 1 && ticks <= maxInt)
-                flipbook.ticksPerFrame = static_cast<int>(ticks);
-            flipbook.blendFrames = def["blend_frames"].boolean(true);
-            for (const json::View frame : def["frames"].items()) {
-                const double index = frame.number(-1);
-                if (index >= 0 && index <= maxInt && std::floor(index) == index)
-                    flipbook.order.push_back(static_cast<int>(index));
-            }
-            if (const int t = lib.FetchTile(def["flipbook_texture"].str(), root, &flipbook)) {
-                if (resolvedPath)
-                    *resolvedPath = def["flipbook_texture"].str();
-                return t;
-            }
+            if (const int tile = FetchFlipbook(fb->second, resolvedPath))
+                return tile;
         }
         if (!vanilla.terrainData.contains(texName))
             return ResolveUnlisted(texName, resolvedPath);
@@ -392,6 +415,55 @@ namespace perlin {
         if (entry.isString())
             return Fetch(entry.str(), resolvedPath);
         return ResolveListed(entry, resolvedPath);
+    }
+
+    int TextureResolver::ResolveCarried(const std::string& name) {
+        if (name.empty())
+            return 0;
+        auto [it, inserted] = carriedTiles.try_emplace(name, 0);
+        if (!inserted)
+            return it->second;
+        const int tile = Resolve(name);
+        if (!tile)
+            return 0;
+        const auto texture = vanilla.terrainData[name]["textures"];
+        const std::string overlay = texture["overlay_color"].str();
+        if (overlay.empty())
+            return it->second = tile;
+
+        // Carried grass can share the world's alpha mask but has its own fixed overlay colour.
+        unsigned r, g, b;
+        if (lib.nextTile >= lib.MaxTiles() || overlay.size() != 7 ||
+            sscanf(overlay.c_str(), "#%02x%02x%02x", &r, &g, &b) != 3)
+            return 0;
+        const int tinted = lib.NewTile();
+        const size_t bytes = static_cast<size_t>(lib.tilePx) * lib.tilePx * 4;
+        auto* dst = lib.atlas.data() + tinted * bytes;
+        std::copy_n(lib.atlas.data() + tile * bytes, bytes, dst);
+        TintGrassSideBase({dst, bytes}, {r / 255.0f, g / 255.0f, b / 255.0f});
+        return it->second = tinted;
+    }
+
+    void AppearanceBuilder::ResolveCarriedFaces(const std::string& name, BlockAppearance& app) const {
+        if (app.shape != BlockAppearance::Shape::Cube || !name.starts_with("minecraft:"))
+            return;
+        const auto carried = vanilla.blocks[VanillaKey(name, name.substr(10))]["carried_textures"];
+        if (carried.isString()) {
+            app.carriedFaces.fill(textures.ResolveCarried(carried.str()));
+            return;
+        }
+        if (!carried.isObject())
+            return;
+        constexpr const char* faces[] = {"down", "up", "north", "south", "west", "east"};
+        for (size_t i = 0; i < app.carriedFaces.size(); ++i) {
+            const auto face = carried[faces[i]];
+            const auto key = i >= 2 && !face.isString() ? carried["side"] : face;
+            app.carriedFaces[i] = textures.ResolveCarried(key.str());
+            if (!app.carriedFaces[i]) {
+                app.carriedFaces.fill(0);
+                return;
+            }
+        }
     }
 
     std::string AppearanceBuilder::VanillaKey(const std::string& name, const std::string& bare) const {
@@ -407,7 +479,7 @@ namespace perlin {
                     break;
                 }
         if (!blocks.contains(vkey)) {
-            const std::string rpKey = BlockPalette::Instance().ResourcePackKey(name);
+            const std::string rpKey = palette.ResourcePackKey(name);
             if (!rpKey.empty() && blocks.contains(rpKey))
                 vkey = rpKey;
         }
@@ -519,25 +591,24 @@ namespace perlin {
                                                           const std::string& bare, const FaceNames& names,
                                                           const VanillaFlags& flags) const {
         using Shape = BlockAppearance::Shape;
-        BlockPalette& palette = BlockPalette::Instance();
         const bool perFace = names.PerFace();
-        bool flat = palette.BlockHasProperty(name, "height");
-        if (!flat && !perFace && flags.carried && palette.BlockHasProperty(name, "growth"))
+        bool flat = palette.Registry().HasProperty(name, "height");
+        if (!flat && !perFace && flags.carried && palette.Registry().HasProperty(name, "growth"))
             flat = lib.AlphaOf(app.top).holes;
         if (!flat)
             flat = std::ranges::any_of(local.flatContains, [&](const std::string& sub) {
                 return !sub.empty() && bare.contains(sub);
             });
-        const bool hasUpper = palette.BlockHasProperty(name, "upper_block_bit");
-        const bool hasHalf = palette.BlockHasProperty(name, "minecraft:vertical_half");
+        const bool hasUpper = palette.Registry().HasProperty(name, "upper_block_bit");
+        const bool hasHalf = palette.Registry().HasProperty(name, "minecraft:vertical_half");
         if ((app.top | app.side | app.bottom) == 0)
             return Shape::Cube;
         if (flat)
             return Shape::Flat;
         if (hasHalf || hasUpper)
             return hasUpper ? Shape::Cross : Shape::Cube;
-        if (!perFace && (palette.BlockHasProperty(name, "facing_direction") ||
-                         palette.BlockHasProperty(name, "vine_direction_bits")))
+        if (!perFace && (palette.Registry().HasProperty(name, "facing_direction") ||
+                         palette.Registry().HasProperty(name, "vine_direction_bits")))
             return lib.AlphaOf(app.top).holes ? Shape::Wall : Shape::Cube;
         if (!perFace) {
             const BlockLibrary::TileAlpha a = lib.AlphaOf(app.top);
@@ -574,9 +645,11 @@ namespace perlin {
             o[0] = b[0] = s[0];
             o[1] = b[1] = s[1];
             o[2] = b[2] = s[2];
-            o[3] = s[3] >= 128 ? 255 : 0;
-            b[3] = 255;
+            o[3] = s[3] >= kGrassMaskAlphaThreshold ? 255 : 0;
+            b[3] = s[3];
         }
+        TintGrassSideBase({atlas.data() + static_cast<size_t>(baseTile) * px * 4, px * 4},
+                          BiomeTints::kDefaultGrass);
         TileAlpha overlayAlpha;
         overlayAlpha.holes = true;
         SetAlpha(maskTile, overlayAlpha);
@@ -656,8 +729,7 @@ namespace perlin {
                 const auto* src = atlas.data() + static_cast<size_t>(app.side) * pixels * 4;
                 auto* dst = atlas.data() + static_cast<size_t>(base) * pixels * 4;
                 std::copy_n(src, pixels * 4, dst);
-                for (size_t i = 3; i < pixels * 4; i += 4)
-                    dst[i] = 255;
+                TintGrassSideBase({dst, pixels * 4}, BiomeTints::kDefaultGrass);
                 SetAlpha(base, TileAlpha{});
                 pathByTile[base] = baseKey;
                 tileByPng[baseKey] = base;
@@ -713,6 +785,8 @@ namespace perlin {
             return std::nullopt;
 
         BlockAppearance app;
+        if (flags.ambientOcclusion && vit["ambient_occlusion_exponent"].isNumber())
+            app.ambientOcclusionExponent = std::max(0.0f, vit["ambient_occlusion_exponent"].real());
         const bool grassBlock = bare == "grass_block" || bare == "grass";
         std::string sidePath;
         ResolveFaces(app, names, bare, ov.isObject(), grassBlock ? &sidePath : nullptr);
@@ -781,22 +855,11 @@ namespace perlin {
     }
 
     bool BlockLibrary::EnsureNameTables(const std::string& vanillaRpRoot) {
-        BlockPalette& palette = BlockPalette::Instance();
-        if (!palette.NamesLoaded()) {
-            const std::string defs = vanillaRpRoot + "/../metadata/vanilladata_modules/mojang-blocks.json";
-            if (!palette.LoadVanillaDefinitions(defs)) {
-                Log("blocks", "cannot load {}", defs);
-                return false;
-            }
-        }
-        if (!palette.SequenceLoaded()) {
-            std::string table;
-            if (resources::Read(resources::path::kBlockStates, table))
-                palette.LoadServerStatesText(table, "block_states.json");
-            else
-                Log("blocks", "block_states.json is not bundled: sequential-id servers will read as air");
-            if (std::string versions; resources::Read(resources::path::kBlockVersions, versions))
-                palette.LoadVersionDeltas(versions);
+        LoadBlockData();
+        const std::string defs = vanillaRpRoot + "/../metadata/vanilladata_modules/mojang-blocks.json";
+        if (!BlockPalette::Instance().LoadVanillaDefinitions(defs)) {
+            Log("blocks", "cannot load {}", defs);
+            return false;
         }
         return true;
     }
@@ -804,9 +867,11 @@ namespace perlin {
     void BlockLibrary::LoadBlockModels(const std::string& perlinPackDir, const std::string& vanillaRpRoot) {
         if (!modelsTried) {
             modelsTried = true;
-            std::string bundled;
-            if (!models.Load(perlinPackDir + "/block_models.bin") &&
-                !(resources::Read(resources::path::kBlockModels, bundled) && models.LoadFromMemory(bundled)))
+            if (!models.Load(perlinPackDir + "/block_models.bin"))
+                resources::Use(resources::path::kBlockModels, [this](std::string_view bundled) {
+                    models.LoadFromMemory(bundled);
+                });
+            if (!models.Loaded())
                 Log("models", "block_models.bin not found; using hand-built block shapes");
         }
         if (!models.Loaded())
@@ -886,12 +951,13 @@ namespace perlin {
 
         VanillaDefinitions vanilla;
         if (!vanilla.Load(vanillaRpRoot, HardwareThreads() >= 4, [&](const std::string& terrainText) {
-                PrefetchTextures(vanillaRpRoot, terrainText);
+                PrefetchTextures(vanillaRpRoot, terrainText, fancy);
             }))
             return false;
         if (!EnsureNameTables(vanillaRpRoot))
             return false;
-        const std::vector<std::string> allNames = BlockPalette::Instance().AllNames();
+        const auto& palette = BlockPalette::Instance();
+        const std::vector<std::string> allNames = palette.Registry().GameNames();
 
         LocalDefinitions local;
         local.Load(perlinPackDir);
@@ -902,7 +968,7 @@ namespace perlin {
         }
 
         TextureResolver textures(*this, vanillaRpRoot, vanilla);
-        const AppearanceBuilder builder(*this, textures, vanilla, local);
+        const AppearanceBuilder builder(*this, textures, vanilla, local, palette);
         appearances["minecraft:air"] = BlockAppearance{};
         int noTexture = 0;
         for (const std::string& name : allNames) {
@@ -942,10 +1008,17 @@ namespace perlin {
         lastFileMisses = 0;
         stallStreak = 0;
         BuildGlassVariants();
-        complete = true;
-        ready = true;
         AverageCarriedColours(textures);
         TintWaterAppearances(vanillaRpRoot);
+        // Keep terrain tile indices stable and publish only after all item faces are available.
+        // Resolving item faces can allocate tiles. Use the same sorted palette order
+        // as terrain so the atlas does not depend on the hash table implementation.
+        for (const auto& name : allNames) {
+            if (auto it = appearances.find(name); it != appearances.end())
+                builder.ResolveCarriedFaces(name, it->second);
+        }
+        complete = true;
+        ready = true;
         {
             std::lock_guard lock(lookMutex);
             std::ranges::fill(localLook, nullptr);

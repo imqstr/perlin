@@ -30,6 +30,13 @@ namespace perlin::screen {
         });
     }
 
+    bool MatchesBinding(const Options& options, const InputManager::Typed& event, Action action) {
+        const Binding& binding = options.GetKey(action);
+        if (event.mouse >= 0)
+            return binding.device == Binding::Device::Mouse && binding.code == event.mouse;
+        return !event.character && binding.device == Binding::Device::Keyboard && event.key == binding.code;
+    }
+
     void DumpGenerated(const std::string& relative, std::string_view text) {
         file::Write(paths::DataDir() + "/ui_generated/" + relative, text);
     }
@@ -41,6 +48,13 @@ namespace perlin::screen {
         screen.signature.clear();
         if (!host.chat.IsOpen())
             host.input.SetTextMode(false);
+    }
+
+    void LeaveWorldScreens(const Host& host, ui::Hud& hud, GameSession* live) {
+        if (!host.screens.LeaveWorld(live))
+            return;
+        hud.Overlay().ClearOverlay();
+        host.input.SetTextMode(false);
     }
 
     void CenterCursorForGui(const Host& host) {

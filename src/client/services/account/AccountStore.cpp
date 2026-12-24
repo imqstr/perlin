@@ -14,6 +14,19 @@
 namespace perlin::services {
     namespace fs = std::filesystem;
 
+    namespace {
+        constexpr std::string_view javaAuthPrefix = "java-auth-";
+
+        bool sameEdition(const AccountEntry& a, const AccountEntry& b) {
+            return authFileEdition(a.authFile) == authFileEdition(b.authFile);
+        }
+    }
+
+    AccountEdition authFileEdition(std::string_view authPath) {
+        const std::string_view name = authPath.substr(authPath.find_last_of("/\\") + 1);
+        return name.starts_with(javaAuthPrefix) ? AccountEdition::Java : AccountEdition::Bedrock;
+    }
+
     void AccountStore::Load(const std::string& dir, bool onlineLogin, const std::string& playerName,
                             Forget forget) {
         dataDir = dir;
@@ -68,7 +81,7 @@ namespace perlin::services {
                         return o.id == e.linkedId;
                     });
                     if (other == entries.end() || other->linkedId != e.id || !e.microsoft ||
-                        !other->microsoft || other->IsJava() == e.IsJava())
+                        !other->microsoft || sameEdition(*other, e))
                         e.linkedId.clear();
                 }
             if (std::ranges::none_of(entries,
@@ -102,7 +115,9 @@ namespace perlin::services {
         for (const AccountEntry& e : entries) {
             json::Value a = json::Value::MakeObject();
             a.Set("id", json::Value(e.id));
-            a.Set("type", json::Value(e.IsJava() ? "java" : (e.microsoft ? "microsoft" : "offline")));
+            a.Set("type",
+                  json::Value(e.signsInTo(AccountEdition::Java) ? "java"
+                                                                : (e.microsoft ? "microsoft" : "offline")));
             a.Set("name", json::Value(e.name));
             if (e.microsoft)
                 a.Set("auth", json::Value(e.authFile));
@@ -159,24 +174,24 @@ namespace perlin::services {
             return nullptr;
         for (const auto& other : entries)
             if (other.id == entry.linkedId && other.linkedId == entry.id && other.microsoft &&
-                other.IsJava() != entry.IsJava())
+                !sameEdition(other, entry))
                 return &other;
         return nullptr;
     }
 
-    const AccountEntry* AccountStore::ForEdition(bool javaEdition) const {
+    const AccountEntry* AccountStore::ForEdition(AccountEdition edition) const {
         const auto* active = Active();
-        if (!active || !active->microsoft || active->IsJava() == javaEdition)
+        if (!active || !active->microsoft || active->signsInTo(edition))
             return active;
         return Linked(*active);
     }
 
-    std::string AccountStore::EditionError(bool javaEdition) const {
+    std::string AccountStore::EditionError(AccountEdition edition) const {
         const auto* active = Active();
-        if (!active || !active->microsoft || ForEdition(javaEdition))
+        if (!active || !active->microsoft || ForEdition(edition))
             return {};
-        return javaEdition ? "Bedrock account selected. Select or link a Java account."
-                           : "Java account selected. Select or link a Bedrock account.";
+        return edition == AccountEdition::Java ? "Bedrock account selected. Select or link a Java account."
+                                               : "Java account selected. Select or link a Bedrock account.";
     }
 
     bool AccountStore::Link(const std::string& first, const std::string& second) {
@@ -189,7 +204,7 @@ namespace perlin::services {
             return e.id == second;
         });
         if (a == entries.end() || b == entries.end() || !a->microsoft || !b->microsoft || a->name.empty() ||
-            b->name.empty() || a->IsJava() == b->IsJava() || !a->linkedId.empty() || !b->linkedId.empty())
+            b->name.empty() || sameEdition(*a, *b) || !a->linkedId.empty() || !b->linkedId.empty())
             return false;
         a->linkedId = b->id;
         b->linkedId = a->id;
@@ -231,12 +246,13 @@ namespace perlin::services {
         }
     }
 
-    std::string AccountStore::NewAuthFile(bool java) const {
+    std::string AccountStore::NewAuthFile(AccountEdition edition) const {
         std::error_code ec;
         fs::create_directories(dataDir + "/accounts", ec);
         std::random_device rd;
         for (;;) {
-            const std::string rel = std::string(java ? "accounts/java-auth-" : "accounts/auth-") +
+            const std::string rel = "accounts/" +
+                                    std::string(edition == AccountEdition::Java ? javaAuthPrefix : "auth-") +
                                     std::to_string(rd() % 100000000) + ".json";
             if (!fs::exists(dataDir + "/" + rel, ec))
                 return rel;
@@ -258,8 +274,7 @@ namespace perlin::services {
 
     const AccountEntry& AccountStore::AddMicrosoft(const std::string& gamertag, const std::string& authFile) {
         for (AccountEntry& e : entries)
-            if (e.microsoft && e.IsJava() == authFile.starts_with("accounts/java-auth-") &&
-                !gamertag.empty() && e.name == gamertag) {
+            if (e.signsInTo(authFileEdition(authFile)) && !gamertag.empty() && e.name == gamertag) {
                 if (e.authFile != authFile) {
                     // Matching names alone do not establish identity after a fresh sign-in.
                     for (auto& other : entries)

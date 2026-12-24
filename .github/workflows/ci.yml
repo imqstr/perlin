@@ -16,12 +16,14 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
   DEPS_CACHE_VERSION: v5
   CCACHE_BASEDIR: ${{ github.workspace }}
+  # Identical compilers on fresh runners can have different installation times.
+  CCACHE_COMPILERCHECK: content
   CCACHE_NOHASHDIR: "true"
   CCACHE_COMPRESS: "true"
   CCACHE_COMPRESSLEVEL: "6"
@@ -52,7 +54,7 @@ jobs:
           python-version: "3.12"
 
       - name: Test partial release collection
-        run: python tests/release_assets_selftest.py
+        run: python tests/core/release_assets_selftest.py
 
       - name: Audit Java 1.8.9 packet registrations
         run: python tools/ci/audit_java189_client.py --manifest-only
@@ -141,7 +143,7 @@ jobs:
           else
             git fetch --no-tags --depth=1 origin "$BASE_SHA"
             git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/pr-paths.txt"
-            if grep -Eq '^(tools/protogen/|tools/bds_.*\.py$|tools/bedrock-smoke\.json$|tools/bedrock_update\.py$|cmake/PerlinProtocol\.cmake$|src/network/(Transport\.hpp|NetherNetJoin\.cpp)$|src/client/systems/multiplayer/SessionPolicy\.cpp$|resources/data/blocks/block_(states|versions)\.json$)' "$RUNNER_TEMP/pr-paths.txt"; then
+            if grep -Eq '^(tools/protogen/|tools/bds_.*\.py$|tools/bedrock-smoke\.json$|tools/bedrock_update\.py$|cmake/PerlinProtocol\.cmake$|src/network/(Transport\.hpp|nethernet/Join\.cpp)$|src/client/systems/multiplayer/SessionPolicy\.cpp$|resources/data/blocks/block_(states|versions)\.json$)' "$RUNNER_TEMP/pr-paths.txt"; then
               echo 'run=true' >> "$GITHUB_OUTPUT"
             fi
           fi

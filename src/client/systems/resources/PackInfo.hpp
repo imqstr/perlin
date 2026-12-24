@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/resources/PackSettings.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 
 #include <string>
@@ -13,6 +14,7 @@ namespace perlin {
         bool hasManifest = false;
         bool hasIcon = false;
         Texture icon;
+        PackOptions options;
     };
 
     PackMeta ReadPackMeta(const std::filesystem::path& path, const std::string& language = "en_US");

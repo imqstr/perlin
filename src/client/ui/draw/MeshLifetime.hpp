@@ -14,9 +14,11 @@ namespace perlin::ui::draw {
     }
 
     inline bool SameGeometry(const Batch& a, const Batch& b) {
-        return a.vertices.size() == b.vertices.size() && a.indices == b.indices &&
-               (a.vertices.empty() ||
-                std::memcmp(a.vertices.data(), b.vertices.data(), a.vertices.size() * sizeof(UiVertex)) == 0);
+        // Animation usually changes the first vertex and leaves all indices intact.
+        return a.vertices.size() == b.vertices.size() && a.indices.size() == b.indices.size() &&
+               (a.vertices.empty() || std::memcmp(a.vertices.data(), b.vertices.data(),
+                                                  a.vertices.size() * sizeof(UiVertex)) == 0) &&
+               a.indices == b.indices;
     }
 
     inline uint64_t GeometryHash(const Batch& batch) {
@@ -40,8 +42,21 @@ namespace perlin::ui::draw {
         };
         const size_t counts[] = {batch.vertices.size(), batch.indices.size()};
         bytes(counts, sizeof(counts));
-        bytes(batch.vertices.data(), batch.vertices.size() * sizeof(UiVertex));
-        bytes(batch.indices.data(), batch.indices.size() * sizeof(uint32_t));
+        // Sample large buffers instead of reading every vertex twice when a whole
+        // panel moves. SameGeometry still checks every candidate before reuse.
+        const auto sample = [&](const void* data, size_t size) {
+            constexpr size_t span = 64;
+            if (size <= 3 * span) {
+                bytes(data, size);
+                return;
+            }
+            const auto* start = static_cast<const unsigned char*>(data);
+            bytes(start, span);
+            bytes(start + (size - span) / 2, span);
+            bytes(start + size - span, span);
+        };
+        sample(batch.vertices.data(), batch.vertices.size() * sizeof(UiVertex));
+        sample(batch.indices.data(), batch.indices.size() * sizeof(uint32_t));
         return hash;
     }
 
@@ -74,6 +89,7 @@ namespace perlin::ui::draw {
              std::any_of(oldIt + 1, previous.end(), remaining) ||
              std::any_of(newIt + 1, next.end(), missing))) {
             std::unordered_multimap<uint64_t, size_t> candidates;
+            candidates.reserve(static_cast<size_t>(previous.end() - oldIt));
             for (size_t i = static_cast<size_t>(oldIt - previous.begin()); i < previous.size(); ++i)
                 if (previous[i].mesh)
                     candidates.emplace(GeometryHash(previous[i]), i);

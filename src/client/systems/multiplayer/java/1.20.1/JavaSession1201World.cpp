@@ -1,7 +1,8 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/java/JavaPlayState.hpp"
+#include <chrono>
 #include <cmath>
 #include <string>
 #include <string_view>
@@ -91,6 +92,9 @@ namespace perlin {
             return java;
         }
 
+        // Blocks that can face anywhere list north, east, south, west, up, down.
+        constexpr int kFacing6[] = {2, 5, 3, 4, 1, 0};
+
         bool EndsWith(std::string_view s, std::string_view suffix) {
             return s.size() >= suffix.size() && s.substr(s.size() - suffix.size()) == suffix;
         }
@@ -104,12 +108,13 @@ namespace perlin {
             static constexpr int kFacing[] = {2, 3, 4, 5}; // Bedrock facing_direction
             static constexpr const char* kAxis[] = {"x", "y", "z"};
             name = std::string(BedrockName(java));
-            const bool pillarName = EndsWith(java, "_log") || EndsWith(java, "_wood") || EndsWith(java, "_stem") ||
-                                    EndsWith(java, "_hyphae") || java == "minecraft:basalt" ||
-                                    java == "minecraft:polished_basalt" || java == "minecraft:deepslate" ||
-                                    java == "minecraft:bone_block" || java == "minecraft:hay_block" ||
-                                    java == "minecraft:purpur_pillar" || java == "minecraft:quartz_pillar" ||
-                                    java == "minecraft:bamboo_block" || java == "minecraft:stripped_bamboo_block" ||
+            const bool pillarName = EndsWith(java, "_log") || EndsWith(java, "_wood") ||
+                                    EndsWith(java, "_stem") || EndsWith(java, "_hyphae") ||
+                                    java == "minecraft:basalt" || java == "minecraft:polished_basalt" ||
+                                    java == "minecraft:deepslate" || java == "minecraft:bone_block" ||
+                                    java == "minecraft:hay_block" || java == "minecraft:purpur_pillar" ||
+                                    java == "minecraft:quartz_pillar" || java == "minecraft:bamboo_block" ||
+                                    java == "minecraft:stripped_bamboo_block" ||
                                     java == "minecraft:muddy_mangrove_roots" || EndsWith(java, "_froglight");
             if (pillarName && count == 3) { // axis
                 props = {{"pillar_axis", kAxis[off]}};
@@ -173,12 +178,14 @@ namespace perlin {
                          {"output_lit_bit", powered ? "1" : "0"}};
                 return true;
             }
-            static constexpr const char* kDirection[] = {"down", "up", "north", "south", "west", "east"};
+            static constexpr const char* kDirection[] = {"north", "east", "south", "west", "up", "down"};
             if (java == "minecraft:barrel" && count == 12) { // facing (6), open
-                props = {{"facing_direction", std::to_string(off / 2)}, {"open_bit", off % 2 == 0 ? "1" : "0"}};
+                props = {{"facing_direction", std::to_string(kFacing6[off / 2])},
+                         {"open_bit", off % 2 == 0 ? "1" : "0"}};
                 return true;
             }
-            if ((java == "minecraft:lantern" || java == "minecraft:soul_lantern") && count == 4) { // hanging, wl
+            if ((java == "minecraft:lantern" || java == "minecraft:soul_lantern") &&
+                count == 4) { // hanging, wl
                 props = {{"hanging", off / 2 == 0 ? "1" : "0"}};
                 return true;
             }
@@ -210,17 +217,20 @@ namespace perlin {
                  java == "minecraft:blast_furnace") &&
                 count == 8) { // facing, lit
                 if (off % 2 == 0)
-                    name = java == "minecraft:furnace" ? "minecraft:lit_furnace"
+                    name = java == "minecraft:furnace"  ? "minecraft:lit_furnace"
                            : java == "minecraft:smoker" ? "minecraft:lit_smoker"
                                                         : "minecraft:lit_blast_furnace";
                 props = {{"cardinal_direction", kHorizontal[off / 2]}};
                 return true;
             }
-            if ((java == "minecraft:dispenser" || java == "minecraft:dropper") && count == 12) { // facing, triggered
-                props = {{"facing_direction", std::to_string(off / 2)}, {"triggered_bit", bit(off % 2 == 0)}};
+            if ((java == "minecraft:dispenser" || java == "minecraft:dropper") &&
+                count == 12) { // facing, triggered
+                props = {{"facing_direction", std::to_string(kFacing6[off / 2])},
+                         {"triggered_bit", bit(off % 2 == 0)}};
                 return true;
             }
-            if ((java == "minecraft:chest" || java == "minecraft:trapped_chest") && count == 24) { // facing, type, wl
+            if ((java == "minecraft:chest" || java == "minecraft:trapped_chest") &&
+                count == 24) { // facing, type, wl
                 props = {{"cardinal_direction", kHorizontal[off / 6]}};
                 return true;
             }
@@ -230,7 +240,8 @@ namespace perlin {
             }
             if (java == "minecraft:hopper" && count == 10) { // enabled, facing (down,north,south,west,east)
                 static constexpr int kHopper[] = {0, 2, 3, 4, 5};
-                props = {{"facing_direction", std::to_string(kHopper[off % 5])}, {"toggle_bit", bit(off / 5 != 0)}};
+                props = {{"facing_direction", std::to_string(kHopper[off % 5])},
+                         {"toggle_bit", bit(off / 5 != 0)}};
                 return true;
             }
             if (java == "minecraft:ladder" && count == 8) { // facing, waterlogged
@@ -260,8 +271,10 @@ namespace perlin {
                 props = {{"cardinal_direction", kHorizontal[off / 4]}, {"powered_bit", bit(off % 2 == 0)}};
                 return true;
             }
-            if ((java == "minecraft:beehive" || java == "minecraft:bee_nest") && count == 24) { // facing, honey
-                props = {{"direction", std::to_string(kDir4[off / 6])}, {"honey_level", std::to_string(off % 6)}};
+            if ((java == "minecraft:beehive" || java == "minecraft:bee_nest") &&
+                count == 24) { // facing, honey
+                props = {{"direction", std::to_string(kDir4[off / 6])},
+                         {"honey_level", std::to_string(off % 6)}};
                 return true;
             }
             if (java == "minecraft:loom" && count == 4) {
@@ -283,7 +296,8 @@ namespace perlin {
             }
             if (java == "minecraft:bell" && count == 32) { // attachment, facing, powered
                 static constexpr const char* kAttach[] = {"standing", "hanging", "side", "multiple"};
-                props = {{"attachment", kAttach[off / 8]}, {"direction", std::to_string(kDir4[(off / 2) % 4])},
+                props = {{"attachment", kAttach[off / 8]},
+                         {"direction", std::to_string(kDir4[(off / 2) % 4])},
                          {"toggle_bit", bit(off % 2 == 0)}};
                 return true;
             }
@@ -306,7 +320,8 @@ namespace perlin {
                 return true;
             }
             if (java == "minecraft:scaffolding" && count == 32) { // bottom, distance, waterlogged
-                props = {{"bottom", bit(off / 16 == 0)}, {"stability", std::to_string((off / 2) % 8)}};
+                props = {{"stability_check", bit(off / 16 == 0)},
+                         {"stability", std::to_string((off / 2) % 8)}};
                 return true;
             }
             if (java == "minecraft:pink_petals" && count == 16) { // facing, flower_amount 1-4
@@ -329,7 +344,8 @@ namespace perlin {
                 return true;
             }
             if (java == "minecraft:small_dripleaf" && count == 16) { // facing, half, waterlogged
-                props = {{"cardinal_direction", kHorizontal[off / 4]}, {"upper_block_bit", bit((off / 2) % 2 == 0)}};
+                props = {{"cardinal_direction", kHorizontal[off / 4]},
+                         {"upper_block_bit", bit((off / 2) % 2 == 0)}};
                 return true;
             }
             // Block-entity blocks: Bedrock uses one block per kind and keeps colour or pattern
@@ -366,7 +382,8 @@ namespace perlin {
                 props = {{"facing_direction", std::to_string(kFacing[off / 2])}};
                 return true;
             }
-            if (EndsWith(java, "_sign") && !EndsWith(java, "_hanging_sign") && count == 32) { // rotation, waterlogged
+            if (EndsWith(java, "_sign") && !EndsWith(java, "_hanging_sign") &&
+                count == 32) {    // rotation, waterlogged
                 if (name == java) // spruce_sign -> spruce_standing_sign
                     name = std::string(java.substr(0, java.size() - 5)) + "_standing_sign";
                 props = {{"ground_sign_direction", std::to_string(off / 2)}};
@@ -392,42 +409,42 @@ namespace perlin {
         // whose Java name differs from Bedrock's: resolve them from the decoded state.
         {
             const auto slot = java::v763::StateOffset(state);
+            if (name.ends_with("shulker_box") && slot.count == std::size(kFacing6)) {
+                const auto box =
+                    game.Palette().ShulkerBox(std::string(BedrockName(name)), kFacing6[slot.offset]);
+                return game.javaPlay.modernBlocks.emplace(state, std::pair{box, raw}).first->second;
+            }
             std::string bedrock;
             Props props;
             if (raw && slot.count && DecodeAppearance(name, slot.offset, slot.count, bedrock, props)) {
-                if (const auto hash = game.blockPalette.FindHashMatching(bedrock, props))
-                    return game.javaPlay.modernBlocks.emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
-                        .first->second;
+                if (const auto id = game.Palette().Registry().FindMatching(bedrock, props))
+                    return game.javaPlay.modernBlocks.emplace(state, std::pair{id, raw}).first->second;
             }
             if (raw && it == legacy.end() && name != "minecraft:snow") {
                 const std::string_view renamed = BedrockName(name);
                 if (renamed != name)
-                    if (const auto hash =
-                            game.blockPalette.FindHashMatching(std::string(renamed), java::LegacyProperties(raw)))
-                        return game.javaPlay.modernBlocks
-                            .emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
-                            .first->second;
+                    if (const auto id = game.Palette().Registry().FindMatching(
+                            std::string(renamed), java::LegacyProperties(raw)))
+                        return game.javaPlay.modernBlocks.emplace(state, std::pair{id, raw}).first->second;
             }
         }
 
         if (raw && (it != legacy.end() || name == "minecraft:snow")) {
             local = ResolveBlock(raw);
         } else if (raw) {
-            const auto hash = game.blockPalette.FindHashMatching(name, java::LegacyProperties(raw));
-            local = hash ? game.blockPalette.Intern(hash) : ResolveBlock(raw);
+            const auto id = game.Palette().Registry().FindMatching(name, java::LegacyProperties(raw));
+            local = id ? id : ResolveBlock(raw);
         }
 
         return game.javaPlay.modernBlocks.emplace(state, std::pair{local, raw}).first->second;
     }
 
     java::v763::Dimension java::WorldActions::Dimension1201() const {
-        std::lock_guard lock(game.worldState.settingsMutex);
         return game.javaPlay.dimension;
     }
 
     float java::WorldActions::MiningProgress(uint16_t state,
                                              const physics::java189::MiningConditions& input) const {
-        std::lock_guard lock(game.worldExtraMutex);
         return java::v763::MiningProgress(state, game.javaPlay.state1201.tags, input);
     }
 
@@ -456,15 +473,12 @@ namespace perlin {
             if (!java::v763::Registry(in, game.javaPlay.dimensions, biomes, game.javaPlay.chatTypes, &trims))
                 return false;
 
-            {
-                std::lock_guard lock(game.statusMutex);
-                game.javaPlay.trims = std::move(trims);
-            }
+            game.javaPlay.trims = std::move(trims);
 
             game.javaPlay.biomeIds.clear();
             for (const auto& [id, name] : biomes) {
                 if (game.javaPlay.biomeIds.size() <= id)
-                    game.javaPlay.biomeIds.resize(size_t(id) + 1, Chunk::DEFAULT_BIOME);
+                    game.javaPlay.biomeIds.resize(size_t(id) + 1, kDefaultBiome);
 
                 auto local = game.javaPlay.localBiomes.find(name);
                 if (local != game.javaPlay.localBiomes.end())
@@ -485,7 +499,7 @@ namespace perlin {
             in.U8();
         } else {
             in.Var();
-            game.loadProgress.grantedRadius = std::min(in.Var(), 32u);
+            game.Loading().grantedRadius = std::min(in.Var(), 32u);
             game.javaPlay.state1201.simulationDistance = in.Var();
             in.U8();
             in.U8();
@@ -505,10 +519,7 @@ namespace perlin {
         const int wire = type == "minecraft:the_nether" ? -1 : type == "minecraft:the_end" ? 1 : 0;
         if (respawn) {
             int difficulty;
-            {
-                std::lock_guard lock(game.worldState.settingsMutex);
-                difficulty = game.worldState.settings.difficulty;
-            }
+            difficulty = game.World().settings.difficulty;
 
             const bool changed = game.javaPlay.worldKey != key || game.javaPlay.wireDimension != wire;
             if (!RespawnWorld(mode, wire, difficulty, flat, changed))
@@ -520,24 +531,31 @@ namespace perlin {
         game.javaPlay.predictions = {};
         game.javaPlay.collisionPose = {};
         game.javaPlay.worldKey = std::move(key);
-        {
-            std::lock_guard lock(game.worldState.settingsMutex);
-            game.javaPlay.dimension = dim;
-        }
+        game.javaPlay.dimension = dim;
 
         game.javaPlay.skyLight = dim.sky;
-        return true;
+        return respawn || AnnounceChat();
     }
 
-    std::array<uint8_t, 4096> java::PlayPackets::ExpandBiomes1201(const std::array<uint16_t, 64>& samples) const {
+    bool java::PlayPackets::AnnounceChat() {
+        const auto now = std::chrono::system_clock::now().time_since_epoch();
+        const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+        java::Writer session;
+        if (!game.javaPlay.chatSigner.Announce(game.Connection().playerUuid, millis, session))
+            return true;
+
+        return game.javaPlay.Transport()->Send(0x06, session.bytes);
+    }
+
+    std::array<uint8_t, 4096>
+    java::PlayPackets::ExpandBiomes1201(const std::array<uint16_t, 64>& samples) const {
         std::array<uint8_t, 4096> biomes;
         for (size_t j = 0; j < biomes.size(); ++j) {
             const auto bx = (j >> 8) / 4;
             const auto bz = ((j >> 4) & 15) / 4;
             const auto by = (j & 15) / 4;
             const auto id = samples[by * 16 + bz * 4 + bx];
-            biomes[j] =
-                id < game.javaPlay.biomeIds.size() ? game.javaPlay.biomeIds[id] : Chunk::DEFAULT_BIOME;
+            biomes[j] = id < game.javaPlay.biomeIds.size() ? game.javaPlay.biomeIds[id] : kDefaultBiome;
         }
 
         return biomes;
@@ -545,7 +563,7 @@ namespace perlin {
 
     void java::PlayPackets::ApplyBiomes(int x, int z, int y, const std::array<uint16_t, 64>& samples) {
         const auto biomes = ExpandBiomes1201(samples);
-        game.netLevel.SetBiomeSubChunk(x, z, y, biomes.data());
+        game.NetLevel().SetBiomeSubChunk(x, z, y, biomes.data());
     }
 
     bool java::PlayPackets::DecodeWorldEvent(uint32_t id, java::Reader& in) {
@@ -571,14 +589,14 @@ namespace perlin {
                 world.border = game.javaWorld.Border();
                 world.state = [&](physics::java1201::PistonCell position) -> uint16_t {
                     const auto [bx, by, bz] = position;
-                    const auto states = game.netLevel.JavaStatesSnapshot(bx >> 4, bz >> 4);
+                    const auto states = game.NetLevel().JavaStatesSnapshot(bx >> 4, bz >> 4);
                     return states ? states->WireState(bx, by, bz) : UINT16_MAX;
                 };
 
                 world.motion = [&](physics::java1201::PistonCell position)
                     -> std::optional<physics::java1201::MovingBlock> {
                     const auto [bx, by, bz] = position;
-                    const auto states = game.netLevel.JavaStatesSnapshot(bx >> 4, bz >> 4);
+                    const auto states = game.NetLevel().JavaStatesSnapshot(bx >> 4, bz >> 4);
                     const auto* piston = states ? states->PistonAt(bx, by, bz) : nullptr;
                     if (piston)
                         return piston->block;
@@ -594,10 +612,10 @@ namespace perlin {
                     if (change.motion) {
                         const auto [local, raw] = game.javaWorld.ResolveBlock1201(change.motion->state);
                         const JavaPiston piston{*change.motion, local, raw};
-                        game.netLevel.SetJavaBlock(bx, by, bz, local, raw, change.wire, &piston);
+                        game.NetLevel().SetJavaBlock(bx, by, bz, local, raw, change.wire, &piston);
                     } else {
                         const auto [local, raw] = game.javaWorld.ResolveBlock1201(change.wire);
-                        game.netLevel.SetJavaBlock(bx, by, bz, local, raw, change.wire);
+                        game.NetLevel().SetJavaBlock(bx, by, bz, local, raw, change.wire);
                     }
                 }
 
@@ -616,7 +634,7 @@ namespace perlin {
 
             if (action == 1 && (block == "minecraft:chest" || block == "minecraft:trapped_chest" ||
                                 block == "minecraft:ender_chest" || block.ends_with("shulker_box")))
-                game.blockEntities.SetLidOpen(x, y, z, value != 0);
+                game.BlockEntities().SetLidOpen(x, y, z, value != 0);
 
             return true;
         }
@@ -636,18 +654,18 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            if (victim == game.motionState.runtimeId) {
+            if (victim == game.Movement().runtimeId) {
                 entity::Entity attacker;
                 const auto source = direct ? direct : cause;
-                if (!origin && source && game.entities.Find(source - 1, attacker))
+                if (!origin && source && game.Entities().Find(source - 1, attacker))
                     origin = attacker.pos;
 
                 // The separate hurt animation packet triggers the camera shake.
                 if (origin && std::isfinite(origin->x) && std::isfinite(origin->z))
-                    game.NoteKnockback(game.javaPlay.position[0] - origin->x,
-                                       game.javaPlay.position[2] - origin->z);
+                    game.Player().NoteKnockback(game.javaPlay.position[0] - origin->x,
+                                                game.javaPlay.position[2] - origin->z);
             } else {
-                game.entities.Hurt(victim);
+                game.Entities().Hurt(victim);
             }
 
             return true;
@@ -665,7 +683,7 @@ namespace perlin {
                     event.data = game.javaWorld.ResolveBlock1201(state).first;
 
                 event.javaBurst = burst;
-                game.PushParticle(std::move(event));
+                game.Events().PushParticle(std::move(event));
             }
 
             return true;
@@ -680,11 +698,11 @@ namespace perlin {
                 !java::ValidPositionLook({{position.x, position.y, position.z}, yaw, pitch}))
                 return false;
 
-            const auto vehicle = game.motionState.ridingUid.load();
-            if (!vehicle || !game.motionState.ridingDriver.load())
+            const auto vehicle = game.Movement().ridingUid;
+            if (!vehicle || !game.Movement().ridingDriver)
                 return true;
 
-            game.entities.CorrectJavaVehicle(vehicle, position, yaw, pitch);
+            game.Entities().CorrectJavaVehicle(vehicle, position, yaw, pitch);
             return game.javaPlay.Transport()->Send(0x18, body);
         }
 
@@ -698,7 +716,7 @@ namespace perlin {
                     return false;
 
                 entity::Entity entity;
-                if (game.entities.Find(eid, entity)) {
+                if (game.Entities().Find(eid, entity)) {
                     target = entity.pos;
                     if (eyes)
                         target.y += entity.isPlayer ? 1.62 : std::max(0.f, entity.boxHeight) * 0.85;
@@ -716,7 +734,7 @@ namespace perlin {
             motion.hasRotation = true;
             motion.yaw = glm::degrees(std::atan2(-dx, dz));
             motion.pitch = -glm::degrees(std::atan2(dy, std::hypot(dx, dz)));
-            game.QueueServerMotion(motion);
+            game.Movement().QueueServerMotion(motion);
             return true;
         }
 
@@ -729,9 +747,9 @@ namespace perlin {
             const auto eid = in.U32();
             const auto holder = in.U32();
             entity::Entity mob;
-            if (in.ok && game.entities.Find(eid, mob)) {
+            if (in.ok && game.Entities().Find(eid, mob)) {
                 const auto leash = entity::flag::Leashed;
-                game.entities.SetFlags(eid, holder ? mob.flags | leash : mob.flags & ~leash);
+                game.Entities().SetFlags(eid, holder ? mob.flags | leash : mob.flags & ~leash);
             }
 
             return in.ok;
@@ -758,7 +776,7 @@ namespace perlin {
                 return false;
 
             sound.stopAll = flags == 0;
-            game.PushSound(std::move(sound));
+            game.Events().PushSound(std::move(sound));
             return true;
         }
 
@@ -815,8 +833,8 @@ namespace perlin {
         Level::ChunkWriteTarget target{};
         if (full) {
             game.javaPlay.predictions.Forget(x, z);
-            game.netLevel.EnsureChunk(x, z, true);
-            target = game.netLevel.CaptureChunkWriteTarget(x, z);
+            game.NetLevel().EnsureChunk(x, z, true);
+            target = game.NetLevel().CaptureChunkWriteTarget(x, z);
             prepared.reserve(sections.size());
             for (int i = 0; i < game.javaPlay.dimension.sections; i++) {
                 int y = game.javaPlay.dimension.bottom + i;
@@ -831,11 +849,12 @@ namespace perlin {
 
                 states.sections[y - states.bottom] = std::move(raw);
                 states.wireSections[y - states.bottom] = std::make_shared<JavaChunkStates::Section>(cells);
-                auto biomes = std::make_shared<const std::array<uint8_t, 4096>>(ExpandBiomes1201(sections[i].biomes));
-                prepared.push_back({y, Chunk::PrepareJavaSection(mapped.data()), std::move(biomes)});
+                auto biomes =
+                    std::make_shared<const std::array<uint8_t, 4096>>(ExpandBiomes1201(sections[i].biomes));
+                prepared.push_back({y, SectionBlocks::FromCells(mapped.data()), std::move(biomes)});
             }
         }
-        auto light = full ? JavaChunkLight{} : game.netLevel.JavaLightSnapshot(x, z);
+        auto light = full ? JavaChunkLight{} : game.NetLevel().JavaLightSnapshot(x, z);
         light.bottom = Chunk::MIN_Y / 16;
         light.authoritative = true;
         light.sky = game.javaPlay.dimension.sky;
@@ -877,16 +896,17 @@ namespace perlin {
         }
 
         if (full) {
-            if (!game.netLevel.SetJavaColumn(x, z, prepared, std::move(states), std::move(light), 0, true, target))
+            if (!game.NetLevel().SetJavaColumn(x, z, prepared, std::move(states), std::move(light), 0, true,
+                                               target))
                 return false;
-            game.blockEntities.RemoveChunk(x, z);
+            game.BlockEntities().RemoveChunk(x, z);
             for (const auto& entityUpdate : updates)
-                game.blockEntities.Set(x * 16 + entityUpdate.x, entityUpdate.y, z * 16 + entityUpdate.z,
-                                       entityUpdate.data);
-            game.netLevel.MarkComplete(x, z);
-            ++game.loadProgress.chunksReceived;
+                game.BlockEntities().Set(x * 16 + entityUpdate.x, entityUpdate.y, z * 16 + entityUpdate.z,
+                                         entityUpdate.data);
+            game.NetLevel().MarkComplete(x, z);
+            ++game.Loading().chunksReceived;
         } else {
-            game.netLevel.SetJavaLighting(x, z, std::move(light), true);
+            game.NetLevel().SetJavaLighting(x, z, std::move(light), true);
         }
         return true;
     }

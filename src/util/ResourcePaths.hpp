@@ -9,7 +9,6 @@ namespace perlin::resources::path {
     inline constexpr const char* kBlockSelection = "data/blocks/block_selection.bin";
     inline constexpr const char* kBlockDefaults = "data/blocks/blocks.json";
     inline constexpr const char* kBlockShapes = "data/blocks/shapes.json";
-    inline constexpr const char* kExtraItems = "data/items/extra_items.txt";
     inline constexpr const char* kItemDisplay = "data/items/item_display.json";
     inline constexpr const char* kItemNames = "data/items/item_names.map";
     inline constexpr const char* kUiScreenDefaults = "ui/defaults/ui_screen_defaults.json";

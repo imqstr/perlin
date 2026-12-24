@@ -5,13 +5,16 @@
 #include "client/ui/UiLayout.hpp"
 #include "client/ui/Scrollbar.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace perlin::ui {
@@ -27,7 +30,7 @@ namespace perlin::ui {
         float clipRatio = 1.0f;
         float r = 1, g = 1, b = 1, alpha = 1;
         bool keepRatio = false, cover = false, clipPixelPerfect = false;
-        bool bilinear = false, grayscale = false;
+        bool bilinear = false, grayscale = false, cursorEffect = false;
         float baseW = 0, baseH = 0;
         std::string id;
     };
@@ -44,6 +47,20 @@ namespace perlin::ui {
 
     struct BoxSound {
         std::string name, volume, pitch;
+    };
+
+    struct SceneBounds {
+        float left = 0, top = 0, right = 0, bottom = 0;
+        bool Empty() const {
+            return right <= left || bottom <= top;
+        }
+        void Add(const SceneBounds& other) {
+            if (other.Empty())
+                return;
+            *this = Empty() ? other
+                            : SceneBounds{std::min(left, other.left), std::min(top, other.top),
+                                          std::max(right, other.right), std::max(bottom, other.bottom)};
+        }
     };
 
     class SceneWriter {
@@ -64,11 +81,15 @@ namespace perlin::ui {
         void Link(float ax, float ay, float w, float h, int z, const std::string& command);
 
         static constexpr int kAutoZ = INT32_MIN;
-        void BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
-                      const std::string& id, bool clip, float scroll = 0.0f, const BoxSound& sound = {},
-                      bool inheritedClip = false, std::string_view animatedWidgetPath = {});
+        SceneNode& BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
+                            const std::string& id, bool clip, float scroll = 0.0f, const BoxSound& sound = {},
+                            bool inheritedClip = false, std::string_view animatedWidgetPath = {});
         void EndBox();
         void Append(const std::vector<SceneNode>& nodes);
+        void Translate(float dx, float dy) {
+            ox -= dx;
+            oy -= dy;
+        }
         void TranslateY(float delta) {
             oy -= delta;
         }
@@ -87,6 +108,10 @@ namespace perlin::ui {
         size_t Elements() const {
             return count;
         }
+        // What was drawn since the last call.
+        SceneBounds TakeDrawn() {
+            return std::exchange(drawn, {});
+        }
 
     private:
         SceneBuilder& Builder() {
@@ -99,6 +124,7 @@ namespace perlin::ui {
         std::unique_ptr<SceneBuilder> sectionBuilder;
         std::map<std::string, std::vector<SceneNode>> sections;
         size_t count = 0;
+        SceneBounds drawn;
         float ox = 0, oy = 0;
         std::vector<std::pair<float, float>> origins;
     };
@@ -126,6 +152,14 @@ namespace perlin::ui {
     FormContentState CheckFormText(const LNode& root, const SceneDoc& scene, const AnimHost& anim,
                                    const std::string& needle);
 
+    // The command of the first button that binds the shortcut key event `source` (such as
+    // "button.slot1") for the whole screen, or an empty string.
+    std::string ShortcutCommand(const LNode& root, std::string_view source);
+
+    using CyclerPages = std::unordered_map<std::string, size_t>;
+    // Turns every image and text cycler that listens to `event`. Returns whether a page changed.
+    bool TurnCyclerPages(const LNode& root, std::string_view event, CyclerPages& pages);
+
     class SceneEmitter {
     public:
         void Register(const std::string& name, CustomRenderer renderer) {
@@ -145,8 +179,23 @@ namespace perlin::ui {
         const std::vector<std::string>& UnknownRenderers() const {
             return unknown;
         }
-        void SetSlotNamer(std::function<std::string(const LNode&)> namer) {
-            slotNamer = std::move(namer);
+        void SetPointer(float x, float y) {
+            pointerX = x;
+            pointerY = y;
+        }
+        bool PointerMoved(float x, float y) const {
+            return followsPointer && (x != pointerX || y != pointerY);
+        }
+        // The returned mapping remains valid until the next emission, even without animation listeners.
+        std::string_view FirePointerAction(AnimHost* host, const SceneHit& hit, bool secondary) const;
+        void SetSlotFinder(std::function<std::optional<SlotRef>(const LNode&)> finder) {
+            slotFinder = std::move(finder);
+        }
+        // Whether the last emission gave this slot a visible hover_text control, which is what
+        // draws an item tooltip in Bedrock. Anything that was not a slot reports true.
+        bool SlotShowsHoverText(const SceneHit& hit) const {
+            const auto it = slotHoverText.find(hit);
+            return it == slotHoverText.end() || it->second;
         }
         void SetElements(std::unordered_map<std::string, std::string> map) {
             elements = std::move(map);
@@ -170,7 +219,29 @@ namespace perlin::ui {
         const ScrollThumb& Thumb() const {
             return thumb;
         }
+        // Whether `n` is the bar of a list that can scroll, and where that bar is.
+        static bool IsScrollBar(const LNode& n) {
+            return n.scrollTrackHeight > 0 && n.scrollMax > 0 && n.enabled;
+        }
+        static ScrollThumb ThumbOf(const LNode& n, float shift = 0) {
+            if (n.scrollHorizontal)
+                return {n.ax,
+                        n.w,
+                        n.scrollTrackX,
+                        n.scrollTrackWidth,
+                        n.scrollMax,
+                        n.scrollTrackTop,
+                        n.scrollTrackHeight,
+                        true};
+            return {n.ay + shift,        n.h,         n.scrollTrackTop,
+                    n.scrollTrackHeight, n.scrollMax, n.scrollTrackX,
+                    n.scrollTrackWidth,  false};
+        }
 
+        // Names the toggles and text boxes of a screen that is not a form.
+        void SetWidgetNamer(std::function<std::string(const LNode&)> namer) {
+            widgetNamer = std::move(namer);
+        }
         void SetEditText(
             std::function<bool(const LNode&, std::string& text, std::string& placeholder, bool& focused)>
                 fn) {
@@ -183,7 +254,15 @@ namespace perlin::ui {
 
     private:
         EmitLayout emitLayout = EmitLayout::Hud;
+        float pointerX = 0, pointerY = 0, shiftX = 0, shiftY = 0;
+        bool followsPointer = false;
+        const LNode* parent = nullptr;
+        struct PointerActions {
+            std::string primary, secondary;
+        };
+        std::map<SceneHit, PointerActions> pointerActions;
         void Visit(const LNode& n, SceneWriter& out);
+        void VisitProjected(const LNode& n, SceneWriter& out);
         void EmitImage(const LNode& n, SceneWriter& out);
         void EmitLabel(const LNode& n, SceneWriter& out);
         void VisitButton(const LNode& n, SceneWriter& out);
@@ -204,6 +283,7 @@ namespace perlin::ui {
         float contentHeight = 0, viewportHeight = 0;
         float scrollSpeed = 16;
         const LNode* scrollClip = nullptr;
+        const LNode* labelClip = nullptr;
         bool cullScrolledText = true;
         struct RowIndex {
             std::vector<float> prefixBottom, suffixTop;
@@ -225,13 +305,18 @@ namespace perlin::ui {
         int PanelLayer(const LNode& n) const;
         std::string viewportName;
         ScrollThumb thumb, fallbackThumb;
-        std::function<std::string(const LNode&)> slotNamer;
-        bool inSlot = false;
+        std::function<std::optional<SlotRef>(const LNode&)> slotFinder;
+        std::function<std::string(const LNode&)> widgetNamer;
+        std::map<SceneHit, bool> slotHoverText;
+        std::optional<SlotRef> currentSlot;
         std::unordered_map<std::string, std::string> elements;
         const LNode* grouped = nullptr;
 
         std::unordered_map<std::string, CustomRenderer> renderers;
         std::vector<std::string> unknown;
     };
+
+    // Marks where a pack shows the player. The game draws the 3D model there, over the scene.
+    void RegisterPlayerPreviews(SceneEmitter& emitter);
 
 }

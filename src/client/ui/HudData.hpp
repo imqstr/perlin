@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/UiLayout.hpp"
 
 namespace perlin::ui {
@@ -17,7 +17,10 @@ namespace perlin::ui {
         const HudState& s;
     };
 
+    void PrepareHudBindings(Node& node);
     Vars EngineRootVariables();
+    // Bedrock fills $container_title with the container's raw name: there is no title binding.
+    Vars ChestTitleVariables(const std::string& title);
 
     uint64_t HudSignature(const HudState& s);
 }

@@ -1,19 +1,84 @@
 #include "client/screen/ScreenManager.hpp"
 
 #include <algorithm>
+#include <entt/entity/registry.hpp>
+#include <span>
+#include <bit>
 #include <stdexcept>
 
 namespace perlin::screen {
 
+    struct Manager::Registry {
+        struct Controller {
+            static constexpr std::size_t page_size = std::bit_ceil(kScreenCount);
+            std::unique_ptr<Screen> screen;
+        };
+        struct CoversGame {};
+        struct InWorld {};
+
+        entt::registry world;
+        std::array<Screen*, kScreenCount> covering{};
+        std::array<Screen*, kScreenCount> inWorld{};
+        std::size_t coveringCount = 0;
+        std::size_t inWorldCount = 0;
+
+        // Registration is infrequent. Build ordered lists once and keep EnTT lookups out of the frame loop.
+        void rebuild() {
+            coveringCount = inWorldCount = 0;
+            for (auto [entity, controller] : world.view<Controller, CoversGame>().each()) {
+                covering[coveringCount++] = controller.screen.get();
+            }
+            for (auto [entity, controller] : world.view<Controller, InWorld>().each()) {
+                inWorld[inWorldCount++] = controller.screen.get();
+            }
+            const auto rank = [](Screen* screen) {
+                return std::ranges::find(kUpdateOrder, screen->GetId()) - kUpdateOrder.begin();
+            };
+            std::ranges::sort(std::span{inWorld}.first(inWorldCount), {}, rank);
+        }
+    };
+
+    Manager::Manager() : registry(std::make_unique<Registry>()) {}
+    Manager::~Manager() = default;
+
     Screen& Manager::Adopt(std::unique_ptr<Screen> screen) {
-        if (!screen)
+        if (!screen) {
             throw std::invalid_argument("null screen");
-        Screen*& slot = byId.at(static_cast<std::size_t>(screen->GetId()));
-        if (slot)
+        }
+        const Id id = screen->GetId();
+        Screen*& slot = byId.at(std::to_underlying(id));
+        if (slot) {
             throw std::invalid_argument("screen id registered twice");
-        slot = screen.get();
-        owned.push_back(std::move(screen));
-        return *owned.back();
+        }
+        auto& world = registry->world;
+        const auto entity = world.create();
+        try {
+            if (screen->GetTraits().coversGame) {
+                world.emplace<Registry::CoversGame>(entity);
+            }
+            switch (id) {
+            case Id::Credits:
+            case Id::Death:
+            case Id::Form:
+            case Id::Inventory:
+            case Id::Pause:
+            case Id::Bed:
+            case Id::Chat:
+            case Id::Emotes:
+                world.emplace<Registry::InWorld>(entity);
+                break;
+            default:
+                break;
+            }
+            auto& controller = world.emplace<Registry::Controller>(entity, std::move(screen));
+            registry->rebuild();
+            slot = controller.screen.get();
+        } catch (...) {
+            world.destroy(entity);
+            registry->rebuild();
+            throw;
+        }
+        return *slot;
     }
 
     bool Manager::Open(Screen& screen) {
@@ -28,9 +93,16 @@ namespace perlin::screen {
         return changed;
     }
 
-    void Manager::CloseAll(std::initializer_list<Screen*> screens) {
-        for (Screen* screen : screens)
+    bool Manager::LeaveWorld(GameSession* live) {
+        bool left = false;
+        for (Screen* screen : std::span{registry->inWorld}.first(registry->inWorldCount)) {
+            if (!screen->IsOpen())
+                continue;
+            screen->Leave(live);
             Close(*screen);
+            left = true;
+        }
+        return left;
     }
 
     bool Manager::IsOpen(Id id) const {
@@ -44,26 +116,33 @@ namespace perlin::screen {
         });
     }
 
-    bool Manager::AnyCoveringOpen() const {
-        return std::ranges::any_of(owned, [](const auto& s) {
-            return s->GetTraits().coversGame && s->IsOpen();
+    bool Manager::AnyOpen() const {
+        return std::ranges::any_of(byId, [](const Screen* screen) {
+            return screen && screen->IsOpen();
         });
     }
 
-    Screen* Manager::Find(Id id) const {
-        return byId.at(static_cast<std::size_t>(id));
+    bool Manager::AnyCoveringOpen() const {
+        const auto candidates = std::span{registry->covering}.first(registry->coveringCount);
+        return std::ranges::any_of(candidates, &Screen::IsOpen);
     }
 
-    void Manager::Update(Frame& frame, const std::function<bool(Id)>& replace) {
-        owner.reset();
-        for (const Id id : kUpdateOrder) {
-            Screen* screen = byId[static_cast<std::size_t>(id)];
-            if (screen &&
-                ((screen->IsOpen() && replace && replace(id)) || screen->Update(frame) == Claim::Frame)) {
-                owner = id;
-                break;
+    Screen* Manager::Find(Id id) const {
+        return byId.at(std::to_underlying(id));
+    }
+
+    std::optional<Id> Manager::notificationTarget() const {
+        if (IsOpen(Id::Asset)) {
+            return Id::Asset;
+        }
+        if (owner) {
+            return owner;
+        }
+        for (const Screen* screen : std::span{registry->inWorld}.first(registry->inWorldCount)) {
+            if (screen->IsOpen()) {
+                return screen->GetId();
             }
         }
+        return std::nullopt;
     }
-
 }

@@ -1,0 +1,752 @@
+{
+  "server_version": "1.26.65.1",
+  "source": "observed using a local BDS Script API behavior pack on a flat seed-42 world",
+  "observations": {
+    "AUTO_HOPPER": [
+      {
+        "type": "minecraft:chest",
+        "states": {
+          "minecraft:cardinal_direction": "north",
+          "facing_direction": 2
+        },
+        "items": [
+          [
+            "minecraft:cobblestone",
+            7
+          ],
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "type": "minecraft:hopper",
+        "states": {
+          "toggle_bit": false,
+          "facing_direction": 0
+        },
+        "items": [
+          [
+            "minecraft:cobblestone",
+            1
+          ],
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "type": "minecraft:chest",
+        "states": {
+          "minecraft:cardinal_direction": "north",
+          "facing_direction": 2
+        },
+        "items": [
+          [
+            "minecraft:cobblestone",
+            2
+          ],
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "AUTO_LOCKED": [
+      {
+        "type": "minecraft:chest",
+        "states": {
+          "minecraft:cardinal_direction": "north",
+          "facing_direction": 2
+        },
+        "items": [
+          [
+            "minecraft:cobblestone",
+            6
+          ],
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "type": "minecraft:hopper",
+        "states": {
+          "toggle_bit": true,
+          "facing_direction": 0
+        },
+        "items": [
+          [
+            "minecraft:cobblestone",
+            1
+          ],
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "type": "minecraft:chest",
+        "states": {
+          "minecraft:cardinal_direction": "north",
+          "facing_direction": 2
+        },
+        "items": [
+          [
+            "minecraft:cobblestone",
+            3
+          ],
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "AUTO_DROPPER": [
+      {
+        "type": "minecraft:dropper",
+        "states": {
+          "triggered_bit": true,
+          "facing_direction": 5
+        },
+        "items": [
+          null,
+          null,
+          null,
+          [
+            "minecraft:diamond",
+            4
+          ],
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "type": "minecraft:chest",
+        "states": {
+          "minecraft:cardinal_direction": "north",
+          "facing_direction": 2
+        },
+        "items": [
+          [
+            "minecraft:diamond",
+            1
+          ],
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "AUTO_DROPPER2": [
+      {
+        "type": "minecraft:dropper",
+        "states": {
+          "triggered_bit": true,
+          "facing_direction": 5
+        },
+        "items": [
+          null,
+          null,
+          null,
+          [
+            "minecraft:diamond",
+            3
+          ],
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "type": "minecraft:chest",
+        "states": {
+          "minecraft:cardinal_direction": "north",
+          "facing_direction": 2
+        },
+        "items": [
+          [
+            "minecraft:diamond",
+            2
+          ],
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ],
+    "AUTO_DISP": [
+      {
+        "machine": {
+          "type": "minecraft:dispenser",
+          "states": {
+            "triggered_bit": true,
+            "facing_direction": 5
+          },
+          "items": [
+            [
+              "minecraft:bucket",
+              1
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "target": {
+          "type": "minecraft:water",
+          "states": {
+            "liquid_depth": 0
+          }
+        },
+        "entities": []
+      },
+      {
+        "machine": {
+          "type": "minecraft:dispenser",
+          "states": {
+            "triggered_bit": true,
+            "facing_direction": 5
+          },
+          "items": [
+            [
+              "minecraft:bucket",
+              1
+            ],
+            [
+              "minecraft:water_bucket",
+              1
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "target": {
+          "type": "minecraft:air",
+          "states": {}
+        },
+        "entities": []
+      },
+      {
+        "machine": {
+          "type": "minecraft:dispenser",
+          "states": {
+            "triggered_bit": true,
+            "facing_direction": 5
+          },
+          "items": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "target": {
+          "type": "minecraft:air",
+          "states": {}
+        },
+        "entities": [
+          "minecraft:cow"
+        ]
+      },
+      {
+        "machine": {
+          "type": "minecraft:dispenser",
+          "states": {
+            "triggered_bit": true,
+            "facing_direction": 5
+          },
+          "items": [
+            [
+              "minecraft:flint_and_steel",
+              1
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "target": {
+          "type": "minecraft:fire",
+          "states": {
+            "minecraft:connection_west": false,
+            "minecraft:connection_up": false,
+            "minecraft:connection_south": false,
+            "minecraft:connection_north": false,
+            "minecraft:connection_east": false,
+            "age": 0
+          }
+        },
+        "entities": []
+      },
+      {
+        "machine": {
+          "type": "minecraft:dispenser",
+          "states": {
+            "triggered_bit": true,
+            "facing_direction": 5
+          },
+          "items": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "target": {
+          "type": "minecraft:stone",
+          "states": {
+            "stone_type": "stone"
+          }
+        },
+        "entities": [
+          "minecraft:item"
+        ]
+      }
+    ],
+    "AUTO_OPEN_BEFORE": [
+      [
+        {
+          "type": "minecraft:iron_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": false,
+            "door_hinge_bit": false
+          }
+        },
+        {
+          "type": "minecraft:iron_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": true,
+            "door_hinge_bit": false
+          }
+        }
+      ],
+      [
+        {
+          "type": "minecraft:wooden_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": false,
+            "door_hinge_bit": false
+          }
+        },
+        {
+          "type": "minecraft:wooden_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": true,
+            "door_hinge_bit": false
+          }
+        }
+      ],
+      {
+        "type": "minecraft:trapdoor",
+        "states": {
+          "upside_down_bit": false,
+          "open_bit": false,
+          "direction": 0
+        }
+      },
+      {
+        "type": "minecraft:fence_gate",
+        "states": {
+          "minecraft:cardinal_direction": "south",
+          "in_wall_bit": false,
+          "open_bit": false,
+          "direction": 0
+        }
+      },
+      {
+        "type": "minecraft:tnt",
+        "states": {
+          "explode_bit": false,
+          "allow_underwater_bit": false
+        }
+      }
+    ],
+    "AUTO_OPEN_ON": [
+      [
+        {
+          "type": "minecraft:iron_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": true,
+            "direction": 0,
+            "upper_block_bit": false,
+            "door_hinge_bit": false
+          }
+        },
+        {
+          "type": "minecraft:iron_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": true,
+            "door_hinge_bit": false
+          }
+        }
+      ],
+      [
+        {
+          "type": "minecraft:wooden_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": true,
+            "direction": 0,
+            "upper_block_bit": false,
+            "door_hinge_bit": false
+          }
+        },
+        {
+          "type": "minecraft:wooden_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": true,
+            "door_hinge_bit": false
+          }
+        }
+      ],
+      {
+        "type": "minecraft:trapdoor",
+        "states": {
+          "upside_down_bit": false,
+          "open_bit": true,
+          "direction": 0
+        }
+      },
+      {
+        "type": "minecraft:fence_gate",
+        "states": {
+          "minecraft:cardinal_direction": "south",
+          "in_wall_bit": false,
+          "open_bit": true,
+          "direction": 0
+        }
+      },
+      {
+        "type": "minecraft:air",
+        "states": {}
+      }
+    ],
+    "AUTO_TNT": [
+      "minecraft:tnt"
+    ],
+    "AUTO_OPEN_OFF": [
+      [
+        {
+          "type": "minecraft:iron_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": false,
+            "door_hinge_bit": false
+          }
+        },
+        {
+          "type": "minecraft:iron_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": true,
+            "door_hinge_bit": false
+          }
+        }
+      ],
+      [
+        {
+          "type": "minecraft:wooden_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": false,
+            "door_hinge_bit": false
+          }
+        },
+        {
+          "type": "minecraft:wooden_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": true,
+            "door_hinge_bit": false
+          }
+        }
+      ],
+      {
+        "type": "minecraft:trapdoor",
+        "states": {
+          "upside_down_bit": false,
+          "open_bit": false,
+          "direction": 0
+        }
+      },
+      {
+        "type": "minecraft:fence_gate",
+        "states": {
+          "minecraft:cardinal_direction": "south",
+          "in_wall_bit": false,
+          "open_bit": false,
+          "direction": 0
+        }
+      },
+      {
+        "type": "minecraft:air",
+        "states": {}
+      }
+    ],
+    "AUTO_OPEN_MANUAL": [
+      [
+        {
+          "type": "minecraft:iron_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": false,
+            "door_hinge_bit": false
+          }
+        },
+        {
+          "type": "minecraft:iron_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": true,
+            "door_hinge_bit": false
+          }
+        }
+      ],
+      [
+        {
+          "type": "minecraft:wooden_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": false,
+            "door_hinge_bit": false
+          }
+        },
+        {
+          "type": "minecraft:wooden_door",
+          "states": {
+            "minecraft:cardinal_direction": "south",
+            "open_bit": false,
+            "direction": 0,
+            "upper_block_bit": true,
+            "door_hinge_bit": false
+          }
+        }
+      ],
+      {
+        "type": "minecraft:trapdoor",
+        "states": {
+          "upside_down_bit": false,
+          "open_bit": true,
+          "direction": 0
+        }
+      },
+      {
+        "type": "minecraft:fence_gate",
+        "states": {
+          "minecraft:cardinal_direction": "south",
+          "in_wall_bit": false,
+          "open_bit": false,
+          "direction": 0
+        }
+      },
+      {
+        "type": "minecraft:air",
+        "states": {}
+      }
+    ]
+  }
+}

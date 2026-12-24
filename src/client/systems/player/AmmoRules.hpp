@@ -1,30 +1,30 @@
 #pragma once
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/player/Equipment.hpp"
+#include "world/level/GameMode.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "world/item/Items.hpp"
 
 #include <algorithm>
-#include <string>
 #include <string_view>
 
 namespace perlin::detail {
-    inline bool IsAmmoFor(std::string_view weapon, std::string_view item) {
-        if (item == "minecraft:arrow" || item == "minecraft:spectral_arrow" ||
-            item == "minecraft:tipped_arrow")
+    inline bool HasAmmo(const Equipment& equipment, GameSession* live, std::string_view weapon) {
+        const auto& definition = items::find(weapon);
+        if (definition.shoots == items::Ammunition::None)
             return true;
-        return weapon == "minecraft:crossbow" && item == "minecraft:firework_rocket";
-    }
-
-    inline bool HasAmmo(const ui::HudState& st, GameSession* live, const std::string& weapon) {
-        if ((weapon != "minecraft:bow" && weapon != "minecraft:crossbow") || !st.Survival())
-            return true;
-        if (weapon == "minecraft:crossbow" && live && live->HeldItemIsChargedCrossbow())
+        if (live) {
+            const auto mode = static_cast<session::GameMode>(live->GameType());
+            if (mode == session::GameMode::Creative || session::spectatorMode(mode))
+                return true;
+        }
+        if (definition.useKind == items::UseKind::Crossbow && live && live->HeldItemIsChargedCrossbow())
             return true;
         const auto ammo = [&](const auto& stack) {
-            return !stack.Empty() && IsAmmoFor(weapon, stack.name);
+            return !stack.Empty() && items::isAmmoFor(definition, items::find(stack.name));
         };
         if (!live)
-            return ammo(st.offhand) || std::ranges::any_of(st.hotbar, ammo);
-        const auto inv = live->GetInventory();
+            return ammo(equipment.offhand) || std::ranges::any_of(equipment.hotbar, ammo);
+        const auto inv = live->Carried().inventory;
         return ammo(inv.offhand) || std::ranges::any_of(inv.hotbar, ammo) ||
                std::ranges::any_of(inv.main, ammo);
     }

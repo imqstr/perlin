@@ -1,7 +1,7 @@
 #include "client/systems/replay/ExportConfig.hpp"
+#include "client/systems/replay/ExportLimits.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -9,7 +9,6 @@
 
 #include "client/systems/replay/ReplayFormat.hpp"
 #include "util/JsonValue.hpp"
-#include "util/Paths.hpp"
 #include "util/Strings.hpp"
 
 namespace perlin::replay {
@@ -115,21 +114,23 @@ namespace perlin::replay {
         };
         str("container", c.container);
         str("codec", c.codec);
-        c.width = std::clamp(static_cast<int>(num("width", c.width)), 16, 16384);
-        c.height = std::clamp(static_cast<int>(num("height", c.height)), 16, 16384);
+        c.width = std::clamp(static_cast<int>(num("width", c.width)), kMinExportSide, kMaxExportSide);
+        c.height = std::clamp(static_cast<int>(num("height", c.height)), kMinExportSide, kMaxExportSide);
         c.aspectIdx =
             std::clamp(static_cast<int>(num("aspect", 0)), 0, static_cast<int>(AspectRatios().size()) - 1);
-        c.fps = std::clamp(num("fps", c.fps), 0.1, 1000.0);
-        c.crf = std::clamp(static_cast<int>(num("crf", c.crf)), 0, 51);
+        c.fps = std::clamp(num("fps", c.fps), 0.1, kMaxExportFps);
+        c.crf = std::clamp(static_cast<int>(num("crf", c.crf)), 0, kMaxExportCrf);
         if (const json::Value* f = j.Find("automaticHardware"))
             c.automaticHardware = f->BoolOr(true);
-        c.bitrateKbps = std::clamp(static_cast<int>(num("bitrate", 0)), 0, 2000000);
-        c.ssaa = std::clamp(static_cast<int>(num("ssaa", 1)), 1, 4);
+        c.bitrateKbps = std::clamp(static_cast<int>(num("bitrate", 0)), 0, kMaxExportBitrateKbps);
+        c.ssaa = std::clamp(static_cast<int>(num("ssaa", 1)), 1, kMaxExportSsaa);
         if (const json::Value* f = j.Find("hideGui"))
             c.hideGui = f->BoolOr(true);
         if (const json::Value* f = j.Find("transparent"))
             c.transparent = f->BoolOr(false);
-        c.range = static_cast<RangeMode>(std::clamp(static_cast<int>(num("range", 0)), 0, 2));
+        c.range = static_cast<RangeMode>(
+            std::clamp(static_cast<int>(num("range", static_cast<int>(RangeMode::Whole))),
+                       static_cast<int>(RangeMode::Whole), static_cast<int>(RangeMode::Custom)));
         c.customStartSec = num("customStart", 0);
         c.customEndSec = num("customEnd", 10);
         str("outputDir", c.outputDir);
@@ -144,6 +145,22 @@ namespace perlin::replay {
         if (!ffmpeg::FindContainer(c.container))
             c.container = "mp4";
         return c;
+    }
+
+    ExportRange ResolveExportRange(const ExportConfig& config, double durationMs, double inMs, double outMs) {
+        ExportRange range{0, durationMs};
+        if (config.range == RangeMode::InOut) {
+            if (inMs >= 0)
+                range.startMs = inMs;
+            if (outMs >= 0)
+                range.endMs = outMs;
+        } else if (config.range == RangeMode::Custom) {
+            range.startMs = config.customStartSec * 1000.0;
+            range.endMs = config.customEndSec * 1000.0;
+        }
+        range.startMs = std::clamp(range.startMs, 0.0, durationMs);
+        range.endMs = std::clamp(range.endMs, 0.0, durationMs);
+        return range;
     }
 
     std::string ExpandNameTemplate(const std::string& tpl, const std::string& replayName, int w, int h,

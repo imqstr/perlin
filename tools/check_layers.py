@@ -6,10 +6,10 @@ import sys
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 
 LAYERS = [
-    ("foundation", ["util", "render", "network", "world/level", "world/movement", "client/screen",
+    ("foundation", ["util", "render", "network", "world/item", "world/level", "world/movement", "client/screen",
                     "client/systems/bindings", "client/systems/camera", "client/systems/diagnostics"]),
     ("services", ["client/systems/config", "client/services/account", "client/services/control",
-                  "client/services/discord", "client/systems/model", "client/systems/mods",
+                  "client/services/discord", "client/services/reports", "client/systems/actor", "client/systems/hud", "client/systems/mods",
                   "client/systems/replay", "client/systems/resources", "client/services/update",
                   "client/systems/i18n", "client/systems/storage"]),
     ("content", ["client/systems/blocks", "client/systems/text", "client/systems/gfx", "client/systems/audio",
@@ -23,7 +23,7 @@ LAYERS = [
                  "client/features/servers", "client/features/packs", "client/features/debug", "client/features/interaction",
                  "client/features/singleplayer"]),
     ("host", ["client/platform", "client/features/worldview"]),
-    ("application", ["client/application", "client/selftest", "."]),
+    ("application", ["client/application", "."]),
 ]
 LAYER_OF = {m: i for i, (_, ms) in enumerate(LAYERS) for m in ms}
 
@@ -52,6 +52,19 @@ FORBIDDEN = [
 ]
 
 
+def edition(rel):
+    """The edition a systems file belongs to: the first folder named bedrock, java or shared."""
+    folders = rel.split("/")[:-1]
+    return next((f for f in folders if f in ("bedrock", "java", "shared")), None) \
+        if rel.startswith("client/systems/") else None
+
+
+def mixes_editions(source, target):
+    a, b = edition(source), edition(target)
+    return (a in ("bedrock", "java") and b in ("bedrock", "java") and a != b) or \
+        (a == "shared" and b in ("bedrock", "java"))
+
+
 def module(rel):
     parts = rel.split("/")
     if len(parts) == 1:
@@ -67,25 +80,46 @@ def module(rel):
     return parts[0]
 
 
-def load(src):
+def sources(src):
     files = {}
     for directory, _, names in os.walk(src):
         for name in names:
             if name.endswith((".cpp", ".hpp", ".h", ".inc")):
                 full = os.path.join(directory, name)
                 files[os.path.relpath(full, src).replace(os.sep, "/")] = full
+    return files
+
+
+def includes(path):
+    with open(path, errors="ignore") as handle:
+        return [match.group(1) for match in map(INCLUDE.match, handle) if match]
+
+
+def perlite_problems(root, shared):
+    """Perlite uses the util, network and world folders of the client, and the client only its public headers."""
+    server = sources(os.path.join(root, "perlite", "src"))
+    for rel in sorted(server.keys() & shared.keys()):
+        yield f"[perlite] both src and perlite/src have {rel}"
+    for folder in ("src", "include", "tests"):
+        for rel, full in sources(os.path.join(root, "perlite", folder)).items():
+            for target in includes(full):
+                if target in shared and target not in server and \
+                        target.split("/")[0] not in ("util", "network", "world"):
+                    yield f"[perlite] only util, network and world are shared: perlite/{folder}/{rel} -> {target}"
+    for rel, full in shared.items():
+        for target in includes(full):
+            if target in server and target not in shared:
+                yield f"[perlite] the client may include perlite/include only: {rel} -> {target}"
+
+
+def load(files):
     edges = {}
     for rel, full in files.items():
-        with open(full, errors="ignore") as handle:
-            for line in handle:
-                match = INCLUDE.match(line)
-                if not match:
-                    continue
-                target = match.group(1)
-                local = os.path.normpath(os.path.join(os.path.dirname(rel), target)).replace(os.sep, "/")
-                resolved = target if target in files else local if local in files else None
-                if resolved:
-                    edges.setdefault((module(rel), module(resolved)), []).append((rel, resolved))
+        for target in includes(full):
+            local = os.path.normpath(os.path.join(os.path.dirname(rel), target)).replace(os.sep, "/")
+            resolved = target if target in files else local if local in files else None
+            if resolved:
+                edges.setdefault((module(rel), module(resolved)), []).append((rel, resolved))
     return edges
 
 
@@ -129,13 +163,18 @@ def components(edges):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
-    edges = load(os.path.join(root, "src"))
-    problems = []
+    files = sources(os.path.join(root, "src"))
+    edges = load(files)
+    problems = list(perlite_problems(root, files))
     for name, why, bad in FORBIDDEN:
         for (a, b), uses in edges.items():
             if bad(a, b):
                 for rel, target in uses:
                     problems.append(f"[{name}] {why}: {rel} -> {target}")
+    for uses in edges.values():
+        for rel, target in uses:
+            if mixes_editions(rel, target):
+                problems.append(f"[edition] bedrock, java and shared folders must not mix: {rel} -> {target}")
     for comp in components(edges):
         problems.append("[cycle] dependency cycle among " + ", ".join(sorted(comp)))
     for (a, b), uses in edges.items():

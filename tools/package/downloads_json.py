@@ -47,6 +47,25 @@ def describe(name):
     return platform, arch, "file", "File"
 
 
+def file_entry(path, repo, tag):
+    name = os.path.basename(path)
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    platform, arch, kind, label = describe(name)
+    return {
+        "name": name,
+        "platform": platform,
+        "arch": arch,
+        "kind": kind,
+        "label": label,
+        "size": os.path.getsize(path),
+        "sha256": digest.hexdigest(),
+        "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
+    }
+
+
 def main():
     folder, repo, tag, commit = sys.argv[1:5]
     files = []
@@ -54,21 +73,7 @@ def main():
         path = os.path.join(folder, name)
         if not os.path.isfile(path) or name in ("downloads.json", "SHA256SUMS.txt", "altstore-source.json"):
             continue
-        digest = hashlib.sha256()
-        with open(path, "rb") as f:
-            for block in iter(lambda: f.read(1 << 20), b""):
-                digest.update(block)
-        platform, arch, kind, label = describe(name)
-        files.append({
-            "name": name,
-            "platform": platform,
-            "arch": arch,
-            "kind": kind,
-            "label": label,
-            "size": os.path.getsize(path),
-            "sha256": digest.hexdigest(),
-            "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
-        })
+        files.append(file_entry(path, repo, tag))
     json.dump({"tag": tag, "commit": commit, "run": int(os.environ.get("GITHUB_RUN_NUMBER", "0")),
                "files": files}, sys.stdout, indent=2)
     sys.stdout.write("\n")

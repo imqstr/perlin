@@ -25,6 +25,10 @@ namespace perlin::screen {
     struct DeathScreen : OverlayScreen {
         DeathScreen(Id id, Traits traits, const Host& host) : OverlayScreen(id, traits), host(host) {}
         Claim Update(Frame& frame) override;
+        void Leave(GameSession* live) override {
+            OverlayScreen::Leave(live);
+            textMode = false;
+        }
 
         bool respawnSent = false, textMode = false, hoverLogged = false;
         std::chrono::steady_clock::time_point sentAt;

@@ -6,7 +6,6 @@
 #include "client/ui/GuiViewport.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
-#include "util/Version.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -164,7 +163,7 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(mx / static_cast<float>(scale), my / static_cast<float>(scale));
         hud.UpdateOverlay(fbW, fbH, options.guiScale);
 
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.MenuPrimaryDown();
         if (!down && asset.leftDown && now - asset.openedAt > std::chrono::milliseconds(300)) {
             const std::string hover = hud.Overlay().OverlayHover();
             if (hover == ui::kDownloadRetryId) {

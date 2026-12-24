@@ -43,7 +43,7 @@ namespace perlin::screen {
         }
         if (!IsOpen()) {
             host.screens.Open(*this);
-            leftDown = host.input.IsMouseDown(0);
+            leftDown = host.input.MenuPrimaryDown();
             host.input.SetTextMode(true);
         }
         const ui::GuiViewport gui = ui::OverlayViewport(hud, fbW, fbH);
@@ -59,7 +59,7 @@ namespace perlin::screen {
         }
         hud.Overlay().MouseMove(gui.ToGui(host.input.MouseX()), gui.ToGui(host.input.MouseY()));
         hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
-        const bool down = host.input.IsMouseDown(0);
+        const bool down = host.input.MenuPrimaryDown();
 
         const bool escaped = EscapeTyped(host.inputManager.TakeTyped());
         bool leave = escaped || host.inputManager.Pressed(Action::Pause);

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "client/systems/model/Emote.hpp"
+#include "client/systems/actor/Emote.hpp"
 #include "protocol/Packets.hpp"
 
 namespace perlin::bedrock {

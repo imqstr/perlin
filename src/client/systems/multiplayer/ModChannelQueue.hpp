@@ -1,12 +1,11 @@
 #pragma once
 #include <cstddef>
-#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace perlin {
-    // The network thread publishes bounded messages for the mod host to take in batches.
+    // Packet handlers add bounded messages for the mod host to take in batches.
     class ModChannelQueue {
     public:
         struct Message {
@@ -22,7 +21,6 @@ namespace perlin {
         size_t Bytes() const;
 
     private:
-        mutable std::mutex mutex;
         std::vector<Message> messages;
         size_t bytes = 0;
     };

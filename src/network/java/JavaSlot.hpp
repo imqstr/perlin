@@ -3,6 +3,7 @@
 #include "network/java/JavaLegacyBlocks.hpp"
 #include "network/java/JavaNbt.hpp"
 #include "network/java/JavaTextures.hpp"
+#include <atomic>
 namespace perlin::java {
     inline bool SkipNbtPayload(Reader& in, uint8_t type, int depth, size_t& budget) {
         if (depth > 32 || budget == 0 || !in.ok)
@@ -64,10 +65,20 @@ namespace perlin::java {
         }
         return in.ok;
     }
+    inline uint64_t NextSlotObject() {
+        static std::atomic<uint64_t> next{0};
+        return ++next;
+    }
     struct Slot {
         int id = -1, count = 0, damage = 0;
         Bytes encoded;
-        bool operator==(const Slot&) const = default;
+        // Which ItemStack object this is. Every stack read from the server is a new object, and the
+        // client compares references to decide whether the item in use is still the held one.
+        uint64_t object = 0;
+        bool operator==(const Slot& other) const {
+            return id == other.id && count == other.count && damage == other.damage &&
+                   encoded == other.encoded;
+        }
     };
     inline bool ReadSlot(Reader& in, Slot& slot) {
         auto begin = in.at;
@@ -94,7 +105,37 @@ namespace perlin::java {
             return false;
         auto b = in.data.subspan(begin, in.at - begin);
         slot.encoded.assign(b.begin(), b.end());
+        slot.object = NextSlotObject();
         return true;
+    }
+    struct StoredStack {
+        std::string id;
+        int count = 0, damage = 0;
+        std::string name;
+    };
+    // The stacks a shulker box item carries, with their names as the server wrote them.
+    inline std::vector<StoredStack> StoredStacks(const json::Value& root) {
+        std::vector<StoredStack> stacks;
+        const auto* tag = root.Find("BlockEntityTag");
+        const auto* items = tag ? tag->Find("Items") : nullptr;
+        if (!items)
+            return stacks;
+        const auto number = [](const json::Value& item, const char* key) {
+            const auto* value = item.Find(key);
+            return value ? static_cast<int>(value->NumberOr(0)) : 0;
+        };
+        for (const auto& item : items->ArrayOrEmpty()) {
+            const auto* id = item.Find("id");
+            const int count = number(item, "Count");
+            if (!id || !id->IsString() || count <= 0 || stacks.size() >= 64)
+                continue;
+            auto& stack = stacks.emplace_back(id->StringOrEmpty(), count, number(item, "Damage"));
+            const auto* extra = item.Find("tag");
+            const auto* display = extra ? extra->Find("display") : nullptr;
+            if (const auto* name = display ? display->Find("Name") : nullptr)
+                stack.name = name->StringOrEmpty();
+        }
+        return stacks;
     }
     struct SlotDetails {
         std::string name;
@@ -102,6 +143,7 @@ namespace perlin::java {
         std::vector<std::pair<int, int>> enchants;
         int32_t color = -1;
         std::string headTexture;
+        std::vector<StoredStack> contents;
     };
     inline SlotDetails DescribeSlot(const Slot& slot) {
         SlotDetails result;
@@ -112,6 +154,12 @@ namespace perlin::java {
             json::Value root;
             if (ReadJavaNbt(profileReader, root))
                 result.headTexture = HeadProfileTexture(root);
+        }
+        if (ShulkerBox(slot.id)) {
+            Reader contents{std::span<const uint8_t>(slot.encoded).subspan(5)};
+            json::Value root;
+            if (ReadJavaNbt(contents, root))
+                result.contents = StoredStacks(root);
         }
         Reader in{std::span<const uint8_t>(slot.encoded).subspan(5)};
         if (in.U8() != 10)

@@ -107,22 +107,8 @@ class Decl:
 
 
 class Generator:
-    def __init__(self, spec, overrides):
+    def __init__(self, spec):
         self.types = dict(spec["types"])
-        for name, expr in overrides.get("types", {}).items():
-            self.types[name] = expr
-        for path, expr in overrides.get("retype", {}).items():
-            owner, field = path.split(".")
-            body = self.types[owner]
-            for entry in body[1]:
-                if entry.get("name") == field:
-                    entry["type"] = expr
-                    break
-            else:
-                raise GenError(f"retype target {path} not found")
-        self.custom = overrides.get("custom", {})
-        self.extra_packets = overrides.get("packets", {})
-        self.skip_types = set(overrides.get("skip", []))
         self.decls = []
         self.names = set()
         self.memo = {}
@@ -215,9 +201,8 @@ class Generator:
                 result = f"std::vector<{inner}>"
         elif kind == "maybeIncompleteArray":
             result = f"std::vector<{self.cpp_type(args['type'], hint + '_entry')}>"
-        elif kind == "option" or kind == "optionalOnRemaining":
-            inner = args if kind == "option" else args["type"]
-            result = f"std::optional<{self.cpp_type(inner, hint)}>"
+        elif kind == "option":
+            result = f"std::optional<{self.cpp_type(args, hint)}>"
         elif kind == "bitflags":
             result = self.prim_cpp(args["type"])
             self.record_flags(hint, args)
@@ -702,12 +687,6 @@ class Generator:
             lines.extend("    " + l for l in inner)
             lines.append("}")
             return lines
-        if kind == "optionalOnRemaining":
-            inner = self.emit(args["type"], f"(*{target})", scope, hint, s, S, depth + 1)
-            lines.append(f"if (PresentIfRemaining({s}, {target})) {{")
-            lines.extend("    " + l for l in inner)
-            lines.append("}")
-            return lines
         if kind == "encapsulated":
             inner = self.emit(args["type"], target, scope, hint, "sub", "SS", depth + 1)
             lines.append(f"Frame({s}, [&](auto& sub) {{")
@@ -878,8 +857,6 @@ def build(gen):
     for number, name in sorted(ids.items()):
         ptype = params.get(name)
         packets.append((number, name, ptype))
-    for name, info in gen.extra_packets.items():
-        packets.append((info["id"], name, info["type"]))
     return packets
 
 
@@ -914,18 +891,14 @@ class Generated:
     pass
 
 
-def generate(spec, overrides):
-    gen = Generator(spec, overrides)
+def generate(spec):
+    gen = Generator(spec)
     packets = build(gen)
     packet_decls = []
     registry = []
     opaque = []
     for number, name, ptype in packets:
         struct = struct_name_for_packet(name)
-        if name in gen.custom:
-            registry.append((number, name, struct, "custom", gen.custom[name]))
-            gen.names.add(struct)
-            continue
         if ptype is None or ptype not in gen.types:
             raise GenError(f"packet {name} has no type")
         body = gen.types[ptype]
@@ -960,15 +933,3 @@ def generate(spec, overrides):
     g.by_packet = {d.packet[1]: d for d in packet_decls}
     g.mode = {name: mode for _, name, _, mode, _ in registry}
     return g
-
-
-def legacy_overrides(spec, overrides):
-    out = {}
-    retype = {}
-    for path, expr in overrides.get("retype", {}).items():
-        owner, field = path.split(".")
-        body = spec["types"].get(owner)
-        if isinstance(body, list) and body[0] == "container" and any(e.get("name") == field for e in body[1]):
-            retype[path] = expr
-    out["retype"] = retype
-    return out

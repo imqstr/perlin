@@ -14,6 +14,11 @@ namespace perlin::java::session {
         ResetMovement();
         return connection->Open(host, port, username, authorize, false, Protocol(), profile);
     }
+    void Session::OpenReplay(const std::string& username, const std::string& uuid, Connection::Sink sink) {
+        connection = std::make_unique<Connection>();
+        ResetMovement();
+        connection->OpenReplay(Protocol(), username, uuid, std::move(sink));
+    }
     bool Session::SendNative(const Packet& packet) {
         return connection && connection->Send(packet.id, packet.body.bytes);
     }
@@ -33,6 +38,21 @@ namespace perlin::java::session {
         return EmitCorrection(correction, [this](const Packet& p) {
             return SendNative(p);
         });
+    }
+    std::optional<Writer> BookPayloadBody(const BookState& book, bool sign, std::string_view author) {
+        const auto payload = BookPayload(book, sign, author);
+        if (!payload)
+            return std::nullopt;
+
+        Writer body;
+        body.String(payload->first);
+        body.Raw(payload->second);
+        return body;
+    }
+    void WriteCompletionTarget(Writer& out, const std::optional<std::array<int, 3>>& block) {
+        out.U8(block.has_value());
+        if (block)
+            out.Position((*block)[0], (*block)[1], (*block)[2]);
     }
     std::unique_ptr<Session> Create(Version version) {
         switch (version) {
