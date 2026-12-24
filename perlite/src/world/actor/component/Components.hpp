@@ -32,6 +32,7 @@
 #include "world/actor/component/ExperienceOrb.hpp"
 #include "world/actor/component/Explodes.hpp"
 #include "world/actor/component/FallingBlock.hpp"
+#include "world/actor/component/FireImmune.hpp"
 #include "world/actor/component/Firework.hpp"
 #include "world/actor/component/FishingHook.hpp"
 #include "world/actor/component/Flame.hpp"

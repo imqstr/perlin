@@ -9,7 +9,7 @@ namespace perlin::server::mobs {
         def.health = 16.0f;
         def.speed = 0.75f;
         def.damage = 6.0f;
-        def.flags = mobflag::Hostile | mobflag::Burns;
+        def.flags = mobflag::Hostile | mobflag::FireImmune;
         def.tempt = "";
         def.drops = "magma_cream:0:1:1";
         def.families = "magmacube,monster,mob";

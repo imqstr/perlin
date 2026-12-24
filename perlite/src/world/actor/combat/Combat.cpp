@@ -150,9 +150,9 @@ namespace perlin::server::actor {
     }
 
     void Combat::ignite(entt::entity mob, int ticks) const {
-        world->emplace_or_replace<Burning>(mob);
-        if (auto* daylight = world->try_get<BurnsInDaylight>(mob)) {
-            daylight->ticks = std::max(daylight->ticks, ticks);
+        if (!world->all_of<FireImmune>(mob)) {
+            auto& burning = world->get_or_emplace<Burning>(mob);
+            burning.ticks = std::max(burning.ticks, ticks);
         }
     }
 

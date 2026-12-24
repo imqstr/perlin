@@ -278,6 +278,18 @@ int main() {
         CHECK(std::ranges::any_of(s.Mobs().All(), [](const auto& m) {
             return isType(m, "minecraft:cow") && nameOf(m) == "Mushroom";
         }));
+        // Four seconds of fire take four points, and nothing from what lives in fire.
+        const auto burned = spawn(s, "cow", 11.5, 11.5), blaze = spawn(s, "blaze", 12.5, 11.5);
+        const float before = burned.get<actor::Health>().current;
+        s.Mobs().Combat().ignite(burned, 80);
+        s.Mobs().Combat().ignite(blaze, 80);
+        CHECK(!blaze.all_of<actor::Burning>());
+        s.Mobs().Spawn().remove(blaze);
+        a.Settle(30);
+        CHECK(burned.all_of<actor::Burning>() && burned.get<actor::Health>().current == before - 2);
+        a.Settle(60);
+        CHECK(!burned.all_of<actor::Burning>() && burned.get<actor::Health>().current == before - 4);
+        s.Mobs().Spawn().remove(burned);
         const auto rem = spawn(s, "pig", 3.5, 3.5);
         const auto tmp = spawn(s, "pig", 3.5, 4.5, false);
         if (!rem || !tmp)

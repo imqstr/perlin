@@ -6,7 +6,6 @@
 #include "world/actor/system/CloudSystem.hpp"
 #include "world/actor/system/CompanySystem.hpp"
 #include "world/actor/system/CrystalFireSystem.hpp"
-#include "world/actor/system/DaylightSystem.hpp"
 #include "world/actor/system/DespawnSystem.hpp"
 #include "world/actor/system/DragonBlockSystem.hpp"
 #include "world/actor/system/DragonContactSystem.hpp"
@@ -20,6 +19,7 @@
 #include "world/actor/system/ExplodingSystem.hpp"
 #include "world/actor/system/FallingBlockSystem.hpp"
 #include "world/actor/system/FarmAnimalSystem.hpp"
+#include "world/actor/system/FireSystem.hpp"
 #include "world/actor/system/FishingHookSystem.hpp"
 #include "world/actor/system/GrowthSystem.hpp"
 #include "world/actor/system/IdleSystem.hpp"
@@ -115,6 +115,8 @@ namespace perlin::server::actor {
             turn<flapWings>,
 
             turn<sufferEffects>,
+            turn<catchFireInDaylight>,
+            turn<burn>,
 
             // Mobs: animals
             turn<coolDownGrowthItem>,
@@ -136,7 +138,6 @@ namespace perlin::server::actor {
             turn<chooseTarget>,
             turn<loseSight>,
             turn<leaveInPeaceful>,
-            turn<burnInDaylight>,
 
             // Mobs: where to go, the first that decides wins
             turn<followOrder>,

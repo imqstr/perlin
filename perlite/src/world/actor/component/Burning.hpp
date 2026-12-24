@@ -1,5 +1,7 @@
 #pragma once
 
 namespace perlin::server::actor {
-    struct Burning {};
+    struct Burning {
+        int ticks = 0;
+    };
 }
