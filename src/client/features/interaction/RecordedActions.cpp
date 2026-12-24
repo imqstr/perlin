@@ -46,8 +46,8 @@ namespace perlin::interaction {
                     selfSwing++;
             }
         }
-        // Java only reports the start and the end of a break, so its ticks follow the playback.
-        if (java && recorded && !view.seeking) {
+        // A client only reports the start and the end of a break, so the ticks follow the playback.
+        if (recorded && !view.seeking) {
             recordedElapsed += view.playedSeconds;
             for (; recorded && recordedElapsed >= BreakClock::kTick; recordedElapsed -= BreakClock::kTick)
                 TickRecordedMining(live);
@@ -82,7 +82,6 @@ namespace perlin::interaction {
         case proto::Action::ContinueBreak:
             if (!same)
                 start();
-            TickRecordedMining(live);
             break;
         case proto::Action::PredictBreak:
         case proto::Action::StopBreak:
@@ -116,8 +115,6 @@ namespace perlin::interaction {
             return;
         }
         recorded->progress += RecordedBreakStep(live);
-        if (view.seeking)
-            return;
         if (live.gameEdition() == SessionEdition::Bedrock)
             SwingHand();
         recorded->block = block;

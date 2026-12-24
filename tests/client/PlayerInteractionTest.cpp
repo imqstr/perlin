@@ -307,11 +307,12 @@ namespace perlin::test {
         const uint16_t stone = G().blockRegistry.Intern("minecraft:stone");
         session.NetLevel().EnsureChunk(0, 0);
         session.NetLevel().SetBlock(2, 64, 3, stone);
-        const auto frame = [&](bool seeking = false) {
+        const auto frame = [&](bool seeking = false, float played = 0) {
             FrameContext f;
             f.live = &session;
             auto view = r.View(false);
             view.seeking = seeking;
+            view.playedSeconds = played;
             r.interactionPlayer.UpdateGameInput(f, view);
         };
         const auto play = [&](const auto& packet, bool seeking = false) {
@@ -348,17 +349,19 @@ namespace perlin::test {
         const auto& crack = r.interactionPlayer.localCrack;
         act(proto::Action::StartBreak);
         EXPECT_FALSE(crack.active) << "a block is intact when its break starts";
-        act(proto::Action::ContinueBreak);
+        frame(false, 0.051f);
         frame();
-        EXPECT_TRUE(crack.active) << "a recorded break cracks the block and stays between packets";
+        EXPECT_TRUE(crack.active) << "a recorded break cracks the block as the replay plays";
         EXPECT_EQ(crack.x, 2);
         EXPECT_EQ(crack.y, 64);
         EXPECT_EQ(crack.z, 3);
         EXPECT_GT(crack.progress, 0.0f);
         const float progress = crack.progress;
         const uint32_t swung = swings;
-        act(proto::Action::ContinueBreak, true);
-        EXPECT_GT(crack.progress, progress) << "a seek only advances the break";
+        act(proto::Action::ContinueBreak);
+        EXPECT_EQ(crack.progress, progress) << "older recordings repeat the block, which is no tick";
+        frame(true, 1);
+        EXPECT_EQ(crack.progress, progress);
         EXPECT_EQ(swings, swung);
         act(proto::Action::AbortBreak);
         EXPECT_FALSE(crack.active) << "an abandoned break leaves no crack";

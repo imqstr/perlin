@@ -700,12 +700,17 @@ namespace perlin::interaction {
         const auto& [cell, face, block, progress, hits] = step.target;
         const bool authoritative = live.ServerAuthoritativeBlockBreaking();
         const std::string name = blockPalette.Registry().Name(block);
-        live.Actions().SendBreakAction(authoritative ? 27 : 18, cell.x, cell.y, cell.z, face);
+        const auto report = [&](proto::Action action) {
+            live.Actions().SendBreakAction(static_cast<uint32_t>(action), cell.x, cell.y, cell.z, face);
+        };
+        if (!authoritative)
+            report(proto::Action::CrackBreak);
         HitBlock(step.target, name);
         if (step.finished) {
-            live.Actions().SendBreakAction(26, cell.x, cell.y, cell.z, face);
-            if (!authoritative)
-                live.Actions().SendBreakAction(2, cell.x, cell.y, cell.z, face);
+            // Servers count a continued break as a click, so it is sent once, at the end.
+            if (authoritative && hits > 1)
+                report(proto::Action::ContinueBreak);
+            report(authoritative ? proto::Action::PredictBreak : proto::Action::StopBreak);
             FinishBlockBreak(live, cell.x, cell.y, cell.z, name);
             live.BlockChanges().ClearCrack(cell.x, cell.y, cell.z);
             SwingAtBlock(live);

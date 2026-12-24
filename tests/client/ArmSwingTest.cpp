@@ -27,6 +27,13 @@ namespace perlin {
             FrameContext frame;
             // One list of packets for every tick, each ends with the movement packet.
             std::vector<Packets> ticks{1};
+            struct Dig {
+                size_t tick;
+                proto::Action action;
+                int x;
+                bool operator==(const Dig&) const = default;
+            };
+            std::vector<Dig> digs;
 
             void SetUp() override {
                 session.BeginReplayMode("arm", 7, kBedrockProtocol);
@@ -49,6 +56,13 @@ namespace perlin {
                     } else if (id == proto::InventoryTransactionPacket::kId) {
                         ticks.back().push_back("hit");
                     } else if (id == proto::PlayerAuthInputPacket::kId) {
+                        proto::PlayerAuthInputPacket input;
+                        EXPECT_TRUE(proto::Read(in, input));
+                        if (input.blockAction) {
+                            for (const auto& entry : *input.blockAction) {
+                                digs.push_back({ticks.size(), entry.action, entry.position.x});
+                            }
+                        }
                         ticks.emplace_back();
                     }
                 });
@@ -101,6 +115,7 @@ namespace perlin {
             void begin() {
                 interaction::InteractionTestAccess::BreakTick(rig.interactionPlayer, frame, held, 0);
                 ticks.assign(1, {});
+                digs.clear();
             }
 
             std::vector<size_t> swings() const {
@@ -186,6 +201,51 @@ namespace perlin {
             EXPECT_LE(sent[i] - sent[i - 1], 4);
         }
         EXPECT_GE(sent.size(), 11);
+    }
+
+    // Servers show clicks per second. A held button must not look like twenty of them.
+    TEST_F(ArmSwing, AHeldButtonReportsABlockOnlyAtItsStartAndEnd) {
+        for (const double seconds : {0.05, 1.0 / 240, 0.13}) {
+            SCOPED_TRACE(seconds);
+            place(2, "minecraft:dirt");
+            begin();
+            aim(AimHit::Kind::Block);
+            bool loaded = false;
+            const auto broken = [&] {
+                return session.NetLevel().GetBlock(2, 64, 2, loaded) == 0;
+            };
+            for (double t = 0; t < 3 && !broken(); t += seconds) {
+                draw(true, seconds);
+            }
+            ASSERT_TRUE(broken());
+            draw(false);
+            draw(false);
+            ASSERT_EQ(digs.size(), 3);
+            EXPECT_EQ(digs[0].action, proto::Action::StartBreak);
+            EXPECT_EQ(digs[1].action, proto::Action::ContinueBreak);
+            EXPECT_EQ(digs[2].action, proto::Action::PredictBreak);
+            EXPECT_EQ(digs[1].tick, digs[2].tick);
+            const size_t took = digs[2].tick - digs[0].tick;
+            EXPECT_GE(took, 15) << "a server that counts the ticks accepts the break";
+            EXPECT_LE(took, 18);
+        }
+    }
+
+    TEST_F(ArmSwing, AHitBeforeMiningAddsNoReports) {
+        session.Entities().AddEntity(9, 90, "minecraft:zombie", {}, 0, 0, 0, 0, 1, 0, 0, 0);
+        begin();
+        aim(AimHit::Kind::Entity);
+        draw(true);
+        aim(AimHit::Kind::Block);
+        for (int i = 0; i < 40; ++i) {
+            draw(true);
+        }
+        ASSERT_EQ(digs.size(), 1);
+        EXPECT_EQ(digs[0].action, proto::Action::StartBreak);
+        draw(false);
+        draw(false);
+        ASSERT_EQ(digs.size(), 2);
+        EXPECT_EQ(digs[1].action, proto::Action::AbortBreak);
     }
 
     TEST_F(ArmSwing, AMissSwingsOnce) {
