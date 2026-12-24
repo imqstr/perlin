@@ -3,6 +3,7 @@
 #include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
+#include "world/movement/LidWorld.hpp"
 
 #include <utility>
 
@@ -35,13 +36,14 @@ namespace perlin::movement {
         // A copy of the player travels, so what the real one does now stays untouched.
         entt::registry actors;
         const entt::entity actor = actors.create();
-        actors.ctx().insert_or_assign(Terrain{&world});
         start.restore(actors, actor);
         auto& state = actors.get<physics::State>(actor);
         Body body = std::move(start);
         for (size_t i = first; i < history.ticks.size(); ++i) {
             PredictedTick& tick = history.ticks[i];
             tick.before = body;
+            const physics::LidWorld lidded(world, tick.lids);
+            actors.ctx().insert_or_assign(Terrain{tick.lids.empty() ? &world : &lidded});
             state.yaw = tick.yaw;
             applyTeleport(actors, actor, tick.teleport);
             applyMotion(state, tick.motion);

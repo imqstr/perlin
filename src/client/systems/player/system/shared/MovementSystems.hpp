@@ -1,6 +1,10 @@
 #pragma once
 #include "util/Ecs.hpp"
+#include "world/movement/PlayerPhysics.hpp"
+#include "world/movement/ShulkerLid.hpp"
 
+#include <array>
+#include <optional>
 #include <span>
 
 namespace perlin::movement {
@@ -16,5 +20,10 @@ namespace perlin::movement {
         std::span<const ecs::System> travel = {};
         // Runs once the server knows where the player went.
         std::span<const ecs::System> afterMove = {};
+        // How far the lid of a shulker box pushes a body. Only the server of a Bedrock world pushes.
+        std::optional<std::array<double, 3>> (*lidPush)(const physics::ShulkerLid& lid,
+                                                        const physics::Box& body) = nullptr;
+        // Carries the player as far as something else pushes.
+        std::span<const ecs::System> carry = {};
     };
 }

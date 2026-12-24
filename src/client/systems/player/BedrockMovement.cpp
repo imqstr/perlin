@@ -41,6 +41,7 @@
 #include "client/systems/player/system/shared/MovementSystems.hpp"
 #include "client/systems/player/DrivenVehicle.hpp"
 #include "world/item/Items.hpp"
+#include "world/movement/LidWorld.hpp"
 
 #include "protocol/Packets.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
@@ -305,7 +306,10 @@ namespace perlin {
             !(session.Player().InputLocks() & 256u))
             session.Actions().SendLeaveVehicle();
 
-        actors.ctx().insert_or_assign(movement::Terrain{&world});
+        const auto lids = session.NetLevel().ShulkerLids();
+        const physics::LidWorld lidded(world, lids);
+        const physics::World& terrain = lids.empty() ? world : lidded;
+        actors.ctx().insert_or_assign(movement::Terrain{&terrain});
         ecs::run(version.systems->sense, actors);
         ecs::run(version.systems->tick, actors);
         ecs::run(version.systems->prepare, actors);
@@ -337,6 +341,7 @@ namespace perlin {
         rec.before = movement::Body(actors, self);
         rec.freeze = freezeStrength;
         rec.teleport = tickTeleport;
+        rec.lids = lids;
 
         rec.motion = upcoming.takeMotion();
         movement::applyMotion(state, rec.motion);
@@ -345,7 +350,7 @@ namespace perlin {
         TickVehicle(
             session,
             {stick.forward, stick.strafe, actors.get<movement::JumpInput>(self).held, state.yaw, -look.pitch},
-            world);
+            terrain);
         ecs::run(version.systems->travel, actors);
 
         rec.freezeRising = actors.get<movement::Freezing>(self).rising;

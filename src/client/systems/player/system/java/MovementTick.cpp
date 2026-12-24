@@ -29,6 +29,8 @@
 #include "client/systems/player/system/java/StrideSystem.hpp"
 #include "client/systems/player/system/java/WalkDistanceSystem.hpp"
 #include "client/systems/player/system/java/WaterSystem.hpp"
+#include "world/movement/java/1.12.2/ShulkerLid.hpp"
+#include "world/movement/java/1.20.1/ShulkerLid.hpp"
 
 #include <utility>
 
@@ -238,10 +240,30 @@ namespace perlin::movement {
             system<pushByPistons>,
         };
 
+        constexpr System carry1122[]{
+            system<pullOutOfJavaBlock>, system<collideJava189>,     system<enterJava189Water>,
+            system<countJavaFall>,      system<stopAtJavaWalls>,    system<landJava189>,
+            system<slowOnJava189Slime>, system<touchJava189Blocks>,
+        };
+
+        constexpr System carry1201[]{
+            system<pullOutOfJavaBlock>,  system<collideJava1201>,     system<countJavaFall>,
+            system<stopAtJavaWalls>,     system<landJava1201>,        system<slowOnJava1201Slime>,
+            system<touchJava1201Blocks>, system<slowOnJava1201Block>,
+        };
+
         const MovementSystems java189{.permission = permission, .tick = tick189, .travel = travel189};
-        const MovementSystems java1122{.permission = permission, .tick = tick1122, .travel = travel1122};
-        const MovementSystems java1201{
-            .permission = permission, .tick = tick1201, .travel = travel1201, .afterMove = afterMove1201};
+        const MovementSystems java1122{.permission = permission,
+                                       .tick = tick1122,
+                                       .travel = travel1122,
+                                       .lidPush = physics::java1122::LidPush,
+                                       .carry = carry1122};
+        const MovementSystems java1201{.permission = permission,
+                                       .tick = tick1201,
+                                       .travel = travel1201,
+                                       .afterMove = afterMove1201,
+                                       .lidPush = physics::java1201::LidPush,
+                                       .carry = carry1201};
     }
 
     const MovementSystems& javaMovement(java::Version version) {

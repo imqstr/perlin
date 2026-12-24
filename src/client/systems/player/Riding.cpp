@@ -4,6 +4,7 @@
 #include "client/systems/actor/EntityMotion.hpp"
 #include "client/systems/player/DrivenVehicle.hpp"
 #include "protocol/Packets.hpp"
+#include "world/movement/LidWorld.hpp"
 
 namespace perlin {
     using namespace movement;
@@ -154,7 +155,8 @@ namespace perlin {
                 continue;
             }
             const LevelCollision world(session.NetLevel(), blocksPtr);
-            if (vehicle::correct(vehicles, correction, world)) {
+            const physics::LidWorld lidded(world, session.NetLevel().ShulkerLids());
+            if (vehicle::correct(vehicles, correction, lidded)) {
                 ShowVehicle(session);
             }
         }

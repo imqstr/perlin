@@ -42,6 +42,8 @@
 #include "client/systems/player/component/java/Terrain.hpp"
 #include "client/systems/player/component/java/Vehicle.hpp"
 #include "client/systems/player/component/java/VehicleMove.hpp"
+#include "client/systems/player/system/java/LidPush.hpp"
+#include "world/movement/LidWorld.hpp"
 
 #include "network/bedrock/PlayerConstants.hpp"
 
@@ -236,7 +238,18 @@ namespace perlin {
             session.Entities().SnapshotJavaCollisionBoxes(
                 session.Movement().RidingUid(), terrain.obstacles,
                 static_cast<java::Version>(session.ServerProtocol()));
+        terrain.addLids(session.NetLevel().ShulkerLids());
         actors.ctx().insert_or_assign(std::move(terrain));
+    }
+
+    void LocalPlayer::MoveJavaLids(java::GameSession& session, const physics::World& world) {
+        session.TickLids();
+        const auto& lids = session.NetLevel().ShulkerLids();
+        if (lids.empty())
+            return;
+        const physics::LidWorld lidded(world, lids);
+        ReadJavaTerrain(session, lidded);
+        movement::pushByLids(actors, self, *version.systems, lids);
     }
 
     void LocalPlayer::SendJavaActions(java::GameSession& session) {
@@ -337,7 +350,10 @@ namespace perlin {
 
         ReadJavaInput(session, input, mount);
         ReadJavaPlayer(session);
-        ReadJavaTerrain(session, world);
+        // The lids move at the end of the tick.
+        const auto lids = session.NetLevel().ShulkerLids();
+        const physics::LidWorld lidded(world, lids);
+        ReadJavaTerrain(session, lids.empty() ? world : lidded);
         ecs::run(version.systems->tick, actors);
         ecs::run(version.systems->travel, actors);
 
@@ -368,7 +384,7 @@ namespace perlin {
 
         actors.ctx().insert_or_assign(movement::MovingBlocks{session.NetLevel().AdvanceJavaPistons()});
         ecs::run(version.systems->afterMove, actors);
-        session.TickLids();
+        MoveJavaLids(session, world);
 
         if (tickObserver) {
             const auto& stick = actors.get<movement::StickInput>(self);

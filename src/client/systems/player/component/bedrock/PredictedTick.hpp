@@ -3,6 +3,7 @@
 #include "client/systems/player/component/bedrock/Body.hpp"
 #include "client/systems/player/component/bedrock/Orders.hpp"
 #include "client/systems/player/component/shared/TickHistory.hpp"
+#include "world/movement/ShulkerLid.hpp"
 
 #include <array>
 #include <cstdint>
@@ -23,6 +24,8 @@ namespace perlin::movement {
         Body after;
         std::optional<std::array<double, 3>> motion;
         std::optional<session::ServerMotion> teleport;
+        // The open shulker boxes as this tick saw them.
+        std::vector<physics::ShulkerLid> lids;
 
         float freeze = 0;
         bool freezeRising = false;

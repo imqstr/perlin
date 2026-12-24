@@ -328,6 +328,7 @@ namespace perlin {
                            const std::optional<entity::Entity>& mount);
         void ReadJavaPlayer(const java::GameSession& session);
         void ReadJavaTerrain(java::GameSession& session, const physics::World& world);
+        void MoveJavaLids(java::GameSession& session, const physics::World& world);
         void SendJavaActions(java::GameSession& session);
         void SendJavaMove(java::GameSession& session, const std::optional<entity::Entity>& mount,
                           bool oldSprint, bool oldSneak);
