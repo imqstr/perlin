@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 namespace perlin::interaction {
@@ -119,8 +120,9 @@ namespace perlin::interaction {
     void Player::UpdateTechnicalBlocks(const ui::HudItem& held, bool creative, GameSession* live) {
         int technical = 0;
         if (creative && !held.Empty()) {
-            const std::string heldShort =
-                held.name.starts_with("minecraft:") ? held.name.substr(10) : held.name;
+            std::string_view heldShort = held.name;
+            if (heldShort.starts_with("minecraft:"))
+                heldShort.remove_prefix(10);
             if (heldShort == "barrier")
                 technical = BlockLibrary::kBarrier;
             else if (heldShort.starts_with("light_block"))

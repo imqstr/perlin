@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string_view>
 #include <tuple>
 
 namespace perlin {
@@ -24,7 +25,9 @@ namespace perlin {
     }
 
     FluidAim FluidAimFor(const std::string& held) {
-        const std::string n = held.starts_with("minecraft:") ? held.substr(10) : held;
+        std::string_view n = held;
+        if (n.starts_with("minecraft:"))
+            n.remove_prefix(10);
         if (n == "bucket")
             return FluidAim::Sources;
         if (n == "glass_bottle" || n == "waterlily" || n == "lily_pad" || n == "frog_spawn" ||

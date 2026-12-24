@@ -469,8 +469,11 @@ namespace perlin::interaction {
     void Player::HoldItem(Hand hand) {
         const auto& equipment = player.Equipped();
         const auto& item = equipment.inHand(hand == Hand::Off);
-        player.Actor().emplace_or_replace<HeldItem>(item.Empty() ? std::string() : item.name,
-                                                    equipment.selected, hand);
+        const std::string_view name = item.Empty() ? std::string_view{} : std::string_view{item.name};
+        const auto actor = player.Actor();
+        const auto* known = actor.try_get<HeldItem>();
+        if (!known || known->name != name || known->slot != equipment.selected || known->hand != hand)
+            actor.emplace_or_replace<HeldItem>(std::string(name), equipment.selected, hand);
     }
 
     const ui::HudItem& Player::SettleHeldUse(GameSession* live, Hand hand) {
