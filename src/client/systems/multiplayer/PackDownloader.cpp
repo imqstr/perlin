@@ -200,7 +200,8 @@ namespace perlin {
     void PackDownloader::SetStack(const std::vector<proto::ResourcePackIdVersionsEntry>& stack) {
         orderedPacks = packstack::Order(offeredPacks, stack, [](const auto& missing) {
             // Built-in packs may occur in the stack without a downloadable offer.
-            Log("packs", "stack entry {} {} has no matching downloadable offer", missing.uuid, missing.version);
+            Log("packs", "stack entry {} {} has no matching downloadable offer", missing.uuid,
+                missing.version);
         });
         stackReceived = true;
         Log("packs", "authoritative stack: {} of {} offered packs", orderedPacks.size(), offeredPacks.size());
