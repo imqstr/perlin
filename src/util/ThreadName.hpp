@@ -7,8 +7,9 @@
 #endif
 
 namespace perlin {
-    namespace detail {
-        inline thread_local std::string threadName;
+    inline std::string& ThreadName() {
+        thread_local std::string name;
+        return name;
     }
 
     inline void NameThisThread(std::string name) {
@@ -17,10 +18,6 @@ namespace perlin {
 #elif defined(__APPLE__)
         pthread_setname_np(name.c_str());
 #endif
-        detail::threadName = std::move(name);
-    }
-
-    inline const std::string& ThreadName() {
-        return detail::threadName;
+        ThreadName() = std::move(name);
     }
 }
