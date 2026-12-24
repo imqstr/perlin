@@ -1,12 +1,16 @@
 #include "client/screen/screens/inventory/InventoryBindings.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/text/ChatFormat.hpp"
+#include "client/systems/resources/ServerPacks.hpp"
 #include "util/FileIo.hpp"
+#include "../support/TempDirectory.hpp"
 #include "../support/TestData.hpp"
 
 #include <gtest/gtest.h>
 #include <cstdio>
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 
@@ -153,4 +157,47 @@ TEST(Lang, UserFilesOverrideThePackAndTheClient) {
     lang.Configure(fixtures, fixtures, "../invalid");
     EXPECT_EQ(lang.Language(), "en_US");
     EXPECT_EQ(lang.Tr("perlin.chat.server"), "Server");
+}
+
+TEST(Lang, ServerPacksReplaceTheTextsWhileTheyAreMounted) {
+    namespace fs = std::filesystem;
+    using perlin::file::Write;
+    const perlin::test::TempDirectory sandbox;
+    const fs::path game = sandbox.Path() / "game", data = sandbox.Path() / "data",
+                   pack = sandbox.Path() / "pack";
+    Write(game / "texts" / "en_US.lang", "a=Game\nb=Game\nc=Game\n");
+    Write(game / "texts" / "xx_TEST.lang", "b=Localized\n");
+    Write(data / "lang" / "xx_TEST.lang", "c=User\n");
+    Write(pack / "texts" / "en_US.lang", "a=Pack\nb=Pack\nnew=Pack\n");
+    Write(pack / "texts" / "xx_TEST.lang", "c=Pack\n");
+
+    Lang& lang = Lang::Get();
+    auto& packs = perlin::ServerPacks::Instance();
+    const auto configure = [&] {
+        lang.Configure(game.string(), data.string(), "xx_TEST");
+    };
+    configure();
+    EXPECT_EQ(lang.Tr("a"), "Game");
+    EXPECT_FALSE(lang.Has("new"));
+
+    packs.AddDirectory(pack.string());
+    configure();
+    EXPECT_EQ(lang.Tr("a"), "Pack");
+    EXPECT_EQ(lang.Tr("b"), "Localized");
+    EXPECT_EQ(lang.Tr("c"), "User");
+    EXPECT_EQ(lang.Tr("new"), "Pack");
+
+    fs::remove_all(pack);
+    packs.AddDirectory(pack.string());
+    configure();
+    EXPECT_EQ(lang.Tr("a"), "Game");
+    EXPECT_FALSE(lang.Has("new"));
+
+    // A file of the game that changed on disk is read again with the packs.
+    const auto written = fs::last_write_time(game / "texts" / "en_US.lang");
+    Write(game / "texts" / "en_US.lang", "a=Updated\n");
+    fs::last_write_time(game / "texts" / "en_US.lang", written + std::chrono::hours(1));
+    packs.AddDirectory(pack.string());
+    configure();
+    EXPECT_EQ(lang.Tr("a"), "Updated");
 }
