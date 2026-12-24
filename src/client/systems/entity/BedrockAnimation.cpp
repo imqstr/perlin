@@ -470,8 +470,11 @@ namespace perlin::entity::bedrock {
         // Spyglass aim precedes the swim and attack layers.
         if (use == HeldUse::Spyglass)
             aimTool(pose);
-        if (crouch)
+        if (crouch) {
             Crouch(pose);
+            pose["rightleg"].rotation += glm::vec3(0, 0.1f, 0.1f);
+            pose["leftleg"].rotation -= glm::vec3(0, 0.1f, 0.1f);
+        }
         for (const bool left : {false, true}) {
             const bool main = left == leftHanded;
             if (!c.blocking ||
