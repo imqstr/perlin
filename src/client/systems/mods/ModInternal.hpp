@@ -129,6 +129,7 @@ namespace perlin::mods {
             bool done = false;
             bool prepared = false; // the module may call the game once the game waits for it
             bool attended = false;
+            std::optional<Clock::time_point> inGameSince; // an event that the thread of the game runs itself
             std::deque<abi::AsyncWork> tasks;
             std::shared_ptr<const FrameSnapshot> snapshot;
             Clock::time_point deadline{};

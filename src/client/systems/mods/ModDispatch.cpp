@@ -15,6 +15,9 @@
 #include "util/Log.hpp"
 #include "util/GamePerformance.hpp"
 #include <charconv>
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
 
 namespace perlin::mods {
     using Clock = std::chrono::steady_clock;
@@ -25,6 +28,23 @@ namespace perlin::mods {
         constexpr std::chrono::milliseconds kStalledEvent{2000};
         // Windows counts thread time in steps of about 16 ms, too coarse to judge smaller budgets.
         constexpr double kMinComputeMs = 50.0;
+
+        // Only compiled code can be stopped by another thread.
+        bool CanRunHere() {
+#if defined(PERLIN_WASM3)
+            return false;
+#elif defined(__APPLE__)
+            // A second thread has 512 KiB of stack here. The module may take 256, the calls of the game need some.
+            constexpr size_t room = 384 * 1024;
+            const char here = 0;
+            const pthread_t self = pthread_self();
+            const auto used =
+                static_cast<size_t>(static_cast<const char*>(pthread_get_stackaddr_np(self)) - &here);
+            return used + room <= pthread_get_stacksize_np(self);
+#else
+            return true;
+#endif
+        }
 
         // Raises a profiling peak. The counters publish no other data, so relaxed ordering is
         // enough; the exchange loop keeps a concurrent update or reset from being overwritten by a
@@ -118,9 +138,11 @@ namespace perlin::mods {
         tlsPlugin = mod;
         for (;;) {
             std::unique_lock lock(mod->job.mutex);
-            mod->job.wake.wait(lock, [&] {
+            while (!mod->job.wake.wait_for(lock, kStalledEvent / 4, [&] {
                 return mod->job.kind != Plugin::Job::Kind::None;
-            });
+            }))
+                if (mod->job.inGameSince && Clock::now() - *mod->job.inGameSince > kStalledEvent)
+                    mod->instance->Interrupt();
             const Plugin::Job::Kind kind = mod->job.kind;
             mod->job.kind = Plugin::Job::Kind::None;
             if (kind == Plugin::Job::Kind::Quit)
@@ -128,16 +150,8 @@ namespace perlin::mods {
             lock.unlock();
             if (kind == Plugin::Job::Kind::Load)
                 self->WorkerLoad(*mod);
-            else {
-                const auto started = Clock::now();
-                const double cpuStart = performance::CurrentThreadCpuMilliseconds();
-                self->WorkerEvent(*mod);
-                auto& job = mod->job;
-                job.cpuMs = performance::CurrentThreadCpuMilliseconds() - cpuStart;
-                job.elapsedMs = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
-                job.cpuNs = static_cast<uint64_t>((job.cpuMs > 0 ? job.cpuMs : job.elapsedMs) * 1e6);
-                self->workerCpuNs.fetch_add(job.cpuNs, std::memory_order_relaxed);
-            }
+            else
+                self->RunEvent(*mod);
             lock.lock();
             mod->job.done = true;
             mod->job.finished.notify_all();
@@ -212,7 +226,18 @@ namespace perlin::mods {
             mod.subs.Store(ReadSubscriptions(*mod.instance));
     }
 
-    void ModManager::WorkerEvent(Plugin& mod) {
+    void ModManager::RunEvent(Plugin& mod) {
+        const auto started = Clock::now();
+        const double cpuStart = performance::CurrentThreadCpuMilliseconds();
+        CallMod(mod);
+        auto& job = mod.job;
+        job.cpuMs = performance::CurrentThreadCpuMilliseconds() - cpuStart;
+        job.elapsedMs = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
+        job.cpuNs = static_cast<uint64_t>((job.cpuMs > 0 ? job.cpuMs : job.elapsedMs) * 1e6);
+        eventCpuNs.fetch_add(job.cpuNs, std::memory_order_relaxed);
+    }
+
+    void ModManager::CallMod(Plugin& mod) {
         mod.job.error.clear();
         mod.lastEventId.store(static_cast<uint32_t>(mod.job.event), std::memory_order_relaxed);
         uint32_t flags = 0;
@@ -234,20 +259,31 @@ namespace perlin::mods {
             return false;
         if (!FinishAsync(mod, true))
             return false;
-        {
-            std::lock_guard lock(mod.job.mutex);
-            mod.job.event = event;
-            mod.job.payload = payload.data;
-            mod.job.budgetMs = budgetMs;
-            mod.job.done = false;
-            mod.job.flags = 0;
-            mod.job.kind = Plugin::Job::Kind::Event;
-        }
-        mod.job.wake.notify_all();
+        const bool here = CanRunHere();
         std::unique_lock lock(mod.job.mutex);
-        const bool finished = mod.job.finished.wait_for(lock, kStalledEvent, [&] {
-            return mod.job.done;
-        });
+        mod.job.event = event;
+        mod.job.payload = payload.data;
+        mod.job.budgetMs = budgetMs;
+        mod.job.done = false;
+        mod.job.flags = 0;
+        bool finished = false;
+        if (here) {
+            mod.job.inGameSince = Clock::now();
+            lock.unlock();
+            tlsPlugin = &mod;
+            RunEvent(mod);
+            tlsPlugin = nullptr;
+            lock.lock();
+            mod.job.inGameSince.reset();
+            mod.job.done = true;
+            finished = std::chrono::duration<double, std::milli>(mod.job.elapsedMs) < kStalledEvent;
+        } else {
+            mod.job.kind = Plugin::Job::Kind::Event;
+            mod.job.wake.notify_all();
+            finished = mod.job.finished.wait_for(lock, kStalledEvent, [&] {
+                return mod.job.done;
+            });
+        }
         if (!finished) {
             lock.unlock();
             RevokeStalled(mod);
@@ -363,7 +399,7 @@ namespace perlin::mods {
         }();
         // Synchronous hooks keep their ordering and cancellation contract. Their CPU time and any
         // asynchronous overruns reduce the next frame allowance, with bounded catch-up.
-        const auto used = static_cast<int64_t>(workerCpuNs.exchange(0, std::memory_order_relaxed));
+        const auto used = static_cast<int64_t>(eventCpuNs.exchange(0, std::memory_order_relaxed));
         frameDebtNs = std::clamp<int64_t>(frameDebtNs + used - budgetNs, 0, 8 * budgetNs);
         const auto now = Clock::now();
         const auto deadline = now + std::chrono::nanoseconds(budgetNs - frameDebtNs);

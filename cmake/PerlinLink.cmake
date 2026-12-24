@@ -24,6 +24,10 @@ target_compile_definitions(Perlin PRIVATE PERLIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}
     OPENSSL_SUPPRESS_DEPRECATED
 )
 
+if(PERLIN_WASM3)
+    target_compile_definitions(Perlin PRIVATE PERLIN_WASM3)
+endif()
+
 if(WIN32)
     target_compile_definitions(Perlin PRIVATE _WIN32_WINNT=0x0A00)
     # The Direct3D shader compiler recurses deeply on the path tracing shaders and overflows the

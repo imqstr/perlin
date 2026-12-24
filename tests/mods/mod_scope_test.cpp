@@ -312,7 +312,7 @@ namespace perlin::mods {
             EXPECT_EQ(b.frameDtAccum, 0.375f);
 
             a.job.done = b.job.done = true;
-            manager.workerCpuNs = 1000000000;
+            manager.eventCpuNs = 1000000000;
             manager.DispatchFrame(plugins, frame, 10000);
             EXPECT_FALSE(a.job.snapshot);
             EXPECT_FALSE(b.job.snapshot);

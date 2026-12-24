@@ -207,7 +207,7 @@ namespace perlin::mods {
         bool FinishEvent(Plugin& mod, std::unique_lock<std::mutex>& lock);
         void DispatchFrame(const std::vector<Plugin*>& plugins, const abi::Writer& payload, double budgetMs);
         std::shared_ptr<const FrameSnapshot> CaptureFrame();
-        std::atomic<uint64_t> workerCpuNs{0};
+        std::atomic<uint64_t> eventCpuNs{0};
         int64_t frameDebtNs = 0;
         size_t frameCursor = 0;
         mutable std::mutex mutex;
@@ -245,7 +245,8 @@ namespace perlin::mods {
         Plugin* Find(const std::string& name) const;
         static void Worker(ModManager* self, Plugin* mod);
         void WorkerLoad(Plugin& mod);
-        void WorkerEvent(Plugin& mod);
+        void RunEvent(Plugin& mod);
+        void CallMod(Plugin& mod);
         void WorkerFree(Plugin& mod);
         void Spawn(Plugin& mod);
         std::string SettingsFile(const Plugin& mod) const;
