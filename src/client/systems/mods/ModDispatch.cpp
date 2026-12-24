@@ -416,17 +416,10 @@ namespace perlin::mods {
     }
 
     bool ModManager::WantsEvent(abi::Event event) const {
-        std::vector<Plugin*> list;
-        {
-            std::lock_guard lock(const_cast<std::mutex&>(mutex));
-            for (const auto& mod : mods)
-                if (mod->loaded && !mod->stuck)
-                    list.push_back(mod.get());
-        }
-        for (Plugin* mod : list)
-            if (mod->subs.Has(event))
-                return true;
-        return false;
+        std::lock_guard lock(mutex);
+        return std::ranges::any_of(mods, [event](const auto& mod) {
+            return mod->loaded && !mod->stuck && mod->subs.Has(event);
+        });
     }
 
     bool ModManager::Dispatch(abi::Event event, const abi::Writer& payload, double budgetMs) {
