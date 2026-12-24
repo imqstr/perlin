@@ -282,25 +282,24 @@ namespace perlin {
             uint32_t uniformChunk = 0;
             uint32_t uniformOffset = 0;
             conduit::bind_group_handle textures;
-            conduit::buffer_handle vertices;
-            uint64_t vertexOffset = 0;
-            conduit::buffer_handle indices;
-            uint64_t indexOffset = 0;
-            conduit::index_type indexType = conduit::index_type::u32;
+            conduit::buffer_handle vertices, indices, instances;
             uint32_t first = 0;
             uint32_t count = 0;
             int32_t baseVertex = 0;
-            bool scissor = false;
-            conduit::rect rect;
-            conduit::buffer_handle indirect;
-            uint64_t indirectOffset = 0;
-            uint32_t indirectDraws = 0;
-            conduit::buffer_handle countBuffer;
-            uint64_t countOffset = 0;
-            conduit::buffer_handle instances;
-            uint64_t instanceOffset = 0;
             uint32_t instanceCount = 1;
+            conduit::buffer_handle indirect, countBuffer;
+            uint32_t indirectDraws = 0;
+            uint64_t vertexOffset = 0;
+            uint64_t indexOffset = 0;
+            uint64_t instanceOffset = 0;
+            uint64_t indirectOffset = 0;
+            uint64_t countOffset = 0;
             const char* debugLabel = nullptr;
+            uint32_t firstRun = 0, runCount = 0; // direct terrain draws in terrainRuns
+            conduit::rect rect;
+            float bounds[4] = {};
+            conduit::index_type indexType = conduit::index_type::u32;
+            bool scissor = false;
             bool compactParticles = false;
             bool builtinInstances = false;
             bool builtinUiOffsets = false;
@@ -311,8 +310,6 @@ namespace perlin {
             // Other depth-tested entity draw (blended layers, items, glint, eyes,
             // shadows): opaque draws of the same section may move before it.
             bool afterOpaque = false;
-            float bounds[4] = {};
-            uint32_t firstRun = 0, runCount = 0; // direct terrain draws in terrainRuns
         };
         struct TerrainRun {
             uint32_t firstIndex, indexCount;
