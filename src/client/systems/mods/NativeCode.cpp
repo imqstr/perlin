@@ -4,9 +4,9 @@
 
 #include <algorithm>
 #include <array>
-#include <format>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 #include "network/xbox/AtomicFile.hpp"
@@ -29,7 +29,9 @@ namespace perlin::mods {
         fs::path fileFor(std::span<const uint8_t> wasm) {
             std::string name;
             for (const uint8_t byte : digestOf(wasm)) {
-                name += std::format("{:02x}", byte);
+                constexpr std::string_view digits = "0123456789abcdef";
+                name += digits[byte >> 4];
+                name += digits[byte & 15];
             }
             return keptIn / (name + ".code");
         }

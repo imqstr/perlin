@@ -18,6 +18,8 @@ BANNED = [
     (r"#\s*include\s*<stacktrace>|\bstd::stacktrace\b", "std::stacktrace is missing from libc++"),
     (r"#\s*include\s*<execution>|\bstd::execution::", "parallel algorithms are missing from libc++"),
     (r"#\s*include\s*<syncstream>|\bosyncstream\b", "<syncstream> is experimental in libc++"),
+    (r"\bstd::(v?format(_to(_n)?)?|formatted_size)\b|#\s*include\s*<(format|print)>",
+     "std::format needs macOS 13.3 and the app supports macOS 12"),
     (r"\bstd::jthread\b|\bstd::stop_token\b|\bstd::stop_source\b", "std::jthread is experimental in older libc++"),
     (r"\bmove_only_function\b", "std::move_only_function is missing from libc++"),
     (r"#\s*include\s*<generator>|\bstd::generator\b", "std::generator is missing from libc++"),
