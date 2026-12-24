@@ -36,6 +36,7 @@ perlin_test_program(perlin_entity_tests SOURCES
     tests/entity/custom_item_visual_selftest.cpp
     tests/entity/special_item_model_selftest.cpp
     tests/entity/block_entity_meshes_difftest.cpp
+    tests/entity/cape_physics_selftest.cpp
     tests/entity/crowd_render_selftest.cpp
     tests/entity/player_pack_selftest.cpp
     tests/entity/vanilla_mob_animation_selftest.cpp

@@ -1,7 +1,10 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 
 namespace perlin {
     struct CapeTick {
@@ -34,6 +37,7 @@ namespace perlin {
             }
             sneaking_ = false;
             snap_ = true;
+            still_ = shaped_ = false;
             Sample(1.0f, false, 0.0f, 0.0f, 0.0f);
         }
 
@@ -43,7 +47,7 @@ namespace perlin {
             const float strafeMultiplier = 2.0f;
             if (t.underwater)
                 heightMultiplier *= 2.0f;
-            gravity_ = t.underwater ? 2.5f : 25.0f;
+            const float gravity = t.underwater ? 2.5f : 25.0f;
             const float yawRad = -t.yaw * rad;
             const float sideways = std::cos(yawRad) * t.moveX - std::sin(yawRad) * t.moveZ;
             const float body = t.bodyYaw * rad;
@@ -54,17 +58,58 @@ namespace perlin {
             const float my = t.moveY * heightMultiplier + (crouchStart ? 1.0f : 0.0f);
             const float mz = -sideways * strafeMultiplier;
             sneaking_ = t.crouching;
+            const Point root{x_[0] + mx, y_[0] + my, z_[0] + mz}, before{x_[0], y_[0], z_[0]};
+            // The same root and gravity move nothing again.
+            if (still_ && gravity == gravity_ && std::bit_cast<Bits>(root) == std::bit_cast<Bits>(before))
+                return;
+            gravity_ = gravity;
             px_[0] = x_[0];
             py_[0] = y_[0];
             pz_[0] = z_[0];
-            x_[0] += mx;
-            y_[0] += my;
-            z_[0] += mz;
+            x_[0] = root[0];
+            y_[0] = root[1];
+            z_[0] = root[2];
             simulate();
+            still_ = same(x_, px_) && same(y_, py_) && same(z_, pz_);
+            shaped_ = false;
         }
 
         void Sample(float partial, bool shoulders, float stridePhase, float waviness, float dt) {
-            std::array<float, kSegments> tp{}, tr{};
+            const bool calm = waviness == 0.0f && std::isfinite(stridePhase);
+            if (!calm || !shaped_ || shapedShoulders_ != shoulders) {
+                shape(partial, shoulders, calm, stridePhase, waviness);
+                shaped_ = still_ && calm;
+                shapedShoulders_ = shoulders;
+            }
+            const float k = snap_ ? 1.0f : 1.0f - std::exp(-std::clamp(dt, 0.0f, 0.1f) / 0.045f);
+            snap_ = false;
+            for (int i = 0; i < kSegments; i++) {
+                pitch[i] += (shapePitch_[i] - pitch[i]) * k;
+                roll[i] += (shapeRoll_[i] - roll[i]) * k;
+            }
+        }
+
+    private:
+        static constexpr int kIterations = 3;
+        using Segments = std::array<float, kSegments>;
+        using Point = std::array<float, 3>;
+        using Bits = std::array<uint32_t, 3>;
+        Segments x_{}, y_{}, z_{}, px_{}, py_{}, pz_{};
+        float gravity_ = 25.0f;
+        bool sneaking_ = false;
+        bool snap_ = true;
+        bool still_ = false;
+        // A cape that hangs still has the same shape at every moment between two ticks.
+        bool shaped_ = false, shapedShoulders_ = false;
+        Segments shapePitch_{}, shapeRoll_{};
+        float dirX_ = 0, dirY_ = 0, dirZ_ = 0;
+
+        static bool same(const Segments& a, const Segments& b) {
+            return std::memcmp(a.data(), b.data(), sizeof(Segments)) == 0;
+        }
+
+        void shape(float partial, bool shoulders, bool calm, float stridePhase, float waviness) {
+            Segments &tp = shapePitch_, &tr = shapeRoll_;
             std::array<float, kSegments> lx, ly, lz;
             for (int i = 0; i < kSegments; i++) {
                 lx[i] = px_[i] + (x_[i] - px_[i]) * partial;
@@ -91,8 +136,10 @@ namespace perlin {
                 float r = std::atan2(side * sg, down * sg) * 57.29578f;
                 if (shoulders)
                     p *= std::min(1.0f, static_cast<float>(i + 1) / 6.0f);
-                const float along = static_cast<float>(i) / static_cast<float>(kSegments - 1);
-                p += waviness * 10.5f * along * std::sin(stridePhase - 0.45f * static_cast<float>(i));
+                if (!calm) {
+                    const float along = static_cast<float>(i) / static_cast<float>(kSegments - 1);
+                    p += waviness * 10.5f * along * std::sin(stridePhase - 0.45f * static_cast<float>(i));
+                }
                 tp[i] = 6.0f + p;
                 tr[i] = std::clamp(r, -45.0f, 45.0f);
                 if (i > 0) {
@@ -121,21 +168,7 @@ namespace perlin {
                     tr[i] = std::clamp(tr[i], tr[i - 1] - kMaxRollBend, tr[i - 1] + kMaxRollBend);
                 }
             }
-            const float k = snap_ ? 1.0f : 1.0f - std::exp(-std::clamp(dt, 0.0f, 0.1f) / 0.045f);
-            snap_ = false;
-            for (int i = 0; i < kSegments; i++) {
-                pitch[i] += (tp[i] - pitch[i]) * k;
-                roll[i] += (tr[i] - roll[i]) * k;
-            }
         }
-
-    private:
-        static constexpr int kIterations = 3;
-        std::array<float, kSegments> x_{}, y_{}, z_{}, px_{}, py_{}, pz_{};
-        float gravity_ = 25.0f;
-        bool sneaking_ = false;
-        bool snap_ = true;
-        float dirX_ = 0, dirY_ = 0, dirZ_ = 0;
 
         void direction(int a, int b) {
             dirX_ = x_[a] - x_[b];
@@ -205,20 +238,33 @@ namespace perlin {
             }
         }
 
+        // The next point from j on that lies too close to i. Looks at all of them at once, as most lie apart.
+        int touching(int i, int j) const {
+            const auto close = [&](int other) {
+                const float dx = x_[i] - x_[other], dy = y_[i] - y_[other], dz = z_[i] - z_[other];
+                return dx * dx + dy * dy + dz * dz < 0.99f;
+            };
+            int any = 0;
+            for (int other = 0; other < kSegments; other++)
+                any |= static_cast<int>(other >= j) & static_cast<int>(close(other));
+            if (!any)
+                return kSegments;
+            while (!close(j))
+                j++;
+            return j;
+        }
+
         void preventSelfClipping(int maxIterations) {
             int count = 0;
             bool again = true;
             while (again && count < maxIterations) {
                 again = false;
                 for (int i = 0; i < kSegments; i++) {
-                    for (int j = i + 1; j < kSegments; j++) {
-                        const float dx = x_[i] - x_[j], dy = y_[i] - y_[j], dz = z_[i] - z_[j];
-                        if (dx * dx + dy * dy + dz * dz < 0.99f) {
-                            again = true;
-                            count++;
-                            direction(i, j);
-                            separate(i, j);
-                        }
+                    for (int j = touching(i, i + 1); j < kSegments; j = touching(i, j + 1)) {
+                        again = true;
+                        count++;
+                        direction(i, j);
+                        separate(i, j);
                     }
                 }
             }
