@@ -91,6 +91,8 @@ namespace perlin::ui {
                 }
                 if (binding == "#item_id_aux" || binding == "#item_renderer_data")
                     return set(json::Value(empty ? 0.0 : 1.0));
+                if (binding == "#show_item")
+                    return set(json::Value(!empty));
                 if (binding == "#inventory_stack_count")
                     return set(
                         json::Value(!empty && item->count > 1 ? std::to_string(item->count) : std::string()));

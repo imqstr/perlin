@@ -105,3 +105,18 @@ TEST_F(HudTextBackgroundTest, Tips) {
     EXPECT_TRUE(data.Global("#tip_text", value));
     EXPECT_EQ(value.StringOrEmpty(), state.tipText);
 }
+
+TEST_F(HudTextBackgroundTest, HotbarShowItemBinding) {
+    perlin::json::Value value;
+    state.hotbar[0].name = "minecraft:diamond_sword";
+    state.hotbar[0].count = 1;
+    state.hotbar[1] = {};
+
+    EXPECT_TRUE(data.CollectionValue("hotbar_items", 0, "#show_item", value));
+    EXPECT_TRUE(value.IsBool());
+    EXPECT_TRUE(value.BoolOr());
+
+    EXPECT_TRUE(data.CollectionValue("hotbar_items", 1, "#show_item", value));
+    EXPECT_TRUE(value.IsBool());
+    EXPECT_FALSE(value.BoolOr());
+}

@@ -418,6 +418,8 @@ namespace perlin::ui {
             return set(B(s.visible));
         if (binding == "#item_id_aux"sv)
             return set(N(item.Empty() ? 0 : 1));
+        if (binding == "#show_item"sv)
+            return set(B(!item.Empty()));
         if (binding == "#inventory_stack_count"sv)
             return set(
                 json::Value(!item.Empty() && item.count > 1 ? std::to_string(item.count) : std::string()));

@@ -85,6 +85,30 @@ namespace perlin::ui {
         }
     }
 
+    bool RestoreOverlays(UiLibrary& library, Node& root) {
+        const auto kept = [](const auto& self, const Node& node) -> bool {
+            const auto keeps = [&](const auto& child) {
+                return child && self(self, *child);
+            };
+            return node.name == "perlin_overlays" || keeps(node.gridTemplate) ||
+                   std::ranges::any_of(node.children, keeps) ||
+                   std::ranges::any_of(node.factoryControls, keeps, &FactoryControl::second);
+        };
+        if (kept(kept, root))
+            return false;
+        BuildReport report;
+        auto overlays = BuildTree(library, "hud.perlin_overlays", EngineRootVariables(), report, true);
+        if (!overlays)
+            return false;
+        // The base screen draws the content of the HUD at this layer.
+        overlays->props.Set("layer", json::Value(2));
+        // An empty order means that the children follow the tree.
+        if (!root.childBindingOrder.empty())
+            root.childBindingOrder.push_back(root.children.size());
+        root.children.push_back(std::move(overlays));
+        return true;
+    }
+
     std::vector<std::string> ExtractPackUi(const std::string& dataDir, const std::string& folder) {
         const TexturePack& pack = TexturePack::Instance();
         const fs::path root = fs::path(dataDir) / "cache" / folder;
@@ -309,6 +333,8 @@ namespace perlin::ui {
             Log("ui", "missing control {}", missing);
         ready->tree = std::move(built);
         if (ready->tree) {
+            if (RestoreOverlays(library, *ready->tree))
+                Log("ui", "the pack replaced the HUD content, restored Perlin's overlays");
             PrepareHudBindings(*ready->tree);
             BuildReport crossReport;
             ready->crosshair = BuildTree(library, "hud_crosshair.hud_crosshair_screen", EngineRootVariables(),
