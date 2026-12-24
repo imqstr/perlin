@@ -80,6 +80,9 @@ namespace perlin::ui {
         // Whether the block an item may show is built. A server's own blocks come after the others.
         bool BlocksReady(std::string_view itemKey = {});
         bool ItemIcon(const std::string& key, Texture& out);
+        void SetBedrockRendering(bool enabled) {
+            bedrockRendering = enabled;
+        }
         // An inventory model, carried cube or server mesh with a compact texture atlas.
         // Used for held and dropped blocks; unlike ItemIcon, it keeps 3D geometry.
         bool ItemMesh(const HudItem& item, bool bedrock, std::vector<attachable::Quad>& out, Texture& atlas);
@@ -128,6 +131,7 @@ namespace perlin::ui {
         ServerBlocks& serverBlocks;
         std::string root;
         const BlockLibrary* blocks = nullptr;
+        bool bedrockRendering = false;
         std::mutex mutex;
         std::unordered_map<std::string, ItemSprite> items;
         std::unordered_set<std::string> unbuiltIcons;

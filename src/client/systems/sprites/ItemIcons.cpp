@@ -16,6 +16,7 @@
 #include "util/ResourcePaths.hpp"
 
 #include "client/systems/blocks/BlockLibrary.hpp"
+#include "client/systems/blocks/ScaffoldingModel.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "client/systems/resources/TextureStems.hpp"
 #include "util/JsonValue.hpp"
@@ -475,6 +476,13 @@ namespace perlin::ui {
                 }
             t.pixels = std::move(shifted);
         }
+
+        // What Bedrock draws for a block item in place of Java's model. Empty without a shape of its own.
+        std::vector<ModelQuad> BedrockItemQuads(std::string_view name, const BlockAppearance& look) {
+            if (str::StripAnyNamespace(name) == "scaffolding")
+                return scaffolding::ItemModel(look);
+            return BlockGeometry::CarriedCube(look.carriedFaces);
+        }
     }
 
     bool UiAssets::ItemMesh(const HudItem& item, bool bedrock, std::vector<attachable::Quad>& out,
@@ -520,10 +528,10 @@ namespace perlin::ui {
                 return false;
         } else if (bedrock) {
             const auto* appearance = blocks->LookByName(itemvisual::BlockAppearanceKey(item.name));
-            if (!appearance || !appearance->carriedFaces[0])
+            if (!appearance)
                 return false;
-            customQuads = BlockGeometry::CarriedCube(appearance->carriedFaces);
-            if (!collect(customQuads))
+            customQuads = BedrockItemQuads(item.name, *appearance);
+            if (customQuads.empty() || !collect(customQuads))
                 return false;
         } else {
             const std::string javaName = itemdisplay::JavaItemName(str::StripAnyNamespace(item.name));
@@ -864,8 +872,15 @@ namespace perlin::ui {
         const ModelEntry* entry = inventory ? bm.FindItem(name) : bm.Find(hash);
         if (!entry)
             return false;
+        const BlockAppearance* app = blocks->LookByName("minecraft:" + name);
+        const auto own = inventory && bedrockRendering && app && !app->carriedFaces[0]
+                             ? BedrockItemQuads(name, *app)
+                             : std::vector<ModelQuad>{};
         std::vector<const ModelQuad*> quads;
-        if (entry->direct) {
+        if (!own.empty()) {
+            for (const ModelQuad& q : own)
+                quads.push_back(&q);
+        } else if (entry->direct) {
             for (const ModelQuad& q : entry->quads)
                 quads.push_back(&q);
         } else {
@@ -876,7 +891,6 @@ namespace perlin::ui {
         }
         if (quads.empty())
             return false;
-        const BlockAppearance* app = blocks->LookByName("minecraft:" + name);
         glm::vec3 tint(1.0f);
         bool tinted = false;
         {

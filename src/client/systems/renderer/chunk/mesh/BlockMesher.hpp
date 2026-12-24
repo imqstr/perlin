@@ -80,6 +80,8 @@ namespace perlin::mesh_detail {
         int vineBits = -1; // vine_direction_bits: 1 south, 2 west, 4 north, 8 east
         bool fire = false;
         bool endPortal = false;
+        bool scaffolding = false;
+        bool hangingScaffolding = false;
         bool fireConnKnown = false;
         uint8_t fireConn = 0;
         bool kelp = false;
@@ -309,6 +311,7 @@ namespace perlin::mesh_detail {
         void EmitWall(BlockCtx& blk);
         void EmitFire(BlockCtx& blk);
         void EmitCross(BlockCtx& blk);
+        void EmitScaffolding(BlockCtx& blk);
         void EmitCubeOrLiquid(BlockCtx& blk);
 
         Tessellator& tess;

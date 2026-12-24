@@ -534,7 +534,9 @@ namespace perlin::mesh_detail {
         const bool plantCross = gi.plant != PlantPlacement::None && gi.plant != PlantPlacement::Sunflower &&
                                 UsesBedrockStyle(terrainLighting) && app && (app->side || app->top) &&
                                 (!modelEntry || !modelEntry->direct);
-        if (modelEntry && !plantCross && !(gi.fire && app) && !gi.endPortal) {
+        const bool scaffolding = gi.scaffolding && UsesBedrockStyle(terrainLighting) && app &&
+                                 (!modelEntry || !modelEntry->direct);
+        if (modelEntry && !plantCross && !scaffolding && !(gi.fire && app) && !gi.endPortal) {
             BlockCtx model{x, y, z, pass, id, &block, app, modelEntry, bx, by, bz, &kPlainsName, &gi, 0};
             EmitModel(model);
             return;
@@ -551,6 +553,10 @@ namespace perlin::mesh_detail {
         uint32_t bhash = PosHash(baseX + x, y, baseZ + z);
 
         BlockCtx blk{x, y, z, pass, id, &block, app, modelEntry, bx, by, bz, biomeName, &gi, bhash};
+        if (scaffolding) {
+            EmitScaffolding(blk);
+            return;
+        }
         if (gi.fire && app) {
             EmitFire(blk);
             return;

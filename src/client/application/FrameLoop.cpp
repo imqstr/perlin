@@ -243,6 +243,7 @@ namespace perlin {
             Log("render", "first game frame: view preparation");
 #endif
         handRenderer.SetBedrockRendering(options.BedrockRendering());
+        uiAssets.SetBedrockRendering(options.BedrockRendering());
         frameParams.PrepareView(f, stage());
         // Never synthesize loading screens, inventories, menus, or unfocused windows.
         const bool holdPicture = holdsPicture();

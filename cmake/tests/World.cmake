@@ -21,6 +21,7 @@ perlin_test_program(perlin_world_tests SOURCES
     tests/world/java_grass_pack_selftest.cpp
     tests/world/grass_biome_selftest.cpp
     tests/world/ground_fire_mesh_selftest.cpp
+    tests/world/scaffolding_mesh_selftest.cpp
     tests/world/bedrock_terrain_lighting_selftest.cpp
     tests/world/liquid_face_clip_selftest.cpp
     tests/world/grass_side_base_selftest.cpp

@@ -320,7 +320,8 @@ namespace perlin {
                 return true;
             }
             if (java == "minecraft:scaffolding" && count == 32) { // bottom, distance, waterlogged
-                props = {{"bottom", bit(off / 16 == 0)}, {"stability", std::to_string((off / 2) % 8)}};
+                props = {{"stability_check", bit(off / 16 == 0)},
+                         {"stability", std::to_string((off / 2) % 8)}};
                 return true;
             }
             if (java == "minecraft:pink_petals" && count == 16) { // facing, flower_amount 1-4
