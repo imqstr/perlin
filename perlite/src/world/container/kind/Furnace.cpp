@@ -12,9 +12,9 @@ namespace perlin::server {
     namespace {
         enum Slot { Ingredient, Fuel, Result };
 
-        std::string NameOf(const ItemStack& stack) {
+        std::string_view NameOf(const ItemStack& stack) {
             const CatalogItem* item = BlockCatalog::Instance().ItemById(stack.networkId);
-            return item ? item->name : std::string();
+            return item ? std::string_view(item->name) : std::string_view();
         }
         int Saved(const nbt::Value& in, const char* key, int most) {
             return static_cast<int>(std::clamp<int64_t>(in.Int(key), 0, most));
@@ -27,7 +27,7 @@ namespace perlin::server {
 
     bool FurnaceBehaviour::Refuel(BlockContainer& c) const {
         ItemStack& fuel = c.slots[Fuel];
-        const std::string name = NameOf(fuel);
+        const std::string_view name = NameOf(fuel);
         const int ticks = fuel.Empty() ? 0 : Recipes::FuelTicks(name) / (station == 0 ? 1 : 2);
         if (ticks <= 0)
             return false;
@@ -99,7 +99,7 @@ namespace perlin::server {
     std::vector<int> FurnaceBehaviour::Inputs(const BlockContainer&, const ItemStack& item, int face) const {
         if (face == 1)
             return {Ingredient};
-        const std::string name = NameOf(item);
+        const std::string_view name = NameOf(item);
         if (face != 0 && (Recipes::FuelTicks(name) > 0 || name == "minecraft:bucket"))
             return {Fuel};
         return {};

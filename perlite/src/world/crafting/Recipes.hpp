@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <set>
 
@@ -55,7 +56,7 @@ namespace perlin::server {
             packDir = dir;
         }
         const CraftRecipe* ByNetId(uint32_t id) const;
-        const SmeltRecipe* Smelt(const std::string& item, int station, int metadata = 0) const;
+        const SmeltRecipe* Smelt(std::string_view item, int station, int metadata = 0) const;
         const std::vector<CraftRecipe>& Crafting() const {
             return crafting;
         }
@@ -65,9 +66,9 @@ namespace perlin::server {
         uint32_t RegisterPluginRecipe(const void* owner, CraftRecipe recipe);
         bool RemovePluginRecipe(const void* owner, const std::string& identifier);
         void ClearPluginRecipes(const void* owner);
-        static bool Matches(const std::string& ingredient, const std::string& item);
-        static bool Matches(const RecipeIngredient& ingredient, const std::string& item, int metadata);
-        static int FuelTicks(const std::string& item);
+        static bool Matches(std::string_view ingredient, std::string_view item);
+        static bool Matches(const RecipeIngredient& ingredient, std::string_view item, int metadata);
+        static int FuelTicks(std::string_view item);
 
     private:
         bool loaded = false;

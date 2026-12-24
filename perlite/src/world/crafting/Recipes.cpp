@@ -24,12 +24,14 @@ namespace perlin::server {
     void SetPackBrews(std::vector<std::tuple<int, std::string, int>> brews);
 
     namespace {
-        std::string Bare(const std::string& n) {
+        std::string_view Short(std::string_view n) {
             return n.starts_with("minecraft:") ? n.substr(10) : n;
         }
-        bool Ends(const std::string& s, const char* t) {
-            const std::string e = t;
-            return s.size() >= e.size() && s.compare(s.size() - e.size(), e.size(), e) == 0;
+        std::string Bare(const std::string& n) {
+            return std::string(Short(n));
+        }
+        bool Ends(std::string_view s, std::string_view t) {
+            return s.ends_with(t);
         }
         std::vector<std::string> Split(const std::string& s, char c) {
             std::vector<std::string> out;
@@ -214,6 +216,9 @@ namespace perlin::server {
             const CatalogItem* item = BlockCatalog::Instance().ItemByName("minecraft:" + name);
             return item ? item->networkId : 0;
         }
+        bool FitsData(int wanted, int metadata) {
+            return wanted < 0 || wanted == 32767 || wanted == metadata;
+        }
     }
 
     Recipes& Recipes::Instance() {
@@ -221,13 +226,13 @@ namespace perlin::server {
         return r;
     }
 
-    bool Recipes::Matches(const std::string& ingredient, const std::string& item) {
-        const std::string n = Bare(item);
+    bool Recipes::Matches(std::string_view ingredient, std::string_view item) {
+        const std::string_view n = Short(item);
         if (ingredient.empty())
             return n.empty();
         if (ingredient[0] != '#')
-            return Bare(ingredient) == n;
-        const std::string t = ingredient.substr(1);
+            return Short(ingredient) == n;
+        const std::string_view t = ingredient.substr(1);
         if (t == "planks")
             return Ends(n, "_planks");
         if (t == "logs")
@@ -262,22 +267,21 @@ namespace perlin::server {
             return Ends(n, "_armor_trim_smithing_template");
         if (t == "trim_materials") {
             std::string pattern, material;
-            return TrimOf("minecraft:coast_armor_trim_smithing_template", n, pattern, material);
+            return TrimOf("minecraft:coast_armor_trim_smithing_template", std::string(n), pattern, material);
         }
         if (t == "trimmable_armors") {
-            const auto* i = BlockCatalog::Instance().ItemByName("minecraft:" + n);
+            const auto* i = BlockCatalog::Instance().ItemByName("minecraft:" + std::string(n));
             return i && ArmorPoints(i->networkId) > 0;
         }
         return false;
     }
 
-    bool Recipes::Matches(const RecipeIngredient& ingredient, const std::string& item, int metadata) {
-        return Matches(ingredient.item, item) &&
-               (ingredient.metadata < 0 || ingredient.metadata == 32767 || ingredient.metadata == metadata);
+    bool Recipes::Matches(const RecipeIngredient& ingredient, std::string_view item, int metadata) {
+        return FitsData(ingredient.metadata, metadata) && Matches(ingredient.item, item);
     }
 
-    int Recipes::FuelTicks(const std::string& item) {
-        const std::string n = Bare(item);
+    int Recipes::FuelTicks(std::string_view item) {
+        const std::string_view n = Short(item);
         if (n.contains("crimson") || n.contains("warped"))
             return 0;
         if (n == "lava_bucket")
@@ -905,13 +909,12 @@ namespace perlin::server {
         return it != crafting.end() && it->netId == id ? &*it : nullptr;
     }
 
-    const SmeltRecipe* Recipes::Smelt(const std::string& item, int station, int metadata) const {
-        const std::string n = Bare(item);
+    const SmeltRecipe* Recipes::Smelt(std::string_view item, int station, int metadata) const {
+        const std::string_view n = Short(item);
         for (const SmeltRecipe& s : smelting) {
-            if (!Matches(RecipeIngredient{s.input, 1, s.inputData}, n, metadata))
-                continue;
-            if ((station == 0 && s.furnace) || (station == 1 && s.blast) || (station == 2 && s.smoker) ||
-                (station == 3 && s.campfire))
+            const bool here = (station == 0 && s.furnace) || (station == 1 && s.blast) ||
+                              (station == 2 && s.smoker) || (station == 3 && s.campfire);
+            if (here && FitsData(s.inputData, metadata) && Matches(s.input, n))
                 return &s;
         }
         return nullptr;
