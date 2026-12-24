@@ -324,7 +324,9 @@ namespace perlin {
         if (mi.isObject()) {
             hasMaterials = true;
 
-            const json::View table = mi["materials"].isObject() ? mi["materials"] : mi;
+            // Servers send a table of materials whose missing settings are off. In packs they are on.
+            const bool sent = mi["materials"].isObject();
+            const json::View table = sent ? mi["materials"] : mi;
             for (const auto m : table.members()) {
                 if (!m.value.isObject())
                     continue;
@@ -346,8 +348,11 @@ namespace perlin {
                 }
                 tiles[key] = tile;
                 auto& light = lighting[key];
-                light.dimming = m.value["face_dimming"].boolean(true);
+                light.dimming = sent ? (m.value["packed_bools"].integer(0) & 1) != 0
+                                     : m.value["face_dimming"].boolean(true);
                 const auto ao = m.value["ambient_occlusion"];
+                if (sent)
+                    light.aoExponent = 0.0f;
                 if (ao.isBool())
                     light.aoExponent = ao.boolean() ? 1.0f : 0.0f;
                 else if (ao.isNumber())
@@ -672,8 +677,7 @@ namespace perlin {
                     const auto light = c.lighting.find(tit->first);
                     if (light != c.lighting.end())
                         q.aoExponent = light->second.aoExponent;
-                    auto dit = c.lighting.find(mat);
-                    q.shade = (dit == c.lighting.end() || dit->second.dimming) ? 1 : 0;
+                    q.shade = (light == c.lighting.end() || light->second.dimming) ? 1 : 0;
                     float cu[4] = {u0, u0, u1, u1}, cv[4] = {v0, v1, v1, v0};
 
                     if (const int turns = cube.boxUv ? 0 : cube.faces[f].rotation) {
