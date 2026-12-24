@@ -1,38 +1,36 @@
 #include "client/systems/javashaders/Cond.hpp"
+#include "client/systems/javashaders/Lines.hpp"
 #include "util/Strings.hpp"
 
 #include <cctype>
 #include <cstdlib>
-#include <sstream>
+#include <string_view>
 #include <vector>
 
 namespace perlin::jshader {
     namespace {
         struct Parser {
-            const std::string& s;
+            std::string_view s;
             const MacroMap& macros;
             int depth;
             size_t i = 0;
 
-            Parser(const std::string& s, const MacroMap& macros, int depth)
+            Parser(std::string_view s, const MacroMap& macros, int depth)
                 : s(s), macros(macros), depth(depth) {}
 
             void Skip() {
                 while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i])))
                     i++;
             }
-            bool Eat(const char* op) {
-                Skip();
-                size_t n = std::char_traits<char>::length(op);
-                if (s.compare(i, n, op) == 0) {
-                    i += n;
-                    return true;
-                }
-                return false;
+            bool Eat(std::string_view op) {
+                if (!Peek(op))
+                    return false;
+                i += op.size();
+                return true;
             }
-            bool Peek(const char* op) {
+            bool Peek(std::string_view op) {
                 Skip();
-                return s.compare(i, std::char_traits<char>::length(op), op) == 0;
+                return s.substr(i, op.size()) == op;
             }
 
             long long Ternary() {
@@ -190,7 +188,7 @@ namespace perlin::jshader {
                             j++;
                         }
                     }
-                    const std::string num = s.substr(i, j - i);
+                    const std::string num(s.substr(i, j - i));
                     i = j;
                     while (i < s.size() && (s[i] == 'u' || s[i] == 'U' || s[i] == 'l' || s[i] == 'L' ||
                                             s[i] == 'f' || s[i] == 'F'))
@@ -202,7 +200,7 @@ namespace perlin::jshader {
                     size_t j = i;
                     while (j < s.size() && (std::isalnum(static_cast<unsigned char>(s[j])) || s[j] == '_'))
                         j++;
-                    const std::string name = s.substr(i, j - i);
+                    const std::string name(s.substr(i, j - i));
                     i = j;
                     if (name == "defined") {
                         const bool paren = Eat("(");
@@ -211,7 +209,7 @@ namespace perlin::jshader {
                         while (k < s.size() &&
                                (std::isalnum(static_cast<unsigned char>(s[k])) || s[k] == '_'))
                             k++;
-                        const std::string target = s.substr(i, k - i);
+                        const std::string target(s.substr(i, k - i));
                         i = k;
                         if (paren)
                             Eat(")");
@@ -237,7 +235,7 @@ namespace perlin::jshader {
             }
         };
 
-        std::string StripComments(const std::string& line) {
+        std::string StripComments(std::string_view line) {
             std::string out;
             for (size_t i = 0; i < line.size(); i++) {
                 if (line[i] == '/' && i + 1 < line.size() && line[i + 1] == '/')
@@ -257,7 +255,7 @@ namespace perlin::jshader {
 
     }
 
-    long long EvalCondition(const std::string& expression, const MacroMap& macros) {
+    long long EvalCondition(std::string_view expression, const MacroMap& macros) {
         Parser parser(expression, macros, 0);
         return parser.Ternary();
     }
@@ -270,93 +268,84 @@ namespace perlin::jshader {
         };
         std::vector<Frame> stack;
         std::string out;
-        out.reserve(text.size());
+        out.reserve(text.size() + 1);
         bool active = true;
-        std::istringstream in(text);
-        std::string raw;
-        std::string pending;
-        bool continuing = false;
-        while (std::getline(in, raw)) {
-            if (!raw.empty() && raw.back() == '\r')
-                raw.pop_back();
-            std::string line = raw;
-            if (continuing) {
-                line = pending + raw;
-                continuing = false;
-                pending.clear();
+        const auto defined = [&](std::string_view rest) {
+            return macros.contains(std::string(rest.substr(0, rest.find_first_of(" \t"))));
+        };
+        // Returns false for a line that stays in the text while its branch is active.
+        const auto directive = [&](std::string_view line) {
+            std::string stripped;
+            if (line.contains('/')) {
+                stripped = StripComments(line);
+                line = stripped;
             }
-            const std::string trimmed = str::Trim(line);
-            if (!trimmed.empty() && trimmed[0] == '#') {
-                if (!trimmed.empty() && trimmed.back() == '\\' && !trimmed.contains("define")) {}
-                std::string body = str::Trim(StripComments(trimmed.substr(1)));
-                size_t k = 0;
-                while (k < body.size() && std::isalpha(static_cast<unsigned char>(body[k])))
-                    k++;
-                const std::string dir = body.substr(0, k);
-                const std::string rest = str::Trim(body.substr(k));
-                if (dir == "if" || dir == "ifdef" || dir == "ifndef") {
-                    bool cond = false;
-                    if (active) {
-                        if (dir == "if")
-                            cond = EvalCondition(rest, macros) != 0;
-                        else if (dir == "ifdef")
-                            cond = macros.contains(rest.substr(0, rest.find_first_of(" \t")));
-                        else
-                            cond = !macros.contains(rest.substr(0, rest.find_first_of(" \t")));
-                    }
-                    stack.push_back({active, cond, active && cond});
-                    active = stack.back().active;
-                    out += '\n';
-                    continue;
-                }
-                if (dir == "elif" && !stack.empty()) {
-                    Frame& f = stack.back();
-                    bool cond = false;
-                    if (f.parentActive && !f.taken)
+            const std::string_view body = str::TrimView(line);
+            size_t k = 0;
+            while (k < body.size() && std::isalpha(static_cast<unsigned char>(body[k])))
+                k++;
+            const std::string_view dir = body.substr(0, k);
+            const std::string_view rest = str::TrimView(body.substr(k));
+            if (dir == "if" || dir == "ifdef" || dir == "ifndef") {
+                bool cond = false;
+                if (active) {
+                    if (dir == "if")
                         cond = EvalCondition(rest, macros) != 0;
-                    f.active = f.parentActive && !f.taken && cond;
-                    if (cond)
-                        f.taken = true;
-                    active = f.active;
-                    out += '\n';
-                    continue;
+                    else
+                        cond = defined(rest) == (dir == "ifdef");
                 }
-                if (dir == "else" && !stack.empty()) {
-                    Frame& f = stack.back();
-                    f.active = f.parentActive && !f.taken;
+                stack.push_back({active, cond, active && cond});
+                active = stack.back().active;
+                return true;
+            }
+            if (dir == "elif" && !stack.empty()) {
+                Frame& f = stack.back();
+                bool cond = false;
+                if (f.parentActive && !f.taken)
+                    cond = EvalCondition(rest, macros) != 0;
+                f.active = f.parentActive && !f.taken && cond;
+                if (cond)
                     f.taken = true;
-                    active = f.active;
-                    out += '\n';
-                    continue;
-                }
-                if (dir == "endif" && !stack.empty()) {
-                    active = stack.back().parentActive;
-                    stack.pop_back();
-                    out += '\n';
-                    continue;
-                }
-                if (dir == "define" && active) {
-                    size_t n = 0;
-                    while (n < rest.size() &&
-                           (std::isalnum(static_cast<unsigned char>(rest[n])) || rest[n] == '_'))
-                        n++;
-                    const std::string name = rest.substr(0, n);
-                    if (!name.empty() && !(n < rest.size() && rest[n] == '('))
-                        macros[name] = str::Trim(rest.substr(n));
-                    out += '\n';
-                    continue;
-                }
-                if (dir == "undef" && active) {
-                    macros.erase(rest);
-                    out += '\n';
-                    continue;
-                }
+                active = f.active;
+                return true;
             }
-            if (active) {
+            if (dir == "else" && !stack.empty()) {
+                Frame& f = stack.back();
+                f.active = f.parentActive && !f.taken;
+                f.taken = true;
+                active = f.active;
+                return true;
+            }
+            if (dir == "endif" && !stack.empty()) {
+                active = stack.back().parentActive;
+                stack.pop_back();
+                return true;
+            }
+            if (dir == "define" && active) {
+                size_t n = 0;
+                while (n < rest.size() &&
+                       (std::isalnum(static_cast<unsigned char>(rest[n])) || rest[n] == '_'))
+                    n++;
+                if (n > 0 && !(n < rest.size() && rest[n] == '('))
+                    macros[std::string(rest.substr(0, n))] = str::TrimView(rest.substr(n));
+                return true;
+            }
+            if (dir == "undef" && active) {
+                macros.erase(std::string(rest));
+                return true;
+            }
+            return false;
+        };
+        ForEachLine(text, [&](std::string_view line) {
+            size_t first = 0;
+            while (first < line.size() && str::IsSpace(line[first]))
+                first++;
+            const bool consumed =
+                first < line.size() && line[first] == '#' && directive(line.substr(first + 1));
+            if (active && !consumed)
                 out += line;
-            }
             out += '\n';
-        }
+        });
         return out;
     }
 }
