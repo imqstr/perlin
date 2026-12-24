@@ -212,6 +212,17 @@ set(PERLITE_SOURCES
     src/world/crafting/RecipeData.cpp
     src/world/crafting/Recipes.cpp
     src/world/inventory/Inventory.cpp
+    src/world/inventory/request/Ingredients.cpp
+    src/world/inventory/request/StackRequest.cpp
+    src/world/inventory/request/StackWork.cpp
+    src/world/inventory/request/Transfers.cpp
+    src/world/inventory/request/station/Anvil.cpp
+    src/world/inventory/request/station/Crafting.cpp
+    src/world/inventory/request/station/Creative.cpp
+    src/world/inventory/request/station/Enchanting.cpp
+    src/world/inventory/request/station/Grindstone.cpp
+    src/world/inventory/request/station/Loom.cpp
+    src/world/inventory/request/station/Smithing.cpp
     src/world/inventory/Stations.cpp
     src/world/inventory/ItemNbt.cpp
     src/world/level/block/BlockCatalog.cpp
