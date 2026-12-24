@@ -84,6 +84,26 @@ namespace perlin {
         EXPECT_EQ(Ids(sent[1]).size(), 4);
     }
 
+    TEST_F(PacketBatching, ChatNamesThePlayerLikeTheGame) {
+        session.Connection().playerName = "Tester";
+        session.Connection().onlineCreds.xuid = "2535";
+        EXPECT_FALSE(session.SendChat(" \t"));
+        EXPECT_TRUE(session.SendChat("  hi "));
+        session.FlushPackets();
+        ASSERT_EQ(sent.size(), 1);
+        const std::vector<uint8_t> expected{0,   1,   1, // no translation, written by a player, chat
+                                            6,   'T', 'e', 's', 't', 'e', 'r', 3,
+                                            'h', 'i', ' ', 4,   '2', '5', '3', '5', // the XUID of the player
+                                            0,   0}; // no platform id, no filtered text
+        const auto offset = codec.Open(sent[0], nullptr);
+        ASSERT_TRUE(offset);
+        EXPECT_TRUE(BatchCodec::Split(std::span(sent[0]).subspan(*offset),
+                                      [&](uint32_t id, std::span<const uint8_t> body) {
+                                          EXPECT_EQ(id, proto::TextPacket::kId);
+                                          EXPECT_EQ(std::vector<uint8_t>(body.begin(), body.end()), expected);
+                                      }));
+    }
+
     TEST_F(PacketBatching, QueuedPacketsDoNotReachTheNextServer) {
         EXPECT_TRUE(session.SendRaw(113, {1}));
         session.Disconnect();

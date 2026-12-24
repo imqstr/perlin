@@ -969,6 +969,9 @@ namespace perlin::xbox {
         out.issuer = env.issuer.empty() ? env.serviceUri : env.issuer;
         out.gamertag = chain.gamertag;
         out.xuid = chain.xuid;
+        if (out.xuid.empty())
+            if (const auto token = json::Document::Parse(es384::TokenPayload(out.multiplayerToken)))
+                out.xuid = token->root()["xid"].str();
         if (chain.ok) {
             out.chainJson = chain.json;
         } else {

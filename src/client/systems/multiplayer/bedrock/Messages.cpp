@@ -15,12 +15,17 @@ namespace perlin {
     }
 
     bool bedrock::GameSession::SendChat(const std::string& message) {
+        // The game drops the white space in front.
+        const size_t start = message.find_first_not_of(" \t\n\v\f\r");
+        if (start == std::string::npos)
+            return false;
         proto::TextPacket p;
         p.category = proto::TextPacketCategory::Authored;
         p.type = proto::TextPacketType::Chat;
         p.sourceName = Connection().playerName;
-        p.message = message;
-        Log("bedrock", "chat> {}", message);
+        p.message = message.substr(start);
+        p.xuid = Connection().onlineCreds.xuid;
+        Log("bedrock", "chat> {}", p.message);
         return Send(p);
     }
 
