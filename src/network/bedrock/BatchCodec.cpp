@@ -97,8 +97,17 @@ namespace perlin::batchcodec {
         }
         if (total > kMaxBatch)
             return false;
-        out.reserve(static_cast<size_t>(
+        out.resize(static_cast<size_t>(
             std::min<uint64_t>(total, std::max<uint64_t>(256, std::min<uint64_t>(inLen, 65536) * 4))));
+        size_t made = 0;
+        // The announced size is not trusted: the buffer only grows with what was really unpacked.
+        const auto append = [&](size_t len) {
+            if (len > out.size() - made)
+                out.resize(std::min(static_cast<size_t>(total), std::max(made + len, out.size() * 2)));
+            uint8_t* at = out.data() + made;
+            made += len;
+            return at;
+        };
         while (p < inLen) {
             const uint8_t tag = in[p++];
             const int type = tag & 3;
@@ -114,9 +123,9 @@ namespace perlin::batchcodec {
                     p += extra;
                 }
                 len += 1;
-                if (len > inLen - p || len > total - out.size())
+                if (len > inLen - p || len > total - made)
                     return false;
-                out.insert(out.end(), in + p, in + p + len);
+                std::memcpy(append(static_cast<size_t>(len)), in + p, static_cast<size_t>(len));
                 p += static_cast<size_t>(len);
             } else {
                 size_t len, offset;
@@ -139,24 +148,22 @@ namespace perlin::batchcodec {
                              (static_cast<size_t>(in[p + 2]) << 16) | (static_cast<size_t>(in[p + 3]) << 24);
                     p += 4;
                 }
-                if (offset == 0 || offset > out.size() || len > total - out.size())
+                if (offset == 0 || offset > made || len > total - made)
                     return false;
                 // Each copy is non-overlapping; grow the already produced
                 // pattern exponentially for short repeating backreferences.
-                const size_t start = out.size();
-                out.resize(start + len);
+                uint8_t* start = append(len);
                 size_t copied = std::min(offset, len);
-                std::memcpy(out.data() + start, out.data() + start - offset, copied);
+                std::memcpy(start, start - offset, copied);
                 while (copied < len) {
                     const size_t count = std::min(copied, len - copied);
-                    std::memcpy(out.data() + start + copied, out.data() + start, count);
+                    std::memcpy(start + copied, start, count);
                     copied += count;
                 }
             }
-            if (out.size() > total)
-                return false;
         }
-        return out.size() == total;
+        out.resize(made);
+        return made == total;
     }
 
     namespace {
