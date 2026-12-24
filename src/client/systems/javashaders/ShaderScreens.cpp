@@ -55,24 +55,12 @@ namespace perlin::jshader {
         ScreenLayout out;
         const std::string key = name.empty() ? "screen" : "screen." + name;
         out.title = name.empty() ? std::string() : ScreenTitle(pack, name);
-        std::map<std::string, const ShaderOption*> byName;
-        std::vector<const ShaderOption*> ordered;
-        for (const ShaderOption& o : pack.Options())
-            if (Selectable(o) && !byName.contains(o.name)) {
-                byName[o.name] = &o;
-                if (o.kind == ShaderOption::Kind::Toggle)
-                    ordered.push_back(&o);
-            }
-        for (const ShaderOption& o : pack.Options())
-            if (Selectable(o) && o.kind != ShaderOption::Kind::Toggle && byName[o.name] == &o)
-                ordered.push_back(&o);
         std::string layout = pack.RawProps().Get(key);
         if (layout.empty()) {
             if (!name.empty())
                 return out;
             layout = "*";
         }
-        const std::set<std::string> elsewhere = PlacedOptions(pack);
         std::set<std::string> placed;
         for (const std::string& w : SplitWords(layout)) {
             if (w == "<empty>") {
@@ -83,10 +71,13 @@ namespace perlin::jshader {
             } else if (w.size() > 2 && w.front() == '[' && w.back() == ']') {
                 out.entries.push_back({ScreenEntry::Kind::Screen, w.substr(1, w.size() - 2)});
             } else if (w == "*") {
-                for (const ShaderOption* o : ordered)
-                    if (!elsewhere.contains(o->name) && placed.insert(o->name).second)
-                        out.entries.push_back({ScreenEntry::Kind::Option, o->name});
-            } else if (byName.contains(w)) {
+                const std::set<std::string> elsewhere = PlacedOptions(pack);
+                for (const bool toggles : {true, false})
+                    for (const ShaderOption& o : pack.Options())
+                        if (Selectable(o) && (o.kind == ShaderOption::Kind::Toggle) == toggles &&
+                            !elsewhere.contains(o.name) && placed.insert(o.name).second)
+                            out.entries.push_back({ScreenEntry::Kind::Option, o.name});
+            } else if (const ShaderOption* o = FindOption(pack, w); o && Selectable(*o)) {
                 if (placed.insert(w).second)
                     out.entries.push_back({ScreenEntry::Kind::Option, w});
             } else {
@@ -99,9 +90,15 @@ namespace perlin::jshader {
     }
 
     bool IsSlider(const ShaderPackInstance& pack, const std::string& option) {
-        for (const std::string& w : SplitWords(pack.RawProps().Get("sliders")))
-            if (w == option)
+        const auto sliders = pack.RawProps().map.find("sliders");
+        if (sliders == pack.RawProps().map.end() || option.empty())
+            return false;
+        const std::string& words = sliders->second;
+        for (size_t at = words.find(option); at != std::string::npos; at = words.find(option, at + 1)) {
+            const size_t end = at + option.size();
+            if ((at == 0 || str::IsSpace(words[at - 1])) && (end == words.size() || str::IsSpace(words[end])))
                 return true;
+        }
         return false;
     }
 

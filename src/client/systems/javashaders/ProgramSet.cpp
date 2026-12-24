@@ -702,8 +702,11 @@ namespace perlin::jshader {
     }
 
     std::string ShaderPackInstance::Lang(const std::string& key, const std::string& locale) const {
-        for (const std::string& l : {locale, std::string("en_US"), std::string("en_us")}) {
-            const auto it = lang.find(l);
+        static const std::string fallbacks[] = {"en_US", "en_us"};
+        for (const std::string* l : {&locale, &fallbacks[0], &fallbacks[1]}) {
+            if (l != &locale && *l == locale)
+                continue;
+            const auto it = lang.find(*l);
             if (it == lang.end())
                 continue;
             const auto v = it->second.find(key);
