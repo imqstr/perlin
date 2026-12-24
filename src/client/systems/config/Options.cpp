@@ -77,6 +77,24 @@ namespace perlin {
             std::vector<std::string> favorites;
             std::map<std::string, bool> autoModels;
         };
+        // The same object in the file. One struct can have no more than 128 members for Glaze.
+        struct StoredTouch {
+            float touchSensitivity = 1.0f;
+            float touchScale = 1.0f;
+            float touchOpacity = 0.85f;
+            bool touchDpad = true;
+            bool touchAutoSprint = true;
+            bool touchFloatingStick = false;
+            int touchInteraction = 0;
+            float touchCircleSize = 1.0f;
+            float touchHoldDelay = 0.3f;
+            float touchDpadGap = 0.12f;
+            bool touchDebugButtons = true;
+            bool touchLeftHanded = false;
+            bool touchInvertY = false;
+            bool touchCircle = true;
+            std::map<std::string, TouchPlace> touchLayout{};
+        };
         struct Stored {
             int maxFps = Options::kDefaultFpsCap;
             bool vsync = Options::kDefaultVsync;
@@ -150,22 +168,7 @@ namespace perlin {
             float padDeadzone = 0.15f;
             bool padInvertY = false;
             bool padVibration = true;
-            float touchSensitivity = 1.0f;
-            float touchScale = 1.0f;
-            float touchOpacity = 0.85f;
-            bool touchDpad = true;
-            bool touchAutoSprint = true;
-            bool touchFloatingStick = false;
-            int touchInteraction = 0;
-            float touchCircleSize = 1.0f;
-            float touchHoldDelay = 0.3f;
-            float touchDpadGap = 0.12f;
-            bool touchDebugButtons = true;
-            bool touchLeftHanded = false;
-            bool touchInvertY = false;
-            bool touchCircle = true;
             int mobileTune = 0;
-            std::map<std::string, TouchPlace> touchLayout{};
             bool fullscreen = false;
             bool centerCursor = false;
             bool autoUpdate = true;
@@ -211,6 +214,7 @@ namespace perlin {
     }
 
     using stored::Stored;
+    using stored::StoredTouch;
 
     namespace {
         std::mutex settingsMutex;
@@ -334,6 +338,7 @@ namespace perlin {
                       o.bloom,
                       o.renderer,
                       o.capePhysics};
+        StoredTouch touch;
         {
             std::lock_guard lock(settingsMutex);
             const auto load = [&](const std::string& path) {
@@ -342,7 +347,9 @@ namespace perlin {
                     return false;
                 // Start each attempt from platform defaults. Failed reads may modify a prefix.
                 auto candidate = stored;
-                if (glz::read<glz::opts{.error_on_unknown_keys = false}>(candidate, text))
+                auto candidateTouch = touch;
+                if (glz::read<glz::opts{.error_on_unknown_keys = false}>(candidate, text) ||
+                    glz::read<glz::opts{.error_on_unknown_keys = false}>(candidateTouch, text))
                     return false;
                 if (text.find("\"wardrobeFavorites\"") != std::string::npos ||
                     text.find("\"wardrobeAuto\"") != std::string::npos) {
@@ -353,6 +360,7 @@ namespace perlin {
                     }
                 }
                 stored = std::move(candidate);
+                touch = std::move(candidateTouch);
                 return true;
             };
             const auto path = SettingsPath();
@@ -555,26 +563,26 @@ namespace perlin {
         o.padDeadzone = std::clamp(stored.padDeadzone, 0.0f, 0.6f);
         o.padInvertY = stored.padInvertY;
         o.padVibration = stored.padVibration;
-        o.touchSensitivity = std::clamp(stored.touchSensitivity, 0.1f, 4.0f);
-        o.touchScale = std::clamp(stored.touchScale, 0.5f, 1.8f);
-        o.touchOpacity = std::clamp(stored.touchOpacity, 0.2f, 1.0f);
-        o.touchDpad = stored.touchDpad;
-        o.touchAutoSprint = stored.touchAutoSprint;
-        o.touchFloatingStick = stored.touchFloatingStick;
-        o.touchInteraction = stored.touchInteraction == 1 ? 1 : 0;
-        if (stored.touchInteraction == 2)
+        o.touchSensitivity = std::clamp(touch.touchSensitivity, 0.1f, 4.0f);
+        o.touchScale = std::clamp(touch.touchScale, 0.5f, 1.8f);
+        o.touchOpacity = std::clamp(touch.touchOpacity, 0.2f, 1.0f);
+        o.touchDpad = touch.touchDpad;
+        o.touchAutoSprint = touch.touchAutoSprint;
+        o.touchFloatingStick = touch.touchFloatingStick;
+        o.touchInteraction = touch.touchInteraction == 1 ? 1 : 0;
+        if (touch.touchInteraction == 2)
             o.touchDpad = true;
         o.touchCircleSize =
-            std::isfinite(stored.touchCircleSize) ? std::clamp(stored.touchCircleSize, 0.3f, 3.0f) : 1.0f;
+            std::isfinite(touch.touchCircleSize) ? std::clamp(touch.touchCircleSize, 0.3f, 3.0f) : 1.0f;
         o.touchHoldDelay =
-            std::isfinite(stored.touchHoldDelay) ? std::clamp(stored.touchHoldDelay, 0.1f, 1.0f) : 0.3f;
+            std::isfinite(touch.touchHoldDelay) ? std::clamp(touch.touchHoldDelay, 0.1f, 1.0f) : 0.3f;
         o.touchDpadGap =
-            std::isfinite(stored.touchDpadGap) ? std::clamp(stored.touchDpadGap, 0.0f, 0.5f) : 0.12f;
-        o.touchDebugButtons = stored.touchDebugButtons;
-        o.touchLeftHanded = stored.touchLeftHanded;
-        o.touchInvertY = stored.touchInvertY;
-        o.touchCircle = stored.touchCircle;
-        o.touchLayout = stored.touchLayout;
+            std::isfinite(touch.touchDpadGap) ? std::clamp(touch.touchDpadGap, 0.0f, 0.5f) : 0.12f;
+        o.touchDebugButtons = touch.touchDebugButtons;
+        o.touchLeftHanded = touch.touchLeftHanded;
+        o.touchInvertY = touch.touchInvertY;
+        o.touchCircle = touch.touchCircle;
+        o.touchLayout = touch.touchLayout;
         o.fullscreen = stored.fullscreen;
         o.fullscreenMode = display::Normalize(stored.fullscreenMode);
         o.chat = stored.chat;
@@ -692,22 +700,23 @@ namespace perlin {
         stored.padDeadzone = padDeadzone;
         stored.padInvertY = padInvertY;
         stored.padVibration = padVibration;
-        stored.touchSensitivity = touchSensitivity;
-        stored.touchScale = touchScale;
-        stored.touchOpacity = touchOpacity;
-        stored.touchDpad = touchDpad;
-        stored.touchAutoSprint = touchAutoSprint;
-        stored.touchFloatingStick = touchFloatingStick;
-        stored.touchInteraction = touchInteraction;
-        stored.touchCircleSize = touchCircleSize;
-        stored.touchHoldDelay = touchHoldDelay;
-        stored.touchDpadGap = touchDpadGap;
-        stored.touchDebugButtons = touchDebugButtons;
-        stored.touchLeftHanded = touchLeftHanded;
-        stored.touchInvertY = touchInvertY;
-        stored.touchCircle = touchCircle;
+        StoredTouch touch;
+        touch.touchSensitivity = touchSensitivity;
+        touch.touchScale = touchScale;
+        touch.touchOpacity = touchOpacity;
+        touch.touchDpad = touchDpad;
+        touch.touchAutoSprint = touchAutoSprint;
+        touch.touchFloatingStick = touchFloatingStick;
+        touch.touchInteraction = touchInteraction;
+        touch.touchCircleSize = touchCircleSize;
+        touch.touchHoldDelay = touchHoldDelay;
+        touch.touchDpadGap = touchDpadGap;
+        touch.touchDebugButtons = touchDebugButtons;
+        touch.touchLeftHanded = touchLeftHanded;
+        touch.touchInvertY = touchInvertY;
+        touch.touchCircle = touchCircle;
         stored.mobileTune = mobileTune;
-        stored.touchLayout = touchLayout;
+        touch.touchLayout = touchLayout;
         stored.fullscreen = fullscreen;
         stored.fullscreenMode = display::Normalize(fullscreenMode);
         stored.centerCursor = centerCursor;
@@ -753,7 +762,7 @@ namespace perlin {
         stored.packParticles = packParticles;
 
         std::string out;
-        if (glz::write<glz::opts{.prettify = true}>(stored, out))
+        if (glz::write<glz::opts{.prettify = true}>(glz::merge{stored, touch}, out))
             return;
         paths::EnsureDir(paths::DataDir());
         std::lock_guard lock(settingsMutex);
