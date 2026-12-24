@@ -426,9 +426,9 @@ namespace perlin::ui {
     }
 
     std::string UiAssets::ItemName(const std::string& identifier, int aux) {
-        const std::string name = std::string(str::StripAnyNamespace(identifier));
         std::string text;
-        if (const auto key = items::potionNameKey(name, aux); key && i18n::Lang::Get().Find(*key, text))
+        if (const auto key = items::potionNameKey(str::StripAnyNamespace(identifier), aux);
+            key && i18n::Lang::Get().Find(*key, text))
             return text;
         return ItemName(identifier);
     }
@@ -439,20 +439,24 @@ namespace perlin::ui {
 
     std::string UiAssets::ItemName(const std::string& identifier) {
         std::lock_guard lock(mutex);
-        const std::string name = std::string(str::StripAnyNamespace(identifier));
-        std::string text;
-        for (const char* prefix : {"item.", "tile."})
-            if (i18n::Lang::Get().Find(std::string(prefix) + identifier + ".name", text))
-                return text;
+        std::string key, text;
+        key.reserve(identifier.size() + 10);
+        const auto translated = [&](std::string_view id) {
+            key.assign("item.").append(id).append(".name");
+            return i18n::Lang::Get().Find(key, text) ||
+                   i18n::Lang::Get().Find(key.replace(0, 5, "tile."), text);
+        };
+        if (translated(identifier))
+            return text;
         CustomItemDef custom;
         if (serverBlocks.Item(identifier, custom) && !custom.displayName.empty()) {
             if (i18n::Lang::Get().Find(custom.displayName, text))
                 return text;
             return custom.displayName;
         }
-        for (const char* prefix : {"item.", "tile."})
-            if (i18n::Lang::Get().Find(std::string(prefix) + name + ".name", text))
-                return text;
+        const std::string name(str::StripAnyNamespace(identifier));
+        if (translated(name))
+            return text;
         static const std::unordered_map<std::string, std::string> legacy = [] {
             std::unordered_map<std::string, std::string> out;
             std::string data;
