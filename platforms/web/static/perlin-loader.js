@@ -208,13 +208,11 @@
     wanted.forEach(function (p) { wantedSet[p] = 1; });
 
     var cached = {};
-    var cachedCount = 0;
     setStatus('Loading cached assets...');
     await cursorAll(db, FILE_STORE, function (key, value) {
-      if (!wantedSet[key] || value.ref !== manifest.ref) return;
-      writeFile(SAMPLES_REPO + '/' + key, new Uint8Array(value.bytes));
+      if (value.ref !== manifest.ref) return;
+      if (wantedSet[key]) writeFile(SAMPLES_REPO + '/' + key, new Uint8Array(value.bytes));
       cached[key] = 1;
-      cachedCount++;
     });
 
     var missing = wanted.filter(function (p) { return !cached[p]; });
@@ -263,6 +261,7 @@
     }
     writeFile(DATA_DIR + '/bedrock-samples/.ready3', new Uint8Array(0));
     setProgress(-1);
+    return { manifest: manifest, cached: cached };
   }
 
   function hasFile(path) {
@@ -342,13 +341,10 @@
     writeFile(DATA_DIR + '/fonts/client.jar', bytes);
   }
 
-  async function fetchSoundsInBackground(db) {
+  async function fetchSoundsInBackground(db, samples) {
     try {
-      var manifest = await (await fetch('assets-manifest.json', { cache: 'no-cache' })).json();
-      var queue = manifest.files.sounds.slice();
-      var stored = {};
-      await cursorAll(db, FILE_STORE, function (key, value) { if (value.ref === manifest.ref) stored[key] = 1; });
-      queue = queue.filter(function (p) { return !stored[p]; });
+      var manifest = samples.manifest;
+      var queue = manifest.files.sounds.filter(function (p) { return !samples.cached[p]; });
       var next = 0;
       var failed = 0;
       async function worker() {
@@ -626,7 +622,7 @@
       setStatus('Restoring saved data...');
       await restoreState(db);
       var withSounds = await soundsCached(db);
-      await Promise.all([
+      var prepared = await Promise.all([
         ensureSamples(db, withSounds),
         ensureClientAssets().catch(function (e) {
           console.warn('client assets unavailable: ' + e);
@@ -640,7 +636,7 @@
       firstFrame = new Promise(function (resolve) { Module['onFirstFrame'] = resolve; });
       firstFrame.then(function () {
         bootEl.hidden = true;
-        if (!withSounds) fetchSoundsInBackground(db);
+        if (!withSounds) fetchSoundsInBackground(db, prepared[0]);
       });
       setInterval(saveState, 5000);
       window.addEventListener('pagehide', saveState);

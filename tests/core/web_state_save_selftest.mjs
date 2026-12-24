@@ -4,7 +4,8 @@ import vm from 'node:vm';
 
 const loader = fs.readFileSync(new URL('../../platforms/web/static/perlin-loader.js', import.meta.url), 'utf8');
 const part = (from, to) => loader.slice(loader.indexOf(from), loader.indexOf(to));
-const code = part('  function transactionDone(', '  function rawUrl(');
+const code = part('  function transactionDone(', '  function rawUrl(') +
+  part('  async function fetchSoundsInBackground(', '  async function soundsCached(');
 
 // The engine's file system reports the time of a change in whole seconds.
 class Files {
@@ -60,7 +61,7 @@ function database(records, log) {
 function page(clock, records) {
   const log = [], files = new Files(clock);
   const context = vm.createContext({
-    DATA_DIR: '/perlin', STATE_STORE: 'state', SKIP_PERSIST: {'perlin.log': 1},
+    DATA_DIR: '/perlin', STATE_STORE: 'state', FILE_STORE: 'files', SKIP_PERSIST: {'perlin.log': 1},
     lastSaved: {}, runtimeReady: true, Module: {FS: files}, Date: {now: () => clock.now}, Uint8Array, console,
     openDb: async () => database(records, log)
   });
@@ -111,4 +112,17 @@ assert.ok((await third.save()).includes('options.json'));
 assert.equal(text(records.get('options.json')), 'third options');
 assert.deepEqual(await third.save(), []);
 
-console.log('Web state restore and save tests passed');
+// Missing sounds are downloaded without another pass over the stored assets.
+const sounds = page(clock, new Map());
+const loaded = [];
+Object.assign(sounds.context, {
+  cdnUrl: (manifest, path) => path, rawUrl: (manifest, path) => path,
+  fetchWithRetry: async path => { loaded.push(path); return Uint8Array.of(1, 2); }
+});
+const stored = new Map(), log = [];
+await sounds.context.fetchSoundsInBackground(database(stored, log),
+  {manifest: {ref: 'r', files: {core: [], sounds: ['a.fsb', 'b.fsb', 'c.fsb']}}, cached: {'b.fsb': 1}});
+assert.deepEqual(loaded, ['a.fsb', 'c.fsb']);
+assert.deepEqual(log, ['a.fsb', 'c.fsb', '.sounds-cached']);
+assert.deepEqual(new Uint8Array(stored.get('a.fsb').bytes), Uint8Array.of(1, 2));
+console.log('Web state restore, save and sound download tests passed');
