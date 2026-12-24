@@ -172,3 +172,7 @@ if(PERLIN_SINGLEPLAYER AND TARGET Perlin)
         endif()
     endif()
 endif()
+
+if(TARGET Perlin)
+    include(cmake/PerlinPrecompiledHeader.cmake)
+endif()
