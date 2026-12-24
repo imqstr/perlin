@@ -340,7 +340,8 @@ namespace perlin {
         UploadTiles(gpu, atlasGrid, rgba, tilePx, 0, atlasTiles, [&](int page) {
             return AtlasPage(page).handle;
         });
-        atlasSource.reserve(tileBytes * static_cast<size_t>(reserved));
+        const int room = (pages - 1) * kAtlasPageTiles + AtlasPageRoom(AtlasPage(pages - 1));
+        atlasSource.reserve(tileBytes * static_cast<size_t>(std::max(reserved, room)));
         atlasSource.assign(rgba, rgba + tileBytes * static_cast<size_t>(atlasTiles));
         if (jpack) {
             jpack->SetAtlas(rgba, tilePx, atlasTiles);
