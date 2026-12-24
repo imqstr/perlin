@@ -10,7 +10,10 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
+#include <span>
 #include <sstream>
+#include <string_view>
 #include <utility>
 
 namespace perlin::attachable {
@@ -40,65 +43,9 @@ namespace perlin::attachable {
             scope.variables.SetNumber(kPatterned, 0);
         }
 
-        bool Query(const std::string& name, const molang::Args& args, Value& out) override {
-            if (!state)
-                return false;
-            const ItemState& s = *state;
-            const auto num = [&](double v) {
-                out = Value::Num(v);
-                return true;
-            };
-            if (name == "property" || name == "has_property") {
-                out = s.owner ? entity::QueryProperty(*s.owner, name, args) : Value::Num(0);
-                return true;
-            }
-            if (name.contains("_pack_setting")) {
-                out = entity::QueryPackSetting(s.resources ? s.resources->settings : nullptr, name, args);
-                return true;
-            }
-            if (name == "frame_alpha")
-                return num(s.partial);
-            if (molang::ItemUseQuery(name, args, out, s.using_, !s.mainHand, s.usedTicks, s.maxUseTicks))
-                return true;
-            if (name == "delta_time")
-                return num(delta);
-            if (name == "get_animation_frame")
-                return num(s.animationFrame);
-            if (name == "life_time")
-                return num(s.lifeSeconds);
-            if (name == "anim_time")
-                return num(animTime);
-            if (name == "all_animations_finished")
-                return num(allFinished);
-            if (name == "any_animation_finished")
-                return num(anyFinished);
-            if (name == "blocking")
-                return num(s.blocking ? 1.0 : 0.0);
-            if (name == "can_damage_nearby_mobs" || name == "has_target" || name == "is_moving")
-                return num(0);
-            if (name == "get_equipped_item_name") {
-                const bool off =
-                    !args.empty() && (args[0].isString ? args[0].s == "off_hand" : args[0].n == 1);
-                out = Value::Str(Shorten(off ? s.offHandItem : s.mainHandItem));
-                return true;
-            }
-            if (name == "item_slot_to_bone_name") {
-                out = Value::Str(s.mainHand ? "rightitem" : "leftitem");
-                return true;
-            }
-            if (name == "is_item_name_any") {
-                if (args.empty())
-                    return num(0);
-                const std::string slot = args[0].s;
-                const std::string& item =
-                    (slot.contains("offhand") || slot == "off_hand") ? s.offHandItem : s.mainHandItem;
-                for (size_t i = 1; i < args.size(); i++)
-                    if (args[i].isString && (args[i].s == item || args[i].s == Shorten(item)))
-                        return num(1);
-                return num(0);
-            }
-            return false;
-        }
+        bool QueryById(molang::Symbol id, molang::QueryCode, const molang::Args& args, Value& out) override;
+        Status QueryNumber(molang::Symbol id, molang::QueryCode code, std::span<const double> args,
+                           double& out) override;
 
         bool Context(const std::string& name, Value& out) override {
             if (!state)
@@ -117,6 +64,178 @@ namespace perlin::attachable {
         }
     };
 
+    namespace {
+        // Exactly one of the readers is set.
+        struct ItemQuery {
+            std::string_view name;
+            double (*number)(const Host&, const molang::Args&) = nullptr;
+            Value (*value)(const Host&, const molang::Args&) = nullptr;
+        };
+
+        double zero(const Host&, const molang::Args&) {
+            return 0;
+        }
+
+        double itemUse(std::string_view name, const ItemState& s, const molang::Args& args) {
+            Value out;
+            molang::ItemUseQuery(name, args, out, s.using_, !s.mainHand, s.usedTicks, s.maxUseTicks);
+            return out.n;
+        }
+
+        Value property(std::string_view name, const ItemState& s, const molang::Args& args) {
+            return s.owner ? entity::QueryProperty(*s.owner, name, args) : Value::Num(0);
+        }
+
+        Value packSetting(std::string_view name, const ItemState& s, const molang::Args& args) {
+            return entity::QueryPackSetting(s.resources ? s.resources->settings : nullptr, name, args);
+        }
+
+        double itemNameAny(const Host& host, const molang::Args& args) {
+            if (args.empty())
+                return 0;
+            const ItemState& s = *host.state;
+            const std::string& slot = args[0].s;
+            const std::string& item =
+                (slot.contains("offhand") || slot == "off_hand") ? s.offHandItem : s.mainHandItem;
+            for (size_t i = 1; i < args.size(); i++)
+                if (args[i].isString && (args[i].s == item || args[i].s == Shorten(item)))
+                    return 1;
+            return 0;
+        }
+
+        Value equippedItemName(const Host& host, const molang::Args& args) {
+            const bool off = !args.empty() && (args[0].isString ? args[0].s == "off_hand" : args[0].n == 1);
+            return Value::Str(Shorten(off ? host.state->offHandItem : host.state->mainHandItem));
+        }
+
+        constexpr ItemQuery kQueries[]{
+            {"property", nullptr,
+             [](const Host& h, const molang::Args& args) {
+                 return property("property", *h.state, args);
+             }},
+            {"has_property", nullptr,
+             [](const Host& h, const molang::Args& args) {
+                 return property("has_property", *h.state, args);
+             }},
+            {"get_pack_setting", nullptr,
+             [](const Host& h, const molang::Args& args) {
+                 return packSetting("get_pack_setting", *h.state, args);
+             }},
+            {"is_pack_setting_enabled", nullptr,
+             [](const Host& h, const molang::Args& args) {
+                 return packSetting("is_pack_setting_enabled", *h.state, args);
+             }},
+            {"is_pack_setting_selected", nullptr,
+             [](const Host& h, const molang::Args& args) {
+                 return packSetting("is_pack_setting_selected", *h.state, args);
+             }},
+            {"frame_alpha",
+             [](const Host& h, const molang::Args&) -> double {
+                 return h.state->partial;
+             }},
+            {"is_using_item",
+             [](const Host& h, const molang::Args& args) {
+                 return itemUse("is_using_item", *h.state, args);
+             }},
+            {"main_hand_item_max_duration",
+             [](const Host& h, const molang::Args& args) {
+                 return itemUse("main_hand_item_max_duration", *h.state, args);
+             }},
+            {"item_max_use_duration",
+             [](const Host& h, const molang::Args& args) {
+                 return itemUse("item_max_use_duration", *h.state, args);
+             }},
+            {"item_in_use_duration",
+             [](const Host& h, const molang::Args& args) {
+                 return itemUse("item_in_use_duration", *h.state, args);
+             }},
+            {"main_hand_item_use_duration",
+             [](const Host& h, const molang::Args& args) {
+                 return itemUse("main_hand_item_use_duration", *h.state, args);
+             }},
+            {"item_remaining_use_duration",
+             [](const Host& h, const molang::Args& args) {
+                 return itemUse("item_remaining_use_duration", *h.state, args);
+             }},
+            {"delta_time",
+             [](const Host& h, const molang::Args&) {
+                 return h.delta;
+             }},
+            {"get_animation_frame",
+             [](const Host& h, const molang::Args&) -> double {
+                 return h.state->animationFrame;
+             }},
+            {"life_time",
+             [](const Host& h, const molang::Args&) {
+                 return h.state->lifeSeconds;
+             }},
+            {"anim_time",
+             [](const Host& h, const molang::Args&) {
+                 return h.animTime;
+             }},
+            {"all_animations_finished",
+             [](const Host& h, const molang::Args&) -> double {
+                 return h.allFinished;
+             }},
+            {"any_animation_finished",
+             [](const Host& h, const molang::Args&) -> double {
+                 return h.anyFinished;
+             }},
+            {"blocking",
+             [](const Host& h, const molang::Args&) -> double {
+                 return h.state->blocking;
+             }},
+            {"can_damage_nearby_mobs", zero},
+            {"has_target", zero},
+            {"is_moving", zero},
+            {"get_equipped_item_name", nullptr, equippedItemName},
+            {"item_slot_to_bone_name", nullptr,
+             [](const Host& h, const molang::Args&) {
+                 return Value::Str(h.state->mainHand ? "rightitem" : "leftitem");
+             }},
+            {"is_item_name_any", itemNameAny},
+        };
+
+        constexpr uint8_t kNoQuery = std::size(kQueries);
+
+        const ItemQuery* queryOf(molang::Symbol symbol) {
+            static const auto bySymbol = [] {
+                std::vector<uint8_t> out;
+                for (const ItemQuery& query : kQueries) {
+                    const molang::Symbol id = molang::Intern(query.name);
+                    out.resize(std::max<size_t>(out.size(), id + 1), kNoQuery);
+                    out[id] = static_cast<uint8_t>(&query - kQueries);
+                }
+                return out;
+            }();
+            return symbol < bySymbol.size() && bySymbol[symbol] != kNoQuery ? &kQueries[bySymbol[symbol]]
+                                                                            : nullptr;
+        }
+    }
+
+    bool Host::QueryById(molang::Symbol id, molang::QueryCode, const molang::Args& args, Value& out) {
+        if (!state)
+            return false;
+        if (const ItemQuery* query = queryOf(id)) {
+            out = query->value ? query->value(*this, args) : Value::Num(query->number(*this, args));
+            return true;
+        }
+        const std::string& name = molang::SymbolName(id);
+        if (!name.contains("_pack_setting"))
+            return false;
+        out = packSetting(name, *state, args);
+        return true;
+    }
+
+    molang::Host::Status Host::QueryNumber(molang::Symbol id, molang::QueryCode code,
+                                           std::span<const double> args, double& out) {
+        const ItemQuery* query = state && args.empty() ? queryOf(id) : nullptr;
+        if (!query || !query->number)
+            return molang::Host::QueryNumber(id, code, args, out);
+        out = query->number(*this, {});
+        return Status::Number;
+    }
+
     struct Attachables::Instance {
         uint64_t generation = 0;
         std::string identifier;
@@ -126,6 +245,9 @@ namespace perlin::attachable {
         Host host;
         bool initialised = false;
         std::vector<Playback> playing;
+        // What the names in the animate list stand for in one state of the libraries.
+        std::vector<Playable> clips;
+        uint64_t clipSource = 0;
         double now = 0;
     };
 
@@ -440,10 +562,16 @@ namespace perlin::attachable {
                                    {},
                                    resources.revision * 2 + (&resources == &local ? 1 : 2)};
             in.playing.resize(e->animate.size());
+            if (in.clipSource != playback.source) {
+                in.clipSource = playback.source;
+                in.clips.clear();
+                for (const auto& [shortName, cond] : e->animate)
+                    in.clips.push_back(playback.find(shortName));
+            }
             for (size_t i = 0; i < e->animate.size(); ++i) {
-                const auto& [shortName, cond] = e->animate[i];
+                const auto& cond = e->animate[i].second;
                 const float weight = cond ? static_cast<float>(cond->Number(in.scope)) : 1.0f;
-                in.playing[i].Play(playback.find(shortName), playback, weight, pose);
+                in.playing[i].Play(in.clips[i], playback, weight, pose);
             }
         }
 
@@ -525,7 +653,7 @@ namespace perlin::attachable {
                 return p == entry.textures.end() ? nullptr : TextureFor(p->second);
             },
             mesh,
-            [&](const std::string& bone) {
+            visibility.empty() ? BoneFilter() : [&](const std::string& bone) {
                 const auto it = visibility.find(bone);
                 return it == visibility.end() || it->second;
             });
