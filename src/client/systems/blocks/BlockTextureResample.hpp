@@ -5,7 +5,8 @@
 #include <cstddef>
 
 namespace perlin {
-    inline void ResampleFrame(const unsigned char* data, int w, int h, size_t stride, int size, uint8_t* out) {
+    inline void ResampleFrame(const unsigned char* data, int w, int h, size_t stride, int size,
+                              uint8_t* out) {
         if (w == size && h == size) {
             const size_t row = static_cast<size_t>(size) * 4;
             if (stride == static_cast<size_t>(size))
@@ -16,12 +17,17 @@ namespace perlin {
             return;
         }
         if (w <= size || h <= size) {
+            const size_t bytes = static_cast<size_t>(size) * 4;
             for (int y = 0; y < size; ++y) {
                 const auto sy = static_cast<size_t>(static_cast<int64_t>(y) * h / size);
+                auto* dst = out + static_cast<size_t>(y) * bytes;
+                if (y > 0 && sy == static_cast<size_t>(static_cast<int64_t>(y - 1) * h / size)) {
+                    std::memcpy(dst, dst - bytes, bytes);
+                    continue;
+                }
                 const auto* row = data + sy * stride * 4;
-                auto* dst = out + static_cast<size_t>(y) * size * 4;
                 if (w == size) {
-                    std::memcpy(dst, row, static_cast<size_t>(size) * 4);
+                    std::memcpy(dst, row, bytes);
                     continue;
                 }
                 for (int x = 0; x < size; ++x) {
