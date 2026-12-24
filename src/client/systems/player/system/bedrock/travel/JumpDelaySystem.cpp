@@ -3,11 +3,9 @@
 #include "world/movement/PhysicsNumerics.hpp"
 
 namespace perlin::movement {
-    void resetJumpDelay(Query<Read<JumpInput>, Has<Travelling>> actors, Change<JumpDelay> delays) {
-        for (const auto [actor, jump] : actors.each()) {
-            if (!jump.held) {
-                delays.remove(actor);
-            }
+    void resetJumpDelay(Query<Has<Travelling>, Without<Jumping>> actors, Change<JumpDelay> delays) {
+        for (const auto [actor] : actors.each()) {
+            delays.remove(actor);
         }
     }
 

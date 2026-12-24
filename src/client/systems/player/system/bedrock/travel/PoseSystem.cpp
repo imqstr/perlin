@@ -9,10 +9,9 @@ namespace perlin::movement {
                         Maybe<Crawling, Flying, ForcedSneak, Gliding, SneakInput, Swimming>>
                       actors) {
         for (const auto [actor, state] : actors.each()) {
-            const bool flies = actors.has<Flying>(actor);
-            state.crawling = actors.has<Crawling>(actor) && !flies;
-            state.swimming = swims(actors, actor) && !flies;
-            state.gliding = actors.has<Gliding>(actor) && !flies;
+            state.crawling = actors.has<Crawling>(actor);
+            state.swimming = swims(actors, actor);
+            state.gliding = actors.has<Gliding>(actor);
             const auto height = static_cast<float>(state.Height(crouches(actors, actor)));
             if (state.collisionHeight != height) {
                 state.collisionHeight = height;

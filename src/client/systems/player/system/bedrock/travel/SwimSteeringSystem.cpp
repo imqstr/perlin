@@ -1,16 +1,20 @@
 #include "client/systems/player/system/bedrock/travel/SwimSteeringSystem.hpp"
 
 namespace perlin::movement {
-    void steerSwimming(Query<ReadWrite<physics::State>, Read<LookHeight>, Read<JumpInput>,
-                             Has<Swimming, Travelling>, Without<Gliding, WasFlying>, Maybe<HeadInWater>>
+    void steerSwimming(Query<ReadWrite<physics::State>, Read<LookHeight>, Has<Swimming, Travelling>,
+                             Without<Gliding, Jumping>, Maybe<BreathBlock, WasFlying>>
                            swimmers) {
-        for (const auto [actor, state, look, jump] : swimmers.each()) {
-            if (!state.inWater || jump.held) {
+        for (const auto [actor, state, look] : swimmers.each()) {
+            if (!state.inWater) {
                 continue;
             }
-            const float gain = look.y < -0.2f ? 0.085f : 0.06f;
+            const bool flies = swimmers.has<WasFlying>(actor);
+            const auto* breath = swimmers.find<BreathBlock>(actor);
+            const bool submerged =
+                breath && (*breath == BreathBlock::Liquid || (flies && *breath == BreathBlock::Other));
+            const float gain = flies ? 1.3f : look.y < -0.2f ? 0.085f : 0.06f;
             const auto vy = static_cast<float>(state.vy);
-            state.vy = look.y <= 0.0f || swimmers.has<HeadInWater>(actor) ? vy + (look.y - vy) * gain : 0.0f;
+            state.vy = look.y <= 0.0f || submerged ? vy + (look.y - vy) * gain : 0.0f;
         }
     }
 

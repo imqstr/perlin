@@ -5,6 +5,7 @@
 #include "client/systems/player/component/bedrock/HeldByTeleport.hpp"
 #include "client/systems/player/component/bedrock/JumpDelay.hpp"
 #include "client/systems/player/component/bedrock/JumpRequest.hpp"
+#include "client/systems/player/component/bedrock/Jumping.hpp"
 #include "client/systems/player/component/bedrock/ScaffoldingContact.hpp"
 #include "client/systems/player/component/bedrock/SwimAmount.hpp"
 #include "client/systems/player/component/bedrock/TravelType.hpp"
@@ -21,10 +22,11 @@
 namespace perlin::movement {
     using namespace ecs;
 
-    void triggerJump(Query<Read<physics::State>, Read<JumpInput>, Read<SwimAmount>, Read<ClimbAbility>,
-                           Has<Travelling>, Without<WasFlying>,
-                           Maybe<Flying, ForcedSneak, Gliding, HeadInWater, HeldByTeleport, JumpDelay,
-                                 ScaffoldingContact, SneakInput, Swimming>>
-                         jumpers,
-                     Shared<Terrain> terrain, Change<JumpRequest> requests);
+    void holdJump(Query<Read<JumpInput>, Maybe<WasFlying>> actors, Change<Jumping> jumping);
+    void
+    triggerJump(Query<Read<physics::State>, Read<SwimAmount>, Read<ClimbAbility>, Has<Jumping, Travelling>,
+                      Maybe<Flying, ForcedSneak, Gliding, HeadInWater, HeldByTeleport, JumpDelay,
+                            ScaffoldingContact, SneakInput, Swimming>>
+                    jumpers,
+                Shared<Terrain> terrain, Change<JumpRequest> requests);
 }

@@ -21,15 +21,15 @@ namespace perlin::movement {
     }
 
     void requestSprinting(Query<Read<physics::State>, Read<physics::MoveVector>, Read<ForwardPush>,
-                                Read<JumpInput>, Read<SneakInput>, Read<SprintInput>,
-                                Maybe<Blind, Flying, Hungry, ItemUseSlowdown, MoveAttempt, SprintTap,
+                                Read<SneakInput>, Read<SprintInput>,
+                                Maybe<Blind, Flying, Hungry, ItemUseSlowdown, Jumping, MoveAttempt, SprintTap,
                                       Sprinting, SprintsByKey, Swimming, TouchInput, TouchesWater>>
                               actors,
                           Change<SprintTap> taps, Change<SprintsByKey> byKey, Change<SprintWish> wishes,
                           Change<SprintRequest> requests) {
         requests.clear();
         wishes.clear();
-        for (const auto [actor, state, move, push, jump, sneak, key] : actors.each()) {
+        for (const auto [actor, state, move, push, sneak, key] : actors.each()) {
             const bool sprints = actors.has<Sprinting>(actor);
             if (actors.has<ItemUseSlowdown>(actor)) {
                 if (sprints) {
@@ -60,8 +60,9 @@ namespace perlin::movement {
             if (!blocked) {
                 wishes.put(actor);
             }
-            const bool stops =
-                actors.has<Swimming>(actor) ? !inWater : (inWater && jump.wasHeld()) || blocked || hungry;
+            const bool stops = actors.has<Swimming>(actor)
+                                   ? !inWater
+                                   : (inWater && actors.has<Jumping>(actor)) || blocked || hungry;
             if (sprints && stops) {
                 requests.put(actor, SprintRequest::Stop);
             } else if (starts && !stops) {

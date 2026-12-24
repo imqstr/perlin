@@ -113,6 +113,7 @@ namespace perlin::movement {
 
             system<steerFlight>,
             system<descendScaffolding>,
+            system<holdJump>,
             system<resetJumpDelay>,
             system<triggerJump>,
             system<climbScaffolding>,

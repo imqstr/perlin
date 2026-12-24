@@ -4,6 +4,7 @@
 #include "client/systems/player/component/bedrock/Headroom.hpp"
 #include "client/systems/player/component/shared/Hungry.hpp"
 #include "client/systems/player/component/bedrock/ItemUseSlowdown.hpp"
+#include "client/systems/player/component/bedrock/Jumping.hpp"
 #include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/bedrock/SprintRequest.hpp"
 #include "client/systems/player/component/shared/Sprinting.hpp"
@@ -137,6 +138,7 @@ TEST(Sprinting, SwimmingUpEndsIt) {
     runner.jump = true;
     runner.tick();
     EXPECT_TRUE(runner.sprinting()) << "the jump key counts from the next tick on";
+    runner.actors.emplace<Jumping>(runner.player);
     runner.tick();
     EXPECT_FALSE(runner.sprinting()) << "swimming up ends the sprint";
 }

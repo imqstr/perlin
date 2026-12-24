@@ -504,6 +504,90 @@ TEST(WorldPhysics, Swims) {
     EXPECT_EQ(state.vz, 0);
 }
 
+namespace {
+    // Water on a stone floor at y = 40.
+    TestWorld Pool(int surface) {
+        TestWorld pool;
+        pool.fn = [surface](int, int y, int) {
+            if (y < 40)
+                return Full();
+            BlockShape shape;
+            if (y < surface) {
+                shape.isAir = false;
+                shape.fluid = 1;
+                shape.fluidLevel = 1;
+                shape.fluidDepth = 0;
+            }
+            return shape;
+        };
+        return pool;
+    }
+
+    Walker SwimmerAt(double y) {
+        Walker swimmer;
+        swimmer.x = swimmer.z = 0.5;
+        swimmer.y = y;
+        swimmer.swimming = swimmer.inWater = true;
+        swimmer.collisionHeight = static_cast<float>(kCrawlHeight);
+        swimmer.swimAmount = 1;
+        return swimmer;
+    }
+}
+
+TEST(WorldPhysics, SwimmingFlyersGoWhereTheyLook) {
+    const Traits attr;
+    const TestWorld pool = Pool(60);
+    Controls in;
+    in.flying = in.creativeFlight = in.swimming = in.headInWater = true;
+    in.forward = 1;
+
+    Walker rising = SwimmerAt(40);
+    rising.onGround = true;
+    in.lookY = 0.02444538287818432f;
+    Step(rising, in, attr, pool);
+    EXPECT_EQ(static_cast<float>(rising.vy), 0.019067397341132164f) << "what a server answered";
+    EXPECT_FLOAT_EQ(static_cast<float>(rising.y), 40.03178f);
+
+    Walker diving = SwimmerAt(40);
+    diving.onGround = true;
+    in.jump = true;
+    in.lookY = -0.5f;
+    for (int tick = 0; tick < 10; ++tick)
+        Step(diving, in, attr, pool);
+    EXPECT_EQ(diving.y, 40) << "looking down beats the jump key";
+    EXPECT_TRUE(diving.onGround);
+
+    Walker surfacing = SwimmerAt(45);
+    surfacing.vy = 0.1f;
+    in.jump = false;
+    in.headInWater = false;
+    in.lookY = 0.5f;
+    Step(surfacing, in, attr, pool);
+    EXPECT_EQ(surfacing.vy, 0) << "a flyer whose mouth is in the air stays at the surface";
+}
+
+TEST(WorldPhysics, SwimmingFlyersStayFlat) {
+    TestWorld tunnel;
+    tunnel.fn = [](int, int y, int) {
+        if (y != 40)
+            return Full();
+        BlockShape shape;
+        shape.isAir = false;
+        shape.fluid = 1;
+        shape.fluidDepth = 0;
+        return shape;
+    };
+    Controls in;
+    in.flying = in.swimming = in.headInWater = true;
+    in.forward = 1;
+    Walker swimmer = SwimmerAt(40);
+    for (int tick = 0; tick < 20; ++tick)
+        Step(swimmer, in, Traits{}, tunnel);
+    EXPECT_TRUE(swimmer.swimming);
+    EXPECT_EQ(swimmer.collisionHeight, static_cast<float>(kCrawlHeight));
+    EXPECT_GT(swimmer.z, 2) << "a flat flyer passes a gap of one block";
+}
+
 TEST(WorldPhysics, FliesUp) {
     Traits attr;
     TestWorld flat;

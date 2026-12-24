@@ -159,6 +159,18 @@ TEST(PlayerTick, EyesFollowThePoseHalfwayEachTick) {
     EXPECT_TRUE(player.is<HeadInWater>());
 }
 
+TEST(PlayerTick, AFlyerWhoClimbsInWaterKeepsSprinting) {
+    Player player;
+    player.plain.above = Plain::Above::Water;
+    player.actors.emplace<Flying>(player.player);
+    player.jump = player.sprint = true;
+    player.forward = 1;
+    for (int i = 0; i < 3; ++i) {
+        player.tick();
+        EXPECT_TRUE(player.is<Sprinting>());
+    }
+}
+
 TEST(PlayerTick, WaterAboveTheBodyAloneDoesNotCoverTheHead) {
     Player player;
     player.plain.above = Plain::Above::Water;

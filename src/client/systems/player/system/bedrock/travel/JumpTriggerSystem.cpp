@@ -33,16 +33,19 @@ namespace perlin::movement {
         }
     }
 
-    void triggerJump(Query<Read<physics::State>, Read<JumpInput>, Read<SwimAmount>, Read<ClimbAbility>,
-                           Has<Travelling>, Without<WasFlying>,
-                           Maybe<Flying, ForcedSneak, Gliding, HeadInWater, HeldByTeleport, JumpDelay,
-                                 ScaffoldingContact, SneakInput, Swimming>>
-                         jumpers,
-                     Shared<Terrain> terrain, Change<JumpRequest> requests) {
-        for (const auto [actor, state, jump, swim, ability] : jumpers.each()) {
-            if (!jump.held) {
-                continue;
-            }
+    void holdJump(Query<Read<JumpInput>, Maybe<WasFlying>> actors, Change<Jumping> jumping) {
+        for (const auto [actor, key] : actors.each()) {
+            jumping.set(actor, key.held && !actors.has<WasFlying>(actor));
+        }
+    }
+
+    void
+    triggerJump(Query<Read<physics::State>, Read<SwimAmount>, Read<ClimbAbility>, Has<Jumping, Travelling>,
+                      Maybe<Flying, ForcedSneak, Gliding, HeadInWater, HeldByTeleport, JumpDelay,
+                            ScaffoldingContact, SneakInput, Swimming>>
+                    jumpers,
+                Shared<Terrain> terrain, Change<JumpRequest> requests) {
+        for (const auto [actor, state, swim, ability] : jumpers.each()) {
             const bool changesPose = swim.value > 0.0f && swim.value < 1.0f;
             if (changesPose || (swims(jumpers, actor) && !jumpers.has<HeadInWater>(actor))) {
                 if (state.inWater) {
