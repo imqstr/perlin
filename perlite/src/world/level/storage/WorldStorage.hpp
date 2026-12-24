@@ -3,6 +3,7 @@
 #include "world/level/chunk/Chunk.hpp"
 #include "world/level/storage/LevelDb.hpp"
 
+#include <array>
 #include <condition_variable>
 #include <cstdint>
 #include <map>
@@ -10,6 +11,7 @@
 #include <mutex>
 #include <thread>
 #include <tuple>
+#include <unordered_set>
 #include <string>
 #include <vector>
 
@@ -114,6 +116,9 @@ namespace perlin::server {
         std::mutex saveMutex;
         std::condition_variable saveWake, saveIdle;
         Chunks queued, writing;
+        // Only the saver uses them.
+        std::array<std::unordered_set<ChunkPos, ChunkPosHash>, kDimensionCount> written;
+        bool firstSession = false;
         bool flushWanted = false;
         bool saverStopping = false;
         std::thread saver;

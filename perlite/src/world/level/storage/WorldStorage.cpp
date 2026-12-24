@@ -225,6 +225,9 @@ namespace perlin::server {
     bool WorldStorage::Open(const std::string& worldDir, std::string& error) {
         dir = worldDir;
         std::error_code ec;
+        firstSession = !fs::exists(fs::path(worldDir) / "db" / "CURRENT", ec) && !ec;
+        for (auto& chunks : written)
+            chunks.clear();
         fs::create_directories(fs::path(worldDir) / "db", ec);
         if (ec) {
             error = "cannot create " + worldDir + ": " + ec.message();
@@ -547,6 +550,8 @@ namespace perlin::server {
             return;
         db.Put(ChunkKey(dimension, pos, kTagVersion), std::string(1, static_cast<char>(kChunkVersion)));
         const DimensionRange range = RangeOf(dimension);
+        // Nothing to delete for a chunk that a new database has not seen yet.
+        const bool unknown = firstSession && written[static_cast<size_t>(dimension)].insert(pos).second;
         std::string encoded;
         for (int s = 0; s < range.SectionCount(); s++) {
             const int section = range.FirstSection() + s;
@@ -555,7 +560,8 @@ namespace perlin::server {
             key.push_back(static_cast<char>(static_cast<int8_t>(yIndex)));
             if (const ChunkSection& blocks = column.SectionAt(section);
                 blocks.Uniform() && blocks.uniform == BlockRegistry::kAir && blocks.liquid.Empty()) {
-                db.Delete(key);
+                if (!unknown)
+                    db.Delete(key);
                 continue;
             }
             EncodeSubChunk(column, section, yIndex, encoded);
