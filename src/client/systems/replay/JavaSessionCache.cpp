@@ -355,7 +355,7 @@ namespace perlin::replay {
             ReadAuthInputPose({dir, 0, id, body}, pose);
             return;
         }
-        Entry entry{++seq, id, body};
+        const uint64_t order = ++seq;
         if (id == entity::kLocalActorRecord) {
             uint64_t actorId = 0;
             bool removed = false;
@@ -365,7 +365,7 @@ namespace perlin::replay {
             if (removed)
                 localActors.erase(actorId);
             else if (localActors.contains(actorId) || localActors.size() < entity::kLocalActorLimit)
-                localActors[actorId] = std::move(entry);
+                localActors[actorId] = {order, id, body};
             return;
         }
 
@@ -377,32 +377,6 @@ namespace perlin::replay {
         case kBiomes:
         case kBlockAction:
             return;
-        case kLatest:
-            latest[Number(id)] = std::move(entry);
-            return;
-        case kJoin:
-            return Join(std::move(entry), in);
-        case kRespawn:
-            return Respawn(std::move(entry), in);
-        case kPosition:
-            position = std::move(entry);
-            return;
-        case kColumn:
-        case kColumnBatch:
-        case kUnload:
-        case kBlock:
-        case kBlocks:
-        case kExplosion:
-        case kSign:
-        case kBlockEntity:
-            return OnWorld(shared, std::move(entry), in);
-        case kSpawnPlayer:
-        case kSpawnObject:
-        case kSpawnMob:
-        case kSpawnPainting:
-        case kSpawnOrb:
-        case kModernSpawn:
-            return OnSpawn(shared, std::move(entry), in);
         case kMove:
         case kLook:
         case kMoveLook:
@@ -417,6 +391,40 @@ namespace perlin::replay {
                     RemoveActor(actor);
             return;
         }
+        case kColumnBatch:
+            OnColumnBatch(in);
+            return;
+        default:
+            break;
+        }
+
+        Entry entry{order, id, body};
+        switch (shared) {
+        case kLatest:
+            latest[Number(id)] = std::move(entry);
+            return;
+        case kJoin:
+            return Join(std::move(entry), in);
+        case kRespawn:
+            return Respawn(std::move(entry), in);
+        case kPosition:
+            position = std::move(entry);
+            return;
+        case kColumn:
+        case kUnload:
+        case kBlock:
+        case kBlocks:
+        case kExplosion:
+        case kSign:
+        case kBlockEntity:
+            return OnWorld(shared, std::move(entry), in);
+        case kSpawnPlayer:
+        case kSpawnObject:
+        case kSpawnMob:
+        case kSpawnPainting:
+        case kSpawnOrb:
+        case kModernSpawn:
+            return OnSpawn(shared, std::move(entry), in);
         case kEquipment:
         case kUseBed:
         case kAnimation:
@@ -550,9 +558,6 @@ namespace perlin::replay {
                 columns[key].full = std::move(entry);
             return;
         }
-        case kColumnBatch:
-            OnColumnBatch(in);
-            return;
         case kUnload: {
             const ColumnKey key{std::bit_cast<int32_t>(in.U32()), std::bit_cast<int32_t>(in.U32())};
             if (in.ok)
