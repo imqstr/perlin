@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -185,11 +186,36 @@ namespace perlin::server {
             }
             return out;
         }
+
+        struct Tables {
+            struct Override {
+                std::string text;
+                json::Document table;
+            };
+            std::unordered_map<std::string, Override> overrides;
+
+            static const char* BuiltIn(const std::string& key) {
+                for (int i = 0; i < kLootSourceCount; i++)
+                    if (key == kLootSources[i].key)
+                        return kLootSources[i].json;
+                return nullptr;
+            }
+
+            const json::Document* Find(const std::string& key) const {
+                if (const auto it = overrides.find(key); it != overrides.end())
+                    return &it->second.table;
+                // For each world's thread: one can still save while the next one plays.
+                thread_local std::unordered_map<std::string, std::optional<json::Document>> parsed;
+                const auto [it, first] = parsed.try_emplace(key);
+                if (const char* text = first ? BuiltIn(key) : nullptr)
+                    it->second = json::Document::Parse(text);
+                return it->second ? &*it->second : nullptr;
+            }
+        };
     }
 
     struct LootTables::Impl {
-        std::unordered_map<std::string, json::Document> tables;
-        std::unordered_map<std::string, std::string> overrides;
+        Tables tables;
     };
 
     LootTables& LootTables::Instance() {
@@ -197,16 +223,11 @@ namespace perlin::server {
         return instance;
     }
 
-    LootTables::LootTables() : impl(new Impl) {
-        for (int i = 0; i < kLootSourceCount; i++) {
-            if (auto table = json::Document::Parse(kLootSources[i].json))
-                impl->tables.emplace(kLootSources[i].key, std::move(*table));
-        }
-    }
+    LootTables::LootTables() : impl(new Impl) {}
 
     void LootTables::ResetOverrides() {
-        while (!impl->overrides.empty()) {
-            const std::string key = impl->overrides.begin()->first;
+        while (!impl->tables.overrides.empty()) {
+            const std::string key = impl->tables.overrides.begin()->first;
             std::string ignored;
             Override(key, {}, ignored);
         }
@@ -219,35 +240,26 @@ namespace perlin::server {
         }
         if (text.empty()) {
             bedrockloot::OverrideLegacy(key, false);
-            impl->overrides.erase(key);
-            impl->tables.erase(key);
-            for (int i = 0; i < kLootSourceCount; i++)
-                if (key == kLootSources[i].key) {
-                    if (auto table = json::Document::Parse(kLootSources[i].json))
-                        impl->tables[key] = std::move(*table);
-                }
+            impl->tables.overrides.erase(key);
             return true;
         }
         auto table = json::Document::Parse(text, false, &error);
         if (!table)
             return false;
-        impl->tables[key] = std::move(*table);
-        impl->overrides[key] = text;
+        impl->tables.overrides[key] = {text, std::move(*table)};
         bedrockloot::OverrideLegacy(key, true);
         return true;
     }
 
     std::string LootTables::Source(const std::string& key) const {
-        if (const auto it = impl->overrides.find(key); it != impl->overrides.end())
-            return it->second;
-        for (int i = 0; i < kLootSourceCount; i++)
-            if (key == kLootSources[i].key)
-                return kLootSources[i].json;
-        return {};
+        if (const auto it = impl->tables.overrides.find(key); it != impl->tables.overrides.end())
+            return it->second.text;
+        const char* text = Tables::BuiltIn(key);
+        return text ? text : std::string();
     }
 
     bool LootTables::Has(const std::string& key) const {
-        return impl->tables.contains(key);
+        return impl->tables.Find(key) != nullptr;
     }
 
     LootBlock LootTables::ViewOf(const std::string& bedrockName, const StateList& states) {
@@ -410,7 +422,7 @@ namespace perlin::server {
 
     namespace {
         struct Roller {
-            const std::unordered_map<std::string, json::Document>& tables;
+            const Tables& tables;
             LootContext& ctx;
             int depth = 0;
 
@@ -475,9 +487,8 @@ namespace perlin::server {
                         continue;
                     const std::string want = it.str();
                     if (want.starts_with("#")) {
-                        const auto tag = tables.find("tag/" + Bare(want.substr(1)));
-                        if (tag != tables.end())
-                            for (const auto& v : tag->second.root()["values"].items())
+                        if (const auto* tag = tables.Find("tag/" + Bare(want.substr(1))))
+                            for (const auto& v : tag->root()["values"].items())
                                 if (Bare(v.str()) == Bare(name))
                                     return true;
                         continue;
@@ -645,8 +656,8 @@ namespace perlin::server {
 
             bool Condition(json::View c) {
                 if (c.isString()) {
-                    const auto it = tables.find("predicate/" + Bare(c.str()));
-                    return it != tables.end() && Condition(it->second.root());
+                    const auto* predicate = tables.Find("predicate/" + Bare(c.str()));
+                    return predicate && Condition(predicate->root());
                 }
                 const std::string type = Bare(c["type"].str());
                 if (type == "survives_explosion")
@@ -820,9 +831,9 @@ namespace perlin::server {
                     if (v.isString() && depth < 8) {
                         depth++;
                         const std::string key = v.str().substr(v.str().find(':') + 1);
-                        if (const auto it = tables.find(key); it != tables.end()) {
+                        if (const auto* table = tables.Find(key)) {
                             std::vector<LootDrop> nested;
-                            Table(it->second.root(), nested);
+                            Table(table->root(), nested);
                             for (LootDrop& d : nested) {
                                 Modify(d, e);
                                 out.push_back(d);
@@ -871,11 +882,11 @@ namespace perlin::server {
 
     std::vector<LootDrop> LootTables::Roll(const std::string& key, LootContext& ctx) const {
         std::vector<LootDrop> out;
-        const auto it = impl->tables.find(key);
-        if (it == impl->tables.end() || !ctx.rng)
+        const auto* table = impl->tables.Find(key);
+        if (!table || !ctx.rng)
             return out;
         Roller r{impl->tables, ctx};
-        r.Table(it->second.root(), out);
+        r.Table(table->root(), out);
         std::vector<LootDrop> merged;
         for (LootDrop& d : out) {
             if (d.count <= 0)
