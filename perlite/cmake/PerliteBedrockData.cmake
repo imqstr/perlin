@@ -1,7 +1,7 @@
 include_guard(GLOBAL)
 
 set(PERLITE_MINECRAFT_DATA_DIR "" CACHE PATH "Local PrismarineJS/minecraft-data bedrock version folder to use instead of downloading it")
-set(PERLITE_MINECRAFT_DATA_COMMIT "e79b46f4fbaf53b15755f944463e7cd494742a64" CACHE STRING "PrismarineJS/minecraft-data revision")
+set(PERLITE_MINECRAFT_DATA_COMMIT "e79b46f4fbaf53b15755f944463e7cd494742a64")
 set(PERLITE_MINECRAFT_DATA_VERSION "1.26.70")
 
 set(_perlite_md_files
