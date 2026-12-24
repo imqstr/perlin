@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <utility>
 
 namespace perlin {
     using proto::PlayerAuthInputPacket;
@@ -120,12 +121,17 @@ namespace perlin {
         // Ticks identify simulated frames, including frames whose transport
         // fails. Pending acknowledgments/actions belong to accepted sends.
         motion.authTick = packet.tick;
-        if (!game.bedrockSession.Transmit(PlayerAuthInputPacket::kId, body, true))
+        // A mod may queue more input while it looks at this packet.
+        const size_t sentFlags = motion.pendingInputFlags.size();
+        const bool sentTeleport = std::exchange(motion.pendingTeleportAck, false);
+        if (!game.bedrockSession.Transmit(PlayerAuthInputPacket::kId, body, true)) {
+            motion.pendingTeleportAck |= sentTeleport;
             return false;
-        motion.pendingInputFlags.clear();
+        }
+        motion.pendingInputFlags.erase(motion.pendingInputFlags.begin(),
+                                       motion.pendingInputFlags.begin() + sentFlags);
         for (size_t i = 0; i < pendingActionCount; ++i)
             motion.pendingBlockActions.pop_front();
-        motion.pendingTeleportAck = false;
         std::copy(std::begin(input.position), std::end(input.position), std::begin(motion.lastAuthPos));
         motion.lastAuthHead[0] = packet.position.x;
         motion.lastAuthHead[1] = packet.position.y;

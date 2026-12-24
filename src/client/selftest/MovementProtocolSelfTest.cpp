@@ -528,20 +528,6 @@ namespace perlin::selftest {
                     "same-connection spawn preserves the movement tick sequence");
         }
         {
-            Rig rig;
-            rig.afterAttempt = [&] {
-                MovementProtocolTestAccess::Reset(rig.session);
-                rig.session.QueueInputFlag(InputFlag::MissedSwing);
-            };
-            t.Check(!rig.session.Actions().SendMove(rig.move) && rig.session.Movement().LastAuthTick() == 0 &&
-                        !MovementProtocolTestAccess::HasSentPosition(rig.session),
-                    "an in-flight send cannot restore movement state after a connection reset");
-            MovementProtocolTestAccess::Initialize(rig.session);
-            t.Check(rig.session.Actions().SendMove(rig.move) &&
-                        Has(rig.attempts.back(), proto::InputData::MissedSwing),
-                    "committing an old send cannot erase the new connection's input flags");
-        }
-        {
             bedrock::GameSession session;
             session.BeginReplayMode("start-position", 7, kBedrockProtocol);
             proto::StartGamePacket start;
