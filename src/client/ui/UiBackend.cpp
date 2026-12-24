@@ -23,7 +23,6 @@
 #include "util/Resources.hpp"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -857,7 +856,7 @@ namespace perlin::ui {
     }
 
     std::string UiBackend::AddGalleryImage(Texture texture) {
-        static std::atomic<uint64_t> next{0};
+        static uint64_t next = 0;
         if (!impl || texture.pixels.empty())
             return {};
         const auto key = "gallery:" + std::to_string(++next);
