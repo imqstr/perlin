@@ -9,7 +9,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <set>
+#include <span>
+#include <string_view>
 
 namespace perlin::jshader {
     double Fract(double v) {
@@ -25,11 +26,107 @@ namespace perlin::jshader {
             int n = 1;
         };
 
+        enum class Op : uint8_t {
+            None,
+            Add,
+            Sub,
+            Mul,
+            Div,
+            Mod,
+            Equal,
+            NotEqual,
+            Less,
+            Greater,
+            LessEqual,
+            GreaterEqual,
+            And,
+            Or,
+            Not,
+            If,
+            In,
+            Vec2,
+            Vec3,
+            Vec4,
+            Smooth,
+            Min,
+            Max,
+            Sin,
+            Cos,
+            Tan,
+            Asin,
+            Acos,
+            Atan,
+            Atan2,
+            Sinh,
+            Cosh,
+            Tanh,
+            Sqrt,
+            Exp,
+            Log,
+            Log10,
+            Pow,
+            Abs,
+            Floor,
+            Ceil,
+            Round,
+            Trunc,
+            Frac,
+            Signum,
+            Fmod,
+            Clamp,
+            Lerp,
+            ToRad,
+            ToDeg,
+            Random,
+            Equals,
+            Between,
+            Float,
+            Int
+        };
+
+        Op OpNamed(std::string_view name) {
+            static constexpr std::pair<std::string_view, Op> names[] = {
+                {"+", Op::Add},           {"-", Op::Sub},           {"*", Op::Mul},
+                {"/", Op::Div},           {"%", Op::Mod},           {"==", Op::Equal},
+                {"!=", Op::NotEqual},     {"<", Op::Less},          {">", Op::Greater},
+                {"<=", Op::LessEqual},    {">=", Op::GreaterEqual}, {"&&", Op::And},
+                {"||", Op::Or},           {"!", Op::Not},           {"if", Op::If},
+                {"in", Op::In},           {"vec2", Op::Vec2},       {"vec3", Op::Vec3},
+                {"vec4", Op::Vec4},       {"smooth", Op::Smooth},   {"min", Op::Min},
+                {"max", Op::Max},         {"sin", Op::Sin},         {"cos", Op::Cos},
+                {"tan", Op::Tan},         {"asin", Op::Asin},       {"acos", Op::Acos},
+                {"atan", Op::Atan},       {"atan2", Op::Atan2},     {"sinh", Op::Sinh},
+                {"cosh", Op::Cosh},       {"tanh", Op::Tanh},       {"sqrt", Op::Sqrt},
+                {"exp", Op::Exp},         {"log", Op::Log},         {"log10", Op::Log10},
+                {"pow", Op::Pow},         {"abs", Op::Abs},         {"floor", Op::Floor},
+                {"ceil", Op::Ceil},       {"round", Op::Round},     {"trunc", Op::Trunc},
+                {"frac", Op::Frac},       {"signum", Op::Signum},   {"fmod", Op::Fmod},
+                {"clamp", Op::Clamp},     {"lerp", Op::Lerp},       {"toRad", Op::ToRad},
+                {"toDeg", Op::ToDeg},     {"random", Op::Random},   {"equals", Op::Equals},
+                {"between", Op::Between}, {"float", Op::Float},     {"int", Op::Int}};
+            for (const auto& [text, op] : names)
+                if (text == name)
+                    return op;
+            return Op::None;
+        }
+
+        int ComponentIndex(char c) {
+            return (c == 'x' || c == 'r' || c == 's')   ? 0
+                   : (c == 'y' || c == 'g' || c == 't') ? 1
+                   : (c == 'z' || c == 'b' || c == 'p') ? 2
+                                                        : 3;
+        }
+
         struct Node {
             enum class Kind { Number, Variable, Unary, Binary, Call } kind = Kind::Number;
+            enum class Source { Custom, CustomPart, Table, TablePart, TableElement } source = Source::Table;
+            Op op = Op::None;
             double number = 0;
-            std::string text;
+            std::string text, base;
             std::vector<int> children;
+            size_t item = 0;
+            const void* entry = nullptr;
+            int part = 0, column = 0, row = 0;
         };
 
         struct Lexer {
@@ -60,6 +157,8 @@ namespace perlin::jshader {
             int Make(Node::Kind k, std::string text = {}, std::vector<int> kids = {}, double number = 0) {
                 Node n;
                 n.kind = k;
+                if (k != Node::Kind::Variable)
+                    n.op = OpNamed(text);
                 n.text = std::move(text);
                 n.children = std::move(kids);
                 n.number = number;
@@ -259,11 +358,16 @@ namespace perlin::jshader {
         std::map<int, Smooth> smooth;
         const FrameState* frame = nullptr;
         const UniformTable* table = nullptr;
+        const UniformTable* bound = nullptr;
+        std::vector<double> arguments;
         int stamp = 0;
         int depth = 0;
 
+        void Bind(Node& node) const;
         Value Eval(Compiled& unit, int idx);
-        Value Resolve(const std::string& name);
+        double Call(const Compiled& unit, int idx, std::span<const double> a);
+        Value Resolve(const Node& node);
+        Value Custom(size_t item);
         void Run(Compiled& c);
     };
 
@@ -284,6 +388,7 @@ namespace perlin::jshader {
     std::vector<std::string>
     CustomUniforms::Load(const std::vector<std::pair<std::string, std::string>>& props) {
         std::vector<std::string> problems;
+        impl->bound = nullptr;
         impl->items.clear();
         impl->byName.clear();
         for (const auto& kv : props) {
@@ -320,76 +425,89 @@ namespace perlin::jshader {
         return problems;
     }
 
-    Value CustomUniforms::Impl::Resolve(const std::string& name) {
-        Value out;
-        const auto it = byName.find(name);
-        if (it != byName.end()) {
-            Compiled& c = items[it->second];
-            if (c.stamp != stamp) {
-                if (depth > 32)
-                    return out;
-                c.stamp = stamp;
-                depth++;
-                Run(c);
-                depth--;
+    void CustomUniforms::Impl::Bind(Node& node) const {
+        using Source = Node::Source;
+        const std::string& name = node.text;
+        if (const auto it = byName.find(name); it != byName.end()) {
+            node.source = Source::Custom;
+            node.item = it->second;
+            return;
+        }
+        const size_t dot = name.find('.');
+        node.base = name.substr(0, dot);
+        const std::string swizzle = dot == std::string::npos ? std::string() : name.substr(dot + 1);
+        if (swizzle.size() == 1) {
+            if (const auto it = byName.find(node.base); it != byName.end()) {
+                node.source = Source::CustomPart;
+                node.item = it->second;
+                node.part = ComponentIndex(swizzle[0]);
+                return;
             }
-            return c.value;
         }
-        if (const size_t dot = name.find('.');
-            dot != std::string::npos && dot + 2 == name.size() && byName.contains(name.substr(0, dot))) {
-            const Value whole = Resolve(name.substr(0, dot));
-            const char c = name[dot + 1];
-            const int idx = (c == 'x' || c == 'r' || c == 's')   ? 0
-                            : (c == 'y' || c == 'g' || c == 't') ? 1
-                            : (c == 'z' || c == 'b' || c == 'p') ? 2
-                                                                 : 3;
-            out.v[0] = idx < whole.n ? whole.v[idx] : 0.0;
+        if (name == "true" || name == "false" || name == "pi") {
+            node.kind = Node::Kind::Number;
+            node.number = name == "pi" ? 3.14159265358979323846 : name == "true" ? 1 : 0;
+            return;
+        }
+        node.entry = table->Lookup(node.base);
+        if (swizzle.empty()) {
+            node.source = Source::Table;
+        } else if (swizzle.size() == 3 && std::isdigit(static_cast<unsigned char>(swizzle[0])) &&
+                   swizzle[1] == '.' && std::isdigit(static_cast<unsigned char>(swizzle[2]))) {
+            node.source = Source::TableElement;
+            node.column = swizzle[0] - '0';
+            node.row = swizzle[2] - '0';
+        } else {
+            node.source = Source::TablePart;
+            node.part = ComponentIndex(swizzle[0]);
+        }
+    }
+
+    Value CustomUniforms::Impl::Custom(size_t item) {
+        Compiled& c = items[item];
+        if (c.stamp != stamp) {
+            if (depth > 32)
+                return {};
+            c.stamp = stamp;
+            depth++;
+            Run(c);
+            depth--;
+        }
+        return c.value;
+    }
+
+    Value CustomUniforms::Impl::Resolve(const Node& node) {
+        using Source = Node::Source;
+        static const PackDrawState draw{};
+        Value out;
+        switch (node.source) {
+        case Source::Custom:
+            return Custom(node.item);
+        case Source::CustomPart: {
+            const Value whole = Custom(node.item);
+            out.v[0] = node.part < whole.n ? whole.v[node.part] : 0.0;
             return out;
         }
-        if (name == "true") {
-            out.v[0] = 1;
-            return out;
+        default:
+            break;
         }
-        if (name == "false") {
-            out.v[0] = 0;
-            return out;
-        }
-        if (name == "pi") {
-            out.v[0] = 3.14159265358979323846;
-            return out;
-        }
-        UniformTable::Context ctx;
-        PackDrawState draw;
-        ctx.frame = frame;
-        ctx.draw = &draw;
+        const UniformTable::Context ctx{frame, &draw};
         float tmp[kMaxComponents] = {};
         int comps = 0;
-        std::string base = name, swizzle;
-        const size_t dot = name.find('.');
-        if (dot != std::string::npos) {
-            base = name.substr(0, dot);
-            swizzle = name.substr(dot + 1);
-        }
-        if (table->Evaluate(base, ctx, tmp, comps)) {
-            if (swizzle.empty()) {
-                out.v[0] = tmp[0];
-                for (int i = 1; i < std::min(comps, 4); i++)
-                    out.v[i] = tmp[i];
-                out.n = std::min(comps, 4);
-            } else if (swizzle.size() == 3 && std::isdigit(static_cast<unsigned char>(swizzle[0])) &&
-                       swizzle[1] == '.' && std::isdigit(static_cast<unsigned char>(swizzle[2]))) {
-                const int dim = comps >= 16 ? 4 : comps >= 9 ? 3 : 2;
-                const int col = swizzle[0] - '0', row = swizzle[2] - '0';
-                const int idx = col * dim + row;
-                out.v[0] = col < dim && row < dim && idx < comps ? tmp[idx] : 0.0;
-            } else {
-                const char c = swizzle[0];
-                const int idx = (c == 'x' || c == 'r' || c == 's')   ? 0
-                                : (c == 'y' || c == 'g' || c == 't') ? 1
-                                : (c == 'z' || c == 'b' || c == 'p') ? 2
-                                                                     : 3;
-                out.v[0] = idx < comps ? tmp[idx] : 0.0;
-            }
+        if (node.entry)
+            comps = UniformTable::EvaluateLookup(node.entry, ctx, tmp);
+        else if (!table->Evaluate(node.base, ctx, tmp, comps))
+            return out;
+        if (node.source == Source::Table) {
+            out.n = std::min(comps, 4);
+            for (int i = 0; i < out.n; i++)
+                out.v[i] = tmp[i];
+        } else if (node.source == Source::TablePart) {
+            out.v[0] = node.part < comps ? tmp[node.part] : 0.0;
+        } else {
+            const int dim = comps >= 16 ? 4 : comps >= 9 ? 3 : 2;
+            const int idx = node.column * dim + node.row;
+            out.v[0] = node.column < dim && node.row < dim && idx < comps ? tmp[idx] : 0.0;
         }
         return out;
     }
@@ -401,7 +519,7 @@ namespace perlin::jshader {
     Value CustomUniforms::Impl::Eval(Compiled& unit, int idx) {
         const Node& n = unit.pool[static_cast<size_t>(idx)];
         Value r;
-        auto num = [&](int child) {
+        const auto num = [&](int child) {
             return Eval(unit, child).v[0];
         };
         switch (n.kind) {
@@ -409,52 +527,65 @@ namespace perlin::jshader {
             r.v[0] = n.number;
             return r;
         case Node::Kind::Variable:
-            return Resolve(n.text);
+            return Resolve(n);
         case Node::Kind::Unary: {
             const double a = num(n.children[0]);
-            r.v[0] = n.text == "-" ? -a : (a == 0.0 ? 1.0 : 0.0);
+            r.v[0] = n.op == Op::Sub ? -a : (a == 0.0 ? 1.0 : 0.0);
             return r;
         }
         case Node::Kind::Binary: {
             const double a = num(n.children[0]);
-            if (n.text == "&&") {
+            if (n.op == Op::And) {
                 r.v[0] = (a != 0.0 && num(n.children[1]) != 0.0) ? 1.0 : 0.0;
                 return r;
             }
-            if (n.text == "||") {
+            if (n.op == Op::Or) {
                 r.v[0] = (a != 0.0 || num(n.children[1]) != 0.0) ? 1.0 : 0.0;
                 return r;
             }
             const double b = num(n.children[1]);
-            const std::string& o = n.text;
-            if (o == "+")
+            switch (n.op) {
+            case Op::Add:
                 r.v[0] = a + b;
-            else if (o == "-")
+                break;
+            case Op::Sub:
                 r.v[0] = a - b;
-            else if (o == "*")
+                break;
+            case Op::Mul:
                 r.v[0] = a * b;
-            else if (o == "/")
+                break;
+            case Op::Div:
                 r.v[0] = b == 0.0 ? 0.0 : a / b;
-            else if (o == "%")
+                break;
+            case Op::Mod:
                 r.v[0] = b == 0.0 ? 0.0 : std::fmod(a, b);
-            else if (o == "==")
+                break;
+            case Op::Equal:
                 r.v[0] = a == b;
-            else if (o == "!=")
+                break;
+            case Op::NotEqual:
                 r.v[0] = a != b;
-            else if (o == "<")
+                break;
+            case Op::Less:
                 r.v[0] = a < b;
-            else if (o == ">")
+                break;
+            case Op::Greater:
                 r.v[0] = a > b;
-            else if (o == "<=")
+                break;
+            case Op::LessEqual:
                 r.v[0] = a <= b;
-            else if (o == ">=")
+                break;
+            case Op::GreaterEqual:
                 r.v[0] = a >= b;
+                break;
+            default:
+                break;
+            }
             return r;
         }
         case Node::Kind::Call: {
-            const std::string& f = n.text;
             const size_t argc = n.children.size();
-            if (f == "if") {
+            if (n.op == Op::If) {
                 size_t i = 0;
                 for (; i + 1 < argc; i += 2)
                     if (num(n.children[i]) != 0.0)
@@ -463,129 +594,135 @@ namespace perlin::jshader {
                     return Eval(unit, n.children[i]);
                 return r;
             }
-            if (f == "vec2" || f == "vec3" || f == "vec4") {
-                const int want = f[3] - '0';
-                r.n = want;
-                for (int i = 0; i < want; i++)
+            if (n.op == Op::Vec2 || n.op == Op::Vec3 || n.op == Op::Vec4) {
+                r.n = n.op == Op::Vec2 ? 2 : n.op == Op::Vec3 ? 3 : 4;
+                for (int i = 0; i < r.n; i++)
                     r.v[i] = i < static_cast<int>(argc) ? num(n.children[static_cast<size_t>(i)]) : 0.0;
                 return r;
             }
-            std::vector<double> a;
-            a.reserve(n.children.size());
-            for (int c : n.children)
-                a.push_back(num(c));
-            auto arg = [&](size_t i) {
-                return i < a.size() ? a[i] : 0.0;
-            };
-            if (f == "in") {
-                r.v[0] = 0;
-                for (size_t i = 1; i < a.size(); i++)
-                    if (a[0] == a[i])
-                        r.v[0] = 1;
-                return r;
+            const size_t first = arguments.size();
+            for (const int c : n.children) {
+                const double value = num(c);
+                arguments.push_back(value);
             }
-            if (f == "smooth") {
-                int id = 0;
-                size_t base = 0;
-                if (a.size() >= 4) {
-                    id = static_cast<int>(a[0]);
-                    base = 1;
-                } else
-                    id = idx * 131 + static_cast<int>(reinterpret_cast<std::uintptr_t>(&unit) & 0xffff);
-                const double target = arg(base);
-                const double up = arg(base + 1), down = a.size() > base + 2 ? arg(base + 2) : arg(base + 1);
-                Smooth& s = smooth[id];
-                if (!s.init) {
-                    s.init = true;
-                    s.current = target;
-                }
-                const double time = target > s.current ? up : down;
-                const double dt = frame ? frame->frameTime : 0.016;
-                const double k = time <= 0.0 ? 1.0 : 1.0 - std::exp(-dt / time);
-                s.current += (target - s.current) * k;
-                r.v[0] = s.current;
-                return r;
-            }
-            if (f == "min") {
-                double m = arg(0);
-                for (size_t i = 1; i < a.size(); i++)
-                    m = std::min(m, a[i]);
-                r.v[0] = m;
-                return r;
-            }
-            if (f == "max") {
-                double m = arg(0);
-                for (size_t i = 1; i < a.size(); i++)
-                    m = std::max(m, a[i]);
-                r.v[0] = m;
-                return r;
-            }
-            if (f == "sin")
-                r.v[0] = std::sin(arg(0));
-            else if (f == "cos")
-                r.v[0] = std::cos(arg(0));
-            else if (f == "tan")
-                r.v[0] = std::tan(arg(0));
-            else if (f == "asin")
-                r.v[0] = std::asin(arg(0));
-            else if (f == "acos")
-                r.v[0] = std::acos(arg(0));
-            else if (f == "atan")
-                r.v[0] = std::atan(arg(0));
-            else if (f == "atan2")
-                r.v[0] = std::atan2(arg(0), arg(1));
-            else if (f == "sinh")
-                r.v[0] = std::sinh(arg(0));
-            else if (f == "cosh")
-                r.v[0] = std::cosh(arg(0));
-            else if (f == "tanh")
-                r.v[0] = std::tanh(arg(0));
-            else if (f == "sqrt")
-                r.v[0] = std::sqrt(std::max(0.0, arg(0)));
-            else if (f == "exp")
-                r.v[0] = std::exp(arg(0));
-            else if (f == "log")
-                r.v[0] = std::log(arg(0));
-            else if (f == "log10")
-                r.v[0] = std::log10(arg(0));
-            else if (f == "pow")
-                r.v[0] = std::pow(arg(0), arg(1));
-            else if (f == "abs")
-                r.v[0] = std::fabs(arg(0));
-            else if (f == "floor")
-                r.v[0] = std::floor(arg(0));
-            else if (f == "ceil")
-                r.v[0] = std::ceil(arg(0));
-            else if (f == "round")
-                r.v[0] = std::floor(arg(0) + 0.5);
-            else if (f == "trunc")
-                r.v[0] = std::trunc(arg(0));
-            else if (f == "frac")
-                r.v[0] = Fract(arg(0));
-            else if (f == "signum")
-                r.v[0] = arg(0) > 0 ? 1.0 : (arg(0) < 0 ? -1.0 : 0.0);
-            else if (f == "fmod")
-                r.v[0] = arg(1) == 0.0 ? 0.0 : arg(0) - arg(1) * std::floor(arg(0) / arg(1));
-            else if (f == "clamp")
-                r.v[0] = std::min(std::max(arg(0), arg(1)), arg(2));
-            else if (f == "lerp")
-                r.v[0] = arg(0) + (arg(1) - arg(0)) * arg(2);
-            else if (f == "toRad")
-                r.v[0] = arg(0) * 3.14159265358979323846 / 180.0;
-            else if (f == "toDeg")
-                r.v[0] = arg(0) * 180.0 / 3.14159265358979323846;
-            else if (f == "random")
-                r.v[0] = static_cast<double>(std::rand()) / RAND_MAX;
-            else if (f == "equals")
-                r.v[0] = std::fabs(arg(0) - arg(1)) <= arg(2);
-            else if (f == "between")
-                r.v[0] = arg(0) >= arg(1) && arg(0) <= arg(2);
-            else if (f == "float" || f == "int")
-                r.v[0] = f == "int" ? std::trunc(arg(0)) : arg(0);
+            r.v[0] = Call(unit, idx, std::span<const double>(arguments).subspan(first));
+            arguments.resize(first);
             return r;
         }
         }
         return r;
+    }
+
+    double CustomUniforms::Impl::Call(const Compiled& unit, int idx, std::span<const double> a) {
+        const auto arg = [&](size_t i) {
+            return i < a.size() ? a[i] : 0.0;
+        };
+        switch (unit.pool[static_cast<size_t>(idx)].op) {
+        case Op::In:
+            for (size_t i = 1; i < a.size(); i++)
+                if (a[0] == a[i])
+                    return 1;
+            return 0;
+        case Op::Smooth: {
+            int id = 0;
+            size_t base = 0;
+            if (a.size() >= 4) {
+                id = static_cast<int>(a[0]);
+                base = 1;
+            } else
+                id = idx * 131 + static_cast<int>(reinterpret_cast<std::uintptr_t>(&unit) & 0xffff);
+            const double target = arg(base);
+            const double up = arg(base + 1), down = a.size() > base + 2 ? arg(base + 2) : arg(base + 1);
+            Smooth& s = smooth[id];
+            if (!s.init) {
+                s.init = true;
+                s.current = target;
+            }
+            const double time = target > s.current ? up : down;
+            const double dt = frame ? frame->frameTime : 0.016;
+            const double k = time <= 0.0 ? 1.0 : 1.0 - std::exp(-dt / time);
+            s.current += (target - s.current) * k;
+            return s.current;
+        }
+        case Op::Min: {
+            double m = arg(0);
+            for (size_t i = 1; i < a.size(); i++)
+                m = std::min(m, a[i]);
+            return m;
+        }
+        case Op::Max: {
+            double m = arg(0);
+            for (size_t i = 1; i < a.size(); i++)
+                m = std::max(m, a[i]);
+            return m;
+        }
+        case Op::Sin:
+            return std::sin(arg(0));
+        case Op::Cos:
+            return std::cos(arg(0));
+        case Op::Tan:
+            return std::tan(arg(0));
+        case Op::Asin:
+            return std::asin(arg(0));
+        case Op::Acos:
+            return std::acos(arg(0));
+        case Op::Atan:
+            return std::atan(arg(0));
+        case Op::Atan2:
+            return std::atan2(arg(0), arg(1));
+        case Op::Sinh:
+            return std::sinh(arg(0));
+        case Op::Cosh:
+            return std::cosh(arg(0));
+        case Op::Tanh:
+            return std::tanh(arg(0));
+        case Op::Sqrt:
+            return std::sqrt(std::max(0.0, arg(0)));
+        case Op::Exp:
+            return std::exp(arg(0));
+        case Op::Log:
+            return std::log(arg(0));
+        case Op::Log10:
+            return std::log10(arg(0));
+        case Op::Pow:
+            return std::pow(arg(0), arg(1));
+        case Op::Abs:
+            return std::fabs(arg(0));
+        case Op::Floor:
+            return std::floor(arg(0));
+        case Op::Ceil:
+            return std::ceil(arg(0));
+        case Op::Round:
+            return std::floor(arg(0) + 0.5);
+        case Op::Trunc:
+            return std::trunc(arg(0));
+        case Op::Frac:
+            return Fract(arg(0));
+        case Op::Signum:
+            return arg(0) > 0 ? 1.0 : (arg(0) < 0 ? -1.0 : 0.0);
+        case Op::Fmod:
+            return arg(1) == 0.0 ? 0.0 : arg(0) - arg(1) * std::floor(arg(0) / arg(1));
+        case Op::Clamp:
+            return std::min(std::max(arg(0), arg(1)), arg(2));
+        case Op::Lerp:
+            return arg(0) + (arg(1) - arg(0)) * arg(2);
+        case Op::ToRad:
+            return arg(0) * 3.14159265358979323846 / 180.0;
+        case Op::ToDeg:
+            return arg(0) * 180.0 / 3.14159265358979323846;
+        case Op::Random:
+            return static_cast<double>(std::rand()) / RAND_MAX;
+        case Op::Equals:
+            return std::fabs(arg(0) - arg(1)) <= arg(2);
+        case Op::Between:
+            return arg(0) >= arg(1) && arg(0) <= arg(2);
+        case Op::Float:
+            return arg(0);
+        case Op::Int:
+            return std::trunc(arg(0));
+        default:
+            return 0;
+        }
     }
 
     void CustomUniforms::Evaluate(const FrameState& state, const UniformTable& table) {
@@ -593,6 +730,13 @@ namespace perlin::jshader {
         impl->table = &table;
         impl->stamp++;
         impl->depth = 0;
+        if (impl->bound != &table) {
+            impl->bound = &table;
+            for (Impl::Compiled& c : impl->items)
+                for (Node& node : c.pool)
+                    if (node.kind == Node::Kind::Variable)
+                        impl->Bind(node);
+        }
         for (Impl::Compiled& c : impl->items) {
             if (c.stamp == impl->stamp)
                 continue;
