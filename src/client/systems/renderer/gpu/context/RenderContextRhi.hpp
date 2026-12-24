@@ -321,6 +321,7 @@ namespace perlin {
         void CoalesceUiInstances(View view, bool preserveCull = false);
         void RecordUiCull(conduit::command_list& list);
         bool EnsureUiCull();
+        void PrepareUiCull();
         struct UiCullEntry {
             uint32_t command[5];
             uint32_t pad[3];

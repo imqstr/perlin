@@ -264,6 +264,7 @@ namespace perlin {
             gpu.EndFrame();
         }
 #endif
+        PrepareUiCull();
         return true;
     }
 
@@ -539,6 +540,14 @@ namespace perlin {
         modGpu.reset();
         gpu.Shutdown();
         initialized = false;
+    }
+
+    // Its pipeline compiles synchronously: do not wait for the first crowd.
+    void RenderContext_rhi::PrepareUiCull() {
+        if (!offscreen && !CpuEntityFallback() && features.On(gpu::GpuFeatures::EntityCull) &&
+            features.On(gpu::GpuFeatures::GpuUi) && UseMultiDraw() &&
+            gpu.Caps().features.draw_indirect_first_instance && gpu.RingStorage())
+            EnsureUiCull();
     }
 
     int RenderContext_rhi::ProgramIndex(Program program) const {
@@ -824,6 +833,7 @@ namespace perlin {
                 initialized = false;
                 return false;
             }
+            PrepareUiCull();
             return true;
         };
         bool ok = bringUp(id);
