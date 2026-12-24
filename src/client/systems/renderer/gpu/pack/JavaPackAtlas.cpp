@@ -45,31 +45,37 @@ namespace perlin::gpu {
             return nullptr;
         }
 
-        void BoxDown(const uint8_t* src, int sw, int sh, int sstride, uint8_t* dst, int dstride) {
-            const int dw = std::max(1, sw / 2), dh = std::max(1, sh / 2);
-            for (int y = 0; y < dh; y++)
-                for (int x = 0; x < dw; x++) {
-                    int sum[4] = {0, 0, 0, 0}, alphaSum = 0;
-                    for (int j = 0; j < 2; j++)
-                        for (int i = 0; i < 2; i++) {
-                            const int sx = std::min(sw - 1, x * 2 + i), sy = std::min(sh - 1, y * 2 + j);
-                            const uint8_t* p =
-                                src + static_cast<size_t>(sy) * sstride + static_cast<size_t>(sx) * 4;
-                            sum[0] += p[0] * p[3];
-                            sum[1] += p[1] * p[3];
-                            sum[2] += p[2] * p[3];
-                            sum[3] += p[3];
-                            alphaSum += p[3];
+        // Halves a tile of at least two pixels. Colours are weighted by alpha.
+        void BoxDown(const uint8_t* src, int size, size_t srcPitch, uint8_t* dst, size_t dstPitch) {
+            for (int y = 0; y < size / 2; y++)
+                for (int x = 0; x < size / 2; x++) {
+                    const uint8_t* row =
+                        src + static_cast<size_t>(y) * 2 * srcPitch + static_cast<size_t>(x) * 8;
+                    uint8_t* d = dst + static_cast<size_t>(y) * dstPitch + static_cast<size_t>(x) * 4;
+                    uint32_t p[4];
+                    std::memcpy(p, row, 8);
+                    std::memcpy(p + 2, row + srcPitch, 8);
+                    if ((p[0] & p[1] & p[2] & p[3]) >= 0xFF000000u) {
+                        constexpr uint32_t lanes = 0x00FF00FFu;
+                        uint32_t even = 0, odd = 0;
+                        for (const uint32_t pixel : p) {
+                            even += pixel & lanes;
+                            odd += pixel >> 8 & lanes;
                         }
-                    uint8_t* d = dst + static_cast<size_t>(y) * dstride + static_cast<size_t>(x) * 4;
-                    if (alphaSum > 0) {
-                        d[0] = static_cast<uint8_t>(sum[0] / alphaSum);
-                        d[1] = static_cast<uint8_t>(sum[1] / alphaSum);
-                        d[2] = static_cast<uint8_t>(sum[2] / alphaSum);
-                    } else {
-                        d[0] = d[1] = d[2] = 0;
+                        const uint32_t mean = (even >> 2 & lanes) | (odd >> 2 & lanes) << 8;
+                        std::memcpy(d, &mean, 4);
+                        continue;
                     }
-                    d[3] = static_cast<uint8_t>(sum[3] / 4);
+                    uint32_t sum[3] = {0, 0, 0}, alphaSum = 0;
+                    for (const uint32_t pixel : p) {
+                        const uint32_t alpha = pixel >> 24;
+                        for (int c = 0; c < 3; c++)
+                            sum[c] += (pixel >> (c * 8) & 255u) * alpha;
+                        alphaSum += alpha;
+                    }
+                    for (int c = 0; c < 3; c++)
+                        d[c] = alphaSum ? static_cast<uint8_t>(sum[c] / alphaSum) : 0;
+                    d[3] = static_cast<uint8_t>(alphaSum / 4);
                 }
         }
     }
@@ -180,44 +186,11 @@ namespace perlin::gpu {
         while ((tilePx >> (tileLevels + 1)) >= 2 && tileLevels < 4)
             tileLevels++;
         atlasLevels = tileLevels + 1;
-        std::vector<std::vector<uint8_t>> levels;
-        std::vector<std::pair<int, int>> sizes;
-        levels.emplace_back(static_cast<size_t>(W) * H * 4, 0);
-        sizes.emplace_back(W, H);
-        {
-            std::vector<uint8_t>& base = levels[0];
-            const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
-            for (int t = 0; t < atlasTiles; t++) {
-                const int gx = t % gridCols, gy = t / gridCols;
-                for (int y = 0; y < tilePx; y++)
-                    std::memcpy(
-                        &base[(static_cast<size_t>(gy * tilePx + y) * W + static_cast<size_t>(gx) * tilePx) *
-                              4],
-                        rgba + tileBytes * static_cast<size_t>(t) + static_cast<size_t>(y) * tilePx * 4,
-                        static_cast<size_t>(tilePx) * 4);
-            }
-        }
-        for (int l = 1; l <= tileLevels; l++) {
-            const int s = tilePx >> l, ps = tilePx >> (l - 1);
-            const int lw = gridCols * s, lh = gridRows * s;
-            levels.emplace_back(static_cast<size_t>(lw) * lh * 4, 0);
-            sizes.emplace_back(lw, lh);
-            const std::vector<uint8_t>& prev = levels[static_cast<size_t>(l) - 1];
-            const int pw = sizes[static_cast<size_t>(l) - 1].first;
-            for (int t = 0; t < atlasTiles; t++) {
-                const int gx = t % gridCols, gy = t / gridCols;
-                BoxDown(&prev[(static_cast<size_t>(gy * ps) * pw + static_cast<size_t>(gx) * ps) * 4], ps, ps,
-                        pw * 4,
-                        &levels[static_cast<size_t>(l)]
-                               [(static_cast<size_t>(gy * s) * lw + static_cast<size_t>(gx) * s) * 4],
-                        lw * 4);
-            }
-        }
         conduit::texture_desc td;
         td.format = conduit::format::rgba8_unorm;
         td.width = static_cast<uint32_t>(W);
         td.height = static_cast<uint32_t>(H);
-        td.mips = static_cast<uint32_t>(levels.size());
+        td.mips = static_cast<uint32_t>(atlasLevels);
         td.name = "pack atlas";
         td.usage = gpu.ScatterUsage();
         // Refresh an unchanged allocation through the normal ordered upload
@@ -239,10 +212,43 @@ namespace perlin::gpu {
             std::fprintf(stderr, "[javapack] atlas texture creation failed (%dx%d)\n", W, H);
             return;
         }
-        for (size_t l = 0; l < levels.size(); l++)
-            gpu.WriteTexture(atlas, 0, 0, 0, static_cast<uint32_t>(sizes[l].first),
-                             static_cast<uint32_t>(sizes[l].second), levels[l].data(), 0,
-                             static_cast<uint32_t>(l));
+        // A few rows of tiles at a time, or a copy of a large atlas would need several hundred megabytes.
+        const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
+        const int bandRows = std::clamp(
+            static_cast<int>((4u << 20) / (tileBytes * static_cast<size_t>(gridCols))), 1, gridRows);
+        std::vector<std::vector<uint8_t>> levels(static_cast<size_t>(atlasLevels));
+        for (int firstRow = 0; firstRow < gridRows; firstRow += bandRows) {
+            const int rows = std::min(bandRows, gridRows - firstRow);
+            const int first = firstRow * gridCols, last = std::min(atlasTiles, first + rows * gridCols);
+            for (int l = 0; l < atlasLevels; l++) {
+                const int s = tilePx >> l;
+                const size_t pitch = static_cast<size_t>(gridCols) * s * 4;
+                std::vector<uint8_t>& level = levels[static_cast<size_t>(l)];
+                level.resize(pitch * s * rows);
+                if (last < first + rows * gridCols)
+                    std::ranges::fill(level, uint8_t{0});
+                for (int t = first; t < last; t++) {
+                    const size_t column = static_cast<size_t>(t % gridCols),
+                                 row = static_cast<size_t>(t / gridCols - firstRow);
+                    uint8_t* tile = level.data() + row * s * pitch + column * s * 4;
+                    if (l == 0) {
+                        const uint8_t* source = rgba + tileBytes * static_cast<size_t>(t);
+                        for (int y = 0; y < s; y++)
+                            std::memcpy(tile + y * pitch, source + static_cast<size_t>(y) * s * 4,
+                                        static_cast<size_t>(s) * 4);
+                        continue;
+                    }
+                    const int larger = tilePx >> (l - 1);
+                    const size_t largerPitch = static_cast<size_t>(gridCols) * larger * 4;
+                    BoxDown(levels[static_cast<size_t>(l) - 1].data() + row * larger * largerPitch +
+                                column * larger * 4,
+                            larger, largerPitch, tile, pitch);
+                }
+                gpu.WriteTexture(atlas, 0, 0, static_cast<uint32_t>(firstRow * s),
+                                 static_cast<uint32_t>(gridCols * s), static_cast<uint32_t>(rows * s),
+                                 level.data(), 0, static_cast<uint32_t>(l));
+            }
+        }
     }
 
     bool JavaPack::AppendTiles(const uint8_t* rgba, int tilePx, int first, int tiles) {
@@ -271,7 +277,8 @@ namespace perlin::gpu {
                 for (int l = 1; l < atlasLevels; ++l) {
                     const int smaller = std::max(1, s / 2);
                     auto& next = result.emplace_back(static_cast<size_t>(smaller) * smaller * 4);
-                    BoxDown(pixels, s, s, s * 4, next.data(), smaller * 4);
+                    BoxDown(pixels, s, static_cast<size_t>(s) * 4, next.data(),
+                            static_cast<size_t>(smaller) * 4);
                     pixels = next.data();
                     s = smaller;
                 }
@@ -300,7 +307,7 @@ namespace perlin::gpu {
             auto& next = scratch[l & 1];
             const int smaller = std::max(1, s / 2);
             next.resize(static_cast<size_t>(smaller) * smaller * 4);
-            BoxDown(pixels, s, s, s * 4, next.data(), smaller * 4);
+            BoxDown(pixels, s, static_cast<size_t>(s) * 4, next.data(), static_cast<size_t>(smaller) * 4);
             pixels = next.data();
             s = smaller;
         }
