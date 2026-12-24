@@ -134,7 +134,7 @@ namespace perlin::particle {
             bool lit = true;
             bool valid = false;
             float fixedRadius = -1.0f;
-            bool constantMotion = false, constantAppearance = false;
+            bool constantEmitter = false, constantMotion = false, constantAppearance = false;
         };
 
         struct Emitter {

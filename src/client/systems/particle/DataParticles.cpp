@@ -33,9 +33,12 @@ namespace perlin::particle {
                 return molang::Expr::Constant(j->NumberOr());
             if (j->IsBool())
                 return molang::Expr::Constant(j->BoolOr() ? 1.0 : 0.0);
-            if (j->IsString())
-                return molang::Expr::Parse(j->StringOrEmpty());
-            return nullptr;
+            if (!j->IsString())
+                return nullptr;
+            auto expression = molang::Expr::Parse(j->StringOrEmpty());
+            // Compiles the batch while loading, not when the first particles are drawn.
+            (void)expression->Batch();
+            return expression;
         }
 
         double Num(const ExprPtr& e, molang::Scope& scope, double fallback) {
@@ -428,6 +431,9 @@ namespace perlin::particle {
                                allConstant(d.uvSize) && allConstant(d.baseUv) && allConstant(d.sizeUv) &&
                                constant(d.maxFrame) && constant(d.fps) && constant(d.interpolant) &&
                                allConstant(d.color);
+        d.constantEmitter = d.curves.empty() && d.perUpdate.empty() && constant(d.activeTime) &&
+                            constant(d.sleepTime) && constant(d.activation) && constant(d.expiration) &&
+                            constant(d.instantCount) && constant(d.steadyRate) && constant(d.steadyMax);
         d.valid = true;
         defs[d.identifier] = std::move(d);
     }
@@ -485,6 +491,7 @@ namespace perlin::particle {
     void DataParticles::Prepare(molang::Scope& scope, const Emitter& e, const Particle* p) const {
         const auto& sym = ParticleSymbols();
         auto& vars = scope.variables;
+        vars.reserve(sym.size() + e.variables.size() + e.def->curves.size());
         uint64_t seed = 0xcbf29ce484222325ull;
         for (float r : e.random)
             seed = Mix(seed, r);
@@ -492,13 +499,11 @@ namespace perlin::particle {
         if (p) {
             // Emitter variables are read through the parent table; writes and
             // curve results stay in this particle's scope.
-            vars.clear();
             scope.parent = &e.variables;
             const double values[12] = {e.age,        e.lifetime,   e.random[0],  e.random[1],
                                        e.random[2],  e.random[3],  p->age,       p->lifetime,
                                        p->random[0], p->random[1], p->random[2], p->random[3]};
-            for (size_t i = 0; i < 12; ++i)
-                vars.SetNumber(sym[i], values[i]);
+            vars.AssignNumbers(sym, values);
             for (float r : p->random)
                 seed = Mix(seed, r);
             seed = Mix(seed, p->age);
@@ -687,8 +692,7 @@ namespace perlin::particle {
         for (const ExprPtr& c : d.creation)
             if (c)
                 c->Eval(scope);
-        for (const auto& [name, value] : scope.variables)
-            live.e.variables[name] = value;
+        live.e.variables = scope.variables;
         live.e.lifetime = d.activeTime ? d.activeTime->Number(scope) : 10.0;
         emitters.push_back(std::move(live));
         return true;
@@ -866,19 +870,21 @@ namespace perlin::particle {
 
     void DataParticles::Update(float dt, const DataWorld& world) {
         dt = std::min(dt, 0.1f);
+        molang::Scope scope;
         for (Live& live : emitters) {
             Emitter& e = live.e;
             const Def& d = *e.def;
             if (e.done)
                 continue;
-            molang::Scope scope;
-            Prepare(scope, e, nullptr);
+            if (!d.constantEmitter)
+                Prepare(scope, e, nullptr);
             for (const ExprPtr& u : d.perUpdate)
                 if (u)
                     u->Eval(scope);
-            for (const auto& [name, value] : scope.variables)
-                if (!name.starts_with("emitter_"))
-                    e.variables[name] = value;
+            if (!d.perUpdate.empty() || !d.curves.empty())
+                for (auto it = scope.variables.begin(); it != scope.variables.end(); ++it)
+                    if (!it->first.starts_with("emitter_"))
+                        e.variables.Ref(it.id()) = it->second;
             const double before = e.age;
             e.age += dt;
             bool active = true;
@@ -980,7 +986,6 @@ namespace perlin::particle {
                               : nullptr;
             bool dead = false;
             if (owner) {
-                molang::Scope scope;
                 const auto found = d.constantMotion ? groups.end() : groups.find(p.def);
                 const Group* group = found == groups.end() ? nullptr : &found->second;
                 const uint32_t row = rowOf[i];
