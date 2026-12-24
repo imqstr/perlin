@@ -485,6 +485,22 @@ TEST_F(AttachableTest, PackAnimationsOverrideTheDefaults) {
     EXPECT_EQ(javaOverrides.Find("animation.test"), nullptr);
 }
 
+TEST(ResourceNames, KeepOnlyWhatNeverChanges) {
+    molang::Scope scope;
+    std::string buffer;
+    const auto read = [&](const char* text) {
+        return entity::ResourceName(molang::Expr::Parse(text)).read(scope, buffer);
+    };
+    EXPECT_EQ(read("Texture.Default_Outer"), "default_outer");
+    EXPECT_EQ(read("1 ? Geometry.baby : Geometry.default"), "baby");
+    EXPECT_EQ(read("2"), "default");
+    EXPECT_EQ(entity::ResourceName().read(scope, buffer), "default");
+    const entity::ResourceName chosen(molang::Expr::Parse("v.small ? Geometry.Baby : Geometry.adult"));
+    EXPECT_EQ(chosen.read(scope, buffer), "adult");
+    scope.variables["small"] = molang::Value::Num(1);
+    EXPECT_EQ(chosen.read(scope, buffer), "baby");
+}
+
 TEST_F(AttachableTest, KeyFramesAreInterpolated) {
     attachable::AnimationLibrary lib;
     lib.LoadAnimations(R"({"animations": {"animation.t": {"loop": true, "bones": {"Arm": {

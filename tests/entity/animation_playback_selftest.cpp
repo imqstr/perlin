@@ -50,6 +50,7 @@ namespace {
         Pose pose;
         std::vector<std::string> effects;
         double now = 0;
+        uint64_t source = 0;
 
         explicit Actor(const std::string& animations, const std::string& controllers = "") {
             library.LoadAnimations("{\"animations\":{" + animations + "}}");
@@ -75,7 +76,8 @@ namespace {
                                 },
                                 [this](const ParticleCue& cue) {
                                     effects.push_back(cue.effect);
-                                }};
+                                },
+                                source};
             playback.Play(find(name), frame, weight, pose);
             return pose;
         }
@@ -282,6 +284,20 @@ TEST(AnimationPlayback, OneChangeOfStateInAFrame) {
     actor.frame("c", 0.3);
     EXPECT_EQ(actor.playback.State(), "c");
     EXPECT_EQ(actor.scope.variables["log"].n, 1234);
+}
+
+TEST(AnimationPlayback, FollowsAControllerThatWasReadAgain) {
+    Actor actor(R"("one":{"loop":true,"bones":{"arm":{"rotation":[10,0,0]}}},
+        "two":{"loop":true,"bones":{"arm":{"rotation":[20,0,0]}}})",
+                R"("c":{"states":{"default":{"animations":["one"]}}})");
+    actor.source = 1;
+    EXPECT_EQ(turn(actor.frame("c", kFrame)), 10);
+    EXPECT_EQ(turn(actor.frame("c", kFrame)), 10);
+    actor.library.LoadControllers(
+        R"({"animation_controllers":{"c":{"states":{"default":{"animations":["one","two"]}}}}})");
+    EXPECT_EQ(turn(actor.frame("c", kFrame)), 30);
+    actor.library.LoadControllers(R"({"animation_controllers":{"c":{"states":{"other":{}}}}})");
+    EXPECT_TRUE(actor.frame("c", kFrame).empty());
 }
 
 TEST(AnimationPlayback, LoopsCountAsFinishedAfterOnePass) {
