@@ -191,5 +191,6 @@ namespace perlin {
         bool buttonsValid = false;
         RenderContext* buttonOwner = nullptr;
         std::vector<ButtonDraw> buttonDraws;
+        size_t drawsBelowStick = 0;
     };
 }

@@ -518,18 +518,57 @@ namespace perlin {
             }
         }
 
+        const auto have = [&](int sprite) {
+            return sprites[sprite].id != 0;
+        };
+        const auto onSheet = [](UiVertex vertex, const Sprite& sprite) {
+            if (sprite.region.x) {
+                vertex.u = (sprite.region.x + vertex.u * sprite.w) / TouchAtlas::side;
+                vertex.v = (sprite.region.y + vertex.v * sprite.h) / TouchAtlas::side;
+            }
+            return vertex;
+        };
+        const float base = std::clamp(state.opacity, 0.2f, 1.0f);
+        // A held stick moves in every frame, so it is drawn apart from the buttons.
+        const bool stickApart =
+            !editing && !state.dpad && stickActive && !stickHidden && have(Frame) && have(Knob);
+        std::array<Mesh, 2> stick;
+        std::array<uint32_t, 2> stickSheets{};
+        if (stickApart) {
+            const float knobRadius = stickR * 0.46f;
+            stick[0].vertices.reserve(8);
+            stick[0].indices.reserve(12);
+            const auto add = [&](Mesh& mesh, int sprite, float cx, float cy, float half) {
+                mesh.Quad(cx - half, cy - half, cx + half, cy + half, 0.0f, 0.0f, 1.0f, 1.0f,
+                          Pack(1, 1, 1, base));
+                for (auto vertex = mesh.vertices.end() - 4; vertex != mesh.vertices.end(); ++vertex)
+                    *vertex = onSheet(*vertex, sprites[sprite]);
+            };
+            stickSheets = {sprites[Frame].id, sprites[Knob].id};
+            add(stick[0], Frame, stickX, stickY, stickR);
+            add(stick[stickSheets[0] == stickSheets[1] ? 0 : 1], Knob, stickX + knobX, stickY + knobY,
+                knobRadius);
+        }
+        const auto submitStick = [&] {
+            for (size_t i = 0; i < stick.size(); ++i)
+                SubmitMesh(renderer, stick[i], stickSheets[i]);
+        };
         // Aiming changes independently of the buttons. Keep the ring transient
         // and last in draw order, including when a finger is held still.
         const auto submitButtons = [&] {
-            for (const auto& button : buttonDraws) {
+            for (size_t i = 0; i < buttonDraws.size(); ++i) {
+                if (i == drawsBelowStick)
+                    submitStick();
                 UiDraw draw;
-                draw.mesh = button.mesh;
-                draw.texture = button.texture;
+                draw.mesh = buttonDraws[i].mesh;
+                draw.texture = buttonDraws[i].texture;
                 draw.premultiplied = true;
                 renderer.UiSubmit(UiLayer::Top, draw);
             }
+            if (drawsBelowStick == buttonDraws.size())
+                submitStick();
         };
-        const bool cacheable = !editing && (state.dpad || !stickActive);
+        const bool cacheable = !editing && (state.dpad || !stickActive || stickApart);
         const ButtonVisuals visuals{down,          dpadDir,      stickActive,    state.flying,
                                     state.inWater, state.riding, themed,         ui::McFont::JavaMetrics(),
                                     state.opacity, discTexture,  font.Version(), font.Revision()};
@@ -597,15 +636,11 @@ namespace perlin {
                 pen += static_cast<float>(g.advance);
             }
         };
-        auto have = [&](int sprite) {
-            return sprites[sprite].id != 0;
-        };
         const auto dim = [&](bool hidden) {
             return hidden ? 0.35f : 1.0f;
         };
 
-        const float base = std::clamp(state.opacity, 0.2f, 1.0f);
-        const bool stickShown = !stickHidden || editing;
+        const bool stickShown = (!stickHidden || editing) && !stickApart;
         if (state.dpad && stickShown) {
             const float c = dpadCell;
             const float pitch = dpadPitch;
@@ -862,6 +897,7 @@ namespace perlin {
             for (const auto& old : buttonDraws)
                 renderer.UiDestroyMesh(old.mesh);
         buttonDraws.clear();
+        drawsBelowStick = SIZE_MAX;
         buttonOwner = &renderer;
         renderedButtons = visuals;
         buttonsValid = cacheable;
@@ -888,6 +924,10 @@ namespace perlin {
         button(top, topTexture);
         button(guiTop, guiTexture);
         button(guiFull, guiSheetFull);
+        if (buttonsValid)
+            drawsBelowStick = buttonDraws.size();
+        else
+            submitStick();
         Mesh batch;
         uint32_t sheet = 0;
         const auto flush = [&] {
@@ -913,11 +953,8 @@ namespace perlin {
                 continue;
             }
             const auto first = static_cast<uint32_t>(batch.vertices.size());
-            for (auto vertex : iconMesh.vertices) {
-                vertex.u = (sprite.region.x + vertex.u * sprite.w) / TouchAtlas::side;
-                vertex.v = (sprite.region.y + vertex.v * sprite.h) / TouchAtlas::side;
-                batch.vertices.push_back(vertex);
-            }
+            for (const auto& vertex : iconMesh.vertices)
+                batch.vertices.push_back(onSheet(vertex, sprite));
             for (auto index : iconMesh.indices)
                 batch.indices.push_back(first + index);
         }
