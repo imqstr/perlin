@@ -955,11 +955,11 @@ TEST(JavaPhysics, PistonHeadShaftsAreNotCentered) {
 }
 
 TEST(JavaPhysics, AimsAtTheBoxesOfTheClient) {
-    const auto aim = [](int id, int meta, std::map<std::array<int, 3>, uint16_t> near = {}) {
+    const auto aim = [](int id, int meta, std::map<std::array<int, 3>, uint16_t> nearby = {}) {
         return SelectionBoxes(static_cast<uint16_t>(id << 4 | meta), 0, 0, 0,
                               [&](int x, int y, int z) -> uint16_t {
-                                  const auto found = near.find({x, y, z});
-                                  return found == near.end() ? 0 : found->second;
+                                  const auto found = nearby.find({x, y, z});
+                                  return found == nearby.end() ? 0 : found->second;
                               });
     };
     struct Sample {

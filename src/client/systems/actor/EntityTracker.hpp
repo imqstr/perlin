@@ -477,6 +477,8 @@ namespace perlin::entity {
         void SetFlagsExtended(uint64_t rid, uint64_t flags);
         void SetCrawling(uint64_t rid, bool crawling);
         void SetScale(uint64_t rid, float scale);
+        // The local player's own attack moves an empty boat before the server answers.
+        void PushBoat(uint64_t rid, glm::dvec3 velocity);
         void SetBoundingBox(uint64_t rid, float width, float height);
         void SetNameTag(uint64_t rid, const std::string& nameTag);
         void SetAlwaysShowNameTag(uint64_t rid, bool alwaysShow);

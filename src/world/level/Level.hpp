@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include "world/movement/java/1.8.9/AimedBounds.hpp"
 #include "util/FairSharedMutex.hpp"
 #include <optional>
 #include <span>
@@ -189,6 +190,10 @@ namespace perlin {
         uint32_t JavaProtocol() const {
             return javaProtocol.load(std::memory_order_acquire);
         }
+        // Aiming only reads the level, but 1.8.9 changes these boxes as it aims.
+        physics::java189::AimedBounds& JavaAimedBounds() const {
+            return javaAimedBounds;
+        }
         bool HasJavaStates() const {
             return javaStateEnabled.load(std::memory_order_acquire);
         }
@@ -321,6 +326,7 @@ namespace perlin {
         std::vector<physics::java1201::PistonCell> activePistons;
         std::atomic<bool> javaStateEnabled{false};
         std::atomic<uint32_t> javaProtocol{0};
+        mutable physics::java189::AimedBounds javaAimedBounds;
         std::atomic<uint64_t> changeCounter{0};
         // Starts at a value no other level has used, so a renderer that remembers (level, counter)
         // sees a new level even when it is allocated at the address of the one before it (leaving one

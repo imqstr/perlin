@@ -283,7 +283,9 @@ namespace perlin {
         }
         game.Player().ownAttributes["minecraft:movement"] = 0.1f;
         game.javaPlayer.ResetAttributes();
-        play.sprintState.reset();
+        // 1.8.9 copies the flags of the old player, so the new one sprints until its first tick.
+        const bool wasSprinting = play.sentSprint && game.javaSession->Rules().respawnsBeforePosition;
+        play.sprintState = wasSprinting ? std::optional(true) : std::nullopt;
         game.Movement().DismountJava();
         play.passengers.clear();
         play.eyeHeight = 1.62f;

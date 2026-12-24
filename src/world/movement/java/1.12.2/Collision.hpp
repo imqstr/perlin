@@ -26,7 +26,7 @@ namespace perlin::physics::java1122 {
                 const auto neighbor = get(bx, by, bz);
                 return NewOpaqueCube(java189::BlockId(neighbor)) ? uint16_t(1 << 4) : map(neighbor);
             },
-            java189::Connects1122);
+            java189::Connects1122, true);
         const auto adjacent = [&](int dx, int dy, int dz) {
             return java189::BlockId(get(x + dx, y + dy, z + dz));
         };

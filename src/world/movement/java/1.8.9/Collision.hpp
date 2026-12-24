@@ -8,7 +8,7 @@
 namespace perlin::physics::java189 {
     template <class Get>
     BlockShape LegacyCollision(uint16_t state, int x, int y, int z, const Get& get,
-                               ConnectionRule joins = Connects) {
+                               ConnectionRule joins = Connects, bool matchesDoorHalves = false) {
         BlockShape s;
         const int id = BlockId(state), m = Meta(state);
         s.isAir = id == 0;
@@ -98,7 +98,11 @@ namespace perlin::physics::java189 {
         }
         if (Door(id)) {
             const auto lower = (m & 8) ? at(0, -1, 0) : state, upper = (m & 8) ? state : at(0, 1, 0);
-            const int l = BlockId(lower) == id ? Meta(lower) : 0, u = BlockId(upper) == id ? Meta(upper) : 8;
+            // 1.8.9 reads the other half without checking that it is a door.
+            const auto half = [&](uint16_t raw, int missing) {
+                return matchesDoorHalves && BlockId(raw) != id ? missing : Meta(raw);
+            };
+            const int l = half(lower, 0), u = half(upper, 8);
             // Metadata directions: east, south, west, north. Closed panels occupy the opposite edge.
             int side = l & 3;
             if (l & 4)
@@ -233,10 +237,15 @@ namespace perlin::physics::java189 {
         case 54:
         case 146:
         case 130: {
-            const bool paired = id != 130;
-            add(paired && adjacent(-1, 0) == id ? 0 : 0.0625, 0, paired && adjacent(0, -1) == id ? 0 : 0.0625,
-                paired && adjacent(1, 0) == id ? 1 : 0.9375, 0.875,
-                paired && adjacent(0, 1) == id ? 1 : 0.9375);
+            // Only the first neighbour counts.
+            constexpr int sides[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+            const auto pair =
+                id == 130 ? std::end(sides) : std::ranges::find_if(sides, [&](const auto& side) {
+                    return adjacent(side[0], side[1]) == id;
+                });
+            const int dx = pair == std::end(sides) ? 0 : (*pair)[0],
+                      dz = pair == std::end(sides) ? 0 : (*pair)[1];
+            add(dx < 0 ? 0 : 0.0625, 0, dz < 0 ? 0 : 0.0625, dx > 0 ? 1 : 0.9375, 0.875, dz > 0 ? 1 : 0.9375);
             break;
         }
         case 60:

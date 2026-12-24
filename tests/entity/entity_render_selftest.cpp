@@ -204,6 +204,45 @@ TEST(EntityRender, JavaImpulsePrediction) {
     EXPECT_FALSE(tracker.PredictJavaImpulse(target, {})) << "discard impulse after runtime ID reuse";
 }
 
+TEST(EntityRender, Java189VehiclesFollowTheServerSlowly) {
+    entity::EntityTracker tracker;
+    tracker.UseJavaSystems(java::Version::Release189);
+    const auto add = [&](uint64_t id, const char* type) {
+        tracker.AddEntity(id, static_cast<int64_t>(id), type, {}, 0, 0, 0, 0, 1, 0, 0, 0, true);
+    };
+    const auto at = [&](uint64_t id) {
+        entity::Entity found;
+        EXPECT_TRUE(tracker.Find(id, found));
+        return found.pos.x;
+    };
+    add(1, "minecraft:boat");
+    add(2, "minecraft:minecart");
+    add(3, "minecraft:pig");
+    tracker.TickInterpolation();
+    tracker.SetMotion(1, {0.5, 0, 0});
+    for (uint64_t id = 1; id <= 3; ++id)
+        tracker.MoveJava(id, {id == 1 ? 8.0 : 15.0, 0, 0}, true, true, std::nullopt, std::nullopt, false);
+    for (int tick = 1; tick <= 8; ++tick) {
+        tracker.TickInterpolation();
+        EXPECT_NEAR(at(1), tick, 1e-9) << "a boat takes eight ticks";
+        EXPECT_NEAR(at(2), std::min(tick * 3, 15), 1e-9) << "a minecart takes five";
+        EXPECT_NEAR(at(3), std::min(tick * 5, 15), 1e-9) << "a mob takes three";
+    }
+    tracker.TickInterpolation();
+    EXPECT_DOUBLE_EQ(at(1), 8.5) << "an empty boat drifts on";
+    tracker.TickInterpolation();
+    EXPECT_DOUBLE_EQ(at(1), 8.5 + 0.5 * 0.9900000095367432);
+
+    tracker.MoveJava(3, {15.03, 0, 0}, false, true, 0.f, 0.f, false);
+    for (int tick = 0; tick < 3; ++tick)
+        tracker.TickInterpolation();
+    EXPECT_DOUBLE_EQ(at(3), 15) << "the client ignores a teleport this short";
+    tracker.MoveJava(3, {1, 0, 0}, true, true, std::nullopt, std::nullopt, false);
+    for (int tick = 0; tick < 3; ++tick)
+        tracker.TickInterpolation();
+    EXPECT_DOUBLE_EQ(at(3), 16.03) << "but still counts from it";
+}
+
 TEST(EntityRender, JavaVehiclePrediction) {
     entity::EntityTracker tracker;
     tracker.UseJavaSystems(java::Version::Release1201);

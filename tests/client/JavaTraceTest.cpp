@@ -90,6 +90,9 @@ namespace perlin::test {
                         SetKeys(std::stoi(std::string(body)));
                         break;
                     case 'I':
+                        // The slot key belongs to a frame before the inventory opens.
+                        if (slotKey >= 0)
+                            Frame(0.0f);
                         if (body == "1") {
                             session.Inventory().Open();
                             rig.input.SetCaptured(false);

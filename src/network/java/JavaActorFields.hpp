@@ -23,6 +23,8 @@ namespace perlin::java {
         ArmorStand,
         Wool,
         SlimeSize,
+        ElderGuardian,
+        WitherSkeleton,
         Item,
         FramedItem,
         FrameRotation,
@@ -119,6 +121,16 @@ namespace perlin::java {
         constexpr bool Slime(const Target& target) {
             return target.type == "minecraft:slime" || target.type == "minecraft:magma_cube";
         }
+        constexpr bool Skeleton(const Target& target) {
+            return target.type == "minecraft:skeleton";
+        }
+        constexpr bool Guardian(const Target& target) {
+            return target.type == "minecraft:guardian";
+        }
+        constexpr std::optional<int32_t> ElderBit(int32_t value) {
+            constexpr int32_t elder = 4;
+            return (value & elder) != 0;
+        }
         constexpr bool Item(const Target& target) {
             return target.type == "minecraft:item";
         }
@@ -186,6 +198,8 @@ namespace perlin::java {
                 {12, Byte, Kind::Baby, Animal189, NegativeAge},
                 {16, Byte, Kind::Wool, Sheep},
                 {16, Byte, Kind::SlimeSize, Slime},
+                {13, Byte, Kind::WitherSkeleton, Skeleton},
+                {16, Int, Kind::ElderGuardian, Guardian, ElderBit},
                 {23, String, Kind::CommandText, Minecart},
                 {24, String, Kind::CommandOutput, Minecart},
             };

@@ -4,6 +4,7 @@
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include "network/java/1.20.1/Java1201.hpp"
 #include "network/java/1.20.1/Java1201Play.hpp"
+#include "network/java/1.8.9/ActorSizes.hpp"
 #include "network/java/JavaActorTypes.hpp"
 #include "network/java/JavaChat.hpp"
 #include "network/java/JavaLegacyBlocks.hpp"
@@ -185,6 +186,7 @@ namespace perlin::java {
                     return FindActorType(id, actor_types::objects);
                 },
             .boatBox = {1.5f, .6f},
+            .mobBox = v189::SizeOf,
             .equipmentSlot =
                 [](Reader& in) {
                     const int slot = static_cast<int16_t>(in.U16());

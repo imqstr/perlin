@@ -1,6 +1,7 @@
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/multiplayer/java/VersionActions.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
+#include "network/java/1.8.9/ActorSizes.hpp"
 #include "network/java/JavaChunks.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
 #include "network/java/JavaPlayState.hpp"
@@ -531,6 +532,12 @@ namespace perlin {
                 break;
             case Kind::Baby:
                 setFlag(entity::flag::Baby, on);
+                // Baby zombies are as large as the others on the 1.8.9 client.
+                if (rules.legacy && rules.legacy->mobBox && !java::metadata::Zombie189({e.type})) {
+                    const auto [width, height] = rules.legacy->mobBox(e.type);
+                    const float size = on ? 0.5f : 1.0f;
+                    entities.SetBoundingBox(eid, width * size, height * size);
+                }
                 break;
             case Kind::ArmorStand: {
                 // Marker stands are point-sized, including for label placement and targeting.
@@ -541,6 +548,17 @@ namespace perlin {
             case Kind::Wool:
                 entities.SetVariant(eid, std::nullopt, std::nullopt, field.integer & 15);
                 setFlag(entity::flag::Sheared, (field.integer & 16) != 0);
+                break;
+            case Kind::ElderGuardian: {
+                const auto [width, height] = on ? java::v189::elderGuardianSize : java::v189::SizeOf(e.type);
+                entities.SetBoundingBox(eid, width, height);
+                break;
+            }
+            case Kind::WitherSkeleton:
+                if (on) {
+                    const auto [width, height] = java::v189::witherSkeletonSize;
+                    entities.SetBoundingBox(eid, width, height);
+                }
                 break;
             case Kind::SlimeSize:
                 entities.SetScale(eid, static_cast<float>(std::clamp(field.integer, 1, 127)));
