@@ -1,8 +1,8 @@
 #include "client/systems/renderer/gpu/device/GpuCore.hpp"
 #include "client/systems/renderer/gpu/device/SubmissionPlanning.hpp"
 #include "client/systems/renderer/gpu/transfer/AtlasMipCache.hpp"
+#include <gtest/gtest.h>
 #include <array>
-#include <cstdio>
 #include <cstring>
 #include <random>
 #include <vector>
@@ -10,13 +10,8 @@
 using namespace perlin::gpu;
 using namespace conduit;
 namespace {
-    int failures = 0;
-    void Check(bool ok, const char* label) {
-        std::printf("%s %s\n", ok ? "ok  " : "FAIL", label);
-        failures += !ok;
-    }
 
-    void Planner() {
+    TEST(GpuSubmission, PlansCopies) {
         std::mt19937 rng(12345);
         bool dirtyOk = true, lookupOk = true;
         for (size_t trial = 0; trial < 10000; ++trial) {
@@ -54,7 +49,8 @@ namespace {
                 lookupOk &= ref == submission::FindStagingBatch(std::span<const Batch>(batches), at);
             }
         }
-        bool partitionsOk = true;
+        SCOPED_TRACE("10000 randomized bounded copy recording partitions preserve every group exactly once");
+
         for (size_t trial = 0; trial < 10000; ++trial) {
             struct Group {
                 size_t first, end;
@@ -70,38 +66,45 @@ namespace {
             std::array<submission::WorkRange, 4> jobs{};
             const size_t count = submission::PartitionGroups(std::span<const Group>(groups), jobs);
             size_t cursor = 0;
-            partitionsOk &= count == std::min(n, jobs.size());
+            EXPECT_EQ(count, std::min(n, jobs.size()));
             for (size_t i = 0; i < count; ++i) {
-                partitionsOk &= jobs[i].first == cursor && jobs[i].end > cursor && jobs[i].end <= n;
+                EXPECT_EQ(jobs[i].first, cursor);
+                EXPECT_GT(jobs[i].end, cursor);
+                EXPECT_LE(jobs[i].end, n);
                 cursor = jobs[i].end;
             }
-            partitionsOk &= cursor == n;
+            EXPECT_EQ(cursor, n);
         }
-        Check(partitionsOk,
-              "10000 randomized bounded copy recording partitions preserve every group exactly once");
-        Check(dirtyOk, "10000 randomized cave visibility updates reconstruct the new mirror");
-        Check(lookupOk, "320000 staging batch lookups agree with linear reference");
+
+        EXPECT_TRUE(dirtyOk) << "10000 randomized cave visibility updates reconstruct the new mirror";
+        EXPECT_TRUE(lookupOk) << "320000 staging batch lookups agree with linear reference";
         submission::CopyRange a{{1}, {2}, 8, 12, 4};
-        Check(submission::MergeCopy(a, {{1}, {2}, 12, 16, 8}) && a.bytes == 12,
-              "contiguous source and destination ranges merge");
-        Check(!submission::MergeCopy(a, {{1}, {2}, 8, 24, 8}) && a.bytes == 12,
-              "overlapping writes cannot merge");
-        Check(!submission::MergeCopy(a, {{1}, {3}, 20, 24, 8}), "different staging buffers cannot merge");
-        Check(submission::DrawBound(63, 128) == 63 && submission::CountFits(63, 128, 64) &&
-                  !submission::CountFits(65, 128, 64) && !submission::CountFits(65, 64, 128),
-              "counted draw bound respects actual record count and hardware limit");
+        EXPECT_TRUE(submission::MergeCopy(a, {{1}, {2}, 12, 16, 8}))
+            << "contiguous source and destination ranges merge";
+        EXPECT_EQ(a.bytes, 12);
+        EXPECT_FALSE(submission::MergeCopy(a, {{1}, {2}, 8, 24, 8})) << "overlapping writes cannot merge";
+        EXPECT_EQ(a.bytes, 12);
+        EXPECT_FALSE(submission::MergeCopy(a, {{1}, {3}, 20, 24, 8}))
+            << "different staging buffers cannot merge";
+        EXPECT_EQ(submission::DrawBound(63, 128), 63)
+            << "counted draw bound respects actual record count and hardware limit";
+        EXPECT_TRUE(submission::CountFits(63, 128, 64));
+        EXPECT_FALSE(submission::CountFits(65, 128, 64));
+        EXPECT_FALSE(submission::CountFits(65, 64, 128));
         indexed_draw_range draw{{1}, 0, 3};
-        Check(merge_indexed_draw_ranges(draw, {{1}, 60, 4}, 7) && draw.count == 7 &&
-                  !merge_indexed_draw_ranges(draw, {{1}, 140, 1}, 7),
-              "indirect merge preserves hardware limit");
+        EXPECT_TRUE(merge_indexed_draw_ranges(draw, {{1}, 60, 4}, 7))
+            << "indirect merge preserves hardware limit";
+        EXPECT_EQ(draw.count, 7);
+        EXPECT_FALSE(merge_indexed_draw_ranges(draw, {{1}, 140, 1}, 7));
     }
 
-    void TexturePlanner() {
+    TEST(GpuSubmission, PlansTextureCopies) {
         struct R {
             uint32_t x, y, width, height;
         };
         std::mt19937 rng(83721);
-        bool ok = true;
+        SCOPED_TRACE("12000 randomized exact rectangle-overlap checks plus 10000 touching disjoint strips");
+
         for (size_t trial = 0; trial < 12000; ++trial) {
             std::vector<R> rects;
             for (unsigned j = 0, n = rng() % 150; j < n; ++j) {
@@ -128,7 +131,7 @@ namespace {
                     reference |= a.x < uint64_t{b.x} + b.width && b.x < uint64_t{a.x} + a.width &&
                                  a.y < uint64_t{b.y} + b.height && b.y < uint64_t{a.y} + a.height;
                 }
-            ok &= reference == submission::OverlappingRects(std::span<const R* const>(sorted));
+            EXPECT_EQ(reference, submission::OverlappingRects(std::span<const R* const>(sorted)));
         }
         std::vector<R> vertical(10000);
         std::vector<const R*> sorted;
@@ -136,10 +139,10 @@ namespace {
             vertical[i] = {0, static_cast<uint32_t>(i * 2), 4, 2};
             sorted.push_back(&vertical[i]);
         }
-        ok &= !submission::OverlappingRects(std::span<const R* const>(sorted));
+        EXPECT_FALSE(submission::OverlappingRects(std::span<const R* const>(sorted)));
         vertical.back().y--;
-        ok &= submission::OverlappingRects(std::span<const R* const>(sorted));
-        Check(ok, "12000 randomized exact rectangle-overlap checks plus 10000 touching disjoint strips");
+        EXPECT_TRUE(submission::OverlappingRects(std::span<const R* const>(sorted)));
+
         AnimatedMipCache cache(640, 3);
         unsigned builds = 0;
         const auto get = [&](uint64_t key, size_t size = 100) -> const TileMips& {
@@ -148,23 +151,34 @@ namespace {
                 return TileMips{std::vector<uint8_t>(size, static_cast<uint8_t>(key))};
             });
         };
-        bool memory = get(1)[0][0] == 1 && get(2)[0][0] == 2 && get(3)[0][0] == 3;
-        memory &= get(1)[0][0] == 1 && builds == 3;
-        memory &= get(4)[0][0] == 4 && cache.size() == 3 && cache.bytes() <= 640;
-        memory &= get(1)[0][0] == 1 && builds == 4;
-        memory &= get(2)[0][0] == 2 && builds == 5;
-        memory &= get(99, 2048)[0].size() == 2048 && cache.bytes() <= 640 && cache.size() == 3;
+        SCOPED_TRACE("byte-bounded mip cache, LRU, oversized fallback, trailing-byte hash and batch budget");
+        EXPECT_EQ(get(1)[0][0], 1);
+        EXPECT_EQ(get(2)[0][0], 2);
+        EXPECT_EQ(get(3)[0][0], 3);
+        EXPECT_EQ(get(1)[0][0], 1);
+        EXPECT_EQ(builds, 3);
+        EXPECT_EQ(get(4)[0][0], 4);
+        EXPECT_EQ(cache.size(), 3);
+        EXPECT_LE(cache.bytes(), 640);
+        EXPECT_EQ(get(1)[0][0], 1);
+        EXPECT_EQ(builds, 4);
+        EXPECT_EQ(get(2)[0][0], 2);
+        EXPECT_EQ(builds, 5);
+        EXPECT_EQ(get(99, 2048)[0].size(), 2048);
+        EXPECT_LE(cache.bytes(), 640);
+        EXPECT_EQ(cache.size(), 3);
         cache.clear();
-        memory &= !cache.size() && !cache.bytes();
+        EXPECT_FALSE(cache.size());
+        EXPECT_FALSE(cache.bytes());
         std::array<uint8_t, 12> tile{};
         const auto h = TileMipKey(tile.data(), tile.size(), 3);
         tile.back() = 1;
-        memory &= TileMipKey(tile.data(), tile.size(), 3) != h;
-        memory &= MipBatchSize(256 * 256 * 4, 1024) == 16 && MipBatchSize(16 * 1024 * 1024, 8) == 1;
-        Check(memory, "byte-bounded mip cache, LRU, oversized fallback, trailing-byte hash and batch budget");
+        EXPECT_NE(TileMipKey(tile.data(), tile.size(), 3), h);
+        EXPECT_EQ(MipBatchSize(256 * 256 * 4, 1024), 16);
+        EXPECT_EQ(MipBatchSize(16 * 1024 * 1024, 8), 1);
     }
 
-    bool Transfers(bool async) {
+    void Transfers(bool async) {
         // Minimal valid shader pack (no shader code): exercises the real Gpu class on the null device.
         const std::array<uint8_t, 22> pack{0x43, 0x44, 0x53, 0x48, 1, 0, 0, 0, 6};
         Gpu gpu;
@@ -178,11 +192,8 @@ namespace {
         s.parallelUploads = async;
         s.asyncTerrainCompute = false;
         std::string error;
-        if (!gpu.Init(s, pack, &error)) {
-            std::printf("null device: %s\n", error.c_str());
-            return false;
-        }
-        Check(gpu.Settings().asyncFreshUploads == async, "requested upload path selected");
+        EXPECT_TRUE(gpu.Init(s, pack, &error));
+        EXPECT_EQ(gpu.Settings().asyncFreshUploads, async) << "requested upload path selected";
         constexpr size_t bytes = 512u << 10;
         const auto make = [&](bool fresh) {
             buffer_desc d;
@@ -200,13 +211,15 @@ namespace {
             b = static_cast<uint8_t>(rng());
         for (auto& b : other)
             b = static_cast<uint8_t>(rng());
-        bool ok = true;
         // Rotate the frame slots repeatedly; exercise fresh, overlapping, small and live writes.
         auto live = make(false);
         for (unsigned frame = 0; frame < 6; ++frame) {
             gpu.BeginFrame();
             auto a = make(true), overlap = make(true), smallValue = make(true);
-            ok &= bool(a) && bool(overlap) && bool(smallValue) && bool(live);
+            EXPECT_TRUE(a);
+            EXPECT_TRUE(overlap);
+            EXPECT_TRUE(smallValue);
+            EXPECT_TRUE(live);
             constexpr size_t part = 16u << 10;
             for (size_t at = 0; at < bytes; at += part)
                 gpu.WriteBuffer(a, state::vertex_buffer, at, expected.data() + at, part);
@@ -219,7 +232,7 @@ namespace {
             auto* list = gpu.Dev().acquire_command_list(queue_type::graphics);
             gpu.Flush(*list);
             const auto after = gpu.Dev().stats().submits;
-            ok &= after - before == (async ? 2 : 0);
+            EXPECT_EQ(after - before, (async ? 2 : 0));
             // The small write may share the eligible transfer batch, but overlap/live stay serial.
             gpu.FlushRings();
             gpu.Dev().submit(queue_type::graphics, list);
@@ -230,8 +243,11 @@ namespace {
             const auto read = gpu.ReadBuffers(sources);
             auto wantOverlap = expected;
             std::copy_n(other.begin(), part, wantOverlap.begin());
-            ok &= read.size() == 4 && read[0] == expected && read[1] == wantOverlap && read[2] == other &&
-                  read[3] == std::vector<uint8_t>(expected.begin(), expected.begin() + part);
+            ASSERT_EQ(read.size(), 4);
+            EXPECT_EQ(read[0], expected);
+            EXPECT_EQ(read[1], wantOverlap);
+            EXPECT_EQ(read[2], other);
+            EXPECT_EQ(read[3], std::vector<uint8_t>(expected.begin(), expected.begin() + part));
             for (auto b : {a, overlap, smallValue}) {
                 gpu.ForgetBuffer(b);
                 gpu.Dev().destroy(b);
@@ -245,7 +261,7 @@ namespace {
         gpu.BeginFrame();
         const std::array<Gpu::BufferSource, 1> sources{{{live, state::vertex_buffer, bytes}}};
         const auto read = gpu.ReadBuffers(sources);
-        ok &= read[0] == expected;
+        EXPECT_EQ(read[0], expected);
         gpu.EndFrame();
         gpu.ForgetBuffer(live);
         gpu.Dev().destroy(live);
@@ -262,15 +278,14 @@ namespace {
                                                                  {t, state::shader_read},
                                                                  {t, state::color_target}}};
         gpu.TransitionBatch(*list, transitions);
-        ok &= gpu.StateOf(t) == state::color_target;
+        EXPECT_EQ(gpu.StateOf(t), state::color_target);
         gpu.Dev().submit(queue_type::graphics, list);
         gpu.ForgetTexture(t);
         gpu.Dev().destroy(t);
         gpu.EndFrame();
         gpu.Shutdown();
-        return ok;
     }
-    bool LiveTransfers(bool async, bool deferred = false) {
+    void LiveTransfers(bool async, bool deferred = false) {
         const std::array<uint8_t, 22> pack{0x43, 0x44, 0x53, 0x48, 1, 0, 0, 0, 6};
         Gpu gpu;
         GpuSettings s;
@@ -283,11 +298,8 @@ namespace {
         s.asyncTerrainCompute = false;
         s.framesInFlight = 2;
         std::string error;
-        if (!gpu.Init(s, pack, &error)) {
-            std::printf("null device: %s\n", error.c_str());
-            return false;
-        }
-        bool ok = gpu.Settings().asyncLiveUploads == async;
+        EXPECT_TRUE(gpu.Init(s, pack, &error));
+        EXPECT_EQ(gpu.Settings().asyncLiveUploads, async);
         constexpr size_t bytes = 512u << 10;
         constexpr uint32_t width = 512, height = 256;
         buffer_desc bd{};
@@ -300,7 +312,10 @@ namespace {
         td.height = height;
         td.format = format::rgba8_unorm;
         const auto tex = gpu.CreateSampled(td), overlapTex = gpu.CreateSampled(td);
-        ok &= bool(live) && bool(overlap) && bool(tex) && bool(overlapTex);
+        EXPECT_TRUE(live);
+        EXPECT_TRUE(overlap);
+        EXPECT_TRUE(tex);
+        EXPECT_TRUE(overlapTex);
         std::vector<uint8_t> base(bytes), alternate(bytes), expected(bytes), expectedTex(bytes);
         std::mt19937 rng(23456);
         for (auto& v : base)
@@ -333,9 +348,9 @@ namespace {
             fence_op copyReady{};
             gpu.FlushAtFrameStart(*list, deferred ? &copyReady : nullptr);
             const auto delta = gpu.Dev().stats().submits - before;
-            ok &= delta == (async ? (frame ? 3u : 2u) - unsigned(deferred) : 0u);
-            ok &= bool(copyReady.fence) == (async && deferred);
-            ok &= !gpu.HasPendingWrites();
+            EXPECT_EQ(delta, (async ? (frame ? 3u : 2u) - unsigned(deferred) : 0u));
+            EXPECT_EQ(bool(copyReady.fence), (async && deferred));
+            EXPECT_FALSE(gpu.HasPendingWrites());
             gpu.FlushRings();
             gpu.SubmitFrameGraphics(*list, copyReady);
             const std::array<Gpu::BufferSource, 2> bs{
@@ -343,8 +358,12 @@ namespace {
             const auto read = gpu.ReadBuffers(bs);
             const std::array<texture_handle, 2> ts{tex, overlapTex};
             const auto images = gpu.ReadTextures(ts);
-            ok &= read.size() == 2 && read[0] == expected && read[1] == expectOverlap;
-            ok &= images.size() == 2 && images[0] == expectedTex && images[1] == expectOverlapTex;
+            ASSERT_EQ(read.size(), 2);
+            EXPECT_EQ(read[0], expected);
+            EXPECT_EQ(read[1], expectOverlap);
+            ASSERT_EQ(images.size(), 2);
+            EXPECT_EQ(images[0], expectedTex);
+            EXPECT_EQ(images[1], expectOverlapTex);
             gpu.EndFrame();
         }
         // A tiny batch should not pay for dedicated queue submits.
@@ -353,11 +372,11 @@ namespace {
         auto* list = gpu.Dev().acquire_command_list(queue_type::graphics);
         const auto before = gpu.Dev().stats().submits;
         gpu.FlushAtFrameStart(*list);
-        ok &= gpu.Dev().stats().submits == before;
+        EXPECT_EQ(gpu.Dev().stats().submits, before);
         // A later flush must not initiate a new live-resource handoff.
         gpu.WriteBuffer(live, state::vertex_buffer, 0, alternate.data(), bytes);
         gpu.FlushAtFrameStart(*list);
-        ok &= gpu.Dev().stats().submits == before;
+        EXPECT_EQ(gpu.Dev().stats().submits, before);
         gpu.FlushRings();
         gpu.Dev().submit(queue_type::graphics, list);
         gpu.EndFrame();
@@ -368,7 +387,7 @@ namespace {
             gpu.EndFrame();
         }
         if (async)
-            ok &= gpu.Dev().stats().buffer_bytes + (4ull << 20) <= warmBytes;
+            EXPECT_LE(gpu.Dev().stats().buffer_bytes + (4ull << 20), warmBytes);
         gpu.ForgetBuffer(live);
         gpu.Dev().destroy(live);
         gpu.ForgetBuffer(overlap);
@@ -376,9 +395,8 @@ namespace {
         gpu.DestroyTexture(tex);
         gpu.DestroyTexture(overlapTex);
         gpu.Shutdown();
-        return ok;
     }
-    bool FragmentedTexture() {
+    TEST(GpuSubmission, FragmentedTexturesStayOnTheCopyQueue) {
         const std::array<uint8_t, 22> pack{0x43, 0x44, 0x53, 0x48, 1, 0, 0, 0, 6};
         Gpu gpu;
         GpuSettings settings;
@@ -388,15 +406,15 @@ namespace {
         settings.height = 16;
         settings.asyncTerrainCompute = false;
         std::string error;
-        if (!gpu.Init(settings, pack, &error))
-            return false;
+        EXPECT_TRUE(gpu.Init(settings, pack, &error));
         constexpr uint32_t width = 256, height = 512;
         texture_desc td{};
         td.width = width;
         td.height = height;
         td.format = format::rgba8_unorm;
         const auto tex = gpu.CreateSampled(td);
-        bool ok = bool(tex) && gpu.Settings().asyncLiveUploads;
+        EXPECT_TRUE(tex);
+        EXPECT_TRUE(gpu.Settings().asyncLiveUploads);
         std::vector<uint8_t> expected(size_t{width} * height * 4);
         std::mt19937 rng(673);
         for (unsigned frame = 0; frame < 4; ++frame) {
@@ -411,20 +429,21 @@ namespace {
             const auto before = gpu.Dev().stats().submits;
             fence_op ready{};
             gpu.FlushAtFrameStart(*list, &ready);
-            ok &= bool(ready.fence) && gpu.Dev().stats().submits - before == (frame ? 2u : 1u);
+            EXPECT_TRUE(bool(ready.fence));
+            EXPECT_EQ(gpu.Dev().stats().submits - before, (frame ? 2u : 1u));
             gpu.FlushRings();
             gpu.SubmitFrameGraphics(*list, ready);
             const std::array textures{tex};
             const auto read = gpu.ReadTextures(textures);
-            ok &= read.size() == 1 && read[0] == expected;
+            ASSERT_EQ(read.size(), 1);
+            EXPECT_EQ(read[0], expected);
             gpu.EndFrame();
         }
         gpu.DestroyTexture(tex);
-        ok &= gpu.Dev().debug_report().empty();
+        EXPECT_TRUE(gpu.Dev().debug_report().empty());
         gpu.Shutdown();
-        return ok;
     }
-    bool ParallelFresh() {
+    TEST(GpuSubmission, FreshBuffersUploadInParallel) {
         const std::array<uint8_t, 22> pack{0x43, 0x44, 0x53, 0x48, 1, 0, 0, 0, 6};
         Gpu gpu;
         GpuSettings s;
@@ -438,14 +457,13 @@ namespace {
         s.asyncTerrainCompute = false;
         s.framesInFlight = 2;
         std::string error;
-        if (!gpu.Init(s, pack, &error))
-            return false;
+        EXPECT_TRUE(gpu.Init(s, pack, &error));
         constexpr size_t n = 80, bytes = 4096;
         buffer_desc bd{};
         bd.size = bytes;
         bd.memory = memory_class::gpu_only;
         bd.usage = buffer_usage::vertex | buffer_usage::copy_dst | buffer_usage::copy_src;
-        bool ok = gpu.Settings().parallelUploads;
+        EXPECT_TRUE(gpu.Settings().parallelUploads);
         std::mt19937 rng(827);
         std::vector<std::vector<uint8_t>> expected(n, std::vector<uint8_t>(bytes));
         for (unsigned frame = 0; frame < 6; ++frame) {
@@ -465,24 +483,21 @@ namespace {
             fence_op done{};
             const auto before = gpu.Dev().stats().submits;
             gpu.FlushAtFrameStart(*list, &done);
-            ok &= bool(done.fence) && gpu.Dev().stats().submits - before == 1;
+            EXPECT_TRUE(bool(done.fence));
+            EXPECT_EQ(gpu.Dev().stats().submits - before, 1);
             gpu.FlushRings();
             gpu.SubmitFrameGraphics(*list, done);
-            ok &= gpu.ReadBuffers(sources) == expected;
+            EXPECT_EQ(gpu.ReadBuffers(sources), expected);
             for (const auto& source : sources) {
                 gpu.ForgetBuffer(source.buffer);
                 gpu.Dev().destroy(source.buffer);
             }
             gpu.EndFrame();
         }
-        const auto errors = gpu.Dev().debug_report();
-        if (!errors.empty())
-            std::printf("%s\n", errors.c_str());
-        ok &= errors.empty();
+        EXPECT_TRUE(gpu.Dev().debug_report().empty());
         gpu.Shutdown();
-        return ok;
     }
-    bool MixedTransfers(bool async) {
+    void MixedTransfers(bool async) {
         const std::array<uint8_t, 22> pack{0x43, 0x44, 0x53, 0x48, 1, 0, 0, 0, 6};
         Gpu gpu;
         GpuSettings s;
@@ -495,8 +510,7 @@ namespace {
         s.asyncTerrainCompute = true;
         s.framesInFlight = 2;
         std::string error;
-        if (!gpu.Init(s, pack, &error))
-            return false;
+        EXPECT_TRUE(gpu.Init(s, pack, &error));
         constexpr uint32_t big = 1024, smallValue = 256;
         constexpr size_t liveBytes = 512u << 10;
         buffer_desc bd{};
@@ -515,10 +529,10 @@ namespace {
         sd.cross_queue = true;
         sd.usage = buffer_usage::storage | buffer_usage::copy_src | buffer_usage::copy_dst;
         auto storage = gpu.Dev().create_buffer(sd);
-        if (!live || !liveTex || !storage)
-            return false;
+        ASSERT_TRUE(live);
+        ASSERT_TRUE(liveTex);
+        ASSERT_TRUE(storage);
         const std::array resources{storage};
-        bool ok = true;
         std::mt19937 rng(3227);
         fence_op previous{};
         for (unsigned frame = 0; frame < 8; ++frame) {
@@ -542,14 +556,14 @@ namespace {
             gpu.WriteTexture(freshTex, 0, 0, 0, dim, dim, t.data());
             const uint32_t marker = 0x2468ace0u + frame;
             auto* compute = gpu.AcquireTerrainCompute(resources, 4096);
-            ok &= bool(compute) == bool(frame);
+            EXPECT_EQ(bool(compute), bool(frame));
             if (compute) {
                 compute->barrier(buffer_barrier{storage, state::copy_src, state::copy_dst});
                 compute->fill_buffer(storage, 0, 4, marker);
                 compute->barrier(buffer_barrier{storage, state::copy_dst, state::copy_src});
                 const auto beforeCompute = gpu.Dev().stats().submits;
-                ok &= gpu.SubmitTerrainCompute(*compute);
-                ok &= gpu.Dev().stats().submits - beforeCompute == (async ? 0u : 1u);
+                EXPECT_TRUE(gpu.SubmitTerrainCompute(*compute));
+                EXPECT_EQ(gpu.Dev().stats().submits - beforeCompute, (async ? 0u : 1u));
             }
             auto* list = gpu.Dev().acquire_command_list(queue_type::graphics);
             const auto before = gpu.Dev().stats().submits;
@@ -559,10 +573,12 @@ namespace {
             // explicitly fresh buffers use a single copy. After that, large
             // mixed batches use fresh copy + deferred compute + release + live copy.
             const uint64_t expected = !async ? 0u : frame == 0 ? 1u : frame % 2 ? 4u : 3u;
-            ok &= gpu.Dev().stats().submits - before == expected;
-            ok &= bool(ready.fence) == async;
-            if (async && previous.fence)
-                ok &= previous.fence == ready.fence && ready.value == previous.value + 1;
+            EXPECT_EQ(gpu.Dev().stats().submits - before, expected);
+            EXPECT_EQ(bool(ready.fence), async);
+            if (async && previous.fence) {
+                EXPECT_EQ(previous.fence, ready.fence);
+                EXPECT_EQ(ready.value, previous.value + 1);
+            }
             previous = ready;
             if (!frame) {
                 list->barrier(buffer_barrier{storage, state::undefined, state::copy_dst});
@@ -577,12 +593,16 @@ namespace {
             auto read = gpu.ReadBuffers(bs);
             const std::array<texture_handle, 2> ts{liveTex, freshTex};
             auto tex = gpu.ReadTextures(ts);
-            ok &= read.size() == 3 && read[0] == l && read[1] == f;
+            ASSERT_EQ(read.size(), 3);
+            EXPECT_EQ(read[0], l);
+            EXPECT_EQ(read[1], f);
             uint32_t got = 0;
             if (read.size() == 3 && read[2].size() == 4)
                 std::memcpy(&got, read[2].data(), 4);
-            ok &= got == marker;
-            ok &= tex.size() == 2 && tex[0] == lt && tex[1] == t;
+            EXPECT_EQ(got, marker);
+            ASSERT_EQ(tex.size(), 2);
+            EXPECT_EQ(tex[0], lt);
+            EXPECT_EQ(tex[1], t);
             gpu.ForgetBuffer(fresh);
             gpu.Dev().destroy(fresh);
             gpu.DestroyTexture(freshTex);
@@ -593,14 +613,10 @@ namespace {
         gpu.DestroyTexture(liveTex);
         gpu.ForgetBuffer(storage);
         gpu.Dev().destroy(storage);
-        const auto errors = gpu.Dev().debug_report();
-        if (!errors.empty())
-            std::printf("%s\n", errors.c_str());
-        ok &= errors.empty();
+        EXPECT_TRUE(gpu.Dev().debug_report().empty());
         gpu.Shutdown();
-        return ok;
     }
-    bool ExtendedTransfers(bool async) {
+    void ExtendedTransfers(bool async) {
         const std::array<uint8_t, 22> pack{0x43, 0x44, 0x53, 0x48, 1, 0, 0, 0, 6};
         Gpu gpu;
         GpuSettings s;
@@ -613,9 +629,9 @@ namespace {
         s.asyncTerrainCompute = true;
         s.framesInFlight = 2;
         std::string error;
-        if (!gpu.Init(s, pack, &error))
-            return false;
-        bool ok = gpu.Settings().asyncTerrainCompute && gpu.Settings().asyncLiveUploads == async;
+        EXPECT_TRUE(gpu.Init(s, pack, &error));
+        EXPECT_TRUE(gpu.Settings().asyncTerrainCompute);
+        EXPECT_EQ(gpu.Settings().asyncLiveUploads, async);
         texture_desc bc{};
         bc.format = format::bc1_unorm;
         bc.width = bc.height = 1023;
@@ -640,10 +656,10 @@ namespace {
         bd.memory = memory_class::gpu_only;
         bd.cross_queue = true;
         auto storage = gpu.Dev().create_buffer(bd);
-        if (!compressed || !volume || !rb || !storage) {
-            gpu.Shutdown();
-            return false;
-        }
+        ASSERT_TRUE(compressed);
+        ASSERT_TRUE(volume);
+        ASSERT_TRUE(rb);
+        ASSERT_TRUE(storage);
         const std::array<buffer_handle, 1> resources{storage};
         std::vector<uint8_t> expected(total);
         std::mt19937 rng(707);
@@ -659,28 +675,28 @@ namespace {
             gpu.WriteTexture(compressed, 0, 1, 0, 4, 4, expected.data());
             gpu.WriteTexture(volume, 1, 0, 0, 128, 128, expected.data(), 0, 1);
             gpu.WriteTexture(volume, 0, 0, 0, 256, 256, expected.data(), 1);
-            ok &= gpu.AcquireTerrainCompute(resources, 1) == nullptr;
+            EXPECT_EQ(gpu.AcquireTerrainCompute(resources, 1), nullptr);
             auto* compute = gpu.AcquireTerrainCompute(resources, 4096);
-            ok &= bool(compute) == bool(frame);
+            EXPECT_EQ(bool(compute), bool(frame));
             const uint32_t value = 0x12345678u + frame;
             if (compute) {
                 const auto preCompute = gpu.Dev().stats().submits;
                 compute->barrier(buffer_barrier{storage, state::copy_src, state::copy_dst});
                 compute->fill_buffer(storage, 0, bd.size, value);
                 compute->barrier(buffer_barrier{storage, state::copy_dst, state::copy_src});
-                ok &= gpu.SubmitTerrainCompute(*compute);
+                EXPECT_TRUE(gpu.SubmitTerrainCompute(*compute));
                 // The null backend advertises a shared native lane. Upload
                 // scheduling should defer this compute submission only when
                 // the dedicated copy path is actually enabled.
-                ok &= gpu.Dev().stats().submits - preCompute == (async ? 0u : 1u);
-                ok &= gpu.AcquireTerrainCompute(resources, 4096) == nullptr;
+                EXPECT_EQ(gpu.Dev().stats().submits - preCompute, (async ? 0u : 1u));
+                EXPECT_EQ(gpu.AcquireTerrainCompute(resources, 4096), nullptr);
             }
             auto* list = gpu.Dev().acquire_command_list(queue_type::graphics);
             const auto before = gpu.Dev().stats().submits;
             fence_op copyReady{};
             gpu.FlushAtFrameStart(*list, &copyReady);
-            ok &= bool(copyReady.fence) == async;
-            ok &= gpu.Dev().stats().submits - before == (async ? (frame ? 3u : 1u) : 0u);
+            EXPECT_EQ(bool(copyReady.fence), async);
+            EXPECT_EQ(gpu.Dev().stats().submits - before, (async ? (frame ? 3u : 1u) : 0u));
             if (!frame) {
                 list->barrier(buffer_barrier{storage, state::undefined, state::copy_dst});
                 list->fill_buffer(storage, 0, bd.size, value);
@@ -708,22 +724,24 @@ namespace {
             gpu.Dev().wait_idle();
             gpu.Dev().invalidate(rb, 0, total);
             const auto* data = gpu.Dev().map(rb);
-            ok &= data && std::equal(expected.begin(), expected.end(), data);
+            EXPECT_TRUE(data);
+            EXPECT_TRUE(std::equal(expected.begin(), expected.end(), data));
             const std::array<Gpu::BufferSource, 1> bs{{{storage, state::copy_src, bd.size}}};
             const auto read = gpu.ReadBuffers(bs);
-            ok &= read.size() == 1 && read[0].size() == bd.size;
+            ASSERT_EQ(read.size(), 1);
+            EXPECT_EQ(read[0].size(), bd.size);
             if (read.size() == 1 && read[0].size() == bd.size)
                 for (size_t at = 0; at < bd.size; at += 4) {
                     uint32_t got;
                     std::memcpy(&got, read[0].data() + at, 4);
-                    ok &= got == value;
+                    EXPECT_EQ(got, value);
                 }
             gpu.EndFrame();
         }
         // A pending update to a cull input must select the normal graphics path.
         gpu.BeginFrame();
         gpu.WriteBuffer(storage, state::copy_src, 0, expected.data(), bd.size);
-        ok &= gpu.AcquireTerrainCompute(resources, 4096) == nullptr;
+        EXPECT_EQ(gpu.AcquireTerrainCompute(resources, 4096), nullptr);
         auto* list = gpu.Dev().acquire_command_list(queue_type::graphics);
         fence_op done{};
         gpu.FlushAtFrameStart(*list, &done);
@@ -737,9 +755,8 @@ namespace {
         gpu.Dev().destroy(storage);
         gpu.Dev().destroy(rb);
         gpu.Shutdown();
-        return ok;
     }
-    bool ParallelLive() {
+    TEST(GpuSubmission, LiveResourcesUploadInParallel) {
         const std::array<uint8_t, 22> pack{0x43, 0x44, 0x53, 0x48, 1, 0, 0, 0, 6};
         Gpu gpu;
         GpuSettings settings;
@@ -748,10 +765,11 @@ namespace {
         settings.width = 16;
         settings.height = 16;
         std::string error;
-        if (!gpu.Init(settings, pack, &error))
-            return false;
-        bool ok = gpu.Settings().asyncLiveUploads && gpu.Settings().asyncFreshUploads &&
-                  gpu.Settings().parallelUploads && gpu.Settings().asyncTerrainCompute;
+        EXPECT_TRUE(gpu.Init(settings, pack, &error));
+        EXPECT_TRUE(gpu.Settings().asyncLiveUploads);
+        EXPECT_TRUE(gpu.Settings().asyncFreshUploads);
+        EXPECT_TRUE(gpu.Settings().parallelUploads);
+        EXPECT_TRUE(gpu.Settings().asyncTerrainCompute);
         constexpr uint32_t n = 20, side = 128, bytes = side * side * 4;
         texture_desc td{};
         td.width = td.height = side;
@@ -765,7 +783,8 @@ namespace {
         for (uint32_t i = 0; i < n; ++i) {
             textures.push_back(gpu.CreateSampled(td));
             buffers.push_back({gpu.Dev().create_buffer(bd), state::vertex_buffer, bytes});
-            ok &= bool(textures.back()) && bool(buffers.back().buffer);
+            EXPECT_TRUE(bool(textures.back()));
+            EXPECT_TRUE(bool(buffers.back().buffer));
         }
         std::vector<std::vector<uint8_t>> expected(n, std::vector<uint8_t>(bytes));
         std::mt19937 rng(9201);
@@ -785,12 +804,13 @@ namespace {
             fence_op done{};
             const auto before = gpu.Dev().stats().submits;
             gpu.FlushAtFrameStart(*list, &done);
-            ok &= bool(done.fence) && !gpu.HasPendingWrites();
-            ok &= gpu.Dev().stats().submits - before == (frame ? 2u : 1u);
+            EXPECT_TRUE(bool(done.fence));
+            EXPECT_FALSE(gpu.HasPendingWrites());
+            EXPECT_EQ(gpu.Dev().stats().submits - before, (frame ? 2u : 1u));
             gpu.FlushRings();
             gpu.SubmitFrameGraphics(*list, done);
-            ok &= gpu.ReadBuffers(buffers) == expected;
-            ok &= gpu.ReadTextures(textures) == expected;
+            EXPECT_EQ(gpu.ReadBuffers(buffers), expected);
+            EXPECT_EQ(gpu.ReadTextures(textures), expected);
             gpu.EndFrame();
         }
         for (const auto& b : buffers) {
@@ -799,12 +819,11 @@ namespace {
         }
         for (auto t : textures)
             gpu.DestroyTexture(t);
-        ok &= gpu.Dev().debug_report().empty();
+        EXPECT_TRUE(gpu.Dev().debug_report().empty());
         gpu.Shutdown();
-        return ok;
     }
 
-    bool SplitGraphics() {
+    TEST(GpuSubmission, GraphicsPrefixIsIndependent) {
         const std::array<uint8_t, 22> pack{0x43, 0x44, 0x53, 0x48, 1, 0, 0, 0, 6};
         Gpu gpu;
         GpuSettings settings;
@@ -813,8 +832,7 @@ namespace {
         settings.width = 16;
         settings.height = 16;
         std::string error;
-        if (!gpu.Init(settings, pack, &error))
-            return false;
+        EXPECT_TRUE(gpu.Init(settings, pack, &error));
         buffer_desc bd{};
         bd.size = 16384;
         bd.memory = memory_class::gpu_only;
@@ -827,39 +845,38 @@ namespace {
         td.format = format::d32_float;
         td.usage = texture_usage::depth_target;
         auto depth = gpu.Dev().create_texture(td);
-        bool ok = bool(depth) && bool(b);
+        EXPECT_TRUE(depth);
+        EXPECT_TRUE(b);
         const std::array transitions{Gpu::TextureTransition{depth, state::depth_write}};
         const std::array forced{Gpu::TextureTransition{depth, state::depth_write, true}};
         std::vector<texture_barrier> barriers;
         gpu.PlanTransitions(transitions, barriers);
-        ok &= barriers.size() == 1;
+        ASSERT_EQ(barriers.size(), 1);
         gpu.PlanTransitions(transitions, barriers);
-        ok &= barriers.empty();
+        EXPECT_TRUE(barriers.empty());
         gpu.PlanTransitions(forced, barriers);
-        ok &= barriers.size() == 1 && barriers[0].before == state::depth_write;
+        ASSERT_EQ(barriers.size(), 1);
+        EXPECT_EQ(barriers[0].before, state::depth_write);
         for (unsigned frame = 0; frame < 5; ++frame) {
             gpu.BeginFrame();
             const uint32_t value = 0xace01200u + frame;
             auto* compute = gpu.AcquireTerrainCompute(resources, 4096);
-            ok &= bool(compute) == bool(frame);
+            EXPECT_EQ(bool(compute), bool(frame));
             if (compute) {
                 compute->barrier(buffer_barrier{b, state::copy_src, state::copy_dst});
                 compute->fill_buffer(b, 0, bd.size, value);
                 compute->barrier(buffer_barrier{b, state::copy_dst, state::copy_src});
-                ok &= gpu.SubmitTerrainCompute(*compute);
+                EXPECT_TRUE(gpu.SubmitTerrainCompute(*compute));
             }
             auto* prefix = gpu.Dev().acquire_command_list(queue_type::graphics);
             fence_op done{};
             gpu.FlushAtFrameStart(*prefix, &done);
             auto ring1 = gpu.Ring(16, 4);
-            if (!ring1.data) {
-                gpu.Shutdown();
-                return false;
-            }
+            ASSERT_TRUE(ring1.data);
             std::memset(ring1.data, 1, 16);
             const auto before = gpu.Dev().stats().submits;
             if (compute) {
-                ok &= gpu.SubmitIndependentGraphics(std::span<command_list* const>(&prefix, 1), done);
+                EXPECT_TRUE(gpu.SubmitIndependentGraphics(std::span<command_list* const>(&prefix, 1), done));
                 prefix = gpu.Dev().acquire_command_list(queue_type::graphics);
                 done = {};
             } else {
@@ -867,64 +884,59 @@ namespace {
                 prefix->fill_buffer(b, 0, bd.size, value);
                 prefix->barrier(buffer_barrier{b, state::copy_dst, state::copy_src});
             }
-            ok &= gpu.SubmitTerrainReleaseGraphics(std::span<command_list* const>(&prefix, 1), done);
+            EXPECT_TRUE(gpu.SubmitTerrainReleaseGraphics(std::span<command_list* const>(&prefix, 1), done));
             auto ring2 = gpu.Ring(16, 4);
-            ok &= ring2.data && ring2.buffer != ring1.buffer;
+            EXPECT_TRUE(ring2.data);
+            EXPECT_NE(ring2.buffer, ring1.buffer);
             if (ring2.data)
                 std::memset(ring2.data, 2, 16);
             auto* tail = gpu.Dev().acquire_command_list(queue_type::graphics);
             gpu.FlushRings();
             gpu.SubmitFrameGraphics(*tail);
-            ok &= gpu.Dev().stats().submits - before == (compute ? 3u : 2u);
+            EXPECT_EQ(gpu.Dev().stats().submits - before, (compute ? 3u : 2u));
             const std::array<Gpu::BufferSource, 1> sources{{{b, state::copy_src, bd.size}}};
             const auto got = gpu.ReadBuffers(sources);
-            ok &= got.size() == 1 && got[0].size() == bd.size;
-            if (got.size() == 1 && got[0].size() == bd.size)
-                for (size_t at = 0; at < bd.size; at += 4) {
-                    uint32_t v;
-                    std::memcpy(&v, got[0].data() + at, 4);
-                    ok &= v == value;
-                }
+            ASSERT_EQ(got.size(), 1);
+            ASSERT_EQ(got[0].size(), bd.size);
+            for (size_t at = 0; at < bd.size; at += 4) {
+                uint32_t v;
+                std::memcpy(&v, got[0].data() + at, 4);
+                EXPECT_EQ(v, value);
+            }
             gpu.EndFrame();
         }
         gpu.DestroyTexture(depth);
         gpu.ForgetBuffer(b);
         gpu.Dev().destroy(b);
-        ok &= gpu.Dev().debug_report().empty();
+        EXPECT_TRUE(gpu.Dev().debug_report().empty());
         gpu.Shutdown();
-        return ok;
     }
 
-}
-
-int main() {
-    Planner();
-    TexturePlanner();
-    Check(Transfers(false),
-          "graphics staging, ordered overlapping writes, skipped frames and texture states");
-    Check(Transfers(true),
-          "dedicated copy queue staging and GPU-side acquisition across recycled frame slots");
-    Check(LiveTransfers(false),
-          "graphics live buffer and texture writes, disjoint batching and overlapping fallback");
-    Check(
-        LiveTransfers(true),
-        "live GPU handoffs, fresh textures, small/late fallback, frame recycling and idle staging reclamation");
-    Check(LiveTransfers(true, true),
-          "deferred acquisition saves one auxiliary graphics submission per batch");
-    Check(ExtendedTransfers(false), "graphics BC edge and volume slice uploads with compute timeline");
-    Check(ExtendedTransfers(true),
-          "combined copy and compute waits, deferred shared-lane compute, BC edge and volume slice readback");
-    Check(FragmentedTexture(),
-          "2048 fragmented disjoint texture rows stay on dedicated copy queue with exact readback");
-    Check(ParallelFresh(),
-          "480 disjoint fresh buffers across bounded parallel upload lists and reused frame slots");
-    Check(MixedTransfers(false), "mixed fresh/live buffers and textures on graphics");
-    Check(
-        MixedTransfers(true),
-        "large fresh batches split ahead of live handoffs; small batches coalesce; copy timeline monotonic");
-    Check(ParallelLive(), "automatic mixed live buffer/texture parallel recording across six frames");
-    Check(
-        SplitGraphics(),
-        "independent graphics prefix, early terrain release, post tail, sealed ring chunks and forced depth dependency");
-    return failures ? 1 : 0;
+    TEST(GpuSubmission, FreshWritesOnTheGraphicsQueue) {
+        Transfers(false);
+    }
+    TEST(GpuSubmission, FreshWritesOnTheCopyQueue) {
+        Transfers(true);
+    }
+    TEST(GpuSubmission, LiveWritesOnTheGraphicsQueue) {
+        LiveTransfers(false);
+    }
+    TEST(GpuSubmission, LiveWritesAreHandedOver) {
+        LiveTransfers(true);
+    }
+    TEST(GpuSubmission, DeferredAcquisitionSavesASubmission) {
+        LiveTransfers(true, true);
+    }
+    TEST(GpuSubmission, CompressedAndVolumeWritesOnTheGraphicsQueue) {
+        ExtendedTransfers(false);
+    }
+    TEST(GpuSubmission, CompressedAndVolumeWritesOnTheCopyQueue) {
+        ExtendedTransfers(true);
+    }
+    TEST(GpuSubmission, MixedWritesOnTheGraphicsQueue) {
+        MixedTransfers(false);
+    }
+    TEST(GpuSubmission, MixedWritesOnTheCopyQueue) {
+        MixedTransfers(true);
+    }
 }

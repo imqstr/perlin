@@ -5,6 +5,8 @@
 #include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 #include "client/systems/renderer/gpu/terrain/GpuTerrain.hpp"
 
+#include "support/ShaderPack.hpp"
+#include <gtest/gtest.h>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cstdio>
@@ -16,12 +18,6 @@
 using namespace perlin;
 
 namespace {
-    int failures = 0;
-    void Check(bool ok, const char* what) {
-        std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-        if (!ok)
-            failures++;
-    }
 
     void Face(Tessellator& t, int d, float x, float y, float z, RenderLayer layer) {
         static const float axes[6][2][3] = {{{0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {0, 0, 1}},
@@ -48,8 +44,8 @@ namespace {
         std::vector<float> hiz;
     };
 
-    void Run(const gpu::GpuTerrain& terrain, Buffers& b, uint32_t mode, uint32_t hizValid,
-             int coarseReuse = -1) {
+    void Cull(const gpu::GpuTerrain& terrain, Buffers& b, uint32_t mode, uint32_t hizValid,
+              int coarseReuse = -1) {
         const gpu::GpuTerrain::DebugView d = terrain.Debug();
         GlobalParams_0 g{};
         auto* records =
@@ -133,7 +129,7 @@ namespace {
 
 // Execute the generated Slang kernel directly. Test every occupancy mask
 // against all 27 camera regions, including sparse and subdivided runs.
-static bool CheckSectionCommands() {
+TEST(TerrainCullCpu, SectionCommands) {
     GlobalParams_0 g{};
     SectionRecord_0 r{};
     r.first_0 = 36;
@@ -185,52 +181,37 @@ static bool CheckSectionCommands() {
                             const unsigned count = local && run > 98298 ? 98298 : run;
                             const unsigned first = offset - run;
                             const auto* command = words + draws * 5;
-                            if (draws >= counts[0] || command[0] != count || command[1] != 1 ||
-                                command[2] != (local ? 0 : first) ||
-                                command[3] != (local ? first / 6 * 4 : 0) || command[4] != 0)
-                                return false;
+                            ASSERT_LT(draws, counts[0]);
+                            ASSERT_EQ(command[0], count);
+                            ASSERT_EQ(command[1], 1);
+                            ASSERT_EQ(command[2], (local ? 0 : first));
+                            ASSERT_EQ(command[3], (local ? first / 6 * 4 : 0));
+                            ASSERT_EQ(command[4], 0);
                             ++draws;
                             run -= count;
                         }
                     }
                     offset += n;
                 }
-                if (draws != counts[0])
-                    return false;
+                ASSERT_EQ(draws, counts[0]);
             }
         }
     }
-    return true;
 }
 
-int main(int argc, char** argv) {
-    if (!CheckSectionCommands()) {
-        std::fprintf(stderr, "section command mismatch\n");
-        return 1;
-    }
-    if (argc < 2) {
-        std::fprintf(stderr, "usage: terrain_cull_cpu_selftest <pack>\n");
-        return 2;
-    }
-    std::ifstream in(argv[1], std::ios::binary);
-    const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+TEST(TerrainCullCpu, ShaderMatchesTheReference) {
+    const std::vector<uint8_t> pack = perlin::test::shaderPack();
     gpu::GpuSettings settings;
     settings.api = conduit::api_from_id("null");
     settings.width = settings.height = 64;
     settings.offscreen = true;
     gpu::Gpu g;
     std::string error;
-    if (!g.Init(settings, pack, &error)) {
-        std::printf("no device: %s\n", error.c_str());
-        return 77;
-    }
+    ASSERT_TRUE(g.Init(settings, pack, &error)) << error;
     gpu::ChunkMeshStore meshes;
     meshes.Init(g);
     gpu::GpuTerrain terrain;
-    if (!terrain.Init(g, meshes)) {
-        std::printf("no gpu terrain on this device\n");
-        return 77;
-    }
+    ASSERT_TRUE(terrain.Init(g, meshes));
     std::mt19937 rng(11);
     uint64_t version = 1;
     for (int cz = -6; cz <= 6; cz++)
@@ -254,8 +235,6 @@ int main(int argc, char** argv) {
             meshes.Update(false, cx, cz, 16, t, version++);
         }
 
-    bool match = true, inside = true;
-    int frames = 0;
     for (int trial = 0; trial < 25; trial++) {
         const glm::vec3 eye(static_cast<float>(static_cast<int>(rng() % 160) - 80),
                             static_cast<float>(rng() % 60),
@@ -276,20 +255,13 @@ int main(int argc, char** argv) {
         if (!terrain.Prepare(fi))
             continue;
         Buffers b;
-        Run(terrain, b, 0, 0);
+        Cull(terrain, b, 0, 0);
         const Tally t = Count(terrain, b, false);
         const auto ref = terrain.RunReference(fi, true);
-        match &= t.indices == ref.indices && t.commands == ref.commands;
-        inside &= t.inside;
-        frames++;
-        if (t.indices != ref.indices)
-            std::printf("     shader %llu indices / %u draws, reference %llu / %u\n",
-                        static_cast<unsigned long long>(t.indices), t.commands,
-                        static_cast<unsigned long long>(ref.indices), ref.commands);
+        EXPECT_EQ(t.indices, ref.indices) << "the shader draws exactly what the cpu reference draws";
+        EXPECT_EQ(t.commands, ref.commands);
+        EXPECT_TRUE(t.inside) << "draws stay inside their bucket and are single instance";
     }
-    std::printf("     %d cameras\n", frames);
-    Check(match, "the shader draws exactly what the cpu reference draws");
-    Check(inside, "draws stay inside their bucket and are single instance");
 
     {
         const glm::vec3 eye(0, 30, -100);
@@ -308,7 +280,8 @@ int main(int argc, char** argv) {
         fi.occlusion = true;
         fi.depthWidth = fi.depthHeight = 256;
         g.BeginFrame();
-        Check(terrain.Prepare(fi) && terrain.Occluding(), "prepare with occlusion");
+        EXPECT_TRUE(terrain.Prepare(fi)) << "prepare with occlusion";
+        EXPECT_TRUE(terrain.Occluding());
         const gpu::GpuTerrain::DebugView d = terrain.Debug();
         Buffers b;
         std::vector<float> depth(256 * 256);
@@ -334,16 +307,16 @@ int main(int argc, char** argv) {
             sw = dw;
             sh = dh;
         }
-        Run(terrain, b, 1, 0);
-        Check(Count(terrain, b, false).commands == 0, "early pass draws nothing on the first frame");
-        Run(terrain, b, 2, 1);
+        Cull(terrain, b, 1, 0);
+        EXPECT_EQ(Count(terrain, b, false).commands, 0) << "early pass draws nothing on the first frame";
+        Cull(terrain, b, 2, 1);
         const Tally late = Count(terrain, b, true);
         Buffers all;
-        Run(terrain, all, 0, 0);
+        Cull(terrain, all, 0, 0);
         const Tally every = Count(terrain, all, false);
-        std::printf("     frustum %u draws, after occlusion %u\n", every.commands, late.commands);
-        Check(late.commands < every.commands && late.commands > 0, "the wall hides some sections, not all");
-        bool sound = true;
+
+        EXPECT_LT(late.commands, every.commands) << "the wall hides some sections, not all";
+        EXPECT_GT(late.commands, 0);
         const auto* recs = terrain.RecordData();
         for (uint32_t i = 0; i < terrain.RecordCount(); i++) {
             const auto& r = recs[i];
@@ -351,39 +324,37 @@ int main(int argc, char** argv) {
                 continue;
             if (fi.frustum.Test(r.minX, r.minY, r.minZ, r.maxX, r.maxY, r.maxZ) == Frustum::Result::Outside)
                 continue;
-            for (int k = 0; k < 8 && sound; k++) {
+            for (int k = 0; k < 8; k++) {
                 const glm::vec4 p = rev * glm::vec4(k & 1 ? r.maxX : r.minX, k & 2 ? r.maxY : r.minY,
                                                     k & 4 ? r.maxZ : r.minZ, 1.0f);
-                if (p.w <= 0.0f)
-                    sound = false;
+                ASSERT_GT(p.w, 0.0f);
                 const float u = p.x / p.w * 0.5f + 0.5f, z = p.z / p.w;
-                if (u * 256.0f >= 128.0f || z >= 0.95f)
-                    sound = false;
+                ASSERT_LT(u * 256.0f, 128.0f) << "every occluded section is fully behind the wall";
+                ASSERT_LT(z, 0.95f);
             }
         }
-        Check(sound, "every occluded section is fully behind the wall");
-        Run(terrain, b, 1, 0);
+        Cull(terrain, b, 1, 0);
         const Tally early = Count(terrain, b, false);
-        Check(early.commands == late.commands, "visible sections move to the early pass next frame");
+        EXPECT_EQ(early.commands, late.commands) << "visible sections move to the early pass next frame";
 
         // Run the generated shader with and without the optimization on the
         // same inputs. Include records rejected by the coarse predicate and
         // records that were not visible in the previous frame.
-        bool equivalent = true;
         for (int trial = 0; trial < 12; ++trial) {
             Buffers baseline = b;
             for (auto& history : baseline.visibility)
                 history = trial == 0 ? 1u : trial == 1 ? 0u : rng() % 2u;
             Buffers optimized = baseline;
-            Run(terrain, baseline, 1, 0, 0);
-            Run(terrain, optimized, 1, 0, 1);
-            equivalent &= baseline.early == optimized.early && baseline.counts == optimized.counts;
-            Run(terrain, baseline, 2, trial % 2, 0);
-            Run(terrain, optimized, 2, trial % 2, 1);
-            equivalent &= baseline.late == optimized.late && baseline.counts == optimized.counts &&
-                          baseline.visibility == optimized.visibility;
+            Cull(terrain, baseline, 1, 0, 0);
+            Cull(terrain, optimized, 1, 0, 1);
+            EXPECT_EQ(baseline.early, optimized.early);
+            EXPECT_EQ(baseline.counts, optimized.counts);
+            Cull(terrain, baseline, 2, trial % 2, 0);
+            Cull(terrain, optimized, 2, trial % 2, 1);
+            EXPECT_EQ(baseline.late, optimized.late);
+            EXPECT_EQ(baseline.counts, optimized.counts);
+            EXPECT_EQ(baseline.visibility, optimized.visibility);
         }
-        Check(equivalent, "coarse reuse preserves both indirect streams and final visibility");
     }
 
     {
@@ -400,26 +371,22 @@ int main(int argc, char** argv) {
         }
         const gpu::GpuTerrain::DebugView d = terrain.Debug();
         uint64_t got = 0;
-        bool whole = true;
         for (uint32_t slice = 0; slice < 2; slice++) {
             b.sliceFirst = terrain.RecordCount() * slice / 2;
             b.sliceEnd = terrain.RecordCount() * (slice + 1) / 2;
-            Run(terrain, b, 3, 0);
+            Cull(terrain, b, 3, 0);
             for (uint32_t k = 0; k < d.bucketCount; k++) {
                 const uint32_t n = b.counts[d.bucketCount * 2 + k];
                 got += n;
                 for (uint32_t i = 0; i < n; i++)
-                    whole &= b.shadow[size_t{d.buckets[k * 2] + i} * 5 + 1] == 1;
+                    EXPECT_EQ(b.shadow[size_t{d.buckets[k * 2] + i} * 5 + 1], 1);
             }
         }
-        std::printf("     shadow casters %llu, expected %llu\n", static_cast<unsigned long long>(got),
-                    static_cast<unsigned long long>(expected));
-        Check(got == expected && whole, "shadow caster culling keeps exactly the sections in the light box");
+
+        EXPECT_EQ(got, expected) << "shadow caster culling keeps exactly the sections in the light box";
     }
 
     terrain.Shutdown();
     meshes.Shutdown();
     g.Shutdown();
-    std::printf("%d failure(s)\n", failures);
-    return failures ? 1 : 0;
 }

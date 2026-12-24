@@ -4,6 +4,8 @@
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/SoftwareRayVolume.hpp"
 
+#include "support/ShaderPack.hpp"
+#include <gtest/gtest.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -21,13 +23,6 @@
 using namespace perlin;
 
 namespace {
-    int failures = 0;
-    void Check(bool ok, const char* what) {
-        std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-        if (!ok)
-            failures++;
-    }
-
     struct Pixel {
         int r, g, b;
     };
@@ -159,20 +154,23 @@ namespace {
 }
 
 namespace {
-    int IndexedAtlasRegression(RenderContext_rhi& ctx) {
+    // With a list of required devices a missing feature is a failure.
+#ifdef PERLIN_REQUIRE_INDEXED_ATLAS_TEST
+    constexpr bool indexedAtlasRequired = true;
+#else
+    constexpr bool indexedAtlasRequired = false;
+#endif
+
+    void IndexedAtlasRegression(RenderContext_rhi& ctx) {
         auto& gpu = ctx.Gpu();
-        const bool strict = std::getenv("PERLIN_REQUIRE_INDEXED_ATLAS_TEST") != nullptr;
         const int referenceProgram = gpu.Program("terrain_solid");
         const int indexedProgram = gpu.IndexedAtlasProgram(referenceProgram);
         if (gpu.Caps().limits.max_texture_layers < 2048 ||
             !gpu::IndexedAtlasSupported(gpu.Api(), gpu.Caps(), gpu.Library().texture_slots().size())) {
-            std::puts("indexed atlas requires native descriptor indexing and sufficient device limits");
-            return strict ? 1 : 77;
+            ASSERT_FALSE(indexedAtlasRequired) << "the device cannot index textures";
+            GTEST_SKIP() << "indexed atlas requires native descriptor indexing and sufficient device limits";
         }
-        if (indexedProgram < 0) {
-            std::puts("FAIL: supported device did not create indexed shader variant/layout");
-            return 1;
-        }
+        ASSERT_GE(indexedProgram, 0) << "supported device did not create indexed shader variant/layout";
         // Use four different atlas pages and several nonconstant texels per
         // page. Exercise both filtering modes, reload the atlas, and compare
         // the actual rendered bytes rather than a CPU model of the shader.
@@ -213,15 +211,18 @@ namespace {
                     f.rgss = rgss;
                     std::vector<uint8_t> reference, candidate;
                     uint32_t rw = 0, rh = 0, cw = 0, ch = 0;
-                    Check(Frame(ctx, f, candidate, cw, ch), "automatic indexed atlas framebuffer readback");
-                    Check(ctx.IndexedAtlasPrepared(),
-                          "automatic draw selected indexed pipeline and descriptor group");
+                    EXPECT_TRUE(Frame(ctx, f, candidate, cw, ch))
+                        << "automatic indexed atlas framebuffer readback";
+                    EXPECT_TRUE(ctx.IndexedAtlasPrepared())
+                        << "automatic draw selected indexed pipeline and descriptor group";
                     gpu.SetIndexedAtlasEnabled(false);
-                    Check(Frame(ctx, f, reference, rw, rh), "legacy atlas framebuffer readback");
-                    Check(!ctx.IndexedAtlasPrepared(), "reference draw used legacy bindings");
+                    EXPECT_TRUE(Frame(ctx, f, reference, rw, rh)) << "legacy atlas framebuffer readback";
+                    EXPECT_FALSE(ctx.IndexedAtlasPrepared()) << "reference draw used legacy bindings";
                     gpu.SetIndexedAtlasEnabled(true);
-                    Check(rw == cw && rh == ch && !reference.empty() && reference == candidate,
-                          "four-page atlas framebuffer is byte-identical");
+                    EXPECT_EQ(rw, cw) << "four-page atlas framebuffer is byte-identical";
+                    EXPECT_EQ(rh, ch);
+                    EXPECT_FALSE(reference.empty());
+                    EXPECT_EQ(reference, candidate);
                     if (!minifying && rw >= 64 && rh >= 64 &&
                         reference.size() == static_cast<size_t>(rw) * rh * 4) {
                         std::array<int, 4> reds{};
@@ -230,19 +231,17 @@ namespace {
                                          (i & 2) ? rh / 2 + 16 : rh / 2 - 16)
                                           .r;
                         std::ranges::sort(reds);
-                        Check(std::adjacent_find(reds.begin(), reds.end()) == reds.end() && reds.front() > 10,
-                              "all four material pages contributed distinct colors");
+                        EXPECT_EQ(std::adjacent_find(reds.begin(), reds.end()), reds.end())
+                            << "all four material pages contributed distinct colors";
+                        EXPECT_GT(reds.front(), 10);
                     }
                 }
         }
         const auto keys = gpu.PipelineKeys();
-        Check(std::ranges::any_of(keys,
-                                  [&](const auto& k) {
-                                      return k.program == indexedProgram && gpu.PipelineReady(k);
-                                  }),
-              "native indexed terrain pipeline is ready");
+        EXPECT_TRUE(std::ranges::any_of(keys, [&](const auto& k) {
+            return k.program == indexedProgram && gpu.PipelineReady(k);
+        })) << "native indexed terrain pipeline is ready";
         BlockLibrary::SetLiveTilePx(16);
-        return failures ? 1 : 0;
     }
 }
 
@@ -284,47 +283,72 @@ namespace {
                     ctx.LimitAtlasLayers(packed ? 256 : 0);
                     // Upload in two steps, as a phone does, and then animate one of the visible tiles.
                     ctx.UploadAtlasPrefix(pixels.data(), tilePx, 700, tileCount);
-                    Check(ctx.AppendAtlasTiles(pixels.data(), tilePx, 700, tileCount),
-                          "the second atlas batch is appended");
+                    EXPECT_TRUE(ctx.AppendAtlasTiles(pixels.data(), tilePx, 700, tileCount))
+                        << "the second atlas batch is appended";
                     ctx.UpdateAtlasRegion(shown[1], replacement.data());
                     auto frame = MakeFrame({0, height, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96);
                     frame.rgss = rgss;
                     uint32_t w = 0, h = 0;
-                    Check(Frame(ctx, frame, image[packed], w, h), "atlas layout framebuffer readback");
+                    EXPECT_TRUE(Frame(ctx, frame, image[packed], w, h))
+                        << "atlas layout framebuffer readback";
                 }
-                Check(!image[0].empty() && image[0] == image[1],
-                      "a device with 256 texture layers draws the same blocks");
+                EXPECT_FALSE(image[0].empty()) << "a device with 256 texture layers draws the same blocks";
+                EXPECT_EQ(image[0], image[1]);
             }
         ctx.LimitAtlasLayers(0);
     }
 }
 
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::fprintf(stderr, "usage: gpu_context_test <pack> [api]\n");
-        return 2;
+class GpuContextTest : public testing::Test {
+protected:
+    void SetUp() override {
+        start(true);
+        if (IsSkipped())
+            return;
+        for (size_t i = 0; i < tile.size(); i += 4) {
+            tile[i] = 255;
+            tile[i + 3] = 255;
+        }
+        ctx.UploadAtlas(tile.data(), 16, 1);
     }
-    std::ifstream in(argv[1], std::ios::binary);
-    const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    void TearDown() override {
+        ctx.Shutdown();
+    }
+    void start(bool asyncPipelines) {
+        const char* api = std::getenv("PERLIN_TEST_GPU");
+        settings.api = api ? conduit::api_from_id(api) : conduit::api::vulkan;
+        settings.width = 128;
+        settings.height = 96;
+        settings.offscreen = true;
+        settings.validation = true;
+        settings.asyncPipelines = asyncPipelines;
+        std::string error;
+        if (!ctx.InitializeOffscreen(settings, perlin::test::shaderPack(), &error))
+            GTEST_SKIP() << "no device: " << error;
+    }
+
     gpu::GpuSettings settings;
-    settings.api = argc > 2 ? conduit::api_from_id(argv[2]) : conduit::api::vulkan;
-    settings.width = 128;
-    settings.height = 96;
-    settings.offscreen = true;
-    settings.validation = true;
-    const bool indexedTest = argc > 3 && std::string_view(argv[3]) == "--indexed-atlas";
-    if (indexedTest)
-        settings.asyncPipelines = false;
-
     RenderContext_rhi ctx;
-    std::string error;
-    if (!ctx.InitializeOffscreen(settings, pack, &error)) {
-        std::printf("no device: %s\n", error.c_str());
-        return indexedTest && std::getenv("PERLIN_REQUIRE_INDEXED_ATLAS_TEST") ? 1 : 77;
-    }
-    if (indexedTest)
-        return IndexedAtlasRegression(ctx);
+    std::vector<uint8_t> tile = std::vector<uint8_t>(16 * 16 * 4);
+    std::vector<uint8_t> rgba;
+    uint32_t w = 0, h = 0;
+};
 
+// Runs once per api, which the environment names.
+class IndexedAtlasPixels : public GpuContextTest {
+protected:
+    void SetUp() override {
+        if (!std::getenv("PERLIN_TEST_GPU"))
+            GTEST_SKIP() << "set PERLIN_TEST_GPU to vulkan or d3d12";
+        start(false);
+    }
+};
+
+TEST_F(IndexedAtlasPixels, MatchTheReferenceDraw) {
+    IndexedAtlasRegression(ctx);
+}
+
+TEST(GpuContext, TopFacesPointUp) {
     for (bool diagonal : {false, true}) {
         Tessellator tess;
         const float top[4][3] = {{0, 1, 0}, {1, 1, 0}, {1, 1, 1}, {0, 1, 1}};
@@ -333,22 +357,15 @@ int main(int argc, char** argv) {
         tess.Begin();
         tess.AddQuad(top, colors, uv, diagonal, 0, 15);
         tess.End();
-        bool upward = true;
+        SCOPED_TRACE(testing::Message() << (diagonal ? "alternate triangle diagonal preserves upward normals"
+                                                     : "top face normal points upward"));
+
         for (const Vertex& vertex : tess.Vertices())
-            upward &= ((vertex.normal >> 8) & 255) == 255;
-        Check(upward, diagonal ? "alternate triangle diagonal preserves upward normals"
-                               : "top face normal points upward");
+            EXPECT_EQ(((vertex.normal >> 8) & 255), 255);
     }
+}
 
-    std::vector<uint8_t> tile(16 * 16 * 4);
-    for (size_t i = 0; i < tile.size(); i += 4) {
-        tile[i] = 255;
-        tile[i + 1] = 0;
-        tile[i + 2] = 0;
-        tile[i + 3] = 255;
-    }
-    ctx.UploadAtlas(tile.data(), 16, 1);
-
+TEST_F(GpuContextTest, DrawsRebuildsAndPostProcesses) {
     Tessellator tess;
     tess.Begin();
     tess.EnterSection(0);
@@ -359,19 +376,16 @@ int main(int argc, char** argv) {
     tess.End();
     ctx.UpdateChunkMesh(0, 0, tess, 1);
 
-    std::vector<uint8_t> rgba;
-    uint32_t w = 0, h = 0;
-
-    Check(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h),
-          "frame read back from above");
+    EXPECT_TRUE(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h))
+        << "frame read back from above";
     if (!rgba.empty()) {
-        Check(Red(At(rgba, w, w / 2, h / 2)), "front face visible from above");
-        Check(Background(At(rgba, w, 1, 1)), "corner shows the clear colour");
+        EXPECT_TRUE(Red(At(rgba, w, w / 2, h / 2))) << "front face visible from above";
+        EXPECT_TRUE(Background(At(rgba, w, 1, 1))) << "corner shows the clear colour";
     }
-    Check(Frame(ctx, MakeFrame({0, -3, 0}, {0, 0, 0}, {0, 0, 1}, 128, 96), rgba, w, h),
-          "frame read back from below");
+    EXPECT_TRUE(Frame(ctx, MakeFrame({0, -3, 0}, {0, 0, 0}, {0, 0, 1}, 128, 96), rgba, w, h))
+        << "frame read back from below";
     if (!rgba.empty())
-        Check(!Red(At(rgba, w, w / 2, h / 2)), "back face culled from below");
+        EXPECT_FALSE(Red(At(rgba, w, w / 2, h / 2))) << "back face culled from below";
 
     for (int order = 0; order < 2; order++) {
         Tessellator stack;
@@ -391,12 +405,12 @@ int main(int argc, char** argv) {
         }
         stack.End();
         ctx.UpdateChunkMesh(0, 0, stack, 10 + order);
-        Check(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h),
-              "frame with stacked quads");
+        EXPECT_TRUE(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h))
+            << "frame with stacked quads";
         if (!rgba.empty()) {
             const Pixel p = At(rgba, w, w / 2, h / 2);
-            Check(p.r > 200,
-                  order == 0 ? "near quad wins (far drawn first)" : "near quad wins (near drawn first)");
+            EXPECT_GT(p.r, 200) << (order == 0 ? "near quad wins (far drawn first)"
+                                               : "near quad wins (near drawn first)");
         }
     }
 
@@ -407,20 +421,20 @@ int main(int argc, char** argv) {
     right.AddQuad(vr, c, uv, false, 15.0f, 15.0f);
     right.End();
     ctx.UpdateChunkMesh(0, 0, right, 2);
-    Check(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h),
-          "frame with the right-hand quad");
+    EXPECT_TRUE(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h))
+        << "frame with the right-hand quad";
     if (!rgba.empty()) {
-        Check(Red(At(rgba, w, w - 20, h / 2)), "+x lands on the right");
-        Check(Background(At(rgba, w, 20, h / 2)), "-x stays background");
+        EXPECT_TRUE(Red(At(rgba, w, w - 20, h / 2))) << "+x lands on the right";
+        EXPECT_TRUE(Background(At(rgba, w, 20, h / 2))) << "-x stays background";
     }
 
     const char* switchTo = std::getenv("PERLIN_TEST_SWITCH_TO");
-    Check(ctx.RebuildDevice(switchTo ? switchTo : conduit::api_id(settings.api)), "device rebuilt");
-    Check(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h),
-          "frame after rebuild");
+    EXPECT_TRUE(ctx.RebuildDevice(switchTo ? switchTo : conduit::api_id(settings.api))) << "device rebuilt";
+    EXPECT_TRUE(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h))
+        << "frame after rebuild";
     if (!rgba.empty()) {
-        Check(Red(At(rgba, w, w - 20, h / 2)), "mesh and atlas restored");
-        Check(Background(At(rgba, w, 20, h / 2)), "layout unchanged after rebuild");
+        EXPECT_TRUE(Red(At(rgba, w, w - 20, h / 2))) << "mesh and atlas restored";
+        EXPECT_TRUE(Background(At(rgba, w, 20, h / 2))) << "layout unchanged after rebuild";
     }
 
     struct PostCase {
@@ -449,32 +463,42 @@ int main(int argc, char** argv) {
             f.timeSeconds = 0.02f * static_cast<float>(i);
             got = Frame(ctx, f, rgba, w, h);
         }
-        Check(got, (std::string("post frame: ") + pc.name).c_str());
+        EXPECT_TRUE(got) << (std::string("post frame: ") + pc.name).c_str();
         if (got && !rgba.empty()) {
-            Check(w == 128 && h == 96, (std::string("post size: ") + pc.name).c_str());
-            if (!Red(At(rgba, w, w - 36, h / 2))) {
-                const auto p = At(rgba, w, w - 36, h / 2);
-                std::printf("     pixel %d %d %d\n", p.r, p.g, p.b);
-            }
-            Check(Red(At(rgba, w, w - 36, h / 2)), (std::string("post right quad: ") + pc.name).c_str());
-            Check(!Red(At(rgba, w, 20, h / 2)), (std::string("post left empty: ") + pc.name).c_str());
+            EXPECT_EQ(w, 128) << (std::string("post size: ") + pc.name).c_str();
+            EXPECT_EQ(h, 96) << (std::string("post size: ") + pc.name).c_str();
+            EXPECT_TRUE(Red(At(rgba, w, w - 36, h / 2)))
+                << (std::string("post right quad: ") + pc.name).c_str();
+            EXPECT_FALSE(Red(At(rgba, w, 20, h / 2))) << (std::string("post left empty: ") + pc.name).c_str();
         }
     }
     {
         FrameParams f = MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96);
-        Check(Frame(ctx, f, rgba, w, h), "direct frame after post");
+        EXPECT_TRUE(Frame(ctx, f, rgba, w, h)) << "direct frame after post";
         if (!rgba.empty())
-            Check(Red(At(rgba, w, w - 36, h / 2)), "direct path restored");
+            EXPECT_TRUE(Red(At(rgba, w, w - 36, h / 2))) << "direct path restored";
     }
 
     ctx.RemoveChunkMesh(0, 0);
-    Check(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h),
-          "frame after removal");
+    EXPECT_TRUE(Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h))
+        << "frame after removal";
     if (!rgba.empty())
-        Check(Background(At(rgba, w, w / 2, h / 2)), "removed mesh is gone");
+        EXPECT_TRUE(Background(At(rgba, w, w / 2, h / 2))) << "removed mesh is gone";
+}
+
+TEST_F(GpuContextTest, BundledPackAndLevelUnload) {
+    Tessellator tess;
+    tess.Begin();
+    tess.EnterSection(0);
+    const float v[4][3] = {{-2, 0, -2}, {2, 0, -2}, {2, 0, 2}, {-2, 0, 2}};
+    const float c[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
+    const float uv[4][2] = {{0, 0}, {0.01f, 0}, {0.01f, 0.01f}, {0, 0.01f}};
+    tess.AddQuad(v, c, uv, false, 15.0f, 15.0f);
+    tess.End();
+    ctx.UpdateChunkMesh(0, 0, tess, 1);
 
     perlin::TestSetBundledPack(true);
-    Check(ctx.ReloadShaders(), "bundled variant resolves");
+    EXPECT_TRUE(ctx.ReloadShaders()) << "bundled variant resolves";
     {
         Tessellator scene;
         scene.Begin();
@@ -503,8 +527,8 @@ int main(int argc, char** argv) {
             }
             return ok;
         };
-        Check(shot(0, lit), "frame without shadows");
-        Check(shot(2, dark), "frame with shadows");
+        EXPECT_TRUE(shot(0, lit)) << "frame without shadows";
+        EXPECT_TRUE(shot(2, dark)) << "frame with shadows";
         if (!lit.empty() && lit.size() == dark.size()) {
             int darker = 0, brighter = 0;
             for (size_t i = 0; i + 3 < lit.size(); i += 4) {
@@ -523,8 +547,8 @@ int main(int argc, char** argv) {
                         std::fclose(fp);
                     }
                 }
-            std::printf("     shadow pixels: %d darker, %d brighter\n", darker, brighter);
-            Check(darker > 40, "the occluder darkens the ground");
+
+            EXPECT_GT(darker, 40) << "the occluder darkens the ground";
         }
 
         {
@@ -541,14 +565,14 @@ int main(int argc, char** argv) {
                 f.timeSeconds = 5.0f + static_cast<float>(i);
                 ok = Frame(ctx, f, rgba, w, h);
             }
-            Check(ok, "frame with the scene copy");
+            EXPECT_TRUE(ok) << "frame with the scene copy";
             if (ok && !rgba.empty())
-                Check(!Background(At(rgba, w, w / 2, h / 2)), "scene copy keeps the ground");
+                EXPECT_FALSE(Background(At(rgba, w, w / 2, h / 2))) << "scene copy keeps the ground";
         }
     }
 
     TestSetPathTracing(true);
-    Check(ctx.ReloadShaders(), "experimental path tracing resolves");
+    EXPECT_TRUE(ctx.ReloadShaders()) << "experimental path tracing resolves";
     if (ctx.ShaderStatus().starts_with("RTX software:")) {
         using namespace perlin::rayvolume;
         std::vector<Cell> volume(kPixels);
@@ -567,7 +591,7 @@ int main(int argc, char** argv) {
                               const Changes* changes = nullptr) {
             for (int i = 0; i < 3; ++i) {
                 ctx.BeginFrame(f);
-                Check(ctx.WantsRayVolume(), "renderer requests a voxel snapshot");
+                EXPECT_TRUE(ctx.WantsRayVolume()) << "renderer requests a voxel snapshot";
                 ctx.SetRayMaterials(1, maps.Count(), maps.Bytes());
                 ctx.SetRayVolume(origin, revision, {reinterpret_cast<const uint8_t*>(volume.data()), kBytes},
                                  changes);
@@ -580,19 +604,20 @@ int main(int argc, char** argv) {
             return true;
         };
         std::vector<uint8_t> unlit, lit, repeated;
-        Check(shot(1, unlit), "path tracing with an empty voxel volume");
+        EXPECT_TRUE(shot(1, unlit)) << "path tracing with an empty voxel volume";
         for (int z = 0; z < kSide; ++z)
             for (int x = 0; x < kSide; ++x)
                 volume[Index(x, 35, z)] = Encode(CellKind::Solid, 0, 15);
         Changes changes;
         changes.geometry.Include(Index(0, 35, 0), kSide * kSide);
-        Check(shot(2, lit, &changes), "path tracing with a partial upload of an offscreen voxel emitter");
-        Check(shot(2, repeated), "repeat the path tracing frame");
+        EXPECT_TRUE(shot(2, lit, &changes))
+            << "path tracing with a partial upload of an offscreen voxel emitter";
+        EXPECT_TRUE(shot(2, repeated)) << "repeat the path tracing frame";
         if (!unlit.empty() && lit.size() == unlit.size()) {
             const Pixel before = At(unlit, w, w / 2, h / 2);
             const Pixel after = At(lit, w, w / 2, h / 2);
-            Check(after.r > before.r + 10, "offscreen emission reaches the rasterized surface");
-            Check(repeated == lit, "static scene path samples are stable");
+            EXPECT_GT(after.r, before.r + 10) << "offscreen emission reaches the rasterized surface";
+            EXPECT_EQ(repeated, lit) << "static scene path samples are stable";
         }
 
         Tessellator floor;
@@ -610,7 +635,7 @@ int main(int argc, char** argv) {
         // The distant luminous ceiling must not create isolated hot pixels
         // in an unlit area with no local light candidate.
         std::vector<uint8_t> cave, emissive, restored;
-        Check(shot(2, cave), "unlit cave at the lowest ray budget");
+        EXPECT_TRUE(shot(2, cave)) << "unlit cave at the lowest ray budget";
         if (!cave.empty()) {
             int low = 255, high = 0;
             for (uint32_t y = h / 2 - 12; y < h / 2 + 12; ++y)
@@ -619,16 +644,20 @@ int main(int argc, char** argv) {
                     low = std::min(low, red);
                     high = std::max(high, red);
                 }
-            std::printf("     unlit surface red range %d..%d\n", low, high);
-            Check(low > 5 && high < 90 && high - low <= 2, "cave detail is visible without fireflies");
+
+            EXPECT_GT(low, 5) << "cave detail is visible without fireflies";
+            EXPECT_LT(high, 90);
+            EXPECT_LE(high - low, 2);
         }
         raymaterials::Maps material;
         material.mer = {1, 1, {0, 255, 255, 255}};
         maps.Add(0, material);
-        Check(shot(2, emissive) && !emissive.empty() && Red(At(emissive, w, w / 2, h / 2)),
-              "authored emission illuminates a zero-light tile");
+        EXPECT_TRUE(shot(2, emissive)) << "authored emission illuminates a zero-light tile";
+        EXPECT_FALSE(emissive.empty());
+        EXPECT_TRUE(Red(At(emissive, w, w / 2, h / 2)));
         maps = {};
-        Check(shot(2, restored) && restored == cave, "removing material maps restores ordinary shading");
+        EXPECT_TRUE(shot(2, restored)) << "removing material maps restores ordinary shading";
+        EXPECT_EQ(restored, cave);
     }
     TestSetPathTracing(false);
 
@@ -637,79 +666,79 @@ int main(int argc, char** argv) {
     ctx.UnloadLevelResources();
     ctx.UnloadLevelResources();
     const auto afterLeave = MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96);
-    Check(Frame(ctx, afterLeave, rgba, w, h), "frame after leaving the level");
+    EXPECT_TRUE(Frame(ctx, afterLeave, rgba, w, h)) << "frame after leaving the level";
     if (!rgba.empty())
-        Check(Background(At(rgba, w, w / 2, h / 2)), "previous level mesh is gone");
+        EXPECT_TRUE(Background(At(rgba, w, w / 2, h / 2))) << "previous level mesh is gone";
     ctx.UploadAtlas(tile.data(), 16, 1);
     ctx.UpdateChunkMesh(0, 0, tess, 100);
-    Check(Frame(ctx, afterLeave, rgba, w, h), "frame after loading the next level");
+    EXPECT_TRUE(Frame(ctx, afterLeave, rgba, w, h)) << "frame after loading the next level";
     if (!rgba.empty())
-        Check(Red(At(rgba, w, w / 2, h / 2)), "next level atlas and mesh draw correctly");
+        EXPECT_TRUE(Red(At(rgba, w, w / 2, h / 2))) << "next level atlas and mesh draw correctly";
+}
 
+TEST_F(GpuContextTest, JavaPack) {
+    const std::filesystem::path root = WriteSyntheticPack();
+    ctx.SetBlockNameLookup([](uint16_t) {
+        return std::string("stone");
+    });
+    std::string why;
+    if (!ctx.SetJavaShaderPack(root.string(), {}, why))
+        GTEST_SKIP() << "java pack: " << why;
     {
-        const std::filesystem::path root = WriteSyntheticPack();
-        ctx.SetBlockNameLookup([](uint16_t) {
-            return std::string("stone");
-        });
-        std::string why;
-        if (!ctx.SetJavaShaderPack(root.string(), {}, why)) {
-            std::printf("skip java pack: %s\n", why.c_str());
-        } else {
-            Check(ctx.JavaShaderPackActive(), "java pack loaded");
-            Tessellator packTess;
-            packTess.Begin();
-            packTess.EnterSection(0);
-            const float pv[4][3] = {{-2, 0, -2}, {2, 0, -2}, {2, 0, 2}, {-2, 0, 2}};
-            const float pc[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
-            const float puv[4][2] = {{0, 0}, {0.01f, 0}, {0.01f, 0.01f}, {0, 0.01f}};
-            packTess.AddQuad(pv, pc, puv, false, 15.0f, 15.0f);
-            packTess.End();
-            ctx.UpdateChunkMesh(0, 0, packTess, 1);
-            bool ready = false;
-            for (int i = 0; i < 400 && !ready; i++) {
-                ready = Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h) &&
-                        ctx.JavaPackReady();
-                if (!ready)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            }
-            Check(ready, "java pack programs compiled");
-            if (ready) {
-                bool drawn = false;
-                for (int i = 0; i < 3; i++)
-                    drawn = Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h);
-                Check(drawn, "frame through the java pack");
-                if (!rgba.empty()) {
-                    const Pixel mid = At(rgba, w, w / 2, h / 2), corner = At(rgba, w, 1, 1);
-                    std::printf("     pack pixels: centre %d,%d,%d corner %d,%d,%d\n", mid.r, mid.g, mid.b,
-                                corner.r, corner.g, corner.b);
-                    Check(mid.g > 150 && mid.r < 90 && mid.b < 90,
-                          "composite ran (red tile comes out green)");
-                    Check(Background(corner), "clear colour survives the pack");
-                    if (const char* dump = std::getenv("PERLIN_TEST_DUMP"))
-                        if (FILE* fp = std::fopen((std::string(dump) + "_pack.ppm").c_str(), "wb")) {
-                            std::fprintf(fp, "P6\n%u %u\n255\n", w, h);
-                            for (size_t i = 0; i + 3 < rgba.size(); i += 4)
-                                std::fwrite(&rgba[i], 1, 3, fp);
-                            std::fclose(fp);
-                        }
-                }
-            }
-            ctx.ClearJavaShaderPack();
-            Check(!ctx.JavaShaderPackActive(), "java pack cleared");
+        EXPECT_TRUE(ctx.JavaShaderPackActive()) << "java pack loaded";
+        Tessellator packTess;
+        packTess.Begin();
+        packTess.EnterSection(0);
+        const float pv[4][3] = {{-2, 0, -2}, {2, 0, -2}, {2, 0, 2}, {-2, 0, 2}};
+        const float pc[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
+        const float puv[4][2] = {{0, 0}, {0.01f, 0}, {0.01f, 0.01f}, {0, 0.01f}};
+        packTess.AddQuad(pv, pc, puv, false, 15.0f, 15.0f);
+        packTess.End();
+        ctx.UpdateChunkMesh(0, 0, packTess, 1);
+        bool ready = false;
+        for (int i = 0; i < 400 && !ready; i++) {
+            ready = Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h) &&
+                    ctx.JavaPackReady();
+            if (!ready)
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
-    }
+        EXPECT_TRUE(ready) << "java pack programs compiled";
+        if (ready) {
+            bool drawn = false;
+            for (int i = 0; i < 3; i++)
+                drawn = Frame(ctx, MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96), rgba, w, h);
+            EXPECT_TRUE(drawn) << "frame through the java pack";
+            if (!rgba.empty()) {
+                const Pixel mid = At(rgba, w, w / 2, h / 2), corner = At(rgba, w, 1, 1);
 
-    if (const char* packPath = std::getenv("PERLIN_TEST_PACK")) {
+                EXPECT_GT(mid.g, 150) << "composite ran (red tile comes out green)";
+                EXPECT_LT(mid.r, 90);
+                EXPECT_LT(mid.b, 90);
+                EXPECT_TRUE(Background(corner)) << "clear colour survives the pack";
+                if (const char* dump = std::getenv("PERLIN_TEST_DUMP"))
+                    if (FILE* fp = std::fopen((std::string(dump) + "_pack.ppm").c_str(), "wb")) {
+
+                        for (size_t i = 0; i + 3 < rgba.size(); i += 4)
+                            std::fwrite(&rgba[i], 1, 3, fp);
+                        std::fclose(fp);
+                    }
+            }
+        }
+        ctx.ClearJavaShaderPack();
+        EXPECT_FALSE(ctx.JavaShaderPackActive()) << "java pack cleared";
+    }
+}
+
+TEST_F(GpuContextTest, RealJavaPack) {
+    const char* packPath = std::getenv("PERLIN_TEST_PACK");
+    if (!packPath)
+        GTEST_SKIP() << "set PERLIN_TEST_PACK to a java shader pack";
+    {
         std::string why;
-        const auto loadStart = std::chrono::steady_clock::now();
         const bool loadedPack = ctx.SetJavaShaderPack(packPath, {}, why);
-        std::printf("     real pack load took %lld ms\n",
-                    static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                                               std::chrono::steady_clock::now() - loadStart)
-                                               .count()));
+
         if (!loadedPack) {
-            std::printf("FAIL real pack load: %s\n", why.c_str());
-            failures++;
+            ADD_FAILURE() << "real pack load: " << why;
         } else {
             Tessellator scene;
             scene.Begin();
@@ -723,7 +752,6 @@ int main(int argc, char** argv) {
             scene.End();
             ctx.UpdateChunkMesh(0, 0, scene, 1);
             bool ready = false;
-            const auto started = std::chrono::steady_clock::now();
             for (int i = 0; i < 1200 && !ready; i++) {
                 FrameParams f = MakeFrame({0, 3, 9}, {0, 1, 0}, {0, 1, 0}, 128, 96);
                 f.sky.enabled = true;
@@ -731,11 +759,8 @@ int main(int argc, char** argv) {
                 if (!ready)
                     std::this_thread::sleep_for(std::chrono::milliseconds(50));
             }
-            std::printf("     real pack ready after %lld ms\n",
-                        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                                                   std::chrono::steady_clock::now() - started)
-                                                   .count()));
-            Check(ready, "real pack compiled");
+
+            EXPECT_TRUE(ready) << "real pack compiled";
             if (ready) {
                 for (int i = 0; i < 3; i++) {
                     FrameParams f = MakeFrame({0, 3, 9}, {0, 1, 0}, {0, 1, 0}, 128, 96);
@@ -744,7 +769,7 @@ int main(int argc, char** argv) {
                 }
                 if (const char* dump = std::getenv("PERLIN_TEST_DUMP"))
                     if (FILE* fp = std::fopen((std::string(dump) + "_realpack.ppm").c_str(), "wb")) {
-                        std::fprintf(fp, "P6\n%u %u\n255\n", w, h);
+
                         for (size_t i = 0; i + 3 < rgba.size(); i += 4)
                             std::fwrite(&rgba[i], 1, 3, fp);
                         std::fclose(fp);
@@ -753,80 +778,79 @@ int main(int argc, char** argv) {
             ctx.ClearJavaShaderPack();
         }
     }
+}
 
+TEST_F(GpuContextTest, JavaPackShadows) {
+    const std::filesystem::path root = WriteShadowPack();
+    std::string why;
+    if (!ctx.SetJavaShaderPack(root.string(), {}, why))
+        GTEST_SKIP() << "java pack: " << why;
     {
-        const std::filesystem::path root = WriteShadowPack();
-        std::string why;
-        if (!ctx.SetJavaShaderPack(root.string(), {}, why)) {
-            std::printf("skip java pack shadows: %s\n", why.c_str());
-        } else {
-            Tessellator scene;
-            scene.Begin();
-            scene.EnterSection(0);
-            const float white[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
-            const float uvs[4][2] = {{0, 0}, {0.01f, 0}, {0.01f, 0.01f}, {0, 0.01f}};
-            const float ground[4][3] = {{-6, 0, -6}, {6, 0, -6}, {6, 0, 6}, {-6, 0, 6}};
-            const float roof[4][3] = {{-1.5f, 2, -1.5f}, {1.5f, 2, -1.5f}, {1.5f, 2, 1.5f}, {-1.5f, 2, 1.5f}};
-            scene.AddQuad(ground, white, uvs, false, 15.0f, 15.0f);
-            scene.AddQuad(roof, white, uvs, false, 15.0f, 15.0f);
-            scene.End();
-            ctx.UpdateChunkMesh(0, 0, scene, 1);
-            bool ready = false;
-            for (int i = 0; i < 400 && !ready; i++) {
-                ready = Frame(ctx,
-                              MakeFrame(
-                                  std::getenv("PERLIN_TEST_TOP") ? glm::vec3(0, 6, 7) : glm::vec3(0, 1.2f, 9),
-                                  std::getenv("PERLIN_TEST_TOP") ? glm::vec3(0, 0, 0) : glm::vec3(0, 0.4f, 0),
-                                  {0, 1, 0}, 128, 96),
-                              rgba, w, h) &&
-                        ctx.JavaPackReady();
-                if (!ready)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            }
-            Check(ready, "java pack with shadows compiled");
-            if (ready) {
-                bool drawn = false;
-                for (int i = 0; i < 3; i++) {
-                    FrameParams f =
-                        MakeFrame(std::getenv("PERLIN_TEST_TOP") ? glm::vec3(0, 6, 7) : glm::vec3(0, 1.2f, 9),
-                                  std::getenv("PERLIN_TEST_TOP") ? glm::vec3(0, 0, 0) : glm::vec3(0, 0.4f, 0),
-                                  {0, 1, 0}, 128, 96);
-                    f.sky.enabled = true;
-                    f.sky.sunAngle = 0.0f;
-                    drawn = Frame(ctx, f, rgba, w, h);
-                }
-                Check(drawn, "frame through the java pack with shadows");
-                int lit = 0, dark = 0;
-                for (uint32_t y = 0; y < h && !rgba.empty(); y++)
-                    for (uint32_t x = 0; x < w; x++) {
-                        const Pixel px = At(rgba, w, x, y);
-                        if (Background(px))
-                            continue;
-
-                        if (px.r > 200)
-                            lit++;
-                        else if (px.r < 40 && px.g < 40)
-                            dark++;
-                    }
-                std::printf("     pack shadow pixels: %d lit, %d dark\n", lit, dark);
-                Check(lit > 300, "pack terrain is lit by the sun");
-                Check(dark > 30, "the occluder casts a shadow in the pack");
-                if (const char* dump = std::getenv("PERLIN_TEST_DUMP"))
-                    if (FILE* fp = std::fopen((std::string(dump) + "_packshadow.ppm").c_str(), "wb")) {
-                        std::fprintf(fp, "P6\n%u %u\n255\n", w, h);
-                        for (size_t i = 0; i + 3 < rgba.size(); i += 4)
-                            std::fwrite(&rgba[i], 1, 3, fp);
-                        std::fclose(fp);
-                    }
-            }
-            ctx.ClearJavaShaderPack();
+        Tessellator scene;
+        scene.Begin();
+        scene.EnterSection(0);
+        const float white[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
+        const float uvs[4][2] = {{0, 0}, {0.01f, 0}, {0.01f, 0.01f}, {0, 0.01f}};
+        const float ground[4][3] = {{-6, 0, -6}, {6, 0, -6}, {6, 0, 6}, {-6, 0, 6}};
+        const float roof[4][3] = {{-1.5f, 2, -1.5f}, {1.5f, 2, -1.5f}, {1.5f, 2, 1.5f}, {-1.5f, 2, 1.5f}};
+        scene.AddQuad(ground, white, uvs, false, 15.0f, 15.0f);
+        scene.AddQuad(roof, white, uvs, false, 15.0f, 15.0f);
+        scene.End();
+        ctx.UpdateChunkMesh(0, 0, scene, 1);
+        bool ready = false;
+        for (int i = 0; i < 400 && !ready; i++) {
+            ready =
+                Frame(ctx,
+                      MakeFrame(std::getenv("PERLIN_TEST_TOP") ? glm::vec3(0, 6, 7) : glm::vec3(0, 1.2f, 9),
+                                std::getenv("PERLIN_TEST_TOP") ? glm::vec3(0, 0, 0) : glm::vec3(0, 0.4f, 0),
+                                {0, 1, 0}, 128, 96),
+                      rgba, w, h) &&
+                ctx.JavaPackReady();
+            if (!ready)
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
+        EXPECT_TRUE(ready) << "java pack with shadows compiled";
+        if (ready) {
+            bool drawn = false;
+            for (int i = 0; i < 3; i++) {
+                FrameParams f =
+                    MakeFrame(std::getenv("PERLIN_TEST_TOP") ? glm::vec3(0, 6, 7) : glm::vec3(0, 1.2f, 9),
+                              std::getenv("PERLIN_TEST_TOP") ? glm::vec3(0, 0, 0) : glm::vec3(0, 0.4f, 0),
+                              {0, 1, 0}, 128, 96);
+                f.sky.enabled = true;
+                f.sky.sunAngle = 0.0f;
+                drawn = Frame(ctx, f, rgba, w, h);
+            }
+            EXPECT_TRUE(drawn) << "frame through the java pack with shadows";
+            int lit = 0, dark = 0;
+            for (uint32_t y = 0; y < h && !rgba.empty(); y++)
+                for (uint32_t x = 0; x < w; x++) {
+                    const Pixel px = At(rgba, w, x, y);
+                    if (Background(px))
+                        continue;
+
+                    if (px.r > 200)
+                        lit++;
+                    else if (px.r < 40 && px.g < 40)
+                        dark++;
+                }
+
+            EXPECT_GT(lit, 300) << "pack terrain is lit by the sun";
+            EXPECT_GT(dark, 30) << "the occluder casts a shadow in the pack";
+            if (const char* dump = std::getenv("PERLIN_TEST_DUMP"))
+                if (FILE* fp = std::fopen((std::string(dump) + "_packshadow.ppm").c_str(), "wb")) {
+
+                    for (size_t i = 0; i + 3 < rgba.size(); i += 4)
+                        std::fwrite(&rgba[i], 1, 3, fp);
+                    std::fclose(fp);
+                }
+        }
+        ctx.ClearJavaShaderPack();
     }
+}
 
-    if (ctx.Gpu().Caps().limits.max_texture_layers >= kAtlasPageTiles)
-        PackedAtlasRegression(ctx);
-
-    ctx.Shutdown();
-    std::printf("%d failure(s)\n", failures);
-    return failures ? 1 : 0;
+TEST_F(GpuContextTest, PackedAtlas) {
+    if (ctx.Gpu().Caps().limits.max_texture_layers < kAtlasPageTiles)
+        GTEST_SKIP() << "the device has too few texture layers";
+    PackedAtlasRegression(ctx);
 }

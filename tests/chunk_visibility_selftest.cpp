@@ -1,5 +1,7 @@
 #include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 
+#include "support/ShaderPack.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -83,14 +85,7 @@ namespace {
     using namespace perlin;
     using Store = gpu::ChunkMeshStore;
     using Access = gpu::ChunkMeshStoreTestAccess;
-    int checks = 0, failures = 0;
-    void Check(bool ok, const char* message) {
-        checks++;
-        if (!ok) {
-            failures++;
-            std::printf("FAIL %s\n", message);
-        }
-    }
+
     Frustum All() {
         Frustum f{};
         for (auto& plane : f.planes)
@@ -146,13 +141,15 @@ namespace {
                 const auto selections = Access::Selections(store), runs = Access::Runs(store);
                 query.Apply(store);
                 const RunSet hit = Runs(store, reverse, faces ? camera : nullptr);
-                Check(Access::Selections(store) == selections,
-                      "exact same selection reuses its CPU description");
-                Check(Access::Runs(store) == runs, "exact same per-layer runs are reused");
+                EXPECT_EQ(Access::Selections(store), selections)
+                    << "exact same selection reuses its CPU description";
+                EXPECT_EQ(Access::Runs(store), runs) << "exact same per-layer runs are reused";
                 Access::Miss(store);
                 query.Apply(store);
                 const RunSet rebuilt = Runs(store, reverse, faces ? camera : nullptr);
-                Check(Same(first, admitted) && Same(first, hit) && Same(hit, rebuilt), description);
+                EXPECT_TRUE(Same(first, admitted)) << description;
+                EXPECT_TRUE(Same(first, hit)) << description;
+                EXPECT_TRUE(Same(hit, rebuilt)) << description;
             }
     }
 
@@ -177,7 +174,7 @@ namespace {
         tess.End();
     }
 
-    void CheckCaveRefresh() {
+    TEST(ChunkVisibility, CaveRefreshInterval) {
         Store store;
         Access::Synthetic(store, 2);
         Query query;
@@ -189,19 +186,19 @@ namespace {
         store.Remove(false, -2, 0);
         query.now = std::nextafter(0.15, 0.0);
         query.Apply(store);
-        Check(store.CaveEpoch() == initial, "mesh changes wait for the cave refresh interval");
+        EXPECT_EQ(store.CaveEpoch(), initial) << "mesh changes wait for the cave refresh interval";
         query.now = 0.15;
         query.Apply(store);
-        Check(store.CaveEpoch() == initial + 1, "the exact deadline permits a refresh");
+        EXPECT_EQ(store.CaveEpoch(), initial + 1) << "the exact deadline permits a refresh";
         query.y += 16;
         query.Apply(store);
-        Check(store.CaveEpoch() == initial + 2, "entering a new section bypasses the interval");
+        EXPECT_EQ(store.CaveEpoch(), initial + 2) << "entering a new section bypasses the interval";
         query.now += 60;
         query.Apply(store);
-        Check(store.CaveEpoch() == initial + 2, "elapsed time alone does not invalidate cave visibility");
+        EXPECT_EQ(store.CaveEpoch(), initial + 2) << "elapsed time alone does not invalidate cave visibility";
     }
 
-    void CheckCullFlags() {
+    TEST(ChunkVisibility, CullRecordFlags) {
         Store store;
         Access::Synthetic(store, 0);
         auto chunk = store.ChunkMap().begin()->second;
@@ -213,18 +210,18 @@ namespace {
             const std::array<gpu::CullColumn<Store::Chunk>, 1> columns{{{&chunk, 0, lod}}};
             for (bool caves : {false, true}) {
                 store.BuildCullRecords(RenderLayer::Solid, records, buckets, caves, false, columns);
-                Check(records.size() == chunk.sections.size(), "one cull record per solid section");
+                ASSERT_EQ(records.size(), chunk.sections.size()) << "one cull record per solid section";
                 for (size_t section = 0; section < records.size(); ++section) {
                     const bool hidden = caves && section > 1;
                     const uint32_t expected = lod ? 2u : static_cast<uint32_t>(hidden);
-                    Check(records[section].flags == expected,
-                          "chunk shader receives separate cave and LOD bits");
+                    EXPECT_EQ(records[section].flags, expected)
+                        << "chunk shader receives separate cave and LOD bits";
                 }
             }
         }
     }
 
-    void CpuTests() {
+    TEST(ChunkVisibility, CachedRunsMatchForcedOnes) {
         Store store;
         Access::Synthetic(store, 4);
         Query q;
@@ -238,7 +235,8 @@ namespace {
                 const auto split = Runs(store, reverse);
                 Access::Ranges(store, true);
                 cut.Apply(store);
-                Check(Same(split, Runs(store, reverse)), "whole layers match individual section runs");
+                EXPECT_TRUE(Same(split, Runs(store, reverse)))
+                    << "whole layers match individual section runs";
             }
         }
         Store::Chunk sparse;
@@ -249,7 +247,8 @@ namespace {
         sparse.layerCount.fill(12);
         sparse.sections[1].start[0] = 12;
         sparse.PrepareLayerRanges();
-        Check(!sparse.contiguous[0] && sparse.contiguous[1], "noncontiguous ranges bypass fast path");
+        EXPECT_FALSE(sparse.contiguous[0]) << "noncontiguous ranges bypass fast path";
+        EXPECT_TRUE(sparse.contiguous[1]);
         Differential(store, q, "cached all-terrain ordering matches forced rebuild");
         // A fresh selection writes only scratch; an unchanged selection borrows its run cache.
         Access::Miss(store);
@@ -257,18 +256,19 @@ namespace {
         std::vector<Store::Run> scratch;
         const auto fresh = store.CollectRunsView(RenderLayer::Solid, false, scratch);
         const auto expected = scratch;
-        Check(!fresh.empty() && fresh.data() == scratch.data(),
-              "uncached runs are built directly in caller scratch");
+        EXPECT_FALSE(fresh.empty()) << "uncached runs are built directly in caller scratch";
+        EXPECT_EQ(fresh.data(), scratch.data());
         q.Apply(store);
         const auto cached = store.CollectRunsView(RenderLayer::Solid, false, scratch);
-        Check(!cached.empty() && cached.data() != scratch.data() && Same(cached, expected),
-              "cached runs are borrowed without a copy");
+        EXPECT_FALSE(cached.empty()) << "cached runs are borrowed without a copy";
+        EXPECT_NE(cached.data(), scratch.data());
+        EXPECT_TRUE(Same(cached, expected));
         const auto same = store.CollectRunsView(RenderLayer::Solid, false, scratch);
-        Check(same.data() == cached.data() && Same(same, expected),
-              "cache hit retains exact range and order");
+        EXPECT_EQ(same.data(), cached.data()) << "cache hit retains exact range and order";
+        EXPECT_TRUE(Same(same, expected));
         Access::Miss(store);
-        Check(store.CollectRunsView(RenderLayer::Solid, false, scratch).empty(),
-              "stale run view returns empty");
+        EXPECT_TRUE(store.CollectRunsView(RenderLayer::Solid, false, scratch).empty())
+            << "stale run view returns empty";
         q.translucent = true;
         Differential(store, q, "cached translucent ordering matches forced rebuild");
         // The forced miss invalidated the all-terrain entry. Populate both before checking reuse.
@@ -279,8 +279,8 @@ namespace {
         q.Apply(store);
         q.translucent = false;
         q.Apply(store);
-        Check(Access::Selections(store) == before,
-              "all/translucent queries retain independent bounded entries");
+        EXPECT_EQ(Access::Selections(store), before)
+            << "all/translucent queries retain independent bounded entries";
 
         for (int changed = 0; changed < 7; changed++) {
             Query next = q;
@@ -300,7 +300,7 @@ namespace {
                 next.caves = true;
             const auto old = Access::Selections(store);
             next.Apply(store);
-            Check(Access::Selections(store) == old + 1, "changing one query input invalidates selection");
+            EXPECT_EQ(Access::Selections(store), old + 1) << "changing one query input invalidates selection";
             Differential(store, next, "single input change agrees with forced ordered rebuild");
             q.Apply(store);
         }
@@ -310,21 +310,22 @@ namespace {
         Runs(store, false, firstCamera);
         const auto oldRuns = Access::Runs(store);
         const auto first = Runs(store, false, otherCamera);
-        Check(Access::Runs(store) == oldRuns + kRenderLayerCount,
-              "face-camera change invalidates every requested run layer");
+        EXPECT_EQ(Access::Runs(store), oldRuns + kRenderLayerCount)
+            << "face-camera change invalidates every requested run layer";
         Access::Miss(store);
         q.Apply(store);
-        Check(Same(first, Runs(store, false, otherCamera)),
-              "face-camera change preserves exact recomputed order");
+        EXPECT_TRUE(Same(first, Runs(store, false, otherCamera)))
+            << "face-camera change preserves exact recomputed order";
 
         store.Remove(false, 0, 0);
-        Check(Indices(Runs(store, false)) == 0,
-              "unload before Select never dereferences cached section pointers");
+        EXPECT_EQ(Indices(Runs(store, false)), 0)
+            << "unload before Select never dereferences cached section pointers";
         Differential(store, q, "chunk unload refreshes selection and run ordering");
         store.Clear();
-        Check(Access::Capacity(store) == 0, "world reset releases retained visibility and run capacities");
+        EXPECT_EQ(Access::Capacity(store), 0)
+            << "world reset releases retained visibility and run capacities";
         Differential(store, q, "empty selection is cached safely after Clear");
-        Check(Indices(Runs(store, false)) == 0, "Clear leaves no cached geometry");
+        EXPECT_EQ(Indices(Runs(store, false)), 0) << "Clear leaves no cached geometry";
     }
 
     void CheckMeshChanges(gpu::Gpu& gpu) {
@@ -337,9 +338,10 @@ namespace {
         bool cleared = false;
         const auto checkChange = [&](bool lod) {
             store.TakeChanges(changes, cleared);
-            Check(!cleared && changes.size() == 1 && changes.front().lod == lod &&
-                      changes.front().key == Store::KeyOf(-1, 2),
-                  "one change per insertion, replacement or removal");
+            EXPECT_FALSE(cleared) << "one change per insertion, replacement or removal";
+            ASSERT_EQ(changes.size(), 1);
+            EXPECT_EQ(changes.front().lod, lod);
+            EXPECT_EQ(changes.front().key, Store::KeyOf(-1, 2));
         };
         for (bool lod : {false, true}) {
             const int size = lod ? 32 : 16;
@@ -349,26 +351,31 @@ namespace {
             const auto epoch = store.MeshEpoch();
             store.Update(lod, -1, 2, size, mesh, 1);
             store.TakeChanges(changes, cleared);
-            Check(!cleared && changes.empty() && store.MeshEpoch() == epoch, "same version is a no-op");
+            EXPECT_FALSE(cleared) << "same version is a no-op";
+            EXPECT_TRUE(changes.empty());
+            EXPECT_EQ(store.MeshEpoch(), epoch);
             store.Update(lod, -1, 2, size, mesh, 2);
             checkChange(lod);
             store.Update(lod, -1, 2, size, empty, 2);
             checkChange(lod);
-            Check(store.Empty() && store.MeshEpoch() == epoch + 2,
-                  "empty upload removes even the same version");
+            EXPECT_TRUE(store.Empty()) << "empty upload removes even the same version";
+            EXPECT_EQ(store.MeshEpoch(), epoch + 2);
             store.Remove(lod, -1, 2);
             store.TakeChanges(changes, cleared);
-            Check(!cleared && changes.empty() && store.MeshEpoch() == epoch + 2,
-                  "missing removal is a no-op");
-            Check(store.Generation() == generation + (lod ? 0 : 3),
-                  "only full meshes advance cave generation");
+            EXPECT_FALSE(cleared) << "missing removal is a no-op";
+            EXPECT_TRUE(changes.empty());
+            EXPECT_EQ(store.MeshEpoch(), epoch + 2);
+            EXPECT_EQ(store.Generation(), generation + (lod ? 0 : 3))
+                << "only full meshes advance cave generation";
         }
         store.Update(false, -1, 2, 16, mesh, 3);
         store.Clear();
         store.TakeChanges(changes, cleared);
-        Check(cleared && changes.empty(), "clear supersedes pending mesh changes");
+        EXPECT_TRUE(cleared) << "clear supersedes pending mesh changes";
+        EXPECT_TRUE(changes.empty());
         store.TakeChanges(changes, cleared);
-        Check(!cleared && changes.empty(), "clear notification is consumed once");
+        EXPECT_FALSE(cleared) << "clear notification is consumed once";
+        EXPECT_TRUE(changes.empty());
         store.Shutdown();
     }
 
@@ -387,18 +394,19 @@ namespace {
         Tessellator replacement;
         MakeMesh(replacement, 0, 0, 3);
         store.Update(false, 0, 0, 16, replacement, version++);
-        Check(Indices(Runs(store, false)) == 0, "replacement invalidates stale selected pointers before use");
+        EXPECT_EQ(Indices(Runs(store, false)), 0)
+            << "replacement invalidates stale selected pointers before use";
         Differential(store, q, "real mesh replacement rebuilds all affected runs");
         const auto generation = store.Generation();
         store.Update(true, 1, 2, 32, replacement, version++);
-        Check(store.Generation() == generation,
-              "fixture covers LOD-only MeshEpoch change without Generation change");
+        EXPECT_EQ(store.Generation(), generation)
+            << "fixture covers LOD-only MeshEpoch change without Generation change";
         Differential(store, q, "LOD-only addition invalidates selection");
         store.Remove(true, 1, 2);
         Differential(store, q, "LOD-only removal invalidates selection");
         store.ReleaseGpu();
         Differential(store, q, "GPU resource release invalidates descriptions without retaining GPU handles");
-        Check(store.Load({}), "GPU resource recreation succeeds on test backend");
+        EXPECT_TRUE(store.Load({})) << "GPU resource recreation succeeds on test backend";
         Differential(store, q, "GPU resource recreation refreshes cache epochs");
 
         store.Clear();
@@ -411,12 +419,13 @@ namespace {
         q.now = 10;
         q.Apply(store);
         const auto clipped = Indices(Runs(store, false));
-        Check(!store.SectionReached(4, 0, 0, true), "cave fixture hides a disconnected far section");
+        EXPECT_FALSE(store.SectionReached(4, 0, 0, true)) << "cave fixture hides a disconnected far section";
         q.caves = false;
         q.Apply(store);
         const auto unclipped = Indices(Runs(store, false));
-        Check(unclipped == 5u * 2u * kRenderLayerCount * 6u && unclipped > clipped,
-              "disabling cave culling stops applying stale section visibility masks");
+        EXPECT_EQ(unclipped, 5u * 2u * kRenderLayerCount * 6u)
+            << "disabling cave culling stops applying stale section visibility masks";
+        EXPECT_GT(unclipped, clipped);
         Differential(store, q, "cave-disabled output retains every visible section");
         q.caves = true;
         q.Apply(store);
@@ -428,70 +437,40 @@ namespace {
         const auto epoch = store.CaveEpoch(), builds = Access::Selections(store);
         q.now += .2;
         q.Apply(store);
-        Check(store.CaveEpoch() > epoch && Access::Selections(store) > builds,
-              "deferred cave refresh invalidates an otherwise unchanged query");
+        EXPECT_GT(store.CaveEpoch(), epoch)
+            << "deferred cave refresh invalidates an otherwise unchanged query";
+        EXPECT_GT(Access::Selections(store), builds);
         Differential(store, q, "deferred cave update matches forced recomputation");
         store.SetVertexStride(gpu::kCompactVertexBytes);
         Differential(store, q, "vertex format reset removes old cached pointers");
-        Check(Indices(Runs(store, false)) == 0, "vertex format reset leaves no old runs");
+        EXPECT_EQ(Indices(Runs(store, false)), 0) << "vertex format reset leaves no old runs";
         store.Shutdown();
     }
 
-    void Benchmark() {
-        Store store;
-        Access::Synthetic(store, 32);
-        Query q;
-        q.radius = 64;
-        std::vector<Store::Run> runs;
-        uint64_t checksum = 0;
-        const auto run = [&](bool force) {
-            const auto start = std::chrono::steady_clock::now();
-            for (int frame = 0; frame < 200; frame++) {
-                if (force)
-                    Access::Miss(store);
-                q.Apply(store);
-                for (int l = 0; l < kRenderLayerCount; l++) {
-                    store.CollectRuns(static_cast<RenderLayer>(l), l >= 3, runs);
-                    for (const auto& r : runs)
-                        checksum += r.count;
-                }
-            }
-            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                .count();
-        };
-        const double recompute = run(true), cached = run(false);
-        std::printf(
-            "BENCH visibility chunks=%zu frames=200 recompute_ms=%.3f cached_ms=%.3f speedup=%.2f checksum=%llu\n",
-            store.Chunks(), recompute, cached, recompute / cached, static_cast<unsigned long long>(checksum));
-    }
 }
 
-int main(int argc, char** argv) {
-    CheckCaveRefresh();
-    CheckCullFlags();
-    CpuTests();
-    if (argc > 1 && std::string_view(argv[1]) != "--bench") {
-        std::ifstream file(argv[1], std::ios::binary);
-        const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(file),
-                                        std::istreambuf_iterator<char>()};
+class ChunkMeshStoreGpu : public testing::Test {
+protected:
+    void SetUp() override {
         perlin::gpu::GpuSettings settings;
         settings.api = conduit::api_from_id("null");
         settings.width = settings.height = 64;
         settings.offscreen = true;
         settings.validation = true;
-        perlin::gpu::Gpu gpu;
         std::string error;
-        if (!gpu.Init(settings, pack, &error)) {
-            std::printf("FAIL null test backend: %s\n", error.c_str());
-            return 1;
-        }
-        CheckMeshChanges(gpu);
-        GpuTests(gpu);
+        ASSERT_TRUE(gpu.Init(settings, perlin::test::shaderPack(), &error)) << error;
+    }
+    void TearDown() override {
         gpu.Shutdown();
     }
-    if (argc > 1 && std::string_view(argv[argc - 1]) == "--bench")
-        Benchmark();
-    std::printf("chunk_visibility_selftest: %s (%d checks, %d failures)\n", failures ? "FAIL" : "ok", checks,
-                failures);
-    return failures ? 1 : 0;
+
+    perlin::gpu::Gpu gpu;
+};
+
+TEST_F(ChunkMeshStoreGpu, ReportsMeshChanges) {
+    CheckMeshChanges(gpu);
+}
+
+TEST_F(ChunkMeshStoreGpu, CachedRunsMatchForcedOnes) {
+    GpuTests(gpu);
 }

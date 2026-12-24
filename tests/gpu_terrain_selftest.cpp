@@ -3,9 +3,10 @@
 #include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 #include "client/systems/renderer/gpu/terrain/GpuTerrain.hpp"
 
+#include "support/ShaderPack.hpp"
+#include <gtest/gtest.h>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -14,12 +15,6 @@
 using namespace perlin;
 
 namespace {
-    int failures = 0;
-    void Check(bool ok, const char* what) {
-        std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-        if (!ok)
-            failures++;
-    }
 
     void Quad(Tessellator& t, int d, float x, float y, float z, RenderLayer layer,
               std::vector<glm::vec4>& faces) {
@@ -45,13 +40,8 @@ namespace {
     }
 }
 
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::fprintf(stderr, "usage: gpu_terrain_selftest <pack>\n");
-        return 2;
-    }
-    std::ifstream in(argv[1], std::ios::binary);
-    const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+TEST(GpuTerrain, RecordsMatchTheMeshes) {
+    const std::vector<uint8_t> pack = perlin::test::shaderPack();
     gpu::GpuSettings settings;
     settings.api = conduit::api_from_id("null");
     settings.width = 64;
@@ -60,14 +50,11 @@ int main(int argc, char** argv) {
     settings.validation = true;
     gpu::Gpu g;
     std::string error;
-    if (!g.Init(settings, pack, &error)) {
-        std::printf("no device: %s\n", error.c_str());
-        return 77;
-    }
+    ASSERT_TRUE(g.Init(settings, pack, &error)) << error;
     gpu::ChunkMeshStore meshes;
     meshes.Init(g);
     gpu::GpuTerrain terrain;
-    Check(terrain.Init(g, meshes), "terrain initializes on a device with indirect count");
+    EXPECT_TRUE(terrain.Init(g, meshes)) << "terrain initializes on a device with indirect count";
 
     std::mt19937 rng(7);
     struct Truth {
@@ -75,7 +62,6 @@ int main(int argc, char** argv) {
         std::vector<glm::vec4> planes;
     };
     std::map<std::pair<int, int>, Truth> truth;
-    int groupedChecks = 0;
     const auto build = [&](int cx, int cz, uint64_t version) {
         Tessellator t;
         Truth tr;
@@ -105,11 +91,9 @@ int main(int argc, char** argv) {
                 const RenderLayer layer = k == 0 ? RenderLayer::Solid : RenderLayer::CutoutCull;
                 sums &= !s.split || sum == s.count[static_cast<size_t>(layer)];
             }
-        if (!sums)
-            Check(false, "facing groups add up to the section counts");
+        EXPECT_TRUE(sums) << "facing groups add up to the section counts";
         static const int groupAxis[7] = {0, 1, 2, -1, 2, 1, 0};
         static const int groupSign[7] = {1, 1, 1, 0, -1, -1, -1};
-        bool grouped = true;
         for (const MeshSection& s : t.Sections()) {
             if (!s.split)
                 continue;
@@ -125,15 +109,13 @@ int main(int argc, char** argv) {
                                                ((v.normal >> 8) & 255) / 127.5f - 1.0f,
                                                ((v.normal >> 16) & 255) / 127.5f - 1.0f};
                         if (grp != 3)
-                            grouped &= comp[groupAxis[grp]] * static_cast<float>(groupSign[grp]) > 0.9f;
+                            EXPECT_GT(comp[groupAxis[grp]] * static_cast<float>(groupSign[grp]), 0.9f)
+                                << "quads sit in the group of their facing";
                     }
                     at += n;
                 }
             }
         }
-        if (!grouped)
-            Check(false, "quads sit in the group of their facing");
-        groupedChecks++;
         tr.planes = planes;
         truth[{cx, cz}] = tr;
         meshes.Update(false, cx, cz, 16, t, version);
@@ -157,9 +139,8 @@ int main(int argc, char** argv) {
         return terrain.Prepare(fi);
     };
 
-    std::printf("     %d chunk meshes checked for facing groups\n", groupedChecks);
     gpu::GpuTerrain::FrameInput fi;
-    Check(frame({5, 20, 5}, {0, 0, 0}, fi), "prepare with chunks");
+    EXPECT_TRUE(frame({5, 20, 5}, {0, 0, 0}, fi)) << "prepare with chunks";
     {
         uint64_t cpu = 0;
         std::vector<gpu::ChunkMeshStore::Run> runs;
@@ -169,18 +150,14 @@ int main(int argc, char** argv) {
                 cpu += r.count;
         }
         const auto ref = terrain.RunReference(fi, false);
-        std::printf("     cpu path %llu indices, gpu records %llu\n", static_cast<unsigned long long>(cpu),
-                    static_cast<unsigned long long>(ref.indices));
-        Check(ref.indices >= cpu, "gpu records cover everything the cpu path draws");
+
+        EXPECT_GE(ref.indices, cpu) << "gpu records cover everything the cpu path draws";
     }
 
-    bool covered = true;
-    int cameras = 0, checkedQuads = 0;
     for (int trial = 0; trial < 40; trial++) {
         const glm::vec3 eye(static_cast<float>(static_cast<int>(rng() % 120) - 60),
                             static_cast<float>(static_cast<int>(rng() % 80) - 40),
                             static_cast<float>(static_cast<int>(rng() % 120) - 60));
-        cameras++;
         const gpu::GpuTerrain::Record* records = terrain.RecordData();
         for (uint32_t i = 0; i < terrain.RecordCount(); i++) {
             const auto& r = records[i];
@@ -197,14 +174,11 @@ int main(int argc, char** argv) {
                 const int ax = axisOf[grp];
                 const float plane = signOf[grp] > 0 ? lo[ax] : hi[ax];
                 const bool someFront = signOf[grp] > 0 ? cam[ax] > plane : cam[ax] < plane;
-                checkedQuads++;
-                if (someFront && !(mask & (1u << grp)))
-                    covered = false;
+                if (someFront)
+                    EXPECT_TRUE(mask & (1u << grp)) << "a group that faces the camera was culled";
             }
         }
     }
-    std::printf("     %d cameras, %d facing groups checked\n", cameras, checkedQuads);
-    Check(covered, "no camera-facing group is culled");
 
     for (int round = 0; round < 30; round++) {
         const int cx = static_cast<int>(rng() % 7) - 3, cz = static_cast<int>(rng() % 7) - 3;
@@ -224,9 +198,8 @@ int main(int argc, char** argv) {
         uint64_t records = 0;
         for (uint32_t i = 0; i < terrain.RecordCount(); i++)
             records += terrain.RecordData()[i].bucket != ~0u;
-        std::printf("     %llu live sections, %llu live records\n", static_cast<unsigned long long>(live),
-                    static_cast<unsigned long long>(records));
-        Check(live == records, "records match the store after churn");
+
+        EXPECT_EQ(live, records) << "records match the store after churn";
     }
     meshes.Clear();
     gpu::GpuTerrain::FrameInput f3;
@@ -234,11 +207,9 @@ int main(int argc, char** argv) {
     uint64_t left = 0;
     for (uint32_t i = 0; i < terrain.RecordCount(); i++)
         left += terrain.RecordData()[i].bucket != ~0u;
-    Check(left == 0, "clearing the store empties the records");
+    EXPECT_EQ(left, 0) << "clearing the store empties the records";
 
     terrain.Shutdown();
     meshes.Shutdown();
     g.Shutdown();
-    std::printf("%d failure(s)\n", failures);
-    return failures ? 1 : 0;
 }

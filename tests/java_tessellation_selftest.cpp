@@ -1,11 +1,12 @@
 #include "client/systems/javashaders/Transform.hpp"
 
+#include <gtest/gtest.h>
+
 #if PERLIN_TESS_TEST_NATIVE
 #include "client/systems/javashaders/GlslangBridge.hpp"
 #include "client/systems/javashaders/RhiBackend.hpp"
 #endif
 
-#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -22,39 +23,15 @@ namespace {
     std::string Preprocess(const std::string& text, Stage, std::string&) {
         return text;
     }
-    int failures = 0;
-    void Check(bool condition, const char* what) {
-        if (!condition) {
-            std::fprintf(stderr, "FAIL: %s\n", what);
-            ++failures;
-        }
-    }
+
 }
 
-int main(int argc, char** argv) {
+TEST(JavaTessellation, TranslatesFourStages) {
     TransformOptions opts;
     opts.preprocess = Preprocess;
     opts.splitSamplers = true;
     opts.flipVertexY = true;
     opts.zeroToOneDepth = true;
-    if (argc == 5) {
-        opts.splitSamplers = std::getenv("PERLIN_TEST_COMBINED_SAMPLERS") == nullptr;
-        ExpandedSource sources[4];
-        for (int i = 0; i < 4; ++i) {
-            std::ifstream f(argv[i + 1]);
-            sources[i].text.assign(std::istreambuf_iterator<char>(f), {});
-            if (sources[i].text.empty())
-                return 2;
-        }
-        auto result = TransformProgram(sources[0], sources[3], opts, &sources[1], &sources[2]);
-        if (!result.ok()) {
-            std::fprintf(stderr, "%s\n", result.Error().c_str());
-            return 1;
-        }
-        for (int i = 0; i < 4; ++i)
-            std::ofstream(std::string(argv[i + 1]) + ".translated") << result.Stages()[i]->glsl;
-        return 0;
-    }
     const auto vs = Source(R"(
 #version 450 compatibility
 out vec2 uv;
@@ -115,67 +92,82 @@ layout(location = 0) out vec4 color;
 void main() { color = texture(albedo, texcoord) * vec4(normalMatrix[0], float(surface)); }
 )");
     auto p = TransformProgram(vs, fs, opts, &tc, &te);
-    Check(p.ok(), p.Error().c_str());
-    Check(p.tessellated && p.patchControlPoints == 3 && p.Stages().size() == 4, "four linked stages");
+    EXPECT_TRUE(p.ok()) << p.Error().c_str();
+    EXPECT_TRUE(p.tessellated) << "four linked stages";
+    EXPECT_EQ(p.patchControlPoints, 3);
+    EXPECT_EQ(p.Stages().size(), 4);
     if (p.ok()) {
-        Check(p.vertex.glsl.contains("flat out mat3 basis;"), "native matrix output");
-        Check(p.tessControl.glsl.contains("flat in mat3 basis[];"), "per-vertex matrix array");
-        Check(p.tessControl.glsl.contains("patch out float amplitude;"), "patch output");
-        Check(p.tessEvaluation.glsl.contains("patch in float amplitude;"), "patch input");
-        Check(p.tessControl.glsl.find("layout(vertices = 3) out;") < p.tessControl.glsl.find("out vec2 tc_uv"), "layout before output arrays");
-        Check(!p.vertex.glsl.contains("gl_Position.y = -gl_Position.y"), "vertex remains in source clip space");
-        Check(p.tessEvaluation.glsl.contains("gl_Position.y = -gl_Position.y"), "evaluation flips Y exactly once");
-        Check(p.tessEvaluation.glsl.contains("gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5"), "evaluation remaps depth");
-        Check(p.uniformRegs == 5, "uniform declared in two tess stages shares one register");
-        Check(p.tessEvaluation.samplers.size() == 1 && p.fragment.samplers.size() == 1 &&
-              p.tessEvaluation.samplers[0].binding != p.fragment.samplers[0].binding, "samplers use shared binding space");
+        EXPECT_TRUE(p.vertex.glsl.contains("flat out mat3 basis;")) << "native matrix output";
+        EXPECT_TRUE(p.tessControl.glsl.contains("flat in mat3 basis[];")) << "per-vertex matrix array";
+        EXPECT_TRUE(p.tessControl.glsl.contains("patch out float amplitude;")) << "patch output";
+        EXPECT_TRUE(p.tessEvaluation.glsl.contains("patch in float amplitude;")) << "patch input";
+        EXPECT_LT(p.tessControl.glsl.find("layout(vertices = 3) out;"),
+                  p.tessControl.glsl.find("out vec2 tc_uv"))
+            << "layout before output arrays";
+        EXPECT_FALSE(p.vertex.glsl.contains("gl_Position.y = -gl_Position.y"))
+            << "vertex remains in source clip space";
+        EXPECT_TRUE(p.tessEvaluation.glsl.contains("gl_Position.y = -gl_Position.y"))
+            << "evaluation flips Y exactly once";
+        EXPECT_TRUE(p.tessEvaluation.glsl.contains("gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5"))
+            << "evaluation remaps depth";
+        EXPECT_EQ(p.uniformRegs, 5) << "uniform declared in two tess stages shares one register";
+        ASSERT_EQ(p.tessEvaluation.samplers.size(), 1) << "samplers use shared binding space";
+        ASSERT_EQ(p.fragment.samplers.size(), 1);
+        EXPECT_NE(p.tessEvaluation.samplers[0].binding, p.fragment.samplers[0].binding);
         for (const StageResult* stage : p.Stages()) {
-            Check(stage->uniforms.size() == p.uniforms.size(), "shared uniform layout");
-            Check(!stage->glsl.contains("/*VARYING_IN*/") && !stage->glsl.contains("/*VARYING_OUT*/"), "no unresolved markers");
+            EXPECT_EQ(stage->uniforms.size(), p.uniforms.size()) << "shared uniform layout";
+            EXPECT_FALSE(stage->glsl.contains("/*VARYING_IN*/")) << "no unresolved markers";
+            EXPECT_FALSE(stage->glsl.contains("/*VARYING_OUT*/"));
         }
     }
 #if PERLIN_TESS_TEST_NATIVE
     auto nativeOpts = opts;
     nativeOpts.preprocess = PreprocessGlsl;
     const auto native = TransformProgram(vs, fs, nativeOpts, &tc, &te);
-    Check(native.ok(), native.Error().c_str());
+    EXPECT_TRUE(native.ok()) << native.Error().c_str();
     if (native.ok()) {
         auto compiled = BuildRhiProgram(native, RhiShaderKind::SpirV, {});
-        Check(compiled.ok, compiled.error.c_str());
-        Check(!compiled.vertex.empty() && !compiled.tessControl.empty() &&
-              !compiled.tessEvaluation.empty() && !compiled.fragment.empty(), "all SPIR-V stages compiled");
+        EXPECT_TRUE(compiled.ok) << compiled.error.c_str();
+        EXPECT_FALSE(compiled.vertex.empty()) << "all SPIR-V stages compiled";
+        EXPECT_FALSE(compiled.tessControl.empty());
+        EXPECT_FALSE(compiled.tessEvaluation.empty());
+        EXPECT_FALSE(compiled.fragment.empty());
         const auto hlsl = BuildRhiProgram(native, RhiShaderKind::Hlsl, {});
-        Check(hlsl.ok, hlsl.error.c_str());
+        EXPECT_TRUE(hlsl.ok) << hlsl.error.c_str();
         if (hlsl.ok) {
             const std::string hull(hlsl.tessControl.begin(), hlsl.tessControl.end());
             const std::string domain(hlsl.tessEvaluation.begin(), hlsl.tessEvaluation.end());
-            Check(hull.contains("[domain(\"tri\")]") && hull.contains("[outputcontrolpoints(3)]") &&
-                  hull.contains("[patchconstantfunc("), "native HLSL hull entry point");
-            Check(domain.contains("[domain(\"tri\")]") && domain.contains("OutputPatch<"),
-                  "native HLSL domain entry point");
+            EXPECT_TRUE(hull.contains("[domain(\"tri\")]")) << "native HLSL hull entry point";
+            EXPECT_TRUE(hull.contains("[outputcontrolpoints(3)]"));
+            EXPECT_TRUE(hull.contains("[patchconstantfunc("));
+            EXPECT_TRUE(domain.contains("[domain(\"tri\")]")) << "native HLSL domain entry point";
+            EXPECT_TRUE(domain.contains("OutputPatch<"));
         }
 #ifdef _WIN32
         const auto dxbc = BuildRhiProgram(native, RhiShaderKind::Dxbc, SystemDxbcCompiler());
-        Check(dxbc.ok, dxbc.error.c_str());
-        Check(!dxbc.tessControl.empty() && !dxbc.tessEvaluation.empty(), "native DXBC hull/domain bytecode");
+        EXPECT_TRUE(dxbc.ok) << dxbc.error.c_str();
+        EXPECT_FALSE(dxbc.tessControl.empty()) << "native DXBC hull/domain bytecode";
+        EXPECT_FALSE(dxbc.tessEvaluation.empty());
 #ifdef PERLIN_TEST_RUNTIME_DXC
         const auto dxil = BuildRhiProgram(native, RhiShaderKind::Dxbc, SystemDxbcCompiler(true));
-        Check(dxil.ok, dxil.error.c_str());
-        Check(!dxil.tessControl.empty() && !dxil.tessEvaluation.empty(), "native DXIL hull/domain bytecode");
+        EXPECT_TRUE(dxil.ok) << dxil.error.c_str();
+        EXPECT_FALSE(dxil.tessControl.empty()) << "native DXIL hull/domain bytecode";
+        EXPECT_FALSE(dxil.tessEvaluation.empty());
 #endif
 #endif
     }
 #endif
-    Check(!TransformProgram(vs, fs, opts, &tc, nullptr).ok(), "missing evaluation stage rejected");
+    EXPECT_FALSE(TransformProgram(vs, fs, opts, &tc, nullptr).ok()) << "missing evaluation stage rejected";
     auto broken = te;
     broken.text.replace(broken.text.find("tc_uv[]"), 7, "missing[]");
-    Check(!TransformProgram(vs, fs, opts, &tc, &broken).ok(), "unmatched input rejected");
+    EXPECT_FALSE(TransformProgram(vs, fs, opts, &tc, &broken).ok()) << "unmatched input rejected";
     broken = te;
     broken.text.replace(broken.text.find("triangles"), 9, "quads");
-    Check(!TransformProgram(vs, fs, opts, &tc, &broken).ok(), "quad domain rejected on triangle mesh");
+    EXPECT_FALSE(TransformProgram(vs, fs, opts, &tc, &broken).ok())
+        << "quad domain rejected on triangle mesh";
     broken = tc;
     broken.text.replace(broken.text.find("vertices = 3"), 12, "vertices = 4");
-    Check(!TransformProgram(vs, fs, opts, &broken, &te).ok(), "non-three control output rejected");
+    EXPECT_FALSE(TransformProgram(vs, fs, opts, &broken, &te).ok()) << "non-three control output rejected";
     // Fixed-size patch arrays occupy multiple locations, unlike the outer
     // per-control-point array. A following varying must not overlap them.
     auto patchControl = tc;
@@ -191,52 +183,61 @@ void main() { color = texture(albedo, texcoord) * vec4(normalMatrix[0], float(su
                 "patch in float amplitude[3]; patch in vec2 extra;");
     replaceOnce(patchEvaluation.text, "amplitude * strength", "(amplitude[0] + extra.x) * strength");
     const auto arrays = TransformProgram(vs, fs, opts, &patchControl, &patchEvaluation);
-    Check(arrays.ok(), arrays.Error().c_str());
+    EXPECT_TRUE(arrays.ok()) << arrays.Error().c_str();
     if (arrays.ok()) {
-        Check(arrays.tessControl.glsl.contains("patch out float amplitude[3];"), "patch array retained");
-        Check(arrays.tessEvaluation.glsl.contains("patch in float amplitude[3];"), "patch array linked");
+        EXPECT_TRUE(arrays.tessControl.glsl.contains("patch out float amplitude[3];"))
+            << "patch array retained";
+        EXPECT_TRUE(arrays.tessEvaluation.glsl.contains("patch in float amplitude[3];"))
+            << "patch array linked";
     }
     auto wrongArray = patchEvaluation;
     replaceOnce(wrongArray.text, "amplitude[3]", "amplitude[2]");
-    Check(!TransformProgram(vs, fs, opts, &patchControl, &wrongArray).ok(), "patch array length mismatch rejected");
+    EXPECT_FALSE(TransformProgram(vs, fs, opts, &patchControl, &wrongArray).ok())
+        << "patch array length mismatch rejected";
     auto locatedVs = vs;
     auto locatedTc = tc;
     replaceOnce(locatedVs.text, "out vec2 uv;", "layout(location = 8) out vec2 uv;");
     replaceOnce(locatedTc.text, "in vec2 uv[];", "layout(location = 8) in vec2 otherUV[];");
     replaceOnce(locatedTc.text, "= uv[", "= otherUV[");
-    Check(TransformProgram(locatedVs, fs, opts, &locatedTc, &te).ok(), "explicit locations link renamed inputs");
+    EXPECT_TRUE(TransformProgram(locatedVs, fs, opts, &locatedTc, &te).ok())
+        << "explicit locations link renamed inputs";
     auto duplicate = locatedTc;
     replaceOnce(duplicate.text, "in vec2 otherUV[];",
                 "in vec2 otherUV[]; layout(location = 8) in vec2 repeated[];");
-    Check(!TransformProgram(locatedVs, fs, opts, &duplicate, &te).ok(), "duplicate input location rejected");
+    EXPECT_FALSE(TransformProgram(locatedVs, fs, opts, &duplicate, &te).ok())
+        << "duplicate input location rejected";
     auto failed = vs;
     failed.ok = false;
     failed.error = "missing vertex include";
-    Check(TransformProgram(failed, fs, opts, &tc, &te).Error().contains(failed.error), "vertex include error retained");
+    EXPECT_TRUE(TransformProgram(failed, fs, opts, &tc, &te).Error().contains(failed.error))
+        << "vertex include error retained";
     failed = tc;
     failed.ok = false;
     failed.error = "missing control include";
-    Check(TransformProgram(vs, fs, opts, &failed, &te).Error().contains(failed.error), "control include error retained");
-    Check(!TransformProgram({}, fs, opts, &tc, &te).ok(), "missing explicit vertex stage rejected");
+    EXPECT_TRUE(TransformProgram(vs, fs, opts, &failed, &te).Error().contains(failed.error))
+        << "control include error retained";
+    EXPECT_FALSE(TransformProgram({}, fs, opts, &tc, &te).ok()) << "missing explicit vertex stage rejected";
     ProgramSource emptyStage;
     emptyStage.hasTessControlFile = true;
-    Check(emptyStage.HasTessellation(), "empty declared control stage remains a tessellation program");
+    EXPECT_TRUE(emptyStage.HasTessellation())
+        << "empty declared control stage remains a tessellation program";
 #if PERLIN_TESS_TEST_NATIVE
     if (arrays.ok()) {
         auto nativeOpts = opts;
         nativeOpts.preprocess = PreprocessGlsl;
         const auto nativeArrays = TransformProgram(vs, fs, nativeOpts, &patchControl, &patchEvaluation);
-        Check(nativeArrays.ok(), nativeArrays.Error().c_str());
+        EXPECT_TRUE(nativeArrays.ok()) << nativeArrays.Error().c_str();
         if (nativeArrays.ok()) {
             const auto compiled = BuildRhiProgram(nativeArrays, RhiShaderKind::SpirV, {});
-            Check(compiled.ok, compiled.error.c_str());
+            EXPECT_TRUE(compiled.ok) << compiled.error.c_str();
         }
     }
 #endif
-    const auto basic = TransformProgram(Source("#version 120\nvarying vec2 uv; void main() { gl_Position = gl_Vertex; uv = gl_MultiTexCoord0.xy; }"),
+    const auto basic = TransformProgram(
+        Source(
+            "#version 120\nvarying vec2 uv; void main() { gl_Position = gl_Vertex; uv = gl_MultiTexCoord0.xy; }"),
         Source("#version 120\nvarying vec2 uv; void main() { gl_FragColor = vec4(uv,0,1); }"), opts);
-    Check(basic.ok() && !basic.tessellated && basic.vertex.glsl.contains("gl_Position.y = -gl_Position.y"), "ordinary pipeline unchanged");
-    if (!failures)
-        std::puts("Java tessellation transform tests passed");
-    return failures ? 1 : 0;
+    EXPECT_TRUE(basic.ok()) << "ordinary pipeline unchanged";
+    EXPECT_FALSE(basic.tessellated);
+    EXPECT_TRUE(basic.vertex.glsl.contains("gl_Position.y = -gl_Position.y"));
 }

@@ -10,6 +10,8 @@
 //
 // Runs on any Vulkan device, including Mesa's software rasterizer; exits 77
 // (skipped) when there is none.
+#include "support/ShaderPack.hpp"
+#include <gtest/gtest.h>
 #include <conduit/device.hpp>
 #include <conduit/shader_library.hpp>
 
@@ -30,12 +32,6 @@
 using namespace conduit;
 
 namespace {
-    int failures = 0;
-    void Check(bool ok, const char* what) {
-        std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-        if (!ok)
-            ++failures;
-    }
 
     constexpr uint32_t kW = 256, kH = 256;
 
@@ -123,32 +119,30 @@ namespace {
     }
 }
 
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::fprintf(stderr, "usage: terrain_prepass_gpu_selftest <shader pack>\n");
-        return 2;
-    }
-    std::ifstream in(argv[1], std::ios::binary);
-    const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+// The parameter is the program that draws solid terrain.
+class TerrainPrepassGpu : public testing::TestWithParam<const char*> {};
+
+INSTANTIATE_TEST_SUITE_P(Programs, TerrainPrepassGpu, testing::Values("terrain_solid", "pt_terrain_solid"),
+                         [](const testing::TestParamInfo<const char*>& info) {
+                             return std::string(info.param);
+                         });
+
+TEST_P(TerrainPrepassGpu, MatchesTheSinglePass) {
+    const char* solid = GetParam();
+    const std::vector<uint8_t> pack = perlin::test::shaderPack();
     shader_library lib;
     std::string error;
-    if (!lib.load(pack, &error)) {
-        std::fprintf(stderr, "shader pack: %s\n", error.c_str());
-        return 1;
-    }
-    const char* solid = argc > 2 && std::strcmp(argv[2], "--pt") == 0 ? "pt_terrain_solid" : "terrain_solid";
+    EXPECT_TRUE(lib.load(pack, &error)) << "shader pack: " << error;
     for (const char* p : {solid, "terrain_depth", "screen"})
         if (!lib.find(p)) {
-            std::printf("shader pack lacks %s: skipped\n", p);
-            return 77;
+            GTEST_SKIP() << "the shader pack lacks " << p;
         }
 
     instance_options io;
     io.validation = true;
     auto instance = create_instance(api::vulkan, io);
     if (!instance || instance->adapters().empty()) {
-        std::printf("no Vulkan driver: skipped\n");
-        return 77;
+        GTEST_SKIP() << "no Vulkan device";
     }
     uint32_t pick = 0;
     bool found = false;
@@ -156,20 +150,15 @@ int main(int argc, char** argv) {
         if (a.usable && !found) {
             pick = a.index;
             found = true;
-            std::printf("     adapter: %s\n", a.name.c_str());
         }
     if (!found) {
-        std::printf("no usable Vulkan adapter: skipped\n");
-        return 77;
+        GTEST_SKIP() << "no usable Vulkan device";
     }
     device_options dopts;
     dopts.adapter_index = pick;
     dopts.validation = true;
     auto dev = instance->create_device(dopts);
-    if (!dev) {
-        std::fprintf(stderr, "device creation failed\n");
-        return 1;
-    }
+    ASSERT_TRUE(dev) << "device creation failed";
 
     Ctx c;
     c.dev = dev.get();
@@ -278,7 +267,10 @@ int main(int argc, char** argv) {
     const shader_handle depthVs = Shader(c, "terrain_depth", shader_stage::vertex);
     const shader_handle depthFs = Shader(c, "terrain_depth", shader_stage::fragment);
     const shader_handle screenFs = Shader(c, "screen", shader_stage::fragment);
-    Check(solidVs && depthVs && depthFs && screenFs, "shaders load from the pack");
+    EXPECT_TRUE(solidVs) << "shaders load from the pack";
+    EXPECT_TRUE(depthVs);
+    EXPECT_TRUE(depthFs);
+    EXPECT_TRUE(screenFs);
     // Both terrain vertex shaders forward the vertex colour to location 0,
     // which the screen fragment shader writes out unchanged.
     const pipeline_handle single =
@@ -289,9 +281,10 @@ int main(int argc, char** argv) {
         Pipeline(c, solidVs, screenFs, false, compare_op::greater_equal, color_mask::all, true);
     const pipeline_handle colourEq =
         Pipeline(c, solidVs, screenFs, false, compare_op::equal, color_mask::all, true);
-    Check(single && prepass && colourGe && colourEq, "pipelines build");
-    if (failures)
-        return 1;
+    EXPECT_TRUE(single) << "pipelines build";
+    EXPECT_TRUE(prepass);
+    EXPECT_TRUE(colourGe);
+    EXPECT_TRUE(colourEq);
 
     bool firstUse = true;
     const auto render = [&](auto&& body) {
@@ -379,12 +372,13 @@ int main(int argc, char** argv) {
         else
             ++covered;
     }
-    std::printf("     %zu faces, %zu covered and %zu background pixels\n", faces.size(), covered, background);
-    Check(covered > kW * kH / 4 && background > 100, "scene has both terrain and background");
+
+    EXPECT_GT(covered, kW * kH / 4) << "scene has both terrain and background";
+    EXPECT_GT(background, 100);
     const size_t dPre = diff(reference, withPrepass), dEq = diff(reference, strictEqual);
-    std::printf("     differing pixels: prepass %zu, strict-equal %zu\n", dPre, dEq);
-    Check(dPre == 0, "prepass + equal-or-nearer colour pass matches the single pass exactly");
-    Check(dEq == 0, "terrain_depth and the colour pass produce bit-identical depth");
+
+    EXPECT_EQ(dPre, 0) << "prepass + equal-or-nearer colour pass matches the single pass exactly";
+    EXPECT_EQ(dEq, 0) << "terrain_depth and the colour pass produce bit-identical depth";
     const auto allClear = [&](const std::vector<uint8_t>& pixels) {
         if (pixels.size() != kW * kH * 4)
             return false;
@@ -393,14 +387,10 @@ int main(int argc, char** argv) {
                 return false;
         return true;
     };
-    Check(allClear(depthOnly), "a depth-only frame does not leak earlier terrain colour");
-    Check(allClear(empty), "an empty frame fully clears previous terrain colour");
+    EXPECT_TRUE(allClear(depthOnly)) << "a depth-only frame does not leak earlier terrain colour";
+    EXPECT_TRUE(allClear(empty)) << "an empty frame fully clears previous terrain colour";
 
     const std::string report = dev->debug_report();
-    if (!report.empty())
-        std::printf("validation output:\n%s", report.c_str());
-    Check(report.empty(), "no validation messages");
+    EXPECT_EQ(report, "");
     dev->wait_idle();
-    std::printf("%d failure(s)\n", failures);
-    return failures ? 1 : 0;
 }

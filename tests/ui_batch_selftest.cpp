@@ -2,11 +2,12 @@
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/pack/JavaPack.hpp"
 
+#include "support/ShaderPack.hpp"
+#include <gtest/gtest.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -16,7 +17,7 @@
 
 using namespace perlin;
 
-static bool PackNormalWinding() {
+TEST(UiBatch, PackNormalWinding) {
     const UiVertex triangle[] = {
         {0, 0, 0, 0xFFFFFFFFu, 0, 0}, {1, 0, 0, 0xFFFFFFFFu, 1, 0}, {0, 1, 0, 0xFFFFFFFFu, 0, 1}};
     const uint32_t indices[] = {0, 1, 2};
@@ -35,8 +36,8 @@ static bool PackNormalWinding() {
     const bool usesOriginalWinding =
         setting && (std::strcmp(setting, "centre") == 0 || std::strcmp(setting, "winding") == 0);
     const float inFront[] = {0, 0, 1};
-    return normalZ(nullptr) == (usesOriginalWinding ? positiveOne : negativeOne) &&
-           normalZ(inFront) == positiveOne;
+    EXPECT_EQ(normalZ(nullptr), (usesOriginalWinding ? positiveOne : negativeOne));
+    EXPECT_EQ(normalZ(inFront), positiveOne);
 }
 
 namespace {
@@ -71,15 +72,8 @@ namespace {
     }
 }
 
-int main(int argc, char** argv) {
-    if (!PackNormalWinding()) {
-        std::puts("FAIL shader pack normals follow the selected winding and explicit facing target");
-        return 1;
-    }
-    if (argc < 2)
-        return 2;
-    std::ifstream in(argv[1], std::ios::binary);
-    const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+TEST(UiBatch, DrawsAreBatchedWhenPossible) {
+    const std::vector<uint8_t> pack = perlin::test::shaderPack();
     gpu::GpuSettings settings;
     settings.api = conduit::api_from_id("null");
     settings.width = 320;
@@ -88,10 +82,7 @@ int main(int argc, char** argv) {
     settings.validation = true;
     RenderContext_rhi context;
     std::string error;
-    if (!context.InitializeOffscreen(settings, pack, &error)) {
-        std::printf("no device: %s\n", error.c_str());
-        return 77;
-    }
+    ASSERT_TRUE(context.InitializeOffscreen(settings, pack, &error)) << error;
     const UiVertex quad[4] = {{0, 0, 0, 0xFFFFFFFFu, 0, 0},
                               {1, 0, 0, 0xFFFFFFFFu, 1, 0},
                               {1, 1, 0, 0xFFFFFFFFu, 1, 1},
@@ -122,11 +113,9 @@ int main(int argc, char** argv) {
         lastDraws = after.draws - before.draws;
         lastIndirect = after.indirect_draws - before.indirect_draws;
     }
-    std::printf("draws %llu, indirect %llu\n", static_cast<unsigned long long>(lastDraws),
-                static_cast<unsigned long long>(lastIndirect));
-    const bool batching = std::getenv("PERLIN_NO_GPU_UI") == nullptr;
-    const bool ok = batching ? lastIndirect >= 3 : lastDraws >= worldDrawCount + guiDrawCount;
-    std::printf("%s %s\n", ok ? "ok  " : "FAIL",
-                batching ? "ui draws batch into multi draws" : "fallback draws one by one");
-    return ok ? 0 : 1;
+
+    if (std::getenv("PERLIN_NO_GPU_UI") == nullptr)
+        EXPECT_GE(lastIndirect, 3) << "ui draws batch into multi draws";
+    else
+        EXPECT_GE(lastDraws, worldDrawCount + guiDrawCount) << "fallback draws one by one";
 }
