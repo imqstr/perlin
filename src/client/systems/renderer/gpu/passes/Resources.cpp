@@ -480,10 +480,15 @@ namespace perlin {
                 if (!r.bgra) {
                     auto& swapped = captureSwizzle;
                     swapped.assign(data, data + static_cast<size_t>(r.pitch) * r.h);
-                    for (uint32_t y = 0; y < r.h; y++)
-                        for (uint32_t x = 0; x < r.w; x++)
-                            std::swap(swapped[static_cast<size_t>(y) * r.pitch + x * 4],
-                                      swapped[static_cast<size_t>(y) * r.pitch + x * 4 + 2]);
+                    for (uint32_t y = 0; y < r.h; y++) {
+                        uint8_t* row = swapped.data() + static_cast<size_t>(y) * r.pitch;
+                        for (size_t at = 0, end = static_cast<size_t>(r.w) * 4; at < end; at += 4) {
+                            uint32_t pixel;
+                            std::memcpy(&pixel, row + at, 4);
+                            pixel = (pixel & 0xFF00FF00u) | (pixel >> 16 & 0xFFu) | (pixel & 0xFFu) << 16;
+                            std::memcpy(row + at, &pixel, 4);
+                        }
+                    }
                     bgra = swapped.data();
                 }
                 for (CaptureSink& sink : r.sinks)
