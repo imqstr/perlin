@@ -16,6 +16,7 @@
 #include <cmath>
 #include <iostream>
 #include <exception>
+#include <utility>
 #include "util/Log.hpp"
 
 namespace perlin::audio {
@@ -476,7 +477,45 @@ namespace perlin::audio {
                 static_cast<double>(pcm.rate) * static_cast<double>(v.pitch) / static_cast<double>(rate);
             float gain = VoiceGain(v.volume, categoryGain) * attenuation;
             const int channels = pcm.channels;
-            for (int i = 0; i < frames; i++) {
+            int i = 0;
+            // Up to the last sample a steady voice keeps its gain and never wraps.
+            if (!v.stopping && !(v.volumeFadeFrames > 0.0)) {
+                const double last = static_cast<double>(total - 1);
+                const float g = gain * v.fade;
+                double cursor = v.cursor;
+                const auto play = [&](const auto& sample) {
+                    for (; i < frames && cursor < last; ++i) {
+                        const size_t i0 = static_cast<size_t>(cursor);
+                        const float t = static_cast<float>(cursor - static_cast<double>(i0));
+                        const auto [l, r] = sample(i0, t);
+                        out[i * 2] += l * g * left;
+                        out[i * 2 + 1] += r * g * rightGain;
+                        cursor += step;
+                    }
+                };
+                const int16_t* samples = pcm.samples.data();
+                if (g == 0.0f && std::isfinite(left) && std::isfinite(rightGain)) {
+                    for (; i < frames && cursor < last; ++i)
+                        cursor += step;
+                } else if (channels == 1) {
+                    play([samples](size_t i0, float t) {
+                        const float a = samples[i0], b = samples[i0 + 1];
+                        const float s = (a + (b - a) * t) * (1.0f / 32768.0f);
+                        return std::pair(s, s);
+                    });
+                } else {
+                    play([samples, positional = v.positional](size_t i0, float t) {
+                        const float al = samples[i0 * 2], bl = samples[i0 * 2 + 2];
+                        const float ar = samples[i0 * 2 + 1], br = samples[i0 * 2 + 3];
+                        const float l = (al + (bl - al) * t) * (1.0f / 32768.0f);
+                        const float r = (ar + (br - ar) * t) * (1.0f / 32768.0f);
+                        const float middle = (l + r) * 0.5f;
+                        return positional ? std::pair(middle, middle) : std::pair(l, r);
+                    });
+                }
+                v.cursor = cursor;
+            }
+            for (; i < frames; i++) {
                 if (v.cursor >= static_cast<double>(total)) {
                     const double cycles = std::floor(v.cursor / static_cast<double>(total));
                     if (!v.loop && cycles > static_cast<double>(v.repeats)) {

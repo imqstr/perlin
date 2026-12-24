@@ -593,6 +593,27 @@ TEST_F(AudioTest, PackJson) {
         doc, error));
     const auto* url = doc.Find("url");
     ASSERT_TRUE(url);
+TEST_F(AudioTest, SilentVoicesKeepTheirPlace) {
+    AudioEngine engine;
+    auto pcm = std::make_shared<Pcm>();
+    pcm->rate = 48000;
+    for (int i = 0; i < 40; ++i)
+        pcm->samples.push_back(static_cast<int16_t>(i * 512));
+    Voice voice;
+    voice.pcm = pcm;
+    voice.category = Category::Music;
+    voice.loop = true;
+    engine.Start(voice);
+    Volumes volume;
+    volume.v[static_cast<size_t>(Category::Music)] = 0.0f;
+    engine.SetVolumes(volume);
+    EXPECT_EQ(RenderPeak(engine, 50), 0.0f);
+    engine.SetVolumes({});
+    float samples[2]{};
+    engine.Mix(samples, 1);
+    EXPECT_NEAR(samples[0], 10 * 512 / 32768.0f * kMixHeadroom, 1e-6f);
+}
+
     EXPECT_EQ(url->StringOrEmpty(), "https://example.test/a/*b*/");
     for (const char* invalid : {R"({"a":1 "b":2})", "[1 2]", "[,1]", "1+2", "true false", "{} /*", "["}) {
         EXPECT_FALSE(perlin::json::Value::Parse(invalid, doc, error));
