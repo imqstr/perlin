@@ -5,6 +5,8 @@
 #include <utility>
 #if defined(__SSE2__) || defined(_M_X64)
 #include <emmintrin.h>
+#elif defined(__ARM_NEON)
+#include <arm_neon.h>
 #endif
 
 namespace perlin {
@@ -33,6 +35,28 @@ namespace perlin {
                          _mm_unpacklo_epi16(row(4), row(5)), _mm_unpacklo_epi16(row(6), row(7)));
                     half(4, _mm_unpackhi_epi16(row(0), row(1)), _mm_unpackhi_epi16(row(2), row(3)),
                          _mm_unpackhi_epi16(row(4), row(5)), _mm_unpackhi_epi16(row(6), row(7)));
+                }
+#elif defined(__ARM_NEON)
+        for (int z = 0; z < 16; ++z)
+            for (int x = 0; x < 16; x += 8)
+                for (int y = 0; y < 16; y += 8) {
+                    const auto rows = [&](int i) {
+                        const uint16_t* row = src + (x + i) * 256 + z * 16 + y;
+                        return vzipq_u16(vld1q_u16(row), vld1q_u16(row + 4 * 256));
+                    };
+                    const auto store = [&](int i, uint16x8_t v) {
+                        vst1q_u16(dst + (y + i) * 256 + z * 16 + x, v);
+                    };
+                    const uint16x8x2_t r04 = rows(0), r15 = rows(1), r26 = rows(2), r37 = rows(3);
+                    for (int half = 0; half < 2; ++half) {
+                        const uint16x8x2_t even = vzipq_u16(r04.val[half], r26.val[half]);
+                        const uint16x8x2_t odd = vzipq_u16(r15.val[half], r37.val[half]);
+                        for (int pair = 0; pair < 2; ++pair) {
+                            const uint16x8x2_t out = vzipq_u16(even.val[pair], odd.val[pair]);
+                            store(half * 4 + pair * 2, out.val[0]);
+                            store(half * 4 + pair * 2 + 1, out.val[1]);
+                        }
+                    }
                 }
 #else
         for (int z = 0; z < 16; ++z)
@@ -114,19 +138,17 @@ namespace perlin {
         // single sign check covers the group. Replay misses in first-occurrence order.
         constexpr size_t group = 8;
         for (size_t i = 0; i < 4096 && fits; i += group) {
-#if defined(__SSE2__) || defined(_M_X64)
             // Long runs of air, stone and water use one table lookup
             // and one eight-byte store. Misses still use the ordered path.
-            const auto values = _mm_loadu_si128(reinterpret_cast<const __m128i*>(cells + i));
-            const auto repeated = _mm_set1_epi16(static_cast<int16_t>(cells[i]));
-            if (_mm_movemask_epi8(_mm_cmpeq_epi16(values, repeated)) == 0xffff) {
+            uint64_t halves[2];
+            std::memcpy(halves, cells + i, sizeof(halves));
+            if (halves[0] == halves[1] && halves[0] == cells[i] * uint64_t{0x0001000100010001}) {
                 const int slot = slotOf[cells[i]];
                 if (slot >= 0) {
                     std::memset(idx.get() + i, slot, group);
                     continue;
                 }
             }
-#endif
             int combined = 0;
             for (size_t j = i; j < i + group; ++j) {
                 const int slot = slotOf[cells[j]];

@@ -3,6 +3,8 @@
 #include "util/VarInt.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <cstring>
 #include <map>
 #include <limits>
 
@@ -21,7 +23,7 @@ namespace perlin {
         }
 
         // Block-storage words are padded independently; indices never straddle words.
-        template <unsigned Bits, bool CheckIndices>
+        template <unsigned Bits>
         bool ExpandPackedIndices(const PaletteStorage& storage, ChunkCodec::CellIndices& out) {
             constexpr unsigned perWord = 32 / Bits;
             constexpr unsigned fullWords = kCells / perWord;
@@ -30,39 +32,22 @@ namespace perlin {
             constexpr unsigned requiredWords = fullWords + (remainder != 0);
             if (storage.words.size() < requiredWords)
                 return false;
-            const size_t paletteSize = storage.palette.size();
             uint16_t* dst = out.data();
-            for (unsigned word = 0; word < fullWords; ++word) {
-                uint32_t packed = storage.words[word];
-                for (unsigned slot = 0; slot < perWord; ++slot) {
-                    const uint32_t index = packed & mask;
-                    if constexpr (CheckIndices)
-                        if (index >= paletteSize)
-                            return false;
-                    *dst++ = static_cast<uint16_t>(index);
-                    packed >>= Bits;
-                }
-            }
-            if constexpr (remainder != 0) {
-                uint32_t packed = storage.words[fullWords];
-                for (unsigned slot = 0; slot < remainder; ++slot) {
-                    const uint32_t index = packed & mask;
-                    if constexpr (CheckIndices)
-                        if (index >= paletteSize)
-                            return false;
-                    *dst++ = static_cast<uint16_t>(index);
-                    packed >>= Bits;
-                }
-            }
-            return true;
-        }
-
-        template <unsigned Bits>
-        bool ExpandPackedIndices(const PaletteStorage& storage, ChunkCodec::CellIndices& out) {
-            constexpr uint32_t mask = (1u << Bits) - 1u;
+            const auto expand = [&dst](uint32_t packed, unsigned count) {
+                for (unsigned slot = 0; slot < count; ++slot)
+                    dst[slot] = static_cast<uint16_t>((packed >> (slot * Bits)) & mask);
+                dst += count;
+            };
+            for (unsigned word = 0; word < fullWords; ++word)
+                expand(storage.words[word], perWord);
+            if constexpr (remainder != 0)
+                expand(storage.words[fullWords], remainder);
             if (storage.palette.size() > mask)
-                return ExpandPackedIndices<Bits, false>(storage, out);
-            return ExpandPackedIndices<Bits, true>(storage, out);
+                return true;
+            uint16_t highest = 0;
+            for (const uint16_t index : out)
+                highest = std::max(highest, index);
+            return highest < storage.palette.size();
         }
 
         PersistentResolver gResolver = nullptr;
@@ -245,11 +230,18 @@ namespace perlin {
             if (!ValidBits(bpb))
                 return fail("invalid bits-per-block");
             st.bitsPerBlock = static_cast<int>(bpb);
-            size_t nwords = WordCount(bpb);
+            const size_t nwords = WordCount(bpb);
+            if (r.Remaining() / sizeof(uint32_t) < nwords)
+                return fail("storage words truncated");
             st.words.resize(nwords);
-            for (size_t i = 0; i < nwords; i++)
-                if (!r.ReadLE32(st.words[i]))
-                    return fail("storage words truncated");
+            if constexpr (std::endian::native == std::endian::little) {
+                if (nwords != 0)
+                    std::memcpy(st.words.data(), r.Cursor(), nwords * sizeof(uint32_t));
+                r.Skip(nwords * sizeof(uint32_t));
+            } else {
+                for (uint32_t& word : st.words)
+                    r.ReadLE32(word);
+            }
             const auto nbtAhead = [&]() {
                 if (runtimeFlag)
                     return false;
@@ -418,9 +410,9 @@ namespace perlin {
         CellIndices indices;
         if (!ExpandIndices(storage, indices))
             return false;
-        for (size_t i = 0; i < cells.size(); ++i) {
-            cells[i] = biomeId(storage.palette[indices[i]]);
-        }
+        std::ranges::transform(storage.palette, storage.palette.begin(), biomeId);
+        for (size_t i = 0; i < cells.size(); ++i)
+            cells[i] = static_cast<uint8_t>(storage.palette[indices[i]]);
         consumed = size - reader.Remaining();
         return true;
     }
