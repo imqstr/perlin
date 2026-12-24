@@ -50,11 +50,13 @@ namespace {
         }
     }
 
-    // Stone below y = 0 and air above.
+    constexpr int kGround = 64;
+
+    // Stone below the ground height and air above.
     struct Plain : physics::World {
         physics::BlockShape Query(int, int y, int) const override {
             physics::BlockShape block;
-            if (y < 0) {
+            if (y < kGround) {
                 block.isAir = false;
                 block.javaNormalCube = block.javaMaterialSolid = true;
                 block.boxes.push_back({0, 0, 0, 1, 1, 1});
@@ -77,6 +79,7 @@ namespace {
 
         explicit Player(Version version) : systems(javaMovement(version)) {
             state.x = state.z = 0.5;
+            state.y = kGround;
             state.onGround = true;
             resetComponents(actors, self, JavaPlayer{});
             actors.ctx().insert_or_assign(JavaTerrain{&plain});
@@ -102,13 +105,13 @@ namespace {
             vehicle.driven = true;
             vehicle.steering.forward = true;
             vehicle.runtime = vehicle.spawn = 1;
-            vehicle.position = {8.5, 0.0, 8.5};
+            vehicle.position = {8.5, kGround, 8.5};
             vehicle.onGround = true;
             vehicle.passengers = 1;
             actors.emplace_or_replace<JavaVehicle>(self, vehicle);
         }
         void fall() {
-            state.y = 40;
+            state.y = kGround + 40;
             state.vy = -0.5;
             state.onGround = false;
         }
@@ -132,7 +135,7 @@ namespace {
     void checkFlight(Version version) {
         Player player(version);
         player.state.onGround = false;
-        player.state.y = 0.2;
+        player.state.y = kGround + 0.2;
         player.actors.emplace<Flying>(player.self);
         player.tick({.sneak = true}, 6);
         check(!player.has<Flying>(), "touching the ground ends the flight");
@@ -141,7 +144,7 @@ namespace {
         spectator.actors.emplace<Flying>(spectator.self);
         spectator.actors.emplace<Spectator>(spectator.self);
         spectator.tick({.sneak = true}, 6);
-        check(spectator.has<Flying>() && spectator.state.y < 0, "a spectator flies through the ground");
+        check(spectator.has<Flying>() && spectator.state.y < kGround, "a spectator flies through the ground");
     }
 
     void checkHorse(Version version) {
