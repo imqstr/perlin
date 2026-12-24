@@ -204,6 +204,24 @@ int main() {
             return 1;
         CHECK(p->Inventory().container[4].Same(tagged));
         s.windows.Close(*p);
+        // A piston breaks a box and leaves it with everything in it.
+        const auto place = [&](int x, int z) {
+            s.blocks.Write({0, x, 79, z}, block("stone"));
+            s.blocks.Write({0, x, 80, z}, block("purple_shulker_box"));
+            s.containers.Unpack({0, x, 80, z}, drop, 1);
+        };
+        const auto lastDrop = [&](size_t had) {
+            CHECK(s.items.All().size() == had + 1);
+            return s.items.All().size() > had ? s.items.All().back().stack : ItemStack{};
+        };
+        place(3, 2);
+        s.blocks.Write({0, 2, 80, 2}, state("piston", {{"facing_direction", int32_t(4)}}));
+        size_t had = s.items.All().size();
+        s.blocks.Write({0, 1, 80, 2}, block("redstone_block"));
+        a.Settle(6);
+        CHECK(lastDrop(had).Same(drop));
+        CHECK(BlockRegistry::Instance().Name(s.dimensions.BlockAt({0, 3, 80, 2})) ==
+              "minecraft:piston_arm_collision");
         // Two Ender Chests share the same player's inventory, never another player's inventory.
         s.blocks.Write({0, 8, 80, 5}, block("ender_chest"));
         s.blocks.Write({0, 8, 80, 7}, block("ender_chest"));

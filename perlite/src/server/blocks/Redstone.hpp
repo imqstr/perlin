@@ -26,6 +26,8 @@ namespace perlin::server {
             std::function<std::optional<int>(const BlockPos&)> analog;
             // False for a block that carries water or a block actor.
             std::function<bool(const BlockPos&, uint16_t)> movable;
+            // Leaves behind what a block drops when a piston breaks it.
+            std::function<void(const BlockPos&, uint16_t)> drop;
             std::function<bool(const BlockPos&)> primeTnt;
             std::function<void(const BlockPos&, bool open)> opened;
             std::function<void(const BlockPos&)> rang;
@@ -91,6 +93,7 @@ namespace perlin::server {
             bool iron = false; // opens by power only
             bool candle = false, bell = false;
             bool pushable = false; // a piston moves it
+            bool fragile = false;  // a piston breaks it
             std::array<int, 3> support{};
         };
         enum class TimerKind {

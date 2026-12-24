@@ -108,6 +108,10 @@ namespace perlin::server {
                     return reading ? reading : BlockReading(blocks.Read(at).value_or(BlockRegistry::kAir));
                 },
             .movable = carriesNothing,
+            .drop =
+                [this](const BlockPos& at, uint16_t block) {
+                    drops.Drop(at, block);
+                },
             .primeTnt =
                 [this](const BlockPos& at) {
                     return rules.Value("tntexplodes") != 0 &&

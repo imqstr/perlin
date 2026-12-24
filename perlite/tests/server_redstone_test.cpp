@@ -88,6 +88,7 @@ int main(int argc, char** argv) {
                                                [](const Pos&, uint16_t) {
                                                    return true;
                                                },
+                                           .drop = [](const Pos&, uint16_t) {},
                                            .primeTnt =
                                                [&](const Pos& p) {
                                                    CHECK(p == at(20));

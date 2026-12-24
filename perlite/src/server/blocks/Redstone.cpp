@@ -1,5 +1,6 @@
 #include "server/blocks/Redstone.hpp"
 #include "server/level/WorldClock.hpp"
+#include "world/container/ContainerKind.hpp"
 #include "world/actor/ActorManager.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -267,6 +268,7 @@ namespace perlin::server {
         r.candle = name.ends_with("candle") || name.ends_with("candle_cake");
         r.bell = name == "minecraft:bell";
         r.pushable = Pushable(name);
+        r.fragile = container::ShulkerName(name);
         haveCircuit |= r.kind != Kind::Other;
         info.emplace(id, r);
         return r;
@@ -550,11 +552,13 @@ namespace perlin::server {
                 if (!id)
                     return false;
                 chain[end] = *id;
-                if (!*id)
+                if (!*id || Describe(*id).fragile)
                     break;
                 if (end == 13 || !PistonMovable(at(end), *id))
                     return false;
             }
+            if (chain[end])
+                outside.drop(at(end), chain[end]);
             for (int n = end; n >= 2; --n)
                 Change(at(n), chain[n], chain[n - 1]);
             Change(at(1), chain[1], head);
