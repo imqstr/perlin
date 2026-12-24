@@ -1,4 +1,5 @@
 #include "test_util.hpp"
+#include "support/ServerAccess.hpp"
 #include "server/Server.hpp"
 #include "server/vanilla/CreativeCatalog.hpp"
 #include "world/inventory/ItemNbt.hpp"
@@ -8,6 +9,7 @@
 #include <limits>
 
 using namespace perlin::server;
+using namespace perlin::server::testaccess;
 namespace net = perlin::net;
 namespace proto = perlin::proto;
 using perlin::kMinY;
@@ -33,12 +35,12 @@ int main(int argc, char** argv) {
     const std::string owner = "test", other = "other", path;
     PluginCall ctx{owner, path}, outsider{other, path};
     auto& catalog = BlockCatalog::Instance();
-    CHECK(!server.ValidDimension(abi::Dimension::Custom));
+    CHECK(!server.dimensions.Valid(kCustom));
     if (argc > 1) {
         const auto* guestItem = catalog.ItemByName("sample:sword");
         if (!guestItem || MaxDurability(guestItem->networkId) != 2400)
             return 1;
-        const auto& body = server.ItemRegistryBody();
+        const auto& body = server.itemPackets.registry;
         net::ReadStream reader(body.data(), body.size());
         proto::ItemRegistryPacket registry;
         CHECK(Read(reader, registry) && reader.remaining() == 0);
@@ -57,18 +59,18 @@ int main(int argc, char** argv) {
     sword.attack = 15;
     // Mods that run fix the items that every player knows.
     if (argc > 1) {
-        CHECK(!server.OpContentItemRegister(ctx, sword));
+        CHECK(!Call<abi::Op::ContentItemRegister>(server, ctx, sword));
     }
     catalog.ClearContentAliases();
     abi::ContentDimension realm{"test:realm", {{"stone", 5}}};
-    CHECK(server.OpContentDimensionRegister(ctx, realm));
-    CHECK(!server.OpContentDimensionRegister(outsider, realm));
-    CHECK(server.ValidDimension(abi::Dimension::Custom));
-    CHECK(server.World(kCustom).Load({0, 0}));
-    CHECK(server.BlockAt(kCustom, 0, kMinY + 4, 0) == catalog.DefaultBlock("stone"));
-    CHECK(server.BlockAt(kCustom, 0, kMinY + 5, 0) == BlockRegistry::kAir);
-    CHECK(server.OpContentItemRegister(ctx, sword));
-    CHECK(!server.OpContentItemRegister(outsider, sword));
+    CHECK(Call<abi::Op::ContentDimensionRegister>(server, ctx, realm));
+    CHECK(!Call<abi::Op::ContentDimensionRegister>(server, outsider, realm));
+    CHECK(server.dimensions.Valid(kCustom));
+    CHECK(server.dimensions.World(kCustom).Load({0, 0}));
+    CHECK(server.dimensions.BlockAt({kCustom, 0, kMinY + 4, 0}) == catalog.DefaultBlock("stone"));
+    CHECK(server.dimensions.BlockAt({kCustom, 0, kMinY + 5, 0}) == BlockRegistry::kAir);
+    CHECK(Call<abi::Op::ContentItemRegister>(server, ctx, sword));
+    CHECK(!Call<abi::Op::ContentItemRegister>(server, outsider, sword));
     auto item = catalog.ItemByName(sword.id);
     if (!item || !item->custom)
         return 1;
@@ -83,21 +85,21 @@ int main(int argc, char** argv) {
     original.damage = 900;
     auto saved = ItemToNbt(original, 1);
     CHECK(saved.String("Name") == sword.id);
-    CHECK(server.OpContentUnregister(ctx, {"item", sword.id}));
+    CHECK(Call<abi::Op::ContentUnregister>(server, ctx, {"item", sword.id}));
     CHECK(!catalog.ItemById(id));
-    CHECK(server.OpContentItemRegister(ctx, sword));
+    CHECK(Call<abi::Op::ContentItemRegister>(server, ctx, sword));
     ItemStack restored;
     CHECK(ItemFromNbt(saved, nullptr, restored));
     CHECK(restored.networkId == id && restored.damage == 900);
     sword.attack = std::numeric_limits<float>::quiet_NaN();
-    CHECK(!server.OpContentItemRegister(ctx, sword));
+    CHECK(!Call<abi::Op::ContentItemRegister>(server, ctx, sword));
     abi::ContentBlock machine;
     machine.id = "test:forge";
     machine.base = "barrel";
     machine.hardness = 8;
     machine.light = 12;
     machine.drops.push_back({sword.id, 1, 1, 1});
-    CHECK(server.OpContentBlockRegister(ctx, machine));
+    CHECK(Call<abi::Op::ContentBlockRegister>(server, ctx, machine));
     CHECK(LootTables::Hardness(machine.id) == 8);
     CHECK(LootTables::Instance().Has("blocks/test:forge"));
     LootContext context;
@@ -114,13 +116,13 @@ int main(int argc, char** argv) {
     CHECK(std::ranges::any_of(creative.entries, [id](auto entry) {
         return entry.networkId == id;
     }));
-    CHECK(server.World(0).Load({0, 0}));
-    CHECK(server.SetBlock(1, 60, 1, machine.id) == abi::Status::Ok);
+    CHECK(server.dimensions.World(0).Load({0, 0}));
+    CHECK(Put(server, 1, 60, 1, machine.id));
     abi::MachinePosition pos{abi::Dimension::Overworld, 1, 60, 1};
-    CHECK(!server.OpMachineRead(outsider, pos));
-    CHECK(!server.OpMachineWrite(ctx, {pos, "bad", 0, {sword.id, 2, 0}}));
-    CHECK(server.OpMachineWrite(ctx, {pos, "fuel=20", 0, {sword.id, 1, 3}}));
-    auto state = server.OpMachineRead(ctx, pos);
+    CHECK(!Call<abi::Op::MachineRead>(server, outsider, pos));
+    CHECK(!Call<abi::Op::MachineWrite>(server, ctx, {pos, "bad", 0, {sword.id, 2, 0}}));
+    CHECK(Call<abi::Op::MachineWrite>(server, ctx, {pos, "fuel=20", 0, {sword.id, 1, 3}}));
+    auto state = Call<abi::Op::MachineRead>(server, ctx, pos);
     CHECK(state && state->slots.size() == 27 && state->slots[0].name == sword.id && state->data == "fuel=20");
     abi::ChunkFeature feature;
     feature.id = "test:vein";
@@ -128,13 +130,13 @@ int main(int argc, char** argv) {
     feature.minY = feature.maxY = 10;
     feature.attempts = 1;
     feature.blocks = {{{0, 0, 0}, machine.id}, {{1, 0, 0}, machine.id}};
-    CHECK(server.OpChunkFeatureRegister(ctx, feature));
-    CHECK(!server.OpChunkFeatureRegister(outsider, feature));
+    CHECK(Call<abi::Op::ChunkFeatureRegister>(server, ctx, feature));
+    CHECK(!Call<abi::Op::ChunkFeatureRegister>(server, outsider, feature));
     feature.blocks.front().offset.x = 16;
-    CHECK(!server.OpChunkFeatureRegister(ctx, feature));
+    CHECK(!Call<abi::Op::ChunkFeatureRegister>(server, ctx, feature));
     ChunkColumn a, b;
-    server.ContentOnNewChunk(0, {2, -3}, a);
-    server.ContentOnNewChunk(0, {2, -3}, b);
+    server.content.OnNewChunk(0, {2, -3}, a);
+    server.content.OnNewChunk(0, {2, -3}, b);
     int count = 0;
     for (int x = 0; x < 16; ++x)
         for (int z = 0; z < 16; ++z) {

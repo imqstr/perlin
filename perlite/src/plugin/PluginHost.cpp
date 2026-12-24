@@ -30,7 +30,6 @@ namespace perlin::server {
         mods::Subscriptions subscriptions = mods::AllEvents();
         uint32_t apiRevision = mods::kDefaultApiRevision;
         uint32_t permissions = ~0u;
-        std::set<std::string> commands;
         std::map<std::string, std::string> settings;
         std::unique_ptr<util::SocketSet> sockets;
     };
@@ -70,7 +69,7 @@ namespace perlin::server {
         }
     }
 
-    PluginHost::PluginHost(PluginApi& api) : api(api) {
+    PluginHost::PluginHost() {
         RegisterOps();
     }
     PluginHost::~PluginHost() {
@@ -87,8 +86,6 @@ namespace perlin::server {
     void PluginHost::RegisterOps() {
         using abi::Op;
         using Ctx = PluginCall;
-        api.Bind(ops);
-
         ops.Handle<Op::Log>([](Ctx& c, const abi::LogRequest& r) {
             if (r.level == abi::LogLevel::Debug)
                 return;
@@ -149,23 +146,6 @@ namespace perlin::server {
                 return std::unexpected(Status::NotFound);
             return FromSocket(p->sockets->Close(r.id, r.code, r.reason));
         });
-        ops.Handle<Op::CommandRegister>([this](Ctx& c, const abi::CommandRegisterRequest& r) -> Result<void> {
-            std::string name = r.name;
-            if (name.starts_with('/'))
-                name.erase(0, 1);
-            if (name.empty())
-                return std::unexpected(Status::BadArguments);
-            if (Plugin* p = Find(c.plugin))
-                p->commands.insert(name);
-            api.RegisterCommand(c.plugin, name, r.description);
-            return {};
-        });
-        ops.Handle<Op::CommandUnregister>([this](Ctx& c, const abi::CommandUnregisterRequest& r) {
-            if (Plugin* p = Find(c.plugin))
-                p->commands.erase(r.name);
-            api.UnregisterCommand(c.plugin, r.name);
-        });
-
         ops.Handle<Op::StorageRead>([](Ctx& c, const abi::StorageReadRequest& r) -> Result<abi::RestBytes> {
             fs::path p;
             if (!SafePath(c.dataDir, r.path, p))

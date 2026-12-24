@@ -479,11 +479,33 @@ namespace perlin::server {
             r.input = {{"#trim_templates", 1}, {"#trimmable_armors", 1}, {"#trim_materials", 1}};
             crafting.push_back(std::move(r));
         }
+        AddBoxDyeing();
         // Network recipe ids are session-local and must match the advertised catalog.
         for (size_t i = 0; i < crafting.size(); ++i)
             crafting[i].netId = static_cast<uint32_t>(i + 1);
         nextRecipeId = static_cast<uint32_t>(crafting.size() + 1);
         RebuildBody();
+    }
+
+    // A shulker box and a dye give the box of that colour. The game lists every pair of boxes.
+    void Recipes::AddBoxDyeing() {
+        static constexpr const char* kColours[] = {
+            "white",      "orange", "magenta", "light_blue", "yellow", "lime",  "pink", "gray",
+            "light_gray", "cyan",   "purple",  "blue",       "brown",  "green", "red",  "black"};
+        std::vector<std::string> boxes{"undyed_shulker_box"};
+        for (const char* colour : kColours)
+            boxes.push_back(std::string(colour) + "_shulker_box");
+        for (size_t to = 1; to < boxes.size(); to++)
+            for (const std::string& from : boxes) {
+                CraftRecipe r;
+                r.identifier = "minecraft:" + boxes[to] + "_from_" + from;
+                r.dyesBox = true;
+                r.input = {{from, 1}, {std::string(kColours[to - 1]) + "_dye", 1}};
+                r.output = boxes[to];
+                r.outputId = ItemId(r.output);
+                if (from != boxes[to] && r.outputId && ItemId(from) && ItemId(r.input[1].item))
+                    crafting.push_back(std::move(r));
+            }
     }
 
     void Recipes::RebuildBody() {
@@ -564,7 +586,7 @@ namespace perlin::server {
                 s.uuid = uuid;
                 s.block = r.block;
                 s.networkId = r.netId;
-                p.shapelessRecipes.push_back(std::move(s));
+                (r.dyesBox ? p.shulkerBoxRecipes : p.shapelessRecipes).push_back(std::move(s));
             }
         }
         // Brewing, so the client lets ingredients and potions into the stand.

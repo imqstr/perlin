@@ -33,7 +33,7 @@ namespace {
         Join(client, 2);
         client.Send(proto::SetLocalPlayerAsInitializedPacket{});
         client.Settle(6);
-        auto* p = client.server.FindByName(client.name);
+        auto* p = client.server.players.FindByName(client.name);
         CHECK(p && p->InGame());
         return p;
     }
@@ -60,7 +60,8 @@ namespace {
         client.Settle(2);
     }
     entt::handle spawn(Server& s, const char* name, double x, double z, bool persistent = true) {
-        const auto m = s.Mobs().Spawn().mob(std::string("minecraft:") + name, x, 80, z, persistent);
+        const auto m =
+            s.actors.In(kOverworld).Spawn().mob(std::string("minecraft:") + name, x, 80, z, persistent);
         CHECK(m);
         return m;
     }
@@ -113,17 +114,17 @@ int main() {
             std::fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
-        s.SetRule("domobspawning", 0);
+        s.rules.Set("domobspawning", 0);
         Client a(s, "AnimalA"), b(s, "AnimalB");
         auto* p = join(a);
         auto* q = join(b);
         if (!p || !q)
             return 1;
         owner = p->StorageId();
-        s.Chunks().Load({0, 0});
+        s.dimensions.World(kOverworld).Load({0, 0});
         for (int x = 1; x <= 14; ++x)
             for (int z = 1; z <= 14; ++z)
-                s.SetBlockIn(0, x, 79, z, block("grass_block"));
+                s.blocks.Write({0, x, 79, z}, block("grass_block"));
         p->Teleport(6.5, 81.62, 6.5);
         q->Teleport(7.5, 81.62, 6.5);
         a.Settle(4);
@@ -169,10 +170,10 @@ int main() {
         sheep.emplace_or_replace<actor::OnGround>();
         sheep.emplace_or_replace<actor::Grazing>(1);
         sheep.remove<actor::Panicking>();
-        s.SetBlockIn(0, 8, 79, 5, block("grass_block"));
+        s.blocks.Write({0, 8, 79, 5}, block("grass_block"));
         a.Settle(2);
         CHECK(!sheep.all_of<actor::Sheared>());
-        CHECK(s.BlockAt(0, 8, 79, 5) == block("dirt"));
+        CHECK(s.dimensions.BlockAt({0, 8, 79, 5}) == block("dirt"));
         hold(*p, "name_tag");
         p->Inventory().main[0].name = "Ruby";
         interact(a, sheepId);
@@ -193,13 +194,13 @@ int main() {
         CHECK(ticksOf<actor::BreedCooldown>(cow) > 0 && ticksOf<actor::BreedCooldown>(cow2) > 0);
         CHECK(!cow.all_of<actor::InLove>() && !cow2.all_of<actor::InLove>());
         int calves = 0;
-        for (const auto& m : s.Mobs().All())
+        for (const auto& m : s.actors.In(kOverworld).All())
             if (isType(m, "minecraft:cow") && m.all_of<actor::Baby>()) {
                 ++calves;
                 childId = idOf(m);
             }
         CHECK(calves == 1);
-        const auto child = s.Mobs().Find(childId);
+        const auto child = s.actors.In(kOverworld).Find(childId);
         if (!child)
             return 1;
         auto& baby = child.get<actor::Baby>();
@@ -272,39 +273,39 @@ int main() {
         hold(*p, "shears");
         const int beforeMushrooms = drops(s, "brown_mushroom");
         interact(a, shroomId);
-        CHECK(!s.Mobs().Find(shroomId));
+        CHECK(!s.actors.In(kOverworld).Find(shroomId));
         CHECK(drops(s, "brown_mushroom") == beforeMushrooms + 5);
         CHECK(p->Inventory().Held().damage == 1);
-        CHECK(std::ranges::any_of(s.Mobs().All(), [](const auto& m) {
+        CHECK(std::ranges::any_of(s.actors.In(kOverworld).All(), [](const auto& m) {
             return isType(m, "minecraft:cow") && nameOf(m) == "Mushroom";
         }));
         // Four seconds of fire take four points, and nothing from what lives in fire.
         const auto burned = spawn(s, "cow", 11.5, 11.5), blaze = spawn(s, "blaze", 12.5, 11.5);
         const float before = burned.get<actor::Health>().current;
-        s.Mobs().Combat().ignite(burned, 80);
-        s.Mobs().Combat().ignite(blaze, 80);
+        s.actors.In(kOverworld).Combat().ignite(burned, 80);
+        s.actors.In(kOverworld).Combat().ignite(blaze, 80);
         CHECK(!blaze.all_of<actor::Burning>());
-        s.Mobs().Spawn().remove(blaze);
+        s.actors.In(kOverworld).Spawn().remove(blaze);
         a.Settle(30);
         CHECK(burned.all_of<actor::Burning>() && burned.get<actor::Health>().current == before - 2);
         a.Settle(60);
         CHECK(!burned.all_of<actor::Burning>() && burned.get<actor::Health>().current == before - 4);
-        s.Mobs().Spawn().remove(burned);
+        s.actors.In(kOverworld).Spawn().remove(burned);
         const auto rem = spawn(s, "pig", 3.5, 3.5);
         const auto tmp = spawn(s, "pig", 3.5, 4.5, false);
         if (!rem || !tmp)
             return 1;
         removed = idOf(rem);
         temporary = idOf(tmp);
-        CHECK(s.Mobs().Remove(removed));
-        const auto nether = s.MobsIn(1).Spawn().mob("minecraft:pig", 8.5, 80, 8.5);
+        CHECK(s.actors.In(kOverworld).Remove(removed));
+        const auto nether = s.actors.In(1).Spawn().mob("minecraft:pig", 8.5, 80, 8.5);
         CHECK(nether);
         if (nether)
             netherId = idOf(nether);
         sheep.emplace_or_replace<actor::Sheared>();
         child.emplace_or_replace<actor::GrowthPaused>();
         baby.growTicks = 777;
-        s.SaveWorld();
+        s.saver.Save();
         a.endpoint->Close();
         b.endpoint->Close();
         a.Settle(3);
@@ -317,11 +318,11 @@ int main() {
             std::fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
-        const auto cow = s.Mobs().Find(cowId);
-        const auto sheep = s.Mobs().Find(sheepId);
-        const auto child = s.Mobs().Find(childId);
-        const auto wolf = s.Mobs().Find(wolfId);
-        const auto cat = s.Mobs().Find(catId);
+        const auto cow = s.actors.In(kOverworld).Find(cowId);
+        const auto sheep = s.actors.In(kOverworld).Find(sheepId);
+        const auto child = s.actors.In(kOverworld).Find(childId);
+        const auto wolf = s.actors.In(kOverworld).Find(wolfId);
+        const auto cat = s.actors.In(kOverworld).Find(catId);
         CHECK(cow && sheep && child && wolf && cat);
         if (!cow || !sheep || !child || !wolf || !cat)
             return 1;
@@ -332,8 +333,8 @@ int main() {
         CHECK(ownerOf(wolf) == owner && wolf.all_of<actor::Sitting>() && maxHealthOf(wolf) == 40 &&
               std::abs(wolf.get<actor::Health>().current - petHealth) < .01f);
         CHECK(ownerOf(cat) == owner && maxHealthOf(cat) == 20);
-        CHECK(!s.Mobs().Find(removed) && !s.Mobs().Find(temporary));
-        CHECK(s.MobsIn(1).Find(netherId));
+        CHECK(!s.actors.In(kOverworld).Find(removed) && !s.actors.In(kOverworld).Find(temporary));
+        CHECK(s.actors.In(1).Find(netherId));
         const auto newMob = spawn(s, "pig", 3.5, 3.5);
         CHECK(newMob && idOf(newMob) != cowId && idOf(newMob) != childId && idOf(newMob) != catId);
         s.Stop();

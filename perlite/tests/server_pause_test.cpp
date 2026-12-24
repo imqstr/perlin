@@ -1,4 +1,5 @@
 #include "test_util.hpp"
+#include "server/player/component/Effects.hpp"
 #include "support/LoopbackClient.hpp"
 #include <filesystem>
 
@@ -28,13 +29,13 @@ int main() {
         fs::remove_all(dir);
         return 1;
     }
-    server.SetRule("dodaylightcycle", 1);
-    server.SetRule("domobspawning", 0);
+    server.rules.Set("dodaylightcycle", 1);
+    server.rules.Set("domobspawning", 0);
     Client player(server, "PauseTester");
     Join(player, 2);
     player.Send(proto::SetLocalPlayerAsInitializedPacket{});
     player.Settle();
-    auto players = server.InGamePlayers();
+    auto players = server.players.InGame();
     CHECK(players.size() == 1);
     if (players.size() != 1) {
         server.Stop();
@@ -46,14 +47,12 @@ int main() {
     session.SetFood(10, 0);
     session.SetHealth(10);
     const auto effectTicks = [&]() {
-        for (auto e : session.Effects())
-            if (e.id == 1)
-                return e.ticks;
-        return 0;
+        const auto& active = session.Get<player::Effects>().active;
+        return active.contains(1) ? active.at(1).ticks : 0;
     };
     const int effect = effectTicks();
-    const auto tick = server.TickCount();
-    const auto time = server.DayTime();
+    const auto tick = server.clock.tick;
+    const auto time = server.clock.dayTime;
     CHECK(effect > 0);
     proto::MovePlayerPacket move;
     move.position = {static_cast<float>(session.X() + 1), static_cast<float>(session.Y()),
@@ -64,10 +63,10 @@ int main() {
     move.position.x += 3;
     player.Send(move);
     player.Settle(1);
-    CHECK(server.EmbeddedPaused());
+    CHECK(server.rate.Paused());
     CHECK(session.X() == beforePauseX);
-    CHECK(server.TickCount() == tick);
-    CHECK(server.DayTime() == time);
+    CHECK(server.clock.tick == tick);
+    CHECK(server.clock.dayTime == time);
     player.Take<proto::ChunkRadiusUpdatePacket>();
     for (int radius : {8, 24, 2, 12, 128, 4}) {
         proto::RequestChunkRadiusPacket request;
@@ -79,17 +78,17 @@ int main() {
         CHECK(!granted.empty() && granted.back().chunkRadius == radius);
     }
     player.Settle(20);
-    CHECK(server.TickCount() == tick);
-    CHECK(server.DayTime() == time);
+    CHECK(server.clock.tick == tick);
+    CHECK(server.clock.dayTime == time);
     CHECK(session.Health() == 10);
     CHECK(session.Food() == 10);
     CHECK(effectTicks() == effect);
     CHECK(server.SetEmbeddedPaused(false));
     player.Send(move);
     player.Settle(1);
-    CHECK(!server.EmbeddedPaused());
-    CHECK(server.TickCount() == tick + 1);
-    CHECK(server.DayTime() == time + 1);
+    CHECK(!server.rate.Paused());
+    CHECK(server.clock.tick == tick + 1);
+    CHECK(server.clock.dayTime == time + 1);
     CHECK(effectTicks() == effect - 1);
     CHECK(session.X() == move.position.x);
     CHECK(server.SetEmbeddedPaused(true));

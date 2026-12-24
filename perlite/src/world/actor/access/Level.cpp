@@ -23,7 +23,7 @@ namespace perlin::server::actor {
     }
 
     void Level::beginTurns() {
-        playersThisTick = server.PlayersIn(dimension);
+        playersThisTick = server.players.In(dimension);
     }
 
     void Level::endTurns() {
@@ -31,11 +31,11 @@ namespace perlin::server::actor {
     }
 
     std::vector<Session*> Level::players() const {
-        return playersThisTick ? *playersThisTick : server.PlayersIn(dimension);
+        return playersThisTick ? *playersThisTick : server.players.In(dimension);
     }
 
     Session* Level::player(uint64_t id) const {
-        Session* player = id ? server.FindSession(id) : nullptr;
+        Session* player = id ? server.players.Find(id) : nullptr;
         return player && player->InGame() && player->DimensionId() == dimension ? player : nullptr;
     }
 
@@ -140,13 +140,13 @@ namespace perlin::server::actor {
     }
 
     bool Level::day() const {
-        const int64_t time = server.DayTime() % 24000;
+        const int64_t time = server.clock.dayTime % 24000;
         return time < 12500 || time > 23500;
     }
 
     bool Level::dark(int x, int y, int z) const {
         const int surface = surfaceY(x, z);
-        return surface <= y ? !day() || server.Thundering() : y < surface - 4;
+        return surface <= y ? !day() || server.weather.Thundering() : y < surface - 4;
     }
 
     void Level::sound(const char* sound, double x, double y, double z) const {

@@ -39,20 +39,20 @@ int main() {
     Join(client, 2);
     client.Send(proto::SetLocalPlayerAsInitializedPacket{});
     client.Settle(10);
-    Session* player = server.FindByName(client.name);
+    Session* player = server.players.FindByName(client.name);
     CHECK(player && player->InGame());
     if (!player || !player->InGame())
         return 1;
-    server.Chunks().Load({0, 0});
-    server.Chunks().Load({1, 0});
+    server.dimensions.World(kOverworld).Load({0, 0});
+    server.dimensions.World(kOverworld).Load({1, 0});
 
     const Blocks& blocks = Blocks::Get();
     const uint16_t stone = blocks.Id("minecraft:stone");
     const auto get = [&](IVec3 pos) {
-        return server.BlockAt(0, pos.x, pos.y, pos.z);
+        return server.dimensions.BlockAt({0, pos.x, pos.y, pos.z});
     };
     const auto set = [&](IVec3 pos, uint16_t block) {
-        server.SetBlockIn(0, pos.x, pos.y, pos.z, block);
+        server.blocks.Write({0, pos.x, pos.y, pos.z}, block);
     };
     const auto shape = [&](IVec3 pos) {
         return blocks.Int(get(pos), "rail_direction");
@@ -67,7 +67,7 @@ int main() {
         player->Teleport(pos.x + 0.5, pos.y + 1.62, pos.z + 2.5, yaw, 0.0f);
         player->Inventory().selected = 0;
         player->Inventory().main[0] = player->Inventory().MakeStack(item->networkId, 2);
-        CHECK(server.PlayerPlace(*player, support.x, support.y, support.z, 1));
+        CHECK(server.placement.Place(*player, {kOverworld, support.x, support.y, support.z}, 1, 0.5));
         CHECK(player->Inventory().Held().count == 1);
         CHECK(blocks.NameIs(get(pos), name));
     };
@@ -97,7 +97,7 @@ int main() {
                packet.position.z == border.z && packet.layer == 0 &&
                static_cast<int32_t>(packet.blockRuntimeId) == curveHash;
     }));
-    CHECK(server.PlayerBreak(*player, border.x + 1, border.y, border.z));
+    CHECK(server.breaking.Break(*player, {kOverworld, border.x + 1, border.y, border.z}));
     CHECK(get(border + east) == BlockRegistry::kAir);
     CHECK(shape(border) == 0);
 

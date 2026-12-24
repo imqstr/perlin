@@ -76,7 +76,7 @@ namespace perlin::server::actor {
             const double dx = position.x - player->X(), dy = position.y - (player->Y() - 0.9),
                          dz = position.z - player->Z();
             if (player->Spectator() || player->Dead() || dx * dx + dy * dy + dz * dz > 1.5 * 1.5 ||
-                level->server.HookItemPickup(*player, item.stack)) {
+                level->server.events.ItemPickup(*player, item.stack)) {
                 continue;
             }
             const int left = player->Inventory().Give(item.stack);

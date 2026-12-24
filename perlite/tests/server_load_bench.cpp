@@ -345,7 +345,7 @@ int main(int argc, char** argv) {
             for (int y = by; y < by + height; y++)
                 for (int x = bx; x < bx + side; x++)
                     for (int z = bz; z < bz + side; z++)
-                        found += server.Chunks().GetBlock(x, y, z) == tntId;
+                        found += server.dimensions.World(kOverworld).GetBlock(x, y, z) == tntId;
             placed = found;
         }
         char light[160];
@@ -366,10 +366,13 @@ int main(int argc, char** argv) {
             // Primed TNT thrown into chunks nobody has loaded waits there, as in vanilla; it does
             // not count.
             size_t primed = 0;
-            for (const auto [tnt, at] :
-                 server.Mobs().World().view<const actor::PrimedTnt, const actor::Position>().each())
-                primed += server.Chunks().Peek({static_cast<int>(std::floor(at.x)) >> 4,
-                                                static_cast<int>(std::floor(at.z)) >> 4}) != nullptr;
+            for (const auto [tnt, at] : server.actors.In(kOverworld)
+                                            .World()
+                                            .view<const actor::PrimedTnt, const actor::Position>()
+                                            .each())
+                primed += server.dimensions.World(kOverworld)
+                              .Peek({static_cast<int>(std::floor(at.x)) >> 4,
+                                     static_cast<int>(std::floor(at.z)) >> 4}) != nullptr;
             peak = std::max(peak, primed);
             if (primed == 0 && ticks > 20)
                 break;
@@ -385,15 +388,16 @@ int main(int argc, char** argv) {
         if (std::getenv("BENCH_DEBUG")) {
             int shown = 0;
             for (const auto [tnt, fuse, at] :
-                 server.Mobs()
+                 server.actors.In(kOverworld)
                      .World()
                      .view<const actor::PrimedTnt, const actor::Fuse, const actor::Position>()
                      .each())
                 if (shown++ < 5)
                     std::printf("  left: tnt at %.1f %.1f %.1f fuse %d loaded %d\n", at.x, at.y, at.z,
                                 fuse.ticks,
-                                server.Chunks().Peek({static_cast<int>(std::floor(at.x)) >> 4,
-                                                      static_cast<int>(std::floor(at.z)) >> 4}) != nullptr);
+                                server.dimensions.World(kOverworld)
+                                        .Peek({static_cast<int>(std::floor(at.x)) >> 4,
+                                               static_cast<int>(std::floor(at.z)) >> 4}) != nullptr);
             std::printf("  players at %.1f %.1f %.1f\n", clients[0]->x, clients[0]->y, clients[0]->z);
         }
     }

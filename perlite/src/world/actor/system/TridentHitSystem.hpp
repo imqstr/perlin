@@ -21,8 +21,9 @@ namespace perlin::server::actor {
         const auto hit = hitPoint(position, way, target.t);
         const auto shooter = shooters.of(shot);
         const auto damage = [&](double x, double feet, double head, double z) {
-            return projectile_rules::TridentDamage(flightDamage(power, hit.length), trident.impaling,
-                                                   level->server.WetAt(level->dimension, x, feet, head, z));
+            return projectile_rules::TridentDamage(
+                flightDamage(power, hit.length), trident.impaling,
+                level->server.weather.WetAt(level->dimension, x, feet, head, z));
         };
         if (target.player) {
             Session& player = *level->player(target.player);

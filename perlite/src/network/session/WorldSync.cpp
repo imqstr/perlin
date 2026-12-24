@@ -1,14 +1,13 @@
-#include "network/session/SessionInternal.hpp"
+#include "network/session/ClientView.hpp"
 
 namespace perlin::server {
-    template void Session::Send<proto::BlockEntityDataPacket>(const proto::BlockEntityDataPacket&);
-    void Session::SendTime(int32_t ticks) {
+    void ClientView::SendTime(int32_t ticks) {
         proto::SetTimePacket t;
         t.time = ticks;
         Send(t);
     }
 
-    void Session::SendWeather(bool rain, bool thunder) {
+    void ClientView::SendWeather(bool rain, bool thunder) {
         const auto event = [&](proto::LevelEventPacketEvent e, int data) {
             proto::LevelEventPacket p;
             p.event = e;
@@ -23,7 +22,7 @@ namespace perlin::server {
               thunder ? 65535 : 0);
     }
 
-    void Session::SendGameRule(const std::string& lowerName, bool boolean, int value) {
+    void ClientView::SendGameRule(const std::string& lowerName, bool boolean, int value) {
         proto::GameRulesChangedPacket p;
         proto::GameRuleI32 r;
         r.name = lowerName;
@@ -39,7 +38,7 @@ namespace perlin::server {
         Send(p);
     }
 
-    void Session::SendSpawnPosition(int x, int y, int z, bool world) {
+    void ClientView::SendSpawnPosition(int x, int y, int z, bool world) {
         proto::SetSpawnPositionPacket p;
         p.spawnType = world ? proto::SetSpawnPositionPacketSpawnType::World
                             : proto::SetSpawnPositionPacketSpawnType::Player;
@@ -49,17 +48,13 @@ namespace perlin::server {
         Send(p);
     }
 
-    void Session::SendDifficulty(int difficulty) {
+    void ClientView::SendDifficulty(int difficulty) {
         proto::SetDifficultyPacket p;
         p.difficulty = static_cast<uint32_t>(difficulty);
         Send(p);
     }
 
-    void Session::CorrectBlock(int x, int y, int z) {
-        server.SendBlockTo(*this, x, y, z);
-    }
-
-    void Session::PlaySound(const std::string& sound, double x, double y, double z, int extra) {
+    void ClientView::PlaySound(const std::string& sound, double x, double y, double z, int extra) {
         proto::LevelSoundEventPacket p;
         p.soundId = sound;
         p.position = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
@@ -69,7 +64,7 @@ namespace perlin::server {
         Send(p);
     }
 
-    void Session::SendLevelEvent(int event, double x, double y, double z, int data) {
+    void ClientView::SendLevelEvent(int event, double x, double y, double z, int data) {
         proto::LevelEventPacket p;
         p.event = static_cast<proto::LevelEventPacketEvent>(event);
         p.position = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
@@ -77,7 +72,7 @@ namespace perlin::server {
         Send(p);
     }
 
-    void Session::SendBlockEvent(int x, int y, int z, int type, int data) {
+    void ClientView::SendBlockEvent(int x, int y, int z, int type, int data) {
         proto::BlockEventPacket p;
         p.position = {x, y, z};
         p.type = static_cast<proto::BlockEventPacketType>(type);
@@ -85,7 +80,7 @@ namespace perlin::server {
         Send(p);
     }
 
-    void Session::SendBlockUpdate(int x, int y, int z, int32_t networkId, uint32_t layer) {
+    void ClientView::SendBlockUpdate(int x, int y, int z, int32_t networkId, uint32_t layer) {
         proto::UpdateBlockPacket u;
         u.position = {x, y, z};
         u.blockRuntimeId = static_cast<uint32_t>(networkId);
@@ -94,8 +89,8 @@ namespace perlin::server {
         Send(u);
     }
 
-    void Session::PlaySoundTo(const std::string& sound, double x, double y, double z, float volume,
-                              float pitchValue) {
+    void ClientView::PlaySoundTo(const std::string& sound, double x, double y, double z, float volume,
+                                 float pitchValue) {
         proto::PlaySoundPacket p;
         p.name = sound;
         p.coordinates = {static_cast<int32_t>(x * 8), static_cast<int32_t>(y * 8),
@@ -105,7 +100,7 @@ namespace perlin::server {
         Send(p);
     }
 
-    void Session::SpawnParticle(const std::string& particle, double x, double y, double z) {
+    void ClientView::SpawnParticle(const std::string& particle, double x, double y, double z) {
         proto::SpawnParticleEffectPacket p;
         p.dimension = static_cast<uint8_t>(dimension);
         p.entityId = -1;
@@ -114,7 +109,7 @@ namespace perlin::server {
         Send(p);
     }
 
-    void Session::StopSound(const std::string& sound) {
+    void ClientView::StopSound(const std::string& sound) {
         proto::StopSoundPacket p;
         p.name = sound;
         p.stopAll = sound.empty();

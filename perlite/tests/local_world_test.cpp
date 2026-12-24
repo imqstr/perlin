@@ -6,6 +6,7 @@
 #include "protocol/Packets.hpp"
 #include "server/Server.hpp"
 #include "util/ThreadPool.hpp"
+#include "world/level/storage/LevelDb.hpp"
 
 #include <algorithm>
 #include <chrono>

@@ -53,9 +53,9 @@ int main() {
     send("/execute in the_end run tp @s 0.5 90 30.5");
     alice.Settle(10);
     alice.Send(ack);
-    Session* a = server.FindByName("Alice");
+    Session* a = server.players.FindByName("Alice");
     CHECK(a && a->DimensionId() == kEnd);
-    DragonFight& fight = server.Fight();
+    DragonFight& fight = server.fight;
     for (int i = 0; i < 3000 && (!fight.Dragon() || fight.CrystalsAlive() < 10); i++)
         alice.Settle(1);
     const int py = fight.PortalY();
@@ -65,7 +65,7 @@ int main() {
     CHECK(fight.Dragon() != 0);
     CHECK(fight.CrystalsAlive() == 10);
     const auto name = [&](int x, int y, int z) {
-        return BlockRegistry::Instance().Name(server.BlockAt(kEnd, x, y, z));
+        return BlockRegistry::Instance().Name(server.dimensions.BlockAt({kEnd, x, y, z}));
     };
     CHECK(name(0, py, 0) == "minecraft:bedrock");
     // The cages on the two smallest pillars: each bar joins the bars beside it, as the game's do.
@@ -73,7 +73,8 @@ int main() {
         if (!sp.guarded)
             continue;
         const auto bit = [&](int x, int y, int z, const char* key) {
-            for (const auto& [k, v] : BlockRegistry::Instance().States(server.BlockAt(kEnd, x, y, z)))
+            for (const auto& [k, v] :
+                 BlockRegistry::Instance().States(server.dimensions.BlockAt({kEnd, x, y, z})))
                 if (k == key) {
                     if (const bool* b = std::get_if<bool>(&v))
                         return *b ? 1 : 0;
@@ -99,7 +100,7 @@ int main() {
     CHECK(!bars.empty() && bars[0].type == proto::BossEventPacketType::ShowBar);
 
     // The dragon flies its rounds: it moves, and stays over the island.
-    ActorManager& mobs = server.MobsIn(kEnd);
+    ActorManager& mobs = server.actors.In(kEnd);
     auto dragon = mobs.Find(fight.Dragon());
     CHECK(dragon);
     if (dragon) {

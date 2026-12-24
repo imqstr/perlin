@@ -3,7 +3,7 @@
 #include "embed/HostConfig.hpp"
 #include "util/Log.hpp"
 #include "util/ThreadName.hpp"
-#include "network/session/SessionInternal.hpp"
+#include "network/session/Session.hpp"
 #include "server/Server.hpp"
 
 #include <algorithm>

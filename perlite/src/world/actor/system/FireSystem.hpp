@@ -8,7 +8,7 @@ namespace perlin::server::actor {
         constexpr int kSunFireTicks = 160;
         const auto [position, definition] = *self;
         const auto at = blockAt(position);
-        if (level->day() && !level->server.Raining() &&
+        if (level->day() && !level->server.weather.Raining() &&
             level->surfaceY(at.x, at.z) <= position.y + definition.def->height) {
             combat.ignite(self, kSunFireTicks);
         }
@@ -19,8 +19,8 @@ namespace perlin::server::actor {
                      Change<Burning> fires, Shared<Level> level, Combat combat, EndTurn endTurn) {
         constexpr int kDamageEveryTicks = 20;
         const auto [burning, position] = *self;
-        if (level->server.WetAt(level->dimension, position.x, position.y,
-                                position.y + bodyOf(self, self).height, position.z)) {
+        if (level->server.weather.WetAt(level->dimension, position.x, position.y,
+                                        position.y + bodyOf(self, self).height, position.z)) {
             fires.remove(self);
             return;
         }

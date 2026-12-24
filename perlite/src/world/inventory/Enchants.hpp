@@ -1,0 +1,48 @@
+#pragma once
+
+namespace perlin::server::enchant {
+    // The numbers that the game and the saved worlds use.
+    enum Id : int {
+        Protection,
+        FireProtection,
+        FeatherFalling,
+        BlastProtection,
+        ProjectileProtection,
+        Thorns,
+        Respiration,
+        DepthStrider,
+        AquaAffinity,
+        Sharpness,
+        Smite,
+        BaneOfArthropods,
+        Knockback,
+        FireAspect,
+        Looting,
+        Efficiency,
+        SilkTouch,
+        Unbreaking,
+        Fortune,
+        Power,
+        Punch,
+        Flame,
+        Infinity,
+        LuckOfTheSea,
+        Lure,
+        FrostWalker,
+        Mending,
+        Binding,
+        Vanishing,
+        Impaling,
+        Riptide,
+        Loyalty,
+        Channeling,
+        Multishot,
+        Piercing,
+        QuickCharge,
+        SoulSpeed,
+        SwiftSneak,
+        WindBurst,
+        Density,
+        Breach
+    };
+}

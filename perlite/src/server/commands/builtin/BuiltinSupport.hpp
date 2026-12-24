@@ -1,13 +1,11 @@
 #pragma once
 
-#include "server/commands/Commands.hpp"
 #include "util/Json.hpp"
 #include "util/Log.hpp"
-#include "server/Server.hpp"
-#include "world/actor/mob/MobDef.hpp"
-#include "world/level/block/BlockCatalog.hpp"
-#include "world/level/block/Blocks.hpp"
-#include "protocol/Packets.hpp"
+#include "network/session/Session.hpp"
+#include "server/Config.hpp"
+#include "server/commands/builtin/Builtins.hpp"
+#include "server/player/PlayerList.hpp"
 #include "util/Strings.hpp"
 #include <algorithm>
 #include <cmath>
@@ -16,14 +14,6 @@
 #include <system_error>
 
 namespace perlin::server {
-    struct Server::CommandRegistrar {
-        std::function<void(Session*, const std::string&)> say;
-        std::function<void(Session*, const std::string&)> fail;
-        std::function<void(std::vector<const char*>, const char*, bool, std::vector<std::string>,
-                           std::function<void(CommandCtx&)>)>
-            add;
-    };
-
     namespace detail {
 
         inline std::string Fixed(double v) {

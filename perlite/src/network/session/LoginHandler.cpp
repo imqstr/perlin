@@ -1,5 +1,14 @@
-#include "network/session/SessionInternal.hpp"
+#include "network/session/Session.hpp"
 #include "network/auth/Handshake.hpp"
+#include "network/auth/LoginVerifier.hpp"
+#include "network/session/Decode.hpp"
+#include "network/session/Skins.hpp"
+#include "protocol/Version.hpp"
+#include "server/Server.hpp"
+#include "server/player/component/Permissions.hpp"
+#include "util/Log.hpp"
+#include "world/crafting/Recipes.hpp"
+#include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/VoxelShapes.hpp"
 #include "server/ServerData.hpp"
 #include "server/JoinTerrain.hpp"
@@ -25,8 +34,8 @@ namespace perlin::server {
             return;
         }
         proto::NetworkSettingsPacket settings;
-        settings.compressionThreshold = server.Config().compressionThreshold;
-        settings.compressionAlgorithm = server.Config().compressionAlgorithm == "snappy"
+        settings.compressionThreshold = server.config.compressionThreshold;
+        settings.compressionAlgorithm = server.config.compressionAlgorithm == "snappy"
                                             ? proto::NetworkSettingsPacketCompressionAlgorithm::Snappy
                                             : proto::NetworkSettingsPacketCompressionAlgorithm::Deflate;
         std::vector<uint8_t> out;
@@ -48,14 +57,14 @@ namespace perlin::server {
             connection->CarriesPackets()
                 ? auth::ReadLocalLogin(login.tokens.identity, login.tokens.client)
                 : auth::VerifyLogin(login.tokens.identity, login.tokens.client,
-                                    server.Config().authRootKeys.empty() ? auth::DefaultRootKeys()
-                                                                         : server.Config().authRootKeys);
+                                    server.config.authRootKeys.empty() ? auth::DefaultRootKeys()
+                                                                       : server.config.authRootKeys);
         if (!login2.chainValid) {
             LogWarn("perlite", "{}: login rejected: {}", connection->Describe(), login2.error);
             Kick("Invalid login");
             return;
         }
-        if (server.Config().RequiresXboxAuth(connection->Local())) {
+        if (server.config.RequiresXboxAuth(connection->Local())) {
             std::string why;
             if (!login2.xboxVerified) {
                 why = "not signed in to Xbox Live";
@@ -93,7 +102,7 @@ namespace perlin::server {
         if (name.size() > 32)
             name.resize(32);
         uuid = ParseUuid(uuidText, runtimeId);
-        *skin = SkinFromClientData(haveClient ? clientData : json::View(), name);
+        skin = SkinFromClientData(haveClient ? clientData : json::View());
         {
             // Mojang's BuildPlatform: Google 1, iOS 2, OSX 3, Amazon 4, Win32 8, Dedicated 9,
             // Sony 11, Nintendo 12, Xbox 13, Linux 15, Unknown -1. Anything else is rejected.
@@ -104,33 +113,34 @@ namespace perlin::server {
                 if (os == v)
                     buildPlatform = v;
         }
-        isOperator = server.IsOperator(name, xuid);
-        isVisitor =
-            !server.Config().loopbackOnly && !isOperator && server.PermissionOf(name, xuid) == "visitor";
-        gameMode = server.Config().gameMode;
-        creative = gameMode == 1;
+        const bool isOperator = server.access.IsOperator(name, xuid);
+        Get<player::Permissions>() = {.isOperator = isOperator,
+                                      .isVisitor = !server.config.loopbackOnly && !isOperator &&
+                                                   server.access.PermissionOf(name, xuid) == "visitor"};
+        Get<player::GameMode>().id = server.config.gameMode;
 
-        if (server.Config().whitelist && !server.Config().loopbackOnly && !server.IsWhitelisted(name, xuid)) {
+        if (server.config.whitelist && !server.config.loopbackOnly &&
+            !server.access.allowed.Contains(name, xuid)) {
             Log("perlite", "{} refused: not on the allowlist", name);
             Kick("disconnectionScreen.notAllowed");
             return;
         }
-        if (!server.Config().loopbackOnly && server.IpBans().Contains(connection->RemoteIp())) {
+        if (!server.config.loopbackOnly && server.access.bannedAddresses.Contains(connection->RemoteIp())) {
             Log("perlite", "{} refused: address {} is banned", name, connection->RemoteIp());
             Kick("You are banned from this server.");
             return;
         }
-        if (server.IsBanned(name, xuid) && !server.Config().loopbackOnly) {
+        if (server.access.banned.Contains(name, xuid) && !server.config.loopbackOnly) {
             Log("perlite", "{} refused: banned", name);
             Kick("You are banned from this server.");
             return;
         }
-        if (std::string reason; server.HookPreLogin(*this, reason)) {
+        if (std::string reason; server.events.PreLogin(*this, reason)) {
             Log("perlite", "{} refused by a plugin", name);
             Kick(reason.empty() ? "disconnectionScreen.noReason" : reason);
             return;
         }
-        if (server.Full() && !server.IgnoresPlayerLimit(name, xuid)) {
+        if (server.players.Over(server.config.maxPlayers) && !server.access.IgnoresPlayerLimit(name, xuid)) {
             proto::PlayStatusPacket p;
             p.status = proto::PlayStatusPacketStatus::FailedServerFull;
             Send(p);
@@ -138,14 +148,14 @@ namespace perlin::server {
             Close();
             return;
         }
-        if (Session* other = server.FindByName(name); other && other != this && other->InGame()) {
+        if (Session* other = server.players.FindByName(name); other && other != this && other->InGame()) {
             Kick("A player with this name is already connected");
             return;
         }
 
         clientKey = login2.clientKey;
         Log("perlite", "UUID of player {} is {}", name, uuidText);
-        if (server.Config().networkEncryption && (!connection->Local() || server.Config().encryptLocal) &&
+        if (server.config.networkEncryption && (!connection->Local() || server.config.encryptLocal) &&
             !clientKey.empty()) {
             const auto exchange = auth::StartHandshake(clientKey);
             if (!exchange) {
@@ -179,9 +189,9 @@ namespace perlin::server {
     }
 
     void Session::CompleteLogin() {
-        server.LoadPlayer(*this);
-        if (server.Config().loopbackOnly && connection->Local())
-            PreloadJoinTerrain(server.World(dimension), posX, posZ);
+        server.saver.LoadPlayer(*this);
+        if (server.config.loopbackOnly && connection->Local())
+            PreloadJoinTerrain(server.dimensions.World(dimension), posX, posZ);
         proto::PlayStatusPacket ok;
         ok.status = proto::PlayStatusPacketStatus::LoginSuccess;
         Send(ok);
@@ -192,7 +202,7 @@ namespace perlin::server {
 
     void Session::SendResourcePacks() {
         proto::ResourcePacksInfoPacket info;
-        server.Packs().FillInfo(info);
+        server.packs.FillInfo(info);
         Send(info);
     }
 
@@ -205,7 +215,7 @@ namespace perlin::server {
         using Status = proto::ResourcePackClientResponsePacketResponseStatus;
         switch (r.responseStatus) {
         case Status::Refused:
-            if (server.Packs().Required() && !server.Packs().Packs().empty()) {
+            if (server.packs.Required() && !server.packs.Packs().empty()) {
                 Kick("disconnectionScreen.noReason");
                 break;
             }
@@ -221,7 +231,7 @@ namespace perlin::server {
             if (r.resourcepackids)
                 for (const std::string& id : *r.resourcepackids) {
                     proto::ResourcePackDataInfoPacket info;
-                    if (!server.Packs().DataInfo(id, info)) {
+                    if (!server.packs.DataInfo(id, info)) {
                         Kick("disconnectionScreen.resourcePack");
                         return;
                     }
@@ -234,7 +244,7 @@ namespace perlin::server {
         }
         case Status::HaveAllPacks: {
             proto::ResourcePackStackPacket stack;
-            server.Packs().FillStack(stack);
+            server.packs.FillStack(stack);
             Send(stack);
             state = State::ResourceStack;
             break;
@@ -255,7 +265,7 @@ namespace perlin::server {
         if (!Decode(body, r) || (state != State::ResourcePacks && state != State::ResourceStack))
             return;
         proto::ResourcePackChunkDataPacket chunk;
-        if (!server.Packs().Chunk(r.packId, r.chunkIndex, chunk)) {
+        if (!server.packs.Chunk(r.packId, r.chunkIndex, chunk)) {
             Kick("disconnectionScreen.resourcePack");
             return;
         }
@@ -270,11 +280,11 @@ namespace perlin::server {
             Send(jigsaw);
         }
         Send(VoxelShapes::Instance().Packet());
-        const ServerConfig& cfg = server.Config();
+        const ServerConfig& cfg = server.config;
         proto::StartGamePacket g;
         g.entityId = static_cast<int64_t>(runtimeId);
         g.runtimeEntityId = runtimeId;
-        g.playerGamemode = static_cast<proto::GameMode>(gameMode);
+        g.playerGamemode = static_cast<proto::GameMode>(GameMode());
         g.playerPosition = {static_cast<float>(posX), static_cast<float>(posY), static_cast<float>(posZ)};
         g.rotation = {0.0f, 0.0f};
         g.seed = cfg.seed;
@@ -285,17 +295,17 @@ namespace perlin::server {
         g.worldGamemode = static_cast<proto::GameMode>(cfg.gameMode);
         g.difficulty = cfg.difficulty;
         g.hardcore = cfg.hardcore;
-        g.spawnPosition = {static_cast<int32_t>(std::floor(server.SpawnX())),
-                           static_cast<int32_t>(std::floor(server.SpawnY())),
-                           static_cast<int32_t>(std::floor(server.SpawnZ()))};
+        g.spawnPosition = {static_cast<int32_t>(std::floor(server.spawn.x)),
+                           static_cast<int32_t>(std::floor(server.spawn.y)),
+                           static_cast<int32_t>(std::floor(server.spawn.z))};
         g.achievementsDisabled = true;
-        g.rainLevel = server.Raining() ? 1.0f : 0.0f;
-        g.lightningLevel = server.Thundering() ? 1.0f : 0.0f;
+        g.rainLevel = server.weather.Raining() ? 1.0f : 0.0f;
+        g.lightningLevel = server.weather.Thundering() ? 1.0f : 0.0f;
         g.isMultiplayer = true;
         g.broadcastToLan = false;
         g.enableCommands = true;
-        g.permissionLevel = isOperator  ? proto::PermissionLevel::Operator
-                            : isVisitor ? proto::PermissionLevel::Visitor
+        g.permissionLevel = Operator()  ? proto::PermissionLevel::Operator
+                            : Visitor() ? proto::PermissionLevel::Visitor
                                         : proto::PermissionLevel::Member;
         g.serverChunkTickRange = static_cast<int32_t>(cfg.tickDistance);
         g.chatRestrictionLevel =
@@ -305,7 +315,7 @@ namespace perlin::server {
         g.gameVersion = kBedrockVersion;
         g.levelId = cfg.levelName;
         g.worldName = cfg.name;
-        g.currentTick = static_cast<int64_t>(server.TickCount());
+        g.currentTick = static_cast<int64_t>(server.clock.tick);
         g.multiplayerCorrelationId = "";
         g.rewindHistorySize = 40;
         g.serverAuthoritativeInventory = true;
@@ -331,9 +341,9 @@ namespace perlin::server {
 
     void Session::SendWorldSetup() {
         proto::SetTimePacket t;
-        t.time = static_cast<int32_t>(server.DayTime() % 2147483647);
+        t.time = server.clock.WireTime();
         Send(t);
-        Queue(proto::ItemRegistryPacket::kId, server.ItemRegistryBody());
+        Queue(proto::ItemRegistryPacket::kId, server.itemPackets.registry);
         {
             proto::AvailableEntityIdentifiersPacket ids;
             ids.nbt.bytes = serverdata::EntityIdentifiersNbt();
@@ -345,15 +355,13 @@ namespace perlin::server {
         SendAttributes();
         SendAbilities();
         {
-            proto::SetDifficultyPacket difficulty;
-            difficulty.difficulty = static_cast<uint32_t>(server.Config().difficulty);
-            Send(difficulty);
+            SendDifficulty(server.config.difficulty);
             proto::SetCommandsEnabledPacket commandsOn;
             commandsOn.enabled = true;
             Send(commandsOn);
         }
         SendInventory();
-        Queue(proto::CreativeContentPacket::kId, server.CreativeContentBody());
+        Queue(proto::CreativeContentPacket::kId, server.itemPackets.creative);
         if (!Recipes::Instance().CraftingDataBody().empty())
             Queue(proto::CraftingDataPacket::kId, Recipes::Instance().CraftingDataBody());
         {
@@ -365,18 +373,12 @@ namespace perlin::server {
             rec.username = name;
             rec.xboxUserId = xuid;
             rec.buildPlatform = buildPlatform;
-            rec.skinData = *skin;
+            rec.skinData = skin;
             rec.playerColor = -1;
             rec.isHost = false;
             self.records.push_back(std::move(rec));
             Send(self);
         }
         SendCommands();
-    }
-
-    void Session::SendCommands() {
-        proto::AvailableCommandsPacket commands;
-        FillAvailableCommands(commands, server.Commands(), isOperator);
-        Send(commands);
     }
 }

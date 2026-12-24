@@ -1,5 +1,12 @@
-#include "network/session/SessionInternal.hpp"
-#include "util/Nbt.hpp"
+#include "network/session/Session.hpp"
+#include "server/Server.hpp"
+#include "server/player/component/Air.hpp"
+#include "server/player/component/Experience.hpp"
+#include "server/player/component/Food.hpp"
+#include "server/player/component/Health.hpp"
+#include "server/player/component/LookChanged.hpp"
+#include "server/player/component/SpawnPoint.hpp"
+#include "util/Strings.hpp"
 #include "world/inventory/ItemNbt.hpp"
 
 namespace perlin::server {
@@ -28,21 +35,21 @@ namespace perlin::server {
                                    static_cast<float>(posZ)}));
         root.Set("Rotation", FloatList({yaw, pitch}));
         root.SetInt("DimensionId", dimension);
-        root.SetInt("PlayerGameMode", gameMode);
-        root.SetFloat("Health", health);
-        root.SetInt("Food", food);
-        root.SetFloat("Saturation", saturation);
-        root.SetFloat("Exhaustion", exhaustion);
-        root.SetInt("PlayerLevel", xpLevel);
-        root.SetFloat("PlayerLevelProgress", xpProgress);
-        root.SetInt("XpTotal", xpTotal);
+        root.SetInt("PlayerGameMode", GameMode());
+        root.SetFloat("Health", Health());
+        root.SetInt("Food", Food());
+        root.SetFloat("Saturation", Saturation());
+        root.SetFloat("Exhaustion", Get<player::Food>().exhaustion);
+        root.SetInt("PlayerLevel", XpLevel());
+        root.SetFloat("PlayerLevelProgress", XpProgress());
+        root.SetInt("XpTotal", Get<player::Experience>().total);
         root.SetInt("SelectedInventorySlot", inventory.selected);
-        root.SetShort("Air", static_cast<int16_t>(air));
-        root.SetByte("Dead", dead ? 1 : 0);
-        if (hasSpawnPoint) {
-            root.SetInt("SpawnX", spawnPointX);
-            root.SetInt("SpawnY", spawnPointY);
-            root.SetInt("SpawnZ", spawnPointZ);
+        root.SetShort("Air", static_cast<int16_t>(Get<player::Air>().ticks));
+        root.SetByte("Dead", Dead() ? 1 : 0);
+        if (const auto* spawn = Find<player::SpawnPoint>()) {
+            root.SetInt("SpawnX", spawn->x);
+            root.SetInt("SpawnY", spawn->y);
+            root.SetInt("SpawnZ", spawn->z);
         }
         root.Set("Inventory", ItemListToNbt(inventory.main));
         root.Set("Armor", ItemListToNbt(inventory.armor));
@@ -63,31 +70,31 @@ namespace perlin::server {
             pitch = static_cast<float>(rot->list[1].real);
         }
         const int dim = static_cast<int>(root.Int("DimensionId", kOverworld));
-        dimension = server.ValidDimension(static_cast<abi::Dimension>(dim)) ? dim : kOverworld;
-        if (!server.Config().forceGamemode) {
-            const int mode = static_cast<int>(root.Int("PlayerGameMode", gameMode));
-            if (mode == 0 || mode == 1 || mode == 2 || mode == 6) {
-                gameMode = mode;
-                creative = gameMode == 1;
-            }
+        dimension = server.dimensions.Valid(dim) ? dim : kOverworld;
+        if (!server.config.forceGamemode) {
+            const int mode = static_cast<int>(root.Int("PlayerGameMode", GameMode()));
+            if (mode == 0 || mode == 1 || mode == 2 || mode == 6)
+                Get<player::GameMode>().id = mode;
         }
-        health = static_cast<float>(root.Real("Health", health));
-        if (health <= 0.0f)
-            health = 20.0f;
-        food = static_cast<int>(root.Int("Food", food));
-        saturation = static_cast<float>(root.Real("Saturation", saturation));
-        exhaustion = static_cast<float>(root.Real("Exhaustion", exhaustion));
-        xpLevel = static_cast<int>(root.Int("PlayerLevel", xpLevel));
-        xpProgress = static_cast<float>(root.Real("PlayerLevelProgress", xpProgress));
-        xpTotal = static_cast<int>(root.Int("XpTotal", xpTotal));
+        auto& health = Get<player::Health>();
+        health.value = static_cast<float>(root.Real("Health", health.value));
+        if (health.value <= 0.0f)
+            health.value = 20.0f;
+        auto& food = Get<player::Food>();
+        food.level = static_cast<int>(root.Int("Food", food.level));
+        food.saturation = static_cast<float>(root.Real("Saturation", food.saturation));
+        food.exhaustion = static_cast<float>(root.Real("Exhaustion", food.exhaustion));
+        auto& xp = Get<player::Experience>();
+        xp.level = static_cast<int>(root.Int("PlayerLevel", xp.level));
+        xp.progress = static_cast<float>(root.Real("PlayerLevelProgress", xp.progress));
+        xp.total = static_cast<int>(root.Int("XpTotal", xp.total));
         inventory.selected = std::clamp(static_cast<int>(root.Int("SelectedInventorySlot", 0)), 0, 8);
-        air = static_cast<int>(root.Int("Air", air));
-        if (root.Find("SpawnX")) {
-            hasSpawnPoint = true;
-            spawnPointX = static_cast<int>(root.Int("SpawnX"));
-            spawnPointY = static_cast<int>(root.Int("SpawnY"));
-            spawnPointZ = static_cast<int>(root.Int("SpawnZ"));
-        }
+        auto& air = Get<player::Air>();
+        air.ticks = static_cast<int>(root.Int("Air", air.ticks));
+        Put<player::LookChanged>();
+        if (root.Find("SpawnX"))
+            Put(player::SpawnPoint{static_cast<int>(root.Int("SpawnX")), static_cast<int>(root.Int("SpawnY")),
+                                   static_cast<int>(root.Int("SpawnZ"))});
         ItemListFromNbt(root.Find("Inventory"), &inventory, inventory.main);
         ItemListFromNbt(root.Find("Armor"), &inventory, inventory.armor);
         ItemListFromNbt(root.Find("EnderChestInventory"), &inventory, inventory.enderChest);

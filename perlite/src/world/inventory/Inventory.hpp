@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include "protocol/Packets.hpp"
+#include "world/inventory/Enchants.hpp"
 
 #include <array>
 #include <cstdint>
@@ -31,6 +32,12 @@ namespace perlin::server {
                    meta == o.meta && name == o.name && repairCost == o.repairCost && patterns == o.patterns &&
                    trimPattern == o.trimPattern && trimMaterial == o.trimMaterial && extraNbt == o.extraNbt;
         }
+        // The same stack as another item: its name, contents and all other data stay.
+        ItemStack As(int16_t item) const {
+            ItemStack out = *this;
+            out.networkId = item;
+            return out;
+        }
         int Enchant(int id) const {
             for (const auto& [e, level] : enchants)
                 if (e == id)
@@ -41,11 +48,12 @@ namespace perlin::server {
 
     int EnchantId(const std::string& name);
 
+    // Empty for an unknown item.
+    std::string ItemNameOf(int16_t networkId);
     int MaxStack(int16_t networkId);
     int ArmorSlotFor(int16_t networkId);
     int MaxDurability(int16_t networkId);
     int ArmorPoints(int16_t networkId);
-    float ArmorToughness(int16_t networkId);
     float KnockbackResistance(int16_t networkId);
 
     class PlayerInventory {

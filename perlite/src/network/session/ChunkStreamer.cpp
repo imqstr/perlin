@@ -1,4 +1,7 @@
-#include "network/session/SessionInternal.hpp"
+#include "network/session/Decode.hpp"
+#include "network/session/Session.hpp"
+#include "server/Server.hpp"
+#include "server/player/component/Stride.hpp"
 #include "server/ViewDistance.hpp"
 
 #include <chrono>
@@ -7,17 +10,21 @@
 #include <utility>
 
 namespace perlin::server {
+    namespace {
+        constexpr int kChunksPerTick = 6;
+    }
+
     void Session::OnChunkRadius(std::span<const uint8_t> body) {
         proto::RequestChunkRadiusPacket req;
         if (!Decode(body, req) || state == State::AwaitSettings || state == State::AwaitLogin)
             return;
         const int oldRadius = radius;
-        radius = GrantViewDistance(req.chunkRadius, server.Config().viewDistance);
+        radius = GrantViewDistance(req.chunkRadius, server.config.viewDistance);
         if (radius != oldRadius)
             Log("perlite", "Chunk radius requested {}, granted {} (server maximum {})", req.chunkRadius,
                 radius,
-                (server.Config().viewDistance == 0 ? std::string("auto")
-                                                   : std::to_string(server.Config().viewDistance)));
+                (server.config.viewDistance == 0 ? std::string("auto")
+                                                 : std::to_string(server.config.viewDistance)));
         proto::ChunkRadiusUpdatePacket reply;
         reply.chunkRadius = radius;
         Send(reply);
@@ -25,17 +32,13 @@ namespace perlin::server {
     }
 
     void Session::SwitchDimension(int to, double x, double y, double z) {
-        StopBreaking();
-        StopUsing();
-        crossbowAwaitRelease = false;
-        windFallProtected = false;
-        fallDistance = 0;
+        LetGo();
+        StopFalling();
         SetSprinting(false);
-        lastMoveX = x;
-        lastMoveZ = z;
+        Get<player::Stride>() = {.x = x, .z = z};
         streamMotionX = streamMotionZ = 0;
         CloseWindowFromServer();
-        server.CloseContainer(*this);
+        server.windows.Close(*this);
         proto::ChangeDimensionPacket change;
         change.dimension = to;
         change.position = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
@@ -50,7 +53,7 @@ namespace perlin::server {
         posZ = z;
         moved = true;
         // A destination's immediate chunk must outrank background render-distance requests.
-        server.World(dimension).Request(
+        server.dimensions.World(dimension).Request(
             {static_cast<int>(std::floor(x)) >> 4, static_cast<int>(std::floor(z)) >> 4}, true);
         PublishCenter(true);
     }
@@ -69,7 +72,7 @@ namespace perlin::server {
                          static_cast<int32_t>(std::floor(posZ))};
         u.radius = static_cast<uint32_t>(radius * 16);
         Send(u);
-        const bool rounded = server.Config().loopbackOnly && connection->Local();
+        const bool rounded = server.config.loopbackOnly && connection->Local();
         const bool shrinking = streamRadius > radius;
         for (auto it = sent.begin(); it != sent.end();) {
             const int64_t dx = static_cast<int64_t>(it->x) - center.x;
@@ -88,7 +91,7 @@ namespace perlin::server {
 
     std::optional<ChunkPos> Session::ChunkFlightLead() const {
         if (!InGame() || awaitingDimensionAck || !Spectator() || FlySpeedLevel() == 1 ||
-            !server.Config().loopbackOnly || !connection->Local())
+            !server.config.loopbackOnly || !connection->Local())
             return std::nullopt;
         return FlightStreamLead(center, radius, streamMotionX, streamMotionZ);
     }
@@ -97,7 +100,7 @@ namespace perlin::server {
         return !sent.contains(pos) &&
                InStreamingViewDistance(static_cast<int64_t>(pos.x) - center.x,
                                        static_cast<int64_t>(pos.z) - center.z, radius,
-                                       server.Config().loopbackOnly && connection->Local());
+                                       server.config.loopbackOnly && connection->Local());
     }
 
     proto::LevelChunkPacket Session::ChunkPacket(ChunkPos pos) const {
@@ -118,7 +121,7 @@ namespace perlin::server {
             entry.sealedSettings == settings)
             return true;
         proto::LevelChunkPacket chunk = ChunkPacket(pos);
-        chunk.payload = server.World(dimension).Payload(entry, pos);
+        chunk.payload = server.dimensions.World(dimension).Payload(entry, pos);
         std::vector<uint8_t> body;
         if (!net::EncodeChecked(chunk, body)) {
             LogWarn("perlite", "refusing to send malformed level_chunk");
@@ -133,20 +136,20 @@ namespace perlin::server {
     }
 
     void Session::PrepareChunk(ChunkEntry& entry, ChunkPos pos) {
-        const ServerConfig& cfg = server.Config();
+        const ServerConfig& cfg = server.config;
         if (!connection->CarriesPackets() && !cfg.debugLogPackets)
             SealChunk(entry, pos);
     }
 
     void Session::SendChunk(ChunkEntry& entry, ChunkPos pos) {
-        const ServerConfig& cfg = server.Config();
+        const ServerConfig& cfg = server.config;
         if (connection->CarriesPackets() || cfg.debugLogPackets) {
             proto::LevelChunkPacket chunk = ChunkPacket(pos);
-            server.World(dimension).Payload(entry, pos);
+            server.dimensions.World(dimension).Payload(entry, pos);
             chunk.payload = std::exchange(entry.payload, {});
             entry.payloadVersion = ~0ull;
             Send(chunk);
-            server.SendContainerActors(*this, pos);
+            server.containers.SendActors(*this, pos);
             return;
         }
         if (!SealChunk(entry, pos))
@@ -164,7 +167,7 @@ namespace perlin::server {
         if (!ok)
             Close();
         else
-            server.SendContainerActors(*this, pos);
+            server.containers.SendActors(*this, pos);
     }
 
     void Session::StreamChunks() {
@@ -177,14 +180,14 @@ namespace perlin::server {
                      : state == State::Loading ? kChunksPerTick * 3
                                                : kChunksPerTick * 2;
         int asked = 0, sentNow = 0, examined = 0;
-        auto& world = server.World(dimension);
+        auto& world = server.dimensions.World(dimension);
         const auto at = [this](const ChunkPos& offset) {
             return ChunkPos{center.x + offset.x, center.z + offset.z};
         };
         const auto outOfBudget = [&] {
             if (budget <= 0 || (direct && !connection->TakesChunks()))
                 return true;
-            late = sentNow > 0 && std::chrono::steady_clock::now() > server.ChunkSendDeadline();
+            late = sentNow > 0 && std::chrono::steady_clock::now() > server.chunkSendDeadline;
             return late;
         };
         const auto send = [&](ChunkPos pos, ChunkEntry& entry) {
@@ -255,12 +258,5 @@ namespace perlin::server {
         // The rest goes out before the next tick.
         if (late && direct)
             server.Wake();
-    }
-
-    void Session::OnInitialized() {
-        if (state != State::Loading)
-            return;
-        state = State::InGame;
-        server.OnPlayerJoined(*this);
     }
 }

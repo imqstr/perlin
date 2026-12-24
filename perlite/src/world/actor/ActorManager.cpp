@@ -40,7 +40,7 @@ namespace perlin::server {
         }
     }
 
-    ActorManager::ActorManager(Server& server, int dimension) : dimension(dimension) {
+    ActorManager::ActorManager(ActorSurroundings& server, int dimension) : dimension(dimension) {
         auto& shared = world.ctx();
         shared.emplace<Level>(server, dimension);
         shared.emplace<Random>();

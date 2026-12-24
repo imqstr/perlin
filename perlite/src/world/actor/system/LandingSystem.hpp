@@ -91,7 +91,7 @@ namespace perlin::server::actor {
             self,
         Reach<Velocity> velocities, Change<Pushed> pushed, Shared<Level> level, Everyone everyone) {
         const auto [at, shooter] = *self;
-        level->server.WindActivate(level->dimension, at.x, at.y, at.z);
+        level->server.redstone.Blow(level->dimension, at.x, at.y, at.z);
         const Position origin{at.x, at.y - 0.25, at.z};
         const float height = bodyOf(self, self).height;
         pushPlayers(*level, at, origin, height, shooter.id);

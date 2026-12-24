@@ -64,63 +64,154 @@ set(PERLITE_SOURCES
     src/network/auth/LoginVerifier.cpp
     src/network/loopback/LocalChannel.cpp
     src/network/loopback/LoopbackListener.cpp
-    src/network/session/ChatHandler.cpp
     src/network/session/ChunkStreamer.cpp
     src/network/session/EntityView.cpp
-    src/network/session/Health.cpp
-    src/network/session/InteractionHandler.cpp
-    src/network/session/InventoryHandler.cpp
     src/network/session/LoginHandler.cpp
-    src/network/session/MovementHandler.cpp
-    src/network/session/BlockBreaking.cpp
     src/network/session/PlayerData.cpp
     src/network/session/PlayerState.cpp
+    src/network/session/ClientLink.cpp
+    src/network/session/InventoryPackets.cpp
+    src/network/session/Messages.cpp
+    src/network/session/PlayerView.cpp
+    src/network/session/Position.cpp
+    src/network/session/Skins.cpp
+    src/network/session/handler/Actions.cpp
+    src/network/session/handler/Chat.cpp
+    src/network/session/handler/Connection.cpp
+    src/network/session/handler/Inventory.cpp
+    src/network/session/handler/Items.cpp
+    src/network/session/handler/Movement.cpp
+    src/network/session/handler/Routes.cpp
+    src/network/session/handler/Social.cpp
     src/network/session/Session.cpp
-    src/network/session/SocialHandler.cpp
     src/network/session/WorldSync.cpp
-    src/plugin/PluginHooks.cpp
-    src/plugin/Content.cpp
+    src/plugin/api/ActorOps.cpp
+    src/plugin/api/BlockOps.cpp
+    src/plugin/api/CommandOps.cpp
+    src/plugin/api/ContentOps.cpp
+    src/plugin/api/EntityOps.cpp
+    src/plugin/api/ItemOps.cpp
+    src/plugin/api/JobOps.cpp
+    src/plugin/api/MachineOps.cpp
+    src/plugin/api/MessageOps.cpp
+    src/plugin/api/PlayerOps.cpp
+    src/plugin/api/RecipeOps.cpp
+    src/plugin/api/WorldOps.cpp
+    src/plugin/ApiTypes.cpp
+    src/plugin/ContentRegistry.cpp
+    src/plugin/PluginEvents.cpp
     src/plugin/PluginHost.cpp
     src/server/Config.cpp
     src/server/Server.cpp
-    src/server/Placement.cpp
-    src/server/Rails.cpp
-    src/server/Support.cpp
     src/server/GameData.cpp
-    src/server/Fire.cpp
-    src/server/Fluids.cpp
-    src/server/RandomTicks.cpp
+    src/server/ItemPackets.cpp
+    src/server/TickTimer.cpp
+    src/server/blocks/BlockBreaking.cpp
+    src/server/blocks/BlockDrops.cpp
+    src/server/blocks/BlockPlacement.cpp
+    src/server/blocks/BlockReading.cpp
+    src/server/blocks/BlockRules.cpp
+    src/server/blocks/BlockUpdates.cpp
+    src/server/blocks/BlockUse.cpp
+    src/server/blocks/Buckets.cpp
+    src/server/blocks/Connections.cpp
+    src/server/blocks/Fire.cpp
+    src/server/blocks/Fluids.cpp
+    src/server/blocks/Gravity.cpp
+    src/server/blocks/ItemOnBlock.cpp
+    src/server/blocks/LevelBlocks.cpp
+    src/server/blocks/PlacementState.cpp
+    src/server/blocks/PressurePlates.cpp
+    src/server/blocks/Rails.cpp
+    src/server/blocks/RandomTicks.cpp
+    src/server/blocks/Redstone.cpp
+    src/server/blocks/ScheduledTicks.cpp
+    src/server/blocks/Support.cpp
+    src/server/level/ActorWorlds.cpp
+    src/server/level/ChunkArrivals.cpp
+    src/server/level/Dimensions.cpp
+    src/server/level/DroppedItems.cpp
+    src/server/level/GameRules.cpp
+    src/server/level/Portals.cpp
+    src/server/level/SleepCycle.cpp
+    src/server/level/Weather.cpp
+    src/server/level/WorldClock.cpp
+    src/server/level/WorldSaver.cpp
+    src/server/level/WorldSpawn.cpp
+    src/server/player/BlockDigging.cpp
+    src/server/player/BlockTouch.cpp
+    src/server/player/Equipment.cpp
+    src/server/player/Foods.cpp
+    src/server/player/HeldItemUse.cpp
+    src/server/player/ItemClick.cpp
+    src/server/player/PlayerAttack.cpp
+    src/server/player/PlayerBody.cpp
+    src/server/player/PlayerDamage.cpp
+    src/server/player/PlayerDeath.cpp
+    src/server/player/PlayerEffects.cpp
+    src/server/player/PlayerList.cpp
+    src/server/player/PlayerTick.cpp
+    src/server/player/Presence.cpp
+    src/server/player/RangedUse.cpp
+    src/server/player/StackRequests.cpp
+    src/server/TickRate.cpp
     src/server/ServerData.cpp
     src/server/vanilla/BedrockData.cpp
     src/server/vanilla/CreativeCatalog.cpp
-    src/server/ServerStorage.cpp
     src/server/packs/ResourcePackManager.cpp
     src/server/access/Access.cpp
+    src/server/access/AccessControl.cpp
     src/server/access/BanList.cpp
+    src/server/commands/CommandRegistry.cpp
+    src/server/commands/Console.cpp
     src/server/commands/Commands.cpp
-    src/server/commands/ExecuteCommand.cpp
+    src/server/commands/LocateSearch.cpp
     src/server/commands/builtin/AccessCommands.cpp
-    src/server/commands/builtin/ExtraCommands.cpp
-    src/server/commands/builtin/Builtins.cpp
+    src/server/commands/builtin/BlockCommands.cpp
+    src/server/commands/builtin/EffectCommands.cpp
+    src/server/commands/builtin/ExecuteCommand.cpp
     src/server/commands/builtin/InfoCommands.cpp
+    src/server/commands/builtin/LocateCommand.cpp
     src/server/commands/builtin/PlayerCommands.cpp
     src/server/commands/builtin/ServerCommands.cpp
     src/server/commands/builtin/WorldCommands.cpp
     src/world/level/block/VoxelShapes.cpp
+    src/world/container/ContainerBehaviour.cpp
+    src/world/container/ContainerKind.cpp
+    src/world/container/ContainerStorage.cpp
+    src/world/container/ContainerWindows.cpp
     src/world/container/Containers.cpp
+    src/world/container/ItemTransfer.cpp
+    src/world/container/kind/BrewingStand.cpp
+    src/world/container/kind/Campfire.cpp
+    src/world/container/kind/Chest.cpp
+    src/world/container/kind/Crafter.cpp
+    src/world/container/kind/Dispenser.cpp
+    src/world/container/kind/EnchantingTable.cpp
+    src/world/container/kind/Furnace.cpp
+    src/world/container/kind/Hopper.cpp
+    src/world/container/kind/ShulkerBox.cpp
     src/world/crafting/Crafter.cpp
     src/world/crafting/RecipeData.cpp
     src/world/crafting/Recipes.cpp
     src/world/inventory/Inventory.cpp
+    src/world/inventory/request/Ingredients.cpp
+    src/world/inventory/request/StackRequest.cpp
+    src/world/inventory/request/StackWork.cpp
+    src/world/inventory/request/Transfers.cpp
+    src/world/inventory/request/station/Anvil.cpp
+    src/world/inventory/request/station/Crafting.cpp
+    src/world/inventory/request/station/Creative.cpp
+    src/world/inventory/request/station/Enchanting.cpp
+    src/world/inventory/request/station/Grindstone.cpp
+    src/world/inventory/request/station/Loom.cpp
+    src/world/inventory/request/station/Smithing.cpp
     src/world/inventory/Stations.cpp
-    src/server/Connections.cpp
-    src/server/Redstone.cpp
     src/world/inventory/ItemNbt.cpp
     src/world/level/block/BlockCatalog.cpp
     src/world/level/block/Waterlog.cpp
     src/world/level/chunk/Chunk.cpp
     src/world/level/chunk/ChunkManager.cpp
-    src/world/level/portal/Portals.cpp
     src/world/level/storage/LevelDb.cpp
     src/world/level/storage/WorldStorage.cpp
     src/world/loot/BedrockLoot.cpp

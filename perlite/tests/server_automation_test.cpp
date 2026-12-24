@@ -32,7 +32,7 @@ namespace {
         return BlockCatalog::Instance().DefaultBlock("minecraft:" + name);
     }
     bool bit(Server& s, int x, int y, int z, const std::string& key) {
-        for (const auto& [name, value] : BlockRegistry::Instance().States(s.BlockAt(0, x, y, z)))
+        for (const auto& [name, value] : BlockRegistry::Instance().States(s.dimensions.BlockAt({0, x, y, z})))
             if (name == key) {
                 if (const auto* b = std::get_if<bool>(&value))
                     return *b;
@@ -50,7 +50,7 @@ namespace {
         return n;
     }
     void open(Server& s, Session& a, int x, int y, int z, int slots) {
-        CHECK(s.UseBlock(a, x, y, z));
+        CHECK(s.blockUse.Use(a, {kOverworld, x, y, z}));
         CHECK(a.Inventory().container.size() == static_cast<size_t>(slots));
     }
     void put(Server& s, Session& a, int slot, const ItemStack& stack) {
@@ -59,7 +59,7 @@ namespace {
             return;
         }
         a.Inventory().container[static_cast<size_t>(slot)] = stack;
-        s.SyncContainer(a);
+        s.windows.Sync(a);
     }
     void ticks(Server& s, int n) {
         while (n-- > 0)
@@ -93,7 +93,7 @@ int main() {
         Join(client, 2);
         client.Send(proto::SetLocalPlayerAsInitializedPacket{});
         client.Settle(10);
-        auto* player = s.FindByName("Automation");
+        auto* player = s.players.FindByName("Automation");
         CHECK(player && player->InGame());
         if (!player)
             return 1;
@@ -109,8 +109,8 @@ int main() {
         diamond = d->networkId;
         auto tagged = a.Inventory().MakeStack(diamond, 10);
         tagged.name = "automation regression";
-        s.Chunks().Load({0, 0});
-        s.Chunks().Load({1, 0});
+        s.dimensions.World(kOverworld).Load({0, 0});
+        s.dimensions.World(kOverworld).Load({1, 0});
         ticks(s, 2);
         a.Teleport(6.5, 81.62, 6.5);
         const auto hopper = state("hopper", {{"facing_direction", int32_t(0)}, {"toggle_bit", false}});
@@ -118,14 +118,14 @@ int main() {
         const auto dispenser =
             state("dispenser", {{"facing_direction", int32_t(5)}, {"triggered_bit", false}});
         auto set = [&](int x, int y, int z, uint16_t id) {
-            s.SetBlockIn(0, x, y, z, id);
+            s.blocks.Write({0, x, y, z}, id);
         };
         set(5, 81, 5, block("chest"));
         set(5, 79, 5, block("chest"));
         set(5, 80, 5, hopper);
         open(s, a, 5, 81, 5, 27);
         put(s, a, 0, tagged);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         open(s, a, 5, 79, 5, 27);
         ticks(s, 24);
         client.Drain();
@@ -135,10 +135,10 @@ int main() {
         CHECK(std::ranges::any_of(content, [](const auto& p) {
             return p.container.containerId == proto::ContainerSlotType::Container && p.input.size() == 27;
         }));
-        s.CloseContainer(a);
+        s.windows.Close(a);
         open(s, a, 5, 81, 5, 27);
         CHECK(count(a.Inventory().container, diamond) == 7);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         open(s, a, 5, 80, 5, 5);
         CHECK(count(a.Inventory().container, diamond) == 1);
         // Window packets are buffered until the next server tick.
@@ -151,16 +151,16 @@ int main() {
         ticks(s, 24);
         CHECK(bit(s, 5, 80, 5, "toggle_bit"));
         CHECK(count(a.Inventory().container, diamond) == 1);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         open(s, a, 5, 81, 5, 27);
         CHECK(count(a.Inventory().container, diamond) == 7);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         set(6, 80, 5, 0);
         ticks(s, 24);
         CHECK(!bit(s, 5, 80, 5, "toggle_bit"));
         open(s, a, 5, 79, 5, 27);
         CHECK(count(a.Inventory().container, diamond) == 5);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         // Lock again, then verify a real stack request to the hopper's five slots.
         set(6, 80, 5, block("redstone_block"));
         ticks(s, 2);
@@ -184,16 +184,16 @@ int main() {
         client.Settle(4);
         CHECK(a.Inventory().main[0].count == 2);
         CHECK(a.Inventory().container[4].count == 2);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         // Hopper pickup of a loose stack.
         set(9, 80, 5, hopper);
         set(9, 79, 5, block("chest"));
         auto loose = a.Inventory().MakeStack(diamond, 4);
-        s.SpawnItem(loose, 9.5, 81.0, 5.5, 0, 0, 0, 40, 0);
+        s.items.Spawn(loose, {0, 9.5, 81.0, 5.5, 0, 0, 0}, 40);
         ticks(s, 12);
         open(s, a, 9, 80, 5, 5);
         CHECK(count(a.Inventory().container, diamond) + 0 >= 1);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         // Dropper cross-chunk insertion, one item per redstone rising edge, no loss when full.
         a.Teleport(15.5, 81.62, 5.5);
         set(15, 80, 5, dropper);
@@ -202,14 +202,14 @@ int main() {
         auto five = tagged;
         five.count = 5;
         put(s, a, 3, five);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         set(15, 79, 5, block("redstone_block"));
         ticks(s, 16);
         CHECK(bit(s, 15, 80, 5, "triggered_bit"));
         open(s, a, 16, 80, 5, 27);
         CHECK(count(a.Inventory().container, diamond) == 1);
         CHECK(a.Inventory().container[0].name == tagged.name);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         set(15, 79, 5, 0);
         ticks(s, 2);
         set(15, 79, 5, block("redstone_block"));
@@ -218,27 +218,27 @@ int main() {
         CHECK(count(a.Inventory().container, diamond) == 2);
         for (auto& slot : a.Inventory().container)
             slot = a.Inventory().MakeStack(coal->networkId, 64);
-        s.SyncContainer(a);
-        s.CloseContainer(a);
+        s.windows.Sync(a);
+        s.windows.Close(a);
         set(15, 79, 5, 0);
         ticks(s, 2);
         set(15, 79, 5, block("redstone_block"));
         ticks(s, 12);
         open(s, a, 15, 80, 5, 9);
         CHECK(count(a.Inventory().container, diamond) == 3);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         // A dispenser fires projectiles instead of spawning a dropped arrow stack.
         set(15, 82, 5, dispenser);
         set(16, 82, 5, 0);
         open(s, a, 15, 82, 5, 9);
         put(s, a, 0, a.Inventory().MakeStack(arrow->networkId, 2));
-        s.CloseContainer(a);
+        s.windows.Close(a);
         set(15, 83, 5, block("redstone_block"));
         ticks(s, 6);
         open(s, a, 15, 82, 5, 9);
         CHECK(count(a.Inventory().container, arrow->networkId) == 1);
-        s.CloseContainer(a);
-        CHECK((anyActor<actor::Projectile, actor::ImpactDamage>(s.MobsIn(0))));
+        s.windows.Close(a);
+        CHECK((anyActor<actor::Projectile, actor::ImpactDamage>(s.actors.In(0))));
         // Dispenser bucket replacement, source pickup, spawn eggs and tool wear.
         const auto* waterBucket = catalog.ItemByName("minecraft:water_bucket");
         const auto* bucket = catalog.ItemByName("minecraft:bucket");
@@ -259,7 +259,7 @@ int main() {
                 set(16 + o[0], y + o[1], z + o[2], block("stone"));
             open(s, a, 15, y, z, 9);
             put(s, a, 0, a.Inventory().MakeStack(item, n));
-            s.CloseContainer(a);
+            s.windows.Close(a);
         };
         const auto pulse = [&](int y, int z) {
             set(15, y + 1, z, block("redstone_block"));
@@ -269,36 +269,36 @@ int main() {
         pulse(90, 5);
         open(s, a, 15, 90, 5, 9);
         CHECK(count(a.Inventory().container, bucket->networkId) == 1);
-        CHECK(BlockRegistry::Instance().Name(s.BlockAt(0, 16, 90, 5)) == "minecraft:water");
-        s.CloseContainer(a);
+        CHECK(BlockRegistry::Instance().Name(s.dimensions.BlockAt({0, 16, 90, 5})) == "minecraft:water");
+        s.windows.Close(a);
         set(15, 91, 5, 0);
         ticks(s, 2);
         open(s, a, 15, 90, 5, 9);
         put(s, a, 0, a.Inventory().MakeStack(bucket->networkId, 2));
-        s.CloseContainer(a);
+        s.windows.Close(a);
         pulse(90, 5);
         open(s, a, 15, 90, 5, 9);
         CHECK(count(a.Inventory().container, bucket->networkId) == 1);
         CHECK(count(a.Inventory().container, waterBucket->networkId) == 1);
-        CHECK(s.BlockAt(0, 16, 90, 5) == 0);
-        s.CloseContainer(a);
+        CHECK(s.dimensions.BlockAt({0, 16, 90, 5}) == 0);
+        s.windows.Close(a);
         setup(90, 10, cowEgg->networkId, 1, 0);
         pulse(90, 10);
         open(s, a, 15, 90, 10, 9);
         CHECK(a.Inventory().container[0].Empty());
-        s.CloseContainer(a);
-        CHECK(std::ranges::any_of(s.MobsIn(0).All(), [](const auto& m) {
+        s.windows.Close(a);
+        CHECK(std::ranges::any_of(s.actors.In(0).All(), [](const auto& m) {
             return isType(m, "minecraft:cow");
         }));
-        const auto cows = std::ranges::count_if(s.MobsIn(0).All(), [](const auto& m) {
+        const auto cows = std::ranges::count_if(s.actors.In(0).All(), [](const auto& m) {
             return isType(m, "minecraft:cow");
         });
         a.Inventory().main[0] = a.Inventory().MakeStack(cowEgg->networkId, 2);
         a.Inventory().selected = 0;
         set(14, 89, 10, block("stone"));
-        CHECK(s.PlayerPlace(a, 14, 89, 10, 1, .5, 1, .5));
+        CHECK(s.placement.Place(a, {kOverworld, 14, 89, 10}, 1, 1));
         CHECK(a.Inventory().main[0].count == 1);
-        CHECK(std::ranges::count_if(s.MobsIn(0).All(), [](const auto& m) {
+        CHECK(std::ranges::count_if(s.actors.In(0).All(), [](const auto& m) {
                   return isType(m, "minecraft:cow");
               }) == cows + 1);
         setup(95, 5, flint->networkId, 1, 0);
@@ -306,14 +306,14 @@ int main() {
         open(s, a, 15, 95, 5, 9);
         CHECK(count(a.Inventory().container, flint->networkId) == 1);
         CHECK(a.Inventory().container[0].damage == 1);
-        s.CloseContainer(a);
-        CHECK(BlockRegistry::Instance().Name(s.BlockAt(0, 16, 95, 5)) == "minecraft:fire");
+        s.windows.Close(a);
+        CHECK(BlockRegistry::Instance().Name(s.dimensions.BlockAt({0, 16, 95, 5})) == "minecraft:fire");
         setup(95, 10, lavaBucket->networkId, 1, block("stone"));
         pulse(95, 10);
         open(s, a, 15, 95, 10, 9);
         CHECK(a.Inventory().container[0].Empty());
-        s.CloseContainer(a);
-        CHECK(BlockRegistry::Instance().Name(s.BlockAt(0, 16, 95, 10)) == "minecraft:stone");
+        s.windows.Close(a);
+        CHECK(BlockRegistry::Instance().Name(s.dimensions.BlockAt({0, 16, 95, 10})) == "minecraft:stone");
         CHECK(std::ranges::any_of(droppedItems(s), [&](const auto& e) {
             return e.stack.networkId == lavaBucket->networkId;
         }));
@@ -330,8 +330,8 @@ int main() {
         set(12, 95, 12, block("tnt"));
         set(13, 95, 12, block("redstone_block"));
         ticks(s, 2);
-        CHECK(s.BlockAt(0, 12, 95, 12) == 0);
-        CHECK(anyActor<actor::PrimedTnt>(s.MobsIn(0)));
+        CHECK(s.dimensions.BlockAt({0, 12, 95, 12}) == 0);
+        CHECK(anyActor<actor::PrimedTnt>(s.actors.In(0)));
         a.Teleport(15.5, 81.62, 5.5);
         // Removing an occupied machine through a world edit drops its contents once, and does not resurrect old inventory.
         const auto before = droppedItems(s).size();
@@ -341,11 +341,11 @@ int main() {
         open(s, a, 15, 80, 5, 9);
         CHECK(count(a.Inventory().container, diamond) == 0);
         put(s, a, 0, tagged);
-        s.CloseContainer(a);
+        s.windows.Close(a);
         // Disable power and save the occupied machine for the restart check.
         set(15, 79, 5, 0);
         ticks(s, 1);
-        s.SaveWorld();
+        s.saver.Save();
         client.endpoint->Close();
         ticks(s, 2);
         s.Stop();
@@ -358,23 +358,23 @@ int main() {
         Join(client, 2);
         client.Send(proto::SetLocalPlayerAsInitializedPacket{});
         client.Settle(10);
-        auto* a = s.FindByName("Automation");
+        auto* a = s.players.FindByName("Automation");
         CHECK(a);
         if (!a)
             return 1;
         a->Teleport(15.5, 81.62, 5.5);
-        s.Chunks().Load({0, 0});
-        s.Chunks().Load({1, 0});
+        s.dimensions.World(kOverworld).Load({0, 0});
+        s.dimensions.World(kOverworld).Load({1, 0});
         ticks(s, 2);
         open(s, *a, 15, 80, 5, 9);
         CHECK(count(a->Inventory().container, diamond) == 10);
         CHECK(a->Inventory().container[0].name == "automation regression");
-        s.CloseContainer(*a);
+        s.windows.Close(*a);
         a->Teleport(6.5, 81.62, 6.5);
         open(s, *a, 5, 80, 5, 5);
         CHECK(bit(s, 5, 80, 5, "toggle_bit"));
         CHECK(!a->Inventory().container[4].Empty());
-        s.CloseContainer(*a);
+        s.windows.Close(*a);
         client.endpoint->Close();
         ticks(s, 2);
         s.Stop();

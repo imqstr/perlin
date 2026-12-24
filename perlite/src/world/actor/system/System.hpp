@@ -1,6 +1,7 @@
 #pragma once
 // What most systems need: every component, and the access that a system may declare.
 #include "network/session/Session.hpp"
+#include "world/actor/BlockShape.hpp"
 #include "world/actor/Turn.hpp"
 #include "world/actor/access/Body.hpp"
 #include "world/actor/access/Budget.hpp"

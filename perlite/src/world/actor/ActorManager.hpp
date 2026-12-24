@@ -10,14 +10,14 @@
 #include <vector>
 
 namespace perlin::server {
-    class Server;
+    struct ActorSurroundings;
     class Session;
 
     // Owns the actors of one dimension. What they are is in their components and what they do in the
     // systems of actor/system/ActorTick.cpp; outside, an actor is known by its id.
     class ActorManager {
     public:
-        ActorManager(Server& server, int dimension);
+        ActorManager(ActorSurroundings& server, int dimension);
         ActorManager(const ActorManager&) = delete;
         ActorManager& operator=(const ActorManager&) = delete;
 

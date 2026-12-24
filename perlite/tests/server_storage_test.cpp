@@ -247,17 +247,17 @@ int main() {
         Server server(Config(dir));
         std::string error;
         CHECK(server.Start(error));
-        CHECK(server.HasStorage());
+        CHECK(server.saver.Storage());
         gold = BlockCatalog::Instance().DefaultBlock("minecraft:gold_block");
         CHECK(gold != BlockRegistry::kAir);
-        server.Chunks().Load({0, 0});
-        server.Chunks().Load({-3, 5});
-        server.SetBlockIn(kOverworld, 1, -50, 2, gold);
-        server.SetBlockIn(kOverworld, -40, -45, 85, gold);
-        server.SetDayTime(17000);
+        server.dimensions.World(kOverworld).Load({0, 0});
+        server.dimensions.World(kOverworld).Load({-3, 5});
+        server.blocks.Write({kOverworld, 1, -50, 2}, gold);
+        server.blocks.Write({kOverworld, -40, -45, 85}, gold);
+        server.clock.SetDayTime(17000, server.players);
         Client steve(server, "Steve");
         steve.Join();
-        Session* s = server.FindByName("Steve");
+        Session* s = server.players.FindByName("Steve");
         CHECK(s && s->InGame());
         if (s) {
             s->Teleport(10.5, -40.0 + 1.62, 20.5);
@@ -266,28 +266,28 @@ int main() {
             if (diamond)
                 s->Inventory().Give(diamond->networkId, 5);
             const uint16_t chest = BlockCatalog::Instance().DefaultBlock("minecraft:chest");
-            server.SetBlockIn(kOverworld, 11, -40, 21, chest);
-            CHECK(server.UseBlock(*s, 11, -40, 21));
+            server.blocks.Write({kOverworld, 11, -40, 21}, chest);
+            CHECK(server.blockUse.Use(*s, {kOverworld, 11, -40, 21}));
             if (diamond && s->Inventory().container.size() == 27) {
                 s->Inventory().container[4] = s->Inventory().MakeStack(diamond->networkId, 7);
-                server.SyncContainer(*s);
+                server.windows.Sync(*s);
             }
-            server.CloseContainer(*s);
+            server.windows.Close(*s);
             const auto* wart = BlockCatalog::Instance().ItemByName("minecraft:nether_wart");
             const auto* potion = BlockCatalog::Instance().ItemByName("minecraft:potion");
             const auto* blaze = BlockCatalog::Instance().ItemByName("minecraft:blaze_powder");
             CHECK(wart && potion && blaze);
-            server.SetBlockIn(kOverworld, 12, -40, 21,
-                              BlockCatalog::Instance().DefaultBlock("minecraft:brewing_stand"));
-            CHECK(server.UseBlock(*s, 12, -40, 21));
+            server.blocks.Write({kOverworld, 12, -40, 21},
+                                BlockCatalog::Instance().DefaultBlock("minecraft:brewing_stand"));
+            CHECK(server.blockUse.Use(*s, {kOverworld, 12, -40, 21}));
             if (wart && potion && blaze && s->Inventory().container.size() == 5) {
                 auto& slots = s->Inventory().container;
                 slots[0] = s->Inventory().MakeStack(wart->networkId, 2);
                 slots[1] = s->Inventory().MakeStack(potion->networkId, 1);
                 slots[4] = s->Inventory().MakeStack(blaze->networkId, 2);
-                server.SyncContainer(*s);
+                server.windows.Sync(*s);
             }
-            server.CloseContainer(*s);
+            server.windows.Close(*s);
         }
         steve.Leave();
         server.Stop();
@@ -300,15 +300,15 @@ int main() {
         Server server(again);
         std::string error;
         CHECK(server.Start(error));
-        CHECK(server.Config().seed == 424242);
-        CHECK(server.DayTime() >= 17000 && server.DayTime() < 17300);
-        server.Chunks().Load({0, 0});
-        server.Chunks().Load({-3, 5});
-        CHECK(server.Chunks().GetBlock(1, -50, 2) == gold);
-        CHECK(server.Chunks().GetBlock(-40, -45, 85) == gold);
+        CHECK(server.config.seed == 424242);
+        CHECK(server.clock.dayTime >= 17000 && server.clock.dayTime < 17300);
+        server.dimensions.World(kOverworld).Load({0, 0});
+        server.dimensions.World(kOverworld).Load({-3, 5});
+        CHECK(server.dimensions.World(kOverworld).GetBlock(1, -50, 2) == gold);
+        CHECK(server.dimensions.World(kOverworld).GetBlock(-40, -45, 85) == gold);
         Client steve(server, "Steve");
         steve.Join();
-        Session* s = server.FindByName("Steve");
+        Session* s = server.players.FindByName("Steve");
         CHECK(s && s->InGame());
         if (s) {
             CHECK(std::abs(s->X() - 10.5) < 0.01 && std::abs(s->Z() - 20.5) < 0.01);
@@ -319,18 +319,18 @@ int main() {
                     diamonds += stack.count;
             CHECK(diamonds == 5);
             server.Tick();
-            CHECK(server.UseBlock(*s, 11, -40, 21));
+            CHECK(server.blockUse.Use(*s, {kOverworld, 11, -40, 21}));
             CHECK(s->Inventory().container.size() == 27 && diamond &&
                   s->Inventory().container[4].networkId == diamond->networkId &&
                   s->Inventory().container[4].count == 7);
-            server.CloseContainer(*s);
-            CHECK(server.UseBlock(*s, 12, -40, 21));
+            server.windows.Close(*s);
+            CHECK(server.blockUse.Use(*s, {kOverworld, 12, -40, 21}));
             const auto& brew = s->Inventory().container;
             const auto* wart = BlockCatalog::Instance().ItemByName("minecraft:nether_wart");
             const auto* potion = BlockCatalog::Instance().ItemByName("minecraft:potion");
             CHECK(brew.size() == 5 && wart && potion && brew[0].networkId == wart->networkId &&
                   brew[0].count == 2 && brew[1].networkId == potion->networkId && brew[1].count == 1);
-            server.CloseContainer(*s);
+            server.windows.Close(*s);
         }
         CHECK(steve.start && std::abs(steve.start->playerPosition.x - 10.5f) < 0.01f);
         steve.Leave();
@@ -348,10 +348,10 @@ int main() {
         Server server(again);
         std::string error;
         CHECK(server.Start(error));
-        CHECK(server.Config().generator == "flat");
-        CHECK(server.Config().gameMode == 0);
-        CHECK(server.Config().difficulty == 1);
-        CHECK(!server.Config().allowCheats);
+        CHECK(server.config.generator == "flat");
+        CHECK(server.config.gameMode == 0);
+        CHECK(server.config.difficulty == 1);
+        CHECK(!server.config.allowCheats);
         server.Stop();
     }
     {
@@ -367,16 +367,17 @@ int main() {
         Server server(made);
         std::string error;
         CHECK(server.Start(error));
-        const int sx = static_cast<int>(std::floor(server.SpawnX())),
-                  sz = static_cast<int>(std::floor(server.SpawnZ()));
-        server.Chunks().Load({sx >> 4, sz >> 4});
+        const int sx = static_cast<int>(std::floor(server.spawn.x)),
+                  sz = static_cast<int>(std::floor(server.spawn.z));
+        server.dimensions.World(kOverworld).Load({sx >> 4, sz >> 4});
         server.Tick();
         const uint16_t chest = BlockCatalog::Instance().DefaultBlock("minecraft:chest");
         int chests = 0;
         for (int x = 0; x < 16; x++)
             for (int z = 0; z < 16; z++)
                 for (int y = -64; y < 320; y++)
-                    if (server.Chunks().GetBlock((sx & ~15) + x, y, (sz & ~15) + z) == chest)
+                    if (server.dimensions.World(kOverworld).GetBlock((sx & ~15) + x, y, (sz & ~15) + z) ==
+                        chest)
                         chests++;
         CHECK(chests == 1);
         server.Stop();
@@ -385,9 +386,9 @@ int main() {
         plain.worldFolder = "My_ World (1)";
         Server reopened(plain);
         CHECK(reopened.Start(error));
-        CHECK(reopened.Config().levelName == "My: World");
-        CHECK(reopened.Config().difficulty == 3 && reopened.Config().allowCheats);
-        CHECK(!reopened.Config().generateStructures && !reopened.Config().bonusChest);
+        CHECK(reopened.config.levelName == "My: World");
+        CHECK(reopened.config.difficulty == 3 && reopened.config.allowCheats);
+        CHECK(!reopened.config.generateStructures && !reopened.config.bonusChest);
         reopened.Stop();
     }
     fs::remove_all(dir, ec);

@@ -9,8 +9,17 @@
 
 namespace perlin::server {
 
-    class Server;
+    class Console;
+    class PlayerList;
     class Session;
+    class WorldSpawn;
+    struct CommandDef;
+
+    // What a command's arguments are looked up in.
+    struct CommandScope {
+        const PlayerList& players;
+        const WorldSpawn& spawn;
+    };
 
     enum class ArgKind {
         Literal,
@@ -76,13 +85,17 @@ namespace perlin::server {
     int CommandDimension(Session* source);
 
     struct CommandCtx {
-        Server& server;
-
         Session* source = nullptr;
         std::string raw;
         int overload = 0;
         std::map<std::string, ArgValue> values;
+        Console& console;
 
+        // Answers go to the player, or to the console.
+        void Say(const std::string& text) const;
+        void Fail(const std::string& text) const {
+            Say("§c" + text);
+        }
         bool Has(const std::string& name) const {
             const auto it = values.find(name);
             return it != values.end() && it->second.present;
@@ -104,15 +117,13 @@ namespace perlin::server {
         std::string error;
         std::string context;
     };
-    MatchResult MatchCommand(Server& server, Session* source, const std::string& name,
+    MatchResult MatchCommand(const CommandScope& scope, Session* source, const std::string& name,
                              const std::vector<OverloadSpec>& overloads, const std::string& args);
 
     std::string UsageLine(const std::string& name, const OverloadSpec& overload);
 
-    bool ResolveSelector(Server& server, Session* source, const std::string& text, std::vector<Session*>& out,
-                         std::string& error);
-
-    struct CommandDef;
+    bool ResolveSelector(const CommandScope& scope, Session* source, const std::string& text,
+                         std::vector<Session*>& out, std::string& error);
 
     void FillAvailableCommands(perlin::proto::AvailableCommandsPacket& out,
                                const std::map<std::string, CommandDef>& commands, bool isOperator);

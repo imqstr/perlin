@@ -38,7 +38,7 @@ namespace perlin::server::testactors {
     inline std::vector<actor::DroppedItem> droppedItems(Server& server) {
         std::vector<actor::DroppedItem> out;
         for (int dimension = 0; dimension < kDimensionCount; ++dimension) {
-            for (const auto& item : server.MobsIn(dimension).Items()) {
+            for (const auto& item : server.actors.In(dimension).Items()) {
                 out.push_back(item.get<actor::DroppedItem>());
             }
         }

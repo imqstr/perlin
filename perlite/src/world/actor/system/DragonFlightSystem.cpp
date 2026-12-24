@@ -1,5 +1,6 @@
 #include "world/actor/system/DragonFlightSystem.hpp"
 
+#include "world/actor/BlockShape.hpp"
 #include "world/actor/boss/DragonBody.hpp"
 #include "world/actor/projectile/Clouds.hpp"
 #include "world/level/end/DragonFight.hpp"
@@ -259,7 +260,7 @@ namespace perlin::server::actor {
                    SharedWrite<Random> random, SharedWrite<Clouds> clouds, SharedWrite<Outbox> outbox,
                    Spawner spawner) {
         const auto [dragon, position, velocity, rotation, id] = *self;
-        auto& fight = level->server.Fight();
+        auto& fight = level->server.fight;
         const double podium = fight.PortalY() > 0 ? fight.PortalY() : 64.0;
         const Flying flying{dragon, position, velocity, rotation, id.value, podium, *level, *random, fight};
         sitting.set(self, dragon.phase == DragonPhase::Scanning || dragon.phase == DragonPhase::Roaring ||

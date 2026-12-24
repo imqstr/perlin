@@ -1,5 +1,6 @@
 #include "world/actor/system/DragonBlockSystem.hpp"
 
+#include "world/actor/BlockShape.hpp"
 #include "world/actor/boss/DragonBody.hpp"
 #include "world/level/block/Blocks.hpp"
 

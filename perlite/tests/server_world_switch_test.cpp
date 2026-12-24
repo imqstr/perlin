@@ -41,26 +41,27 @@ namespace {
         CHECK(server.Start(error));
         // Only the generator may set blocks.
         for (const char* rule : {"randomtickspeed", "domobspawning", "mobgriefing"})
-            CHECK(server.SetRule(rule, 0));
+            CHECK(server.rules.Set(rule, 0));
         Client c(server, "Alice");
         Join(c);
         proto::SetLocalPlayerAsInitializedPacket init;
         c.Send(init);
-        const int sx = static_cast<int>(server.SpawnX()), sz = static_cast<int>(server.SpawnZ());
-        for (int i = 0; i < 2000 && (!server.Chunks().Column((sx >> 4) + 1, (sz >> 4) + 1) ||
-                                     !server.Chunks().Column((sx >> 4) - 1, (sz >> 4) - 1));
+        const int sx = static_cast<int>(server.spawn.x), sz = static_cast<int>(server.spawn.z);
+        for (int i = 0;
+             i < 2000 && (!server.dimensions.World(kOverworld).Column((sx >> 4) + 1, (sz >> 4) + 1) ||
+                          !server.dimensions.World(kOverworld).Column((sx >> 4) - 1, (sz >> 4) - 1));
              i++)
             c.Settle(1);
         c.Settle(20);
         Look out;
-        out.spawnY = static_cast<int>(server.SpawnY());
+        out.spawnY = static_cast<int>(server.spawn.y);
         for (int x = sx - 8; x <= sx + 8; x++)
             for (int z = sz - 8; z <= sz + 8; z++)
                 for (int y = kMinY; y < kMinY + kHeight; y++)
-                    out.blocks.push_back(server.BlockAt(kOverworld, x, y, z));
+                    out.blocks.push_back(server.dimensions.BlockAt({kOverworld, x, y, z}));
         // The spawn is free: the feet and head blocks are air and something is below.
-        CHECK(server.BlockAt(kOverworld, sx, out.spawnY, sz) == BlockRegistry::kAir);
-        CHECK(server.BlockAt(kOverworld, sx, out.spawnY + 1, sz) == BlockRegistry::kAir);
+        CHECK(server.dimensions.BlockAt({kOverworld, sx, out.spawnY, sz}) == BlockRegistry::kAir);
+        CHECK(server.dimensions.BlockAt({kOverworld, sx, out.spawnY + 1, sz}) == BlockRegistry::kAir);
         server.Stop();
         return out;
     }

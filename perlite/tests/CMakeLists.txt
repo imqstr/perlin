@@ -103,6 +103,7 @@ target_include_directories(server_pause_policy_test PRIVATE "${PROJECT_SOURCE_DI
 target_compile_features(server_pause_policy_test PRIVATE cxx_std_23)
 target_link_libraries(server_pause_policy_test PRIVATE Threads::Threads)
 add_test(NAME server_pause_policy_test COMMAND server_pause_policy_test)
+perlite_test(server_player_systems_test)
 perlite_test(server_pause_test)
 perlite_test(server_view_distance_test)
 perlite_test(server_embed_test SOURCES support/EmbeddedServer.cpp)
