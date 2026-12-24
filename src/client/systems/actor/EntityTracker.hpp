@@ -484,6 +484,7 @@ namespace perlin::entity {
 
         void SetVariant(uint64_t rid, std::optional<int> variant, std::optional<int> markVariant,
                         std::optional<int> color);
+        void SetPotion(uint64_t rid, int potion);
         void SetChargeAmount(uint64_t rid, int amount);
         void SetLimitedLife(uint64_t rid, int ticks);
         void SetShulkerPeek(uint64_t rid, int percent);

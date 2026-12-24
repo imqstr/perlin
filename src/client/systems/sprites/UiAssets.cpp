@@ -9,6 +9,7 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ItemVisualDefinition.hpp"
+#include "world/item/Potions.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/text/McFont.hpp"
@@ -426,29 +427,9 @@ namespace perlin::ui {
 
     std::string UiAssets::ItemName(const std::string& identifier, int aux) {
         const std::string name = std::string(str::StripAnyNamespace(identifier));
-        const bool splash = name == "splash_potion", linger = name == "lingering_potion";
-        if (name == "potion" || splash || linger) {
-            static const char* kBase[] = {
-                "emptyPotion",    "mundane",     "mundane",        "thick",          "awkward",
-                "nightVision",    "nightVision", "invisibility",   "invisibility",   "jump",
-                "jump",           "jump",        "fireResistance", "fireResistance", "moveSpeed",
-                "moveSpeed",      "moveSpeed",   "moveSlowdown",   "moveSlowdown",   "waterBreathing",
-                "waterBreathing", "heal",        "heal",           "harm",           "harm",
-                "poison",         "poison",      "poison",         "regeneration",   "regeneration",
-                "regeneration",   "damageBoost", "damageBoost",    "damageBoost",    "weakness",
-                "weakness",       "wither",      "turtleMaster",   "turtleMaster",   "turtleMaster",
-                "slowFalling",    "slowFalling", "moveSlowdown",   "windCharged",    "weaving",
-                "oozing",         "infested"};
-            if (aux >= 0 && aux < static_cast<int>(sizeof(kBase) / sizeof(kBase[0]))) {
-                std::string key = std::string("potion.") + kBase[aux];
-                if (aux == 2)
-                    key += ".extended";
-                key += splash ? ".splash.name" : linger ? ".linger.name" : ".name";
-                std::string text;
-                if (i18n::Lang::Get().Find(key, text))
-                    return text;
-            }
-        }
+        std::string text;
+        if (const auto key = items::potionNameKey(name, aux); key && i18n::Lang::Get().Find(*key, text))
+            return text;
         return ItemName(identifier);
     }
 
@@ -563,6 +544,10 @@ namespace perlin::ui {
                 }
             }
         }
+        if (const auto* potion = items::potionItem(name, aux)) {
+            candidates.emplace_back(potion->pictures);
+            aux = items::potionFrame(*potion, aux);
+        }
         candidates.push_back(name);
         const auto replaceWord = [&](const std::string& from, const std::string& to) {
             std::string s;
@@ -587,7 +572,6 @@ namespace perlin::ui {
                 {"tropical_fish", "clownfish"},
                 {"enchanted_golden_apple", "apple_golden"},
                 {"melon_slice", "melon"},
-                {"potion", "potion_bottle_drinkable"},
                 {"glass_bottle", "potion_bottle_empty"},
                 {"milk_bucket", "bucket_milk"},
                 {"tropical_fish_bucket", "bucket_tropical"},
@@ -605,8 +589,6 @@ namespace perlin::ui {
                 {"totem_of_undying", "totem"},
                 {"fire_charge", "fireball"},
                 {"firework_rocket", "fireworks"},
-                {"splash_potion", "potion_bottle_splash"},
-                {"lingering_potion", "potion_bottle_lingering"},
                 {"oak_sign", "sign"},
                 {"popped_chorus_fruit", "chorus_fruit_popped"},
                 {"sugar_cane", "reeds"},

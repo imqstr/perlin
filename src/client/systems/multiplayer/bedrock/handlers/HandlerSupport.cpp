@@ -298,6 +298,9 @@ namespace perlin::handlers {
             case MetadataDictionaryEntryKey::Variant:
                 variant = static_cast<int>(n);
                 break;
+            case MetadataDictionaryEntryKey::PotionAuxValue:
+                tracker.SetPotion(rid, static_cast<int>(n));
+                break;
             case MetadataDictionaryEntryKey::ExperienceValue: {
                 const int xp = static_cast<int>(n);
                 static constexpr int kSteps[] = {2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3};

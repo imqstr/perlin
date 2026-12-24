@@ -33,6 +33,7 @@ perlin_test_program(perlin_client_tests SOURCES
     tests/client/PlayerInteractionTest.cpp
     tests/client/RangedItemTest.cpp
     tests/client/RecipePacketsTest.cpp
+    tests/client/PotionLookTest.cpp
     tests/client/ServerBlockItemsTest.cpp
     tests/client/ServerBrowserTest.cpp
     tests/client/ServerUiPacketsTest.cpp

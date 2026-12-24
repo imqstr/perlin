@@ -11,6 +11,8 @@
 #include "util/Angles.hpp"
 #include "util/ThreadPool.hpp"
 #include "util/SimClock.hpp"
+#include "util/Strings.hpp"
+#include "world/item/Potions.hpp"
 #include "world/movement/StatusEffect.hpp"
 
 #include <optional>
@@ -418,6 +420,12 @@ namespace perlin::entity {
             if (color)
                 entity->color = *color;
         }
+    }
+
+    void EntityTracker::SetPotion(uint64_t rid, int potion) {
+        auto* entity = FindActor(rid);
+        if (entity && items::potionItem(str::StripAnyNamespace(entity->type), 0))
+            entity->variant = static_cast<int>(items::potionLook(potion));
     }
 
     void EntityTracker::SetChargeAmount(uint64_t rid, int amount) {
