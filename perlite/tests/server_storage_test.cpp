@@ -140,6 +140,18 @@ namespace {
         CHECK(blocks.Uniform() && blocks.uniform == BlockRegistry::kAir);
         CHECK(encoded[0] == 9 && encoded[2] == 1);
 
+        // The height map starts the biome record, x first.
+        column.Set(9, 200, 2, log);
+        const std::string biomes = WorldStorage::EncodeBiomeData(kOverworld, column);
+        for (int x = 0; x < 16; x++)
+            for (int z = 0; z < 16; z++) {
+                const int top = x == 9 && z == 2 ? 200 : 15;
+                const size_t at = static_cast<size_t>(x * 16 + z) * 2;
+                const int height = static_cast<uint8_t>(biomes[at]) | static_cast<uint8_t>(biomes[at + 1])
+                                                                          << 8;
+                CHECK(height == top + 1 - perlin::kMinY);
+            }
+
         LevelInfo info;
         info.name = "Round Trip";
         info.seed = 0xFEEDFACECAFEBEEFull;

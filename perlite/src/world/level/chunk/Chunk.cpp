@@ -138,8 +138,16 @@ namespace perlin::server {
     }
 
     void ChunkColumn::FillBlockBiomes(int section, uint8_t networkId) {
-        OwnSection(sections[static_cast<size_t>(section)]).FillBiomes(networkId);
+        SectionPtr& s = sections[static_cast<size_t>(section)];
+        if (s || networkId != kDefaultBiome)
+            OwnSection(s).FillBiomes(networkId);
         hasBlockBiomes = true;
+    }
+
+    void ChunkColumn::SetBlockBiomes(int section, const ChunkSection& like) {
+        FillBlockBiomes(section, like.uniformBiome);
+        if (like.biomes)
+            OwnSection(sections[static_cast<size_t>(section)]).biomes = like.biomes;
     }
 
     void ChunkColumn::SetBlockBiomes(int section, const uint8_t* networkIds) {

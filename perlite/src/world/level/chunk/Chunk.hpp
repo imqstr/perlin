@@ -63,6 +63,7 @@ namespace perlin::server {
         }
         uint8_t BlockNetBiome(int x, int y, int z) const;
         void SetBlockBiomes(int section, const uint8_t* networkIds);
+        void SetBlockBiomes(int section, const ChunkSection& like);
         void FillBlockBiomes(int section, uint8_t networkId);
         std::vector<uint8_t> DecorationBiomes() const;
 

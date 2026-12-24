@@ -67,7 +67,8 @@ namespace perlin {
             std::vector<uint16_t> palette;
             CellIndices indices;
         };
-        static WireCells ToWire(const Cells16& cells);
+        // Empty cells all have the uniform value.
+        static WireCells ToWire(const Cells16& cells, uint16_t uniform);
         static WireCells BiomesToWire(const ChunkSection& section);
 
         // The number that the network gives a block.

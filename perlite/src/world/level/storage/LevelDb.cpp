@@ -102,6 +102,45 @@ namespace perlin::server {
         return s.ok();
     }
 
+    void LevelDb::Scan(std::string_view first, std::string_view end, const Visit& visit) const {
+        if (!IsOpen()) {
+            return;
+        }
+        Impl::Changes changes;
+        {
+            // Before the iterator: a commit that ends in between is then in both.
+            std::lock_guard lock(impl->changesMutex);
+            for (const Impl::Changes* from : {&impl->pending, &impl->committing}) {
+                changes.insert(from->lower_bound(first), from->lower_bound(end));
+            }
+        }
+        auto change = changes.begin();
+        const auto visitChange = [&] {
+            if (change->second) {
+                visit(change->first, *change->second);
+            }
+            ++change;
+        };
+        const std::unique_ptr<leveldb::Iterator> stored(impl->db->NewIterator(leveldb::ReadOptions()));
+        for (stored->Seek(leveldb::Slice(first.data(), first.size())); stored->Valid(); stored->Next()) {
+            const std::string_view key(stored->key().data(), stored->key().size());
+            if (key >= end) {
+                break;
+            }
+            while (change != changes.end() && change->first < key) {
+                visitChange();
+            }
+            if (change != changes.end() && change->first == key) {
+                visitChange();
+            } else {
+                visit(key, {stored->value().data(), stored->value().size()});
+            }
+        }
+        while (change != changes.end()) {
+            visitChange();
+        }
+    }
+
     void LevelDb::Put(std::string_view key, std::string_view value) {
         if (IsOpen()) {
             std::lock_guard lock(impl->changesMutex);
@@ -169,6 +208,7 @@ namespace perlin::server {
         missing = false;
         return false;
     }
+    void LevelDb::Scan(std::string_view, std::string_view, const Visit&) const {}
     void LevelDb::Put(std::string_view, std::string_view) {}
     void LevelDb::Delete(std::string_view) {}
     bool LevelDb::Commit(std::string*) {
