@@ -699,7 +699,7 @@ TEST_F(BedrockAnimationTest, CrossbowFrames) {
 }
 
 TEST_F(BedrockAnimationTest, CrossbowSupportArm) {
-    perlin::CrossbowState crossbow;
+    const perlin::CrossbowState loaded{.projectile = perlin::CrossbowState::Projectile::Arrow};
     const auto crossbowPose = [](const perlin::CrossbowState& state, float useTicks, bool left = false) {
         return bedrock::FirstPersonCrossbowPose(state, useTicks, 0, 0, left, false, 0, 0);
     };
@@ -713,7 +713,7 @@ TEST_F(BedrockAnimationTest, CrossbowSupportArm) {
     EXPECT_FALSE(crossbowPose({}, -1).supportArm)
         << "standby, full draw and loaded crossbows use the resting first-person pose";
     EXPECT_FALSE(crossbowPose({}, 25).supportArm);
-    EXPECT_FALSE(crossbowPose(crossbow, 6).supportArm);
+    EXPECT_FALSE(crossbowPose(loaded, 6).supportArm);
     perlin::CrossbowState quick;
     quick.quickCharge = 3;
     const auto quickDraw = crossbowPose(quick, 6);
