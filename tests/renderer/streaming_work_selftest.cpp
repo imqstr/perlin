@@ -185,6 +185,16 @@ TEST(StreamingWork, CullColumnsAreOrdered) {
         EXPECT_TRUE(a.page < b.page || (a.page == b.page && a.chunk->vOff < b.chunk->vOff));
         EXPECT_EQ(b.lod, ((b.chunk->vOff / 4) % 5 == 0));
     }
+    std::vector<CullColumn<Chunk>> some;
+    OrderCullColumns(chunks, lods, some, [](uint32_t page) {
+        return page % 3 == 0;
+    });
+    std::erase_if(columns, [](const auto& column) {
+        return column.page % 3 != 0;
+    });
+    ASSERT_EQ(some.size(), columns.size());
+    for (size_t i = 0; i < some.size(); ++i)
+        EXPECT_EQ(some[i].chunk, columns[i].chunk);
 }
 
 TEST(StreamingWork, CullWritesMatchTheReference) {

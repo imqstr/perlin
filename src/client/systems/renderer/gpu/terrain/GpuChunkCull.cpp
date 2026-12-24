@@ -147,19 +147,47 @@ namespace perlin::gpu {
         if (builtGeneration != meshes.MeshEpoch() || builtCaveEnabled != caveCulling ||
             (caveCulling && builtCave != meshes.CaveEpoch())) {
             const bool rebuild = builtGeneration == ~0ull;
+            const bool keep = !rebuild && builtCaveEnabled == caveCulling &&
+                              (!caveCulling || builtCave == meshes.CaveEpoch());
+            const auto kept = [&](uint32_t page) {
+                return keep && page < builtPages.size() && builtPages[page] == meshes.PageRevision(page);
+            };
             builtGeneration = ~0ull;
             records.swap(previous);
             records.clear();
-            OrderCullColumns(meshes.ChunkMap(), meshes.LodMap(), ordered);
-            layerBuckets.clear();
+            OrderCullColumns(meshes.ChunkMap(), meshes.LodMap(), ordered, [&](uint32_t page) {
+                return !kept(page);
+            });
+            const auto pages = static_cast<uint32_t>(meshes.Pages());
             for (size_t i = 0; i < kLayers.size(); ++i) {
-                meshes.BuildCullRecords(kLayers[i], records, layerBuckets, caveCulling, true, ordered);
+                buckets[i].swap(previousBuckets);
                 buckets[i].clear();
+                auto old = previousBuckets.begin();
+                auto column = ordered.begin();
+                for (uint32_t page = 0; page < pages; ++page) {
+                    if (kept(page)) {
+                        while (old != previousBuckets.end() && old->page < page)
+                            ++old;
+                        if (old == previousBuckets.end() || old->page != page)
+                            continue;
+                        const auto from = previous.begin() + old->firstCommand;
+                        buckets[i].push_back({page, static_cast<uint32_t>(records.size()), old->commands});
+                        records.insert(records.end(), from, from + old->commands);
+                        continue;
+                    }
+                    const auto first = column;
+                    while (column != ordered.end() && column->page == page)
+                        ++column;
+                    if (first == column)
+                        continue;
+                    meshes.BuildCullRecords(kLayers[i], records, layerBuckets, caveCulling, true,
+                                            {first, column});
+                    for (const auto& b : layerBuckets)
+                        buckets[i].push_back({b.page, b.first, b.count});
+                }
                 // Conservative portable dispatch limit, including DX12's 65535 workgroups.
                 if (records.size() > 65535u * 64u)
                     return false;
-                for (const auto& b : layerBuckets)
-                    buckets[i].push_back({b.page, b.first, b.count});
             }
             const auto oldBuffer = recordBuffer;
             if (!Grow(std::max<uint64_t>(records.size(), 1), trimRequested))
@@ -187,6 +215,9 @@ namespace perlin::gpu {
                     return false;
                 std::memcpy(out, records.data() + range.first, bytes);
             }
+            builtPages.resize(pages);
+            for (uint32_t page = 0; page < pages; ++page)
+                builtPages[page] = meshes.PageRevision(page);
             builtGeneration = meshes.MeshEpoch();
             builtCave = meshes.CaveEpoch();
             builtCaveEnabled = caveCulling;

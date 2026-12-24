@@ -285,6 +285,7 @@ namespace perlin::gpu {
             if (!p.live)
                 continue;
             p.vb.Reset();
+            p.revision = ++pageRevision;
         }
         generation++;
     }
@@ -437,6 +438,7 @@ namespace perlin::gpu {
             if (!pg.vb.Alloc(v, vo))
                 return false;
             pg.emptyFrames = 0;
+            pg.revision = ++pageRevision;
             out.page = index;
             out.vOff = vo;
             return true;
@@ -595,11 +597,13 @@ namespace perlin::gpu {
             g.vOff = m.to;
             g.page = static_cast<int>(m.page);
             pages[m.page].emptyFrames = 0;
+            pages[m.page].revision = ++pageRevision;
             old.vb.Free(m.from, m.count);
             Note(Key(g.cx, g.cz), false);
         }
         // Keep the old handle alive across in-flight frames; never refill it.
         old.retiring = true;
+        old.revision = ++pageRevision;
         old.emptyFrames = 0;
         ++meshEpoch;
         if (PERLIN_ENV("PERLIN_STATS"))
@@ -702,6 +706,7 @@ namespace perlin::gpu {
             pages[static_cast<size_t>(c.page)].live) {
             Page& pg = pages[static_cast<size_t>(c.page)];
             pg.vb.Free(c.vOff, c.vCount);
+            pg.revision = ++pageRevision;
         }
         c.page = -1;
     }

@@ -16,15 +16,16 @@ namespace perlin::gpu {
         bool lod;
     };
 
-    template <class Map, class Chunk>
-    void OrderCullColumns(const Map& chunks, const Map& lods, std::vector<CullColumn<Chunk>>& order) {
+    template <class Map, class Chunk, class Wanted>
+    void OrderCullColumns(const Map& chunks, const Map& lods, std::vector<CullColumn<Chunk>>& order,
+                          Wanted&& wanted) {
         order.clear();
         if (order.capacity() < chunks.size() + lods.size())
             order.reserve(std::max(chunks.size() + lods.size(), order.capacity() * 2));
         const auto collect = [&](const Map& source, bool lod) {
             for (const auto& entry : source) {
                 const auto& g = entry.second;
-                if (g.page >= 0)
+                if (g.page >= 0 && wanted(static_cast<uint32_t>(g.page)))
                     order.push_back({&g, static_cast<uint32_t>(g.page), lod});
             }
         };
@@ -32,6 +33,12 @@ namespace perlin::gpu {
         collect(lods, true);
         std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) {
             return a.page != b.page ? a.page < b.page : a.chunk->vOff < b.chunk->vOff;
+        });
+    }
+    template <class Map, class Chunk>
+    void OrderCullColumns(const Map& chunks, const Map& lods, std::vector<CullColumn<Chunk>>& order) {
+        OrderCullColumns(chunks, lods, order, [](uint32_t) {
+            return true;
         });
     }
 

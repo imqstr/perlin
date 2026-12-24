@@ -186,6 +186,10 @@ namespace perlin::gpu {
         size_t Pages() const {
             return pages.size();
         }
+        // Changes with every chunk that enters or leaves the page and is never used twice.
+        uint64_t PageRevision(uint32_t page) const {
+            return pages[page].revision;
+        }
         size_t Chunks() const {
             return chunks.size();
         }
@@ -258,6 +262,7 @@ namespace perlin::gpu {
             Arena vb;
             Arena ext;
             int emptyFrames = 0;
+            uint64_t revision = 0;
             bool live = false, retiring = false;
         };
         static int64_t Key(int cx, int cz) {
@@ -317,6 +322,7 @@ namespace perlin::gpu {
         ExtendFn extConvert;
         Gpu* gpu = nullptr;
         std::vector<Page> pages;
+        uint64_t pageRevision = 0;
         unsigned trimFrames = 0;
         unsigned residencyTick = 0, memoryProbeTick = 0;
         bool memoryPressure = false;

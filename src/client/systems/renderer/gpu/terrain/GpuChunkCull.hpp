@@ -70,6 +70,8 @@ namespace perlin::gpu {
         std::vector<ChunkMeshStore::CullRecord> records, previous;
         std::vector<CullColumn<ChunkMeshStore::Chunk>> ordered;
         std::vector<ChunkMeshStore::CullBucket> layerBuckets;
+        std::vector<Bucket> previousBuckets;
+        std::vector<uint64_t> builtPages;
         std::array<std::vector<Bucket>, 3> buckets;
         uint64_t builtGeneration = ~0ull, builtCave = ~0ull;
         bool builtCaveEnabled = false, dispatchPending = false, commandsInitialized = false;
