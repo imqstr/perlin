@@ -15,7 +15,7 @@
 #include <unordered_set>
 
 namespace perlin::jshader::transform {
-    static bool DeclaresGlobal(std::string_view line, std::string_view name) {
+    static std::string_view DeclaredName(std::string_view line) {
         const auto blank = [](char c) {
             return c == ' ' || c == '\t';
         };
@@ -48,33 +48,31 @@ namespace perlin::jshader::transform {
             }
         }
         if (!isType(type))
-            return false;
+            return {};
         i += type.size();
         if (i >= line.size() || !blank(line[i]))
-            return false;
+            return {};
         while (i < line.size() && blank(line[i]))
             i++;
-        if (line.substr(i, name.size()) != name)
-            return false;
-        i += name.size();
+        const size_t begin = i;
+        while (i < line.size() && IsIdChar(line[i]))
+            i++;
+        const std::string_view name = line.substr(begin, i - begin);
         while (i < line.size() && blank(line[i]))
             i++;
-        return i < line.size() && (line[i] == '=' || line[i] == ';');
+        return i < line.size() && (line[i] == '=' || line[i] == ';') ? name : std::string_view();
     }
 
-    static bool RedeclaredAsGlobal(const std::string& glsl, const std::string& name) {
-        if (name.empty() || glsl.find(name) == std::string::npos)
-            return false;
+    static std::set<std::string_view> GlobalNames(std::string_view text) {
+        std::set<std::string_view> names;
         int depth = 0;
         size_t pos = 0;
-        const std::string_view text(glsl);
         while (pos < text.size()) {
-            size_t end = text.find('\n', pos);
-            if (end == std::string::npos)
-                end = text.size();
+            const size_t end = std::min(text.find('\n', pos), text.size());
             const std::string_view line = text.substr(pos, end - pos);
-            if (depth == 0 && DeclaresGlobal(line, name))
-                return true;
+            if (depth == 0)
+                if (const std::string_view name = DeclaredName(line); !name.empty())
+                    names.insert(name);
             for (char c : line) {
                 if (c == '{')
                     depth++;
@@ -83,7 +81,7 @@ namespace perlin::jshader::transform {
             }
             pos = end + 1;
         }
-        return false;
+        return names;
     }
 
     static std::string AssignBufferSets(const std::string& glsl) {
@@ -123,6 +121,7 @@ namespace perlin::jshader::transform {
         std::string block;
         if (!r.uniforms.empty()) {
             std::string globals;
+            const std::set<std::string_view> redeclared = GlobalNames(glsl);
             int reg = 0;
             block = "layout(std140, set = 0, binding = 0) uniform IrisGlobals {\n";
             for (UniformDecl& u : r.uniforms) {
@@ -186,7 +185,7 @@ namespace perlin::jshader::transform {
                         globals += unpack(member + "[" + std::to_string(i) + "]");
                     }
                     globals += ");\n";
-                } else if (!RedeclaredAsGlobal(glsl, u.name)) {
+                } else if (!redeclared.contains(u.name)) {
                     globals += u.type + " " + u.name + " = " + unpack(member) + ";\n";
                 }
             }
