@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
@@ -94,14 +96,21 @@ namespace perlin::server {
     class BlockRuleTable {
     public:
         const BlockRules& operator[](uint16_t block) const {
-            if (!rules[block].known)
-                rules[block] = Resolve(block);
-            return rules[block];
+            auto& page = pages[block / kPage];
+            if (!page)
+                page = std::make_unique<Page>();
+            BlockRules& rules = (*page)[block % kPage];
+            if (!rules.known)
+                rules = Resolve(block);
+            return rules;
         }
 
     private:
         static BlockRules Resolve(uint16_t block);
 
-        std::unique_ptr<BlockRules[]> rules = std::make_unique<BlockRules[]>(0x10000);
+        // A world has few of the 65536 blocks.
+        static constexpr size_t kPage = 256;
+        using Page = std::array<BlockRules, kPage>;
+        mutable std::array<std::unique_ptr<Page>, 0x10000 / kPage> pages;
     };
 }
