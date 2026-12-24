@@ -42,6 +42,7 @@
 #include <map>
 #include <string>
 #include <deque>
+#include <functional>
 #include <cmath>
 #include <ranges>
 #include <cstdlib>
@@ -188,6 +189,9 @@ namespace perlin::entity {
             std::vector<std::pair<std::string_view, std::string_view>> materialRules;
             std::vector<std::pair<std::string_view, bool>> visibility;
             std::vector<std::string_view> materials, controllers;
+            // The bones of the last layer before any was hidden, and their skeleton.
+            std::vector<glm::mat4> worlds;
+            const attachable::Geometry* posed = nullptr;
         };
     }
 
@@ -701,12 +705,15 @@ namespace perlin::entity {
             }
             // All attachment anchors and render material groups share the same
             // unmasked transforms. Hidden bones still influence their children.
-            std::vector<glm::mat4> layerWorlds;
-            attachable::ComputeBoneMatrices(*geometry, *layerPose, nullptr, nullptr, layerWorlds,
-                                            &v.boneMemo);
+            const auto& layerWorlds = scratch.worlds;
+            const bool posedAlready = scratch.posed == geometry;
+            if (!posedAlready)
+                attachable::ComputeBoneMatrices(*geometry, *layerPose, nullptr, nullptr, scratch.worlds,
+                                                &v.boneMemo);
+            scratch.posed = geometry;
             if (bindArmor && !armorPose.Ready() && geometry == bindGeometry && layerPose == &pose)
                 armorPose.Capture(*geometry, layerWorlds);
-            if (!allowCapeOnly) {
+            if (!allowCapeOnly && !posedAlready) {
                 glm::vec3 pv;
                 // Item anchors come from every layer that has them; the arms from the first one.
                 if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "rightitem", v.itemR, pv)) {
@@ -770,25 +777,22 @@ namespace perlin::entity {
                 return !e.armor[slot].empty() && e.armor[slot] != "minecraft:air";
             };
             const bool maskSkin = voxelizedSkin && !v.fp && !e.spectator;
-            const attachable::BoneFilter filter =
-                rules.empty() && !maskSkin && !v.fp
-                    ? attachable::BoneFilter()
-                    : attachable::BoneFilter([&](const std::string& bone) {
-                          if (v.fp && bone != "rightarm" && bone != "rightsleeve" &&
-                              bone != "rightarmclothing" &&
-                              (e.mainHand.empty() ||
-                               (bone != "leftarm" && bone != "leftsleeve" && bone != "leftarmclothing")))
-                              return false;
-                          if (maskSkin && policy::ArmorCoversSkinLayer(
-                                              bone, worn(0), worn(1) && e.armor[1] != "minecraft:elytra",
-                                              worn(2), worn(3)))
-                              return false;
-                          bool visible = true;
-                          for (const auto& [pattern, on] : rules)
-                              if (policy::BoneMatches(pattern, bone))
-                                  visible = on;
-                          return visible;
-                      });
+            const bool everyBone = rules.empty() && !maskSkin && !v.fp;
+            const auto shown = [&](const std::string& bone) {
+                if (v.fp && bone != "rightarm" && bone != "rightsleeve" && bone != "rightarmclothing" &&
+                    (e.mainHand.empty() ||
+                     (bone != "leftarm" && bone != "leftsleeve" && bone != "leftarmclothing")))
+                    return false;
+                if (maskSkin &&
+                    policy::ArmorCoversSkinLayer(bone, worn(0), worn(1) && e.armor[1] != "minecraft:elytra",
+                                                 worn(2), worn(3)))
+                    return false;
+                bool visible = true;
+                for (const auto& [pattern, on] : rules)
+                    if (policy::BoneMatches(pattern, bone))
+                        visible = on;
+                return visible;
+            };
             auto& materialRules = scratch.materialRules;
             materialRules.clear();
             scratch.materialNames.resize(std::max(scratch.materialNames.size(), rc->materials.size()));
@@ -851,35 +855,36 @@ namespace perlin::entity {
                 }
                 layer.uvAnim = true;
             }
+            const bool single = groups.size() == 1;
             for (const std::string_view group : groups) {
-                const bool single = groups.size() == 1;
-                const attachable::BoneFilter groupFilter =
-                    single ? filter : attachable::BoneFilter([&](const std::string& bone) {
-                        return materialOf(bone) == group && (!filter || filter(bone));
-                    });
-                // A single group can take ownership. Multiple groups mask
-                // independent copies, never the shared unmasked skeleton.
-                std::vector<glm::mat4> bones = single ? std::move(layerWorlds) : layerWorlds;
-                if (!attachable::MaskSkinBones(*geometry, groupFilter, bones))
+                const auto shownInGroup = [&](const std::string& bone) {
+                    return materialOf(bone) == group && (everyBone || shown(bone));
+                };
+                const attachable::BoneFilter filter = !single
+                                                          ? attachable::BoneFilter(std::cref(shownInGroup))
+                                                      : everyBone ? attachable::BoneFilter()
+                                                                  : attachable::BoneFilter(std::cref(shown));
+                // Every group masks a copy, never the shared unmasked skeleton.
+                std::vector<glm::mat4> bones = layerWorlds;
+                if (!attachable::MaskSkinBones(*geometry, filter, bones))
                     continue;
                 std::shared_ptr<SkinCache> skin = SkinFor(*geometry, in.bedrockStyle);
                 if (skin->vertices.empty())
                     continue;
-                Layer copy = single ? std::move(layer) : layer;
+                Layer& copy = layers.emplace_back(single ? std::move(layer) : layer);
                 const auto named = def->materials.find(group);
-                copy.material =
-                    assets.Material(named != def->materials.end() ? named->second : std::string(group),
-                                    builtinPlayer);
+                copy.material = assets.Material(
+                    named != def->materials.end() ? named->second : std::string(group), builtinPlayer);
                 if (copy.material.colorMask)
                     copy.maskRgb = DyeColorRgb(e.color);
                 copy.skin = std::move(skin);
                 copy.bones = std::move(bones);
-                layers.push_back(std::move(copy));
             }
         };
 
         auto& activeControllers = scratch.controllers;
         activeControllers.clear();
+        scratch.posed = nullptr;
         for (const auto& rcRef : def->renderControllers) {
             if (rcRef.condition && !rcRef.condition->Eval(scope).Truthy())
                 continue;
@@ -915,8 +920,8 @@ namespace perlin::entity {
             }
         }
         if ((!e.javaSkinParts || (*e.javaSkinParts & 1)) &&
-            !std::ranges::contains(activeControllers, "controller.render.player.cape"sv) && e.isPlayer && !e.spectator &&
-            e.skin && e.skin->capeWidth > 0 && !e.Has(flag::Invisible) && !v.fp &&
+            !std::ranges::contains(activeControllers, "controller.render.player.cape"sv) && e.isPlayer &&
+            !e.spectator && e.skin && e.skin->capeWidth > 0 && !e.Has(flag::Invisible) && !v.fp &&
             e.armor[1] != "minecraft:elytra" && (!e.isSelf || in.ownParts.cape))
             addLayer("controller.render.player.cape", true);
         if (itemRenderer && e.isPlayer && !e.spectator && !v.fp) {
