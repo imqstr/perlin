@@ -286,6 +286,8 @@ namespace perlin {
         PosSet shown;
         PosMap<ChunkInfo> info;
         PosMap<uint64_t> meshKey;
+        // A rebuild after a setting changed has the key of the mesh that it replaces.
+        uint64_t meshVersion = 0;
         PosMap<std::vector<SpecialBlock>> specials;
         PosMap<MeshRequest> wantKey;
         uint64_t queueWakeMs = 0;

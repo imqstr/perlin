@@ -146,7 +146,7 @@ namespace perlin {
                 BuildChunkMesh(level, job.pos, mesh, blocks.get(), biomeTints.get(), nullptr,
                                terrainLighting);
                 mesh.End();
-                context.UpdateChunkMesh(job.pos.x, job.pos.z, mesh, job.key);
+                context.UpdateChunkMesh(job.pos.x, job.pos.z, mesh, ++meshVersion);
                 shown.insert(job.pos);
             }
             return;

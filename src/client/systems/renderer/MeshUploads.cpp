@@ -77,7 +77,7 @@ namespace perlin {
                 queueForce = true;
             else
                 localBreaks.erase(r.pos);
-            context.UpdateChunkMesh(r.pos.x, r.pos.z, *r.mesh, r.key);
+            context.UpdateChunkMesh(r.pos.x, r.pos.z, *r.mesh, ++meshVersion);
             shown.insert(r.pos);
             const double elapsed =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - u0).count();
