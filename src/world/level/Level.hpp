@@ -15,6 +15,7 @@
 #include <vector>
 #include "world/level/chunk/ChunkBounds.hpp"
 #include "world/level/BiomeWeather.hpp"
+#include "world/movement/ShulkerLid.hpp"
 #include "world/movement/java/1.20.1/Pistons.hpp"
 
 namespace perlin {
@@ -256,6 +257,13 @@ namespace perlin {
         void SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw, uint16_t wireState = UINT16_MAX,
                           const JavaPiston* piston = nullptr);
         std::vector<physics::java1201::MovingBlock> AdvanceJavaPistons();
+        // The shulker boxes that were not closed in the last tick.
+        const std::vector<physics::ShulkerLid>& ShulkerLids() const {
+            return shulkerLids;
+        }
+        void SetShulkerLids(std::vector<physics::ShulkerLid> lids) {
+            shulkerLids = std::move(lids);
+        }
         void SetJavaAppearance(int x, int y, int z, uint16_t id);
         std::shared_ptr<const JavaChunkStates> JavaStatesSnapshot(int cx, int cz) const;
         std::optional<uint16_t> GetJavaBlock(int x, int y, int z) const;
@@ -360,6 +368,7 @@ namespace perlin {
         std::atomic<int64_t> currentEpoch{0};
         std::atomic<uint64_t> ingestGeneration{0};
         BiomeWeatherTable biomeWeather{};
+        std::vector<physics::ShulkerLid> shulkerLids;
         std::atomic<uint64_t> biomeWeatherRevision{0};
         // Protected by mutex; only Level mutates chunk membership.
         mutable ChunkBounds loadedBounds;

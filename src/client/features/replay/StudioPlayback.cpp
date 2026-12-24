@@ -387,6 +387,7 @@ namespace perlin::replay {
                     [this, s] {
                         replayActorTicks++;
                         s->Entities().TickInterpolation();
+                        s->TickLids();
                     });
             });
         replayActorDelta = static_cast<float>(std::clamp((replayCtl.TimeMs() - before) / 1000.0, 0.0, 0.25));

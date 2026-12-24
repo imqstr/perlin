@@ -1,10 +1,12 @@
 #pragma once
 #include "util/JsonValue.hpp"
+#include "world/movement/ShulkerLid.hpp"
 
-#include <chrono>
+#include <array>
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -33,6 +35,11 @@ namespace perlin {
         int facing = -1;
     };
 
+    inline constexpr std::string_view kShulkerBoxSuffix = "_shulker_box";
+    inline bool IsShulkerBox(std::string_view name) {
+        return name.ends_with(kShulkerBoxSuffix);
+    }
+
     class BlockEntityStore {
     public:
         void Set(int x, int y, int z, const json::Value& nbt);
@@ -43,11 +50,23 @@ namespace perlin {
         void TakeFrom(BlockEntityStore& other);
         size_t Size() const;
         void SetLidOpen(int x, int y, int z, bool open);
-        // How far the lid is on its way, at an even pace. A chest lid slows down before it stops.
-        float LidProgress(int x, int y, int z) const;
-        float LidOpenness(int x, int y, int z) const;
+        // The blocks whose lid is not closed, and where their data says that they face.
+        struct LidPlace {
+            std::array<int, 3> cell;
+            int facing = -1;
+        };
+        std::vector<LidPlace> OpenLids() const;
+        // Moves one lid by one tick. A closed one is forgotten.
+        physics::Lid TickLid(const std::array<int, 3>& cell, float step);
+        void ForgetLid(const std::array<int, 3>& cell);
+        float LidProgress(int x, int y, int z, float partialTick) const;
 
     private:
+        static std::array<int, 3> Cell(uint64_t key) {
+            return {static_cast<int32_t>(static_cast<uint32_t>(key >> 38) << 6) >> 6,
+                    static_cast<int>(key & 0xFFFu) - 2048,
+                    static_cast<int32_t>(static_cast<uint32_t>(key >> 12) << 6) >> 6};
+        }
         static uint64_t Key(int x, int y, int z) {
             return (static_cast<uint64_t>(static_cast<uint32_t>(x) & 0x3FFFFFFu) << 38) |
                    (static_cast<uint64_t>(static_cast<uint32_t>(z) & 0x3FFFFFFu) << 12) |
@@ -55,12 +74,6 @@ namespace perlin {
         }
         mutable std::mutex mutex;
         std::unordered_map<uint64_t, BlockEntity> entities;
-        struct Lid {
-            bool open = false;
-            float from = 0.0f;
-            std::chrono::steady_clock::time_point at;
-        };
-        std::unordered_map<uint64_t, Lid> lids;
-        static float LidAt(const Lid& lid, std::chrono::steady_clock::time_point now);
+        std::unordered_map<uint64_t, physics::Lid> lids;
     };
 }

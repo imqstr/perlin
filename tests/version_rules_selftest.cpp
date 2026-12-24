@@ -78,6 +78,9 @@ int main() {
               "Java turns by whole mouse counts, keeps every tick and completes chat on the server");
     }
 
+    check(bedrockRules.shulkerLid.step == 0.05f && java1201.shulkerLid.step == 0.1f,
+          "a Bedrock shulker box needs twice as long to open");
+
     check(!bedrockRules.everyUseSlows, "Bedrock only slows the player for some items");
     check(!bedrockRules.scoreboardNameTags, "Bedrock name tags come from the actor");
     check(!bedrockRules.fixedBiomeClimate, "a Bedrock server can send its climate");

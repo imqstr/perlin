@@ -97,8 +97,7 @@ namespace perlin {
     void BlockEntityStore::RemoveChunk(int cx, int cz) {
         std::lock_guard lock(mutex);
         auto inChunk = [&](uint64_t key) {
-            const int32_t x = static_cast<int32_t>(static_cast<uint32_t>(key >> 38) << 6) >> 6;
-            const int32_t z = static_cast<int32_t>(static_cast<uint32_t>(key >> 12) << 6) >> 6;
+            const auto [x, y, z] = Cell(key);
             return (x >> 4) == cx && (z >> 4) == cz;
         };
         std::erase_if(entities, [&](const auto& e) {
@@ -115,31 +114,47 @@ namespace perlin {
         lids.clear();
     }
 
-    float BlockEntityStore::LidAt(const Lid& lid, std::chrono::steady_clock::time_point now) {
-        const float moved = std::chrono::duration<float>(now - lid.at).count() * 2.0f;
-        return lid.open ? std::min(1.0f, lid.from + moved) : std::max(0.0f, lid.from - moved);
-    }
-
     void BlockEntityStore::SetLidOpen(int x, int y, int z, bool open) {
-        const auto now = std::chrono::steady_clock::now();
         std::lock_guard lock(mutex);
-        Lid& lid = lids[Key(x, y, z)];
-        if (lid.open == open && lid.at != std::chrono::steady_clock::time_point{})
-            return;
-        lid.from = lid.at == std::chrono::steady_clock::time_point{} ? 0.0f : LidAt(lid, now);
-        lid.open = open;
-        lid.at = now;
+        if (open)
+            lids[Key(x, y, z)].open = true;
+        else if (const auto it = lids.find(Key(x, y, z)); it != lids.end())
+            it->second.open = false;
     }
 
-    float BlockEntityStore::LidProgress(int x, int y, int z) const {
+    std::vector<BlockEntityStore::LidPlace> BlockEntityStore::OpenLids() const {
+        std::vector<LidPlace> places;
+        std::lock_guard lock(mutex);
+        places.reserve(lids.size());
+        for (const auto& [key, lid] : lids) {
+            const auto entity = entities.find(key);
+            places.push_back({Cell(key), entity == entities.end() ? -1 : entity->second.facing});
+        }
+        return places;
+    }
+
+    physics::Lid BlockEntityStore::TickLid(const std::array<int, 3>& cell, float step) {
+        const auto [x, y, z] = cell;
         std::lock_guard lock(mutex);
         const auto it = lids.find(Key(x, y, z));
-        return it == lids.end() ? 0.0f : LidAt(it->second, std::chrono::steady_clock::now());
+        if (it == lids.end())
+            return {};
+        it->second.tick(step);
+        const physics::Lid lid = it->second;
+        if (!lid.open && lid.closed())
+            lids.erase(it);
+        return lid;
     }
 
-    float BlockEntityStore::LidOpenness(int x, int y, int z) const {
-        const float p = LidProgress(x, y, z);
-        return 1.0f - (1.0f - p) * (1.0f - p) * (1.0f - p);
+    void BlockEntityStore::ForgetLid(const std::array<int, 3>& cell) {
+        std::lock_guard lock(mutex);
+        lids.erase(Key(cell[0], cell[1], cell[2]));
+    }
+
+    float BlockEntityStore::LidProgress(int x, int y, int z, float partialTick) const {
+        std::lock_guard lock(mutex);
+        const auto it = lids.find(Key(x, y, z));
+        return it == lids.end() ? 0.0f : it->second.at(partialTick);
     }
 
     void BlockEntityStore::TakeFrom(BlockEntityStore& other) {

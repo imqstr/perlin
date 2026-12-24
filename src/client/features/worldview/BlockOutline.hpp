@@ -7,6 +7,7 @@
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/player/InteractionRules.hpp"
 #include "world/level/block/BlockPalette.hpp"
+#include "world/movement/LidWorld.hpp"
 
 namespace perlin::worldview {
     inline bool AdventureOutline(const std::string& name, const ui::HudItem& held, bool mayMine) {
@@ -38,7 +39,9 @@ namespace perlin::worldview {
                 return;
             // Some state definitions carry a separate outline; the hit boxes
             // can be narrower or extend past the visual bounds.
-            if (!level.JavaProtocol() && name.starts_with("minecraft:") && name != "minecraft:bamboo") {
+            const bool open = physics::FindLid(level.ShulkerLids(), p.x, p.y, p.z) != nullptr;
+            if (!open && !level.JavaProtocol() && name.starts_with("minecraft:") &&
+                name != "minecraft:bamboo") {
                 if (const auto* shape = BlockOutlineShape(level.GetBlock(p.x, p.y, p.z)))
                     boxes.assign(1, *shape);
             }

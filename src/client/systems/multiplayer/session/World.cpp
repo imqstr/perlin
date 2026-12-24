@@ -3,6 +3,7 @@
 #include "util/Env.hpp"
 #include "util/SimClock.hpp"
 #include "world/level/Dimension.hpp"
+#include "world/level/block/BlockPalette.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include <mutex>
 #include <utility>
@@ -58,6 +59,26 @@ namespace perlin {
 
     const BlockEntityStore& GameSession::BlockEntities() const {
         return blockEntities;
+    }
+
+    void GameSession::TickLids() {
+        const auto& rules = Rules().shulkerLid;
+        std::vector<physics::ShulkerLid> open;
+        for (const auto& [cell, facing] : blockEntities.OpenLids()) {
+            const auto [x, y, z] = cell;
+            bool loaded = false;
+            const uint16_t block = netLevel.GetBlock(x, y, z, loaded);
+            if (loaded && block == 0) {
+                blockEntities.ForgetLid(cell);
+                continue;
+            }
+            const bool shulkerBox = IsShulkerBox(blockPalette.Name(block));
+            const auto lid = blockEntities.TickLid(cell, shulkerBox ? rules.step : physics::kChestLidStep);
+            if (shulkerBox && !lid.closed())
+                open.push_back(
+                    physics::OpenShulkerLid(cell, blockPalette.ShulkerBoxFace(block, facing), lid, rules));
+        }
+        netLevel.SetShulkerLids(std::move(open));
     }
 
     bool GameSession::TakeBlockNamesLearned() {

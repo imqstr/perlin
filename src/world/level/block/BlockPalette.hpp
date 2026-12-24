@@ -94,6 +94,7 @@ namespace perlin {
         uint16_t LadderFacing(int face);
         // A Java shulker box. Bedrock has no such state: it keeps the direction in the block entity.
         uint16_t ShulkerBox(const std::string& name, int face);
+        int ShulkerBoxFace(uint16_t local, int told) const;
         std::string StateString(uint16_t local, const std::string& key, const std::string& fallback) const;
         bool HasState(uint16_t local, const std::string& key) const;
         size_t Count() const {

@@ -11,5 +11,6 @@ namespace perlin {
 
 namespace perlin::entity {
     void BuildBlockEntityDraws(const std::vector<SpecialBlock>& specials, const BlockEntityStore& store,
-                               const BlockPalette& palette, std::vector<BlockEntityDraw>& out);
+                               const BlockPalette& palette, const physics::ShulkerLidRules& shulkerLid,
+                               float partialTick, std::vector<BlockEntityDraw>& out);
 }

@@ -368,6 +368,7 @@ namespace perlin {
 
         actors.ctx().insert_or_assign(movement::MovingBlocks{session.NetLevel().AdvanceJavaPistons()});
         ecs::run(version.systems->afterMove, actors);
+        session.TickLids();
 
         if (tickObserver) {
             const auto& stick = actors.get<movement::StickInput>(self);

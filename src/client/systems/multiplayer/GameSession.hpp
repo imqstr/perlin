@@ -158,6 +158,8 @@ namespace perlin {
         Level& NetLevel();
         BlockEntityStore& BlockEntities();
         const BlockEntityStore& BlockEntities() const;
+        // One tick for the lids of chests and shulker boxes.
+        void TickLids();
         entity::EntityTracker& Entities();
         CameraEffects& Camera();
         virtual bool ChunkWorkIdle() {

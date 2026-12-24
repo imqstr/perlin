@@ -416,6 +416,7 @@ namespace perlin {
             if (savePrediction)
                 history.record(std::move(rec));
         }
+        session.TickLids();
     }
 
 }

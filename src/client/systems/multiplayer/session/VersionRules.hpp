@@ -2,6 +2,7 @@
 #include "client/systems/hud/HudStyle.hpp"
 #include "client/systems/actor/PlayerModel.hpp"
 #include "network/java/JavaVersions.hpp"
+#include "world/movement/ShulkerLid.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -67,6 +68,7 @@ namespace perlin::session {
         bool limitsAdventureOutline = false;
         bool fixedBiomeClimate = false;
         bool respawnReplacesWorld = false;
+        physics::ShulkerLidRules shulkerLid;
         int bottomY, topY;
     };
 

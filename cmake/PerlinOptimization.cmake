@@ -55,6 +55,7 @@ foreach(PERLIN_PHYSICS_SOURCE IN ITEMS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/java/SeatSystem.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/java/SprintSystem.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/java/PistonPush1201System.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/session/World.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/java/AccelerationSystem.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/java/BlockContactSystem.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/java/BlockEscapeSystem.cpp"

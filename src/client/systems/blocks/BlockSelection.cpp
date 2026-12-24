@@ -2,6 +2,7 @@
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "client/systems/blocks/BlockPassability.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
+#include "world/movement/LidWorld.hpp"
 #include "world/movement/VoxelShapes.hpp"
 #include "world/movement/java/1.8.9/Collision.hpp"
 #include "world/movement/java/1.12.2/Collision.hpp"
@@ -262,6 +263,14 @@ namespace perlin {
     }
 
     bool LevelCollision::Selection(int x, int y, int z, std::vector<physics::Box>& out) const {
+        if (!BlockSelection(x, y, z, out))
+            return false;
+        if (const auto* lid = physics::FindLid(level.ShulkerLids(), x, y, z))
+            out.assign(1, physics::OpenBox(*lid));
+        return true;
+    }
+
+    bool LevelCollision::BlockSelection(int x, int y, int z, std::vector<physics::Box>& out) const {
         out.clear();
         if (level.JavaProtocol() == static_cast<uint32_t>(java::Version::Release1201)) {
             if (const auto states = level.JavaStatesSnapshot(x >> 4, z >> 4)) {

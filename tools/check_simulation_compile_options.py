@@ -56,6 +56,7 @@ SOURCES = (
     "src/client/systems/player/system/java/SeatSystem.cpp",
     "src/client/systems/player/system/java/SprintSystem.cpp",
     "src/client/systems/player/system/java/PistonPush1201System.cpp",
+    "src/client/systems/multiplayer/session/World.cpp",
     "src/client/systems/player/system/java/AccelerationSystem.cpp",
     "src/client/systems/player/system/java/BlockContactSystem.cpp",
     "src/client/systems/player/system/java/BlockEscapeSystem.cpp",

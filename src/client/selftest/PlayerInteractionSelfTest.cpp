@@ -473,6 +473,31 @@ namespace perlin::selftest {
                 level.SetBlock(2, 64, 8, palette.Intern(potatoes));
                 t.Check(outline() && hi.y > 64.085 && hi.y < 64.086,
                         "young potatoes use visual height instead of the taller pick box");
+
+                level.SetBlock(2, 64, 8, registerBlock("minecraft:undyed_shulker_box"));
+                auto east = json::Value::MakeObject();
+                east.Set("facing", json::Value(5));
+                session.BlockEntities().Set(2, 64, 8, east);
+                session.BlockEntities().SetLidOpen(2, 64, 8, true);
+                t.Check(outline() && hi.x == 3, "a closed shulker box is one block");
+                for (int i = 0; i < 24; ++i)
+                    session.TickLids();
+                t.Check(outline() && lo.x == 2 && hi.x == 3.5 && hi.y == 65,
+                        "the outline of a shulker box includes its lid");
+                const auto aimed = Raycast(
+                    level, nullptr, {},
+                    [](const entity::Entity&) {
+                        return glm::vec2(0);
+                    },
+                    glm::dvec3(6.5, 64.5, 8.5), glm::dvec3(-1, 0, 0), 5.0);
+                t.Check(aimed.kind == AimHit::Kind::Block && aimed.bx == 2 && aimed.distance == 3.0,
+                        "the crosshair stops at the open lid");
+                session.BlockEntities().SetLidOpen(2, 64, 8, false);
+                for (int i = 0; i < 24; ++i)
+                    session.TickLids();
+                t.Check(outline() && hi.x == 3 && level.ShulkerLids().empty(),
+                        "a closed shulker box is no longer looked at");
+                session.BlockEntities().Remove(2, 64, 8);
                 level.SetBlock(2, 64, 8, 0);
 
                 ui::HudItem hand;

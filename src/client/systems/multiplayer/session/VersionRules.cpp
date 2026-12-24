@@ -136,6 +136,7 @@ namespace perlin::session {
         .keepsPictureBetweenWorlds = true,
         .worldOptions = true,
         .limitsAdventureOutline = true,
+        .shulkerLid = physics::bedrockShulkerLid,
         .bottomY = -64,
         .topY = 319,
     };

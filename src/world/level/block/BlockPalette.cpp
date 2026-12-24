@@ -630,6 +630,11 @@ namespace perlin {
         return Intern(hash);
     }
 
+    int BlockPalette::ShulkerBoxFace(uint16_t local, int told) const {
+        constexpr int up = 1;
+        return std::clamp(StateInt(local, "facing_direction", told < 0 ? up : told), 0, 5);
+    }
+
     uint16_t BlockPalette::LadderFacing(int face) {
         if (face < 2 || face > 5)
             return 0;

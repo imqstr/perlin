@@ -204,10 +204,10 @@ namespace perlin::entity {
                 return {.kind = Kind::Chest,
                         .model = Oxidized(Model::CopperChest, name),
                         .doubled = Oxidized(Model::DoubleCopperChest, name)};
-            if (constexpr std::string_view box = "_shulker_box"; name.ends_with(box))
+            if (IsShulkerBox(name))
                 return {.kind = Kind::ShulkerBox,
                         .model = Model::ShulkerBox,
-                        .color = DyeOf(name.substr(0, name.size() - box.size()))};
+                        .color = DyeOf(name.substr(0, name.size() - kShulkerBoxSuffix.size()))};
             if (name.contains("copper_golem_statue"))
                 return {.kind = Kind::Statue, .model = Oxidized(Model::CopperGolem, name)};
             return {.wall = name.contains("wall_sign"), .hanging = name.contains("hanging_sign")};
@@ -216,7 +216,14 @@ namespace perlin::entity {
         struct BlockEntityPlacer {
             const BlockEntityStore& store;
             const BlockPalette& palette;
+            const physics::ShulkerLidRules& shulkerLid;
+            float partialTick;
             std::set<std::tuple<int, int, int>> beds{};
+
+            float LidOf(int x, int y, int z, bool eases) const {
+                const float progress = store.LidProgress(x, y, z, partialTick);
+                return eases ? physics::EasedLid(progress) : progress;
+            }
 
             // Each function returns false when another block draws this one.
             bool Bed(const SpecialBlock& s, BlockEntityDraw& d) {
@@ -268,19 +275,17 @@ namespace perlin::entity {
                     return false;
                 const bool large = right && look.doubled;
                 d.model = large ? *look.doubled : look.model;
-                d.lid = store.LidOpenness(s.x, s.y, s.z);
+                d.lid = LidOf(s.x, s.y, s.z, true);
                 if (large)
-                    d.lid = std::max(d.lid, store.LidOpenness(s.x + rx, s.y, s.z + rz));
+                    d.lid = std::max(d.lid, LidOf(s.x + rx, s.y, s.z + rz, true));
                 return true;
             }
 
             void ShulkerBox(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
-                // Bedrock keeps the direction in the block entity, Java in the block.
                 BlockEntity be;
-                const int told = store.Get(s.x, s.y, s.z, be) && be.facing >= 0 ? be.facing : 1;
-                d.face = std::clamp(palette.StateInt(s.id, "facing_direction", told), 0, 5);
+                d.face = palette.ShulkerBoxFace(s.id, store.Get(s.x, s.y, s.z, be) ? be.facing : -1);
                 d.color = look.color;
-                d.lid = store.LidProgress(s.x, s.y, s.z);
+                d.lid = LidOf(s.x, s.y, s.z, shulkerLid.eases);
             }
 
             void Banner(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
@@ -361,8 +366,9 @@ namespace perlin::entity {
     }
 
     void BuildBlockEntityDraws(const std::vector<SpecialBlock>& specials, const BlockEntityStore& store,
-                               const BlockPalette& palette, std::vector<BlockEntityDraw>& out) {
-        BlockEntityPlacer placer{store, palette};
+                               const BlockPalette& palette, const physics::ShulkerLidRules& shulkerLid,
+                               float partialTick, std::vector<BlockEntityDraw>& out) {
+        BlockEntityPlacer placer{store, palette, shulkerLid, partialTick};
         for (const SpecialBlock& s : specials) {
             BlockEntityDraw d;
             if (placer.Place(s, LookOf(palette.Name(s.id)), d))

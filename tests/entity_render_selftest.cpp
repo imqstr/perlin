@@ -275,7 +275,7 @@ static void TestBlockEntityDraws() {
     };
     const auto draw = [&](const BlockEntityStore& store, const std::vector<SpecialBlock>& blocks) {
         std::vector<BlockEntityDraw> draws;
-        entity::BuildBlockEntityDraws(blocks, store, palette, draws);
+        entity::BuildBlockEntityDraws(blocks, store, palette, physics::bedrockShulkerLid, 0.5f, draws);
         return draws;
     };
     const std::vector<std::pair<std::string, State>> south{
@@ -323,12 +323,14 @@ static void TestBlockEntityDraws() {
 
     put(store, 4, R"({"id":"ShulkerBox","facing":4})");
     store.SetLidOpen(4, 60, 0, true);
+    store.TickLid({4, 60, 0}, 1.0f);
     const auto boxes = draw(store, {{4, 60, 0, block("minecraft:light_gray_shulker_box")},
                                     {5, 60, 0, block("minecraft:undyed_shulker_box")},
                                     {6, 60, 0, palette.ShulkerBox("minecraft:black_shulker_box", 3)}});
     Check(boxes.size() == 3 && boxes[0].model == BlockEntityModel::ShulkerBox && boxes[0].face == 4 &&
-              boxes[0].color == 8 && boxes[0].lid < 1,
+              boxes[0].color == 8,
           "a Bedrock shulker box takes its direction from the block entity");
+    Check(boxes[0].lid == 0.875f, "a Bedrock lid slows down between two ticks");
     Check(boxes[1].face == 1 && boxes[1].color == -1 && boxes[1].lid == 0,
           "a shulker box without data points up");
     Check(boxes[2].face == 3 && boxes[2].color == 15,
@@ -584,7 +586,7 @@ int main() {
     Check(store.Get(1, 61, 1, chest) && chest.customName.empty(), "replacement chest kept a stale name");
     std::vector<SpecialBlock> specials = {{0, 61, 0, foot}, {0, 61, 1, head}, {0, 317, 1, foot}};
     std::vector<entity::BlockEntityDraw> draws;
-    entity::BuildBlockEntityDraws(specials, store, palette, draws);
+    entity::BuildBlockEntityDraws(specials, store, palette, {}, 1.0f, draws);
     Check(draws.size() == 2, "bed halves duplicated or different beds collided");
     Check(draws.front().color == 3, "bed head colour was lost");
     std::cout << "entity render regressions passed\n";

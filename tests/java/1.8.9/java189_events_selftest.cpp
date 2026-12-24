@@ -6,7 +6,6 @@
 #include <iostream>
 #include <cmath>
 #include <limits>
-#include <thread>
 using namespace perlin::java;
 static int checks = 0;
 static void Check(bool good, const char* msg) {
@@ -210,13 +209,29 @@ int main() {
     Check(store.Get(-33, 65, 2, stored) && stored.front.text == "hello\nworld", "sign store integration");
     store.SetLidOpen(-33, 65, 2, true);
     store.SetLidOpen(-32, 65, 2, true);
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
-    Check(store.LidOpenness(-33, 65, 2) > 0 && store.LidOpenness(-32, 65, 2) > 0, "lid state opened");
+    const auto lidAt = [&store](int x, float partialTick = 1) {
+        return store.LidProgress(x, 65, 2, partialTick);
+    };
+    const auto tickLids = [&store] {
+        for (const auto& place : store.OpenLids())
+            store.TickLid(place.cell, 0.1f);
+    };
+    Check(lidAt(-33) == 0 && store.OpenLids().size() == 2, "a lid waits for the next tick");
+    tickLids();
+    Check(lidAt(-33) == 0.1f && lidAt(-32) == 0.1f && lidAt(-32, 0) == 0, "lid state opened");
     store.RemoveChunk(-3, 0);
-    Check(!store.Get(-33, 65, 2, stored) && store.LidOpenness(-33, 65, 2) == 0 &&
-              store.LidOpenness(-32, 65, 2) > 0,
+    Check(!store.Get(-33, 65, 2, stored) && lidAt(-33) == 0 && lidAt(-32) > 0,
           "negative chunk unload removes only local lid and sign");
+    store.SetLidOpen(-32, 65, 2, false);
+    tickLids();
+    Check(lidAt(-32, 0) == 0.1f && lidAt(-32) == 0 && store.OpenLids().size() == 1, "a lid closes");
+    tickLids();
+    Check(store.OpenLids().empty(), "a closed lid is forgotten");
+    store.SetLidOpen(-32, 65, 2, false);
+    Check(store.OpenLids().empty(), "closing a closed lid starts nothing");
+    store.SetLidOpen(-32, 65, 2, true);
+    tickLids();
     store.Remove(-32, 65, 2);
-    Check(store.LidOpenness(-32, 65, 2) == 0, "block removal clears lid");
+    Check(lidAt(-32) == 0, "block removal clears lid");
     std::cout << checks << " Java effects, particle packets, signs and block entity checks passed\n";
 }
