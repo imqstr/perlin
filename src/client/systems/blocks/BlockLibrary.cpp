@@ -75,39 +75,35 @@ namespace perlin {
 
     }
     namespace {
-        void PrefetchTextures(const std::string& root, const std::string& terrainText) {
-            namespace fs = std::filesystem;
-            std::vector<std::string> paths;
-            std::error_code ec;
+        // Decodes the file that FetchTile takes for each texture, under the name it asks for first.
+        void PrefetchTextures(const std::string& root, const std::string& terrainText, bool fancy) {
+            std::vector<std::string> stems;
             size_t at = 0;
             while ((at = terrainText.find("\"textures/", at)) != std::string::npos) {
                 const size_t end = terrainText.find('"', at + 1);
                 if (end == std::string::npos)
                     break;
-                const std::string stem = terrainText.substr(at + 1, end - at - 1);
+                stems.push_back(terrainText.substr(at + 1, end - at - 1));
                 at = end + 1;
-                for (const char* ext : {".png", ".tga"}) {
-                    const std::string path = root + "/" + stem + ext;
-                    paths.push_back(path);
-                }
             }
-            std::ranges::sort(paths);
-            paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
-            std::erase_if(paths, [&](const auto& path) {
-                return !fs::is_regular_file(path, ec);
-            });
-            std::vector<Texture> decoded(paths.size());
-            std::vector<char> ok(paths.size(), 0);
+            std::ranges::sort(stems);
+            stems.erase(std::unique(stems.begin(), stems.end()), stems.end());
+            std::vector<Texture> decoded(stems.size());
+            std::vector<std::string> paths(stems.size());
             ThreadPool pool(BackgroundThreads(), true);
-            pool.ParallelFor(paths.size(), [&](size_t i) {
-                ok[i] = LoadTexture(paths[i], decoded[i]) ? 1 : 0;
+            pool.ParallelFor(stems.size(), [&](size_t i) {
+                for (const std::string& candidate : BlockTextureCandidates(stems[i], fancy))
+                    if (LoadTexture(root + "/" + candidate, decoded[i])) {
+                        paths[i] = BlockTextureReadCache::Key(root + "/" + candidate);
+                        return;
+                    }
             });
             auto& cache = PrefetchCache();
             cache.clear();
             cache.reserve(paths.size());
             for (size_t i = 0; i < paths.size(); i++)
-                if (ok[i])
-                    cache.emplace(BlockTextureReadCache::Key(paths[i]), std::move(decoded[i]));
+                if (!paths[i].empty())
+                    cache.emplace(std::move(paths[i]), std::move(decoded[i]));
         }
 
         struct PrefetchGuard {
@@ -953,7 +949,7 @@ namespace perlin {
 
         VanillaDefinitions vanilla;
         if (!vanilla.Load(vanillaRpRoot, HardwareThreads() >= 4, [&](const std::string& terrainText) {
-                PrefetchTextures(vanillaRpRoot, terrainText);
+                PrefetchTextures(vanillaRpRoot, terrainText, fancy);
             }))
             return false;
         if (!EnsureNameTables(vanillaRpRoot))

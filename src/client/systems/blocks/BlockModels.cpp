@@ -1,6 +1,7 @@
 #include "client/systems/blocks/BlockModels.hpp"
 #include "util/FileIo.hpp"
 
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -59,21 +60,18 @@ namespace perlin {
         variants.resize(r.ok ? nVar : 0);
         for (uint32_t i = 0; i < nVar && r.ok; i++) {
             const uint16_t nq = r.Get<uint16_t>();
+            // The file has the fields of a quad up to the texture coordinates in their order in memory.
+            constexpr size_t kQuadBytes = 88;
+            static_assert(offsetof(ModelQuad, tex) == 6 && offsetof(ModelQuad, pos) == 8 &&
+                          offsetof(ModelQuad, uv) == 56 && offsetof(ModelQuad, tile) == kQuadBytes);
+            if (static_cast<size_t>(r.end - r.p) < nq * kQuadBytes) {
+                r.ok = false;
+                break;
+            }
             variants[i].resize(nq);
             for (ModelQuad& q : variants[i]) {
-                q.dir = r.Get<uint8_t>();
-                q.shadeDir = r.Get<uint8_t>();
-                q.cull = r.Get<int8_t>();
-                q.tint = r.Get<int8_t>();
-                q.shade = r.Get<uint8_t>();
-                q.light = r.Get<uint8_t>();
-                q.tex = r.Get<uint16_t>();
-                for (auto& v : q.pos)
-                    for (float& c : v)
-                        c = r.Get<float>();
-                for (auto& v : q.uv)
-                    for (float& c : v)
-                        c = r.Get<float>();
+                std::memcpy(&q, r.p, kQuadBytes);
+                r.p += kQuadBytes;
             }
         }
         const uint32_t nEnt = r.Get<uint32_t>();
