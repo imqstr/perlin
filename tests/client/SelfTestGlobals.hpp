@@ -23,6 +23,7 @@ namespace perlin::test {
         ui::McFont& mcFont = ui::McFont::Instance();
         ShaderPack& shaderPack = ShaderPack::Instance();
         BlockPalette& blockPalette = BlockPalette::Instance();
+        BlockRegistry& blockRegistry = BlockRegistry::Instance();
         LightRegistry& lightRegistry = LightRegistry::Instance();
         mods::ModManager& modManager = mods::ModManager::Instance();
         gpu::ModGpuHub& modGpuHub = gpu::ModGpuHub::Instance();

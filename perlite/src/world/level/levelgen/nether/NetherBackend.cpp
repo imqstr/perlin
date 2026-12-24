@@ -49,8 +49,11 @@ namespace perlin::server::nether {
                     const int index = TableIndex(biomes.At(x, z));
                     const uint8_t id = kGeneratorBiomes[static_cast<size_t>(index)].id;
                     out[n].SetBiome(x, z, static_cast<uint8_t>(index), id);
-                    std::fill_n(ids.begin() + CellIndex(x, 0, z), 16, id);
+                    ids[static_cast<size_t>(CellIndex(x, 0, z))] = id;
                 }
+            }
+            for (int y = 1; y < 16; ++y) {
+                std::copy_n(ids.begin(), 256, ids.begin() + y * 256);
             }
             for (int section = 0; section < kSections; ++section) {
                 out[n].SetBlockBiomes(section, ids.data());

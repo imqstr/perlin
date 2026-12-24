@@ -9,10 +9,13 @@ namespace perlin::server::mobs {
         def.health = 16.0f;
         def.speed = 0.42f;
         def.damage = 5.0f;
-        def.flags = mobflag::Hostile | mobflag::Panic | mobflag::Ranged;
+        def.flags = mobflag::Hostile | mobflag::Panic | mobflag::Ranged | mobflag::BabyLoot;
         def.tempt = "";
         def.drops = "";
         def.families = "piglin,baby_piglin,monster,mob";
+        def.held = "minecraft:crossbow";
+        def.heldElse = "minecraft:golden_sword";
+        def.heldOdds = 2;
         registry.Add(def, MobCategory::Hostile);
     }
 }

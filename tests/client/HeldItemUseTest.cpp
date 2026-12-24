@@ -136,7 +136,7 @@ namespace {
             session.BeginReplayMode("item-use-lifecycle", 7, 2193);
             MovementProtocolTestAccess::Initialize(session);
             MovementProtocolTestAccess::SettleColumn(session, 0, 0);
-            session.SetPose(0.5f, 64, 0.5f, 0, 0);
+            session.Movement().SetPose(0.5f, 64, 0.5f, 0, 0);
             player.ReplayPlace(0.5, 64, 0.5);
             proto::ItemRegistryPacket registry;
             int16_t id = 10;
@@ -166,7 +166,7 @@ namespace {
             session.InjectIncoming(ammo.kId, net::Encode(ammo));
             test::ReceiveHunger(session, 10);
             input.SetCaptured(true);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 net::ReadStream stream(body.data(), body.size());
                 if (id == proto::InventoryTransactionPacket::kId) {
                     proto::InventoryTransactionPacket packet;
@@ -203,7 +203,7 @@ namespace {
         }
 
         ~UseRig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Held(const proto::ItemV4& item, const std::string& name) {
@@ -218,11 +218,8 @@ namespace {
         }
 
         void AimAtSand() {
-            auto& palette = test::G().blockPalette;
-            const auto sandHash = BlockPalette::HashState("minecraft:sand", {});
-            palette.LearnName(sandHash, "minecraft:sand");
             session.NetLevel().EnsureChunk(0, 0);
-            session.NetLevel().SetBlock(1, 64, 1, palette.Intern(sandHash));
+            session.NetLevel().SetBlock(1, 64, 1, test::G().blockRegistry.Intern("minecraft:sand"));
             auto& aim = interactionPlayer.aimHit;
             aim.kind = AimHit::Kind::Block;
             aim.bx = 1;
@@ -710,15 +707,15 @@ namespace perlin::test {
             EXPECT_EQ(r.player.Equipped().selected, 1)
                 << "switching from a pearl to a wind charge respects the air-use delay";
             EXPECT_EQ(r.attempts, 1);
-            EXPECT_EQ(r.session.GetInventory().hotbar[0].count, 2);
+            EXPECT_EQ(r.session.Carried().inventory.hotbar[0].count, 2);
             interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
             r.Frame();
             EXPECT_TRUE(r.decoded)
                 << "holding right click throws from the new slot while the pearl is cooling down";
             EXPECT_EQ(r.attempts, 2);
-            EXPECT_EQ(r.session.GetInventory().hotbar[1].count, 2);
-            EXPECT_GT(r.session.ItemCooldownTicks("minecraft:ender_pearl"), 0);
-            EXPECT_EQ(r.session.ItemCooldownTicks("minecraft:wind_charge"), 10);
+            EXPECT_EQ(r.session.Carried().inventory.hotbar[1].count, 2);
+            EXPECT_GT(r.session.Cooldowns().Ticks("minecraft:ender_pearl"), 0);
+            EXPECT_EQ(r.session.Cooldowns().Ticks("minecraft:wind_charge"), 10);
             r.input.OnMouseWheel(1);
             r.Frame();
             r.input.OnMouseUp(Mouse::Right);
@@ -745,28 +742,28 @@ namespace perlin::test {
                 << "a thrown item predicts consumption/cooldown without entering timed use";
             EXPECT_FALSE(r.interactionPlayer.ItemInUse());
             EXPECT_EQ(r.starts, 0);
-            EXPECT_EQ(r.session.GetInventory().hotbar[0].count, 2);
-            EXPECT_EQ(r.session.ItemCooldownTicks(name), duration);
+            EXPECT_EQ(r.session.Carried().inventory.hotbar[0].count, 2);
+            EXPECT_EQ(r.session.Cooldowns().Ticks(name), duration);
             for (int tick = 1; tick < duration; ++tick) {
                 interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
                 r.Frame();
             }
-            EXPECT_EQ(r.session.GetInventory().hotbar[0].count, 2)
+            EXPECT_EQ(r.session.Carried().inventory.hotbar[0].count, 2)
                 << "retained held-throw attempts cannot consume another item while cooldown remains active";
-            EXPECT_EQ(r.session.ItemCooldownTicks(name), 1);
+            EXPECT_EQ(r.session.Cooldowns().Ticks(name), 1);
             EXPECT_EQ(r.starts, 0);
             interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
             r.Frame();
-            EXPECT_EQ(r.session.GetInventory().hotbar[0].count, 1)
+            EXPECT_EQ(r.session.Carried().inventory.hotbar[0].count, 1)
                 << "continued held use throws again after the locally predicted cooldown expires";
-            EXPECT_EQ(r.session.ItemCooldownTicks(name), duration);
+            EXPECT_EQ(r.session.Cooldowns().Ticks(name), duration);
             for (int tick = 0; tick < duration; ++tick) {
                 interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
                 r.Frame();
             }
-            EXPECT_TRUE(r.session.GetInventory().hotbar[0].Empty())
+            EXPECT_TRUE(r.session.Carried().inventory.hotbar[0].Empty())
                 << "last-item throwing empties the stack and does not create a post-use cooldown";
-            EXPECT_EQ(r.session.ItemCooldownTicks(name), 0);
+            EXPECT_EQ(r.session.Cooldowns().Ticks(name), 0);
             const int attempts = r.attempts;
             for (int tick = 0; tick < 5; ++tick) {
                 interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
@@ -817,7 +814,7 @@ namespace perlin::test {
             EXPECT_EQ(r.starts, 1);
             EXPECT_EQ(r.releases, 0);
             EXPECT_FALSE(r.interactionPlayer.ItemInUse());
-            EXPECT_FALSE(r.session.TakeChargedItemUseReset());
+            EXPECT_FALSE(r.session.Player().TakeChargedItemUseReset());
             r.input.OnMouseUp(Mouse::Right);
             r.Frame();
             r.input.OnMouseDown(Mouse::Right);

@@ -4,7 +4,7 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/renderer/SoftwareRayVolume.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 
 #include <algorithm>
@@ -21,7 +21,7 @@ namespace perlin::worldview {
     // for missing chunks, and never hold the world lock during material lookup.
     class SoftwareRayScene {
     public:
-        SoftwareRayScene(BlockPalette& palette, LightRegistry& lights) : palette(palette), lights(lights) {}
+        SoftwareRayScene(BlockRegistry& palette, LightRegistry& lights) : palette(palette), lights(lights) {}
 
         void Reset() {
             if (!valid)
@@ -62,7 +62,7 @@ namespace perlin::worldview {
             const bool shifted = next != origin;
             if (replace || shifted ||
                 (change != lastChange && now - lastRefresh >= std::chrono::milliseconds(125))) {
-                raw.resize(kCells);
+                raw.resize(kVolumeCells);
                 pixels.resize(kPixels);
                 const int dx = next[0] - origin[0], dy = next[1] - origin[1], dz = next[2] - origin[2];
                 struct Section {
@@ -115,11 +115,11 @@ namespace perlin::worldview {
                 }
                 Changes pending;
                 if (replace || shifted)
-                    pending.geometry.Include(0, kCells);
+                    pending.geometry.Include(0, kVolumeCells);
                 if (replace) {
                     sources = {};
                     materials.assign(kMaterials, Cell{0, 0, 0, 1});
-                    pending.materials.Include(kCells, kLightStart - kCells);
+                    pending.materials.Include(kVolumeCells, kLightStart - kVolumeCells);
                 } else if (shifted)
                     MoveOverlap(pixels.data(), sources, dx, dy, dz);
                 origin = next;
@@ -205,7 +205,7 @@ namespace perlin::worldview {
                                   &changes);
         }
 
-        BlockPalette& palette;
+        BlockRegistry& palette;
         LightRegistry& lights;
 
         rayvolume::Cell Classify(uint16_t id, const BlockLibrary& blocks, rayvolume::Cell* material) {

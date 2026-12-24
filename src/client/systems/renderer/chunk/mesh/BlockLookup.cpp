@@ -6,7 +6,7 @@ namespace perlin::mesh_detail {
                TexHas(t, "water_still");
     }
     static bool IsLavaName(uint16_t id) {
-        const std::string name = BlockPalette::Instance().Name(id);
+        const std::string name = BlockRegistry::Instance().Name(id);
         return name == "minecraft:lava" || name == "minecraft:flowing_lava";
     }
 
@@ -28,7 +28,7 @@ namespace perlin::mesh_detail {
 
         GeomInfo g;
         {
-            auto& pal = BlockPalette::Instance();
+            auto& pal = BlockRegistry::Instance();
             {
                 const std::string nm = pal.Name(id);
                 g.stoneStairs = nm == "minecraft:stone_stairs";
@@ -187,7 +187,7 @@ namespace perlin::mesh_detail {
         memo.Touch(id);
         auto& kind = memo.bambooKind[id];
         if (kind < 0) {
-            const auto& palette = BlockPalette::Instance();
+            const auto& palette = BlockRegistry::Instance();
             const auto name = palette.Name(id);
             if (name.empty())
                 return 0;
@@ -206,7 +206,7 @@ namespace perlin::mesh_detail {
     }
 
     // Bedrock leaves the post out of straight walls only, whatever the state says.
-    uint16_t ResolveWall(uint16_t id, BlockPalette& palette) {
+    uint16_t ResolveWall(uint16_t id, BlockRegistry& palette) {
         const GeomInfo& geometry = GeomFor(id);
         const auto& [east, west, south, north] = geometry.wallArm;
         const bool straight = (east && west && !south && !north) || (south && north && !east && !west);
@@ -219,9 +219,8 @@ namespace perlin::mesh_detail {
             auto states = palette.States(id);
             for (auto& [name, value] : states)
                 if (name == "wall_post_bit")
-                    value.i = 1;
-            std::ranges::sort(states, {}, &std::pair<std::string, BlockPalette::StateValue>::first);
-            resolved = palette.Intern(BlockPalette::HashState(palette.Name(id), states));
+                    value = NumberLike(value, 1);
+            resolved = palette.Intern(BlockNetworkHash(palette.Name(id), states));
         }
         return resolved;
     }
@@ -232,7 +231,7 @@ namespace perlin::mesh_detail {
             (static_cast<uint32_t>(self) << 17) | (static_cast<uint32_t>(other) << 1) | (selfUpper ? 1u : 0u);
         if (const auto it = memo.find(key); it != memo.end())
             return it->second;
-        BlockPalette& pal = BlockPalette::Instance();
+        BlockRegistry& pal = BlockRegistry::Instance();
         uint16_t result = self;
         const std::string name = pal.Name(self);
         if (pal.Name(other) == name) {
@@ -241,8 +240,7 @@ namespace perlin::mesh_detail {
             auto states = pal.States(self);
             const auto lowerStates = pal.States(lower);
             const auto upperStates = pal.States(upper);
-            const auto find = [](const std::vector<std::pair<std::string, BlockPalette::StateValue>>& v,
-                                 const char* k) -> const BlockPalette::StateValue* {
+            const auto find = [](const StateList& v, const char* k) -> const StateValue* {
                 for (const auto& e : v)
                     if (e.first == k)
                         return &e.second;
@@ -255,10 +253,7 @@ namespace perlin::mesh_detail {
                     if (const auto* v = find(src, e.first.c_str()))
                         e.second = *v;
             }
-            std::ranges::sort(states, [](const auto& a, const auto& b) {
-                return a.first < b.first;
-            });
-            result = pal.Intern(BlockPalette::HashState(name, states));
+            result = pal.Intern(BlockNetworkHash(name, states));
         }
         memo[key] = result;
         return result;
@@ -279,7 +274,7 @@ namespace perlin::mesh_detail {
             return known;
         int8_t m = -1;
         {
-            const std::string name = BlockPalette::Instance().Name(id);
+            const std::string name = BlockRegistry::Instance().Name(id);
             if (name.empty())
                 return 0;
             const std::string shortName = name.starts_with("minecraft:") ? name.substr(10) : name;
@@ -310,10 +305,10 @@ namespace perlin::mesh_detail {
         static KindMemo memo;
         int8_t m = memo.v[id].load(std::memory_order_relaxed);
         if (m < 0) {
-            BlockPalette& pal = BlockPalette::Instance();
+            BlockRegistry& pal = BlockRegistry::Instance();
             const std::string name = pal.Name(id);
             m = name.size() > 5 && name.compare(name.size() - 5, 5, "_door") == 0 &&
-                        pal.BlockHasProperty(name, "door_hinge_bit")
+                        pal.HasProperty(name, "door_hinge_bit")
                     ? 1
                     : 0;
             memo.v[id].store(m, std::memory_order_relaxed);
@@ -340,10 +335,10 @@ namespace perlin::mesh_detail {
                                app->bottom && app->overlayTile && app->overlayFrac > 0;
             }
             if (!geo && !layeredGrass && !geometry.kelp && library->Models().Loaded()) {
-                const BlockPalette& pal = BlockPalette::Instance();
-                geo = library->Models().Find(pal.NetworkId(id));
+                const BlockRegistry& pal = BlockRegistry::Instance();
+                geo = library->Models().Find(pal.Hash(id));
                 if (!geo)
-                    if (const int32_t current = pal.CurrentHash(id); current != pal.NetworkId(id))
+                    if (const int32_t current = pal.CurrentHash(id); current != pal.Hash(id))
                         geo = library->Models().Find(current);
             }
             m.model[id] = geo;
@@ -358,7 +353,7 @@ namespace perlin::mesh_detail {
         if (slot < 0) {
             const BlockAppearance* a = library ? LookupApp(library, id) : nullptr;
             slot = a && (IsWaterTex(a->texTop) || IsWaterTex(a->texSide)) ? 1 : (a && IsLavaName(id) ? 2 : 0);
-            if (!slot && BlockPalette::Instance().Name(id) == "minecraft:bubble_column")
+            if (!slot && BlockRegistry::Instance().Name(id) == "minecraft:bubble_column")
                 slot = 1;
         }
         return slot;
@@ -385,7 +380,7 @@ namespace perlin::mesh_detail {
     }
 
     static bool LightsByShape(uint16_t id) {
-        std::string n = BlockPalette::Instance().Name(id);
+        std::string n = BlockRegistry::Instance().Name(id);
         if (n.starts_with("minecraft:"))
             n.erase(0, 10);
         auto ends = [&](const char* s) {
@@ -404,7 +399,7 @@ namespace perlin::mesh_detail {
         IdMemo& m = Memo();
         m.Touch(id);
         if (m.leaves[id] < 0)
-            m.leaves[id] = BlockPalette::Instance().Name(id).contains("leaves") ? 1 : 0;
+            m.leaves[id] = BlockRegistry::Instance().Name(id).contains("leaves") ? 1 : 0;
         return m.leaves[id] == 1;
     }
     float AoShadeUncached(const BlockCache& cache, BlockLibrary* library, int x, int y, int z) {
@@ -416,7 +411,7 @@ namespace perlin::mesh_detail {
         IdMemo& m = Memo();
         m.Touch(id);
         if (m.ao[id] < 0) {
-            const std::string name = BlockPalette::Instance().Name(id);
+            const std::string name = BlockRegistry::Instance().Name(id);
             const BlockAppearance* a = library ? LookupApp(library, id) : nullptr;
             const bool cube =
                 a && a->shape == BlockAppearance::Shape::Cube && (a->top | a->side | a->bottom) != 0;
@@ -438,7 +433,7 @@ namespace perlin::mesh_detail {
         liquid.assign(n, 0);
         anyLiquid = false;
         solid.assign(n, 0);
-        biome.assign(static_cast<size_t>(yRows) * kBiomeWidth * kBiomeWidth, Chunk::DEFAULT_BIOME);
+        biome.assign(static_cast<size_t>(yRows) * kBiomeWidth * kBiomeWidth, kDefaultBiome);
         aoCell.assign(n, 0xFF);
         const Chunk* around[3][3];
         for (int dz = 0; dz < 3; dz++)

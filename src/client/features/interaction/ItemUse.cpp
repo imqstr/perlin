@@ -112,7 +112,7 @@ namespace perlin::interaction {
             UpdateTechnicalBlocks(held, creative, live);
         UpdateAim(f, spectator, creative);
         ApplyTouchActions();
-        if (live && live->TakeBlockNamesLearned()) {
+        if (live && live->BlockChanges().TakeNamesLearned()) {
             MesherInvalidateCaches();
             live->NetLevel().MarkAllDirty();
         }
@@ -137,7 +137,7 @@ namespace perlin::interaction {
         if (!live || f.localPaused)
             StopItemUse();
         if (live)
-            live->SetUseOffhand(false);
+            live->Carried().useOffhand = false;
         aimHit = AimHit{};
         StopHeldBuilding(live);
         if (live && replayPlaying())
@@ -238,7 +238,7 @@ namespace perlin::interaction {
                     return false;
                 bool loaded = false;
                 const uint16_t id = live->NetLevel().GetBlock(p.x, p.y, p.z, loaded);
-                return blockuse::IsReplaceableCell(loaded, id, blockPalette.Name(id));
+                return blockuse::IsReplaceableCell(loaded, id, blockPalette.Registry().Name(id));
             },
             creative);
         AimHit aim = aimHit;
@@ -275,7 +275,7 @@ namespace perlin::interaction {
         const auto nameAt = [&](glm::ivec3 cell) {
             bool loaded = false;
             const uint16_t id = level.GetBlock(cell.x, cell.y, cell.z, loaded);
-            return loaded ? blockPalette.Name(id) : std::string();
+            return loaded ? blockPalette.Registry().Name(id) : std::string();
         };
         static constexpr glm::ivec3 kBeside[6] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                                   {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
@@ -286,10 +286,10 @@ namespace perlin::interaction {
         // prevent opening a chest.
         const blockuse::Result result = blockuse::Classify(
             clickedName,
-            blockuse::TakesUse(
-                clickedName,
-                blockPalette.StateInt(level.GetBlock(cell.x, cell.y, cell.z), "respawn_anchor_charge", 0),
-                held.name),
+            blockuse::TakesUse(clickedName,
+                               blockPalette.Registry().StateInt(level.GetBlock(cell.x, cell.y, cell.z),
+                                                                "respawn_anchor_charge", 0),
+                               held.name),
             nameAt(cell + kBeside[std::clamp(click.aim.face, 0, 5)]), clicked, click.aim.face, holdsItem,
             holdsBlock, player.Sneaking(),
             live && held.name == "minecraft:brush" && !live->HeldItemUseOnCooldown());
@@ -415,7 +415,7 @@ namespace perlin::interaction {
         CustomItemDef custom;
         const bool throwable =
             RepeatsAirUse(held.name) || (serverBlocks.Item(held.name, custom) && custom.repeatsAirUse);
-        const auto inventory = live.GetEquipment();
+        const auto& inventory = live.Carried().inventory;
         const auto& remaining = player.Actor().get<HeldItem>().hand == Hand::Off
                                     ? inventory.offhand
                                     : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
@@ -436,13 +436,13 @@ namespace perlin::interaction {
     Hand Player::UseHand(GameSession* live) const {
         if (const auto* use = ItemInUse())
             return use->item.hand;
-        const bool parity = live && live->BedrockOffhandParity();
+        const bool parity = live && live->Carried().offhandParity;
         std::string targetName;
         if (parity && aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
             const auto id = live->NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
             if (loaded)
-                targetName = blockPalette.Name(id);
+                targetName = blockPalette.Registry().Name(id);
         }
         return offhand::UseOffhand(player.Equipped().held(), player.Equipped().offhand, parity, targetName)
                    ? Hand::Off
@@ -458,7 +458,7 @@ namespace perlin::interaction {
 
     const ui::HudItem& Player::SettleHeldUse(GameSession* live, Hand hand) {
         if (live)
-            live->SetUseOffhand(hand == Hand::Off);
+            live->Carried().useOffhand = hand == Hand::Off;
         HoldItem(hand);
         Run(settleUse);
         EndUse(live);
@@ -470,26 +470,26 @@ namespace perlin::interaction {
             movement::setFlag<Flag>(*player.Actor().registry(), player.Actor(), on);
         };
         set(StartsOnPress{}, StartsBeforeMovement(live, held.name));
-        set(ServerStoppedUse{}, live.TakeServerStoppedUsingItem());
+        set(ServerStoppedUse{}, live.Player().TakeServerStoppedUsingItem());
         // The event can precede the inventory update that loads the crossbow.
-        set(CrossbowCharged{}, live.HeldItemIsChargedCrossbow() && live.TakeChargedItemUseReset());
+        set(CrossbowCharged{}, live.HeldItemIsChargedCrossbow() && live.Player().TakeChargedItemUseReset());
     }
 
     bool Player::CanEat(const GameSession& live, const std::string& name) const {
         const auto mode = SessionGameMode(live);
         const bool may =
             mode == ui::GameMode::Creative ? name == "minecraft:potion" : mode != ui::GameMode::Spectator;
-        return may && ui::CanEatNow(name, static_cast<int>(std::lround(live.GetVitals().hunger)));
+        return may && ui::CanEatNow(name, static_cast<int>(std::lround(live.Player().vitals.hunger)));
     }
 
     bool Player::AimTakesUse(GameSession& live, const std::string& name) const {
         if (aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
             const uint16_t id = live.NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
-            return !loaded ||
-                   (!player.Sneaking() &&
-                    blockuse::TakesUse(blockPalette.Name(id),
-                                       blockPalette.StateInt(id, "respawn_anchor_charge", 0), name));
+            return !loaded || (!player.Sneaking() &&
+                               blockuse::TakesUse(
+                                   blockPalette.Registry().Name(id),
+                                   blockPalette.Registry().StateInt(id, "respawn_anchor_charge", 0), name));
         }
         if (aimHit.kind == AimHit::Kind::Entity) {
             entity::Entity target;
@@ -508,7 +508,7 @@ namespace perlin::interaction {
         if (!live.CanStartUsingHeldItem(false) || live.HeldItemUseOnCooldown())
             return false;
         if (name == "minecraft:shield")
-            return live.BedrockOffhandParity();
+            return live.Carried().offhandParity;
         if (name == "minecraft:bow") {
             // Drawing at a player uses the bow just as aiming into empty space does.
             entity::Entity target;
@@ -554,12 +554,12 @@ namespace perlin::interaction {
                            name == "minecraft:ominous_bottle" || name == "minecraft:bow" ||
                            name == "minecraft:crossbow" || name == "minecraft:trident" ||
                            name == "minecraft:spyglass" || name == "minecraft:brush" ||
-                           (live->BedrockOffhandParity() && name == "minecraft:shield");
+                           (live->Carried().offhandParity && name == "minecraft:shield");
         player.SetItemSlow(slows, 0, false, customUse ? custom.useMovementModifier : 0.35f);
     }
 
     int Player::HeldUseDuration(const ui::HudItem& held, const GameSession& live) const {
-        if ((held.name == "minecraft:shield" && live.BedrockOffhandParity()) ||
+        if ((held.name == "minecraft:shield" && live.Carried().offhandParity) ||
             held.name == "minecraft:brush" || bedrock::FindSpear(held.name))
             return kUseUntilReleased;
         if (held.name == "minecraft:crossbow")

@@ -1,386 +1,178 @@
 #include "world/level/chunk/Chunk.hpp"
 
-#include "world/level/block/Blocks.hpp"
 #include "util/Nbt.hpp"
-#include "world/level/levelgen/GeneratorBiomes.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/level/block/PistonArm.hpp"
+#include "world/level/chunk/ChunkCodec.hpp"
+
+#include <algorithm>
 #include <mutex>
 #include <string_view>
 
-#include <algorithm>
-#include <map>
-#include <unordered_map>
-
 namespace perlin::server {
     namespace {
-        void PutVarint(std::vector<uint8_t>& o, uint32_t v) {
-            while (v >= 0x80) {
-                o.push_back(static_cast<uint8_t>((v & 0x7F) | 0x80));
-                v >>= 7;
-            }
-            o.push_back(static_cast<uint8_t>(v));
+        bool Inside(int x, int y, int z) {
+            return x >= 0 && x < 16 && z >= 0 && z < 16 && y >= kMinY && y < kMinY + kHeight;
         }
-
-        void PutZigzag(std::vector<uint8_t>& o, int32_t v) {
-            PutVarint(o, (static_cast<uint32_t>(v) << 1) ^ static_cast<uint32_t>(v >> 31));
+        size_t SectionOf(int y) {
+            return static_cast<size_t>((y - kMinY) >> 4);
         }
-
-        unsigned BitsFor(size_t paletteSize) {
-            unsigned need = 0;
-            while ((1u << need) < paletteSize)
-                need++;
-            return need == 0   ? 0
-                   : need <= 1 ? 1
-                   : need <= 2 ? 2
-                   : need <= 3 ? 3
-                   : need <= 4 ? 4
-                   : need <= 5 ? 5
-                   : need <= 6 ? 6
-                   : need <= 8 ? 8
-                               : 16;
-        }
-
-        // One paletted storage: header, the packed indices (little-endian words), then the palette.
-        void WritePalette(std::vector<uint8_t>& out, const int32_t* palette, size_t paletteSize,
-                          const uint16_t* idx) {
-            const unsigned bits = BitsFor(paletteSize);
-            out.push_back(static_cast<uint8_t>((bits << 1) | 1));
-            if (bits == 0) {
-                PutZigzag(out, palette[0]);
-                return;
+        void SetCell(Cells16& cells, int cell, uint16_t block, uint16_t rest, bool packed) {
+            if (cells.Empty()) {
+                if (packed)
+                    cells.Fill(rest);
+                else
+                    cells.FillPlain(rest);
             }
-            const unsigned perWord = 32 / bits;
-            const unsigned words = (kCells + perWord - 1) / perWord;
-            const size_t at = out.size();
-            out.resize(at + static_cast<size_t>(words) * 4);
-            uint8_t* dst = out.data() + at;
-            unsigned i = 0;
-            for (unsigned w = 0; w < words; w++) {
-                uint32_t word = 0;
-                for (unsigned k = 0; k < perWord && i < static_cast<unsigned>(kCells); k++, i++)
-                    word |= static_cast<uint32_t>(idx[i]) << (k * bits);
-                dst[0] = static_cast<uint8_t>(word);
-                dst[1] = static_cast<uint8_t>(word >> 8);
-                dst[2] = static_cast<uint8_t>(word >> 16);
-                dst[3] = static_cast<uint8_t>(word >> 24);
-                dst += 4;
-            }
-            PutZigzag(out, static_cast<int32_t>(paletteSize));
-            for (size_t k = 0; k < paletteSize; k++)
-                PutZigzag(out, palette[k]);
-        }
-
-        // A storage of arbitrary values; the palette is in order of first appearance.
-        void WriteStorage(std::vector<uint8_t>& out, const std::array<int32_t, kCells>& values) {
-            static thread_local std::vector<int32_t> palette;
-            static thread_local std::unordered_map<int32_t, uint32_t> lookup;
-            palette.clear();
-            lookup.clear();
-            std::array<uint16_t, kCells> idx;
-            int32_t lastValue = values[0];
-            uint32_t lastIndex = 0;
-            palette.push_back(lastValue);
-            for (int i = 0; i < kCells; i++) {
-                const int32_t v = values[static_cast<size_t>(i)];
-                if (v != lastValue) {
-                    uint32_t found = UINT32_MAX;
-                    if (palette.size() <= 24) {
-                        for (uint32_t k = 0; k < palette.size(); k++)
-                            if (palette[k] == v) {
-                                found = k;
-                                break;
-                            }
-                    } else {
-                        if (lookup.empty())
-                            for (uint32_t k = 0; k < palette.size(); k++)
-                                lookup.emplace(palette[k], k);
-                        if (const auto it = lookup.find(v); it != lookup.end())
-                            found = it->second;
-                    }
-                    if (found == UINT32_MAX) {
-                        found = static_cast<uint32_t>(palette.size());
-                        palette.push_back(v);
-                        if (!lookup.empty())
-                            lookup.emplace(v, found);
-                    }
-                    lastValue = v;
-                    lastIndex = found;
-                }
-                idx[static_cast<size_t>(i)] = static_cast<uint16_t>(lastIndex);
-            }
-            WritePalette(out, palette.data(), palette.size(), idx.data());
-        }
-
-        // A section of block ids. The palette is built on the ids, and only its entries are turned into
-        // network hashes; the bytes are the same as writing the hashes of every cell.
-        void WriteBlocks(std::vector<uint8_t>& out, const std::array<uint16_t, kCells>& cells,
-                         const BlockRegistry& blocks) {
-            static thread_local std::vector<int32_t> slotOf(0x10000, -1);
-            static thread_local std::vector<uint16_t> ids;
-            static thread_local std::vector<int32_t> palette;
-            ids.clear();
-            std::array<uint16_t, kCells> idx;
-            for (int i = 0; i < kCells; i++) {
-                const uint16_t id = cells[static_cast<size_t>(i)];
-                int32_t& slot = slotOf[id];
-                if (slot < 0) {
-                    slot = static_cast<int32_t>(ids.size());
-                    ids.push_back(id);
-                }
-                idx[static_cast<size_t>(i)] = static_cast<uint16_t>(slot);
-            }
-            palette.resize(ids.size());
-            bool distinct = true;
-            for (size_t k = 0; k < ids.size(); k++) {
-                palette[k] = blocks.Hash(ids[k]);
-                slotOf[ids[k]] = -1;
-            }
-            if (palette.size() > 1) {
-                std::vector<int32_t> sorted = palette;
-                std::ranges::sort(sorted);
-                distinct = std::ranges::adjacent_find(sorted) == sorted.end();
-            }
-            if (distinct) {
-                WritePalette(out, palette.data(), palette.size(), idx.data());
-                return;
-            }
-            // Two ids with one network hash share a palette entry.
-            std::array<int32_t, kCells> values;
-            for (int i = 0; i < kCells; i++)
-                values[static_cast<size_t>(i)] = blocks.Hash(cells[static_cast<size_t>(i)]);
-            WriteStorage(out, values);
+            cells.Set(cell, block);
         }
     }
 
     uint16_t ChunkColumn::Get(int x, int y, int z) const {
-        if (x < 0 || x > 15 || z < 0 || z > 15 || y < kMinY || y >= kMinY + kHeight)
-            return 0;
-        const Section& s = sections[static_cast<size_t>((y - kMinY) >> 4)];
-        return s.cells ? (*s.cells)[static_cast<size_t>(CellIndex(x, y - kMinY, z))] : s.uniform;
+        if (!Inside(x, y, z))
+            return BlockRegistry::kAir;
+        const SectionPtr& s = sections[SectionOf(y)];
+        return s ? s->Block(CellIndex(x, y, z)) : BlockRegistry::kAir;
     }
 
     void ChunkColumn::Set(int x, int y, int z, uint16_t block) {
-        if (x < 0 || x > 15 || z < 0 || z > 15 || y < kMinY || y >= kMinY + kHeight)
+        if (!Inside(x, y, z))
             return;
-        Section& s = sections[static_cast<size_t>((y - kMinY) >> 4)];
-        if (!s.cells) {
-            if (s.uniform == block)
-                return;
-            s.cells = std::make_unique<std::array<uint16_t, kCells>>();
-            s.cells->fill(s.uniform);
-        }
-        (*s.cells)[static_cast<size_t>(CellIndex(x, y - kMinY, z))] = block;
+        SectionPtr& s = sections[SectionOf(y)];
+        if (const ChunkSection& now = s ? *s : kEmpty; now.Uniform() && now.uniform == block)
+            return;
+        ChunkSection& own = OwnSection(s);
+        SetCell(own.blocks, CellIndex(x, y, z), block, own.uniform, packed);
         version++;
     }
 
     uint16_t ChunkColumn::GetLiquid(int x, int y, int z) const {
-        if (x < 0 || x > 15 || z < 0 || z > 15 || y < kMinY || y >= kMinY + kHeight)
-            return 0;
-        const auto& layer = liquids[static_cast<size_t>((y - kMinY) >> 4)];
-        return layer ? (*layer)[static_cast<size_t>(CellIndex(x, y - kMinY, z))] : BlockRegistry::kAir;
+        if (!Inside(x, y, z))
+            return BlockRegistry::kAir;
+        const SectionPtr& s = sections[SectionOf(y)];
+        return s ? s->Liquid(CellIndex(x, y, z)) : BlockRegistry::kAir;
     }
 
     void ChunkColumn::SetLiquid(int x, int y, int z, uint16_t block) {
-        if (x < 0 || x > 15 || z < 0 || z > 15 || y < kMinY || y >= kMinY + kHeight)
+        if (!Inside(x, y, z))
             return;
-        auto& layer = liquids[static_cast<size_t>((y - kMinY) >> 4)];
-        if (!layer) {
-            if (block == BlockRegistry::kAir)
-                return;
-            layer = std::make_unique<std::array<uint16_t, kCells>>();
-            layer->fill(BlockRegistry::kAir);
-        }
-        (*layer)[static_cast<size_t>(CellIndex(x, y - kMinY, z))] = block;
-        if (block == BlockRegistry::kAir && std::all_of(layer->begin(), layer->end(), [](uint16_t v) {
-                return v == BlockRegistry::kAir;
-            }))
-            layer.reset();
+        SectionPtr& s = sections[SectionOf(y)];
+        if (block == BlockRegistry::kAir && (!s || s->liquid.Empty()))
+            return;
+        Cells16& liquid = OwnSection(s).liquid;
+        SetCell(liquid, CellIndex(x, y, z), block, BlockRegistry::kAir, packed);
+        if (block == BlockRegistry::kAir && liquid.AllZero(0, kCells))
+            liquid.Reset();
         version++;
     }
 
-    void ChunkColumn::SetLiquidSection(int section, const uint16_t* cells) {
-        auto& layer = liquids[static_cast<size_t>(section)];
-        if (!cells || std::all_of(cells, cells + kCells, [](uint16_t v) {
-                return v == BlockRegistry::kAir;
-            })) {
-            layer.reset();
+    void ChunkColumn::FillSection(int section, uint16_t block) {
+        SectionPtr& s = sections[static_cast<size_t>(section)];
+        if (!s && block == BlockRegistry::kAir)
             return;
-        }
-        if (!layer)
-            layer = std::make_unique<std::array<uint16_t, kCells>>();
-        std::copy(cells, cells + kCells, layer->begin());
+        ChunkSection& own = OwnSection(s);
+        own.blocks.Reset();
+        own.uniform = block;
     }
 
-    uint8_t ChunkColumn::QuartBiome(int qx, int qy, int qz) const {
-        if (blockBiomes[static_cast<size_t>(qy / 4)].present)
-            return GeneratorBiomeOf(QuartNet(qx, qy, qz));
-        return hasQuartBiomes ? quartBiomes[static_cast<size_t>(QuartIndex(qx, qy, qz))]
-                              : genBiomes[static_cast<size_t>((qx * 4 + 1) * 16 + qz * 4 + 1)];
+    void ChunkColumn::SetSection(int section, const uint16_t* cells) {
+        if (std::all_of(cells, cells + kCells, [&](uint16_t id) {
+                return id == cells[0];
+            })) {
+            FillSection(section, cells[0]);
+            return;
+        }
+        Cells16& blocks = OwnSection(sections[static_cast<size_t>(section)]).blocks;
+        if (packed)
+            blocks.Load(cells);
+        else
+            blocks.LoadPlain(cells);
+    }
+
+    void ChunkColumn::SetSection(int section, SectionBlocks&& blocks) {
+        SectionPtr& s = sections[static_cast<size_t>(section)];
+        if (!s && blocks.Uniform() && blocks.uniform == BlockRegistry::kAir && blocks.liquid.Empty())
+            return;
+        static_cast<SectionBlocks&>(OwnSection(s)) = std::move(blocks);
+    }
+
+    void ChunkColumn::Pack() {
+        for (SectionPtr& section : sections)
+            PackSection(section);
+        packed = true;
     }
 
     uint8_t ChunkColumn::BlockNetBiome(int x, int y, int z) const {
-        x = std::clamp(x, 0, 15);
-        z = std::clamp(z, 0, 15);
-        const int ry = std::clamp(y - kMinY, 0, kHeight - 1);
-        const auto& b = blockBiomes[static_cast<size_t>(ry >> 4)];
-        if (b.present)
-            return b.cells ? (*b.cells)[static_cast<size_t>(CellIndex(x, ry, z))] : b.uniform;
-        if (hasQuartBiomes)
-            return quartNet[static_cast<size_t>(QuartIndex(x >> 2, ry >> 2, z >> 2))];
-        return NetBiome(x, z);
+        y = std::clamp(y, kMinY, kMinY + kHeight - 1);
+        const SectionPtr& s = sections[SectionOf(y)];
+        return s ? s->Biome(CellIndex(std::clamp(x, 0, 15), y, std::clamp(z, 0, 15))) : kDefaultBiome;
     }
 
+    // Top down, layer by layer, in the order they are first seen.
     std::vector<uint8_t> ChunkColumn::DecorationBiomes() const {
         std::array<bool, 256> seen{};
         std::vector<uint8_t> result;
-        auto add = [&](uint8_t id) {
+        const auto add = [&](uint8_t id) {
             if (!seen[id]) {
                 seen[id] = true;
                 result.push_back(id);
             }
         };
-        bool surfaceVisited = false;
+        if (!hasBlockBiomes) {
+            for (const uint8_t id : netBiomes)
+                add(id);
+            return result;
+        }
         for (int section = kSections - 1; section >= 0; --section) {
-            const auto& b = blockBiomes[static_cast<size_t>(section)];
-            if (b.present) {
-                if (!b.cells) {
-                    add(b.uniform);
-                    continue;
-                }
-                for (int y = 15; y >= 0; --y)
-                    for (int x = 0; x < 16; ++x)
-                        for (int z = 0; z < 16; ++z)
-                            add((*b.cells)[CellIndex(x, y, z)]);
-            } else if (hasQuartBiomes) {
-                for (int y = 3; y >= 0; --y)
-                    for (int x = 0; x < 4; ++x)
-                        for (int z = 0; z < 4; ++z)
-                            add(quartNet[QuartIndex(x, section * 4 + y, z)]);
-            } else if (!surfaceVisited) {
-                for (const auto id : netBiomes)
-                    add(id);
-                surfaceVisited = true;
+            const ChunkSection& s = SectionAt(section);
+            if (!s.biomes) {
+                add(s.uniformBiome);
+                continue;
             }
+            for (int y = 15; y >= 0; --y)
+                for (int x = 0; x < 16; ++x)
+                    for (int z = 0; z < 16; ++z)
+                        add(s.Biome(CellIndex(x, y, z)));
         }
         return result;
     }
 
     void ChunkColumn::FillBlockBiomes(int section, uint8_t networkId) {
-        auto& b = blockBiomes[static_cast<size_t>(section)];
-        b.present = true;
-        b.uniform = networkId;
-        b.cells.reset();
+        OwnSection(sections[static_cast<size_t>(section)]).FillBiomes(networkId);
         hasBlockBiomes = true;
     }
 
-    void ChunkColumn::SetBlockBiomes(int section, const uint8_t* ids) {
-        FillBlockBiomes(section, ids[0]);
-        if (std::all_of(ids, ids + kCells, [&](uint8_t id) {
-                return id == ids[0];
-            }))
-            return;
-        auto& b = blockBiomes[static_cast<size_t>(section)];
-        b.cells = std::make_unique<std::array<uint8_t, kCells>>();
-        std::copy_n(ids, kCells, b.cells->begin());
+    void ChunkColumn::SetBlockBiomes(int section, const uint8_t* networkIds) {
+        OwnSection(sections[static_cast<size_t>(section)]).SetBiomes(networkIds);
+        hasBlockBiomes = true;
     }
 
     ChunkColumn ChunkColumn::Clone() const {
-        ChunkColumn c;
-        for (size_t i = 0; i < sections.size(); i++) {
-            c.sections[i].uniform = sections[i].uniform;
-            if (sections[i].cells)
-                c.sections[i].cells = std::make_unique<std::array<uint16_t, kCells>>(*sections[i].cells);
-        }
-        for (size_t i = 0; i < liquids.size(); i++)
-            if (liquids[i])
-                c.liquids[i] = std::make_unique<std::array<uint16_t, kCells>>(*liquids[i]);
-        c.genBiomes = genBiomes;
-        c.netBiomes = netBiomes;
-        c.quartBiomes = quartBiomes;
-        c.quartNet = quartNet;
-        c.hasQuartBiomes = hasQuartBiomes;
-        c.hasBlockBiomes = hasBlockBiomes;
-        for (size_t i = 0; i < blockBiomes.size(); ++i) {
-            c.blockBiomes[i].present = blockBiomes[i].present;
-            c.blockBiomes[i].uniform = blockBiomes[i].uniform;
-            if (blockBiomes[i].cells)
-                c.blockBiomes[i].cells = std::make_unique<std::array<uint8_t, kCells>>(*blockBiomes[i].cells);
-        }
-        c.version = version;
-        c.generated = generated;
-        return c;
+        ChunkColumn copy = *this;
+        copy.generatedNow = false;
+        return copy;
     }
 
-    void ChunkColumn::FillSection(int section, uint16_t block) {
-        Section& s = sections[static_cast<size_t>(section)];
-        s.cells.reset();
-        s.uniform = block;
-    }
-
-    void ChunkColumn::SetSection(int section, const uint16_t* cells) {
-        Section& s = sections[static_cast<size_t>(section)];
-        if (std::all_of(cells, cells + kCells, [&](uint16_t v) {
-                return v == cells[0];
-            })) {
-            FillSection(section, cells[0]);
-            return;
-        }
-        if (!s.cells)
-            s.cells = std::make_unique<std::array<uint16_t, kCells>>();
-        std::copy(cells, cells + kCells, s.cells->begin());
+    size_t ChunkColumn::Bytes() const {
+        size_t bytes = sizeof(*this) + generated.capacity() * sizeof(GeneratedExtra);
+        for (const GeneratedExtra& extra : generated)
+            bytes += extra.text.capacity();
+        for (const SectionPtr& section : sections)
+            if (section)
+                bytes += section->Bytes();
+        return bytes;
     }
 
     void ChunkColumn::EncodeNetwork(std::vector<uint8_t>& out, int dimension) const {
-        const BlockRegistry& blocks = BlockRegistry::Instance();
         const DimensionRange range = RangeOf(dimension);
-        const int first = range.FirstSection(), count = range.SectionCount();
-        std::array<int32_t, kCells> values;
-        out.reserve(out.size() + static_cast<size_t>(count) * 2200 + 2048);
-        for (int sec = first; sec < first + count; sec++) {
-            const Section& s = sections[static_cast<size_t>(sec)];
-            const auto& liquid = liquids[static_cast<size_t>(sec)];
-            out.push_back(9);
-            out.push_back(liquid ? 2 : 1);
-            out.push_back(static_cast<uint8_t>(static_cast<int8_t>((kMinY >> 4) + sec)));
-            if (s.cells) {
-                WriteBlocks(out, *s.cells, blocks);
-            } else {
-                out.push_back(1); // no bits per cell: the one palette entry follows
-                PutZigzag(out, blocks.Hash(s.uniform));
-            }
-            if (liquid)
-                WriteBlocks(out, *liquid, blocks);
-        }
-        if (!hasQuartBiomes && !hasBlockBiomes) {
-            for (int x = 0; x < 16; ++x)
-                for (int z = 0; z < 16; ++z)
-                    for (int y = 0; y < 16; ++y)
-                        values[CellIndex(x, y, z)] = NetBiome(x, z);
-            const size_t begin = out.size();
-            WriteStorage(out, values);
-            // Store a separate copy before extending the output vector.
-            const std::vector<uint8_t> encoded(out.begin() + begin, out.end());
-            for (int sec = 1; sec < count; ++sec)
-                out.insert(out.end(), encoded.begin(), encoded.end());
-        } else {
-            for (int sec = first; sec < first + count; ++sec) {
-                const auto& biome = blockBiomes[static_cast<size_t>(sec)];
-                if (biome.present && !biome.cells) {
-                    out.push_back(1);
-                    PutZigzag(out, biome.uniform);
-                    continue;
-                }
-                if (biome.present) {
-                    std::copy(biome.cells->begin(), biome.cells->end(), values.begin());
-                } else {
-                    for (int x = 0; x < 16; ++x)
-                        for (int z = 0; z < 16; ++z)
-                            for (int y = 0; y < 16; ++y)
-                                values[CellIndex(x, y, z)] = BlockNetBiome(x, kMinY + sec * 16 + y, z);
-                }
-                WriteStorage(out, values);
-            }
-        }
+        const int first = range.FirstSection(), end = first + range.SectionCount();
+        out.reserve(out.size() + static_cast<size_t>(range.SectionCount()) * 2200 + 2048);
+        for (int section = first; section < end; section++)
+            ChunkCodec::WriteSubChunk(out, (kMinY >> 4) + section, SectionAt(section), [](uint16_t id) {
+                return BlockRegistry::Instance().Hash(id);
+            });
+        for (int section = first; section < end; section++)
+            ChunkCodec::WriteBiomes(out, SectionAt(section));
         out.push_back(0);
     }
 }
@@ -526,13 +318,13 @@ namespace perlin::server {
         const BlockRegistry& blocks = BlockRegistry::Instance();
         const DimensionRange range = RangeOf(dimension);
         for (int sec = range.FirstSection(); sec < range.FirstSection() + range.SectionCount(); sec++) {
-            const auto& s = column.SectionAt(sec);
-            if (!s.cells) {
-                if (s.uniform == BlockRegistry::kAir || !*ActorIdCached(s.uniform, blocks))
-                    continue;
-            }
+            const ChunkSection& s = column.SectionAt(sec);
+            if (!s.MayContain([&](uint16_t block) {
+                    return block != BlockRegistry::kAir && *ActorIdCached(block, blocks);
+                }))
+                continue;
             for (int i = 0; i < kCells; i++) {
-                const uint16_t b = s.cells ? (*s.cells)[static_cast<size_t>(i)] : s.uniform;
+                const uint16_t b = s.Block(SwapOrder(i));
                 if (b == BlockRegistry::kAir)
                     continue;
                 const char* id = ActorIdCached(b, blocks);

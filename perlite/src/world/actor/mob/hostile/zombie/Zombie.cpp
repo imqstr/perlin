@@ -9,10 +9,11 @@ namespace perlin::server::mobs {
         def.health = 20.0f;
         def.speed = 0.23f;
         def.damage = 3.0f;
-        def.flags = mobflag::Hostile | mobflag::Burns;
+        def.flags = mobflag::Hostile | mobflag::Burns | mobflag::BabyLoot;
         def.tempt = "";
         def.drops = "rotten_flesh:0:2:1;iron_ingot:1:1:0.025";
         def.families = "zombie,undead,monster,mob";
+        def.forgetTicks = 340;
         registry.Add(def, MobCategory::Hostile);
     }
 }

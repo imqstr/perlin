@@ -22,7 +22,7 @@ TEST(JavaColumnBatch, MatchesSingleBlockWrites) {
                 }
         Chunk reference, optimized;
         reference.SetSection(4, reordered.data());
-        optimized.SetSection(4, Chunk::PrepareJavaSection(native.data()));
+        optimized.SetSection(4, SectionBlocks::FromCells(native.data()));
         for (int y = 0; y < 16; ++y)
             for (int z = 0; z < 16; ++z)
                 for (int x = 0; x < 16; ++x)
@@ -46,7 +46,7 @@ TEST(JavaColumnBatch, WritesTheWholeColumn) {
     JavaChunkLight lighting;
     lighting.sections[1] = light;
     std::vector<Level::JavaColumnSection> column;
-    column.push_back({1, Chunk::PrepareJavaSection(block->data()), biome});
+    column.push_back({1, SectionBlocks::FromCells(block->data()), biome});
     auto changes = level.changeCounter.load();
     EXPECT_TRUE(level.SetJavaColumn(-2, 3, column, std::move(raw), std::move(lighting), 2, true, target));
     EXPECT_EQ(level.changeCounter, changes + 1);
@@ -94,7 +94,7 @@ TEST(JavaColumnBatch, ModernColumnsStartBelowZero) {
     modernLight.authoritative = true;
     modernLight.sections[0] = light;
     column.clear();
-    column.push_back({-4, Chunk::PrepareJavaSection(block->data()), biome});
+    column.push_back({-4, SectionBlocks::FromCells(block->data()), biome});
     EXPECT_TRUE(
         modern.SetJavaColumn(-2, 3, column, std::move(modernRaw), std::move(modernLight), 0, true, mt));
     EXPECT_EQ(modern.GetBlock(-20, -57, 57), 85);

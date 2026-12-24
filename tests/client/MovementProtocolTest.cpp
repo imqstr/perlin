@@ -33,9 +33,9 @@ namespace {
         explicit Rig(int protocol = kBedrockProtocol) {
             session.BeginReplayMode("movement", 7, protocol);
             MovementProtocolTestAccess::Initialize(session);
-            session.SetPose(0, 64, 0, 0, 0);
+            session.Movement().SetPose(0, 64, 0, 0, 0);
             move.position[1] = 64;
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id == proto::ClientMovementPredictionSyncPacket::kId) {
                     ++predictionSyncs;
                     predictionSyncBody = bytes;
@@ -52,7 +52,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Teleport(float x) {
@@ -81,8 +81,8 @@ namespace {
                 attributes.attributes.push_back(std::move(entry));
             }
             Inject(session, attributes);
-            for (const auto& update : session.TakeAttributeUpdates())
-                session.ApplyAttributeUpdate(update);
+            for (const auto& update : session.Player().TakeAttributeUpdates())
+                session.Player().ApplyAttributeUpdate(update);
         }
     };
 }
@@ -92,7 +92,7 @@ namespace perlin::test {
         for (const int profile : {2193, kBedrockProtocol}) {
             Rig rig(profile);
             std::vector<std::vector<uint8_t>> replies;
-            rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id == proto::NetworkStackLatencyPacket::kId)
                     replies.push_back(bytes);
             });
@@ -102,7 +102,7 @@ namespace perlin::test {
             rig.session.InjectIncoming(id, {7, 0, 0, 0, 0, 0, 0, 0, 1});
             EXPECT_EQ(replies, (std::vector<std::vector<uint8_t>>{{192, 207, 106, 0, 0, 0, 0, 0, 1}}))
                 << "latency replies encode the native nanosecond timestamp and server flag";
-            rig.session.SetSentTap({});
+            rig.session.Observers().SetSentTap({});
         }
     }
 
@@ -112,7 +112,7 @@ namespace perlin::test {
         rig.session.Actions().SendMove(rig.move);
         const auto ticked = rig.attempts.back().position;
         std::vector<proto::TransactionTransactionDataCase1> sent;
-        rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+        rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
             proto::InventoryTransactionPacket packet;
             net::ReadStream stream(bytes.data(), bytes.size());
             if (id == packet.kId && proto::Read(stream, packet))
@@ -418,9 +418,9 @@ namespace perlin::test {
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(protocol);
             rig.Teleport(4);
-            rig.session.QueueInputFlag(InputFlag::StartUsingItem);
+            rig.session.Movement().QueueInputFlag(InputFlag::StartUsingItem);
             rig.BlockAction(proto::Action::StartBreak, 1);
-            rig.session.EndBlockActionTick();
+            rig.session.Movement().EndBlockActionTick();
             // AbortBreak carries coordinates in all three formats; the older
             // StopBreak action has no position payload.
             rig.BlockAction(proto::Action::AbortBreak, 2);
@@ -487,12 +487,12 @@ namespace perlin::test {
     TEST(MovementProtocol, StateQueuedDuringASend) {
         Rig rig;
         rig.Teleport(1);
-        rig.session.QueueInputFlag(InputFlag::StartUsingItem);
+        rig.session.Movement().QueueInputFlag(InputFlag::StartUsingItem);
         rig.BlockAction(proto::Action::StartBreak, 1);
         rig.afterAttempt = [&] {
             rig.Teleport(2);
-            rig.session.QueueInputFlag(InputFlag::MissedSwing);
-            rig.session.EndBlockActionTick();
+            rig.session.Movement().QueueInputFlag(InputFlag::MissedSwing);
+            rig.session.Movement().EndBlockActionTick();
             rig.BlockAction(proto::Action::StopBreak, 2);
         };
         EXPECT_TRUE(rig.session.Actions().SendMove(rig.move))
@@ -511,7 +511,7 @@ namespace perlin::test {
 
     TEST(MovementProtocol, PredictionSyncWaitsForAttributes) {
         Rig rig;
-        rig.session.ArmPredictionSync();
+        rig.session.Movement().ArmPredictionSync();
         bool sent = true;
         for (int i = 0; i < 200; ++i)
             sent &= rig.session.Actions().SendMove(rig.move);
@@ -529,7 +529,7 @@ namespace perlin::test {
     TEST(MovementProtocol, ResetClearsMovement) {
         Rig rig;
         rig.Teleport(4);
-        rig.session.QueueInputFlag(InputFlag::MissedSwing);
+        rig.session.Movement().QueueInputFlag(InputFlag::MissedSwing);
         rig.BlockAction(proto::Action::StartBreak, 1);
         MovementProtocolTestAccess::Reset(rig.session);
         EXPECT_FALSE(rig.session.Loading().Initialized())
@@ -557,7 +557,7 @@ namespace perlin::test {
         EXPECT_TRUE(rig.session.Actions().SendMove(rig.move)) << "initial movement can be sent";
         const auto tick = rig.session.Movement().LastAuthTick();
         // A proxy can issue another PlayerSpawn without sending StartGame.
-        rig.session.SetPose(320, 64, 0, 0, 0);
+        rig.session.Movement().SetPose(320, 64, 0, 0, 0);
         proto::PlayStatusPacket spawn;
         spawn.status = proto::PlayStatusPacketStatus::PlayerSpawn;
         Inject(rig.session, spawn);
@@ -633,17 +633,17 @@ namespace perlin::test {
         respawn.state = 1;
         respawn.position = {150000, 20000, -150000};
         Inject(rig.session, respawn);
-        GameSession::ServerMotion motion;
+        session::ServerMotion motion;
         EXPECT_EQ(rig.session.Movement().Pose().x, 150000)
             << "Respawn converts distant eye coordinates into a queued feet-position teleport";
         EXPECT_EQ(rig.session.Movement().Pose().y, 20000 - kPlayerEyeHeight);
-        EXPECT_TRUE(rig.session.TakeServerMotion(motion));
+        EXPECT_TRUE(rig.session.Movement().TakeServerMotion(motion));
         EXPECT_TRUE(motion.teleport);
         respawn.position.x = movement::kPositionLimit;
         Inject(rig.session, respawn);
         EXPECT_EQ(rig.session.Movement().Pose().x, 150000)
             << "Respawn rejects coordinates outside Perlin's simulation envelope";
-        EXPECT_FALSE(rig.session.TakeServerMotion(motion));
+        EXPECT_FALSE(rig.session.Movement().TakeServerMotion(motion));
     }
 
     TEST(MovementProtocol, DimensionChange) {
@@ -652,18 +652,18 @@ namespace perlin::test {
         dimension.dimension = 1;
         dimension.position = {-150000, 20000, 150000};
         Inject(rig.session, dimension);
-        GameSession::ServerMotion motion;
+        session::ServerMotion motion;
         EXPECT_EQ(rig.session.Movement().Pose().x, -150000)
             << "ChangeDimension preserves its position convention at distant coordinates";
         EXPECT_EQ(rig.session.Movement().Pose().y, 20000);
         EXPECT_EQ(rig.session.World().DimensionId(), 1);
-        EXPECT_TRUE(rig.session.TakeServerMotion(motion));
+        EXPECT_TRUE(rig.session.Movement().TakeServerMotion(motion));
         EXPECT_TRUE(motion.teleport);
         dimension.position.z = -movement::kPositionLimit;
         Inject(rig.session, dimension);
         EXPECT_EQ(rig.session.Movement().Pose().z, 150000)
             << "ChangeDimension cannot inject a position beyond Perlin's simulation envelope";
-        EXPECT_FALSE(rig.session.TakeServerMotion(motion));
+        EXPECT_FALSE(rig.session.Movement().TakeServerMotion(motion));
     }
 
     TEST(MovementProtocol, ForcedLocalMoves) {
@@ -671,13 +671,13 @@ namespace perlin::test {
         proto::MoveEntityPacket absolute;
         absolute.runtimeEntityId = 7;
         absolute.position = {96967.5f, 117.62001f, 35.5f};
-        GameSession::ServerMotion motion;
+        session::ServerMotion motion;
         Inject(rig.session, absolute);
-        EXPECT_FALSE(rig.session.TakeServerMotion(motion))
+        EXPECT_FALSE(rig.session.Movement().TakeServerMotion(motion))
             << "ordinary actor updates do not control the local player";
         absolute.flags = 5;
         Inject(rig.session, absolute);
-        EXPECT_TRUE(rig.session.TakeServerMotion(motion))
+        EXPECT_TRUE(rig.session.Movement().TakeServerMotion(motion))
             << "a server-forced local actor update places the player without changing velocity";
         EXPECT_TRUE(motion.poseChanged);
         EXPECT_TRUE(motion.onGround);
@@ -690,7 +690,7 @@ namespace perlin::test {
         partial.forceMoveLocalEntity = true;
         partial.z = 36.5f;
         Inject(rig.session, partial);
-        EXPECT_TRUE(rig.session.TakeServerMotion(motion))
+        EXPECT_TRUE(rig.session.Movement().TakeServerMotion(motion))
             << "a partial forced update keeps the omitted coordinates";
         EXPECT_EQ(motion.pos[0], 96967.5f);
         EXPECT_EQ(motion.pos[1], absolute.position.y - kPlayerEyeHeight);
@@ -706,18 +706,18 @@ namespace perlin::test {
         correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Player;
         correction.position = {150000, 20000, -150000};
         correction.delta = {0.125f, -0.25f, 0.5f};
-        GameSession::ServerMotion motion;
+        session::ServerMotion motion;
         Inject(rig.session, correction);
         EXPECT_EQ(rig.session.Movement().Pose().x, 0)
             << "tick zero is ineligible for player prediction correction";
         EXPECT_EQ(rig.session.Movement().CorrectionCount(), 0);
-        EXPECT_FALSE(rig.session.TakeServerMotion(motion));
+        EXPECT_FALSE(rig.session.Movement().TakeServerMotion(motion));
         correction.tick = 1;
         Inject(rig.session, correction);
         EXPECT_EQ(rig.session.Movement().Pose().x, 150000)
             << "nonzero distant player corrections retain the existing replay/fallback path";
         EXPECT_EQ(rig.session.Movement().CorrectionCount(), 1);
-        EXPECT_TRUE(rig.session.TakeServerMotion(motion));
+        EXPECT_TRUE(rig.session.Movement().TakeServerMotion(motion));
         EXPECT_TRUE(motion.correction);
         EXPECT_EQ(motion.pos[1], 20000 - kPlayerEyeHeight);
         EXPECT_EQ(motion.velocity[2], 0.5f);
@@ -725,17 +725,17 @@ namespace perlin::test {
         Inject(rig.session, correction);
         EXPECT_EQ(rig.session.Movement().CorrectionCount(), 1)
             << "player corrections respect Perlin's finite simulation envelope";
-        EXPECT_FALSE(rig.session.TakeServerMotion(motion));
+        EXPECT_FALSE(rig.session.Movement().TakeServerMotion(motion));
         correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Vehicle;
         correction.position.x = -150000;
         correction.tick = 0;
         Inject(rig.session, correction);
-        GameSession::VehicleCorrection vehicle;
-        EXPECT_FALSE(rig.session.TakeVehicleCorrection(vehicle))
+        session::VehicleCorrection vehicle;
+        EXPECT_FALSE(rig.session.Movement().TakeVehicleCorrection(vehicle))
             << "tick zero is also ineligible for vehicle prediction correction";
         correction.tick = 2;
         Inject(rig.session, correction);
-        EXPECT_TRUE(rig.session.TakeVehicleCorrection(vehicle))
+        EXPECT_TRUE(rig.session.Movement().TakeVehicleCorrection(vehicle))
             << "vehicle correction keeps its own position convention at distant coordinates";
         EXPECT_EQ(vehicle.pos[0], -150000);
         EXPECT_EQ(vehicle.pos[1], 20000);
@@ -745,11 +745,12 @@ namespace perlin::test {
             Inject(rig.session, correction);
         }
         for (uint64_t tick = 2; tick <= 65; ++tick) {
-            EXPECT_TRUE(rig.session.TakeVehicleCorrection(vehicle))
+            EXPECT_TRUE(rig.session.Movement().TakeVehicleCorrection(vehicle))
                 << "overflow retains the newest 64 vehicle corrections in arrival order";
             EXPECT_EQ(vehicle.tick, tick);
         }
-        EXPECT_FALSE(rig.session.TakeVehicleCorrection(vehicle)) << "vehicle correction queue drains once";
+        EXPECT_FALSE(rig.session.Movement().TakeVehicleCorrection(vehicle))
+            << "vehicle correction queue drains once";
     }
 
     TEST(MovementProtocol, MetadataOfProtocol2193) {

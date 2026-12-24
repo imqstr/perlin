@@ -20,7 +20,6 @@ namespace perlin {
 namespace perlin::server {
 
     class ChunkStore;
-    class PackedTerrain;
 
     struct ChunkEntry {
         ChunkColumn column;
@@ -158,7 +157,8 @@ namespace perlin::server {
         std::deque<ChunkPos> rawOrder;
         std::condition_variable rawReady;
         static constexpr size_t rawCap = 192;
-        std::unordered_map<ChunkPos, std::shared_ptr<const PackedTerrain>, ChunkPosHash> terrain;
+        // Packed copies of raw columns, kept much longer for players who see far.
+        std::unordered_map<ChunkPos, std::shared_ptr<const ChunkColumn>, ChunkPosHash> terrain;
         std::deque<ChunkPos> terrainOrder;
         size_t terrainLimit = 0, terrainBytes = 0;
         void TrimTerrain();

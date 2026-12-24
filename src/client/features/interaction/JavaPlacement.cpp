@@ -194,7 +194,7 @@ namespace perlin::interaction {
 
     bool JavaInteraction::useHeld(java::GameSession& live, const java::Slot& held, bool offhand) {
         const auto& stack = services.player.Equipped().inHand(offhand);
-        if (!live.javaPlayer.SendUseItem(offhand) || live.ItemUseOnCooldown(stack.name)) {
+        if (!live.javaPlayer.SendUseItem(offhand) || live.Cooldowns().UseOnCooldown(stack.name)) {
             return false;
         }
         const bool creative = SessionGameMode(live) == ui::GameMode::Creative;
@@ -203,7 +203,7 @@ namespace perlin::interaction {
         for (int slot = kFirstInventorySlot; slot < slots && !hasArrow; ++slot) {
             hasArrow = rules.item(live.javaInventory.PlayerStack(slot).id).arrow;
         }
-        const auto vitals = live.GetVitals();
+        const auto& vitals = live.Player().vitals;
         constexpr int fullHunger = 20;
         const int hunger = vitals.known ? static_cast<int>(vitals.hunger) : fullHunger;
         const bool starts = rules.StartsUsing(held.id, held.damage, hunger, live.javaPlayer.Invulnerable(),

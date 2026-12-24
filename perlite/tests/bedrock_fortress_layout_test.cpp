@@ -8,7 +8,8 @@
 using namespace perlin::server::structure;
 int main(int argc, char** argv) {
     const auto root = argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path("data");
-    const auto path = root.parent_path() / "tests/fixtures/bds_1.26.66.1_fortress_layouts.json";
+    const auto path =
+        root.parent_path().parent_path() / "perlite/tests/fixtures/bds_1.26.66.1_fortress_layouts.json";
     std::ifstream f(path);
     std::string contents((std::istreambuf_iterator<char>(f)), {});
     std::string err;

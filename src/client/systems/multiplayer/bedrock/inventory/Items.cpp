@@ -108,10 +108,11 @@ namespace perlin {
         if (raw.blockRuntimeId != 0 && it != itemNames.end()) {
             auto& pal = BlockPalette::Instance();
             const uint16_t local = pal.InternRuntime(static_cast<int32_t>(raw.blockRuntimeId));
-            const int32_t hash = pal.NetworkId(local);
-            if (local != 0 && pal.Name(local).empty() && pal.LearnName(hash, it->second)) {
+            const int32_t hash = pal.Registry().Hash(local);
+            if (local != 0 && pal.Registry().Name(local).empty() &&
+                pal.Registry().LearnName(hash, it->second)) {
                 Log("blocks", "learned {} for block id {} from an item stack", it->second, hash);
-                game.blockNamesLearned = true;
+                game.BlockChanges().namesLearned = true;
             }
         }
         if (const auto* with = std::get_if<ItemExtraDataWithBlockingTick>(&raw.extra)) {
@@ -171,9 +172,9 @@ namespace perlin {
         const auto name = itemNames.find(item.networkId);
         if (name == itemNames.end())
             return false;
-        const auto* cooldown = game.cooldowns.find(name->second);
+        const auto* cooldown = game.Cooldowns().find(name->second);
         return cooldown && (!action || cooldown->type == *action) &&
-               game.cooldowns.running.Active(cooldown->category);
+               game.Cooldowns().running.Active(cooldown->category);
     }
 
     void bedrock::InventoryState::ResetRevisions() {

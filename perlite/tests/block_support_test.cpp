@@ -11,6 +11,7 @@
 #include <tuple>
 
 using namespace perlin::server;
+using perlin::StateValue;
 using namespace perlin::server::bedrock;
 
 namespace {
@@ -29,8 +30,7 @@ namespace {
 int main(int argc, char** argv) {
     std::string error;
     const std::string dir = argc > 1 ? argv[1] : "data";
-    if (!BlockCatalog::Instance().Load(BlockCatalog::FindFile(dir, "block_states.json"),
-                                       BlockCatalog::FindFile(dir, "block_destroy.tsv"), error)) {
+    if (!BlockCatalog::Instance().Load(dir, error)) {
         std::printf("block data: %s\n", error.c_str());
         return 1;
     }

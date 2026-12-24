@@ -101,17 +101,18 @@ namespace perlin {
             p.eyeHeight = modLive ? deps.player.EyeHeight(*modLive) : 1.62f;
             p.selectedSlot = deps.player.Equipped().selected;
             if (modLive) {
-                const GameSession::Vitals v = modLive->GetVitals();
+                const session::Vitals& v = modLive->Player().vitals;
                 p.runtimeId = modLive->Movement().RuntimeId();
-                p.name = modLive->PlayerName();
+                p.name = modLive->Connection().playerName;
                 p.flying = modLive->Player().IsFlying();
                 p.mayFly = modLive->Player().MayFly();
                 p.spectator = modLive->Spectator();
                 p.riding = modLive->Movement().RidingUid() != 0;
-                p.connected = modLive->GetState() == GameSession::State::InGame;
+                p.connected = modLive->Connection().InGame();
                 p.gameMode = static_cast<abi::GameMode>(modLive->GameType());
                 p.dimension = static_cast<abi::Dimension>(modLive->World().DimensionId());
-                p.permission = static_cast<abi::PermissionLevel>(modLive->OwnPermission());
+                p.permission = static_cast<abi::PermissionLevel>(
+                    modLive->ServerUi().Permission(modLive->Movement().SelfUid()));
                 p.walkSpeed = modLive->Player().WalkSpeed();
                 p.health = v.health;
                 p.maxHealth = v.maxHealth;
@@ -125,7 +126,7 @@ namespace perlin {
                 p.onFire = v.onFire;
             } else {
                 p.name = deps.options.playerName;
-                p.health = GameSession::Vitals{}.health;
+                p.health = session::Vitals{}.health;
             }
             w.write(p);
             return Status::Ok;
@@ -134,7 +135,7 @@ namespace perlin {
         scope.Register(Op::PlayerEffects, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             if (!modLive)
                 return Status::Unavailable;
-            const auto list = modLive->GetEffects();
+            const auto list = modLive->Player().EffectsAt(modLive->Movement().LastAuthTick());
             w.put<uint32_t>(static_cast<uint32_t>(list.size()));
             for (const auto& e : list) {
                 abi::Effect out;
@@ -195,7 +196,7 @@ namespace perlin {
                 w.write(inv);
                 return Status::Ok;
             }
-            const GameSession::InventoryView view = modLive->GetInventory();
+            const session::InventoryView view = modLive->Carried().inventory;
             for (int i = 0; i < 9; i++)
                 inv.slots[static_cast<size_t>(i)] = mods::ToItem(view.hotbar[i]);
             for (int i = 0; i < 27; i++)
@@ -205,7 +206,7 @@ namespace perlin {
             inv.offhand = mods::ToItem(view.offhand);
             inv.cursor = mods::ToItem(view.cursor);
             inv.selected = view.selected;
-            inv.open = modLive->InventoryIsOpen();
+            inv.open = modLive->Carried().window.open;
             w.write(inv);
             return Status::Ok;
         });
@@ -479,7 +480,7 @@ namespace perlin {
                 deps.frameStats().fps > 0 ? 1000.0f / static_cast<float>(deps.frameStats().fps) : 0.0f;
             s.screen = CurrentScreen();
             s.paused = deps.screenFlags().pause;
-            s.connected = modLive && modLive->GetState() == GameSession::State::InGame;
+            s.connected = modLive && modLive->Connection().InGame();
             s.hudHidden = !deps.options.showHud;
             s.debug = deps.frameStats().debugOn;
             s.server = deps.options.server;

@@ -52,7 +52,7 @@ namespace {
         entity::EntityTracker previewEntities;
         LocalPlayer player;
         ui::ChatLog chat;
-        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockPalette,
+        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
                                               test::G().serverPacks, test::G().materials};
         audio::AudioEngine audioEngine;
         audio::SoundSystem sounds{audioEngine};
@@ -127,7 +127,7 @@ namespace {
 
         replay::ReplayController replayCtl;
         worldview::LocalPlayerView playerView{worldview::LocalPlayerView::Deps{
-            BlockPalette::Instance(), modHost, options, camera, player, handRenderer, replayCtl}};
+            BlockRegistry::Instance(), modHost, options, camera, player, handRenderer, replayCtl}};
 
         FrameContext Frame(float dt, bool live) {
             FrameContext f;

@@ -165,7 +165,7 @@ if(PERLIN_SINGLEPLAYER AND TARGET Perlin)
             # Test modules run before the embedded generator is available.
             add_executable(perlin_terrain_scene tools/scene_test/Terrain.cpp)
             target_include_directories(perlin_terrain_scene PRIVATE "${PERLITE_SOURCE_DIR}/src")
-            target_compile_definitions(perlin_terrain_scene PRIVATE SCENE_PERLITE_DATA="${PERLITE_SOURCE_DIR}/data")
+            target_compile_definitions(perlin_terrain_scene PRIVATE SCENE_PERLITE_DATA="${CMAKE_CURRENT_SOURCE_DIR}/resources/data")
             target_link_libraries(perlin_terrain_scene PRIVATE perlin_client)
             add_test(NAME terrain_scene_smoke COMMAND perlin_terrain_scene)
             set_tests_properties(terrain_scene_smoke PROPERTIES ENVIRONMENT "PERLIN_SCENE_TEST_DISTANCE=3;PERLIN_SCENE_TEST_STEPS=3;PERLIN_SCENE_TEST_DECORATE=1")

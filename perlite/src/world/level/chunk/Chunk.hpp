@@ -1,58 +1,14 @@
 #pragma once
-#include <string>
-#include <vector>
-#include <algorithm>
+#include "world/level/chunk/ChunkSection.hpp"
+
 #include <array>
 #include <cstdint>
-#include <memory>
+#include <string>
 #include <vector>
 
 namespace perlin::server {
 
-    struct ChunkPos {
-        int32_t x = 0, z = 0;
-        bool operator==(const ChunkPos&) const = default;
-    };
-
-    struct ChunkPosHash {
-        size_t operator()(const ChunkPos& p) const {
-            return static_cast<size_t>((static_cast<uint64_t>(static_cast<uint32_t>(p.x)) << 32) |
-                                       static_cast<uint32_t>(p.z)) *
-                   0x9E3779B97F4A7C15ull;
-        }
-    };
-
-    constexpr int kMinY = -64;
-    constexpr int kHeight = 384;
-    constexpr int kSections = kHeight / 16;
-    constexpr int kCells = 4096;
-    constexpr uint8_t kDefaultBiome = 1;
-
     enum Dimension : int { kOverworld = 0, kNether = 1, kEnd = 2, kCustom = 3, kDimensionCount = 4 };
-
-    struct DimensionRange {
-        int minY;
-        int height;
-        int MaxY() const {
-            return minY + height - 1;
-        }
-        int FirstSection() const {
-            return (minY - kMinY) >> 4;
-        }
-        int SectionCount() const {
-            return height >> 4;
-        }
-    };
-
-    constexpr DimensionRange RangeOf(int dimension) {
-        return dimension == kNether ? DimensionRange{0, 128}
-               : dimension == kEnd  ? DimensionRange{0, 256}
-                                    : DimensionRange{kMinY, kHeight};
-    }
-
-    constexpr int CellIndex(int x, int y, int z) {
-        return (x << 8) | (z << 4) | (y & 15);
-    }
 
     // What structure generation leaves for the server once a new chunk is ready: a chest to fill
     // from a loot table, or a mob to spawn (villagers, golems, piglins).
@@ -62,30 +18,34 @@ namespace perlin::server {
         std::string text;
     };
 
+    // The blocks and biomes of a chunk. Copies share their sections until one of them is written.
     class ChunkColumn {
-        friend class PackedTerrain;
-
     public:
         std::vector<GeneratedExtra> generated;
         bool generatedNow = false; // made by the generator, not loaded; cleared once the server has seen it
-        struct Section {
-            uint16_t uniform = 0;
-            std::unique_ptr<std::array<uint16_t, kCells>> cells;
-        };
+        uint64_t version = 0;
 
         uint16_t Get(int x, int y, int z) const;
         void Set(int x, int y, int z, uint16_t block);
 
+        // Cells in the order of CellIndex.
         void SetSection(int section, const uint16_t* cells);
+        void SetSection(int section, SectionBlocks&& blocks);
         void FillSection(int section, uint16_t block);
 
-        const Section& SectionAt(int section) const {
-            return sections[static_cast<size_t>(section)];
-        }
-        bool IsUniform(int section) const {
-            return !sections[static_cast<size_t>(section)].cells;
+        const ChunkSection& SectionAt(int section) const {
+            const SectionPtr& s = sections[static_cast<size_t>(section)];
+            return s ? *s : kEmpty;
         }
 
+        // A new column takes plain ids, which are fast to write. Call this once it is finished.
+        void Pack();
+
+        // The water around waterlogged blocks (kelp, seagrass, a slab placed in water).
+        uint16_t GetLiquid(int x, int y, int z) const;
+        void SetLiquid(int x, int y, int z, uint16_t block);
+
+        // The biome at the surface: its index in the generator's table, and its network id.
         uint8_t GenBiome(int x, int z) const {
             return genBiomes[static_cast<size_t>(x * 16 + z)];
         }
@@ -96,68 +56,30 @@ namespace perlin::server {
             genBiomes[static_cast<size_t>(x * 16 + z)] = tableIndex;
             netBiomes[static_cast<size_t>(x * 16 + z)] = networkId;
         }
-        static constexpr int kQuartLayers = kHeight / 4;
-        static constexpr int QuartIndex(int qx, int qy, int qz) {
-            return (qy * 4 + qz) * 4 + qx;
+
+        // The biome of every block, as network ids. A flat world never sets them.
+        bool HasBlockBiomes() const {
+            return hasBlockBiomes;
         }
-        bool HasQuartBiomes() const {
-            return hasQuartBiomes || hasBlockBiomes;
-        }
-        // Bedrock stores biomes per block. Preserve mixed 16^3 sections rather than
-        // downsampling them to Java-style quart cells; uniform sections cost one byte.
         uint8_t BlockNetBiome(int x, int y, int z) const;
-        std::vector<uint8_t> DecorationBiomes() const;
         void SetBlockBiomes(int section, const uint8_t* networkIds);
         void FillBlockBiomes(int section, uint8_t networkId);
-        uint8_t QuartBiome(int qx, int qy, int qz) const;
-        uint8_t QuartNet(int qx, int qy, int qz) const {
-            if (blockBiomes[static_cast<size_t>(qy / 4)].present)
-                return BlockNetBiome(qx * 4 + 2, kMinY + qy * 4 + 2, qz * 4 + 2);
-            return hasQuartBiomes ? quartNet[static_cast<size_t>(QuartIndex(qx, qy, qz))]
-                                  : netBiomes[static_cast<size_t>((qx * 4 + 1) * 16 + qz * 4 + 1)];
-        }
-        void SetQuartBiomes(const uint8_t* tableIndices, const uint8_t* networkIds) {
-            std::copy_n(tableIndices, quartBiomes.size(), quartBiomes.begin());
-            std::copy_n(networkIds, quartNet.size(), quartNet.begin());
-            hasQuartBiomes = true;
-            hasBlockBiomes = false;
-            for (auto& section : blockBiomes)
-                section = {};
-        }
+        std::vector<uint8_t> DecorationBiomes() const;
+
         ChunkColumn Clone() const;
-
-        // The second block layer of each section, which holds the water around waterlogged blocks
-        // (kelp, seagrass, a slab placed in water). Sections without any have no storage for it.
-        uint16_t GetLiquid(int x, int y, int z) const;
-        void SetLiquid(int x, int y, int z, uint16_t block);
-        bool HasLiquid(int section) const {
-            return liquids[static_cast<size_t>(section)] != nullptr;
-        }
-        const std::array<uint16_t, kCells>* LiquidSection(int section) const {
-            return liquids[static_cast<size_t>(section)].get();
-        }
-        void SetLiquidSection(int section, const uint16_t* cells);
-
-        uint64_t version = 0;
+        size_t Bytes() const;
 
         void EncodeNetwork(std::vector<uint8_t>& out, int dimension = kOverworld) const;
         void AppendBlockActors(std::vector<uint8_t>& out, int chunkX, int chunkZ,
                                int dimension = kOverworld) const;
 
     private:
-        std::array<Section, kSections> sections;
-        std::array<std::unique_ptr<std::array<uint16_t, kCells>>, kSections> liquids;
-        std::array<uint8_t, 256> genBiomes{};
-        std::array<uint8_t, 4 * 4 * kHeight / 4> quartBiomes{};
-        std::array<uint8_t, 4 * 4 * kHeight / 4> quartNet{};
-        bool hasQuartBiomes = false;
-        struct BiomeSection {
-            bool present = false;
-            uint8_t uniform = kDefaultBiome;
-            std::unique_ptr<std::array<uint8_t, kCells>> cells;
-        };
-        std::array<BiomeSection, kSections> blockBiomes;
+        inline static const ChunkSection kEmpty;
+
+        std::array<SectionPtr, kSections> sections;
+        bool packed = false;
         bool hasBlockBiomes = false;
+        std::array<uint8_t, 256> genBiomes{};
         std::array<uint8_t, 256> netBiomes = [] {
             std::array<uint8_t, 256> a{};
             a.fill(kDefaultBiome);

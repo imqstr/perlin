@@ -73,7 +73,7 @@ namespace perlin::test::handler {
             session.SetInjectedTransport(std::move(transport));
             session.SetEmbeddedAccountCacheKey("selftest-uncached-microsoft-account");
             bool offlineLogin = false;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id != proto::LoginPacket::kId)
                     return;
                 net::ReadStream stream(bytes.data(), bytes.size());
@@ -87,7 +87,7 @@ namespace perlin::test::handler {
             EXPECT_TRUE(offlineLogin)
                 << "embedded solo sends an offline login when Microsoft's cached identity is missing";
             EXPECT_FALSE(session.RequestReconnect()) << "embedded solo never requests a remote reconnect";
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         TEST(PlayerDispatch, CustomSkinKeepsItsGeometry) {
@@ -365,7 +365,7 @@ namespace perlin::test::handler {
                 login.skinId = "login";
                 login.skinWidth = login.skinHeight = 64;
                 login.skinRgba.assign(64 * 64 * 4, 255);
-                session.SetSkin(login);
+                session.Connection().skin = login;
                 const auto& ui = session.ServerUi();
 
                 // A vanilla server lists the login skin without asking the client to replace its own.
@@ -423,8 +423,8 @@ namespace perlin::test::handler {
                 EXPECT_FALSE(ui.OwnSkin());
                 Inject(session, worn(self, CosmeticSkin(90)));
                 EXPECT_TRUE(ui.OwnSkin()) << "local skin: the skin sent at login never becomes the server's";
-                EXPECT_EQ(session.Skin().skinId, login.skinId);
-                EXPECT_EQ(session.Skin().skinRgba, login.skinRgba);
+                EXPECT_EQ(session.Connection().skin.skinId, login.skinId);
+                EXPECT_EQ(session.Connection().skin.skinRgba, login.skinRgba);
             }
         }
 
@@ -495,7 +495,7 @@ namespace perlin::test::handler {
             auto& wireTransport = *transport;
             bedrock::GameSession session;
             session.SetInjectedTransport(std::move(transport));
-            session.SetRecordTap([&](int direction, uint32_t id, const auto& body) {
+            session.Observers().SetRecordTap([&](int direction, uint32_t id, const auto& body) {
                 if (direction == 0 && id == proto::SetDifficultyPacket::kId) {
                     ++recorded;
                     EXPECT_EQ(body, std::vector<uint8_t>{3})
@@ -507,7 +507,7 @@ namespace perlin::test::handler {
             // A primary-slot disconnect ends the fixture's handshake.
             wireTransport.incoming = {3, 0xbc, 0x08, 1, 3, 0xbc, 0x20, 3, 3, 5, 0, 1};
             const bool joined = session.Connect("127.0.0.1", 19132);
-            const auto disconnect = session.GetDisconnectInfo();
+            const auto disconnect = session.Connection().report.Disconnect();
             EXPECT_FALSE(joined) << "fixture ends on the primary-slot disconnect";
             EXPECT_TRUE(disconnect.happened);
             EXPECT_FALSE(disconnect.connectionLost);
@@ -534,7 +534,7 @@ namespace perlin::test::handler {
                 session.BeginReplayMode("abilities", 7, protocol);
                 MovementProtocolTestAccess::SetUniqueId(session, 71);
                 int replies = 0;
-                session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+                session.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
                     ++replies;
                 });
                 UpdateAbilitiesPacket packet;
@@ -573,7 +573,7 @@ namespace perlin::test::handler {
                     EXPECT_FALSE(session.Player().MayMine());
                     EXPECT_TRUE(session.Player().Instabuild());
                     EXPECT_FALSE(session.Player().IsFlying());
-                    EXPECT_TRUE(session.NoClip());
+                    EXPECT_TRUE(session.Player().noClip);
                     EXPECT_EQ(session.Player().FlySpeed(), .2f)
                         << "abilities: each speed resolves independently from its highest set layer";
                     EXPECT_EQ(session.Player().WalkSpeed(), .3f);
@@ -599,7 +599,7 @@ namespace perlin::test::handler {
                 EXPECT_TRUE(session.Player().MayFly())
                     << "abilities: replacement packet removes previous overriding layers";
                 EXPECT_TRUE(session.Player().MayMine());
-                EXPECT_FALSE(session.NoClip());
+                EXPECT_FALSE(session.Player().noClip);
                 EXPECT_FALSE(session.Player().IsFlying());
                 EXPECT_FALSE(session.Player().Instabuild());
                 EXPECT_EQ(session.Player().FlySpeed(), .05f);
@@ -619,7 +619,7 @@ namespace perlin::test::handler {
                 EXPECT_FALSE(session.Player().MayFly());
                 EXPECT_FALSE(session.Player().IsFlying());
                 EXPECT_FALSE(session.Player().Instabuild());
-                EXPECT_FALSE(session.NoClip());
+                EXPECT_FALSE(session.Player().noClip);
                 EXPECT_EQ(session.Player().FlySpeed(), 0);
                 EXPECT_EQ(session.Player().VFlySpeed(), 0);
                 EXPECT_EQ(session.Player().WalkSpeed(), 0);
@@ -675,7 +675,7 @@ namespace perlin::test::handler {
                 EXPECT_FALSE(session.Player().MayFly())
                     << "abilities: transfer reset restores fresh player movement defaults";
                 EXPECT_FALSE(session.Player().IsFlying());
-                EXPECT_FALSE(session.NoClip());
+                EXPECT_FALSE(session.Player().noClip);
                 EXPECT_FALSE(session.Player().Instabuild());
                 EXPECT_TRUE(session.Player().MayMine());
                 EXPECT_EQ(session.Player().FlySpeed(), .05f);
@@ -690,7 +690,7 @@ namespace perlin::test::handler {
                 EXPECT_EQ(session.Player().VFlySpeed(), 1);
                 EXPECT_EQ(session.Player().WalkSpeed(), .1f);
                 EXPECT_EQ(replies, 0) << "abilities: server updates and resets emit no unsolicited reply";
-                session.SetSentTap({});
+                session.Observers().SetSentTap({});
             }
         }
 
@@ -725,7 +725,7 @@ namespace perlin::test::handler {
                 attributes.tick = 99;
                 attributes.attributes[0].current = .9f;
                 Inject(session, attributes);
-                const auto events = session.TakeAttributeUpdates();
+                const auto events = session.Player().TakeAttributeUpdates();
                 ASSERT_EQ(events.size(), 2)
                     << "attributes: queued local updates preserve stamp, arrival order and independent snapshots";
                 EXPECT_EQ(events[0].tick, 41);
@@ -739,14 +739,14 @@ namespace perlin::test::handler {
                 ASSERT_EQ(events[0].attributes[0].modifiers.size(), 1);
                 EXPECT_EQ(events[0].attributes[0].modifiers[0].id, modifier.id);
                 EXPECT_EQ(events[0].attributes[0].modifiers[0].amount, .1f);
-                EXPECT_TRUE(session.TakeAttributeUpdates().empty());
+                EXPECT_TRUE(session.Player().TakeAttributeUpdates().empty());
                 EXPECT_FALSE(session.Player().CaptureMovementAttribute().known)
                     << "attributes: movement updates wait for history comparison before live mutation";
                 for (const auto& event : events)
-                    session.ApplyAttributeUpdate(event);
+                    session.Player().ApplyAttributeUpdate(event);
                 const auto original = session.Player().CaptureMovementAttribute();
                 auto replay = original;
-                const float sprint = GameSession::PredictedMovementSpeed(replay, true);
+                const float sprint = replay.Predict(true);
                 EXPECT_TRUE(original.known)
                     << "attributes: replay sprint evaluation does not mutate live server modifier state";
                 EXPECT_EQ(original.value, .4f);
@@ -790,7 +790,7 @@ namespace perlin::test::handler {
                 EXPECT_TRUE(session.Player().Invisible());
                 EXPECT_TRUE(session.Player().IsImmobile());
                 EXPECT_EQ(session.Player().InputLocks(), 512u);
-                EXPECT_EQ(session.TakeFreezeUpdates().size(), 1)
+                EXPECT_EQ(session.Player().TakeFreezeUpdates().size(), 1)
                     << "attributes: server freezing update reaches the replay queue";
                 auto release = metadata;
                 flags.value.emplace<1>(1ll << 5);
@@ -812,9 +812,9 @@ namespace perlin::test::handler {
                 EXPECT_EQ(session.Player().InputLocks(), 0);
                 EXPECT_FALSE(session.Player().MovementAttribute());
                 EXPECT_FALSE(session.Player().CaptureMovementAttribute().known);
-                EXPECT_EQ(session.PredictedMovementSpeed(false), .1f);
-                EXPECT_TRUE(session.TakeAttributeUpdates().empty());
-                EXPECT_TRUE(session.TakeFreezeUpdates().empty());
+                EXPECT_EQ(session.Player().movementState.Predict(false), .1f);
+                EXPECT_TRUE(session.Player().TakeAttributeUpdates().empty());
+                EXPECT_TRUE(session.Player().TakeFreezeUpdates().empty());
                 EXPECT_NE((session.Player().ActorFlags()[0] & FlagsMetadataFlags1::AffectedByGravity), 0);
                 Inject(session, metadata);
                 Inject(session, attributes);
@@ -826,8 +826,8 @@ namespace perlin::test::handler {
                 EXPECT_FALSE(session.Player().Sleeping());
                 EXPECT_FALSE(session.Player().IsImmobile());
                 EXPECT_FALSE(session.Player().MovementAttribute());
-                EXPECT_TRUE(session.TakeAttributeUpdates().empty());
-                EXPECT_TRUE(session.TakeFreezeUpdates().empty());
+                EXPECT_TRUE(session.Player().TakeAttributeUpdates().empty());
+                EXPECT_TRUE(session.Player().TakeFreezeUpdates().empty());
             }
         }
 

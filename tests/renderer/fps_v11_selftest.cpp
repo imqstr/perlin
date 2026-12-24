@@ -162,18 +162,11 @@ TEST(EquipmentSnapshot, CopiesTheInventory) {
         inv.main[rng() % 27] = item();
         inv.chest[rng() % 54] = item();
         inv.selected = int(rng() % 9);
-        const auto snapshot = CopyEquipment<Item>(inv);
         CopyEquipmentInto(inv, reused);
-        EXPECT_EQ(reused.hotbar, snapshot.hotbar);
-        EXPECT_EQ(reused.armor, snapshot.armor);
-        EXPECT_EQ(reused.offhand, snapshot.offhand);
-        EXPECT_EQ(reused.selected, snapshot.selected);
-        auto armor = CopyArmor<Item>(inv);
-        EXPECT_TRUE(std::equal(snapshot.hotbar.begin(), snapshot.hotbar.end(), inv.hotbar));
-        EXPECT_TRUE(std::equal(snapshot.armor.begin(), snapshot.armor.end(), inv.armor));
-        EXPECT_TRUE(std::equal(armor.begin(), armor.end(), inv.armor));
-        EXPECT_EQ(snapshot.offhand, inv.offhand);
-        EXPECT_EQ(snapshot.selected, inv.selected);
+        EXPECT_TRUE(std::equal(reused.hotbar.begin(), reused.hotbar.end(), inv.hotbar));
+        EXPECT_TRUE(std::equal(reused.armor.begin(), reused.armor.end(), inv.armor));
+        EXPECT_EQ(reused.offhand, inv.offhand);
+        EXPECT_EQ(reused.selected, inv.selected);
     }
 }
 

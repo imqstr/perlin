@@ -4,13 +4,13 @@
 #include <algorithm>
 
 namespace perlin {
-    ui::HudItem ToHudItem(const GameSession::ItemStackInfo& info) {
+    ui::HudItem ToHudItem(const session::ItemStackInfo& info) {
         ui::HudItem item;
         UpdateHudItem(item, info);
         return item;
     }
 
-    void UpdateHudItem(ui::HudItem& item, const GameSession::ItemStackInfo& info) {
+    void UpdateHudItem(ui::HudItem& item, const session::ItemStackInfo& info) {
         if (info.Empty()) {
             item = {};
             return;
@@ -31,7 +31,7 @@ namespace perlin {
         item.contents = info.contents;
         item.canDestroy = info.canDestroy;
         item.canPlaceOn = info.canPlaceOn;
-        item.maxDamage = ServerBlocks::Instance().ItemRules(info.name).maxDurability;
+        item.maxDamage = info.maxDamage.value_or(ServerBlocks::Instance().ItemRules(info.name).maxDurability);
         item.aux = item.maxDamage > 0 ? std::clamp(info.damage, 0, item.maxDamage) : info.aux;
     }
 }

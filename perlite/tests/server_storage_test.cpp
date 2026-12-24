@@ -14,8 +14,14 @@
 #include <thread>
 
 using namespace perlin::server;
-namespace net = perlin::net;
+using perlin::kCells;
+using perlin::DimensionRange;
+using perlin::RangeOf;
+using perlin::CellIndex;
+using perlin::SectionBlocks;
+using perlin::BlockRegistry;
 using perlin::BatchCodec;
+namespace net = perlin::net;
 namespace proto = perlin::proto;
 namespace fs = std::filesystem;
 
@@ -124,17 +130,14 @@ namespace {
         column.Set(0, -64, 0, stone);
         std::string encoded;
         WorldStorage::EncodeSubChunk(column, 4, 0, encoded);
-        std::vector<uint16_t> cells(kCells);
-        uint16_t uniform = 0;
-        bool isUniform = false;
-        CHECK(WorldStorage::DecodeSubChunk(encoded, cells.data(), uniform, isUniform));
-        CHECK(!isUniform);
-        CHECK(cells[static_cast<size_t>(CellIndex(3, 0, 7))] == log);
-        CHECK(cells[static_cast<size_t>(CellIndex(15, 15, 15))] == slab);
-        CHECK(cells[static_cast<size_t>(CellIndex(1, 1, 1))] == stone);
+        SectionBlocks blocks;
+        CHECK(WorldStorage::DecodeSubChunk(encoded, blocks));
+        CHECK(blocks.Block(CellIndex(3, 0, 7)) == log);
+        CHECK(blocks.Block(CellIndex(15, 15, 15)) == slab);
+        CHECK(blocks.Block(CellIndex(1, 1, 1)) == stone);
         WorldStorage::EncodeSubChunk(column, 5, 1, encoded);
-        CHECK(WorldStorage::DecodeSubChunk(encoded, cells.data(), uniform, isUniform));
-        CHECK(isUniform && uniform == BlockRegistry::kAir);
+        CHECK(WorldStorage::DecodeSubChunk(encoded, blocks));
+        CHECK(blocks.Uniform() && blocks.uniform == BlockRegistry::kAir);
         CHECK(encoded[0] == 9 && encoded[2] == 1);
 
         LevelInfo info;
@@ -182,16 +185,19 @@ static void NetherBiomes(const fs::path& dir) {
     ChunkColumn c;
     c.FillSection(RangeOf(kNether).FirstSection(),
                   BlockCatalog::Instance().DefaultBlock("minecraft:netherrack"));
-    std::vector<uint8_t> table(static_cast<size_t>(16 * ChunkColumn::kQuartLayers), 0), net(table.size(), 8);
-    net[static_cast<size_t>(ChunkColumn::QuartIndex(1, RangeOf(kNether).FirstSection() * 4 + 9, 2))] = 178;
-    c.SetQuartBiomes(table.data(), net.data());
+    const DimensionRange nether = RangeOf(kNether);
+    for (int s = 0; s < nether.SectionCount(); s++)
+        c.FillBlockBiomes(nether.FirstSection() + s, 8);
+    std::array<uint8_t, kCells> mixed;
+    mixed.fill(8);
+    mixed[static_cast<size_t>(CellIndex(5, 4, 9))] = 178;
+    c.SetBlockBiomes(nether.FirstSection() + 2, mixed.data());
     storage.SaveChunk(kNether, {3, 4}, c);
     CHECK(storage.Flush());
     ChunkColumn back;
     CHECK(storage.LoadChunk(kNether, {3, 4}, back));
-    const int base = RangeOf(kNether).FirstSection() * 4;
-    CHECK(back.QuartNet(0, base, 0) == 8 && back.QuartNet(3, base + 20, 3) == 8);
-    CHECK(back.QuartNet(1, base + 9, 2) == 178);
+    CHECK(back.BlockNetBiome(0, 0, 0) == 8 && back.BlockNetBiome(15, 80, 15) == 8);
+    CHECK(back.BlockNetBiome(5, 36, 9) == 178 && back.BlockNetBiome(5, 36, 8) == 8);
     CHECK(back.NetBiome(5, 5) == 8);
     storage.Close();
 }

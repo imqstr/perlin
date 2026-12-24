@@ -16,6 +16,6 @@ All of them need your own copy of BDS, unpacked, stopped and used for nothing el
 The test build makes the Perlite side of the comparison:
 
 ```sh
-bedrock_reference_columns perlite/data 42 0 0 > columns.txt
+bedrock_reference_columns resources/data 42 0 0 > columns.txt
 python3 perlite/tools/compare_bds_columns.py reference.json columns.txt --report-only
 ```

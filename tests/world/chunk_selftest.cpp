@@ -14,6 +14,11 @@ namespace {
         return Read(stream, packet);
     }
 
+    void WriteSubChunk(std::vector<uint8_t>& out, int y, const ChunkCodec::CellIds& cells) {
+        out.insert(out.end(), {9, 1, static_cast<uint8_t>(y)});
+        ChunkCodec::WriteStorage(out, cells);
+    }
+
     ChunkCodec::CellIds MakeCells(int distinct, uint32_t seed) {
         std::mt19937 rng(seed);
         std::vector<int32_t> vals;
@@ -32,9 +37,9 @@ TEST(ChunkCodec, ParsesColumnsWithBiomes) {
     first.fill(5);
     second.fill(19);
     std::vector<uint8_t> column;
-    ChunkCodec::WriteSubChunk(column, -4, first);
+    WriteSubChunk(column, -4, first);
     const size_t firstSize = column.size();
-    ChunkCodec::WriteSubChunk(column, -3, second);
+    WriteSubChunk(column, -3, second);
     std::vector<std::pair<int, SubChunkData>> parsed;
     size_t consumed = 0;
     EXPECT_TRUE(ChunkCodec::ParseColumn(column.data(), column.size(), 2, -4, 24, parsed, consumed));
@@ -58,8 +63,8 @@ TEST(ChunkCodec, ParsesColumnsWithBiomes) {
     }
 
     std::vector<uint8_t> duplicate;
-    ChunkCodec::WriteSubChunk(duplicate, -4, first);
-    ChunkCodec::WriteSubChunk(duplicate, -4, second);
+    WriteSubChunk(duplicate, -4, first);
+    WriteSubChunk(duplicate, -4, second);
     EXPECT_TRUE(ChunkCodec::ParseColumn(duplicate.data(), duplicate.size(), 2, -4, 24, parsed, consumed));
     ASSERT_EQ(parsed.size(), 1);
     EXPECT_EQ(parsed[0].first, -4);
@@ -111,7 +116,7 @@ TEST(ChunkCodec, EveryPaletteSizeRoundTrips) {
     for (int distinct : {1, 2, 3, 4, 5, 9, 17, 40, 65, 200, 300}) {
         auto cells = MakeCells(distinct, 1000 + distinct);
         std::vector<uint8_t> buf;
-        ChunkCodec::WriteSubChunk(buf, -4, cells);
+        WriteSubChunk(buf, -4, cells);
         buf.push_back(0xAB);
         SubChunkData sc;
         size_t used = 0;
@@ -147,7 +152,7 @@ TEST(ChunkCodec, PackedWordCounts) {
 TEST(ChunkCodec, RejectsTruncatedSections) {
     auto cells = MakeCells(30, 5);
     std::vector<uint8_t> buf;
-    ChunkCodec::WriteSubChunk(buf, 0, cells);
+    WriteSubChunk(buf, 0, cells);
     for (size_t cut = 0; cut + 1 < buf.size(); cut += 37) {
         SubChunkData sc;
         size_t used;
@@ -160,7 +165,7 @@ TEST(ChunkCodec, CellOrder) {
     c.fill(0);
     c[1 * 256 + 2 * 16 + 3] = 77;
     std::vector<uint8_t> b;
-    ChunkCodec::WriteSubChunk(b, 0, c);
+    WriteSubChunk(b, 0, c);
     SubChunkData sc;
     size_t used;
     ChunkCodec::ParseSubChunk(b.data(), b.size(), sc, used);
@@ -238,7 +243,7 @@ TEST(ChunkCodec, LevelChunkWithBlobs) {
 TEST(ChunkCodec, SubchunkPacket) {
     auto cells = MakeCells(12, 99);
     std::vector<uint8_t> sub;
-    ChunkCodec::WriteSubChunk(sub, 3, cells);
+    WriteSubChunk(sub, 3, cells);
     SubchunkPacket p;
     p.dimension = 0;
     p.origin = {4, 0, -2};
@@ -308,18 +313,17 @@ TEST(ChunkCodec, DimensionsHaveTheirHeight) {
     ChunkCodec::SetDimension(0, 0, 256);
     ChunkCodec::SetDimension(1, -32, 160);
     EXPECT_EQ(ChunkCodec::Dimension(0).minY, 0);
-    EXPECT_EQ(ChunkCodec::Dimension(0).slots, 16);
-    EXPECT_EQ(ChunkCodec::Dimension(3).id, 3);
+    EXPECT_EQ(ChunkCodec::Dimension(0).SectionCount(), 16);
     EXPECT_EQ(ChunkCodec::Dimension(3).minY, -64);
     ChunkCodec::SetDimension(3, -32, 128);
-    EXPECT_EQ(ChunkCodec::Dimension(3).slots, 8);
-    EXPECT_EQ(ChunkCodec::Dimension(0).slots, 16);
+    EXPECT_EQ(ChunkCodec::Dimension(3).SectionCount(), 8);
+    EXPECT_EQ(ChunkCodec::Dimension(0).SectionCount(), 16);
     ChunkCodec::ResetDimensions();
-    EXPECT_EQ(ChunkCodec::Dimension(3).slots, 24);
+    EXPECT_EQ(ChunkCodec::Dimension(3).SectionCount(), 24);
     EXPECT_EQ(ChunkCodec::Dimension(0).minY, -64);
-    EXPECT_EQ(ChunkCodec::Dimension(0).slots, 24);
+    EXPECT_EQ(ChunkCodec::Dimension(0).SectionCount(), 24);
     EXPECT_EQ(ChunkCodec::Dimension(1).minY, 0);
-    EXPECT_EQ(ChunkCodec::Dimension(1).slots, 8);
+    EXPECT_EQ(ChunkCodec::Dimension(1).SectionCount(), 8);
     EXPECT_EQ(ChunkCodec::Dimension(2).minY, 0);
-    EXPECT_EQ(ChunkCodec::Dimension(2).slots, 16);
+    EXPECT_EQ(ChunkCodec::Dimension(2).SectionCount(), 16);
 }

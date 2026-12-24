@@ -69,7 +69,7 @@ namespace perlin {
 
         if (connectsInFlight.load() == 0)
             std::erase_if(retiredSessions, [](const std::unique_ptr<GameSession>& s) {
-                return !s->Transferring();
+                return !s->Connection().transferring;
             });
         if (GameSession* owned = OwnedSession())
             owned->StartRequestedTransfer();
@@ -151,13 +151,13 @@ namespace perlin {
         if (rideUid != 0 && live.Entities().FindUnique(rideUid, seatVehicle)) {
             glm::dvec3 seat;
             if (options.bedrockAnimations && live.Rules().bedrockPoses) {
-                if (const auto offset = live.OwnSeatOffset()) {
+                if (const auto offset = live.Movement().ownSeatOffset) {
                     seat = entity::motion::BedrockPlayerSeat(seatVehicle.pos, seatVehicle.yaw, *offset);
                 } else {
                     const auto& feet = player.State();
                     seat = {feet.x, feet.y, feet.z};
                 }
-                const auto rotation = live.OwnRiderRotation();
+                const auto rotation = live.Movement().ownRiderRotation;
                 lockView = rotation.locked.value_or(false) && !replayCtl.Playing();
                 if (lockView) {
                     const auto& lastSeat = frameLocals.lastSeat;
@@ -277,8 +277,8 @@ namespace perlin {
                                     : options.glass == "clear"          ? 3
                                                                         : 0);
         if (live && live->Loading().RequestedRadius() != options.renderDistance) {
-            live->SetChunkRadius(options.renderDistance);
-            live->SetMaxViewDistance(std::max(32, options.renderDistance));
+            live->Loading().SetChunkRadius(options.renderDistance);
+            live->Loading().maxViewDistance = std::max(32, options.renderDistance);
             live->RequestChunkRadiusNow();
         }
         levelRenderer->SetServerRadius(live ? live->Loading().GrantedRadius() : 0);
@@ -291,13 +291,13 @@ namespace perlin {
     void ClientApplication::updateChat(FrameContext& f) {
         auto& live = f.live;
         auto& preview = loop->preview;
-        chat.SetLocalPlayer(live ? std::string_view(live->PlayerName()) : std::string_view{});
+        chat.SetLocalPlayer(live ? std::string_view(live->Connection().playerName) : std::string_view{});
         chat.UseServerCompletion(live && live->Rules().serverCompletion);
         if (live)
             if (auto completion = live->TakeCompletion())
                 chat.ApplyServerCompletion(completion->first, std::move(completion->second));
         if (live)
-            for (auto& line : live->TakeChat())
+            for (auto& line : live->Events().TakeChat())
                 if (line.deleted || !modHost.FilterIncomingChat(line.text)) {
                     if (line.actions.empty() && line.signature.empty())
                         chat.AddMessage(line.text, hudAnim.ticks);

@@ -293,7 +293,7 @@ namespace perlin {
     // ContentAnnounced; a mod's own channel raises ModChannel. "perlin:" channels other than the
     // content list are the server's own and stay here.
     void ModHost::PumpModChannel(GameSession* live, mods::ModManager& mm) {
-        for (GameSession::ScriptMessage& m : live->TakeScriptMessages()) {
+        for (ModChannelQueue::Message& m : live->Events().scriptMessages.Take()) {
             if (!m.id.starts_with("perlin:"))
                 continue;
             const std::string channel = m.id.substr(7);
@@ -543,7 +543,7 @@ namespace perlin {
             for (const auto& info : mm.List())
                 if (info.state == "running" || info.state == "loading")
                     running.insert(info.name);
-            live->SweepLocalActors(running);
+            live->LocalActors().Sweep(running);
         }
         modDt = dt;
         deps.inputManager.SetPluginGrab(mm.GrabsMouse(), mm.GrabsKeyboard());
@@ -563,7 +563,7 @@ namespace perlin {
             return;
         }
 
-        const bool connected = live && live->GetState() == GameSession::State::InGame;
+        const bool connected = live && live->Connection().InGame();
         if (connected != modWasConnected || (connected && modChannelSession != live)) {
             modChannelSession = connected ? live : nullptr;
             remoteApiRevision = 0;
@@ -571,7 +571,7 @@ namespace perlin {
             abi::EventConnection e;
             e.server = deps.options.server;
             if (!connected && deps.session) {
-                const auto info = deps.session->GetDisconnectInfo();
+                const auto info = deps.session->Connection().report.Disconnect();
                 e.message = info.message;
                 e.reason = static_cast<abi::DisconnectReason>(info.reason);
             }
@@ -673,7 +673,7 @@ namespace perlin {
                 e.known = source.known;
                 e.dx = source.dx;
                 e.dz = source.dz;
-                e.health = live->GetVitals().health;
+                e.health = live->Player().vitals.health;
                 abi::Writer w;
                 w.write(e);
                 mm.Dispatch(abi::Event::Damage, w);
@@ -691,7 +691,7 @@ namespace perlin {
                     mm.Dispatch(abi::Event::Respawned, w);
                 }
             }
-            const auto title = live->GetTitleText();
+            const auto title = live->ServerUi().CurrentTitle();
             if (title.serial != modTitleSerial) {
                 modTitleSerial = title.serial;
                 if (mm.WantsEvent(abi::Event::Title)) {

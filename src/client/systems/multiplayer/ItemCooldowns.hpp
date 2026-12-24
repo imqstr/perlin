@@ -121,5 +121,29 @@ namespace perlin::session {
             const auto it = definitions.find(item);
             return it == definitions.end() ? nullptr : &it->second;
         }
+
+        int32_t Ticks(std::string_view item) const {
+            const auto* cooldown = find(item);
+            return cooldown ? running.Remaining(cooldown->category) : 0;
+        }
+
+        float Progress(std::string_view item) const {
+            const auto* cooldown = find(item);
+            return cooldown ? running.Progress(cooldown->category) : 0.0f;
+        }
+
+        bool UseOnCooldown(std::string_view item) const {
+            return OnCooldown(item, itemcooldown::Type::Use);
+        }
+
+        bool AttackOnCooldown(std::string_view item) const {
+            return OnCooldown(item, itemcooldown::Type::Attack);
+        }
+
+    private:
+        bool OnCooldown(std::string_view item, itemcooldown::Type type) const {
+            const auto* cooldown = find(item);
+            return cooldown && cooldown->type == type && running.Active(cooldown->category);
+        }
     };
 }

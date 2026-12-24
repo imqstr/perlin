@@ -10,11 +10,13 @@
 #include "world/level/block/Blocks.hpp"
 #include "world/level/end/DragonFight.hpp"
 #include "world/level/end/EndGen.hpp"
+#include "world/actor/component/Components.hpp"
 
 #include <cmath>
 #include <filesystem>
 
 using namespace perlin::server;
+using perlin::BlockRegistry;
 using namespace perlin::server::testclient;
 
 int main() {
@@ -98,40 +100,48 @@ int main() {
 
     // The dragon flies its rounds: it moves, and stays over the island.
     ActorManager& mobs = server.MobsIn(kEnd);
-    Mob* dragon = mobs.Find(fight.Dragon());
-    CHECK(dragon != nullptr);
+    auto dragon = mobs.Find(fight.Dragon());
+    CHECK(dragon);
     if (dragon) {
-        const double x0 = dragon->x, z0 = dragon->z;
+        const auto start = dragon.get<actor::Position>();
         for (int i = 0; i < 100; i++) {
             alice.Settle(1);
             if (i % 25 == 0)
-                if (const Mob* d = mobs.Find(fight.Dragon()))
-                    std::printf("dragon %.1f %.1f %.1f phase %d node %d age %d ticks %d sitting %d\n", d->x,
-                                d->y, d->z, d->phase, d->node, d->age, d->phaseTicks, d->sitting);
+                if (const auto d = mobs.Find(fight.Dragon())) {
+                    const auto& at = d.get<actor::Position>();
+                    const auto& state = d.get<actor::Dragon>();
+                    std::printf("dragon %.1f %.1f %.1f phase %d node %d age %d ticks %d sitting %d\n", at.x,
+                                at.y, at.z, static_cast<int>(state.phase), state.node,
+                                d.get<actor::Age>().ticks, state.ticks, d.all_of<actor::Sitting>());
+                }
         }
         dragon = mobs.Find(fight.Dragon());
         // (unless it has landed on the podium)
-        CHECK(dragon && (std::hypot(dragon->x - x0, dragon->z - z0) > 5.0 || dragon->sitting ||
-                         dragon->phase == dragonphase::Landing || dragon->phase == dragonphase::Charging ||
-                         dragon->phase == dragonphase::Takeoff));
-        CHECK(dragon && std::hypot(dragon->x, dragon->z) < 150.0);
+        CHECK(dragon);
+        const auto now = dragon ? dragon.get<actor::Position>() : start;
+        const auto phase = dragon ? dragon.get<actor::Dragon>().phase : actor::DragonPhase::Holding;
+        CHECK(std::hypot(now.x - start.x, now.z - start.z) > 5.0 || phase == actor::DragonPhase::Scanning ||
+              phase == actor::DragonPhase::Roaring || phase == actor::DragonPhase::Flaming ||
+              phase == actor::DragonPhase::Landing || phase == actor::DragonPhase::Charging ||
+              phase == actor::DragonPhase::TakingOff);
+        CHECK(std::hypot(now.x, now.z) < 150.0);
     }
 
     // Hitting a crystal blows it up.
     const std::vector<uint64_t> crystals = fight.PillarCrystals();
     CHECK(crystals.size() == 10);
     if (!crystals.empty()) {
-        mobs.Damage(crystals[0], 1.0f);
+        mobs.Combat().hurt(mobs.Find(crystals[0]), 1.0f);
         alice.Settle(2);
         CHECK(fight.CrystalsAlive() == 9);
     }
 
     // The kill: ten seconds of dying, then the portal, the egg and the first gateway.
     if (dragon)
-        mobs.Damage(dragon->id, 100000.0f);
+        mobs.Combat().hurt(dragon, 100000.0f);
     alice.Settle(1);
     dragon = mobs.Find(fight.Dragon());
-    CHECK(dragon && dragon->phase == dragonphase::Dying);
+    CHECK(dragon && dragon.all_of<actor::DragonDeath>());
     for (int i = 0; i < 260 && !fight.Killed(); i++)
         alice.Settle(1);
     CHECK(fight.Killed());

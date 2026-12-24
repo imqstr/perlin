@@ -27,7 +27,7 @@ namespace {
         int modSlotCalls = 0, modHudCalls = 0;
         bool covered = false, replayHides = false;
         std::unique_ptr<LevelRenderer> levelRenderer;
-        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockPalette,
+        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
                                               test::G().serverPacks, test::G().materials};
         std::optional<entity::Entity> dollSelf;
         screen::HudScreen hudScreen{screen::HudScreen::Deps{uiAssets,
@@ -285,13 +285,13 @@ namespace perlin::test {
         EXPECT_EQ(r.hudState.itemNameSerial, serial) << "render frames do not replay a consumed popup";
         for (int i = 0; i < 40; ++i) {
             r.hudScreen.TickHud();
-            r.session->TickServerGui();
+            r.session->ServerUi().guiData.Tick();
         }
         r.Fill();
         EXPECT_TRUE(r.hudState.itemName.empty()) << "popup presentation expires independently of inventory";
         r.session->InjectIncoming(pick.kId, net::Encode(pick));
         r.Fill();
-        r.session->ResetServerGui();
+        r.session->ServerUi().Reset();
         r.Fill();
         EXPECT_TRUE(r.hudState.itemName.empty()) << "reset does not leave a popup from the previous server";
     }

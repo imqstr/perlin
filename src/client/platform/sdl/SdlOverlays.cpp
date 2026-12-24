@@ -15,18 +15,18 @@ namespace {
                                            "XWWWWWWWX...", "XWWWWWWWWX..", "XWWWWWWWWWX.", "XWWWWWWXXXXX",
                                            "XWWWXWWX....", "XWWX.XWWX...", "XWX..XWWX...", "XX....XWWX..",
                                            "X.....XWWX..", ".......XWWX.", "........XX.."};
-    constexpr int kWidth = kArrow[0].size();
-    constexpr int kHeight = std::size(kArrow);
+    constexpr int kArrowWidth = kArrow[0].size();
+    constexpr int kArrowHeight = std::size(kArrow);
     static_assert(std::ranges::all_of(kArrow, [](auto row) {
-        return row.size() == kWidth;
+        return row.size() == kArrowWidth;
     }));
 
     std::vector<uint8_t> PointerPixels() {
         constexpr int channels = 4;
-        std::vector<uint8_t> pixels(kWidth * kHeight * channels, 0);
-        for (int y = 0; y < kHeight; ++y) {
-            for (int x = 0; x < kWidth; ++x) {
-                uint8_t* pixel = &pixels[static_cast<size_t>(y * kWidth + x) * channels];
+        std::vector<uint8_t> pixels(kArrowWidth * kArrowHeight * channels, 0);
+        for (int y = 0; y < kArrowHeight; ++y) {
+            for (int x = 0; x < kArrowWidth; ++x) {
+                uint8_t* pixel = &pixels[static_cast<size_t>(y * kArrowWidth + x) * channels];
                 const char symbol = kArrow[y][x];
                 pixel[0] = pixel[1] = pixel[2] = symbol == 'W' ? 255 : 0;
                 pixel[3] = symbol == '.' ? 0 : 255;
@@ -41,14 +41,14 @@ void AppPlatform_SDL::DrawPointerOverlay(perlin::RenderContext& renderer) {
         return;
     if (!pointerTexture) {
         const auto pixels = PointerPixels();
-        pointerTexture = renderer.UiCreateTexture(kWidth, kHeight, pixels.data(), false);
+        pointerTexture = renderer.UiCreateTexture(kArrowWidth, kArrowHeight, pixels.data(), false);
     }
 
     constexpr float referenceHeight = 360.0f;
     const float scale =
         std::max(1.0f, std::round(static_cast<float>(FramebufferExtent().height) / referenceHeight));
     const float left = pointerX, top = pointerY;
-    const float right = left + kWidth * scale, bottom = top + kHeight * scale;
+    const float right = left + kArrowWidth * scale, bottom = top + kArrowHeight * scale;
     const perlin::UiVertex vertices[] = {{left, top, 0.0f, 0xFFFFFFFFu, 0.0f, 0.0f},
                                          {right, top, 0.0f, 0xFFFFFFFFu, 1.0f, 0.0f},
                                          {right, bottom, 0.0f, 0xFFFFFFFFu, 1.0f, 1.0f},

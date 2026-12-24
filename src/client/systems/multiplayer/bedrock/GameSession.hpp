@@ -8,11 +8,15 @@
 #include "network/bedrock/ClientIdentity.hpp"
 #include "network/bedrock/PacketDispatcher.hpp"
 
+namespace perlin {
+    struct MovementProtocolTestAccess;
+    struct ChunkPipelineTestAccess;
+}
+
 namespace perlin::bedrock {
     class GameSession final : public perlin::GameSession {
         friend class Session;
         friend struct ChunkPipeline;
-        friend struct InventoryState;
         friend class Handlers;
         friend class Interactions;
         friend struct perlin::MovementProtocolTestAccess;
@@ -58,7 +62,7 @@ namespace perlin::bedrock {
         void NoteBrokenSupport(int x, int y, int z, std::vector<std::pair<int, uint16_t>> above) override;
 
         std::vector<std::string> ItemNameList() const override;
-        std::vector<RecipeEntry> GetRecipes(int side) const override;
+        std::vector<perlin::session::RecipeEntry> GetRecipes(int side) const override;
         bool TakeHorseOpened() override;
         bool HeldItemUseOnCooldown() const override;
         bool HeldItemIsChargedCrossbow() const override;
@@ -120,7 +124,7 @@ namespace perlin::bedrock {
         bool SendBook(const OpenBookState& book, const book::Document& document,
                       std::vector<book::Page> pages, bool sign) override;
         bool AnswerForm(uint32_t id, const std::string* data, bool busy) override;
-        ScoreboardView ReadScoreboard() const override;
+        perlin::session::ScoreboardView ReadScoreboard() const override;
 
         void ResetWorldForDimension();
         void ResetPlayerState();

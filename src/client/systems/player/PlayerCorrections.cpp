@@ -11,7 +11,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 
 #include <algorithm>
@@ -37,7 +37,7 @@ namespace perlin {
             const int x = static_cast<int>(std::floor(before.x)), z = static_cast<int>(std::floor(before.z));
             const int y = static_cast<int>(std::floor(before.y - 0.001));
             const auto name = [&](int dx, int dy, int dz) {
-                return BlockPalette::Instance().Name(level.GetBlock(x + dx, y + dy, z + dz));
+                return BlockRegistry::Instance().Name(level.GetBlock(x + dx, y + dy, z + dz));
             };
             std::ostringstream line;
             line << std::setprecision(std::numeric_limits<double>::max_digits10);
@@ -66,36 +66,36 @@ namespace perlin {
     }
 
     void LocalPlayer::ApplyAttributeUpdates(GameSession& session) {
-        const auto correction = movement::correctAttributes(history, upcoming, session.TakeAttributeUpdates(),
-                                                            session.Movement().LastAuthTick());
+        const auto correction = movement::correctAttributes(
+            history, upcoming, session.Player().TakeAttributeUpdates(), session.Movement().LastAuthTick());
         for (const auto& change : correction.changes)
-            session.ApplyAttributeUpdate(change);
+            session.Player().ApplyAttributeUpdate(change);
         ReplayFrom(session, correction.firstReplayed);
     }
 
     void LocalPlayer::ApplyEffectUpdates(GameSession& session) {
-        ReplayFrom(session, movement::correctEffects(history, upcoming, session.TakeEffectUpdates(),
+        ReplayFrom(session, movement::correctEffects(history, upcoming, session.Player().TakeEffectUpdates(),
                                                      session.Movement().LastAuthTick()));
     }
 
     void LocalPlayer::ApplyMovementEffectUpdates(GameSession& session) {
-        ReplayFrom(session,
-                   movement::correctMovementEffects(history, upcoming, session.TakeMovementEffects()));
+        ReplayFrom(session, movement::correctMovementEffects(history, upcoming,
+                                                             session.Player().TakeMovementEffects()));
     }
 
     void LocalPlayer::SyncFreeze(GameSession& session) {
-        for (const auto& update : session.TakeFreezeUpdates())
+        for (const auto& update : session.Player().TakeFreezeUpdates())
             freezeStrength = movement::correctFreeze(history, update, freezeStrength);
     }
 
     void LocalPlayer::ApplyMovementFlagUpdates(GameSession& session) {
         size_t first = history.ticks.size();
-        for (const auto& update : session.TakeMovementFlagUpdates()) {
+        for (const auto& update : session.Player().TakeMovementFlagUpdates()) {
             const auto correction = movement::correctMovementFlags(
                 history, session.Movement().rewindHistorySize, update, {Sprinting(), Gliding()}, state);
             if (correction.sprinting) {
                 SetSprinting(*correction.sprinting);
-                session.SetMovementSprint(*correction.sprinting);
+                session.Player().movementState.sprinting = *correction.sprinting;
             }
             if (correction.gliding)
                 SetGliding(*correction.gliding);
@@ -114,8 +114,8 @@ namespace perlin {
     }
 
     void LocalPlayer::ReportPose(GameSession& session) const {
-        session.SetPose(static_cast<float>(state.x), static_cast<float>(state.y), static_cast<float>(state.z),
-                        state.yaw, session.Movement().Pose().pitch);
+        session.Movement().SetPose(static_cast<float>(state.x), static_cast<float>(state.y),
+                                   static_cast<float>(state.z), state.yaw, session.Movement().Pose().pitch);
     }
 
     void LocalPlayer::JavaAttackKnockback(java::GameSession& session) {

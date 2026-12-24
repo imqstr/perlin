@@ -1,4 +1,3 @@
-#include "client/features/mods/ModBlockState.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModViews.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
@@ -37,7 +36,7 @@ namespace perlin {
                 const auto it = names.find(id);
                 if (it != names.end())
                     return it->second;
-                return names.emplace(id, BlockPalette::Instance().Name(id)).first->second;
+                return names.emplace(id, BlockRegistry::Instance().Name(id)).first->second;
             }
 
         private:
@@ -79,10 +78,10 @@ namespace perlin {
                     if (added) {
                         abi::BlockInfo info;
                         info.loaded = true;
-                        info.name = palette.Name(id);
+                        info.name = blockPalette->Registry().Name(id);
                         info.runtimeId = uint32_t(palette.RuntimeId(id));
-                        for (const auto& [k, v] : palette.States(id))
-                            info.states.emplace_back(k, mods::BlockStateText(v));
+                        for (const auto& [k, v] : blockPalette->Registry().States(id))
+                            info.states.emplace_back(k, StateText(v));
                         out.palette.push_back(std::move(info));
                     }
                     return it->second;
@@ -142,11 +141,10 @@ namespace perlin {
             const uint16_t id = modLevel->GetBlock(x, y, z, loaded);
             info.loaded = loaded;
             if (loaded) {
-                BlockPalette& palette = *blockPalette;
-                info.runtimeId = static_cast<uint32_t>(palette.RuntimeId(id));
-                info.name = palette.Name(id);
-                for (const auto& s : palette.States(id))
-                    info.states.emplace_back(s.first, mods::BlockStateText(s.second));
+                info.runtimeId = static_cast<uint32_t>(blockPalette->RuntimeId(id));
+                info.name = blockPalette->Registry().Name(id);
+                for (const auto& s : blockPalette->Registry().States(id))
+                    info.states.emplace_back(s.first, StateText(s.second));
                 info.biome = modLevel->GetBiome(x, y, z);
                 info.liquid = modLevel->GetLiquid(x, y, z);
             }
@@ -154,7 +152,7 @@ namespace perlin {
             return Status::Ok;
         });
 
-        scope.Register(Op::BlockProps, [blockPalette](CallContext&, abi::Reader& r, abi::Writer& w) {
+        scope.Register(Op::BlockProps, [](CallContext&, abi::Reader& r, abi::Writer& w) {
             std::string name = r.str();
             if (!r.Ok() || name.empty() || name.size() > 128)
                 return Status::BadArguments;
@@ -164,12 +162,12 @@ namespace perlin {
             const destroy::BlockInfo info = destroy::Lookup(name);
             out.known = info.known;
             out.hardness = info.hardness;
-            out.tool = static_cast<abi::Tool>(std::clamp(info.tool, 0, 6));
+            out.tool = static_cast<abi::Tool>(std::clamp(static_cast<int>(info.tool), 0, 6));
             out.harvestLevel = info.harvestLevel;
             out.needsSupportBelow = destroy::NeedsSupportBelow(name);
             out.breaksWholeStack = destroy::BreaksWholeStack(name);
             out.displayName = ui::UiAssets::Instance().ItemName(name);
-            out.properties = blockPalette->BlockProperties(name);
+            out.properties = BlockRegistry::Instance().Properties(name);
             w.write(out);
             return Status::Ok;
         });
@@ -285,7 +283,7 @@ namespace perlin {
                     traits.resize(static_cast<size_t>(id) + 1, 0);
                 uint8_t& t = traits[id];
                 if (!(t & known)) {
-                    const std::string& name = BlockPalette::Instance().Name(id);
+                    const std::string& name = BlockRegistry::Instance().Name(id);
                     t = known;
                     if (name.contains("water"))
                         t |= water;
@@ -529,7 +527,8 @@ namespace perlin {
                 out.hz = hit.point.z;
                 out.distance = hit.distance;
                 bool loaded = false;
-                out.block = BlockPalette::Instance().Name(modLevel->GetBlock(hit.bx, hit.by, hit.bz, loaded));
+                out.block =
+                    BlockRegistry::Instance().Name(modLevel->GetBlock(hit.bx, hit.by, hit.bz, loaded));
                 blockDistance = hit.distance;
             }
             if (liquids) {
@@ -597,7 +596,7 @@ namespace perlin {
                     a.block.distance = hit.distance;
                     bool loaded = false;
                     a.block.block =
-                        BlockPalette::Instance().Name(modLevel->GetBlock(hit.bx, hit.by, hit.bz, loaded));
+                        BlockRegistry::Instance().Name(modLevel->GetBlock(hit.bx, hit.by, hit.bz, loaded));
                 } else if (hit.kind == AimHit::Kind::Entity) {
                     a.kind = abi::AimKind::Entity;
                     a.entity = hit.entity;
@@ -663,7 +662,7 @@ namespace perlin {
         });
 
         scope.Register(Op::BlockNames, [](CallContext&, abi::Reader&, abi::Writer& w) {
-            const std::vector<std::string> list = BlockPalette::Instance().AllNames();
+            const std::vector<std::string> list = BlockRegistry::Instance().GameNames();
             w.put<uint32_t>(static_cast<uint32_t>(list.size()));
             for (const auto& n : list)
                 w.str(n);

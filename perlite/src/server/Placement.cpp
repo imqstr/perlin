@@ -8,6 +8,7 @@
 #include "network/session/Session.hpp"
 #include "plugin/PluginHost.hpp"
 #include "world/actor/ActorManager.hpp"
+#include "world/level/block/BlockDefinition.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/block/Waterlog.hpp"
@@ -150,12 +151,7 @@ namespace perlin::server {
                             return *h == 0;
                 return false;
             }
-            return n == "water" || n == "flowing_water" || n == "lava" || n == "flowing_lava" ||
-                   n == "short_grass" || n == "fern" || n == "deadbush" || n == "dead_bush" ||
-                   n == "seagrass" || n == "fire" || n == "soul_fire" || n == "vine" || n == "glow_lichen" ||
-                   n == "structure_void" || n == "crimson_roots" || n == "warped_roots" ||
-                   n == "nether_sprouts" || n == "bubble_column" || n == "tall_grass" || n == "large_fern" ||
-                   n == "hanging_roots" || n == "leaf_litter" || n.starts_with("light_block");
+            return blocks::find(n).replaceable || n.starts_with("light_block");
         }
 
         bool WaterSource(uint16_t id) {

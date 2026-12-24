@@ -123,7 +123,7 @@ namespace perlin {
 #ifdef PERLIN_SINGLEPLAYER
         // A loopback transport is single-use. Never route a local retry through
         // the remote server address or the Microsoft authentication flow.
-        if (connectsInFlight.load() != 0 || (session && session->Transferring()))
+        if (connectsInFlight.load() != 0 || (session && session->Connection().transferring))
             return;
         if (session)
             session->Disconnect();
@@ -148,7 +148,7 @@ namespace perlin {
         localLaunch = {worldDir, extraConfig, seed, gameMode, persistent};
         setStatusHint({});
         if (!singleplayerServer.Running()) {
-            const std::string dir = worldDir.empty() ? EmbeddedServer::BlockDataDir() : worldDir;
+            const std::string dir = worldDir.empty() ? paths::DataDir() + "/singleplayer" : worldDir;
             paths::EnsureDir(dir);
             const std::string threads = "\"max_threads\":" + std::to_string(generationThreads());
             std::string extra;
@@ -160,10 +160,8 @@ namespace perlin {
                 extra += ",\"world_storage\":\"none\"";
             extra += extraConfig;
             // The embedding host supplies only enabled, approved server mods, never a remote server.
-            const std::string config =
-                "{" + threads + extra +
-                ",\"max_view_distance\":0,\"block_data_dir\":" + json::Quote(EmbeddedServer::BlockDataDir()) +
-                ",\"host_plugins\":" + mods::ModManager::Instance().LocalServerPluginsJson() + "}";
+            const std::string config = "{" + threads + extra + ",\"max_view_distance\":0,\"host_plugins\":" +
+                                       mods::ModManager::Instance().LocalServerPluginsJson() + "}";
             singleplayerServer.StartAsync(dir, config, *worldWorkers);
         }
         pendingSingleplayer = singleplayerServer.Connect();
@@ -174,11 +172,11 @@ namespace perlin {
             inSingleplayer = true;
             sessionReady = false;
             if (session) {
-                session->CancelConnect();
+                session->Connection().Cancel();
                 retiredSessions.push_back(std::move(session));
             }
             session = std::make_unique<bedrock::GameSession>();
-            session->FailConnect("local server could not open a connection");
+            session->Connection().Fail("local server could not open a connection");
             titleScreen.active = false;
             return;
         }

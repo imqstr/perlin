@@ -6,7 +6,7 @@
 #include "client/systems/renderer/chunk/mesh/BedrockPlants.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "util/FileIo.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
@@ -189,11 +189,10 @@ protected:
         TexturePack::Instance().Close();
     }
     static uint16_t id(const char* name) {
-        return BlockPalette::Instance().Intern(BlockPalette::HashState(name, {}));
+        return BlockRegistry::Instance().Intern(name);
     }
     static uint16_t tallId(int upper) {
-        return BlockPalette::Instance().Intern(BlockPalette::HashState(
-            "minecraft:tall_grass", {{"upper_block_bit", {BlockPalette::StateValue::Bool, upper, {}}}}));
+        return BlockRegistry::Instance().Intern("minecraft:tall_grass", {{"upper_block_bit", upper != 0}});
     }
     const BlockAppearance& ground() const {
         return blocks.Look(grass);

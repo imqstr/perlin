@@ -1,4 +1,7 @@
 #pragma once
+#include "world/level/block/Blocks.hpp"
+#include "world/level/chunk/ChunkSection.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -8,24 +11,9 @@
 
 namespace perlin {
 
-    struct DimensionInfo {
-        int id = 0;
-        int minY = -64;
-        int slots = 24;
-        int MinSubChunk() const {
-            return minY >> 4;
-        }
-    };
-
     struct PersistentBlockState {
-        struct Entry {
-            std::string key;
-            int kind = 0;
-            int32_t number = 0;
-            std::string text;
-        };
         std::string name;
-        std::vector<Entry> states;
+        StateList states;
     };
 
     using PersistentResolver = int32_t (*)(const PersistentBlockState&);
@@ -47,10 +35,9 @@ namespace perlin {
 
     class ChunkCodec {
     public:
-        static constexpr int kCells = 4096;
         using CellIds = std::array<int32_t, kCells>;
 
-        static const DimensionInfo& Dimension(int dimensionId);
+        static const DimensionRange& Dimension(int dimensionId);
         static void SetDimension(int dimensionId, int minY, int heightRange);
         static void ResetDimensions();
 
@@ -63,16 +50,33 @@ namespace perlin {
 
         using BiomeCells = std::array<uint8_t, kCells>;
         // Decode a single biome storage, including the 0xff previous-storage marker.
-        static bool ParseBiomeStorage(const uint8_t* data, size_t size, size_t& consumed,
-                                      BiomeCells& cells, bool havePrevious);
+        static bool ParseBiomeStorage(const uint8_t* data, size_t size, size_t& consumed, BiomeCells& cells,
+                                      bool havePrevious);
 
         using CellIndices = std::array<uint16_t, kCells>;
 
         static bool ExpandIndices(const PaletteStorage& st, CellIndices& out);
         static bool Expand(const PaletteStorage& st, CellIds& out);
 
+        // Bits an index takes for a palette of this size, as the game chooses them.
+        static unsigned BitsFor(size_t paletteSize);
+        static void PackIndices(std::vector<uint8_t>& out, const CellIndices& indices, unsigned bits);
+
+        // Cells in wire order, as indices into the values in the order they first appear.
+        struct WireCells {
+            std::vector<uint16_t> palette;
+            CellIndices indices;
+        };
+        static WireCells ToWire(const Cells16& cells);
+        static WireCells BiomesToWire(const ChunkSection& section);
+
+        // The number that the network gives a block.
+        using NetworkId = int32_t (*)(uint16_t id);
+        static void WriteSubChunk(std::vector<uint8_t>& out, int yIndex, const SectionBlocks& section,
+                                  NetworkId networkId);
+        static void WriteBiomes(std::vector<uint8_t>& out, const ChunkSection& section);
+        // One storage of any values in wire order.
         static void WriteStorage(std::vector<uint8_t>& out, const CellIds& cells);
-        static void WriteSubChunk(std::vector<uint8_t>& out, int yIndex, const CellIds& cells);
     };
 
 }

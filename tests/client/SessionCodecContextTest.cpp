@@ -22,7 +22,7 @@ namespace {
         item.name = shield >= 0 ? "minecraft:shield" : "minecraft:stone";
         item.runtimeId = static_cast<int16_t>(shield >= 0 ? shield : 1);
         packet.itemstates.push_back(item);
-        session.InjectIncoming(packet.kId, Wire(packet, session.ServerProtocol()));
+        session.InjectIncoming(packet.kId, Wire(packet, session.Connection().Protocol()));
     }
 
     proto::InventorySlotPacket Shield(int runtimeId) {
@@ -93,7 +93,7 @@ namespace perlin::test {
 
         net::context::SetProtocol(kBedrockProtocol);
         older.InjectIncoming(play.kId, oldWire);
-        auto oldSounds = older.TakeSounds();
+        auto oldSounds = older.Events().TakeSounds();
         ASSERT_EQ(oldSounds.size(), 1)
             << "older session decoding ignores another session's current global profile";
         EXPECT_EQ(oldSounds[0].name, play.name);
@@ -101,7 +101,7 @@ namespace perlin::test {
         EXPECT_FALSE(oldSounds[0].handle);
         net::context::SetProtocol(oldProtocol);
         current.InjectIncoming(play.kId, currentWire);
-        auto currentSounds = current.TakeSounds();
+        auto currentSounds = current.Events().TakeSounds();
         ASSERT_EQ(currentSounds.size(), 1)
             << "current session retains fields absent from the old global profile";
         EXPECT_EQ(currentSounds[0].loopCount, 3);
@@ -110,7 +110,7 @@ namespace perlin::test {
     }
 
     TEST_F(SessionCodecContext, SendingUsesTheSessionProfile) {
-        older.SetSentTap([&](uint32_t, const auto& body) {
+        older.Observers().SetSentTap([&](uint32_t, const auto& body) {
             sent = body;
             tapProtocol = net::context::Protocol();
             tapShield = net::context::ShieldItemID();
@@ -130,7 +130,7 @@ namespace perlin::test {
 
     TEST_F(SessionCodecContext, NestedDispatch) {
         bool nestedRan = false;
-        current.SetSentTap([&](uint32_t, const auto& body) {
+        current.Observers().SetSentTap([&](uint32_t, const auto& body) {
             EXPECT_EQ(net::context::Protocol(), kBedrockProtocol)
                 << "a nested send temporarily binds the other session";
             EXPECT_EQ(body, currentWire);
@@ -155,12 +155,12 @@ namespace perlin::test {
         // Both callbacks wait inside their send, so a binding shared by the process fails.
         std::barrier simultaneous(2);
         std::atomic<bool> oldConcurrent{false}, currentConcurrent{false};
-        older.SetSentTap([&](uint32_t, const auto& body) {
+        older.Observers().SetSentTap([&](uint32_t, const auto& body) {
             simultaneous.arrive_and_wait();
             oldConcurrent = net::context::Protocol() == oldProtocol && body == oldWire;
             simultaneous.arrive_and_wait();
         });
-        current.SetSentTap([&](uint32_t, const auto& body) {
+        current.Observers().SetSentTap([&](uint32_t, const auto& body) {
             simultaneous.arrive_and_wait();
             currentConcurrent = net::context::Protocol() == kBedrockProtocol && body == currentWire;
             simultaneous.arrive_and_wait();
@@ -178,11 +178,11 @@ namespace perlin::test {
         EXPECT_TRUE(oldConcurrent) << "simultaneous sessions keep independent thread bindings";
         EXPECT_TRUE(currentConcurrent);
         EXPECT_EQ(net::context::Protocol(), 1001) << "worker scopes do not change the main thread's default";
-        older.SetSentTap({});
+        older.Observers().SetSentTap({});
     }
 
     TEST_F(SessionCodecContext, ProfileChangeDuringASend) {
-        older.SetSentTap([&](uint32_t, const auto& body) {
+        older.Observers().SetSentTap([&](uint32_t, const auto& body) {
             sent = body;
             tapProtocol = net::context::Protocol();
         });
@@ -195,7 +195,7 @@ namespace perlin::test {
         EXPECT_EQ(sent, oldWire);
         EXPECT_EQ(tapProtocol, oldProtocol);
         older.BeginReplayMode("older", 7, oldProtocol);
-        older.SetSentTap({});
+        older.Observers().SetSentTap({});
     }
 
     TEST_F(SessionCodecContext, ShieldIds) {
@@ -219,7 +219,7 @@ namespace perlin::test {
         current.InjectIncoming(currentShield.kId, currentShieldWire);
         EXPECT_TRUE(oldShieldRead) << "item decoding uses each session's shield registry ID";
         EXPECT_TRUE(currentShieldRead);
-        older.SetSentTap([&](uint32_t, const auto& body) {
+        older.Observers().SetSentTap([&](uint32_t, const auto& body) {
             sent = body;
             tapShield = net::context::ShieldItemID();
         });
@@ -241,7 +241,7 @@ namespace perlin::test {
         EXPECT_TRUE(older.SendRaw(play.kId, oldWire))
             << "a replacement registry without a shield removes the previous session ID";
         EXPECT_EQ(tapShield, -1);
-        older.SetSentTap({});
+        older.Observers().SetSentTap({});
     }
 
     TEST_F(SessionCodecContext, ReplayClientPackets) {
@@ -252,10 +252,10 @@ namespace perlin::test {
         swing.swingSource = "context";
         net::context::SetProtocol(kBedrockProtocol);
         older.InjectClientPacket(swing.kId, Wire(swing, oldProtocol));
-        std::vector<GameSession::ReplayClientEvent> clientEvents;
-        older.TakeReplayClientEvents(clientEvents);
+        std::vector<session::ReplayClientEvent> clientEvents;
+        older.Observers().TakeReplayClientEvents(clientEvents);
         ASSERT_EQ(clientEvents.size(), 1) << "outgoing replay packet decoding binds its recording's profile";
-        EXPECT_EQ(clientEvents[0].kind, GameSession::ReplayClientEvent::Kind::Swing);
+        EXPECT_EQ(clientEvents[0].kind, session::ReplayClientEvent::Kind::Swing);
 
         proto::PlayerActionPacket direct;
         direct.action = proto::Action::StartBreak;
@@ -269,12 +269,12 @@ namespace perlin::test {
             {proto::Action::StartBreak, {3, 65, 4}, 2}, {proto::Action::StartBreak, {5, 66, 6}, 3}};
         current.InjectClientPacket(input.kId, Wire(input, kBedrockProtocol));
         clientEvents.clear();
-        current.TakeReplayClientEvents(clientEvents);
+        current.Observers().TakeReplayClientEvents(clientEvents);
         EXPECT_EQ(clientEvents.size(), 3) << "direct and embedded replay actions are each dispatched once";
         if (clientEvents.size() == 3) {
             for (int i = 0; i < 3; ++i) {
                 const auto& event = clientEvents[static_cast<size_t>(i)];
-                EXPECT_EQ(event.kind, GameSession::ReplayClientEvent::Kind::BlockAction)
+                EXPECT_EQ(event.kind, session::ReplayClientEvent::Kind::BlockAction)
                     << "block actions preserve wire order, position and face";
                 EXPECT_EQ(event.action, static_cast<uint32_t>(proto::Action::StartBreak));
                 EXPECT_EQ(event.x, 1 + 2 * i);

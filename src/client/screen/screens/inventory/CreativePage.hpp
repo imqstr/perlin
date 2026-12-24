@@ -67,7 +67,7 @@ namespace perlin::screen {
         float scroll = 0.0f;
         std::optional<float> thumbGrip;  // where the pointer holds the scroll thumb
         std::vector<ui::SlotRef> filled; // by the middle button
-        GameSession::CreativeCatalog catalog;
+        session::CreativeCatalog catalog;
         uint32_t catalogVersion = 0;
         const GameSession* catalogSession = nullptr;
         std::optional<Drawn<ui::CreativeView>> drawn;
@@ -109,8 +109,8 @@ namespace perlin::screen {
         bool opened = false;
         std::optional<int> loadedTab;
         std::vector<int> shown; // indices of the tab's items that match the search
-        std::vector<GameSession::ItemStackInfo> items;
-        std::array<GameSession::ItemStackInfo, java::creative::kTabCount> icons;
+        std::vector<session::ItemStackInfo> items;
+        std::array<session::ItemStackInfo, java::creative::kTabCount> icons;
         ui::SceneHit hover;
         std::optional<int> dragButton;
         std::vector<int> dragSlots;

@@ -3,7 +3,6 @@
 #include "server/EmbeddedPause.hpp"
 #include "server/GameData.hpp"
 #include "server/JoinTerrain.hpp"
-#include "network/session/GameplayRules.hpp"
 #include "world/actor/projectile/WeatherRules.hpp"
 #include "world/level/end/DragonFight.hpp"
 #include "util/ThreadPool.hpp"
@@ -29,6 +28,8 @@
 #include "protocol/Version.hpp"
 #include "util/Strings.hpp"
 #include "util/JsonText.hpp"
+#include "world/actor/access/Standing.hpp"
+#include "world/actor/storage/ActorStorage.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -124,7 +125,8 @@ namespace perlin::server {
             config.blockNetworkIdsAreHashes = true;
         }
         report(StartStep::LoadData);
-        LoadGameData(config.blockDataDir);
+        if (!LoadGameData(config.blockDataDir, error))
+            return false;
         // A shield stack carries one more field, so the codec needs its id before any item packet.
         if (const CatalogItem* shield = BlockCatalog::Instance().ItemByName("minecraft:shield"))
             shieldItemId = shield->networkId;
@@ -253,7 +255,7 @@ namespace perlin::server {
                 nbt::Value data;
                 if (d == kCustom && !LoadedWorld(d))
                     continue;
-                if (!storage->LoadActors(d, data) || !MobsIn(d).LoadPersistent(data)) {
+                if (!storage->LoadActors(d, data) || !actor::loadActors(MobsIn(d).World(), data)) {
                     error = "invalid or unsupported saved Perlite actors in dimension " + std::to_string(d) +
                             "; restore a backup or enable its required mods";
                     plugins->UnloadAll();
@@ -406,6 +408,8 @@ namespace perlin::server {
         if (AdvanceWorldTick(embeddedPaused, frozen, stepRemaining, sprintRemaining))
             InitializeReadyChunks();
         chunkSendDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(5);
+        for (auto& mobs : mobWorlds)
+            mobs->SyncNews();
         for (auto& [id, session] : sessions)
             session->Serve();
         ReapClosed();
@@ -524,7 +528,9 @@ namespace perlin::server {
             TickSleep();
             if (frozen && stepRemaining > 0)
                 stepRemaining--;
-            TickItems();
+            for (int d = 0; d < kDimensionCount; d++)
+                if (LoadedWorld(d))
+                    MobsIn(d).TickItems();
             sections.Mark("items");
             InitializeReadyChunks();
             sections.Mark("chunks ready");
@@ -564,12 +570,10 @@ namespace perlin::server {
                             touch(p->DimensionId(), p->X(), p->Y() - 1.62, p->Z(), 0.6, true);
                     for (int dim = 0; dim < kDimensionCount; ++dim)
                         if (LoadedWorld(dim))
-                            for (const auto& m : MobsIn(dim).All())
-                                if (!m.deathTime && m.health > 0 && !m.projectile && m.def)
-                                    touch(dim, m.x, m.y, m.z, MobRegistry::Instance().BodyOf(m).width, true);
-                    for (const auto& item : itemEntities)
-                        if (!item.stack.Empty())
-                            touch(item.dimension, item.x, item.y, item.z, 0.25, false);
+                            actor::eachStanding(MobsIn(dim).World(),
+                                                [&](const actor::Position& at, double width, bool living) {
+                                                    touch(dim, at.x, at.y, at.z, width, living);
+                                                });
                 }
                 redstone.Tick(TickCount(), access);
             }
@@ -596,6 +600,9 @@ namespace perlin::server {
                     if (other != s && other->DimensionId() == s->DimensionId())
                         other->SendMove(*s, 0);
         sections.Mark("movement");
+        for (auto& mobs : mobWorlds)
+            mobs->Sync();
+        sections.Mark("actors to players");
         FlushBlockUpdates();
         sections.Mark("block updates");
         // Chunk sending gets a share of the tick; the session that goes first changes every tick so
@@ -758,22 +765,8 @@ namespace perlin::server {
                            double vz, int pickupDelay, int dimension, bool fromFishing) {
         if (stack.Empty())
             return;
-        ItemEntity item;
-        item.id = nextEntityId++;
-        item.stack = stack;
-        item.stack.stackId = 0;
-        item.x = x;
-        item.y = y;
-        item.z = z;
-        item.vx = vx;
-        item.vy = vy;
-        item.vz = vz;
-        item.pickupDelay = pickupDelay;
-        item.fromFishing = fromFishing;
-        item.dimension = dimension;
-        itemEntities.push_back(item);
-        for (Session* s : PlayersIn(dimension))
-            s->ShowItem(itemEntities.back());
+        MobsIn(dimension).Spawn().item(nextEntityId++, stack, {x, y, z}, {vx, vy, vz}, pickupDelay,
+                                       fromFishing);
     }
 
     void Server::DropFromPlayer(Session& by, const ItemStack& original, bool checkHook) {
@@ -799,124 +792,6 @@ namespace perlin::server {
         const double vy = -std::sin(pitch) * 0.3 + 0.1 + (unit(rng) - unit(rng)) * 0.1;
         const double vz = std::cos(yaw) * std::cos(pitch) * 0.3 + std::sin(spin) * spread;
         SpawnItem(stack, by.X(), by.Y() - 0.3, by.Z(), vx, vy, vz, 40, by.DimensionId());
-    }
-
-    void Server::TickItems() {
-        if (itemEntities.empty())
-            return;
-        ChunkManager* world = chunks.get();
-        int minY = kMinY;
-        const auto solid = [&](double x, double y, double z) {
-            const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)),
-                      bz = static_cast<int>(std::floor(z));
-            if (by < minY)
-                return false;
-            if (!world || !world->Peek({bx >> 4, bz >> 4}))
-                return true;
-            // Items fall through plants, flowers, water and the like, as they pass through players.
-            return BlockSolid(world->GetBlock(bx, by, bz));
-        };
-        std::array<std::vector<Session*>, kDimensionCount> byDimension;
-        for (int d = 0; d < kDimensionCount; d++)
-            byDimension[static_cast<size_t>(d)] = PlayersIn(d);
-        for (size_t i = 0; i < itemEntities.size();) {
-            ItemEntity& it = itemEntities[i];
-            world = LoadedWorld(it.dimension);
-            minY = RangeOf(it.dimension).minY;
-            const auto cx = static_cast<int>(std::floor(it.x)) >> 4;
-            const auto cz = static_cast<int>(std::floor(it.z)) >> 4;
-            if (!world || !world->Peek({cx, cz})) {
-                ++i;
-                continue;
-            }
-            const std::vector<Session*>& players =
-                byDimension[static_cast<size_t>(std::clamp(it.dimension, 0, kDimensionCount - 1))];
-            it.age++;
-            const double ox = it.x, oy = it.y, oz = it.z;
-            it.vy -= 0.04;
-            double ny = it.y + it.vy;
-            it.onGround = false;
-            if (it.vy < 0) {
-                const auto landing = gameplay::ItemLanding(it.y, ny, [&](int y) {
-                    return solid(it.x, y, it.z);
-                });
-                if (landing) {
-                    ny = *landing;
-                    it.vy = 0;
-                    it.onGround = true;
-                }
-            }
-            it.y = ny;
-            const double nx = it.x + it.vx, nz = it.z + it.vz;
-            if (!solid(nx, it.y + 0.1, it.z))
-                it.x = nx;
-            else
-                it.vx = 0;
-            if (!solid(it.x, it.y + 0.1, nz))
-                it.z = nz;
-            else
-                it.vz = 0;
-            const double friction = it.onGround ? 0.6 * 0.98 : 0.98;
-            it.vx *= friction;
-            it.vz *= friction;
-            it.vy *= 0.98;
-            if (it.age >= 6000 || it.y < minY - 64) {
-                for (Session* s : players)
-                    s->HideItem(it.id);
-                itemEntities.erase(itemEntities.begin() + static_cast<std::ptrdiff_t>(i));
-                continue;
-            }
-            // Items fly on the client from their motion: the position is corrected every few ticks
-            // and when the item comes to rest.
-            const bool movedNow = std::abs(it.x - ox) + std::abs(it.y - oy) + std::abs(it.z - oz) > 0.001;
-            if (movedNow) {
-                it.unsent = true;
-                if ((it.age + static_cast<int>(it.id)) % 5 == 0) {
-                    for (Session* s : players)
-                        s->MoveItem(it);
-                    it.unsent = false;
-                }
-            } else if (it.unsent) {
-                for (Session* s : players)
-                    s->MoveItem(it);
-                it.unsent = false;
-            }
-            bool gone = false;
-            if (it.age >= it.pickupDelay)
-                for (Session* s : players) {
-                    if (s->Spectator() || s->Dead())
-                        continue;
-                    const double dx = it.x - s->X(), dy = it.y - (s->Y() - 0.9), dz = it.z - s->Z();
-                    if (dx * dx + dy * dy + dz * dz > 1.5 * 1.5)
-                        continue;
-                    if (HookItemPickup(*s, it.stack))
-                        continue;
-                    const int left = s->Inventory().Give(it.stack);
-                    if (left == it.stack.count)
-                        continue;
-                    s->SendInventory();
-                    if (left == 0) {
-                        for (Session* o : players) {
-                            o->TakeItem(it.id, s->Id());
-                            o->HideItem(it.id);
-                        }
-                        gone = true;
-                    } else {
-                        // TakeItemActor removes the entire actor on the client. Refresh the
-                        // actor instead when the player only had room for part of the stack.
-                        it.stack.count = static_cast<uint16_t>(left);
-                        for (Session* o : players) {
-                            o->HideItem(it.id);
-                            o->ShowItem(it);
-                        }
-                    }
-                    break;
-                }
-            if (gone)
-                itemEntities.erase(itemEntities.begin() + static_cast<std::ptrdiff_t>(i));
-            else
-                i++;
-        }
     }
 
     void Server::Pump() {
@@ -1162,9 +1037,6 @@ namespace perlin::server {
             joined.ShowArmor(*other);
         }
         joined.ShowArmor(joined);
-        for (const ItemEntity& item : itemEntities)
-            if (item.dimension == joined.DimensionId())
-                joined.ShowItem(item);
         MobsIn(joined.DimensionId()).Show(joined);
         SendWorldState(joined);
         plugins->Dispatch<abi::Event::PlayerJoin>({joined.Id(), joined.Name()});
@@ -1451,7 +1323,7 @@ namespace perlin::server {
                 },
                 [this](Redstone::Pos p) {
                     return RuleValue("tntexplodes") != 0 &&
-                           MobsIn(p.dimension).SpawnPrimedTnt(p.x + 0.5, p.y, p.z + 0.5, 80) != nullptr;
+                           static_cast<bool>(MobsIn(p.dimension).Spawn().tnt(p.x + 0.5, p.y, p.z + 0.5, 80));
                 },
                 [this](Redstone::Pos p, bool open) {
                     const auto block = World(p.dimension).GetBlock(p.x, p.y, p.z);
@@ -1595,16 +1467,16 @@ namespace perlin::server {
         if (!entry)
             return;
         const auto range = RangeOf(dimension);
-        // Check uniform sections once, and memoize the classification of mixed-section block ids.
         for (int s = range.FirstSection(); s < range.FirstSection() + range.SectionCount(); ++s) {
-            const auto& section = entry->column.SectionAt(s);
-            if (!section.cells && !redstone.Relevant(section.uniform))
+            const ChunkSection& section = entry->column.SectionAt(s);
+            if (!section.MayContain([&](uint16_t id) {
+                    return redstone.Relevant(id);
+                }))
                 continue;
             for (int x = 0; x < 16; ++x)
                 for (int z = 0; z < 16; ++z)
                     for (int y = 0; y < 16; ++y) {
-                        const uint16_t id =
-                            section.cells ? (*section.cells)[CellIndex(x, y, z)] : section.uniform;
+                        const uint16_t id = section.Block(CellIndex(x, y, z));
                         if (redstone.Relevant(id)) {
                             const int wx = pos.x * 16 + x, wy = kMinY + s * 16 + y, wz = pos.z * 16 + z;
                             redstone.Notify({dimension, wx, wy, wz});
@@ -1720,7 +1592,7 @@ namespace perlin::server {
             if (!FallsWithGravity(id) || !FallingFree(chunks->GetBlock(x, y - 1, z)))
                 continue;
             ApplyBlock(kOverworld, x, y, z, BlockRegistry::kAir);
-            mobWorld->SpawnFallingBlock(x + 0.5, y, z + 0.5, id);
+            mobWorld->Spawn().fallingBlock(x + 0.5, y, z + 0.5, id);
         }
     }
 
@@ -1882,7 +1754,7 @@ namespace perlin::server {
     void Server::SpawnXp(int dim, double x, double y, double z, int amount) {
         if (amount <= 0)
             return;
-        MobsIn(dim).SpawnXpOrbs(x, y, z, amount);
+        MobsIn(dim).Spawn().experience(x, y, z, amount);
     }
 
     std::expected<int, abi::Status> Server::GiveItem(uint64_t player, const std::string& itemName,

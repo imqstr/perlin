@@ -37,7 +37,7 @@ namespace {
         Rig() {
             using namespace perlin;
             session.BeginReplayMode("armor", 7, kBedrockProtocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 using namespace proto;
                 ++sends;
                 net::ReadStream stream(body.data(), body.size());
@@ -68,7 +68,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void AckLatest() {
@@ -108,19 +108,20 @@ namespace perlin::test {
     TEST(ArmorPackets, EquipmentDamageReplacesArmor) {
         Rig rig;
         rig.Equip();
-        EXPECT_EQ(rig.session.GetInventory().armor[1].damage, 8) << "equipment packet installs armor NBT";
+        EXPECT_EQ(rig.session.Carried().inventory.armor[1].damage, 8)
+            << "equipment packet installs armor NBT";
         const int sendsBeforeDamage = rig.sends;
         rig.Damage(1, 35);
         rig.Damage(1, 35);
         rig.Damage(0, 12);
-        EXPECT_EQ(rig.session.GetInventory().armor[0].damage, 12)
+        EXPECT_EQ(rig.session.Carried().inventory.armor[0].damage, 12)
             << "authoritative armor damage replaces the selected slots without accumulation";
-        EXPECT_EQ(rig.session.GetInventory().armor[1].damage, 35);
-        EXPECT_EQ(rig.session.GetInventory().armor[2].damage, 9);
+        EXPECT_EQ(rig.session.Carried().inventory.armor[1].damage, 35);
+        EXPECT_EQ(rig.session.Carried().inventory.armor[2].damage, 9);
         EXPECT_EQ(rig.sends, sendsBeforeDamage) << "receiving authoritative armor damage sends no echo";
 
         rig.session.InjectIncoming(proto::PlayerArmorDamagePacket::kId, {1, 2});
-        EXPECT_EQ(rig.session.GetInventory().armor[1].damage, 35)
+        EXPECT_EQ(rig.session.Carried().inventory.armor[1].damage, 35)
             << "truncated armor update does not change equipment";
 
         proto::InventorySlotPacket offhand;
@@ -130,11 +131,11 @@ namespace perlin::test {
         rig.Damage(4, 70);
         rig.Damage(-1, 70);
         rig.Damage(255, 70);
-        EXPECT_EQ(rig.session.GetInventory().offhand.damage, 21)
+        EXPECT_EQ(rig.session.Carried().inventory.offhand.damage, 21)
             << "body and invalid armor slots cannot alias offhand or another player slot";
-        EXPECT_EQ(rig.session.GetInventory().armor[0].damage, 12);
+        EXPECT_EQ(rig.session.Carried().inventory.armor[0].damage, 12);
         rig.Equip(999);
-        EXPECT_EQ(rig.session.GetInventory().armor[1].damage, 35)
+        EXPECT_EQ(rig.session.Carried().inventory.armor[1].damage, 35)
             << "another actor's equipment does not replace local armor";
 
         rig.session.Inventory().ClickSlot(perlin::inventory::kArmor0 + 1, false);
@@ -171,18 +172,18 @@ namespace perlin::test {
         Rig rig;
         rig.Equip();
         rig.Damage(0, 0);
-        EXPECT_EQ(rig.session.GetInventory().armor[0].damage, 0)
+        EXPECT_EQ(rig.session.Carried().inventory.armor[0].damage, 0)
             << "zero absolute damage repairs armor without deleting it";
-        EXPECT_EQ(rig.session.GetInventory().armor[0].count, 1);
+        EXPECT_EQ(rig.session.Carried().inventory.armor[0].count, 1);
         rig.Damage(0, 32767);
-        EXPECT_EQ(rig.session.GetInventory().armor[0].damage, 32767)
+        EXPECT_EQ(rig.session.Carried().inventory.armor[0].damage, 32767)
             << "absolute armor update does not synthesize item breakage at a local durability limit";
-        EXPECT_EQ(rig.session.GetInventory().armor[0].count, 1);
+        EXPECT_EQ(rig.session.Carried().inventory.armor[0].count, 1);
         proto::MobArmorEquipmentPacket clear;
         clear.runtimeEntityId = 7;
         Inject(rig.session, clear);
         rig.Damage(0, 5);
-        EXPECT_TRUE(rig.session.GetInventory().armor[0].Empty())
+        EXPECT_TRUE(rig.session.Carried().inventory.armor[0].Empty())
             << "damage does not populate an empty armor slot";
         rig.session.Inventory().ClickSlot(perlin::inventory::kArmor0, false);
         EXPECT_TRUE(rig.requests.empty()) << "clearing equipment clears its raw inventory stack too";
@@ -196,12 +197,12 @@ namespace perlin::test {
         start.serverAuthoritativeInventory = false;
         Inject(rig.session, start);
         rig.Damage(0, 88);
-        EXPECT_EQ(rig.session.GetInventory().armor[0].damage, 7)
+        EXPECT_EQ(rig.session.Carried().inventory.armor[0].damage, 7)
             << "authoritative armor update is inactive in legacy inventory mode";
         start.serverAuthoritativeInventory = true;
         Inject(rig.session, start);
         rig.Damage(0, 88);
-        EXPECT_EQ(rig.session.GetInventory().armor[0].damage, 88)
+        EXPECT_EQ(rig.session.Carried().inventory.armor[0].damage, 88)
             << "enabling stack-request inventory enables authoritative armor updates";
     }
 

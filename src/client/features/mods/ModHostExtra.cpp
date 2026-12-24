@@ -45,7 +45,7 @@ namespace perlin {
         using abi::Op;
         RegisterModGpuOps(deps.gpuHub, scope);
 
-        scope.Register(Op::ItemInfo, [](CallContext&, abi::Reader& r, abi::Writer& w) {
+        scope.Register(Op::ItemInfo, [this](CallContext&, abi::Reader& r, abi::Writer& w) {
             const std::string name = r.str();
             if (!r.Ok() || name.empty() || name.size() > 128)
                 return Status::BadArguments;
@@ -55,7 +55,8 @@ namespace perlin {
             info.name = id;
             info.displayName = ui::UiAssets::Instance().ItemName(id, 0);
             const auto rules = ServerBlocks::Instance().ItemRules(id);
-            info.maxDurability = rules.maxDurability;
+            const auto& version = modLive ? modLive->Rules() : session::bedrockRules;
+            info.maxDurability = version.maxDurability(rules);
             info.maxStack = rules.maxStack;
             w.write(info);
             return Status::Ok;
@@ -153,11 +154,11 @@ namespace perlin {
         scope.Register(Op::ConnectionStats, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             abi::ConnectionStatsData d;
             if (modLive) {
-                d.connected = modLive->GetState() == GameSession::State::InGame;
-                d.packetsIn = modLive->PacketsReceived();
-                d.packetsOut = modLive->PacketsSent();
-                d.bytesIn = modLive->BytesReceived();
-                d.bytesOut = modLive->BytesSent();
+                d.connected = modLive->Connection().InGame();
+                d.packetsIn = modLive->Stats().ReceiveTotals().packets;
+                d.packetsOut = modLive->Stats().txPackets;
+                d.bytesIn = modLive->Stats().ReceiveTotals().bytes;
+                d.bytesOut = modLive->Stats().txBytes;
             }
             d.address = d.connected ? deps.options.server : std::string();
             d.pingMs = modExtra.pingMs.load();
@@ -487,15 +488,16 @@ namespace perlin {
         if (!join.empty())
             deps.joinServer(join);
 
-        const bool connected = live && live->GetState() == GameSession::State::InGame;
+        const bool connected = live && live->Connection().InGame();
         // Measure the active session, not a second probe to an address
         // which might actually be a NetherNet server, Realm or transfer target.
-        modExtra.pingMs.store(connected ? live->TransportPingMs() : -1.0f);
+        modExtra.pingMs.store(connected ? live->Stats().transportPingMs.load(std::memory_order_relaxed)
+                                        : -1.0f);
 
         if (live && now - modExtra.rateAt >= std::chrono::seconds(1)) {
             const double seconds = std::chrono::duration<double>(now - modExtra.rateAt).count();
-            const uint64_t in = live->PacketsReceived(), out = live->PacketsSent(),
-                           bin = live->BytesReceived(), bout = live->BytesSent();
+            const uint64_t in = live->Stats().ReceiveTotals().packets, out = live->Stats().txPackets,
+                           bin = live->Stats().ReceiveTotals().bytes, bout = live->Stats().txBytes;
             if (modExtra.rateAt.time_since_epoch().count() != 0 && seconds < 5.0) {
                 modExtra.perSecond[0] =
                     static_cast<float>(static_cast<double>(in - modExtra.rateIn) / seconds);

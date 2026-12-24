@@ -219,7 +219,7 @@ int main() {
     fs::remove_all(dir);
     fs::create_directories(dir);
     perlin::ThreadPool workers(2);
-    PrepareWorlds({});
+    PrepareWorlds();
     AnswersBetweenTicks(dir);
     if (LevelDb::Available())
         SavesAndReopens(dir, workers);

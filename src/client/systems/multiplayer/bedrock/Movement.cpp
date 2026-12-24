@@ -11,12 +11,12 @@ namespace perlin {
     using proto::PlayerAuthInputPacket;
 
     bool bedrock::Interactions::SendMove(const movement::MoveInput& input) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
 
         const net::context::ScopedSettings codecScope(game.PacketCodecSettings());
-        if (!game.loadProgress.Initialized() || !movement::ValidMoveInput(input))
+        if (!game.Loading().Initialized() || !movement::ValidMoveInput(input))
             return false;
-        game.connectionState.inputDevice = input.device;
+        game.Connection().inputDevice = input.device;
 
         std::vector<uint32_t> inputFlags;
         inputFlags.reserve(input.flags.size() + 3);
@@ -147,7 +147,7 @@ namespace perlin {
     }
 
     void bedrock::Interactions::TickPredictionSync() {
-        auto& remaining = game.playerState.predictionSyncCountdown;
+        auto& remaining = game.Movement().predictionSyncCountdown;
         if (remaining < 0)
             return;
         if (remaining > 0)
@@ -161,7 +161,7 @@ namespace perlin {
     bool bedrock::Interactions::SendPredictionSync() {
         proto::ClientMovementPredictionSyncPacket packet;
         {
-            const auto& player = game.playerState;
+            const auto& player = game.Player();
             const auto attribute = [&](const char* name) -> std::optional<float> {
                 const auto found = player.ownAttributes.find(name);
                 if (found == player.ownAttributes.end() || !std::isfinite(found->second))
@@ -191,7 +191,7 @@ namespace perlin {
             packet.boundingBox.width = player.ownWidth;
             packet.boundingBox.height = player.ownHeight;
         }
-        packet.entityUniqueId = game.motionState.uniqueId;
+        packet.entityUniqueId = game.Movement().uniqueId;
         // Prediction sync has always sent this bit clear, independently of flight permissions.
         packet.isFlying = false;
         Log("move", "prediction sync");
@@ -199,7 +199,7 @@ namespace perlin {
     }
 
     bool bedrock::Interactions::SendBreakAction(uint32_t action, int bx, int by, int bz, int face) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
 
         // Creative destroy is a standalone PlayerAction even with server-authoritative breaking.
         if (action == static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock) ||
@@ -226,14 +226,14 @@ namespace perlin {
         proto::RespawnPacket respawn;
         respawn.position = {0, 0, 0};
         respawn.state = 2;
-        respawn.runtimeEntityId = game.motionState.runtimeId;
-        Log("bedrock", "respawn requested (client ready, runtime {})", game.motionState.runtimeId);
+        respawn.runtimeEntityId = game.Movement().runtimeId;
+        Log("bedrock", "respawn requested (client ready, runtime {})", game.Movement().runtimeId);
         return game.Send(respawn);
     }
 
     bool bedrock::Interactions::SendPlayerAction(uint32_t action, int bx, int by, int bz, int face) {
         proto::PlayerActionPacket packet;
-        packet.runtimeEntityId = game.motionState.runtimeId;
+        packet.runtimeEntityId = game.Movement().runtimeId;
         packet.action = static_cast<proto::Action>(action);
         packet.position = {bx, by, bz};
         packet.resultPosition = packet.position;
@@ -243,13 +243,13 @@ namespace perlin {
     }
 
     void bedrock::Interactions::SendBreakTransaction(int bx, int by, int bz, int face) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
 
         proto::InventoryTransactionPacket packet;
         packet.transaction.transactionType = proto::TransactionTransactionType::ItemUse;
         proto::TransactionUseItem use;
         int selected = 0;
-        selected = std::clamp(game.inventory.selected, 0, 8);
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
         use.heldItem = game.inventoryState.inventoryRaw[selected];
         use.actionType = proto::TransactionUseItemActionType::BreakBlock;
         use.triggerType = proto::TransactionUseItemTriggerType::PlayerInput;
@@ -260,8 +260,8 @@ namespace perlin {
         use.playerPos = {motion.lastAuthPos[0], motion.lastAuthPos[1] + 1.62f, motion.lastAuthPos[2]};
         use.clickPos = {0.5f, 0.5f, 0.5f};
         bool loaded = false;
-        const uint16_t id = game.netLevel.GetBlock(bx, by, bz, loaded);
-        use.blockRuntimeId = loaded ? static_cast<uint32_t>(game.blockPalette.RuntimeId(id)) : 0;
+        const uint16_t id = game.NetLevel().GetBlock(bx, by, bz, loaded);
+        use.blockRuntimeId = loaded ? static_cast<uint32_t>(game.Palette().RuntimeId(id)) : 0;
         use.clientPrediction = proto::TransactionUseItemClientPrediction::Success;
         packet.transaction.transactionData = use;
         game.Send(packet);
@@ -273,11 +273,11 @@ namespace perlin {
 
     void bedrock::Interactions::QueueMotion(perlin::session::ServerMotion motion) {
         if (motion.poseChanged) {
-            motion.pos[0] = game.motionState.pose.x;
-            motion.pos[1] = game.motionState.pose.y;
-            motion.pos[2] = game.motionState.pose.z;
+            motion.pos[0] = game.Movement().pose.x;
+            motion.pos[1] = game.Movement().pose.y;
+            motion.pos[2] = game.Movement().pose.z;
         }
-        game.QueueServerMotion(motion);
+        game.Movement().QueueServerMotion(motion);
     }
 
 }

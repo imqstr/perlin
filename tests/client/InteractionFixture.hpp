@@ -19,7 +19,7 @@ namespace perlin::test {
         InputManager inputManager{input, options};
         Camera camera;
         LocalPlayer player;
-        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockPalette,
+        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
                                               test::G().serverPacks, test::G().materials};
         HandRenderer handRenderer;
         audio::AudioEngine engine;

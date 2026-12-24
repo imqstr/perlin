@@ -17,7 +17,7 @@ namespace {
         InputManager inputManager{input, options};
         Camera camera;
         ui::ChatLog chat;
-        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockPalette,
+        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
                                               test::G().serverPacks, test::G().materials};
         audio::AudioEngine engine;
         audio::SoundSystem sounds{engine};
@@ -29,7 +29,7 @@ namespace {
         std::vector<std::string> clipboard;
         int modHookCalls = 0;
         debug::Overlay overlay{debug::Overlay::Deps{
-            options, test::G().blockPalette, test::G().uiAssets, input, inputManager, camera, chat,
+            options, test::G().blockRegistry, test::G().uiAssets, input, inputManager, camera, chat,
             entityRenderer, sounds, levelRenderer, renderer, hud, aim, ticks,
             [](int& w, int& h) {
                 w = 1280;

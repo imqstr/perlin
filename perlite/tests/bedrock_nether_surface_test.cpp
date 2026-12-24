@@ -12,13 +12,14 @@
 // material selection and variable depth at positive and negative coordinates.
 int main(int argc, char** argv) {
     using namespace perlin::server;
+    using perlin::BlockRegistry;
+    using perlin::ChunkPos;
     namespace fs = std::filesystem;
     if (argc != 2)
         return 1;
     const fs::path data(argv[1]);
     std::string error;
-    if (!BlockCatalog::Instance().Load((data / "blocks/block_states.json").string(),
-                                       (data / "blocks/block_destroy.tsv").string(), error)) {
+    if (!BlockCatalog::Instance().Load(data.string(), error)) {
         std::cerr << error << '\n';
         return 2;
     }
@@ -31,7 +32,7 @@ int main(int argc, char** argv) {
                                Case{"bds_1.26.66.1_seed12345_chunk-12_11_nether_none_full.json", 32620},
                                Case{"bds_1.26.66.1_seed42_chunk0_0_nether_none_full.json", 32520}};
     for (const auto& [name, minimum] : cases) {
-        const auto path = data.parent_path() / "tests/fixtures" / name;
+        const auto path = data.parent_path().parent_path() / "perlite/tests/fixtures" / name;
         std::ifstream file(path);
         const std::string contents((std::istreambuf_iterator<char>(file)), {});
         const auto document = perlin::json::Document::Parse(contents, false, &error);
@@ -98,7 +99,7 @@ int main(int argc, char** argv) {
         "bds_1.26.66.1_seed42_chunk32_14_nether_bastion_remnant_full.json"};
     int roofColumns = 0, roofWart = 0;
     for (const auto* name : forestCases) {
-        std::ifstream file(data.parent_path() / "tests/fixtures" / name);
+        std::ifstream file(data.parent_path().parent_path() / "perlite/tests/fixtures" / name);
         const std::string contents((std::istreambuf_iterator<char>(file)), {});
         const auto document = perlin::json::Document::Parse(contents, false, &error);
         const perlin::json::View reference = perlin::json::Root(document);

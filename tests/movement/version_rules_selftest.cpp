@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/session/VersionRules.hpp"
+#include "world/item/Items.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <gtest/gtest.h>
@@ -164,4 +165,23 @@ TEST(VersionRules, CatchesUpOnMissedTicks) {
     EXPECT_EQ(java189.dueTicks(clock, 0.7), 10) << "Java catches up on ten ticks at most";
     EXPECT_EQ(java1122.dueTicks(clock, 0.02), 0) << "the Java clock adds up short frames";
     EXPECT_EQ(java1201.dueTicks(clock, 0.04), 1);
+}
+
+TEST(VersionRules, ItemsWearOutByTheEdition) {
+    const auto durability = [](const VersionRules& rules, const char* item) {
+        return rules.maxDurability(items::find(item));
+    };
+    EXPECT_EQ(durability(bedrockRules, "fishing_rod"), 384);
+    EXPECT_EQ(durability(bedrockRules, "carrot_on_a_stick"), 26);
+    EXPECT_EQ(durability(bedrockRules, "crossbow"), 464);
+    EXPECT_EQ(durability(bedrockRules, "bow"), 384);
+    for (const auto version :
+         {java::Version::Release189, java::Version::Release1122, java::Version::Release1201}) {
+        SCOPED_TRACE(static_cast<int>(version));
+        const auto& rules = javaRules(version);
+        EXPECT_EQ(durability(rules, "fishing_rod"), 64);
+        EXPECT_EQ(durability(rules, "carrot_on_a_stick"), 25);
+        EXPECT_EQ(durability(rules, "crossbow"), 465);
+        EXPECT_EQ(durability(rules, "bow"), 384);
+    }
 }

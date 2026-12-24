@@ -9,7 +9,7 @@ namespace perlin::server::mobs {
         def.health = 4.0f;
         def.speed = 0.25f;
         def.damage = 0.0f;
-        def.flags = mobflag::Panic;
+        def.flags = mobflag::Panic | mobflag::Breeds | mobflag::LaysEggs;
         def.tempt = "wheat_seeds,beetroot_seeds,melon_seeds,pumpkin_seeds,pitcher_pod,torchflower_seeds";
         def.drops = "feather:0:2:1;chicken:1:1:1";
         def.families = "chicken,mob";

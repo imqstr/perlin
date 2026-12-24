@@ -1,6 +1,5 @@
 perlin_test_program(perlin_mods_tests SOURCES
     tests/mods/mod_support_selftest.cpp
-    tests/mods/mod_block_state_selftest.cpp
     tests/mods/mod_timing_selftest.cpp
     tests/mods/mod_target_selftest.cpp
     tests/mods/mod_selftest.cpp

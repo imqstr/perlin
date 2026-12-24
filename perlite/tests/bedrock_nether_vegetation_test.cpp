@@ -13,18 +13,19 @@
 // guard the observed improvement, not an assertion of complete parity.
 int main(int argc, char** argv) {
     using namespace perlin::server;
+    using perlin::BlockRegistry;
+    using perlin::ChunkPos;
     namespace fs = std::filesystem;
     if (argc != 2)
         return 1;
     const fs::path data(argv[1]);
     std::string error;
-    if (!BlockCatalog::Instance().Load((data / "blocks/block_states.json").string(),
-                                       (data / "blocks/block_destroy.tsv").string(), error)) {
+    if (!BlockCatalog::Instance().Load(data.string(), error)) {
         std::cerr << error << '\n';
         return 2;
     }
-    const auto path =
-        data.parent_path() / "tests/fixtures/bds_1.26.66.1_seed1_chunk5_4_nether_none_full.json";
+    const auto path = data.parent_path().parent_path() /
+                      "perlite/tests/fixtures/bds_1.26.66.1_seed1_chunk5_4_nether_none_full.json";
     std::ifstream file(path);
     const std::string contents((std::istreambuf_iterator<char>(file)), {});
     const auto document = perlin::json::Document::Parse(contents, false, &error);

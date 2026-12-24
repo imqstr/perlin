@@ -20,9 +20,10 @@ namespace {
         std::unique_ptr<RenderContext> renderer;
         std::unique_ptr<LevelRenderer> levelRenderer;
         std::unique_ptr<ui::Hud> hud;
+        std::unique_ptr<ThreadPool> worldWorkers;
         ui::HudState hudState;
         HandRenderer handRenderer;
-        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockPalette,
+        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
                                               test::G().serverPacks, test::G().materials};
         audio::AudioEngine audioEngine;
         audio::SoundSystem sounds{audioEngine};
@@ -39,10 +40,11 @@ namespace {
                                                             test::G().jsonScreens,
                                                             test::G().mcFont,
                                                             test::G().shaderPack,
-                                                            test::G().blockPalette,
+                                                            test::G().blockRegistry,
                                                             test::G().lightRegistry,
                                                             renderer,
                                                             levelRenderer,
+                                                            worldWorkers,
                                                             hud,
                                                             entityRenderer,
                                                             handRenderer,

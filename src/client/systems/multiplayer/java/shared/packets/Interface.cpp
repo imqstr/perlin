@@ -34,9 +34,9 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodeInterface(uint32_t id, java::Reader& in) {
-        auto& motion = game.motionState;
-        auto& uiState = game.serverUi;
-        auto& entities = game.entities;
+        auto& motion = game.Movement();
+        auto& uiState = game.ServerUi();
+        auto& entities = game.Entities();
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();
 
@@ -61,7 +61,7 @@ namespace perlin {
             auto nbt = json::Value::MakeObject();
             nbt.Set("id", json::Value("Sign"));
             nbt.Set("Text", json::Value(std::move(text)));
-            game.blockEntities.Set(sign.x, sign.y, sign.z, nbt);
+            game.BlockEntities().Set(sign.x, sign.y, sign.z, nbt);
             return true;
         }
         case 0x34: {
@@ -105,7 +105,7 @@ namespace perlin {
             if (y < 0 || y > 255)
                 return true;
             if (nbt.IsNull()) {
-                game.blockEntities.Remove(x, y, z);
+                game.BlockEntities().Remove(x, y, z);
                 return true;
             }
             if (!nbt.Has("id")) {
@@ -123,16 +123,15 @@ namespace perlin {
                     "minecraft:player_head", "minecraft:creeper_head"};
                 const auto* kind = nbt.Find("SkullType");
                 const int type = kind ? static_cast<int>(kind->NumberOr(0)) : 0;
-                if (auto raw = game.netLevel.GetJavaBlock(x, y, z);
+                if (auto raw = game.NetLevel().GetJavaBlock(x, y, z);
                     raw && (*raw >> 4) == 144 && type >= 0 && type < 5) {
-                    auto& palette = game.blockPalette;
                     const int face = std::clamp(int(*raw & 7), 1, 5);
-                    if (auto hash = palette.FindHashMatching(names[type],
-                                                             {{"facing_direction", std::to_string(face)}}))
-                        game.netLevel.SetJavaAppearance(x, y, z, palette.Intern(hash));
+                    if (const auto id = game.Palette().Registry().FindMatching(
+                            names[type], {{"facing_direction", std::to_string(face)}}))
+                        game.NetLevel().SetJavaAppearance(x, y, z, id);
                 }
             }
-            game.blockEntities.Set(x, y, z, nbt);
+            game.BlockEntities().Set(x, y, z, nbt);
             return true;
         }
         case 0x36: {
@@ -141,7 +140,7 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
             if (y >= 0 && y < 256)
-                game.QueueSignEditor(x, y, z, true);
+                game.ServerUi().OpenSignForm(game.BlockEntities(), {x, y, z, true});
             return true;
         }
         case 0x37: {
@@ -195,7 +194,7 @@ namespace perlin {
                         found->javaDisplayName = display;
                     }
                     entities.SetJavaPlayerInfo(uuid, name, mode);
-                    if (uuid == game.connectionState.playerUuid && textures.Empty() && play.ownTextures)
+                    if (uuid == game.Connection().playerUuid && textures.Empty() && play.ownTextures)
                         textures = *play.ownTextures;
                     game.javaWorld.QueueSkin(uuid, textures);
                 } else if (action == 1) {
@@ -227,14 +226,14 @@ namespace perlin {
             if (!in.ok)
                 return false;
             play.invulnerable = (f & 1) != 0;
-            game.playerState.isFlying = (f & 2) != 0;
-            game.playerState.mayFly = (f & 4) != 0;
-            game.playerState.instabuild = (f & 8) != 0;
+            game.Player().isFlying = (f & 2) != 0;
+            game.Player().mayFly = (f & 4) != 0;
+            game.Player().instabuild = (f & 8) != 0;
             if (std::isfinite(fly))
-                game.playerState.flySpeed = fly;
+                game.Player().flySpeed = fly;
             if (std::isfinite(walk))
-                game.playerState.walkSpeed = walk;
-            ++game.playerState.abilitiesSeq;
+                game.Player().walkSpeed = walk;
+            ++game.Player().abilitiesSeq;
             return true;
         }
         case 0x3a: {
@@ -336,7 +335,7 @@ namespace perlin {
             if (channel == "MC|TrList" || channel == "MC|BOpen")
                 return game.javaScreens.HandleCustomPayload(channel, in);
             auto data = in.Raw(in.Remaining());
-            game.scriptMessages.Push(
+            game.Events().scriptMessages.Push(
                 channel, std::string_view(reinterpret_cast<const char*>(data.data()), data.size()));
             // Unknown extension channels have no vanilla consumer and must not terminate the session.
             return in.ok;
@@ -419,8 +418,8 @@ namespace perlin {
             auto reason = Chat(in.String());
             if (!in.ok)
                 return false;
-            game.SetDisconnectInfo(-1, reason, false);
-            game.FailConnect(reason);
+            game.Connection().report.SetDisconnect(-1, reason, false);
+            game.Connection().Fail(reason);
             play.Transport()->Close();
             return true;
         }
@@ -428,7 +427,7 @@ namespace perlin {
             auto difficulty = in.U8();
             if (!in.ok)
                 return false;
-            game.worldState.settings.difficulty = std::clamp<int>(difficulty, 0, 3);
+            game.World().settings.difficulty = std::clamp<int>(difficulty, 0, 3);
             return true;
         }
         case 0x42: {
@@ -436,7 +435,7 @@ namespace perlin {
             if (!combat.Read(in))
                 return false;
             if (combat.action == 2 && combat.player == motion.runtimeId) {
-                game.playerState.deathCause = Chat(combat.message);
+                game.Player().deathCause = Chat(combat.message);
             }
             play.combat = std::move(combat);
             return true;
@@ -456,7 +455,7 @@ namespace perlin {
                                                        std::isfinite(health->NumberOr()) &&
                                                        health->NumberOr() >= 0 && health->NumberOr() <= 1e6) {
                     if (eid == motion.runtimeId) {
-                        game.playerState.vitals.health = float(health->NumberOr());
+                        game.Player().vitals.health = float(health->NumberOr());
                     } else
                         entities.SetHealth(eid, float(health->NumberOr()));
                 }

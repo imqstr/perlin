@@ -93,7 +93,7 @@ namespace perlin {
     }
 
     uint32_t java::Screens::PushForm(LocalForm form, const std::string& json) {
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
 
         const uint32_t id = kJavaFormBase + (formSerial++ & 0x0FFFFFFFu);
         forms[id] = std::move(form);
@@ -135,14 +135,14 @@ namespace perlin {
 
     // CommandBlockLogic.tryOpenEditCommandBlock for a block (GuiCommandBlock).
     void java::Screens::OpenCommandBlock(int x, int y, int z) {
-        if (!game.playerState.instabuild)
+        if (!game.Player().instabuild)
             return;
         java::CommandBlockEdit e;
         e.x = x;
         e.y = y;
         e.z = z;
         BlockEntity be;
-        if (game.blockEntities.Get(x, y, z, be)) {
+        if (game.BlockEntities().Get(x, y, z, be)) {
             json::Value nbt;
             std::string error;
             if (json::Value::Parse(be.nbt, nbt, error)) {
@@ -158,7 +158,7 @@ namespace perlin {
     }
 
     void java::Screens::OpenCommandMinecart(uint64_t eid) {
-        if (!game.playerState.instabuild)
+        if (!game.Player().instabuild)
             return;
         java::CommandBlockEdit e;
         e.minecart = true;
@@ -182,7 +182,7 @@ namespace perlin {
     }
 
     void java::Screens::SpectatorPlayers(const std::vector<std::string>& names) {
-        auto players = game.serverUi.PlayerList();
+        auto players = game.ServerUi().PlayerList();
         std::erase_if(players, [&](const perlin::session::TabPlayer& p) {
             return p.javaGameMode == 3 || (!names.empty() && std::ranges::find(names, p.name) == names.end());
         });
@@ -207,7 +207,7 @@ namespace perlin {
             members[team].push_back(name);
         for (const auto& [id, team] : game.javaPlay.teams.teams)
             ids.push_back(id);
-        const auto online = game.serverUi.PlayerList();
+        const auto online = game.ServerUi().PlayerList();
         LocalForm f;
         f.kind = LocalForm::Kind::SpectatorTeams;
         std::vector<std::string> buttons;
@@ -257,7 +257,7 @@ namespace perlin {
         using java::v763::PackStatus;
         if (!(this->*game.javaPlay.actions->canFetchPack)(url, hash))
             return;
-        const std::string key = LowerAscii(game.connectionState.serverAddress);
+        const std::string key = LowerAscii(game.Connection().serverAddress);
         const json::Value modes = LoadModes();
         const auto* mode = modes.Find(key);
         const std::string m = mode && mode->IsString() ? mode->StringOrEmpty() : "prompt";
@@ -303,7 +303,7 @@ namespace perlin {
                    });
         job->path = (fs::path(PackDir()) / (hex ? hash : std::string("legacy"))).string();
         std::map<std::string, std::string> headers = {
-            {"X-Minecraft-Username", game.playerName},
+            {"X-Minecraft-Username", game.Connection().playerName},
             {"X-Minecraft-UUID",
              [&] {
                  std::string u =
@@ -435,6 +435,11 @@ namespace perlin {
                                                                                    : PackStatus::Failed);
     }
 
+    void java::Screens::DropForms() {
+        forms.clear();
+        game.ServerUi().DropForms();
+    }
+
     bool java::Screens::HandleLocalForm(uint32_t id, const std::string* data) {
         auto& packets = game.javaPackets;
 
@@ -510,7 +515,7 @@ namespace perlin {
             const auto& hash = f.actions[1];
             if (accepted || !f.required) {
                 json::Value modes = LoadModes();
-                modes.Set(LowerAscii(game.connectionState.serverAddress),
+                modes.Set(LowerAscii(game.Connection().serverAddress),
                           json::Value(accepted ? "enabled" : "disabled"));
                 std::ofstream(ModesFile()) << modes.Dump(2);
             }
@@ -521,8 +526,8 @@ namespace perlin {
                 DownloadPack(url, hash);
             } else if (f.required) {
                 const std::string reason = "The server requires its resource pack.";
-                game.SetDisconnectInfo(-1, reason, false);
-                game.FailConnect(reason);
+                game.Connection().report.SetDisconnect(-1, reason, false);
+                game.Connection().Fail(reason);
                 if (auto* connection = game.javaPlay.Transport())
                     connection->Close();
             }
@@ -535,8 +540,8 @@ namespace perlin {
     bool java::Screens::RequestCompletion(const std::string& text) {
         auto& play = game.javaPlay;
 
-        if (game.gameEdition() == SessionEdition::Bedrock || !game.loadProgress.Initialized() ||
-            text.empty() || text.size() > 1024)
+        if (game.gameEdition() == SessionEdition::Bedrock || !game.Loading().Initialized() || text.empty() ||
+            text.size() > 1024)
             return false;
         if (play.completionPending)
             return false;
@@ -572,7 +577,7 @@ namespace perlin {
     }
 
     bool java::Screens::RequestStatistics() {
-        if (game.gameEdition() == SessionEdition::Bedrock || !game.loadProgress.Initialized() ||
+        if (game.gameEdition() == SessionEdition::Bedrock || !game.Loading().Initialized() ||
             !game.javaSession->Rules().requestsStatistics)
             return false;
 

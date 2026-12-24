@@ -10,12 +10,12 @@ using namespace perlin::rayvolume;
 
 TEST(SoftwareRayVolume, IndicesAndEncoding) {
     // Every world-space cell must map to exactly one RGBA8 pixel.
-    std::vector<bool> used(kCells, false);
+    std::vector<bool> used(kVolumeCells, false);
     for (int y = 0; y < kSide; ++y)
         for (int z = 0; z < kSide; ++z)
             for (int x = 0; x < kSide; ++x) {
                 const auto index = Index(x, y, z);
-                EXPECT_LT(index, kCells);
+                EXPECT_LT(index, kVolumeCells);
                 EXPECT_FALSE(used[index]);
                 EXPECT_EQ((index / kTextureSize) * kTextureSize + index % kTextureSize, index);
                 used[index] = true;
@@ -39,7 +39,7 @@ TEST(SoftwareRayVolume, IndicesAndEncoding) {
 }
 
 TEST(SoftwareRayVolume, EmptyBricks) {
-    std::vector<Cell> grid(kCells, Encode(CellKind::Empty));
+    std::vector<Cell> grid(kVolumeCells, Encode(CellKind::Empty));
     grid[Index(2, 2, 2)] = Encode(CellKind::Unknown);
     grid[Index(6, 2, 2)] = Encode(CellKind::LowerSlab);
     EXPECT_EQ(MarkEmptyBricks(grid.data(), 0, 0), 254);
@@ -93,7 +93,7 @@ TEST(SoftwareRayVolume, DirtyRows) {
 }
 
 TEST(SoftwareRayVolume, MovingTheVolume) {
-    std::vector<Cell> grid(kCells, Encode(CellKind::Empty));
+    std::vector<Cell> grid(kVolumeCells, Encode(CellKind::Empty));
     LightGrid sources{};
 
     for (int y = 0; y < kSide; ++y)

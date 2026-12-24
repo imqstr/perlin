@@ -8,6 +8,10 @@
 #include "client/systems/multiplayer/java/shared/WorldActions.hpp"
 #include "client/systems/multiplayer/java/shared/packets/PlayPackets.hpp"
 
+namespace perlin {
+    struct MovementProtocolTestAccess;
+}
+
 namespace perlin::java {
     class GameSession final : public perlin::GameSession {
         friend struct PlayState;
@@ -45,7 +49,7 @@ namespace perlin::java {
         bool PlayerInWorld() const override;
         uint64_t WatchedActor() const override;
 
-        std::vector<RecipeEntry> GetRecipes(int side) const override;
+        std::vector<perlin::session::RecipeEntry> GetRecipes(int side) const override;
         bool HeldItemUseOnCooldown() const override;
         int HeldItemEnchantLevel(int id) const override;
 
@@ -55,7 +59,7 @@ namespace perlin::java {
         std::optional<Completion> TakeCompletion() override;
         bool SendScriptMessage(const std::string& id, const std::string& data) override;
         bool SendSignText(int x, int y, int z, bool front, const std::string& text) override;
-        std::vector<BossBar> BossBars() const override;
+        std::vector<perlin::session::BossBar> BossBars() const override;
 
         void BeginReplay(const std::string& name, const std::string& uuid, uint64_t localRuntimeId);
         void InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) override;
@@ -67,8 +71,7 @@ namespace perlin::java {
         bool SendBook(const OpenBookState& book, const book::Document& document,
                       std::vector<book::Page> pages, bool sign) override;
         bool AnswerForm(uint32_t id, const std::string* data, bool busy) override;
-        ScoreboardView ReadScoreboard() const override;
-        void DropFormsForWorldChange() override;
+        perlin::session::ScoreboardView ReadScoreboard() const override;
 
         std::unique_ptr<session::Session> javaSession;
         PlayState javaPlay{*this};

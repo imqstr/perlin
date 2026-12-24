@@ -66,7 +66,7 @@ namespace perlin::test {
             // Without a device only the test consumes the mixer.
             engine.Close();
             session.BeginReplayMode("sound", 7, GetParam());
-            session.SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
+            session.Observers().SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
                 ++replies;
             });
         }

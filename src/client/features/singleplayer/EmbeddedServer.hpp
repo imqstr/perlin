@@ -25,7 +25,6 @@ namespace perlin {
             float progress = -1.0f;
         };
 
-        static std::string BlockDataDir();
         // Loads in the background what every world needs, for the first world to start sooner.
         void Prepare(ThreadPool& workers);
         // Connect() can be called right away: its transport waits for the world.

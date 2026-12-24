@@ -82,7 +82,7 @@ namespace {
         LocalPlayer player;
         ui::ChatLog chat;
         uint64_t ticks = 0;
-        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockPalette,
+        entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
                                               test::G().serverPacks, test::G().materials};
         audio::AudioEngine engine;
         audio::SoundSystem sounds{engine};
@@ -153,7 +153,8 @@ namespace {
 
         explicit JavaServer(java::Version v) : version(v), session(v) {
             session.BeginReplay("Steve", "00000000-0000-0000-0000-000000000001", 1);
-            session.SetRecordTap(recorder.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
+            session.Observers().SetRecordTap(
+                recorder.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
         }
         bool Old() const {
             return version == java::Version::Release189;
@@ -279,7 +280,7 @@ namespace {
         JavaServer server(version);
         EXPECT_EQ(server.session.gameEdition(), SessionEdition::Java)
             << "a Java replay session needs no connection";
-        EXPECT_TRUE(server.session.IsReplay());
+        EXPECT_TRUE(server.session.Observers().replayMode);
         server.Join();
         server.Position(8, 80, 8);
         server.Column(true);
@@ -313,7 +314,7 @@ namespace {
 
         replay::ReplayController::LiveInfo info;
         info.playerName = "Steve";
-        info.playerUuid = server.session.PlayerUuid();
+        info.playerUuid = server.session.Connection().playerUuid;
         info.protocol = static_cast<int>(version);
         info.java = true;
         info.runtimeId = 1;
@@ -352,7 +353,8 @@ namespace {
         seek(middle);
         GameSession* s = r.session.get();
         EXPECT_TRUE(s->Loading().Initialized()) << "the state at the start places the player";
-        EXPECT_EQ(s->PlayerUuid(), server.session.PlayerUuid()) << "the player keeps their identity";
+        EXPECT_EQ(s->Connection().playerUuid, server.session.Connection().playerUuid)
+            << "the player keeps their identity";
         EXPECT_EQ(s->Player().vitals.health, 13.0f) << "the state at the start has the health";
         EXPECT_NE(JavaBlock(*s, 4, 70, 4).value_or(0), 0) << "the state at the start has the terrain";
         EXPECT_EQ(JavaBlock(*s, 3, 70, 3), std::optional<uint16_t>(0)) << "and the blocks changed before it";
@@ -361,10 +363,10 @@ namespace {
         EXPECT_TRUE(other.isPlayer);
         EXPECT_EQ(other.pos.x, 5);
         EXPECT_EQ(other.name, "Alex");
-        std::vector<GameSession::ReplayClientEvent> events;
-        s->TakeReplayClientEvents(events);
+        std::vector<session::ReplayClientEvent> events;
+        s->Observers().TakeReplayClientEvents(events);
         EXPECT_TRUE(std::ranges::any_of(events, [](const auto& event) {
-            return event.kind == GameSession::ReplayClientEvent::Kind::Swing;
+            return event.kind == session::ReplayClientEvent::Kind::Swing;
         })) << "the swing is played back";
         const auto pose = r.controller.RecordedPose();
         EXPECT_TRUE(pose.known) << "the camera can follow the recorded player";
@@ -463,7 +465,7 @@ namespace perlin::test {
             EXPECT_EQ(r.particleLevel, nullptr) << "opening a replay drops the particle level";
             ASSERT_NE(r.session, nullptr) << "playback installs a replay session";
             EXPECT_NE(r.session.get(), original);
-            EXPECT_TRUE(r.session->IsReplay());
+            EXPECT_TRUE(r.session->Observers().replayMode);
             EXPECT_EQ(r.retired.size(), size_t{1}) << "the previous session is retired";
             EXPECT_EQ(r.host.Count("DeactivateTitle"), 1) << "title screen is deactivated";
             EXPECT_EQ(r.host.Count("ResetLoading"), 1) << "loading state is reset for the new world";
@@ -491,7 +493,7 @@ namespace perlin::test {
             r.studio.Pump(0.0f);
             EXPECT_EQ(r.retired.size(), size_t{2}) << "seeking restarts the session and retires the old one";
             ASSERT_TRUE(r.session) << "the restarted session is still a replay session";
-            EXPECT_TRUE(r.session->IsReplay());
+            EXPECT_TRUE(r.session->Observers().replayMode);
             EXPECT_LE(r.controller.TimeMs(), 100.0) << "seeking moves the playhead to the start";
 
             r.studio.FinishRecording("test");

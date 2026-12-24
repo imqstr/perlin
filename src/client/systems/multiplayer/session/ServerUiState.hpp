@@ -3,6 +3,7 @@
 #include "client/systems/multiplayer/TitleTextState.hpp"
 #include "network/java/JavaChat.hpp"
 
+#include "client/systems/multiplayer/session/ScoreboardRanking.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/BookDocument.hpp"
 #include "client/systems/multiplayer/DduiState.hpp"
@@ -19,6 +20,10 @@
 #include <set>
 #include <string>
 #include <vector>
+
+namespace perlin {
+    class BlockEntityStore;
+}
 
 namespace perlin::session {
     struct ServerUiState {
@@ -38,15 +43,35 @@ namespace perlin::session {
         std::shared_ptr<const entity::SkinData> OwnSkin() const;
         uint32_t HiddenHud() const;
         CommandResult LastCommandResult() const;
+        TitleTextState CurrentTitle() const;
+        std::optional<MapView> Map(int64_t id) const;
+        // Minus one while the player list does not have the player.
+        int Permission(int64_t uniqueId) const;
+        ScoreboardView RankScores(const std::string& objective, ScoreTieBreak order) const;
 
-        std::deque<SignEditRequest> signRequests;
+        bool TakeToast(ServerToast& out);
+        bool TakeServerForm(ServerForm& out);
+        bool TakeFormClosed();
+        bool TakeDduiScreen(ui::DduiScreen& out);
+
+        // Signs are edited in a form of the client, with an ID that no server form has.
+        static bool IsSignForm(uint32_t id);
+        void OpenSignForm(const BlockEntityStore& blocks, const SignEditRequest& sign);
+        std::optional<SignEditRequest> TakeSignForm(uint32_t id);
+
+        bool TakeBook(book::Document& out, uint64_t worldSerial);
+        bool BookOpen(uint64_t token, uint64_t worldSerial) const;
+        void CancelBook(uint64_t token);
+
+        void CloseForms();
+        void DropForms();
+        void Reset();
+
         std::map<uint32_t, SignEditRequest> signForms;
         uint32_t signFormSerial = 0;
         std::map<int, std::map<int, int>> windowData;
         std::map<int64_t, MapView> maps;
         std::map<int64_t, std::chrono::steady_clock::time_point> mapRequests;
-        std::deque<NpcDialogueView> npcDialogues;
-        std::optional<TradeView> pendingTrade;
         std::deque<ServerForm> pendingForms;
         struct OpenBookState {
             book::Document original;
@@ -104,14 +129,5 @@ namespace perlin::session {
         std::map<int64_t, std::optional<glm::vec3>> trackedPlayerLocations;
 
         TitleTextState titleText;
-
-        void CloseForms();
-    };
-
-    // Packet handlers add events. The frame loop takes whole buffers.
-    struct EventInbox {
-        std::vector<java::RichChat> chat;
-        std::vector<SoundRequest> sounds;
-        std::vector<ParticleEvent> particles;
     };
 }

@@ -121,7 +121,7 @@ namespace {
             options.guiScale = 1;
             hudState.mode = ui::GameMode::Creative;
             session.BeginReplayMode("creative-inventory", 7, protocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 ++sends;
                 net::ReadStream stream(body.data(), body.size());
                 if (id == proto::ItemStackRequestPacket::kId) {
@@ -152,12 +152,12 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
             hud.Overlay().Shutdown();
         }
 
         template <class Packet> void Inject(const Packet& packet) {
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             std::vector<uint8_t> body;
             const bool ok = net::EncodeChecked(packet, body);
             encoded &= ok;
@@ -244,7 +244,7 @@ namespace perlin::test {
             rig.Inject(packet);
             EXPECT_TRUE(rig.encoded)
                 << "the creative registry/catalog fixtures fully encode for the selected profile";
-            const auto catalog = rig.session.Creative();
+            const auto catalog = rig.session.Carried().creative;
             ASSERT_EQ(catalog.items.size(), 8)
                 << "received creative catalog retains group order, entry order and original network IDs";
             ASSERT_EQ(catalog.groups.size(), 5);
@@ -273,7 +273,7 @@ namespace perlin::test {
             EXPECT_TRUE(rig.inventory.creative.expandedGroups.contains(0))
                 << "clicking a collapsed group expands the real inventory UI without an inventory request";
             EXPECT_EQ(rig.sends, before);
-            EXPECT_TRUE(rig.session.GetInventory().cursor.Empty());
+            EXPECT_TRUE(rig.session.Carried().inventory.cursor.Empty());
             rig.Click(0);
             EXPECT_FALSE(rig.inventory.creative.expandedGroups.contains(0))
                 << "clicking an expanded group collapses it without crafting its icon";
@@ -287,9 +287,9 @@ namespace perlin::test {
             EXPECT_EQ(rig.requests[0].actions[0].typeId,
                       proto::ItemStackRequestActionsEntryTypeId::CraftCreative);
             EXPECT_EQ(rig.requests[0].actions[0].itemId, 41);
-            EXPECT_EQ(rig.session.GetInventory().cursor.customName, "Variant B")
+            EXPECT_EQ(rig.session.Carried().inventory.cursor.customName, "Variant B")
                 << "creative selection installs the chosen metadata variant on the cursor";
-            EXPECT_EQ(rig.session.GetInventory().cursor.count, 1);
+            EXPECT_EQ(rig.session.Carried().inventory.cursor.count, 1);
             rig.AckLatest();
             rig.session.Inventory().ClickSlot(0, false);
             rig.AckLatest();
@@ -313,14 +313,14 @@ namespace perlin::test {
             }
             auto malformed = net::Encode(packet);
             malformed.pop_back();
-            const uint32_t version = rig.session.CreativeVersion();
+            const uint32_t version = rig.session.Carried().creative.version;
             rig.session.InjectIncoming(packet.kId, malformed);
-            EXPECT_EQ(rig.session.CreativeVersion(), version)
+            EXPECT_EQ(rig.session.Carried().creative.version, version)
                 << "a truncated creative packet cannot replace the catalog snapshot";
             proto::CreativeContentPacket empty;
             rig.Inject(empty);
             rig.Update();
-            EXPECT_TRUE(rig.session.Creative().items.empty())
+            EXPECT_TRUE(rig.session.Carried().creative.items.empty())
                 << "catalog replacement drops obsolete entries and expansion indexes";
             EXPECT_TRUE(rig.inventory.creative.expandedGroups.empty());
         }

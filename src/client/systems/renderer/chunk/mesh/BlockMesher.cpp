@@ -285,7 +285,7 @@ namespace perlin::mesh_detail {
         }
         if (facts->redstone) {
             const float f =
-                static_cast<float>(BlockPalette::Instance().StateInt(id, "redstone_signal", 0)) / 15.0f;
+                static_cast<float>(BlockRegistry::Instance().StateInt(id, "redstone_signal", 0)) / 15.0f;
             return {f * 0.6f + (f > 0.0f ? 0.4f : 0.3f), std::clamp(f * f * 0.7f - 0.5f, 0.0f, 1.0f),
                     std::clamp(f * f * 0.6f - 0.7f, 0.0f, 1.0f), 1.0f};
         }
@@ -414,7 +414,7 @@ namespace perlin::mesh_detail {
             }
         }
         if (!cache.legacyJava) {
-            BlockPalette& palette = BlockPalette::Instance();
+            BlockRegistry& palette = BlockRegistry::Instance();
             if (pass == 1 && textured && IsDoorId(id)) {
                 const bool upperHalf = palette.StateInt(id, "upper_block_bit", 0) != 0;
                 const int oy = upperHalf ? y - 1 : y + 1;
@@ -431,7 +431,7 @@ namespace perlin::mesh_detail {
         if (app && !modelEntry && (app->top | app->side | app->bottom) == 0) {
 
             if (askedFor.insert(id).second) {
-                const std::string& wantName = BlockPalette::Instance().Name(id);
+                const std::string& wantName = BlockRegistry::Instance().Name(id);
                 if (!wantName.empty() && !wantName.starts_with("minecraft:"))
                     ServerBlocks::Instance().Want(wantName, pos.x, pos.z);
             }
@@ -440,7 +440,7 @@ namespace perlin::mesh_detail {
             std::lock_guard<std::mutex> lk(logMutex);
             if (logged.insert(id).second)
                 printf("[blocks] hidden untextured block id=%u name='%s' at (%d,%d,%d)\n",
-                       static_cast<unsigned>(id), BlockPalette::Instance().Name(id).c_str(), baseX + x, y,
+                       static_cast<unsigned>(id), BlockRegistry::Instance().Name(id).c_str(), baseX + x, y,
                        baseZ + z);
             return;
         }

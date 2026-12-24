@@ -48,9 +48,9 @@ namespace {
             state.x = state.z = 8;
             state.y = 64;
             MovementProtocolTestAccess::Place(player, state);
-            session.SetPose(8, 64, 8, 0, 0);
+            session.Movement().SetPose(8, 64, 8, 0, 0);
             camera.yaw = 90;
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::PlayerAuthInputPacket::kId)
                     return;
                 proto::PlayerAuthInputPacket packet;
@@ -61,7 +61,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Update(std::vector<proto::PlayerAttributesEntry> entries, uint64_t tick, uint64_t actor = 7,
@@ -70,7 +70,7 @@ namespace {
             packet.runtimeEntityId = actor;
             packet.tick = tick;
             packet.attributes = std::move(entries);
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
             if (drain)
                 MovementProtocolTestAccess::Attributes(player, session);
@@ -85,7 +85,7 @@ namespace {
             packet.amplifier = amplifier;
             packet.duration = 600;
             packet.tick = tick;
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
             MovementProtocolTestAccess::Effects(player, session);
         }
@@ -97,7 +97,7 @@ namespace {
             flags.key = proto::MetadataDictionaryEntryKey::Flags;
             flags.type = proto::MetadataDictionaryEntryType::Long;
             flags.value.emplace<1>(value);
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
             MovementProtocolTestAccess::Flags(player, session);
         }
@@ -184,7 +184,9 @@ namespace perlin::test {
         rig.Effect(1, 1, 0);
         rig.Update({Attribute("minecraft:movement", .14f, .1f)}, 0);
         const auto live = [&](bool sprinting) {
-            return rig.session.PredictedMovementSpeed(sprinting, std::nullopt, rig.session.GetEffects());
+            return rig.session.Player().movementState.Predict(
+                sprinting, std::nullopt,
+                rig.session.Player().EffectsAt(rig.session.Movement().LastAuthTick()));
         };
         EXPECT_TRUE(approxEqual(live(false), .14f))
             << "a sprint start evaluates the server's modifier list, which omits the effect";
@@ -206,7 +208,9 @@ namespace perlin::test {
         rig.Seed();
         rig.Effect(1, 0, 0);
         const auto live = [&](bool sprinting) {
-            return rig.session.PredictedMovementSpeed(sprinting, std::nullopt, rig.session.GetEffects());
+            return rig.session.Player().movementState.Predict(
+                sprinting, std::nullopt,
+                rig.session.Player().EffectsAt(rig.session.Movement().LastAuthTick()));
         };
         EXPECT_NEAR(live(false), .12f, 1e-6f) << "Speed I initially modifies the plain base";
         rig.Update({Attribute("minecraft:movement", .12f, .12f)}, 0);
@@ -223,7 +227,9 @@ namespace perlin::test {
             rig.Seed();
             const auto adjusted = Attribute("minecraft:movement", .12f, .12f);
             const auto live = [&](bool sprinting) {
-                return rig.session.PredictedMovementSpeed(sprinting, std::nullopt, rig.session.GetEffects());
+                return rig.session.Player().movementState.Predict(
+                    sprinting, std::nullopt,
+                    rig.session.Player().EffectsAt(rig.session.Movement().LastAuthTick()));
             };
             rig.Update({adjusted}, 0);
             for (int i = 0; i < delay; ++i) {
@@ -252,7 +258,9 @@ namespace perlin::test {
             else
                 rig.Update({snapshot}, 0);
             const auto live = [&](bool sprinting) {
-                return rig.session.PredictedMovementSpeed(sprinting, std::nullopt, rig.session.GetEffects());
+                return rig.session.Player().movementState.Predict(
+                    sprinting, std::nullopt,
+                    rig.session.Player().EffectsAt(rig.session.Movement().LastAuthTick()));
             };
             EXPECT_NEAR(live(false), .12f, 1e-6f)
                 << "Speed I already included in the server default is counted once on its first tick";

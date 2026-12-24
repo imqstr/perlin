@@ -6,6 +6,9 @@
 #include "world/loot/Loot.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/inventory/ItemNbt.hpp"
+#include "support/Actors.hpp"
+#include "world/actor/component/Burning.hpp"
+#include "world/actor/component/Color.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <chrono>
@@ -14,6 +17,7 @@
 #include <map>
 
 using namespace perlin::server;
+using namespace perlin::server::testactors;
 namespace proto = perlin::proto;
 namespace fs = std::filesystem;
 namespace bl = perlin::server::bedrockloot;
@@ -133,18 +137,16 @@ int main(int argc, char** argv) {
         std::printf("loot audit: %zu/%zu tables completed all 64 samples; %zu failed rolls\n", complete,
                     tested, rollsFailed);
         // Exercise the actual server mob death path with the pack, not only the evaluator.
-        auto* sheep = s.Mobs().Spawn("minecraft:sheep", 4.5, 80, 4.5, true);
+        const auto sheep = s.Mobs().Spawn().mob("minecraft:sheep", 4.5, 80, 4.5);
         CHECK(sheep);
         if (sheep) {
-            sheep->baby = false;
-            sheep->sheared = false;
-            sheep->color = 14;
-            sheep->burning = true;
-            const auto start = s.Items().size();
-            CHECK(s.Mobs().Kill(sheep->id));
+            sheep.emplace_or_replace<actor::Color>(14);
+            sheep.emplace<actor::Burning>();
+            const auto start = droppedItems(s).size();
+            s.Mobs().Combat().die(sheep, nullptr);
             std::vector<ItemStack> drops;
-            for (size_t i = start; i < s.Items().size(); ++i)
-                drops.push_back(s.Items()[i].stack);
+            for (size_t i = start; i < droppedItems(s).size(); ++i)
+                drops.push_back(droppedItems(s)[i].stack);
             CHECK(count(drops, "red_wool") == 1 && count(drops, "cooked_mutton") >= 1 &&
                   count(drops, "cooked_mutton") <= 2);
         }
@@ -262,43 +264,41 @@ int main(int argc, char** argv) {
         hits += count(rolls("gameplay/weighted", ctx, rng), "diamond");
     CHECK(hits >= 140 && hits <= 260);
     // Native mob death and block drops must dispatch to the actual server item entity list.
-    auto* cow = s.Mobs().Spawn("minecraft:cow", 4.5, 80, 4.5, true);
+    auto cow = s.Mobs().Spawn().mob("minecraft:cow", 4.5, 80, 4.5);
     CHECK(cow);
     if (cow) {
-        cow->baby = false;
-        const size_t start = s.Items().size();
-        CHECK(s.Mobs().Kill(cow->id));
-        CHECK(s.Items().size() == start + 1 &&
-              name(s.Items().back().stack.networkId) == "minecraft:diamond" &&
-              s.Items().back().stack.count == 3);
+        const size_t start = droppedItems(s).size();
+        s.Mobs().Combat().die(cow, nullptr);
+        CHECK(droppedItems(s).size() == start + 1 &&
+              name(droppedItems(s).back().stack.networkId) == "minecraft:diamond" &&
+              droppedItems(s).back().stack.count == 3);
     }
     const auto slab = BlockCatalog::Instance().DefaultBlock("minecraft:red_wool_double_slab");
     CHECK(slab != 0);
     s.DropBlockLoot(0, 5, 80, 5, slab, "", 0, nullptr, 0, 0);
-    CHECK(name(s.Items().back().stack.networkId) == "minecraft:red_wool_slab" &&
-          s.Items().back().stack.count == 2);
+    CHECK(name(droppedItems(s).back().stack.networkId) == "minecraft:red_wool_slab" &&
+          droppedItems(s).back().stack.count == 2);
     std::string error;
     CHECK(LootTables::Instance().Override(
         "entities/cow",
         R"({"pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:gold_ingot"}]}]})",
         error));
     CHECK(!bl::Roll("entities/cow", ctx, rng));
-    cow = s.Mobs().Spawn("minecraft:cow", 4.5, 80, 4.5, true);
+    cow = s.Mobs().Spawn().mob("minecraft:cow", 4.5, 80, 4.5);
     CHECK(cow);
     if (cow) {
-        cow->baby = false;
-        CHECK(s.Mobs().Kill(cow->id));
-        CHECK(name(s.Items().back().stack.networkId) == "minecraft:gold_ingot");
+        s.Mobs().Combat().die(cow, nullptr);
+        CHECK(name(droppedItems(s).back().stack.networkId) == "minecraft:gold_ingot");
     }
     CHECK(LootTables::Instance().Override("entities/cow", "", error));
     CHECK(bl::Roll("entities/cow", ctx, rng).has_value());
-    const size_t old = s.Items().size();
+    const size_t old = droppedItems(s).size();
     s.SetRule("domobloot", 0);
-    cow = s.Mobs().Spawn("minecraft:cow", 4.5, 80, 4.5, true);
+    cow = s.Mobs().Spawn().mob("minecraft:cow", 4.5, 80, 4.5);
     CHECK(cow);
     if (cow)
-        CHECK(s.Mobs().Kill(cow->id));
-    CHECK(s.Items().size() == old);
+        s.Mobs().Combat().die(cow, nullptr);
+    CHECK(droppedItems(s).size() == old);
     s.Stop();
     std::printf(
         "Native loot dispatch, nested tables, conditions, metadata, weighted pools, invalid definitions, legacy overrides and drop integration: %d failures\n",

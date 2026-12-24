@@ -60,7 +60,7 @@ namespace {
         boat.prevPos = {11, 65, 21};
         boat.prevYaw = 0;
         std::vector<entity::Entity> actors{boat, actor};
-        entity::EntityRenderer renderer{test::G().uiAssets, test::G().mcFont, test::G().blockPalette,
+        entity::EntityRenderer renderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
                                         test::G().serverPacks, test::G().materials};
         renderer.ResolveSeats(actors, true);
         EXPECT_EQ(actors[1].pos, actor.pos)
@@ -106,7 +106,7 @@ namespace {
         EXPECT_EQ(actors[1].pos, renderer.SeatPosition(boat));
         data.runtimeEntityId = 7;
         Inject(session, data);
-        EXPECT_EQ(session.OwnSeatOffset(), (std::array{0.25f, 1.5f, 0.75f}))
+        EXPECT_EQ(session.Movement().ownSeatOffset, (std::array{0.25f, 1.5f, 0.75f}))
             << "the local player decodes the same seat metadata";
 
         SetEntityDataPacket rotation;
@@ -128,7 +128,7 @@ namespace {
             field.value.emplace<4>().emplace<float>(angle);
         }
         Inject(session, rotation);
-        EXPECT_EQ(session.OwnRiderRotation().ViewYaw(90, 90, 0), 50)
+        EXPECT_EQ(session.Movement().ownRiderRotation.ViewYaw(90, 90, 0), 50)
             << "local camera clamp uses the seat offset and limit across partial metadata updates";
         rotation.runtimeEntityId = 9;
         Inject(session, rotation);
@@ -158,7 +158,7 @@ namespace {
         bedrock::GameSession session;
         session.BeginReplayMode("held-map", 7, kBedrockProtocol);
         int requests = 0;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
             if (id != proto::MapInfoRequestPacket::kId)
                 return;
             ++requests;
@@ -192,7 +192,7 @@ namespace {
         nbt.u8(end);
         slot.item.extra = std::move(extra);
         Inject(session, slot);
-        const auto item = ToHudItem(session.GetEquipment().hotbar[0]);
+        const auto item = ToHudItem(session.Carried().inventory.hotbar[0]);
         EXPECT_EQ(item.mapId, mapId) << "the held item keeps the 64-bit Bedrock map UUID";
 
         session.RequestMapIfMissing(mapId);
@@ -209,7 +209,7 @@ namespace {
         data.decorations = std::vector<proto::MapDecoration>{
             {proto::MapDecorationType::MarkerWhite, 12, 0xF0, 0x40, "", -1}};
         Inject(session, data);
-        const auto received = session.Map(mapId);
+        const auto received = session.ServerUi().Map(mapId);
         ASSERT_TRUE(received)
             << "a partial Bedrock map packet updates the right texel and preserves its RGB channels";
         ASSERT_EQ(received->pixels.size(), 128 * 128);
@@ -221,7 +221,7 @@ namespace {
         EXPECT_EQ(received->markers[0].rotation, 12);
         session.RequestMapIfMissing(mapId);
         EXPECT_EQ(requests, 1) << "cached map pixels satisfy the held map request";
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
     }
 
     TEST(HandlerDispatch, PlayerJumpPackets) {
@@ -448,7 +448,7 @@ namespace {
         held.windowId = WindowIDVarint::Offhand;
         held.container->containerId = ContainerSlotType::Offhand;
         Inject(session, held);
-        session.SetUseOffhand(true);
+        session.Carried().useOffhand = true;
         Inject(session, hit);
         EXPECT_GE(session.Entities().LocalSpearRecoil(spear, inventory::kOffhand).Age(SimClock::Now()), 0)
             << "offhand kinetic damage is scoped to the offhand slot even with matching spears";
@@ -462,7 +462,7 @@ namespace {
         explicit InventoryRig(int protocol = perlin::kBedrockProtocol) {
             using namespace perlin;
             session.BeginReplayMode("inventory", 7, protocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id != proto::ItemStackRequestPacket::kId)
                     return;
                 proto::ItemStackRequestPacket packet;
@@ -484,7 +484,7 @@ namespace {
         }
 
         ~InventoryRig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Open(perlin::proto::WindowType type) {
@@ -580,7 +580,7 @@ namespace {
             server.slots[{C::Cursor, 0}] = {64, 20, 0};
         };
         const auto countAt = [](InventoryRig& rig, int slot) {
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             return slot < inventory::kHotbarCount ? view.hotbar[slot].count
                                                   : view.main[slot - inventory::kHotbarCount].count;
         };
@@ -591,7 +591,7 @@ namespace {
             hold(rig, server);
             std::vector<uint32_t> order;
             std::vector<uint8_t> markers;
-            rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != dragId && id != requestId)
                     return;
                 order.push_back(id);
@@ -624,7 +624,7 @@ namespace {
             EXPECT_TRUE(std::ranges::all_of(slots, [&](int slot) {
                 return countAt(rig, slot) == 9;
             })) << "split drag: both sides end with the same stacks";
-            EXPECT_EQ(rig.session.GetInventory().cursor.count, 1);
+            EXPECT_EQ(rig.session.Carried().inventory.cursor.count, 1);
         }
     }
 
@@ -638,7 +638,7 @@ namespace {
             server.slots[{C::Cursor, 0}] = {64, 20, 0};
         };
         const auto countAt = [](InventoryRig& rig, int slot) {
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             return slot < inventory::kHotbarCount ? view.hotbar[slot].count
                                                   : view.main[slot - inventory::kHotbarCount].count;
         };
@@ -666,7 +666,7 @@ namespace {
                 placed += countAt(rig, slot);
             EXPECT_EQ(placed, static_cast<int>(refused) * 9)
                 << "refused split drag: the stacks return to the last accepted request";
-            EXPECT_EQ(rig.session.GetInventory().cursor.count, 64 - placed);
+            EXPECT_EQ(rig.session.Carried().inventory.cursor.count, 64 - placed);
             EXPECT_FALSE(rig.session.Inventory().Busy());
         }
     }
@@ -708,36 +708,36 @@ namespace perlin::test {
             equipment.item.stackId = 77;
             equipment.item.extra = proto::ItemExtraDataWithoutBlockingTick{};
             Inject(rig.session, equipment);
-            EXPECT_EQ(rig.session.GetInventory().selected, 2)
+            EXPECT_EQ(rig.session.Carried().inventory.selected, 2)
                 << "equipment: local Inventory update selects the slot without replacing item contents";
-            EXPECT_EQ(rig.session.GetInventory().hotbar[0].name, "minecraft:arrow");
-            EXPECT_EQ(rig.session.GetInventory().hotbar[0].count, 5);
+            EXPECT_EQ(rig.session.Carried().inventory.hotbar[0].name, "minecraft:arrow");
+            EXPECT_EQ(rig.session.Carried().inventory.hotbar[0].count, 5);
             equipment.windowId = static_cast<proto::WindowID>(119);
             equipment.selectedSlot = 4;
             Inject(rig.session, equipment);
-            EXPECT_EQ(rig.session.GetInventory().selected, 2)
+            EXPECT_EQ(rig.session.Carried().inventory.selected, 2)
                 << "equipment: local offhand equipment packet changes neither selection nor either hand";
-            EXPECT_EQ(rig.session.GetInventory().hotbar[0].count, 5);
-            EXPECT_EQ(rig.session.GetInventory().offhand.count, 7);
+            EXPECT_EQ(rig.session.Carried().inventory.hotbar[0].count, 5);
+            EXPECT_EQ(rig.session.Carried().inventory.offhand.count, 7);
             equipment.windowId = static_cast<proto::WindowID>(1);
             Inject(rig.session, equipment);
-            EXPECT_EQ(rig.session.GetInventory().selected, 2)
+            EXPECT_EQ(rig.session.Carried().inventory.selected, 2)
                 << "equipment: other local equipment containers do not select the hotbar";
             equipment.windowId = proto::WindowID::Inventory;
             for (uint8_t slot : {uint8_t{9}, uint8_t{255}}) {
                 equipment.selectedSlot = slot;
                 Inject(rig.session, equipment);
-                EXPECT_EQ(rig.session.GetInventory().selected, 2)
+                EXPECT_EQ(rig.session.Carried().inventory.selected, 2)
                     << "equipment: invalid selected slot is ignored instead of clamped";
             }
             equipment.runtimeEntityId = 8;
             equipment.selectedSlot = 3;
             Inject(rig.session, equipment);
-            EXPECT_EQ(rig.session.GetInventory().selected, 2)
+            EXPECT_EQ(rig.session.Carried().inventory.selected, 2)
                 << "equipment: another actor cannot change local selection";
             for (int32_t request : {0, 1, 2, -2, -4}) {
                 rig.Respond(C::HotbarAndInventory, 0, 1, 99, request);
-                EXPECT_EQ(rig.session.GetInventory().hotbar[0].count, 5)
+                EXPECT_EQ(rig.session.Carried().inventory.hotbar[0].count, 5)
                     << "inventory response: invalid and legacy IDs do not change ordinary inventory state";
                 EXPECT_TRUE(rig.requests.empty());
             }
@@ -750,7 +750,7 @@ namespace perlin::test {
             bedrock::GameSession noPlayer;
             equipment.runtimeEntityId = 7;
             Inject(noPlayer, equipment);
-            EXPECT_EQ(noPlayer.GetInventory().selected, 0)
+            EXPECT_EQ(noPlayer.Carried().inventory.selected, 0)
                 << "equipment: no local player means no local selection mutation";
 
             proto::PlayerHotbarPacket hotbar;
@@ -758,22 +758,22 @@ namespace perlin::test {
             hotbar.windowId = static_cast<proto::WindowID>(119);
             hotbar.selectSlot = true;
             Inject(rig.session, hotbar);
-            EXPECT_EQ(rig.session.GetInventory().selected, 6)
+            EXPECT_EQ(rig.session.Carried().inventory.selected, 6)
                 << "hotbar: selection accepts the packet's nonzero container identifier";
             for (uint32_t slot : {9u, 255u, 0xffffffffu}) {
                 hotbar.selectedSlot = slot;
                 Inject(rig.session, hotbar);
-                EXPECT_EQ(rig.session.GetInventory().selected, 6)
+                EXPECT_EQ(rig.session.Carried().inventory.selected, 6)
                     << "hotbar: invalid unsigned selected slots are ignored instead of clamped";
             }
             hotbar.selectedSlot = 1;
             hotbar.selectSlot = false;
             Inject(rig.session, hotbar);
-            EXPECT_EQ(rig.session.GetInventory().selected, 6)
+            EXPECT_EQ(rig.session.Carried().inventory.selected, 6)
                 << "hotbar: a packet without shouldSelectSlot cannot change selection";
             hotbar.selectSlot = true;
             Inject(noPlayer, hotbar);
-            EXPECT_EQ(noPlayer.GetInventory().selected, 0)
+            EXPECT_EQ(noPlayer.Carried().inventory.selected, 0)
                 << "hotbar: no local player means no selection mutation";
         }
     }
@@ -1147,10 +1147,10 @@ namespace perlin::test {
         take.itemRuntimeId = 7;
         take.takerRuntimeId = 99;
         Inject(session, take);
-        const auto sounds = session.TakeSounds();
+        const auto sounds = session.Events().TakeSounds();
         ASSERT_EQ(sounds.size(), 1) << "pickup by another collector pops";
         EXPECT_EQ(sounds[0].name, "pop");
-        EXPECT_EQ(sounds[0].kind, perlin::GameSession::SoundRequest::Kind::Named);
+        EXPECT_EQ(sounds[0].kind, perlin::session::SoundRequest::Kind::Named);
         ASSERT_EQ(sounds.size(), 1) << "pickup pop plays at the item";
         EXPECT_EQ(sounds[0].x, 1.0f);
         EXPECT_EQ(sounds[0].y, 2.0f);
@@ -1166,7 +1166,7 @@ namespace perlin::test {
     TEST(HandlerDispatch, LocalPlayerMoves) {
         bedrock::GameSession session;
         session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
-        session.SetPose(1, 64, 3, 20, -5);
+        session.Movement().SetPose(1, 64, 3, 20, -5);
         perlin::proto::MovePlayerPacket head;
         head.runtimeId = 7;
         head.mode = perlin::proto::MovePlayerPacketMode::Rotation;
@@ -1184,8 +1184,8 @@ namespace perlin::test {
         EXPECT_EQ(pose.pitch, 10) << "OnlyHeadRot applies local head rotation and ground state";
         EXPECT_EQ(pose.headYaw, 90);
         EXPECT_TRUE(pose.onGround);
-        perlin::GameSession::ServerMotion motion;
-        EXPECT_TRUE(session.TakeServerMotion(motion))
+        perlin::session::ServerMotion motion;
+        EXPECT_TRUE(session.Movement().TakeServerMotion(motion))
             << "OnlyHeadRot updates local pitch without changing body yaw, position, or velocity";
         EXPECT_TRUE(motion.hasRotation);
         EXPECT_EQ(motion.yaw, 20);
@@ -1193,20 +1193,20 @@ namespace perlin::test {
         EXPECT_FALSE(motion.poseChanged);
         EXPECT_FALSE(motion.teleport);
         EXPECT_FALSE(motion.hasVelocity);
-        EXPECT_FALSE(session.TakeServerMotion(motion)) << "OnlyHeadRot queues one rotation update";
+        EXPECT_FALSE(session.Movement().TakeServerMotion(motion)) << "OnlyHeadRot queues one rotation update";
 
         head.pitch = std::numeric_limits<float>::quiet_NaN();
         Inject(session, head);
         EXPECT_EQ(session.Movement().Pose().pitch, 10)
             << "invalid local rotation leaves pose and motion queue unchanged";
-        EXPECT_FALSE(session.TakeServerMotion(motion));
+        EXPECT_FALSE(session.Movement().TakeServerMotion(motion));
 
         head.pitch = 15;
         head.mode = perlin::proto::MovePlayerPacketMode::Teleport;
         Inject(session, head);
         EXPECT_EQ(session.Movement().Pose().x, 1)
             << "teleport mode without teleport data leaves the player unchanged";
-        EXPECT_FALSE(session.TakeServerMotion(motion));
+        EXPECT_FALSE(session.Movement().TakeServerMotion(motion));
         head.teleport = perlin::proto::MovePlayerPacketTeleport{};
         head.tick = 42;
         Inject(session, head);
@@ -1215,7 +1215,7 @@ namespace perlin::test {
         EXPECT_EQ(pose.z, -200000);
         EXPECT_EQ(pose.yaw, 120);
         EXPECT_EQ(pose.pitch, 15);
-        EXPECT_TRUE(session.TakeServerMotion(motion))
+        EXPECT_TRUE(session.Movement().TakeServerMotion(motion))
             << "teleport still queues its existing simulation reset";
         EXPECT_TRUE(motion.poseChanged);
         EXPECT_TRUE(motion.teleport);
@@ -1226,12 +1226,12 @@ namespace perlin::test {
         Inject(session, head);
         EXPECT_EQ(session.Movement().Pose().x, 200000)
             << "out-of-range teleport cannot change pose or queue motion";
-        EXPECT_FALSE(session.TakeServerMotion(motion));
-        session.SetPose(-200000, 20000, 200000, 30, 5);
+        EXPECT_FALSE(session.Movement().TakeServerMotion(motion));
+        session.Movement().SetPose(-200000, 20000, 200000, 30, 5);
         EXPECT_EQ(session.Movement().Pose().x, -200000)
             << "local pose synchronization accepts valid distant coordinates";
         EXPECT_EQ(session.Movement().Pose().y, 20000);
-        session.SetPose(movement::kPositionLimit, 64, 0, 30, 5);
+        session.Movement().SetPose(movement::kPositionLimit, 64, 0, 30, 5);
         EXPECT_EQ(session.Movement().Pose().x, -200000) << "out-of-range local pose is rejected";
     }
 
@@ -1265,24 +1265,24 @@ namespace perlin::test {
     TEST(HandlerDispatch, NonFiniteMotionIsRejected) {
         bedrock::GameSession session;
         session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
-        session.SetPose(1, 64, 3, 0, 0);
+        session.Movement().SetPose(1, 64, 3, 0, 0);
         perlin::proto::CorrectPlayerMovePredictionPacket correction;
         correction.predictionType = perlin::proto::CorrectPlayerMovePredictionPacketPredictionType::Player;
         correction.position = {4, 65.62001f, 6};
         correction.delta = {0.1f, std::numeric_limits<float>::quiet_NaN(), 0};
         correction.tick = 12;
         Inject(session, correction);
-        perlin::GameSession::ServerMotion motion;
+        perlin::session::ServerMotion motion;
         EXPECT_EQ(session.Movement().Pose().x, 1)
             << "non-finite correction velocity cannot poison local prediction state";
         EXPECT_EQ(session.Movement().CorrectionCount(), 0);
-        EXPECT_FALSE(session.TakeServerMotion(motion));
+        EXPECT_FALSE(session.Movement().TakeServerMotion(motion));
         correction.delta.y = -0.0784f;
         Inject(session, correction);
         EXPECT_EQ(session.Movement().Pose().x, 4)
             << "finite player correction still updates pose and queues velocity replay";
         EXPECT_EQ(session.Movement().CorrectionCount(), 1);
-        EXPECT_TRUE(session.TakeServerMotion(motion));
+        EXPECT_TRUE(session.Movement().TakeServerMotion(motion));
         EXPECT_TRUE(motion.correction);
         EXPECT_EQ(motion.tick, 12);
         EXPECT_EQ(motion.velocity[1], -0.0784f);
@@ -1291,12 +1291,12 @@ namespace perlin::test {
         correction.rotation = {0, 90};
         correction.angularVelocity = std::numeric_limits<float>::infinity();
         Inject(session, correction);
-        perlin::GameSession::VehicleCorrection vehicle;
-        EXPECT_FALSE(session.TakeVehicleCorrection(vehicle))
+        perlin::session::VehicleCorrection vehicle;
+        EXPECT_FALSE(session.Movement().TakeVehicleCorrection(vehicle))
             << "non-finite vehicle angular velocity is rejected";
         correction.angularVelocity = 0.25f;
         Inject(session, correction);
-        EXPECT_TRUE(session.TakeVehicleCorrection(vehicle))
+        EXPECT_TRUE(session.Movement().TakeVehicleCorrection(vehicle))
             << "finite vehicle correction still reaches vehicle prediction";
         EXPECT_EQ(vehicle.tick, 12);
         EXPECT_EQ(vehicle.rotation[1], 90);
@@ -1307,10 +1307,12 @@ namespace perlin::test {
         knockback.velocity = {std::numeric_limits<float>::infinity(), 0.4f, 0};
         knockback.tick = 13;
         Inject(session, knockback);
-        EXPECT_FALSE(session.TakeServerMotion(motion)) << "non-finite local entity motion is rejected";
+        EXPECT_FALSE(session.Movement().TakeServerMotion(motion))
+            << "non-finite local entity motion is rejected";
         knockback.velocity.x = 0.2f;
         Inject(session, knockback);
-        EXPECT_TRUE(session.TakeServerMotion(motion)) << "finite knockback retains its tick and velocity";
+        EXPECT_TRUE(session.Movement().TakeServerMotion(motion))
+            << "finite knockback retains its tick and velocity";
         EXPECT_TRUE(motion.stampedVelocity);
         EXPECT_EQ(motion.tick, 13);
         EXPECT_EQ(motion.velocity[0], 0.2f);
@@ -1323,7 +1325,7 @@ namespace perlin::test {
         rig.Store(119, C::Offhand, 0, 3, 91);
         rig.Respond(C::Armor, 4, 0, 0);
         rig.Respond(C::Hotbar, perlin::inventory::kOffhand, 0, 0);
-        EXPECT_EQ(rig.session.GetInventory().offhand.count, 3)
+        EXPECT_EQ(rig.session.Carried().inventory.offhand.count, 3)
             << "out-of-range armor and hotbar responses cannot clear the offhand slot";
     }
 
@@ -1334,7 +1336,7 @@ namespace perlin::test {
         rig.Store(1, C::Container, 0, 12, 50);
         rig.Store(1, C::Cursor, 0, 2, 51);
         rig.Store(1, C::Hotbar, 0, 3, 52);
-        const auto view = rig.session.GetInventory();
+        const auto view = rig.session.Carried().inventory;
         EXPECT_EQ(view.chest[0].count, 12)
             << "explicit cursor and player inventory updates cannot replace chest contents";
         EXPECT_EQ(view.cursor.count, 2);
@@ -1355,14 +1357,14 @@ namespace perlin::test {
         open.coordinates = {3, 70, -5};
         open.runtimeEntityId = -1;
         Inject(rig.session, open);
-        const auto view = rig.session.GetInventory();
+        const auto view = rig.session.Carried().inventory;
         EXPECT_EQ(view.chestSlots, 27) << "a slot arriving before open does not shrink the chest";
         EXPECT_EQ(view.chest[0].count, 7);
         EXPECT_EQ(view.chestCustomName, "§bMenu")
             << "block container keeps its custom title separate from the screen type";
         EXPECT_EQ(view.chestTitle, "container.chest");
         rig.Open(proto::WindowType::Container);
-        EXPECT_TRUE(rig.session.GetInventory().chestCustomName.empty())
+        EXPECT_TRUE(rig.session.Carried().inventory.chestCustomName.empty())
             << "next chest uses its default title";
     }
 
@@ -1396,7 +1398,7 @@ namespace perlin::test {
         packet.content.resize(9);
         Inject(rig.session, packet);
         rig.Store(2, C::VirtualContainer, 0, 7, 88);
-        const auto view = rig.session.GetInventory();
+        const auto view = rig.session.Carried().inventory;
         EXPECT_TRUE(view.chestOpen) << "a virtual container retains its own size and contents";
         EXPECT_TRUE(view.chestFitRows);
         EXPECT_EQ(view.chestSlots, 9);
@@ -1422,7 +1424,7 @@ namespace perlin::test {
         rig.Store(2, C::VirtualContainer, 0, 3, 87);
         rig.Store(2, C::VirtualContainer, 55, 7, 88);
         rig.Store(2, C::VirtualContainer, 548, 2, 89);
-        const auto view = rig.session.GetInventory();
+        const auto view = rig.session.Carried().inventory;
         EXPECT_TRUE(view.virtualContainer)
             << "a virtual menu keeps item data from sparse cells beyond the vanilla chest";
         EXPECT_EQ(view.chestSlots, 550);
@@ -1438,13 +1440,13 @@ namespace perlin::test {
         EXPECT_EQ(rig.requests[0].actions[0].count, 1);
 
         rig.session.BeginReplayMode("inventory reset", 7, kBedrockProtocol);
-        const auto reset = rig.session.GetInventory();
+        const auto reset = rig.session.Carried().inventory;
         EXPECT_FALSE(reset.chestOpen)
             << "a session reset closes the virtual menu and clears the allocated chest slots";
         EXPECT_FALSE(reset.virtualContainer);
         EXPECT_EQ(reset.chestSlots, 0);
         EXPECT_EQ(reset.chest.size(), inventory::kChestCount);
-        EXPECT_TRUE(std::ranges::all_of(reset.chest, &GameSession::ItemStackInfo::Empty));
+        EXPECT_TRUE(std::ranges::all_of(reset.chest, &session::ItemStackInfo::Empty));
     }
 
     TEST(HandlerDispatch, Furnaces) {
@@ -1455,7 +1457,7 @@ namespace perlin::test {
             rig.Store(1, C::Container, 2, 5, 23);
             rig.Store(1, C::Container, 8, 8, 24);
             rig.Open(type);
-            const auto initial = rig.session.GetInventory();
+            const auto initial = rig.session.Carried().inventory;
             EXPECT_EQ(initial.chestSlots, 3) << "early furnace contents respect the three-slot window";
             EXPECT_EQ(initial.chest[2].count, 5);
             for (int slot = 0; slot < 3; ++slot)
@@ -1466,7 +1468,7 @@ namespace perlin::test {
             rig.Respond(ingredient, 0, 1, 100);
             rig.Respond(C::FurnaceFuel, 1, 2, 101);
             rig.Respond(C::FurnaceOutput, 2, 3, 102);
-            const auto view = rig.session.GetInventory();
+            const auto view = rig.session.Carried().inventory;
             EXPECT_EQ(view.chest[0].count, 1)
                 << "furnace ingredient, fuel and output responses update their own slots";
             EXPECT_EQ(view.chest[1].count, 2);
@@ -1487,7 +1489,7 @@ namespace perlin::test {
         rig.Store(1, C::Container, 0, 4, 32);
         rig.Respond(C::HorseEquip, 0, 1, 71);
         rig.Respond(C::Container, 0, 3, 72);
-        const auto view = rig.session.GetInventory();
+        const auto view = rig.session.Carried().inventory;
         EXPECT_EQ(view.horse[0].count, 1)
             << "horse equipment and horse chest responses reach separate local slots";
         EXPECT_EQ(view.horse[2].count, 3);
@@ -1504,7 +1506,7 @@ namespace perlin::test {
         rig.Store(1, C::HorseEquip, 0, 1, 51);
         rig.session.Inventory().ClickSlot(perlin::inventory::kHorse0, false);
         ASSERT_EQ(rig.requests.size(), 1) << "taking horse equipment creates an optimistic request";
-        EXPECT_TRUE(rig.session.GetInventory().horse[0].Empty());
+        EXPECT_TRUE(rig.session.Carried().inventory.horse[0].Empty());
         if (!rig.requests.empty()) {
             proto::ItemStackResponsePacket reject;
             proto::ItemStackResponsesEntry response;
@@ -1512,9 +1514,9 @@ namespace perlin::test {
             response.requestId = rig.requests[0].requestId;
             reject.responses.push_back(response);
             Inject(rig.session, reject);
-            EXPECT_EQ(rig.session.GetInventory().horse[0].count, 1)
+            EXPECT_EQ(rig.session.Carried().inventory.horse[0].count, 1)
                 << "a rejected horse request restores the visible inventory";
-            EXPECT_TRUE(rig.session.GetInventory().cursor.Empty());
+            EXPECT_TRUE(rig.session.Carried().inventory.cursor.Empty());
             rig.session.Inventory().ClickSlot(perlin::inventory::kHorse0, false);
             ASSERT_EQ(rig.requests.size(), 2)
                 << "a rejected horse request restores the raw item and stack ID for the next request";
@@ -1527,9 +1529,9 @@ namespace perlin::test {
         using C = proto::ContainerSlotType;
         InventoryRig rig;
         rig.Store(0, C::HotbarAndInventory, 0, 1, 81);
-        rig.session.previewOffhand = true;
+        rig.session.Carried().offhandParity = true;
         rig.session.Inventory().SwapOffhand();
-        EXPECT_EQ(rig.session.GetInventory().offhand.count, 1)
+        EXPECT_EQ(rig.session.Carried().inventory.offhand.count, 1)
             << "offhand swap uses an inventory transaction even when preview offhand is enabled";
         ASSERT_EQ(rig.requests.size(), 1);
         ASSERT_EQ(rig.requests[0].actions.size(), 1);
@@ -1568,11 +1570,11 @@ namespace perlin::test {
         Inject(rig.session, start);
         EXPECT_EQ(rig.session.Movement().rewindHistorySize, 40)
             << "StartGame sets the movement rewind window";
-        EXPECT_TRUE(rig.session.BedrockOffhandParity())
+        EXPECT_TRUE(rig.session.Carried().offhandParity)
             << "StartGame negotiates offhand parity without a brand check";
         rig.Store(119, C::Offhand, 0, 7, 91);
         rig.session.Inventory().DropSlot(inventory::kOffhand, false);
-        EXPECT_EQ(rig.session.GetInventory().offhand.count, 6)
+        EXPECT_EQ(rig.session.Carried().inventory.offhand.count, 6)
             << "Q drops one item from the offhand using its actual container and stack ID";
         ASSERT_EQ(rig.requests.size(), 1);
         ASSERT_EQ(rig.requests[0].actions.size(), 1);
@@ -1585,13 +1587,13 @@ namespace perlin::test {
             response.requestId = rig.requests[0].requestId;
             reject.responses.push_back(response);
             Inject(rig.session, reject);
-            EXPECT_EQ(rig.session.GetInventory().offhand.count, 7)
+            EXPECT_EQ(rig.session.Carried().inventory.offhand.count, 7)
                 << "a rejected offhand drop restores the stack";
             rig.session.Inventory().DropSlot(inventory::kOffhand, true);
             ASSERT_EQ(rig.requests.size(), 2) << "Ctrl+Q drops the full offhand stack";
             ASSERT_FALSE(rig.requests.back().actions.empty());
             EXPECT_EQ(rig.requests.back().actions[0].count, 7);
-            EXPECT_TRUE(rig.session.GetInventory().offhand.Empty());
+            EXPECT_TRUE(rig.session.Carried().inventory.offhand.Empty());
         }
     }
 
@@ -1600,7 +1602,7 @@ namespace perlin::test {
         session.BeginReplayMode("cooldown", 7, kBedrockProtocol);
         std::vector<proto::TransactionUseItem> attempts;
         int cooldownEchoes = 0;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
             if (id == proto::ClientStartItemCooldownPacket::kId)
                 ++cooldownEchoes;
             if (id != proto::InventoryTransactionPacket::kId)
@@ -1625,26 +1627,26 @@ namespace perlin::test {
         Inject(session, registry);
 
         Inject(session, proto::ClientStartItemCooldownPacket{"goat_horn", 3});
-        EXPECT_EQ(session.ItemCooldownTicks("minecraft:goat_horn"), 3)
+        EXPECT_EQ(session.Cooldowns().Ticks("minecraft:goat_horn"), 3)
             << "a native item getter's cooldown category takes precedence over component metadata";
-        EXPECT_TRUE(session.ItemUseOnCooldown("minecraft:goat_horn"));
+        EXPECT_TRUE(session.Cooldowns().UseOnCooldown("minecraft:goat_horn"));
         Inject(session, proto::ClientStartItemCooldownPacket{"minecraft:goat_horn", 1});
-        EXPECT_EQ(session.ItemCooldownTicks("minecraft:goat_horn"), 1)
+        EXPECT_EQ(session.Cooldowns().Ticks("minecraft:goat_horn"), 1)
             << "qualified and unqualified categories replace the same cooldown";
-        session.TickItemCooldowns();
-        EXPECT_FALSE(session.ItemUseOnCooldown("minecraft:goat_horn"))
+        session.Cooldowns().running.Tick();
+        EXPECT_FALSE(session.Cooldowns().UseOnCooldown("minecraft:goat_horn"))
             << "cooldown expires after its simulation tick";
         Inject(session, proto::ClientStartItemCooldownPacket{"food", 2});
-        EXPECT_TRUE(session.ItemUseOnCooldown("minecraft:apple"))
+        EXPECT_TRUE(session.Cooldowns().UseOnCooldown("minecraft:apple"))
             << "component cooldown metadata is read for vanilla item registry entries too";
         Inject(session, proto::ClientStartItemCooldownPacket{"test:shared", 2});
-        EXPECT_TRUE(session.ItemUseOnCooldown("test:first"))
+        EXPECT_TRUE(session.Cooldowns().UseOnCooldown("test:first"))
             << "shared categories affect all members while use and attack actions stay distinct";
-        EXPECT_TRUE(session.ItemUseOnCooldown("test:second"));
-        EXPECT_FALSE(session.ItemUseOnCooldown("test:attack"));
-        EXPECT_EQ(session.ItemCooldownTicks("test:attack"), 2);
+        EXPECT_TRUE(session.Cooldowns().UseOnCooldown("test:second"));
+        EXPECT_FALSE(session.Cooldowns().UseOnCooldown("test:attack"));
+        EXPECT_EQ(session.Cooldowns().Ticks("test:attack"), 2);
         session.InjectIncoming(proto::ClientStartItemCooldownPacket::kId, {0x04, 't'});
-        EXPECT_EQ(session.ItemCooldownTicks("test:first"), 2)
+        EXPECT_EQ(session.Cooldowns().Ticks("test:first"), 2)
             << "a truncated cooldown cannot reset valid state";
         EXPECT_EQ(cooldownEchoes, 0) << "received cooldowns are not echoed back to the server";
 
@@ -1662,10 +1664,10 @@ namespace perlin::test {
         offhand.windowId = proto::WindowIDVarint::Offhand;
         offhand.item.networkId = 21;
         Inject(session, offhand);
-        session.SetUseOffhand(true);
+        session.Carried().useOffhand = true;
         EXPECT_FALSE(session.HeldItemUseOnCooldown())
             << "the off-hand query does not reuse the main-hand cooldown";
-        session.SetUseOffhand(false);
+        session.Carried().useOffhand = false;
         const float eye[3] = {0, 2, 0};
         EXPECT_TRUE(session.Actions().SendUseItemInAir(eye, true))
             << "an air-use attempt is sent while the item is on cooldown";
@@ -1674,7 +1676,7 @@ namespace perlin::test {
         EXPECT_EQ(attempts.back().actionType, proto::TransactionUseItemActionType::ClickAir);
         EXPECT_EQ(attempts.back().clientCooldownState, proto::TransactionUseItemClientCooldownState::Off);
         EXPECT_EQ(attempts.back().clientPrediction, proto::TransactionUseItemClientPrediction::Failure);
-        EXPECT_EQ(session.GetInventory().hotbar[0].count, 2)
+        EXPECT_EQ(session.Carried().inventory.hotbar[0].count, 2)
             << "a blocked air use does not consume inventory";
         held.item.blockRuntimeId = 1;
         Inject(session, held);
@@ -1688,36 +1690,36 @@ namespace perlin::test {
         EXPECT_EQ(attempts.back().actionType, proto::TransactionUseItemActionType::ClickBlock);
         EXPECT_EQ(attempts.back().clientCooldownState, proto::TransactionUseItemClientCooldownState::Off);
         EXPECT_EQ(attempts.back().clientPrediction, proto::TransactionUseItemClientPrediction::Failure);
-        EXPECT_EQ(session.GetInventory().hotbar[0].count, 2);
+        EXPECT_EQ(session.Carried().inventory.hotbar[0].count, 2);
         EXPECT_TRUE(session.Actions().SendUseItemOnBlock(0, 0, 0, 1, click, eye, 1, destination))
             << "a held-item cooldown does not block the block's own interaction";
         ASSERT_EQ(attempts.size(), 3);
         EXPECT_EQ(attempts.back().clientPrediction, proto::TransactionUseItemClientPrediction::Success);
-        session.TickItemCooldowns();
-        EXPECT_EQ(session.ItemCooldownTicks("test:first"), 1) << "one tick leaves one cooldown tick";
-        session.TickItemCooldowns();
-        EXPECT_FALSE(session.ItemUseOnCooldown("test:first"))
+        session.Cooldowns().running.Tick();
+        EXPECT_EQ(session.Cooldowns().Ticks("test:first"), 1) << "one tick leaves one cooldown tick";
+        session.Cooldowns().running.Tick();
+        EXPECT_FALSE(session.Cooldowns().UseOnCooldown("test:first"))
             << "all members of a category become usable when the cooldown expires";
-        EXPECT_FALSE(session.ItemUseOnCooldown("test:second"));
+        EXPECT_FALSE(session.Cooldowns().UseOnCooldown("test:second"));
         EXPECT_TRUE(session.Actions().SendUseItemOnBlock(0, 0, 0, 1, click, eye, 2, destination))
             << "placement resumes and consumes one item after the server cooldown expires";
         ASSERT_EQ(attempts.size(), 4);
         EXPECT_EQ(attempts.back().clientPrediction, proto::TransactionUseItemClientPrediction::Success);
-        EXPECT_EQ(session.GetInventory().hotbar[0].count, 1);
+        EXPECT_EQ(session.Carried().inventory.hotbar[0].count, 1);
         Inject(session, proto::ClientStartItemCooldownPacket{"test:shared", 5});
         proto::ItemRegistryPacket replacement;
         replacement.itemstates.push_back(CooldownItem("test:first", 22, "test:changed"));
         Inject(session, replacement);
-        EXPECT_FALSE(session.ItemUseOnCooldown("test:first"))
+        EXPECT_FALSE(session.Cooldowns().UseOnCooldown("test:first"))
             << "a later registry updates the items it lists and keeps the others' categories";
-        EXPECT_TRUE(session.ItemUseOnCooldown("test:second"));
+        EXPECT_TRUE(session.Cooldowns().UseOnCooldown("test:second"));
         Inject(session, registry);
-        EXPECT_EQ(session.ItemCooldownTicks("test:first"), 5)
+        EXPECT_EQ(session.Cooldowns().Ticks("test:first"), 5)
             << "registry replacement preserves the player's active category durations";
         Inject(session, proto::ItemRegistryPacket{});
-        EXPECT_EQ(session.ItemCooldownTicks("test:first"), 5)
+        EXPECT_EQ(session.Cooldowns().Ticks("test:first"), 5)
             << "an ignored empty registry does not discard cooldown definitions";
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
     }
 
     TEST(HandlerDispatch, CustomOnlyRegistryKeepsVanillaItems) {
@@ -1742,7 +1744,7 @@ namespace perlin::test {
         sword.item.hasStackId = true;
         sword.item.stackId = 3;
         Inject(session, sword);
-        EXPECT_EQ(session.GetInventory().hotbar[0].name, "minecraft:stone_sword")
+        EXPECT_EQ(session.Carried().inventory.hotbar[0].name, "minecraft:stone_sword")
             << "a registry listing only custom items keeps the vanilla items from the first one";
     }
 }

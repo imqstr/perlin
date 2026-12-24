@@ -142,7 +142,7 @@ int main(int argc, char** argv) {
 
     if (config.blockDataDir.empty() && argc > 0) {
         const std::filesystem::path beside = std::filesystem::path(argv[0]).parent_path() / "data";
-        if (!BlockCatalog::FindFile(beside.string(), "block_states.json").empty())
+        if (!BlockCatalog::FindBlockData(beside.string()).empty())
             config.blockDataDir = beside.string();
     }
     if (config.pluginDir.empty())

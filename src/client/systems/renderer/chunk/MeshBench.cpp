@@ -8,6 +8,7 @@
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"
+#include "world/level/block/BlockData.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "world/level/Level.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
@@ -51,19 +52,10 @@ namespace perlin {
         };
 
         BenchmarkBlocks InternBlocks(bool real) {
-            BlockPalette& pal = BlockPalette::Instance();
-            std::unordered_map<std::string, int32_t> hashOf;
-            if (real)
-                for (const auto& [hash, name] : pal.OneStatePerName())
-                    hashOf.emplace(name, hash);
-            int32_t fake = -900001;
+            auto& registry = BlockRegistry::Instance();
             const auto id = [&](const char* name) {
-                if (const auto it = hashOf.find(name); it != hashOf.end())
-                    return pal.Intern(it->second);
-                const int32_t net = fake--;
-                const uint16_t local = pal.Intern(net);
-                pal.LearnName(net, name);
-                return local;
+                const uint16_t known = real ? registry.FindState(name) : BlockRegistry::kAir;
+                return known ? known : registry.Intern(name);
             };
             return {id("minecraft:stone"),    id("minecraft:dirt"),    id("minecraft:grass_block"),
                     id("minecraft:snow"),     id("minecraft:oak_log"), id("minecraft:oak_leaves"),
@@ -271,10 +263,9 @@ namespace perlin {
         std::shared_ptr<BiomeTints> tints;
         if (const char* samples = std::getenv("PERLIN_SAMPLES")) {
             const std::string root = samples;
+            LoadBlockData();
             BlockPalette::Instance().LoadVanillaDefinitions(
                 root + "/metadata/vanilladata_modules/mojang-blocks.json");
-            if (std::string table; resources::Read(resources::path::kBlockStates, table))
-                BlockPalette::Instance().LoadServerStatesText(table, "block_states.json");
             library = std::make_shared<BlockLibrary>();
             const std::string packDir = root + "/../perlin-pack";
             if (!library->EnsureLoaded(packDir, root + "/resource_pack")) {

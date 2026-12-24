@@ -13,17 +13,8 @@ namespace perlin::server::bedrock {
         }
 
         void StoreBlocks(const ProtoChunk& chunk, ChunkColumn& out) {
-            std::array<uint16_t, kCells> cells;
             for (int section = 0; section < kSections; ++section) {
-                const uint16_t* blocks = chunk.blocks.data() + section * kCells;
-                for (int y = 0; y < 16; ++y) {
-                    for (int z = 0; z < 16; ++z) {
-                        for (int x = 0; x < 16; ++x) {
-                            cells[static_cast<size_t>(CellIndex(x, y, z))] = *blocks++;
-                        }
-                    }
-                }
-                out.SetSection(section, cells.data());
+                out.SetSection(section, chunk.blocks.data() + section * kCells);
             }
         }
 

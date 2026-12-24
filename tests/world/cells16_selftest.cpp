@@ -39,20 +39,20 @@ TEST(Cells, FlatLayersAreStoredOnce) {
     std::vector<uint16_t> flat(4096);
     for (int i = 0; i < 4096; ++i)
         flat[i] = (i % 16 < 4) ? 1 + (i % 16) % 3 : 0;
-    auto layers = Chunk::PrepareSection(flat.data());
+    auto layers = SectionBlocks::FromWire(flat.data());
     for (int i = 0; i < 4096; ++i)
         ASSERT_EQ(layers.blocks.Get(i), flat[i / 256]) << "flat layers preserve order";
     EXPECT_TRUE(layers.blocks.AllZero(1024, 3072)) << "flat layers preserve order and nonzero air index";
     flat.back() = 65535;
-    layers = Chunk::PrepareSection(flat.data());
+    layers = SectionBlocks::FromWire(flat.data());
     EXPECT_EQ(layers.blocks.Get(4095), 65535) << "last column difference disables flat storage";
     EXPECT_FALSE(layers.blocks.AllZero(1024, 3072));
 }
 
 TEST(Cells, SnapshotsKeepTheirSections) {
     Chunk column;
-    column.SetSection(0, Chunk::PreparedSection{});
-    column.SetSection(1, Chunk::PreparedSection{});
+    column.SetSection(0, SectionBlocks{});
+    column.SetSection(1, SectionBlocks{});
     const auto snapshot = column.Clone();
     const int bottom = Chunk::MIN_Y;
     EXPECT_TRUE(column.HasSection(bottom)) << "received air is present";
@@ -69,13 +69,13 @@ TEST(Cells, SnapshotsKeepTheirSections) {
     EXPECT_EQ(column.Get(0, bottom + 16, 0), 0);
     EXPECT_EQ(snapshot.Get(0, bottom, 0), 0);
     EXPECT_EQ(snapshot.GetLiquid(1, bottom, 0), 0);
-    EXPECT_EQ(snapshot.GetBiome(0, bottom + 16, 0), Chunk::DEFAULT_BIOME);
+    EXPECT_EQ(snapshot.GetBiome(0, bottom + 16, 0), kDefaultBiome);
 }
 
 TEST(Cells, ChunkBounds) {
     Chunk column;
-    column.SetSection(0, Chunk::PreparedSection{});
-    column.SetSection(1, Chunk::PreparedSection{});
+    column.SetSection(0, SectionBlocks{});
+    column.SetSection(1, SectionBlocks{});
     const auto snapshot = column.Clone();
     const int bottom = Chunk::MIN_Y;
     column.Set(0, bottom, 0, 7);
@@ -99,7 +99,7 @@ TEST(Cells, ChunkBounds) {
     column.Set(0, bottom, 0, 0);
     EXPECT_FALSE(column.YRange(lo, hi))
         << "cleared sections and secondary liquids do not extend block bounds";
-    Chunk::PreparedSection solid;
+    SectionBlocks solid;
     solid.uniform = 42;
     column.SetSection(7, std::move(solid));
     EXPECT_TRUE(column.YRange(lo, hi)) << "uniform section includes both boundary layers";

@@ -8,7 +8,7 @@
 #include <map>
 #include <unordered_set>
 #include <algorithm>
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"

@@ -1,12 +1,18 @@
 #include "util/ThreadPool.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
-#include "world/level/chunk/PackedTerrain.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 
 using namespace perlin::server;
+using perlin::BlockRegistry;
+using perlin::ChunkPos;
+using perlin::kMinY;
+using perlin::kHeight;
+using perlin::kSections;
+using perlin::kCells;
 
 namespace {
     void Check(bool ok, int line) {
@@ -32,14 +38,6 @@ namespace {
 
     void RoundTrip() {
         ChunkColumn src;
-        for (int x = 0; x < 16; ++x)
-            for (int z = 0; z < 16; ++z)
-                src.SetBiome(x, z, 1, static_cast<uint8_t>(x * 16 + z));
-        CHECK(src.DecorationBiomes() == Reference(src));
-        std::array<uint8_t, 16 * ChunkColumn::kQuartLayers> quart{};
-        for (size_t i = 0; i < quart.size(); ++i)
-            quart[i] = static_cast<uint8_t>(i * 31);
-        src.SetQuartBiomes(quart.data(), quart.data());
         CHECK(src.DecorationBiomes() == Reference(src));
         std::array<uint16_t, kCells> blocks{};
         std::array<uint8_t, kCells> biomes{};
@@ -50,7 +48,8 @@ namespace {
             }
             src.SetSection(s, blocks.data());
             if (s % 3 == 0)
-                src.SetLiquidSection(s, blocks.data());
+                for (int i = 0; i < 16; ++i)
+                    src.SetLiquid(i, kMinY + s * 16 + i, 15 - i, static_cast<uint16_t>(i * 300 + s));
             if (s % 4 == 0)
                 src.FillBlockBiomes(s, 45);
             else if (s % 4 != 3)
@@ -59,9 +58,11 @@ namespace {
         src.generatedNow = true;
         src.generated.push_back({GeneratedExtra::Loot, 4, 8, -2, "test"});
         src.version = 97;
-        const PackedTerrain packed(src);
-        auto copy = packed.Unpack();
-        CHECK(copy.generatedNow && copy.version == 97 && copy.generated.size() == 1 &&
+        ChunkColumn packed = src.Clone();
+        packed.Pack();
+        CHECK(packed.Bytes() < src.Bytes());
+        auto copy = packed.Clone();
+        CHECK(!copy.generatedNow && copy.version == 97 && copy.generated.size() == 1 &&
               copy.generated[0].text == "test");
         CHECK(copy.DecorationBiomes() == Reference(src));
         for (int y = kMinY; y < kMinY + kHeight; ++y)
@@ -72,7 +73,9 @@ namespace {
                     CHECK(copy.BlockNetBiome(x, y, z) == src.BlockNetBiome(x, y, z));
                 }
         copy.Set(0, 0, 0, 999);
-        CHECK(packed.Unpack().Get(0, 0, 0) == src.Get(0, 0, 0));
+        copy.SetLiquid(0, kMinY, 15, BlockRegistry::kAir);
+        CHECK(copy.Get(0, 0, 0) == 999 && packed.Get(0, 0, 0) == src.Get(0, 0, 0));
+        CHECK(packed.GetLiquid(1, kMinY + 49, 14) == src.GetLiquid(1, kMinY + 49, 14));
     }
 
     struct Backend final : TerrainBackend {

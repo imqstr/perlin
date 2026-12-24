@@ -18,7 +18,7 @@ namespace perlin::server {
     class Server;
 
     // Loads what every world needs, so that the first one starts as fast as the next.
-    void PrepareWorlds(const std::string& blockDataDir);
+    void PrepareWorlds();
 
     // A world that a client plays in its own process. One thread calls Start, Play and Close, in that
     // order. Any thread may call the rest.

@@ -31,7 +31,7 @@ namespace perlin::screen {
             return v;
         }
 
-        using TabPlayers = std::vector<GameSession::TabPlayer>;
+        using TabPlayers = std::vector<session::TabPlayer>;
 
         struct HudParts {
             TabPlayers (*tabPlayers)(GameSession& live, ui::HudState& s);
@@ -45,7 +45,7 @@ namespace perlin::screen {
             .tabPlayers =
                 [](GameSession& live, ui::HudState&) {
                     auto players = live.ServerUi().PlayerList();
-                    std::ranges::stable_sort(players, {}, [](const GameSession::TabPlayer& p) {
+                    std::ranges::stable_sort(players, {}, [](const session::TabPlayer& p) {
                         return LowerAscii(p.name);
                     });
                     return players;
@@ -91,7 +91,7 @@ namespace perlin::screen {
             if (t >= 1.0)
                 return;
             s.screenAnimation =
-                std::string(anim) == "totem" ? GameSession::kTotemScreenAnimation : std::atoi(anim);
+                std::string(anim) == "totem" ? session::ScreenAnimation::kTotem : std::atoi(anim);
             s.screenAnimationT = static_cast<float>(t);
         }
 
@@ -191,7 +191,7 @@ namespace perlin::screen {
     }
 
     void HudScreen::FillHudVitals(ui::HudState& s, GameSession& live) {
-        const auto vitals = live.GetVitals();
+        const auto vitals = live.Player().VitalsAt(live.Movement().LastAuthTick());
         s.mode = ui::GameModeFromProtocol(live.GameType());
         s.health = vitals.health;
         s.maxHealth = std::max(1.0f, vitals.maxHealth);
@@ -211,12 +211,12 @@ namespace perlin::screen {
         s.healthBlinkUntil = hudAnim.blinkUntil;
         s.displayHealth = static_cast<float>(hudAnim.displayHealth);
         s.effects.clear();
-        for (const auto& e : live.GetEffects())
+        for (const auto& e : live.Player().EffectsAt(live.Movement().LastAuthTick()))
             s.effects.push_back({e.id, e.amplifier, e.ticks, e.ambient});
     }
 
     void HudScreen::FillHudScreenAnimation(ui::HudState& s, GameSession& live) {
-        if (auto next = live.TakeScreenAnimation(); next.effect >= 0)
+        if (auto next = live.World().TakeScreenAnimation(); next.effect >= 0)
             screenAnimation = next;
         if (screenAnimation.effect < 0)
             return;
@@ -237,7 +237,7 @@ namespace perlin::screen {
         for (size_t i = 0; i < equipment.hotbar.size(); ++i) {
             const ui::HudItem& item = equipment.hotbar[i];
             s.hotbar[i] = item;
-            s.hotbarCooldown[i] = live && !item.Empty() ? live->ItemCooldownProgress(item.name) : 0.0f;
+            s.hotbarCooldown[i] = live && !item.Empty() ? live->Cooldowns().Progress(item.name) : 0.0f;
         }
         const bool showsOffhand = options.hand.showOffhand || (live && live->CanUseOffhand());
         s.offhand = showsOffhand ? equipment.offhand : ui::HudItem{};
@@ -255,7 +255,7 @@ namespace perlin::screen {
         s.locatorActive = false;
         const ui::LocatorView view{camera.x, camera.y, camera.z, camera.yaw, camera.pitch, camera.fov};
         std::unordered_set<int64_t> waypointActors;
-        for (const GameSession::LocatorWaypoint& wp : live.ServerUi().LocatorWaypoints()) {
+        for (const session::LocatorWaypoint& wp : live.ServerUi().LocatorWaypoints()) {
             if (wp.hasActor)
                 waypointActors.insert(wp.actorId);
             if (!wp.visible)
@@ -296,7 +296,7 @@ namespace perlin::screen {
             // Use a known player UUID for the existing locator color palette.
             // Location packets remain useful before the corresponding actor loads.
             marker->color = 0xFFFFFF;
-            const auto player = std::ranges::find(players, id, &GameSession::TabPlayer::uid);
+            const auto player = std::ranges::find(players, id, &session::TabPlayer::uid);
             if (player != players.end() && player->uuid.size() == 32) {
                 const auto hex = [](char c) -> uint8_t {
                     return static_cast<uint8_t>(c >= '0' && c <= '9' ? c - '0' : c - 'a' + 10);
@@ -327,7 +327,7 @@ namespace perlin::screen {
             if (!assets.HasHead(badgeKey))
                 assets.SetHead(badgeKey, ui::PerlinBadgeSource());
         }
-        for (const GameSession::TabPlayer& p : PartsOf(s.style).tabPlayers(live, s)) {
+        for (const session::TabPlayer& p : PartsOf(s.style).tabPlayers(live, s)) {
             std::string key = "default";
             if (p.skin && ui::SkinHasHead(p.skin->skinWidth, p.skin->skinHeight)) {
                 key = p.uuid + ":" + std::to_string(p.skin->serial);
@@ -337,7 +337,7 @@ namespace perlin::screen {
                 assets.SetHead(key, ui::DefaultHeadTexture());
             }
             const bool perlinUser =
-                (p.skin && brand::IsPerlinSkinId(p.skin->skinId)) || p.name == live.PlayerName();
+                (p.skin && brand::IsPerlinSkinId(p.skin->skinId)) || p.name == live.Connection().playerName;
             s.tabEntries.push_back({p.javaDisplayName.value_or(p.name), key,
                                     perlinUser ? badgeKey : std::string(), p.javaLatency,
                                     p.javaGameMode == 3});
@@ -363,24 +363,24 @@ namespace perlin::screen {
     }
 
     void HudScreen::FillHudTitleText(ui::HudState& s, GameSession& live) {
-        const auto text = live.GetTitleText();
-        const auto now = GameSession::TitleText::Clock::now();
+        const auto text = live.ServerUi().CurrentTitle();
+        const auto now = TitleTextState::Clock::now();
         const double actionRemaining = text.ActionRemaining(now);
         const double titleRemaining = text.TitleRemaining(now);
         const int actionTicks = static_cast<int>(std::ceil(actionRemaining));
         const int titleTicks = static_cast<int>(std::ceil(titleRemaining));
         s.actionBar = actionTicks > 0 ? text.actionBar : std::string{};
         s.actionBarSerial = text.actionSerial;
-        s.actionBarAge = actionTicks > 0 ? GameSession::TitleText::Elapsed(text.actionAt, now) / 20.0 : 0.0;
+        s.actionBarAge = actionTicks > 0 ? TitleTextState::Elapsed(text.actionAt, now) / 20.0 : 0.0;
         s.actionBarAlpha = ui::ActionBarAlpha(actionTicks, static_cast<float>(actionTicks - actionRemaining));
         s.tipText = text.tip;
         s.tipVisible = text.TipRemaining(now) > 0;
         s.tipSerial = text.tipSerial;
-        s.tipAge = s.tipVisible ? GameSession::TitleText::Elapsed(text.tipAt, now) / 20.0 : 0.0;
+        s.tipAge = s.tipVisible ? TitleTextState::Elapsed(text.tipAt, now) / 20.0 : 0.0;
         s.title = titleTicks > 0 ? text.title : std::string{};
         s.recentTitles = text.recentTitles;
         s.titleSerial = text.titleSerial;
-        s.titleAge = titleTicks > 0 ? GameSession::TitleText::Elapsed(text.titleAt, now) / 20.0 : 0.0;
+        s.titleAge = titleTicks > 0 ? TitleTextState::Elapsed(text.titleAt, now) / 20.0 : 0.0;
         s.titleFadeIn = text.fadeIn;
         s.titleStay = text.stay;
         s.titleFadeOut = text.fadeOut;
@@ -394,7 +394,7 @@ namespace perlin::screen {
             pickNoticeTicks = 0;
             return;
         }
-        if (live.TakePickItemNotice(pickNotice)) {
+        if (live.ServerUi().guiData.TakeNotice(pickNotice)) {
             // Presentation uses Perlin's existing item-text animation. The
             // producer's two-second availability window is tracked separately.
             pickNoticeTicks = 40;
@@ -435,7 +435,7 @@ namespace perlin::screen {
             return;
         FillHudVitals(s, *live);
         s.aimsAtEntity = aimHit && aimHit->kind == AimHit::Kind::Entity;
-        ui::SetTooltipJavaProtocol(s.style == ui::HudStyle::Java ? live->ServerProtocol() : 0);
+        ui::SetTooltipJavaProtocol(s.style == ui::HudStyle::Java ? live->Connection().Protocol() : 0);
         const bool attackIndicator = live->Rules().attackCooldown;
         // GuiIngame.renderHotbar / Gui.renderHotbar: drawn with the hotbar in any perspective
         // while the strength (partial tick 0) is below 1.
@@ -726,7 +726,7 @@ namespace perlin::screen {
         const auto& held = hudState.hotbar[hudState.selectedSlot];
         if (held.name != "minecraft:filled_map" || held.Empty())
             return;
-        auto map = live.Map(held.aux);
+        auto map = live.ServerUi().Map(held.aux);
         if (!map || map->pixels.size() != 16384)
             return;
         // Show the live map in first person. This is a GUI plane until the Java hand/map model is ported.
@@ -834,7 +834,7 @@ namespace perlin::screen {
                                       dollScale * scale, clip);
         }
         if (inventory.IsOpen() && inventory.ShowsMount() && live) {
-            const int64_t mountRuntime = live->InventoryHorseEntity();
+            const int64_t mountRuntime = live->Carried().inventory.horseEntity;
             const int64_t riding = live->Movement().RidingUid();
             entity::Entity doll;
             if (live->Entities().Find(static_cast<uint64_t>(mountRuntime), doll) ||

@@ -1,6 +1,6 @@
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/systems/renderer/chunk/mesh/BlockMesher.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -51,8 +51,8 @@ TEST(BedrockTerrainLighting, MaterialOcclusion) {
 TEST(BedrockTerrainLighting, SwitchingTheModeRebuildsTheMesh) {
     Level level;
     level.EnsureChunk(0, 0);
-    auto& palette = BlockPalette::Instance();
-    level.SetBlock(4, kBlockY, 4, palette.Intern(BlockPalette::HashState("minecraft:netherrack", {})));
+    auto& palette = BlockRegistry::Instance();
+    level.SetBlock(4, kBlockY, 4, palette.Intern("minecraft:netherrack"));
 
     MeshReuse reuse;
     std::optional<TerrainLighting> previous;

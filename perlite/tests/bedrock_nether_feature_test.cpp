@@ -178,6 +178,7 @@ constexpr std::array<DebrisObservation, 70> debrisObservations = {{
 
 int main() {
     using namespace perlin::server;
+    using perlin::BlockRegistry;
     int checked = 0;
     for (int scenario = 0; scenario < 2; ++scenario) {
         const int cx = scenario ? -6 : 0, cz = scenario ? 4 : 0;
@@ -242,8 +243,7 @@ int main() {
     const auto* env = std::getenv("PERLITE_DATA");
     const std::filesystem::path data = env ? env : "data";
     std::string error;
-    CHECK(BlockCatalog::Instance().Load((data / "blocks/block_states.json").string(),
-                                        (data / "blocks/block_destroy.tsv").string(), error));
+    CHECK(BlockCatalog::Instance().Load(data.string(), error));
     const auto rock = BlockCatalog::Instance().DefaultBlock("minecraft:netherrack"),
                sentinel = BlockCatalog::Instance().DefaultBlock("minecraft:gold_block");
     const auto quartz = BlockCatalog::Instance().DefaultBlock("minecraft:quartz_ore"),

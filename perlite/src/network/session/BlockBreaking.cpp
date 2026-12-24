@@ -1,4 +1,6 @@
 #include "network/session/SessionInternal.hpp"
+#include "world/item/Items.hpp"
+#include "world/level/block/Harvest.hpp"
 #include "world/loot/Loot.hpp"
 
 #include <algorithm>
@@ -43,26 +45,12 @@ namespace perlin::server {
                     return 50.0;
                 return 1.5;
             }
-            const std::string wants = LootTables::EffectiveTool(block);
-            if (wants.empty() || !tool.ends_with("_" + wants))
+            const auto* harvest = blocks::FindHarvest(block);
+            const auto& item = items::find(tool);
+            if (!harvest || harvest->tool == items::ToolKind::None || item.tool != harvest->tool)
                 return 1.0;
             correct = true;
-            const std::string t = Bare(tool);
-            if (t.starts_with("wooden_"))
-                return 2.0;
-            if (t.starts_with("stone_"))
-                return 4.0;
-            if (t.starts_with("copper_"))
-                return 5.0;
-            if (t.starts_with("iron_"))
-                return 6.0;
-            if (t.starts_with("diamond_"))
-                return 8.0;
-            if (t.starts_with("netherite_"))
-                return 9.0;
-            if (t.starts_with("golden_"))
-                return 12.0;
-            return 1.0;
+            return items::toolSpeed(item.material);
         }
     }
 

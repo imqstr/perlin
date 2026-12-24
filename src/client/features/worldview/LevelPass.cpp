@@ -94,8 +94,8 @@ namespace perlin::worldview {
                                                           stage.loop.damage.Active());
             if (live) {
                 handFrame.map = [this, live](int64_t id) -> HandRenderer::FrameIn::MapPaper {
-                    auto map = live->Map(id);
-                    if ((!map || map->pixels.empty()) && !live->IsReplay())
+                    auto map = live->ServerUi().Map(id);
+                    if ((!map || map->pixels.empty()) && !live->Observers().replayMode)
                         live->RequestMapIfMissing(id);
                     if (!map)
                         return {};
@@ -129,7 +129,7 @@ namespace perlin::worldview {
             handFrame.skins3d = options.skins3d;
             const LoadedSkin* handSkin = nullptr;
             if (live) {
-                const LoadedSkin& own = live->Skin();
+                const LoadedSkin& own = live->Connection().skin;
                 if (liveHandSkin.skinId != own.skinId || liveHandSkin.slimArms != own.slimArms) {
                     liveHandSkin = own;
                     ValidateSkinAlpha(liveHandSkin.skinRgba, liveHandSkin.skinWidth, liveHandSkin.skinHeight,
@@ -182,7 +182,7 @@ namespace perlin::worldview {
                 fin.replay = replayCtl.Playing();
                 fin.paused = f.localPaused && !fin.replay;
                 fin.playerModel = f.live ? f.live->Rules().playerModel : PlayerModel::Bedrock;
-                fin.bedrockOffhandParity = f.live && f.live->BedrockOffhandParity();
+                fin.bedrockOffhandParity = f.live && f.live->Carried().offhandParity;
                 if (fin.replay)
                     fin.time = replayCtl.TimeMs() / 1000.0;
                 fin.dt = fin.replay ? replayStudio.ActorFrameDelta() : fin.paused ? 0.0f : dt;

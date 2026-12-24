@@ -20,12 +20,12 @@ namespace {
         Camera camera;
         LocalPlayer player;
         ui::HudState hudState;
-        std::vector<GameSession::SoundRequest> noted;
+        std::vector<session::SoundRequest> noted;
         int vanillaCalls = 0;
         std::string root;
         audio::AudioDirector director{audio::AudioDirector::Deps{options, sounds, engine, camera, player,
                                                                  test::G().blockPalette,
-                                                                 [this](const GameSession::SoundRequest& r) {
+                                                                 [this](const session::SoundRequest& r) {
                                                                      noted.push_back(r);
                                                                  },
                                                                  [this] {
@@ -87,7 +87,7 @@ namespace perlin::test {
         EXPECT_EQ(r.noted.size(), size_t{4}) << "every queued request is dispatched exactly once";
         if (r.noted.size() == 4) {
             const auto& named = r.noted[0];
-            EXPECT_EQ(named.kind, GameSession::SoundRequest::Kind::Named) << "named sound keeps its name";
+            EXPECT_EQ(named.kind, session::SoundRequest::Kind::Named) << "named sound keeps its name";
             EXPECT_EQ(named.name, "random.click");
             EXPECT_EQ(named.x, 10.0f) << "named sound coordinates are converted from eighths";
             EXPECT_EQ(named.y, 20.0f);
@@ -97,16 +97,15 @@ namespace perlin::test {
             EXPECT_TRUE(named.bypassListenerRangeCheck);
             EXPECT_FALSE(named.global);
             const auto& lvl = r.noted[1];
-            EXPECT_EQ(lvl.kind, GameSession::SoundRequest::Kind::Level) << "level sound keeps event details";
+            EXPECT_EQ(lvl.kind, session::SoundRequest::Kind::Level) << "level sound keeps event details";
             EXPECT_EQ(lvl.name, "break");
             EXPECT_EQ(lvl.extra, 7);
             EXPECT_EQ(lvl.entityType, "minecraft:cow");
             EXPECT_TRUE(lvl.baby);
-            EXPECT_EQ(r.noted[2].kind, GameSession::SoundRequest::Kind::Stop)
-                << "named stop request preserved";
+            EXPECT_EQ(r.noted[2].kind, session::SoundRequest::Kind::Stop) << "named stop request preserved";
             EXPECT_FALSE(r.noted[2].stopAll);
             EXPECT_EQ(r.noted[2].name, "music.game");
-            EXPECT_EQ(r.noted[3].kind, GameSession::SoundRequest::Kind::Stop) << "stop-all request preserved";
+            EXPECT_EQ(r.noted[3].kind, session::SoundRequest::Kind::Stop) << "stop-all request preserved";
             EXPECT_TRUE(r.noted[3].stopAll);
         }
         r.director.Update(&session, 2.1, 0.016f);

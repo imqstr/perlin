@@ -97,8 +97,7 @@ namespace perlin::server {
 
         static std::string ChunkKey(int dimension, ChunkPos pos, uint8_t tag);
         static void EncodeSubChunk(const ChunkColumn& column, int section, int yIndex, std::string& out);
-        static bool DecodeSubChunk(std::string_view data, uint16_t* cells, uint16_t& uniform, bool& isUniform,
-                                   uint16_t* liquid = nullptr, bool* hasLiquid = nullptr);
+        static bool DecodeSubChunk(std::string_view data, SectionBlocks& out);
         static bool DecodeBiomeData(std::string_view data, int dimension, ChunkColumn& out);
         static std::string EncodeBiomeData(int dimension, const ChunkColumn& column);
         static nbt::Value LevelTags(const LevelInfo& info);

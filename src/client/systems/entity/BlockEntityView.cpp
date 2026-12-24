@@ -216,6 +216,7 @@ namespace perlin::entity {
         struct BlockEntityPlacer {
             const BlockEntityStore& store;
             const BlockPalette& palette;
+            const BlockRegistry& blocks;
             const physics::ShulkerLidRules& shulkerLid;
             float partialTick;
             std::set<std::tuple<int, int, int>> beds{};
@@ -227,8 +228,8 @@ namespace perlin::entity {
 
             // Each function returns false when another block draws this one.
             bool Bed(const SpecialBlock& s, BlockEntityDraw& d) {
-                const int direction = palette.StateInt(s.id, "direction", 0);
-                const bool head = palette.StateInt(s.id, "head_piece_bit", 0) != 0;
+                const int direction = blocks.StateInt(s.id, "direction", 0);
+                const bool head = blocks.StateInt(s.id, "head_piece_bit", 0) != 0;
                 int dx = 0, dz = 0;
                 BedStep(direction, dx, dz);
                 const int fx = head ? s.x - dx : s.x, fz = head ? s.z - dz : s.z;
@@ -249,10 +250,10 @@ namespace perlin::entity {
             }
 
             bool Chest(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
-                std::string dir = palette.StateString(s.id, "minecraft:cardinal_direction", "");
+                std::string dir = blocks.StateString(s.id, "minecraft:cardinal_direction", "");
                 if (dir.empty()) {
                     static const char* const kFacing[] = {"south", "south", "north", "south", "west", "east"};
-                    dir = kFacing[std::clamp(palette.StateInt(s.id, "facing_direction", 3), 0, 5)];
+                    dir = kFacing[std::clamp(blocks.StateInt(s.id, "facing_direction", 3), 0, 5)];
                 }
                 d.yaw = CardinalYaw(dir);
                 const int rx = dir == "south" ? 1 : dir == "north" ? -1 : 0;
@@ -291,8 +292,8 @@ namespace perlin::entity {
             void Banner(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
                 d.yaw =
                     look.wall
-                        ? FacingYaw(palette.StateInt(s.id, "facing_direction", 3))
-                        : static_cast<float>(palette.StateInt(s.id, "ground_sign_direction", 0) % 16) * 22.5f;
+                        ? FacingYaw(blocks.StateInt(s.id, "facing_direction", 3))
+                        : static_cast<float>(blocks.StateInt(s.id, "ground_sign_direction", 0) % 16) * 22.5f;
                 BlockEntity be;
                 BannerLayers(store.Get(s.x, s.y, s.z, be) ? &be : nullptr, d);
             }
@@ -304,7 +305,7 @@ namespace perlin::entity {
                     d.model = static_cast<Model>(be.skullType);
                 if (hasData && d.model == Model::PlayerHead)
                     d.headTexture = be.headTexture;
-                const int facing = palette.StateInt(s.id, "facing_direction", 1);
+                const int facing = blocks.StateInt(s.id, "facing_direction", 1);
                 d.onWall = facing >= 2 && facing <= 5;
                 d.yaw = d.onWall ? FacingYaw(facing) : hasData ? be.rotation : 0.0f;
             }
@@ -322,14 +323,14 @@ namespace perlin::entity {
                 d.backGlow = be.back.glow;
                 d.wall = look.wall;
                 d.hanging = !look.wall && look.hanging;
-                const int facing = palette.StateInt(s.id, "facing_direction", 2);
-                const bool hangs = d.hanging && palette.StateInt(s.id, "hanging", 0) != 0;
+                const int facing = blocks.StateInt(s.id, "facing_direction", 2);
+                const bool hangs = d.hanging && blocks.StateInt(s.id, "hanging", 0) != 0;
                 if (d.wall || (d.hanging && !hangs)) {
                     d.yaw = FacingYaw(facing);
-                } else if (hangs && palette.StateInt(s.id, "attached_bit", 0) == 0) {
+                } else if (hangs && blocks.StateInt(s.id, "attached_bit", 0) == 0) {
                     d.yaw = SignModelYaw(FacingToGround(facing));
                 } else {
-                    d.yaw = SignModelYaw(palette.StateInt(s.id, "ground_sign_direction", 0));
+                    d.yaw = SignModelYaw(blocks.StateInt(s.id, "ground_sign_direction", 0));
                 }
                 return true;
             }
@@ -350,7 +351,7 @@ namespace perlin::entity {
                     Skull(s, d);
                     return true;
                 case Kind::Statue:
-                    d.yaw = CardinalYaw(palette.StateString(s.id, "minecraft:cardinal_direction", "south"));
+                    d.yaw = CardinalYaw(blocks.StateString(s.id, "minecraft:cardinal_direction", "south"));
                     return true;
                 case Kind::Conduit:
                     return true;
@@ -368,10 +369,10 @@ namespace perlin::entity {
     void BuildBlockEntityDraws(const std::vector<SpecialBlock>& specials, const BlockEntityStore& store,
                                const BlockPalette& palette, const physics::ShulkerLidRules& shulkerLid,
                                float partialTick, std::vector<BlockEntityDraw>& out) {
-        BlockEntityPlacer placer{store, palette, shulkerLid, partialTick};
+        BlockEntityPlacer placer{store, palette, palette.Registry(), shulkerLid, partialTick};
         for (const SpecialBlock& s : specials) {
             BlockEntityDraw d;
-            if (placer.Place(s, LookOf(palette.Name(s.id)), d))
+            if (placer.Place(s, LookOf(palette.Registry().Name(s.id)), d))
                 out.push_back(std::move(d));
         }
     }

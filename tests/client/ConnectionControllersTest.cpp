@@ -386,7 +386,7 @@ namespace perlin::test {
         EXPECT_FALSE(r.loading.signature.contains("Logging in"))
             << "local setup never advertises Microsoft login";
         EXPECT_FALSE(r.loading.signature.contains("connect.authorizing"));
-        session.FailConnect("sign-in failed: stale diagnostic");
+        session.Connection().Fail("sign-in failed: stale diagnostic");
         EXPECT_TRUE(r.disconnectController.Update(r.hud, 800, 600)) << "local failure opens disconnect";
         EXPECT_FALSE(r.disconnect.signature.contains("Couldn't sign in"))
             << "local failure has local recovery text";
@@ -471,7 +471,7 @@ namespace perlin::test {
         r.ports.session = &session;
         r.ports.hint = "enter the sign-in code";
         EXPECT_TRUE(r.loadingController.Update(r.hud, 800, 600)) << "sign-in opens the loading screen";
-        session.FailConnect(
+        session.Connection().Fail(
             "sign-in failed: cannot reach Microsoft sign-in (Could not establish connection)");
         EXPECT_FALSE(r.loadingController.Update(r.hud, 800, 600)) << "failed sign-in ends loading";
         EXPECT_TRUE(r.disconnectController.Update(r.hud, 800, 600))
@@ -593,13 +593,13 @@ namespace perlin::test {
         r.OpenInventory();
         r.ports.CloseGameplayScreens();
         EXPECT_TRUE(r.Playing());
-        EXPECT_TRUE(r.session->InventoryIsOpen())
+        EXPECT_TRUE(r.session->Carried().window.open)
             << "a window that the next world just opened is not closed with the old screen";
-        r.session->TakeChestOpened();
+        r.session->Carried().TakeChestOpened();
         r.OpenInventory();
         r.ports.CloseGameplayScreens();
         EXPECT_TRUE(r.Playing());
-        EXPECT_FALSE(r.session->InventoryIsOpen())
+        EXPECT_FALSE(r.session->Carried().window.open)
             << "leaving an open container closes it for the server too";
     }
 

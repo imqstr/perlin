@@ -40,7 +40,7 @@ cmake -S perlite -B build/perlite -G Ninja \
   -DCPM_wasm3_SOURCE=/deps/wasm3 \
   -DCPM_leveldb_SOURCE=/deps/leveldb \
   -DCPM_libdatachannel_SOURCE=/deps/libdatachannel \
-  -DPERLITE_MINECRAFT_DATA_DIR=/deps/minecraft-data/data/bedrock/1.26.60
+  -DPERLITE_MINECRAFT_DATA_DIR=/deps/minecraft-data/data/bedrock/1.26.70
 ```
 
 The libdatachannel checkout must be recursive. The minecraft-data revision is in [PerliteBedrockData.cmake](cmake/PerliteBedrockData.cmake), which also checks the hashes of its files.

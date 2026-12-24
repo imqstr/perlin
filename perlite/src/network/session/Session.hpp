@@ -6,8 +6,6 @@
 #include "network/bedrock/BatchCodec.hpp"
 #include "network/Connection.hpp"
 #include "world/level/chunk/Chunk.hpp"
-#include "world/actor/item/ItemEntity.hpp"
-#include "world/actor/ActorManager.hpp"
 
 #include <chrono>
 #include <memory>
@@ -125,31 +123,21 @@ namespace perlin::server {
         bool EquipHeldArmor();
         void HidePlayer(const Session& other);
         void SendBlockUpdate(int x, int y, int z, int32_t networkId, uint32_t layer = 0);
-        void ShowItem(const ItemEntity& item);
         void HideItem(uint64_t id);
         void PlaySound(const std::string& sound, double x, double y, double z, int extra = -1);
         void SendLevelEvent(int event, double x, double y, double z, int data = 0);
         void SendBlockEvent(int x, int y, int z, int type, int data);
         void PunchBlock(int x, int y, int z, int face);
-        void MoveItem(const ItemEntity& item);
         void TakeItem(uint64_t itemId, uint64_t takerRuntimeId);
-        void ShowMob(const Mob& mob);
         // A packet encoded once and queued for many players (entity moves go to everyone alike).
         struct Encoded {
             uint32_t id = 0;
             std::vector<uint8_t> body;
         };
-        static Encoded EncodeMoveMob(const Mob& mob);
-        static Encoded EncodeMobMotion(const Mob& mob, uint64_t tick);
         void SendEncoded(const Encoded& packet) {
             if (!packet.body.empty())
                 Queue(packet.id, packet.body);
         }
-        void MoveMob(const Mob& mob);
-        void MobData(const Mob& mob);
-        void MobHeldItem(const Mob& mob);
-        void MobHealth(const Mob& mob);
-        void MobMotion(const Mob& mob);
         void MobEvent(uint64_t id, int event, int data);
         // The boss bar of an entity: type 0 show, 2 hide, 4 health (progress 0..1).
         void BossBar(uint64_t entity, int type, const std::string& title, float progress);

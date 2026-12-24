@@ -59,9 +59,8 @@ TEST(Resources, LaterSourcesOverrideTheEmbeddedFiles) {
           perlin::resources::path::kBlockDestroy, perlin::resources::path::kBlockModels,
           perlin::resources::path::kBlockPhysics, perlin::resources::path::kBlockSelection,
           perlin::resources::path::kBlockDefaults, perlin::resources::path::kBlockShapes,
-          perlin::resources::path::kExtraItems, perlin::resources::path::kItemDisplay,
-          perlin::resources::path::kItemNames, perlin::resources::path::kLight,
-          perlin::resources::path::kAppIcon, perlin::resources::path::kBadge,
+          perlin::resources::path::kItemDisplay, perlin::resources::path::kItemNames,
+          perlin::resources::path::kLight, perlin::resources::path::kAppIcon, perlin::resources::path::kBadge,
           perlin::resources::path::kControlPage, perlin::resources::path::kUiScreenDefaults,
           perlin::resources::path::kJavaHudOverrides}) {
         EXPECT_FALSE(perlin::resources::ReadRequiredText(name).empty())

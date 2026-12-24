@@ -48,7 +48,7 @@ namespace perlin {
             auto joined = std::make_unique<java::GameSession>(version);
             if (version == java::Version::Release1201)
                 NameJavaBiomes(*joined, levelRenderer.get());
-            joined->SetRecordTap(
+            joined->Observers().SetRecordTap(
                 replayCtl.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
             session = std::move(joined);
         } else {
@@ -57,25 +57,25 @@ namespace perlin {
                 joined->SetInjectedTransport(std::move(pendingSingleplayer));
             else if (target.route == ConnectionTarget::Route::Server && versionOverride.protocol > 0 &&
                      versionOverride.server == options.server)
-                joined->SetProtocolOverride(versionOverride.protocol, versionOverride.version);
-            joined->SetRecordTap(replayCtl.NewSessionTap());
+                joined->Connection().SetProtocolOverride(versionOverride.protocol, versionOverride.version);
+            joined->Observers().SetRecordTap(replayCtl.NewSessionTap());
             joined->SetNetherNetSignaling(target.signaling);
             joined->SetPackDirectory(paths::DataDir() + "/server_packs");
             session = std::move(joined);
         }
-        session->SetPacketHandler([this](uint32_t id, const std::vector<uint8_t>& body) {
+        session->Observers().onPacket = [this](uint32_t id, const std::vector<uint8_t>& body) {
             if (!modHost.modWantPackets.load() || body.size() > 65536)
                 return;
             std::lock_guard lock(modHost.modMutex);
             if (modHost.modPackets.size() < 2000)
                 modHost.modPackets.emplace_back(id, body);
-        });
-        session->SetPlayerName(options.playerName);
-        session->SetFriendLease(serverBrowser.FriendLease());
-        session->SetChunkRadius(options.renderDistance);
-        session->SetMaxViewDistance(std::max(32, options.renderDistance));
-        session->SetJoinOlderServers(options.joinOlderServers);
-        session->SetInputDevice(input.ActiveDevice());
+        };
+        session->Connection().SetPlayerName(options.playerName);
+        session->Connection().friendLease = serverBrowser.FriendLease();
+        session->Loading().SetChunkRadius(options.renderDistance);
+        session->Loading().maxViewDistance = std::max(32, options.renderDistance);
+        session->Connection().joinOlderServers = options.joinOlderServers;
+        session->Connection().inputDevice = input.ActiveDevice();
         ServerPacks::Instance().SetRoot(paths::DataDir() + "/server_packs_extracted");
     }
 
@@ -112,7 +112,7 @@ namespace perlin {
 
     void ClientApplication::useAccountName(const services::AccountEntry* account) {
         if (account && !account->name.empty() && (account->microsoft || args.playerName.empty()))
-            session->SetPlayerName(account->name);
+            session->Connection().SetPlayerName(account->name);
     }
 
     ClientApplication::SessionSignIn ClientApplication::prepareJavaSignIn(java::Version version) {
@@ -120,7 +120,7 @@ namespace perlin {
         auto skin = loadAccountSkin(account);
         if (account && !account->linkedId.empty() && (skin.hasSkin() || skin.hasCape()))
             java::Of(*session).javaPlayer.SetLocalAppearance(true);
-        session->SetSkin(std::move(skin));
+        session->Connection().skin = std::move(skin);
         useAccountName(account);
 
         onlineThisRun = account && account->microsoft && !args.offline;
@@ -131,11 +131,11 @@ namespace perlin {
                            version](GameSession& joining) {
             auto profile = login->Profile();
             if (!profile.Valid()) {
-                joining.FailConnect("No verified Java profile");
+                joining.Connection().Fail("No verified Java profile");
                 return false;
             }
             auto& joined = java::Of(joining);
-            joined.SetPlayerName(profile.name);
+            joined.Connection().SetPlayerName(profile.name);
             joined.javaPlayer.SetProfileId(profile.uuid);
             joined.javaPlayer.SetProfileTextures(profile.textures);
             joined.javaPlayer.SetAuthorization([&joined, version, profile = std::move(profile)](
@@ -155,7 +155,7 @@ namespace perlin {
         const auto* account = Accounts().ForEdition(services::AccountEdition::Bedrock);
         auto skin = loadAccountSkin(account);
         ApplyDefaultSkin(skin, uiAssets.VanillaRoot());
-        session->SetSkin(std::move(skin));
+        session->Connection().skin = std::move(skin);
         useAccountName(account);
 
         const auto* active = Accounts().Active();
@@ -172,7 +172,7 @@ namespace perlin {
             return {};
         }
         auto connect = Accounts().OpenConnectLogin(account);
-        session->SetAccount(connect.login->Native(), connect.authPath);
+        session->Connection().SetAccount(connect.login->Native(), connect.authPath);
         return {std::move(connect), {}};
     }
 
@@ -195,7 +195,7 @@ namespace perlin {
                 } inFlight{connectsInFlight};
                 std::lock_guard serial(connectWorkMutex);
                 const auto current = [&] {
-                    return connectGeneration.load() == gen && !s->Cancelled();
+                    return connectGeneration.load() == gen && !s->Connection().Cancelled();
                 };
                 if (!current())
                     return;
@@ -219,7 +219,7 @@ namespace perlin {
                     if (!outcome.signedIn) {
                         Log("auth", "sign-in failed: {}", outcome.error);
                         setStatusHint({});
-                        s->FailConnect("sign-in failed: " + outcome.error);
+                        s->Connection().Fail("sign-in failed: " + outcome.error);
                         return;
                     }
                     setStatusHint({});
@@ -233,12 +233,12 @@ namespace perlin {
                 }
                 if (connected)
                     sessionReady = true;
-                else if (s->GetState() != GameSession::State::Failed)
-                    s->FailConnect(s->LastError());
+                else if (!s->Connection().Failed())
+                    s->Connection().Fail(s->Connection().report.Error());
             });
         if (!accepted) {
             --connectsInFlight;
-            session->FailConnect("connection work queue is unavailable");
+            session->Connection().Fail("connection work queue is unavailable");
         }
     }
 
@@ -260,7 +260,7 @@ namespace perlin {
         // Needs the session it recorded.
         replayStudio.FinishRecording("the connection was reset");
         if (session) {
-            session->CancelConnect();
+            session->Connection().Cancel();
             retiredSessions.push_back(std::move(session));
         }
         chat.Clear();
@@ -270,7 +270,7 @@ namespace perlin {
             auto error = Accounts().EditionError(target->accountEdition());
             if (!error.empty()) {
                 Log("accounts", "{}", error);
-                session->FailConnect(error);
+                session->Connection().Fail(error);
                 return;
             }
         }

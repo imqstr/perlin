@@ -177,8 +177,7 @@ int main(int argc, char** argv) {
     const std::string data = argv[1];
     std::string error;
     auto& catalog = BlockCatalog::Instance();
-    if (!catalog.Load(data + "/blocks/block_states.json", data + "/blocks/block_destroy.tsv", error,
-                      data + "/items/extra_items.txt")) {
+    if (!catalog.Load(data, error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }

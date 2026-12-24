@@ -4,15 +4,11 @@
 #include "perlite/LocalWorld.hpp"
 #include "util/Json.hpp"
 #include "util/Log.hpp"
-#include "util/Paths.hpp"
-#include "util/ResourcePaths.hpp"
-#include "util/Resources.hpp"
 #include "util/ThreadPool.hpp"
+#include "world/level/block/BlockData.hpp"
 
 #include <chrono>
 #include <condition_variable>
-#include <filesystem>
-#include <fstream>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -21,26 +17,6 @@ namespace perlin {
     using server::StartStep;
 
     namespace {
-        void ExtractBlockData() {
-            // The first world may start while the preparation still runs.
-            static std::once_flag once;
-            std::call_once(once, [] {
-                const std::string dir = EmbeddedServer::BlockDataDir();
-                paths::EnsureDir(dir);
-                for (const char* name : {resources::path::kBlockStates, resources::path::kBlockDestroy,
-                                         resources::path::kExtraItems}) {
-                    std::string bytes;
-                    const auto path = std::filesystem::path(dir) / std::filesystem::path(name).filename();
-                    std::error_code ec;
-                    if (resources::Read(name, bytes) &&
-                        (!std::filesystem::exists(path, ec) ||
-                         std::filesystem::file_size(path, ec) != bytes.size())) {
-                        std::ofstream(path, std::ios::binary) << bytes;
-                    }
-                }
-            });
-        }
-
         std::string StepText(StartStep step) {
             switch (step) {
             case StartStep::OpenWorld:
@@ -130,7 +106,7 @@ namespace perlin {
             if (hasMods && prepared.valid()) {
                 prepared.wait();
             }
-            ExtractBlockData();
+            LoadBlockData();
             const auto started = local->Start(dataDir, config, workers, [this](StartStep next) {
                 Trace(StepName(next));
                 std::lock_guard lock(mutex);
@@ -149,10 +125,6 @@ namespace perlin {
         }
     };
 
-    std::string EmbeddedServer::BlockDataDir() {
-        return paths::DataDir() + "/singleplayer";
-    }
-
     EmbeddedServer::~EmbeddedServer() {
         Stop();
         for (const auto& world : leaving) {
@@ -165,8 +137,8 @@ namespace perlin {
             return;
         }
         const auto task = std::make_shared<std::packaged_task<void()>>([] {
-            ExtractBlockData();
-            server::PrepareWorlds(BlockDataDir());
+            LoadBlockData();
+            server::PrepareWorlds();
         });
         // A full pool is no loss: the world loads the data itself.
         if (workers.TrySubmit([task] {

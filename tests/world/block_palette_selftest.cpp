@@ -8,30 +8,51 @@
 
 using namespace perlin;
 
-TEST(BlockPalette, SequentialIdsSkipUndeclaredBlocks) {
-    std::ifstream file(perlin::test::sourcePath("resources/data/blocks/block_states.json"));
-    const std::string text((std::istreambuf_iterator<char>(file)), {});
-    auto& palette = BlockPalette::Instance();
-    EXPECT_TRUE(palette.LoadServerStatesText(text, "block_states.json"));
+namespace {
+    std::string readBlocks(std::string_view name) {
+        std::ifstream file(perlin::test::sourcePath("resources/data/blocks/").append(name));
+        return {std::istreambuf_iterator<char>(file), {}};
+    }
+}
+
+class BlockPaletteTest : public testing::Test {
+protected:
+    static void SetUpTestSuite() {
+        const auto versions = readBlocks("block_versions.json");
+        ASSERT_TRUE(BlockRegistry::Instance().Load(readBlocks("block_states.json"), versions));
+        ASSERT_TRUE(BlockPalette::Instance().LoadVersions(versions));
+    }
+
+    BlockRegistry& registry = BlockRegistry::Instance();
+    BlockPalette& palette = BlockPalette::Instance();
+};
+
+TEST_F(BlockPaletteTest, OnlyCurrentBlocksHaveAState) {
+    EXPECT_TRUE(registry.Default("minecraft:stone"));
+    EXPECT_FALSE(registry.Default("minecraft:disc_press")) << "a block that 1.26.70 removed";
+    EXPECT_LT(registry.Size(), 0x8000) << "the vanilla states leave no room for the generator's water bit";
+}
+
+TEST_F(BlockPaletteTest, SequentialIdsSkipUndeclaredBlocks) {
     palette.SetSequential(true);
-    // Until the version deltas load, the blocks 1.26.70 retired still count.
+    // Before a session names its version, the blocks 1.26.70 retired still count.
     EXPECT_EQ(palette.SequentialAir(), 18575) << "undeclared blocks shifted sequential air";
     EXPECT_EQ(palette.InternRuntime(18575), 0) << "sequential air rendered as a block";
     EXPECT_EQ(palette.RuntimeId(0), 18575) << "sequential air did not map back to its runtime ID";
     palette.SetSequential(false);
     EXPECT_FALSE(palette.Sequential()) << "leaving sequential mode kept its air ID";
     EXPECT_EQ(palette.SequentialAir(), -1);
-    EXPECT_EQ(palette.RuntimeId(0), palette.NetworkId(0)) << "hashed air did not use its network ID";
+    EXPECT_EQ(palette.RuntimeId(0), registry.Hash(0)) << "hashed air did not use its network ID";
     palette.SetSequential(true);
     EXPECT_TRUE(palette.Sequential()) << "sequential air was not restored";
     EXPECT_EQ(palette.SequentialAir(), 18575);
 
     const auto runtimeOf = [&](const char* name) {
-        return palette.RuntimeId(palette.Intern(palette.FindHash(name, "", "")));
+        return palette.RuntimeId(registry.FindState(name));
     };
     const int32_t andesite = runtimeOf("minecraft:andesite");
     const int32_t sandstone = runtimeOf("minecraft:sandstone");
-    EXPECT_EQ(palette.Name(palette.InternRuntime(andesite)), "minecraft:andesite")
+    EXPECT_EQ(registry.Name(palette.InternRuntime(andesite)), "minecraft:andesite")
         << "andesite runtime ID did not resolve";
     EXPECT_EQ(palette.PlacementRuntimeId("minecraft:andesite", andesite), andesite)
         << "a matching held block was not placed as sent";
@@ -44,35 +65,25 @@ TEST(BlockPalette, SequentialIdsSkipUndeclaredBlocks) {
         << "a block whose state cannot be chosen was predicted anyway";
 }
 
-TEST(BlockPalette, StateHashesAndCustomRuns) {
-    std::ifstream file(perlin::test::sourcePath("resources/data/blocks/block_states.json"));
-    const std::string text((std::istreambuf_iterator<char>(file)), {});
-    auto& palette = BlockPalette::Instance();
+TEST_F(BlockPaletteTest, StateHashesAndCustomRuns) {
 
+    palette.SetSequential(true);
+    const auto text = readBlocks("block_states.json");
     const auto document = json::Document::Parse(text);
     ASSERT_TRUE(document.has_value()) << "invalid palette JSON";
     std::map<std::string, BlockPalette::CustomRun> declared;
     for (const auto record : document->root().items()) {
-        std::vector<std::pair<std::string, BlockPalette::StateValue>> states;
-        for (const auto [key, value] : record[size_t{2}].members()) {
-            BlockPalette::StateValue state;
-            const auto kind = value[size_t{0}].str();
-            state.kind = kind == "b"   ? BlockPalette::StateValue::Bool
-                         : kind == "i" ? BlockPalette::StateValue::Int
-                                       : BlockPalette::StateValue::String;
-            if (state.kind == BlockPalette::StateValue::String)
-                state.s = value[size_t{1}].str();
-            else
-                state.i = static_cast<int32_t>(value[size_t{1}].integer());
-            states.emplace_back(key, std::move(state));
-        }
-        EXPECT_EQ(BlockPalette::HashState(record[size_t{1}].str(), states), record[size_t{0}].integer())
+        const auto name = record[size_t{1}].str();
+        const auto hash = static_cast<int32_t>(record[size_t{0}].integer());
+        const auto id = registry.Lookup(hash);
+        ASSERT_TRUE(id) << name;
+        EXPECT_EQ(registry.Name(*id), name);
+        EXPECT_EQ(BlockNetworkHash(name, registry.States(*id)), hash)
             << "palette NBT types disagree with the canonical state hash";
         if (record[size_t{3}].boolean(false)) {
-            const auto name = record[size_t{1}].str();
             auto& run = declared[name];
             run.name = name;
-            run.hashes.push_back(static_cast<int32_t>(record[size_t{0}].integer()));
+            run.hashes.push_back(hash);
         }
     }
     EXPECT_EQ(declared.size(), 125) << "unexpected 1.26.70 data-driven definitions";
@@ -87,15 +98,11 @@ TEST(BlockPalette, StateHashesAndCustomRuns) {
     EXPECT_EQ(palette.SequentialAir(), 18575) << "previous server's definitions survived reconnect";
 }
 
-TEST(BlockPalette, FollowsTheProtocolVersion) {
-    auto& palette = BlockPalette::Instance();
-    std::ifstream versionsFile(perlin::test::sourcePath("resources/data/blocks/block_versions.json"));
-    const std::string versions((std::istreambuf_iterator<char>(versionsFile)), {});
-    EXPECT_TRUE(palette.LoadVersionDeltas(versions));
+TEST_F(BlockPaletteTest, FollowsTheProtocolVersion) {
     const auto fireStates = [&] {
         int fire = 0;
         for (int32_t id = 0; id < 24000; id++)
-            if (palette.Name(palette.InternRuntime(id)) == "minecraft:fire")
+            if (registry.Name(palette.InternRuntime(id)) == "minecraft:fire")
                 fire++;
         return fire;
     };
@@ -103,9 +110,9 @@ TEST(BlockPalette, FollowsTheProtocolVersion) {
     EXPECT_EQ(palette.SequentialAir(), 18571) << "the current protocol lost its native IDs";
     EXPECT_EQ(palette.SequenceCount(), 23401) << "the sequential palette omitted native wall states";
     EXPECT_EQ(palette.InternRuntime(18571), 0) << "1.26.70 air rendered as a block";
-    EXPECT_EQ(palette.Name(palette.InternRuntime(3379)), "minecraft:andesite")
+    EXPECT_EQ(registry.Name(palette.InternRuntime(3379)), "minecraft:andesite")
         << "the native wall states shifted the andesite ID";
-    EXPECT_EQ(palette.Name(palette.InternRuntime(4147)), "minecraft:calcite_wall")
+    EXPECT_EQ(registry.Name(palette.InternRuntime(4147)), "minecraft:calcite_wall")
         << "the server must not need to announce native calcite walls";
     EXPECT_EQ(fireStates(), 512) << "1.26.70 fire should have 512 states";
     palette.UseProtocol(2225);
@@ -123,17 +130,16 @@ TEST(BlockPalette, FollowsTheProtocolVersion) {
         << "switching back to the current protocol did not restore its IDs";
 }
 
-TEST(BlockPalette, LadderPlacement) {
-    auto& palette = BlockPalette::Instance();
+TEST_F(BlockPaletteTest, LadderPlacement) {
     for (const int version : {944, 975, 1001, 2168, 2193, 2225, 2259}) {
         palette.UseProtocol(version);
         for (const bool sequential : {false, true}) {
             palette.SetSequential(sequential);
             for (int face = 2; face <= 5; ++face) {
                 const uint16_t placed = palette.LadderFacing(face);
-                EXPECT_EQ(palette.Name(placed), "minecraft:ladder")
+                EXPECT_EQ(registry.Name(placed), "minecraft:ladder")
                     << "ladder placement resolved to another block";
-                EXPECT_EQ(palette.StateInt(placed, "facing_direction", -1), face)
+                EXPECT_EQ(registry.StateInt(placed, "facing_direction", -1), face)
                     << "ladder placement used the wrong face";
                 EXPECT_EQ(palette.InternRuntime(palette.RuntimeId(placed)), placed)
                     << "ladder facing does not round trip through the active runtime palette";

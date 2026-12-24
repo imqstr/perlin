@@ -57,7 +57,7 @@ namespace perlin {
     }
 
     void bedrock::InventoryState::StackAddress(StackRequestSlotInfo& s, int a, const ItemV4& raw) {
-        auto& slots = game.inventory;
+        auto& slots = game.Carried().inventory;
 
         using C = ContainerSlotType;
         C type = C::HotbarAndInventory;
@@ -163,7 +163,7 @@ namespace perlin {
         sourceInfo.count -= n;
         sourceRaw.count = static_cast<uint16_t>(sourceRaw.count - n);
         if (sourceInfo.count <= 0) {
-            sourceInfo = GameSession::ItemStackInfo{};
+            sourceInfo = session::ItemStackInfo{};
             sourceRaw = ItemV4{};
         } else if (renames) {
             rename(sourceRaw);
@@ -218,7 +218,7 @@ namespace perlin {
         return sourceInfo.count < initial;
     }
 
-    void bedrock::InventoryState::InventoryMover::CraftPrelude(GameSession::ItemStackInfo outInfo,
+    void bedrock::InventoryState::InventoryMover::CraftPrelude(session::ItemStackInfo outInfo,
                                                                const ItemV4& outRaw, uint32_t recipeId,
                                                                bool workbench, uint8_t crafts) {
         ItemStackRequestActionsEntry craft;
@@ -255,7 +255,7 @@ namespace perlin {
             ingredient.count -= crafts;
             rawIngredient.count = static_cast<uint16_t>(rawIngredient.count - crafts);
             if (ingredient.count <= 0) {
-                ingredient = GameSession::ItemStackInfo{};
+                ingredient = session::ItemStackInfo{};
                 rawIngredient = ItemV4{};
             }
         }

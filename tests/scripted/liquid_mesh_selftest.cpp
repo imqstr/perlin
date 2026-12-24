@@ -2,7 +2,7 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -19,9 +19,7 @@ namespace {
     }
 
     uint16_t LiquidId(const char* name, int depth) {
-        auto& palette = BlockPalette::Instance();
-        return palette.Intern(
-            BlockPalette::HashState(name, {{"liquid_depth", {BlockPalette::StateValue::Int, depth, {}}}}));
+        return BlockRegistry::Instance().Intern(name, {{"liquid_depth", int32_t{depth}}});
     }
 
     std::span<const Vertex> Face(const Tessellator& mesh, int x, int z, bool top) {

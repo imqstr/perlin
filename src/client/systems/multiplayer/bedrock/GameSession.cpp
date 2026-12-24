@@ -10,7 +10,8 @@
 namespace perlin {
     bedrock::GameSession::GameSession() : GameSession(BlockPalette::Instance()) {}
 
-    bedrock::GameSession::GameSession(BlockPalette& palette) : perlin::GameSession(palette) {
+    bedrock::GameSession::GameSession(BlockPalette& palette)
+        : perlin::GameSession(palette, session::bedrockRules) {
         Handlers::Bind(*this);
         chunkPipeline.Start();
     }
@@ -33,49 +34,49 @@ namespace perlin {
 
     void bedrock::GameSession::Retire() {
         perlin::GameSession::Retire();
-        if (connectionState.authTask.valid())
-            connectionState.authTask.wait();
+        if (Connection().authTask.valid())
+            Connection().authTask.wait();
         chunkPipeline.Stop();
     }
 
     void bedrock::GameSession::Disconnect() {
-        connectionState.transferRequested = false;
-        if (connectionState.transferThread.joinable() && !bedrockSession.IsTransferWorker())
-            connectionState.transferThread.join();
-        state = State::Disconnected;
+        Connection().transferRequested = false;
+        if (Connection().transferThread.joinable() && !bedrockSession.IsTransferWorker())
+            Connection().transferThread.join();
+        Connection().stage = perlin::session::ConnectionStage::Disconnected;
         bedrockSession.StopBatchPipeline();
         bedrockSession.Disconnect();
     }
 
     bool bedrock::GameSession::CanUpdate() const {
-        return !Cancelled() && (!connectionState.transferring.load(std::memory_order_acquire) ||
-                                bedrockSession.IsTransferWorker());
+        return !Connection().Cancelled() && (!Connection().transferring.load(std::memory_order_acquire) ||
+                                             bedrockSession.IsTransferWorker());
     }
 
     void bedrock::GameSession::Update() {
-        if (CanUpdate() && (!connectionState.transferRequested || bedrockSession.IsTransferWorker()))
+        if (CanUpdate() && (!Connection().transferRequested || bedrockSession.IsTransferWorker()))
             bedrockSession.Update();
     }
 
     void bedrock::GameSession::StartRequestedTransfer() {
-        if (CanUpdate() && connectionState.transferRequested && !bedrockSession.IsTransferWorker())
+        if (CanUpdate() && Connection().transferRequested && !bedrockSession.IsTransferWorker())
             bedrockSession.BeginTransfer();
     }
 
     bool bedrock::GameSession::RequestReconnect() {
-        if (connectionState.transferring || connectionState.lastHost.empty() ||
+        if (Connection().transferring || Connection().lastHost.empty() ||
             (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
             return false;
-        connectionState.transferHost = connectionState.lastHost;
-        connectionState.transferPort = connectionState.lastPort;
-        connectionState.report.Clear();
-        connectionState.reconnectRequested = true;
-        connectionState.transferRequested = true;
+        Connection().transferHost = Connection().lastHost;
+        Connection().transferPort = Connection().lastPort;
+        Connection().report.Clear();
+        Connection().reconnectRequested = true;
+        Connection().transferRequested = true;
         return true;
     }
 
     net::context::Settings bedrock::GameSession::PacketCodecSettings() const {
-        return connectionState.codec.load();
+        return Connection().codec.load();
     }
 
     void bedrock::GameSession::SetPackDirectory(const std::string& dir) {
@@ -103,40 +104,42 @@ namespace perlin {
     }
 
     void bedrock::GameSession::SetEmbeddedAccountCacheKey(std::string loginKey) {
-        SetAccount(nullptr, std::move(loginKey));
+        Connection().SetAccount(nullptr, std::move(loginKey));
     }
 
     void bedrock::GameSession::PlayEmote(emotes::Id id) {
-        if (CanPlayEmotes() && entities.StartLocalEmote(id))
+        if (CanPlayEmotes() && Entities().StartLocalEmote(id))
             bedrockPlayer.SendEmote(id);
     }
 
     void bedrock::GameSession::ResetPlayerState() {
-        ResetLocalPlayer();
-        connectionState.SetShieldItem(-1);
-        ResetServerGui();
-        cameraEffects.Reset();
-        serverUi.locatorWaypoints.clear();
-        serverUi.trackedPlayerLocations.clear();
-        worldState.screenAnimation = {};
+        Player().Reset();
+        Movement().ResetSeat();
+        Connection().SetShieldItem(-1);
+        ServerUi().Reset();
+        Camera().Reset();
+        ServerUi().locatorWaypoints.clear();
+        ServerUi().trackedPlayerLocations.clear();
+        World().screenAnimation = {};
         inventoryState.ResetRevisions();
-        playerState.vitals = Vitals{};
-        ResetActiveEffects();
-        cooldowns.running.Clear();
-        cooldowns.definitions.clear();
-        inventory = InventoryView{};
+        Player().vitals = session::Vitals{};
+        Player().ResetEffects();
+        Movement().serverMotions.clear();
+        Cooldowns().running.Clear();
+        Cooldowns().definitions.clear();
+        Carried().inventory = session::InventoryView{};
         inventoryState.ResetContainerState();
         for (proto::ItemV4& raw : inventoryState.inventoryRaw)
             raw = proto::ItemV4{};
         for (proto::ItemV4& raw : inventoryState.extraRaw)
             raw = proto::ItemV4{};
         inventoryState.ForgetInventoryRequests(false);
-        motionState.ridingUid = 0;
-        playerState.immobile = false;
+        Movement().ridingUid = 0;
+        Player().immobile = false;
         inventoryState.recipes.clear();
         ResetCreativeCatalog();
         inventoryState.craftedRecipe = -1;
-        serverUi.titleText = TitleText{};
+        ServerUi().titleText = TitleTextState{};
     }
 
     void bedrock::GameSession::AdoptWorld(perlin::GameSession& other) {
@@ -162,17 +165,17 @@ namespace perlin {
     }
 
     void bedrock::GameSession::ReplayEpoch(int64_t epoch) {
-        if (epoch == netLevel.Epoch())
+        if (epoch == NetLevel().Epoch())
             return;
         WaitChunkWorkIdle();
         std::lock_guard commitLock(chunkPipeline.commitMutex);
-        netLevel.SetEpoch(epoch);
+        NetLevel().SetEpoch(epoch);
     }
 
     bool bedrock::GameSession::ReplayRewindWorld(int64_t epoch) {
         WaitChunkWorkIdle();
         std::lock_guard lock(chunkPipeline.commitMutex);
-        if (!chunkPipeline.Rewind(netLevel, epoch))
+        if (!chunkPipeline.Rewind(NetLevel(), epoch))
             return false;
         chunkPipeline.ResetTracking();
         chunkPipeline.completionCv.notify_all();
@@ -180,20 +183,20 @@ namespace perlin {
     }
 
     void bedrock::GameSession::ResetWorldForDimension() {
-        ClearLocalActors();
-        loadProgress.viewRadiusChunks = 0;
+        LocalActors().Clear();
+        Loading().viewRadiusChunks = 0;
         std::lock_guard commitLock(chunkPipeline.commitMutex);
-        DropFormsForWorldChange();
+        ServerUi().DropForms();
         chunkPipeline.CancelQueuedWork();
-        if (!observers.worldRetained) {
-            netLevel.Clear();
-            blockEntities.Clear();
+        if (!Observers().worldRetained) {
+            NetLevel().Clear();
+            BlockEntities().Clear();
         }
         chunkPipeline.ResetTracking();
         chunkPipeline.ClearBlobWaits();
         {
-            std::lock_guard lock(observers.blobMutex);
-            observers.usedBlobs.clear();
+            std::lock_guard lock(Observers().blobMutex);
+            Observers().usedBlobs.clear();
         }
 
         std::lock_guard requestLock(chunkPipeline.requestMutex);
@@ -227,6 +230,7 @@ namespace perlin {
     void bedrock::GameSession::NoteBrokenSupport(int x, int y, int z,
                                                  std::vector<std::pair<int, uint16_t>> above) {
         std::lock_guard commitLock(chunkPipeline.commitMutex);
-        blockChanges.brokenSupports.push_back({x, y, z, std::move(above), std::chrono::steady_clock::now()});
+        BlockChanges().brokenSupports.push_back(
+            {x, y, z, std::move(above), std::chrono::steady_clock::now()});
     }
 }

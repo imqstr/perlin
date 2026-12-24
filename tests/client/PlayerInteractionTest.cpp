@@ -59,7 +59,7 @@ namespace perlin::test {
                                               camera,
                                               player,
                                               test::G().blockPalette,
-                                              [](const GameSession::SoundRequest&) {},
+                                              [](const session::SoundRequest&) {},
                                               [] {
                                                   return std::string();
                                               },
@@ -115,7 +115,7 @@ namespace perlin::test {
     }
     void ReceiveGameMode(GameSession& session, ui::GameMode mode) {
         const proto::SetPlayerGameTypePacket packet{static_cast<proto::GameMode>(mode)};
-        const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+        const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
         session.InjectIncoming(packet.kId, net::Encode(packet));
     }
 
@@ -127,7 +127,7 @@ namespace perlin::test {
         proto::UpdateAttributesPacket packet;
         packet.runtimeEntityId = session.Movement().RuntimeId();
         packet.attributes.push_back(std::move(entry));
-        const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+        const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
         session.InjectIncoming(packet.kId, net::Encode(packet));
     }
 
@@ -253,13 +253,10 @@ namespace perlin::test {
         proto::SetPlayerGameTypePacket mode;
         mode.gamemode = static_cast<decltype(mode.gamemode)>(1);
         session.InjectIncoming(mode.kId, net::Encode(mode));
-        auto& palette = G().blockPalette;
-        const auto hash = BlockPalette::HashState("minecraft:stone", {});
-        palette.LearnName(hash, "minecraft:stone");
         session.NetLevel().EnsureChunk(0, 0);
-        session.NetLevel().SetBlock(2, 64, 3, palette.Intern(hash));
+        session.NetLevel().SetBlock(2, 64, 3, G().blockRegistry.Intern("minecraft:stone"));
         int destroys = 0, predictions = 0;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
             net::ReadStream stream(body.data(), body.size());
             if (id == proto::PlayerActionPacket::kId) {
                 proto::PlayerActionPacket packet;
@@ -296,7 +293,7 @@ namespace perlin::test {
         r.Press(Action::Attack);
         interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame, {}, 0.05);
         session.Actions().SendMove({});
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
         EXPECT_EQ(destroys, 1) << "creative attack sends one standalone destroy action";
         EXPECT_EQ(predictions, 1) << "creative attack retains server-authoritative prediction";
     }
@@ -307,10 +304,7 @@ namespace perlin::test {
         r.replaying = true;
         bedrock::GameSession session;
         session.BeginReplayMode("recorded-actions", 7, kBedrockProtocol);
-        auto& palette = G().blockPalette;
-        const auto hash = BlockPalette::HashState("minecraft:stone", {});
-        palette.LearnName(hash, "minecraft:stone");
-        const uint16_t stone = palette.Intern(hash);
+        const uint16_t stone = G().blockRegistry.Intern("minecraft:stone");
         session.NetLevel().EnsureChunk(0, 0);
         session.NetLevel().SetBlock(2, 64, 3, stone);
         const auto frame = [&](bool seeking = false) {
@@ -348,7 +342,8 @@ namespace perlin::test {
         slot.runtimeEntityId = 7;
         slot.slot = slot.selectedSlot = 3;
         play(slot, true);
-        EXPECT_EQ(session.GetInventory().selected, 3) << "the held slot follows the recording during a seek";
+        EXPECT_EQ(session.Carried().inventory.selected, 3)
+            << "the held slot follows the recording during a seek";
 
         const auto& crack = r.interactionPlayer.localCrack;
         act(proto::Action::StartBreak);
@@ -422,9 +417,7 @@ namespace perlin::test {
         EXPECT_EQ(blockItems[-9833], instant.name);
         palette.SetSequential(false);
         const auto registerBlock = [&](const char* name) {
-            const int32_t hash = BlockPalette::HashState(name, {});
-            palette.LearnName(hash, name);
-            return palette.Intern(hash);
+            return G().blockRegistry.Intern(name);
         };
         const uint16_t torch = registerBlock("minecraft:torch");
         const uint16_t stone = registerBlock("minecraft:stone");
@@ -438,8 +431,8 @@ namespace perlin::test {
             target.bz = 8;
             glm::dvec3 lo{}, hi{};
             const auto outline = [&]() {
-                return worldview::BedrockOutline(target, level, palette, nullptr, &session.BlockEntities(),
-                                                 lo, hi);
+                return worldview::BedrockOutline(target, level, G().blockRegistry, nullptr,
+                                                 &session.BlockEntities(), lo, hi);
             };
             EXPECT_FALSE(outline()) << "stale hit on air has no outline";
             level.SetBlock(2, 64, 8, stone);
@@ -473,17 +466,12 @@ namespace perlin::test {
             EXPECT_TRUE(outline()) << "removed chest half stops extending the outline";
             EXPECT_LE(hi.x, 3);
             session.BlockEntities().Remove(2, 64, 8);
-            using State = BlockPalette::StateValue;
             level.SetBlock(2, 64, 8, registerBlock("minecraft:water"));
             EXPECT_FALSE(outline()) << "bucket hit on water does not draw a block outline";
             const auto bedHalf = [&](int head) {
-                const std::vector<std::pair<std::string, State>> states{
-                    {"direction", {State::Int, 0, {}}},
-                    {"head_piece_bit", {State::Bool, head, {}}},
-                    {"occupied_bit", {State::Bool, 0, {}}}};
-                const auto hash = BlockPalette::HashState("minecraft:bed", states);
-                palette.LearnState(hash, "minecraft:bed", states);
-                return palette.Intern(hash);
+                const StateList states{
+                    {"direction", int32_t{0}}, {"head_piece_bit", head != 0}, {"occupied_bit", false}};
+                return G().blockRegistry.Intern("minecraft:bed", states);
             };
             level.SetBlock(2, 64, 8, bedHalf(0));
             level.SetBlock(2, 64, 9, bedHalf(1));
@@ -496,10 +484,8 @@ namespace perlin::test {
             EXPECT_EQ(hi.z, 10);
             target.bz = 8;
             level.SetBlock(2, 64, 9, 0);
-            const auto potatoes =
-                BlockPalette::HashState("minecraft:potatoes", {{"growth", {State::Int, 0, {}}}});
-            palette.LearnState(potatoes, "minecraft:potatoes", {{"growth", {State::Int, 0, {}}}});
-            level.SetBlock(2, 64, 8, palette.Intern(potatoes));
+            level.SetBlock(2, 64, 8,
+                           G().blockRegistry.Intern("minecraft:potatoes", {{"growth", int32_t{0}}}));
             EXPECT_TRUE(outline()) << "young potatoes use visual height instead of the taller pick box";
             EXPECT_GT(hi.y, 64.085);
             EXPECT_LT(hi.y, 64.086);
@@ -712,7 +698,7 @@ namespace perlin::test {
             return interaction::InteractionTestAccess::PressAnswered(r.interactionPlayer);
         };
         std::vector<proto::InventoryTransactionPacket> sent;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
             if (id != proto::InventoryTransactionPacket::kId)
                 return;
             net::ReadStream in(body.data(), body.size());
@@ -781,7 +767,7 @@ namespace perlin::test {
 
         sent.clear();
         const float eye[3] = {1, 2, 3};
-        session.SetUseOffhand(true);
+        session.Carried().useOffhand = true;
         session.Actions().SendUseItemInAir(eye, true);
         session.Actions().SendReleaseItem(eye);
         EXPECT_TRUE(use(0)) << "an off-hand click in the air reports hotbar slot 0";
@@ -795,7 +781,7 @@ namespace perlin::test {
         EXPECT_EQ(use(0)->playerPos.x, 1);
         EXPECT_EQ(use(0)->playerPos.y, 2);
         EXPECT_EQ(use(0)->playerPos.z, 3);
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
     }
 
     TEST(PlayerInteraction, FoodCooldown) {
@@ -817,7 +803,7 @@ namespace perlin::test {
         proto::ClientStartItemCooldownPacket cooldown{"test:food", 2};
         session.InjectIncoming(cooldown.kId, net::Encode(cooldown));
         int sent = 0;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>&) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>&) {
             if (id == proto::InventoryTransactionPacket::kId)
                 ++sent;
         });
@@ -839,8 +825,8 @@ namespace perlin::test {
         f.live = &session;
         r.interactionPlayer.UpdateEatingAndDrinking(f, session);
         EXPECT_EQ(sent, 1) << "releasing a cooldown-blocked use does not release an unstarted item action";
-        session.TickItemCooldowns();
-        session.TickItemCooldowns();
+        session.Cooldowns().running.Tick();
+        session.Cooldowns().running.Tick();
         r.Press(Action::Use);
         f = FrameContext{};
         f.frameStart += std::chrono::milliseconds(250);
@@ -849,7 +835,7 @@ namespace perlin::test {
         EXPECT_TRUE(answered()) << "local eating starts again after the server cooldown expires";
         EXPECT_TRUE(r.interactionPlayer.ItemInUse());
         EXPECT_EQ(sent, 2) << "the next use after cooldown sends one new attempt";
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
     }
 
     TEST(PlayerInteraction, HeldGoldenApple) {
@@ -858,7 +844,7 @@ namespace perlin::test {
         session.BeginReplayMode("held-food", 7, 2193);
         MovementProtocolTestAccess::Initialize(session);
         MovementProtocolTestAccess::SettleColumn(session, 0, 0);
-        session.SetPose(0.5f, 64, 0.5f, 0, 0);
+        session.Movement().SetPose(0.5f, 64, 0.5f, 0, 0);
         r.player.ReplayPlace(0.5, 64, 0.5);
         proto::ItemRegistryPacket registry;
         proto::ItemstatesEntry definition;
@@ -882,7 +868,7 @@ namespace perlin::test {
             }
         } air;
         int airUses = 0, releases = 0, legacyConsumes = 0;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
             if (id != proto::InventoryTransactionPacket::kId)
                 return;
             net::ReadStream stream(body.data(), body.size());
@@ -934,7 +920,7 @@ namespace perlin::test {
         frame();
         EXPECT_EQ(airUses, 2) << "an idle frame cannot restart eating or duplicate its release";
         EXPECT_EQ(releases, 1);
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
     }
 
     TEST(PlayerInteraction, OnePlacementPerPress) {
@@ -947,9 +933,9 @@ namespace perlin::test {
         auto& palette = G().blockPalette;
         const bool sequential = palette.Sequential();
         palette.SetSequential(false);
-        const int32_t stoneHash = BlockPalette::HashState("minecraft:stone", {});
-        palette.LearnName(stoneHash, "minecraft:stone");
-        const uint16_t stone = palette.Intern(stoneHash);
+        const int32_t stoneHash = BlockNetworkHash("minecraft:stone", {});
+        G().blockRegistry.LearnName(stoneHash, "minecraft:stone");
+        const uint16_t stone = G().blockRegistry.Intern(stoneHash);
         session.NetLevel().EnsureChunk(0, 0);
         for (int x : {2, 4, 6})
             session.NetLevel().SetBlock(x, 64, 2, stone);
@@ -970,7 +956,7 @@ namespace perlin::test {
         r.player.Equipped().hotbar[0].count = 64;
         r.player.Equipped().hotbar[0].blockRuntimeId = static_cast<uint32_t>(stoneHash);
         std::vector<proto::TransactionUseItem> placements;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
             if (id != proto::InventoryTransactionPacket::kId)
                 return;
             net::ReadStream stream(body.data(), body.size());
@@ -998,12 +984,12 @@ namespace perlin::test {
         ASSERT_EQ(placements.size(), 1)
             << "one right-button press emits one placement and predicts one item decrement";
         EXPECT_EQ(placements[0].triggerType, proto::TransactionUseItemTriggerType::PlayerInput);
-        EXPECT_EQ(session.GetInventory().hotbar[0].count, 63);
+        EXPECT_EQ(session.Carried().inventory.hotbar[0].count, 63);
         r.input.OnMouseDown(Mouse::Right);
         frame(4);
         ASSERT_EQ(placements.size(), 1)
             << "duplicate down notification while held cannot place a second block";
-        EXPECT_EQ(session.GetInventory().hotbar[0].count, 63);
+        EXPECT_EQ(session.Carried().inventory.hotbar[0].count, 63);
         r.input.OnMouseUp(Mouse::Right);
         frame(4);
         EXPECT_EQ(placements.size(), size_t{1}) << "releasing the button never places a block";
@@ -1011,12 +997,12 @@ namespace perlin::test {
         frame(6);
         ASSERT_EQ(placements.size(), 2)
             << "a genuine second press remains responsive without a blanket click cooldown";
-        EXPECT_EQ(session.GetInventory().hotbar[0].count, 62);
+        EXPECT_EQ(session.Carried().inventory.hotbar[0].count, 62);
         r.input.OnMouseUp(Mouse::Right);
         frame(6);
-        const int32_t chestHash = BlockPalette::HashState("minecraft:chest", {});
-        palette.LearnName(chestHash, "minecraft:chest");
-        session.NetLevel().SetBlock(8, 64, 2, palette.Intern(chestHash));
+        const int32_t chestHash = BlockNetworkHash("minecraft:chest", {});
+        G().blockRegistry.LearnName(chestHash, "minecraft:chest");
+        session.NetLevel().SetBlock(8, 64, 2, G().blockRegistry.Intern(chestHash));
         definition.name = "minecraft:bow";
         definition.runtimeId = 56;
         registry.itemstates.push_back(definition);
@@ -1036,7 +1022,7 @@ namespace perlin::test {
             << "an empty bow can still interact with a chest before its own item-use checks";
         EXPECT_EQ(placements.back().blockPosition.x, 8);
         EXPECT_EQ(placements.back().clientPrediction, proto::TransactionUseItemClientPrediction::Success);
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
         palette.SetSequential(sequential);
     }
 
@@ -1052,17 +1038,13 @@ namespace perlin::test {
         const std::string anchorName = "minecraft:respawn_anchor", glowstoneName = "minecraft:glowstone";
         std::vector<int32_t> charges;
         for (int charge = 0; charge <= 4; ++charge) {
-            BlockPalette::StateValue value;
-            value.kind = BlockPalette::StateValue::Int;
-            value.i = charge;
-            const std::vector<std::pair<std::string, BlockPalette::StateValue>> states{
-                {"respawn_anchor_charge", value}};
-            charges.push_back(BlockPalette::HashState(anchorName, states));
-            palette.LearnName(charges.back(), anchorName);
-            palette.LearnState(charges.back(), anchorName, states);
+            const StateList states{{"respawn_anchor_charge", int32_t{charge}}};
+            charges.push_back(BlockNetworkHash(anchorName, states));
+            G().blockRegistry.LearnName(charges.back(), anchorName);
+            G().blockRegistry.LearnState(charges.back(), anchorName, states);
         }
-        const int32_t glowstone = BlockPalette::HashState(glowstoneName, {});
-        palette.LearnName(glowstone, glowstoneName);
+        const int32_t glowstone = BlockNetworkHash(glowstoneName, {});
+        G().blockRegistry.LearnName(glowstone, glowstoneName);
         auto& level = session.NetLevel();
         level.EnsureChunk(0, 0);
 
@@ -1105,7 +1087,7 @@ namespace perlin::test {
             interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false));
         };
         const auto charge = [&](int x) {
-            return palette.StateInt(level.GetBlock(x, 64, 2), "respawn_anchor_charge", -1);
+            return G().blockRegistry.StateInt(level.GetBlock(x, 64, 2), "respawn_anchor_charge", -1);
         };
         const auto server = [&](int x, int32_t block) {
             proto::UpdateBlockPacket update;
@@ -1116,7 +1098,7 @@ namespace perlin::test {
         };
         r.input.SetCaptured(true);
 
-        level.SetBlock(2, 64, 2, palette.Intern(charges[0]));
+        level.SetBlock(2, 64, 2, G().blockRegistry.Intern(charges[0]));
         hold(glowstoneName, 71, glowstone);
         click(2);
         EXPECT_EQ(charge(2), 1) << "glowstone charges an anchor at once instead of being placed on it";
@@ -1138,11 +1120,11 @@ namespace perlin::test {
         hold(anchorName, 72, charges[0]);
         click(2);
         EXPECT_EQ(level.GetBlock(2, 65, 2), 0) << "a charged anchor is used even with a block in hand";
-        level.SetBlock(4, 64, 2, palette.Intern(charges[0]));
+        level.SetBlock(4, 64, 2, G().blockRegistry.Intern(charges[0]));
         click(4);
-        EXPECT_EQ(palette.Name(level.GetBlock(4, 65, 2)), anchorName)
+        EXPECT_EQ(G().blockRegistry.Name(level.GetBlock(4, 65, 2)), anchorName)
             << "an empty anchor lets another block be placed on it";
-        level.SetBlock(6, 64, 2, palette.Intern(charges[4]));
+        level.SetBlock(6, 64, 2, G().blockRegistry.Intern(charges[4]));
         hold(glowstoneName, 71, glowstone);
         click(6);
         EXPECT_EQ(charge(6), 4) << "a full anchor is used rather than overcharged";
@@ -1156,7 +1138,7 @@ namespace perlin::test {
         session.BeginReplayMode("dropper", 1, kBedrockProtocol);
         std::vector<std::string> swings;
         bool dropSent = false;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
             dropSent = dropSent || id == proto::ItemStackRequestPacket::kId ||
                        id == proto::InventoryTransactionPacket::kId;
             if (id != proto::AnimatePacket::kId)
@@ -1183,6 +1165,6 @@ namespace perlin::test {
         EXPECT_EQ(r.interactionPlayer.selfSwing, before + 1) << "dropping swings the local arm";
         ASSERT_EQ(swings.size(), 1) << "dropping tells the server the arm swung";
         EXPECT_EQ(swings[0], "dropitem");
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
     }
 }

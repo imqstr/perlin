@@ -9,7 +9,7 @@ namespace perlin::test {
         void SetUp() override {
             session.BeginReplayMode("server-ui", 7, kBedrockProtocol);
             session.Inventory().SelectHotbarSlot(3);
-            session.SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
+            session.Observers().SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
                 ++replies;
             });
         }
@@ -41,18 +41,19 @@ namespace perlin::test {
         row.scoreboardId = 2;
         row.customName = "81ms";
         Inject(scores);
-        EXPECT_EQ(session.Scoreboard().rows.size(), 2) << "distinct HUD rows can share a score";
+        EXPECT_EQ(session.ScoreboardSnapshot()->rows.size(), 2) << "distinct HUD rows can share a score";
         row.entryType = Type::Remove;
         row.objectiveName = "other";
         Inject(scores);
-        EXPECT_EQ(session.Scoreboard().rows.size(), 2) << "scoped removal preserves other objectives";
+        EXPECT_EQ(session.ScoreboardSnapshot()->rows.size(), 2)
+            << "scoped removal preserves other objectives";
         row.objectiveName.reset();
         Inject(scores);
         row.entryType = Type::FakePlayer;
         row.scoreboardId = 3;
         row.customName = "83ms";
         Inject(scores);
-        const auto hud = session.Scoreboard();
+        const auto hud = *session.ScoreboardSnapshot();
         EXPECT_EQ(hud.rows.size(), 2) << "unscoped removal drops the previous ping before replacement";
         EXPECT_TRUE(std::ranges::none_of(hud.rows, [](const auto& r) {
             return r.name == "81ms";
@@ -70,17 +71,18 @@ namespace perlin::test {
         pick.hotbarSlot = 1;
         Inject(pick);
         GuiDataState::Notice notice;
-        EXPECT_TRUE(session.TakePickItemNotice(notice))
+        EXPECT_TRUE(session.ServerUi().guiData.TakeNotice(notice))
             << "pick-item updates the latest localized popup and its effect text";
         EXPECT_EQ(notice.name, pick.itemName);
         EXPECT_EQ(notice.effects, pick.itemEffects);
-        EXPECT_FALSE(session.TakePickItemNotice(notice)) << "pick-item popup is not queued or replayed";
+        EXPECT_FALSE(session.ServerUi().guiData.TakeNotice(notice))
+            << "pick-item popup is not queued or replayed";
         EXPECT_EQ(session.ServerUi().PickItemFlash().slot, 1) << "pick-item records the requested flash slot";
-        EXPECT_EQ(session.GetInventory().selected, 3) << "pick-item leaves hotbar selection alone";
+        EXPECT_EQ(session.Carried().inventory.selected, 3) << "pick-item leaves hotbar selection alone";
         auto bytes = net::Encode(pick);
         bytes.pop_back();
         session.InjectIncoming(pick.kId, bytes);
-        EXPECT_FALSE(session.TakePickItemNotice(notice))
+        EXPECT_FALSE(session.ServerUi().guiData.TakeNotice(notice))
             << "truncated pick-item cannot partially update the UI";
     }
 
@@ -184,9 +186,9 @@ namespace perlin::test {
         Inject(previousFurnace);
         EXPECT_EQ(session.ServerUi().InventoryOptions().serial, 1);
         EXPECT_EQ(session.ServerUi().FurnaceOptions(2).serial, 1);
-        session.ResetServerGui();
+        session.ServerUi().Reset();
         GuiDataState::Notice notice;
-        EXPECT_FALSE(session.TakePickItemNotice(notice))
+        EXPECT_FALSE(session.ServerUi().guiData.TakeNotice(notice))
             << "reconnection reset removes previous server UI state";
         EXPECT_EQ(session.ServerUi().PickItemFlash().slot, -1);
         EXPECT_EQ(session.ServerUi().InventoryOptions().serial, 0);
@@ -217,9 +219,9 @@ namespace perlin::test {
             location.type = proto::PlayerLocationPacketType::Coordinates;
             location.position = proto::Vec3F{0, value, 0};
             invalid.InjectIncoming(location.kId, net::Encode(location));
-            EXPECT_TRUE(invalid.GetDisconnectInfo().happened)
+            EXPECT_TRUE(invalid.Connection().report.Disconnect().happened)
                 << "invalid location triggers BadPacket without contaminating locator state";
-            EXPECT_EQ(invalid.GetDisconnectInfo().reason, 90);
+            EXPECT_EQ(invalid.Connection().report.Disconnect().reason, 90);
             EXPECT_TRUE(invalid.ServerUi().TrackedPlayerLocations().empty());
         }
     }
@@ -234,7 +236,7 @@ namespace perlin::test {
             std::vector<std::vector<uint8_t>> warningBytes;
             SCOPED_TRACE("all container responses decode completely in the negotiated profile");
 
-            containers.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            containers.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 net::ReadStream stream(body.data(), body.size());
                 if (id == proto::PacketViolationWarningPacket::kId) {
                     proto::PacketViolationWarningPacket warning;
@@ -275,11 +277,12 @@ namespace perlin::test {
                 closes.clear();
                 open.windowType = type;
                 deliver(open);
-                EXPECT_TRUE(containers.InventoryIsOpen()) << "container open establishes the current manager";
+                EXPECT_TRUE(containers.Carried().window.open)
+                    << "container open establishes the current manager";
                 close.server = false;
                 close.windowType = proto::WindowType::None;
                 deliver(close);
-                EXPECT_TRUE(containers.InventoryIsOpen())
+                EXPECT_TRUE(containers.Carried().window.open)
                     << "unsolicited close response preserves the manager and sends only a warning";
                 EXPECT_FALSE(containers.Inventory().TakeServerClose());
                 ASSERT_EQ(warnings.size(), 1);
@@ -305,23 +308,23 @@ namespace perlin::test {
                 close.windowType = type == proto::WindowType::Container ? proto::WindowType::Workbench
                                                                         : proto::WindowType::Container;
                 deliver(close);
-                EXPECT_TRUE(containers.InventoryIsOpen())
+                EXPECT_TRUE(containers.Carried().window.open)
                     << "server close waits for a matching screen type and sends no early response";
                 EXPECT_FALSE(containers.Inventory().TakeServerClose());
                 EXPECT_TRUE(closes.empty());
                 close.windowType = type;
                 deliver(close);
-                EXPECT_TRUE(containers.InventoryIsOpen())
+                EXPECT_TRUE(containers.Carried().window.open)
                     << "matching server close is consumed once by the screen without an early response";
                 EXPECT_TRUE(containers.Inventory().TakeServerClose());
                 EXPECT_FALSE(containers.Inventory().TakeServerClose());
                 EXPECT_TRUE(closes.empty());
                 containers.Inventory().Close();
-                EXPECT_FALSE(containers.InventoryIsOpen())
+                EXPECT_FALSE(containers.Carried().window.open)
                     << "screen closure removes the manager and sends one close";
-                EXPECT_FALSE(containers.ChestOpen());
-                EXPECT_FALSE(containers.HorseOpen());
-                EXPECT_FALSE(containers.WorkbenchOpen());
+                EXPECT_FALSE(containers.Carried().ChestOpen());
+                EXPECT_FALSE(containers.Carried().inventory.horseOpen);
+                EXPECT_FALSE(containers.Carried().window.workbenchOpen);
                 EXPECT_EQ(closes.size(), 1);
                 if (!closes.empty()) {
                     EXPECT_EQ(closes[0].windowId, open.windowId)
@@ -335,7 +338,7 @@ namespace perlin::test {
                 EXPECT_EQ(warnings.size(), 1)
                     << "later response and repeated UI close do not send a second close or warning";
                 EXPECT_EQ(closes.size(), 1);
-                EXPECT_FALSE(containers.InventoryIsOpen());
+                EXPECT_FALSE(containers.Carried().window.open);
             }
 
             warnings.clear();
@@ -353,7 +356,7 @@ namespace perlin::test {
             deliver(close);
             EXPECT_EQ(warnings.size(), 1)
                 << "a late response while a new manager exists warns without comparing window IDs";
-            EXPECT_TRUE(containers.InventoryIsOpen());
+            EXPECT_TRUE(containers.Carried().window.open);
             close.server = true;
             close.windowType = open.windowType;
             deliver(close);
@@ -364,25 +367,25 @@ namespace perlin::test {
                 << "a truncated close cannot overwrite a pending valid close";
             deliver(close);
             containers.BeginReplayMode("new-container-session", 7, protocol);
-            EXPECT_FALSE(containers.InventoryIsOpen())
+            EXPECT_FALSE(containers.Carried().window.open)
                 << "session reset clears container lifecycle and pending UI-open/close signals";
             EXPECT_FALSE(containers.Inventory().TakeServerClose());
-            EXPECT_FALSE(containers.TakeWorkbenchOpened());
-            EXPECT_FALSE(containers.ChestOpen());
+            EXPECT_FALSE(containers.Carried().TakeWorkbenchOpened());
+            EXPECT_FALSE(containers.Carried().ChestOpen());
 
-            containers.SetSentTap({});
+            containers.Observers().SetSentTap({});
 
             bedrock::GameSession absent;
             size_t absentReplies = 0;
-            absent.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+            absent.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
                 ++absentReplies;
             });
             absent.InjectIncoming(open.kId, net::Encode(open));
             absent.InjectIncoming(close.kId, net::Encode(close));
-            EXPECT_FALSE(absent.InventoryIsOpen())
+            EXPECT_FALSE(absent.Carried().window.open)
                 << "container packets before a local player exists do not establish state or reply";
             EXPECT_EQ(absentReplies, 0);
-            absent.SetSentTap({});
+            absent.Observers().SetSentTap({});
         }
     }
 
@@ -391,7 +394,7 @@ namespace perlin::test {
         bedrock::GameSession camera;
         camera.BeginReplayMode("camera-2193", 7, 2193);
         size_t cameraReplies = 0;
-        camera.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+        camera.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
             ++cameraReplies;
         });
         // Fade in immediately, hold for ten seconds, then fade out immediately.
@@ -412,7 +415,7 @@ namespace perlin::test {
         EXPECT_EQ(camera.Camera().Fov(70.0f), 90.0f)
             << "literal 2193 FOV with a registered uppercase name reaches camera state";
         EXPECT_EQ(cameraReplies, size_t{0}) << "camera instructions do not invent a protocol reply";
-        camera.SetSentTap({});
+        camera.Observers().SetSentTap({});
         net::context::SetProtocol(previousProtocol);
     }
 }

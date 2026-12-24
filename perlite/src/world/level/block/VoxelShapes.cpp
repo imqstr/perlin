@@ -1,105 +1,11 @@
 #include "world/level/block/VoxelShapes.hpp"
 
-#include <cstring>
-
-#include "util/FileIo.hpp"
-#include "util/Json.hpp"
-#include "util/Log.hpp"
-
-#include <algorithm>
-#include <filesystem>
-#include <map>
 #include <set>
 
 namespace perlin::server {
-    namespace fs = std::filesystem;
-
     VoxelShapes& VoxelShapes::Instance() {
         static VoxelShapes shapes;
         return shapes;
-    }
-
-    namespace {
-        // The dedicated server's packs keep shapes in the game's compiled form: "\x7fMCB", a
-        // 2-byte version, a 2-byte schema and a 4-byte format, then the definition's fields in
-        // order: the type name and the identifier (varint-length strings), the box count (varint)
-        // and six floats per box (min x, y, z, max x, y, z) in sixteenths.
-        bool ParseCompiledShape(const std::string& d, std::string& identifier, std::vector<VoxelBox>& boxes) {
-            size_t p = 12;
-            const auto varint = [&](uint64_t& out) {
-                out = 0;
-                for (int shift = 0; shift < 35; shift += 7) {
-                    if (p >= d.size())
-                        return false;
-                    const uint8_t b = static_cast<uint8_t>(d[p++]);
-                    out |= static_cast<uint64_t>(b & 0x7F) << shift;
-                    if (!(b & 0x80))
-                        return true;
-                }
-                return false;
-            };
-            uint64_t len = 0;
-            if (!varint(len) || p + len > d.size())
-                return false;
-            const std::string type = d.substr(p, len);
-            p += len;
-            if (type != "minecraft:voxel_shape" || !varint(len) || p + len > d.size())
-                return false;
-            identifier = d.substr(p, len);
-            p += len;
-            uint64_t count = 0;
-            if (!varint(count) || p + count * 24 != d.size())
-                return false;
-            boxes.clear();
-            for (uint64_t i = 0; i < count; i++) {
-                VoxelBox b;
-                std::memcpy(b.min, d.data() + p, 12);
-                std::memcpy(b.max, d.data() + p + 12, 12);
-                p += 24;
-                for (int axis = 0; axis < 3; axis++) {
-                    b.min[axis] /= 16.0f;
-                    b.max[axis] /= 16.0f;
-                    if (b.min[axis] > b.max[axis])
-                        std::swap(b.min[axis], b.max[axis]);
-                }
-                boxes.push_back(b);
-            }
-            return !identifier.empty();
-        }
-    }
-
-    bool VoxelShapes::ParseShape(const std::string& text, std::string& identifier,
-                                 std::vector<VoxelBox>& boxes) {
-        if (text.size() >= 12 && text.compare(0, 4, "\x7fMCB") == 0)
-            return ParseCompiledShape(text, identifier, boxes);
-        const auto document = json::Document::Parse(text);
-        const json::View root = json::Root(document);
-        if (!document)
-            return false;
-        json::View shape = root["minecraft:voxel_shape"];
-        if (!shape.isObject())
-            return false;
-        identifier = shape["description"]["identifier"].str();
-        if (identifier.empty())
-            return false;
-        boxes.clear();
-        json::View list = shape["shape"]["boxes"];
-        for (size_t i = 0; i < list.size(); i++) {
-            json::View box = list[i];
-            json::View lo = box["min"];
-            json::View hi = box["max"];
-            if (lo.size() != 3 || hi.size() != 3)
-                return false;
-            VoxelBox b;
-            for (size_t axis = 0; axis < 3; axis++) {
-                b.min[axis] = static_cast<float>(lo[axis].number() / 16.0);
-                b.max[axis] = static_cast<float>(hi[axis].number() / 16.0);
-                if (b.min[axis] > b.max[axis])
-                    std::swap(b.min[axis], b.max[axis]);
-            }
-            boxes.push_back(b);
-        }
-        return true;
     }
 
     proto::VoxelShape VoxelShapes::ToCells(const std::vector<VoxelBox>& boxes) {
@@ -149,34 +55,6 @@ namespace perlin::server {
         return shape;
     }
 
-    size_t VoxelShapes::Load(const std::string& behaviorPackDir) {
-        packet = {};
-        std::error_code ec;
-        const fs::path dir = fs::path(behaviorPackDir) / "shapes";
-        if (behaviorPackDir.empty() || !fs::is_directory(dir, ec))
-            return 0;
-        std::map<std::string, std::vector<VoxelBox>> byName;
-        size_t failed = 0;
-        for (const auto& e : fs::recursive_directory_iterator(dir, ec)) {
-            if (!e.is_regular_file() || e.path().extension() != ".json")
-                continue;
-            std::string text, identifier;
-            std::vector<VoxelBox> boxes;
-            if (!file::Read(e.path(), text) || !ParseShape(text, identifier, boxes)) {
-                failed++;
-                continue;
-            }
-            byName[identifier] = std::move(boxes);
-        }
-        if (failed)
-            LogWarn("perlite", "Vanilla behavior pack: {} shape file(s) could not be read", failed);
-        for (const auto& [name, boxes] : byName) {
-            packet.nameMap.push_back({name, static_cast<uint16_t>(packet.shapes.size())});
-            packet.shapes.push_back(ToCells(boxes));
-        }
-        packet.customShapeCount = 0;
-        return byName.size();
-    }
     size_t VoxelShapes::LoadBuiltin() {
         packet = {};
         const auto add = [&](const char* name, std::vector<VoxelBox> boxes) {

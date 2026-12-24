@@ -18,11 +18,11 @@ namespace perlin {
         int window = -1;
         int kind = -1;
         window = chestWindow;
-        kind = game.inventory.furnaceKind;
+        kind = game.Carried().inventory.furnaceKind;
         if (kind < 0 || window < 0)
             return out;
-        const auto it = game.serverUi.windowData.find(window);
-        if (it == game.serverUi.windowData.end())
+        const auto it = game.ServerUi().windowData.find(window);
+        if (it == game.ServerUi().windowData.end())
             return out;
         enum FurnaceProperty : int { CookTicks = 0, RemainingFuelTicks = 1, TotalFuelTicks = 2 };
         const auto readProperty = [&](FurnaceProperty property) {
@@ -43,17 +43,17 @@ namespace perlin {
     bool bedrock::InventoryState::Open() {
         InteractPacket packet;
         packet.actionId = InteractPacketActionId::OpenInventory;
-        packet.targetEntityId = game.motionState.runtimeId;
+        packet.targetEntityId = game.Movement().runtimeId;
         packet.hasPosition = false;
         ownInventoryAskedAt = std::chrono::steady_clock::now();
-        Log("inventory", "open (Interact OpenInventory, runtime id {})", game.motionState.runtimeId);
+        Log("inventory", "open (Interact OpenInventory, runtime id {})", game.Movement().runtimeId);
         return game.Send(packet);
     }
 
     bool bedrock::InventoryState::OpenMount() {
-        const int64_t mountId = game.motionState.ridingUid;
+        const int64_t mountId = game.Movement().ridingUid;
         entity::Entity mount;
-        if (mountId == 0 || !game.entities.FindUnique(mountId, mount))
+        if (mountId == 0 || !game.Entities().FindUnique(mountId, mount))
             return false;
         InteractPacket packet;
         packet.actionId = InteractPacketActionId::OpenInventory;
@@ -71,13 +71,13 @@ namespace perlin {
     }
 
     void bedrock::InventoryState::ResetContainerState() {
-        auto& slots = game.inventory;
+        auto& slots = game.Carried().inventory;
 
         ++containerGeneration;
         virtualContainerSession.reset();
         virtualCloseRequested = false;
         queue.clear();
-        game.inventoryWindow = {};
+        game.Carried().window = {};
         serverClosedInventory = false;
         horseJustOpened = false;
         closeWanted = false;
@@ -106,7 +106,7 @@ namespace perlin {
         int window;
         std::optional<uint64_t> virtualSession;
         bool requested = false;
-        if (!game.inventoryWindow.open)
+        if (!game.Carried().window.open)
             return true;
         window = inventoryWindow;
         virtualSession = virtualContainerSession;
@@ -133,7 +133,7 @@ namespace perlin {
     }
 
     bool bedrock::InventoryState::TakeServerClose() {
-        if (!serverClosedInventory || !game.inventoryWindow.open ||
+        if (!serverClosedInventory || !game.Carried().window.open ||
             inventoryWindowType != serverCloseWindowType)
             return false;
         serverClosedInventory = false;

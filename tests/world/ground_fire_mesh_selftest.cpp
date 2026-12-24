@@ -1,7 +1,7 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
@@ -71,7 +71,7 @@ namespace {
     }
 
     uint16_t BlockId(const char* name) {
-        return BlockPalette::Instance().Intern(BlockPalette::HashState(name, {}));
+        return BlockRegistry::Instance().Intern(name);
     }
 
     // A synthetic wall has no bundled model, forcing the procedural mesh path.
@@ -172,20 +172,18 @@ TEST(GroundFireMesh, WallsAndFireMatchBedrock) {
     BlockLibrary blocks;
     ASSERT_TRUE(blocks.EnsureLoaded((root / "perlin").string(), (root / "resource_pack").string()));
 
-    const BlockPalette::StateValue age{BlockPalette::StateValue::Int, 0, {}};
-    const BlockPalette::StateValue north{BlockPalette::StateValue::Bool, 1, {}};
-    auto& palette = BlockPalette::Instance();
-    const uint16_t fire = palette.Intern(
-        BlockPalette::HashState("minecraft:fire", {{"age", age}, {"minecraft:connection_north", north}}));
-    const uint16_t soulFire = palette.Intern(BlockPalette::HashState("minecraft:soul_fire", {{"age", age}}));
+    const StateValue age = int32_t{0};
+    const StateValue north = true;
+    auto& palette = BlockRegistry::Instance();
+    const uint16_t fire =
+        palette.Intern("minecraft:fire", {{"age", age}, {"minecraft:connection_north", north}});
+    const uint16_t soulFire = palette.Intern("minecraft:soul_fire", {{"age", age}});
     auto wall = [&](const char* east, const char* northArm, const char* south, const char* west, bool post) {
-        using Value = BlockPalette::StateValue;
-        return palette.Intern(BlockPalette::HashState(
-            "minecraft:test_wall", {{"wall_connection_type_east", {Value::String, 0, east}},
-                                    {"wall_connection_type_north", {Value::String, 0, northArm}},
-                                    {"wall_connection_type_south", {Value::String, 0, south}},
-                                    {"wall_connection_type_west", {Value::String, 0, west}},
-                                    {"wall_post_bit", {Value::Bool, post, {}}}}));
+        return palette.Intern("minecraft:test_wall", {{"wall_connection_type_east", std::string(east)},
+                                                      {"wall_connection_type_north", std::string(northArm)},
+                                                      {"wall_connection_type_south", std::string(south)},
+                                                      {"wall_connection_type_west", std::string(west)},
+                                                      {"wall_post_bit", post}});
     };
     Level level;
     level.EnsureChunk(-1, 0);

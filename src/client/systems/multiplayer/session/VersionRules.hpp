@@ -2,6 +2,7 @@
 #include "client/systems/hud/HudStyle.hpp"
 #include "client/systems/actor/PlayerModel.hpp"
 #include "network/java/JavaVersions.hpp"
+#include "world/item/ItemDefinition.hpp"
 #include "world/movement/ShulkerLid.hpp"
 
 #include <cstdint>
@@ -41,6 +42,7 @@ namespace perlin::session {
         ui::HudStyle hud;
         // Adds a frame to the clock and takes out the whole ticks.
         int (*dueTicks)(double& clock, double seconds);
+        int (*maxDurability)(const items::ItemDefinition& item);
         PlayerPresence presence = PlayerPresence::Always;
         bool easesEyeHeight = false;
         bool playerTicksFirst = false;
@@ -54,8 +56,6 @@ namespace perlin::session {
         bool wholeMouseCounts = false;
         bool catchesUpLongFrames = false;
         bool serverCompletion = false;
-        // A finished effect stays until the server removes it.
-        bool serverEndsEffects = false;
         bool bedrockPoses = false;
         bool solidActors = false;
         bool hidesSpectators = false;

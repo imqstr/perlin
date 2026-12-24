@@ -144,14 +144,14 @@ namespace perlin::test {
             bedrock::GameSession session;
             session.BeginReplayMode("input", 7, kBedrockProtocol);
             MovementProtocolTestAccess::Initialize(session);
-            session.SetPose(0, 64, 0, 0, 0);
+            session.Movement().SetPose(0, 64, 0, 0, 0);
             // The supplied physics world is ready, but the session also waits for its column.
             // Replay initialization alone leaves that guard closed and would skip every step.
             MovementProtocolTestAccess::SettleColumn(session, 0, 0);
             EXPECT_TRUE(session.ColumnSettled(0, 0)) << "the simulation fixture has a settled player column";
             proto::PlayerAuthInputPacket sent;
             bool captured = false;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id != proto::PlayerAuthInputPacket::kId)
                     return;
                 net::ReadStream stream(bytes.data(), bytes.size());
@@ -161,7 +161,7 @@ namespace perlin::test {
             player.ReplayPlace(0, 64, 0);
             Camera camera;
             MovementProtocolTestAccess::Tick(player, session, manager, camera, world);
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
             EXPECT_TRUE(captured) << "a simulation tick emits a decodable auth-input packet";
             EXPECT_EQ(sent.inputMode, proto::PlayerAuthInputPacketInputMode::GamePad)
                 << "the packet reports the active physical gamepad";

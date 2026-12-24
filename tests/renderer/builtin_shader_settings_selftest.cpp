@@ -65,7 +65,7 @@ TEST(BuiltinShaderSettings, RayVolumeLayout) {
     using namespace rayvolume;
     EXPECT_EQ(kTextureHeight, 904);
     EXPECT_EQ(kBytes, 1851392);
-    EXPECT_EQ(MaterialIndex(0), kCells);
+    EXPECT_EQ(MaterialIndex(0), kVolumeCells);
     EXPECT_EQ(MaterialIndex(65535) + 3, kLightStart);
     EXPECT_EQ(kLightStart + kLights, kPixels);
     for (unsigned i = 0; i < 65536; ++i) {

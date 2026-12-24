@@ -34,7 +34,8 @@ namespace perlin::server::bedrock {
         int y = kMinY + kHeight - 1;
         while (y >= kMinY) {
             const int section = (y - kMinY) >> 4;
-            if (column.IsUniform(section) && !IsGround(blocks, column.SectionAt(section).uniform)) {
+            if (const ChunkSection& cells = column.SectionAt(section);
+                cells.Uniform() && !IsGround(blocks, cells.uniform)) {
                 y = kMinY + section * 16 - 1;
             } else if (IsGround(blocks, column.Get(x & 15, y, z & 15))) {
                 break;

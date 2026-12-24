@@ -34,7 +34,7 @@ namespace perlin::worldview {
             self.scale = f.live->Player().Scale();
             self.dying = !self.spectator && f.live->Player().DeathPending();
             if (self.sleeping) {
-                layInBed(deps.blockPalette, f.live->NetLevel(), self, deps.options.bedrockAnimations);
+                layInBed(deps.blockRegistry, f.live->NetLevel(), self, deps.options.bedrockAnimations);
             }
         }
         f.self = std::move(self);
@@ -54,7 +54,7 @@ namespace perlin::worldview {
             self.flags = actorFlags[0];
             self.flagsExtended = actorFlags[1];
             self.javaEdition = live->gameEdition() == SessionEdition::Java;
-            self.name = live->PlayerName();
+            self.name = live->Connection().playerName;
             self.nameTag = state.NameTag();
             self.sleeping = state.Sleeping();
             if (self.sleeping) {
@@ -168,7 +168,7 @@ namespace perlin::worldview {
             return;
         }
         self.riderRootYOffset = entity::bedrock::RiderRootYOffset(vehicle.type);
-        self.yaw = live.OwnRiderRotation().BodyYaw(vehicle.yaw, self.headYaw);
+        self.yaw = live.Movement().ownRiderRotation.BodyYaw(vehicle.yaw, self.headYaw);
     }
 
     std::shared_ptr<const entity::SkinData> LocalPlayerView::skin(const GameSession& live) {
@@ -191,7 +191,7 @@ namespace perlin::worldview {
         if (auto worn = live.ServerUi().OwnSkin()) {
             return worn;
         }
-        const LoadedSkin& loaded = live.Skin();
+        const LoadedSkin& loaded = live.Connection().skin;
         const std::string key =
             loaded.skinId + (loaded.slimArms ? "/slim" : "/classic") + "/" + loaded.capeId;
         if (!ownSkin || key != ownSkinKey) {
