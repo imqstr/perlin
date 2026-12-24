@@ -1,5 +1,6 @@
 #include "client/systems/multiplayer/session/VersionRules.hpp"
 
+#include "world/item/Items.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "world/movement/java/1.8.9/Interaction.hpp"
@@ -48,6 +49,7 @@ namespace perlin::session {
             .playerModel = PlayerModel::Java189,
             .hud = ui::HudStyle::Java,
             .dueTicks = physics::java189::AdvanceTickClock,
+            .maxDurability = items::javaDurability,
             .presence = PlayerPresence::Listed,
             .playerTicksFirst = true,
             .everyUseSlows = true,
@@ -73,6 +75,7 @@ namespace perlin::session {
             .playerModel = PlayerModel::Java1122,
             .hud = ui::HudStyle::Java,
             .dueTicks = physics::java189::AdvanceTickClock,
+            .maxDurability = items::javaDurability,
             .offhand = true,
             .attackCooldown = true,
             .everyUseSlows = true,
@@ -98,6 +101,7 @@ namespace perlin::session {
             .playerModel = PlayerModel::Java1201,
             .hud = ui::HudStyle::Java,
             .dueTicks = physics::java189::AdvanceTickClock,
+            .maxDurability = items::javaDurability,
             .presence = PlayerPresence::LoadedChunk,
             .offhand = true,
             .attackCooldown = true,
@@ -126,6 +130,7 @@ namespace perlin::session {
         .playerModel = PlayerModel::Bedrock,
         .hud = ui::HudStyle::Bedrock,
         .dueTicks = dueBedrockTicks,
+        .maxDurability = items::bedrockDurability,
         .easesEyeHeight = true,
         .emotes = true,
         .depthStrider = 7,

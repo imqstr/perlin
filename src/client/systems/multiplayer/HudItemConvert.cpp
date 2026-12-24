@@ -31,7 +31,7 @@ namespace perlin {
         item.contents = info.contents;
         item.canDestroy = info.canDestroy;
         item.canPlaceOn = info.canPlaceOn;
-        item.maxDamage = ServerBlocks::Instance().ItemRules(info.name).maxDurability;
+        item.maxDamage = info.maxDamage.value_or(ServerBlocks::Instance().ItemRules(info.name).maxDurability);
         item.aux = item.maxDamage > 0 ? std::clamp(info.damage, 0, item.maxDamage) : info.aux;
     }
 }

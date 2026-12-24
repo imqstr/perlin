@@ -45,7 +45,7 @@ namespace perlin {
         using abi::Op;
         RegisterModGpuOps(deps.gpuHub, scope);
 
-        scope.Register(Op::ItemInfo, [](CallContext&, abi::Reader& r, abi::Writer& w) {
+        scope.Register(Op::ItemInfo, [this](CallContext&, abi::Reader& r, abi::Writer& w) {
             const std::string name = r.str();
             if (!r.Ok() || name.empty() || name.size() > 128)
                 return Status::BadArguments;
@@ -55,7 +55,8 @@ namespace perlin {
             info.name = id;
             info.displayName = ui::UiAssets::Instance().ItemName(id, 0);
             const auto rules = ServerBlocks::Instance().ItemRules(id);
-            info.maxDurability = rules.maxDurability;
+            const auto& version = modLive ? modLive->Rules() : session::bedrockRules;
+            info.maxDurability = version.maxDurability(rules);
             info.maxStack = rules.maxStack;
             w.write(info);
             return Status::Ok;

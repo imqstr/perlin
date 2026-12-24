@@ -172,7 +172,7 @@ namespace perlin::items {
         {"bundle", {.maxStack = 1}},
         {"cake_slice", food()},
         {"carrot", food()},
-        {"carrot_on_a_stick", {.maxDurability = 25, .maxStack = 1}},
+        {"carrot_on_a_stick", {.maxDurability = 26, .javaMaxDurability = 25, .maxStack = 1}},
         {"carved_pumpkin", {.armorSlot = ArmorSlot::Head}},
         {"chain_command_block", {.rarity = Rarity::Epic}},
         {"chainmail_boots", armor(ArmorSlot::Feet, Material::Chainmail)},
@@ -205,7 +205,8 @@ namespace perlin::items {
         {"copper_spear", spear(Material::Copper, 190, kCopperSpear)},
         {"copper_sword", tool(ToolKind::Sword, Material::Copper)},
         {"crossbow",
-         {.maxDurability = 465,
+         {.maxDurability = 464,
+          .javaMaxDurability = 465,
           .maxStack = 1,
           .useTicks = 25,
           .useKind = UseKind::Crossbow,
@@ -236,7 +237,7 @@ namespace perlin::items {
         {"experience_bottle", {.rarity = Rarity::Uncommon, .repeatsAirUse = true}},
         {"filled_map", {.allowedInOffhand = true}},
         {"firework_rocket", {.ammunition = Ammunition::Firework, .allowedInOffhand = true}},
-        {"fishing_rod", {.maxDurability = 64, .maxStack = 1}},
+        {"fishing_rod", {.maxDurability = 384, .javaMaxDurability = 64, .maxStack = 1}},
         {"flint_and_steel", {.maxDurability = 64, .maxStack = 1}},
         {"glow_berries", food()},
         {"glow_stick", {.maxDurability = 100, .maxStack = 1}},
@@ -434,6 +435,14 @@ namespace perlin::items {
         }
         const auto* family = findByEnding<ItemDefinition>(kFamilies, id);
         return family ? *family : kPlainItem;
+    }
+
+    constexpr int bedrockDurability(const ItemDefinition& item) {
+        return item.maxDurability;
+    }
+
+    constexpr int javaDurability(const ItemDefinition& item) {
+        return item.javaMaxDurability > 0 ? item.javaMaxDurability : item.maxDurability;
     }
 
     constexpr ToolKind toolKind(std::string_view id) {

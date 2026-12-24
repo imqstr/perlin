@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/session/VersionRules.hpp"
+#include "world/item/Items.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <cmath>
@@ -46,6 +47,18 @@ int main() {
     check(!java189.offhand && !java189.attackCooldown, "1.8.9 has one hand and no attack cooldown");
     check(java1122.offhand && java1122.attackCooldown, "1.12.2 has two hands and an attack cooldown");
     check(java1201.offhand && java1201.attackCooldown, "1.20.1 has two hands and an attack cooldown");
+    const auto durability = [](const VersionRules& rules, const char* item) {
+        return rules.maxDurability(items::find(item));
+    };
+    check(durability(bedrockRules, "fishing_rod") == 384 &&
+              durability(bedrockRules, "carrot_on_a_stick") == 26 &&
+              durability(bedrockRules, "crossbow") == 464 && durability(bedrockRules, "bow") == 384,
+          "Bedrock items wear out by the Bedrock numbers");
+    for (const auto* rules : {&java189, &java1122, &java1201}) {
+        check(durability(*rules, "fishing_rod") == 64 && durability(*rules, "carrot_on_a_stick") == 25 &&
+                  durability(*rules, "crossbow") == 465 && durability(*rules, "bow") == 384,
+              "Java items wear out by the Java numbers");
+    }
     check(bedrockRules.advancements == AdvancementsScreen::None && bedrockRules.worldOptions,
           "a Bedrock pause menu has world options and no advancements");
     check(java189.advancements == AdvancementsScreen::None && !java189.statistics,

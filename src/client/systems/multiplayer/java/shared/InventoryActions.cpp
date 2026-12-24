@@ -4,6 +4,7 @@
 #include "network/java/JavaChat.hpp"
 #include "network/java/JavaLegacyBlocks.hpp"
 #include "util/Log.hpp"
+#include "world/item/Items.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
@@ -511,6 +512,7 @@ namespace perlin {
         view.nbtTags = info.tags;
         view.enchanted = info.enchanted;
         view.damage = info.damage;
+        view.maxDamage = game.Rules().maxDurability(items::find(view.name));
         if (item.id == 358 && info.map >= 0)
             view.aux = info.map;
 

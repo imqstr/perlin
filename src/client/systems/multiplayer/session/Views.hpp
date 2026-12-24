@@ -235,6 +235,8 @@ namespace perlin::session {
         int count = 0;
         int aux = 0;
         int damage = 0;
+        // Without it the item table says how much damage the item takes.
+        std::optional<int> maxDamage;
         uint32_t blockRuntimeId = 0;
         bool enchanted = false;
         std::string customName;

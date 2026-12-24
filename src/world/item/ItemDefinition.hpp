@@ -51,6 +51,8 @@ namespace perlin::items {
 
     struct ItemDefinition {
         int maxDurability = 0;
+        // Zero when Java and Bedrock agree.
+        int javaMaxDurability = 0;
         int maxStack = 64;
         int useTicks = 0;
         int armorPoints = 0;
