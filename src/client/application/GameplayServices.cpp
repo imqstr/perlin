@@ -70,7 +70,8 @@ namespace perlin {
                 modHost.ApplyModDebugLines(l, r);
             },
             [] {
-                platform::DisarmCrashMarker();
+                if constexpr (platform::kDetectsCrashes)
+                    platform::DisarmCrashMarker();
                 throw std::runtime_error(i18n::Tr("perlin.state.manual_crash"));
             }}};
     }

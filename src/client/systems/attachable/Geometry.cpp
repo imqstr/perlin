@@ -7,6 +7,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <functional>
 
