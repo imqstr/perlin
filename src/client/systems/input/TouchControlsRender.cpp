@@ -632,7 +632,7 @@ namespace perlin {
                 Disc(discs, stickCX, stickCY, pitch * 1.75f, Pack(1, 1, 0.3f, 0.95f), true);
         } else if (stickShown) {
             const float radius = stickR;
-            const float cx = stickCX, cy = stickCY;
+            const float cx = stickActive ? stickX : stickCX, cy = stickActive ? stickY : stickCY;
             const float a = (stickActive ? 1.0f : 0.8f) * dim(stickHidden);
             if (have(Frame))
                 icon(Frame, cx, cy, radius, radius, base * a);

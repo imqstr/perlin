@@ -139,15 +139,9 @@ namespace perlin::screen {
                     };
                 }
             }
-            if (!services.options.touchDpad)
+            if (!services.options.touchDpad) {
                 m.Toggle("Auto Sprint", services.options.touchAutoSprint);
-            {
-                int& jm = services.options.touchJoystickMode;
-                m.rows.push_back(
-                    {"Floating Joystick", jm == 1 ? "ON" : "OFF", -1.0f, [&jm](float, bool click) {
-                         if (click)
-                             jm = jm == 1 ? 0 : 1;
-                     }});
+                m.Toggle("Floating Joystick", services.options.touchFloatingStick);
             }
             if (services.options.touchInteraction != 1) {
                 m.Toggle("Touch Circle", services.options.touchCircle);

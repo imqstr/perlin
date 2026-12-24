@@ -112,6 +112,8 @@ namespace perlin {
         Binding PressAction(Input& input, Action action);
         static void ReleaseBinding(Input& input, const Binding& binding);
         void Tap(Input& input, Action action);
+        bool InStickArea(float x, float y) const;
+        void MoveStick(Input& input, float x, float y);
         void ApplyStick(Input& input);
         void SyncMode(Input& input);
         void ReleaseAll(Input& input);

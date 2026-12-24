@@ -23,7 +23,8 @@ namespace perlin {
         float opacity = 0.85f;
         bool dpad = true;
         bool autoSprint = true;
-        int joystickMode = 0;
+        // The stick starts under the finger, anywhere in its half of the screen.
+        bool floatingStick = false;
         int interaction = 0;
         float circleSize = 1.0f;
         float holdDelay = 0.3f;

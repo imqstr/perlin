@@ -231,7 +231,7 @@ namespace perlin {
         float touchOpacity = 0.85f;
         bool touchDpad = true;
         bool touchAutoSprint = true;
-        int touchJoystickMode = 0; // 0 = fixed, 1 = floating (half-screen)
+        bool touchFloatingStick = false;
         int touchInteraction = 0;
         float touchCircleSize = 1.0f;
         float touchHoldDelay = 0.3f;

@@ -253,6 +253,35 @@ TEST_F(TouchInputTest, ButtonsFollowTheSafeArea) {
     EXPECT_TRUE(in.IsKeyDown(Key::Space)) << "insets moved a saved button";
 }
 
+TEST_F(TouchInputTest, FloatingStickStartsUnderTheFinger) {
+    state.interaction = 1;
+    state.dpad = false;
+    touch.SetViewport(1000, 1000);
+    touch.SetState(state);
+    input.SetCaptured(true);
+    touch.Update(input);
+    touch.FingerDown(input, 1, 400, 300);
+    touch.FingerMove(input, 1, 400, 200, 0, -100);
+    EXPECT_FALSE(input.IsKeyDown('W')) << "a fixed stick reacts only near its place";
+    touch.Cancel(input);
+
+    state.floatingStick = true;
+    touch.SetState(state);
+    touch.Update(input);
+    touch.FingerDown(input, 2, 400, 300);
+    EXPECT_FALSE(input.IsKeyDown('W')) << "the stick starts centered";
+    touch.FingerMove(input, 2, 400, 200, 0, -100);
+    EXPECT_TRUE(input.IsKeyDown('W'));
+    touch.FingerMove(input, 2, 400, 400, 0, 200);
+    EXPECT_TRUE(input.IsKeyDown('S')) << "it stays where the finger came down";
+    touch.FingerUp(input, 2, 400, 400);
+    EXPECT_FALSE(input.IsKeyDown('S'));
+    touch.FingerDown(input, 3, 600, 300);
+    touch.FingerMove(input, 3, 600, 200, 0, -100);
+    EXPECT_FALSE(input.IsKeyDown('W')) << "the other half looks around";
+    touch.Cancel(input);
+}
+
 TEST_F(TouchInputTest, EditingReleasesEveryButton) {
     state.interaction = 1;
     state.dpad = false;
