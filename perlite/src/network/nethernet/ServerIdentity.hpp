@@ -1,11 +1,9 @@
 #pragma once
+#include "network/bedrock/Es384.hpp"
 
 #include <cstdint>
 #include <memory>
-#include <mutex>
 #include <string>
-
-typedef struct evp_pkey_st EVP_PKEY;
 
 namespace perlin::server::nethernet {
 
@@ -28,10 +26,9 @@ namespace perlin::server::nethernet {
         std::string AnswerIdentity(const std::string& algorithm, const std::string& digest) const;
 
         static std::string FingerprintPayload(const std::string& algorithm, const std::string& digest);
-        static std::string Base64(const std::string& data, bool url);
 
     private:
-        void Adopt(EVP_PKEY* key);
+        void Adopt(es384::Key key);
         struct Impl;
         std::unique_ptr<Impl> impl;
     };

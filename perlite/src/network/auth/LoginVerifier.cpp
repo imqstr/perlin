@@ -1,15 +1,14 @@
 #include "network/auth/LoginVerifier.hpp"
 
-#include "util/Base64.hpp"
 #include "network/Http.hpp"
+#include "network/bedrock/Es384.hpp"
 #include "protocol/Version.hpp"
+#include "util/Base64.hpp"
 #include "util/JsonText.hpp"
 #include "util/TaskGroup.hpp"
 
 #include <openssl/bn.h>
-#include <openssl/ecdsa.h>
 #include <openssl/evp.h>
-#include <openssl/x509.h>
 
 #include <openssl/core_names.h>
 #include <openssl/md5.h>
@@ -21,7 +20,6 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
-#include <cstring>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -31,67 +29,36 @@
 
 namespace perlin::server::auth {
     namespace {
-        struct PkeyFree {
-            void operator()(EVP_PKEY* k) const {
-                EVP_PKEY_free(k);
-            }
-        };
-        using Pkey = std::unique_ptr<EVP_PKEY, PkeyFree>;
-
-        Pkey LoadKey(const std::string& b64) {
-            const std::string der = B64UrlDecode(b64);
-            const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());
-            return Pkey(d2i_PUBKEY(nullptr, &p, static_cast<long>(der.size())));
-        }
-
-        std::string B64UrlEncode(const std::string& s) {
-            static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-            std::string out;
-            for (size_t i = 0; i < s.size(); i += 3) {
-                uint32_t v = static_cast<unsigned char>(s[i]) << 16;
-                if (i + 1 < s.size())
-                    v |= static_cast<unsigned char>(s[i + 1]) << 8;
-                if (i + 2 < s.size())
-                    v |= static_cast<unsigned char>(s[i + 2]);
-                out += t[(v >> 18) & 63];
-                out += t[(v >> 12) & 63];
-                if (i + 1 < s.size())
-                    out += t[(v >> 6) & 63];
-                if (i + 2 < s.size())
-                    out += t[v & 63];
-            }
-            return out;
-        }
-
         int64_t Now() {
             return std::chrono::duration_cast<std::chrono::seconds>(
                        std::chrono::system_clock::now().time_since_epoch())
                 .count();
         }
 
+        bool VerifyEs384(std::string_view input, std::string_view signature,
+                         const std::string& publicKeyB64) {
+            return es384::Verify(es384::FromPublicDer(B64UrlDecode(publicKeyB64)).get(), input, signature);
+        }
+
+        // A token that names the key which signed it.
         struct Jwt {
-            std::string signingInput, signature, x5u;
+            std::string signature, x5u;
+            std::string_view signedText;
             json::Document payload;
         };
 
-        bool Split(const std::string& token, Jwt& out) {
-            const size_t a = token.find('.');
-            const size_t b = a == std::string::npos ? a : token.find('.', a + 1);
-            if (b == std::string::npos)
+        bool Split(std::string_view token, Jwt& out) {
+            auto parts = es384::SplitToken(token);
+            if (!parts)
                 return false;
-            const auto headerDocument = json::Document::Parse(B64UrlDecode(token.substr(0, a)));
-            const json::View header = json::Root(headerDocument);
-            if (!headerDocument)
+            const auto header = json::Document::Parse(parts->header);
+            auto payload = json::Document::Parse(parts->payload);
+            if (!header || !payload || header->root()["alg"].str() != "ES384")
                 return false;
-            if (header["alg"].str() != "ES384")
-                return false;
-            out.x5u = header["x5u"].str();
-            auto payload = json::Document::Parse(B64UrlDecode(token.substr(a + 1, b - a - 1)));
-            if (!payload)
-                return false;
+            out.x5u = header->root()["x5u"].str();
             out.payload = std::move(*payload);
-            out.signingInput = token.substr(0, b);
-            out.signature = B64UrlDecode(token.substr(b + 1));
+            out.signedText = parts->signedText;
+            out.signature = std::move(parts->signature);
             return !out.x5u.empty();
         }
 
@@ -107,7 +74,7 @@ namespace perlin::server::auth {
 
         struct TokenKey {
             std::string kty, alg;
-            Pkey key;
+            es384::Key key;
         };
 
         struct TokenStore {
@@ -121,7 +88,7 @@ namespace perlin::server::auth {
             return store;
         }
 
-        Pkey RsaKey(const std::string& nB64, const std::string& eB64) {
+        es384::Key RsaKey(const std::string& nB64, const std::string& eB64) {
             const std::string n = B64UrlDecode(nB64), e = B64UrlDecode(eB64);
             if (n.empty() || e.empty())
                 return nullptr;
@@ -143,10 +110,10 @@ namespace perlin::server::auth {
             OSSL_PARAM_BLD_free(bld);
             BN_free(bn);
             BN_free(be);
-            return Pkey(out);
+            return es384::Own(out);
         }
 
-        Pkey EcKey(const std::string& xB64, const std::string& yB64) {
+        es384::Key EcKey(const std::string& xB64, const std::string& yB64) {
             const std::string x = B64UrlDecode(xB64), y = B64UrlDecode(yB64);
             if (x.size() != 48 || y.size() != 48)
                 return nullptr;
@@ -168,44 +135,21 @@ namespace perlin::server::auth {
                 OSSL_PARAM_free(params);
             }
             OSSL_PARAM_BLD_free(bld);
-            return Pkey(out);
+            return es384::Own(out);
         }
 
-        bool VerifyWith(EVP_PKEY* key, const std::string& alg, const std::string& input,
-                        const std::string& raw) {
-            if (!key)
+        bool VerifyWith(EVP_PKEY* key, const std::string& alg, std::string_view input,
+                        const std::string& signature) {
+            if (alg == "ES384")
+                return es384::Verify(key, input, signature);
+            if (alg != "RS256" || !key)
                 return false;
-            std::string der;
-            if (alg == "ES384") {
-                if (raw.size() != 96)
-                    return false;
-                ECDSA_SIG* sig = ECDSA_SIG_new();
-                BIGNUM* r = BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()), 48, nullptr);
-                BIGNUM* sv = BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()) + 48, 48, nullptr);
-                if (!sig || !r || !sv || ECDSA_SIG_set0(sig, r, sv) != 1) {
-                    ECDSA_SIG_free(sig);
-                    BN_free(r);
-                    BN_free(sv);
-                    return false;
-                }
-                unsigned char* d = nullptr;
-                const int n = i2d_ECDSA_SIG(sig, &d);
-                ECDSA_SIG_free(sig);
-                if (n <= 0)
-                    return false;
-                der.assign(reinterpret_cast<const char*>(d), static_cast<size_t>(n));
-                OPENSSL_free(d);
-            } else if (alg == "RS256") {
-                der = raw;
-            } else {
-                return false;
-            }
             EVP_MD_CTX* ctx = EVP_MD_CTX_new();
-            const EVP_MD* md = alg == "ES384" ? EVP_sha384() : EVP_sha256();
-            const bool ok = ctx && EVP_DigestVerifyInit(ctx, nullptr, md, nullptr, key) == 1 &&
-                            EVP_DigestVerifyUpdate(ctx, input.data(), input.size()) == 1 &&
-                            EVP_DigestVerifyFinal(ctx, reinterpret_cast<const unsigned char*>(der.data()),
-                                                  der.size()) == 1;
+            const bool ok =
+                ctx && EVP_DigestVerifyInit(ctx, nullptr, EVP_sha256(), nullptr, key) == 1 &&
+                EVP_DigestVerify(ctx, reinterpret_cast<const unsigned char*>(signature.data()),
+                                 signature.size(), reinterpret_cast<const unsigned char*>(input.data()),
+                                 input.size()) == 1;
             EVP_MD_CTX_free(ctx);
             return ok;
         }
@@ -232,15 +176,9 @@ namespace perlin::server::auth {
 
         TokenLogin ParseToken(const std::string& token) {
             TokenLogin out;
-            const size_t a = token.find('.');
-            const size_t b = a == std::string::npos ? a : token.find('.', a + 1);
-            if (b == std::string::npos) {
-                out.error = "malformed multiplayer token";
-                return out;
-            }
-            const auto headerDocument = json::Document::Parse(B64UrlDecode(token.substr(0, a)));
-            const auto payloadDocument =
-                json::Document::Parse(B64UrlDecode(token.substr(a + 1, b - a - 1)));
+            const auto parts = es384::SplitToken(token);
+            const auto headerDocument = parts ? json::Document::Parse(parts->header) : std::nullopt;
+            const auto payloadDocument = parts ? json::Document::Parse(parts->payload) : std::nullopt;
             const json::View header = json::Root(headerDocument), payload = json::Root(payloadDocument);
             if (!headerDocument || !payloadDocument) {
                 out.error = "malformed multiplayer token";
@@ -258,7 +196,6 @@ namespace perlin::server::auth {
             if (out.uuid.empty() && !out.xuid.empty())
                 out.uuid = UuidFromXuid(out.xuid);
             const std::string alg = header["alg"].str(), kid = header["kid"].str();
-            const std::string input = token.substr(0, b), signature = B64UrlDecode(token.substr(b + 1));
             std::shared_ptr<TokenKey> key;
             std::string issuer;
             {
@@ -282,8 +219,8 @@ namespace perlin::server::auth {
             std::string want = issuer;
             while (!want.empty() && want.back() == '/')
                 want.pop_back();
-            out.verified = key && VerifyWith(key->key.get(), alg, input, signature) && InTime(payload) &&
-                           audience && !want.empty() && iss == want && !out.xuid.empty();
+            out.verified = key && VerifyWith(key->key.get(), alg, parts->signedText, parts->signature) &&
+                           InTime(payload) && audience && !want.empty() && iss == want && !out.xuid.empty();
             if (!out.verified)
                 out.error = key ? "the multiplayer token is not signed by the authorization service"
                                 : "the authorization service's keys are not loaded";
@@ -298,36 +235,6 @@ namespace perlin::server::auth {
             "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE8ELkixyLcwlZryUQcu1TvPOmI2B7vX83ndnWRUaXm74wFfa5f/"
             "lwQNTfrLVHa2PmenpGI6JhIMUJaWZrjmMj90NoKNFSNBuKdm8rYiXsfaz3K36x/1U26HpG0ZxK/V1V"};
         return keys;
-    }
-
-    bool VerifyEs384(const std::string& signingInput, const std::string& raw,
-                     const std::string& publicKeyB64) {
-        if (raw.size() != 96)
-            return false;
-        const Pkey key = LoadKey(publicKeyB64);
-        if (!key)
-            return false;
-        ECDSA_SIG* sig = ECDSA_SIG_new();
-        BIGNUM* r = BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()), 48, nullptr);
-        BIGNUM* s = BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()) + 48, 48, nullptr);
-        if (!sig || !r || !s || ECDSA_SIG_set0(sig, r, s) != 1) {
-            ECDSA_SIG_free(sig);
-            BN_free(r);
-            BN_free(s);
-            return false;
-        }
-        unsigned char* der = nullptr;
-        const int derLen = i2d_ECDSA_SIG(sig, &der);
-        ECDSA_SIG_free(sig);
-        if (derLen <= 0)
-            return false;
-        EVP_MD_CTX* ctx = EVP_MD_CTX_new();
-        bool ok = ctx && EVP_DigestVerifyInit(ctx, nullptr, EVP_sha384(), nullptr, key.get()) == 1 &&
-                  EVP_DigestVerifyUpdate(ctx, signingInput.data(), signingInput.size()) == 1 &&
-                  EVP_DigestVerifyFinal(ctx, der, static_cast<size_t>(derLen)) == 1;
-        EVP_MD_CTX_free(ctx);
-        OPENSSL_free(der);
-        return ok;
     }
 
     Login VerifyLogin(const std::string& identityJson, const std::string& clientToken,
@@ -370,7 +277,7 @@ namespace perlin::server::auth {
             out.chainValid = true;
             Jwt client;
             if (Split(clientToken, client) && client.x5u == out.clientKey &&
-                VerifyEs384(client.signingInput, client.signature, out.clientKey) &&
+                VerifyEs384(client.signedText, client.signature, out.clientKey) &&
                 InTime(client.payload.root())) {
                 out.clientData = std::move(client.payload);
                 out.clientDataValid = true;
@@ -408,7 +315,7 @@ namespace perlin::server::auth {
                             " is not signed by the key the previous link named";
                 return out;
             }
-            if (!VerifyEs384(jwt.signingInput, jwt.signature, jwt.x5u) || !InTime(jwt.payload.root())) {
+            if (!VerifyEs384(jwt.signedText, jwt.signature, jwt.x5u) || !InTime(jwt.payload.root())) {
                 out.error =
                     "certificate link " + std::to_string(i) + " has a bad signature or is out of date";
                 return out;
@@ -444,7 +351,7 @@ namespace perlin::server::auth {
 
         Jwt client;
         if (Split(clientToken, client) && client.x5u == out.clientKey &&
-            VerifyEs384(client.signingInput, client.signature, out.clientKey) &&
+            VerifyEs384(client.signedText, client.signature, out.clientKey) &&
             InTime(client.payload.root())) {
             out.clientData = std::move(client.payload);
             out.clientDataValid = true;
@@ -502,7 +409,7 @@ namespace perlin::server::auth {
             error = "the fingerprint signature is malformed";
             return false;
         }
-        const std::string signingInput = fps.substr(0, gap) + "." + B64UrlEncode(payload);
+        const std::string signingInput = fps.substr(0, gap) + "." + B64Url(payload);
         if (!VerifyEs384(signingInput, B64UrlDecode(fps.substr(gap + 2)), clientKey)) {
             error = "the offer's fingerprints are not signed by the player's key";
             return false;

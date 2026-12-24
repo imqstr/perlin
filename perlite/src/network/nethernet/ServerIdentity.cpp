@@ -1,12 +1,12 @@
 #include "network/nethernet/ServerIdentity.hpp"
 
+#include "util/Base64.hpp"
+
 #include <openssl/bn.h>
 #include <openssl/core_names.h>
-#include <openssl/ecdsa.h>
 #include <openssl/evp.h>
 #include <openssl/bio.h>
 #include <openssl/pem.h>
-#include <openssl/x509.h>
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
 
@@ -48,7 +48,7 @@ namespace perlin::server::nethernet {
 
         std::string Coordinate(EVP_PKEY* key, const char* name) {
             BIGNUM* bn = nullptr;
-            if (EVP_PKEY_get_bn_param(key, name, &bn) != 1)
+            if (!key || EVP_PKEY_get_bn_param(key, name, &bn) != 1)
                 return {};
             std::string raw(kCoordinateBytes, '\0');
             BN_bn2binpad(bn, reinterpret_cast<unsigned char*>(raw.data()), kCoordinateBytes);
@@ -57,76 +57,14 @@ namespace perlin::server::nethernet {
         }
     }
 
-    namespace {
-        std::string RawSign(EVP_PKEY* key, const std::string& input) {
-            EVP_MD_CTX* ctx = EVP_MD_CTX_new();
-            std::string raw;
-            size_t sigLen = 0;
-            if (ctx && EVP_DigestSignInit(ctx, nullptr, EVP_sha384(), nullptr, key) == 1 &&
-                EVP_DigestSign(ctx, nullptr, &sigLen, reinterpret_cast<const unsigned char*>(input.data()),
-                               input.size()) == 1) {
-                std::vector<unsigned char> der(sigLen);
-                if (EVP_DigestSign(ctx, der.data(), &sigLen,
-                                   reinterpret_cast<const unsigned char*>(input.data()), input.size()) == 1) {
-                    const unsigned char* p = der.data();
-                    if (ECDSA_SIG* sig = d2i_ECDSA_SIG(nullptr, &p, static_cast<long>(sigLen))) {
-                        const BIGNUM* r = nullptr;
-                        const BIGNUM* s = nullptr;
-                        ECDSA_SIG_get0(sig, &r, &s);
-                        raw.assign(kCoordinateBytes * 2, '\0');
-                        BN_bn2binpad(r, reinterpret_cast<unsigned char*>(raw.data()), kCoordinateBytes);
-                        BN_bn2binpad(s, reinterpret_cast<unsigned char*>(raw.data()) + kCoordinateBytes,
-                                     kCoordinateBytes);
-                        ECDSA_SIG_free(sig);
-                    }
-                }
-            }
-            EVP_MD_CTX_free(ctx);
-            return raw;
-        }
-    }
-
     struct ServerIdentity::Impl {
-        EVP_PKEY* key = nullptr;
+        es384::Key key;
         std::string publicDer;
         std::string x, y;
     };
 
-    std::string ServerIdentity::Base64(const std::string& data, bool url) {
-        static const char* std64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        static const char* url64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-        const char* alphabet = url ? url64 : std64;
-        std::string out;
-        size_t i = 0;
-        const auto byte = [&](size_t k) {
-            return static_cast<unsigned char>(data[k]);
-        };
-        for (; i + 2 < data.size(); i += 3) {
-            const unsigned v = (byte(i) << 16) | (byte(i + 1) << 8) | byte(i + 2);
-            out += alphabet[(v >> 18) & 63];
-            out += alphabet[(v >> 12) & 63];
-            out += alphabet[(v >> 6) & 63];
-            out += alphabet[v & 63];
-        }
-        if (data.size() - i == 1) {
-            const unsigned v = byte(i) << 16;
-            out += alphabet[(v >> 18) & 63];
-            out += alphabet[(v >> 12) & 63];
-            if (!url)
-                out += "==";
-        } else if (data.size() - i == 2) {
-            const unsigned v = (byte(i) << 16) | (byte(i + 1) << 8);
-            out += alphabet[(v >> 18) & 63];
-            out += alphabet[(v >> 12) & 63];
-            out += alphabet[(v >> 6) & 63];
-            if (!url)
-                out += '=';
-        }
-        return out;
-    }
-
     ServerIdentity::ServerIdentity() : impl(std::make_unique<Impl>()) {
-        Adopt(EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-384"));
+        Adopt(es384::Generate());
     }
 
     namespace {
@@ -134,7 +72,7 @@ namespace perlin::server::nethernet {
         enum class ReadResult { Missing, Loaded, Error };
 
         // Do not interpret an access error or corrupt PEM as a missing identity.
-        ReadResult ReadKey(const fs::path& path, EVP_PKEY*& key, std::string& note) {
+        ReadResult ReadKey(const fs::path& path, es384::Key& out, std::string& note) {
             std::error_code ec;
             const auto status = fs::symlink_status(path, ec);
             if (status.type() == fs::file_type::not_found &&
@@ -152,13 +90,14 @@ namespace perlin::server::nethernet {
                 return ReadResult::Error;
             }
             // A key encrypted with a passphrase is not supported; never prompt a daemon on stdin.
-            key = PEM_read_bio_PrivateKey(
+            out = es384::Own(PEM_read_bio_PrivateKey(
                 in, nullptr,
                 [](char*, int, int, void*) {
                     return 0;
                 },
-                nullptr);
+                nullptr));
             BIO_free(in);
+            EVP_PKEY* key = out.get();
             char group[80]{};
             size_t length = 0;
             EVP_PKEY_CTX* ctx = key ? EVP_PKEY_CTX_new(key, nullptr) : nullptr;
@@ -168,8 +107,7 @@ namespace perlin::server::nethernet {
                                ctx && EVP_PKEY_check(ctx) == 1;
             EVP_PKEY_CTX_free(ctx);
             if (!valid) {
-                EVP_PKEY_free(key);
-                key = nullptr;
+                out.reset();
                 note = "existing identity " + path.string() +
                        " is not a valid unencrypted P-384 private key; restore it from backup";
                 return ReadResult::Error;
@@ -289,7 +227,7 @@ namespace perlin::server::nethernet {
             note = "no identity path configured";
             return false;
         }
-        EVP_PKEY* loaded = nullptr;
+        es384::Key loaded;
         const auto read = [&] {
             return ReadKey(std::filesystem::path(path), loaded, note);
         };
@@ -298,12 +236,12 @@ namespace perlin::server::nethernet {
             return false;
         if (status == ReadResult::Missing) {
             if (!Valid())
-                Adopt(EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-384"));
+                Adopt(es384::Generate());
             if (!Valid()) {
                 note = "could not generate a P-384 identity";
                 return false;
             }
-            switch (PublishKey(path, impl->key, note)) {
+            switch (PublishKey(path, impl->key.get(), note)) {
             case PublishResult::Saved:
                 note = "new identity saved to " + path;
                 return true;
@@ -320,7 +258,7 @@ namespace perlin::server::nethernet {
                 note = "identity disappeared during startup: " + path;
             return false;
         }
-        Adopt(loaded);
+        Adopt(std::move(loaded));
         if (!Valid()) {
             note = "could not adopt identity " + path;
             return false;
@@ -361,29 +299,14 @@ namespace perlin::server::nethernet {
         return out;
     }
 
-    void ServerIdentity::Adopt(EVP_PKEY* key) {
-        if (impl->key)
-            EVP_PKEY_free(impl->key);
-        impl->key = key;
-        impl->publicDer.clear();
-        impl->x.clear();
-        impl->y.clear();
-        if (!impl->key)
-            return;
-        unsigned char* der = nullptr;
-        const int len = i2d_PUBKEY(impl->key, &der);
-        if (len > 0) {
-            impl->publicDer.assign(reinterpret_cast<char*>(der), static_cast<size_t>(len));
-            OPENSSL_free(der);
-        }
-        impl->x = Coordinate(impl->key, OSSL_PKEY_PARAM_EC_PUB_X);
-        impl->y = Coordinate(impl->key, OSSL_PKEY_PARAM_EC_PUB_Y);
+    void ServerIdentity::Adopt(es384::Key key) {
+        impl->key = std::move(key);
+        impl->publicDer = es384::PublicDer(impl->key.get());
+        impl->x = Coordinate(impl->key.get(), OSSL_PKEY_PARAM_EC_PUB_X);
+        impl->y = Coordinate(impl->key.get(), OSSL_PKEY_PARAM_EC_PUB_Y);
     }
 
-    ServerIdentity::~ServerIdentity() {
-        if (impl && impl->key)
-            EVP_PKEY_free(impl->key);
-    }
+    ServerIdentity::~ServerIdentity() = default;
 
     bool ServerIdentity::Valid() const {
         return impl->key && !impl->publicDer.empty() && impl->x.size() == kCoordinateBytes &&
@@ -391,28 +314,19 @@ namespace perlin::server::nethernet {
     }
 
     std::string ServerIdentity::SignDetached(const std::string& payload) const {
-        const std::string header = Base64("{\"alg\":\"ES384\"}", true);
-        const std::string input = header + "." + Base64(payload, true);
-        const std::string raw = RawSign(impl->key, input);
-        if (raw.empty())
-            return {};
-        return header + ".." + Base64(raw, true);
+        return es384::SignDetached(impl->key.get(), payload);
     }
 
     std::string ServerIdentity::Token() const {
         if (!Valid())
             return {};
-        const std::string header = "{\"alg\":\"ES384\",\"x5u\":\"" + Base64(impl->publicDer, false) + "\"}";
+        const std::string header = "{\"alg\":\"ES384\",\"x5u\":\"" + B64Standard(impl->publicDer) + "\"}";
         const long long now = static_cast<long long>(std::time(nullptr));
-        const std::string claims = "{\"cpk\":{\"crv\":\"P-384\",\"kty\":\"EC\",\"x\":\"" +
-                                   Base64(impl->x, true) + "\",\"y\":\"" + Base64(impl->y, true) +
+        const std::string claims = "{\"cpk\":{\"crv\":\"P-384\",\"kty\":\"EC\",\"x\":\"" + B64Url(impl->x) +
+                                   "\",\"y\":\"" + B64Url(impl->y) +
                                    "\"},\"exp\":" + std::to_string(now + kTokenLifetimeSeconds) +
                                    ",\"iat\":" + std::to_string(now) + "}";
-        const std::string input = Base64(header, true) + "." + Base64(claims, true);
-        const std::string raw = RawSign(impl->key, input);
-        if (raw.empty())
-            return {};
-        return input + "." + Base64(raw, true);
+        return es384::SignToken(impl->key.get(), header, claims);
     }
 
     std::string ServerIdentity::FingerprintPayload(const std::string& algorithm, const std::string& digest) {
@@ -430,7 +344,7 @@ namespace perlin::server::nethernet {
             "{\"fingerprints\":\"" + EscapeJson(fingerprints) + "\",\"token\":\"" + EscapeJson(token) + "\"}";
         const std::string envelope = "{\"assertion\":\"" + EscapeJson(assertion) +
                                      "\",\"idp\":{\"domain\":\"self\",\"protocol\":\"default\"}}";
-        return Base64(envelope, false);
+        return B64Standard(envelope);
     }
 
     namespace {

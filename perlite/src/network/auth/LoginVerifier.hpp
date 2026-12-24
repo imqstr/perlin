@@ -26,7 +26,4 @@ namespace perlin::server::auth {
     void StartTokenKeyRefresh();
 
     bool VerifyOfferBinding(const std::string& offerSdp, const std::string& clientKey, std::string& error);
-
-    bool VerifyEs384(const std::string& signingInput, const std::string& rawSignature,
-                     const std::string& publicKeyB64);
 }
