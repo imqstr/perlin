@@ -16,6 +16,8 @@
 #include "client/systems/player/component/shared/Swimming.hpp"
 #include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"
+#include "client/systems/player/component/shared/Gliding.hpp"
+#include "client/systems/player/component/shared/ArmorFlyEnabled.hpp"
 #include "client/systems/player/component/bedrock/WasFlying.hpp"
 #include "client/systems/player/component/shared/FlightTap.hpp"
 #include "client/systems/player/component/shared/FlightToggleEnabled.hpp"
@@ -151,6 +153,17 @@ TEST(PlayerTick, DeepWaterCoversTheHead) {
     player.tick();
     EXPECT_TRUE(player.is<TouchesWater>()) << "deep water covers the head";
     EXPECT_TRUE(player.is<HeadInWater>());
+}
+
+TEST(PlayerTick, WaterEndsAGlideInTheTickThatReachesIt) {
+    Player player;
+    player.plain.above = Plain::Above::Water;
+    player.state.onGround = false;
+    player.state.y = 64.45;
+    player.actors.emplace<ArmorFlyEnabled>(player.player);
+    player.actors.emplace<Gliding>(player.player);
+    player.tick();
+    EXPECT_FALSE(player.is<Gliding>());
 }
 
 TEST(PlayerTick, EyesFollowThePoseHalfwayEachTick) {

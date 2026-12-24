@@ -4,6 +4,7 @@
 #include "client/systems/player/component/shared/GlideRequest.hpp"
 #include "client/systems/player/component/shared/Gliding.hpp"
 #include "client/systems/player/component/bedrock/Instabuild.hpp"
+#include "client/systems/player/component/bedrock/TouchesWater.hpp"
 #include "client/systems/player/component/shared/JumpInput.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
@@ -104,7 +105,7 @@ TEST(Gliding, LandingOrWaterEndsTheGlide) {
     EXPECT_TRUE(flight.requested(GlideRequest::Stop)) << "landing is reported to the server";
     flight.state.onGround = false;
     flight.press();
-    flight.state.inWater = true;
+    flight.actors.emplace<TouchesWater>(flight.player);
     flight.tick();
     EXPECT_FALSE(flight.gliding()) << "water ends the glide";
 }
