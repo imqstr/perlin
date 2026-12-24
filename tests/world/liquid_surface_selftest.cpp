@@ -12,6 +12,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace fs = std::filesystem;
 using namespace perlin;
@@ -163,4 +164,31 @@ TEST_F(LiquidSurface, SidesAreAllEquallyDark) {
     EXPECT_EQ(north->rgba, PackColor(shade, shade, shade));
     EXPECT_EQ(west->rgba, north->rgba);
     EXPECT_EQ(top->rgba, PackColor(1, 1, 1)) << "the Nether does not dim it";
+}
+
+TEST(LiquidTexture, AFlowingFrameKeepsItsPixels) {
+    const perlin::test::TempDirectory temporary;
+    const auto& root = temporary.Path();
+    WritePack(root);
+    {
+        // Two frames of 32 pixels, with a checkerboard that any scaling would blur.
+        const char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 0, 64, 0, 32, 8};
+        std::ofstream out(root / "resource_pack/textures/blocks/lava_flow.tga", std::ios::binary);
+        out.write(header, sizeof(header));
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 32; ++x) {
+                const char shade = (x + y) % 2 ? 'z' : ' ';
+                out.put(shade).put(shade).put(shade).put('\xff');
+            }
+    }
+    BlockLibrary blocks;
+    blocks.SetTexturePack(false);
+    ASSERT_TRUE(blocks.EnsureLoaded((root / "perlin").string(), (root / "resource_pack").string()));
+    const uint16_t lava = BlockRegistry::Instance().Intern("minecraft:lava", {{"liquid_depth", int32_t{0}}});
+
+    std::vector<uint8_t> pixels;
+    ASSERT_TRUE(blocks.TilePixels(blocks.Look(lava).side, pixels));
+    ASSERT_EQ(pixels.size(), size_t{32 * 32 * 4});
+    for (size_t x = 0; x + 1 < 32; ++x)
+        EXPECT_NE(pixels[x * 4], pixels[(x + 1) * 4]) << "column " << x;
 }
