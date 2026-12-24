@@ -33,7 +33,7 @@ namespace perlin::worldview {
         void update(FrameContext& f, uint32_t swings, std::optional<entity::Entity>& doll);
 
     private:
-        entity::Entity build(const FrameContext& f);
+        void build(entity::Entity& self, const FrameContext& f);
         void place(entity::Entity& self, const FrameContext& f) const;
         void dress(entity::Entity& self, GameSession* live) const;
         void move(entity::Entity& self) const;
@@ -41,6 +41,8 @@ namespace perlin::worldview {
         std::shared_ptr<const entity::SkinData> skin(const GameSession& live);
 
         Deps deps;
+        // Kept between frames for the memory of their strings.
+        entity::Entity shown, firstPerson;
         std::shared_ptr<const entity::SkinData> ownSkin;
         std::string ownSkinKey;
     };

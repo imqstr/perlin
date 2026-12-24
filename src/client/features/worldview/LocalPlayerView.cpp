@@ -22,9 +22,11 @@ namespace perlin::worldview {
     }
 
     void LocalPlayerView::update(FrameContext& f, uint32_t swings, std::optional<entity::Entity>& doll) {
-        entity::Entity self = build(f);
+        entity::Entity& self = shown;
+        build(self, f);
         self.swingSerial = swings;
-        f.fpSelf = self;
+        firstPerson = self;
+        f.fpSelf = &firstPerson;
         if (f.live && f.live->Movement().RidingUid() != 0) {
             mount(self, *f.live);
         }
@@ -37,12 +39,13 @@ namespace perlin::worldview {
                 layInBed(deps.blockRegistry, f.live->NetLevel(), self, deps.options.bedrockAnimations);
             }
         }
-        f.self = std::move(self);
+        f.self = &self;
     }
 
-    entity::Entity LocalPlayerView::build(const FrameContext& f) {
+    void LocalPlayerView::build(entity::Entity& self, const FrameContext& f) {
         GameSession* live = f.live;
-        entity::Entity self;
+        static const entity::Entity blank{};
+        self = blank;
         self.runtimeId = worldId;
         self.type = "minecraft:player";
         self.name = "Perlin";
@@ -72,7 +75,6 @@ namespace perlin::worldview {
         place(self, f);
         dress(self, live);
         move(self);
-        return self;
     }
 
     void LocalPlayerView::place(entity::Entity& self, const FrameContext& f) const {

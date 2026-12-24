@@ -67,7 +67,8 @@ namespace perlin {
         std::vector<dynlight::Light> dyn;
         int dynMode = 0;
         FrameParams params{};
-        std::optional<entity::Entity> self, fpSelf;
+        entity::Entity* self = nullptr;
+        entity::Entity* fpSelf = nullptr;
         std::optional<float> bedrockSleepTime;
         std::optional<CameraPose> playerViewBeforeOverride;
         bool cameraDetached = false;

@@ -92,7 +92,7 @@ namespace perlin::worldview {
             !uiAssets.VanillaRoot().empty()) {
             const auto resources = entityRenderer.Resources();
             HandRenderer::FrameIn handFrame;
-            handFrame.owner = fpSelf ? &*fpSelf : nullptr;
+            handFrame.owner = fpSelf;
             handFrame.resources = &resources;
             handFrame.bedrockAnimations = options.bedrockAnimations;
             handFrame.armHurtColor = entity::ArmHurtColor(options.bedrockAnimations, options.entityDamageTint,
