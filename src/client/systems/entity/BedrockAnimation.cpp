@@ -26,8 +26,13 @@ namespace perlin::entity::bedrock {
             float reach = 0, recover = 0, sweep = 0, kick = 0;
 
             // The authored Y and Z half-turns compose to one half-turn on X.
-            glm::vec3 Arm(float side) const {
+            glm::vec3 Turn(float side) const {
                 return {-180 + 90 * (reach - recover), 0, -side * sweep};
+            }
+
+            // Later poses add to the arm, so it keeps its half-turns on Y and Z.
+            glm::vec3 Arm(float side) const {
+                return Turn(side) + glm::vec3(180, 180, -side * 180);
             }
         };
 
@@ -130,7 +135,8 @@ namespace perlin::entity::bedrock {
         void Walk(attachable::Pose& pose, const QueryContext& c, bool leftHanded, float speed, float idle) {
             const auto& e = *c.e;
             const bool riding = e.Has(flag::Riding);
-            const float stride = std::cos(glm::radians(38.17f * c.limbSwing)) * speed * 57.3f;
+            const float stride =
+                std::cos(glm::radians(38.17f * c.limbSwing)) * speed / c.glidingSpeed * 57.3f;
             for (const bool left : {false, true}) {
                 const float side = left ? -1.0f : 1.0f;
                 auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
@@ -190,9 +196,13 @@ namespace perlin::entity::bedrock {
         return look == PlayerLook::Bedrock || (look == PlayerLook::BedrockPosesOnly && standardRig);
     }
 
+    void SwimBlend::Reset(const Entity& entity) {
+        previous = current = entity.Has(flag::Swimming) ? 1.0f : 0.0f;
+    }
+
     void SwimBlend::Tick(const Entity& entity) {
         previous = current;
-        const bool horizontal = entity.Has(flag::Swimming) || entity.crawling;
+        const bool horizontal = entity.Has(flag::Swimming);
         current = std::clamp(current + (horizontal ? 0.1f : -0.1f), 0.0f, 1.0f);
     }
 
@@ -261,6 +271,11 @@ namespace perlin::entity::bedrock {
         return std::min(vertical + horizontal / 126.0f, 1.0f);
     }
 
+    float GlidingSpeed(glm::vec3 velocity) {
+        const float energy = glm::dot(velocity, velocity) / 0.2f;
+        return std::max(1.0f, energy * energy * energy);
+    }
+
     FlightRotation GlidingRotation(float seconds, float pitch, float yaw, glm::vec2 velocity) {
         const float ticks = seconds * 20.0f;
         FlightRotation rotation{(-90.0f - pitch) * std::clamp(ticks * ticks / 100.0f, 0.0f, 1.0f)};
@@ -313,7 +328,7 @@ namespace perlin::entity::bedrock {
         if (sampled < 0.0)
             outgoing = wing = ElytraWingPose(Resting, {}, 0);
         const bool active[] = {true, c.e->Has(flag::Gliding), c.e->Has(flag::Sneaking), c.e->sleeping,
-                               c.e->Has(flag::Swimming)};
+                               (c.e->flags & flag::Swimming) != 0};
         if (c.now != sampled) {
             ElytraMode next = Resting;
             for (const ElytraMode candidate : transitions[static_cast<size_t>(mode)])
@@ -449,7 +464,7 @@ namespace perlin::entity::bedrock {
                 auto& leg = pose[left ? "leftleg" : "rightleg"].rotation;
                 auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
                 leg.x = std::lerp(leg.x, side * stroke.kick, c.swimAmount);
-                arm = glm::mix(arm, stroke.Arm(side), c.swimAmount);
+                arm = glm::mix(arm, stroke.Turn(side), c.swimAmount);
             }
         }
         if (e.sleeping)
@@ -475,14 +490,13 @@ namespace perlin::entity::bedrock {
         const bool activeLeft = leftHanded != c.useOffhand;
         const bool attackLeft = leftHanded != offhandSwing;
         const HeldUse use = c.using_ ? HeldUseOf(UsedItem(c)) : HeldUse::None;
-        const bool crouch = Crouching(e);
+        const bool crouch = e.Has(flag::Sneaking) && !e.sleeping;
         const float yaw = math::WrapDegrees(c.headYaw - c.bodyYaw);
         const auto aimTool = [&](attachable::Pose& pose) {
             pose[activeLeft ? "leftarm" : "rightarm"].rotation +=
                 ToolAim(use, c, activeLeft ? -1.0f : 1.0f, yaw);
         };
         attachable::Pose pose;
-        pose["head"].rotation = {e.Has(flag::Gliding) ? -45.0f : c.pitch, yaw, 0};
         Walk(pose, c, leftHanded, std::min(c.limbAmount, 1.0f) * (e.Has(flag::Baby) ? 1.5f : 1.0f),
              Tool(use) ? 0.0f : IdleSway(c));
         // Spyglass and trident aim precede the swim and attack layers.
@@ -496,8 +510,8 @@ namespace perlin::entity::bedrock {
             pose["leftleg"].rotation -= glm::vec3(0, 0.1f, 0.1f);
         }
         if (e.Has(flag::Riding) && e.riderRootYOffset != 0)
-            pose["root"].position.y = e.riderRootYOffset;
-        if (e.Has(flag::SpinAttack)) {
+            pose["root"].position.y += e.riderRootYOffset;
+        if (e.Has(flag::SpinAttack) && !e.Has(flag::Gliding)) {
             pose["leftarm"].rotation = {-45, 0, 0};
             pose["rightarm"].rotation = {45, 0, 0};
             pose["leftleg"].rotation = {45, -0.1f, -0.1f};
@@ -505,16 +519,12 @@ namespace perlin::entity::bedrock {
         }
         if (c.swimAmount > 0 || e.crawling) {
             const Stroke stroke = LieInWater(pose, c);
-            if (e.Has(flag::Swimming))
-                pose["head"].rotation.x = SwimmingHeadPitch(c);
             for (const bool left : {false, true}) {
                 const float side = left ? -1.0f : 1.0f;
                 pose[left ? "leftleg" : "rightleg"].rotation = {side * stroke.kick * c.swimAmount,
                                                                 side * 0.1f, side * 0.1f};
-                // Later poses add to the arm, so it keeps its half-turns on Y and Z.
                 if (!(left == leftHanded ? mainSpear : offSpear))
-                    pose[left ? "leftarm" : "rightarm"].rotation =
-                        stroke.Arm(side) + glm::vec3(180, 180, -side * 180);
+                    pose[left ? "leftarm" : "rightarm"].rotation = stroke.Arm(side);
             }
         }
         if (e.sleeping) {
@@ -550,10 +560,11 @@ namespace perlin::entity::bedrock {
                                                : 65)};
         }
         // The default look animation is entity-relative. The special poses face with the body.
-        if (!e.sleeping && !e.Has(flag::Gliding) && !e.Has(flag::Swimming)) {
+        if (!e.sleeping) {
+            const bool gliding = e.Has(flag::Gliding), swimming = e.Has(flag::Swimming);
             auto& head = pose["head"];
-            head.rotation = {c.pitch, yaw, 0};
-            head.entityRelativeRotation = true;
+            head.rotation = {gliding ? -45.0f : swimming ? SwimmingHeadPitch(c) : c.pitch, yaw, 0};
+            head.entityRelativeRotation = !gliding && !swimming;
         }
         for (const bool left : {false, true}) {
             const bool main = left == leftHanded;

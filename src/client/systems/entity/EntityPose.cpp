@@ -214,6 +214,8 @@ namespace perlin::entity {
             const auto walk = v.bedrockWalk.Sample(static_cast<float>(v.limbAcc / 0.05));
             host.limbSwing = walk.distance;
             host.limbAmount = walk.speed;
+            if (e.Has(flag::Gliding))
+                host.glidingSpeed = bedrock::GlidingSpeed(v.glideVelocity);
         }
         host.groundSpeed = v.groundSpeed;
         host.verticalSpeed = v.verticalSpeed;

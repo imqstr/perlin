@@ -340,7 +340,8 @@ TEST_F(BedrockAnimationTest, SleepingPose) {
             sleepingView.bodyYaw = yaw;
             const auto pose = bedrock::PlayerPose(sleepingView, 0, false);
             const auto& root = pose.at("root");
-            auto world = glm::scale(glm::mat4(1), glm::vec3(1, 1, -1));
+            auto world = glm::rotate(glm::mat4(1), glm::radians(-yaw), glm::vec3(0, 1, 0));
+            world = glm::scale(world, glm::vec3(1, 1, -1));
             world = glm::translate(world, root.position) * perlin::attachable::EulerZYX(root.rotation);
             const auto neck = world * glm::vec4(0, 24, 0, 1);
             const auto feet = world * glm::vec4(0, 0, 0, 1);

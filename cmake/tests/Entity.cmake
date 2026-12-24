@@ -18,6 +18,7 @@ perlin_test_program(perlin_entity_tests SOURCES
     tests/entity/bedrock_animation_selftest.cpp
     tests/entity/player_walk_selftest.cpp
     tests/entity/player_item_pose_selftest.cpp
+    tests/entity/player_states_selftest.cpp
     tests/entity/animation_set_selftest.cpp
     tests/entity/hand_style_selftest.cpp
     tests/entity/hand_anim_selftest.cpp

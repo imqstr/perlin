@@ -35,6 +35,8 @@ namespace perlin::entity::bedrock {
         float pitch = 0;
         float bank = 0;
     };
+    // The walk cycle is divided by this in flight, from the velocity in blocks per tick.
+    float GlidingSpeed(glm::vec3 velocity);
     FlightRotation GlidingRotation(float seconds, float pitch, float yaw, glm::vec2 velocity);
 
     enum class ElytraMode { Resting, Gliding, Sneaking, Sleeping, Swimming };
@@ -56,6 +58,7 @@ namespace perlin::entity::bedrock {
     glm::mat4 RiptideTransform(float pitch, double lifeTicks);
     std::vector<attachable::Quad> RiptideEffect(double lifeTicks);
     struct SwimBlend {
+        void Reset(const Entity& entity);
         void Tick(const Entity& entity);
         float Sample(float partialTick) const;
 

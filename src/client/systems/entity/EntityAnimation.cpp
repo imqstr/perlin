@@ -199,6 +199,11 @@ namespace perlin::entity {
         const bool nativeBedrockPlayer = bedrockPlayer && look == PlayerLook::Bedrock;
         const bool rider = e.Has(flag::Riding) || e.vehicleUid != 0;
         const bool nativeBody = nativeBedrockPlayer && !rider;
+        if (fresh && nativeBedrockPlayer) {
+            // A player that comes into view already lies in the water or in the air.
+            v.swimBlend.Reset(e);
+            v.glideTime = e.Has(flag::Gliding) ? 0.5f : 0.0f;
+        }
         const float facing = v.yaw;
         if (e.isPlayer && !nativeBedrockPlayer)
             TickPlayerBody(e, v, dt, prevYaw, look);

@@ -14,6 +14,7 @@ namespace perlin::entity {
         const Entity* e = nullptr;
         float dt = 0, partial = 0;
         double now = 0, animTime = 0;
+        float glidingSpeed = 1;
         float limbSwing = 0, limbAmount = 0, groundSpeed = 0, verticalSpeed = 0, capeFlap = 0;
         float bodyYaw = 0, headYaw = 0, pitch = 0, life = 0, yawSpeed = 0;
         float dx = 0, dy = 0, dz = 0;

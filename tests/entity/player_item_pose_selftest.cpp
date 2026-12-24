@@ -75,7 +75,7 @@ namespace {
                 {"is_holding_spyglass", uses("minecraft:spyglass")},
                 {"is_tooting_goat_horn", uses("minecraft:goat_horn")},
                 {"is_using_brush", uses("minecraft:brush")},
-                {"damage_nearby_mobs", player.Has(flag::SpinAttack)},
+                {"damage_nearby_mobs", player.Has(flag::SpinAttack) && !player.Has(flag::Gliding)},
                 {"use_item_startup_progress", !used           ? 0
                                               : tick >= grace ? 1
                                                               : double(tick) / grace},

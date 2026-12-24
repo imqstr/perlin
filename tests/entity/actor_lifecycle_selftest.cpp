@@ -31,6 +31,7 @@ TEST_F(ActorLifecycleTest, SpectatorFollowsTheUniqueId) {
 }
 
 TEST_F(ActorLifecycleTest, ANewActorReplacesTheDyingOne) {
+    spawn(1, 42);
     actors.SetSpectator(42, true);
     actors.SetHealth(1, 0);
     actors.Remove(42);
