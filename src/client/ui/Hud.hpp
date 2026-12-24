@@ -24,8 +24,9 @@ namespace perlin::ui {
     // The ui folders of the active texture packs, the top pack first.
     std::vector<std::string> ExtractPackUi(const std::string& dataDir, const std::string& folder);
 
-    // Restores Perlin-owned HUD custom renderers dropped when a pack replaces hud_content.
-    void EnsurePerlinOverlays(Node& root);
+    // A pack that replaces the HUD content drops F3, the Java sidebar and the subtitles. Adds them to the root
+    // again and returns whether they were missing.
+    bool RestoreOverlays(UiLibrary& library, Node& root);
 
     class Hud {
     public:

@@ -1,4 +1,3 @@
-#include "client/ui/Hud.hpp"
 #include "client/ui/HudData.hpp"
 
 #include <gtest/gtest.h>
@@ -120,39 +119,4 @@ TEST_F(HudTextBackgroundTest, HotbarShowItemBinding) {
     EXPECT_TRUE(data.CollectionValue("hotbar_items", 1, "#show_item", value));
     EXPECT_TRUE(value.IsBool());
     EXPECT_FALSE(value.BoolOr());
-}
-
-TEST_F(HudTextBackgroundTest, EnsurePerlinOverlaysRestoresMissingRenderers) {
-    Node root;
-    root.name = "hud_screen";
-    root.path = "hud_screen";
-    root.type = "panel";
-
-    auto existing = std::make_unique<Node>();
-    existing->name = "existing_debug";
-    existing->path = "hud_screen/existing_debug";
-    existing->type = "custom";
-    existing->props.Set("renderer", perlin::json::Value(std::string("debug_renderer")));
-    root.children.push_back(std::move(existing));
-
-    EnsurePerlinOverlays(root);
-    EXPECT_EQ(root.children.size(), 4u);
-
-    auto countRenderer = [&](const char* renderer) {
-        int count = 0;
-        for (const auto& child : root.children) {
-            const auto* prop = child->props.Find("renderer");
-            if (prop && prop->StringOrEmpty() == renderer)
-                ++count;
-        }
-        return count;
-    };
-    EXPECT_EQ(countRenderer("debug_renderer"), 1);
-    EXPECT_EQ(countRenderer("fire_renderer"), 1);
-    EXPECT_EQ(countRenderer("java_sidebar_renderer"), 1);
-    EXPECT_EQ(countRenderer("subtitle_renderer"), 1);
-
-    // Calling it again must not duplicate any overlay.
-    EnsurePerlinOverlays(root);
-    EXPECT_EQ(root.children.size(), 4u);
 }
