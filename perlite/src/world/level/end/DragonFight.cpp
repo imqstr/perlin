@@ -106,7 +106,7 @@ namespace perlin::server {
     }
 
     int DragonFight::Top(int x, int z) const {
-        ChunkManager* end = server.LoadedWorld(kEnd);
+        ChunkManager* end = server.dimensions.Loaded(kEnd);
         if (!end || !end->Peek({x >> 4, z >> 4}))
             return 64;
         for (int y = 255; y >= 0; y--)
@@ -116,7 +116,7 @@ namespace perlin::server {
     }
 
     bool DragonFight::ChunksReady(int x0, int z0, int x1, int z1, bool priority) {
-        ChunkManager& end = server.World(kEnd);
+        ChunkManager& end = server.dimensions.World(kEnd);
         bool ready = true;
         for (int cx = x0 >> 4; cx <= x1 >> 4; cx++)
             for (int cz = z0 >> 4; cz <= z1 >> 4; cz++)
@@ -187,7 +187,7 @@ namespace perlin::server {
 
     int DragonFight::CrystalsAlive() const {
         int n = 0;
-        ActorManager& mobs = server.MobsIn(kEnd);
+        ActorManager& mobs = server.actors.In(kEnd);
         for (const auto& [pillar, id] : pillarCrystal) {
             const auto crystal = mobs.Find(id);
             n += crystal && !crystal.all_of<actor::Dying>();
@@ -205,8 +205,8 @@ namespace perlin::server {
     void DragonFight::OnChunkReady(int chunkX, int chunkZ) {
         if (!loaded)
             return;
-        const auto& spikes = theend::Spikes(server.Config().seed);
-        ActorManager& mobs = server.MobsIn(kEnd);
+        const auto& spikes = theend::Spikes(server.config.seed);
+        ActorManager& mobs = server.actors.In(kEnd);
         for (size_t i = 0; i < spikes.size(); i++) {
             const theend::Spike& s = spikes[i];
             if ((s.x >> 4) != chunkX || (s.z >> 4) != chunkZ || crystalGone[i])
@@ -216,11 +216,11 @@ namespace perlin::server {
                 continue;
             // Only on a pillar that still has its bedrock top (a crystal placed on a broken pillar
             // would float).
-            if (NameOf(server.BlockAt(kEnd, s.x, s.height, s.z)) != "minecraft:bedrock")
+            if (NameOf(server.dimensions.BlockAt({kEnd, s.x, s.height, s.z})) != "minecraft:bedrock")
                 continue;
             pillarCrystal[static_cast<int>(i)] = placeCrystal(mobs, s).get<actor::ActorId>().value;
-            if (server.BlockAt(kEnd, s.x, s.height + 1, s.z) == BlockRegistry::kAir)
-                server.SetBlockIn(kEnd, s.x, s.height + 1, s.z, B("minecraft:fire"));
+            if (server.dimensions.BlockAt({kEnd, s.x, s.height + 1, s.z}) == BlockRegistry::kAir)
+                server.blocks.Write({kEnd, s.x, s.height + 1, s.z}, B("minecraft:fire"));
         }
     }
 
@@ -263,18 +263,18 @@ namespace perlin::server {
                         block = bedrock;
                     else
                         block = active ? portal : BlockRegistry::kAir;
-                    if (server.BlockAt(kEnd, dx, oy + dy, dz) != block)
-                        server.SetBlockIn(kEnd, dx, oy + dy, dz, block);
+                    if (server.dimensions.BlockAt({kEnd, dx, oy + dy, dz}) != block)
+                        server.blocks.Write({kEnd, dx, oy + dy, dz}, block);
                 }
         for (int i = 0; i < 4; i++)
-            server.SetBlockIn(kEnd, 0, oy + i, 0, bedrock);
+            server.blocks.Write({kEnd, 0, oy + i, 0}, bedrock);
         // Wall torches on the four sides of the pillar, as a torch placed against each side.
         static const std::array<std::pair<std::array<int, 2>, const char*>, 4> kTorches = {
             {{{0, -1}, "south"}, {{0, 1}, "north"}, {{-1, 0}, "east"}, {{1, 0}, "west"}}};
         for (const auto& [at, facing] : kTorches)
-            server.SetBlockIn(kEnd, at[0], oy + 2, at[1],
-                              BlockCatalog::Instance().Resolve(
-                                  std::string("minecraft:torch[torch_facing_direction=") + facing + "]"));
+            server.blocks.Write({kEnd, at[0], oy + 2, at[1]},
+                                BlockCatalog::Instance().Resolve(
+                                    std::string("minecraft:torch[torch_facing_direction=") + facing + "]"));
         podiumActive = active;
     }
 
@@ -293,18 +293,18 @@ namespace perlin::server {
                         block = bedrock;
                     else if ((sameX || sameZ) && !edgeY)
                         block = bedrock;
-                    server.SetBlockIn(kEnd, x + dx, y + dy, z + dz, block);
+                    server.blocks.Write({kEnd, x + dx, y + dy, z + dz}, block);
                 }
     }
 
     void DragonFight::SpawnGateway() {
-        const auto& slots = theend::Gateways(server.Config().seed);
+        const auto& slots = theend::Gateways(server.config.seed);
         if (gatewaysOpened >= static_cast<int>(slots.size()))
             return;
         const theend::GatewaySlot& g = slots[static_cast<size_t>(gatewaysOpened++)];
-        server.World(kEnd).Load({g.x >> 4, g.z >> 4});
+        server.dimensions.World(kEnd).Load({g.x >> 4, g.z >> 4});
         PlaceGateway(g.x, g.y, g.z);
-        for (Session* s : server.PlayersIn(kEnd))
+        for (Session* s : server.players.In(kEnd))
             s->PlaySoundTo("random.explode", g.x + 0.5, g.y + 0.5, g.z + 0.5, 4.0f, 1.0f);
     }
 
@@ -312,13 +312,13 @@ namespace perlin::server {
         if (id != dragon)
             return;
         dragon = 0;
-        for (Session* s : server.PlayersIn(kEnd))
+        for (Session* s : server.players.In(kEnd))
             HideBossBar(*s);
         barShown.clear();
         SpawnGateway();
         PlacePodium(true);
         if (!previouslyKilled)
-            server.SetBlockIn(kEnd, 0, portalY + 4, 0, B("minecraft:dragon_egg"));
+            server.blocks.Write({kEnd, 0, portalY + 4, 0}, B("minecraft:dragon_egg"));
         previouslyKilled = true;
         killed = true;
         Save();
@@ -331,13 +331,13 @@ namespace perlin::server {
     }
 
     void DragonFight::UpdateBossBar() {
-        ActorManager& mobs = server.MobsIn(kEnd);
+        ActorManager& mobs = server.actors.In(kEnd);
         // Clients need to know the dragon before they get its bar.
         const auto found = mobs.Find(dragon);
         const bool shown = found && found.all_of<actor::Shown>();
-        const std::vector<Session*> players = server.PlayersIn(kEnd);
+        const std::vector<Session*> players = server.players.In(kEnd);
         std::erase_if(barShown, [&](uint64_t id) {
-            Session* s = server.FindSession(id);
+            Session* s = server.players.Find(id);
             if (!s || s->DimensionId() != kEnd) {
                 if (s && shown)
                     s->BossBar(dragon, 2, "", 0.0f);
@@ -370,19 +370,19 @@ namespace perlin::server {
     void DragonFight::Tick() {
         if (!loaded)
             return;
-        ChunkManager* end = server.LoadedWorld(kEnd);
+        ChunkManager* end = server.dimensions.Loaded(kEnd);
         if (!end)
             return;
         tickCount++;
         TickGatewayTrips();
-        if (server.PlayersIn(kEnd).empty())
+        if (server.players.In(kEnd).empty())
             return;
         if (portalY < 0) {
             // The podium goes where the surface is at the centre of the island.
             if (!ChunksReady(-16, -16, 15, 15))
                 return;
             int y = Top(0, 0) - 1;
-            while (y > 0 && NameOf(server.BlockAt(kEnd, 0, y, 0)) == "minecraft:bedrock")
+            while (y > 0 && NameOf(server.dimensions.BlockAt({kEnd, 0, y, 0})) == "minecraft:bedrock")
                 y--;
             portalY = std::max(1, y);
             nodes.clear();
@@ -391,7 +391,7 @@ namespace perlin::server {
         }
         if (tickCount % 100 == 1)
             ChunksReady(-9 * 16, -9 * 16, 9 * 16 + 15, 9 * 16 + 15);
-        ActorManager& mobs = server.MobsIn(kEnd);
+        ActorManager& mobs = server.actors.In(kEnd);
         if (!mobs.Find(dragon))
             dragon = 0;
         if (!killed && !dragon && respawnStage < 0) {
@@ -410,12 +410,12 @@ namespace perlin::server {
     }
 
     bool DragonFight::UseEndCrystal(Session& by, int x, int y, int z) {
-        const std::string& below = NameOf(server.BlockAt(by.DimensionId(), x, y, z));
+        const std::string& below = NameOf(server.dimensions.BlockAt({by.DimensionId(), x, y, z}));
         if (below != "minecraft:obsidian" && below != "minecraft:bedrock")
             return false;
-        if (server.BlockAt(by.DimensionId(), x, y + 1, z) != BlockRegistry::kAir)
+        if (server.dimensions.BlockAt({by.DimensionId(), x, y + 1, z}) != BlockRegistry::kAir)
             return false;
-        ActorManager& mobs = server.MobsIn(by.DimensionId());
+        ActorManager& mobs = server.actors.In(by.DimensionId());
         for (const auto other : mobs.All()) {
             const auto& at = other.get<actor::Position>();
             if (other.any_of<actor::Creature, actor::EndCrystal>() && !other.all_of<actor::Dying>() &&
@@ -452,7 +452,7 @@ namespace perlin::server {
     }
 
     void DragonFight::TickRespawn() {
-        ActorManager& mobs = server.MobsIn(kEnd);
+        ActorManager& mobs = server.actors.In(kEnd);
         const actor::Blasts blasts(mobs.World());
         const auto beamAll = [&](int x, int y, int z) {
             for (uint64_t id : respawnCrystals)
@@ -460,11 +460,11 @@ namespace perlin::server {
                     crystal.emplace_or_replace<actor::Beam>(x, y, z);
         };
         const auto growl = [&] {
-            for (Session* s : server.PlayersIn(kEnd))
+            for (Session* s : server.players.In(kEnd))
                 s->PlaySoundTo("mob.enderdragon.growl", 0.5, 128.0, 0.5, 4.0f, 1.0f);
         };
         const int t = respawnTicks++;
-        const auto& spikes = theend::Spikes(server.Config().seed);
+        const auto& spikes = theend::Spikes(server.config.seed);
         switch (respawnStage) {
         case 0: // the crystals point at the sky above the portal
             beamAll(0, 128, 0);
@@ -509,17 +509,17 @@ namespace perlin::server {
             for (int x = s.x - 10; x <= s.x + 10; x++)
                 for (int z = s.z - 10; z <= s.z + 10; z++)
                     for (int y = s.height - 10; y <= s.height + 10; y++)
-                        if (y >= 0 && server.BlockAt(kEnd, x, y, z) != BlockRegistry::kAir)
-                            server.SetBlockIn(kEnd, x, y, z, BlockRegistry::kAir);
+                        if (y >= 0 && server.dimensions.BlockAt({kEnd, x, y, z}) != BlockRegistry::kAir)
+                            server.blocks.Write({kEnd, x, y, z}, BlockRegistry::kAir);
             blasts.explode(s.x + 0.5, s.height, s.z + 0.5, 5.0f, 0, true);
             theend::PlaceSpike(s, [&](int x, int y, int z, uint16_t block) {
-                if (server.BlockAt(kEnd, x, y, z) != block)
-                    server.SetBlockIn(kEnd, x, y, z, block);
+                if (server.dimensions.BlockAt({kEnd, x, y, z}) != block)
+                    server.blocks.Write({kEnd, x, y, z}, block);
             });
             const auto crystal = placeCrystal(mobs, s);
             crystal.emplace<actor::Beam>(0, 128, 0);
             pillarCrystal[static_cast<int>(index)] = crystal.get<actor::ActorId>().value;
-            server.SetBlockIn(kEnd, s.x, s.height + 1, s.z, B("minecraft:fire"));
+            server.blocks.Write({kEnd, s.x, s.height + 1, s.z}, B("minecraft:fire"));
             crystalGone[index] = false;
             break;
         }
@@ -570,7 +570,7 @@ namespace perlin::server {
         std::array<int, 3> gate{x, y, z};
         bool found = false;
         for (int dy = -1; dy <= 1 && !found; dy++)
-            if (NameOf(server.BlockAt(kEnd, x, y + dy, z)) == "minecraft:end_gateway") {
+            if (NameOf(server.dimensions.BlockAt({kEnd, x, y + dy, z})) == "minecraft:end_gateway") {
                 gate = {x, y + dy, z};
                 found = true;
             }
@@ -600,7 +600,7 @@ namespace perlin::server {
                 if (dx == 0 && dz == 0)
                     continue;
                 for (int yy = 255; yy > std::max(best, 0); yy--) {
-                    const uint16_t b = server.BlockAt(kEnd, to[0] + dx, yy, to[2] + dz);
+                    const uint16_t b = server.dimensions.BlockAt({kEnd, to[0] + dx, yy, to[2] + dz});
                     if (BlockSolid(b) && NameOf(b) != "minecraft:bedrock") {
                         best = yy;
                         bx = to[0] + dx;
@@ -611,14 +611,14 @@ namespace perlin::server {
                 }
             }
         who.Teleport(bx + 0.5, by + 1 + kEye, bz + 0.5);
-        for (Session* s : server.PlayersIn(kEnd))
+        for (Session* s : server.players.In(kEnd))
             s->PlaySoundTo("mob.endermen.portal", gate[0] + 0.5, gate[1] + 0.5, gate[2] + 0.5, 1.0f, 1.0f);
     }
 
     void DragonFight::TickGatewayTrips() {
         for (auto it = trips.begin(); it != trips.end();) {
             Trip& t = *it;
-            Session* who = server.FindSession(t.player);
+            Session* who = server.players.Find(t.player);
             if (!who || who->DimensionId() != kEnd ||
                 std::hypot(who->X() - (t.gateway[0] + .5), who->Z() - (t.gateway[2] + .5)) > 2.0 ||
                 std::abs(who->Y() - 1.62 - t.gateway[1]) > 3.0 ||
@@ -630,7 +630,7 @@ namespace perlin::server {
             }
             const double len = std::max(1e-6, std::hypot(t.gateway[0], t.gateway[2]));
             const double dx = t.gateway[0] / len, dz = t.gateway[2] / len;
-            ChunkManager& end = server.World(kEnd);
+            ChunkManager& end = server.dimensions.World(kEnd);
             const auto empty = [&](double px, double pz) {
                 const ChunkColumn* c =
                     end.Column(static_cast<int>(std::floor(px)) >> 4, static_cast<int>(std::floor(pz)) >> 4);
@@ -721,7 +721,7 @@ namespace perlin::server {
                 iy = 75;
                 iz = static_cast<int>(std::floor(t.ez + 0.5));
                 bedrock::LegacyRandom r(
-                    static_cast<int64_t>(server.Config().seed ^ (static_cast<int64_t>(ix) * 31 + iz)));
+                    static_cast<int64_t>(server.config.seed ^ (static_cast<int64_t>(ix) * 31 + iz)));
                 float size = static_cast<float>(r.NextInt(3)) + 4.0f;
                 for (int i = 0; size > 0.5f; i--) {
                     for (int j = static_cast<int>(std::floor(-size)); j <= static_cast<int>(std::ceil(size));
@@ -729,7 +729,7 @@ namespace perlin::server {
                         for (int k = static_cast<int>(std::floor(-size));
                              k <= static_cast<int>(std::ceil(size)); k++)
                             if (static_cast<float>(j * j + k * k) <= (size + 1.0f) * (size + 1.0f))
-                                server.SetBlockIn(kEnd, ix + j, iy + i, iz + k, endStone);
+                                server.blocks.Write({kEnd, ix + j, iy + i, iz + k}, endStone);
                     size -= static_cast<float>(r.NextInt(2)) + 0.5f;
                 }
             }

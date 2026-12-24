@@ -4,12 +4,6 @@
 #include <string>
 
 namespace perlin::server::container {
-    constexpr int64_t BlockKey(int x, int y, int z, int dimension) {
-        return static_cast<int64_t>((static_cast<uint64_t>(x) & 0x3FFFFFFull) << 38 |
-                                    (static_cast<uint64_t>(z) & 0x3FFFFFFull) << 12 |
-                                    static_cast<uint64_t>(dimension & 3) << 10 |
-                                    static_cast<uint64_t>((y + 512) & 1023));
-    }
     // The numbers are used by the inventory protocol of the stations.
     enum Kind : int {
         None = -1,

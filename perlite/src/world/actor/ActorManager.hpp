@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace perlin::server {
-    class ActorSurroundings;
+    struct ActorSurroundings;
     class Session;
 
     // Owns the actors of one dimension. What they are is in their components and what they do in the

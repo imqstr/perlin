@@ -81,7 +81,7 @@ namespace perlin::server::actor {
         if (hook.biteTicks > 0 ? --hook.biteTicks == 0 : hook.waitTicks <= 0) {
             fishing::wait(hook, rod, *random);
         } else if (hook.biteTicks == 0) {
-            hook.waitTicks = std::max(0, hook.waitTicks - (level->server.Raining() ? 2 : 1));
+            hook.waitTicks = std::max(0, hook.waitTicks - (level->server.weather.Raining() ? 2 : 1));
             if (hook.waitTicks == 0) {
                 hook.biteTicks = random->pick(20, 40);
                 outbox->events.push_back({id.value, static_cast<int>(Event::FishHookHook)});

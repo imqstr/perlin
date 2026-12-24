@@ -14,7 +14,7 @@ namespace perlin::server::actor {
         constexpr int kEndTicks = 200;
         const auto [death, position, rotation, id, definition] = *self;
         endTurn();
-        auto& fight = level->server.Fight();
+        auto& fight = level->server.fight;
         ++death.ticks;
         position.y += 0.1;
         rotation.yaw += 20.0f;
@@ -42,8 +42,8 @@ namespace perlin::server::actor {
         }
         spawner.experience(position.x, position.y, position.z,
                            static_cast<int>(std::floor(experience * 0.2)));
-        level->server.HookEntityDeath(id.value, definition.def->id, position.x, position.y, position.z,
-                                      nullptr);
+        level->server.events.EntityDeath(id.value, definition.def->id, position.x, position.y, position.z,
+                                         nullptr);
         combat.vanish(self);
         if (level->dimension == kEnd) {
             fight.DragonKilled(id.value);

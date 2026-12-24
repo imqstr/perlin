@@ -54,7 +54,7 @@ namespace perlin::server::actor {
         const uint64_t id = world->get<ActorId>(actor).value;
         const MobDef& def = *world->get<Definition>(actor).def;
         float damage = blow.damage;
-        if (level.server.HookEntityDamage(id, def.id, damage, blow.by) || damage <= 0 ||
+        if (level.server.events.EntityDamage(id, def.id, damage, blow.by) || damage <= 0 ||
             !world->valid(actor)) {
             return false;
         }
@@ -103,7 +103,7 @@ namespace perlin::server::actor {
         const auto& level = world->ctx().get<Level>();
         const uint64_t id = world->get<ActorId>(actor).value;
         float damage = blow.damage;
-        if (level.server.HookEntityDamage(id, world->get<Definition>(actor).def->id, damage, blow.by) ||
+        if (level.server.events.EntityDamage(id, world->get<Definition>(actor).def->id, damage, blow.by) ||
             damage <= 0 || !world->valid(actor)) {
             return;
         }
@@ -221,7 +221,7 @@ namespace perlin::server::actor {
         });
         const auto& level = world->ctx().get<Level>();
         if (level.dimension == kEnd) {
-            level.server.Fight().CrystalDestroyed(id);
+            level.server.fight.CrystalDestroyed(id);
         }
         const auto& position = world->get<Position>(crystal);
         Blasts(*world).queue(position.x, position.y, position.z, 6.0f, id, true);
@@ -262,8 +262,8 @@ namespace perlin::server::actor {
             killer = nullptr;
         }
         const auto& position = world->get<Position>(actor);
-        level.server.HookEntityDeath(id, world->get<Definition>(actor).def->id, position.x, position.y,
-                                     position.z, killer);
+        level.server.events.EntityDeath(id, world->get<Definition>(actor).def->id, position.x, position.y,
+                                        position.z, killer);
         if (world->valid(actor)) {
             split(actor);
             dropLoot(*world, actor, killer);

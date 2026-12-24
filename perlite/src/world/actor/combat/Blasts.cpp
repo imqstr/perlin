@@ -41,7 +41,7 @@ namespace perlin::server::actor {
 
     void Blasts::explode(double x, double y, double z, float power, uint64_t source, bool breakBlocks) const {
         const auto& level = world->ctx().get<Level>();
-        if (level.server.HookExplosion(x, y, z, power, source) || power <= 0) {
+        if (level.server.events.Explosion(x, y, z, power, source) || power <= 0) {
             return;
         }
         const Blast blast = prepare(x, y, z, power, source, breakBlocks);
@@ -50,7 +50,7 @@ namespace perlin::server::actor {
     }
 
     void Blasts::queue(double x, double y, double z, float power, uint64_t source, bool breakBlocks) const {
-        if (world->ctx().get<Level>().server.HookExplosion(x, y, z, power, source) || power <= 0) {
+        if (world->ctx().get<Level>().server.events.Explosion(x, y, z, power, source) || power <= 0) {
             return;
         }
         auto blast = prepare(x, y, z, power, source, breakBlocks);
@@ -69,7 +69,7 @@ namespace perlin::server::actor {
         std::vector<std::vector<Block>> broken(blasts.size());
         const ChunkManager& blocks = world->ctx().get<Level>().blocks();
         pending.bricks.reset(blasts);
-        world->ctx().get<Level>().server.Workers().ParallelFor(blasts.size(), [&](size_t i) {
+        world->ctx().get<Level>().server.workers.ParallelFor(blasts.size(), [&](size_t i) {
             broken[i] = tracedBlocks(blocks, pending.bricks, blasts[i]);
         });
         pending.bricks.clear();
@@ -89,8 +89,8 @@ namespace perlin::server::actor {
             }
             const bool lit = BlockRegistry::Instance().Name(id) == "minecraft:tnt";
             if (drops && !lit) {
-                level.server.DropBlockLoot(level.dimension, at.x, at.y, at.z, id, std::string(),
-                                           decay ? blast.power : 1.0f, nullptr);
+                level.server.drops.Drop({level.dimension, at.x, at.y, at.z}, id,
+                                        {std::string(), decay ? blast.power : 1.0f, nullptr});
             }
             level.setBlock(at.x, at.y, at.z, BlockRegistry::kAir);
             if (lit) {

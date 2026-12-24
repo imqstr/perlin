@@ -296,7 +296,7 @@ namespace perlin::server::actor {
         proto::SetEntityMotionPacket packet;
         packet.runtimeEntityId = world->get<ActorId>(actor).value;
         packet.velocity = vector(world->get<Velocity>(actor));
-        packet.tick = world->ctx().get<Level>().server.TickCount();
+        packet.tick = world->ctx().get<Level>().server.clock.tick;
         return encoded(packet);
     }
 
@@ -304,7 +304,7 @@ namespace perlin::server::actor {
         proto::SetEntityDataPacket packet;
         packet.runtimeEntityId = world->get<ActorId>(actor).value;
         packet.metadata = metadata(*world, actor, look);
-        packet.tick = world->ctx().get<Level>().server.TickCount();
+        packet.tick = world->ctx().get<Level>().server.clock.tick;
         return encoded(packet);
     }
 
@@ -312,7 +312,7 @@ namespace perlin::server::actor {
         const auto& health = world->get<Health>(actor);
         proto::UpdateAttributesPacket packet;
         packet.runtimeEntityId = world->get<ActorId>(actor).value;
-        packet.tick = world->ctx().get<Level>().server.TickCount();
+        packet.tick = world->ctx().get<Level>().server.clock.tick;
         proto::PlayerAttributesEntry entry;
         entry.name = "minecraft:health";
         entry.max = entry.defaultMax = entry.default_ = health.max;

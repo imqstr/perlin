@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace perlin::server {
-    class ActorSurroundings;
+    struct ActorSurroundings;
     class Session;
 
     // The fight with the ender dragon on the End's main island, as the game runs it: the exit

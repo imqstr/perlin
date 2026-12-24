@@ -131,8 +131,8 @@ namespace perlin::server {
         mods::PluginAsync pluginJobs{mods::PluginDataCodec};
         PluginRecipes pluginRecipes;
         PluginEvents events{plugins, players, dimensions, actors};
-        ActorSurroundings surroundings{{config, players, dimensions, blocks, rules, clock, weather, actors,
-                                        fight, items, drops, redstone, events, workers}};
+        ActorSurroundings surroundings{config, players, dimensions, blocks, rules,    clock,  weather,
+                                       actors, fight,   items,      drops,  redstone, events, workers};
         ActorWorlds actors{surroundings};
         DragonFight fight{surroundings};
         DroppedItems items{actors, events};

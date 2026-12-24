@@ -54,7 +54,6 @@ namespace perlin::server {
     int ArmorSlotFor(int16_t networkId);
     int MaxDurability(int16_t networkId);
     int ArmorPoints(int16_t networkId);
-    float ArmorToughness(int16_t networkId);
     float KnockbackResistance(int16_t networkId);
 
     class PlayerInventory {

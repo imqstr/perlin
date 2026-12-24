@@ -99,7 +99,8 @@ namespace perlin::server::actor {
         const uint64_t id = newId();
         {
             const HookGuard guard(asking);
-            if (world->ctx().get<Level>().server.HookEntitySpawn(def.id, id, x, y, z, !look && !persistent)) {
+            if (world->ctx().get<Level>().server.events.EntitySpawn(def.id, id, x, y, z,
+                                                                    !look && !persistent)) {
                 return {};
             }
         }

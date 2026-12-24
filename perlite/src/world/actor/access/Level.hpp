@@ -56,7 +56,7 @@ namespace perlin::server::actor {
         Session* nearestPrey(const Position& from, double range) const;
 
         ChunkManager& blocks() const {
-            return server.World(dimension);
+            return server.dimensions.World(dimension);
         }
         bool loaded(double x, double z) const;
         uint16_t block(int x, int y, int z) const {
@@ -66,7 +66,7 @@ namespace perlin::server::actor {
             return block(at.x, at.y, at.z);
         }
         void setBlock(int x, int y, int z, uint16_t block) const {
-            server.SetBlockIn(dimension, x, y, z, block);
+            server.blocks.Write({dimension, x, y, z}, block);
         }
         // A full block, or one that is not there to know.
         bool solid(double x, double y, double z) const;
@@ -80,15 +80,15 @@ namespace perlin::server::actor {
         bool day() const;
 
         int difficulty() const {
-            return server.Config().difficulty;
+            return server.config.difficulty;
         }
         bool rule(const char* name) const {
-            return server.RuleValue(name) != 0;
+            return server.rules.Value(name) != 0;
         }
         void sound(const char* sound, double x, double y, double z) const;
         void dropItem(const ItemStack& stack, double x, double y, double z, double vx, double vy, double vz,
                       int pickupDelay = 10, bool fromFishing = false) const {
-            server.SpawnItem(stack, x, y, z, vx, vy, vz, pickupDelay, dimension, fromFishing);
+            server.items.Spawn(stack, {dimension, x, y, z, vx, vy, vz}, pickupDelay, fromFishing);
         }
 
     private:

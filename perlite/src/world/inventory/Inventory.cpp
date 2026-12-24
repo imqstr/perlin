@@ -331,15 +331,6 @@ namespace perlin::server {
         return Definition(networkId).armorPoints;
     }
 
-    float ArmorToughness(int16_t networkId) {
-        const auto& armor = Definition(networkId);
-        if (armor.armorPoints == 0)
-            return 0.0f;
-        return armor.material == items::Material::Netherite ? 3.0f
-               : armor.material == items::Material::Diamond ? 2.0f
-                                                            : 0.0f;
-    }
-
     float KnockbackResistance(int16_t networkId) {
         const auto& armor = Definition(networkId);
         return armor.armorPoints > 0 && armor.material == items::Material::Netherite ? 0.1f : 0.0f;

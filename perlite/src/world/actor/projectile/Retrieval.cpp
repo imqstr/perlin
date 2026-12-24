@@ -10,7 +10,7 @@
 namespace perlin::server::actor {
     bool Retrieval::collect(entt::entity projectile, Session& player) const {
         const ItemStack stack = world->get<Recoverable>(projectile).stack;
-        if (stack.Empty() || world->ctx().get<Level>().server.HookItemPickup(player, stack) ||
+        if (stack.Empty() || world->ctx().get<Level>().server.events.ItemPickup(player, stack) ||
             player.Inventory().Give(stack) != 0) {
             return false;
         }

@@ -127,7 +127,6 @@ set(PERLITE_SOURCES
     src/server/blocks/Redstone.cpp
     src/server/blocks/ScheduledTicks.cpp
     src/server/blocks/Support.cpp
-    src/server/level/ActorSurroundings.cpp
     src/server/level/ActorWorlds.cpp
     src/server/level/ChunkArrivals.cpp
     src/server/level/Dimensions.cpp

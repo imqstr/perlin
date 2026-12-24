@@ -7,7 +7,7 @@
 #include <memory>
 
 namespace perlin::server {
-    class ActorSurroundings;
+    struct ActorSurroundings;
 
     // The actors of every dimension.
     class ActorWorlds {
