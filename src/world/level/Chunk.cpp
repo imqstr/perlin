@@ -244,8 +244,16 @@ namespace perlin {
             return;
         }
         std::array<uint8_t, kCells> local;
-        for (int i = 0; i < kCells; i++)
-            local[static_cast<size_t>(SwapOrder(i))] = cells[i];
-        OwnSection(sections[section]).SetBiomes(local.data());
+        for (int x = 0; x < 16; x++)
+            for (int z = 0; z < 16; z++)
+                for (int y = 0; y < 16; y++)
+                    local[static_cast<size_t>(CellIndex(x, y, z))] = *cells++;
+        ChunkSection& own = OwnSection(sections[section]);
+        // Biomes often stay the same all the way up.
+        const ChunkSection* below = section > 0 ? sections[section - 1].get() : nullptr;
+        if (below && below->biomes && *below->biomes == local)
+            own.biomes = below->biomes;
+        else
+            own.SetBiomes(local.data());
     }
 }

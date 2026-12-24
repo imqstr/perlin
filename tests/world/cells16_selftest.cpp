@@ -104,6 +104,24 @@ TEST(Cells, EqualChunksCanBeEditedApart) {
     EXPECT_EQ(level.GetBlock(33, bottom, 0), 5) << "a shared section outlives the other chunk";
 }
 
+TEST(Cells, EqualBiomesAreStoredOnce) {
+    Chunk column;
+    std::array<uint8_t, kCells> biomes;
+    for (int cell = 0; cell < kCells; cell++)
+        biomes[static_cast<size_t>(cell)] = cell < 2048 ? 3 : 4;
+    for (int section = 0; section < 3; section++)
+        column.SetBiomeSection(section, biomes.data());
+    EXPECT_EQ(column.Section(0)->biomes, column.Section(2)->biomes);
+
+    biomes[5] = 9;
+    column.SetBiomeSection(1, biomes.data());
+    const int bottom = Chunk::MIN_Y;
+    EXPECT_EQ(column.GetBiome(0, bottom + 5, 0), 3);
+    EXPECT_EQ(column.GetBiome(0, bottom + 21, 0), 9);
+    EXPECT_EQ(column.GetBiome(0, bottom + 37, 0), 3);
+    EXPECT_EQ(column.GetBiome(8, bottom + 21, 0), 4);
+}
+
 TEST(Cells, ChunkBounds) {
     Chunk column;
     column.SetSection(0, SectionBlocks{});
