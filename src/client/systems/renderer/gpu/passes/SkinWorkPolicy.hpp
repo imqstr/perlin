@@ -2,9 +2,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <span>
-#include <tuple>
+#include <utility>
 #include <vector>
+
+#include "client/systems/renderer/gpu/passes/KeyGroups.hpp"
 
 namespace perlin::gpu {
     // A small CPU budget avoids trading an unbounded number of GPU dispatches
@@ -52,17 +55,39 @@ namespace perlin::gpu {
     // Reordering compute jobs is legal: the output slices are disjoint and
     // all of them are consumed only after the final vertex-buffer barrier.
     inline void OrderSkinBatches(std::span<const SkinBatchInput> jobs, std::vector<uint32_t>& order) {
+        static thread_local KeyGroups<3> groups;
+        static thread_local std::vector<uint32_t> group, ranked, start;
+        groups.Reset(jobs.size());
+        group.resize(jobs.size());
+        start.clear();
+        for (size_t i = 0; i < jobs.size(); ++i) {
+            group[i] = groups.Of({jobs[i].skin, jobs[i].bones, jobs[i].count});
+            if (group[i] == start.size())
+                start.push_back(0);
+            ++start[group[i]];
+        }
+        ranked.resize(start.size());
+        std::iota(ranked.begin(), ranked.end(), 0u);
+        std::ranges::sort(ranked, {}, [&](uint32_t g) {
+            return groups.Keys()[g];
+        });
+        uint32_t at = 0;
+        for (const uint32_t g : ranked)
+            at += std::exchange(start[g], at);
         order.resize(jobs.size());
-        for (uint32_t i = 0; i < order.size(); ++i)
-            order[i] = i;
-        const auto less = [&](uint32_t a, uint32_t b) {
-            const auto& x = jobs[a];
-            const auto& y = jobs[b];
-            return std::tie(x.skin, x.bones, x.count, x.offset, a) <
-                   std::tie(y.skin, y.bones, y.count, y.offset, b);
+        for (uint32_t i = 0; i < jobs.size(); ++i)
+            order[start[group[i]]++] = i;
+        // Jobs mostly arrive in the order of their offsets already.
+        const auto place = [&](uint32_t i) {
+            return std::pair{jobs[i].offset, i};
         };
-        if (!std::is_sorted(order.begin(), order.end(), less))
-            std::sort(order.begin(), order.end(), less);
+        at = 0;
+        for (const uint32_t g : ranked) {
+            const auto jobsOfGroup = std::span(order).subspan(at, start[g] - at);
+            if (!std::ranges::is_sorted(jobsOfGroup, {}, place))
+                std::ranges::sort(jobsOfGroup, {}, place);
+            at = start[g];
+        }
     }
     inline bool SameSkinBatch(const SkinBatchInput& a, const SkinBatchInput& b) noexcept {
         return a.skin == b.skin && a.bones == b.bones && a.count == b.count;

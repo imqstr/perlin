@@ -5,6 +5,7 @@
 #include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
 #include <thread>
 #include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
+#include "client/systems/renderer/gpu/passes/KeyGroups.hpp"
 #include <chrono>
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
@@ -368,20 +369,8 @@ namespace perlin {
         // draws in submission order, so each entity's layers stay in order when
         // all entities of a type submit their layers in the same sequence.
         auto& draws = views[static_cast<size_t>(view)].draws;
-        using Key = std::array<uint32_t, 7>;
-        const auto keyOf = [](const DrawCall& d) {
-            return Key{d.pipeline.value,  d.textures.value, d.vertices.value, d.indices.value,
-                       d.instances.value, d.uniformChunk,   d.uniformOffset};
-        };
-        const auto hashOf = [](const Key& key) {
-            uint64_t h = 0x9E3779B97F4A7C15ull;
-            for (const uint32_t v : key)
-                h = (h ^ v) * 0x100000001B3ull;
-            return static_cast<size_t>(h ^ (h >> 29));
-        };
-        // table finds the group of a key by open addressing, first holds a draw of each group.
-        static thread_local std::vector<uint32_t> group, start, table;
-        static thread_local std::vector<size_t> first;
+        static thread_local gpu::KeyGroups<7> groups;
+        static thread_local std::vector<uint32_t> group, start;
         static thread_local std::vector<DrawCall> sorted;
         size_t written = 0; // draws that already stand in sorted
         const auto keepUntil = [&](size_t end) {
@@ -404,26 +393,17 @@ namespace perlin {
                 // Group 0 holds the other depth-tested draws and is emitted last.
                 group.resize(n);
                 start.assign(1, 0);
-                first.assign(1, 0);
-                table.assign(std::bit_ceil(opaque * 2), 0);
+                groups.Reset(opaque);
                 for (size_t k = 0; k < n; ++k) {
                     const DrawCall& d = draws[i + k];
-                    if (!d.reorderable) {
-                        group[k] = 0;
-                        ++start[0];
-                        continue;
-                    }
-                    const Key key = keyOf(d);
-                    size_t at = hashOf(key) & (table.size() - 1);
-                    while (table[at] && keyOf(draws[first[table[at]]]) != key)
-                        at = (at + 1) & (table.size() - 1);
-                    if (!table[at]) {
-                        table[at] = static_cast<uint32_t>(start.size());
+                    group[k] = d.reorderable
+                                   ? 1 + groups.Of({d.pipeline.value, d.textures.value, d.vertices.value,
+                                                    d.indices.value, d.instances.value, d.uniformChunk,
+                                                    d.uniformOffset})
+                                   : 0;
+                    if (group[k] == start.size())
                         start.push_back(0);
-                        first.push_back(i + k);
-                    }
-                    group[k] = table[at];
-                    ++start[table[at]];
+                    ++start[group[k]];
                 }
                 // Opaque groups first, in first-seen order, then group 0.
                 // Subtracting one maps group zero to UINT32_MAX.

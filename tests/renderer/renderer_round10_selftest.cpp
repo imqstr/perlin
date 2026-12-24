@@ -6,6 +6,7 @@
 #include <array>
 #include <numeric>
 #include <random>
+#include <tuple>
 #include <unordered_set>
 
 using namespace perlin::gpu;
