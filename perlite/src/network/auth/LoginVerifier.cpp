@@ -2,6 +2,7 @@
 
 #include "util/Base64.hpp"
 #include "network/Http.hpp"
+#include "protocol/Version.hpp"
 #include "util/JsonText.hpp"
 #include "util/TaskGroup.hpp"
 
@@ -508,14 +509,7 @@ namespace perlin::server::auth {
         }
         return true;
     }
-}
 
-#ifdef PERLITE_HAS_SSL
-#include <openssl/err.h>
-#include <openssl/ssl.h>
-#endif
-
-namespace perlin::server::auth {
     void SetTokenKeys(const std::string& issuer, json::View jwks) {
         std::map<std::string, std::shared_ptr<TokenKey>> keys;
         for (json::View k : jwks["keys"].items()) {
@@ -553,7 +547,9 @@ namespace perlin::server::auth {
 
         bool RefreshTokenKeys() {
             const auto discovery = Fetch(
-                "https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.26.70");
+                std::string(
+                    "https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/") +
+                kBedrockVersion);
             std::string issuer =
                 json::Root(discovery)["result"]["serviceEnvironments"]["auth"]["prod"]["issuer"].str();
             while (!issuer.empty() && issuer.back() == '/')
