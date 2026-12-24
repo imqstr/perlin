@@ -89,8 +89,11 @@ namespace perlin::gpu {
             // programs and manually assembled binders use the full reduction.
             std::vector<uint64_t> dependencies;
             size_t firstWord = 0;
-            bool fullyWritten = false;
+            bool overlapping = false;
             uint32_t bytes = 0;
+            // The slice as last written; Write only replaces the members that changed since.
+            mutable std::vector<uint8_t> block;
+            mutable uint64_t written = 0;
             mutable uint64_t checked = 0, revision = 0;
             mutable uint32_t builtinMask = 0;
             mutable bool builtinMaskReady = false;
@@ -115,7 +118,8 @@ namespace perlin::gpu {
                 b.bytes = program.uniform_bytes;
                 b.entries.reserve(program.uniforms.size());
                 size_t first = values.size(), last = 0;
-                uint32_t covered = 0;
+                uint32_t end = 0;
+                b.block.resize(b.bytes);
                 for (const conduit::uniform_member& m : program.uniforms) {
 
                     const uint32_t bytes = std::min<uint32_t>(m.bytes, kMaxFloats * 4);
@@ -123,10 +127,9 @@ namespace perlin::gpu {
                     b.entries.push_back({id, m.offset, bytes});
                     first = std::min(first, static_cast<size_t>(id));
                     last = std::max(last, static_cast<size_t>(id));
-                    if (m.offset == covered)
-                        covered += bytes;
+                    b.overlapping |= m.offset < end;
+                    end = std::max(end, m.offset + bytes);
                 }
-                b.fullyWritten = covered == b.bytes;
                 b.firstWord = first / 64;
                 if (!b.entries.empty() && last / 64 - b.firstWord < 16) {
                     b.dependencies.resize(last / 64 - b.firstWord + 1);
@@ -169,10 +172,11 @@ namespace perlin::gpu {
         }
 
         void Write(const Binder& b, uint8_t* dst) const {
-            if (!b.fullyWritten)
-                std::memset(dst, 0, b.bytes);
             for (const Entry& e : b.entries)
-                std::memcpy(dst + e.offset, values[static_cast<size_t>(e.id)].data(), e.bytes);
+                if (b.overlapping || revisions[static_cast<size_t>(e.id)] > b.written)
+                    std::memcpy(b.block.data() + e.offset, values[static_cast<size_t>(e.id)].data(), e.bytes);
+            b.written = version;
+            std::memcpy(dst, b.block.data(), b.bytes);
         }
 
         void ForgetBinders() {

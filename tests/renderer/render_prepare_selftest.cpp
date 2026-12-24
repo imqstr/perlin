@@ -127,6 +127,30 @@ TEST(RenderPrepare, UniformRevisions) {
     EXPECT_EQ(store.Revision(wide), store.Version());
 }
 
+TEST(RenderPrepare, LaterSlicesFollowEveryChange) {
+    std::mt19937 rng(20261224u);
+    for (const bool overlapping : {false, true}) {
+        perlin::gpu::UniformStore store;
+        conduit::program_info layout{};
+        layout.uniform_bytes = 256;
+        for (uint32_t i = 0; i < 12; ++i)
+            layout.uniforms.push_back({"u" + std::to_string(i % 11), 20 * i, overlapping ? 32u : 16u});
+        for (unsigned step = 0; step < 2000; ++step) {
+            for (unsigned changes = rng() % 4; changes--;) {
+                const std::array<int32_t, 8> value{static_cast<int32_t>(rng() % 3),
+                                                   static_cast<int32_t>(rng())};
+                store.SetI("u" + std::to_string(rng() % 14), value.data(), 1 + static_cast<int>(rng() % 8));
+            }
+            std::array<uint8_t, 256> expected{}, actual;
+            for (const auto& m : layout.uniforms)
+                std::memcpy(expected.data() + m.offset, store.Get(store.Id(m.name)), m.bytes);
+            actual.fill(0xcd);
+            store.Write(store.For(layout, 0), actual.data());
+            ASSERT_EQ(actual, expected) << step;
+        }
+    }
+}
+
 TEST(RenderPrepare, ViewProjectionIsReused) {
     std::mt19937 rng(20261209u);
 
