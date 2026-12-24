@@ -36,6 +36,9 @@ namespace {
         Server server(config);
         std::string error;
         CHECK(server.Start(error));
+        // Only the generator may set blocks.
+        for (const char* rule : {"randomtickspeed", "domobspawning", "mobgriefing"})
+            CHECK(server.SetRule(rule, 0));
         Client c(server, "Alice");
         Join(c);
         proto::SetLocalPlayerAsInitializedPacket init;
