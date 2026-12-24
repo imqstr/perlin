@@ -130,6 +130,12 @@ namespace perlin {
         session::EventInbox& Events() {
             return inbox;
         }
+        const session::PacketObservers& Observers() const {
+            return observers;
+        }
+        session::PacketObservers& Observers() {
+            return observers;
+        }
         const session::ServerUiState& ServerUi() const {
             return serverUi;
         }
@@ -278,34 +284,16 @@ namespace perlin {
         void ClearLocalActors();
 
         // Packet observers and replay
-        using PacketHandler = session::PacketObservers::PacketHandler;
-        using RecordTap = session::PacketObservers::RecordTap;
-        using SentTap = session::PacketObservers::SentTap;
-        using ReplayClientEvent = session::ReplayClientEvent;
-
-        void SetPacketHandler(PacketHandler h);
-        void SetDroppedPackets(std::vector<uint32_t> ids);
-        void SetDroppedOutgoing(std::vector<uint32_t> ids);
-        static const char* PacketName(uint32_t id);
         virtual bool SendRaw(uint32_t, const std::vector<uint8_t>&) {
             return false;
         }
         void InjectIncoming(uint32_t id, const std::vector<uint8_t>& body);
-        void SetRecordTap(RecordTap t);
-        void SetSentTap(SentTap t);
-
-        // While set, a change of dimension leaves the blocks alone: the world was kept from later on in
-        // the replay, and these packets only catch the rest of the session up with it.
-        void ReplayRetainWorld(bool retain);
         virtual void StopRecordingBlobs() {}
-        bool IsReplay() const;
         // Takes the blocks of another session of the same recording.
         virtual void AdoptWorld(GameSession& source);
         virtual void ReplayEpoch(int64_t epoch);
-        bool ReplayCanRewind(int64_t epoch) const;
         virtual bool ReplayRewindWorld(int64_t epoch);
         virtual void InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) = 0;
-        void TakeReplayClientEvents(std::vector<ReplayClientEvent>& out);
 
     protected:
         explicit GameSession(BlockPalette& palette);
@@ -329,7 +317,6 @@ namespace perlin {
 
         const session::VersionRules* rules = &session::bedrockRules;
 
-        session::PacketObservers observers;
         Level netLevel;
 
         entity::EntityTracker entities;
@@ -350,6 +337,7 @@ namespace perlin {
         session::CarriedItems carriedItems;
         session::Cooldowns cooldowns;
         session::EventInbox inbox;
+        session::PacketObservers observers;
         session::ServerUiState serverUi;
     };
 

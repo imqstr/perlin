@@ -4,12 +4,12 @@
 
 namespace perlin {
     void GameSession::RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor) {
-        if (!observers.tapActive.load(std::memory_order_acquire))
+        if (!Observers().tapActive.load(std::memory_order_acquire))
             return;
         const auto data = entity::EncodeLocalActor(id, removed, actor);
-        std::lock_guard lock(observers.tapMutex);
-        if (observers.recordTap)
-            observers.recordTap(recording::Incoming, entity::kLocalActorRecord, data);
+        std::lock_guard lock(Observers().tapMutex);
+        if (Observers().recordTap)
+            Observers().recordTap(recording::Incoming, entity::kLocalActorRecord, data);
     }
 
     void GameSession::InjectIncoming(uint32_t id, const std::vector<uint8_t>& body) {
@@ -17,7 +17,7 @@ namespace perlin {
             HandleInjected(id, body);
             return;
         }
-        if (!IsReplay())
+        if (!Observers().replayMode)
             return;
         uint64_t actorId = 0;
         bool removed = false;

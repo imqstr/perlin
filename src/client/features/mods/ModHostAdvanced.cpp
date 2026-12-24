@@ -301,8 +301,8 @@ namespace perlin {
         std::vector<uint32_t> outgoing;
         collectPacketDrops(modAdv.outDrops, outgoing);
         if (deps.session) {
-            deps.session->SetDroppedPackets(std::move(incoming));
-            deps.session->SetDroppedOutgoing(std::move(outgoing));
+            deps.session->Observers().SetDroppedPackets(std::move(incoming));
+            deps.session->Observers().SetDroppedOutgoing(std::move(outgoing));
         }
     }
 }

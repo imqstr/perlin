@@ -443,7 +443,7 @@ namespace perlin::screen {
         t.bugs = i18n::TrOr("menu.reportBugs", "Report Bugs");
         t.lan = i18n::TrOr("menu.shareToLan", "Open to LAN");
         t.players = i18n::TrOr("gui.playerList", "Player List");
-        t.showReplay = live != nullptr && !preview && !live->IsReplay();
+        t.showReplay = live != nullptr && !preview && !live->Observers().replayMode;
         t.replayRecording = services.replay.Recording();
         t.replayStart = i18n::TrOr("perlin.replay.start", "Start Replay");
         t.replayStop = i18n::TrOr("perlin.replay.stop", "Stop Replay");

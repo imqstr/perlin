@@ -147,7 +147,7 @@ namespace perlin::selftest {
                 t.Check(session.ColumnSettled(0, 0), "the simulation fixture has a settled player column");
                 proto::PlayerAuthInputPacket sent;
                 bool captured = false;
-                session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+                session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                     if (id != proto::PlayerAuthInputPacket::kId)
                         return;
                     net::ReadStream stream(bytes.data(), bytes.size());
@@ -157,7 +157,7 @@ namespace perlin::selftest {
                 player.ReplayPlace(0, 64, 0);
                 Camera camera;
                 MovementProtocolTestAccess::Tick(player, session, manager, camera, world);
-                session.SetSentTap({});
+                session.Observers().SetSentTap({});
                 t.Check(captured, "a simulation tick emits a decodable auth-input packet");
                 t.Equal(sent.inputMode, proto::PlayerAuthInputPacketInputMode::GamePad,
                         "the packet reports the active physical gamepad");

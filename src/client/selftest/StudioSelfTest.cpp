@@ -155,7 +155,8 @@ namespace {
 
         explicit JavaServer(java::Version v) : version(v), session(v) {
             session.BeginReplay("Steve", "00000000-0000-0000-0000-000000000001", 1);
-            session.SetRecordTap(recorder.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
+            session.Observers().SetRecordTap(
+                recorder.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
         }
         bool Old() const {
             return version == java::Version::Release189;
@@ -279,7 +280,7 @@ namespace {
 
     void CheckJavaReplay(selftest::Checker& t, java::Version version) {
         JavaServer server(version);
-        t.Check(server.session.gameEdition() == SessionEdition::Java && server.session.IsReplay(),
+        t.Check(server.session.gameEdition() == SessionEdition::Java && server.session.Observers().replayMode,
                 "a Java replay session needs no connection");
         server.Join();
         server.Position(8, 80, 8);
@@ -359,11 +360,11 @@ namespace {
         entity::Entity other;
         t.Check(s->Entities().Find(7, other) && other.isPlayer && other.pos.x == 5 && other.name == "Alex",
                 "and the players where they stood");
-        std::vector<GameSession::ReplayClientEvent> events;
-        s->TakeReplayClientEvents(events);
+        std::vector<session::ReplayClientEvent> events;
+        s->Observers().TakeReplayClientEvents(events);
         t.Check(std::ranges::any_of(events,
                                     [](const auto& event) {
-                                        return event.kind == GameSession::ReplayClientEvent::Kind::Swing;
+                                        return event.kind == session::ReplayClientEvent::Kind::Swing;
                                     }),
                 "the swing is played back");
         const auto pose = r.controller.RecordedPose();
@@ -451,7 +452,7 @@ namespace perlin::selftest {
             t.Check(r.sessionReady.load() && r.session.get() != original,
                     "opening a replay installs a fresh ready session");
             t.Check(r.particleLevel == nullptr, "opening a replay drops the particle level");
-            t.Check(r.session != nullptr && r.session.get() != original && r.session->IsReplay(),
+            t.Check(r.session != nullptr && r.session.get() != original && r.session->Observers().replayMode,
                     "playback installs a replay session");
             t.Equal(r.retired.size(), size_t{1}, "the previous session is retired");
             t.Equal(r.host.Count("DeactivateTitle"), 1, "title screen is deactivated");
@@ -478,7 +479,8 @@ namespace perlin::selftest {
             r.controller.Seek(0);
             r.studio.Pump(0.0f);
             t.Equal(r.retired.size(), size_t{2}, "seeking restarts the session and retires the old one");
-            t.Check(r.session && r.session->IsReplay(), "the restarted session is still a replay session");
+            t.Check(r.session && r.session->Observers().replayMode,
+                    "the restarted session is still a replay session");
             t.Check(r.controller.TimeMs() <= 100.0, "seeking moves the playhead to the start");
 
             r.studio.FinishRecording("test");

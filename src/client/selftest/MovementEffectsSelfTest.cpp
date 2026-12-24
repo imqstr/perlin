@@ -49,7 +49,7 @@ namespace {
             MovementProtocolTestAccess::Initialize(session);
             MovementProtocolTestAccess::SettleColumn(session, 0, 0);
             Place(0);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::PlayerAuthInputPacket::kId)
                     return;
                 proto::PlayerAuthInputPacket packet;
@@ -60,7 +60,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Place(float vertical, bool grounded = false) {

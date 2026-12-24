@@ -166,7 +166,7 @@ namespace {
             session.InjectIncoming(ammo.kId, net::Encode(ammo));
             selftest::ReceiveHunger(session, 10);
             input.SetCaptured(true);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 net::ReadStream stream(body.data(), body.size());
                 if (id == proto::InventoryTransactionPacket::kId) {
                     proto::InventoryTransactionPacket packet;
@@ -203,7 +203,7 @@ namespace {
         }
 
         ~UseRig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Held(const proto::ItemV4& item, const std::string& name) {

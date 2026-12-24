@@ -222,7 +222,7 @@ namespace perlin::packs {
         GameSession* session = live && live->gameEdition() == SessionEdition::Java ? live : nullptr;
         std::string path;
         const bool offered = session && java::Of(*session).javaScreens.TakeDownloadedPack(path);
-        if (offered && path == javaServerPack && session->IsReplay()) {
+        if (offered && path == javaServerPack && session->Observers().replayMode) {
             // Seeking in a replay makes a new session with the pack that is already loaded.
             javaPackSession = session;
             java::Of(*session).javaScreens.PackApplied(true);

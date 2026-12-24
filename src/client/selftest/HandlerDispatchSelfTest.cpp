@@ -161,7 +161,7 @@ namespace {
         bedrock::GameSession session;
         session.BeginReplayMode("held-map", 7, kBedrockProtocol);
         int requests = 0;
-        session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+        session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
             if (id != proto::MapInfoRequestPacket::kId)
                 return;
             ++requests;
@@ -219,7 +219,7 @@ namespace {
               "locator map decorations retain signed positions and their rotation");
         session.RequestMapIfMissing(mapId);
         Check(requests == 1, "cached map pixels satisfy the held map request");
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
     }
 
     void PlayerJumpPackets() {
@@ -444,7 +444,7 @@ namespace {
         explicit InventoryRig(int protocol = perlin::kBedrockProtocol) {
             using namespace perlin;
             session.BeginReplayMode("inventory", 7, protocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id != proto::ItemStackRequestPacket::kId)
                     return;
                 proto::ItemStackRequestPacket packet;
@@ -466,7 +466,7 @@ namespace {
         }
 
         ~InventoryRig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Open(perlin::proto::WindowType type) {
@@ -573,7 +573,7 @@ namespace {
             hold(rig, server);
             std::vector<uint32_t> order;
             std::vector<uint8_t> markers;
-            rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != dragId && id != requestId)
                     return;
                 order.push_back(id);
@@ -1451,7 +1451,7 @@ namespace perlin::selftest {
             session.BeginReplayMode("cooldown", 7, kBedrockProtocol);
             std::vector<proto::TransactionUseItem> attempts;
             int cooldownEchoes = 0;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id == proto::ClientStartItemCooldownPacket::kId)
                     ++cooldownEchoes;
                 if (id != proto::InventoryTransactionPacket::kId)
@@ -1573,7 +1573,7 @@ namespace perlin::selftest {
             Inject(session, proto::ItemRegistryPacket{});
             Check(session.Cooldowns().Ticks("test:first") == 5,
                   "an ignored empty registry does not discard cooldown definitions");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
         {
             // Some networks resend only their custom items after the player spawns.

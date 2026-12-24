@@ -198,13 +198,13 @@ namespace perlin {
     }
 
     void java::GameSession::InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) {
-        if (!observers.replayMode)
+        if (!Observers().replayMode)
             return;
         java::Reader in{body};
-        ReplayClientEvent event;
+        perlin::session::ReplayClientEvent event;
         switch (id) {
         case 0x07: { // digging: start, abort and finish have the same numbers in both editions
-            event.kind = ReplayClientEvent::Kind::BlockAction;
+            event.kind = perlin::session::ReplayClientEvent::Kind::BlockAction;
             event.action = in.U8();
             in.Position(event.x, event.y, event.z);
             event.face = in.U8();
@@ -213,23 +213,23 @@ namespace perlin {
             break;
         }
         case 0x09:
-            event.kind = ReplayClientEvent::Kind::Hotbar;
+            event.kind = perlin::session::ReplayClientEvent::Kind::Hotbar;
             event.slot = in.U16();
             break;
         case 0x0a:
-            event.kind = ReplayClientEvent::Kind::Swing;
+            event.kind = perlin::session::ReplayClientEvent::Kind::Swing;
             event.offhand = in.Remaining() && in.U8() == 1;
             break;
         default:
             return;
         }
         if (in.ok)
-            observers.replayClientEvents.push_back(event);
+            Observers().replayClientEvents.push_back(event);
     }
 
     void java::GameSession::BeginReplay(const std::string& name, const std::string& uuid,
                                         uint64_t localRuntimeId) {
-        observers.replayMode = true;
+        Observers().replayMode = true;
         Connection().playerName = name;
         Movement().runtimeId = localRuntimeId;
         javaPlay.OpenReplay(name, uuid);
@@ -239,7 +239,7 @@ namespace perlin {
 
     void java::GameSession::HandleInjected(uint32_t id, const std::vector<uint8_t>& body) {
         java::Reader in{body};
-        if (IsReplay() && !javaPackets.Handle(id, in))
+        if (Observers().replayMode && !javaPackets.Handle(id, in))
             Log("replay", "skipped Java packet {} ({} bytes)", id, body.size());
     }
 

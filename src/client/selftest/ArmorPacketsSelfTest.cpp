@@ -47,7 +47,7 @@ namespace {
         Rig() {
             using namespace perlin;
             session.BeginReplayMode("armor", 7, kBedrockProtocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 using namespace proto;
                 ++sends;
                 net::ReadStream stream(body.data(), body.size());
@@ -78,7 +78,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void AckLatest() {

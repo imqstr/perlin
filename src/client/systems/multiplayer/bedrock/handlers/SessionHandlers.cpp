@@ -328,18 +328,18 @@ namespace perlin {
 
         game.On<PacketViolationWarningPacket>([this](const PacketViolationWarningPacket& p) {
             game.Stats().lastViolation = std::string("it could not read our ") +
-                                         game.PacketName(static_cast<uint32_t>(p.packetId)) + " packet (" +
+                                         proto::PacketName(static_cast<uint32_t>(p.packetId)) + " packet (" +
                                          p.reason.substr(0, 120) + ")";
             if (static_cast<int>(p.severity) >= 2)
                 game.Connection().report.SetDisconnect(
                     -1,
                     std::string("The server disconnected you: it rejected a packet from Perlin "
                                 "as invalid.\nPacket: ") +
-                        game.PacketName(static_cast<uint32_t>(p.packetId)) + "\n" + p.reason.substr(0, 200),
+                        proto::PacketName(static_cast<uint32_t>(p.packetId)) + "\n" + p.reason.substr(0, 200),
                     true);
             Log("bedrock", "VIOLATION type={} severity={} packet={} ({}) reason='{}'",
                 static_cast<int>(p.violationType), static_cast<int>(p.severity), p.packetId,
-                game.PacketName(static_cast<uint32_t>(p.packetId)), p.reason.substr(0, 200));
+                proto::PacketName(static_cast<uint32_t>(p.packetId)), p.reason.substr(0, 200));
         });
 
         game.OnPartial<StartGamePacket>([this](const StartGamePacket& p) {

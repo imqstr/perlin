@@ -164,7 +164,7 @@ namespace perlin::interaction {
         void HitBlock(const BreakingBlock& target, const std::string& blockName);
         void ShowBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName);
         void PlayRecordedActions(GameSession& live);
-        void PlayRecordedBlockAction(GameSession& live, const GameSession::ReplayClientEvent& event);
+        void PlayRecordedBlockAction(GameSession& live, const session::ReplayClientEvent& event);
         float RecordedBreakStep(GameSession& live);
         void TickRecordedMining(GameSession& live);
         JavaInteraction& Java(GameSession& live);

@@ -14,7 +14,7 @@ namespace perlin {
         if (game.Connection().Failed() || game.Connection().stage == session::ConnectionStage::Disconnected)
             return;
         if (game.Connection().InGame() && game.chunkPipeline.cacheStalled.exchange(false)) {
-            if (net && !net->IsLocalLoopback() && !game.IsReplay()) {
+            if (net && !net->IsLocalLoopback() && !game.Observers().replayMode) {
                 disableCacheForRetry = true;
                 Log("bedrock", "terrain blob delivery stalled; reconnecting with client cache disabled");
                 game.Connection().report.SetDisconnect(
@@ -47,7 +47,7 @@ namespace perlin {
         // Detect a stalled initial spawn independently of chat/entity traffic.
         // A slowly progressing world is not treated as a timeout.
         if (loading.startGameSeen && !loading.Initialized() && !loading.repeatSpawn && !world.dimAckPending &&
-            net && !net->IsLocalLoopback() && !game.IsReplay()) {
+            net && !net->IsLocalLoopback() && !game.Observers().replayMode) {
             const auto now = std::chrono::steady_clock::now();
             const int columns = loading.chunksReceived.load();
             const uint64_t sections = game.chunkPipeline.subChunksApplied.load();
@@ -71,13 +71,13 @@ namespace perlin {
         } else {
             terrainProgressAt = {};
         }
-        if (!game.IsReplay() && game.Connection().InGame() && loading.startGameSeen &&
+        if (!game.Observers().replayMode && game.Connection().InGame() && loading.startGameSeen &&
             loading.lastRequestedChunkRadius !=
                 session::RequestedStreamingRadius(loading.chunkRadius, net && net->IsLocalLoopback(),
                                                   loading.initializedSent))
             RequestChunkRadius();
         AcknowledgeDimensionIfReady();
-        if (!game.observers.replayMode && game.Connection().InGame() && !game.Connection().transferring &&
+        if (!game.Observers().replayMode && game.Connection().InGame() && !game.Connection().transferring &&
             !game.Connection().transferRequested && !game.Stats().diagLostLogged && net &&
             !net->HasLivenessTimeout()) {
             const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -141,7 +141,7 @@ namespace perlin {
                 const auto received = game.Stats().ReceiveTotals();
                 const uint64_t n = received.packets;
                 Log("net", "5s: {} packets (last id {} {}), state={}, time {}, chunks={}",
-                    (n - game.Stats().diagPrevPackets), received.lastId, game.PacketName(received.lastId),
+                    (n - game.Stats().diagPrevPackets), received.lastId, proto::PacketName(received.lastId),
                     static_cast<int>(game.Connection().stage.load()),
                     (world.timeTotal >= 0 ? "known" : "UNKNOWN"), loading.chunksReceived.load());
                 const auto stats = net->Stats();
@@ -175,7 +175,7 @@ namespace perlin {
                 const auto counts = game.Stats().PacketCounts();
                 std::string line;
                 for (const auto& [pid, c] : counts)
-                    line += " " + std::string(game.PacketName(pid)) + "=" + std::to_string(c);
+                    line += " " + std::string(proto::PacketName(pid)) + "=" + std::to_string(c);
                 Log("net", "totals by packet:{}", line);
                 Log("net", "latency requests={} replies={} failed={} txPackets={} initialized={}",
                     game.Stats().latencyRequests, game.Stats().latencyReplies,

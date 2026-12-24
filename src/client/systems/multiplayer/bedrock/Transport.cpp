@@ -12,7 +12,7 @@
 namespace perlin {
 
     bool bedrock::Session::Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable) {
-        auto& observers = game.observers;
+        auto& observers = game.Observers();
         auto& stats = game.Stats();
 
         if (packetId > wire::PacketHeader::kIdMask)
@@ -55,7 +55,7 @@ namespace perlin {
     }
 
     void bedrock::Session::StartBatchPipeline() {
-        if (!game.observers.replayMode && StartReceive())
+        if (!game.Observers().replayMode && StartReceive())
             Log("net", "ordered asynchronous receive codec enabled");
         else
             batchPipelineAttempted = true;
@@ -151,16 +151,16 @@ namespace perlin {
         const net::context::Settings codec = game.PacketCodecSettings();
         const net::context::ScopedSettings codecScope(codec);
         const uint64_t seen = game.Stats().ReceivedBedrockPacket(id, body.size());
-        if (game.observers.onPacket)
-            game.observers.onPacket(id, body);
-        if (game.observers.tapActive.load(std::memory_order_acquire)) {
-            std::lock_guard<std::mutex> tl(game.observers.tapMutex);
-            if (game.observers.recordTap)
-                game.observers.recordTap(injected ? recording::Injected : recording::Incoming, id, body);
+        if (game.Observers().onPacket)
+            game.Observers().onPacket(id, body);
+        if (game.Observers().tapActive.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> tl(game.Observers().tapMutex);
+            if (game.Observers().recordTap)
+                game.Observers().recordTap(injected ? recording::Injected : recording::Incoming, id, body);
         }
-        if (game.observers.dropActive.load(std::memory_order_acquire)) {
-            std::lock_guard<std::mutex> lk(game.observers.dropMutex);
-            if (std::ranges::find(game.observers.dropped, id) != game.observers.dropped.end())
+        if (game.Observers().dropActive.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> lk(game.Observers().dropMutex);
+            if (std::ranges::find(game.Observers().dropped, id) != game.Observers().dropped.end())
                 return;
         }
         if (!injected && game.Stats().ReceiveTotals().packets <= 12) {

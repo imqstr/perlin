@@ -198,7 +198,7 @@ namespace perlin::screen {
     void LoadingController::WorldChanged(TimePoint now) {
         const GameSession& session = *ports.Session();
         // Loading stops the clock of a replay, and with it the packets the loading waits for.
-        if (session.IsReplay())
+        if (session.Observers().replayMode)
             return;
         ports.CloseGameplayScreens();
         // Only a world the player was looking at leaves a picture to keep.

@@ -317,13 +317,13 @@ namespace perlin::replay {
     void Studio::Pump(float dt) {
         replayActorDelta = 0.0f;
         replayActorTicks = 0;
-        if (!replayCtl.Playing() || !session || !session->IsReplay())
+        if (!replayCtl.Playing() || !session || !session->Observers().replayMode)
             return;
         if (replayCtl.NeedsRestart()) {
             replayCtl.ClearRestart();
             const int64_t epoch = static_cast<int64_t>(replayCtl.SeekTargetMs()) / 1000;
-            bool keepWorld =
-                host.LoadingDone() && session->ReplayCanRewind(epoch) && session->ReplayRewindWorld(epoch);
+            bool keepWorld = host.LoadingDone() && session->NetLevel().CanRewindTo(epoch) &&
+                             session->ReplayRewindWorld(epoch);
             std::unique_ptr<GameSession> previousSession = std::move(session);
             particleLevel = nullptr;
             MakeSession();
@@ -368,7 +368,7 @@ namespace perlin::replay {
             dtMs,
             [s, worldFrom, java, version](const replay::Record& r) {
                 const bool retained = static_cast<double>(r.timeMs) < worldFrom;
-                s->ReplayRetainWorld(retained);
+                s->Observers().worldRetained = retained;
                 if (java ? IsJavaWorldPacket(version, r.id) : bedrock::IsReplayWorldPacket(r.id)) {
                     if (retained)
                         return;
@@ -718,7 +718,7 @@ namespace perlin::replay {
 
     void Studio::ToggleRecording(bool start) {
         if (start) {
-            if (!session || session->IsReplay() || !session->Connection().InGame() ||
+            if (!session || session->Observers().replayMode || !session->Connection().InGame() ||
                 session->Connection().transferring || replayCtl.Recording()) {
                 recordingError = "A live in-game session is required, and must not already be recording";
                 return;

@@ -95,7 +95,7 @@ namespace perlin::worldview {
             if (live) {
                 handFrame.map = [this, live](int64_t id) -> HandRenderer::FrameIn::MapPaper {
                     auto map = live->ServerUi().Map(id);
-                    if ((!map || map->pixels.empty()) && !live->IsReplay())
+                    if ((!map || map->pixels.empty()) && !live->Observers().replayMode)
                         live->RequestMapIfMissing(id);
                     if (!map)
                         return {};

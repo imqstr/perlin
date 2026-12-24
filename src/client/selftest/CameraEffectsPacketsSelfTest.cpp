@@ -24,12 +24,12 @@ namespace {
 
         Rig(selftest::Checker& checks, int protocol) : checks(checks), protocol(protocol) {
             session.BeginReplayMode("camera-effects", 7, protocol);
-            session.SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
+            session.Observers().SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
                 ++replies;
             });
         }
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         template <class Packet> std::vector<uint8_t> Body(const Packet& packet) {

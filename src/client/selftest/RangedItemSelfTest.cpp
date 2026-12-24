@@ -81,7 +81,7 @@ namespace {
 
         explicit Rig(int protocol) {
             session.BeginReplayMode("ranged-items", 7, protocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::InventoryTransactionPacket::kId)
                     return;
                 proto::InventoryTransactionPacket packet;
@@ -111,7 +111,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         template <class Packet> void Inject(const Packet& packet) {

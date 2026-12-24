@@ -52,7 +52,7 @@ namespace perlin {
     bool ClientApplication::syncEmbeddedPause() {
 #ifdef PERLIN_SINGLEPLAYER
         GameSession* live = OwnedSession();
-        const bool localWorld = inSingleplayer && live && !live->IsReplay() &&
+        const bool localWorld = inSingleplayer && live && !live->Observers().replayMode &&
                                 live->Loading().Initialized() && live->Connection().InGame();
         const bool paused = localWorld && pause.IsOpen();
         const bool applied = singleplayerServer.SetPaused(paused) && paused;

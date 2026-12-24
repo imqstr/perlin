@@ -50,7 +50,7 @@ namespace {
             MovementProtocolTestAccess::Place(player, state);
             session.Movement().SetPose(8, 64, 8, 0, 0);
             camera.yaw = 90;
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::PlayerAuthInputPacket::kId)
                     return;
                 proto::PlayerAuthInputPacket packet;
@@ -61,7 +61,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Update(std::vector<proto::PlayerAttributesEntry> entries, uint64_t tick, uint64_t actor = 7,

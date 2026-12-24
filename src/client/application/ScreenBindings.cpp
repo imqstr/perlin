@@ -43,7 +43,7 @@ namespace perlin {
             return claim(loadingController.Update(f.hud, f.fbW, f.fbH));
         };
         replayScreen.update = [this](Frame& f) {
-            if (!replayCtl.Playing() || !f.live || !f.live->IsReplay())
+            if (!replayCtl.Playing() || !f.live || !f.live->Observers().replayMode)
                 return Claim::None;
             if (replayStudio.Exporting())
                 replayStudio.ExportOverlay(f.hud, f.fbW, f.fbH);

@@ -187,15 +187,15 @@ namespace perlin {
         std::lock_guard commitLock(chunkPipeline.commitMutex);
         ServerUi().DropForms();
         chunkPipeline.CancelQueuedWork();
-        if (!observers.worldRetained) {
+        if (!Observers().worldRetained) {
             netLevel.Clear();
             blockEntities.Clear();
         }
         chunkPipeline.ResetTracking();
         chunkPipeline.ClearBlobWaits();
         {
-            std::lock_guard lock(observers.blobMutex);
-            observers.usedBlobs.clear();
+            std::lock_guard lock(Observers().blobMutex);
+            Observers().usedBlobs.clear();
         }
 
         std::lock_guard requestLock(chunkPipeline.requestMutex);

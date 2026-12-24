@@ -43,7 +43,7 @@ namespace {
         Rig(selftest::Checker& check, int protocol) : check(check) {
             session.BeginReplayMode("item-use-packets", 7, protocol);
             MovementProtocolTestAccess::SetUniqueId(session, 71);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
                 packetIds.push_back(id);
                 net::ReadStream stream(bytes.data(), bytes.size());
                 if (id == proto::ItemStackRequestPacket::kId) {
@@ -82,7 +82,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         template <class Packet> bool Inject(const Packet& packet) {

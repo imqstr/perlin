@@ -98,7 +98,7 @@ namespace perlin::selftest {
 
         std::vector<uint8_t> sent;
         int tapProtocol = 0, tapShield = 0;
-        older.SetSentTap([&](uint32_t, const auto& body) {
+        older.Observers().SetSentTap([&](uint32_t, const auto& body) {
             sent = body;
             tapProtocol = net::context::Protocol();
             tapShield = net::context::ShieldItemID();
@@ -112,7 +112,7 @@ namespace perlin::selftest {
                 "raw-send transport logging and callbacks bind their owning session");
 
         bool nestedRan = false;
-        current.SetSentTap([&](uint32_t, const auto& body) {
+        current.Observers().SetSentTap([&](uint32_t, const auto& body) {
             t.Check(net::context::Protocol() == kBedrockProtocol && body == currentWire,
                     "a nested send temporarily binds the other session");
         });
@@ -133,12 +133,12 @@ namespace perlin::selftest {
         // time. This fails if the override itself is process-global.
         std::barrier simultaneous(2);
         std::atomic<bool> oldConcurrent{false}, currentConcurrent{false};
-        older.SetSentTap([&](uint32_t, const auto& body) {
+        older.Observers().SetSentTap([&](uint32_t, const auto& body) {
             simultaneous.arrive_and_wait();
             oldConcurrent = net::context::Protocol() == oldProtocol && body == oldWire;
             simultaneous.arrive_and_wait();
         });
-        current.SetSentTap([&](uint32_t, const auto& body) {
+        current.Observers().SetSentTap([&](uint32_t, const auto& body) {
             simultaneous.arrive_and_wait();
             currentConcurrent = net::context::Protocol() == kBedrockProtocol && body == currentWire;
             simultaneous.arrive_and_wait();
@@ -155,10 +155,10 @@ namespace perlin::selftest {
         currentSender.join();
         t.Check(oldConcurrent && currentConcurrent, "simultaneous sessions keep independent thread bindings");
         t.Equal(net::context::Protocol(), 1001, "worker scopes do not change the main thread's default");
-        older.SetSentTap({});
-        current.SetSentTap({});
+        older.Observers().SetSentTap({});
+        current.Observers().SetSentTap({});
 
-        older.SetSentTap([&](uint32_t, const auto& body) {
+        older.Observers().SetSentTap([&](uint32_t, const auto& body) {
             sent = body;
             tapProtocol = net::context::Protocol();
         });
@@ -169,7 +169,7 @@ namespace perlin::selftest {
                     sent == oldWire && tapProtocol == oldProtocol,
                 "transport callbacks retain the encoding snapshot if the session profile changes");
         older.BeginReplayMode("older", 7, oldProtocol);
-        older.SetSentTap({});
+        older.Observers().SetSentTap({});
 
         Registry(older, 17);
         Registry(current, 99);
@@ -190,7 +190,7 @@ namespace perlin::selftest {
         net::context::SetShieldItemID(17);
         current.InjectIncoming(currentShield.kId, currentShieldWire);
         t.Check(oldShieldRead && currentShieldRead, "item decoding uses each session's shield registry ID");
-        older.SetSentTap([&](uint32_t, const auto& body) {
+        older.Observers().SetSentTap([&](uint32_t, const auto& body) {
             sent = body;
             tapShield = net::context::ShieldItemID();
         });
@@ -208,7 +208,7 @@ namespace perlin::selftest {
         Registry(older, -1);
         t.Check(older.SendRaw(play.kId, oldWire) && tapShield == -1,
                 "a replacement registry without a shield removes the previous session ID");
-        older.SetSentTap({});
+        older.Observers().SetSentTap({});
 
         proto::AnimatePacket swing;
         swing.actionId = proto::AnimatePacketActionId::SwingArm;
@@ -217,10 +217,9 @@ namespace perlin::selftest {
         swing.swingSource = "context";
         net::context::SetProtocol(kBedrockProtocol);
         older.InjectClientPacket(swing.kId, Wire(swing, oldProtocol));
-        std::vector<GameSession::ReplayClientEvent> clientEvents;
-        older.TakeReplayClientEvents(clientEvents);
-        t.Check(clientEvents.size() == 1 &&
-                    clientEvents[0].kind == GameSession::ReplayClientEvent::Kind::Swing,
+        std::vector<session::ReplayClientEvent> clientEvents;
+        older.Observers().TakeReplayClientEvents(clientEvents);
+        t.Check(clientEvents.size() == 1 && clientEvents[0].kind == session::ReplayClientEvent::Kind::Swing,
                 "outgoing replay packet decoding binds its recording's profile");
 
         proto::PlayerActionPacket direct;
@@ -235,12 +234,12 @@ namespace perlin::selftest {
             {proto::Action::StartBreak, {3, 65, 4}, 2}, {proto::Action::StartBreak, {5, 66, 6}, 3}};
         current.InjectClientPacket(input.kId, Wire(input, kBedrockProtocol));
         clientEvents.clear();
-        current.TakeReplayClientEvents(clientEvents);
+        current.Observers().TakeReplayClientEvents(clientEvents);
         t.Check(clientEvents.size() == 3, "direct and embedded replay actions are each dispatched once");
         if (clientEvents.size() == 3) {
             for (int i = 0; i < 3; ++i) {
                 const auto& event = clientEvents[static_cast<size_t>(i)];
-                t.Check(event.kind == GameSession::ReplayClientEvent::Kind::BlockAction &&
+                t.Check(event.kind == session::ReplayClientEvent::Kind::BlockAction &&
                             event.action == static_cast<uint32_t>(proto::Action::StartBreak) &&
                             event.x == 1 + 2 * i && event.y == 64 + i && event.z == 2 + 2 * i &&
                             event.face == i + 1,

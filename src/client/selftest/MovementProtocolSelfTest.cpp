@@ -35,7 +35,7 @@ namespace {
             MovementProtocolTestAccess::Initialize(session);
             session.Movement().SetPose(0, 64, 0, 0, 0);
             move.position[1] = 64;
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id == proto::ClientMovementPredictionSyncPacket::kId) {
                     ++predictionSyncs;
                     predictionSyncBody = bytes;
@@ -52,7 +52,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void Teleport(float x) {
@@ -93,7 +93,7 @@ namespace perlin::selftest {
         for (const int profile : {2193, kBedrockProtocol}) {
             Rig rig(profile);
             std::vector<std::vector<uint8_t>> replies;
-            rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id == proto::NetworkStackLatencyPacket::kId)
                     replies.push_back(bytes);
             });
@@ -103,7 +103,7 @@ namespace perlin::selftest {
             rig.session.InjectIncoming(id, {7, 0, 0, 0, 0, 0, 0, 0, 1});
             t.Check(replies == std::vector<std::vector<uint8_t>>{{192, 207, 106, 0, 0, 0, 0, 0, 1}},
                     "latency replies encode the native nanosecond timestamp and server flag");
-            rig.session.SetSentTap({});
+            rig.session.Observers().SetSentTap({});
         }
         {
             Rig rig;
@@ -111,7 +111,7 @@ namespace perlin::selftest {
             rig.session.Actions().SendMove(rig.move);
             const auto ticked = rig.attempts.back().position;
             std::vector<proto::TransactionTransactionDataCase1> sent;
-            rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                 proto::InventoryTransactionPacket packet;
                 net::ReadStream stream(bytes.data(), bytes.size());
                 if (id == packet.kId && proto::Read(stream, packet))

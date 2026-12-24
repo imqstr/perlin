@@ -16,10 +16,6 @@ namespace perlin {
         return netLevel.RewindTo(epoch);
     }
 
-    bool GameSession::ReplayCanRewind(int64_t epoch) const {
-        return netLevel.CanRewindTo(epoch);
-    }
-
     CameraEffects& GameSession::Camera() {
         return cameraEffects;
     }

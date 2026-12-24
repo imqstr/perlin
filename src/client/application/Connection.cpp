@@ -48,7 +48,7 @@ namespace perlin {
             auto joined = std::make_unique<java::GameSession>(version);
             if (version == java::Version::Release1201)
                 NameJavaBiomes(*joined, levelRenderer.get());
-            joined->SetRecordTap(
+            joined->Observers().SetRecordTap(
                 replayCtl.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
             session = std::move(joined);
         } else {
@@ -58,18 +58,18 @@ namespace perlin {
             else if (target.route == ConnectionTarget::Route::Server && versionOverride.protocol > 0 &&
                      versionOverride.server == options.server)
                 joined->Connection().SetProtocolOverride(versionOverride.protocol, versionOverride.version);
-            joined->SetRecordTap(replayCtl.NewSessionTap());
+            joined->Observers().SetRecordTap(replayCtl.NewSessionTap());
             joined->SetNetherNetSignaling(target.signaling);
             joined->SetPackDirectory(paths::DataDir() + "/server_packs");
             session = std::move(joined);
         }
-        session->SetPacketHandler([this](uint32_t id, const std::vector<uint8_t>& body) {
+        session->Observers().onPacket = [this](uint32_t id, const std::vector<uint8_t>& body) {
             if (!modHost.modWantPackets.load() || body.size() > 65536)
                 return;
             std::lock_guard lock(modHost.modMutex);
             if (modHost.modPackets.size() < 2000)
                 modHost.modPackets.emplace_back(id, body);
-        });
+        };
         session->Connection().SetPlayerName(options.playerName);
         session->Connection().friendLease = serverBrowser.FriendLease();
         session->Loading().SetChunkRadius(options.renderDistance);

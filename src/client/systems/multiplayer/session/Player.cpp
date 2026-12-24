@@ -3,7 +3,8 @@
 
 namespace perlin {
     bool GameSession::CanPlayEmotes() const {
-        return Rules().emotes && Connection().InGame() && !IsReplay() && !Connection().transferring;
+        return Rules().emotes && Connection().InGame() && !Observers().replayMode &&
+               !Connection().transferring;
     }
 
     int GameSession::GameType() const {

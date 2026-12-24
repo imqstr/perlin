@@ -44,7 +44,7 @@ namespace perlin {
             session.chunkPipeline.colPending.erase({x, z});
         }
         static void ReplayTransport(GameSession& session, bool available) {
-            session.observers.replayMode = available;
+            session.Observers().replayMode = available;
         }
         static void Reset(GameSession& session) {
             session.Movement().ResetProtocol();

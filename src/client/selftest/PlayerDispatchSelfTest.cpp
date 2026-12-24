@@ -74,7 +74,7 @@ namespace perlin::selftest::handler {
             session.SetInjectedTransport(std::move(transport));
             session.SetEmbeddedAccountCacheKey("selftest-uncached-microsoft-account");
             bool offlineLogin = false;
-            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id != proto::LoginPacket::kId)
                     return;
                 net::ReadStream stream(bytes.data(), bytes.size());
@@ -88,7 +88,7 @@ namespace perlin::selftest::handler {
             Check(offlineLogin,
                   "embedded solo sends an offline login when Microsoft's cached identity is missing");
             Check(!session.RequestReconnect(), "embedded solo never requests a remote reconnect");
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
         }
 
         void SkinConversion() {
@@ -386,7 +386,7 @@ namespace perlin::selftest::handler {
             auto& wireTransport = *transport;
             bedrock::GameSession session;
             session.SetInjectedTransport(std::move(transport));
-            session.SetRecordTap([&](int direction, uint32_t id, const auto& body) {
+            session.Observers().SetRecordTap([&](int direction, uint32_t id, const auto& body) {
                 if (direction == 0 && id == proto::SetDifficultyPacket::kId) {
                     ++recorded;
                     Check(body == std::vector<uint8_t>{3},
@@ -424,7 +424,7 @@ namespace perlin::selftest::handler {
                 session.BeginReplayMode("abilities", 7, protocol);
                 MovementProtocolTestAccess::SetUniqueId(session, 71);
                 int replies = 0;
-                session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+                session.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
                     ++replies;
                 });
                 UpdateAbilitiesPacket packet;
@@ -557,7 +557,7 @@ namespace perlin::selftest::handler {
                           session.Player().VFlySpeed() == 1 && session.Player().WalkSpeed() == .1f,
                       "abilities: replay replacement resets previous player overrides");
                 Check(replies == 0, "abilities: server updates and resets emit no unsolicited reply");
-                session.SetSentTap({});
+                session.Observers().SetSentTap({});
             }
         }
 

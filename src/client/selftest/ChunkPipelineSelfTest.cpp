@@ -37,9 +37,9 @@ namespace perlin {
             return session.chunkPipeline.blobWaits.size();
         }
         static std::vector<uint64_t> UsedBlobs(bedrock::GameSession& session) {
-            std::lock_guard lock(session.observers.blobMutex);
-            std::vector<uint64_t> used(session.observers.usedBlobs.begin(),
-                                       session.observers.usedBlobs.end());
+            std::lock_guard lock(session.Observers().blobMutex);
+            std::vector<uint64_t> used(session.Observers().usedBlobs.begin(),
+                                       session.Observers().usedBlobs.end());
             std::ranges::sort(used);
             return used;
         }
@@ -422,7 +422,7 @@ namespace {
     void CheckReentrantReaderCancellation(selftest::Checker& check) {
         Rig rig(check, 2193);
         std::atomic<bool> entered{false}, returned{false};
-        rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>&) {
+        rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>&) {
             if (id != proto::ClientCacheBlobStatusPacket::kId || entered.exchange(true))
                 return;
             proto::ContainerOpenPacket open;
@@ -439,7 +439,7 @@ namespace {
         ChunkPipelineTestAccess::StartWorker(rig.session, check, 1);
         rig.session.WaitChunkWorkIdle();
         ChunkPipelineTestAccess::StopWorker(rig.session);
-        rig.session.SetSentTap({});
+        rig.session.Observers().SetSentTap({});
         check.Check(
             entered && returned && !ChunkPipelineTestAccess::InventoryOpen(rig.session),
             "a worker-self world reader is cancelled observably without waiting or publishing partial UI");

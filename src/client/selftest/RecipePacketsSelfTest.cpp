@@ -75,7 +75,7 @@ namespace perlin::selftest {
         bedrock::GameSession session;
         session.BeginReplayMode("recipes", 7, kBedrockProtocol);
         int sends = 0;
-        session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+        session.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
             ++sends;
         });
         proto::ItemRegistryPacket registry;
@@ -156,7 +156,7 @@ namespace perlin::selftest {
         Check(sends > sendsBeforeStaleSelection &&
                   session.Carried().inventory.craft[0].name == "minecraft:oak_planks",
               "an unlocked recipe remains usable through the normal inventory request path");
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
         bedrock::GameSession crafting;
         crafting.BeginReplayMode("craft-maximum", 7, kBedrockProtocol);
         Inject(crafting, registry);
@@ -180,7 +180,7 @@ namespace perlin::selftest {
         ingredient.item.stackId = 99;
         Inject(crafting, ingredient);
         std::vector<proto::ItemStackRequest> requests;
-        crafting.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+        crafting.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
             if (id != proto::ItemStackRequestPacket::kId)
                 return;
             proto::ItemStackRequestPacket packet;
@@ -215,7 +215,7 @@ namespace perlin::selftest {
         Check(requests.size() == 2 && remaining.hotbar[1].count == 12 && remaining.craft[0].Empty() &&
                   remaining.output.Empty(),
               "with free space, shift-click crafts every remaining batch and clears the output");
-        crafting.SetSentTap({});
+        crafting.Observers().SetSentTap({});
 
         if (failures == 0)
             std::puts("recipe_packets_test: ok");

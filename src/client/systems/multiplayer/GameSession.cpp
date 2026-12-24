@@ -7,8 +7,4 @@ namespace perlin {
         Connection().Cancel();
         Disconnect();
     }
-
-    const char* GameSession::PacketName(uint32_t id) {
-        return proto::PacketName(id);
-    }
 }

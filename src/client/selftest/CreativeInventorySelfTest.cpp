@@ -120,7 +120,7 @@ namespace {
             options.guiScale = 1;
             hudState.mode = ui::GameMode::Creative;
             session.BeginReplayMode("creative-inventory", 7, protocol);
-            session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 ++sends;
                 net::ReadStream stream(body.data(), body.size());
                 if (id == proto::ItemStackRequestPacket::kId) {
@@ -151,7 +151,7 @@ namespace {
         }
 
         ~Rig() {
-            session.SetSentTap({});
+            session.Observers().SetSentTap({});
             hud.Overlay().Shutdown();
         }
 

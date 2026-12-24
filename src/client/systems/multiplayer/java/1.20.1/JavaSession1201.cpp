@@ -86,7 +86,7 @@ namespace perlin {
         for (uint32_t i = 0; i < count; ++i) {
             auto previous = game.javaPlay.chatHistory.Unpack(in);
             // A recording that starts in the middle of a session misses the earlier messages.
-            if (previous.empty() && !game.IsReplay())
+            if (previous.empty() && !game.Observers().replayMode)
                 return false;
 
             message.seen.push_back(std::move(previous));
@@ -115,7 +115,7 @@ namespace perlin {
         }
 
         // The recorded player's client has already verified the message.
-        if (game.IsReplay())
+        if (game.Observers().replayMode)
             visible = readable;
 
         if (game.javaPlay.chatHistory.Track(line.signature, visible)) {

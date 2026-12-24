@@ -452,12 +452,12 @@ namespace perlin {
     }
 
     bool bedrock::ChunkPipeline::FindBlob(uint64_t hash, std::vector<uint8_t>& out) {
-        const auto& replayBlobs = game.observers.replayBlobs;
+        const auto& replayBlobs = game.Observers().replayBlobs;
         return (replayBlobs && replayBlobs->Get(hash, out)) || BlobCache::Instance().Get(hash, out);
     }
 
     void bedrock::ChunkPipeline::KeepBlob(uint64_t hash, const std::vector<uint8_t>& blob) {
-        auto& observers = game.observers;
+        auto& observers = game.Observers();
         std::lock_guard lock(observers.blobMutex);
         observers.usedBlobs.insert(hash);
         if (observers.recordedBlobs)

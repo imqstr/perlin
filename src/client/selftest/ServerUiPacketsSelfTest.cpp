@@ -11,7 +11,7 @@ namespace perlin::selftest {
         session.BeginReplayMode("server-ui", 7, kBedrockProtocol);
         session.Inventory().SelectHotbarSlot(3);
         size_t replies = 0;
-        session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+        session.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
             ++replies;
         });
         const auto inject = [&]<class P>(const P& packet) {
@@ -140,7 +140,7 @@ namespace perlin::selftest {
         entity::Entity actor;
         t.Check(!session.Entities().FindUnique(99, actor), "locations do not spawn or transform an actor");
         t.Equal(replies, size_t{0}, "these clientbound UI packets generate no protocol reply");
-        session.SetSentTap({});
+        session.Observers().SetSentTap({});
         session.ServerUi().Reset();
         t.Check(!session.ServerUi().guiData.TakeNotice(notice) &&
                     session.ServerUi().PickItemFlash().slot == -1 &&
@@ -176,7 +176,7 @@ namespace perlin::selftest {
             std::vector<proto::ContainerClosePacket> closes;
             std::vector<std::vector<uint8_t>> warningBytes;
             bool decoded = true;
-            containers.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+            containers.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 net::ReadStream stream(body.data(), body.size());
                 if (id == proto::PacketViolationWarningPacket::kId) {
                     proto::PacketViolationWarningPacket warning;
@@ -289,25 +289,25 @@ namespace perlin::selftest {
                         !containers.Carried().TakeWorkbenchOpened() && !containers.Carried().ChestOpen(),
                     "session reset clears container lifecycle and pending UI-open/close signals");
             t.Check(decoded, "all container responses decode completely in the negotiated profile");
-            containers.SetSentTap({});
+            containers.Observers().SetSentTap({});
 
             bedrock::GameSession absent;
             size_t absentReplies = 0;
-            absent.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+            absent.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
                 ++absentReplies;
             });
             absent.InjectIncoming(open.kId, net::Encode(open));
             absent.InjectIncoming(close.kId, net::Encode(close));
             t.Check(!absent.Carried().window.open && absentReplies == 0,
                     "container packets before a local player exists do not establish state or reply");
-            absent.SetSentTap({});
+            absent.Observers().SetSentTap({});
         }
         {
             const auto previousProtocol = net::context::Protocol();
             bedrock::GameSession camera;
             camera.BeginReplayMode("camera-2193", 7, 2193);
             size_t cameraReplies = 0;
-            camera.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+            camera.Observers().SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
                 ++cameraReplies;
             });
             // Fade in immediately, hold for ten seconds, then fade out immediately.
@@ -326,7 +326,7 @@ namespace perlin::selftest {
             t.Equal(camera.Camera().Fov(70.0f), 90.0f,
                     "literal 2193 FOV with a registered uppercase name reaches camera state");
             t.Equal(cameraReplies, size_t{0}, "camera instructions do not invent a protocol reply");
-            camera.SetSentTap({});
+            camera.Observers().SetSentTap({});
             net::context::SetProtocol(previousProtocol);
         }
         return t.Finish();
