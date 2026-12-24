@@ -16,6 +16,7 @@ namespace perlin {
 
         constexpr uint16_t kResolved = 0x8000, kShaped = 0x1000;
         constexpr uint8_t kUnknown = 0xFF;
+        constexpr size_t kMaxEdits = 256;
         constexpr std::array<uint8_t, kCells> kOneBlock{};
 
         inline int CellOf(int lx, int y, int lz) {
@@ -166,6 +167,7 @@ namespace perlin {
         std::array<int16_t, kColumns> columnLit{}; // lowest row where it is above 1
         std::array<uint8_t, kColumns> columnKnown{};
 
+        std::vector<uint32_t> edits; // see EditAt
         std::vector<uint32_t> increase, decrease;
         std::array<std::vector<uint32_t>, kMaxLight + 1> byLevel;
     };
@@ -196,9 +198,10 @@ namespace perlin {
         return bytes;
     }
 
-    void LightStore::Prepare(const ChunkMap& chunks, const ChunkPos& pos, bool selfPresent,
+    bool LightStore::Prepare(const ChunkMap& chunks, const ChunkPos& pos, bool selfPresent,
                              const Chunk* self) {
         Work& w = *work;
+        bool complete = true;
         for (int dz = 0; dz < 3; dz++)
             for (int dx = 0; dx < 3; dx++) {
                 const int i = dz * 3 + dx;
@@ -218,8 +221,13 @@ namespace perlin {
                 // missing chunk is in the window), and it pulls this chunk's light in when it is lit.
                 const auto lit = columns.find(p);
                 const auto it = chunks.find(p);
-                if (lit == columns.end() || it == chunks.end() || lit->second.version != it->second.version)
+                if (lit == columns.end())
                     continue;
+                if (it == chunks.end() || lit->second.version != it->second.version) {
+                    lit->second.missedUpdate = true;
+                    complete = false;
+                    continue;
+                }
                 w.chunk[i] = &it->second;
                 w.col[i] = &lit->second;
                 w.present[i] = true;
@@ -229,9 +237,56 @@ namespace perlin {
         w.columnKnown.fill(0);
         w.increase.clear();
         w.decrease.clear();
+        return complete;
+    }
+
+    bool LightStore::MissedUpdateNear(const ChunkPos& pos) const {
+        for (int dz = -2; dz <= 2; dz++)
+            for (int dx = -2; dx <= 2; dx++) {
+                const auto lit = columns.find({pos.x + dx, pos.z + dz});
+                if (lit != columns.end() && lit->second.missedUpdate)
+                    return true;
+            }
+        return false;
     }
 
     namespace {
+        // An edited cell of the chunk. In order, column after column and each from the top.
+        constexpr uint32_t EditAt(int xz, int row) {
+            return static_cast<uint32_t>(xz << 9 | (kHeight - 1 - row));
+        }
+        constexpr int ColumnOf(uint32_t edit) {
+            return static_cast<int>(edit >> 9);
+        }
+        constexpr int RowOf(uint32_t edit) {
+            return kHeight - 1 - static_cast<int>(edit & 511);
+        }
+
+        // visit(cell, old block, new block) for the cells that differ, until it returns false.
+        template <class Visit>
+        bool VisitChanges(const ChunkSection* from, const ChunkSection* to, Visit&& visit) {
+            static const ChunkSection air;
+            const SectionBlocks& before = from ? *from : air;
+            const SectionBlocks& after = to ? *to : air;
+            if (from == to || (before.Uniform() && after.Uniform() && before.uniform == after.uniform))
+                return true;
+            const uint8_t* was = before.blocks.Indices();
+            const uint8_t* is = after.blocks.Indices();
+            const auto &one = before.blocks.Palette(), &other = after.blocks.Palette();
+            const bool sameIndices =
+                was && is &&
+                std::equal(one.begin(), one.begin() + std::min(one.size(), other.size()), other.begin());
+            for (int row = 0; row < kCells; row += 16) {
+                if (sameIndices && std::memcmp(was + row, is + row, 16) == 0)
+                    continue;
+                for (int cell = row; cell < row + 16; cell++)
+                    if (before.Block(cell) != after.Block(cell) &&
+                        !visit(cell, before.Block(cell), after.Block(cell)))
+                        return false;
+            }
+            return true;
+        }
+
         // Everything the propagation reads and writes, over the prepared scratch.
         template <class Work> class Access {
         public:
@@ -305,9 +360,11 @@ namespace perlin {
             int Emission(const Section& sec, int cell) const {
                 return (props[Id(sec, cell)] >> 8) & 15;
             }
-            const FaceOcclusion* Shape(const Section& sec, int cell) const {
-                const uint16_t id = Id(sec, cell);
+            const FaceOcclusion* ShapeOf(uint16_t id) const {
                 return props[id] & kShaped ? registry.Occlusion(id) : nullptr;
+            }
+            const FaceOcclusion* Shape(const Section& sec, int cell) const {
+                return ShapeOf(Id(sec, cell));
             }
 
             // As ChunkLighting's Occluded: light passing from one cell into the next through a face both shapes cover.
@@ -378,6 +435,15 @@ namespace perlin {
                 return sky;
             }
 
+            // What is left of the falling sky in a cell with this block under another.
+            int FallenSky(int level, uint16_t above, uint16_t id) {
+                const int cost = Resolve(id) & 0xFF;
+                const bool shaped = (Resolve(above) | Resolve(id)) & kShaped;
+                if (cost >= kMaxLight || (shaped && FaceOcclusion::Occludes(ShapeOf(above), 0, ShapeOf(id))))
+                    return 0;
+                return std::max(0, level - cost);
+            }
+
             // The highest row of a column that a chunk holds below full sky.
             int StoredSkyTop(int slot, int xz) const {
                 const auto& col = *w.col[slot];
@@ -446,11 +512,13 @@ namespace perlin {
         Column old;
         const auto lit = columns.find(pos);
         const bool relit = lit != columns.end();
+        // With light that a chunk nearby still has to take back, only a fresh start is certain.
+        bool edit = now && relit && registry.Settled() && !MissedUpdateNear(pos);
         if (relit) {
             old = std::move(lit->second);
             columns.erase(lit);
         }
-        Prepare(chunks, pos, now != nullptr, now);
+        edit &= Prepare(chunks, pos, now != nullptr, now);
         Work& w = *work;
         // Opacity and emission are asked of the registry afresh for each update, as ChunkLighting does
         // for each window (its answers can change while names and packs load).
@@ -458,15 +526,70 @@ namespace perlin {
             props[id] = 0;
         seenIds.clear();
         Access a(w, props, seenIds, registry);
-        for (int channel = 0; channel < 2; channel++) {
+        std::vector<uint32_t>& edits = w.edits;
+        edits.clear();
+        for (int s = 0; edit && s < kSections; s++)
+            edit =
+                VisitChanges(old.blocks[static_cast<size_t>(s)].get(), now->Section(s),
+                             [&](int cell, uint16_t before, uint16_t after) {
+                                 const uint16_t was = a.Resolve(before), is = a.Resolve(after);
+                                 if (was != is || ((is & kShaped) && a.ShapeOf(before) != a.ShapeOf(after)))
+                                     edits.push_back(EditAt(cell & 255, s * 16 + (cell >> 8)));
+                                 return edits.size() <= kMaxEdits;
+                             });
+        std::ranges::sort(edits);
+        if (edit) {
+            w.col[kCentre]->cells = old.cells;
+            w.col[kCentre]->uniform = old.uniform;
+            w.col[kCentre]->dirtySections = old.dirtySections;
+        }
+        const bool light = !edit || !edits.empty();
+        for (int channel = 0; light && channel < 2; channel++) {
             std::vector<uint32_t>& inc = w.increase;
             std::vector<uint32_t>& dec = w.decrease;
             inc.clear();
             dec.clear();
 
             // 1. What this chunk lit before leaves its neighbours: each border cell's old light is taken out
-            //    of the cells next to it, and of everything those lit in turn.
-            for (int s = 0; s < kSections; s++) {
+            //    of the cells next to it, and of everything those lit in turn. After an edit only the cells
+            //    that it changed, or that the sky reaches differently, start this.
+            const auto restart = [&](int xz, int row, int source) {
+                const Node node{kCentre, row >> 4, (row & 15) * 256 + xz};
+                const uint8_t packed = a.Get(node);
+                dec.push_back(Pack(node) | static_cast<uint32_t>(Channel(packed, channel)) << kNodeBits);
+                a.Set(node, WithChannel(packed, channel, source));
+                if (source > 1)
+                    inc.push_back(Pack(node));
+            };
+            if (edit && channel == 1) {
+                for (const uint32_t at : edits) {
+                    const int xz = ColumnOf(at), row = RowOf(at);
+                    restart(xz, row, a.Emission(a.SectionAt(kCentre, row >> 4), (row & 15) * 256 + xz));
+                }
+            } else if (edit) {
+                const auto blockBefore = [&](int xz, int row) {
+                    const ChunkSection* section = old.blocks[static_cast<size_t>(row >> 4)].get();
+                    return section ? section->Block((row & 15) * 256 + xz) : uint16_t(0);
+                };
+                for (auto next = edits.begin(); next != edits.end();) {
+                    const int xz = ColumnOf(*next);
+                    const uint8_t* sky = a.ColumnSky(kCentre, xz);
+                    int row = RowOf(*next);
+                    int before = row < kHeight - 1 ? sky[row + 1] : kMaxLight;
+                    for (; row >= 0; row--) {
+                        const uint16_t id = blockBefore(xz, row);
+                        before = row < kHeight - 1 ? a.FallenSky(before, blockBefore(xz, row + 1), id)
+                                                   : std::max(0, before - (a.Resolve(id) & 0xFF));
+                        const bool edited = next != edits.end() && *next == EditAt(xz, row);
+                        next += edited;
+                        if (edited || before != sky[row])
+                            restart(xz, row, sky[row]);
+                        else if (next == edits.end() || ColumnOf(*next) != xz)
+                            break;
+                    }
+                }
+            }
+            for (int s = 0; !edit && s < kSections; s++) {
                 const auto section = static_cast<size_t>(s);
                 // Only a neighbour that is darker than the border, and not dark, can have its light from here.
                 const auto feeds = [&](const Side& side, int cell, int from) {
@@ -502,7 +625,7 @@ namespace perlin {
                 const Node node = Unpack(dec[head]);
                 for (const int dir : kSteps) {
                     Node next = node;
-                    if (!next.Step(dir) || next.slot == kCentre || !w.present[next.slot])
+                    if (!next.Step(dir) || (next.slot == kCentre && !edit) || !w.present[next.slot])
                         continue;
                     const uint8_t packed = a.Get(next);
                     const int level = Channel(packed, channel);
@@ -517,7 +640,7 @@ namespace perlin {
                         }
                         if (source > 1)
                             inc.push_back(Pack(next));
-                    } else if (node.slot != kCentre) {
+                    } else if (edit || node.slot != kCentre) {
                         // Lit from elsewhere: it lights the darkened cells again. (Next to the chunk itself
                         // this is not needed: the chunk is lit afresh and takes in its border below.)
                         inc.push_back(Pack(next));
@@ -526,7 +649,7 @@ namespace perlin {
             }
 
             // 2. The chunk's own light, from its sources, and what flows in from the neighbours' borders.
-            if (now) {
+            if (now && !edit) {
                 Column& self = *w.col[kCentre];
                 if (channel == 0) {
                     // Sky: the falling column, stored section by section (uniform where it can be).
@@ -659,6 +782,8 @@ namespace perlin {
             self.Compact(latestSections);
             self.version = now->version;
             self.borderVersion = now->borderVersion;
+            for (int s = 0; s < kSections; s++)
+                self.blocks[static_cast<size_t>(s)] = now->SharedSection(kMinY + s * 16);
             // Light outside depends on this chunk only through its border. A block changed on the border
             // already makes the neighbours draw again.
             if (relit && old.borderVersion == now->borderVersion && !self.SameBorder(old))

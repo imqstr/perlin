@@ -72,7 +72,8 @@ namespace perlin {
         }
         const FaceOcclusion* Occlusion(uint16_t id) const;
         void Invalidate();
-        bool HasRules() const;
+        // Whether an answer holds until Generation changes.
+        bool Settled() const;
         // Changes whenever an answer of Resolve or Occlusion may have changed.
         uint64_t Generation() const {
             return generation.load(std::memory_order_acquire);

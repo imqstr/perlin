@@ -15,10 +15,11 @@ namespace perlin {
     //
     // ChunkLighting::Compute lights a 48x48 window (the chunk and its eight neighbours) for every mesh, so each
     // chunk's light is worked out nine times over and again whenever a neighbour arrives. Here each chunk is lit
-    // once when it arrives or changes: its own sources are flooded, the light already in its neighbours flows in,
-    // light that leaves it flows out (at most 15 blocks, so into the eight neighbours only), and when it changes or
-    // goes away the light that came from it is taken back out first. The values are the same fixed point the
-    // window gives (tests/world/light_store_selftest.cpp checks them against it), so meshes do not change.
+    // once when it arrives: its own sources are flooded, the light already in its neighbours flows in, light that
+    // leaves it flows out (at most 15 blocks, so into the eight neighbours only), and when it goes away the light
+    // that came from it is taken back out first. An edit does the same for the cells it changed. The values are
+    // the same fixed point the window gives (tests/world/light_store_selftest.cpp checks them against it), so
+    // meshes do not change.
     //
     // Except for ExtractMesh, callers hold level.mutex. The store lives in
     // Level::lightCache, which Clear and TakeFrom drop.
@@ -82,9 +83,13 @@ namespace perlin {
             uint64_t version = 0;
             uint64_t borderVersion = 0;
             uint32_t dirtySections = 0;
+            // A chunk next to it was lit while this one was out of date.
+            bool missedUpdate = false;
             static_assert(kSections <= 32);
             std::array<std::shared_ptr<Cells>, kSections> cells;
             std::array<uint8_t, kSections> uniform{};
+            // What the light was worked out from.
+            std::array<std::shared_ptr<const ChunkSection>, kSections> blocks;
             uint8_t Get(int section, int cell) const {
                 const auto& own = cells[static_cast<size_t>(section)];
                 return own ? (*own)[static_cast<size_t>(cell)] : uniform[static_cast<size_t>(section)];
@@ -98,10 +103,12 @@ namespace perlin {
         void CheckGeneration();
         void Sync(const Level& level, const ChunkPos& pos);
         void ExtractRows(const ChunkPos& pos, int yLo, int yHi, ChunkLighting::Result& out) const;
-        // Lights the chunk at pos afresh from `now`, or takes it away when now is null.
+        // Brings the light of the chunk at pos up to `now`, or takes it away when now is null.
         using ChunkMap = decltype(Level::chunks);
         void Update(const ChunkMap& chunks, const ChunkPos& pos, const Chunk* now);
-        void Prepare(const ChunkMap& chunks, const ChunkPos& pos, bool selfPresent, const Chunk* self);
+        // False when a lit chunk around pos is out of date.
+        bool Prepare(const ChunkMap& chunks, const ChunkPos& pos, bool selfPresent, const Chunk* self);
+        bool MissedUpdateNear(const ChunkPos& pos) const;
 
         std::unordered_map<ChunkPos, Column, ChunkPosHash> columns;
         SharedSections latestSections;

@@ -131,6 +131,8 @@ protected:
         registry.SetCustom("minecraft:water", 0, 2);
         registry.SetCustom("minecraft:glass", 0, 0);
         registry.SetCustom("minecraft:stone_slab", 0, 0);
+        // As in the game, where an edit then relights only what it changed.
+        registry.LoadRules("{}");
         registry.SetDerivedOpacity([](uint16_t id) {
             return id == 0 ? 0 : 15;
         });
@@ -299,6 +301,39 @@ TEST_F(LightStoreTest, EqualChunksKeepTheirOwnLight) {
     compare("a hole next door");
     level.SetBlock(1, 4, 8, 0);
     compare("without the torch");
+}
+
+TEST_F(LightStoreTest, EditsReachFarBelowAndNextDoor) {
+    Level level;
+    const std::vector<uint16_t> stone(4096, kStone);
+    std::vector<ChunkPos> present;
+    for (int cx = -1; cx <= 1; cx++)
+        for (int cz = -1; cz <= 1; cz++) {
+            level.EnsureChunk(cx, cz);
+            level.SetSubChunk(cx, cz, 0, stone.data());
+            level.MarkComplete(cx, cz);
+            present.push_back({cx, cz});
+        }
+    const auto compare = [&](const char* when) {
+        for (const ChunkPos& pos : present)
+            Compare(level, pos, when);
+    };
+    compare("a stone floor");
+    for (const uint16_t roof : {kStone, kSlab, kWater, kLeaves, uint16_t(0)}) {
+        level.SetBlock(8, 200, 8, roof);
+        level.SetBlock(8, Chunk::MIN_Y + Chunk::HEIGHT - 1, 8, roof);
+        compare("a roof high above");
+        for (int y = 15; y >= 0; y--)
+            level.SetBlock(15, y, 8, y % 5 ? 0 : roof);
+        compare("a shaft on the border");
+        for (int y = 15; y >= 0; y--)
+            level.SetBlock(15, y, 8, kStone);
+        level.SetBlock(16, 8, 8, kTorch);
+        level.SetBlock(15, 8, 8, 0);
+        compare("both sides of the border at once");
+        level.SetBlock(16, 8, 8, kStone);
+        compare("the torch walled up");
+    }
 }
 
 TEST_F(LightStoreTest, ForgetsUnloadedChunks) {

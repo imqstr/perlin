@@ -165,9 +165,9 @@ namespace perlin {
         generation.fetch_add(1, std::memory_order_acq_rel);
     }
 
-    bool LightRegistry::HasRules() const {
+    bool LightRegistry::Settled() const {
         std::shared_lock lock(mutex);
-        return rulesLoaded;
+        return rulesLoaded && derivedOpacity;
     }
 
     void LightRegistry::ParseRules(json::View section, std::vector<Rule>& rules,
