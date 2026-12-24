@@ -51,6 +51,10 @@ namespace perlin {
             std::unordered_map<std::string, mz_uint> index;
             std::string label;
             PackOptions options;
+            // The Java sheet that pictures were cut from last, until other textures no longer need it.
+            std::string sheetPath;
+            Texture sheet;
+            int loadsWithoutSheet = 0;
         };
         std::vector<std::unique_ptr<Layer>> layers;
         std::string serverOverlay;
@@ -491,18 +495,51 @@ namespace perlin {
                    out.width > 0 && out.height > 0;
         }
 
+        constexpr size_t kLargestKeptSheet = 16u << 20;
+        constexpr int kLoadsUntilSheetGoes = 256;
+
+        const Texture* JavaSheet(TexturePack::Impl::Layer& l, const std::string& path, Texture& scratch) {
+            if (l.sheetPath != path) {
+                if (!LoadJavaFile(l, path, scratch))
+                    return nullptr;
+                if (scratch.pixels.size() > kLargestKeptSheet)
+                    return &scratch;
+                l.sheet = std::move(scratch);
+                l.sheetPath = path;
+            }
+            l.loadsWithoutSheet = 0;
+            return &l.sheet;
+        }
+
+        void ReleaseUnusedSheet(TexturePack::Impl::Layer& l) {
+            if (l.sheetPath.empty() || ++l.loadsWithoutSheet < kLoadsUntilSheetGoes)
+                return;
+            l.sheetPath.clear();
+            l.sheet = {};
+        }
+
         bool LoadJava(TexturePack::Impl::Layer& l, const std::string& rel, Texture& out) {
+            Texture scratch;
             if (javapack::Compose(
                     rel,
-                    [&](const std::string& path, Texture& sheet) {
-                        return LoadJavaFile(l, path, sheet);
+                    [&](const std::string& path, Texture& copy) {
+                        const Texture* sheet = JavaSheet(l, path, scratch);
+                        if (sheet)
+                            copy = *sheet;
+                        return sheet != nullptr;
                     },
                     out))
                 return true;
             for (const javapack::Source& source : javapack::Sources(rel)) {
-                Texture sheet;
-                if (LoadJavaFile(l, source.path, sheet) && javapack::Crop(sheet, source, out))
+                if (source.Whole()) {
+                    if (LoadJavaFile(l, source.path, scratch)) {
+                        out = std::move(scratch);
+                        return true;
+                    }
+                } else if (const Texture* sheet = JavaSheet(l, source.path, scratch);
+                           sheet && javapack::Crop(*sheet, source, out)) {
                     return true;
+                }
             }
             return false;
         }
@@ -521,6 +558,8 @@ namespace perlin {
                 UpgradeLegacySkinTexture(out);
             return true;
         };
+        for (const auto& l : impl->layers)
+            ReleaseUnusedSheet(*l);
         for (size_t i = 0; i < impl->layers.size(); ++i) {
             const auto& l = impl->layers[i];
             for (const auto& rel : paths)

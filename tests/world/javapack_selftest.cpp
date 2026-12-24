@@ -244,6 +244,49 @@ TEST_F(JavaPackTest, SlicesHighResolutionSheets) {
     EXPECT_TRUE(Pixel(t, 20, 20, 7, 8, 9));
 }
 
+TEST_F(JavaPackTest, PicturesComeFromTheSheetOfTheOpenPack) {
+    Image icons(256, 256);
+    icons.fill(52, 0, 9, 9, 1, 2, 3);
+    WriteFile(tmp / "packs/Other/assets/minecraft/textures/gui/icons.png", icons.png());
+    const auto heart = [&](unsigned r, unsigned g, unsigned b) {
+        Texture t;
+        EXPECT_TRUE(pack.Load("textures/ui/heart.png", t));
+        EXPECT_EQ(t.width, 9);
+        EXPECT_TRUE(Pixel(t, 4, 4, r, g, b));
+    };
+    std::string error;
+    EXPECT_TRUE(pack.Open((tmp / "packs").string(), "Java.zip", error));
+    heart(250, 10, 10);
+    Texture t;
+    EXPECT_TRUE(pack.Load("textures/ui/hotbar_3.png", t));
+    EXPECT_TRUE(Pixel(t, 5, 5, 200, 0, 0));
+    heart(250, 10, 10);
+    for (int i = 0; i < 300; i++)
+        EXPECT_TRUE(pack.Load("textures/blocks/stone.png", t));
+    heart(250, 10, 10);
+    EXPECT_TRUE(pack.Open((tmp / "packs").string(), "Other", error));
+    heart(1, 2, 3);
+    EXPECT_TRUE(pack.OpenStack((tmp / "packs").string(), {"Java.zip", "Other"}, error));
+    heart(250, 10, 10);
+}
+
+TEST(JavaPack, ReadsASheetOnceForAllItsPieces) {
+    int reads = 0;
+    Texture tabs;
+    EXPECT_TRUE(javapack::Compose(
+        "textures/ui/screen_creative_tabs.png",
+        [&](const std::string&, Texture& sheet) {
+            reads++;
+            sheet = {256, 256, std::vector<unsigned char>(256 * 256 * 4, 77)};
+            return true;
+        },
+        tabs));
+    EXPECT_EQ(reads, 1);
+    EXPECT_EQ(tabs.width, 26 * 7);
+    EXPECT_EQ(tabs.height, 32 * 4);
+    EXPECT_TRUE(Pixel(tabs, 26 * 7 - 1, 32 * 4 - 1, 77, 77, 77));
+}
+
 TEST_F(JavaPackTest, HybridPacksUseBothLayouts) {
     const auto roots = packroots::Discover(
         {"manifest.json", "textures/blocks/stone.png", "assets/minecraft/textures/block/oak_planks.png",

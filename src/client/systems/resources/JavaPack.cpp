@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <map>
 #include <string_view>
 #include <unordered_map>
 
@@ -722,20 +723,22 @@ namespace perlin::javapack {
             Texture result;
             bool any = false;
             int k = 0;
-            std::vector<Texture> sheets(pieces.size());
-            for (size_t i = 0; i < pieces.size(); i++)
-                if (load(pieces[i].path, sheets[i]) && sheets[i].width > 0 && sheets[i].height > 0) {
-                    const int sheetBase = pieces[i].sw ? 256 : std::max(1, pieces[i].dw);
-                    k = std::max(k, ScaleFor(sheets[i], sheetBase));
-                }
+            std::map<std::string_view, Texture> sheets;
+            for (const Piece& piece : pieces) {
+                const auto [entry, added] = sheets.try_emplace(piece.path);
+                Texture& sheet = entry->second;
+                if (added && !(load(piece.path, sheet) && sheet.width > 0 && sheet.height > 0))
+                    sheet = {};
+                if (sheet.width > 0)
+                    k = std::max(k, ScaleFor(sheet, piece.sw ? 256 : std::max(1, piece.dw)));
+            }
             if (!k)
                 return false;
             result.width = baseW * k;
             result.height = baseH * k;
             result.pixels.assign(static_cast<size_t>(result.width) * result.height * 4, 0);
-            for (size_t i = 0; i < pieces.size(); i++) {
-                const Piece& p = pieces[i];
-                const Texture& sheet = sheets[i];
+            for (const Piece& p : pieces) {
+                const Texture& sheet = sheets.at(p.path);
                 if (sheet.width <= 0)
                     continue;
                 int sx = 0, sy = 0, sw = sheet.width, sh = sheet.height;
