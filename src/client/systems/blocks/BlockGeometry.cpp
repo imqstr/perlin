@@ -545,9 +545,17 @@ namespace perlin {
     void BlockGeometry::CutCustomSheets(const std::string& root, const FetchFn& fetch) {
         std::unique_lock lock(mutex);
         for (auto& [name, block] : blocks)
-            if (!block.cut)
+            if (!block.cut) {
                 block.cut = CutSheets(block, root, fetch);
-        byId.clear();
+                ForgetBaked(block);
+            }
+        withoutModel.clear();
+    }
+
+    void BlockGeometry::ForgetBaked(Block& block) {
+        for (const uint16_t id : block.baked)
+            byId.erase(id);
+        block.baked.clear();
     }
 
     std::vector<ModelQuad> BlockGeometry::Bake(const Geometry& g, const Components& c) const {
@@ -766,6 +774,7 @@ namespace perlin {
         blocks.clear();
         geometries.clear();
         byId.clear();
+        withoutModel.clear();
         loadedPacks.clear();
         terrainKey.clear();
         customTerrain.clear();
@@ -789,8 +798,10 @@ namespace perlin {
             if (std::ranges::find(loadedPacks, root) == loadedPacks.end()) {
                 loadedPacks.push_back(root);
                 LoadGeometries(root + "/models");
-                for (auto& [other, block] : blocks)
+                for (auto& [other, block] : blocks) {
                     block.cut = false;
+                    ForgetBaked(block);
+                }
             }
         }
         if (key != terrainKey) {
@@ -832,11 +843,13 @@ namespace perlin {
                 block.perms.emplace_back(p["condition"].str(), std::move(c));
             }
         }
+        if (const auto known = blocks.find(name); known != blocks.end())
+            ForgetBaked(known->second);
         if (any)
             blocks[name] = std::move(block);
         else
             blocks.erase(name);
-        byId.clear();
+        withoutModel.clear();
     }
 
     const BlockGeometry::Geometry* BlockGeometry::ResolveGeometry(const std::string& identifier) const {
@@ -890,14 +903,12 @@ namespace perlin {
         std::shared_lock readLock(mutex);
         if (blocks.empty())
             return nullptr;
-        {
-            auto it = byId.find(localId);
-            if (it != byId.end())
-                return it->second;
-        }
+        if (const auto it = byId.find(localId); it != byId.end())
+            return it->second;
+        if (withoutModel.contains(localId))
+            return nullptr;
         const auto& registry = BlockRegistry::Instance();
-        const std::string name = registry.Name(localId);
-        const ModelEntry* result = nullptr;
+        const std::string& name = registry.Name(localId);
         ModelEntry pending;
         bool havePending = false;
         auto bit = blocks.find(name);
@@ -983,11 +994,14 @@ namespace perlin {
         }
         readLock.unlock();
         std::unique_lock lock(mutex);
-        if (havePending) {
-            storage.push_back(std::move(pending));
-            result = &storage.back();
+        if (!havePending) {
+            withoutModel.insert(localId);
+            return nullptr;
         }
+        const ModelEntry* result = &storage.emplace_back(std::move(pending));
         byId[localId] = result;
+        if (const auto block = blocks.find(name); block != blocks.end())
+            block->second.baked.push_back(localId);
         return result;
     }
 }

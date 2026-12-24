@@ -134,4 +134,40 @@ namespace perlin::test {
         EXPECT_TRUE(definitions.Pending()) << "other definitions are built again";
         EXPECT_FALSE(definitions.MiningHardness("test:shaped")) << "a block of the last server is gone";
     }
+
+    TEST(BlockGeometry, OnlyChangedBlocksAreBakedAgain) {
+        const std::string cube = R"({"components":{"minecraft:geometry":"minecraft:geometry.full_block",
+            "minecraft:material_instances":{"*":{"texture":"test"}}}})";
+        int tile = 1;
+        const auto fetch = [&](const std::string&, const std::string&) {
+            return tile;
+        };
+        const auto stays = G().blockRegistry.Intern("test:stays", {});
+        const auto changes = G().blockRegistry.Intern("test:changes", {});
+        const auto later = G().blockRegistry.Intern("test:later", {});
+
+        TempDataDir pack;
+        std::filesystem::create_directories(pack.Path() / "models");
+        const std::vector<std::string> packs{pack.Path().string()};
+        BlockGeometry geometry;
+        geometry.AddCustom("test:stays", cube, packs, "", fetch);
+        geometry.AddCustom("test:changes", cube, packs, "", fetch);
+        geometry.CutCustomSheets("", fetch);
+        const ModelEntry* kept = geometry.Find(stays);
+        ASSERT_TRUE(kept);
+        ASSERT_TRUE(geometry.Find(changes));
+        EXPECT_FALSE(geometry.Find(later));
+
+        tile = 2;
+        geometry.AddCustom("test:changes", cube, packs, "", fetch);
+        geometry.AddCustom("test:later", cube, packs, "", fetch);
+        geometry.CutCustomSheets("", fetch);
+        EXPECT_EQ(geometry.Find(stays), kept);
+        ASSERT_TRUE(geometry.Find(changes));
+        EXPECT_EQ(geometry.Find(changes)->quads.front().tile, 2);
+        EXPECT_TRUE(geometry.Find(later)) << "a block that had no model before gets one";
+
+        geometry.AddCustom("test:changes", R"({"components":{}})", packs, "", fetch);
+        EXPECT_FALSE(geometry.Find(changes));
+    }
 }

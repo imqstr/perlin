@@ -10,6 +10,7 @@
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace perlin::json {
@@ -100,9 +101,12 @@ namespace perlin {
             Components base;
             std::vector<std::pair<std::string, Components>> perms;
             bool cut = false; // every part of its sheets has a tile
+            std::vector<uint16_t> baked;
         };
 
         void LoadGeometries(const std::string& dir);
+        // The states of a block that changes are baked again.
+        void ForgetBaked(Block& block);
         // False when a geometry or a tile is still missing.
         bool CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const;
         static void ReadPolyMesh(json::View mesh, Bone& bone);
@@ -117,6 +121,7 @@ namespace perlin {
         std::string terrainKey;
         std::unordered_map<std::string, std::string> customTerrain;
         std::unordered_map<uint16_t, const ModelEntry*> byId;
+        std::unordered_set<uint16_t> withoutModel;
         std::deque<ModelEntry> storage;
     };
 
