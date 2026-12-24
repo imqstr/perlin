@@ -317,6 +317,14 @@ TEST_F(TouchInputTest, EditingReleasesEveryButton) {
     touch.FingerDown(input, 10, 200, 660);
     EXPECT_TRUE(input.IsKeyDown(Key::Control)) << "full stick did not sprint";
     touch.Cancel(input);
+    state.autoSprint = false;
+    touch.SetState(state);
+    touch.FingerDown(input, 12, 200, 660);
+    EXPECT_TRUE(input.IsKeyDown('W'));
+    EXPECT_FALSE(input.IsKeyDown(Key::Control)) << "full stick sprinted without the option";
+    touch.Cancel(input);
+    state.autoSprint = true;
+    touch.SetState(state);
     touch.FingerDown(input, 11, 200, 730);
     EXPECT_TRUE(input.IsKeyDown('W')) << "cancel leaked sprint into a walk";
     EXPECT_FALSE(input.IsKeyDown(Key::Control));
