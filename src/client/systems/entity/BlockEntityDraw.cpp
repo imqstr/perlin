@@ -396,7 +396,7 @@ namespace perlin::entity {
         scene.bedrockStyle = in.bedrockStyle;
         scene.font = &font;
         scene.signTextAvailable = fontTexture != 0;
-        BlockEntityBatches batches = BuildBlockEntityBatches(draws, scene);
+        BlockEntityBatches batches = BuildBlockEntityBatches(draws, scene, blockEntityPieces);
 
         const auto submit = [&](MeshBatch& batch, uint32_t texture, float cutoff, const char* blockEntity,
                                 bool textBe = false) {

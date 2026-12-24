@@ -330,6 +330,7 @@ namespace perlin::entity {
         bool AdvanceView(const Entity& e, View& v, const FrameIn& in) const;
         void RenderEntity(const Entity& e, const FrameIn& in, PreparedActor actor, bool advanced);
         std::vector<PreparedActor> preparedActors;
+        BlockEntityPieces blockEntityPieces;
         uint64_t trackingBatch = 0;
         bool OutsideFrustum(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
         void QueueBlobShadow(const Entity& e, const ActorLook& look, const View& v, bool modelHidden,

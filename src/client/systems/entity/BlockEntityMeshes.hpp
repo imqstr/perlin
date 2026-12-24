@@ -67,6 +67,7 @@ namespace perlin::entity {
         uint32_t frontColor = 0xFF000000u, backColor = 0xFF000000u;
         bool frontGlow = false, backGlow = false;
         std::string headTexture;
+        bool operator==(const BlockEntityDraw&) const = default;
     };
 
     struct MeshBatch {
@@ -99,10 +100,42 @@ namespace perlin::entity {
         bool signTextAvailable = false;
     };
 
+    // The quads of one block entity in the world, without the light at its place.
+    struct BlockEntityPiece {
+        struct Shade {
+            glm::vec3 tint{1.0f};
+            float face = 1.0f;
+            bool lit = true;
+            bool operator==(const Shade&) const = default;
+        };
+        std::vector<UiVertex> vertices;
+        std::vector<Shade> shades; // one per quad
+        std::string texture;
+        const char* block = nullptr;
+        bool overlay = false;
+    };
+
+    // Keeps the pieces of block entities that look the same as in the frame before.
+    class BlockEntityPieces {
+    public:
+        struct Style {
+            bool packLit = false, bedrock = false, javaMetrics = false;
+            uint32_t fontVersion = 0, fontRevision = 0;
+            bool operator==(const Style&) const = default;
+        };
+        struct Entry {
+            BlockEntityDraw draw;
+            Style style;
+            bool ready = false;
+            std::vector<BlockEntityPiece> pieces;
+        };
+        std::vector<Entry> entries;
+    };
+
     bool BuildChestCrackMesh(const std::vector<BlockEntityDraw>& draws, glm::ivec3 target, MeshBatch& mesh);
 
     BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
-                                               const BlockEntityScene& scene);
+                                               const BlockEntityScene& scene, BlockEntityPieces& pieces);
 
     const char* BedBlockName(int color);
     std::string BedTextureName(int color);

@@ -628,6 +628,12 @@ namespace {
         }
     }
 
+    pe::BlockEntityBatches Build(const std::vector<pe::BlockEntityDraw>& draws,
+                                 const pe::BlockEntityScene& scene) {
+        pe::BlockEntityPieces pieces;
+        return pe::BuildBlockEntityBatches(draws, scene, pieces);
+    }
+
     bool obfuscated = false;
     std::string RandText(std::mt19937& g) {
         static const char* const pieces[] = {"Hello",
@@ -675,7 +681,7 @@ namespace {
             draw.kind = pe::BlockEntityDraw::Kind::Model;
             draw.model = model;
             draw.patterns = {{"textures/entity/banner/banner_cross", 3}};
-            const auto batches = pe::BuildBlockEntityBatches({draw}, {});
+            const auto batches = Build({draw}, {});
             EXPECT_FALSE(batches.models.empty()) << name;
             for (const auto& [texture, batch] : batches.models)
                 EXPECT_EQ(std::string_view(batch.block), name) << static_cast<int>(model);
@@ -685,6 +691,7 @@ namespace {
 
 TEST(BlockEntityMeshes, MatchTheReference) {
     perlin::ui::McFont::Instance().UseBuiltin();
+    pe::BlockEntityPieces pieces;
     long nonEmptyBeds = 0, nonEmptySkulls = 0, nonEmptyText = 0;
     for (int seed = 1; seed <= 400; seed++) {
         obfuscated = seed > 300;
@@ -754,7 +761,9 @@ TEST(BlockEntityMeshes, MatchTheReference) {
                 sc.lightLevels = nullptr;
             }
             auto want = pe::orig::Run(draws, sc, sc.signTextAvailable ? 1u : 0u);
-            auto got = pe::BuildBlockEntityBatches(draws, sc);
+            // The second frame comes from the pieces of the first, among those of other draws and styles.
+            pe::BuildBlockEntityBatches(draws, sc, pieces);
+            auto got = pe::BuildBlockEntityBatches(draws, sc, pieces);
             {
                 auto wi = want.beds.begin();
                 auto gi = got.beds.begin();
@@ -815,7 +824,7 @@ TEST(BlockEntityMeshes, SignTextNeedsAFont) {
     one[0].front = "text";
     pe::BlockEntityScene sc;
     sc.signTextAvailable = true;
-    const auto none = pe::BuildBlockEntityBatches(one, sc);
+    const auto none = Build(one, sc);
     EXPECT_TRUE(none.text.vertices.empty());
 }
 
@@ -829,7 +838,7 @@ TEST(BlockEntityMeshes, OpenShulkerBoxesReachTowardsTheirFace) {
             box[0].face = face;
             box[0].lid = lid;
             box[0].color = 8;
-            const auto batches = pe::BuildBlockEntityBatches(box, {});
+            const auto batches = Build(box, {});
             const auto mesh = batches.models.find("textures/entity/shulker/shulker_silver");
             ASSERT_NE(mesh, batches.models.end());
             glm::vec3 lo(9), hi(-9);
@@ -860,7 +869,7 @@ TEST(BlockEntityMeshes, BedrockStyleLightsFacesByDirection) {
     constexpr float x = 0.625f, z = 0.825f, up = 1.0f, down = 0.45f;
     for (const float yaw : {0.0f, 90.0f, 180.0f, 270.0f}) {
         draws[0].yaw = draws[1].yaw = yaw;
-        const auto batches = pe::BuildBlockEntityBatches(draws, scene);
+        const auto batches = Build(draws, scene);
         ASSERT_EQ(batches.models.size(), 1u);
         for (const auto* mesh : {&static_cast<const pe::MeshBatch&>(batches.models.begin()->second),
                                  &batches.beds.begin()->second}) {

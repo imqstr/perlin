@@ -318,6 +318,7 @@ namespace perlin::entity {
         views.clear();
         looks = {};
         lastViewFrame = nextViewExpiry = 0;
+        blockEntityPieces.entries.clear();
         skinGeometry.clear();
         for (auto& cache : voxelGeometry)
             cache.clear();
