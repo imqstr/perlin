@@ -62,8 +62,8 @@ namespace perlin::gpu {
     // representability check or subnormal conversion in the upload loop.
     inline uint16_t ValidatedNormalHalf(float value) noexcept {
         const uint32_t bits = std::bit_cast<uint32_t>(value);
-        const uint32_t mag = bits & 0x7fffffffu;
-        return static_cast<uint16_t>(((bits >> 16) & 0x8000u) | (mag ? (mag - 0x38000000u) >> 13 : 0u));
+        // In this range the exponent bits below the top one are the same in both formats.
+        return static_cast<uint16_t>(((bits >> 16) & 0xc000u) | ((bits >> 13) & 0x3fffu));
     }
     inline void PackValidatedHalfUv(const Vertex& v, uint8_t* out) noexcept {
         const uint16_t uv[2] = {ValidatedNormalHalf(v.u), ValidatedNormalHalf(v.v)};
