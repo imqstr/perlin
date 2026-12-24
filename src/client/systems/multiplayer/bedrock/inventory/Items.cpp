@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cstring>
 #include <set>
+#include <string_view>
+#include <utility>
 
 namespace perlin {
     using namespace proto;
@@ -80,11 +82,8 @@ namespace perlin {
             return false;
         }
 
-        bool Contains(const std::vector<uint8_t>& bytes, const char* text) {
-            const size_t n = std::strlen(text);
-            if (bytes.size() < n)
-                return false;
-            return std::search(bytes.begin(), bytes.end(), text, text + n) != bytes.end();
+        bool Contains(const std::vector<uint8_t>& bytes, std::string_view text) {
+            return std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()).contains(text);
         }
 
     }
@@ -123,21 +122,16 @@ namespace perlin {
             info.canPlaceOn = without->canPlaceOn;
         }
         if (const auto* nbt = bedrock::actions::NbtOf(raw)) {
-            int damage = 0;
-            FindNbtString(*nbt, "Name", info.customName);
-            if (FindNbtInt(*nbt, "Damage", damage))
-                info.damage = std::max(0, damage);
-            const ItemNbtInfo parsed = ParseItemNbt(*nbt);
+            ItemNbtInfo parsed = ParseItemNbt(*nbt);
             if (parsed.ok) {
                 info.nbtTags = parsed.tagCount;
                 info.hasColor = parsed.hasColor;
                 info.color = parsed.color;
-                info.enchants = parsed.enchants;
-                info.lore = parsed.lore;
-                info.contents = parsed.contents;
+                info.enchants = std::move(parsed.enchants);
+                info.lore = std::move(parsed.lore);
+                info.contents = std::move(parsed.contents);
                 if (info.name == "minecraft:filled_map")
                     info.mapId = parsed.mapId;
-                info.chargedItemName = parsed.chargedItemName;
                 info.chargedItemCount = parsed.chargedItemCount;
                 if (info.name == "minecraft:crossbow") {
                     const bool registered =
@@ -146,15 +140,18 @@ namespace perlin {
                         });
                     info.crossbow = parsed.Crossbow(registered);
                 }
-                // A charged projectile has its own Name and Damage fields.
-                // Successful structured parsing takes precedence over byte
-                // searches that cannot distinguish nested item metadata.
-                info.customName = parsed.customName;
+                info.chargedItemName = std::move(parsed.chargedItemName);
+                info.customName = std::move(parsed.customName);
                 info.damage = parsed.hasDamage ? std::max(0, parsed.damage) : 0;
+            } else {
+                // The byte searches cannot tell the item's own tags from those of a nested item.
+                int damage = 0;
+                FindNbtString(*nbt, "Name", info.customName);
+                if (FindNbtInt(*nbt, "Damage", damage))
+                    info.damage = std::max(0, damage);
             }
-            info.enchanted = !info.enchants.empty() || Contains(*nbt, "ench") ||
-                             Contains(*nbt, "Enchantments") || Contains(*nbt, "StoredEnchantments") ||
-                             Contains(*nbt, "minecraft:enchantments");
+            info.enchanted =
+                !info.enchants.empty() || Contains(*nbt, "ench") || Contains(*nbt, "Enchantments");
         }
         static const char* const kAlwaysGlint[] = {"minecraft:enchanted_golden_apple",
                                                    "minecraft:experience_bottle", "minecraft:nether_star",
