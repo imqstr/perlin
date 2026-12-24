@@ -448,7 +448,8 @@ namespace perlin {
     const HandRenderer::Model& HandRenderer::BedrockHeldModel(const ui::HudItem& item) {
         if (uiAssets.Generation() != itemGeneration)
             UnloadLevelResources();
-        auto [it, inserted] = items.try_emplace(item.name + "|bedrock-held");
+        modelKey.assign(item.name).append("|bedrock-held");
+        auto [it, inserted] = items.try_emplace(modelKey);
         auto& model = it->second;
         if (!inserted || uiAssets.VanillaRoot().empty())
             return model;
@@ -520,7 +521,8 @@ namespace perlin {
         const bool bow = itemLook(item.name, item.aux).kind == ItemKind::Bow;
         const int frame = bow ? entity::bedrock::BowFrame(usedTicks)
                               : std::max(0, entity::bedrock::CrossbowFrame(item.crossbow, usedTicks));
-        auto [it, inserted] = items.try_emplace(item.name + "|attachment-" + std::to_string(frame));
+        modelKey.assign(item.name).append("|attachment-").append(std::to_string(frame));
+        auto [it, inserted] = items.try_emplace(modelKey);
         auto& model = it->second;
         if (inserted) {
             static constexpr const char* bowTextures[] = {

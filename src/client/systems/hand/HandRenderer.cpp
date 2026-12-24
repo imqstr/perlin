@@ -619,13 +619,14 @@ namespace perlin {
         if (!motion.right)
             m = m * kMirrorX;
         Java189Use pose;
-        ui::HudItem sprite = item;
+        std::optional<ui::HudItem> drawnItem;
         if (InUse(held)) {
             pose.swordRaised = use.swordRaised;
             if (use.drawing && look.kind == ItemKind::Bow) {
                 const float drawn = static_cast<float>(usedTicks) - 1.0f;
                 pose.bowTicks = std::max(0.0f, drawn + partial);
-                sprite.name = "minecraft:bow_pulling_" + std::to_string(Java189BowFrame(drawn));
+                drawnItem = item;
+                drawnItem->name = "minecraft:bow_pulling_" + std::to_string(Java189BowFrame(drawn));
             }
             if (eatTicks > 0 && look.kind == ItemKind::Food)
                 pose.eatRemaining = 33.0f - static_cast<float>(eatTicks) - partial;
@@ -633,7 +634,7 @@ namespace perlin {
         m = java189Item(m, motion, pose);
         if (look.rod)
             m = m * Ry(180.0f);
-        const Model& model = ItemModel(sprite);
+        const Model& model = ItemModel(drawnItem ? *drawnItem : item);
         if (!model.valid)
             return;
         if (look.kind == ItemKind::Skull && model.special)
@@ -884,10 +885,12 @@ namespace perlin {
         currentItem = item.name;
         const itemdisplay::Context context =
             ShieldRaised(held) ? itemdisplay::Context::HandUse : itemdisplay::Context::Hand;
-        ui::HudItem shown = item;
-        if (!sprite.empty())
-            shown.name = sprite;
-        const Model& model = ItemModel(shown, context);
+        std::optional<ui::HudItem> drawn;
+        if (!sprite.empty() && sprite != item.name) {
+            drawn = item;
+            drawn->name = sprite;
+        }
+        const Model& model = ItemModel(drawn ? *drawn : item, context);
         if (!model.valid)
             return;
         const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
