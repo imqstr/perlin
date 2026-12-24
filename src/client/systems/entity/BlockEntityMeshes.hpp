@@ -137,15 +137,29 @@ namespace perlin::entity {
             BlockEntityDraw draw;
             Style style;
             bool ready = false;
+            uint32_t frame = 0;
             std::vector<BlockEntityPiece> pieces;
         };
-        std::vector<Entry> entries;
+        struct PlaceHash {
+            size_t operator()(const glm::dvec3& place) const {
+                const auto mix = [](double value, uint64_t factor) {
+                    return static_cast<uint64_t>(static_cast<int64_t>(value)) * factor;
+                };
+                return static_cast<size_t>(mix(place.x, 73856093) ^ mix(place.y, 19349663) ^
+                                           mix(place.z, 83492791));
+            }
+        };
+        std::unordered_map<glm::dvec3, Entry, PlaceHash> entries;
+        BlockEntityBatches batches;
+        uint32_t frame = 0;
     };
 
     bool BuildChestCrackMesh(const std::vector<BlockEntityDraw>& draws, glm::ivec3 target, MeshBatch& mesh);
 
-    BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
-                                               const BlockEntityScene& scene, BlockEntityPieces& pieces);
+    // The batches last until the next call with the same pieces.
+    const BlockEntityBatches& BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
+                                                      const BlockEntityScene& scene,
+                                                      BlockEntityPieces& pieces);
 
     const char* BedBlockName(int color);
     std::string BedTextureName(int color);

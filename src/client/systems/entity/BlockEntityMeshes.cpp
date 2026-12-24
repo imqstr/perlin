@@ -753,9 +753,21 @@ namespace perlin::entity {
         return std::string("bed_") + kDyeNames[color] + ".png";
     }
 
-    BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
-                                               const BlockEntityScene& scene, BlockEntityPieces& pieces) {
-        BlockEntityBatches out;
+    const BlockEntityBatches& BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
+                                                      const BlockEntityScene& scene,
+                                                      BlockEntityPieces& pieces) {
+        BlockEntityBatches& out = pieces.batches;
+        const auto empty = [](MeshBatch& batch) {
+            batch.vertices.clear();
+            batch.indices.clear();
+            batch.light.clear();
+        };
+        empty(out.text);
+        out.beds = decltype(out.beds)(); // a used map would list the colours in another order
+        for (auto& [texture, batch] : out.models) {
+            empty(batch);
+            batch.overlay = false;
+        }
         glm::ivec2 curLevels(-1, -1);
         const auto sync = [&](MeshBatch& batch) {
             if (!scene.packLit)
@@ -771,17 +783,16 @@ namespace perlin::entity {
             style.fontVersion = scene.font->Version();
             style.fontRevision = scene.font->Revision();
         }
-        pieces.entries.resize(draws.size());
-        for (size_t i = 0; i < draws.size(); ++i) {
-            const BlockEntityDraw& d = draws[i];
-            BlockEntityPieces::Entry& entry = pieces.entries[i];
+        ++pieces.frame;
+        size_t kept = 0;
+        for (const BlockEntityDraw& d : draws) {
             const bool sign = d.kind == BlockEntityDraw::Kind::Sign;
             const glm::dvec3 centre = d.origin + glm::dvec3(0.5, 0.5, 0.5);
-            if (!BlockEntityInRange(d.kind, d.origin, scene.camera)) {
-                if (!entry.pieces.empty())
-                    entry = {};
+            if (!BlockEntityInRange(d.kind, d.origin, scene.camera))
                 continue;
-            }
+            BlockEntityPieces::Entry& entry = pieces.entries[d.origin];
+            kept += entry.frame != pieces.frame;
+            entry.frame = pieces.frame;
             if (sign && ((d.front.empty() && d.back.empty()) || !scene.signTextAvailable || !scene.font))
                 continue;
             if (scene.frustum &&
@@ -822,6 +833,13 @@ namespace perlin::entity {
                 sync(batch);
             }
         }
+        if (pieces.entries.size() != kept)
+            std::erase_if(pieces.entries, [&](const auto& known) {
+                return known.second.frame != pieces.frame;
+            });
+        std::erase_if(out.models, [](const auto& model) {
+            return model.second.vertices.empty();
+        });
         return out;
     }
 }

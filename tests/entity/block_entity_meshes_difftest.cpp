@@ -818,6 +818,32 @@ TEST(BlockEntityMeshes, MatchTheReference) {
     EXPECT_NE(nonEmptyText, 0);
 }
 
+TEST(BlockEntityMeshes, ShapesStayWithTheirBlock) {
+    std::vector<pe::BlockEntityDraw> chests(3);
+    for (size_t i = 0; i < chests.size(); ++i) {
+        chests[i].kind = pe::BlockEntityDraw::Kind::Model;
+        chests[i].model = pe::BlockEntityModel::Chest;
+        chests[i].origin = glm::dvec3(static_cast<double>(i), 0, 0);
+    }
+    pe::BlockEntityPieces pieces;
+    pe::BuildBlockEntityBatches(chests, {}, pieces);
+    ASSERT_EQ(pieces.entries.size(), 3u);
+    const auto* last = pieces.entries.at(chests[2].origin).pieces.data();
+
+    chests.erase(chests.begin());
+    const auto& batches = pe::BuildBlockEntityBatches(chests, {}, pieces);
+    EXPECT_EQ(pieces.entries.size(), 2u) << "a block that is gone is forgotten";
+    EXPECT_EQ(pieces.entries.at(chests[1].origin).pieces.data(), last);
+    ASSERT_EQ(batches.models.size(), 1u);
+    EXPECT_TRUE(
+        Same(batches.models.begin()->second.vertices, Build(chests, {}).models.begin()->second.vertices));
+
+    chests[1].model = pe::BlockEntityModel::EnderChest;
+    pe::BuildBlockEntityBatches({chests[1]}, {}, pieces);
+    ASSERT_EQ(batches.models.size(), 1u) << "a texture that nothing uses has no batch";
+    EXPECT_EQ(batches.models.begin()->first, "textures/entity/chest/ender");
+}
+
 TEST(BlockEntityMeshes, SignTextNeedsAFont) {
     std::vector<pe::BlockEntityDraw> one(1);
     one[0].kind = pe::BlockEntityDraw::Kind::Sign;

@@ -379,8 +379,12 @@ namespace perlin::entity {
     }
 
     void EntityRenderer::RenderBlockEntities(const std::vector<BlockEntityDraw>& draws, const FrameIn& in) {
-        if (!renderer || draws.empty())
+        if (!renderer)
             return;
+        if (draws.empty()) {
+            blockEntityPieces = {};
+            return;
+        }
         if (uiAssets.VanillaRoot().empty())
             return;
         ui::SyncFontTexture(*renderer, font, fontSync);
@@ -396,10 +400,10 @@ namespace perlin::entity {
         scene.bedrockStyle = in.bedrockStyle;
         scene.font = &font;
         scene.signTextAvailable = fontTexture != 0;
-        BlockEntityBatches batches = BuildBlockEntityBatches(draws, scene, blockEntityPieces);
+        const BlockEntityBatches& batches = BuildBlockEntityBatches(draws, scene, blockEntityPieces);
 
-        const auto submit = [&](MeshBatch& batch, uint32_t texture, float cutoff, const char* blockEntity,
-                                bool textBe = false) {
+        const auto submit = [&](const MeshBatch& batch, uint32_t texture, float cutoff,
+                                const char* blockEntity, bool textBe = false) {
             if (batch.vertices.empty() || !texture)
                 return;
             const uint32_t mesh = renderer->UiCreateFrameMesh(
@@ -426,13 +430,13 @@ namespace perlin::entity {
                 draw.vertexLight = batch.light.data();
             renderer->UiSubmit(UiLayer::World, draw);
         };
-        for (auto& [texture, batch] : batches.models)
+        for (const auto& [texture, batch] : batches.models)
             if (!batch.overlay)
                 submit(batch, TextureByPath(texture), 0.1f, batch.block);
-        for (auto& [texture, batch] : batches.models)
+        for (const auto& [texture, batch] : batches.models)
             if (batch.overlay)
                 submit(batch, TextureByPath(texture), -1.0f, batch.block);
-        for (auto& [color, batch] : batches.beds)
+        for (const auto& [color, batch] : batches.beds)
             submit(batch, TextureByPath(BedTextureName(color)), 0.0f, BedBlockName(color));
         submit(batches.text, fontTexture, 0.1f, "minecraft:oak_sign", true);
     }
