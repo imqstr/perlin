@@ -256,16 +256,25 @@ namespace perlin {
             const float radius = std::max(6.0f, 0.045f * shortAxis * circleSize);
             const float thickness = std::max(2.0f, std::round(radius * 0.16f));
             constexpr int segments = 48;
-            constexpr float startAngle = -1.5707963f;
-            constexpr float fullTurn = 6.2831853f;
+            static const auto corners = [] {
+                constexpr float startAngle = -1.5707963f;
+                constexpr float fullTurn = 6.2831853f;
+                std::array<std::array<float, 2>, segments + 1> points;
+                for (int i = 0; i <= segments; i++) {
+                    const float angle = startAngle + fullTurn * static_cast<float>(i) / segments;
+                    points[i] = {std::cos(angle), std::sin(angle)};
+                }
+                return points;
+            }();
+            ring.vertices.reserve(ring.vertices.size() + segments * 4);
+            ring.indices.reserve(ring.indices.size() + segments * 6);
 
             const float trackWidth = std::max(1.0f, std::round(thickness * 0.4f));
             for (int segment = 0; segment < segments; segment++) {
-                const float a0 = startAngle + fullTurn * static_cast<float>(segment) / segments;
-                const float a1 = startAngle + fullTurn * static_cast<float>(segment + 1) / segments;
                 const float midpoint = (static_cast<float>(segment) + 0.5f) / segments;
                 const float stroke = midpoint <= fill ? thickness : trackWidth;
-                const float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
+                const auto [c0, s0] = corners[segment];
+                const auto [c1, s1] = corners[segment + 1];
                 const uint32_t base = static_cast<uint32_t>(ring.vertices.size());
                 const uint32_t white = Pack(1, 1, 1, 1);
                 ring.vertices.push_back({centerX + c0 * (radius - stroke), centerY + s0 * (radius - stroke),
