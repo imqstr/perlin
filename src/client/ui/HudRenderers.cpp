@@ -10,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <map>
 
 namespace perlin::ui {
     int JavaRandom::Next(int bits) {
@@ -859,11 +860,7 @@ namespace perlin::ui {
                 float dx = 0, dy = 0;
                 if (!FilterHudElement(name, dx, dy))
                     return;
-                if (dx == 0 && dy == 0) {
-                    draw(n, w);
-                    return;
-                }
-
+                w.TakeDrawn();
                 LNode& moved = const_cast<LNode&>(n);
                 moved.x += dx;
                 moved.ax += dx;
@@ -874,6 +871,7 @@ namespace perlin::ui {
                 moved.ax -= dx;
                 moved.y -= dy;
                 moved.ay -= dy;
+                RecordHudElementRect(name, w.TakeDrawn());
             });
         };
         Reg("heart_renderer", [s](const LNode& n, SceneWriter& w) {
@@ -962,5 +960,30 @@ namespace perlin::ui {
     bool FilterHudElement(std::string_view renderer, float& dx, float& dy) {
         const HudElementFilter& f = ElementFilter();
         return !f || f(renderer, dx, dy);
+    }
+
+    namespace {
+        using ElementRects = std::map<std::string, SceneBounds, std::less<>>;
+        ElementRects& DrawnElements() {
+            static ElementRects drawn;
+            return drawn;
+        }
+    }
+
+    void ClearHudElementRects() {
+        DrawnElements().clear();
+    }
+
+    void RecordHudElementRect(std::string_view renderer, const SceneBounds& drawn) {
+        DrawnElements()[std::string(renderer)].Add(drawn);
+    }
+
+    HudControlRect HudElementRect(std::string_view renderer) {
+        const auto& elements = DrawnElements();
+        const auto found = elements.find(renderer);
+        if (found == elements.end() || found->second.Empty())
+            return {};
+        const SceneBounds& at = found->second;
+        return {at.left, at.top, at.right - at.left, at.bottom - at.top, true};
     }
 }

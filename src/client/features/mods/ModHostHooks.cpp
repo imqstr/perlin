@@ -99,6 +99,26 @@ namespace perlin {
             return Status::Ok;
         });
 
+#if PERLIN_API_REVISION >= 11
+        scope.Handle<Op::HudLayoutGet>([this](CallContext&) {
+            // The HUD of the client has no safe area, so its corner stays at zero.
+            abi::HudLayout out;
+            out.guiWidth = static_cast<float>(modGuiW);
+            out.guiHeight = static_cast<float>(modGuiH);
+            out.safeX = out.safeY = 0;
+            for (size_t i = 0; i < std::size(kHudRenderers); ++i) {
+                const auto rect = ui::HudElementRect(kHudRenderers[i]);
+                out.anchors.push_back({.element = static_cast<abi::HudElement>(i),
+                                       .visible = rect.valid,
+                                       .x = rect.x,
+                                       .y = rect.y,
+                                       .width = rect.w,
+                                       .height = rect.h});
+            }
+            return out;
+        });
+#endif
+
         scope.Register(Op::DebugLines, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::DebugLinesData d = r.read<abi::DebugLinesData>();
             if (!r.Ok() || d.left.size() + d.right.size() > 64)

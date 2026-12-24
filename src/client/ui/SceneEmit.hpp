@@ -5,6 +5,7 @@
 #include "client/ui/UiLayout.hpp"
 #include "client/ui/Scrollbar.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -13,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace perlin::ui {
@@ -45,6 +47,20 @@ namespace perlin::ui {
 
     struct BoxSound {
         std::string name, volume, pitch;
+    };
+
+    struct SceneBounds {
+        float left = 0, top = 0, right = 0, bottom = 0;
+        bool Empty() const {
+            return right <= left || bottom <= top;
+        }
+        void Add(const SceneBounds& other) {
+            if (other.Empty())
+                return;
+            *this = Empty() ? other
+                            : SceneBounds{std::min(left, other.left), std::min(top, other.top),
+                                          std::max(right, other.right), std::max(bottom, other.bottom)};
+        }
     };
 
     class SceneWriter {
@@ -92,6 +108,10 @@ namespace perlin::ui {
         size_t Elements() const {
             return count;
         }
+        // What was drawn since the last call.
+        SceneBounds TakeDrawn() {
+            return std::exchange(drawn, {});
+        }
 
     private:
         SceneBuilder& Builder() {
@@ -104,6 +124,7 @@ namespace perlin::ui {
         std::unique_ptr<SceneBuilder> sectionBuilder;
         std::map<std::string, std::vector<SceneNode>> sections;
         size_t count = 0;
+        SceneBounds drawn;
         float ox = 0, oy = 0;
         std::vector<std::pair<float, float>> origins;
     };

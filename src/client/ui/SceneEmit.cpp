@@ -59,6 +59,7 @@ namespace perlin::ui {
 
     void SceneWriter::Image(float ax, float ay, float w, float h, int z, const std::string& texture,
                             const ImageStyle& st) {
+        drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
         if (w <= 0 || h <= 0)
@@ -105,6 +106,7 @@ namespace perlin::ui {
 
     void SceneWriter::Gradient(float ax, float ay, float w, float h, int z, bool vertical, const float c1[4],
                                const float c2[4]) {
+        drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
         if (w <= 0 || h <= 0)
@@ -229,6 +231,7 @@ namespace perlin::ui {
 
     void SceneWriter::Item(float ax, float ay, float w, float h, int z, const std::string& itemKey,
                            float alpha, bool glint) {
+        drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
         count++;
@@ -251,6 +254,7 @@ namespace perlin::ui {
                            const TextStyle& st) {
         if (lines.empty() || st.a <= 0.0f)
             return;
+        drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
         count++;

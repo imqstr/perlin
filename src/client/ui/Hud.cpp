@@ -195,6 +195,7 @@ namespace perlin::ui {
         lastEmitDigest = 0;
         cursorStale = true;
         hudCursor.reset();
+        ClearHudElementRects();
         lastItemNameSerial = 0;
         // A pending file probe still owns a reference to the published library.
         // Leave it running when keeping that library. PollRebuild will consume it.
@@ -602,7 +603,9 @@ namespace perlin::ui {
             lastEmitDigest = digest;
             lastEmitSignature = signature;
             hudCursor.reset();
+            ClearHudElementRects();
             document = emitter.Emit(*evaluated, guiW, guiH);
+            RecordCursorRect();
             AppendScreenAnimation(state, document);
             document.scene.opacityPercent = state.hudOpacity;
             document.scene.textBackdrop = state.hudTextBackground;
@@ -633,6 +636,16 @@ namespace perlin::ui {
         }
         backend.Update();
         return scale;
+    }
+
+    void Hud::RecordCursorRect() const {
+        float dx = 0, dy = 0;
+        const auto& center = hudCursor ? hudCursor : screenCursor;
+        if (!state.visible || !center || !FilterHudElement("cursor_renderer", dx, dy))
+            return;
+        constexpr float half = kBedrockCrosshairSize * 0.5f;
+        const float x = center->x + dx, y = center->y + dy;
+        RecordHudElementRect("cursor_renderer", {x - half, y - half, x + half, y + half});
     }
 
     void Hud::UpdateOverlay(int fbW, int fbH, int guiScaleOption) {
