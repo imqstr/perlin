@@ -127,6 +127,8 @@ namespace perlin::server {
                                 e.connection = self;
                                 e.data = std::move(whole);
                                 self->queue.Push(std::move(e));
+                            } else if (self->assembler.Malformed()) {
+                                self->Disconnected("malformed message");
                             }
                         }
                     });

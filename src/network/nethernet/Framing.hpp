@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -22,7 +23,7 @@ namespace perlin::nethernet {
         if (data.empty())
             return true;
         const size_t count = (data.size() - 1) / fragmentSize + 1;
-        if (count > 256)
+        if (count > 255)
             return false;
         for (size_t i = 0; i < count; ++i) {
             const size_t offset = i * fragmentSize;
@@ -36,17 +37,27 @@ namespace perlin::nethernet {
     public:
         // True once the last fragment completes the message in out.
         bool Push(std::span<const uint8_t> message, std::vector<uint8_t>& out) {
-            if (message.empty())
+            malformed |= message.size() < 2 || (expected && message.front() != *expected);
+            if (malformed)
                 return false;
             const auto payload = message.subspan(1);
             pending.insert(pending.end(), payload.begin(), payload.end());
-            if (message.front() != 0)
+            if (message.front() != 0) {
+                expected = static_cast<uint8_t>(message.front() - 1);
                 return false;
+            }
+            expected.reset();
             out = std::exchange(pending, {});
             return true;
+        }
+        // An empty fragment or one out of turn. The connection ends with it.
+        bool Malformed() const {
+            return malformed;
         }
 
     private:
         std::vector<uint8_t> pending;
+        std::optional<uint8_t> expected;
+        bool malformed = false;
     };
 }

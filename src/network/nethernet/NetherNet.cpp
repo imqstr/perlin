@@ -467,9 +467,10 @@ namespace perlin {
             if (const auto keep = w.lock())
                 sig->Fail("NetherNet reliable data channel closed");
         });
-        impl->reliable->onMessage([rx = receive](rtc::message_variant msg) {
-            if (auto* b = std::get_if<rtc::binary>(&msg))
-                rx->Reliable(reinterpret_cast<const uint8_t*>(b->data()), b->size());
+        impl->reliable->onMessage([rx = receive, sig = impl->signals](rtc::message_variant msg) {
+            if (auto* b = std::get_if<rtc::binary>(&msg);
+                b && !rx->Reliable(reinterpret_cast<const uint8_t*>(b->data()), b->size()))
+                sig->Fail("NetherNet received a malformed message");
         });
         impl->unreliable->onMessage([rx = receive](rtc::message_variant msg) {
             if (auto* b = std::get_if<rtc::binary>(&msg))

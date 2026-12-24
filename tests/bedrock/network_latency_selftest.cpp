@@ -192,3 +192,35 @@ TEST(NetworkLatency, FragmentsRoundTrip) {
     EXPECT_EQ(expected, -1);
     EXPECT_EQ(rebuilt, data);
 }
+
+TEST(NetworkLatency, FragmentsOutOfTurnAreMalformed) {
+    std::vector<uint8_t> whole;
+    nethernet::FragmentAssembler inOrder;
+    EXPECT_FALSE(inOrder.Push(std::vector<uint8_t>{2, 10}, whole));
+    EXPECT_FALSE(inOrder.Push(std::vector<uint8_t>{1, 11}, whole));
+    EXPECT_TRUE(inOrder.Push(std::vector<uint8_t>{0, 12}, whole));
+    EXPECT_EQ(whole, (std::vector<uint8_t>{10, 11, 12}));
+    EXPECT_FALSE(inOrder.Push(std::vector<uint8_t>{1, 13}, whole)) << "the next message counts anew";
+    EXPECT_FALSE(inOrder.Malformed());
+
+    nethernet::FragmentAssembler skipped;
+    EXPECT_FALSE(skipped.Push(std::vector<uint8_t>{2, 10}, whole));
+    EXPECT_FALSE(skipped.Push(std::vector<uint8_t>{0, 12}, whole));
+    EXPECT_TRUE(skipped.Malformed());
+    EXPECT_FALSE(skipped.Push(std::vector<uint8_t>{0, 12}, whole));
+
+    nethernet::FragmentAssembler empty;
+    EXPECT_FALSE(empty.Push(std::vector<uint8_t>{0}, whole));
+    EXPECT_TRUE(empty.Malformed());
+}
+
+TEST(NetworkLatency, AMessageHasAtMost255Fragments) {
+    int sent = 0;
+    const auto count = [&](uint8_t, std::span<const uint8_t>) {
+        ++sent;
+    };
+    EXPECT_TRUE(nethernet::SendFragments(std::vector<uint8_t>(255 * 10), 10, count));
+    EXPECT_EQ(sent, 255);
+    EXPECT_FALSE(nethernet::SendFragments(std::vector<uint8_t>(255 * 10 + 1), 10, count));
+    EXPECT_EQ(sent, 255);
+}

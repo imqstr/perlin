@@ -118,7 +118,10 @@ namespace perlin {
     }
 
     void NetherNet::OnReliableMessage(const uint8_t* data, size_t size) {
-        receive->Reliable(data, size);
+        if (receive->Reliable(data, size))
+            return;
+        lastError = "NetherNet received a malformed message";
+        connected = false;
     }
     void NetherNet::OnUnreliableMessage(const uint8_t* data, size_t size) {
         receive->Unreliable(data, size);

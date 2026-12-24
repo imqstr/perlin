@@ -160,11 +160,13 @@ namespace perlin {
             ReceiveQueue queue;
             nethernet::FragmentAssembler assembler;
             std::mutex assemblerMutex;
-            void Reliable(const uint8_t* data, size_t size) {
+            // False when the peer broke the framing.
+            bool Reliable(const uint8_t* data, size_t size) {
                 std::vector<uint8_t> whole;
                 std::lock_guard lock(assemblerMutex);
                 if (assembler.Push({data, size}, whole))
                     queue.Push(std::move(whole));
+                return !assembler.Malformed();
             }
             void Unreliable(const uint8_t* data, size_t size) {
                 if (size)
