@@ -198,16 +198,19 @@ namespace perlin::ui {
                 h = f.AtlasHeight();
             }
             if (w > 0 && h > 0) {
-                const std::vector<uint8_t>& atlas = f.Atlas();
-                fontScratch.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
-                for (int row = 0; row < h; row++) {
-                    const uint8_t* src =
-                        atlas.data() +
-                        (static_cast<size_t>(y + row) * static_cast<size_t>(f.AtlasWidth()) + x) * 4;
-                    uint8_t* dst = fontScratch.data() + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
-                    draw::PremultiplyRgba(dst, src, static_cast<size_t>(w));
-                }
-                renderer->UiUpdateTexture(handle, x, y, w, h, fontScratch.data(), w * 4);
+                // Glyphs only add pixels until the next version, so blank rows are blank in the texture too.
+                const size_t stride = static_cast<size_t>(f.AtlasWidth()) * 4;
+                const size_t rowBytes = static_cast<size_t>(w) * 4;
+                const uint8_t* region =
+                    f.Atlas().data() + static_cast<size_t>(y) * stride + static_cast<size_t>(x) * 4;
+                draw::ForEachInkBand(region, stride, rowBytes, h, [&](int first, int rows) {
+                    fontScratch.resize(rowBytes * static_cast<size_t>(rows));
+                    for (int row = 0; row < rows; row++)
+                        draw::PremultiplyRgba(fontScratch.data() + static_cast<size_t>(row) * rowBytes,
+                                              region + static_cast<size_t>(first + row) * stride,
+                                              static_cast<size_t>(w));
+                    renderer->UiUpdateTexture(handle, x, y + first, w, rows, fontScratch.data(), w * 4);
+                });
             }
             fontRevision = f.Revision();
         }

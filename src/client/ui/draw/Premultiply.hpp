@@ -33,4 +33,30 @@ namespace perlin::ui::draw {
             pixels -= count;
         }
     }
+
+    // Calls upload(first row, rows) for each band of the region with pixels in it.
+    template <class Upload>
+    void ForEachInkBand(const uint8_t* region, size_t stride, size_t rowBytes, int height, Upload&& upload) {
+        constexpr int step = 16;
+        const auto blank = [&](int row) {
+            const uint8_t* pixels = region + static_cast<size_t>(row) * stride;
+            return pixels[0] == 0 && std::memcmp(pixels, pixels + 1, rowBytes - 1) == 0;
+        };
+        int first = -1;
+        for (int row = 0; row < height; row += step) {
+            const int end = row + step < height ? row + step : height;
+            int inked = row;
+            while (inked < end && blank(inked))
+                ++inked;
+            if (inked < end) {
+                if (first < 0)
+                    first = row;
+            } else if (first >= 0) {
+                upload(first, row - first);
+                first = -1;
+            }
+        }
+        if (first >= 0)
+            upload(first, height - first);
+    }
 }

@@ -95,6 +95,31 @@ TEST(StreamingWork, PackLookupKeepsItsRoots) {
     }
 }
 
+TEST(StreamingWork, InkBandsCoverEveryPixelOnce) {
+    constexpr size_t stride = 64, rowBytes = 40;
+    for (int height : {1, 15, 16, 17, 100}) {
+        for (int inked = -1; inked < height; ++inked) {
+            std::vector<uint8_t> region(stride * static_cast<size_t>(height), 0);
+            for (int row : {inked, height - 1})
+                if (inked >= 0)
+                    region[static_cast<size_t>(row) * stride + rowBytes - 1] = 7;
+            // Pixels beside the region do not count.
+            region[rowBytes] = 9;
+            int next = 0, rows = 0;
+            perlin::ui::draw::ForEachInkBand(region.data(), stride, rowBytes, height,
+                                             [&](int first, int count) {
+                                                 EXPECT_GE(first, next);
+                                                 EXPECT_GT(count, 0);
+                                                 next = first + count;
+                                                 for (int row : {inked, height - 1})
+                                                     rows += row >= first && row < next;
+                                             });
+            EXPECT_LE(next, height);
+            EXPECT_EQ(rows, inked < 0 ? 0 : 2);
+        }
+    }
+}
+
 TEST(StreamingWork, PackBlockCacheIsShared) {
     PackBlockCache palette;
     palette.Reset();
