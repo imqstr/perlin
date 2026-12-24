@@ -599,7 +599,7 @@ namespace perlin::entity {
     }
 
     void EntityRenderer::DrawDroppedItem(const Entity& e, const View& v, const FrameIn& in) {
-        ui::HudItem item;
+        static thread_local ui::HudItem item;
         item.name = e.itemName;
         item.headTexture = e.itemHeadTexture;
         item.count = e.itemCount;

@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 
 namespace perlin {
     using namespace hand;
@@ -283,8 +284,7 @@ namespace perlin {
             return static_cast<float>(x & 0xFFFFFF) / static_cast<float>(0x1000000);
         };
         const float bobOffs = hash(1) * 2.0f * kPi;
-        const itemdisplay::Entry& groundDisplay =
-            itemdisplay::Lookup(item.name, item.aux, itemdisplay::Context::Ground);
+        const itemdisplay::Entry& groundDisplay = *model.display;
         const bool tabled = !bedrockRendering && groundDisplay.found && groundDisplay.ground.present;
         const float scale = tabled ? groundDisplay.ground.scale.y : (model.block ? 0.25f : 0.5f);
         const float display = model.block ? 3.0f / 16.0f : 2.0f / 16.0f;
@@ -361,23 +361,27 @@ namespace perlin {
         const ItemLook look = itemLook(item.name, item.aux);
         const bool java189 = anim::ClassicThirdPerson(bedrockAnimations);
         const bool nativePose = bedrockAnimations && !javaEdition && !java189;
-        ui::HudItem sprite = item;
+        std::optional<ui::HudItem> drawn;
+        const auto drawAs = [&](std::string name) {
+            drawn = item;
+            drawn->name = std::move(name);
+        };
         int crossbowFrame = -1;
         if (look.kind == ItemKind::Crossbow && nativePose) {
             crossbowFrame = entity::bedrock::CrossbowFrame(item.crossbow, bowUseTicks);
         } else if (look.kind == ItemKind::Crossbow && bowUseTicks >= 0.0f && !java189) {
             const int frame = bowUseTicks >= 25.0f ? 2 : bowUseTicks >= 14.5f ? 1 : 0;
-            sprite.name = "minecraft:crossbow_pulling_" + std::to_string(frame);
+            drawAs("minecraft:crossbow_pulling_" + std::to_string(frame));
         } else if (look.kind == ItemKind::Bow && bowUseTicks >= 0.0f) {
             const int frame = java189                ? Java189BowFrame(bowUseTicks)
                               : bowUseTicks >= 18.0f ? 2
                               : bowUseTicks >= 13.0f ? 1
                                                      : 0;
-            sprite.name = "minecraft:bow_pulling_" + std::to_string(frame);
+            drawAs("minecraft:bow_pulling_" + std::to_string(frame));
         }
         const itemdisplay::Context context =
             raised ? itemdisplay::Context::HandUse : itemdisplay::Context::Hand;
-        const Model& model = ItemModel(sprite, context, crossbowFrame);
+        const Model& model = ItemModel(drawn ? *drawn : item, context, crossbowFrame);
         if (!model.valid)
             return;
         if (javaEdition && look.kind == ItemKind::Skull && model.special) {
@@ -392,7 +396,8 @@ namespace perlin {
             DrawHeld189(item, look, model, arm, left, light);
             return;
         }
-        const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
+        const itemdisplay::Entry& display =
+            drawn ? itemdisplay::Lookup(item.name, item.aux, context) : *model.display;
         // Attachables and the models of a pack bring their own place.
         const bool placed = look.kind == ItemKind::Plain || look.kind == ItemKind::Food ||
                             look.kind == ItemKind::Map || look.kind == ItemKind::GoatHorn ||

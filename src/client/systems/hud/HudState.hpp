@@ -41,16 +41,20 @@ namespace perlin::ui {
             return name.empty() || count <= 0;
         }
         std::string Key() const {
-            std::string k = name + ";" + std::to_string(maxDamage > 0 ? 0 : aux);
-            if (blockRuntimeId != 0)
-                k += "#" + std::to_string(blockRuntimeId);
-            if (hasColor)
-                k += "@" + std::to_string(static_cast<uint32_t>(color) & 0xFFFFFFu);
-            if (const int dial = DialFrame(name); dial >= 0)
-                k += "!d" + std::to_string(dial);
-            if (!headTexture.empty())
-                k += "!head=" + headTexture;
+            std::string k;
+            AppendKey(k);
             return k;
+        }
+        void AppendKey(std::string& k) const {
+            k.append(name).append(";").append(std::to_string(maxDamage > 0 ? 0 : aux));
+            if (blockRuntimeId != 0)
+                k.append("#").append(std::to_string(blockRuntimeId));
+            if (hasColor)
+                k.append("@").append(std::to_string(static_cast<uint32_t>(color) & 0xFFFFFFu));
+            if (const int dial = DialFrame(name); dial >= 0)
+                k.append("!d").append(std::to_string(dial));
+            if (!headTexture.empty())
+                k.append("!head=").append(headTexture);
         }
         bool operator==(const HudItem& o) const {
             return name == o.name && count == o.count && aux == o.aux && blockRuntimeId == o.blockRuntimeId &&

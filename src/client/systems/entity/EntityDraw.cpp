@@ -583,7 +583,7 @@ namespace perlin::entity {
                                   const glm::mat4& arm, bool left) {
                 if (name.empty())
                     return;
-                ui::HudItem item;
+                static thread_local ui::HudItem item;
                 item.name = name;
                 item.headTexture = headTexture;
                 item.aux = aux;

@@ -185,6 +185,8 @@ namespace perlin {
         struct Model {
             std::vector<Quad> quads;
             uint32_t texture = 0;
+            // Where the item definition places the item that ItemModel was asked for.
+            const itemdisplay::Entry* display = nullptr;
             bool block = false;
             bool pendingBlockTexture = false;
             bool valid = false;
@@ -337,6 +339,7 @@ namespace perlin {
         double movedAt = 0.0;
 
         std::unordered_map<std::string, Model> items;
+        std::string modelKey;
         uint32_t itemGeneration = 0;
         uint32_t skinTexture = 0;
         uint32_t glintTexture = 0;

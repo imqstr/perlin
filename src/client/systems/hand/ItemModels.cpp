@@ -574,10 +574,12 @@ namespace perlin {
         }
         // Java picks a different model per display context for some items (the trident and spyglass are
         // flat on the ground, the raised shield is shield_blocking), so the context is part of the key.
-        std::string key = item.Key();
+        std::string& key = modelKey;
+        key.clear();
+        item.AppendKey(key);
         const bool custom = itemvisual::FromServer(item.name);
         // A sprite cached while server geometry is loading must not hide the finished mesh.
-        if (!uiAssets.BlocksReady(item.name) && custom)
+        if (custom && !uiAssets.BlocksReady(item.name))
             key += "|loading-blocks";
         if (bedrockRendering)
             key += "|bedrock-rendering";
@@ -606,12 +608,16 @@ namespace perlin {
         }
         const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
         Model model;
+        const auto keep = [&]() -> const Model& {
+            model.display = &display;
+            return items.emplace(key, std::move(model)).first->second;
+        };
         if (context == itemdisplay::Context::Hand && item.name == "minecraft:spyglass" &&
             BuildSpyglassModel(model))
-            return items.emplace(key, std::move(model)).first->second;
+            return keep();
         if (!flatBed && display.found && display.kind == itemdisplay::Entry::Kind::Special &&
             BuildSpecialModel(item, display, uiAssets, model))
-            return items.emplace(key, std::move(model)).first->second;
+            return keep();
         // Use the actual Java inventory mesh for block items. The legacy
         // synthetic cube/post/stair meshes below remain a fallback for packs
         // and states with no Java model, but should not override a real mesh.
@@ -628,7 +634,7 @@ namespace perlin {
             if (model.texture) {
                 model.valid = true;
                 model.block = true;
-                return items.emplace(key, std::move(model)).first->second;
+                return keep();
             }
             model.quads.clear();
         }
@@ -826,7 +832,7 @@ namespace perlin {
                 model.valid = true;
             }
         }
-        return items.emplace(key, std::move(model)).first->second;
+        return keep();
     }
 
     bool HandRenderer::BuildSpyglassModel(Model& model) {
