@@ -4,8 +4,10 @@
 #include "client/platform/EmbeddedProvider.hpp"
 #include "util/ResourcePaths.hpp"
 #include "util/Resources.hpp"
+#include "support/TestData.hpp"
 
-#include <cstdio>
+#include "support/SavedEnvironment.hpp"
+#include <gtest/gtest.h>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -13,31 +15,17 @@
 
 namespace fs = std::filesystem;
 
-namespace {
-    int failures = 0;
-    int checks = 0;
-
-    void Check(bool ok, const std::string& what) {
-        checks++;
-        if (!ok) {
-            failures++;
-            std::printf("FAIL: %s\n", what.c_str());
-        }
-    }
-}
-
-int main(int argc, char** argv) {
-    if (argc < 2)
-        return 2;
-    const fs::path root = argv[1];
+TEST(Resources, LaterSourcesOverrideTheEmbeddedFiles) {
+    const fs::path root = perlin::test::sourcePath("resources");
     std::vector<fs::path> files;
     for (const auto& e : fs::recursive_directory_iterator(root))
         if (e.is_regular_file())
             files.push_back(e.path());
-    Check(files.size() > 10, "resource tree has files");
+    EXPECT_GT(files.size(), 10) << "resource tree has files";
 
     const fs::path previousDirectory = fs::current_path();
     const perlin::test::TempDirectory temporary;
+    const perlin::test::SavedEnvironment environment{"PERLIN_DATA_DIR", "PERLIN_RESOURCES"};
     const auto& work = temporary.Path();
     fs::create_directories(work / "data");
     fs::create_directories(work / "cwd");
@@ -46,21 +34,24 @@ int main(int argc, char** argv) {
     perlin::env::Unset("PERLIN_RESOURCES");
 
     std::string out;
-    Check(!perlin::resources::Read("ui/defaults/ui_screen_defaults.json", out),
-          "no provider and no disk: nothing found");
+    EXPECT_FALSE(perlin::resources::Read("ui/defaults/ui_screen_defaults.json", out))
+        << "no provider and no disk: nothing found";
 
     perlin::RegisterEmbeddedResources();
     for (const fs::path& file : files) {
         const std::string rel = fs::relative(file, root).generic_string();
         std::string embedded;
-        Check(perlin::resources::Read(rel, embedded) && embedded == perlin::test::ReadResourceFixture(file),
-              "embedded copy of " + rel + " matches the file");
+        EXPECT_TRUE(perlin::resources::Read(rel, embedded))
+            << "embedded copy of " + rel + " matches the file";
+        EXPECT_EQ(embedded, perlin::test::ReadResourceFixture(file))
+            << "embedded copy of " + rel + " matches the file";
     }
 
     for (const char* legacy :
          {"ui_screen_defaults.json", "block_states.json", "perlin_icon.png", "light.json"}) {
         std::string flat;
-        Check(!perlin::resources::Read(legacy, flat), std::string("flat legacy name is gone: ") + legacy);
+        EXPECT_FALSE(perlin::resources::Read(legacy, flat))
+            << std::string("flat legacy name is gone: ") + legacy;
     }
 
     for (const char* name :
@@ -73,30 +64,28 @@ int main(int argc, char** argv) {
           perlin::resources::path::kAppIcon, perlin::resources::path::kBadge,
           perlin::resources::path::kControlPage, perlin::resources::path::kUiScreenDefaults,
           perlin::resources::path::kJavaHudOverrides}) {
-        Check(!perlin::resources::ReadRequiredText(name).empty(),
-              std::string("named resource is readable: ") + name);
-        Check(fs::is_regular_file(root / name), std::string("named resource is on disk: ") + name);
+        EXPECT_FALSE(perlin::resources::ReadRequiredText(name).empty())
+            << std::string("named resource is readable: ") + name;
+        EXPECT_TRUE(fs::is_regular_file(root / name)) << std::string("named resource is on disk: ") + name;
     }
 
     fs::create_directories(work / "data" / "assets" / "ui" / "defaults");
     std::ofstream(work / "data" / "assets" / "ui" / "defaults" / "ui_screen_defaults.json")
         << "user override";
-    Check(perlin::resources::ReadText("ui/defaults/ui_screen_defaults.json") == "user override",
-          "DataDir/assets overrides the embedded resource at the same relative path");
+    EXPECT_EQ(perlin::resources::ReadText("ui/defaults/ui_screen_defaults.json"), "user override")
+        << "DataDir/assets overrides the embedded resource at the same relative path";
 
     fs::create_directories(work / "other" / "ui" / "defaults");
     std::ofstream(work / "other" / "ui" / "defaults" / "ui_screen_defaults.json") << "env override";
     perlin::env::Set("PERLIN_RESOURCES", (work / "other").string().c_str());
-    Check(perlin::resources::ReadText("ui/defaults/ui_screen_defaults.json") == "env override",
-          "PERLIN_RESOURCES wins over the data dir and the embedded copy");
-    Check(perlin::resources::ReadText("ui/defaults/java_hud_overrides.json") != "",
-          "files missing from PERLIN_RESOURCES fall through to the next source");
+    EXPECT_EQ(perlin::resources::ReadText("ui/defaults/ui_screen_defaults.json"), "env override")
+        << "PERLIN_RESOURCES wins over the data dir and the embedded copy";
+    EXPECT_NE(perlin::resources::ReadText("ui/defaults/java_hud_overrides.json"), "")
+        << "files missing from PERLIN_RESOURCES fall through to the next source";
 
     std::string none;
-    Check(!perlin::resources::Read(std::string("ui/defaults/") + "does_not_exist.json", none),
-          "unknown resource is reported missing");
+    EXPECT_FALSE(perlin::resources::Read(std::string("ui/defaults/") + "does_not_exist.json", none))
+        << "unknown resource is reported missing";
 
     fs::current_path(previousDirectory);
-    std::printf("%d checks, %d failures\n", checks, failures);
-    return failures ? 1 : 0;
 }

@@ -3,20 +3,12 @@
 #include "util/Paths.hpp"
 #include "util/SystemInfo.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <fstream>
 
 using namespace perlin;
 
 namespace {
-    int failures = 0;
-
-    void Check(bool condition, const char* message) {
-        if (!condition) {
-            std::fprintf(stderr, "FAIL: %s\n", message);
-            ++failures;
-        }
-    }
 
     // The class and default input Bedrock gives each system.
     static_assert(ClassOf(DeviceOs::Win32) == DeviceClass::Desktop);
@@ -30,31 +22,35 @@ namespace {
     static_assert(DefaultInput(DeviceClass::Console) == InputDevice::Gamepad);
 }
 
-int main() {
+TEST(DeviceProfile, KnowsTheSystem) {
 #if defined(_WIN32)
-    Check(CurrentDeviceOs() == DeviceOs::Win32, "Windows reports Windows");
+    EXPECT_EQ(CurrentDeviceOs(), DeviceOs::Win32) << "Windows reports Windows";
 #elif defined(__APPLE__)
-    Check(CurrentDeviceOs() == DeviceOs::MacOs, "macOS reports macOS");
+    EXPECT_EQ(CurrentDeviceOs(), DeviceOs::MacOs) << "macOS reports macOS";
 #else
-    Check(CurrentDeviceOs() == DeviceOs::Linux, "Linux and the BSDs report Linux");
+    EXPECT_EQ(CurrentDeviceOs(), DeviceOs::Linux) << "Linux and the BSDs report Linux";
 #endif
+}
+
+TEST(DeviceProfile, HasAModelName) {
     const std::string model = sysinfo::DeviceModel();
-    Check(!model.empty(), "the machine has a model name");
+    EXPECT_FALSE(model.empty()) << "the machine has a model name";
+}
+
+TEST(DeviceProfile, KeepsItsDeviceId) {
+    const std::string model = sysinfo::DeviceModel();
 
     // Files from older versions also held an invented phone model.
     const std::string saved = "0123456789ab4def8123456789abcdef";
     const std::string path = paths::DataDir() + "/device.json";
     paths::EnsureDir(paths::DataDir());
     std::ofstream(path, std::ios::trunc) << "{\"id\":\"" << saved << "\",\"model\":\"GOOGLE Pixel 9\"}\n";
-    Check(LoadDeviceId() == saved, "an existing device id is kept");
-    Check(sysinfo::DeviceModel() == model, "an old saved model is not used");
+    EXPECT_EQ(LoadDeviceId(), saved) << "an existing device id is kept";
+    EXPECT_EQ(sysinfo::DeviceModel(), model) << "an old saved model is not used";
 
     std::ofstream(path, std::ios::trunc) << "{}\n";
     const std::string created = LoadDeviceId();
-    Check(created.size() == 32 && created != saved, "a missing device id is created");
-    Check(LoadDeviceId() == created, "the created device id is saved");
-
-    if (failures == 0)
-        std::printf("device_profile_selftest: ok (%s)\n", model.c_str());
-    return failures == 0 ? 0 : 1;
+    EXPECT_EQ(created.size(), 32) << "a missing device id is created";
+    EXPECT_NE(created, saved);
+    EXPECT_EQ(LoadDeviceId(), created) << "the created device id is saved";
 }

@@ -1,32 +1,26 @@
 #include "client/application/ConnectionTarget.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 
 using namespace perlin;
 using services::AccountEdition;
 using Route = ConnectionTarget::Route;
 
-namespace {
-    int failures = 0;
-
-    void check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            ++failures;
-        }
-    }
+TEST(ConnectionTarget, BedrockServers) {
+    const auto bedrock = ConnectionTarget::server("play.example.net", false);
+    ASSERT_TRUE(bedrock) << "a plain address is a Bedrock server on the default port";
+    EXPECT_EQ(bedrock->route, Route::Server);
+    EXPECT_EQ(bedrock->host, "play.example.net");
+    EXPECT_EQ(bedrock->port, kDefaultBedrockPort);
+    ASSERT_TRUE(bedrock) << "a Bedrock server signs in with a Bedrock account";
+    EXPECT_FALSE(bedrock->javaVersion);
+    EXPECT_EQ(bedrock->accountEdition(), AccountEdition::Bedrock);
+    ASSERT_TRUE(bedrock) << "a Bedrock server keeps its signaling route";
+    EXPECT_TRUE(bedrock->signaling.https);
+    EXPECT_EQ(bedrock->signaling.fallbackPort, kHttpsPort);
 }
 
-int main() {
-    const auto bedrock = ConnectionTarget::server("play.example.net", false);
-    check(bedrock && bedrock->route == Route::Server && bedrock->host == "play.example.net" &&
-              bedrock->port == kDefaultBedrockPort,
-          "a plain address is a Bedrock server on the default port");
-    check(bedrock && !bedrock->javaVersion && bedrock->accountEdition() == AccountEdition::Bedrock,
-          "a Bedrock server signs in with a Bedrock account");
-    check(bedrock && bedrock->signaling.https && bedrock->signaling.fallbackPort == kHttpsPort,
-          "a Bedrock server keeps its signaling route");
-
+TEST(ConnectionTarget, JavaServers) {
     const struct {
         const char* address;
         java::Version version;
@@ -37,23 +31,34 @@ int main() {
     };
     for (const auto& server : javaServers) {
         const auto target = ConnectionTarget::server(server.address, false);
-        check(target && target->javaVersion == server.version, "the address chooses the Java version");
-        check(target && target->host == "example.net" && target->port == 25565,
-              "a Java server uses the Java default port");
-        check(target && target->accountEdition() == AccountEdition::Java,
-              "a Java server signs in with a Java account");
+        ASSERT_TRUE(target) << "the address chooses the Java version";
+        EXPECT_EQ(target->javaVersion, server.version);
+        ASSERT_TRUE(target) << "a Java server uses the Java default port";
+        EXPECT_EQ(target->host, "example.net");
+        EXPECT_EQ(target->port, 25565);
+        ASSERT_TRUE(target) << "a Java server signs in with a Java account";
+        EXPECT_EQ(target->accountEdition(), AccountEdition::Java);
     }
-    check(!ConnectionTarget::server("java://host:0", false) && !ConnectionTarget::server("", false),
-          "an address that cannot be parsed is no target");
+}
 
+TEST(ConnectionTarget, RejectsBadAddresses) {
+    EXPECT_FALSE(ConnectionTarget::server("java://host:0", false))
+        << "an address that cannot be parsed is no target";
+    EXPECT_FALSE(ConnectionTarget::server("", false));
+}
+
+TEST(ConnectionTarget, Singleplayer) {
     const auto local = ConnectionTarget::singleplayer();
-    check(local.route == Route::Singleplayer && !local.javaVersion && !local.host.empty(),
-          "singleplayer joins as Bedrock");
-    const auto world = ConnectionTarget::friendWorld("Alex's world");
-    check(world.route == Route::FriendWorld && world.host == "Alex's world" && world.port == 0,
-          "a friend's world is named after the world");
-    check(ConnectionTarget::friendWorld("").host == "friend", "an unnamed friend's world still has a name");
+    EXPECT_EQ(local.route, Route::Singleplayer) << "singleplayer joins as Bedrock";
+    EXPECT_FALSE(local.javaVersion);
+    EXPECT_FALSE(local.host.empty());
+}
 
-    std::puts(failures ? "connection target selftest FAILED" : "connection target selftest ok");
-    return failures ? 1 : 0;
+TEST(ConnectionTarget, FriendWorlds) {
+    const auto world = ConnectionTarget::friendWorld("Alex's world");
+    EXPECT_EQ(world.route, Route::FriendWorld) << "a friend's world is named after the world";
+    EXPECT_EQ(world.host, "Alex's world");
+    EXPECT_EQ(world.port, 0);
+    EXPECT_EQ(ConnectionTarget::friendWorld("").host, "friend")
+        << "an unnamed friend's world still has a name";
 }

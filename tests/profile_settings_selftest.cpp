@@ -1,24 +1,13 @@
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
+#include <gtest/gtest.h>
 #include <chrono>
-#include <cstdio>
-#include <cstdlib>
 #include <initializer_list>
 #include <string>
 #include <vector>
 
 using namespace perlin::diagnostics;
 namespace {
-    int checks = 0;
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        ++checks;                                                                                            \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
-            std::exit(1);                                                                                    \
-        }                                                                                                    \
-    } while (0)
-
     struct Arguments {
         explicit Arguments(std::initializer_list<const char*> args) {
             for (const char* arg : args)
@@ -38,8 +27,8 @@ namespace {
         const Arguments input(args);
         ProfileRequest result;
         for (int i = 1; i < static_cast<int>(input.argv.size()); ++i) {
-            CHECK(ParseProfileArg(result, i, static_cast<int>(input.argv.size()), input.argv.data()) ==
-                  ProfileArgResult::Consumed);
+            EXPECT_EQ(ParseProfileArg(result, i, static_cast<int>(input.argv.size()), input.argv.data()),
+                      ProfileArgResult::Consumed);
         }
         return result;
     }
@@ -47,58 +36,87 @@ namespace {
         const Arguments input(args);
         int i = 1;
         ProfileRequest result;
-        CHECK(ParseProfileArg(result, i, static_cast<int>(input.argv.size()), input.argv.data()) ==
-              ProfileArgResult::Invalid);
-        CHECK(i == 1 && !result.statsSeconds);
+        EXPECT_EQ(ParseProfileArg(result, i, static_cast<int>(input.argv.size()), input.argv.data()),
+                  ProfileArgResult::Invalid);
+        EXPECT_EQ(i, 1);
+        EXPECT_FALSE(result.statsSeconds);
     }
 }
 
-int main() {
+TEST(ProfileSettings, CommandLineAndEnvironment) {
     auto off = ResolveProfileSettings({}, {});
-    CHECK(!off.enabled && !off.views && off.statsSeconds == 0);
+    EXPECT_FALSE(off.enabled);
+    EXPECT_FALSE(off.views);
+    EXPECT_EQ(off.statsSeconds, 0);
     auto normal = ResolveProfileSettings(Parse({"--profile"}), {});
-    CHECK(normal.enabled && !normal.views && normal.statsSeconds == 5);
+    EXPECT_TRUE(normal.enabled);
+    EXPECT_FALSE(normal.views);
+    EXPECT_EQ(normal.statsSeconds, 5);
     auto envOnly = ResolveProfileSettings({}, {true, false, {}});
-    CHECK(envOnly.enabled && !envOnly.views && envOnly.statsSeconds == 5);
+    EXPECT_TRUE(envOnly.enabled);
+    EXPECT_FALSE(envOnly.views);
+    EXPECT_EQ(envOnly.statsSeconds, 5);
     auto views = ResolveProfileSettings(Parse({"--profile-views"}), {});
-    CHECK(views.enabled && views.views && views.statsSeconds == 5);
+    EXPECT_TRUE(views.enabled);
+    EXPECT_TRUE(views.views);
+    EXPECT_EQ(views.statsSeconds, 5);
     auto envViews = ResolveProfileSettings({}, {false, true, {}});
-    CHECK(envViews.enabled && envViews.views);
+    EXPECT_TRUE(envViews.enabled);
+    EXPECT_TRUE(envViews.views);
     auto normalOverride = ResolveProfileSettings(Parse({"--profile"}), {true, true, "3"});
-    CHECK(normalOverride.enabled && !normalOverride.views && normalOverride.statsSeconds == 3);
+    EXPECT_TRUE(normalOverride.enabled);
+    EXPECT_FALSE(normalOverride.views);
+    EXPECT_EQ(normalOverride.statsSeconds, 3);
     auto lastMode = ResolveProfileSettings(Parse({"--profile", "--profile-views"}), {});
-    CHECK(lastMode.enabled && lastMode.views);
+    EXPECT_TRUE(lastMode.enabled);
+    EXPECT_TRUE(lastMode.views);
     auto stats = ResolveProfileSettings(Parse({"--frame-stats", "2.5"}), {});
-    CHECK(!stats.enabled && !stats.views && stats.statsSeconds == 2.5);
+    EXPECT_FALSE(stats.enabled);
+    EXPECT_FALSE(stats.views);
+    EXPECT_EQ(stats.statsSeconds, 2.5);
     auto cliOverride = ResolveProfileSettings(Parse({"--profile", "--frame-stats", "7"}), {true, true, "2"});
-    CHECK(cliOverride.enabled && !cliOverride.views && cliOverride.statsSeconds == 7);
+    EXPECT_TRUE(cliOverride.enabled);
+    EXPECT_FALSE(cliOverride.views);
+    EXPECT_EQ(cliOverride.statsSeconds, 7);
     const auto invalidOverride = ResolveProfileSettings(Parse({"--frame-stats", "3"}), {false, true, "bad"});
-    CHECK(invalidOverride.enabled && invalidOverride.views && !invalidOverride.invalidStatsEnv &&
-          invalidOverride.statsSeconds == 3);
+    EXPECT_TRUE(invalidOverride.enabled);
+    EXPECT_TRUE(invalidOverride.views);
+    EXPECT_FALSE(invalidOverride.invalidStatsEnv);
+    EXPECT_EQ(invalidOverride.statsSeconds, 3);
     for (const char* v : {"", "0", "-1", "inf", "nan", "1x", "301", "1e9999", "--profile"}) {
         auto invalid = ResolveProfileSettings({}, {false, false, v});
-        CHECK(invalid.invalidStatsEnv && invalid.statsSeconds == 5);
+        EXPECT_TRUE(invalid.invalidStatsEnv);
+        EXPECT_EQ(invalid.statsSeconds, 5);
         Invalid({"--frame-stats", v});
     }
+}
+
+TEST(ProfileSettings, RejectsBadArguments) {
     Invalid({"--frame-stats"});
-    CHECK(ParseStatsSeconds("1") == 1 && ParseStatsSeconds("300") == 300);
+    EXPECT_EQ(ParseStatsSeconds("1"), 1);
+    EXPECT_EQ(ParseStatsSeconds("300"), 300);
     std::string unknown = "--join";
     char* argv[] = {unknown.data()};
     int i = 0;
     ProfileRequest request;
-    CHECK(ParseProfileArg(request, i, 1, argv) == ProfileArgResult::Unhandled && i == 0);
+    EXPECT_EQ(ParseProfileArg(request, i, 1, argv), ProfileArgResult::Unhandled);
+    EXPECT_EQ(i, 0);
+}
+
+TEST(ProfileSettings, ConfiguresTheProfiler) {
     // Exercise the actual production profiler with no environment flags, using CLI configuration.
     ConfigureProfile(Parse({"--profile", "--frame-stats", "5"}), {});
-    CHECK(Profile().enabled && Profile().statsSeconds == 5 && !Profile().views);
+    EXPECT_TRUE(Profile().enabled);
+    EXPECT_EQ(Profile().statsSeconds, 5);
+    EXPECT_FALSE(Profile().views);
     auto& profiler = perlin::frame::Profiler::Get();
-    CHECK(profiler.Enabled());
+    EXPECT_TRUE(profiler.Enabled());
     using Clock = std::chrono::steady_clock;
     for (int frame = 0; frame < 239; ++frame) {
         profiler.Add(perlin::frame::Profiler::Logic, 0.1);
-        CHECK(!profiler.FinishFrame(Clock::now() - std::chrono::milliseconds(1)));
+        EXPECT_FALSE(profiler.FinishFrame(Clock::now() - std::chrono::milliseconds(1)));
     }
-    CHECK(profiler.FinishFrame(Clock::now() - std::chrono::milliseconds(1)));
+    EXPECT_TRUE(profiler.FinishFrame(Clock::now() - std::chrono::milliseconds(1)));
     // A very low frame rate must also produce a report after five seconds.
-    CHECK(profiler.FinishFrame(Clock::now() - std::chrono::seconds(6)));
-    std::printf("profile_settings_selftest: %d checks passed\n", checks);
+    EXPECT_TRUE(profiler.FinishFrame(Clock::now() - std::chrono::seconds(6)));
 }

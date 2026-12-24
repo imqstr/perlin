@@ -1,6 +1,8 @@
 #include "util/EnvVar.hpp"
 #include "client/systems/diagnostics/BenchmarkDriver.hpp"
 
+#include "support/SavedEnvironment.hpp"
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -28,24 +30,24 @@ namespace {
         double x, y, z;
     };
 
-    bool CheckSetupCommands() {
+    TEST(BenchmarkDriver, SetupCommands) {
         bench::Settings settings;
         settings.commands = ";first;; second ;third;";
         bench::Driver driver(settings, {});
         bench::Driver::Observation frame;
         frame.frameStart = Clock::time_point(std::chrono::seconds(1));
         const auto join = driver.Step(frame);
-        if (!join.join || join.join->mode != 6 || !join.commands.empty())
-            return false;
+        ASSERT_TRUE(join.join);
+        EXPECT_EQ(join.join->mode, 6);
+        EXPECT_TRUE(join.commands.empty());
         frame.liveExists = frame.worldLive = frame.worldReady = frame.hasSession = true;
-        if (!driver.Step(frame).commands.empty())
-            return false;
+        EXPECT_TRUE(driver.Step(frame).commands.empty());
         frame.frameStart += std::chrono::milliseconds(16);
         const auto first = driver.Step(frame);
-        if (!first.pose || first.commands != std::vector<std::string>{"first", " second ", "third"})
-            return false;
+        EXPECT_TRUE(first.pose);
+        EXPECT_EQ(first.commands, (std::vector<std::string>{"first", " second ", "third"}));
         frame.frameStart += std::chrono::milliseconds(16);
-        return driver.Step(frame).commands.empty();
+        EXPECT_TRUE(driver.Step(frame).commands.empty());
     }
 
     struct Original {
@@ -191,14 +193,10 @@ namespace {
     };
 }
 
-int main() {
-    if (!CheckSetupCommands()) {
-        std::puts("setup commands must run once, at the first pose, in input order");
-        return 1;
-    }
+TEST(BenchmarkDriver, MatchesTheReference) {
+    const perlin::test::SavedEnvironment environment{"PERLIN_BENCHMARK_WORLD", "PERLIN_BENCHMARK_CMDS"};
     std::mt19937 rng(7);
-    int failures = 0;
-    long frames = 0, finishes = 0;
+    long finishes = 0;
     const char* cmdChoices[] = {"", "time set day", "a;b;;c", ";x;", "weather clear;"};
     for (int scenario = 0; scenario < 400; scenario++) {
         const int envMode = rng() % 3;
@@ -236,21 +234,13 @@ int main() {
                 f.liveExists = f.liveInitialized = f.sessionReady = true;
             orig.Update(f);
             fresh.Update(f);
-            frames++;
-            if (orig.fx.log != fresh.fx.log || bool(orig.benchmark) != bool(fresh.benchmark)) {
-                failures++;
-                std::printf("scenario %d frame %d diverged\n", scenario, i);
-                break;
-            }
+            ASSERT_EQ(orig.fx.log, fresh.fx.log) << "scenario " << scenario << " frame " << i;
+            ASSERT_EQ(bool(orig.benchmark), bool(fresh.benchmark))
+                << "scenario " << scenario << " frame " << i;
         }
         for (const std::string& e : orig.fx.log)
             if (e == "finish")
                 finishes++;
     }
-    if (finishes < 20) {
-        failures++;
-        std::printf("too few finished runs: %ld\n", finishes);
-    }
-    std::printf("%ld frames, %ld finished runs, %d failures\n", frames, finishes, failures);
-    return failures ? 1 : 0;
+    EXPECT_GE(finishes, 20) << "too few finished runs";
 }

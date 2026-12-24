@@ -1,10 +1,10 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "network/nethernet/WebOfferCompatibility.hpp"
-#include <cassert>
+
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+
 using perlin::nethernet::CompatibleWebOffer;
-int main() {
+TEST(WebOfferCompatibility, RemovesUnsupportedLines) {
     const std::string original =
         "v=0\r\na=extmap-allow-mixed\r\na=msid-semantic: WMS\r\n"
         "a=group:BUNDLE 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:0\r\n"
@@ -16,13 +16,13 @@ int main() {
     const auto output = CompatibleWebOffer(original);
     for (const char* removed :
          {"extmap-allow-mixed", "msid-semantic", "renomination", "network-id", "network-cost", "generation"})
-        assert(output.find(removed) == output.npos);
+        EXPECT_THAT(output, testing::Not(testing::HasSubstr(removed)));
     for (const char* retained :
          {"a=group:BUNDLE 0", "a=ice-ufrag:abc", "a=ice-pwd:secret", "a=fingerprint:sha-256 AA:BB",
           "a=setup:actpass", "a=sctp-port:5000", "a=max-message-size:262144", "typ host",
           "typ srflx raddr 192.0.2.2 rport 88", "tcptype active", "a=end-of-candidates"})
-        assert(output.find(retained) != output.npos);
-    assert(CompatibleWebOffer(output) == output);
-    assert(CompatibleWebOffer(original + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n") ==
-           original + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n");
+        EXPECT_THAT(output, testing::HasSubstr(retained));
+    EXPECT_EQ(CompatibleWebOffer(output), output);
+    EXPECT_EQ(CompatibleWebOffer(original + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"),
+              original + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n");
 }

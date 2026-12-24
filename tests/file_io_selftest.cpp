@@ -1,6 +1,6 @@
 #include "util/FileIo.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <filesystem>
 #include <sstream>
 #include <streambuf>
@@ -15,48 +15,39 @@ namespace {
         }
     };
 
-    bool CheckStreams() {
+    TEST(FileIo, Streams) {
         std::string payload("a\0b\xff", 4);
         std::istringstream seekable("skip" + payload);
         seekable.seekg(4);
         std::string text = "previous value";
         perlin::file::ReadRest(seekable, text);
-        if (text != payload)
-            return false;
+        EXPECT_EQ(text, payload);
         perlin::file::ReadRest(seekable, text);
-        if (!text.empty())
-            return false;
+        EXPECT_TRUE(text.empty());
 
         NonSeekableBuffer buffer(payload);
         std::istream stream(&buffer);
         std::vector<uint8_t> bytes;
         perlin::file::ReadRest(stream, bytes);
-        return bytes == std::vector<uint8_t>{'a', 0, 'b', 255};
+        EXPECT_EQ(bytes, (std::vector<uint8_t>{'a', 0, 'b', 255}));
     }
 
-    bool CheckFiles() {
+    TEST(FileIo, Files) {
         namespace fs = std::filesystem;
         const fs::path source = __FILE__;
         std::string text;
         std::vector<uint8_t> bytes;
-        if (!perlin::file::Read(source, text) || text.empty() || !perlin::file::ReadBytes(source, bytes))
-            return false;
-        if (std::vector<uint8_t>(text.begin(), text.end()) != bytes)
-            return false;
+        EXPECT_TRUE(perlin::file::Read(source, text));
+        EXPECT_FALSE(text.empty());
+        EXPECT_TRUE(perlin::file::ReadBytes(source, bytes));
+        EXPECT_EQ(std::vector<uint8_t>(text.begin(), text.end()), bytes);
         for (const auto& invalid : {source.parent_path(), source / "missing"}) {
             text = "unchanged";
             bytes = {1, 2};
-            if (perlin::file::Read(invalid, text) || text != "unchanged" ||
-                perlin::file::ReadBytes(invalid, bytes) || bytes != std::vector<uint8_t>{1, 2})
-                return false;
+            ASSERT_FALSE(perlin::file::Read(invalid, text));
+            ASSERT_EQ(text, "unchanged");
+            ASSERT_FALSE(perlin::file::ReadBytes(invalid, bytes));
+            ASSERT_EQ(bytes, (std::vector<uint8_t>{1, 2}));
         }
-        return true;
-    }
-}
-
-int main() {
-    if (!CheckStreams() || !CheckFiles()) {
-        std::fputs("file and stream read contract failed\n", stderr);
-        return 1;
     }
 }

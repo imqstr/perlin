@@ -1,11 +1,11 @@
 #include "client/systems/audio/PlaybackRing.hpp"
+#include <gtest/gtest.h>
 #include <array>
 #include <cstddef>
 #include <deque>
-#include <iostream>
 #include <random>
 
-int main() {
+TEST(UwpPlaybackRing, KeepsItsOrder) {
     using perlin::audio::PlaybackRing;
     PlaybackRing<3> ring;
     std::deque<std::size_t> queued;
@@ -26,8 +26,9 @@ int main() {
             consume();
         if (ring.CanWrite(observed)) {
             const auto index = ring.Next();
-            if (index >= busy.size() || busy[index] || queued.size() >= busy.size())
-                return 1;
+            ASSERT_LT(index, busy.size());
+            ASSERT_FALSE(busy[index]);
+            ASSERT_LT(queued.size(), busy.size());
             busy[index] = true;
             queued.push_back(index);
             ring.Submitted();
@@ -36,5 +37,4 @@ int main() {
             while (!queued.empty())
                 consume();
     }
-    std::cout << "100000 asynchronous FIFO buffer lifetime cases passed\n";
 }

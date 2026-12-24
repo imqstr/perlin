@@ -1,11 +1,10 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "WgslResources.hpp"
-#include <cassert>
-#include <iostream>
+
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+
 using namespace perlin::jshader;
-int main() {
+TEST(WebWgslResources, AdaptsUsedResources) {
     std::string shader = R"(
 @binding(2)
 @group(1) var depth : texture_2d<f32>;
@@ -24,17 +23,21 @@ fn read() -> vec4<f32> {
   return n + f + g + value + vec4<f32>(s);
 })";
     std::string error;
-    assert(AdaptWgslResources(shader, {2, 4}, error));
-    assert(shader.find("@group(1) @binding(2) var depth: texture_depth_2d;") != std::string::npos);
-    assert(shader.find("@group(1) @binding(0) var color: texture_2d<f32>;") != std::string::npos);
-    assert(shader.find("vec4<f32>(textureLoad(depth, vec2<i32>(0, 0), 0i), 0.0, 0.0, 1.0)") !=
-           std::string::npos);
-    assert(shader.find("textureSampleLevel(depth, samp, vec2<f32>(0.0, 0.0), 0i)") != std::string::npos);
-    assert(shader.find("textureSample(color, samp, vec2<f32>(vec4<f32>(textureLoad(depth") !=
-           std::string::npos);
-    assert(shader.find("textureGather(depth, samp, vec2<f32>(0.0))") != std::string::npos);
-    assert(shader.find("textureSampleCompare(shadow, cmp,") != std::string::npos);
-    assert(shader.find("var unused") == std::string::npos);
+    EXPECT_TRUE(AdaptWgslResources(shader, {2, 4}, error));
+    EXPECT_THAT(shader, testing::HasSubstr("@group(1) @binding(2) var depth: texture_depth_2d;"));
+    EXPECT_THAT(shader, testing::HasSubstr("@group(1) @binding(0) var color: texture_2d<f32>;"));
+    EXPECT_THAT(shader,
+                testing::HasSubstr("vec4<f32>(textureLoad(depth, vec2<i32>(0, 0), 0i), 0.0, 0.0, 1.0)"));
+    EXPECT_THAT(shader, testing::HasSubstr("textureSampleLevel(depth, samp, vec2<f32>(0.0, 0.0), 0i)"));
+    EXPECT_THAT(shader,
+                testing::HasSubstr("textureSample(color, samp, vec2<f32>(vec4<f32>(textureLoad(depth"));
+    EXPECT_THAT(shader, testing::HasSubstr("textureGather(depth, samp, vec2<f32>(0.0))"));
+    EXPECT_THAT(shader, testing::HasSubstr("textureSampleCompare(shadow, cmp,"));
+    EXPECT_THAT(shader, testing::Not(testing::HasSubstr("var unused")));
+}
+
+TEST(WebWgslResources, AdaptsTintOutput) {
+    std::string error;
     std::string tint = R"(
 @group(1u) @binding(2u) var depthtex0_iris_t : texture_2d<f32>;
 @binding( 3u ) @group( 1u ) var depthtex0_iris_s : sampler;
@@ -49,18 +52,21 @@ fn main_inner(uv: vec2<f32>) -> vec4<f32> {
     let s = textureSampleCompare(shadowtex0_iris_t, shadowtex0_iris_s, uv, d);
     return textureSample(colortex0_iris_t, colortex0_iris_s, uv) * (s + e);
 })";
-    assert(AdaptWgslResources(tint, {2, 4}, error));
-    assert(tint.find("@group(1) @binding(2) var depthtex0_iris_t: texture_depth_2d;") != std::string::npos);
-    assert(tint.find("@group(1) @binding(3) var depthtex0_iris_s : sampler;") != std::string::npos);
-    assert(tint.find("textureSampleLevel(depthtex0_iris_t, depthtex0_iris_s, uv, 0i)") != std::string::npos);
-    assert(tint.find("vec4<f32>(textureLoad(depthtex0_iris_t, vec2<i32>(), 0i), 0.0, 0.0, 1.0).x") !=
-           std::string::npos);
-    assert(tint.find("textureSampleCompare(shadowtex0_iris_t, shadowtex0_iris_s, uv, d)") !=
-           std::string::npos);
-    assert(tint.find("var colortex0_iris_t : texture_2d<f32>;") != std::string::npos);
-    assert(tint.find("unused_sampler") == std::string::npos);
+    EXPECT_TRUE(AdaptWgslResources(tint, {2, 4}, error));
+    EXPECT_THAT(tint, testing::HasSubstr("@group(1) @binding(2) var depthtex0_iris_t: texture_depth_2d;"));
+    EXPECT_THAT(tint, testing::HasSubstr("@group(1) @binding(3) var depthtex0_iris_s : sampler;"));
+    EXPECT_THAT(tint, testing::HasSubstr("textureSampleLevel(depthtex0_iris_t, depthtex0_iris_s, uv, 0i)"));
+    EXPECT_THAT(tint, testing::HasSubstr(
+                          "vec4<f32>(textureLoad(depthtex0_iris_t, vec2<i32>(), 0i), 0.0, 0.0, 1.0).x"));
+    EXPECT_THAT(tint,
+                testing::HasSubstr("textureSampleCompare(shadowtex0_iris_t, shadowtex0_iris_s, uv, d)"));
+    EXPECT_THAT(tint, testing::HasSubstr("var colortex0_iris_t : texture_2d<f32>;"));
+    EXPECT_THAT(tint, testing::Not(testing::HasSubstr("unused_sampler")));
+}
+
+TEST(WebWgslResources, RejectsUnknownUses) {
+    std::string error;
     std::string bad =
         "@group(1) @binding(2) var depth: texture_2d<f32>; fn f() { let v = textureGather(index, depth, samp, uv); }";
-    assert(!AdaptWgslResources(bad, {2}, error));
-    std::cout << "WGSL resource adaptation passed\n";
+    EXPECT_FALSE(AdaptWgslResources(bad, {2}, error));
 }

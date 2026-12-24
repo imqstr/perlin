@@ -1,20 +1,12 @@
 #include "client/application/LaunchOverrides.hpp"
 #include "util/ServerAddress.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <random>
 #include <string>
 #include <vector>
 
 namespace {
-    int failures = 0;
-    void Check(bool ok, const char* what, int line) {
-        if (!ok) {
-            std::fprintf(stderr, "FAIL line %d: %s\n", line, what);
-            failures++;
-        }
-    }
-#define CHECK(x) Check((x), #x, __LINE__)
 
     struct Reference {
         std::string server, playerName;
@@ -35,7 +27,7 @@ namespace {
             options.onlineLogin = true;
     }
 
-    void CheckLaunchOverrides() {
+    TEST(LaunchOverrides, LaunchOverrides) {
         const std::vector<std::string> pool = {
             "",        "host",     "host:19132", "https://a.b", "https://a.b:8443/", "http://x/",
             "http://", "https://", "///",        "a//",         "[::1]:1",           "https://[::1]/"};
@@ -56,14 +48,14 @@ namespace {
 
             const perlin::LaunchEffects effects = perlin::ApplyLaunchOverrides(options, args);
             ReferenceApply(ref, args);
-            CHECK(options.server == ref.server);
-            CHECK(options.playerName == ref.playerName);
-            CHECK(options.onlineLogin == ref.onlineLogin);
-            CHECK(effects.signOut == ref.signedOut);
+            EXPECT_EQ(options.server, ref.server);
+            EXPECT_EQ(options.playerName, ref.playerName);
+            EXPECT_EQ(options.onlineLogin, ref.onlineLogin);
+            EXPECT_EQ(effects.signOut, ref.signedOut);
         }
     }
 
-    void CheckServerTargets() {
+    TEST(LaunchOverrides, ServerTargets) {
         struct TargetCase {
             const char* text;
             bool forceHttps;
@@ -86,40 +78,33 @@ namespace {
         };
         for (const auto& test : targets) {
             const auto target = perlin::ParseServerTarget(test.text, test.forceHttps);
-            CHECK(target.has_value());
+            EXPECT_TRUE(target.has_value());
             if (!target)
                 continue;
-            CHECK(target->host == test.host);
-            CHECK(target->gamePort == test.gamePort);
-            CHECK(target->signaling.port == test.signalingPort);
-            CHECK(target->signaling.fallbackPort == test.fallbackPort);
-            CHECK(target->signaling.https == test.https);
+            EXPECT_EQ(target->host, test.host);
+            EXPECT_EQ(target->gamePort, test.gamePort);
+            EXPECT_EQ(target->signaling.port, test.signalingPort);
+            EXPECT_EQ(target->signaling.fallbackPort, test.fallbackPort);
+            EXPECT_EQ(target->signaling.https, test.https);
             // Without a scheme, plain HTTP is tried after HTTPS, as the game does.
-            CHECK(target->signaling.httpFallback == test.httpFallback);
+            EXPECT_EQ(target->signaling.httpFallback, test.httpFallback);
         }
-        CHECK(!perlin::ParseServerTarget("https://"));
-        CHECK(!perlin::ParseServerTarget("example.org:0"));
-        CHECK(!perlin::ParseServerTarget("example.org:19132oops"));
-        CHECK(!perlin::ParseServerTarget("[::1]:19132abc"));
-        CHECK(!perlin::ParseServerTarget("example.org:"));
+        EXPECT_FALSE(perlin::ParseServerTarget("https://"));
+        EXPECT_FALSE(perlin::ParseServerTarget("example.org:0"));
+        EXPECT_FALSE(perlin::ParseServerTarget("example.org:19132oops"));
+        EXPECT_FALSE(perlin::ParseServerTarget("[::1]:19132abc"));
+        EXPECT_FALSE(perlin::ParseServerTarget("example.org:"));
         const auto maxPort = perlin::ParseServerTarget(" example.org:65535 ");
-        CHECK(maxPort && maxPort->gamePort == 65535);
-        CHECK(!perlin::ParseServerTarget("example.org:65536"));
+        ASSERT_TRUE(maxPort);
+        EXPECT_EQ(maxPort->gamePort, 65535);
+        EXPECT_FALSE(perlin::ParseServerTarget("example.org:65536"));
         const auto ipv6 = perlin::ParseServerTarget("2001:db8::1");
-        CHECK(ipv6 && ipv6->host == "2001:db8::1" && ipv6->gamePort == 19132);
+        ASSERT_TRUE(ipv6);
+        EXPECT_EQ(ipv6->host, "2001:db8::1");
+        EXPECT_EQ(ipv6->gamePort, 19132);
     }
-
 }
 
-int main() {
-    CheckLaunchOverrides();
-    CheckServerTargets();
-    CHECK(perlin::Options{}.transport == "nethernet");
-
-    if (failures) {
-        std::fprintf(stderr, "launch_overrides_selftest FAILED (%d)\n", failures);
-        return 1;
-    }
-    std::puts("launch_overrides_selftest passed");
-    return 0;
+TEST(LaunchOverrides, DefaultTransport) {
+    EXPECT_EQ(perlin::Options{}.transport, "nethernet");
 }

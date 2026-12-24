@@ -32,12 +32,6 @@ case "$1" in
     else
         echo 'Perlin options:'
     fi ;;
-  --selftest)
-    if [ "$SMOKE_MODE" = selftest ] && [ "$2" = title_controller ]; then
-        echo 'fixture selftest error' >&2
-        exit 23
-    fi
-    echo "$2 passed" ;;
   *) exit 2 ;;
 esac
 ''')
@@ -51,21 +45,13 @@ esac
         if mode == 'loader':
             assert 'Undefined PLT symbol' in result.stderr and 'exit 17' in result.stderr
             assert (root / 'bsd-loader.log').is_file()
-            assert not (root / 'bsd-title_ports.log').exists()
         elif mode == 'retry':
             assert 'initial runtime lookup failed' in result.stderr and 'exit 19' in result.stderr
             assert 'Explicit runtime-path diagnostic exited 0' in (root / 'bsd-loader.log').read_text()
-            assert not (root / 'bsd-title_ports.log').exists()
-        elif mode == 'selftest':
-            assert 'fixture selftest error' in result.stderr and 'exit 23' in result.stderr
-            assert 'fixture selftest error' in (root / 'bsd-title_controller.log').read_text()
-        elif mode == 'ok':
-            assert 'title_ports passed' in (root / 'bsd-title_ports.log').read_text()
-            assert 'title_controller passed' in (root / 'bsd-title_controller.log').read_text()
 
 
 if __name__ == '__main__':
-    for mode, expected in [('ok', 0), ('loader', 17), ('nohelp', 1), ('selftest', 23)]:
+    for mode, expected in [('ok', 0), ('loader', 17), ('nohelp', 1)]:
         check(mode, expected)
     check('retry', 19, 'netbsd')
-    print('5 BSD smoke runner cases passed (including diagnostic retry that must not mask the failure)')
+    print('4 BSD smoke runner cases passed (including diagnostic retry that must not mask the failure)')

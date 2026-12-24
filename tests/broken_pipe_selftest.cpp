@@ -1,25 +1,21 @@
 #include "util/BrokenPipe.hpp"
 
+#include <gtest/gtest.h>
 #include <cerrno>
-#include <cstdio>
 #include <sys/socket.h>
 #include <unistd.h>
 
-int main() {
+TEST(BrokenPipe, IsAnErrorNotASignal) {
     // The test runner may already ignore SIGPIPE.
     std::signal(SIGPIPE, SIG_DFL);
     perlin::IgnoreBrokenPipeSignal();
 
     int sockets[2];
-    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) != 0)
-        return 1;
+    EXPECT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets), 0);
     close(sockets[1]);
     const auto sent = write(sockets[0], "x", 1);
     const int error = errno;
     close(sockets[0]);
-    if (sent != -1 || error != EPIPE) {
-        std::fprintf(stderr, "Expected EPIPE after peer disconnect, got %zd (errno %d)\n", sent, error);
-        return 1;
-    }
-    return 0;
+    EXPECT_EQ(sent, -1) << "Expected EPIPE after peer disconnect, got " << sent << " (errno " << error << ")";
+    EXPECT_EQ(error, EPIPE) << "Expected EPIPE after peer disconnect, got " << sent;
 }

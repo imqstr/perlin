@@ -1,13 +1,9 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/storage/LegacyWorld.hpp"
-#include <cassert>
+#include <gtest/gtest.h>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
-int main() {
+TEST(LegacyWorld, FindsOldMarkers) {
     namespace fs = std::filesystem;
     using perlin::screen::IsLegacyExternalWorld;
     const auto root =
@@ -15,20 +11,19 @@ int main() {
         ("perlin-world-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(root);
     std::ofstream(root / "level.dat", std::ios::binary) << "preserve me";
-    assert(!IsLegacyExternalWorld(root));
+    EXPECT_FALSE(IsLegacyExternalWorld(root));
     for (auto marker : {"BDS\n", "BDS\r\n", "BDS"}) {
         std::ofstream(root / ".perlin-software", std::ios::binary) << marker;
-        assert(IsLegacyExternalWorld(root));
+        EXPECT_TRUE(IsLegacyExternalWorld(root));
     }
     for (auto marker : {"", "Perlite\n", "BDSunknown\n"}) {
         std::ofstream(root / ".perlin-software", std::ios::binary) << marker;
-        assert(!IsLegacyExternalWorld(root));
+        EXPECT_FALSE(IsLegacyExternalWorld(root));
     }
     std::ifstream in(root / "level.dat", std::ios::binary);
     std::string data;
     std::getline(in, data);
     in.close();
-    assert(data == "preserve me");
+    EXPECT_EQ(data, "preserve me");
     fs::remove_all(root);
-    std::cout << "legacy world marker and preservation tests passed\n";
 }

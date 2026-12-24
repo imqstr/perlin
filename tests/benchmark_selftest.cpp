@@ -1,36 +1,28 @@
 #include "client/systems/diagnostics/Benchmark.hpp"
 
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
 #include <cmath>
-#include <cstdio>
 #include <string>
 #include <vector>
 
 using namespace perlin::bench;
 
 namespace {
-    int failures = 0;
-    void Check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            failures++;
-        }
-    }
-    bool Near(double a, double b, double eps = 1e-6) {
-        return std::fabs(a - b) <= eps;
-    }
 
-    void CheckFrameRates() {
+    TEST(Benchmark, FrameRates) {
         std::vector<double> ms(990, 10.0);
         ms.insert(ms.end(), 10, 40.0);
         const Stats s = Compute(ms);
-        Check(s.frames == 1000, "frame count");
-        Check(Near(s.averageFps, 1000.0 * 1000.0 / (990 * 10.0 + 400.0)), "average fps");
-        Check(Near(s.low1Fps, 25.0), "1% low");
-        Check(Near(s.low01Fps, 25.0), "0.1% low");
-        Check(Near(s.medianMs, 10.0), "median");
-        Check(Near(s.worstMs, 40.0) && Near(s.bestMs, 10.0), "extremes");
-        Check(s.hitches == 10, "hitches");
-        Check(Compute({}).frames == 0, "empty");
+        EXPECT_EQ(s.frames, 1000) << "frame count";
+        EXPECT_NEAR(s.averageFps, 1000.0 * 1000.0 / (990 * 10.0 + 400.0), 1e-6);
+        EXPECT_NEAR(s.low1Fps, 25.0, 1e-6);
+        EXPECT_NEAR(s.low01Fps, 25.0, 1e-6) << "0.1% low";
+        EXPECT_NEAR(s.medianMs, 10.0, 1e-6);
+        EXPECT_NEAR(s.worstMs, 40.0, 1e-6);
+        EXPECT_NEAR(s.bestMs, 10.0, 1e-6);
+        EXPECT_EQ(s.hitches, 10);
+        EXPECT_EQ(Compute({}).frames, 0);
     }
 
     Settings ShortRunSettings() {
@@ -40,121 +32,124 @@ namespace {
         return settings;
     }
 
-    void CheckCameraPath() {
-        Run run(ShortRunSettings());
-        Check(run.Current() == Phase::Joining, "starts joining");
+    TEST(Benchmark, CameraPath) {
+        perlin::bench::Run run(ShortRunSettings());
+        EXPECT_EQ(run.Current(), Phase::Joining) << "starts joining";
         run.Frame(0.016);
-        Check(run.FrameTimes().empty(), "nothing before spawn");
+        EXPECT_TRUE(run.FrameTimes().empty()) << "nothing before spawn";
         run.Spawned(100, 64, -20);
         int frames = 0;
         while (run.Current() != Phase::Done && frames < 10000) {
             const Pose p = run.Frame(0.01);
-            Check(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.yaw), "pose finite");
+            EXPECT_TRUE(std::isfinite(p.x)) << "pose finite";
+            EXPECT_TRUE(std::isfinite(p.y));
+            EXPECT_TRUE(std::isfinite(p.yaw));
             frames++;
         }
-        Check(run.Current() == Phase::Done, "finishes");
-        Check(run.FrameTimes().size() >= 198 && run.FrameTimes().size() <= 202, "records two seconds");
+        EXPECT_EQ(run.Current(), Phase::Done);
+        EXPECT_GE(run.FrameTimes().size(), 198) << "records two seconds";
+        EXPECT_LE(run.FrameTimes().size(), 202);
 
         const Pose a = PathAt(0.0), b = PathAt(0.01);
-        Check(Near(a.x, 0.0) && Near(a.z, 0.0) && a.y > 10.0, "path start");
-        Check(std::fabs(a.x - b.x) < 0.2 && std::fabs(a.z - b.z) < 0.2, "path continuous");
-        Check(a.pitch < 0.0f, "looks down");
+        EXPECT_NEAR(a.x, 0.0, 1e-6) << "path start";
+        EXPECT_NEAR(a.z, 0.0, 1e-6);
+        EXPECT_GT(a.y, 10.0);
+        EXPECT_NEAR(a.x, b.x, 0.2) << "path continuous";
+        EXPECT_NEAR(a.z, b.z, 0.2);
+        EXPECT_LT(a.pitch, 0.0f) << "looks down";
     }
 
-    void CheckGeneratedFrames() {
+    TEST(Benchmark, GeneratedFrames) {
         // frame generation: generated frames count toward what was shown, never toward real frames
         const Stats g = Compute(std::vector<double>(100, 20.0), 100);
-        Check(g.frames == 100 && Near(g.averageFps, 50.0), "real fps unchanged by generated frames");
-        Check(g.generatedFrames == 100 && Near(g.shownFps, 100.0), "shown fps includes generated frames");
-        Check(Summary(g).find("100 fps shown") != std::string::npos, "summary names shown fps");
-        Check(Summary(Compute(std::vector<double>(10, 20.0))).find("shown") == std::string::npos,
-              "summary quiet without frame generation");
-        Run fg(ShortRunSettings());
+        EXPECT_EQ(g.frames, 100) << "real fps unchanged by generated frames";
+        EXPECT_NEAR(g.averageFps, 50.0, 1e-6);
+        EXPECT_EQ(g.generatedFrames, 100) << "shown fps includes generated frames";
+        EXPECT_NEAR(g.shownFps, 100.0, 1e-6);
+        EXPECT_THAT(Summary(g), testing::HasSubstr("100 fps shown")) << "summary names shown fps";
+        EXPECT_THAT(Summary(Compute(std::vector<double>(10, 20.0))),
+                    testing::Not(testing::HasSubstr("shown")))
+            << "summary quiet without frame generation";
+        perlin::bench::Run fg(ShortRunSettings());
         fg.Frame(0.01, 3);
         fg.Spawned(0, 64, 0);
         while (fg.Current() != Phase::Done)
             fg.Frame(0.01, 1);
-        Check(fg.GeneratedFrames() == fg.FrameTimes().size(),
-              "generated frames counted only while recording");
+        EXPECT_EQ(fg.GeneratedFrames(), fg.FrameTimes().size())
+            << "generated frames counted only while recording";
     }
 
-    void CheckSkippedSubmissions() {
+    TEST(Benchmark, SkippedSubmissions) {
         Settings skipped;
         skipped.warmupSeconds = 0.0;
         skipped.seconds = 0.5;
-        Run run(skipped);
+        perlin::bench::Run run(skipped);
         run.Spawned(0, 64, 0);
         run.Frame(0.125);
         run.Frame(0.125, 0, false);
         run.Frame(0.125, 0, true);
-        Check(run.FrameTimes().size() == 1 && Near(run.FrameTimes().front(), 250.0),
-              "a skipped submission contributes time without producing a frame");
+        ASSERT_EQ(run.FrameTimes().size(), 1)
+            << "a skipped submission contributes time without producing a frame";
+        EXPECT_NEAR(run.FrameTimes().front(), 250.0, 1e-6);
         run.Frame(0.25, 0, false);
         const Stats stats = Compute(run.FrameTimes());
-        Check(run.Current() == Phase::Done && stats.frames == 1 && Near(stats.averageFps, 2.0),
-              "a trailing submission stall is included in the benchmark duration");
+        EXPECT_EQ(run.Current(), Phase::Done)
+            << "a trailing submission stall is included in the benchmark duration";
+        EXPECT_EQ(stats.frames, 1);
+        EXPECT_NEAR(stats.averageFps, 2.0, 1e-6);
     }
 
-    void CheckWarmupBoundary() {
+    TEST(Benchmark, WarmupBoundary) {
         Settings boundary;
         boundary.warmupSeconds = 1.0;
         boundary.seconds = 1.0;
-        Run r(boundary);
+        perlin::bench::Run r(boundary);
         r.Spawned(0, 64, 0);
         r.Frame(0.8);
         r.Frame(0.7);
-        Check(r.Current() == Phase::Recording && r.FrameTimes().empty(), "warmup-crossing frame excluded");
+        EXPECT_EQ(r.Current(), Phase::Recording) << "warmup-crossing frame excluded";
+        EXPECT_TRUE(r.FrameTimes().empty());
         r.Frame(0.6);
-        Check(r.Current() == Phase::Recording, "full recording duration after warmup overshoot");
+        EXPECT_EQ(r.Current(), Phase::Recording) << "full recording duration after warmup overshoot";
         r.Frame(0.4);
-        Check(r.Current() == Phase::Done && Near(Compute(r.FrameTimes()).seconds, 1.0),
-              "exact measured span");
+        EXPECT_EQ(r.Current(), Phase::Done) << "exact measured span";
+        EXPECT_NEAR(Compute(r.FrameTimes()).seconds, 1.0, 1e-6);
     }
 
-    void CheckTelemetry() {
+    TEST(Benchmark, Telemetry) {
         Telemetry t;
         t.Observe(1280, 720, 1, 8, 8, 50, 4, true, true);
         t.Observe(1024, 720, .8f, 6, 6, 60, 5, false, false);
-        Check(t.samples == 2 && t.unfocusedFrames == 1 && t.resolutionChanges == 1 &&
-                  t.shaderNotReadyFrames == 1 && t.minEffectiveDistance == 6 && t.minGrantedDistance == 6 &&
-                  t.meshedAtStart == 50 && t.meshedAtEnd == 60 && t.peakPending == 5,
-              "telemetry detects invalid comparison conditions");
+        EXPECT_EQ(t.samples, 2) << "telemetry detects invalid comparison conditions";
+        EXPECT_EQ(t.unfocusedFrames, 1);
+        EXPECT_EQ(t.resolutionChanges, 1);
+        EXPECT_EQ(t.shaderNotReadyFrames, 1);
+        EXPECT_EQ(t.minEffectiveDistance, 6);
+        EXPECT_EQ(t.minGrantedDistance, 6);
+        EXPECT_EQ(t.meshedAtStart, 50);
+        EXPECT_EQ(t.meshedAtEnd, 60);
+        EXPECT_EQ(t.peakPending, 5);
     }
 
-    void CheckLowFrameRateDefinitions() {
+    TEST(Benchmark, LowFrameRateDefinitions) {
         std::vector<double> varied(198, 5);
         varied.push_back(20);
         varied.push_back(100);
         auto stats = Compute(varied);
-        Check(Near(stats.slowest1Fps, 1000.0 / 60.0) && Near(stats.low1Fps, 30),
-              "conventional and legacy low FPS definitions");
+        EXPECT_NEAR(stats.slowest1Fps, 1000.0 / 60.0, 1e-6) << "conventional and legacy low FPS definitions";
+        EXPECT_NEAR(stats.low1Fps, 30, 1e-6);
     }
 
-    void CheckReportFields() {
+    TEST(Benchmark, ReportFields) {
         const std::string json = ToJson(Report{});
-        Check(json.find("\"frame_generation\"") != std::string::npos &&
-                  json.find("\"shown_fps\"") != std::string::npos,
-              "json frame generation fields");
-        Check(json.find("\"low_1_percent_fps\"") != std::string::npos, "json fields");
-        Check(json.find("frame_times_ms") != std::string::npos && json.find("telemetry") != std::string::npos,
-              "timing and telemetry fields");
-        Check(json.find("hiz_dispatches") != std::string::npos &&
-                  json.find("local_index_frames") != std::string::npos &&
-                  json.find("late_sky_frames") != std::string::npos &&
-                  json.find("bloom_masked_frames") != std::string::npos,
-              "GPU workload counters");
+        EXPECT_THAT(json, testing::HasSubstr("\"frame_generation\"")) << "json frame generation fields";
+        EXPECT_THAT(json, testing::HasSubstr("\"shown_fps\""));
+        EXPECT_THAT(json, testing::HasSubstr("\"low_1_percent_fps\"")) << "json fields";
+        EXPECT_THAT(json, testing::HasSubstr("frame_times_ms")) << "timing and telemetry fields";
+        EXPECT_THAT(json, testing::HasSubstr("telemetry"));
+        EXPECT_THAT(json, testing::HasSubstr("hiz_dispatches")) << "GPU workload counters";
+        EXPECT_THAT(json, testing::HasSubstr("local_index_frames"));
+        EXPECT_THAT(json, testing::HasSubstr("late_sky_frames"));
+        EXPECT_THAT(json, testing::HasSubstr("bloom_masked_frames"));
     }
-}
-
-int main() {
-    CheckFrameRates();
-    CheckCameraPath();
-    CheckGeneratedFrames();
-    CheckSkippedSubmissions();
-    CheckWarmupBoundary();
-    CheckTelemetry();
-    CheckLowFrameRateDefinitions();
-    CheckReportFields();
-    std::printf("%s\n", failures ? "benchmark selftest FAILED" : "benchmark selftest ok");
-    return failures ? 1 : 0;
 }

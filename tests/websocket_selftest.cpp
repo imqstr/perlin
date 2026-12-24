@@ -2,6 +2,7 @@
 #include "util/Strings.hpp"
 #include "util/WebSocket.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -22,17 +23,6 @@
 
 using namespace perlin;
 using namespace perlin::util;
-
-static int failures = 0;
-#define CHECK(cond, ...)                                                                                     \
-    do {                                                                                                     \
-        if (!(cond)) {                                                                                       \
-            std::printf("FAIL %s:%d: %s ", __FILE__, __LINE__, #cond);                                       \
-            std::printf(__VA_ARGS__);                                                                        \
-            std::printf("\n");                                                                               \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
 
 namespace reference {
     uint32_t gKey = 0;
@@ -518,7 +508,7 @@ namespace {
         return f;
     }
 
-    void DifferentialFrames() {
+    TEST(Websocket, DifferentialFrames) {
         int terminal = 0, messages = 0, pings = 0, errors = 0;
         for (int iter = 0; iter < 30000; iter++) {
             reference::gKey = static_cast<uint32_t>(rng());
@@ -539,26 +529,25 @@ namespace {
             }
             const reference::Run a = reference::Frames(chunks);
             const reference::Run b = Replay(chunks);
-            const bool same = a.log == b.log && a.closeCode == b.closeCode &&
-                              a.closeReason == b.closeReason && a.error == b.error &&
-                              a.peerClosed == b.peerClosed;
-            CHECK(same, "iteration %d\n ref: %s | %u '%s' '%s'\n new: %s | %u '%s' '%s'", iter, a.log.c_str(),
-                  a.closeCode, a.closeReason.c_str(), a.error.c_str(), b.log.c_str(), b.closeCode,
-                  b.closeReason.c_str(), b.error.c_str());
-            if (!same)
-                return;
+            SCOPED_TRACE(iter);
+            ASSERT_EQ(a.log, b.log);
+            ASSERT_EQ(a.closeCode, b.closeCode);
+            ASSERT_EQ(a.closeReason, b.closeReason);
+            ASSERT_EQ(a.error, b.error);
+            ASSERT_EQ(a.peerClosed, b.peerClosed);
             terminal += a.closeCode != 0;
             messages += static_cast<int>(std::count(a.log.begin(), a.log.end(), 'E'));
             pings += static_cast<int>(std::count(a.log.begin(), a.log.end(), 'W'));
             errors += !a.error.empty();
         }
-        std::printf("frames: terminal=%d messages=%d pongs=%d protocol-errors=%d\n", terminal, messages,
-                    pings, errors);
-        CHECK(terminal > 1000 && messages > 1000 && pings > 500 && errors > 100,
-              "generator coverage too thin");
+
+        EXPECT_GT(terminal, 1000) << "generator coverage too thin";
+        EXPECT_GT(messages, 1000);
+        EXPECT_GT(pings, 500);
+        EXPECT_GT(errors, 100);
     }
 
-    void DifferentialHelpers() {
+    TEST(Websocket, DifferentialHelpers) {
         std::vector<std::string> urls = {"ws://host/path",
                                          "wss://host:444/a/b?x=1#frag",
                                          "ws://[::1]:9000",
@@ -587,24 +576,26 @@ namespace {
             reference::Url a;
             ws::Url b;
             const bool ra = reference::ParseUrl(u, a), rb = ws::ParseUrl(u, b);
-            CHECK(ra == rb && a.scheme == b.scheme && a.host == b.host && a.path == b.path &&
-                      a.port == b.port,
-                  "url %s", u.c_str());
+            EXPECT_EQ(ra, rb) << u;
+            EXPECT_EQ(a.scheme, b.scheme);
+            EXPECT_EQ(a.host, b.host);
+            EXPECT_EQ(a.path, b.path);
+            EXPECT_EQ(a.port, b.port);
         }
         for (int i = 0; i < 300; i++) {
             std::string text;
             for (uint32_t n = Rand(200); n > 0; n--)
                 text.push_back(static_cast<char>(Rand(256)));
-            CHECK(reference::Sha1(text) == ws::Sha1(text), "sha1 len %zu", text.size());
+            EXPECT_EQ(reference::Sha1(text), ws::Sha1(text)) << "length " << text.size();
             std::vector<uint8_t> bytes(text.begin(), text.end());
-            CHECK(reference::Base64(bytes.data(), bytes.size()) == ws::Base64(bytes.data(), bytes.size()),
-                  "base64 len %zu", bytes.size());
+            EXPECT_EQ(reference::Base64(bytes.data(), bytes.size()), ws::Base64(bytes.data(), bytes.size()))
+                << "length " << bytes.size();
             const uint32_t key = static_cast<uint32_t>(rng());
             reference::gKey = key;
             const uint8_t op = static_cast<uint8_t>(Rand(16));
-            CHECK(reference::MakeFrame(op, bytes.data(), bytes.size()) ==
-                      ws::MakeFrame(op, bytes.data(), bytes.size(), key),
-                  "frame len %zu", bytes.size());
+            EXPECT_EQ(reference::MakeFrame(op, bytes.data(), bytes.size()),
+                      ws::MakeFrame(op, bytes.data(), bytes.size(), key))
+                << "length " << bytes.size();
         }
         for (int i = 0; i < 400; i++) {
             reference::Url a;
@@ -624,18 +615,18 @@ namespace {
                 headers.emplace_back(names[Rand(7)], "v" + std::to_string(Rand(100)));
             const std::string protocols = Rand(2) ? "" : "chat, v2";
             const std::string key = "dGhlIHNhbXBsZSBub25jZQ==";
-            CHECK(reference::BuildRequest(a, key, protocols, headers) ==
-                      ws::BuildHandshakeRequest(b, key, protocols, headers),
-                  "request %d", i);
+            EXPECT_EQ(reference::BuildRequest(a, key, protocols, headers),
+                      ws::BuildHandshakeRequest(b, key, protocols, headers))
+                << "request " << i;
         }
         const std::string key = "dGhlIHNhbXBsZSBub25jZQ==";
         const auto sha = ws::Sha1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
-        CHECK(ws::Base64(sha.data(), sha.size()) == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",
-              "RFC 6455 accept key vector");
+        EXPECT_EQ(ws::Base64(sha.data(), sha.size()), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+            << "RFC 6455 accept key vector";
         const auto abc = ws::Sha1("abc");
-        CHECK(reference::Hex(std::vector<uint8_t>(abc.begin(), abc.end())) ==
-                  "a9993e364706816aba3e25717850c26c9cd0d89d",
-              "sha1 abc");
+        EXPECT_EQ(reference::Hex(std::vector<uint8_t>(abc.begin(), abc.end())),
+                  "a9993e364706816aba3e25717850c26c9cd0d89d")
+            << "sha1 abc";
         const std::string good = ws::Base64(sha.data(), sha.size());
         const std::vector<std::string> heads = {
             "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: " + good +
@@ -658,8 +649,9 @@ namespace {
                 (a.rejected && b.status == ws::HandshakeStatus::Rejected) ||
                 (!a.rejected && a.accepted && b.status == ws::HandshakeStatus::Accepted) ||
                 (!a.rejected && !a.accepted && b.status == ws::HandshakeStatus::BadAccept);
-            CHECK(statusMatch && a.status == b.statusLine && (a.rejected || a.subprotocol == b.subprotocol),
-                  "head '%s'", h.c_str());
+            EXPECT_TRUE(statusMatch) << h;
+            EXPECT_EQ(a.status, b.statusLine) << h;
+            EXPECT_TRUE(a.rejected || a.subprotocol == b.subprotocol) << h;
         }
     }
 
@@ -741,7 +733,7 @@ namespace {
         return all;
     }
 
-    void LoopbackWebSocket() {
+    TEST(Websocket, LoopbackWebSocket) {
         Listener listener;
         std::string serverFailure;
         bool sawPong = false, sawData = false, sawCloseReply = false, sawMaskedAll = true;
@@ -789,36 +781,38 @@ namespace {
         opt.webSocket = true;
         opt.url = "ws://127.0.0.1:" + std::to_string(listener.port) + "/x";
         opt.protocols = "chat";
-        CHECK(set.Open(opt) == SocketResult::Ok, "open");
+        EXPECT_EQ(set.Open(opt), SocketResult::Ok);
         std::vector<SocketEvent> events = Collect(set, 2, 300);
-        CHECK(events.size() == 2,
-              "a frame that arrives with the handshake must be delivered without waiting for more data (%zu)",
-              events.size());
+        ASSERT_EQ(events.size(), 2)
+            << "a frame that arrives with the handshake must be delivered without waiting for more data";
         for (SocketEvent& e : Collect(set, 1))
             events.push_back(std::move(e));
-        CHECK(events.size() == 3, "got %zu events before the send", events.size());
+        EXPECT_EQ(events.size(), 3);
         if (events.size() >= 3) {
-            CHECK(events[0].kind == SocketEvent::Kind::Open && events[0].text == "chat", "open event");
-            CHECK(events[1].kind == SocketEvent::Kind::Data && !events[1].binary &&
-                      std::string(events[1].data.begin(), events[1].data.end()) == "hello",
-                  "text message");
-            CHECK(events[2].kind == SocketEvent::Kind::Data && events[2].binary &&
-                      std::string(events[2].data.begin(), events[2].data.end()) == "abcd",
-                  "fragmented message across a ping");
+            EXPECT_EQ(events[0].kind, SocketEvent::Kind::Open);
+            EXPECT_EQ(events[0].text, "chat");
+            EXPECT_EQ(events[1].kind, SocketEvent::Kind::Data) << "text message";
+            EXPECT_FALSE(events[1].binary);
+            EXPECT_EQ(std::string(events[1].data.begin(), events[1].data.end()), "hello");
+            EXPECT_EQ(events[2].kind, SocketEvent::Kind::Data) << "fragmented message across a ping";
+            EXPECT_TRUE(events[2].binary);
+            EXPECT_EQ(std::string(events[2].data.begin(), events[2].data.end()), "abcd");
         }
-        CHECK(set.Send(11, true, {1, 2, 3}) == SocketResult::Ok, "send");
+        EXPECT_EQ(set.Send(11, true, {1, 2, 3}), SocketResult::Ok);
         std::vector<SocketEvent> rest = Collect(set, 1);
         server.join();
-        CHECK(!rest.empty() && rest.back().kind == SocketEvent::Kind::Close && rest.back().code == 1001 &&
-                  rest.back().text == "bye" && rest.back().error.empty(),
-              "close event (%zu events)", rest.size());
-        CHECK(sawPong, "server saw masked pong carrying the ping payload");
-        CHECK(sawData, "server saw the sent binary message");
-        CHECK(sawCloseReply, "server saw the close reply echoing the code");
-        CHECK(sawMaskedAll, "every client frame masked");
+        ASSERT_FALSE(rest.empty());
+        EXPECT_EQ(rest.back().kind, SocketEvent::Kind::Close);
+        EXPECT_EQ(rest.back().code, 1001);
+        EXPECT_EQ(rest.back().text, "bye");
+        EXPECT_TRUE(rest.back().error.empty());
+        EXPECT_TRUE(sawPong) << "server saw masked pong carrying the ping payload";
+        EXPECT_TRUE(sawData) << "server saw the sent binary message";
+        EXPECT_TRUE(sawCloseReply) << "server saw the close reply echoing the code";
+        EXPECT_TRUE(sawMaskedAll) << "every client frame masked";
     }
 
-    void LoopbackRawAndErrors() {
+    TEST(Websocket, LoopbackRawAndErrors) {
         {
             Listener listener;
             std::thread server([&] {
@@ -832,15 +826,15 @@ namespace {
             SocketOpenOptions opt;
             opt.id = 3;
             opt.url = "tcp://127.0.0.1:" + std::to_string(listener.port);
-            CHECK(set.Open(opt) == SocketResult::Ok, "raw open");
-            CHECK(set.Send(3, true, {'h', 'e', 'l', 'l', 'o'}) == SocketResult::Ok, "raw send");
+            EXPECT_EQ(set.Open(opt), SocketResult::Ok) << "raw open";
+            EXPECT_EQ(set.Send(3, true, {'h', 'e', 'l', 'l', 'o'}), SocketResult::Ok) << "raw send";
             const auto events = Collect(set, 3);
             server.join();
-            CHECK(events.size() == 3 && events[0].kind == SocketEvent::Kind::Open &&
-                      events[1].kind == SocketEvent::Kind::Data &&
-                      std::string(events[1].data.begin(), events[1].data.end()) == "world" &&
-                      events[2].kind == SocketEvent::Kind::Close,
-                  "raw tcp events (%zu)", events.size());
+            ASSERT_EQ(events.size(), 3);
+            EXPECT_EQ(events[0].kind, SocketEvent::Kind::Open);
+            EXPECT_EQ(events[1].kind, SocketEvent::Kind::Data);
+            EXPECT_EQ(std::string(events[1].data.begin(), events[1].data.end()), "world");
+            EXPECT_EQ(events[2].kind, SocketEvent::Kind::Close);
         }
         {
             Listener listener;
@@ -863,9 +857,9 @@ namespace {
             set.Open(opt);
             const auto events = Collect(set, 1);
             server.join();
-            CHECK(events.size() == 1 && events[0].kind == SocketEvent::Kind::Close &&
-                      events[0].error == "websocket handshake failed: bad accept key",
-                  "bad accept key must end with a close event carrying the reason");
+            ASSERT_EQ(events.size(), 1) << "bad accept key must end with a close event carrying the reason";
+            EXPECT_EQ(events[0].kind, SocketEvent::Kind::Close);
+            EXPECT_EQ(events[0].error, "websocket handshake failed: bad accept key");
         }
         {
             Listener listener;
@@ -895,24 +889,11 @@ namespace {
             set.Open(opt);
             const auto events = Collect(set, 2);
             server.join();
-            CHECK(events.size() == 2 && events[1].kind == SocketEvent::Kind::Close &&
-                      events[1].code == 1009 && events[1].text == "message too large",
-                  "oversized frame closes with 1009");
+            ASSERT_EQ(events.size(), 2) << "oversized frame closes with 1009";
+            EXPECT_EQ(events[1].kind, SocketEvent::Kind::Close);
+            EXPECT_EQ(events[1].code, 1009);
+            EXPECT_EQ(events[1].text, "message too large");
         }
     }
 #endif
-}
-
-int main() {
-    DifferentialHelpers();
-    DifferentialFrames();
-#ifndef _WIN32
-    LoopbackWebSocket();
-    LoopbackRawAndErrors();
-#endif
-    if (failures)
-        std::printf("%d failures\n", failures);
-    else
-        std::printf("websocket selftest passed\n");
-    return failures ? 1 : 0;
 }

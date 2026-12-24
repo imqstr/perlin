@@ -1,59 +1,56 @@
 #include "client/platform/sdl/MobileImport.hpp"
 #include "util/FileIo.hpp"
 #include "util/Paths.hpp"
+#include <gtest/gtest.h>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <string>
 #include <string_view>
 
-int main() {
+TEST(MobileImport, StagesFilesByTheirContent) {
     namespace fs = std::filesystem;
     using perlin::platform::StageMobileImport;
     const auto root = fs::temp_directory_path() /
                       ("perlin-mobile-import-" +
                        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    if (!fs::create_directory(root))
-        return 1;
-    int failures = 0;
-    const auto check = [&](bool ok, const char* message) {
-        if (!ok) {
-            std::fprintf(stderr, "%s\n", message);
-            ++failures;
-        }
-    };
+    EXPECT_TRUE(fs::create_directory(root));
+
     const auto source = (root / "opaque").string();
     for (size_t size : {65535, 65536, 65537, 131072}) {
         std::string pack(size, 'z');
         pack.replace(0, 4, "PK\003\004");
-        check(perlin::file::Write(source, pack), "fixture write");
+        EXPECT_TRUE(perlin::file::Write(source, pack)) << "fixture write";
         const auto imported = StageMobileImport(root, source.c_str(), "pack", {});
-        check(imported.extension() == ".zip" && perlin::file::Read(imported) == pack,
-              "streamed pack differs");
+        EXPECT_EQ(imported.extension(), ".zip") << "streamed pack differs";
+        EXPECT_EQ(perlin::file::Read(imported), pack);
     }
-    check(StageMobileImport(root, source.c_str(), "pack", ".MCPACK").extension() == ".mcpack",
-          "provider pack name");
-    check(StageMobileImport(root, source.c_str(), "replay_media", ".MOV").extension() == ".mov",
-          "provider video name");
-    check(StageMobileImport(root, source.c_str(), "replay_media", "../a").empty(), "invalid media extension");
-    check(StageMobileImport(source, source.c_str(), "pack", ".zip").empty(), "failed destination accepted");
+    EXPECT_EQ(StageMobileImport(root, source.c_str(), "pack", ".MCPACK").extension(), ".mcpack")
+        << "provider pack name";
+    EXPECT_EQ(StageMobileImport(root, source.c_str(), "replay_media", ".MOV").extension(), ".mov")
+        << "provider video name";
+    EXPECT_TRUE(StageMobileImport(root, source.c_str(), "replay_media", "../a").empty())
+        << "invalid media extension";
+    EXPECT_TRUE(StageMobileImport(source, source.c_str(), "pack", ".zip").empty())
+        << "failed destination accepted";
     for (const char* invalid : {".", ".a_b", ".12345678"})
-        check(StageMobileImport(root, source.c_str(), "replay_media", invalid).empty(),
-              "invalid replay suffix accepted as pack");
-    check(StageMobileImport(root, source.c_str(), "replay_media", ".123456A").extension() == ".123456a",
-          "longest valid replay suffix");
+        EXPECT_TRUE(StageMobileImport(root, source.c_str(), "replay_media", invalid).empty())
+            << "invalid replay suffix accepted as pack";
+    EXPECT_EQ(StageMobileImport(root, source.c_str(), "replay_media", ".123456A").extension(), ".123456a")
+        << "longest valid replay suffix";
 
     const auto checkSignature = [&](std::string_view bytes, const char* kind, const char* supplied,
                                     const char* prefix, const char* expected) {
-        check(perlin::file::Write(source, bytes), "signature fixture write");
+        EXPECT_TRUE(perlin::file::Write(source, bytes)) << "signature fixture write";
         const auto staged = StageMobileImport(root, source.c_str(), kind, supplied);
         if (!*expected) {
-            check(staged.empty(), "unknown or incomplete signature accepted");
+            EXPECT_TRUE(staged.empty()) << "unknown or incomplete signature accepted";
             return;
         }
-        check(staged.filename().string().starts_with(prefix) && staged.extension() == expected &&
-                  perlin::file::Read(staged) == bytes,
-              "signature, filename or contents changed");
+        EXPECT_TRUE(staged.filename().string().starts_with(prefix))
+            << "signature, filename or contents changed";
+        EXPECT_EQ(staged.extension(), expected);
+        EXPECT_EQ(perlin::file::Read(staged), bytes);
         if (!staged.empty())
             fs::remove(staged);
     };
@@ -64,18 +61,24 @@ int main() {
     checkSignature("\x89PNG", "skin", "", "skin_", ".png");
     checkSignature("\x89PNG", "cape", ".PNG", "cape_", ".png");
     checkSignature("PKxx", "skin", ".PNG", "skin_", ".png");
-    check(perlin::file::Write(source, ""), "empty fixture write");
-    check(StageMobileImport(root, source.c_str(), "pack", ".zip").empty(), "empty import accepted");
+    EXPECT_TRUE(perlin::file::Write(source, "")) << "empty fixture write";
+    EXPECT_TRUE(StageMobileImport(root, source.c_str(), "pack", ".zip").empty()) << "empty import accepted";
+}
+
+TEST(MobileImport, RelocatesOldPaths) {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() /
+                      ("perlin-mobile-import-" +
+                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     const auto skin = root / "skins/test.png";
-    check(perlin::file::Write(skin, "skin"), "skin fixture write");
+    EXPECT_TRUE(perlin::file::Write(skin, "skin")) << "skin fixture write";
     const std::string old = "/var/mobile/Containers/Data/Application/previous/Documents/";
     for (const std::string prefix : {"", "/private"})
-        check(perlin::paths::RelocateIosDataPath(prefix + old + "skins/test.png", root.string()) ==
-                  skin.generic_string(),
-              "iOS container relocation");
+        EXPECT_EQ(perlin::paths::RelocateIosDataPath(prefix + old + "skins/test.png", root.string()),
+                  skin.generic_string())
+            << "iOS container relocation";
     for (const auto& path : {old + "skins/missing.png", old + "/skins/test.png", old + "skins", old,
                              old + "skins/../skins/test.png", std::string("/other/Documents/skins/test.png")})
-        check(perlin::paths::RelocateIosDataPath(path, root.string()) == path, "unrelated path changed");
+        EXPECT_EQ(perlin::paths::RelocateIosDataPath(path, root.string()), path) << "unrelated path changed";
     fs::remove_all(root);
-    return failures ? 1 : 0;
 }

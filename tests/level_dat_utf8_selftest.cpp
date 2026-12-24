@@ -1,11 +1,11 @@
 #include "util/LevelDat.hpp"
 
+#include <gtest/gtest.h>
 #include <chrono>
 #include <filesystem>
-#include <iostream>
 #include <string>
 
-int main() {
+TEST(LevelDatUtf8, RoundTripsUnicodePaths) {
     namespace fs = std::filesystem;
     using namespace perlin;
     const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -24,12 +24,10 @@ int main() {
         original.SetString("LevelName", "Perlin test world");
         nbt::Value decoded;
         uint32_t version = 0;
-        if (!WriteLevelDat(file, original, 10) || !fs::exists(file) ||
-            !ReadLevelDat(file, decoded, version) || version != 10 ||
-            decoded.String("LevelName") != "Perlin test world") {
-            std::cerr << "level.dat round trip failed\n";
-            return 1;
-        }
+        ASSERT_TRUE(WriteLevelDat(file, original, 10)) << "level.dat round trip failed";
+        ASSERT_TRUE(fs::exists(file));
+        ASSERT_TRUE(ReadLevelDat(file, decoded, version));
+        ASSERT_EQ(version, 10);
+        ASSERT_EQ(decoded.String("LevelName"), "Perlin test world");
     }
-    std::cout << "level.dat ASCII and UTF-8 path round trips passed\n";
 }
