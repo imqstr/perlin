@@ -1,6 +1,6 @@
 """Execute numeric BDS routines with Unicorn; emit bit-exact conformance vectors.
 
-Usage: python generate.py --export build/bds-reference.json --out tests/data/bds_numeric.txt --sine-out tests/data/bds_sine.bin
+Usage: python generate.py --export build/bds-reference.json --out tests/movement/data/bds_numeric.txt --sine-out tests/movement/data/bds_sine.bin
 Requires unicorn==2.1.4. The export is produced by export_ida.py in IDA, not by
 this script. The fixture contains inputs/outputs and hashes, never machine code.
 """

@@ -36,6 +36,16 @@ namespace perlin {
             return fs::is_directory(repo / "behavior_pack/blocks", ec);
         }
 
+        // Old snapshots remain playable offline. Refresh them in the background
+        // even at the same revision if their download omitted rendering data.
+        bool HasRenderingData(const fs::path& repo) {
+            std::error_code ec;
+            for (const char* dir : {"resource_pack/biomes", "resource_pack/fogs", "resource_pack/particles"})
+                if (!fs::is_directory(repo / dir, ec) || fs::is_empty(repo / dir, ec) || ec)
+                    return false;
+            return true;
+        }
+
         bool Cached(const fs::path& root) {
 #ifdef __EMSCRIPTEN__
             return Complete(root / "repo");
@@ -79,7 +89,8 @@ namespace perlin {
             const auto staging = root / ".refresh";
             std::error_code ec;
             if (job.bytes.cancel) return false;
-            if (samples::ReadRevision(staging / "repo") == revision && Complete(staging / "repo"))
+            if (samples::ReadRevision(staging / "repo") == revision && Complete(staging / "repo") &&
+                HasRenderingData(staging / "repo"))
                 return true;
             // Never write any part of an optional download into the active cache.
             if (optional) {
@@ -90,13 +101,15 @@ namespace perlin {
             }
             if (job.bytes.cancel) return false;
             return DownloadPinnedSamples(staging.string(), revision, job, optional) && !job.bytes.cancel &&
-                   Complete(staging / "repo") && samples::WriteRevision(staging / "repo", revision);
+                   Complete(staging / "repo") && HasRenderingData(staging / "repo") &&
+                   samples::WriteRevision(staging / "repo", revision);
         }
 
         bool ActivateStaged(const fs::path& root) {
             const auto staged = root / ".refresh" / "repo";
             const auto revision = samples::ReadRevision(staged);
-            if (revision.empty() || (Cached(root) && revision == samples::ReadRevision(root / "repo")) || !Complete(staged))
+            if (revision.empty() || !Complete(staged) || !HasRenderingData(staged) ||
+                (Cached(root) && revision == samples::ReadRevision(root / "repo") && HasRenderingData(root / "repo")))
                 return false;
             if (!samples::Publish(root, staged)) {
                 Log("samples", "could not activate staged revision {}; retaining the existing cache", revision);
@@ -179,12 +192,13 @@ namespace perlin {
             refreshState = RefreshState::CheckFailed;
             return;
         }
-        if (!samples::NeedsRefresh(true, cached, upstream)) {
+        if (!samples::NeedsRefresh(HasRenderingData(root / "repo"), cached, upstream)) {
             Log("samples", "cache revision {} is current", cached);
             refreshState = RefreshState::Done;
             return;
         }
-        if (samples::ReadRevision(root / ".refresh" / "repo") == upstream && Complete(root / ".refresh" / "repo")) {
+        if (samples::ReadRevision(root / ".refresh" / "repo") == upstream && Complete(root / ".refresh" / "repo") &&
+            HasRenderingData(root / ".refresh" / "repo")) {
             Log("samples", "samples {} already staged; restart to activate", upstream);
             refreshState = RefreshState::Staged;
             return;

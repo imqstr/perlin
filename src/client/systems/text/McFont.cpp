@@ -1,25 +1,33 @@
-#include "client/systems/text/JavaFont189.hpp"
-#include <atomic>
+#include "client/systems/text/BuiltinGlyphs.hpp"
 #include "client/systems/text/McFont.hpp"
-#include "util/FileIo.hpp"
+
 #include "client/systems/text/FontProviderTables.hpp"
+#include "client/systems/text/JavaFont189.hpp"
+#include "util/FileIo.hpp"
 #include "util/Log.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <functional>
+#include <utility>
 
 #ifndef PERLIN_UI_VISUAL_BITMAP_ONLY
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
 #endif
 
-#include <fstream>
-#include <iterator>
-
 namespace perlin::ui {
     namespace {
+        constexpr int kFixedCellSize = 16;
+        constexpr int kSheetColumns = 16;
+        constexpr int kNonlatinRows = 67;
+        constexpr int kAccentedRows = 75;
+        static_assert(kSheetColumns * kNonlatinRows == FontProviderTables::kNonlatinCells);
+        static_assert(kSheetColumns * kAccentedRows == FontProviderTables::kAccentedCells);
+
         const uint32_t kCp437High[128] = {
             0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7, 0x00EA, 0x00EB, 0x00E8, 0x00EF,
             0x00EE, 0x00EC, 0x00C4, 0x00C5, 0x00C9, 0x00E6, 0x00C6, 0x00F4, 0x00F6, 0x00F2, 0x00FB, 0x00F9,
@@ -32,40 +40,6 @@ namespace perlin::ui {
             0x03B1, 0x03B2, 0x0393, 0x03C0, 0x03A3, 0x03C3, 0x03BC, 0x03C4, 0x03A6, 0x0398, 0x03A9, 0x03B4,
             0x221E, 0x2205, 0x2208, 0x2229, 0x2261, 0x00B1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00F7, 0x2248,
             0x00B0, 0x2219, 0x00B7, 0x221A, 0x207F, 0x00B2, 0x25A0, 0x0000};
-        const uint8_t kFont5x7[95][5] = {
-            {0x00, 0x00, 0x00, 0x00, 0x00}, {0x00, 0x00, 0x5F, 0x00, 0x00}, {0x00, 0x07, 0x00, 0x07, 0x00},
-            {0x14, 0x7F, 0x14, 0x7F, 0x14}, {0x24, 0x2A, 0x7F, 0x2A, 0x12}, {0x23, 0x13, 0x08, 0x64, 0x62},
-            {0x36, 0x49, 0x56, 0x20, 0x50}, {0x00, 0x08, 0x07, 0x03, 0x00}, {0x00, 0x1C, 0x22, 0x41, 0x00},
-            {0x00, 0x41, 0x22, 0x1C, 0x00}, {0x2A, 0x1C, 0x7F, 0x1C, 0x2A}, {0x08, 0x08, 0x3E, 0x08, 0x08},
-            {0x00, 0x80, 0x70, 0x30, 0x00}, {0x08, 0x08, 0x08, 0x08, 0x08}, {0x00, 0x00, 0x60, 0x60, 0x00},
-            {0x20, 0x10, 0x08, 0x04, 0x02}, {0x3E, 0x51, 0x49, 0x45, 0x3E}, {0x00, 0x42, 0x7F, 0x40, 0x00},
-            {0x72, 0x49, 0x49, 0x49, 0x46}, {0x21, 0x41, 0x49, 0x4D, 0x33}, {0x18, 0x14, 0x12, 0x7F, 0x10},
-            {0x27, 0x45, 0x45, 0x45, 0x39}, {0x3C, 0x4A, 0x49, 0x49, 0x31}, {0x41, 0x21, 0x11, 0x09, 0x07},
-            {0x36, 0x49, 0x49, 0x49, 0x36}, {0x46, 0x49, 0x49, 0x29, 0x1E}, {0x00, 0x00, 0x14, 0x00, 0x00},
-            {0x00, 0x40, 0x34, 0x00, 0x00}, {0x00, 0x08, 0x14, 0x22, 0x41}, {0x14, 0x14, 0x14, 0x14, 0x14},
-            {0x00, 0x41, 0x22, 0x14, 0x08}, {0x02, 0x01, 0x59, 0x09, 0x06}, {0x3E, 0x41, 0x5D, 0x59, 0x4E},
-            {0x7C, 0x12, 0x11, 0x12, 0x7C}, {0x7F, 0x49, 0x49, 0x49, 0x36}, {0x3E, 0x41, 0x41, 0x41, 0x22},
-            {0x7F, 0x41, 0x41, 0x41, 0x3E}, {0x7F, 0x49, 0x49, 0x49, 0x41}, {0x7F, 0x09, 0x09, 0x09, 0x01},
-            {0x3E, 0x41, 0x41, 0x51, 0x73}, {0x7F, 0x08, 0x08, 0x08, 0x7F}, {0x00, 0x41, 0x7F, 0x41, 0x00},
-            {0x20, 0x40, 0x41, 0x3F, 0x01}, {0x7F, 0x08, 0x14, 0x22, 0x41}, {0x7F, 0x40, 0x40, 0x40, 0x40},
-            {0x7F, 0x02, 0x1C, 0x02, 0x7F}, {0x7F, 0x04, 0x08, 0x10, 0x7F}, {0x3E, 0x41, 0x41, 0x41, 0x3E},
-            {0x7F, 0x09, 0x09, 0x09, 0x06}, {0x3E, 0x41, 0x51, 0x21, 0x5E}, {0x7F, 0x09, 0x19, 0x29, 0x46},
-            {0x26, 0x49, 0x49, 0x49, 0x32}, {0x03, 0x01, 0x7F, 0x01, 0x03}, {0x3F, 0x40, 0x40, 0x40, 0x3F},
-            {0x1F, 0x20, 0x40, 0x20, 0x1F}, {0x3F, 0x40, 0x38, 0x40, 0x3F}, {0x63, 0x14, 0x08, 0x14, 0x63},
-            {0x03, 0x04, 0x78, 0x04, 0x03}, {0x61, 0x59, 0x49, 0x4D, 0x43}, {0x00, 0x7F, 0x41, 0x41, 0x41},
-            {0x02, 0x04, 0x08, 0x10, 0x20}, {0x41, 0x41, 0x41, 0x7F, 0x00}, {0x04, 0x02, 0x01, 0x02, 0x04},
-            {0x40, 0x40, 0x40, 0x40, 0x40}, {0x00, 0x03, 0x07, 0x08, 0x00}, {0x20, 0x54, 0x54, 0x78, 0x40},
-            {0x7F, 0x28, 0x44, 0x44, 0x38}, {0x38, 0x44, 0x44, 0x44, 0x28}, {0x38, 0x44, 0x44, 0x28, 0x7F},
-            {0x38, 0x54, 0x54, 0x54, 0x18}, {0x00, 0x08, 0x7E, 0x09, 0x02}, {0x18, 0xA4, 0xA4, 0x9C, 0x78},
-            {0x7F, 0x08, 0x04, 0x04, 0x78}, {0x00, 0x44, 0x7D, 0x40, 0x00}, {0x20, 0x40, 0x40, 0x3D, 0x00},
-            {0x7F, 0x10, 0x28, 0x44, 0x00}, {0x00, 0x41, 0x7F, 0x40, 0x00}, {0x7C, 0x04, 0x78, 0x04, 0x78},
-            {0x7C, 0x08, 0x04, 0x04, 0x78}, {0x38, 0x44, 0x44, 0x44, 0x38}, {0xFC, 0x18, 0x24, 0x24, 0x18},
-            {0x18, 0x24, 0x24, 0x18, 0xFC}, {0x7C, 0x08, 0x04, 0x04, 0x08}, {0x48, 0x54, 0x54, 0x54, 0x24},
-            {0x04, 0x04, 0x3F, 0x44, 0x24}, {0x3C, 0x40, 0x40, 0x20, 0x7C}, {0x1C, 0x20, 0x40, 0x20, 0x1C},
-            {0x3C, 0x40, 0x30, 0x40, 0x3C}, {0x44, 0x28, 0x10, 0x28, 0x44}, {0x4C, 0x90, 0x90, 0x90, 0x7C},
-            {0x44, 0x64, 0x54, 0x4C, 0x44}, {0x00, 0x08, 0x36, 0x41, 0x00}, {0x00, 0x00, 0x77, 0x00, 0x00},
-            {0x00, 0x41, 0x36, 0x08, 0x00}, {0x02, 0x01, 0x02, 0x04, 0x02},
-        };
     }
 
     McFont::McFont() {
@@ -165,7 +139,7 @@ namespace perlin::ui {
             std::memcpy(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4],
                         &cells[static_cast<size_t>(y) * static_cast<size_t>(sheet) * 4],
                         static_cast<size_t>(sheet) * 4);
-        dynY0 = ((sheet + 15) / 16) * 16;
+        dynY0 = ((sheet + (kFixedCellSize - 1)) / kFixedCellSize) * kFixedCellSize;
         dynNext = 0;
         glyphShelfX = glyphShelfHeight = 0;
         glyphShelfY = dynLimitY = atlasHeight;
@@ -201,6 +175,17 @@ namespace perlin::ui {
         fallback = glyphs['?'];
     }
 
+    void McFont::ResetDynamicAtlas() {
+        dyn.clear();
+        dynNext = 0;
+        glyphShelfX = glyphShelfHeight = 0;
+        glyphShelfY = dynLimitY = atlasHeight;
+        for (int y = dynY0; y < atlasHeight; y++)
+            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
+                        static_cast<size_t>(atlasWidth) * 4);
+        version++;
+    }
+
     bool McFont::LoadVanillaSheets(const RawSheet& accented, const RawSheet& nonlatin) {
         if (providerTables.nonlatin.empty()) {
             std::string tableError;
@@ -214,8 +199,9 @@ namespace perlin::ui {
             const uint32_t* chars;
             int cols, rows, cellH, ascent;
         };
-        const Source sources[2] = {{nonlatin, providerTables.nonlatin.data(), 16, 67, 8, 7},
-                                   {accented, providerTables.accented.data(), 16, 75, 12, 10}};
+        const Source sources[2] = {
+            {nonlatin, providerTables.nonlatin.data(), kSheetColumns, kNonlatinRows, 8, 7},
+            {accented, providerTables.accented.data(), kSheetColumns, kAccentedRows, 12, 10}};
         std::vector<Sheet> loaded;
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> table;
         for (const Source& src : sources) {
@@ -230,7 +216,8 @@ namespace perlin::ui {
             sheet.ascent = src.ascent;
             sheet.rgba.assign(src.raw.rgba,
                               src.raw.rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
-            if (sheet.cellW <= 0 || sheet.cellW > 16 || sheet.cellH > 16 || h < src.rows * src.cellH)
+            if (sheet.cellW <= 0 || sheet.cellW > kFixedCellSize || sheet.cellH > kFixedCellSize ||
+                h < src.rows * src.cellH)
                 continue;
             const uint16_t index = static_cast<uint16_t>(loaded.size());
             for (int cell = 0; cell < src.cols * src.rows; cell++) {
@@ -245,14 +232,7 @@ namespace perlin::ui {
             return false;
         sheets = std::move(loaded);
         sheetChars = std::move(table);
-        dyn.clear();
-        dynNext = 0;
-        glyphShelfX = glyphShelfHeight = 0;
-        glyphShelfY = dynLimitY = atlasHeight;
-        for (int y = dynY0; y < atlasHeight; y++)
-            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
-                        static_cast<size_t>(atlasWidth) * 4);
-        version++;
+        ResetDynamicAtlas();
         return true;
     }
 
@@ -262,7 +242,7 @@ namespace perlin::ui {
             return nullptr;
         const Sheet& sheet = sheets[found->second.first];
         const int cell = found->second.second;
-        const int col = cell % 16, row = cell / 16;
+        const int col = cell % kSheetColumns, row = cell / kSheetColumns;
         const int sx = col * sheet.cellW, sy = row * sheet.cellH;
         int ink = 0;
         for (int x = sheet.cellW - 1; x >= 0 && ink == 0; x--)
@@ -276,11 +256,9 @@ namespace perlin::ui {
                 }
         if (ink == 0)
             return nullptr;
-        const int perRow = atlasWidth / 16;
-        const int rows = (dynLimitY - dynY0) / 16;
-        if (dynNext >= perRow * rows)
+        int cx, cy;
+        if (!NextFixedCell(cx, cy))
             return nullptr;
-        const int cx = (dynNext % perRow) * 16, cy = dynY0 + (dynNext / perRow) * 16;
         dynNext++;
         for (int y = 0; y < sheet.cellH; y++)
             std::memcpy(&atlas[(static_cast<size_t>(cy + y) * static_cast<size_t>(atlasWidth) +
@@ -304,8 +282,54 @@ namespace perlin::ui {
         return &dyn.emplace(cp, g).first->second;
     }
 
+    namespace {
+        int HexDigit(char ch) {
+            if (ch >= '0' && ch <= '9')
+                return ch - '0';
+            if (ch >= 'A' && ch <= 'F')
+                return ch - 'A' + 10;
+            if (ch >= 'a' && ch <= 'f')
+                return ch - 'a' + 10;
+            return -1;
+        }
+
+        bool ParseUnihexLine(std::string_view line, uint32_t& codepoint, std::array<uint8_t, 32>& rows,
+                             bool& wide) {
+            const size_t colon = line.find(':');
+            if (colon == std::string_view::npos || colon == 0)
+                return false;
+            codepoint = 0;
+            for (char ch : line.substr(0, colon)) {
+                const int digit = HexDigit(ch);
+                if (digit < 0)
+                    return false;
+                codepoint = codepoint * 16 + static_cast<uint32_t>(digit);
+            }
+            auto bitmap = line.substr(colon + 1);
+            while (!bitmap.empty() &&
+                   (bitmap.back() == '\r' || bitmap.back() == '\n' || bitmap.back() == ' '))
+                bitmap.remove_suffix(1);
+
+            // Sixteen rows, one byte each for narrow glyphs and two for wide glyphs.
+            constexpr size_t narrowDigits = 16 * 2;
+            constexpr size_t wideDigits = 16 * 4;
+            if (bitmap.size() != narrowDigits && bitmap.size() != wideDigits)
+                return false;
+            wide = bitmap.size() == wideDigits;
+            for (size_t i = 0; i < bitmap.size() / 2; ++i) {
+                const int high = HexDigit(bitmap[i * 2]);
+                const int low = HexDigit(bitmap[i * 2 + 1]);
+                if (high < 0 || low < 0)
+                    return false;
+                rows[i] = static_cast<uint8_t>(high * 16 + low);
+            }
+            return true;
+        }
+    }
+
     bool McFont::LoadUnihexFile(const std::string& path) {
         if (!hex.empty() && path == hexPath) {
+            // Reusing the same source resets allocation without clearing existing pixels.
             dyn.clear();
             dynNext = 0;
             glyphShelfX = glyphShelfHeight = 0;
@@ -316,61 +340,26 @@ namespace perlin::ui {
         std::ifstream in(path, std::ios::binary);
         if (!in)
             return false;
-        std::unordered_map<uint32_t, HexGlyph> parsed;
+        std::vector<HexGlyph> parsed;
         std::string line;
-        const auto digit = [](char ch) -> int {
-            if (ch >= '0' && ch <= '9')
-                return ch - '0';
-            if (ch >= 'A' && ch <= 'F')
-                return ch - 'A' + 10;
-            if (ch >= 'a' && ch <= 'f')
-                return ch - 'a' + 10;
-            return -1;
-        };
         while (std::getline(in, line)) {
-            const size_t colon = line.find(':');
-            if (colon == std::string::npos || colon == 0)
-                continue;
-            uint32_t cp = 0;
-            bool ok = true;
-            for (size_t i = 0; i < colon && ok; i++) {
-                const int d = digit(line[i]);
-                if (d < 0)
-                    ok = false;
-                else
-                    cp = cp * 16 + static_cast<uint32_t>(d);
-            }
-            size_t len = line.size();
-            while (len > colon + 1 &&
-                   (line[len - 1] == '\r' || line[len - 1] == '\n' || line[len - 1] == ' '))
-                len--;
-            const size_t digits = len - colon - 1;
-            if (!ok || (digits != 32 && digits != 64))
-                continue;
-            HexGlyph g;
-            g.wide = digits == 64;
-            for (size_t i = 0; i < digits / 2 && ok; i++) {
-                const int hi = digit(line[colon + 1 + i * 2]), lo = digit(line[colon + 2 + i * 2]);
-                if (hi < 0 || lo < 0)
-                    ok = false;
-                else
-                    g.rows[i] = static_cast<uint8_t>(hi * 16 + lo);
-            }
-            if (ok)
-                parsed[cp] = g;
+            HexGlyph glyph;
+            if (ParseUnihexLine(line, glyph.codepoint, glyph.rows, glyph.wide))
+                parsed.push_back(glyph);
         }
         if (parsed.empty())
             return false;
+        if (!std::ranges::is_sorted(parsed, {}, &HexGlyph::codepoint))
+            std::ranges::stable_sort(parsed, {}, &HexGlyph::codepoint);
+        // The last line of a code point wins.
+        const auto kept = std::unique(parsed.rbegin(), parsed.rend(), [](const auto& a, const auto& b) {
+            return a.codepoint == b.codepoint;
+        });
+        parsed.erase(parsed.begin(), kept.base());
+        parsed.shrink_to_fit();
         hex = std::move(parsed);
         hexPath = path;
-        dyn.clear();
-        dynNext = 0;
-        glyphShelfX = glyphShelfHeight = 0;
-        glyphShelfY = dynLimitY = atlasHeight;
-        for (int y = dynY0; y < atlasHeight; y++)
-            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
-                        static_cast<size_t>(atlasWidth) * 4);
-        version++;
+        ResetDynamicAtlas();
         return true;
     }
 
@@ -396,14 +385,7 @@ namespace perlin::ui {
             return false;
         ttfs.push_back(std::move(font));
         ttfPaths.push_back(path);
-        dyn.clear();
-        dynNext = 0;
-        glyphShelfX = glyphShelfHeight = 0;
-        glyphShelfY = dynLimitY = atlasHeight;
-        for (int y = dynY0; y < atlasHeight; y++)
-            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
-                        static_cast<size_t>(atlasWidth) * 4);
-        version++;
+        ResetDynamicAtlas();
         return true;
     }
 
@@ -431,7 +413,7 @@ namespace perlin::ui {
                 for (int row = 0; row < h; row++)
                     for (int col = 0; col < w; col++) {
                         const int px = x0 + col, py = baseline + y0 + row;
-                        if (px < 0 || px >= 16 || py < 0 || py >= 16)
+                        if (px < 0 || px >= kFixedCellSize || py < 0 || py >= kFixedCellSize)
                             continue;
                         if (bitmap[static_cast<size_t>(row) * static_cast<size_t>(w) +
                                    static_cast<size_t>(col)] < 110)
@@ -487,12 +469,23 @@ namespace perlin::ui {
         version++;
     }
 
+    bool McFont::NextFixedCell(int& x, int& y) const {
+        const int perRow = atlasWidth / kFixedCellSize;
+        const int rows = (dynLimitY - dynY0) / kFixedCellSize;
+        if (dynNext >= perRow * rows)
+            return false;
+        // A missing TrueType glyph must leave this cell available for the Unihex fallback.
+        x = (dynNext % perRow) * kFixedCellSize;
+        y = dynY0 + (dynNext / perRow) * kFixedCellSize;
+        return true;
+    }
+
     bool McFont::ReserveGlyphCell(int w, int h, int& x, int& y) const {
         if (w > atlasWidth || w <= 0 || h <= 0)
             return false;
         if (glyphShelfX + w > atlasWidth || h > glyphShelfHeight) {
-            const int perRow = atlasWidth / 16;
-            const int usedBottom = dynY0 + ((dynNext + perRow - 1) / perRow) * 16;
+            const int perRow = atlasWidth / kFixedCellSize;
+            const int usedBottom = dynY0 + ((dynNext + perRow - 1) / perRow) * kFixedCellSize;
             if (dynLimitY - h < usedBottom)
                 return false;
             glyphShelfY = dynLimitY - h;
@@ -549,6 +542,11 @@ namespace perlin::ui {
         return &dyn.emplace(cp, g).first->second;
     }
 
+    const McFont::HexGlyph* McFont::FindHex(uint32_t cp) const {
+        const auto found = std::ranges::lower_bound(hex, cp, {}, &HexGlyph::codepoint);
+        return found != hex.end() && found->codepoint == cp ? &*found : nullptr;
+    }
+
     const McFont::Glyph* McFont::Dynamic(uint32_t cp) const {
         if (const auto it = dyn.find(cp); it != dyn.end())
             return &it->second;
@@ -557,33 +555,23 @@ namespace perlin::ui {
         if (const Glyph* g = FromSheet(cp))
             return g;
         if (!ttfs.empty()) {
-            const int perRow = atlasWidth / 16;
-            const int rows = (dynLimitY - dynY0) / 16;
-            if (dynNext < perRow * rows) {
-                const int cx = (dynNext % perRow) * 16, cy = dynY0 + (dynNext / perRow) * 16;
-                Glyph g;
-                if (RasterTtf(cp, cx, cy, g)) {
+            int cx, cy;
+            if (NextFixedCell(cx, cy)) {
+                Glyph glyph;
+                if (RasterTtf(cp, cx, cy, glyph)) {
                     dynNext++;
-                    g.cell = kCell;
-                    g.u0 = static_cast<float>(cx) / static_cast<float>(atlasWidth);
-                    g.v0 = static_cast<float>(cy) / static_cast<float>(atlasHeight);
-                    g.u1 = static_cast<float>(cx + g.width * 2) / static_cast<float>(atlasWidth);
-                    g.v1 = static_cast<float>(cy + 16) / static_cast<float>(atlasHeight);
-                    Touch(cx, cy, 16, 16);
-                    return &dyn.emplace(cp, g).first->second;
+                    return CacheDoubleResolutionGlyph(cp, cx, cy, glyph);
                 }
             }
         }
-        const auto src = hex.find(cp);
-        if (src == hex.end())
+        const HexGlyph* src = FindHex(cp);
+        if (!src)
             return nullptr;
-        const int perRow = atlasWidth / 16;
-        const int rows = (dynLimitY - dynY0) / 16;
-        if (dynNext >= perRow * rows)
+        int cx, cy;
+        if (!NextFixedCell(cx, cy))
             return nullptr;
-        const int cx = (dynNext % perRow) * 16, cy = dynY0 + (dynNext / perRow) * 16;
         dynNext++;
-        const HexGlyph& hg = src->second;
+        const HexGlyph& hg = *src;
         const int bytesPerRow = hg.wide ? 2 : 1;
         int ink = 0;
         for (int row = 0; row < 16; row++) {
@@ -606,19 +594,25 @@ namespace perlin::ui {
             g.width = (ink + 1) / 2;
             g.advance = g.width + 1;
         }
+        return CacheDoubleResolutionGlyph(cp, cx, cy, g);
+    }
+
+    const McFont::Glyph* McFont::CacheDoubleResolutionGlyph(uint32_t cp, int cx, int cy, Glyph& g) const {
         g.cell = kCell;
         g.u0 = static_cast<float>(cx) / static_cast<float>(atlasWidth);
         g.v0 = static_cast<float>(cy) / static_cast<float>(atlasHeight);
         g.u1 = static_cast<float>(cx + g.width * 2) / static_cast<float>(atlasWidth);
-        g.v1 = static_cast<float>(cy + 16) / static_cast<float>(atlasHeight);
-        Touch(cx, cy, 16, 16);
+        g.v1 = static_cast<float>(cy + kFixedCellSize) / static_cast<float>(atlasHeight);
+        Touch(cx, cy, kFixedCellSize, kFixedCellSize);
         return &dyn.emplace(cp, g).first->second;
     }
 
     void McFont::Touch(int x, int y, int w, int h) const {
         revision++;
-        if (dirty.size() >= 256)
-            dirty.erase(dirty.begin(), dirty.begin() + 128);
+        constexpr size_t historyLimit = 256;
+        constexpr size_t discardCount = 128;
+        if (dirty.size() >= historyLimit)
+            dirty.erase(dirty.begin(), dirty.begin() + discardCount);
         dirty.push_back({revision, x, y, w, h});
     }
 
@@ -657,6 +651,9 @@ namespace perlin::ui {
         }
         if (cp == '\t')
             return glyphs[' '];
+        if (preferUnicode && cp > 32 && cp < glyphs.size() && (glyphPages.contains(cp >> 8) || FindHex(cp)))
+            if (const Glyph* g = Dynamic(cp))
+                return *g;
         if (cp < glyphs.size() && (glyphs[cp].advance > 0 || cp == ' '))
             return glyphs[cp];
         if (cp == ' ')
@@ -675,6 +672,7 @@ namespace perlin::ui {
 
     uint32_t McFont::Obfuscated(uint32_t codepoint) const {
         const float advance = Get(codepoint).advance;
+        // Advance the shared sequence only when a same-width replacement exists.
         static uint32_t state = 0x2545F491u;
         uint32_t same[95];
         int count = 0;
@@ -698,21 +696,41 @@ namespace perlin::ui {
     bool McFont::JavaMetrics() {
         return gJavaMetrics.load(std::memory_order_relaxed);
     }
-    float McFont::Advance(uint32_t cp) const {
-        if (JavaMetrics() && cp != '\n' && cp != '\r')
-            return static_cast<float>(cp == '\t' ? 4 : font189::CharWidth(cp));
-        return static_cast<float>(Get(cp).advance);
+    float McFont::Advance(uint32_t codepoint) const {
+        if (!preferUnicode && JavaMetrics() && codepoint != '\n' && codepoint != '\r')
+            return static_cast<float>(codepoint == '\t' ? 4 : font189::CharWidth(codepoint));
+        return Get(codepoint).advance;
     }
 
-    float McFont::Width(std::string_view s, float scale, bool bold) const {
+    float McFont::Width(std::string_view text, float scale, bool bold) const {
         const bool java = JavaMetrics();
+        // HUD rows and nametags repeat across frames. Cache unscaled advances only,
+        // never glyphs or colors (obfuscation and formatting still render live).
+        struct Measurement {
+            std::string text;
+            uint32_t version = 0, revision = 0;
+            bool java = false, bold = false;
+            float width = 0;
+        };
+        Measurement* slot = nullptr;
+        constexpr size_t minCachedBytes = 8;
+        constexpr size_t maxCachedBytes = 256;
+        if (text.size() >= minCachedBytes && text.size() <= maxCachedBytes && this == &Instance()) {
+            static thread_local std::array<Measurement, 512> widths;
+            auto& entry = widths[std::hash<std::string_view>{}(text) % widths.size()];
+            if (entry.version == version && entry.revision == revision && entry.java == java &&
+                entry.bold == bold && entry.text == text)
+                return entry.width * scale;
+            slot = &entry;
+        }
+        const bool initialBold = bold;
         float width = 0;
         size_t i = 0;
         uint32_t cp;
-        while (Next(s, i, cp)) {
+        while (Next(text, i, cp)) {
             if (cp == 0xA7) {
                 uint32_t code;
-                if (Next(s, i, code)) {
+                if (Next(text, i, code)) {
                     if (code == 'l' || code == 'L')
                         bold = true;
                     else if (code == 'r' || code == 'R')
@@ -720,10 +738,19 @@ namespace perlin::ui {
                 }
                 continue;
             }
-            const float adv = java && cp != '\n' && cp != '\r'
-                                  ? static_cast<float>(cp == '\t' ? 4 : font189::CharWidth(cp))
-                                  : static_cast<float>(Get(cp).advance);
-            width += adv + (bold && adv > 0 ? 1.0f : 0.0f);
+            // Width snapshots the session metrics once. Advance would reload them for each glyph.
+            const float advance = java && cp != '\n' && cp != '\r'
+                                      ? static_cast<float>(cp == '\t' ? 4 : font189::CharWidth(cp))
+                                      : Get(cp).advance;
+            width += advance + (bold && advance > 0 ? 1.0f : 0.0f);
+        }
+        if (slot) {
+            slot->text.assign(text);
+            slot->version = version;
+            slot->revision = revision;
+            slot->java = java;
+            slot->bold = initialBold;
+            slot->width = width;
         }
         return width * scale;
     }

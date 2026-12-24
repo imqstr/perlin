@@ -76,8 +76,10 @@ namespace perlin {
         return true;
     }
 
-    std::vector<uint8_t> PacketCipher::Encrypt(const std::vector<uint8_t>& plain) {
-        auto out = plain;
+    std::vector<uint8_t> PacketCipher::Encrypt(std::span<const uint8_t> plain) {
+        std::vector<uint8_t> out;
+        out.reserve(plain.size() + 8);
+        out.assign(plain.begin(), plain.end());
         if (!EncryptInPlace(out))
             out.clear();
         return out;
@@ -100,8 +102,8 @@ namespace perlin {
         return true;
     }
 
-    bool PacketCipher::Decrypt(const std::vector<uint8_t>& cipher, std::vector<uint8_t>& plain) {
-        plain = cipher;
+    bool PacketCipher::Decrypt(std::span<const uint8_t> cipher, std::vector<uint8_t>& plain) {
+        plain.assign(cipher.begin(), cipher.end());
         return DecryptInPlace(plain);
     }
 

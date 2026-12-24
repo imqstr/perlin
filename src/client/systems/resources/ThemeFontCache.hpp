@@ -9,6 +9,7 @@
 namespace perlin::themefonts {
     inline constexpr std::string_view kSource =
         "https://raw.githubusercontent.com/Mojang/web-theme-bootstrap/main/assets/fonts/";
+    inline constexpr size_t kMinFontBytes = 64;
     inline constexpr size_t kMaxFontBytes = 4 * 1024 * 1024;
     inline std::filesystem::path CachePath(const std::filesystem::path& data, ui::FontKind kind) {
         return data / "fonts" / "mojang-web-theme" / ui::ThemeFontFile(kind);
@@ -26,19 +27,24 @@ namespace perlin::themefonts {
     inline bool ValidTrueType(std::string_view data) {
         using detail::Read16;
         using detail::Read32;
-        if (data.size() < 64 || data.size() > kMaxFontBytes || Read32(data, 0) != 0x00010000)
+        constexpr uint32_t trueTypeVersion = 0x00010000;
+        constexpr uint32_t headMagic = 0x5f0f3cf5;
+        constexpr size_t directoryHeaderBytes = 12;
+        constexpr size_t tableRecordBytes = 16;
+        if (data.size() < kMinFontBytes || data.size() > kMaxFontBytes || Read32(data, 0) != trueTypeVersion)
             return false;
         const size_t count = Read16(data, 4);
-        if (count == 0 || count > (data.size() - 12) / 16)
+        if (count == 0 || count > (data.size() - directoryHeaderBytes) / tableRecordBytes)
             return false;
-        const size_t directoryEnd = 12 + count * 16;
-        constexpr std::array<std::string_view, 7> required = {"cmap", "head", "hhea", "hmtx",
-                                                              "maxp", "loca", "glyf"};
-        constexpr std::array<size_t, 7> minimum = {4, 54, 36, 4, 6, 2, 1};
+        const size_t directoryEnd = directoryHeaderBytes + count * tableRecordBytes;
+        enum Table : size_t { Cmap, Head, Hhea, Hmtx, Maxp, Loca, Glyf, TableCount };
+        constexpr std::array<std::string_view, TableCount> required = {"cmap", "head", "hhea", "hmtx",
+                                                                       "maxp", "loca", "glyf"};
+        constexpr std::array<size_t, TableCount> minimum = {4, 54, 36, 4, 6, 2, 1};
         std::array<bool, required.size()> found{};
         std::array<size_t, required.size()> offsets{}, lengths{};
         for (size_t i = 0; i < count; ++i) {
-            const size_t record = 12 + i * 16;
+            const size_t record = directoryHeaderBytes + i * tableRecordBytes;
             const size_t offset = Read32(data, record + 8), length = Read32(data, record + 12);
             if (offset < directoryEnd || offset > data.size() || length > data.size() - offset)
                 return false;
@@ -58,28 +64,29 @@ namespace perlin::themefonts {
         for (bool present : found)
             if (!present)
                 return false;
-        const size_t cmap = offsets[0], head = offsets[1], hhea = offsets[2];
-        const size_t glyphs = Read16(data, offsets[4] + 4);
+        const size_t cmap = offsets[Cmap], head = offsets[Head], hhea = offsets[Hhea];
+        const size_t glyphs = Read16(data, offsets[Maxp] + 4);
         const size_t metrics = Read16(data, hhea + 34);
-        const size_t format = Read16(data, head + 50);
-        if (!glyphs || !metrics || metrics > glyphs || format > 1 || Read32(data, head + 12) != 0x5f0f3cf5 ||
-            lengths[3] < metrics * 4 + (glyphs - metrics) * 2 ||
-            lengths[5] < (glyphs + 1) * (format == 0 ? 2 : 4))
+        const size_t locationFormat = Read16(data, head + 50);
+        if (!glyphs || !metrics || metrics > glyphs || locationFormat > 1 ||
+            Read32(data, head + 12) != headMagic || lengths[Hmtx] < metrics * 4 + (glyphs - metrics) * 2 ||
+            lengths[Loca] < (glyphs + 1) * (locationFormat == 0 ? 2 : 4))
             return false;
+        // Short loca entries count two-byte units. The final entry marks the end of the last glyph.
         size_t previous = 0;
         for (size_t i = 0; i <= glyphs; ++i) {
-            const size_t current =
-                format == 0 ? size_t(Read16(data, offsets[5] + i * 2)) * 2 : Read32(data, offsets[5] + i * 4);
-            if (current < previous || current > lengths[6])
+            const size_t current = locationFormat == 0 ? size_t(Read16(data, offsets[Loca] + i * 2)) * 2
+                                                       : Read32(data, offsets[Loca] + i * 4);
+            if (current < previous || current > lengths[Glyf])
                 return false;
             previous = current;
         }
         const size_t mappings = Read16(data, cmap + 2);
-        if (!mappings || mappings > (lengths[0] - 4) / 8)
+        if (!mappings || mappings > (lengths[Cmap] - 4) / 8)
             return false;
         for (size_t i = 0; i < mappings; ++i) {
             const size_t subtable = Read32(data, cmap + 4 + i * 8 + 4);
-            if (subtable < 4 + mappings * 8 || subtable > lengths[0] - 2)
+            if (subtable < 4 + mappings * 8 || subtable > lengths[Cmap] - 2)
                 return false;
         }
         return true;

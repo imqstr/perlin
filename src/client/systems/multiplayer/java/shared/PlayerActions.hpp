@@ -5,11 +5,9 @@
 #include "network/java/JavaTextures.hpp"
 #include "network/java/JavaConnection.hpp"
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::java {
+    class GameSession;
+
     class PlayerActions final : public perlin::session::PlayerActions {
     public:
         bool SendMove(const movement::MoveInput& input) override;
@@ -20,6 +18,7 @@ namespace perlin::java {
         bool SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3], const float eye[3],
                                 int use, const int dest[3], bool repeat) override;
         bool SendUseItemInAir(const float eye[3], bool held) override;
+        bool SendSpearAttack(const float eye[3], const float aimPoint[3]) override;
         bool SendReleaseItem(const float eye[3]) override;
         bool SendAttackEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]) override;
         bool SendInteractEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]) override;
@@ -61,23 +60,44 @@ namespace perlin::java {
         bool Invulnerable() const;
         void AdjustFlySpeed(float delta);
         // The local entity data watcher can independently change its sprint bit.
-        int TakeSprintState();
+        std::optional<bool> TakeSprintState();
         float MovementSpeed() const;
+        java::MovementAttribute SpeedAttribute() const;
+        void SetSpeedAttribute(const java::MovementAttribute& attribute);
         void SetSprintingAttribute(bool sprint);
         bool RidingHorse() const;
         void SetLookBlock(std::optional<std::array<int, 3>> block);
+        // Mouse look turns the player between ticks. Relative S08 rotations add to this value.
+        void SetRotation(float yaw, float pitch);
+        bool AwaitingSpawn() const;
+        bool BehindTerrainScreen() const;
+        bool TakeTerrainClosed();
+        // World.updateEntities around EntityPlayerSP.onUpdate (1.8.9).
+        bool BeginEntityTick() const;
+        void EndEntityTick(double x, double y, double z);
         // Last C03 rotation sent, unwrapped as EntityPlayerSP.rotationYaw.
         float ReportedYaw() const;
         int PassengerIndex() const;
         int PassengerCount() const;
         void ApplyGameType(int type);
-        void ResetAttributesLocked();
+        void ResetAttributes();
         void SendClientSettings();
 
+        bool Ride189(const movement::MoveInput& input);
+        bool Ride1122(const movement::MoveInput& input);
+        bool Ride1201(const movement::MoveInput& input);
+        bool Use189(const std::optional<java::session::BlockHit>& hit, bool offhand);
+        bool Use1122(const std::optional<java::session::BlockHit>& hit, bool offhand);
+        bool Use1201(const std::optional<java::session::BlockHit>& hit, bool offhand);
+        bool UseWithoutTarget(bool offhand, std::optional<java::PositionLook> view);
+        bool UseInAir1201(bool offhand, std::optional<java::PositionLook> view);
+
     private:
-        friend class perlin::GameSession;
+        friend class GameSession;
         explicit PlayerActions(GameSession& game);
-        bool SendUse(const std::optional<java::session::BlockHit>& hit, bool offhand);
+        const movement::MoveInput::JavaVehiclePose* SteeredVehicle(const movement::MoveInput& input) const;
+        bool SendRiderInput(const movement::MoveInput& input);
+        bool SendCommand(uint32_t action, uint32_t data = 0);
 
         GameSession& game;
     };

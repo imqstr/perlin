@@ -23,15 +23,21 @@ namespace perlin::diagnostics {
         double statsSeconds = 0;
         bool invalidStatsEnv = false;
     };
+
+    inline constexpr double kDefaultFrameStatsSeconds = 5.0;
+
     inline std::optional<double> ParseStatsSeconds(const char* text) {
         if (!text || !*text)
             return {};
         char* end = nullptr;
         const double value = std::strtod(text, &end);
-        if (end == text || *end || !std::isfinite(value) || value < 1 || value > 300)
+        constexpr double minimumSeconds = 1.0;
+        constexpr double maximumSeconds = 300.0;
+        if (end == text || *end || !std::isfinite(value) || value < minimumSeconds || value > maximumSeconds)
             return {};
         return value;
     }
+
     enum class ProfileArgResult { Unhandled, Consumed, Invalid };
     inline ProfileArgResult ParseProfileArg(ProfileRequest& request, int& i, int argc, char* const* argv) {
         const std::string_view arg(argv[i]);
@@ -51,6 +57,7 @@ namespace perlin::diagnostics {
         }
         return ProfileArgResult::Unhandled;
     }
+
     inline ProfileSettings ResolveProfileSettings(const ProfileRequest& request,
                                                   const ProfileEnvironment& env) {
         ProfileSettings result;
@@ -61,13 +68,14 @@ namespace perlin::diagnostics {
         } else if (env.stats) {
             auto seconds = ParseStatsSeconds(env.stats->c_str());
             result.invalidStatsEnv = !seconds;
-            result.statsSeconds = seconds.value_or(5.0);
+            result.statsSeconds = seconds.value_or(kDefaultFrameStatsSeconds);
         } else if (result.enabled) {
             // A single --profile or PERLIN_PROFILE flag produces both work timings and paced FPS.
-            result.statsSeconds = 5.0;
+            result.statsSeconds = kDefaultFrameStatsSeconds;
         }
         return result;
     }
+
     inline ProfileEnvironment ReadCrtProfileEnvironment() {
         ProfileEnvironment env;
         env.profile = std::getenv("PERLIN_PROFILE") != nullptr;
@@ -76,13 +84,16 @@ namespace perlin::diagnostics {
             env.stats = stats;
         return env;
     }
+
     inline ProfileSettings& ProfileStorage() {
         static ProfileSettings settings = ResolveProfileSettings({}, ReadCrtProfileEnvironment());
         return settings;
     }
+
     inline void ConfigureProfile(const ProfileRequest& request, const ProfileEnvironment& environment) {
         ProfileStorage() = ResolveProfileSettings(request, environment);
     }
+
     inline const ProfileSettings& Profile() {
         return ProfileStorage();
     }

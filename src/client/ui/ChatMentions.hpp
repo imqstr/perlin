@@ -1,6 +1,7 @@
 #pragma once
 #include "util/Strings.hpp"
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,7 +30,8 @@ namespace perlin::ui::mentions {
         return !NameChar(prev) && prev != '/' && prev != '.' && prev != ':' && prev != '\\';
     }
     inline bool ValidName(std::string_view name) {
-        if (name.empty() || name.size() > 256 || str::TrimView(name) != name || name.contains('@') ||
+        constexpr size_t maxNameBytes = 256;
+        if (name.empty() || name.size() > maxNameBytes || str::TrimView(name) != name || name.contains('@') ||
             name.contains("\xC2\xA7"))
             return false;
         for (unsigned char c : name)
@@ -73,8 +75,9 @@ namespace perlin::ui::mentions {
         if (result.values.size() == 1 && result.values.front().size() == prefix.size() &&
             StartsWith(result.values.front(), prefix))
             result.values.clear();
-        if (result.values.size() > 300)
-            result.values.resize(300);
+        constexpr size_t maxSuggestions = 300;
+        if (result.values.size() > maxSuggestions)
+            result.values.resize(maxSuggestions);
         return result;
     }
     inline size_t ReplacementEnd(std::string_view text, size_t start, size_t caret, std::string_view value) {
@@ -105,9 +108,9 @@ namespace perlin::ui::mentions {
         return std::max(match(kAllPlayers, 0), ValidName(localName) ? match(localName, 1) : 0);
     }
     inline size_t CharacterCount(std::string_view text) {
-        size_t n = 0;
-        for (unsigned char c : text)
-            n += (c & 0xC0) != 0x80;
-        return n;
+        size_t count = 0;
+        for (unsigned char byte : text)
+            count += (byte & 0xC0) != 0x80;
+        return count;
     }
 }

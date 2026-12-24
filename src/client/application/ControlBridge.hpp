@@ -26,7 +26,7 @@ namespace perlin {
             Camera& camera;
             AppPlatform* platform;
             GameSession* session;
-            bool sessionReady;
+            GameSession* live;
             LevelRenderer* levelRenderer;
             RenderContext* renderer;
         };
@@ -40,7 +40,7 @@ namespace perlin {
 
         void Poll(const Context& context);
         void Publish(const Context& context);
-        void Trace(uint64_t tick, const physics::State& state, const physics::Input& input);
+        void Trace(const LocalPlayer::TickTrace& tick);
 
     private:
         std::shared_ptr<ClientControl> control;

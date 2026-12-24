@@ -2,7 +2,6 @@
 #include "client/systems/multiplayer/session/Views.hpp"
 #include <atomic>
 #include <chrono>
-#include <mutex>
 #include <optional>
 #include <string>
 
@@ -25,40 +24,48 @@ namespace perlin::session {
         bool GetTicks(double& outTicks) const;
         bool GetTime(int64_t& outDay, int& outTicksOfDay) const;
 
+        void NoteTime(int64_t totalOrTod);
+        void NoteClock(int64_t time, bool paused);
+        void SetEmbeddedPaused(bool paused);
+        void SetDayCycle(bool running);
+        ScreenAnimation TakeScreenAnimation();
+        bool TakeCreditsRequest();
+        void NoteModChunk(bool loaded, int x, int z) const;
+
         bool clientGen = false;
         bool flatWorld = false;
-        std::atomic<uint64_t> serial{0};
+        uint64_t serial = 0;
         bool hardcore = false;
 
-        mutable std::mutex settingsMutex;
         WorldSettings settings;
         AdventureSettings adventure;
         ScreenAnimation screenAnimation;
-        std::atomic<bool> creditsRequested{false};
+        bool creditsRequested = false;
 
         std::string name;
 
         int spawn[3] = {0, 0, 0};
         bool haveWorldSpawn = false;
 
-        mutable std::mutex timeMutex;
         int64_t timeTotal = -1;
         bool clockPaused = false;
-        std::atomic<bool> embeddedPaused{false}; // changes serialized by timeMutex
+        bool embeddedPaused = false;
         uint64_t overworldClockId = 0x63d7ede73c38f916ULL;
+        // The chunk worker drops packets of another dimension.
         std::atomic<int> dimensionId{0};
 
-        std::atomic<bool> dimAckPending{false};
+        bool dimAckPending = false;
         std::chrono::steady_clock::time_point dimAckSince;
+        bool dimSpawnAnnounced = false;
         std::optional<uint32_t> dimLoadingId;
 
-        std::atomic<float> rainTarget{0.0f};
-        std::atomic<float> thunderTarget{0.0f};
+        float rainTarget = 0.0f;
+        float thunderTarget = 0.0f;
         bool dayCycleRunning = true;
 
         std::chrono::steady_clock::time_point timeAt;
 
-        // Call with timeMutex held. A pause or a rule change commits elapsed whole ticks.
+        // A pause or a rule change commits elapsed whole ticks.
         bool ClockRunning() const;
         void CommitElapsedTicks();
     };

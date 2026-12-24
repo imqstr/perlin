@@ -1,7 +1,10 @@
 #pragma once
 
+#if !defined(PERLIN_VERSION) && __has_include("PerlinReleaseVersion.hpp")
+#include "PerlinReleaseVersion.hpp"
+#endif
 #ifndef PERLIN_VERSION
-#define PERLIN_VERSION "1.0.0"
+#define PERLIN_VERSION "dev"
 #endif
 
 namespace perlin {

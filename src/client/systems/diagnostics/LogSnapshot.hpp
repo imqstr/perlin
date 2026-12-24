@@ -7,6 +7,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace perlin::diagnostics {
@@ -19,6 +20,22 @@ namespace perlin::diagnostics {
         bool truncated = false;
         bool operator==(const LogSnapshot&) const = default;
     };
+
+    namespace detail {
+        inline void TrimPartialLogLine(std::string& text) {
+            const auto newline = text.find('\n');
+            if (newline != std::string::npos && newline + 1 < text.size()) {
+                text.erase(0, newline + 1);
+                return;
+            }
+
+            // Keep the only line even when truncated, skipping any split UTF-8 character.
+            size_t start = 0;
+            while (start < text.size() && (static_cast<unsigned char>(text[start]) & 0xc0) == 0x80)
+                ++start;
+            text.erase(0, start);
+        }
+    }
 
     inline LogSnapshot ReadLogSnapshot(const std::filesystem::path& path, size_t limit = kLogSnapshotBytes) {
         LogSnapshot result;
@@ -45,18 +62,8 @@ namespace perlin::diagnostics {
             return {};
         result.text.resize(static_cast<size_t>(in.gcount()));
         result.available = true;
-        if (partialLine) {
-            const auto newline = result.text.find('\n');
-            if (newline != std::string::npos && newline + 1 < result.text.size())
-                result.text.erase(0, newline + 1);
-            else {
-                size_t start = 0;
-                while (start < result.text.size() &&
-                       (static_cast<unsigned char>(result.text[start]) & 0xc0) == 0x80)
-                    ++start;
-                result.text.erase(0, start);
-            }
-        }
+        if (partialLine)
+            detail::TrimPartialLogLine(result.text);
         std::replace(result.text.begin(), result.text.end(), '\0', '?');
         result.text = EnsureUtf8(result.text);
         return result;
@@ -75,6 +82,11 @@ namespace perlin::diagnostics {
             line.clear();
             used = 0.0f;
         };
+        const auto wrapBefore = [&](float glyphWidth) {
+            if (used + glyphWidth > width && !line.empty())
+                flush();
+        };
+
         for (size_t i = 0; i < text.size();) {
             const size_t begin = i++;
             const unsigned char first = static_cast<unsigned char>(text[begin]);
@@ -91,23 +103,23 @@ namespace perlin::diagnostics {
                     cp = (cp << 6) | (static_cast<unsigned char>(text[i++]) & 0x3f);
             }
             if (first == '\t') {
-                for (int j = 0; j < 4; ++j) {
-                    const float w = advance(' ');
-                    if (used + w > width && !line.empty())
-                        flush();
+                constexpr int spacesPerTab = 4;
+                for (int j = 0; j < spacesPerTab; ++j) {
+                    const float spaceWidth = advance(' ');
+                    wrapBefore(spaceWidth);
                     line += ' ';
-                    used += w;
+                    used += spaceWidth;
                 }
                 continue;
             }
-            const float w = advance(cp < 32 ? '?' : cp);
-            if (used + w > width && !line.empty())
-                flush();
-            if (cp < 32)
+            const bool control = cp < 32;
+            const float glyphWidth = advance(control ? '?' : cp);
+            wrapBefore(glyphWidth);
+            if (control)
                 line += '?';
             else
                 line.append(text.substr(begin, i - begin));
-            used += w;
+            used += glyphWidth;
         }
         if (!line.empty() || lines.empty() || (!text.empty() && text.back() == '\n'))
             flush();
@@ -118,15 +130,17 @@ namespace perlin::diagnostics {
         float x, width, top, bottom, lineHeight, maxScroll, copyX, doneX, buttonW, buttonY;
     };
     inline LogLayout LayoutLog(int guiW, int guiH, size_t lines) {
+        constexpr float lineHeight = 11.0f;
+        constexpr float buttonGap = 4.0f;
         const float w = std::max(20.0f, static_cast<float>(guiW) - 24.0f);
         const float x = (static_cast<float>(guiW) - w) * 0.5f;
         const float top = 32.0f, bottom = std::max(top + 1.0f, static_cast<float>(guiH) - 32.0f);
-        const float buttonW = std::min(148.0f, (w - 4.0f) * 0.5f);
-        const float copyX = (static_cast<float>(guiW) - (2.0f * buttonW + 4.0f)) * 0.5f;
-        return {x,       w,
-                top,     bottom,
-                11.0f,   std::max(0.0f, static_cast<float>(lines) * 11.0f + 8.0f - (bottom - top)),
-                copyX,   copyX + buttonW + 4.0f,
-                buttonW, bottom + 6.0f};
+        const float buttonW = std::min(148.0f, (w - buttonGap) * 0.5f);
+        const float copyX = (static_cast<float>(guiW) - (2.0f * buttonW + buttonGap)) * 0.5f;
+        return {x,          w,
+                top,        bottom,
+                lineHeight, std::max(0.0f, static_cast<float>(lines) * lineHeight + 8.0f - (bottom - top)),
+                copyX,      copyX + buttonW + buttonGap,
+                buttonW,    bottom + 6.0f};
     }
 }

@@ -5,6 +5,7 @@
 #include <cctype>
 #include <charconv>
 #include <string>
+#include <vector>
 
 namespace perlin::jshader {
     namespace {
@@ -33,31 +34,50 @@ namespace perlin::jshader {
         }
 
         int Number(std::string_view digits) {
+            // Preserve the zero fallback when the decimal suffix is out of range.
             int value = 0;
             std::from_chars(digits.data(), digits.data() + digits.size(), value);
             return value;
         }
 
+        // Dynamic indices and macros reserve the same two fallback outputs.
+        constexpr size_t kUnknownFragmentOutputs = 2;
+
+        size_t FragmentDataCount(const std::vector<glsl::Tok>& tokens, size_t index) {
+            if (index + 3 >= tokens.size() || tokens[index + 1].text != "[" ||
+                tokens[index + 3].text != "]" || !AllDigits(tokens[index + 2].text))
+                return kUnknownFragmentOutputs;
+            const int location = std::min(Number(tokens[index + 2].text), kMaxColorTex - 1);
+            return static_cast<size_t>(location + 1);
+        }
+
         bool ShadowSampler(std::string_view word) {
             if (word == "shadow" || word == "watershadow" || word == "shadowtex")
                 return true;
-            if (word.starts_with("shadowtex") && (word.size() == 10 || word.size() == 12))
-                return word[9] == '0' || word[9] == '1';
+            constexpr std::string_view prefix = "shadowtex";
+            // Preserve the permissive two-character suffix accepted for hardware samplers.
+            if (word.starts_with(prefix) &&
+                (word.size() == prefix.size() + 1 || word.size() == prefix.size() + 3))
+                return word[prefix.size()] == '0' || word[prefix.size()] == '1';
             return false;
         }
 
         void Classify(std::string_view word, ShaderUsage& usage) {
             if (word.size() < kMinIdentifier || word.size() > kMaxIdentifier)
                 return;
-            if (word.starts_with("colortex") && AllDigits(word.substr(8))) {
-                const int index = Number(word.substr(8));
+            constexpr std::string_view colorPrefix = "colortex";
+            constexpr std::string_view shadowPrefix = "shadowcolor";
+            if (word.starts_with(colorPrefix) && AllDigits(word.substr(colorPrefix.size()))) {
+                const int index = Number(word.substr(colorPrefix.size()));
                 if (index < kMaxColorTex)
                     usage.colorTex[static_cast<size_t>(index)] = true;
             } else if (word.size() == 5 && word.starts_with("gaux") && word[4] >= '1' && word[4] <= '4') {
-                usage.colorTex[static_cast<size_t>(3 + (word[4] - '0'))] = true;
-            } else if (word.starts_with("shadowcolor") && AllDigits(word.substr(11))) {
-                const int index = Number(word.substr(11));
-                if (index < 2) {
+                // gaux1 through gaux4 alias colortex4 through colortex7.
+                constexpr size_t firstAuxTexture = 4;
+                usage.colorTex[firstAuxTexture + static_cast<size_t>(word[4] - '1')] = true;
+            } else if (word.starts_with(shadowPrefix) && AllDigits(word.substr(shadowPrefix.size()))) {
+                const int index = Number(word.substr(shadowPrefix.size()));
+                if (index < kMaxShadowColor) {
                     usage.shadowColor[static_cast<size_t>(index)] = true;
                     usage.shadow = true;
                 }
@@ -103,6 +123,7 @@ namespace perlin::jshader {
         for (size_t i = 0; i < shadowColor.size(); i++)
             shadowColor[i] = shadowColor[i] || other.shadowColor[i];
         shadow = shadow || other.shadow;
+        shadowTex1 = shadowTex1 || other.shadowTex1;
         depthTex1 = depthTex1 || other.depthTex1;
         depthTex2 = depthTex2 || other.depthTex2;
     }
@@ -114,33 +135,41 @@ namespace perlin::jshader {
             return 0;
         const auto tokens = glsl::Lex(text);
         size_t count = 0, implicit = 0;
-        int braces = 0, parens = 0, explicitLocation = -1;
+        int braceDepth = 0, parenthesisDepth = 0;
+        int explicitLocation = -1;
         for (size_t i = 0; i < tokens.size(); ++i) {
             const auto& word = tokens[i].text;
             if (tokens[i].kind == glsl::Tok::Directive) {
-                if (word.contains("gl_FragData")) count = std::max<size_t>(count, 2);
-                if (word.contains("gl_FragColor")) count = std::max<size_t>(count, 1);
+                if (word.contains("gl_FragData"))
+                    count = std::max(count, kUnknownFragmentOutputs);
+                if (word.contains("gl_FragColor"))
+                    count = std::max<size_t>(count, 1);
                 continue;
             }
             if (word == "gl_FragColor")
                 count = std::max<size_t>(count, 1);
-            if (word == "gl_FragData") {
-                if (i + 3 < tokens.size() && tokens[i+1].text == "[" && tokens[i+3].text == "]" &&
-                    AllDigits(tokens[i+2].text))
-                    count = std::max(count, static_cast<size_t>(std::min(Number(tokens[i+2].text), kMaxColorTex - 1) + 1));
-                else
-                    count = std::max<size_t>(count, 2);
+            if (word == "gl_FragData")
+                count = std::max(count, FragmentDataCount(tokens, i));
+            if (word == "{") {
+                ++braceDepth;
+                explicitLocation = -1;
             }
-            if (word == "{") { ++braces; explicitLocation = -1; }
-            if (word == "}") { --braces; explicitLocation = -1; }
-            if (word == "(") ++parens;
-            if (word == ")") --parens;
-            if (word == ";") explicitLocation = -1;
-            if (braces != 0) continue;
-            if (word == "location" && parens == 1 && i+2 < tokens.size() &&
-                tokens[i+1].text == "=" && AllDigits(tokens[i+2].text))
-                explicitLocation = std::min(Number(tokens[i+2].text), kMaxColorTex - 1);
-            if (word == "out" && parens == 0) {
+            if (word == "}") {
+                --braceDepth;
+                explicitLocation = -1;
+            }
+            if (word == "(")
+                ++parenthesisDepth;
+            if (word == ")")
+                --parenthesisDepth;
+            if (word == ";")
+                explicitLocation = -1;
+            if (braceDepth != 0)
+                continue;
+            if (word == "location" && parenthesisDepth == 1 && i + 2 < tokens.size() &&
+                tokens[i + 1].text == "=" && AllDigits(tokens[i + 2].text))
+                explicitLocation = std::min(Number(tokens[i + 2].text), kMaxColorTex - 1);
+            if (word == "out" && parenthesisDepth == 0) {
                 if (explicitLocation >= 0)
                     count = std::max(count, static_cast<size_t>(explicitLocation + 1));
                 else
@@ -157,6 +186,10 @@ namespace perlin::jshader {
         size_t at = 0;
         for (std::string_view word = NextIdentifier(text, at); !word.empty(); word = NextIdentifier(text, at))
             Classify(word, usage);
+        // shadowtex1HW uses the same texture. With watershadow present,
+        // the legacy "shadow" sampler also resolves to index one. Keep
+        // the snapshot for token-pasting macros we cannot prove unused.
+        usage.shadowTex1 = text.contains("shadowtex1") || text.contains("watershadow") || text.contains("##");
         usage.depthTex1 = text.contains("depthtex1");
         usage.depthTex2 = text.contains("depthtex2");
         ScanColorImages(text, usage);

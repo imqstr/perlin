@@ -18,14 +18,14 @@ The tool verifies `protocol.json` and both block files against the release manif
 | `ready` | Rerun with `--write` to update the worktree and run verification. |
 | `review` | Review the wire diff and the listed handlers before applying the release. |
 
-A changed wire format needs a reviewed ProtoDef spec based on the current file in `tools/protogen/specs`. Translate the changed packet definitions, adjust `overrides.json` when the packet uses a custom codec, and update the affected handlers if the wire or behavior requires it. Confirm ambiguous changes against the corresponding official executable or packet evidence. A wire change under the same protocol number requires separate investigation because that number selects the codec for both versions.
+A changed wire format needs a reviewed ProtoDef spec based on the current file in `tools/protogen/specs`. Translate the changed packet definitions and update the affected handlers if the wire or behavior requires it. Confirm ambiguous changes against the corresponding official executable or packet evidence. A wire change under the same protocol number requires separate investigation because that number selects the codec for both versions.
 
 ```sh
 python3 -B tools/bedrock_update.py --release "$bedrock_release_tag" \
   --spec /tmp/bedrock-reviewed.json --write --report /tmp/bedrock-update.md
 ```
 
-`--write` applies validated changes to the worktree. `--codec-output DIR` keeps the generated C++ for inspection. When the protocol number changes, the previous spec becomes a legacy spec and gets its own generated codec and bridge. The single NetherNet retry after an empty discovery response uses that previous version. Releases with identical upstream wire schemas can reuse the previous spec. Session code with a version-specific handshake or fallback still needs a review when the protocol changes.
+`--write` applies validated changes to the worktree. `tools/protogen/specs/versions.json` names the current version and every older one that Perlin still speaks; CMake, the client and the Perlite server read it. `--codec-output DIR` keeps the generated C++ for inspection. When the protocol number changes, the previous spec becomes a legacy spec and gets its own generated codec and bridge. The single NetherNet retry after an empty discovery response uses that previous version. Releases with identical upstream wire schemas can reuse the previous spec. Session code with a version-specific handshake or fallback still needs a review when the protocol changes.
 
 The scheduled workflow also catches wire-only releases with identical block files. Each run publishes the comparison as an artifact. Its draft branch contains the report when a port is needed and the prepared source changes when generation succeeds. Existing branches stay available for the maintainer's edits. A draft created by the workflow token may need a maintainer push to start the normal PR workflows.
 
@@ -36,8 +36,8 @@ Keep at least two entries in [the pinned BDS matrix](../tools/bedrock-smoke.json
 Build Perlin once with `PERLIN_BUILD_TESTS=ON`, or reuse the Linux CI build. Run the protocol tests against the updated checkout.
 
 ```sh
-ctest --test-dir build --output-on-failure \
-  -R '^(bedrock_update_selftest|protocol_audit_selftest|packet_selftest|wire_selftest|bridge2193_selftest|handler_dispatch_selftest)$'
+ctest --test-dir build --output-on-failure -L '^perlin_(bedrock|client)_tests$'
+ctest --test-dir build --output-on-failure -R '^(bedrock_update_selftest|protocol_audit_selftest)$'
 ```
 
 The Linux CI job runs the smoke matrix on protocol preparation PRs and supports a manual run with `bedrock_smoke` enabled. It reuses the client from the same job. To run locally with a built client and Xvfb on Linux x64, or a built client and native BDS on Windows x64, use the following command with the client executable's path.

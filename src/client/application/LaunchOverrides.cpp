@@ -8,6 +8,7 @@ namespace perlin {
             options.server = args.server;
         if (!args.playerName.empty())
             options.playerName = args.playerName;
+        // With both flags, clear the saved account before starting a new login.
         if (args.logout) {
             effects.signOut = true;
             options.onlineLogin = false;

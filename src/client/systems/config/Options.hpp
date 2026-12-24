@@ -1,12 +1,14 @@
 #pragma once
+#include "client/systems/config/ParticleDensity.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
-#include "client/systems/model/EmoteCatalog.hpp"
+#include "client/systems/actor/EmoteCatalog.hpp"
 #include "client/systems/config/FullscreenResolution.hpp"
 #include "client/systems/bindings/TouchState.hpp"
 #include "util/Platform.hpp"
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +50,7 @@ namespace perlin {
         float master = 1.0f, music = 1.0f, record = 1.0f, weather = 1.0f, block = 1.0f, hostile = 1.0f,
               neutral = 1.0f, player = 1.0f, ambient = 1.0f, voice = 1.0f;
         bool subtitles = false;
+        bool directional = true, muteUnfocused = false;
     };
 
     inline constexpr float kChatMaxScale = 4.0f, kChatMaxWidth = (3840.0f - 40.0f) / 280.0f,
@@ -77,6 +80,15 @@ namespace perlin {
         bool hat = true;
     };
 
+    struct HudPreferences {
+        int opacity = 100;
+        bool showFps = false;
+        int notificationSeconds = 6;
+        bool highContrast = false;
+        bool textBackground = false;
+        int backgroundOpacity = 50;
+        bool reduceMotion = false;
+    };
     struct Options {
         bool webTuned = false;
         static constexpr int kDefaultFpsCap = platform::kDesktop ? 0 : 120;
@@ -88,12 +100,15 @@ namespace perlin {
         bool centerCursor = false;
         bool autoUpdate = true;
         bool versionMismatchNoAsk = false;
+        bool sendCrashReports = false;
         bool discordPresence = true;
         bool discordShowServer = true;
         bool discordJoin = true;
         bool eulaAccepted = false;
         int renderDistance = 8;
-        int savedSceneDistance = 0; // Runtime only. Keep scene overrides out of options.json.
+        // Runtime only. The player's own values while a scene or an export overrides them.
+        int savedSceneDistance = 0;
+        std::optional<std::string> savedShaderPack;
         float fov = 70.0f;
         float gamma = 0.5f;
         std::string shaderPack;
@@ -105,7 +120,6 @@ namespace perlin {
         std::string skin;
         std::string cape;
         bool slimArms = false;
-        std::string transport = "nethernet";
         bool onlineLogin = false;
         std::string resourcePackDir;
         std::string bedrockSamplesDir;
@@ -123,15 +137,30 @@ namespace perlin {
         bool nametagBackground = true;
         bool nametagShadow = false;
         bool perlinBadges = true;
+        bool showPerlinBadge = true;
         int backgroundFps = 30;
         bool customSkies = true;
+        std::string renderingStyle = "java";
         std::string lightingStyle = "java";
+        std::string bedrockLightingStyle = "bedrock";
+        bool bedrockBetterGrass = false;
+        bool BedrockRendering() const {
+            return renderingStyle == "bedrock";
+        }
+        std::string& ActiveLightingStyle() {
+            return BedrockRendering() ? bedrockLightingStyle : lightingStyle;
+        }
+        bool& ActiveBetterGrass() {
+            return BedrockRendering() ? bedrockBetterGrass : betterGrass;
+        }
+        bool BedrockLighting() const {
+            return (BedrockRendering() ? bedrockLightingStyle : lightingStyle) == "bedrock";
+        }
         bool bedrockAnimations = false;
         bool fovEffects = true;
         // Join servers on an older Minecraft version with the protocol they speak.
         bool joinOlderServers = true;
         int damageTilt = 100;
-        bool damageTint = true;
         bool entityDamageTint = true;
         bool shadows = true;
         int heldLight = 0;
@@ -154,6 +183,7 @@ namespace perlin {
         std::vector<std::string> texturePacks;
         std::vector<std::string> disabledMods;
         std::vector<std::string> approvedMods;
+        std::vector<std::string> favoriteMods;
         bool hotReload = true;
         bool betterGrass = false;
         bool cullInnerLeaves = false;
@@ -165,7 +195,13 @@ namespace perlin {
         std::string upscaleQuality = "quality";
         int upscaleSharpness = 50;
         int renderResolution = 100;
+        bool androidAdaptive = true;
         bool jumpTilt = false;
+        HudPreferences hudPreferences{};
+        bool forceUnicode = false;
+        int particleAmount = 100;
+        particle::Rates particleRates = particle::NormalRates();
+        bool packParticles = true;
         int upscaleTargetFps = 0;
         std::string frameGen = "off";
         bool skins3d = false;
@@ -180,6 +216,10 @@ namespace perlin {
         SkinParts skinParts;
         std::map<std::string, bool> skinSlim;
         std::map<std::string, double> shaderSettings;
+        std::map<std::string, std::map<std::string, double>> inactiveShaderSettings{};
+        std::map<std::string, std::string> wardrobeNames{};
+        std::vector<std::string> wardrobeFavorites{};
+        std::map<std::string, bool> wardrobeAuto{};
         KeyBindings keys = DefaultBindings();
         KeyBindings padKeys = DefaultPadBindings();
         float padSensitivity = 1.0f;
@@ -190,6 +230,7 @@ namespace perlin {
         float touchScale = 1.0f;
         float touchOpacity = 0.85f;
         bool touchDpad = true;
+        bool touchAutoSprint = true;
         int touchJoystickMode = 0; // 0 = fixed, 1 = floating (half-screen)
         int touchInteraction = 0;
         float touchCircleSize = 1.0f;

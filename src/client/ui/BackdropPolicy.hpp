@@ -27,10 +27,4 @@ namespace perlin::ui {
         };
         return textWidget(name) || textWidget(path);
     }
-
-    constexpr bool IsContainerScreenBackdrop(std::string_view name) {
-        return name == "screen_background" || name == "screen_bg" || name == "screen_dimmer" ||
-               name == "screen_dim" || name == "screen_backdrop" || name == "black_background" ||
-               name == "dark_background" || name == "dimming_background";
-    }
 }

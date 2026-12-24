@@ -1,5 +1,0 @@
-GL_RENDERER=llvmpipe (LLVM 19.1.7, 256 bits) GL_VERSION=4.5 (Compatibility Profile) Mesa 25.0.7-2 window=2097154
-bitmap_font=Perlin_builtin_fallback
-build_ms=0.265711 eval_ms=0.65576 evaluated_nodes=44 visible_nodes=40
-scroll_content=0 scroll_viewport=0
-nodes=34 batches=8 vertices=916 missing_controls=0 unresolved_vars=0 missing_textures=0 custom_renderers=0

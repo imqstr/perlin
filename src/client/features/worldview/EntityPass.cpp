@@ -1,104 +1,66 @@
+#include "client/systems/particle/BlockHitEvent.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
+#include "client/features/worldview/BlockOutline.hpp"
+#include "client/features/worldview/ParticleBlockCache.hpp"
+#include "client/features/worldview/SleepingBed.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
-#include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/entity/BlockEntityView.hpp"
-#include "client/systems/model/SpearTiming.hpp"
-#include "client/systems/multiplayer/InventorySlots.hpp"
 #include "client/systems/particle/TerrainTile.hpp"
-#include "client/ui/HudFeed.hpp"
 
 #include <array>
 #include <limits>
 #include "util/Clock.hpp"
 #include "util/Log.hpp"
-#include "util/Env.hpp"
 
 namespace perlin::worldview {
     using detail::Clock;
 
-    namespace {
-        void ApplyBedPose(BlockPalette& pal, Level& level, entity::Entity& e) {
-            double bestD = 1e9;
-            for (int dy = 0; dy >= -1; dy--)
-                for (int dz = -2; dz <= 2; dz++)
-                    for (int dx = -2; dx <= 2; dx++) {
-                        const int x = static_cast<int>(std::floor(e.pos.x)) + dx,
-                                  y = static_cast<int>(std::floor(e.pos.y + 0.3)) + dy,
-                                  z = static_cast<int>(std::floor(e.pos.z)) + dz;
-                        bool loaded = false;
-                        const uint16_t id = level.GetBlock(x, y, z, loaded);
-                        if (!loaded || id == 0 || pal.Name(id) != "minecraft:bed")
-                            continue;
-                        const int dir = pal.StateInt(id, "direction", 0) & 3;
-                        const bool head = pal.StateInt(id, "head_piece_bit", 0) != 0;
-                        static const int kStep[4][2] = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
-                        const int hx = head ? x : x + kStep[dir][0], hz = head ? z : z + kStep[dir][1];
-                        const double cx = hx + 0.5, cz = hz + 0.5;
-                        const double d = (cx - e.pos.x) * (cx - e.pos.x) + (cz - e.pos.z) * (cz - e.pos.z);
-                        if (d >= bestD)
-                            continue;
-                        bestD = d;
-                        e.pos = {cx - kStep[dir][0] * 1.3, y + 0.5625, cz - kStep[dir][1] * 1.3};
-                        e.yaw = static_cast<float>(dir * 90 + 180);
-                        e.headYaw = e.yaw;
-                        e.pitch = 0.0f;
-                    }
-        }
-    }
     EntityPass::EntityPass(Deps d)
         : blockPalette(d.blockPalette), uiAssets(d.uiAssets), serverPacks(d.serverPacks),
           debugOverlay(d.debugOverlay), interaction(d.interaction), lightCache(d.lightCache),
-          modHost(d.modHost), replayStudio(d.replayStudio), options(d.options), renderer(d.renderer),
-          levelRenderer(d.levelRenderer), hudState(d.hudState), handRenderer(d.handRenderer),
+          modHost(d.modHost), replayStudio(d.replayStudio), options(d.options), handRenderer(d.handRenderer),
           entityRenderer(d.entityRenderer), weather(d.weather), particles(d.particles),
-          dataParticles(d.dataParticles), particleLevel(d.particleLevel), sounds(d.sounds),
-          fgActive(d.fgActive), camera(d.camera), player(d.player), cameraDetached(d.cameraDetached),
-          loop(d.loop), previewEntities(d.previewEntities), dollSelf(d.dollSelf), replayCtl(d.replayCtl) {}
+          dataParticles(d.dataParticles), particleLevel(d.particleLevel), sounds(d.sounds), camera(d.camera),
+          player(d.player), replayCtl(d.replayCtl) {}
 
-    void EntityPass::RenderEntities(FrameContext& f) {
+    void EntityPass::RenderEntities(FrameContext& f, const Stage& stage) {
         auto& live = f.live;
-        if (!(live || loop->previewLevel) || uiAssets.VanillaRoot().empty())
+        if (!(live || stage.loop.previewLevel) || uiAssets.VanillaRoot().empty())
             return;
-        Level& entityLevel = live ? live->NetLevel() : *loop->previewLevel;
-        auto& entities = CollectFrameEntities(f);
-        const bool firstPerson = camera.mode == PerspectiveMode::FirstPerson && !cameraDetached;
-        if (live || !firstPerson || PERLIN_ENV("PERLIN_PREVIEW_SELF"))
-            entities.push_back(BuildSelfEntity(f));
+        Level& entityLevel = live ? live->NetLevel() : *stage.loop.previewLevel;
+        auto& entities = CollectFrameEntities(f, stage);
+        const bool firstPerson = camera.mode == PerspectiveMode::FirstPerson && !f.cameraDetached;
+        if (f.self)
+            entities.push_back(*f.self);
         FilterEntitiesForReplay(entities);
-        if (live && live->IsJava() && cameraDetached && live->javaWorld.CameraEntity()) {
-            auto eid = live->javaWorld.CameraEntity();
-            std::erase_if(entities, [eid](const auto& e) {
-                return e.runtimeId == eid;
+        // The camera of a spectated actor is inside its head.
+        if (const uint64_t watched = live && f.cameraDetached ? live->WatchedActor() : 0) {
+            std::erase_if(entities, [watched](const auto& e) {
+                return e.runtimeId == watched;
             });
         }
-        entity::EntityRenderer::FrameIn ein = BuildEntityFrameIn(f, firstPerson);
-        AttachBlockCracks(f, ein);
-        AttachEntityLighting(f, entityLevel, ein);
-        TickParticles(f, entityLevel, ein, entities);
+        entity::EntityRenderer::FrameIn ein = BuildEntityFrameIn(f, stage, firstPerson);
+        AttachBlockCracks(f, stage, ein);
+        AttachEntityLighting(f, stage, entityLevel, ein);
+        TickParticles(f, stage, entityLevel, ein, entities);
         {
             frame::ProfileScope p(frame::Profiler::Entities);
             const auto counts = entityRenderer.Render(entities, ein, f.sceneActors);
             f.sceneDrawn = counts.drawn;
             f.sceneConsidered = counts.considered;
         }
-        RenderWeather(f);
-        RenderBlockEntityPass(f, ein);
+        RenderWeather(f, stage);
+        RenderBlockEntityPass(f, stage, ein);
     }
 
-    std::vector<entity::Entity>& EntityPass::CollectFrameEntities(FrameContext& f) {
-        auto& frameStart = f.frameStart;
+    std::vector<entity::Entity>& EntityPass::CollectFrameEntities(FrameContext& f, const Stage& stage) {
         auto& live = f.live;
-        auto& previewReadyAt = loop->previewReadyAt;
-        auto& frameEntities = loop->frameEntities;
-        if (!live && !previewEntitiesSpawned && PERLIN_ENV("PERLIN_PREVIEW_ENTITIES")) {
-            previewEntitiesSpawned = true;
-            SpawnPreviewEntities();
-        }
-        // FrameStep has already consumed the snapshot for input and dynamic lights.
-        // Rendering is its final consumer; UpdateSession overwrites it before the next use.
-        auto& entities = frameEntities;
+        // Drawing is the last use of the snapshot in a frame.
+        auto& entities = stage.loop.frameEntities;
         modHost.ApplyModSkins(entities);
         if (player.Gliding()) {
             const glm::dvec3 here(camera.x, camera.y, camera.z);
@@ -109,172 +71,13 @@ namespace perlin::worldview {
                                           }),
                            entities.end());
         }
-        if (!live && PERLIN_ENV("PERLIN_PREVIEW_RIDE") && entities.size() >= 2) {
-            std::ranges::sort(entities, [](const entity::Entity& a, const entity::Entity& b) {
-                return a.runtimeId < b.runtimeId;
-            });
-            entities[1].vehicleUid = entities[0].uniqueId;
-        }
         entityRenderer.ResolveSeats(entities, options.bedrockAnimations);
+        entityRenderer.ResolveTargets(entities, f.partial);
         if (live)
             for (entity::Entity& e : entities)
                 if (e.sleeping && e.isPlayer)
-                    ApplyBedPose(blockPalette, live->NetLevel(), e);
-        if (!live && !previewWalk.empty()) {
-            const double t = std::chrono::duration<double>(frameStart - previewReadyAt).count();
-            static const bool walking = PERLIN_ENV("PERLIN_PREVIEW_ENTITY_WALK") != nullptr;
-            static const double walkTurn = PERLIN_ENV("PERLIN_PREVIEW_ENTITY_WALK_DIR")
-                                               ? std::atof(PERLIN_ENV("PERLIN_PREVIEW_ENTITY_WALK_DIR"))
-                                               : 0.0;
-            static const float headTurn =
-                PERLIN_ENV("PERLIN_PREVIEW_ENTITY_HEAD")
-                    ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_PREVIEW_ENTITY_HEAD")))
-                    : 0.0f;
-            for (entity::Entity& pe : entities)
-                if (std::ranges::find(previewWalk, pe.runtimeId) != previewWalk.end()) {
-                    const glm::dvec3 b = base.emplace(pe.runtimeId, pe.pos).first->second;
-                    const double yawRad = glm::radians(static_cast<double>(pe.yaw) + walkTurn);
-                    pe.pos = b + glm::dvec3(-std::sin(yawRad), 0.0, std::cos(yawRad)) *
-                                     (walking ? std::sin(t * 1.5) * 1.5 : 0.0);
-                    pe.headYaw = pe.yaw + headTurn * static_cast<float>(std::clamp(t - 0.5, 0.0, 1.0));
-                    previewEntities.Move(pe.runtimeId, pe.pos, pe.pitch, pe.yaw, pe.headYaw, true);
-                }
-        }
+                    layInBed(blockPalette.Registry(), live->NetLevel(), e, options.bedrockAnimations);
         return entities;
-    }
-
-    entity::Entity EntityPass::BuildSelfEntity(FrameContext& f) {
-        auto& live = f.live;
-        auto& fpSelf = f.fpSelf;
-        entity::Entity self;
-        self.runtimeId = 0xFFFFFFFFFFFF0001ull;
-        self.type = "minecraft:player";
-        self.isPlayer = self.isSelf = true;
-        self.javaEdition = live && live->IsJava();
-        self.name = live ? live->PlayerName() : std::string("Perlin");
-        if (live) {
-            const auto actorFlags = live->Player().ActorFlags();
-            self.flags = actorFlags[0];
-            self.flagsExtended = actorFlags[1];
-            self.sleeping = live->Player().Sleeping();
-            self.spectator = ui::GameModeFromProtocol(live->GameType()) == ui::GameMode::Spectator;
-            self.onGround = player.State().onGround;
-            self.nameTag = live->Player().NameTag();
-            live->Entities().CopyLocalAnimations(self);
-        }
-        glm::vec3 selfEye(camera.x, camera.y, camera.z);
-        float selfYaw = camera.yaw, selfPitch = camera.pitch;
-        modHost.DetachedPlayerView(selfEye, selfYaw, selfPitch);
-        self.pos = {selfEye.x,
-                    selfEye.y - (live ? static_cast<double>(player.EyeOffset()) : entity::kPlayerEye),
-                    selfEye.z};
-        self.yaw = self.headYaw = selfYaw - 90.0f;
-        self.pitch = -selfPitch;
-        if (replayCtl.Playing()) {
-            const replay::Pose rp = replayCtl.InterpolatedPose();
-            if (rp.known) {
-                self.pos = {rp.x, rp.y - entity::kPlayerEye, rp.z};
-                self.yaw = self.headYaw = rp.yaw;
-                self.pitch = rp.pitch;
-            }
-        }
-        self.moveSerial = 1;
-        self.swingSerial = interaction.selfSwing;
-        self.hurtSerial = live ? live->Player().HurtCount() : 0;
-        self.jumpSerial = player.JumpSerial();
-        const int heldSlot = std::clamp(hudState.selectedSlot, 0, 8);
-        const auto& held = hudState.hotbar[heldSlot];
-        self.mainHand = held.name;
-        self.mainHandAux = held.aux;
-        self.mainHandHeadTexture = held.headTexture;
-        self.mainHandCrossbow = held.crossbow;
-        if (live && options.bedrockAnimations && bedrock::FindSpear(held.name))
-            self.spearRecoil = live->Entities().LocalSpearRecoil(held.name, heldSlot);
-        for (int i = 0; i < 4; i++) {
-            self.armor[i] = hudState.armorItems[i].name;
-            self.armorEnchanted[i] = hudState.armorItems[i].enchanted;
-            self.armorColor[i] =
-                hudState.armorItems[i].hasColor
-                    ? static_cast<int64_t>(static_cast<uint32_t>(hudState.armorItems[i].color) & 0xFFFFFFu)
-                    : -1;
-        }
-        self.offHand = hudState.offhand.name;
-        self.offHandAux = hudState.offhand.aux;
-        self.offHandHeadTexture = hudState.offhand.headTexture;
-        self.offHandCrossbow = hudState.offhand.crossbow;
-        if (live && options.bedrockAnimations && bedrock::FindSpear(self.offHand))
-            self.offhandSpearRecoil = live->Entities().LocalSpearRecoil(self.offHand, inventory::kOffhand);
-        {
-            const HandRenderer::RigState rig = handRenderer.Rig(0.0f);
-            if (rig.blocking)
-                self.SetFlag(entity::flag::Blocking);
-            if (rig.using_ || rig.blocking || rig.swordBlocking || handRenderer.EatTicks() > 0)
-                self.SetFlag(entity::flag::UsingItem);
-        }
-        if (player.Sneaking() && !player.Crawling())
-            self.SetFlag(entity::flag::Sneaking);
-        self.crawling = player.Crawling() || (self.flagsExtended & proto::FlagsMetadataFlags2::Crawling) != 0;
-        player.SetElytra(hudState.armorItems[1].name == "minecraft:elytra" &&
-                         hudState.armorItems[1].aux < 431);
-        if (player.Gliding())
-            self.SetFlag(entity::flag::Gliding);
-        if (player.Swimming())
-            self.SetFlag(entity::flag::Swimming);
-        if (!self.javaEdition && player.SpinAttack())
-            self.SetFlag(entity::flag::SpinAttack);
-        if (player.Sprinting())
-            self.SetFlag(entity::flag::Sprinting);
-        if (live && !replayCtl.Playing()) {
-            const LoadedSkin& ls = live->Skin();
-            const std::string key = ls.skinId + (ls.slimArms ? "/slim" : "/classic") + "/" + ls.capeId;
-            if (!selfSkinData || key != selfSkinKey) {
-                auto sd = std::make_shared<entity::SkinData>();
-                sd->skinWidth = ls.skinWidth;
-                sd->skinHeight = ls.skinHeight;
-                sd->skinRgba = ls.skinRgba;
-                ValidateSkinAlpha(sd->skinRgba, sd->skinWidth, sd->skinHeight, false);
-                sd->capeWidth = ls.capeWidth;
-                sd->capeHeight = ls.capeHeight;
-                sd->capeRgba = ls.capeRgba;
-                sd->slim = ls.slimArms;
-                selfSkinData = sd;
-                selfSkinKey = key;
-            }
-            self.skin = selfSkinData;
-        }
-        if (replayCtl.Playing() && live) {
-            const std::string& rn = replayCtl.Meta().playerName;
-            for (const auto& tp : live->ServerUi().PlayerList())
-                if (tp.skin && !tp.skin->skinRgba.empty() &&
-                    (tp.name == rn || tp.uid == static_cast<int64_t>(replayCtl.Meta().localRuntimeId))) {
-                    self.skin = tp.skin;
-                    if (tp.name == rn)
-                        break;
-                }
-        }
-        fpSelf = self;
-        if (live && live->Movement().RidingUid() != 0) {
-            self.vehicleUid = live->Movement().RidingUid();
-            self.SetFlag(entity::flag::Riding);
-            if (!self.javaEdition &&
-                entity::bedrock::UsePlayerPose(false, false, options.bedrockAnimations)) {
-                entity::Entity mount;
-                if (live->Entities().FindUnique(self.vehicleUid, mount)) {
-                    self.riderRootYOffset = entity::bedrock::RiderRootYOffset(mount.type);
-                    self.yaw = live->OwnRiderRotation().BodyYaw(mount.yaw, self.headYaw);
-                }
-            }
-        }
-        dollSelf = self;
-        // Keep a separate pose history without copying the snapshot again in the HUD.
-        dollSelf->runtimeId = 0xFFFFFFFFFFFF0004ull;
-        if (live) {
-            self.scale = live->Player().Scale();
-            self.dying = !self.spectator && live->Player().DeathPending();
-        }
-        if (live && self.sleeping)
-            ApplyBedPose(blockPalette, live->NetLevel(), self);
-        return self;
     }
 
     void EntityPass::FilterEntitiesForReplay(std::vector<entity::Entity>& entities) {
@@ -291,25 +94,20 @@ namespace perlin::worldview {
         }
     }
 
-    entity::EntityRenderer::FrameIn EntityPass::BuildEntityFrameIn(FrameContext& f, bool firstPerson) {
-        auto& frameStart = f.frameStart;
+    entity::EntityRenderer::FrameIn EntityPass::BuildEntityFrameIn(FrameContext& f, const Stage& stage,
+                                                                   bool firstPerson) {
         auto& dt = f.dt;
         auto& worldTicks = f.worldTicks;
         auto& frustum = f.frustum;
-        auto& startedAt = loop->startedAt;
-        auto& preview = loop->preview;
-        auto& previewLevel = loop->previewLevel;
+        auto& previewLevel = stage.loop.previewLevel;
         entity::EntityRenderer::FrameIn ein;
         ein.frameWorkers = f.frameWorkers;
         ein.bedrockAnimations = options.bedrockAnimations;
+        ein.bedrockStyle = options.BedrockRendering();
         ein.damageTint = options.entityDamageTint;
         ein.time = f.gameSeconds;
-        (void)startedAt;
-        (void)frameStart;
         ein.replay = replayCtl.Playing();
         ein.paused = f.localPaused && !ein.replay;
-        ein.javaProtocol = f.live && f.live->IsJava() ? f.live->ServerProtocol() : 0;
-        ein.bedrockOffhandParity = f.live && f.live->BedrockOffhandParity();
         if (ein.replay) {
             ein.time = replayCtl.TimeMs() / 1000.0;
             ein.dt = replayStudio.ActorFrameDelta();
@@ -325,7 +123,7 @@ namespace perlin::worldview {
         ein.firstPerson =
             firstPerson && !(replayCtl.Playing() && replayCtl.cameraMode != replay::CameraMode::Follow);
         {
-            const bool packShadows = renderer->PackShadowsActive() && options.shadowEntities;
+            const bool packShadows = stage.renderer.PackShadowsActive() && options.shadowEntities;
             ein.blobShadows = options.shadows && !packShadows;
             ein.selfShadow = packShadows;
         }
@@ -335,16 +133,16 @@ namespace perlin::worldview {
         ein.nametagBackground = options.nametagBackground;
         ein.nametagShadow = options.nametagShadow;
         ein.perlinBadges = options.perlinBadges;
-        ein.nametagDepth = fgActive > 1 && !(f.live && f.live->IsJava());
-        if (f.live && f.live->IsJava()) {
+        ein.ownPerlinBadge = options.showPerlinBadge;
+        if (f.live && f.live->Rules().scoreboardNameTags) {
             ein.javaNameTag = [live = f.live](const entity::Entity& e, bool pointed, bool withinScoreRange,
                                               bool ridden) {
-                return live->javaWorld.NameTag(e, pointed, withinScoreRange, ridden);
+                return java::Of(*live).javaWorld.NameTag(e, pointed, withinScoreRange, ridden);
             };
             if (interaction.aimHit.kind == AimHit::Kind::Entity)
                 ein.javaPointedEntity = interaction.aimHit.entity;
         }
-        ein.ownParts = options.skinParts;
+        ein.nametagDepth = f.params.frameGen > 1 && !ein.javaNameTag;
         ein.skins3d = options.skins3d;
         {
             std::lock_guard lock(modHost.modAdv.mutex);
@@ -356,22 +154,10 @@ namespace perlin::worldview {
         }
         modHost.PrepareModRender(ein);
         ein.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
-        if (options.bedrockAnimations && !anim::ClassicThirdPerson(options.bedrockAnimations)) {
-            const auto swing = handRenderer.BedrockSwing(f.partial);
-            ein.ownAttackTime = swing.progress;
-            ein.ownSwingDuration = swing.seconds;
-            ein.ownAttackOffhand = swing.offhand;
-        } else {
-            ein.ownAttackTime = handRenderer.SwingProgress(f.partial);
-            ein.ownSwingDuration = handRenderer.SwingDuration();
-        }
-        ein.ownUseOffhand = handRenderer.UseOffhandAnim();
-        ein.ownRangedUseTicks = handRenderer.RangedUseTicks(f.partial);
-        ein.ownConsumeTicks = handRenderer.ConsumeTicks(f.partial);
-        ein.ownSpyglassScope = handRenderer.Scoping();
+        describeOwnPlayer(f, ein);
         ein.frustum = &frustum;
-        ein.sectionReached = [this](int sx, int sy, int sz) {
-            return renderer->SectionReached(sx, sy, sz);
+        ein.sectionReached = [&renderer = stage.renderer](int sx, int sy, int sz) {
+            return renderer.SectionReached(sx, sy, sz);
         };
         ein.cameraYaw = camera.yaw - 90.0f;
         ein.cameraPitch = -camera.pitch;
@@ -380,11 +166,8 @@ namespace perlin::worldview {
             ein.cameraPitch = camera.pitch;
         }
         ein.worldTicks = worldTicks;
-        if (f.live && f.live->IsJava()) {
-            const auto border = f.live->javaWorld.Border();
-            if (border.active)
-                ein.javaBorder = std::array<double, 4>{border.minX, border.minZ, border.maxX, border.maxZ};
-        }
+        if (f.live)
+            ein.javaBorder = f.live->WorldBorder();
         {
             int fw = 0, fh = 0;
             replayStudio.FramebufferSizeEffective(fw, fh);
@@ -395,56 +178,78 @@ namespace perlin::worldview {
             ein.hitboxes = debugOverlay.state.hitboxes;
             ein.playerPos = glm::dvec3(camera.x, camera.y - 1.62, camera.z);
         }
-        if (preview && previewLevel && PERLIN_ENV("PERLIN_PREVIEW_AIM")) {
-            interaction.aimHit = Raycast(
-                *previewLevel, &levelRenderer->Blocks(), {},
-                [](const entity::Entity&) {
-                    return glm::vec2(0.6f, 1.8f);
-                },
-                {camera.x, camera.y, camera.z}, glm::dvec3(camera.Direction()), 5.7, 0.0);
-        }
-        if (interaction.aimHit.kind == AimHit::Kind::Block &&
-            (options.showHud || (preview && PERLIN_ENV("PERLIN_PREVIEW_AIM")))) {
-            ein.outline = true;
+        if (interaction.aimHit.kind == AimHit::Kind::Block && (options.showHud || f.preview.showOutline)) {
+            ein.bedrockOutline = options.BedrockRendering();
+            if (ein.bedrockOutline) {
+                if (!f.live && !previewLevel)
+                    return ein;
+                if (f.live) {
+                    if (f.live->Spectator() || f.live->World().DimensionChanging())
+                        return ein;
+                    if (f.live->Rules().limitsAdventureOutline &&
+                        interaction::SessionGameMode(f.live) == ui::GameMode::Adventure) {
+                        const auto& hit = interaction.aimHit;
+                        const auto id = f.live->NetLevel().GetBlock(hit.bx, hit.by, hit.bz);
+                        const auto& held = player.Equipped().held();
+                        if (!AdventureOutline(blockPalette.Registry().Name(id), held,
+                                              f.live->Player().MayMine()))
+                            return ein;
+                    }
+                }
+                const auto& level = f.live ? f.live->NetLevel() : *previewLevel;
+                ein.outline = BedrockOutline(
+                    interaction.aimHit, level, blockPalette.Registry(), &stage.levelRenderer.Blocks(),
+                    f.live ? &f.live->BlockEntities() : nullptr, ein.outlineLo, ein.outlineHi);
+                ein.outlineColor = 0xff000000u;
+                ein.upscaledOutline = f.params.renderScale < 1.0f;
+            } else {
+                ein.outline = true;
+                ein.outlineLo = interaction.aimHit.boxLo;
+                ein.outlineHi = interaction.aimHit.boxHi;
+                ein.outlineShape = interaction.aimHit.shape;
+            }
             if (const auto color = modHost.ModOutline()) {
                 ein.outlineColor = *color;
-                ein.outline = (*color >> 24) != 0;
+                ein.outline = ein.outline && (*color >> 24) != 0;
             }
-            ein.outlineLo = interaction.aimHit.boxLo;
-            ein.outlineHi = interaction.aimHit.boxHi;
-            ein.outlineShape = interaction.aimHit.shape;
         }
         return ein;
     }
 
-    void EntityPass::AttachBlockCracks(FrameContext& f, entity::EntityRenderer::FrameIn& ein) {
+    void EntityPass::describeOwnPlayer(const FrameContext& f, entity::EntityRenderer::FrameIn& ein) const {
+        ein.playerModel = f.live ? f.live->Rules().playerModel : PlayerModel::Bedrock;
+        ein.bedrockOffhandParity = f.live && f.live->Carried().offhandParity;
+        ein.ownParts = options.skinParts;
+        if (options.bedrockAnimations && !anim::ClassicThirdPerson(options.bedrockAnimations)) {
+            const auto swing = handRenderer.BedrockSwing(f.handPartial);
+            // Native first- and third-person poses share the active hand's modified
+            // swing clock. The separate spear jab timer ignores Bedrock effects.
+            const bool javaJab =
+                f.fpSelf && f.fpSelf->javaEdition && !swing.offhand && f.fpSelf->mainHand.ends_with("_spear");
+            ein.ownAttackTime = javaJab ? handRenderer.SpearJabProgress(f.handPartial) : swing.progress;
+            ein.ownSwingDuration = swing.seconds;
+            ein.ownAttackOffhand = swing.offhand;
+        } else {
+            ein.ownAttackTime = f.fpSelf && f.fpSelf->mainHand.ends_with("_spear")
+                                    ? handRenderer.SpearJabProgress(f.handPartial)
+                                    : handRenderer.SwingProgress(f.handPartial);
+            ein.ownSwingDuration = handRenderer.SwingDuration();
+        }
+        ein.ownUseOffhand = handRenderer.UseOffhandAnim();
+        ein.ownRangedUseTicks = handRenderer.RangedUseTicks(f.handPartial);
+        ein.ownConsumeTicks = handRenderer.ConsumeTicks(f.handPartial);
+        ein.ownSpyglassScope = handRenderer.Scoping();
+        ein.ownUsedItem = handRenderer.UsedItem();
+    }
+
+    void EntityPass::AttachBlockCracks(FrameContext& f, const Stage& stage,
+                                       entity::EntityRenderer::FrameIn& ein) {
         auto& live = f.live;
-        const auto crackAt = [&](int x, int y, int z, int stage) {
-            entity::EntityRenderer::FrameIn::Crack crack{x, y, z, stage, {}};
+        const auto crackAt = [&](int x, int y, int z, int progress) {
+            entity::EntityRenderer::FrameIn::Crack crack{x, y, z, progress, {}};
             if (live) {
-                bool loaded = false;
-                const std::string name = blockPalette.Name(live->NetLevel().GetBlock(x, y, z, loaded));
-                if (loaded && name.starts_with("minecraft:") && name.ends_with("chest")) {
-                    std::array<float, 6> box{1.0f / 16, 0.0f, 1.0f / 16, 15.0f / 16, 14.0f / 16, 15.0f / 16};
-                    BlockEntity be;
-                    if (live->BlockEntities().Get(x, y, z, be) && be.paired && be.pairX - x >= -1 &&
-                        be.pairX - x <= 1 && be.pairZ - z >= -1 && be.pairZ - z <= 1) {
-                        if (be.pairX == x + 1)
-                            box[3] = 1.0f;
-                        else if (be.pairX == x - 1)
-                            box[0] = 0.0f;
-                        if (be.pairZ == z + 1)
-                            box[5] = 1.0f;
-                        else if (be.pairZ == z - 1)
-                            box[2] = 0.0f;
-                    }
-                    crack.boxes.push_back(box);
-                    return crack;
-                }
-            }
-            if (live && levelRenderer) {
                 std::vector<physics::Box> boxes;
-                if (LevelCollision(live->NetLevel(), &levelRenderer->Blocks()).Selection(x, y, z, boxes))
+                if (LevelCollision(live->NetLevel(), &stage.levelRenderer.Blocks()).Selection(x, y, z, boxes))
                     for (const physics::Box& b : boxes)
                         crack.boxes.push_back({static_cast<float>(b.x0), static_cast<float>(b.y0),
                                                static_cast<float>(b.z0), static_cast<float>(b.x1),
@@ -453,7 +258,7 @@ namespace perlin::worldview {
             return crack;
         };
         if (live)
-            for (const auto& c : live->Cracks()) {
+            for (const auto& c : live->BlockChanges().Cracks(live->NetLevel())) {
                 bool present = false;
                 const uint16_t cur = live->NetLevel().GetBlock(c.x, c.y, c.z, present);
                 if (present && cur == 0)
@@ -465,29 +270,44 @@ namespace perlin::worldview {
         if (interaction.localCrack.active)
             ein.cracks.push_back(crackAt(interaction.localCrack.x, interaction.localCrack.y,
                                          interaction.localCrack.z, interaction.localCrack.stage));
-        if (const char* cr = PERLIN_ENV("PERLIN_PREVIEW_CRACK");
-            cr && interaction.aimHit.kind == AimHit::Kind::Block)
-            ein.cracks.push_back(
-                crackAt(interaction.aimHit.bx, interaction.aimHit.by, interaction.aimHit.bz, std::atoi(cr)));
     }
 
-    void EntityPass::AttachEntityLighting(FrameContext& f, Level& entityLevel,
+    void EntityPass::AttachEntityLighting(FrameContext& f, const Stage& stage, Level& entityLevel,
                                           entity::EntityRenderer::FrameIn& ein) {
-        const bool bedrock = options.lightingStyle == "bedrock";
-        if (bedrock != bedrockEntityLighting) {
-            entityLight.clear();
+        const bool bedrock = options.BedrockLighting();
+        const auto epoch = entityLevel.clearCounter.load(std::memory_order_relaxed);
+        if (bedrock != bedrockEntityLighting || entityLightOwner != &entityLevel ||
+            epoch != entityLightEpoch) {
+            if (entityLightOwner) {
+                for (auto& bucket : entityLight)
+                    bucket = {};
+                for (auto& sample : groundSamples)
+                    sample.valid = false;
+            }
+            entityLightOwner = &entityLevel;
+            entityLightEpoch = epoch;
             bedrockEntityLighting = bedrock;
         }
         auto& frameStart = f.frameStart;
         auto& dyn = f.dyn;
         auto& params = f.params;
         // The chunk mesher relights changed chunks on its workers; entity light may lag it by a moment
-        // rather than relighting those chunks on the render thread.
-        lightCache.SetDeferRelight(levelRenderer != nullptr);
+        // rather than relighting those chunks on the render thread. A video frame cannot.
+        const bool exporting = replayStudio.Exporting();
+        lightCache.SetDeferRelight(!exporting);
+        lightCache.SetUnlimited(exporting);
         ein.groundY = [&](double x, double y, double z) -> double {
-            const int top = entityLevel.FindBlockBelowPure(
-                static_cast<int>(std::floor(x)), static_cast<int>(std::floor(z)),
-                static_cast<int>(std::floor(y)), [](uint16_t id) {
+            // Repeated blob shadows in an unchanged level need no world lock.
+            const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)),
+                      bz = static_cast<int>(std::floor(z));
+            const uint64_t revision = entityLevel.changeCounter.load(std::memory_order_acquire);
+            const uint32_t hash = static_cast<uint32_t>(bx) * 73856093u ^
+                                  static_cast<uint32_t>(by) * 19349663u ^
+                                  static_cast<uint32_t>(bz) * 83492791u;
+            auto& sample = groundSamples[hash % groundSamples.size()];
+            if (!sample.valid || sample.revision != revision || sample.x != bx || sample.y != by ||
+                sample.z != bz) {
+                const int found = entityLevel.FindBlockBelowPure(bx, bz, by, [](uint16_t id) {
                     if (id == 0)
                         return false;
                     const physics::BlockShape& sh = LevelCollision::ShapeOf(id);
@@ -495,6 +315,9 @@ namespace perlin::worldview {
                            sh.boxes[0].z0 <= 0.001 && sh.boxes[0].x1 >= 0.999 && sh.boxes[0].y1 >= 0.999 &&
                            sh.boxes[0].z1 >= 0.999;
                 });
+                sample = {revision, bx, by, bz, found, true};
+            }
+            const int top = sample.top;
             return top <= Chunk::MIN_Y - 1 ? -1000.0 : static_cast<double>(top) + 1.0;
         };
         const auto staticLight = [&](const glm::dvec3& p) -> const EntityLightEntry& {
@@ -502,18 +325,35 @@ namespace perlin::worldview {
                       bz = static_cast<int>(std::floor(p.z));
             const int64_t key = (static_cast<int64_t>(bx) * 73856093) ^
                                 (static_cast<int64_t>(by) * 19349663) ^ (static_cast<int64_t>(bz) * 83492791);
-            auto& entry = entityLight[key];
-            if (frameStart - entry.at > std::chrono::milliseconds(300)) {
+            auto& bucket = entityLight[static_cast<size_t>(key) % entityLight.size()];
+            auto* slot = &bucket.front();
+            bool hit = false;
+            for (auto& candidate : bucket) {
+                if (candidate.x == bx && candidate.y == by && candidate.z == bz &&
+                    candidate.at != std::chrono::steady_clock::time_point{}) {
+                    slot = &candidate;
+                    hit = true;
+                    break;
+                }
+                if (candidate.at < slot->at)
+                    slot = &candidate;
+            }
+            auto& entry = *slot;
+            if (!hit || exporting || frameStart - entry.at > std::chrono::milliseconds(300)) {
+                entry.x = bx;
+                entry.y = by;
+                entry.z = bz;
                 entry.at = frameStart;
-                const uint8_t packed = lightCache.At(entityLevel, bx, by, bz, frameStart);
+                const uint8_t packed =
+                    lightCache.At(entityLevel, bx, by, bz, frameStart, stage.levelRenderer.LightingWorkers());
                 int sky = std::clamp<int>(ChunkLighting::Result::Sky(packed), 0, 15);
                 int blk = std::clamp<int>(ChunkLighting::Result::Block(packed), 0, 15);
                 if (sky == 0 && blk == 0) {
                     static const int kN[6][3] = {{0, 1, 0},  {0, -1, 0}, {1, 0, 0},
                                                  {-1, 0, 0}, {0, 0, 1},  {0, 0, -1}};
                     for (const auto& n : kN) {
-                        const uint8_t q =
-                            lightCache.At(entityLevel, bx + n[0], by + n[1], bz + n[2], frameStart);
+                        const uint8_t q = lightCache.At(entityLevel, bx + n[0], by + n[1], bz + n[2],
+                                                        frameStart, stage.levelRenderer.LightingWorkers());
                         sky = std::max<int>(sky, std::clamp<int>(ChunkLighting::Result::Sky(q), 0, 15));
                         blk = std::max<int>(blk, std::clamp<int>(ChunkLighting::Result::Block(q), 0, 15));
                     }
@@ -548,97 +388,40 @@ namespace perlin::worldview {
                     std::max(block, static_cast<int>(dynlight::LevelAt(dyn, p + glm::dvec3(0.0, 0.5, 0.0))));
             return {std::clamp(block, 0, 15), std::clamp(entry.sky, 0, 15)};
         };
-        if (entityLight.size() > 4096)
-            entityLight.clear();
     }
 
-    void EntityPass::RenderBlockEntityPass(FrameContext& f, const entity::EntityRenderer::FrameIn& ein) {
+    void EntityPass::RenderBlockEntityPass(FrameContext& f, const Stage& stage,
+                                           const entity::EntityRenderer::FrameIn& ein) {
         auto& live = f.live;
-        {
-            specialBlocks.clear();
-            blockEntityDraws.clear();
-            if (levelRenderer) {
-                levelRenderer->CollectSpecials(camera.x, camera.z, 64.0f, specialBlocks);
-                static const BlockEntityStore emptyStore;
-                entity::BuildBlockEntityDraws(specialBlocks, live ? live->BlockEntities() : emptyStore,
-                                              blockEntityDraws);
-                entityRenderer.RenderBlockEntities(blockEntityDraws, ein);
-            }
-        }
+        specialBlocks.clear();
+        blockEntityDraws.clear();
+        stage.levelRenderer.CollectSpecials(camera.x, camera.z, 64.0f, specialBlocks);
+        static const BlockEntityStore emptyStore;
+        entity::BuildBlockEntityDraws(specialBlocks, live ? live->BlockEntities() : emptyStore, blockPalette,
+                                      live ? live->Rules().shulkerLid : physics::ShulkerLidRules{},
+                                      ein.partialTick, blockEntityDraws);
+        entityRenderer.RenderBlockEntities(blockEntityDraws, ein);
+        // Opaque block entities must write depth before the damage overlay.
+        if (!ein.cracks.empty())
+            entityRenderer.DrawCracks(ein, blockEntityDraws);
     }
 
-    void EntityPass::TickParticles(FrameContext& f, Level& entityLevel, entity::EntityRenderer::FrameIn& ein,
+    void EntityPass::TickParticles(FrameContext& f, const Stage& stage, Level& entityLevel,
+                                   entity::EntityRenderer::FrameIn& ein,
                                    const std::vector<entity::Entity>& entities) {
         auto& dt = f.dt;
         auto& live = f.live;
-        if (!particles.tileFor && levelRenderer) {
-            particles.tileFor = [this](uint16_t id, int bx, int by, int bz, int face,
-                                       particle::TileChoice& out) {
-                const BlockAppearance& app = levelRenderer->Blocks().Look(id);
-                const std::string pname = blockPalette.Name(id);
-                const auto pHas = [&](const char* part) {
-                    return pname.contains(part);
-                };
-                const particle::TerrainTile pick = particle::TerrainTileFor(app, face, pHas("grass_block"));
-                if (!pick.tile)
-                    return false;
-                const bool untinted =
-                    !pick.tintable || pHas("cherry_leaves") || pHas("azalea") || pHas("pale_oak_leaves");
-                const bool foliageLike = !untinted && (pHas("leaves") || pHas("vine") || pHas("leaf_litter"));
-                const bool grassLike = !untinted && (JavaGrassBlock(pname) || JavaGrassPlant(pname));
-                out.tile = pick.tile;
-                out.tint = (foliageLike || grassLike ||
-                            (pick.tintable && app.overlayTile <= 0 && (app.tintSide || app.tintTop)))
-                               ? glm::vec3(app.tintR, app.tintG, app.tintB)
-                               : glm::vec3(1.0f);
-                if ((foliageLike || grassLike) && out.tint == glm::vec3(0.0f))
-                    out.tint = glm::vec3(0.45f, 0.75f, 0.3f);
-                const bool wantTint = foliageLike || grassLike || out.tint != glm::vec3(1.0f);
-                if (wantTint && particleLevel && levelRenderer->Tints().Ready()) {
-                    const BiomeTints& tints = levelRenderer->Tints();
-                    const std::string name = blockPalette.Name(id);
-                    const auto has = [&](const char* part) {
-                        return name.contains(part);
-                    };
-                    const auto kind = JavaFoliageKind(name);
-                    if (kind == FoliageTintKind::Birch || kind == FoliageTintKind::Evergreen ||
-                        kind == FoliageTintKind::Untinted) {
-                        const auto c = tints.FoliageFor(kind, "minecraft:plains");
-                        out.tint = {c[0], c[1], c[2]};
-                    } else if (kind == FoliageTintKind::Biome || kind == FoliageTintKind::Dry ||
-                               (kind == FoliageTintKind::Other && (has("leaves") || has("vine")))) {
-                        glm::vec3 sum(0.0f);
-                        for (int dz = -2; dz <= 2; dz++)
-                            for (int dx = -2; dx <= 2; dx++) {
-                                const auto c = tints.FoliageFor(
-                                    kind == FoliageTintKind::Dry ? kind : FoliageTintKind::Biome,
-                                    tints.NameForId(particleLevel->GetBiome(bx + dx, by, bz + dz)));
-                                sum += glm::vec3(c[0], c[1], c[2]);
-                            }
-                        out.tint = sum / 25.0f;
-                    } else if (JavaGrassBlock(name) || JavaGrassPlant(name)) {
-                        glm::vec3 sum(0.0f);
-                        for (int dz = -2; dz <= 2; dz++)
-                            for (int dx = -2; dx <= 2; dx++) {
-                                const auto c = tints.Grass(
-                                    tints.NameForId(particleLevel->GetBiome(bx + dx, by, bz + dz)), bx + dx,
-                                    bz + dz);
-                                sum += glm::vec3(c[0], c[1], c[2]);
-                            }
-                        out.tint = sum / 25.0f;
-                    }
-                }
-                return true;
-            };
-        }
+        const bool customDensity = ui::UiExperiments();
+        const int amount = customDensity ? options.particleAmount : 100;
+        const unsigned hidden = customDensity ? particles.SetDensity(amount, options.particleRates) : 0u;
+        dataParticles.SetDensity(customDensity && !options.packParticles ? 0 : amount);
         particleLevel = &entityLevel;
         particle::WorldAccess pw;
-        if (live && live->IsJava() &&
-            live->ServerProtocol() == static_cast<int>(java::Version::Release1201)) {
+        if (live) {
             pw.entityPosition = [live](uint32_t id) -> std::optional<glm::dvec3> {
                 if (id == live->Movement().RuntimeId()) {
-                    const auto pos = live->javaPlayer.Position();
-                    return glm::dvec3(pos[0], pos[1], pos[2]);
+                    const auto pose = live->Movement().Pose();
+                    return glm::dvec3(pose.x, pose.y, pose.z);
                 }
 
                 entity::Entity target;
@@ -649,15 +432,11 @@ namespace perlin::worldview {
             };
         }
 
-        pw.block = [&](int x, int y, int z) -> uint16_t {
-            bool loaded = false;
-            const uint16_t id = entityLevel.GetBlock(x, y, z, loaded);
-            return loaded ? id : uint16_t(0);
-        };
+        pw.level = &entityLevel;
+        ParticleBlockCache collisionBlocks(entityLevel);
         pw.solid = [&](int x, int y, int z) {
-            bool loaded = false;
-            const uint16_t id = entityLevel.GetBlock(x, y, z, loaded);
-            if (!loaded || id == 0)
+            const uint16_t id = collisionBlocks.Get(x, y, z);
+            if (id == 0)
                 return false;
             if (id >= solidById.size())
                 solidById.resize(static_cast<size_t>(id) + 256, -1);
@@ -673,15 +452,25 @@ namespace perlin::worldview {
             return s == 1;
         };
         pw.light = ein.light;
-        if (renderer && renderer->JavaPackDrawing())
+        if (stage.renderer.JavaPackDrawing())
             pw.lightLevels = ein.lightLevels;
         particle::DataWorld dataWorld;
         dataWorld.solid = pw.solid;
         dataWorld.light = pw.light;
         dataWorld.lightLevels = pw.lightLevels;
+        if (bedrockParticles != options.BedrockRendering() ||
+            std::chrono::steady_clock::now() - dataParticleCheck > std::chrono::seconds(2)) {
+            bedrockParticles = options.BedrockRendering();
+            dataParticleCheck = std::chrono::steady_clock::now();
+            auto dirs = serverPacks.Overlays();
+            if (bedrockParticles && !uiAssets.VanillaRoot().empty())
+                dirs.insert(dirs.begin(), uiAssets.VanillaRoot());
+            dataParticles.Configure(dirs);
+        }
+        dataParticles.PollConfiguration();
         if (live) {
             size_t javaBudget = 4096;
-            for (const GameSession::ParticleEvent& pe : live->TakeParticles()) {
+            for (const session::ParticleEvent& pe : live->Events().TakeParticles()) {
                 if (pe.javaCriticalTarget) {
                     const auto id = *pe.javaCriticalTarget;
                     entity::Entity target;
@@ -709,15 +498,25 @@ namespace perlin::worldview {
                         continue;
                     if (!dataParticles.Spawn(pe.name, at, pe.molang))
                         particles.SpawnNamed(pe.name, at);
+                } else if ((!ui::UiExperiments() || options.packParticles) &&
+                           dataParticles.SpawnBedrockEvent(pe.event, at, pe.data)) {
+                    continue;
+                } else if (bedrockParticles && pe.event == 0x4014) {
+                    particles.Spawn(particle::Kind::Heart, at);
+                } else if (const auto hit = particle::DecodeBlockHit(pe.event, pe.data);
+                           bedrockParticles && hit) {
+                    const glm::ivec3 pos(glm::floor(at));
+                    const auto id = blockPalette.InternRuntime(hit->runtimeId);
+                    if (id)
+                        particles.Crack(pos.x, pos.y, pos.z, hit->face, id);
                 } else if (pe.event == 2001 || pe.event == 2021 || pe.event == 16404) {
                     const int bx = static_cast<int>(std::floor(pe.x)),
                               by = static_cast<int>(std::floor(pe.y)),
                               bz = static_cast<int>(std::floor(pe.z));
-                    const bool mine = interaction.lastLocalBreak.x == bx &&
-                                      interaction.lastLocalBreak.y == by &&
-                                      interaction.lastLocalBreak.z == bz &&
-                                      std::chrono::steady_clock::now() - interaction.lastLocalBreak.at <
-                                          std::chrono::milliseconds(800);
+                    const bool mine =
+                        interaction.lastLocalBreak.x == bx && interaction.lastLocalBreak.y == by &&
+                        interaction.lastLocalBreak.z == bz &&
+                        SimClock::Now() - interaction.lastLocalBreak.at < std::chrono::milliseconds(800);
                     if (!mine)
                         particles.Destroy(bx, by, bz, blockPalette.InternRuntime(pe.data));
                 } else {
@@ -731,38 +530,17 @@ namespace perlin::worldview {
                 particles.SpawnLevelEvent(request.levelEvent, request.at, 0);
             else if (!dataParticles.Spawn(request.effect, request.at, {}, request.preScript))
                 particles.SpawnNamed(request.effect, request.at);
-        if (!live)
-            if (const char* pb = PERLIN_ENV("PERLIN_PREVIEW_BREAK")) {
-                burstClock += dt;
-                int bx = 0, by = 0, bz = 0;
-                if (burstClock > 0.6 && std::sscanf(pb, "%d,%d,%d", &bx, &by, &bz) == 3) {
-                    burstClock = 0;
-                    bool loaded = false;
-                    const uint16_t id = entityLevel.GetBlock(bx, by, bz, loaded);
-                    if (loaded && id)
-                        particles.Destroy(bx, by, bz, id);
-                }
-            }
-        particleClock += f.localPaused ? 0.0f : std::min(dt, 0.25f);
         frame::ProfileScope particleScope(frame::Profiler::Particles);
-        for (int steps = 0; particleClock >= 0.05 && steps < 5; steps++, particleClock -= 0.05)
+        for (int tick = 0; tick < f.viewTicks; ++tick)
             particles.Tick(pw, glm::dvec3(camera.x, camera.y, camera.z));
-        if (particleClock > 0.2)
-            particleClock = 0;
-        {
-            if (std::chrono::steady_clock::now() - dataParticleCheck > std::chrono::seconds(2)) {
-                dataParticleCheck = std::chrono::steady_clock::now();
-                dataParticles.Configure(serverPacks.Directories());
-            }
-            dataParticles.Update(f.localPaused ? 0.0f : std::min(dt, 0.1f), dataWorld);
-        }
+        particles.UpdateDebris(f.localPaused ? 0.0f : std::min(dt, 0.1f), pw);
+        dataParticles.Update(f.localPaused ? 0.0f : std::min(dt, 0.1f), dataWorld);
         particleQuads.clear();
         pw.frustum = ein.frustum;
-        particles.Collect(static_cast<float>(particleClock / 0.05), pw, particleQuads);
+        particles.Collect(f.partial, pw, particleQuads, hidden);
         fireSprites.clear();
         for (const entity::Entity& burner : entities) {
-            const bool selfBurning = burner.isSelf && hudState.burning;
-            if (!selfBurning && !(burner.flags & entity::flag::Onfire))
+            if (!(burner.flags & entity::flag::Onfire))
                 continue;
             if (burner.flags & entity::flag::FireImmune)
                 continue;
@@ -775,30 +553,28 @@ namespace perlin::worldview {
             sprite.width = (burner.boxWidth > 0.0f ? burner.boxWidth : 0.6f * burner.scale);
             sprite.height = (burner.boxHeight > 0.0f ? burner.boxHeight : 1.8f * burner.scale);
             bool loaded = false;
-            const uint16_t below = entityLevel.GetBlock(
-                static_cast<int>(std::floor(burner.pos.x)), static_cast<int>(std::floor(burner.pos.y - 0.5)),
-                static_cast<int>(std::floor(burner.pos.z)), loaded);
+            const uint16_t below = entityLevel.GetBlock(static_cast<int>(std::floor(burner.pos.x)),
+                                                        static_cast<int>(std::floor(burner.pos.y - 0.5)),
+                                                        static_cast<int>(std::floor(burner.pos.z)), loaded);
             if (loaded) {
-                const std::string blockName = blockPalette.Name(below);
+                const std::string blockName = blockPalette.Registry().Name(below);
                 sprite.soul = blockName == "minecraft:soul_sand" || blockName == "minecraft:soul_soil";
             }
             fireSprites.push_back(sprite);
         }
         ein.fire = &fireSprites;
-        const bool playerEffects = !live || live->Camera().PlayerEffectsEnabled();
-        const bool detachedPlayerEffects = cameraDetached && live && live->Camera().PoseActive() && playerEffects;
-        ein.screenFire = hudState.burning && playerEffects && (ein.firstPerson || detachedPlayerEffects) &&
-                         hudState.mode != ui::GameMode::Spectator;
         ein.particles = &particleQuads;
-        ein.dataParticles = &dataParticles;
-        ein.dataWorld = dataWorld;
-        ein.tilePixels = [this](int tile, std::vector<uint8_t>& rgba) {
-            return levelRenderer->Blocks().TilePixels(tile, rgba);
+        ein.dataParticles = (!customDensity || (amount && options.packParticles)) ? &dataParticles : nullptr;
+        // Only lighting is needed after simulation. The collision cache is local to this pass.
+        dataWorld.solid = {};
+        ein.dataWorld = std::move(dataWorld);
+        ein.tilePixels = [&blocks = stage.levelRenderer.Blocks()](int tile, std::vector<uint8_t>& rgba) {
+            return blocks.TilePixels(tile, rgba);
         };
         ein.worldMap = [live](int64_t id) -> std::optional<entity::EntityRenderer::FrameIn::MapView> {
             if (!live || id < std::numeric_limits<int32_t>::min() || id > std::numeric_limits<int32_t>::max())
                 return std::nullopt;
-            if (auto map = live->Map(static_cast<int32_t>(id))) {
+            if (auto map = live->ServerUi().Map(static_cast<int32_t>(id))) {
                 entity::EntityRenderer::FrameIn::MapView out;
                 out.width = map->width;
                 out.height = map->height;
@@ -810,19 +586,19 @@ namespace perlin::worldview {
         };
     }
 
-    void EntityPass::RenderWeather(FrameContext& f) {
+    void EntityPass::RenderWeather(FrameContext& f, const Stage& stage) {
         auto& frameStart = f.frameStart;
         auto& live = f.live;
         auto& rain = f.rain;
         auto& thunder = f.thunder;
         auto& dimension = f.dimension;
         auto& env = f.env;
-        auto& startedAt = loop->startedAt;
-        auto& previewLevel = loop->previewLevel;
+        auto& startedAt = stage.loop.startedAt;
+        auto& previewLevel = stage.loop.previewLevel;
         WeatherRenderer::In wx;
-        wx.renderer = renderer.get();
+        wx.renderer = &stage.renderer;
         wx.level = live ? &live->NetLevel() : previewLevel.get();
-        wx.tints = &levelRenderer->Tints();
+        wx.tints = &stage.levelRenderer.Tints();
         wx.camera = glm::dvec3(f.eye);
         wx.frustum = &f.frustum;
         wx.rain = rain;
@@ -839,7 +615,8 @@ namespace perlin::worldview {
             frame::ProfileScope weatherScope(frame::Profiler::Weather);
             weather.Draw(wx);
         }
-        if (wx.enabled && rain > 0.1f && f.params.biomePrecipitation != 0 && f.params.biomePrecipitation != 2) {
+        if (wx.enabled && rain > 0.1f && f.params.biomePrecipitation != 0 &&
+            f.params.biomePrecipitation != 2) {
             if (wx.seconds >= nextRainSound) {
                 nextRainSound = wx.seconds + 3.2;
                 sounds.PlayNamed("ambient.weather.rain", wx.camera, std::min(1.0f, rain) * 0.4f, 1.0f, false);
@@ -847,119 +624,4 @@ namespace perlin::worldview {
         }
     }
 
-    void EntityPass::SpawnPreviewEntities() {
-        const std::string list = PERLIN_ENV("PERLIN_PREVIEW_ENTITIES");
-        std::vector<std::string> names;
-        for (size_t start = 0; start <= list.size();) {
-            const size_t comma = list.find(',', start);
-            const std::string item =
-                list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
-            if (!item.empty())
-                names.push_back(item);
-            if (comma == std::string::npos)
-                break;
-            start = comma + 1;
-        }
-        const float yawRad = glm::radians(camera.yaw);
-        const glm::dvec3 forward(std::cos(yawRad), 0.0, std::sin(yawRad));
-        const glm::dvec3 right(-forward.z, 0.0, forward.x);
-        const double groundY = PERLIN_ENV("PERLIN_PREVIEW_ENTITY_Y")
-                                   ? std::atof(PERLIN_ENV("PERLIN_PREVIEW_ENTITY_Y"))
-                                   : camera.y - 1.62;
-        const double distance = PERLIN_ENV("PERLIN_PREVIEW_ENTITY_DIST")
-                                    ? std::atof(PERLIN_ENV("PERLIN_PREVIEW_ENTITY_DIST"))
-                                    : 4.0;
-        const double spacing = PERLIN_ENV("PERLIN_PREVIEW_ENTITY_SPACING")
-                                   ? std::atof(PERLIN_ENV("PERLIN_PREVIEW_ENTITY_SPACING"))
-                                   : 1.8;
-        for (size_t i = 0; i < names.size(); i++) {
-            std::string type = names[i], variant;
-            if (const size_t colon = type.find(':'); colon != std::string::npos) {
-                variant = type.substr(colon + 1);
-                type.resize(colon);
-            }
-            const glm::dvec3 p = glm::dvec3(camera.x, groundY, camera.z) + forward * distance +
-                                 right * ((static_cast<double>(i) - (names.size() - 1) * 0.5) * spacing);
-            const float yaw = camera.yaw - 90.0f + 180.0f +
-                              (PERLIN_ENV("PERLIN_PREVIEW_ENTITY_YAW")
-                                   ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_PREVIEW_ENTITY_YAW")))
-                                   : 0.0f);
-            const uint64_t rid = 1000 + i;
-            if (type == "item") {
-                previewEntities.AddItem(rid, static_cast<int64_t>(rid), p,
-                                        "minecraft:" +
-                                            (variant.empty() ? std::string("diamond_sword") : variant),
-                                        variant.contains("stack") ? 40 : 1, 0, 0, false);
-            } else if (type == "player") {
-                previewEntities.AddPlayer(rid, static_cast<int64_t>(rid), "preview" + std::to_string(i),
-                                          "Steve", {p.x, p.y, p.z}, 0.0f, yaw, yaw, 0, "");
-                auto skin = std::make_shared<entity::SkinData>();
-                const bool slim = variant.contains("alex");
-                Texture t;
-                if (uiAssets.Image(slim ? "textures/entity/alex" : "textures/entity/steve", t)) {
-                    skin->skinWidth = t.width;
-                    skin->skinHeight = t.height;
-                    skin->skinRgba.assign(t.pixels.begin(), t.pixels.end());
-                }
-                skin->slim = slim;
-                if (variant.contains("cape")) {
-                    skin->capeWidth = 64;
-                    skin->capeHeight = 32;
-                    skin->capeRgba.assign(64 * 32 * 4, 255);
-                    for (int y = 0; y < 32; y++)
-                        for (int x = 0; x < 64; x++) {
-                            uint8_t* px = &skin->capeRgba[(static_cast<size_t>(y) * 64 + x) * 4];
-                            const bool outer = x >= 1 && x < 11 && y >= 1 && y < 17;
-                            const bool inner = x >= 12 && x < 22 && y >= 1 && y < 17;
-                            px[0] = outer ? 30 : (inner ? 30 : 120);
-                            px[1] = outer ? 200 : (inner ? 60 : 120);
-                            px[2] = outer ? 40 : (inner ? 220 : 120);
-                            px[3] = 255;
-                        }
-                }
-                previewEntities.SetSkin("preview" + std::to_string(i), skin);
-            } else {
-                const uint64_t flags =
-                    variant.contains("baby") ? static_cast<uint64_t>(entity::flag::Baby) : 0;
-
-                std::string id = "minecraft:" + type;
-                if (const size_t slash = type.find('/'); slash != std::string::npos)
-                    id = type.substr(0, slash) + ":" + type.substr(slash + 1);
-                previewEntities.AddEntity(
-                    rid, static_cast<int64_t>(rid), id, p,
-                    PERLIN_ENV("PERLIN_PREVIEW_ENTITY_PITCH")
-                        ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_PREVIEW_ENTITY_PITCH")))
-                        : 0.0f,
-                    yaw, yaw, flags, 1.0f, 0, 0, 0);
-            }
-            if (type == "fishing_hook")
-                previewEntities.SetOwner(rid, 1000);
-            if (const char* held = PERLIN_ENV("PERLIN_PREVIEW_HELD"))
-                previewEntities.SetHeld(rid, held);
-            if (variant == "aiming") {
-                previewEntities.SetHeld(rid, "minecraft:bow");
-                previewEntities.SetTarget(rid, -7);
-                previewEntities.SetFlagsExtended(rid, entity::flag::FacingTargetToRangeAttack);
-            }
-            if (const char* armor = PERLIN_ENV("PERLIN_PREVIEW_ARMOR")) {
-                static const char* parts[4] = {"helmet", "chestplate", "leggings", "boots"};
-                for (int i = 0; i < 4; i++)
-                    previewEntities.SetArmor(rid, i, std::string("minecraft:") + armor + "_" + parts[i]);
-            }
-            if (const char* nt = PERLIN_ENV("PERLIN_PREVIEW_NAMETAG"))
-                previewEntities.SetNameTag(rid, nt);
-            if (PERLIN_ENV("PERLIN_PREVIEW_SNEAK"))
-                previewEntities.SetFlags(rid, entity::flag::Sneaking);
-            if (PERLIN_ENV("PERLIN_PREVIEW_SWIM"))
-                previewEntities.SetFlags(rid, entity::flag::Swimming | entity::flag::Sprinting);
-            if (PERLIN_ENV("PERLIN_PREVIEW_GLIDE")) {
-                previewEntities.SetFlags(rid, entity::flag::Gliding);
-                previewEntities.SetArmor(rid, 1, "minecraft:elytra");
-            }
-            if (PERLIN_ENV("PERLIN_PREVIEW_DEAD"))
-                previewEntities.Die(rid);
-            if (PERLIN_ENV("PERLIN_PREVIEW_ENTITY_WALK") || PERLIN_ENV("PERLIN_PREVIEW_ENTITY_HEAD"))
-                previewWalk.push_back(rid);
-        }
-    }
 }

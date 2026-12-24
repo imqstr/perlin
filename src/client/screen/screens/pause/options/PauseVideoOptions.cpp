@@ -1,3 +1,4 @@
+#include "util/PackPath.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/javashaders/ShaderScreens.hpp"
@@ -8,6 +9,8 @@
 
 #include "client/screen/screens/pause/options/OptionsModel.hpp"
 #include "client/systems/config/RenderResolution.hpp"
+#include "util/AndroidFrameBudget.hpp"
+#include "util/AndroidFramePacing.hpp"
 #include "client/systems/config/AntiAliasing.hpp"
 
 namespace perlin::screen {
@@ -15,20 +18,28 @@ namespace perlin::screen {
 
     namespace {
         void AddVideoDisplay(OptionsModel& m, Options& options) {
-            m.Header("Display");
+            if (!m.panel)
+                m.Header("Display");
 #ifndef PERLIN_MOBILE
             m.Toggle(i18n::TrOr("options.fullscreen", "Fullscreen"), options.fullscreen);
 #endif
             m.Toggle(i18n::TrOr("options.vsync", "VSync"), options.vsync);
+            m.Group(settings::Page::Video, "Display");
             m.Slider(options.frameGen != "off" ? "Max Real Framerate"
                                                : i18n::TrOr("options.framerateLimit", "Max Framerate"),
                      options.maxFps == 0 ? i18n::TrOr("options.framerateLimit.max", "Unlimited")
                                          : std::to_string(options.maxFps) + " fps",
+#ifdef __ANDROID__
+                     platform::AndroidFrameCapPosition(options.maxFps), [&options](float f) {
+                         options.maxFps = platform::AndroidFrameCap(f);
+                     });
+#else
                      options.maxFps == 0 ? 1.0f : static_cast<float>(options.maxFps - 10) / 250.0f,
                      [&options](float f) {
                          const int steps = static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 25.0f));
                          options.maxFps = steps >= 25 ? 0 : 10 + steps * 10;
                      });
+#endif
             m.Slider("Background FPS",
                      options.backgroundFps == 0 ? std::string("Same as focused")
                                                 : std::to_string(options.backgroundFps) + " fps",
@@ -38,18 +49,29 @@ namespace perlin::screen {
                          const int steps = static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 23.0f));
                          options.backgroundFps = steps >= 23 ? 0 : 5 + steps * 5;
                      });
-            m.rows.push_back({std::string("GUI Scale"),
-                              options.guiScale == 0 ? i18n::TrOr("options.guiScale.auto", "Auto")
-                                                    : std::to_string(options.guiScale),
-                              -1.0f, [&options](float, bool click) {
-                                  if (!click)
-                                      return;
-                                  size_t at = 0;
-                                  for (size_t i = 0; i < std::size(kGuiScales); i++)
-                                      if (kGuiScales[i] == options.guiScale)
-                                          at = i;
-                                  options.guiScale = kGuiScales[(at + 1) % std::size(kGuiScales)];
-                              }});
+            m.Group(settings::Page::Video, "World & Camera");
+            if (m.panel) {
+                m.Slider("GUI Scale",
+                         options.guiScale ? std::to_string(options.guiScale)
+                                          : i18n::TrOr("options.guiScale.auto", "Auto"),
+                         options.guiScale / 4.f, [&options](float f) {
+                             options.guiScale = static_cast<int>(std::lround(f * 4));
+                         });
+                m.rows.back().stops = 5;
+                m.rows.back().numericInput = false;
+            } else
+                m.rows.push_back({std::string("GUI Scale"),
+                                  options.guiScale == 0 ? i18n::TrOr("options.guiScale.auto", "Auto")
+                                                        : std::to_string(options.guiScale),
+                                  -1.0f, [&options](float, bool click) {
+                                      if (!click)
+                                          return;
+                                      size_t at = 0;
+                                      for (size_t i = 0; i < std::size(kGuiScales); i++)
+                                          if (kGuiScales[i] == options.guiScale)
+                                              at = i;
+                                      options.guiScale = kGuiScales[(at + 1) % std::size(kGuiScales)];
+                                  }});
             m.Slider(i18n::TrOr("options.gamma", "Brightness"),
                      options.gamma <= 0.01f   ? i18n::TrOr("options.gamma.min", "Moody")
                      : options.gamma >= 0.99f ? i18n::TrOr("options.gamma.max", "Bright")
@@ -57,6 +79,7 @@ namespace perlin::screen {
                      options.gamma, [&options](float f) {
                          options.gamma = Snap(f, 100.0f);
                      });
+            m.Group(settings::Page::Animations, "Enchantment Glint");
             m.Slider(i18n::TrOr("options.glintSpeed", "Glint Speed"), Percent(options.glintSpeed),
                      options.glintSpeed, [&options](float f) {
                          options.glintSpeed = Snap(f, 100.0f);
@@ -65,6 +88,7 @@ namespace perlin::screen {
                      options.glintStrength, [&options](float f) {
                          options.glintStrength = Snap(f, 100.0f);
                      });
+            m.Group(settings::Page::Hud, "Menus");
             m.Slider(i18n::TrOr("options.accessibility.menu_background_blurriness", "Menu Blur"),
                      std::to_string(options.menuBlur), static_cast<float>(options.menuBlur) / 10.0f,
                      [&options](float f) {
@@ -73,7 +97,9 @@ namespace perlin::screen {
         }
 
         void AddVideoWorld(OptionsModel& m, Options& options, GameSession* live) {
-            m.Header("World");
+            m.Group(settings::Page::Video, "World & Camera");
+            if (!m.panel)
+                m.Header("World");
             const int maxDistance = platform::RenderDistanceLimit(128);
             const auto distanceToSlider = [maxDistance](int d) {
                 const float t = static_cast<float>(d - 2) / static_cast<float>(maxDistance - 2);
@@ -92,14 +118,18 @@ namespace perlin::screen {
                          if (distance != options.renderDistance) {
                              options.renderDistance = distance;
                              if (live) {
-                                 live->SetChunkRadius(options.renderDistance);
-                                 live->SetMaxViewDistance(std::max(32, options.renderDistance));
+                                 live->Loading().SetChunkRadius(options.renderDistance);
+                                 live->Loading().maxViewDistance = std::max(32, options.renderDistance);
                                  live->RequestChunkRadiusNow();
                              }
                          }
                      });
+            // Numeric probing must never send a sequence of live radius requests.
+            if (m.panel && live)
+                m.rows.back().numericInput = false;
+            m.Group(settings::Page::Quality, "Terrain");
             m.Toggle(i18n::TrOr("options.graphics.fancy", "Fancy Graphics"), options.fancyGraphics);
-            m.Toggle("Better Grass", options.betterGrass);
+            m.Toggle("Better Grass", options.ActiveBetterGrass());
             m.Toggle("Cull Inner Leaves", options.cullInnerLeaves);
             m.Toggle(i18n::TrOr("perlin.options.customSkies", "Custom Skies"), options.customSkies);
             m.Choice("Glass", options.glass,
@@ -114,15 +144,19 @@ namespace perlin::screen {
                          options.cloudRange =
                              2 + static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 126.0f));
                      });
+            m.Group(settings::Page::Perlin, "Network");
             m.Toggle(i18n::TrOr("perlin.options.joinOlderServers", "Join Older Servers"),
                      options.joinOlderServers);
             if (live)
-                live->SetJoinOlderServers(options.joinOlderServers);
+                live->Connection().joinOlderServers = options.joinOlderServers;
         }
 
         void AddVideoLighting(OptionsModel& m, Options& options) {
+            m.Group(settings::Page::Quality, "Lighting & Shadows");
             m.Header("Lighting & Shadows");
-            m.Choice("Lighting Style", options.lightingStyle, {{"java", "Java"}, {"bedrock", "Bedrock"}});
+            m.Choice("Rendering Style", options.renderingStyle, {{"java", "Java"}, {"bedrock", "Bedrock"}});
+            m.Choice("Lighting Style", options.ActiveLightingStyle(),
+                     {{"java", "Java"}, {"bedrock", "Bedrock"}});
             {
                 static const char* const kQuality[5] = {"Off", "Low", "Medium", "High", "Ultra"};
                 m.Slider("Shadow Quality", kQuality[std::clamp(options.shadowQuality, 0, 4)],
@@ -154,17 +188,20 @@ namespace perlin::screen {
         }
 
         void AddVideoCamera(OptionsModel& m, Options& options) {
+            m.Group(settings::Page::Animations, "Camera");
             m.Header("Camera");
             m.Toggle("Bedrock Animations", options.bedrockAnimations);
             m.Toggle(i18n::TrOr("options.viewBobbing", "View Bobbing"), options.hand.viewBobbing);
             m.Toggle(i18n::TrOr("perlin.options.bobCamera", "Camera Bobbing"), options.hand.bobCamera);
             m.Toggle("Jump Tilt", options.jumpTilt);
+            m.Group(settings::Page::Quality, "Image Quality");
             m.Slider(i18n::TrOr("options.motionBlur", "Motion Blur"),
                      options.motionBlur <= 0.001f ? i18n::TrOr("options.off", "OFF")
                                                   : Percent(options.motionBlur),
                      options.motionBlur, [&options](float f) {
                          options.motionBlur = Snap(f, 100.0f);
                      });
+            m.Group(settings::Page::Animations, "Camera");
             m.Toggle(i18n::TrOr("perlin.options.fovAffectsGameplay", "FOV Affects Gameplay"),
                      options.fovEffects);
             m.Slider(i18n::TrOr("options.damageTilt", "Damage Tilt"),
@@ -173,9 +210,9 @@ namespace perlin::screen {
                          options.damageTilt =
                              static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 100.0f));
                      });
-            m.Toggle(i18n::TrOr("perlin.options.damageTint", "Damage Tint"), options.damageTint);
             m.Toggle(i18n::TrOr("perlin.options.entityDamageTint", "Entity Hurt Tint"),
                      options.entityDamageTint);
+            m.Group(settings::Page::Hud, "In Game");
             m.Toggle(i18n::TrOr("perlin.options.thirdCrosshair", "Third Person Crosshair"),
                      options.thirdPersonCrosshair);
             m.Choice(i18n::TrOr("options.attackIndicator", "Attack Indicator"), options.attackIndicator,
@@ -189,9 +226,12 @@ namespace perlin::screen {
             m.Toggle(i18n::TrOr("perlin.options.nametagShadow", "Nametag Text Shadow"),
                      options.nametagShadow);
             m.Toggle(i18n::TrOr("perlin.options.perlinBadges", "Perlin User Badges"), options.perlinBadges);
+            m.Toggle(i18n::TrOr("perlin.options.showPerlinBadge", "Show Me as a Perlin Player"),
+                     options.showPerlinBadge);
         }
 
         void AddVideoZoom(OptionsModel& m, Options& options) {
+            m.Group(settings::Page::Animations, "Zoom");
             m.Header("Zoom");
             auto& z = options.zoom;
             m.Slider("Zoom Level", Percent(z.level),
@@ -224,22 +264,36 @@ namespace perlin::screen {
                          options.zoom.smoothing = std::round(std::clamp(f, 0.0f, 1.0f) * 30.0f);
                      });
             m.Toggle("Zoom Reset On Press", options.zoom.resetOnPress);
+            m.Group(settings::Page::Animations, "Camera");
             m.Toggle("Cinematic Camera", options.zoom.cinematic);
+            m.Group(settings::Page::Animations, "Zoom");
             m.Toggle("Scale Sensitivity", options.zoom.scaleSensitivity);
         }
 
         void AddVideoPerformance(OptionsModel& m, Options& options) {
-            m.Header("Performance");
+            m.Group(settings::Page::Video, "Rendering & Performance");
+            if (!m.panel)
+                m.Header("Performance");
             const int percent = resolution::Clamp(options.renderResolution);
             m.Slider("Internal Render Scale", std::to_string(percent) + "%", resolution::ToSlider(percent),
                      [&options](float f) {
                          options.renderResolution = resolution::FromSlider(f);
+#ifdef __ANDROID__
+                         options.androidAdaptive = false;
+#endif
                      });
+#ifdef __ANDROID__
+            if (platform::AndroidFrameBudget::Available(percent, options.upscalerUserSelected,
+                                                        !options.shaderPack.empty()))
+                m.Toggle("Adaptive Render Scale", options.androidAdaptive);
+#endif
+            m.Group(settings::Page::Quality, "Image Quality");
             const int aa = antialiasing::Clamp(options.antiAliasing);
             m.Slider("Anti-aliasing", aa == 0 ? "OFF" : std::to_string(aa), antialiasing::ToSlider(aa),
                      [&options](float f) {
                          options.antiAliasing = antialiasing::FromSlider(f);
                      });
+            m.Group(settings::Page::Video, "Upscaling");
             static constexpr const char* upscaleIds[] = {"off", "bilinear", "bicubic", "fsr1", "temporal"};
             static constexpr const char* upscaleNames[] = {"OFF", "Bilinear", "Bicubic", "FSR 1.0",
                                                            "Temporal"};
@@ -256,6 +310,34 @@ namespace perlin::screen {
                              upscaleIds[static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 4.0f))];
                      });
             if (upscaleIndex != 0) {
+                if (m.panel) {
+                    const int current = options.renderResolution;
+                    m.rows.emplace_back("Upscale Quality",
+                                        current == 100  ? "Native"
+                                        : current == 67 ? "Quality"
+                                        : current == 59 ? "Balanced"
+                                        : current == 50 ? "Performance"
+                                                        : "Custom",
+                                        -1.f, nullptr);
+                    auto& presets = m.rows.back();
+                    presets.items = {"Native", "Quality", "Balanced", "Performance"};
+                    presets.description = "Sets internal resolution to 100%, 67%, 59% or 50%.";
+                    presets.choice = true;
+                    presets.select = [&options](int i) {
+                        options.renderResolution = std::array{100, 67, 59, 50}.at(i);
+                        options.upscalerUserSelected = true;
+                    };
+                    m.rows.emplace_back("Adaptive Render Scale", OnOff(options.upscaleTargetFps > 0), -1.f,
+                                        [&options](float, bool click) {
+                                            if (click) {
+                                                options.upscaleTargetFps =
+                                                    options.upscaleTargetFps > 0 ? 0 : 60;
+                                                options.upscalerUserSelected = true;
+                                            }
+                                        });
+                    m.rows.back().toggle = true;
+                    m.rows.back().description = "Adjust resolution to maintain the target FPS.";
+                }
                 m.Slider("Target FPS",
                          options.upscaleTargetFps <= 0 ? i18n::TrOr("options.off", "OFF")
                                                        : std::to_string(options.upscaleTargetFps),
@@ -273,6 +355,7 @@ namespace perlin::screen {
                          });
             }
             {
+                m.Group(settings::Page::Video, "Rendering & Performance");
                 const int gen = options.frameGen == "4x"   ? 4
                                 : options.frameGen == "3x" ? 3
                                 : options.frameGen == "2x" ? 2
@@ -290,15 +373,26 @@ namespace perlin::screen {
     void PauseScreen::BuildVideoOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("options.videoTitle", "Video Settings");
+        m.title = i18n::TrHeading("options.videoTitle", "Video Settings");
         auto modes = services.fullscreenModes();
         const auto selected = services.options.fullscreenMode;
         if (!modes.modes.empty()) {
             const float fraction = modes.Fraction(selected);
             const auto label = display::SelectionLabel(modes, selected);
-            m.Slider("Fullscreen Resolution", label, fraction, [this, modes = std::move(modes)](float f) {
-                services.options.fullscreenMode = modes.FromSlider(f);
-            });
+            if (m.panel) {
+                m.rows.emplace_back("Fullscreen Resolution", label, -1.f, nullptr);
+                auto& row = m.rows.back();
+                row.choice = true;
+                row.items.push_back(display::SelectionLabel(modes, {}));
+                for (auto mode : modes.modes)
+                    row.items.push_back(display::ModeLabel(mode));
+                row.select = [this, modes = std::move(modes)](int i) {
+                    services.options.fullscreenMode = modes.At(i);
+                };
+            } else
+                m.Slider("Fullscreen Resolution", label, fraction, [this, modes = std::move(modes)](float f) {
+                    services.options.fullscreenMode = modes.FromSlider(f);
+                });
             m.rows.back().wide = true;
             m.rows.back().numericInput = false;
         }
@@ -316,7 +410,6 @@ namespace perlin::screen {
              -1.0f, [this](float, bool click) {
                  if (!click || services.benchmarkRunning())
                      return;
-                 host.screens.Close(*this);
                  services.startBenchmark(bench::Settings{});
              }});
 #endif
@@ -325,7 +418,7 @@ namespace perlin::screen {
     void PauseScreen::BuildResourcePacksOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("resourcePack.title", "Resource Packs");
+        m.title = i18n::TrHeading("resourcePack.title", "Resource Packs");
         const std::string dir = paths::DataDir() + "/texturepacks";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
@@ -354,9 +447,13 @@ namespace perlin::screen {
         m.Header("Available");
         std::vector<std::string> found;
         for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-            const std::string ext = entry.path().extension().string();
-            if (entry.is_directory(ec) || ext == ".zip" || ext == ".mcpack")
-                found.push_back(entry.path().filename().string());
+            try {
+                const std::string ext = paths::PackName(entry.path().extension());
+                if (entry.is_directory(ec) || ext == ".zip" || ext == ".mcpack")
+                    found.push_back(paths::PackName(entry.path().filename()));
+            } catch (const std::system_error&) {
+                continue;
+            }
         }
         std::ranges::sort(found);
         for (const std::string& name : found) {
@@ -377,7 +474,7 @@ namespace perlin::screen {
     void PauseScreen::BuildShaderPacksOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("perlin.shaderPacks", "Shader Packs");
+        m.title = i18n::TrHeading("perlin.shaderPacks", "Shader Packs");
         const std::string dir = paths::DataDir() + "/shaderpacks";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
@@ -454,10 +551,11 @@ namespace perlin::screen {
         const jshader::ScreenLayout layout = jshader::BuildScreen(*inst, screen);
         m.columns = layout.columns;
 
-        const std::string applyLabel = javaDirty ? "\xC2\xA7"
-                                                   "e" +
-                                                       i18n::TrOr("perlin.shaders.apply", "Apply Changes")
-                                                 : i18n::TrOr("perlin.shaders.reload", "Reload Shaders");
+        const std::string applyLabel = javaDirty
+                                           ? "\xC2\xA7"
+                                             "e" +
+                                                 i18n::TrOr("perlin.shaders.applyChanges", "Apply Changes")
+                                           : i18n::TrOr("perlin.shaders.reload", "Reload Shaders");
         m.rows.push_back({"< " + i18n::TrOr("gui.back", "Back"), "", -1.0f, [](float, bool click) {
                               if (click && !screenStack.empty())
                                   screenStack.pop_back();
@@ -607,6 +705,15 @@ namespace perlin::screen {
                              save();
                          }});
                 }
+                if (m.panel && m.rows.back().fraction < 0 && !values.empty()) {
+                    auto& r = m.rows.back();
+                    r.items.assign(values.begin(), values.end());
+                    r.select = [values, name, save](int index) {
+                        javaEdits[name] = values[index];
+                        save();
+                    };
+                    r.choice = true;
+                }
                 m.rows.back().formatted = true;
                 tip(jshader::OptionComment(*inst, *o));
                 break;
@@ -619,12 +726,16 @@ namespace perlin::screen {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
         m.title = i18n::TrOr("perlin.shaders.settings.title", "Shader Pack Settings");
-        const std::vector<ShaderSetting>& list = services.packCache.Settings(services.options.shaderPack);
-        const std::vector<ShaderPreset>& presets = services.packCache.Presets(services.options.shaderPack);
+        auto& values = m.panel && panel.editingShader != services.options.shaderPack
+                           ? services.options.inactiveShaderSettings[panel.editingShader]
+                           : services.options.shaderSettings;
+        const std::vector<ShaderSetting>& list =
+            m.panel ? panel.shaderOptions : services.packCache.Settings(services.options.shaderPack);
+        const std::vector<ShaderPreset>& presets =
+            m.panel ? panel.shaderPresets : services.packCache.Presets(services.options.shaderPack);
         const auto settingValue = [&](const ShaderSetting& st) {
-            const auto found = services.options.shaderSettings.find(st.id);
-            return found == services.options.shaderSettings.end() ? st.def
-                                                                  : std::clamp(found->second, st.min, st.max);
+            const auto found = values.find(st.id);
+            return found == values.end() ? st.def : std::clamp(found->second, st.min, st.max);
         };
         const auto engineValue = [&](const std::string& key) -> double {
             if (key == "shadowQuality")
@@ -654,12 +765,14 @@ namespace perlin::screen {
             m.rows.push_back(
                 {i18n::TrOr("perlin.shaders.preset", "Preset"),
                  current < 0 ? i18n::TrOr("perlin.shaders.preset.custom", "Custom") : presets[current].name,
-                 -1.0f, [this, &presets, current](float, bool click) {
+                 -1.0f, [this, &values, &presets, current, panelMode = m.panel](float fraction, bool click) {
                      if (!click || presets.empty())
                          return;
-                     const ShaderPreset& p = presets[(current + 1) % static_cast<int>(presets.size())];
+                     const auto index = !panelMode ? (current + 1) % static_cast<int>(presets.size())
+                                                   : static_cast<int>(fraction);
+                     const ShaderPreset& p = presets.at(index);
                      for (const auto& [key, v] : p.settings)
-                         services.options.shaderSettings[key] = v;
+                         values[key] = v;
                      for (const auto& [key, v] : p.engine) {
                          if (key == "shadowQuality")
                              services.options.shadowQuality =
@@ -673,9 +786,19 @@ namespace perlin::screen {
                              services.options.bloom = std::clamp(static_cast<float>(v), 0.0f, 1.0f);
                      }
                  }});
+            if (m.panel) {
+                auto& r = m.rows.back();
+                for (const auto& preset : presets)
+                    r.items.push_back(preset.name);
+                r.select = [apply = r.apply](int i) {
+                    apply(float(i), true);
+                };
+                r.choice = true;
+            }
         }
         if (!list.empty()) {
-            m.Header(i18n::TrOr("perlin.shaders.settings.engine", "Rendering"));
+            m.Header(m.panel ? "Shared Rendering"
+                             : i18n::TrOr("perlin.shaders.settings.engine", "Rendering"));
             static const char* const kQuality[5] = {"Off", "Low", "Medium", "High", "Ultra"};
             m.Slider("Shadow Quality", kQuality[std::clamp(services.options.shadowQuality, 0, 4)],
                      static_cast<float>(services.options.shadowQuality) / 4.0f, [this](float f) {
@@ -708,9 +831,9 @@ namespace perlin::screen {
                 m.rows.push_back(
                     {st.label,
                      value >= 0.5 ? i18n::TrOr("options.on", "ON") : i18n::TrOr("options.off", "OFF"), -1.0f,
-                     [this, id = st.id, value](float, bool click) {
+                     [&values, id = st.id, value](float, bool click) {
                          if (click)
-                             services.options.shaderSettings[id] = value >= 0.5 ? 0.0 : 1.0;
+                             values[id] = value >= 0.5 ? 0.0 : 1.0;
                      }});
                 continue;
             }
@@ -725,12 +848,15 @@ namespace perlin::screen {
                                                : "%.0f",
                               value);
             m.Slider(st.label, buf, static_cast<float>((value - st.min) / std::max(1.0e-9, st.max - st.min)),
-                     [this, st](float f) {
+                     [&values, st](float f) {
                          const double raw =
                              st.min + std::clamp(static_cast<double>(f), 0.0, 1.0) * (st.max - st.min);
-                         services.options.shaderSettings[st.id] = std::clamp(
-                             st.min + std::round((raw - st.min) / st.step) * st.step, st.min, st.max);
+                         values[st.id] = std::clamp(st.min + std::round((raw - st.min) / st.step) * st.step,
+                                                    st.min, st.max);
                      });
+            if (m.panel && st.labels.size() > 1 &&
+                st.labels.size() == size_t(std::lround((st.max - st.min) / st.step)) + 1)
+                m.rows.back().items = st.labels;
         }
         if (list.empty()) {
             OptRow h{i18n::TrOr("perlin.shaders.settings.none", "This shader pack has no settings"), "",

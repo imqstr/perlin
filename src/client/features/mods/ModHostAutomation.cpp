@@ -1,5 +1,6 @@
 #include "world/level/lighting/LightStore.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 #include "perlin_abi.h"
 #include "client/features/replay/Studio.hpp"
 #include "world/level/Level.hpp"
@@ -67,7 +68,6 @@ namespace perlin {
         using abi::Op;
         using abi::Status;
         using mods::CallContext;
-#if PERLIN_API_REVISION >= 9
         scope.Handle<Op::TimerSet>([this](CallContext& ctx, const abi::TimerSpec& r) {
             return pluginAsync.SetTimer(ctx.plugin, r);
         });
@@ -95,9 +95,7 @@ namespace perlin {
         scope.Handle<Op::DataJobRelease>([this](CallContext& ctx, const abi::DataJobReleaseRequest& r) {
             return pluginAsync.Release(ctx.plugin, r.id);
         });
-#endif
 
-#if PERLIN_API_REVISION >= 6
         scope.Handle<Op::ClientPerformanceGet>([this](CallContext&) {
             abi::ClientPerformanceInfo info;
             const auto fps = deps.frameStats().fps;
@@ -120,7 +118,6 @@ namespace perlin {
         scope.Handle<Op::MomentsSave>([](CallContext&) {
             return Status::Unavailable;
         });
-#endif
         scope.Handle<Op::ResourceLayerList>([this](CallContext&) {
             const auto [generation, layers] = deps.texturePack.AssetLayers();
             abi::ResourceLayerSnapshot result;
@@ -175,7 +172,6 @@ namespace perlin {
                     return *result;
                 return std::unexpected(Status::NotFound);
             });
-#if PERLIN_API_REVISION >= 8
         scope.Handle<Op::ReplayJobCancel>([this](CallContext& ctx, const abi::ReplayJobCancelRequest& r) {
             if (!deps.studio)
                 return Status::Unavailable;
@@ -189,7 +185,6 @@ namespace perlin {
                     return std::unexpected(Status::Unavailable);
                 return abi::ReplayJobsGetResponse{deps.studio().ListAutomation(ctx.plugin)};
             });
-#endif
         scope.Handle<Op::ReplayStatus>([this](CallContext&) -> std::expected<abi::ReplayStateInfo, Status> {
             if (!deps.studio)
                 return std::unexpected(Status::Unavailable);
@@ -208,7 +203,10 @@ namespace perlin {
                 entity::LocalActor actor;
                 if (!ConvertActor(req, actor))
                     return std::unexpected(Status::BadArguments);
-                auto id = modLive->SpawnLocalActor(ctx.plugin, actor);
+                if (!modLive->Connection().InGame())
+                    return std::unexpected(Status::Failed);
+                const uint64_t id =
+                    modLive->LocalActors().Spawn(ctx.plugin, actor, modLive->Movement().RuntimeId());
                 if (!id)
                     return std::unexpected(Status::Failed);
                 return id;
@@ -219,28 +217,28 @@ namespace perlin {
             entity::LocalActor actor;
             if (!ConvertActor(req.state, actor))
                 return Status::BadArguments;
-            return modLive->UpdateLocalActor(ctx.plugin, req.id, actor) ? Status::Ok : Status::NotFound;
+            return modLive->LocalActors().Update(ctx.plugin, req.id, actor) ? Status::Ok : Status::NotFound;
         });
         scope.Handle<Op::LocalActorGet>(
             [this](CallContext& ctx,
                    const abi::LocalActorGetRequest& req) -> std::expected<abi::LocalActorState, Status> {
                 if (!modLive)
                     return std::unexpected(Status::Unavailable);
-                if (auto actor = modLive->FindLocalActor(ctx.plugin, req.id))
+                if (auto actor = modLive->LocalActors().Find(ctx.plugin, req.id))
                     return ConvertActor(*actor);
                 return std::unexpected(Status::NotFound);
             });
         scope.Handle<Op::LocalActorRemove>([this](CallContext& ctx, const abi::LocalActorRemoveRequest& req) {
             if (!modLive)
                 return Status::Unavailable;
-            return modLive->RemoveLocalActor(ctx.plugin, req.id) ? Status::Ok : Status::NotFound;
+            return modLive->LocalActors().Remove(ctx.plugin, req.id) ? Status::Ok : Status::NotFound;
         });
         scope.Handle<Op::LocalActorList>(
             [this](CallContext& ctx) -> std::expected<abi::LocalActorListResponse, Status> {
                 if (!modLive)
                     return std::unexpected(Status::Unavailable);
                 abi::LocalActorListResponse out;
-                for (const auto& [id, actor] : modLive->LocalActors(ctx.plugin))
+                for (const auto& [id, actor] : modLive->LocalActors().OwnedBy(ctx.plugin))
                     out.actors.push_back({id, ConvertActor(actor)});
                 return out;
             });
@@ -268,7 +266,7 @@ namespace perlin {
             const auto range = [](float v, float lo, float hi) {
                 return std::isfinite(v) && v >= lo && v <= hi;
             };
-            return p.ticks >= 0 && p.ticks <= 72000 && range(p.brightness, -1, 1) &&
+            return p.ticks >= 0 && p.ticks <= mods::kMaxPostEffectTicks && range(p.brightness, -1, 1) &&
                    range(p.contrast, 0, 4) && range(p.saturation, 0, 4) && range(p.gamma, .1f, 4) &&
                    range(p.tintStrength, 0, 1) && range(p.vignette, 0, 1) &&
                    range(p.vignetteRadius, 0, 1.4f) && range(p.blur, 0, 64) && range(p.grayscale, 0, 1) &&
@@ -285,9 +283,7 @@ namespace perlin {
     }
     void ModHost::DropModExtensions(const std::string& plugin) {
         DropModLighting(plugin);
-#if PERLIN_API_REVISION >= 9
         pluginAsync.Drop(plugin);
-#endif
         if (deps.studio)
             deps.studio().DropAutomation(plugin);
         const bool removed = deps.texturePack.RemoveRuntime(plugin);
@@ -300,9 +296,7 @@ namespace perlin {
         }
         if (extension.mixers.erase(plugin))
             RefreshModMixerLocked();
-        std::erase_if(extension.replacements, [&](const auto& v) {
-            return v.second == plugin;
-        });
+        extension.replacements.removeOwner(plugin);
         extension.effects.erase(plugin);
         for (auto& [_, chunk] : extension.chunks)
             if (chunk.owner == plugin)
@@ -340,19 +334,15 @@ namespace perlin {
     bool ModHost::ReplaceScreen(abi::ScreenRoute route, int w, int h) {
         if (deps.input.IsKeyDown(Key::Escape))
             return false;
-        std::string owner;
-        {
-            std::lock_guard lock(extension.mutex);
-            auto it = extension.replacements.find(route);
-            if (it == extension.replacements.end())
-                return false;
-            owner = it->second;
+        const auto owner = extension.replacements.owner(route);
+        if (!owner) {
+            return false;
         }
         const float scale = modHud ? float(std::max(1, modHud->Scale())) : 1.f;
         abi::Writer payload;
         payload.write(
             abi::EventScreenReplace{route, w, h, deps.input.MouseX() / scale, deps.input.MouseY() / scale});
-        return deps.manager.DispatchToCancellable(owner, abi::Event::ScreenReplaceFrame, payload);
+        return deps.manager.DispatchToCancellable(*owner, abi::Event::ScreenReplaceFrame, payload);
     }
     void ModHost::ApplyModPostEffect(FrameParams& params) {
         if (!deps.renderer || !deps.renderer->SupportsModPostEffect())
@@ -526,24 +516,14 @@ namespace perlin {
             return Status::Ok;
         });
         scope.Handle<Op::ScreenReplace>([this](CallContext& ctx, const abi::ScreenReplacement& q) {
-            if (static_cast<unsigned>(q.route) > 11)
+            if (!extension.replacements.valid(q.route)) {
                 return Status::BadArguments;
-            std::lock_guard lock(extension.mutex);
-            auto it = extension.replacements.find(q.route);
-            if (it != extension.replacements.end() && it->second != ctx.plugin)
-                return Status::Denied;
-            if (q.enabled)
-                extension.replacements[q.route] = ctx.plugin;
-            else if (it != extension.replacements.end())
-                extension.replacements.erase(it);
-            return Status::Ok;
+            }
+            return extension.replacements.set(q.route, ctx.plugin, q.enabled) ? Status::Ok : Status::Denied;
         });
         scope.Handle<Op::ScreenReplaceList>([this](CallContext& ctx) {
             abi::ScreenReplaceListResponse out;
-            std::lock_guard lock(extension.mutex);
-            for (const auto& [id, owner] : extension.replacements)
-                if (owner == ctx.plugin)
-                    out.routes.push_back(id);
+            out.routes = extension.replacements.routesFor(ctx.plugin);
             return out;
         });
         scope.Handle<Op::ScreenCloseCustom>([this](CallContext& ctx) {
@@ -601,7 +581,7 @@ namespace perlin {
                     return Status::Unavailable;
                 extension.chunks.emplace(key, ExtensionState::OwnedChunk{ctx.plugin, target.incarnation});
             }
-            auto& palette = ModPalette();
+            auto& palette = BlockPalette::Instance();
             std::vector<uint16_t> ids;
             ids.reserve(q.palette.size());
             for (auto id : q.palette)
@@ -613,7 +593,7 @@ namespace perlin {
                     liquids[i] = ids[q.liquids[i]];
             }
             auto prepared =
-                Chunk::PrepareSection(blocks.data(), q.liquids.empty() ? nullptr : liquids.data());
+                SectionBlocks::FromWire(blocks.data(), q.liquids.empty() ? nullptr : liquids.data());
             if (!modLevel->SetPreparedSubChunk(q.chunkX, q.chunkZ, q.sectionY, std::move(prepared), target))
                 return Status::Unavailable;
             if (!q.biomes.empty())
@@ -638,7 +618,7 @@ namespace perlin {
         scope.Handle<Op::LocalActorMove>([this](CallContext& ctx, const abi::LocalActorTransform& q) {
             if (!modLive)
                 return Status::Unavailable;
-            auto a = modLive->FindLocalActor(ctx.plugin, q.id);
+            auto a = modLive->LocalActors().Find(ctx.plugin, q.id);
             if (!a)
                 return Status::NotFound;
             a->x = q.x;
@@ -649,28 +629,28 @@ namespace perlin {
             a->headYaw = q.headYaw;
             if (!entity::ValidLocalActor(*a))
                 return Status::BadArguments;
-            return modLive->UpdateLocalActor(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
+            return modLive->LocalActors().Update(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
         });
         scope.Handle<Op::LocalActorVariableSet>(
             [this](CallContext& ctx, const abi::LocalActorVariableSetRequest& q) {
                 if (!modLive)
                     return Status::Unavailable;
-                auto a = modLive->FindLocalActor(ctx.plugin, q.id);
+                auto a = modLive->LocalActors().Find(ctx.plugin, q.id);
                 if (!a)
                     return Status::NotFound;
                 a->variables[VarName(q.name)] = q.value;
                 if (!entity::ValidLocalActor(*a))
                     return Status::BadArguments;
-                return modLive->UpdateLocalActor(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
+                return modLive->LocalActors().Update(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
             });
         scope.Handle<Op::LocalActorVariableRemove>(
             [this](CallContext& ctx, const abi::LocalActorVariableRemoveRequest& q) {
                 if (!modLive)
                     return Status::Unavailable;
-                auto a = modLive->FindLocalActor(ctx.plugin, q.id);
+                auto a = modLive->LocalActors().Find(ctx.plugin, q.id);
                 if (!a || !a->variables.erase(VarName(q.name)))
                     return Status::NotFound;
-                return modLive->UpdateLocalActor(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
+                return modLive->LocalActors().Update(ctx.plugin, q.id, *a) ? Status::Ok : Status::NotFound;
             });
         scope.Handle<Op::PostEffect>([this](CallContext& ctx, const abi::PostEffectData& q) {
             if (!ValidPost(q))
@@ -683,7 +663,7 @@ namespace perlin {
             if (!deps.renderer || !deps.renderer->SupportsModPostEffect())
                 return Status::Unavailable;
             extension.effects[ctx.plugin] = {
-                q.ticks ? Clock::now() + std::chrono::milliseconds(50ll * q.ticks) : TimePoint::max(), q};
+                q.ticks ? Clock::now() + mods::kHostTick * q.ticks : TimePoint::max(), q};
             return Status::Ok;
         });
         scope.Handle<Op::PostEffectGet>([this](CallContext& ctx) {
@@ -720,7 +700,6 @@ namespace perlin {
         modLighting.points.erase(plugin);
     }
     void ModHost::SetupModLighting() {
-#if PERLIN_API_REVISION >= 7
         using abi::Op;
         using abi::Status;
         using mods::CallContext;
@@ -772,7 +751,11 @@ namespace perlin {
                 return std::unexpected(Status::NotFound);
             const uint16_t id = it->second.Get(r.x & 15, r.y, r.z & 15);
             ChunkLighting::Result lit;
-            LightStore::For(*modLevel, *deps.lighting).Extract(*modLevel, pos, r.y, r.y, lit);
+            LightStore& store = LightStore::For(*modLevel, *deps.lighting);
+            std::unique_lock storeLock(store.storeMutex, std::try_to_lock);
+            if (!storeLock.owns_lock())
+                return std::unexpected(Status::Unavailable);
+            store.ExtractHeld(*modLevel, pos, r.y, r.y, lit);
             const uint8_t value = lit.At(r.x & 15, r.y, r.z & 15);
             const auto props = deps.lighting->Resolve(id);
             return abi::ClientLightSample{ChunkLighting::Result::Block(value),
@@ -816,7 +799,6 @@ namespace perlin {
                     out.lights.push_back({l.x, l.y, l.z, l.level});
             return out;
         });
-#endif
     }
 
 }

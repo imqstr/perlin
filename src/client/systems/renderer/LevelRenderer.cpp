@@ -5,11 +5,12 @@
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/ThreadPool.hpp"
 #include "util/AndroidPerformance.hpp"
+#include "util/AndroidFrameBudget.hpp"
 #include "util/Platform.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/systems/resources/ClientAssets.hpp"
 #include "util/PerformancePolicy.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
 #include "client/systems/resources/BedrockSamples.hpp"
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"
@@ -45,12 +46,12 @@ namespace perlin {
 
     }
 
-    LevelRenderer::LevelRenderer(RenderContext& context, const Options& options)
-        : context(context), options(options), lightRegistry(LightRegistry::Instance()) {
+    LevelRenderer::LevelRenderer(RenderContext& context, const Options& options, ThreadPool& workers)
+        : context(context), options(options), lightRegistry(LightRegistry::Instance()), workers(workers) {
         blocks->SetFancy(options.fancyGraphics);
         BlockLibrary::SetLiveTilePx(blocks->OwnTilePx());
         const auto policy = DefaultRenderWorkers();
-        const unsigned threads = WorkerOverride(PERLIN_ENV("PERLIN_MESH_THREADS"), policy.mesh, 1, 64);
+        const unsigned threads = MeshThreads();
         maxInFlight = threads * 2;
         done.reserve(maxInFlight + 3);
         drainedDone.reserve(maxInFlight + 3);
@@ -72,11 +73,12 @@ namespace perlin {
             static_cast<uint64_t>(WorkerOverride(PERLIN_ENV("PERLIN_MESH_UPLOAD_MIB"),
                                                  static_cast<unsigned>(policy.uploadBytes >> 20), 1, 128))
             << 20;
-        // Let the OS place workers; hard pinning on heterogeneous phones can
-        // concentrate all meshing on the same two cores and starve the frame.
-        meshPool = std::make_unique<ThreadPool>(threads, true, "perlin-mesh", false, maxInFlight + 3);
         Log("render", "mesh workers {}, decode helpers {}, generation {}, in-flight {}, upload {} MiB/frame",
             threads, policy.decode, policy.generation, maxInFlight, uploadBytes >> 20);
+    }
+
+    unsigned LevelRenderer::MeshThreads() {
+        return WorkerOverride(PERLIN_ENV("PERLIN_MESH_THREADS"), DefaultRenderWorkers().mesh, 1, 64);
     }
 
     LevelRenderer::~LevelRenderer() {
@@ -85,12 +87,12 @@ namespace perlin {
 
     void LevelRenderer::Stop() {
         stopping = true;
-        if (meshPool)
-            meshPool->Stop();
+        while (const int queued = meshJobsOutstanding->load())
+            meshJobsOutstanding->wait(queued);
     }
 
-    void LevelRenderer::ConfigureLighting(const std::string& packDir) {
-        LightRegistry& registry = lightRegistry;
+    LevelRenderer::LightingAssets LevelRenderer::ReadLighting(const std::string& packDir,
+                                                              const std::string& blocksDir) {
         const std::string path = packDir + "/light.json";
         std::string rules = ReadText(path);
         if (rules.empty()) {
@@ -101,9 +103,14 @@ namespace perlin {
                 std::ofstream(path, std::ios::binary) << rules;
             }
         }
-        if (!rules.empty())
-            registry.LoadRules(rules);
-        registry.LoadBehaviorPack(options.bedrockSamplesDir + "/repo/behavior_pack/blocks");
+        return {std::move(rules), LightRegistry::ReadBehaviorPack(blocksDir)};
+    }
+
+    void LevelRenderer::ConfigureLighting(LightingAssets assets) {
+        LightRegistry& registry = lightRegistry;
+        if (!assets.rules.empty())
+            registry.LoadRules(assets.rules);
+        registry.ApplyBehaviorPack(std::move(assets.pack));
 
         registry.SetDerivedOpacity([this](uint16_t id) {
             return BlockLightOpacity(*LiveBlocks(), id);
@@ -120,9 +127,10 @@ namespace perlin {
         const std::string root = options.bedrockSamplesDir + "/repo/resource_pack/";
         Texture sun, moon, clouds;
         auto& pack = TexturePack::Instance();
+        auto& serverPacks = ServerPacks::Instance();
 
         auto load = [&](const char* file, Texture& out) {
-            for (const std::string& dir : ServerPacks::Instance().Directories())
+            for (const std::string& dir : serverPacks.Directories())
                 if (LoadTexture(dir + "/" + file, out) && out.width > 0)
                     return true;
             if (pack.Load(file, out))
@@ -130,23 +138,35 @@ namespace perlin {
             return LoadTexture(root + file, out);
         };
         if (!crosshairLoaded) {
-            const auto loadOverride = [&](const char* file, Texture& out) {
-                for (const std::string& dir : ServerPacks::Instance().Directories())
+            const auto loadOverride = [&](const char* file, Texture& out,
+                                          TexturePack::Match* match = nullptr) {
+                for (const std::string& dir : serverPacks.Directories())
                     if (LoadTexture(dir + "/" + file, out) && out.width > 0)
                         return true;
-                return pack.Load(file, out) && out.width > 0;
+                return pack.LoadCandidates({file}, out, match) && out.width > 0;
             };
-            Texture cross, track, fill, ready;
+            TexturePack::Match crossMatch{};
+            Texture cross, track, fill, ready, bedrock;
             const std::string javaAssets = clientassets::Directory(paths::DataDir()) + "/";
-            if (!loadOverride("textures/ui/cross_hair.png", cross))
+            Texture icons;
+            if (loadOverride("textures/ui/cross_hair.png", cross, &crossMatch)) {
+                bedrock = cross;
+            } else if (loadOverride("textures/gui/icons.png", icons)) {
+                cross = bedrock = ui::BedrockCursorFromIcons(icons);
+            } else {
                 LoadTexture(javaAssets + "crosshair.png", cross);
+                if ((!LoadTexture(root + "textures/ui/cross_hair.png", bedrock) || bedrock.width <= 0) &&
+                    LoadTexture(root + "textures/gui/icons.png", icons))
+                    bedrock = ui::BedrockCursorFromIcons(icons);
+            }
             if (!loadOverride("textures/ui/attack_track.png", track))
                 LoadTexture(javaAssets + "attack_track.png", track);
             if (!loadOverride("textures/ui/attack_fill.png", fill))
                 LoadTexture(javaAssets + "attack_fill.png", fill);
             if (!loadOverride("textures/ui/attack_ready.png", ready))
                 LoadTexture(javaAssets + "attack_ready.png", ready);
-            context.UploadCrosshair(ui::CursorAtlas(cross, track, fill, ready));
+            context.UploadCrosshair(ui::CursorAtlas(cross, track, fill, ready, bedrock));
+            javaCrosshair = crossMatch.java;
             crosshairLoaded = true;
         }
         if (!load("textures/environment/sun.png", sun) ||
@@ -162,12 +182,14 @@ namespace perlin {
         const bool byAlpha = lowest != highest;
         for (size_t i = 0; i < clouds.pixels.size(); i += 4) {
             const unsigned char mask = byAlpha ? clouds.pixels[i + 3] : clouds.pixels[i];
-            clouds.pixels[i] = clouds.pixels[i + 1] = clouds.pixels[i + 2] = 255;
+            // Keep both masks for live style switches. Java samples alpha, Bedrock samples red.
+            clouds.pixels[i] = clouds.pixels[i + 3] >= 2 ? 255 : 0;
+            clouds.pixels[i + 1] = clouds.pixels[i + 2] = 255;
             clouds.pixels[i + 3] = mask >= 10 ? 255 : 0;
         }
 
         context.UploadSkyTextures(sun, moon, clouds);
-        customSky = sky::Load(ServerPacks::Instance().Directories());
+        customSky = sky::Load(serverPacks.Directories());
         context.UploadCustomSkyTextures(customSky.textures);
         for (Texture& t : customSky.textures)
             t = Texture{};
@@ -193,6 +215,7 @@ namespace perlin {
             context.ClearChunkMeshes();
             shown.clear();
         }
+        localBreaks.clear();
         wantKey.clear();
         demandView = {};
         queue.clear();
@@ -201,11 +224,12 @@ namespace perlin {
     }
 
     bool LevelRenderer::AssetsCurrent() const {
-        return !assetsStale && !assetJob.valid() && !serverPackReloadPending &&
-               builtForPacks == ServerPacks::Instance().Generation();
+        return (atlasUploaded || uploadedTiles == 0) && !assetsStale && !assetJob.valid() &&
+               !serverPackReloadPending && builtForPacks == ServerPacks::Instance().Generation();
     }
 
     void LevelRenderer::ReloadResources(bool packsOpened) {
+        deferVanilla = false;
         assetsStale = true;
         texturePackOpened = packsOpened;
         assetEpoch++;
@@ -216,7 +240,14 @@ namespace perlin {
         skyTexturesLoaded = false;
     }
 
-    void LevelRenderer::ReloadAssetsIfNeeded() {
+    void LevelRenderer::ReloadAssetsIfNeeded(bool worldRequested) {
+        auto& texturePack = TexturePack::Instance();
+        if (deferVanilla) {
+            if (!worldRequested)
+                return;
+            deferVanilla = false;
+            texturePackOpened = options.texturePacks.empty() && !texturePack.Active();
+        }
         ServerBlocks& serverBlocks = ServerBlocks::Instance();
         const ServerPacks& serverPacks = ServerPacks::Instance();
         if (retiredBlocks && std::chrono::steady_clock::now() - retiredAt > std::chrono::seconds(10)) {
@@ -257,8 +288,9 @@ namespace perlin {
             const auto now = std::chrono::steady_clock::now();
 
             const bool packsSettling = serverPackReloadPending || serverPacks.Mounting();
-            const bool wantCustomBuild = !packsSettling && serverBlocks.Pending() &&
-                                         (fastBuild || now - lastCustomBuild >= std::chrono::milliseconds(60));
+            const bool wantCustomBuild =
+                !packsSettling && serverBlocks.Pending() &&
+                (fastBuild || now - lastCustomBuild >= std::chrono::milliseconds(60));
             // ApplyCustom grows the live appearance table, geometry and atlas
             // that mesh workers read without a lock. Running it while workers
             // are meshing corrupted memory and crashed on servers with many
@@ -268,8 +300,8 @@ namespace perlin {
             } else if (wantCustomBuild) {
                 customBuildDraining = false;
                 lastCustomBuild = now;
-                if (blocks->ApplyCustom(options.bedrockSamplesDir + "/repo/resource_pack",
-                                        fastBuild ? 40.0 : 6.0) &&
+                const double budget = platform::CustomBlockBudgetMs(fastBuild);
+                if (blocks->ApplyCustom(options.bedrockSamplesDir + "/repo/resource_pack", budget) &&
                     blocks->TilesLoaded() > uploadedTiles) {
                     const int tiles = blocks->TilesLoaded();
                     if (!context.AppendAtlasTiles(blocks->AtlasPixels().data(), BlockLibrary::TilePx(),
@@ -290,7 +322,7 @@ namespace perlin {
         if (assetJob.valid()) {
             if (assetJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                 return;
-            const AssetLoad result = assetJob.get();
+            AssetLoad result = assetJob.get();
             Log("startup", "asset pass: blocks {} ms, tints {} ms (in the background)", result.blocksMs,
                 result.tintsMs);
             if (PERLIN_ENV("PERLIN_PREVIEW"))
@@ -324,6 +356,8 @@ namespace perlin {
             uploadedTiles = 0;
             blocksOk = true;
             tintsOk = result.tintsOk;
+            if (!lightingConfigured)
+                ConfigureLighting(std::move(result.lighting));
         } else if (!assetsStale && blocks->Complete()) {
 
             blocksOk = true;
@@ -342,20 +376,19 @@ namespace perlin {
                 texturePackResolved = true;
                 if (!texturePackOpened) {
                     std::string error;
-                    TexturePack::Instance().OpenStack(paths::DataDir() + "/texturepacks",
-                                                      options.texturePacks, error);
+                    texturePack.OpenStack(paths::DataDir() + "/texturepacks", options.texturePacks, error);
                     if (!error.empty())
                         Log("textures", "{} (using default textures)", error);
                 }
                 texturePackOpened = false;
-                BlockLibrary::SetMaxTiles(context.MaxAtlasLayers(BlockLibrary::TilePx()));
+                BlockLibrary::SetMaxTiles(context.MaxAtlasTiles(BlockLibrary::TilePx()));
                 stagedBlocks.reset();
             }
             LoadSkyTextures();
             if (!stagedBlocks || stagedEpoch != assetEpoch) {
                 stagedBlocks = std::make_shared<BlockLibrary>();
                 stagedBlocks->SetFancy(options.fancyGraphics);
-                stagedBlocks->SetTexturePack(TexturePack::Instance().Active());
+                stagedBlocks->SetTexturePack(texturePack.Active());
                 stagedBlocks->SetGlassMode(blocks->GlassMode());
                 stagedBlocks->SetBetterGrass(blocks->BetterGrass());
                 stagedTints = std::make_shared<BiomeTints>();
@@ -365,39 +398,65 @@ namespace perlin {
             }
 
             const bool hasServerPacks = serverPacks.HasServerPacks();
-            assetJob = std::async(std::launch::async, [lib = stagedBlocks, tints = stagedTints, packDir,
-                                                       vanillaDir, hasServerPacks, prioritize = fastBuild] {
-                if (!prioritize)
-                    LowerThreadPriority();
-                AssetLoad r;
-                const auto t0 = std::chrono::steady_clock::now();
-                r.blocksOk = lib->EnsureLoaded(packDir, vanillaDir);
+            assetJob = std::async(
+                std::launch::async,
+                [lib = stagedBlocks, tints = stagedTints, packDir, vanillaDir, hasServerPacks,
+                 prioritize = fastBuild, needLighting = !lightingConfigured,
+                 blocksDir = options.bedrockSamplesDir + "/repo/behavior_pack/blocks"] {
+                    if (!prioritize)
+                        LowerThreadPriority();
+                    AssetLoad r;
+                    const auto t0 = std::chrono::steady_clock::now();
+                    r.blocksOk = lib->EnsureLoaded(packDir, vanillaDir);
 
-                if (r.blocksOk)
-                    lib->ApplyCustom(vanillaDir);
-                const auto t1 = std::chrono::steady_clock::now();
-                r.tintsOk = r.blocksOk && tints->EnsureLoaded(vanillaDir, hasServerPacks);
-                const auto t2 = std::chrono::steady_clock::now();
-                r.blocksMs = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
-                r.tintsMs = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
-                return r;
-            });
+                    if (r.blocksOk)
+                        lib->ApplyCustom(vanillaDir);
+                    const auto t1 = std::chrono::steady_clock::now();
+                    r.tintsOk = r.blocksOk && tints->EnsureLoaded(vanillaDir, hasServerPacks);
+                    const auto t2 = std::chrono::steady_clock::now();
+                    r.blocksMs = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+                    r.tintsMs = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
+                    if (r.blocksOk && needLighting)
+                        r.lighting = ReadLighting(packDir, blocksDir);
+                    return r;
+                });
             return;
         }
         if (!blocksOk)
             return;
-        if (!lightingConfigured)
-            ConfigureLighting(packDir);
 
-        const bool changed =
-            !atlasUploaded || blocks->TilesLoaded() > uploadedTiles || (tintsOk && !tintsWereReady);
-        if (!changed)
+        const bool upload = !atlasUploaded || blocks->TilesLoaded() > uploadedTiles;
+        if (!upload && !(tintsOk && !tintsWereReady))
             return;
 
+        // Late biome tints change meshed vertex colors, not the source tile images.
         tintsWereReady = tintsOk;
-        uploadedTiles = blocks->TilesLoaded();
-        context.UploadAtlas(blocks->AtlasPixels().data(), BlockLibrary::TilePx(), blocks->TilesLoaded());
-        atlasUploaded = true;
+        if (upload) {
+            const int tiles = blocks->TilesLoaded();
+            const int tilePx = BlockLibrary::TilePx();
+            const auto* pixels = blocks->AtlasPixels().data();
+            int end = tiles;
+#ifdef __ANDROID__
+            // Only stage the cold atlas. A hot replacement must remain atomic for existing meshes.
+            if (firstAtlas && platform::LowMemoryAndroid() && options.shaderPack.empty())
+                end = platform::AtlasBatchEnd(uploadedTiles, tiles, tilePx);
+#endif
+            if (firstAtlas && uploadedTiles > 0) {
+                if (!context.AppendAtlasTiles(pixels, tilePx, uploadedTiles, end)) {
+                    context.UploadAtlas(pixels, tilePx, tiles);
+                    end = tiles;
+                }
+            } else if (end < tiles) {
+                context.UploadAtlasPrefix(pixels, tilePx, end, tiles);
+            } else {
+                context.UploadAtlas(pixels, tilePx, tiles);
+            }
+            uploadedTiles = end;
+            if (end < tiles)
+                return;
+            firstAtlas = false;
+            atlasUploaded = true;
+        }
         InvalidateMeshes(!std::exchange(atlasLayoutChanged, false));
     }
 

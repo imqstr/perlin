@@ -1,4 +1,6 @@
 #pragma once
+
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -6,8 +8,8 @@
 
 namespace perlin::ui {
     struct FontProviderTables {
-        static constexpr size_t kNonlatinCells = 1072;
-        static constexpr size_t kAccentedCells = 1200;
+        static constexpr std::size_t kNonlatinCells = 1072;
+        static constexpr std::size_t kAccentedCells = 1200;
         std::vector<uint32_t> nonlatin;
         std::vector<uint32_t> accented;
     };

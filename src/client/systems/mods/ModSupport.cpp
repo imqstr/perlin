@@ -8,6 +8,27 @@
 namespace perlin::mods::support {
     namespace fs = std::filesystem;
 
+    namespace {
+        constexpr int kCustomSectionId = 0;
+        constexpr int kMaxSectionsToScan = 256;
+        constexpr uint64_t kMaxSectionNameBytes = 64;
+        constexpr uint64_t kMaxManifestBytes = 64u << 10;
+        constexpr size_t kWasmHeaderBytes = 8;
+
+        bool ReadUnsignedLeb128(std::ifstream& input, uint64_t& value) {
+            value = 0;
+            for (int shift = 0; shift <= 63; shift += 7) {
+                const int byte = input.get();
+                if (byte == EOF)
+                    return false;
+                value |= static_cast<uint64_t>(byte & 0x7F) << shift;
+                if (!(byte & 0x80))
+                    return true;
+            }
+            return false;
+        }
+    }
+
     int64_t UnixMs() {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
                    std::chrono::system_clock::now().time_since_epoch())
@@ -26,48 +47,38 @@ namespace perlin::mods::support {
         std::ifstream in(path, std::ios::binary);
         if (!in)
             return {};
-        char magic[8];
-        if (!in.read(magic, 8) || std::memcmp(magic, "\0asm", 4) != 0)
+        char header[kWasmHeaderBytes];
+        if (!in.read(header, sizeof(header)) || std::memcmp(header, "\0asm", 4) != 0)
             return {};
-        const auto leb = [&](uint64_t& value) {
-            value = 0;
-            for (int shift = 0; shift <= 63; shift += 7) {
-                const int c = in.get();
-                if (c == EOF)
-                    return false;
-                value |= static_cast<uint64_t>(c & 0x7F) << shift;
-                if (!(c & 0x80))
-                    return true;
-            }
-            return false;
-        };
-        for (int guard = 0; guard < 256; guard++) {
-            const int id = in.get();
-            if (id == EOF)
+        for (int section = 0; section < kMaxSectionsToScan; ++section) {
+            const int sectionId = in.get();
+            if (sectionId == EOF)
                 break;
-            uint64_t size = 0;
-            if (!leb(size))
+            uint64_t sectionBytes = 0;
+            if (!ReadUnsignedLeb128(in, sectionBytes))
                 break;
-            const std::streamoff start = in.tellg();
-            if (id == 0) {
-                uint64_t nameLen = 0;
-                if (!leb(nameLen) || nameLen > size || nameLen > 64)
+            const std::streamoff sectionStart = in.tellg();
+            if (sectionId == kCustomSectionId) {
+                uint64_t nameBytes = 0;
+                if (!ReadUnsignedLeb128(in, nameBytes) || nameBytes > sectionBytes ||
+                    nameBytes > kMaxSectionNameBytes)
                     break;
-                std::string name(static_cast<size_t>(nameLen), '\0');
-                if (nameLen && !in.read(name.data(), static_cast<std::streamsize>(nameLen)))
+                std::string name(static_cast<size_t>(nameBytes), '\0');
+                if (nameBytes && !in.read(name.data(), static_cast<std::streamsize>(nameBytes)))
                     break;
                 if (name == "perlin_manifest") {
-                    const uint64_t rest = size - (static_cast<uint64_t>(in.tellg() - start));
-                    if (rest == 0 || rest > (64u << 10))
+                    const uint64_t manifestBytes =
+                        sectionBytes - (static_cast<uint64_t>(in.tellg() - sectionStart));
+                    if (manifestBytes == 0 || manifestBytes > kMaxManifestBytes)
                         return {};
-                    std::string text(static_cast<size_t>(rest), '\0');
-                    if (!in.read(text.data(), static_cast<std::streamsize>(rest)))
+                    std::string text(static_cast<size_t>(manifestBytes), '\0');
+                    if (!in.read(text.data(), static_cast<std::streamsize>(manifestBytes)))
                         return {};
                     return text;
                 }
             }
             in.clear();
-            in.seekg(start + static_cast<std::streamoff>(size));
+            in.seekg(sectionStart + static_cast<std::streamoff>(sectionBytes));
             if (!in)
                 break;
         }

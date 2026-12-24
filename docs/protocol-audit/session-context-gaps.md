@@ -34,7 +34,7 @@ updates the session's shield ID and the active registry callback's binding. A
 replacement registry without a shield sets the session ID to `-1`. Replay setup,
 connection setup, and the player reset used during transfer also clear it.
 
-Regression coverage is in `tests/wire_selftest.cpp` and
+Regression coverage is in `tests/bedrock/wire_selftest.cpp` and
 `src/client/selftest/SessionCodecContextSelfTest.cpp`. It includes differing wire
 profiles, reliable/unreliable/raw sending, interleaved incoming packets, nested
 callbacks, simultaneous active contexts, exception restoration, independent

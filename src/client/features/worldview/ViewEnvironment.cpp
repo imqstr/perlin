@@ -1,9 +1,6 @@
 #include "client/features/worldview/ViewEnvironment.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "util/Log.hpp"
-#include "util/Env.hpp"
-#include "client/systems/preview/PreviewWorld.hpp"
 #include "client/systems/renderer/WeatherClimate.hpp"
 
 namespace perlin::worldview {
@@ -29,7 +26,7 @@ namespace perlin::worldview {
             return enter;
         }
 
-        std::optional<glm::vec3> CameraClip(const BlockPalette& palette, const Level& level,
+        std::optional<glm::vec3> CameraClip(const BlockRegistry& palette, const Level& level,
                                             const LevelCollision& col, glm::vec3 from, glm::vec3 to) {
             glm::ivec3 cell(static_cast<int>(std::floor(from.x)), static_cast<int>(std::floor(from.y)),
                             static_cast<int>(std::floor(from.z)));
@@ -76,20 +73,14 @@ namespace perlin::worldview {
     }
 
     ViewEnvironment::ViewEnvironment(Deps d)
-        : modHost(d.modHost), blockPalette(d.blockPalette), lightCache(d.lightCache),
-          replayStudio(d.replayStudio), levelRenderer(d.levelRenderer), camera(d.camera), loop(d.loop),
-          debugOverlay(d.debugOverlay), replayCtl(d.replayCtl), session(d.session),
-          dimensionChanged(std::move(d.dimensionChanged)) {}
+        : modHost(d.modHost), blockRegistry(d.blockRegistry), lightCache(d.lightCache),
+          replayStudio(d.replayStudio), camera(d.camera), debugOverlay(d.debugOverlay),
+          replayCtl(d.replayCtl), dimensionChanged(std::move(d.dimensionChanged)) {}
 
-    void ViewEnvironment::UpdatePreviewWorld(FrameContext& f) {
-        auto& frameStart = f.frameStart;
+    void ViewEnvironment::UpdateWorldTime(FrameContext& f, const FrameLoop& loop) {
         auto& live = f.live;
         auto& worldTicks = f.worldTicks;
-        auto& preview = loop->preview;
-        auto& previewLevel = loop->previewLevel;
-        auto& previewTicks = loop->previewTicks;
-        auto& previewReadyAt = loop->previewReadyAt;
-        worldTicks = preview ? previewTicks : frame::kNoonTick;
+        worldTicks = loop.preview ? loop.previewTicks : frame::kNoonTick;
         if (live)
             live->World().GetTicks(worldTicks);
         if (replayCtl.Playing()) {
@@ -98,86 +89,10 @@ namespace perlin::worldview {
                 worldTicks = forcedTicks;
         }
         modHost.ModClientTime(worldTicks);
-        if (preview && !previewLevel) {
-            if (lastNote == std::chrono::steady_clock::time_point{})
-                lastNote = frameStart;
-            if (frameStart - lastNote > std::chrono::seconds(3)) {
-                lastNote = frameStart;
-                Log("preview", "waiting: ready={} complete={}", levelRenderer->Blocks().Ready(),
-                    levelRenderer->Blocks().Complete());
-            }
-        }
-        if (preview && !previewLevel && levelRenderer->Blocks().Ready()) {
-            auto built = std::make_unique<Level>();
-            if (BuildPreviewWorld(*built, 7)) {
-                previewLevel = std::move(built);
-                previewReadyAt = frameStart;
-                Log("preview", "world built");
-            }
-        }
-
-        if (preview && previewLevel && PERLIN_ENV("PERLIN_PREVIEW_EDIT")) {
-            if (!edited && frameStart - previewReadyAt > std::chrono::seconds(4)) {
-                edited = true;
-                const std::string list = PERLIN_ENV("PERLIN_PREVIEW_EDIT");
-                size_t start = 0;
-                while (start < list.size()) {
-                    size_t end = list.find(';', start);
-                    if (end == std::string::npos)
-                        end = list.size();
-                    int dx = 0, dy = 0, dz = 0;
-                    char name[512] = {0};
-                    if (std::sscanf(list.substr(start, end - start).c_str(), "%d,%d,%d,%511s", &dx, &dy, &dz,
-                                    name) == 4) {
-                        BlockPalette& palette = blockPalette;
-                        std::string full = name;
-                        std::vector<std::pair<std::string, BlockPalette::StateValue>> states;
-                        if (const size_t lb = full.find('['); lb != std::string::npos) {
-                            std::string body = full.substr(lb + 1, full.size() - lb - 2);
-                            full = full.substr(0, lb);
-                            size_t q = 0;
-                            while (q < body.size()) {
-                                size_t c = body.find(',', q);
-                                if (c == std::string::npos)
-                                    c = body.size();
-                                const std::string kv = body.substr(q, c - q);
-                                const size_t eq = kv.find('=');
-                                if (eq != std::string::npos) {
-                                    BlockPalette::StateValue sv;
-                                    const std::string val = kv.substr(eq + 1);
-                                    if (val == "true" || val == "false") {
-                                        sv.kind = BlockPalette::StateValue::Bool;
-                                        sv.i = val == "true";
-                                    } else if (!val.empty() &&
-                                               (std::isdigit(static_cast<unsigned char>(val[0])) ||
-                                                val[0] == '-')) {
-                                        sv.kind = BlockPalette::StateValue::Int;
-                                        sv.i = std::atoi(val.c_str());
-                                    } else {
-                                        sv.kind = BlockPalette::StateValue::String;
-                                        sv.s = val;
-                                    }
-                                    states.emplace_back(kv.substr(0, eq), sv);
-                                }
-                                q = c + 1;
-                            }
-                            std::ranges::sort(states, [](const auto& a, const auto& b) {
-                                return a.first < b.first;
-                            });
-                        }
-                        const uint16_t id = palette.Intern(BlockPalette::HashState(full, states));
-                        previewLevel->SetBlock(static_cast<int>(std::floor(camera.x)) + dx,
-                                               static_cast<int>(std::floor(camera.y)) + dy,
-                                               static_cast<int>(std::floor(camera.z)) + dz, id);
-                    }
-                    start = end + 1;
-                }
-                Log("preview", "edits applied");
-            }
-        }
     }
 
-    void ViewEnvironment::UpdateThirdPersonDistance(GameSession* live, float dt) {
+    void ViewEnvironment::UpdateThirdPersonDistance(GameSession* live, const LevelRenderer& levelRenderer,
+                                                    float dt) {
         constexpr float desired = 4.0f;
         if (camera.mode == PerspectiveMode::FirstPerson) {
             camera.thirdPersonDistance = -1.0f;
@@ -186,7 +101,7 @@ namespace perlin::worldview {
         }
         float target = desired;
         if (live) {
-            const LevelCollision col(live->NetLevel(), &levelRenderer->Blocks());
+            const LevelCollision col(live->NetLevel(), &levelRenderer.Blocks());
             const glm::vec3 pivot(camera.x, camera.y, camera.z);
             const glm::vec3 dir =
                 camera.mode == PerspectiveMode::ThirdPersonBack ? -camera.Direction() : camera.Direction();
@@ -197,7 +112,7 @@ namespace perlin::worldview {
                 const glm::vec3 o(static_cast<float>(((2 * i) & 2) - 1) * 0.1f,
                                   static_cast<float>((i & 2) - 1) * 0.1f,
                                   static_cast<float>(((i >> 1) & 2) - 1) * 0.1f);
-                if (const auto hit = CameraClip(blockPalette, live->NetLevel(), col, pivot + o, wanted + o))
+                if (const auto hit = CameraClip(blockRegistry, live->NetLevel(), col, pivot + o, wanted + o))
                     best = std::min(std::max(nearClip, glm::length(pivot - *hit) - nearClip), best);
             }
             target = desired < best ? desired : std::max(best, 0.0f);
@@ -220,23 +135,25 @@ namespace perlin::worldview {
         camera.thirdPersonDistance = ((dt * b) + x0) * e + target;
     }
 
-    void ViewEnvironment::SampleEyeEnvironment(FrameContext& f) {
+    void ViewEnvironment::SampleEyeEnvironment(FrameContext& f, const Stage& stage, bool samplePreview) {
         auto& frameStart = f.frameStart;
         auto& live = f.live;
         auto& underwater = f.underwater;
         auto& eyeInLava = f.eyeInLava;
         auto& eyeBiome = f.eyeBiome;
-        auto& previewLevel = loop->previewLevel;
-        auto& handLightAt = loop->handLightAt;
-        auto& handSky = loop->handSky;
-        auto& handBlock = loop->handBlock;
+        auto& previewLevel = stage.loop.previewLevel;
+        auto& handLightAt = stage.loop.handLightAt;
+        auto& handSky = stage.loop.handSky;
+        auto& handBlock = stage.loop.handBlock;
         bool inPortalNow = false;
-        if (live) {
+        const Level* eyeLevel = live ? &live->NetLevel() : (samplePreview ? previewLevel.get() : nullptr);
+        if (eyeLevel) {
             const glm::vec3 e = camera.EyePosition();
             const int bx = static_cast<int>(std::floor(e.x)), by = static_cast<int>(std::floor(e.y)),
                       bz = static_cast<int>(std::floor(e.z));
-            const LevelCollision col(live->NetLevel(), &levelRenderer->Blocks());
+            const LevelCollision col(*eyeLevel, &stage.levelRenderer.Blocks());
             const physics::BlockShape cell = col.Query(bx, by, bz);
+            f.eyeInPowderSnow = cell.powderSnow;
             if (cell.fluid == 1) {
                 const float top = col.Query(bx, by + 1, bz).fluid == 1 ? 1.0f : cell.fluidLevel;
                 underwater = e.y < static_cast<float>(by) + top;
@@ -251,10 +168,11 @@ namespace perlin::worldview {
                 eyeInLava = e.y < static_cast<float>(by) + top;
             }
             std::optional<BiomeWeather> serverClimate;
-            const uint8_t biomeId = live->NetLevel().GetBiomeWithWeather(bx, by, bz, serverClimate);
-            eyeBiome = levelRenderer->Tints().NameForId(biomeId);
-            const bool java = live->IsJava();
-            f.eyeClimate = ResolveWeatherClimateByName(serverClimate, &levelRenderer->Tints(), eyeBiome, java);
+            const uint8_t biomeId = eyeLevel->GetBiomeWithWeather(bx, by, bz, serverClimate);
+            eyeBiome = stage.levelRenderer.Tints().NameForId(biomeId);
+            const bool java = live && live->Rules().fixedBiomeClimate;
+            f.eyeClimate =
+                ResolveWeatherClimateByName(serverClimate, &stage.levelRenderer.Tints(), eyeBiome, java);
             f.eyePrecipitation = BiomeWeatherKind(*f.eyeClimate, by, java);
             {
                 const int fy = static_cast<int>(std::floor(camera.y - 1.62f));
@@ -277,10 +195,11 @@ namespace perlin::worldview {
             else
                 portalTime = std::max(0.0f, portalTime - portalDt);
         }
-        if (live && session) {
+        if (live) {
             const int dim = live->World().DimensionId();
             const uint64_t world = live->World().Serial();
-            if (session::WorldTransitionObserved(lastDimId, dim, live->IsJava(), lastWorldSerial, world)) {
+            if (session::WorldTransitionObserved(lastDimId, dim, live->Rules().respawnReplacesWorld,
+                                                 lastWorldSerial, world)) {
                 dimensionChanged();
             }
             lastDimId = dim;
@@ -288,13 +207,18 @@ namespace perlin::worldview {
         }
         if (!underwater)
             waterSurfaceAbove = 0.0f;
-        if ((live || previewLevel) && frameStart - handLightAt > std::chrono::milliseconds(200)) {
+        const bool exporting = replayStudio.Exporting();
+        if ((live || previewLevel) &&
+            (exporting || frameStart - handLightAt > std::chrono::milliseconds(200))) {
             handLightAt = frameStart;
             const glm::vec3 e = camera.EyePosition();
             const int bx = static_cast<int>(std::floor(e.x)), by = static_cast<int>(std::floor(e.y)),
                       bz = static_cast<int>(std::floor(e.z));
             Level& lightLevel = live ? live->NetLevel() : *previewLevel;
-            const uint8_t packed = lightCache.At(lightLevel, bx, by, bz, frameStart);
+            lightCache.SetDeferRelight(!exporting);
+            lightCache.SetUnlimited(exporting);
+            const uint8_t packed =
+                lightCache.At(lightLevel, bx, by, bz, frameStart, stage.levelRenderer.LightingWorkers());
             handSky = ChunkLighting::Result::Sky(packed);
             handBlock = ChunkLighting::Result::Block(packed);
             debugOverlay.state.sky = handSky;

@@ -1,12 +1,12 @@
 #pragma once
+#include "client/systems/multiplayer/session/MovementAttribute.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <map>
-#include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace perlin::session {
@@ -29,6 +29,8 @@ namespace perlin::session {
         uint32_t AbilitiesSeq() const;
         bool Invisible() const;
         bool Sleeping() const;
+        std::optional<glm::ivec3> BedPosition() const;
+        void WakeUp();
         bool ServerGliding() const;
         bool PushTowardsClosestSpace() const;
         std::array<uint64_t, 2> ActorFlags() const;
@@ -43,17 +45,35 @@ namespace perlin::session {
         bool IsImmobile() const;
         std::string NameTag() const;
 
+        std::vector<EffectState> EffectsAt(uint64_t tick) const;
+        Vitals VitalsAt(uint64_t tick) const;
+
+        static bool IsMovementAttribute(std::string_view name);
+        void ApplyAttributeUpdate(const AttributeUpdate& update);
+        void ApplyGameTypeAbilities(int worldGameType);
+        void NoteHurt();
+        void NoteKnockback(float vx, float vz);
+
+        std::vector<EffectUpdate> TakeEffectUpdates();
+        std::vector<ServerMovementEffect> TakeMovementEffects();
+        std::vector<AttributeUpdate> TakeAttributeUpdates();
+        std::vector<FreezeUpdate> TakeFreezeUpdates();
+        std::vector<MovementFlagUpdate> TakeMovementFlagUpdates();
+        std::vector<BodySizeUpdate> TakeBodySizeUpdates();
+        bool TakeChargedItemUseReset();
+        bool TakeServerStoppedUsingItem();
+
+        void Reset();
+        void ResetEffects();
         void ResetAbilities();
-        void ResetAttributesLocked();
+        void ResetAttributes();
 
-        std::atomic<uint32_t> inputLocks{0};
-        std::atomic<bool> immobile{false};
+        uint32_t inputLocks = 0;
+        bool immobile = false;
 
-        mutable std::mutex deathMutex;
         std::string deathCause;
         bool deathPending = false;
 
-        mutable std::mutex attrMutex;
         std::map<std::string, float> ownAttributes;
         std::array<uint64_t, 2> ownFlagWords{};
         std::array<bool, 2> ownFlagWordsKnown{};
@@ -61,30 +81,31 @@ namespace perlin::session {
         MovementAttributeState movementState;
         std::vector<AttributeUpdate> pendingAttributeUpdates;
         std::vector<FreezeUpdate> freezeUpdates;
+        std::vector<MovementFlagUpdate> movementFlagUpdates;
+        std::vector<BodySizeUpdate> bodySizeUpdates;
 
         int64_t ownPlayerFlags = 0;
+        std::optional<glm::ivec3> ownBedPosition;
         float ownScale = 1.0f, ownWidth = 0.6f, ownHeight = 1.8f;
-        int predictionSyncCountdown = -1;
 
         bool mayFly = false;
         bool noClip = false;
         bool instabuild = false;
         bool mayMine = true;
-        std::atomic<bool> chargedItemUseReset{false};
-        std::atomic<bool> serverUsingItem{false};
-        std::atomic<bool> serverStoppedUsingItem{false};
-        std::atomic<int> gameType{0};
+        bool chargedItemUseReset = false;
+        bool serverUsingItem = false;
+        bool serverStoppedUsingItem = false;
+        int gameType = 0;
         bool isFlying = false;
         uint32_t abilitiesSeq = 0;
         float flySpeed = 0.05f;
         float vFlySpeed = 1.0f;
         float walkSpeed = 0.1f;
 
-        std::atomic<uint32_t> hurtCounter{0};
+        uint32_t hurtCounter = 0;
         float lastHealth = -1.0f;
         std::chrono::steady_clock::time_point lastHurtAt;
 
-        mutable std::mutex hurtMutex;
         HurtSource hurtSource;
         float knockX = 0, knockZ = 0;
         std::chrono::steady_clock::time_point knockAt;
@@ -99,6 +120,8 @@ namespace perlin::session {
             int32_t duration = 0;
             uint64_t appliedTick = 0;
             bool ambient = false, particles = true;
+            // The effect stays after its time until the server removes it.
+            bool serverEnds = false;
         };
         std::vector<ActiveEffect> activeEffects;
         std::vector<EffectUpdate> pendingEffectUpdates;

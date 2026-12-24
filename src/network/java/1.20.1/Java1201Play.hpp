@@ -29,6 +29,7 @@ namespace perlin::java::v763 {
     };
 
     ItemDetails DescribeItem(const Slot& slot);
+    int EnchantmentId(std::string_view name);
 
     std::string SlotName(const Slot& stack);
 
@@ -46,15 +47,6 @@ namespace perlin::java::v763 {
 
     int UseDuration(std::string_view name, const std::vector<std::pair<int, int>>& enchantments);
     UseResult UseInAir(std::string_view name, const ItemDetails& details, const UseContext& context);
-
-    struct AttackCooldown {
-        double speed = 4.0;
-        uint64_t ticks = 0;
-        int item = -1;
-        int variant = 0;
-
-        void Tick(const Slot& held);
-    };
 
     struct Recipe {
         std::string id;
@@ -159,6 +151,7 @@ namespace perlin::java::v763 {
     struct MenuChoice {
         std::string id;
         std::string label;
+        bool operator==(const MenuChoice&) const = default;
     };
 
     struct MenuControls {
@@ -166,6 +159,7 @@ namespace perlin::java::v763 {
         std::string page;
         int pages = 0;
         bool mayTakeBook = false;
+        bool operator==(const MenuControls&) const = default;
     };
 
     bool AcceptsMenuItem(WindowKind kind, int slot, const Slot& stack, const RecipeBook& book);

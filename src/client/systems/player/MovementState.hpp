@@ -41,8 +41,4 @@ namespace perlin::player_movement {
         constexpr uint32_t SneakCurrentRaw = 64;
     }
     float BedrockPitch(float cameraPitch);
-    void ApplyMotion(physics::State& state, const std::optional<std::array<double, 3>>& motion);
-    void ApplyTeleport(physics::State& state, const std::optional<GameSession::ServerMotion>& teleport);
-    GameSession::EffectUpdate AgeEffectUpdate(GameSession::EffectUpdate update, uint64_t beforeTick);
-
 }

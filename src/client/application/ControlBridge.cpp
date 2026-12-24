@@ -1,7 +1,7 @@
 #include "client/application/ControlBridge.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "util/Json.hpp"
 #include "client/features/replay/Studio.hpp"
 #include "client/systems/replay/ReplayHttpCodec.hpp"
@@ -67,7 +67,7 @@ namespace perlin {
         InputManager& inputManager = ctx.inputManager;
         LocalPlayer& player = ctx.player;
         Camera& camera = ctx.camera;
-        GameSession* session = ctx.session;
+        GameSession* session = ctx.live;
         input.pauseOnLostFocus = false;
         inputManager.SetControlTick(player.TickCount());
         for (const auto& c : control->TakeCommands()) {
@@ -106,7 +106,7 @@ namespace perlin {
                 else
                     input.OnMouseUp(c.button, false);
             } else if (c.op == "command" || c.op == "chat") {
-                if (!ctx.sessionReady || !session || session->GetState() != GameSession::State::InGame)
+                if (!session || !session->Connection().InGame())
                     state.commandError = "Not connected";
                 else if (!(c.op == "command" ? session->SendCommand(c.text) : session->SendChat(c.text)))
                     state.commandError = "Send failed";
@@ -127,7 +127,7 @@ namespace perlin {
         Input& input = ctx.input;
         LocalPlayer& player = ctx.player;
         Camera& camera = ctx.camera;
-        GameSession* session = ctx.session;
+        GameSession* session = ctx.live;
         LevelRenderer* levelRenderer = ctx.levelRenderer;
         RenderContext* renderer = ctx.renderer;
         auto& out = state;
@@ -138,7 +138,7 @@ namespace perlin {
         out.inWater = s.inWater;
         out.inLava = s.inLava;
         out.onClimbable = s.onClimbable;
-        out.swimAmount = s.swimAmount;
+        out.swimAmount = player.SwimAmount();
         out.fallDistance = s.fallDistance;
         out.position = {s.x, s.y, s.z};
         out.velocity = {s.vx, s.vy, s.vz};
@@ -149,8 +149,8 @@ namespace perlin {
         out.flying = player.Flying();
         out.yaw = camera.yaw;
         out.pitch = camera.pitch;
-        out.connectionState = session ? static_cast<int>(session->GetState()) : 0;
-        out.connected = session && session->GetState() == GameSession::State::InGame;
+        out.connectionState = ctx.session ? static_cast<int>(ctx.session->Connection().stage.load()) : 0;
+        out.connected = ctx.session && ctx.session->Connection().InGame();
         out.initialized = session && session->Loading().Initialized();
         out.sleeping = session && session->Player().Sleeping();
         out.dimension = session ? session->World().DimensionId() : 0;
@@ -160,7 +160,7 @@ namespace perlin {
         out.predictionHistorySize = player.PredictionHistorySize();
         out.authTick = session ? session->Movement().LastAuthTick() : 0;
         out.corrections = session ? session->Movement().CorrectionCount() : 0;
-        out.error = session ? session->LastError() : std::string();
+        out.error = ctx.session ? ctx.session->Connection().report.Error() : std::string();
         out.effectIds.clear();
         out.actors.clear();
         if (session) {
@@ -172,17 +172,18 @@ namespace perlin {
                 sample.type = actor.type;
                 sample.position = {actor.pos.x, actor.pos.y, actor.pos.z};
                 sample.velocity = {actor.vel.x, actor.vel.y, actor.vel.z};
-                sample.lastServerPosition = {actor.lastServerPos.x, actor.lastServerPos.y,
-                                             actor.lastServerPos.z};
+                if (const auto server = session->Entities().ServerPosition(actor.runtimeId)) {
+                    sample.lastServerPosition = {server->x, server->y, server->z};
+                    sample.haveServerPosition = true;
+                }
                 sample.onGround = actor.onGround;
-                sample.haveServerPosition = actor.haveServerPos;
                 sample.moveSerial = actor.moveSerial;
                 sample.hurtSerial = actor.hurtSerial;
                 out.actors.push_back(std::move(sample));
             }
-            for (const auto& effect : session->GetEffects())
+            for (const auto& effect : session->Player().EffectsAt(session->Movement().LastAuthTick()))
                 out.effectIds.push_back(effect.id);
-            const auto vitals = session->GetVitals();
+            const auto& vitals = session->Player().vitals;
             out.vitalsKnown = vitals.known;
             out.health = vitals.health;
             out.hunger = vitals.hunger;
@@ -208,7 +209,7 @@ namespace perlin {
             const auto& p = out.probePosition;
             const auto& level = session->NetLevel();
             const auto id = level.GetBlock(p[0], p[1], p[2], out.probeLoaded);
-            out.probeName = BlockPalette::Instance().Name(id);
+            out.probeName = BlockRegistry::Instance().Name(id);
             out.probeCollision.clear();
             for (const auto& b :
                  LevelCollision(level, &levelRenderer->Blocks()).Query(p[0], p[1], p[2]).boxes)
@@ -223,29 +224,31 @@ namespace perlin {
         }
     }
 
-    void ControlBridge::Trace(uint64_t tick, const physics::State& s, const physics::Input& in) {
+    void ControlBridge::Trace(const LocalPlayer::TickTrace& tick) {
         if (!control)
             return;
-        control->Trace(json::Write(ControlTickRecord{tick,
+        const auto& s = tick.state;
+        const auto& scaffolding = tick.scaffolding;
+        control->Trace(json::Write(ControlTickRecord{tick.tick,
                                                      {s.x, s.y, s.z},
                                                      {s.vx, s.vy, s.vz},
-                                                     in.forward,
-                                                     in.strafe,
-                                                     in.jump,
-                                                     in.sneak,
-                                                     in.sprint,
+                                                     tick.forward,
+                                                     tick.strafe,
+                                                     tick.jump,
+                                                     tick.sneak,
+                                                     tick.sprint,
                                                      s.onGround,
                                                      s.inWater,
                                                      s.horizontalCollision,
                                                      s.verticalCollision,
-                                                     in.swimming,
-                                                     in.headInWater,
-                                                     s.swimAmount,
-                                                     in.gravity.inScaffolding,
-                                                     in.gravity.overScaffolding,
-                                                     in.gravity.descendThroughBlock,
-                                                     in.inAscendableBlock,
-                                                     in.overDescendableBlock,
+                                                     tick.swimming,
+                                                     tick.headInWater,
+                                                     tick.swimAmount,
+                                                     scaffolding.inside,
+                                                     scaffolding.over,
+                                                     scaffolding.descending,
+                                                     scaffolding.ascendable,
+                                                     scaffolding.descendable,
                                                      s.fallDistance}));
     }
 }

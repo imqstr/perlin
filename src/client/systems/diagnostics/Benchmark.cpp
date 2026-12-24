@@ -4,97 +4,105 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
+#include <numbers>
 #include <numeric>
 
 namespace perlin::bench {
     namespace {
-        double Percentile(const std::vector<double>& sorted, double p) {
+        double Percentile(const std::vector<double>& sorted, double fraction) {
             if (sorted.empty())
                 return 0.0;
-            const double at = p * static_cast<double>(sorted.size() - 1);
-            const size_t lo = static_cast<size_t>(std::floor(at));
-            const size_t hi = std::min(sorted.size() - 1, lo + 1);
-            const double f = at - static_cast<double>(lo);
-            return sorted[lo] * (1.0 - f) + sorted[hi] * f;
+            const double position = fraction * static_cast<double>(sorted.size() - 1);
+            const size_t lower = static_cast<size_t>(std::floor(position));
+            const size_t upper = std::min(sorted.size() - 1, lower + 1);
+            const double weight = position - static_cast<double>(lower);
+            return sorted[lower] * (1.0 - weight) + sorted[upper] * weight;
         }
 
-        double LowFps(const std::vector<double>& sortedMs, double fraction) {
+        size_t SlowFrameCount(size_t frames, double fraction) {
+            return std::max<size_t>(1, static_cast<size_t>(std::ceil(frames * fraction)));
+        }
+
+        // The legacy low FPS fields average individual rates. The slowest-frame fields
+        // report the rate over the same tail's combined duration.
+        double MeanFrameRate(const std::vector<double>& sortedMs, double fraction) {
             if (sortedMs.empty())
                 return 0.0;
-            const size_t n = std::max<size_t>(1, static_cast<size_t>(std::ceil(sortedMs.size() * fraction)));
-            double fps = 0;
-            for (size_t i = sortedMs.size() - n; i < sortedMs.size(); i++)
-                fps += sortedMs[i] > 0 ? 1000.0 / sortedMs[i] : 0.0;
-            return fps / static_cast<double>(n);
+            const size_t count = SlowFrameCount(sortedMs.size(), fraction);
+            double sum = 0;
+            for (size_t i = sortedMs.size() - count; i < sortedMs.size(); ++i)
+                sum += sortedMs[i] > 0 ? 1000.0 / sortedMs[i] : 0.0;
+            return sum / static_cast<double>(count);
         }
-        double SlowestFps(const std::vector<double>& sortedMs, double fraction) {
-            const size_t n = std::max<size_t>(1, static_cast<size_t>(std::ceil(sortedMs.size() * fraction)));
-            const double total = std::accumulate(sortedMs.end() - n, sortedMs.end(), 0.0);
-            return total > 0 ? 1000.0 * n / total : 0.0;
+
+        double RateOverSlowFrames(const std::vector<double>& sortedMs, double fraction) {
+            const size_t count = SlowFrameCount(sortedMs.size(), fraction);
+            const double totalMs = std::accumulate(sortedMs.end() - count, sortedMs.end(), 0.0);
+            return totalMs > 0 ? 1000.0 * count / totalMs : 0.0;
         }
-        std::string Num(double v, int digits = 2) {
+
+        std::string FormatNumber(double value, int digits = 2) {
             char buf[64];
-            std::snprintf(buf, sizeof(buf), "%.*f", digits, std::isfinite(v) ? v : 0.0);
+            std::snprintf(buf, sizeof(buf), "%.*f", digits, std::isfinite(value) ? value : 0.0);
             return buf;
         }
     }
 
     Stats Compute(std::vector<double> frameMs, size_t generatedFrames, std::vector<double> shownIntervals) {
-        Stats s;
-        std::erase_if(frameMs, [](double v) {
-            return !(v > 0.0) || !std::isfinite(v);
-        });
-        s.frames = frameMs.size();
+        const auto invalidInterval = [](double milliseconds) {
+            return !(milliseconds > 0.0) || !std::isfinite(milliseconds);
+        };
+        Stats stats;
+        std::erase_if(frameMs, invalidInterval);
+        stats.frames = frameMs.size();
         if (frameMs.empty())
-            return s;
-        const double total = std::accumulate(frameMs.begin(), frameMs.end(), 0.0);
-        s.seconds = total / 1000.0;
-        s.averageFps = total > 0 ? 1000.0 * static_cast<double>(frameMs.size()) / total : 0.0;
+            return stats;
+        const double totalMs = std::accumulate(frameMs.begin(), frameMs.end(), 0.0);
+        stats.seconds = totalMs / 1000.0;
+        stats.averageFps = totalMs > 0 ? 1000.0 * static_cast<double>(frameMs.size()) / totalMs : 0.0;
         auto& sorted = frameMs;
         std::ranges::sort(sorted);
-        s.bestMs = sorted.front();
-        s.worstMs = sorted.back();
-        s.medianMs = Percentile(sorted, 0.5);
-        s.p95Ms = Percentile(sorted, 0.95);
-        s.p99Ms = Percentile(sorted, 0.99);
-        s.low1Fps = LowFps(sorted, 0.01);
-        s.low01Fps = LowFps(sorted, 0.001);
-        s.slowest1Fps = SlowestFps(sorted, 0.01);
-        s.slowest01Fps = SlowestFps(sorted, 0.001);
+        stats.bestMs = sorted.front();
+        stats.worstMs = sorted.back();
+        stats.medianMs = Percentile(sorted, 0.5);
+        stats.p95Ms = Percentile(sorted, 0.95);
+        stats.p99Ms = Percentile(sorted, 0.99);
+        stats.low1Fps = MeanFrameRate(sorted, 0.01);
+        stats.low01Fps = MeanFrameRate(sorted, 0.001);
+        stats.slowest1Fps = RateOverSlowFrames(sorted, 0.01);
+        stats.slowest01Fps = RateOverSlowFrames(sorted, 0.001);
         for (double ms : frameMs)
-            if (ms > 2.0 * s.medianMs && ms > 33.3)
-                s.hitches++;
-        s.generatedFrames = generatedFrames;
-        std::erase_if(shownIntervals, [](double v) {
-            return !(v > 0.0) || !std::isfinite(v);
-        });
+            if (ms > 2.0 * stats.medianMs && ms > 33.3)
+                stats.hitches++;
+        stats.generatedFrames = generatedFrames;
+        std::erase_if(shownIntervals, invalidInterval);
         if (!shownIntervals.empty()) {
             std::sort(shownIntervals.begin(), shownIntervals.end());
-            s.shownIntervalMedianMs = Percentile(shownIntervals, 0.5);
-            s.shownIntervalP95Ms = Percentile(shownIntervals, 0.95);
+            stats.shownIntervalMedianMs = Percentile(shownIntervals, 0.5);
+            stats.shownIntervalP95Ms = Percentile(shownIntervals, 0.95);
         }
-        s.shownFps = total > 0 ? 1000.0 * static_cast<double>(frameMs.size() + generatedFrames) / total : 0.0;
-        return s;
+        stats.shownFps =
+            totalMs > 0 ? 1000.0 * static_cast<double>(frameMs.size() + generatedFrames) / totalMs : 0.0;
+        return stats;
     }
 
-    Pose PathAt(double t) {
-
-        constexpr double kPi = 3.14159265358979323846;
+    Pose PathAt(double elapsedSeconds) {
         constexpr double radius = 96.0, speed = 8.0;
-        const double angle = t * speed / radius;
-        Pose p;
-        p.x = radius * std::sin(angle);
-        p.z = radius - radius * std::cos(angle);
-        p.y = 24.0 + 12.0 * std::sin(t * 0.21);
+        const double angle = elapsedSeconds * speed / radius;
+        Pose pose;
+        pose.x = radius * std::sin(angle);
+        pose.z = radius - radius * std::cos(angle);
+        pose.y = 24.0 + 12.0 * std::sin(elapsedSeconds * 0.21);
 
         const double dx = std::cos(angle), dz = std::sin(angle);
-        p.yaw = static_cast<float>(std::atan2(dz, dx) * 180.0 / kPi + 25.0 * std::sin(t * 0.37));
-        p.pitch = static_cast<float>(-12.0 - 10.0 * std::sin(t * 0.29));
-        return p;
+        pose.yaw = static_cast<float>(std::atan2(dz, dx) * 180.0 / std::numbers::pi +
+                                      25.0 * std::sin(elapsedSeconds * 0.37));
+        pose.pitch = static_cast<float>(-12.0 - 10.0 * std::sin(elapsedSeconds * 0.29));
+        return pose;
     }
 
-    Pose ScenePose(Scene id, double t) {
-        constexpr double pi = 3.141592653589793;
+    Pose ScenePose(Scene id, double elapsedSeconds) {
         const auto turn = [](double degrees) {
             return static_cast<float>(std::remainder(degrees, 360.0));
         };
@@ -102,29 +110,37 @@ namespace perlin::bench {
         case Scene::Horizon:
             return {0, 84, 0, 0, -18};
         case Scene::Flight:
-            return {256 * std::sin(t * .125), 70 + 32 * std::sin(t * .25), 256 * (1 - std::cos(t * .125)),
-                    turn(t * .125 * 180 / pi), -22};
+            return {256 * std::sin(elapsedSeconds * .125), 70 + 32 * std::sin(elapsedSeconds * .25),
+                    256 * (1 - std::cos(elapsedSeconds * .125)),
+                    turn(elapsedSeconds * .125 * 180 / std::numbers::pi), -22};
         case Scene::Stream:
-            return {64 * t, 64, 64 * std::sin(t * .3), turn(16 * std::cos(t * .3)), -18};
+            return {64 * elapsedSeconds, 64, 64 * std::sin(elapsedSeconds * .3),
+                    turn(16 * std::cos(elapsedSeconds * .3)), -18};
         case Scene::Spin:
-            return {0, 56, 0, turn(180 * t), static_cast<float>(-22 + 18 * std::sin(t))};
+            return {0, 56, 0, turn(180 * elapsedSeconds),
+                    static_cast<float>(-22 + 18 * std::sin(elapsedSeconds))};
         case Scene::Warp: {
             // Revisit old centers as well as requesting new columns.
             constexpr int offsets[][2] = {{0, 0}, {512, 0}, {512, 512}, {-512, 512}, {0, 0}, {-512, -512}};
-            const auto& offset = offsets[static_cast<int>(t / 4) % 6];
-            return {double(offset[0]), 96, double(offset[1]), turn(t * 30), -32};
+            constexpr int secondsPerWarp = 4;
+            constexpr int waypointCount = static_cast<int>(std::size(offsets));
+            const auto& offset = offsets[static_cast<int>(elapsedSeconds / secondsPerWarp) % waypointCount];
+            return {double(offset[0]), 96, double(offset[1]), turn(elapsedSeconds * 30), -32};
         }
         case Scene::Dive:
-            return {24 * std::sin(t * .6), 18 + 68 * std::cos(t * .6), 24 * std::cos(t * .6),
-                    turn(-t * .6 * 180 / pi), static_cast<float>(-52 * std::sin(t * .6))};
+            return {24 * std::sin(elapsedSeconds * .6), 18 + 68 * std::cos(elapsedSeconds * .6),
+                    24 * std::cos(elapsedSeconds * .6), turn(-elapsedSeconds * .6 * 180 / std::numbers::pi),
+                    static_cast<float>(-52 * std::sin(elapsedSeconds * .6))};
         case Scene::Storm:
-            return {24 * t, 27, 32 * std::sin(t * .4), turn(25 * std::cos(t * .4)), -13};
+            return {24 * elapsedSeconds, 27, 32 * std::sin(elapsedSeconds * .4),
+                    turn(25 * std::cos(elapsedSeconds * .4)), -13};
         case Scene::Combined:
-            return {28 * t, 51, 24 * std::sin(t * .25), turn(12 * std::cos(t * .25)), -18};
+            return {28 * elapsedSeconds, 51, 24 * std::sin(elapsedSeconds * .25),
+                    turn(12 * std::cos(elapsedSeconds * .25)), -18};
         case Scene::Swarm:
-            return {0, 48, 0, turn(65 * t), -12};
+            return {0, 48, 0, turn(65 * elapsedSeconds), -12};
         case Scene::None:
-            return PathAt(t);
+            return PathAt(elapsedSeconds);
         default:
             return {0, 48, 0, 0, -18};
         }
@@ -226,92 +242,121 @@ namespace perlin::bench {
         peakPending = std::max(peakPending, pending);
     }
 
-    std::string ToJson(const Report& r) {
-        const Stats& s = r.stats;
-        std::string j = "{\n";
-        j += "  \"version\": 3,\n";
-        j += "  \"build\": \"" + json::Escape(r.build) + "\",\n";
-        j += "  \"platform\": \"" + json::Escape(r.platform) + "\",\n";
-        j += "  \"renderer\": \"" + json::Escape(r.renderer) + "\",\n";
-        j += "  \"gpu\": \"" + json::Escape(r.gpu) + "\",\n";
-        j += "  \"shader_pack\": \"" + json::Escape(r.shaderPack) + "\",\n";
-        j += "  \"resolution\": [" + std::to_string(r.width) + ", " + std::to_string(r.height) + "],\n";
-        j += "  \"render_scale\": " + Num(r.renderScale) + ",\n";
-        j += "  \"render_distance\": " + std::to_string(r.renderDistance) + ",\n";
-        j += "  \"vsync\": " + std::string(r.vsync ? "true" : "false") + ",\n";
-        j += "  \"max_fps\": " + std::to_string(r.maxFps) + ",\n";
-        j += "  \"frame_generation\": " + std::to_string(r.frameGen) + ",\n";
-        j += "  \"seed\": " + std::to_string(r.settings.seed) + ",\n";
-        if (r.settings.scene != Scene::None) {
-            const auto& telemetry = r.telemetry;
-            j += "  \"path\": \"" + std::string(SceneName(r.settings.scene)) + "\",\n";
-            j += "  \"scene\": {\"requested_distance\": " + std::to_string(r.settings.requestedDistance) +
-                 ", \"actors\": " + std::to_string(r.settings.sceneActors) +
-                 ", \"peak_considered\": " + std::to_string(telemetry.scenePeakConsidered) +
-                 ", \"peak_drawn\": " + std::to_string(telemetry.scenePeakDrawn) + ", \"mean_drawn\": " +
-                 Num(telemetry.samples ? double(telemetry.sceneDrawn) / telemetry.samples : 0.0) +
-                 ", \"empty_frames\": " + std::to_string(telemetry.sceneEmptyFrames) + "},\n";
-        } else
-            j += "  \"path\": \"" + std::string(r.settings.moving ? "flight" : "still") + "\",\n";
-        j += "  \"warmup_seconds\": " + Num(r.settings.warmupSeconds) + ",\n";
-        j += "  \"frames\": " + std::to_string(s.frames) + ",\n";
-        j += "  \"seconds\": " + Num(s.seconds, 3) + ",\n";
-        j += "  \"average_fps\": " + Num(s.averageFps) + ",\n";
-        j += "  \"low_1_percent_fps\": " + Num(s.low1Fps) + ",\n";
-        j += "  \"low_0_1_percent_fps\": " + Num(s.low01Fps) + ",\n";
-        j += "  \"generated_frames\": " + std::to_string(s.generatedFrames) + ",\n";
-        j += "  \"shown_fps\": " + Num(s.shownFps) + ",\n";
-        j += "  \"shown_interval_median_ms\": " + Num(s.shownIntervalMedianMs) + ",\n";
-        j += "  \"shown_interval_p95_ms\": " + Num(s.shownIntervalP95Ms) + ",\n";
-        j += "  \"frame_ms\": {\"best\": " + Num(s.bestMs, 3) + ", \"median\": " + Num(s.medianMs, 3) +
-             ", \"p95\": " + Num(s.p95Ms, 3) + ", \"p99\": " + Num(s.p99Ms, 3) +
-             ", \"worst\": " + Num(s.worstMs, 3) + "},\n";
-        j += "  \"hitches\": " + std::to_string(s.hitches) + ",\n";
-        j += "  \"slowest_1_percent_fps\": " + Num(s.slowest1Fps) + ",\n";
-        j += "  \"slowest_0_1_percent_fps\": " + Num(s.slowest01Fps) + ",\n";
-        const auto& t = r.telemetry;
-        const auto average = [&](double total) {
-            return Num(t.samples ? total / t.samples : 0, 4);
-        };
-        j += "  \"telemetry\": {\"samples\": " + std::to_string(t.samples) +
-             ", \"frame_workers\": " + std::to_string(t.frameWorkers) +
-             ", \"mean_begin_acquire_ms\": " + average(t.beginAcquireMs) +
-             ", \"mean_selection_ms\": " + average(t.selectionMs) +
-             ", \"mean_entity_ms\": " + average(t.entityMs) + ", \"mean_submit_ms\": " + average(t.submitMs) +
-             ", \"mean_present_ms\": " + average(t.presentMs) +
-             ", \"mean_pacing_ms\": " + average(t.pacingMs) +
-             ", \"gpu_samples\": " + std::to_string(t.gpuSamples) +
-             ", \"mean_gpu_ms\": " + (t.gpuSamples ? Num(t.gpuMs / t.gpuSamples, 4) : "null") +
-             ", \"unfocused_frames\": " + std::to_string(t.unfocusedFrames) +
-             ", \"resolution_changes\": " + std::to_string(t.resolutionChanges) +
-             ", \"shader_not_ready_frames\": " + std::to_string(t.shaderNotReadyFrames) +
-             ", \"min_effective_distance\": " + std::to_string(t.minEffectiveDistance) +
-             ", \"min_granted_distance\": " + std::to_string(t.minGrantedDistance) +
-             ", \"min_scale\": " + Num(t.minScale, 4) + ", \"max_scale\": " + Num(t.maxScale, 4) +
-             ", \"meshed_at_start\": " + std::to_string(t.meshedAtStart) +
-             ", \"meshed_at_end\": " + std::to_string(t.meshedAtEnd) +
-             ", \"peak_pending\": " + std::to_string(t.peakPending) +
-             ", \"gpu_cull_frames\": " + std::to_string(t.gpuCullFrames) +
-             ", \"occlusion_frames\": " + std::to_string(t.occlusionFrames) +
-             ", \"reused_cull_frames\": " + std::to_string(t.reusedCullFrames) +
-             ", \"async_cull_frames\": " + std::to_string(t.asyncCullFrames) +
-             ", \"safe_mode_frames\": " + std::to_string(t.safeModeFrames) +
-             ", \"local_index_frames\": " + std::to_string(t.localIndexFrames) +
-             ", \"late_sky_frames\": " + std::to_string(t.lateSkyFrames) +
-             ", \"bloom_masked_frames\": " + std::to_string(t.bloomMaskedFrames) +
-             ", \"hiz_dispatches\": " + std::to_string(t.hizDispatches) +
-             ", \"near_first_frames\": " + std::to_string(t.nearFirstFrames) +
-             ", \"terrain_vertex_bytes\": " + std::to_string(t.terrainVertexBytes) +
-             ", \"terrain_index_bytes\": " + std::to_string(t.terrainIndexBytes) +
-             ", \"packed_vertex_bytes\": " + std::to_string(t.packedVertexBytes) + "},\n";
-        j += "  \"frame_times_ms\": [";
-        for (size_t i = 0; i < r.frameTimesMs.size(); ++i) {
-            if (i)
-                j += ",";
-            j += Num(r.frameTimesMs[i], 4);
+    namespace {
+        void AppendConfiguration(std::string& output, const Report& report) {
+            output += "  \"version\": 3,\n";
+            output += "  \"build\": \"" + json::Escape(report.build) + "\",\n";
+            output += "  \"platform\": \"" + json::Escape(report.platform) + "\",\n";
+            output += "  \"renderer\": \"" + json::Escape(report.renderer) + "\",\n";
+            output += "  \"gpu\": \"" + json::Escape(report.gpu) + "\",\n";
+            output += "  \"shader_pack\": \"" + json::Escape(report.shaderPack) + "\",\n";
+            output += "  \"resolution\": [" + std::to_string(report.width) + ", " +
+                      std::to_string(report.height) + "],\n";
+            output += "  \"render_scale\": " + FormatNumber(report.renderScale) + ",\n";
+            output += "  \"render_distance\": " + std::to_string(report.renderDistance) + ",\n";
+            output += "  \"vsync\": " + std::string(report.vsync ? "true" : "false") + ",\n";
+            output += "  \"max_fps\": " + std::to_string(report.maxFps) + ",\n";
+            output += "  \"frame_generation\": " + std::to_string(report.frameGen) + ",\n";
+            output += "  \"seed\": " + std::to_string(report.settings.seed) + ",\n";
         }
-        j += "]\n";
-        j += "}\n";
-        return j;
+
+        void AppendScenario(std::string& output, const Report& report) {
+            if (report.settings.scene != Scene::None) {
+                const auto& telemetry = report.telemetry;
+                output += "  \"path\": \"" + std::string(SceneName(report.settings.scene)) + "\",\n";
+                output +=
+                    "  \"scene\": {\"requested_distance\": " +
+                    std::to_string(report.settings.requestedDistance) +
+                    ", \"actors\": " + std::to_string(report.settings.sceneActors) +
+                    ", \"peak_considered\": " + std::to_string(telemetry.scenePeakConsidered) +
+                    ", \"peak_drawn\": " + std::to_string(telemetry.scenePeakDrawn) + ", \"mean_drawn\": " +
+                    FormatNumber(telemetry.samples ? double(telemetry.sceneDrawn) / telemetry.samples : 0.0) +
+                    ", \"empty_frames\": " + std::to_string(telemetry.sceneEmptyFrames) + "},\n";
+            } else
+                output +=
+                    "  \"path\": \"" + std::string(report.settings.moving ? "flight" : "still") + "\",\n";
+            output += "  \"warmup_seconds\": " + FormatNumber(report.settings.warmupSeconds) + ",\n";
+        }
+
+        void AppendStatistics(std::string& output, const Stats& stats) {
+            output += "  \"frames\": " + std::to_string(stats.frames) + ",\n";
+            output += "  \"seconds\": " + FormatNumber(stats.seconds, 3) + ",\n";
+            output += "  \"average_fps\": " + FormatNumber(stats.averageFps) + ",\n";
+            output += "  \"low_1_percent_fps\": " + FormatNumber(stats.low1Fps) + ",\n";
+            output += "  \"low_0_1_percent_fps\": " + FormatNumber(stats.low01Fps) + ",\n";
+            output += "  \"generated_frames\": " + std::to_string(stats.generatedFrames) + ",\n";
+            output += "  \"shown_fps\": " + FormatNumber(stats.shownFps) + ",\n";
+            output += "  \"shown_interval_median_ms\": " + FormatNumber(stats.shownIntervalMedianMs) + ",\n";
+            output += "  \"shown_interval_p95_ms\": " + FormatNumber(stats.shownIntervalP95Ms) + ",\n";
+            output += "  \"frame_ms\": {\"best\": " + FormatNumber(stats.bestMs, 3) +
+                      ", \"median\": " + FormatNumber(stats.medianMs, 3) +
+                      ", \"p95\": " + FormatNumber(stats.p95Ms, 3) +
+                      ", \"p99\": " + FormatNumber(stats.p99Ms, 3) +
+                      ", \"worst\": " + FormatNumber(stats.worstMs, 3) + "},\n";
+            output += "  \"hitches\": " + std::to_string(stats.hitches) + ",\n";
+            output += "  \"slowest_1_percent_fps\": " + FormatNumber(stats.slowest1Fps) + ",\n";
+            output += "  \"slowest_0_1_percent_fps\": " + FormatNumber(stats.slowest01Fps) + ",\n";
+        }
+
+        void AppendTelemetry(std::string& output, const Telemetry& telemetry) {
+            const auto average = [&](double total) {
+                return FormatNumber(telemetry.samples ? total / telemetry.samples : 0, 4);
+            };
+            output +=
+                "  \"telemetry\": {\"samples\": " + std::to_string(telemetry.samples) +
+                ", \"frame_workers\": " + std::to_string(telemetry.frameWorkers) +
+                ", \"mean_begin_acquire_ms\": " + average(telemetry.beginAcquireMs) +
+                ", \"mean_selection_ms\": " + average(telemetry.selectionMs) +
+                ", \"mean_entity_ms\": " + average(telemetry.entityMs) +
+                ", \"mean_submit_ms\": " + average(telemetry.submitMs) +
+                ", \"mean_present_ms\": " + average(telemetry.presentMs) +
+                ", \"mean_pacing_ms\": " + average(telemetry.pacingMs) +
+                ", \"gpu_samples\": " + std::to_string(telemetry.gpuSamples) + ", \"mean_gpu_ms\": " +
+                (telemetry.gpuSamples ? FormatNumber(telemetry.gpuMs / telemetry.gpuSamples, 4) : "null") +
+                ", \"unfocused_frames\": " + std::to_string(telemetry.unfocusedFrames) +
+                ", \"resolution_changes\": " + std::to_string(telemetry.resolutionChanges) +
+                ", \"shader_not_ready_frames\": " + std::to_string(telemetry.shaderNotReadyFrames) +
+                ", \"min_effective_distance\": " + std::to_string(telemetry.minEffectiveDistance) +
+                ", \"min_granted_distance\": " + std::to_string(telemetry.minGrantedDistance) +
+                ", \"min_scale\": " + FormatNumber(telemetry.minScale, 4) +
+                ", \"max_scale\": " + FormatNumber(telemetry.maxScale, 4) +
+                ", \"meshed_at_start\": " + std::to_string(telemetry.meshedAtStart) +
+                ", \"meshed_at_end\": " + std::to_string(telemetry.meshedAtEnd) +
+                ", \"peak_pending\": " + std::to_string(telemetry.peakPending) +
+                ", \"gpu_cull_frames\": " + std::to_string(telemetry.gpuCullFrames) +
+                ", \"occlusion_frames\": " + std::to_string(telemetry.occlusionFrames) +
+                ", \"reused_cull_frames\": " + std::to_string(telemetry.reusedCullFrames) +
+                ", \"async_cull_frames\": " + std::to_string(telemetry.asyncCullFrames) +
+                ", \"safe_mode_frames\": " + std::to_string(telemetry.safeModeFrames) +
+                ", \"local_index_frames\": " + std::to_string(telemetry.localIndexFrames) +
+                ", \"late_sky_frames\": " + std::to_string(telemetry.lateSkyFrames) +
+                ", \"bloom_masked_frames\": " + std::to_string(telemetry.bloomMaskedFrames) +
+                ", \"hiz_dispatches\": " + std::to_string(telemetry.hizDispatches) +
+                ", \"near_first_frames\": " + std::to_string(telemetry.nearFirstFrames) +
+                ", \"terrain_vertex_bytes\": " + std::to_string(telemetry.terrainVertexBytes) +
+                ", \"terrain_index_bytes\": " + std::to_string(telemetry.terrainIndexBytes) +
+                ", \"packed_vertex_bytes\": " + std::to_string(telemetry.packedVertexBytes) + "},\n";
+        }
+
+        void AppendFrameTimes(std::string& output, const std::vector<double>& frameTimesMs) {
+            output += "  \"frame_times_ms\": [";
+            for (size_t i = 0; i < frameTimesMs.size(); ++i) {
+                if (i)
+                    output += ",";
+                output += FormatNumber(frameTimesMs[i], 4);
+            }
+            output += "]\n";
+        }
+    }
+
+    std::string ToJson(const Report& report) {
+        std::string output = "{\n";
+        AppendConfiguration(output, report);
+        AppendScenario(output, report);
+        AppendStatistics(output, report.stats);
+        AppendTelemetry(output, report.telemetry);
+        AppendFrameTimes(output, report.frameTimesMs);
+        output += "}\n";
+        return output;
     }
 }

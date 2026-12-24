@@ -151,111 +151,6 @@ namespace perlin::java::v1122 {
         }
     }
 
-    // Convert only compatible semantic fields. Entity-specific indices are not
-    // interchangeable between DataWatcher (47) and EntityDataManager (340).
-    // Synthetic shared metadata index; never occurs in the protocol-47 wire format.
-    inline constexpr uint8_t kActiveHandMetadata = 254;
-    inline constexpr uint8_t kRocketAttachmentMetadata = 253;
-    inline constexpr uint8_t kBabyMetadata = 252;
-    inline constexpr uint8_t kBoatTypeMetadata = 251;
-    inline constexpr uint8_t kBoatLeftPaddleMetadata = 250;
-    inline constexpr uint8_t kBoatRightPaddleMetadata = 249;
-    inline bool HasBabyMetadata(std::string_view type) {
-        constexpr std::string_view types[] = {"minecraft:zombie",
-                                              "minecraft:zombie_pigman",
-                                              "minecraft:husk",
-                                              "minecraft:zombie_villager",
-                                              "minecraft:pig",
-                                              "minecraft:sheep",
-                                              "minecraft:cow",
-                                              "minecraft:chicken",
-                                              "minecraft:villager",
-                                              "minecraft:horse",
-                                              "minecraft:donkey",
-                                              "minecraft:mule",
-                                              "minecraft:skeleton_horse",
-                                              "minecraft:zombie_horse",
-                                              "minecraft:rabbit",
-                                              "minecraft:mooshroom",
-                                              "minecraft:ocelot",
-                                              "minecraft:wolf",
-                                              "minecraft:polar_bear",
-                                              "minecraft:llama"};
-        return std::find(std::begin(types), std::end(types), type) != std::end(types);
-    }
-    inline std::vector<java::Metadata> SharedMetadata(const std::vector<MetadataValue>& values,
-                                                      std::string_view type, bool player, bool living) {
-        std::vector<java::Metadata> result;
-        for (const auto& m : values) {
-            java::Metadata out;
-            out.integer = m.integer;
-            out.real = m.real;
-            out.text = m.text;
-            out.item = m.item;
-            if (m.index == 0 && m.type == MetadataType::Byte) {
-                out.index = 0;
-                out.type = 0;
-                // Bit 4 used to mean eating; in 1.12 use state lives at index 6.
-                out.integer &= ~0x14;
-            } else if (m.index == 1 && m.type == MetadataType::VarInt) {
-                out.index = 1;
-                out.type = 1;
-            } else if (m.index == 2 && m.type == MetadataType::String) {
-                out.index = 2;
-                out.type = 4;
-            } else if (m.index == 3 && m.type == MetadataType::Boolean) {
-                out.index = 3;
-                out.type = 0;
-            } else if (type == "minecraft:fireworks_rocket" && m.index == 7 &&
-                       m.type == MetadataType::VarInt) {
-                out.index = kRocketAttachmentMetadata;
-                out.type = 1;
-            } else if (type == "minecraft:boat" && m.index == 9 && m.type == MetadataType::VarInt) {
-                out.index = kBoatTypeMetadata;
-                out.type = 1;
-            } else if (type == "minecraft:boat" && (m.index == 10 || m.index == 11) &&
-                       m.type == MetadataType::Boolean) {
-                out.index = m.index == 10 ? kBoatLeftPaddleMetadata : kBoatRightPaddleMetadata;
-                out.type = 0;
-            } else if (living && m.index == 6 && m.type == MetadataType::Byte) {
-                out.index = kActiveHandMetadata;
-                out.type = 0;
-            } else if (living && m.index == 7 && m.type == MetadataType::Float) {
-                out.index = 6;
-                out.type = 3;
-            } else if (player && m.index == 13 && m.type == MetadataType::Byte) {
-                out.index = 10;
-                out.type = 0;
-            } else if (type == "minecraft:armor_stand" && m.index == 11 && m.type == MetadataType::Byte) {
-                out.index = 10;
-                out.type = 0;
-            } else if (HasBabyMetadata(type) && m.index == 12 && m.type == MetadataType::Boolean) {
-                out.index = kBabyMetadata;
-                out.type = 0;
-            } else if ((type == "minecraft:slime" || type == "minecraft:magma_cube") && m.index == 12 &&
-                       m.type == MetadataType::VarInt) {
-                out.index = 16;
-                out.type = 0;
-            } else if (type == "minecraft:sheep" && m.index == 13 && m.type == MetadataType::Byte) {
-                out.index = 16;
-                out.type = 0;
-            } else if (type == "minecraft:item" && m.index == 6 && m.type == MetadataType::Slot) {
-                out.index = 10;
-                out.type = 5;
-            } else if (type == "minecraft:item_frame" && m.index == 6 && m.type == MetadataType::Slot) {
-                out.index = 8;
-                out.type = 5;
-            } else if (type == "minecraft:item_frame" && m.index == 7 && m.type == MetadataType::VarInt) {
-                out.index = 9;
-                out.type = 0;
-            } else {
-                continue;
-            }
-            result.push_back(std::move(out));
-        }
-        return result;
-    }
-
     // Shared outgoing callers currently use the protocol-47 semantic IDs. Do
     // not forward any raw 47 ID on a 340 connection. Layout changes are encoded
     // here or by a hand-aware caller using a native Packet.
@@ -326,13 +221,6 @@ namespace perlin::java::v1122 {
         case 0x13:
             packet.id = Serverbound::Abilities;
             break;
-        case 0x14: {
-            packet.id = Serverbound::TabComplete;
-            out.String(in.String());
-            out.U8(0); // hasTargetBlock is distinct from assumeCommand.
-            out.Raw(in.Raw(in.Remaining()));
-            break;
-        }
         case 0x15: {
             packet.id = Serverbound::ClientSettings;
             out.String(in.String(64));

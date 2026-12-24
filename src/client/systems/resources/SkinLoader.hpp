@@ -21,6 +21,8 @@ namespace perlin {
         bool slimArms = false;
         std::string skinId;
         std::string capeId;
+        // The name of the skin tells other players that this one uses Perlin.
+        bool perlinBadge = false;
         bool hasSkin() const {
             return !skinRgba.empty();
         }
@@ -35,6 +37,8 @@ namespace perlin {
     bool DetectSlimSkin(const std::vector<uint8_t>& rgba, int width, int height);
 
     bool LoadSkinConfig(const SkinConfig& config, LoadedSkin& out, std::string& error);
+
+    void ApplyDefaultSkin(LoadedSkin& skin, const std::string& vanillaRoot);
 
     std::vector<uint8_t> UpgradeLegacySkin(const std::vector<uint8_t>& rgba64x32);
 

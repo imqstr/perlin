@@ -1,3 +1,0 @@
-485176 frames, 74 finished runs, 0 failures
-benchmark selftest ok
-65536 columns, 65536 power-of-two buckets: packed 256 occupied, max chain 256; mixed 41376 occupied, max chain 7

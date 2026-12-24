@@ -1,0 +1,29 @@
+{
+  "server_version": "1.26.65.1",
+  "source": "observed using a local BDS Script API behavior pack on a flat seed-42 world",
+  "observations": {
+    "AUTO_ANIMAL_INITIAL": [
+      {
+        "cowBaby": true,
+        "sheepBaby": false,
+        "wolfHealth": 8,
+        "catHealth": 10
+      }
+    ],
+    "AUTO_ANIMAL_TRANSFORM": [
+      {
+        "cowBaby": false,
+        "sheared": true,
+        "wolfTamed": true,
+        "catTamed": true,
+        "wolfHealth": 40,
+        "catHealth": 20
+      }
+    ],
+    "AUTO_ANIMAL_REGROW": [
+      {
+        "sheared": false
+      }
+    ]
+  }
+}

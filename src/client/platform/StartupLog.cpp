@@ -1,14 +1,18 @@
 #include "client/platform/Startup.hpp"
+#include "client/systems/diagnostics/report/CrashMarker.hpp"
+#include "util/FileIo.hpp"
 #include "util/GraphicsDebugger.hpp"
 #include "util/Paths.hpp"
 
 #include <SDL3/SDL_log.h>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <iostream>
+#include <random>
 #include <string_view>
 #include <thread>
 
@@ -16,6 +20,7 @@
 #include <android/log.h>
 #endif
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#include <poll.h>
 #include <unistd.h>
 #endif
 
@@ -55,7 +60,7 @@ namespace perlin::platform {
             void Feed(const char* data, size_t size);
 
         private:
-            static constexpr size_t kMax = 3800;
+            static constexpr size_t kMaxPendingBytes = 3800;
             static int Priority(std::string_view line);
             static void Emit(std::string_view line);
             std::string pending;
@@ -64,15 +69,16 @@ namespace perlin::platform {
         void LogcatTee::Feed(const char* data, size_t size) {
             pending.append(data, size);
             size_t start = 0;
-            for (size_t nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n', start)) {
-                Emit(std::string_view(pending).substr(start, nl - start));
-                start = nl + 1;
+            for (size_t newline = pending.find('\n'); newline != std::string::npos;
+                 newline = pending.find('\n', start)) {
+                Emit(std::string_view(pending).substr(start, newline - start));
+                start = newline + 1;
             }
             pending.erase(0, start);
             // A runaway line without a newline is flushed in logcat-sized pieces.
-            while (pending.size() > kMax) {
-                Emit(std::string_view(pending).substr(0, kMax));
-                pending.erase(0, kMax);
+            while (pending.size() > kMaxPendingBytes) {
+                Emit(std::string_view(pending).substr(0, kMaxPendingBytes));
+                pending.erase(0, kMaxPendingBytes);
             }
         }
 
@@ -98,26 +104,33 @@ namespace perlin::platform {
 #endif
 
 #ifndef __EMSCRIPTEN__
-        // The previous run's log is kept as perlin.prev.log: after a crash, the log that explains it is not
-        // overwritten by the launch made to go and read it.
+        // Preserve the crash log across the next launch.
         void KeepPreviousLog(const std::string& path) {
             std::error_code ec;
             if (!std::filesystem::exists(path, ec))
                 return;
-            const std::filesystem::path p(path);
+            const std::filesystem::path current(path);
             const std::filesystem::path previous =
-                p.parent_path() / (p.stem().string() + ".prev" + p.extension().string());
+                current.parent_path() / (current.stem().string() + ".prev" + current.extension().string());
             std::filesystem::remove(previous, ec);
-            std::filesystem::rename(p, previous, ec);
+            std::filesystem::rename(current, previous, ec);
         }
 
-        void StartLogCapture(const std::string& path) {
+        std::string NewRunId() {
+            std::random_device random;
+            char id[17];
+            std::snprintf(id, sizeof(id), "%08x%08x", random(), random());
+            return id;
+        }
+
+        void StartLogCapture(const std::string& path, LogOutput& output) {
             KeepPreviousLog(path);
-            FILE* log = std::fopen(path.c_str(), "wb");
+            if (!file::Write(path, crash::LogOpening(output.run)))
+                return;
+            // The crash handler writes to the same file, so everybody has to append.
+            FILE* log = std::fopen(path.c_str(), "ab");
             if (!log)
                 return;
-            std::fputs("[perlin] log opened\n", log);
-            std::fflush(log);
             std::fflush(stdout);
             std::fflush(stderr);
 #ifdef _WIN32
@@ -128,25 +141,30 @@ namespace perlin::platform {
             setvbuf(stderr, nullptr, _IONBF, 0);
             std::ios::sync_with_stdio(true);
 #else
-            const int saved = dup(STDOUT_FILENO);
+            const int savedStdout = dup(STDOUT_FILENO);
+            output.file = fileno(log);
+            output.terminal = savedStdout;
             int fds[2];
-            if (pipe(fds) != 0) {
-                if (saved >= 0)
-                    close(saved);
-                std::fclose(log);
+            if (pipe(fds) != 0)
                 return;
-            }
+            output.pending = fds[0];
+            static std::atomic_flag writing;
+            output.writing = &writing;
             dup2(fds[1], STDOUT_FILENO);
             dup2(fds[1], STDERR_FILENO);
             close(fds[1]);
             setvbuf(stdout, nullptr, _IONBF, 0);
             setvbuf(stderr, nullptr, _IONBF, 0);
-            std::thread([log, saved, readFd = fds[0]] {
+            std::thread([log, savedStdout, readFd = fds[0]] {
 #if defined(__ANDROID__)
                 LogcatTee logcat;
 #endif
                 char buffer[8192];
                 for (;;) {
+                    writing.clear();
+                    pollfd ready{.fd = readFd, .events = POLLIN, .revents = 0};
+                    poll(&ready, 1, -1);
+                    writing.test_and_set();
                     const ssize_t count = read(readFd, buffer, sizeof(buffer));
                     if (count <= 0)
                         break;
@@ -156,41 +174,58 @@ namespace perlin::platform {
 #if defined(__ANDROID__)
                     logcat.Feed(buffer, size);
 #else
-                    if (saved >= 0)
-                        (void)!write(saved, buffer, size);
+                    if (savedStdout >= 0)
+                        (void)!write(savedStdout, buffer, size);
 #endif
                 }
             }).detach();
             std::atexit([] {
                 std::fflush(stdout);
-                std::this_thread::sleep_for(std::chrono::milliseconds(80));
+                // Give the detached reader time to drain the pipe before process exit.
+                constexpr auto drainDelay = std::chrono::milliseconds(80);
+                std::this_thread::sleep_for(drainDelay);
             });
 #endif
         }
 #endif
 
-        // SDL's own messages (audio and video drivers, the Android glue) are written through the game's
-        // log, tagged, so they reach perlin.log and logcat like everything else.
+        const char* SdlLogArea(int category) {
+            switch (category) {
+            case SDL_LOG_CATEGORY_AUDIO:
+                return "sdl-audio";
+            case SDL_LOG_CATEGORY_VIDEO:
+                return "sdl-video";
+            case SDL_LOG_CATEGORY_RENDER:
+                return "sdl-render";
+            case SDL_LOG_CATEGORY_INPUT:
+                return "sdl-input";
+            case SDL_LOG_CATEGORY_SYSTEM:
+                return "sdl-system";
+            default:
+                return "sdl";
+            }
+        }
+
         void SdlLogToPerlin(void*, int category, SDL_LogPriority priority, const char* message) {
-            const char* area = category == SDL_LOG_CATEGORY_AUDIO    ? "sdl-audio"
-                               : category == SDL_LOG_CATEGORY_VIDEO  ? "sdl-video"
-                               : category == SDL_LOG_CATEGORY_RENDER ? "sdl-render"
-                               : category == SDL_LOG_CATEGORY_INPUT  ? "sdl-input"
-                               : category == SDL_LOG_CATEGORY_SYSTEM ? "sdl-system"
-                                                                     : "sdl";
-            const char* level = priority >= SDL_LOG_PRIORITY_ERROR  ? "error: "
-                                : priority == SDL_LOG_PRIORITY_WARN ? "warning: "
-                                                                    : "";
+            const char* area = SdlLogArea(category);
+            const char* level = "";
+            if (priority >= SDL_LOG_PRIORITY_ERROR)
+                level = "error: ";
+            else if (priority == SDL_LOG_PRIORITY_WARN)
+                level = "warning: ";
             std::printf("[%s] %s%s\n", area, level, message ? message : "");
         }
     }
 
-    void StartLogging(const std::string& dataDir) {
+    LogOutput StartLogging(const std::string& dataDir) {
+        LogOutput output;
 #ifndef __EMSCRIPTEN__
-        StartLogCapture(dataDir + "/perlin.log");
+        output.run = NewRunId();
+        StartLogCapture(dataDir + "/perlin.log", output);
 #else
         (void)dataDir;
 #endif
         SDL_SetLogOutputFunction(SdlLogToPerlin, nullptr);
+        return output;
     }
 }

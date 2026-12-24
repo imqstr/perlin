@@ -1,5 +1,6 @@
 #include "client/systems/multiplayer/java/1.20.1/Session.hpp"
 #include "network/java/1.20.1/Java1201.hpp"
+#include "network/java/1.20.1/Java1201Pack.hpp"
 
 namespace perlin::java::session::v1201 {
     Packet EncodeBookEdit(uint32_t slot, const std::vector<std::string>& pages,
@@ -18,11 +19,28 @@ namespace perlin::java::session::v1201 {
         return packet;
     }
 
-    std::optional<Packet> EncodeSignEdit(int x, int y, int z, bool front, std::string_view text) {
+    std::optional<Packet> Session::EncodeSign(const SignText& sign) const {
         Packet packet{0x2e, {}};
-        if (!java::v763::WriteSign(packet.body, x, y, z, front, text))
+        if (!java::v763::WriteSign(packet.body, sign.x, sign.y, sign.z, sign.front, sign.text))
             return std::nullopt;
 
+        return packet;
+    }
+
+    std::optional<Packet> Session::EncodeBook(const BookState& book, int slot, bool sign,
+                                              std::string_view) const {
+        if (!book.modified)
+            return std::nullopt;
+
+        return EncodeBookEdit(slot, book.pages,
+                              sign ? std::optional<std::string_view>(book.title) : std::nullopt);
+    }
+
+    Packet Session::EncodeCompletion(uint32_t request, std::string_view text,
+                                     const std::optional<std::array<int, 3>>&) const {
+        Packet packet{0x09, {}};
+        packet.body.Var(request);
+        packet.body.String(text);
         return packet;
     }
 
@@ -50,10 +68,20 @@ namespace perlin::java::session::v1201 {
             return Packet{0x0c, body};
         case 0x11:
             return Packet{0x0a, body};
-        case 0x15:
-            return Packet{0x08, body};
+        case 0x15: {
+            Packet settings{0x08, body};
+            settings.body.Var(1); // Right hand
+            settings.body.U8(0);  // Text filtering
+            settings.body.U8(1);  // Server listing
+            return settings;
+        }
         case 0x18:
             return Packet{0x30, body};
+        case 0x19: { // The reply no longer includes the resource hash.
+            Reader status{body.bytes};
+            status.String();
+            return Packet{0x24, v763::PackResponse(static_cast<v763::PackStatus>(status.Var()))};
+        }
         default:
             return std::nullopt;
         }
@@ -138,8 +166,12 @@ namespace perlin::java::session::v1201 {
         return emit(position);
     }
 
-    bool Session::ReadMetadata(Reader& in, std::string_view type, bool player, bool,
-                               std::vector<Metadata>& out) const {
-        return v763::MetadataFields(in, out, player ? "minecraft:player" : type);
+    bool Session::ReadMetadata(Reader& in, const MetadataTarget& target, std::vector<ActorField>& out) const {
+        std::vector<Metadata> metadata;
+        if (!v763::ReadMetadata(in, metadata))
+            return false;
+
+        out = ActorFields(metadata, kMetadata1201, target);
+        return true;
     }
 }

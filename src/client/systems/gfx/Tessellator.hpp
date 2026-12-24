@@ -109,6 +109,10 @@ namespace perlin {
         size_t RetainedBytes() const noexcept;
         void Reserve(size_t quads);
 
+        void SetMaterial(float opacity, bool fullbright) {
+            materialOpacity = opacity;
+            materialFullbright = fullbright;
+        }
         void SetLayer(RenderLayer value) {
             layer = value;
         }
@@ -202,9 +206,22 @@ namespace perlin {
         size_t mergedAway = 0;
         bool merging = false;
         static inline std::atomic<bool> mergeFaces{true};
+        struct QuadEdges {
+            float e0[3], e1[3];
+            float d0u, d0v, d1u, d1v;
+        };
+        struct QuadFrame {
+            float nx, ny, nz, tangent;
+        };
+        static QuadFrame FrameOf(const QuadEdges& edges);
+        QuadEdges lastEdges{};
+        QuadFrame lastFrame{};
+        bool lastFrameKnown = false;
         uint16_t curBlock = 0;
         float curX = 0, curY = 0, curZ = 0;
         static inline std::atomic<bool> capture{false};
+        float materialOpacity = 1.0f;
+        bool materialFullbright = false;
         RenderLayer layer = RenderLayer::Solid;
         bool building = false;
         bool backSealed = false;

@@ -26,7 +26,7 @@ namespace perlin::mesh_detail {
 
     static void EmitBox(Tessellator& tess, const CellLight& light, TerrainLighting terrainLighting, float bx,
                         float by, float bz, float x0, float y0, float z0, float x1, float y1, float z1,
-                        int tTop, int tSide, int tBottom, float inset = 0.002f) {
+                        int tTop, int tSide, int tBottom, float inset = 0.002f, bool projectUV = false) {
         const float e = inset;
         x0 += e;
         y0 += e;
@@ -95,12 +95,25 @@ namespace perlin::mesh_detail {
                 v[3][1] = y1;
                 v[3][2] = Z;
             }
+            float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+            if (projectUV) {
+                // Use block-local coordinates so neighbouring pieces share a continuous tile.
+                // Tessellator takes clockwise faces when viewed from outside.
+                if ((axis == 2) == (dir > 0))
+                    std::swap(v[1], v[3]);
+                for (int i = 0; i < 4; ++i) {
+                    const auto [x, y, z] = v[i];
+                    const float u = axis == 0 ? (dir > 0 ? 1 - z : z) : (axis == 2 && dir < 0 ? 1 - x : x);
+                    const float t = axis == 1 ? (dir > 0 ? z : 1 - z) : 1 - y;
+                    uv[i][0] = u0 + u * (u1 - u0);
+                    uv[i][1] = v0 + t * (v1 - v0);
+                }
+            }
             for (auto& i : v) {
                 i[0] += bx;
                 i[1] += by;
                 i[2] += bz;
             }
-            float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
             float col[4][3] = {
                 {shade, shade, shade}, {shade, shade, shade}, {shade, shade, shade}, {shade, shade, shade}};
             tess.AddQuad(v, col, uv, false, light.block, light.sky);
@@ -109,7 +122,7 @@ namespace perlin::mesh_detail {
 
     void BlockMesher::EmitStairLike(BlockCtx& blk) {
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
@@ -189,28 +202,38 @@ namespace perlin::mesh_detail {
                 EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 0, armY0, 6 / 16.0f, 6 / 16.0f, armY1,
                         10 / 16.0f, ct, cs, cb);
             if (gi.fenceArm[2])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 6 / 16.0f, armY0, 10 / 16.0f, 1, armY1,
-                        10 / 16.0f, ct, cs, cb);
+                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 6 / 16.0f, armY0, 10 / 16.0f,
+                        10 / 16.0f, armY1, 1, ct, cs, cb);
             if (gi.fenceArm[3])
                 EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 6 / 16.0f, armY0, 0, 10 / 16.0f, armY1,
                         6 / 16.0f, ct, cs, cb);
         } else if (gi.wall) {
-            EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 5 / 16.0f, 0, 5 / 16.0f, 11 / 16.0f, 1,
-                    11 / 16.0f, ct, cs, cb);
-            const int h[4] = {gi.wallArm[0] >= 2 ? 16 : 14, gi.wallArm[1] >= 2 ? 16 : 14,
-                              gi.wallArm[2] >= 2 ? 16 : 14, gi.wallArm[3] >= 2 ? 16 : 14};
-            if (gi.wallArm[0])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 11 / 16.0f, 0, 5 / 16.0f, 1,
-                        h[0] / 16.0f, 11 / 16.0f, ct, cs, cb);
-            if (gi.wallArm[1])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 0, 0, 5 / 16.0f, 5 / 16.0f,
-                        h[1] / 16.0f, 11 / 16.0f, ct, cs, cb);
-            if (gi.wallArm[2])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 5 / 16.0f, 0, 11 / 16.0f, 1,
-                        h[2] / 16.0f, 11 / 16.0f, ct, cs, cb);
-            if (gi.wallArm[3])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 5 / 16.0f, 0, 0, 11 / 16.0f,
-                        h[3] / 16.0f, 11 / 16.0f, ct, cs, cb);
+            auto piece = [&](int x0, int z0, int x1, int z1, int height) {
+                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, x0 / 16.0f, 0, z0 / 16.0f, x1 / 16.0f,
+                        height / 16.0f, z1 / 16.0f, ct, cs, cb, 0.0f, true);
+            };
+            const auto& [east, west, south, north] = gi.wallArm;
+            auto height = [](int arm) {
+                return arm == 2 ? 16 : 14;
+            };
+            if (!gi.wallPost && east && east == west && !north && !south) {
+                piece(0, 5, 16, 11, height(east));
+            } else if (!gi.wallPost && north && north == south && !east && !west) {
+                piece(5, 0, 11, 16, height(north));
+            } else {
+                const bool post = gi.wallPost || !(east || west || north || south);
+                const int edge = post ? 4 : 5;
+                piece(edge, edge, 16 - edge, 16 - edge,
+                      post ? 16 : height(std::max({east, west, south, north})));
+                if (east)
+                    piece(16 - edge, 5, 16, 11, height(east));
+                if (west)
+                    piece(0, 5, edge, 11, height(west));
+                if (south)
+                    piece(5, 16 - edge, 11, 16, height(south));
+                if (north)
+                    piece(5, 0, 11, edge, height(north));
+            }
         } else {
             float x0 = (1 + 2 * gi.cakeBites) / 16.0f;
             if (x0 < 0)
@@ -222,12 +245,42 @@ namespace perlin::mesh_detail {
         }
     }
 
+    // A core with an arm to every neighbour. A side without one has a knob of 0, 1 or 2 pixels, chosen by
+    // the position.
+    void BlockMesher::EmitChorusPlant(BlockCtx& blk) {
+        const BlockAppearance& app = *blk.app;
+        const CellLight light = OwnLight(blk.x, blk.y, blk.z, blk.id);
+        const auto box = [&](const std::array<int, 3>& lo, const std::array<int, 3>& hi) {
+            EmitBox(tess, light, terrainLighting, blk.bx, blk.by, blk.bz, lo[0] / 16.0f, lo[1] / 16.0f,
+                    lo[2] / 16.0f, hi[0] / 16.0f, hi[1] / 16.0f, hi[2] / 16.0f, app.top, app.side, app.bottom,
+                    0.0f, true);
+        };
+        box({4, 4, 4}, {12, 12, 12});
+        static constexpr int kKnobs[4][6] = {
+            {1, 1, 2, 0, 0, 1}, {2, 0, 1, 1, 1, 2}, {1, 1, 0, 2, 1, 1}, {0, 2, 1, 1, 2, 0}};
+        const auto& knobs = kKnobs[std::abs(baseX + blk.x + blk.y + baseZ + blk.z) % 4];
+        static constexpr int kAxis[6] = {0, 0, 2, 2, 1, 1};
+        for (int side = 0; side < 6; ++side) {
+            const bool arm = (*blk.gi->chorusArms)[side];
+            const int length = arm ? 4 : knobs[side];
+            if (length == 0)
+                continue;
+            const int edge = !arm && length == 2 ? 5 : 4;
+            std::array<int, 3> lo{edge, edge, edge}, hi{16 - edge, 16 - edge, 16 - edge};
+            const int axis = kAxis[side];
+            const bool positive = side == 0 || side == 2 || side == 4;
+            lo[axis] = positive ? 12 : 4 - length;
+            hi[axis] = positive ? 12 + length : 4;
+            box(lo, hi);
+        }
+    }
+
     void BlockMesher::EmitFlat(BlockCtx& blk) {
         const int x = blk.x;
         const int y = blk.y;
         const int z = blk.z;
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
@@ -306,7 +359,7 @@ namespace perlin::mesh_detail {
             tess.AddQuad(px, scol, uvS, false, cellLight.block, cellLight.sky);
         if (cache.Get(x - 1, y, z) == 0)
             tess.AddQuad(nx, scol, uvS, false, cellLight.block, cellLight.sky);
-        if (terrainLighting != TerrainLighting::Java)
+        if (!UsesJavaLighting(terrainLighting))
             for (auto& c : scol)
                 for (int channel = 0; channel < 3; ++channel)
                     c[channel] = baseRGB[channel] * kShadeZ;
@@ -321,13 +374,13 @@ namespace perlin::mesh_detail {
         const int y = blk.y;
         const int z = blk.z;
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
 
         int tile = app->side ? app->side : app->top;
-        std::string tex = app->texSide.empty() ? app->texTop : app->texSide;
+        const std::string& tex = app->texSide.empty() ? app->texTop : app->texSide;
         auto tc = BiomeTintFor(blk, tex, tile, false);
         float baseRGB[3] = {tc[0], tc[1], tc[2]};
         if (!tc[3]) {
@@ -434,7 +487,7 @@ namespace perlin::mesh_detail {
         const int y = blk.y;
         const int z = blk.z;
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
@@ -632,7 +685,7 @@ namespace perlin::mesh_detail {
         const int y = blk.y;
         const int z = blk.z;
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
@@ -641,18 +694,23 @@ namespace perlin::mesh_detail {
 
         const std::vector<int>& cvv = app->varSide.empty() ? app->varTop : app->varSide;
         int tile = PickTile(cvv, app->side ? app->side : app->top, bhash);
-        std::string tex = app->texSide.empty() ? app->texTop : app->texSide;
+        const std::string* tex = app->texSide.empty() ? &app->texTop : &app->texSide;
         if (gi.kelp && GeomFor(cache.Get(x, y + 1, z)).kelp) {
             tile = PickTile(app->varTop, app->top, static_cast<uint32_t>(y) & 3u);
-            tex = app->texTop;
+            tex = &app->texTop;
         }
+        const bool nativePlant = gi.plant != PlantPlacement::None && UsesBedrockStyle(terrainLighting);
         if (gi.dblPlant) {
+            if (nativePlant && !gi.upper && app->bottom) {
+                tile = PickTile(app->varBottom, app->bottom, bhash);
+                tex = &app->texBottom;
+            }
             if (gi.upper && app->top) {
                 tile = PickTile(app->varTop, app->top, bhash);
-                tex = app->texTop;
+                tex = &app->texTop;
             }
         }
-        auto tc = BiomeTintFor(blk, tex, tile, true);
+        auto tc = BiomeTintFor(blk, *tex, tile, true);
         float baseRGB[3] = {tc[0], tc[1], tc[2]};
         if (!tc[3]) {
             if (app->tintTop) {
@@ -665,7 +723,7 @@ namespace perlin::mesh_detail {
         }
         float u0, v0uv, u1, v1uv;
         BlockLibrary::TileUV(tile, u0, v0uv, u1, v1uv);
-        if (!gi.kelp && ((bhash >> 3) & 1)) {
+        if (!nativePlant && !gi.kelp && ((bhash >> 3) & 1)) {
             float t = u0;
             u0 = u1;
             u1 = t;
@@ -678,7 +736,14 @@ namespace perlin::mesh_detail {
             i[2] = baseRGB[2];
         }
         float ox, oy, oz;
-        PlantOffset(baseX + x, baseZ + z, tex, gi.dblPlant, ox, oy, oz);
+        if (nativePlant) {
+            const auto delta = BedrockPlantOffset(gi.plant, baseX + x, y, baseZ + z);
+            ox = delta.x;
+            oy = delta.y;
+            oz = delta.z;
+        } else {
+            PlantOffset(baseX + x, baseZ + z, *tex, gi.dblPlant, ox, oy, oz);
+        }
         const float lo = 0.05f, hi = 0.95f;
         const float px = bx + ox, py = by + oy, pz = bz + oz;
         float va[4][3] = {{px + lo, py, pz + hi},

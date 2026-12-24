@@ -47,8 +47,8 @@ namespace perlin::replay {
 #endif
 #include <windows.h>
 #else
+#include "util/BrokenPipe.hpp"
 #include <cerrno>
-#include <sys/types.h>
 #include <csignal>
 #include <fcntl.h>
 #include <sys/types.h>
@@ -59,6 +59,7 @@ namespace perlin::replay {
 namespace perlin::replay {
     namespace {
         constexpr size_t kOutputCap = 64 * 1024;
+        constexpr size_t kReadBufferBytes = 4096;
     }
 
     struct Process::Impl {
@@ -77,6 +78,18 @@ namespace perlin::replay {
         int stdinFd = -1;
         int outFd = -1;
 #endif
+        void FinishReader() {
+            if (reader.joinable())
+                reader.join();
+#ifdef _WIN32
+            CloseHandle(outRead);
+            outRead = nullptr;
+#else
+            close(outFd);
+            outFd = -1;
+#endif
+        }
+
         void Append(const char* data, size_t n) {
             std::lock_guard<std::mutex> lk(outMutex);
             out.append(data, n);
@@ -189,10 +202,10 @@ namespace perlin::replay {
         impl->started = true;
         Impl* raw = impl.get();
         impl->reader = std::thread([raw] {
-            char buf[4096];
+            char buffer[kReadBufferBytes];
             DWORD n = 0;
-            while (ReadFile(raw->outRead, buf, sizeof buf, &n, nullptr) && n > 0)
-                raw->Append(buf, n);
+            while (ReadFile(raw->outRead, buffer, sizeof buffer, &n, nullptr) && n > 0)
+                raw->Append(buffer, n);
         });
         return true;
     }
@@ -236,10 +249,7 @@ namespace perlin::replay {
         impl->exitCode = GetExitCodeProcess(impl->process, &code) ? static_cast<int>(code) : -1;
         CloseHandle(impl->process);
         impl->process = nullptr;
-        if (impl->reader.joinable())
-            impl->reader.join();
-        CloseHandle(impl->outRead);
-        impl->outRead = nullptr;
+        impl->FinishReader();
         impl->waited = true;
         return impl->exitCode;
     }
@@ -248,33 +258,13 @@ namespace perlin::replay {
         if (impl->started && !impl->waited && impl->process)
             TerminateProcess(impl->process, 1);
     }
-#elif defined(__EMSCRIPTEN__)
-    bool Process::Start(const std::vector<std::string>&, bool, std::string& error) {
-        error = "starting programs is not supported on this platform";
-        return false;
-    }
-    bool Process::Running() {
-        return false;
-    }
-    bool Process::WriteStdin(const void*, size_t) {
-        return false;
-    }
-    void Process::CloseStdin() {}
-    int Process::Wait() {
-        return -1;
-    }
-    void Process::Kill() {}
 #else
     bool Process::Start(const std::vector<std::string>& argv, bool pipeStdin, std::string& error) {
         if (argv.empty()) {
             error = "no command";
             return false;
         }
-        static bool sigpipeIgnored = [] {
-            std::signal(SIGPIPE, SIG_IGN);
-            return true;
-        }();
-        (void)sigpipeIgnored;
+        IgnoreBrokenPipeSignal();
         int outPipe[2] = {-1, -1}, inPipe[2] = {-1, -1};
         if (pipe(outPipe) != 0) {
             error = "pipe failed";
@@ -298,12 +288,12 @@ namespace perlin::replay {
         }
         if (pid == 0) {
             if (pipeStdin) {
-                dup2(inPipe[0], 0);
+                dup2(inPipe[0], STDIN_FILENO);
                 close(inPipe[0]);
                 close(inPipe[1]);
             }
-            dup2(outPipe[1], 1);
-            dup2(outPipe[1], 2);
+            dup2(outPipe[1], STDOUT_FILENO);
+            dup2(outPipe[1], STDERR_FILENO);
             close(outPipe[0]);
             close(outPipe[1]);
             execvp(args[0], args.data());
@@ -318,12 +308,12 @@ namespace perlin::replay {
         impl->started = true;
         Impl* raw = impl.get();
         impl->reader = std::thread([raw] {
-            char buf[4096];
+            char buffer[kReadBufferBytes];
             for (;;) {
-                const ssize_t n = read(raw->outFd, buf, sizeof buf);
+                const ssize_t n = read(raw->outFd, buffer, sizeof buffer);
                 if (n <= 0)
                     break;
-                raw->Append(buf, static_cast<size_t>(n));
+                raw->Append(buffer, static_cast<size_t>(n));
             }
         });
         return true;
@@ -333,17 +323,14 @@ namespace perlin::replay {
         if (!impl->started || impl->waited)
             return false;
         int status = 0;
-        const pid_t r = waitpid(impl->pid, &status, WNOHANG);
-        if (r == 0)
+        const pid_t result = waitpid(impl->pid, &status, WNOHANG);
+        if (result == 0)
             return true;
-        if (r == impl->pid) {
+        if (result == impl->pid) {
             impl->exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
             impl->waited = true;
             CloseStdin();
-            if (impl->reader.joinable())
-                impl->reader.join();
-            close(impl->outFd);
-            impl->outFd = -1;
+            impl->FinishReader();
         }
         return false;
     }
@@ -381,10 +368,7 @@ namespace perlin::replay {
         int status = 0;
         while (waitpid(impl->pid, &status, 0) < 0 && errno == EINTR) {}
         impl->exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-        if (impl->reader.joinable())
-            impl->reader.join();
-        close(impl->outFd);
-        impl->outFd = -1;
+        impl->FinishReader();
         impl->waited = true;
         return impl->exitCode;
     }
@@ -396,18 +380,18 @@ namespace perlin::replay {
 #endif
 
     std::string RunCapture(const std::vector<std::string>& argv, int* exitCode) {
-        Process p;
+        Process process;
         std::string error;
-        if (!p.Start(argv, false, error)) {
+        if (!process.Start(argv, false, error)) {
             if (exitCode)
                 *exitCode = -1;
             return {};
         }
-        const int code = p.Wait();
+        const int code = process.Wait();
         if (exitCode)
             *exitCode = code;
-        return p.Output();
+        return process.Output();
     }
 }
 
-#endif // PERLIN_UWP
+#endif

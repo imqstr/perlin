@@ -13,12 +13,27 @@ SAMPLER2DARRAY(s_atlas3, 88, 89);
 SAMPLER2DARRAY(s_atlas4, 90, 91);
 #endif
 
+// Devices with fewer than 2048 texture layers keep a square of tiles in every layer.
+// Wrap inside the tile here, since the sampler can only wrap the whole layer.
+float3 perlinAtlasPlace(float2 uv, float index)
+{
+    [branch] if (u_atlasGrid.x <= 1.0)
+        return float3(uv, index);
+    float layer = floor(index / u_atlasGrid.z);
+    float cell = index - layer * u_atlasGrid.z;
+    float row = floor(cell * u_atlasGrid.y);
+    float2 corner = float2(cell - row * u_atlasGrid.x, row);
+    // Half a texel from the edge is still the same texel in every nearest-filtered mip.
+    float margin = 0.5 * u_textureInfo.x;
+    return float3((corner + clamp(frac(uv), margin, 1.0 - margin)) * u_atlasGrid.y, layer);
+}
+
 float4 perlinAtlasLod(float3 uvl, float lod)
 {
 
     float tile = floor(uvl.z + 0.5);
     float page = floor(tile * (1.0 / PERLIN_ATLAS_PAGE_LAYERS));
-    float3 local = float3(uvl.xy, tile - page * PERLIN_ATLAS_PAGE_LAYERS);
+    float3 local = perlinAtlasPlace(uvl.xy, tile - page * PERLIN_ATLAS_PAGE_LAYERS);
 #ifdef PERLIN_INDEXED_ATLAS
     return perlinAtlasPages[NonUniformResourceIndex(perlinAtlasPageIndex(page))].SampleLevel(s_atlas_s, local, lod);
 #else
@@ -32,20 +47,25 @@ float4 perlinAtlasLod(float3 uvl, float lod)
 #endif
 }
 
-// Choose the atlas page once for all four rotated-grid taps. The previous
-// four helper calls could each expand to a four-page texture-selection tree.
-// Select the page once; share the first two taps between the normal and
-// paired paths. Paired paths retain the original four-term addition order.
+// Share the first fetch even with single-texel lanes. In that case all
+// rotated offsets resolve to the same address in both contributing mips.
+// In two-address lanes reconstruct the four terms in their original order.
 #define PERLIN_ROTATED_TAPS(tex, samp) { \
-    float4 a = tex.SampleLevel(samp, float3(uv + float2(0.125, 0.375) * pixelSize, local), lod); \
-    float4 b = tex.SampleLevel(samp, float3(uv + float2(-0.125, -0.375) * pixelSize, local), lod); \
-    [branch] if (tapPattern == 2) return (a + b + a + b) * 0.25; \
-    [branch] if (tapPattern == 3) return (a + b + b + a) * 0.25; \
-    float4 c = tex.SampleLevel(samp, float3(uv + float2(0.375, -0.125) * pixelSize, local), lod); \
-    float4 d = tex.SampleLevel(samp, float3(uv + float2(-0.375, 0.125) * pixelSize, local), lod); \
+    float4 a = tex.SampleLevel(samp, perlinAtlasPlace(uv + float2(0.125, 0.375) * pixelSize, local), lod); \
+    [branch] if (tapPattern == 1) return a; \
+    float4 b = tex.SampleLevel(samp, perlinAtlasPlace(uv + second * pixelSize, local), lod); \
+    [branch] if (tapPattern != 0) { \
+        float4 term2 = (tapPattern == 4 || tapPattern == 5) ? a : b; \
+        float4 term3 = (tapPattern & 1) != 0 ? b : a; \
+        float4 term4 = (tapPattern == 2 || tapPattern == 4 || tapPattern == 7) ? b : a; \
+        return (a + term2 + term3 + term4) * 0.25; } \
+    float4 c = tex.SampleLevel(samp, perlinAtlasPlace(uv + float2(0.375, -0.125) * pixelSize, local), lod); \
+    float4 d = tex.SampleLevel(samp, perlinAtlasPlace(uv + float2(-0.375, 0.125) * pixelSize, local), lod); \
     return (a + b + c + d) * 0.25; }
 float4 perlinAtlasRgss(float2 uv, float layer, float pixelSize, float lod, int tapPattern)
 {
+    float2 second = tapPattern == 4 ? float2(-0.375, 0.125) :
+                    tapPattern == 5 ? float2(0.375, -0.125) : float2(-0.125, -0.375);
     float tile = floor(layer + 0.5);
     float page = floor(tile * (1.0 / PERLIN_ATLAS_PAGE_LAYERS));
     float local = tile - page * PERLIN_ATLAS_PAGE_LAYERS;
@@ -64,11 +84,12 @@ float4 perlinAtlasRgss(float2 uv, float layer, float pixelSize, float lod, int t
 float4 perlinAtlas(float3 uvl)
 {
 
-    float2 gx = ddx(uvl.xy);
-    float2 gy = ddy(uvl.xy);
+    float scale = u_atlasGrid.x > 1.0 ? u_atlasGrid.y : 1.0;
+    float2 gx = ddx(uvl.xy) * scale;
+    float2 gy = ddy(uvl.xy) * scale;
     float tile = floor(uvl.z + 0.5);
     float page = floor(tile * (1.0 / PERLIN_ATLAS_PAGE_LAYERS));
-    float3 local = float3(uvl.xy, tile - page * PERLIN_ATLAS_PAGE_LAYERS);
+    float3 local = perlinAtlasPlace(uvl.xy, tile - page * PERLIN_ATLAS_PAGE_LAYERS);
 #ifdef PERLIN_INDEXED_ATLAS
     return perlinAtlasPages[NonUniformResourceIndex(perlinAtlasPageIndex(page))].SampleGrad(s_atlas_s, local, gx, gy);
 #else

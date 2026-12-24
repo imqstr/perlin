@@ -30,4 +30,19 @@ namespace perlin {
         std::lock_guard lock(mutex);
         return dirs;
     }
+
+    void ServerPacks::SetLocal(std::vector<std::string> folders) {
+        std::lock_guard lock(mutex);
+        if (folders == local)
+            return;
+        local = std::move(folders);
+        localGeneration++;
+    }
+
+    std::vector<std::string> ServerPacks::Overlays() const {
+        std::lock_guard lock(mutex);
+        std::vector<std::string> all = local;
+        all.insert(all.end(), dirs.begin(), dirs.end());
+        return all;
+    }
 }

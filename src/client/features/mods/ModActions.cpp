@@ -1,36 +1,30 @@
-#include "client/systems/config/AntiAliasing.hpp"
-#include "client/features/mods/ModsInternal.hpp"
-#include "client/systems/renderer/chunk/BlockColours.hpp"
-#include "client/systems/renderer/LevelRenderer.hpp"
-#include "client/systems/resources/ServerPacks.hpp"
-#include <filesystem>
-#include <thread>
+#include "client/screen/PauseNavigation.hpp"
 #include "client/features/mods/ModHost.hpp"
-#if PERLIN_API_REVISION >= 8
-#include <perlin/peer_api.hpp>
-#endif
-
-#include "client/systems/i18n/Lang.hpp"
-#include "client/systems/bindings/Keys.hpp"
-#include "client/systems/mods/ModManager.hpp"
-#include "client/systems/player/BlockDestroy.hpp"
+#include "client/features/mods/ModTiming.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
-#include "client/systems/model/BlockEntities.hpp"
-#include "client/systems/sprites/UiAssets.hpp"
+#include "client/systems/config/UiExperiments.hpp"
+#include "client/systems/mods/ModManager.hpp"
 #include "client/systems/player/Interaction.hpp"
-#include "client/systems/resources/ShaderPack.hpp"
 #include "client/systems/text/FormatCodes.hpp"
-#include "util/JsonValue.hpp"
 #include "client/systems/text/McFont.hpp"
-#include "network/Transport.hpp"
-#include "world/level/block/BlockPalette.hpp"
 #include "util/Paths.hpp"
+#include "world/level/block/Blocks.hpp"
+#include <perlin/peer_api.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
-#include <functional>
-#include <unordered_map>
-#include "util/Platform.hpp"
+#include <filesystem>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+#ifdef _WIN32
+#undef CopyFile
+#undef MoveFile
+#undef PlaySound
+#endif
 
 namespace perlin {
     using abi::Status;
@@ -79,9 +73,9 @@ namespace perlin {
             const abi::InputOverrideState s = r.read<abi::InputOverrideState>();
             if (!r.Ok())
                 return Status::BadArguments;
-            const auto until = std::chrono::steady_clock::now() +
-                               std::chrono::milliseconds(std::clamp(s.ticks, 0, 200) * 50);
-            const auto epoch = std::chrono::steady_clock::time_point{};
+            const auto until =
+                Clock::now() + mods::kHostTick * std::clamp(s.ticks, 0, mods::kMaxOverrideTicks);
+            const auto epoch = TimePoint{};
             deps.inputManager.Hold(Action::Forward, s.forward > 0.3f ? until : epoch);
             deps.inputManager.Hold(Action::Back, s.forward < -0.3f ? until : epoch);
             deps.inputManager.Hold(Action::Right, s.strafe > 0.3f ? until : epoch);
@@ -121,7 +115,6 @@ namespace perlin {
             return Status::Ok;
         });
 
-#if PERLIN_API_REVISION >= 8
         scope.Handle<Op::RemoteApiGet>([this](CallContext&) {
             abi::RemoteApiInfo out;
             out.revision = modLive ? remoteApiRevision.load() : 0;
@@ -129,7 +122,6 @@ namespace perlin {
             out.features = ::perlin::peer_api::Features(out.revision);
             return out;
         });
-#endif
         scope.Register(Op::ModChannelSend, [this](CallContext&, abi::Reader& r, abi::Writer&) {
             const abi::ModChannelMessage m = r.read<abi::ModChannelMessage>();
             if (!r.Ok() || m.channel.empty() || m.channel.size() > 64 || m.body.size() > 65536 ||
@@ -176,6 +168,10 @@ namespace perlin {
             const int32_t ms = r.get<int32_t>();
             if (!r.Ok() || text.size() > 256)
                 return Status::BadArguments;
+            if (ui::UiExperiments() && deps.notifications) {
+                deps.notifications->Push("Plugin", text, ui::NoticeKind::Plugin, ms);
+                return Status::Ok;
+            }
             modToastText = text;
             modToastUntil =
                 std::chrono::steady_clock::now() + std::chrono::milliseconds(std::clamp(ms, 100, 30000));
@@ -219,16 +215,23 @@ namespace perlin {
                 return Status::Unavailable;
             static const int kOff[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                            {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
+            const BlockRegistry& palette = BlockRegistry::Instance();
             const auto nameAt = [&](int bx, int by, int bz) {
                 bool loaded = false;
                 const uint16_t id = modLive->NetLevel().GetBlock(bx, by, bz, loaded);
-                return loaded ? BlockPalette::Instance().Name(id) : std::string();
+                return loaded ? palette.Name(id) : std::string();
             };
-            const ui::HudItem& held = deps.hudState.hotbar[std::clamp(deps.hudState.selectedSlot, 0, 8)];
+            const ui::HudItem& held = deps.player.Equipped().held();
             int clicked[3] = {x, y, z};
+            bool clickedLoaded = false;
+            const uint16_t clickedId = modLive->NetLevel().GetBlock(x, y, z, clickedLoaded);
+            const std::string clickedName = clickedLoaded ? palette.Name(clickedId) : std::string();
             const blockuse::Result use = blockuse::Classify(
-                nameAt(x, y, z), nameAt(x + kOff[face][0], y + kOff[face][1], z + kOff[face][2]), clicked,
-                face, !held.Empty(), !held.Empty() && held.blockRuntimeId != 0, deps.player.Sneaking());
+                clickedName,
+                blockuse::TakesUse(clickedName, palette.StateInt(clickedId, "respawn_anchor_charge", 0),
+                                   held.name),
+                nameAt(x + kOff[face][0], y + kOff[face][1], z + kOff[face][2]), clicked, face, !held.Empty(),
+                !held.Empty() && held.blockRuntimeId != 0, deps.player.SneakHeld());
             const float click[3] = {0.5f, 0.5f, 0.5f};
             const float eye[3] = {deps.camera.x, deps.camera.y, deps.camera.z};
             int dest[3];
@@ -375,7 +378,7 @@ namespace perlin {
             const uint32_t id = r.get<uint32_t>();
             if (!r.Ok())
                 return Status::BadArguments;
-            const char* name = GameSession::PacketName(id);
+            const char* name = proto::PacketName(id);
             const std::string text = name ? name : "";
             w.raw(text.data(), text.size());
             return Status::Ok;
@@ -422,26 +425,26 @@ namespace perlin {
             const auto screen = r.read<abi::Screen>();
             if (!r.Ok())
                 return Status::BadArguments;
-            int view = 0;
+            int view = pause_view::kMenu;
             switch (screen) {
             case abi::Screen::Pause:
-                view = 0;
+                view = pause_view::kMenu;
                 break;
             case abi::Screen::Options:
-                view = 1;
+                view = pause_view::kOptions;
                 break;
             case abi::Screen::Mods:
-                view = 4;
+                view = pause_view::kMods;
                 break;
             case abi::Screen::Wardrobe:
-                view = 5;
+                view = pause_view::kWardrobe;
                 break;
             default:
                 return Status::BadArguments;
             }
             scope.PostMain([this, view] {
                 deps.uiRequest.openView = view;
-                deps.uiRequest.openPage = 0;
+                deps.uiRequest.openPage = options_page::kMain;
                 deps.uiRequest.settingsFor.clear();
             });
             return Status::Ok;
@@ -456,8 +459,8 @@ namespace perlin {
             if (!deps.manager.HasSettings(target))
                 return Status::NotFound;
             scope.PostMain([this, target] {
-                deps.uiRequest.openView = 1;
-                deps.uiRequest.openPage = 11;
+                deps.uiRequest.openView = pause_view::kOptions;
+                deps.uiRequest.openPage = options_page::kModSettings;
                 deps.uiRequest.settingsFor = target;
             });
             return Status::Ok;

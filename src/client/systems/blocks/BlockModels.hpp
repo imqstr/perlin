@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -18,6 +19,8 @@ namespace perlin {
         float pos[4][3];
         float uv[4][2];
         int tile = 0;
+        // A negative value inherits the block's ambient occlusion exponent.
+        float aoExponent = -1.0f;
     };
 
     struct ModelEntry {
@@ -37,7 +40,7 @@ namespace perlin {
 
     public:
         bool Load(const std::string& path);
-        bool LoadFromMemory(const std::string& bytes);
+        bool LoadFromMemory(std::string_view bytes);
         bool Loaded() const {
             return loaded;
         }

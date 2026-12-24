@@ -1,4 +1,6 @@
 #pragma once
+#include "protocol/Version.hpp"
+
 #include <cstdint>
 #include <chrono>
 #include <cstddef>
@@ -6,13 +8,6 @@
 #include <vector>
 
 namespace perlin {
-
-    constexpr int kBedrockProtocol = 2259;
-    constexpr const char* kBedrockVersion = "1.26.70";
-    constexpr int kPreviousBedrockProtocol = 2225;
-    constexpr const char* kPreviousBedrockVersion = "1.26.60";
-    constexpr int kOldestBedrockProtocol = 944;
-
     struct NetherNetServerInfo {
         std::string name{};
         int protocol = 0;
@@ -28,6 +23,11 @@ namespace perlin {
     using NetworkClock = std::chrono::steady_clock;
     struct ReceivedBatch {
         std::vector<uint8_t> bytes;
+        NetworkClock::time_point received{};
+    };
+    struct Packet {
+        uint32_t id = 0;
+        std::vector<uint8_t> body;
         NetworkClock::time_point received{};
     };
     struct TransportStats {
@@ -60,6 +60,18 @@ namespace perlin {
         virtual bool WaitForData(std::chrono::milliseconds) {
             return false;
         }
+        // A transport inside one process hands over whole packets instead of batches.
+        virtual bool CarriesPackets() const {
+            return false;
+        }
+        virtual bool SendPacket(Packet) {
+            return false;
+        }
+        virtual bool TryReceivePacket(Packet&) {
+            return false;
+        }
+        // How many received chunk packets still wait to be decoded.
+        virtual void SetChunkBacklog(size_t) {}
         virtual TransportStats Stats() const {
             return {};
         }

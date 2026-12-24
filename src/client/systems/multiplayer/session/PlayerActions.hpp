@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/systems/multiplayer/MoveInput.hpp"
+#include <array>
 #include <cstdint>
 
 namespace perlin::session {
@@ -14,7 +15,10 @@ namespace perlin::session {
         virtual bool SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3],
                                         const float eye[3], int use, const int dest[3],
                                         bool repeat = false) = 0;
+        // The use button is up again after a click on a block.
+        virtual void EndItemUseOn() {}
         virtual bool SendUseItemInAir(const float eye[3], bool held) = 0;
+        virtual bool SendSpearAttack(const float eye[3], const float aimPoint[3]) = 0;
         virtual bool SendReleaseItem(const float eye[3]) = 0;
         virtual bool SendAttackEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]) = 0;
         virtual bool SendInteractEntity(uint64_t targetRuntimeId, const float eye[3],
@@ -24,6 +28,8 @@ namespace perlin::session {
         virtual bool SendPickEntity(uint64_t runtimeId) = 0;
         virtual bool SendCreditsFinished() = 0;
         virtual bool DropSelected(int count) = 0;
+        // What the crosshair rests on in this tick, or zero.
+        virtual void PointAt(uint64_t, const std::array<float, 3>&) {}
 
     protected:
         ~PlayerActions() = default;

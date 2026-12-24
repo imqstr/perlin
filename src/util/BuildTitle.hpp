@@ -1,9 +1,7 @@
 #pragma once
 #include <string>
 #include <string_view>
-#ifndef PERLIN_VERSION
-#define PERLIN_VERSION "unknown"
-#endif
+#include "util/Version.hpp"
 #ifndef PERLIN_BUILD_CHANNEL
 #define PERLIN_BUILD_CHANNEL "dev"
 #endif

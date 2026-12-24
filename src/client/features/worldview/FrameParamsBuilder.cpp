@@ -5,25 +5,25 @@
 #include "client/systems/hand/JumpTilt.hpp"
 #include "client/systems/renderer/WeatherVisuals.hpp"
 #include "client/features/worldview/FrameParamsBuilder.hpp"
+#include "client/features/interaction/PlayerInteraction.hpp"
+#include "client/features/worldview/LocalPlayerView.hpp"
+#include "client/systems/sprites/ItemData.hpp"
 #include "client/ui/GuiScale.hpp"
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/gtc/constants.hpp>
 #include <algorithm>
 #include <cmath>
-#include "util/Log.hpp"
-#include "util/Env.hpp"
 
 namespace perlin::worldview {
     FrameParamsBuilder::FrameParamsBuilder(Deps d)
-        : uiAssets(d.uiAssets), serverPacks(d.serverPacks), debugOverlay(d.debugOverlay), modHost(d.modHost),
-          replayStudio(d.replayStudio), view(d.view), options(d.options), renderer(d.renderer),
-          levelRenderer(d.levelRenderer), hud(d.hud), hudState(d.hudState), fogDefs(d.fogDefs),
-          fgActive(d.fgActive), camera(d.camera), player(d.player), blockLight(d.blockLight),
-          tickDebt(d.tickDebt), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel),
-          thunderLevel(d.thunderLevel), previousThunderLevel(d.previousThunderLevel), loop(d.loop),
-          hudPartial(d.hudPartial), shaderPackCache(d.shaderPackCache), replayCtl(d.replayCtl),
-          session(d.session), sessionReady(d.sessionReady), menuOpen(std::move(d.menuOpen)) {}
+        : serverPacks(d.serverPacks), debugOverlay(d.debugOverlay), modHost(d.modHost),
+          replayStudio(d.replayStudio), view(d.view), options(d.options), fogDefs(d.fogDefs),
+          camera(d.camera), player(d.player), blockLight(d.blockLight), rainLevel(d.rainLevel),
+          previousRainLevel(d.previousRainLevel), thunderLevel(d.thunderLevel),
+          previousThunderLevel(d.previousThunderLevel), shaderPackCache(d.shaderPackCache),
+          replayCtl(d.replayCtl) {}
 
-    void FrameParamsBuilder::PrepareView(FrameContext& f) {
+    void FrameParamsBuilder::PrepareView(FrameContext& f, const Stage& stage) {
         auto& live = f.live;
         auto& worldTicks = f.worldTicks;
         auto& partial = f.partial;
@@ -36,9 +36,8 @@ namespace perlin::worldview {
         auto& frustum = f.frustum;
         auto& eye = f.eye;
         auto& graphics = f.graphics;
-        auto& damage = loop->damage;
-        partial = static_cast<float>(tickDebt);
-        hudPartial = partial;
+        auto& damage = stage.loop.damage;
+        f.handPartial = f.replayTicks ? static_cast<float>(replayStudio.ActorPartialTick()) : partial;
         rain = glm::mix(previousRainLevel, rainLevel, partial);
         thunder = glm::mix(previousThunderLevel, thunderLevel, partial) * rain;
         modHost.ModClientWeather(rain, thunder);
@@ -56,13 +55,65 @@ namespace perlin::worldview {
         if (live)
             envIn.dimension = static_cast<Dimension>(std::clamp(live->World().DimensionId(), 0, 2));
         dimension = envIn.dimension;
-        env = SampleEnvironment(envIn);
+        const auto* tints = options.BedrockRendering() && stage.levelRenderer.Tints().Ready()
+                                ? &stage.levelRenderer.Tints()
+                                : nullptr;
+        if (live || (stage.loop.preview && tints)) {
+            const std::string_view root =
+                tints ? std::string_view(tints->ResourceRoot()) : std::string_view{};
+            if (root != fogRoot || std::chrono::steady_clock::now() - fogCheck > std::chrono::seconds(2)) {
+                fogCheck = std::chrono::steady_clock::now();
+                fogRoot = root;
+                auto dirs = serverPacks.Overlays();
+                if (!fogRoot.empty())
+                    dirs.insert(dirs.begin(), fogRoot);
+                fogDefs.Configure(dirs);
+                // Hud::Update already observes server pack generations. A second
+                // invalidation here discarded the newly prepared textures and item index.
+            }
+        }
+        f.biomeFog = {};
+        f.fogType = f.eyeInLava ? FogType::Lava : f.underwater ? FogType::Water : FogType::Air;
+        if (options.BedrockRendering()) {
+            if (f.eyeInLava && live && live->Camera().PlayerEffectsEnabled()) {
+                for (const auto& effect : live->Player().EffectsAt(live->Movement().LastAuthTick()))
+                    if (effect.id == 12)
+                        f.fogType = FogType::LavaResistance;
+            } else if (f.eyeInPowderSnow) {
+                f.fogType = FogType::PowderSnow;
+            } else if (f.fogType == FogType::Air && rain > 0 && dimension == Dimension::Overworld &&
+                       f.eyePrecipitation != 0) {
+                f.fogType = FogType::Weather;
+            }
+        }
+        if (tints) {
+            const auto* biome = tints->Appearance(f.eyeBiome);
+            if (biome && biome->sky)
+                envIn.biomeSkyColor = glm::make_vec3(biome->sky->data());
+            if (biome && !biome->fog.empty() && (live || stage.loop.preview)) {
+                f.biomeFog = fogDefs.Resolve({biome->fog}, f.fogType);
+                if (f.fogType == FogType::Air || f.fogType == FogType::Weather) {
+                    // Only the environment pass should apply time of day to biome air color.
+                    envIn.biomeFogColor = f.biomeFog.color;
+                    f.biomeFog.color.reset();
+                } else {
+                    envIn.biomeFogColor = fogDefs.Resolve({biome->fog}, FogType::Air).color;
+                }
+            }
+        }
+        env = environment.Sample(envIn);
+        if (options.BedrockRendering() && dimension == Dimension::Overworld) {
+            const auto sky = SampleBedrockSky(worldTicks);
+            env.sunAngle = env.starAngle = sky.angle;
+            env.moonAngle = sky.angle + glm::pi<float>();
+            env.sunriseColor = sky.horizon;
+        }
         const bool playerEffects = !live || live->Camera().PlayerEffectsEnabled();
 
         glm::mat4 cameraBob(1.0f), handBob(1.0f), jumpMatrix(1.0f);
         const auto& hand = modHost.ModHand();
         const bool bedrockHands = !anim::ClassicFirstPerson(options.bedrockAnimations);
-        const bool firstPersonEffects = live && playerEffects &&
+        const bool firstPersonEffects = live && playerEffects && !f.bedrockSleepTime &&
                                         camera.mode == PerspectiveMode::FirstPerson &&
                                         !modHost.CameraDetachActive();
         if (firstPersonEffects) {
@@ -72,29 +123,23 @@ namespace perlin::worldview {
                 cameraBob = BobViewMatrix(bob, alpha, hand.bobStrength);
                 handBob = cameraBob;
                 if (bedrockHands) {
-                    const float distance = std::lerp(bob.bedrockDistO, bob.bedrockDist, alpha);
-                    const float handAmount = std::lerp(bob.oBob, bob.bob, alpha) * hand.bobStrength;
-                    handBob = glm::translate(
-                        glm::mat4(1),
-                        entity::bedrock::HandBob(distance * entity::bedrock::kWalkDistanceScale, handAmount));
-                }
-                if (bedrockHands && options.bedrockAnimations) {
-                    const float distance = bob.bedrockDist + (bob.bedrockDist - bob.bedrockDistO) * alpha;
+                    const float distance = bob.BedrockDistance(alpha);
                     const float amount = std::lerp(bob.bedrockBobO, bob.bedrockBob, alpha) * hand.bobStrength;
-                    cameraBob = entity::bedrock::CameraBob(distance * entity::bedrock::kWalkDistanceScale,
-                                                           amount, camera.pitch);
+                    handBob = entity::bedrock::HandView(distance, amount);
+                    if (options.bedrockAnimations)
+                        cameraBob = entity::bedrock::CameraBob(distance, amount, camera.pitch);
                 }
             }
             const float pitch = jump_tilt::Angle(options.jumpTilt, bob.oPitch, bob.pitch, alpha);
             jumpMatrix = glm::rotate(glm::mat4(1.0f), glm::radians(pitch), glm::vec3(1, 0, 0));
         }
         const glm::mat4 hurtMatrix =
-            sessionReady && playerEffects ? damage.ViewMatrix(partial, options.damageTilt) : glm::mat4(1.0f);
+            live && playerEffects ? damage.ViewMatrix(partial, options.damageTilt) : glm::mat4(1.0f);
         camera.viewEffect = hurtMatrix * (hand.bobCamera ? cameraBob : glm::mat4(1.0f)) * jumpMatrix;
-        if (sessionReady && session) {
-            camera.viewEffect = session->Camera().ShakeMatrix() * camera.viewEffect;
-            if (session->Camera().PoseActive()) {
-                const float roll = session->Camera().Pose().roll;
+        if (live) {
+            camera.viewEffect = live->Camera().ShakeMatrix() * camera.viewEffect;
+            if (live->Camera().PoseActive()) {
+                const float roll = live->Camera().Pose().roll;
                 camera.viewEffect =
                     glm::rotate(glm::mat4(1.0f), glm::radians(roll), glm::vec3(0, 0, 1)) * camera.viewEffect;
             }
@@ -115,6 +160,10 @@ namespace perlin::worldview {
                                     camera.viewEffect;
         }
         modHost.ApplyModCamera(camera.fov, camera.viewEffect);
+        // Server and mod cameras can supply an absolute FOV. Magnify the
+        // resolved lens once, before both projection and frustum extraction.
+        if (!replayCtl.Playing())
+            camera.fov = stage.loop.zoom.Fov(camera.fov);
         viewProjection = camera.ViewProjection();
         {
             std::lock_guard lock(modHost.modAdv.mutex);
@@ -125,9 +174,8 @@ namespace perlin::worldview {
         graphics = GraphicsSettings::From(options);
     }
 
-    FogState FrameParamsBuilder::ComputeFrameFog(FrameContext& f) {
+    FogState FrameParamsBuilder::ComputeFrameFog(FrameContext& f, const Stage& stage) {
         auto& live = f.live;
-        auto& worldTicks = f.worldTicks;
         auto& underwater = f.underwater;
         auto& eyeInLava = f.eyeInLava;
         auto& eyeBiome = f.eyeBiome;
@@ -136,20 +184,19 @@ namespace perlin::worldview {
         auto& env = f.env;
         auto& eye = f.eye;
         auto& graphics = f.graphics;
-        auto& preview = loop->preview;
-        auto& waterVisionTime = loop->waterVisionTime;
+        auto& preview = stage.loop.preview;
+        auto& waterVisionTime = stage.loop.waterVisionTime;
         FogInput fogInput;
-        fogInput.renderDistanceChunks =
-            levelRenderer ? levelRenderer->EffectiveDistance() : options.renderDistance;
+        fogInput.renderDistanceChunks = stage.levelRenderer.EffectiveDistance();
         fogInput.cloudRangeChunks = graphics.cloudRange;
         fogInput.forward = camera.Direction();
         fogInput.cameraY = eye.y;
-        if (session && session->World().Flat())
+        if (live && live->World().Flat())
             fogInput.voidDarknessOnsetRange = 1.0f;
         fogInput.rain = rain;
         fogInput.thunder = thunder;
         fogInput.rainFogMultiplier =
-            weather_visuals::RainFog(rain, loop->handSky, f.dimension == Dimension::Overworld);
+            weather_visuals::RainFog(rain, stage.loop.handSky, f.dimension == Dimension::Overworld);
         fogInput.underwater = underwater;
         fogInput.inLava = eyeInLava;
         if (underwater) {
@@ -177,25 +224,10 @@ namespace perlin::worldview {
                 fogInput.waterFogEndScale = 0.85f;
         }
         FogState fog = ComputeFog(env, fogInput);
-        if (sessionReady && session) {
-            if (std::chrono::steady_clock::now() - fogCheck > std::chrono::seconds(2)) {
-                fogCheck = std::chrono::steady_clock::now();
-                fogDefs.Configure(serverPacks.Directories());
-                std::string key;
-                for (const std::string& d : serverPacks.Directories())
-                    key += d + "|";
-                if (key != hudPackKey) {
-                    hudPackKey = key;
-                    uiAssets.ClearItemCache();
-                    if (hud)
-                        hud->Reload();
-                }
-            }
-            const std::vector<std::string> fogStack = session->Camera().FogStack();
-            if (!fogStack.empty()) {
-                const FogMedium m = fogDefs.Resolve(fogStack, fogInput.inLava       ? 2
-                                                              : fogInput.underwater ? 1
-                                                                                    : 0);
+        if (live || (preview && options.BedrockRendering())) {
+            const auto fogStack = live ? live->Camera().FogStack() : std::vector<std::string>{};
+            if (!fogStack.empty() || f.biomeFog.color || f.biomeFog.start || f.biomeFog.end) {
+                const FogMedium m = fogDefs.Resolve(fogStack, f.fogType, f.biomeFog);
                 const float distance = static_cast<float>(fogInput.renderDistanceChunks * 16);
                 if (m.start && m.end) {
                     const float scale = m.relative ? distance : 1.0f;
@@ -240,33 +272,24 @@ namespace perlin::worldview {
             if (scene.fogColor > 0 && scene.fogColor < 6)
                 fog.color = glm::vec4(colors[scene.fogColor], fog.color.w);
         }
-        if (preview) {
-            if (once++ == 20)
-                Log("preview", "fog env {}..{} rd {}..{} sky {} rdchunks {} ticks {} sun {}",
-                    fog.environmentalStart, fog.environmentalEnd, fog.renderDistanceStart,
-                    fog.renderDistanceEnd, fog.skyEnd, options.renderDistance, worldTicks, env.sunAngle);
-        }
         return fog;
     }
 
-    void FrameParamsBuilder::CollectDynamicLights(FrameContext& f) {
+    void FrameParamsBuilder::CollectDynamicLights(FrameContext& f, const Stage& stage) {
         auto& live = f.live;
         auto& dyn = f.dyn;
         auto& dynMode = f.dynMode;
-        auto& previewLevel = loop->previewLevel;
-        auto& frameEntities = loop->frameEntities;
+        auto& previewLevel = stage.loop.previewLevel;
+        auto& frameEntities = stage.loop.frameEntities;
         dynMode = options.dynamicLights == "fancy" ? 2 : options.dynamicLights == "fast" ? 1 : 0;
-        if (const char* dl = PERLIN_ENV("PERLIN_DYNLIGHTS"))
-            dynMode = std::string(dl) == "fancy" ? 2 : std::string(dl) == "fast" ? 1 : 0;
         if (dynMode && (live || previewLevel)) {
             const std::vector<entity::Entity>& lightEntities = frameEntities;
             for (const entity::Entity& le : lightEntities)
                 if (!le.isSelf || replayCtl.Playing())
                     dynlight::Collect(le, dyn);
-            if (!replayCtl.Playing() && hudState.mode != ui::GameMode::Spectator) {
-                const int own = std::max(
-                    dynlight::ItemLevel(hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)].name),
-                    dynlight::ItemLevel(hudState.offhand.name));
+            if (!replayCtl.Playing() && interaction::SessionGameMode(live) != ui::GameMode::Spectator) {
+                const int own = std::max(dynlight::ItemLevel(player.Equipped().held().name),
+                                         dynlight::ItemLevel(player.Equipped().offhand.name));
                 if (own > 0) {
                     const auto& p = player.State();
                     const glm::dvec3 origin = live ? glm::dvec3(p.x, p.y + 1.25, p.z)
@@ -285,21 +308,23 @@ namespace perlin::worldview {
         }
     }
 
-    void FrameParamsBuilder::BuildFrameParams(FrameContext& f) {
-        const FogState fog = ComputeFrameFog(f);
-        CollectDynamicLights(f);
-        FillSettingsParams(f);
+    void FrameParamsBuilder::BuildFrameParams(FrameContext& f, const Stage& stage,
+                                              const ScreenState& screen) {
+        const FogState fog = ComputeFrameFog(f, stage);
+        CollectDynamicLights(f, stage);
+        FillSettingsParams(f, stage, screen);
         FillPackAndLightParams(f);
         FillCameraParams(f, fog);
-        FillUpscaleParams(f);
-        FillSkyParams(f);
-        FillCloudParams(f);
-        FillOverlayParams(f);
-        FillTimeAndTileParams(f);
-        FillLightmapParams(f);
+        FillUpscaleParams(f, stage, screen);
+        FillSkyParams(f, stage);
+        FillCloudParams(f, stage);
+        FillOverlayParams(f, stage);
+        FillTimeAndTileParams(f, stage);
+        FillLightmapParams(f, stage);
     }
 
-    void FrameParamsBuilder::FillSettingsParams(FrameContext& f) {
+    void FrameParamsBuilder::FillSettingsParams(FrameContext& f, const Stage& stage,
+                                                const ScreenState& screen) {
         auto& dynMode = f.dynMode;
         auto& params = f.params;
         params.motionBlur = options.motionBlur;
@@ -311,10 +336,10 @@ namespace perlin::worldview {
         params.shadowEntities = options.shadowEntities;
         params.cameraMedium = view.headUnderwater ? 1 : (view.headInLava ? 2 : 0);
         params.waterSurfaceAbove = view.waterSurfaceAbove;
-        params.renderDistance = levelRenderer ? levelRenderer->EffectiveDistance() : options.renderDistance;
+        params.renderDistance = stage.levelRenderer.EffectiveDistance();
         params.fullbright = modHost.ModFullbright();
-        params.eyeSkyLight = params.fullbright ? 15 : loop->handSky;
-        params.eyeBlockLight = params.fullbright ? 15 : loop->handBlock;
+        params.eyeSkyLight = params.fullbright ? 15 : stage.loop.handSky;
+        params.eyeBlockLight = params.fullbright ? 15 : stage.loop.handBlock;
         std::snprintf(params.biome, sizeof(params.biome), "%s", f.eyeBiome.c_str());
         params.thunder = f.thunder;
         if (f.eyeClimate) {
@@ -322,20 +347,22 @@ namespace perlin::worldview {
             params.biomeTemperature = f.eyeClimate->temperature;
             params.biomeDownfall = f.eyeClimate->downfall;
         }
-        if (menuOpen() && options.menuBlur > 0)
-            params.menuBlur = static_cast<float>(options.menuBlur * std::max(1, hud->OverlayScale()));
-        if (const char* mb = PERLIN_ENV("PERLIN_MOTION_BLUR"))
-            params.motionBlur = std::clamp(static_cast<float>(std::atof(mb)), 0.0f, 1.0f);
+        params.menuBlur = static_cast<float>(std::max(0, options.menuBlur) * screen.menuScale);
         modHost.ApplyModPostEffect(params);
         params.dynMode = dynMode;
-        params.playerHealth = hudState.health;
-        params.playerMaxHealth = hudState.maxHealth;
-        params.playerFood = static_cast<float>(hudState.food);
-        params.playerAir = static_cast<float>(hudState.air);
-        params.playerMaxAir = static_cast<float>(hudState.maxAir);
-        params.playerArmor = hudState.armor;
-        params.playerSpectator = hudState.mode == ui::GameMode::Spectator;
-        params.playerBurning = hudState.burning && (!f.live || f.live->Camera().PlayerEffectsEnabled());
+        const auto vitals = f.live ? f.live->Player().vitals : session::Vitals{};
+        params.playerHealth = vitals.health;
+        params.playerMaxHealth = std::max(1.0f, vitals.maxHealth);
+        params.playerFood = std::round(vitals.hunger);
+        params.playerAir = static_cast<float>(vitals.air);
+        params.playerMaxAir = static_cast<float>(std::max(1, vitals.maxAir));
+        int armor = 0;
+        for (const ui::HudItem& piece : player.Equipped().armor) {
+            armor += ui::ArmorPoints(piece.name);
+        }
+        params.playerArmor = std::min(20, armor);
+        params.playerSpectator = interaction::SessionGameMode(f.live) == ui::GameMode::Spectator;
+        params.playerBurning = localPlayerBurns(f) && (!f.live || f.live->Camera().PlayerEffectsEnabled());
         params.playerSneaking = player.Sneaking();
         params.playerSprinting = player.Sprinting();
         params.playerOnGround = player.State().onGround;
@@ -359,7 +386,8 @@ namespace perlin::worldview {
         {
             const std::vector<ShaderSetting>& packSettingList = shaderPackCache.Settings(options.shaderPack);
             for (const ShaderSetting& st : packSettingList) {
-                if (st.slot < 0 || st.slot >= static_cast<int>(sizeof(params.packSettings) / sizeof(params.packSettings[0])))
+                if (st.slot < 0 ||
+                    st.slot >= static_cast<int>(sizeof(params.packSettings) / sizeof(params.packSettings[0])))
                     continue;
                 const auto found = options.shaderSettings.find(st.id);
                 params.packSettings[st.slot] = static_cast<float>(
@@ -410,7 +438,8 @@ namespace perlin::worldview {
         }
     }
 
-    void FrameParamsBuilder::FillUpscaleParams(FrameContext& f) {
+    void FrameParamsBuilder::FillUpscaleParams(FrameContext& f, const Stage& stage,
+                                               const ScreenState& screen) {
         auto& dt = f.dt;
         auto& params = f.params;
         const bool exporting = replayStudio.Exporting();
@@ -438,8 +467,12 @@ namespace perlin::worldview {
         }
         int percent = options.renderResolution;
 #ifdef __ANDROID__
+        const bool adaptive = f.live && !exporting && !stage.loop.previewLevel && options.androidAdaptive &&
+                              platform::AndroidFrameBudget::Available(percent, options.upscalerUserSelected,
+                                                                      !options.shaderPack.empty());
+        percent = androidBudget.Update(adaptive, f.javaSimulationDt, options.maxFps, percent);
         // Without terrain the scale alone would force an offscreen pass and a full-screen copy.
-        if (!f.live && !loop->previewLevel && !options.upscalerUserSelected)
+        if (!f.live && !stage.loop.previewLevel && !options.upscalerUserSelected)
             percent = 100;
 #endif
         const auto mode = resolution::Select(percent, options.upscalerUserSelected, options.upscaler,
@@ -450,11 +483,11 @@ namespace perlin::worldview {
         if (replayStudio.Exporting()) {
             // Export resolution is independent of the live window and its performance settings.
             params.renderScale = 1.0f;
-            params.upscaler = 0;
+            params.upscaler = upscaler::kOff;
             params.frameGen = 1;
             params.frameGenRequested = false;
         } else {
-            params.frameGen = fgActive;
+            params.frameGen = screen.frameGen;
             params.frameGenRequested = options.frameGen != "off";
         }
         {
@@ -465,7 +498,7 @@ namespace perlin::worldview {
         }
     }
 
-    void FrameParamsBuilder::FillSkyParams(FrameContext& f) {
+    void FrameParamsBuilder::FillSkyParams(FrameContext& f, const Stage& stage) {
         auto& dt = f.dt;
         auto& worldTicks = f.worldTicks;
         auto& rain = f.rain;
@@ -483,18 +516,18 @@ namespace perlin::worldview {
         std::copy_n(glm::value_ptr(env.sunriseColor), 4, params.sky.sunrise);
         params.sky.moonPhase = env.moonPhase;
         params.sky.darkDisc =
-            eye.y < (session && session->World().Flat() ? frame::kFlatHorizonHeight : frame::kHorizonHeight);
+            eye.y < (f.live && f.live->World().Flat() ? frame::kFlatHorizonHeight : frame::kHorizonHeight);
         params.sky.customCount = 0;
-        debugOverlay.state.customSky = !options.customSkies ? "off in options"
-                                       : !levelRenderer || levelRenderer->CustomSky().Empty() ? "none loaded"
+        debugOverlay.state.customSky = !options.customSkies                      ? "off in options"
+                                       : stage.levelRenderer.CustomSky().Empty() ? "none loaded"
                                        : !params.sky.enabled && dimension != Dimension::End
                                            ? "loaded, vanilla sky disabled here"
                                            : "loaded";
         params.sky.endSky = dimension == Dimension::End;
         params.sky.sunTexture = params.sky.moonTexture = -1;
-        if (options.customSkies && levelRenderer && (params.sky.enabled || params.sky.endSky) &&
-            !levelRenderer->CustomSky().Empty()) {
-            sky::Set& custom = levelRenderer->CustomSky();
+        if (options.customSkies && (params.sky.enabled || params.sky.endSky) &&
+            !stage.levelRenderer.CustomSky().Empty()) {
+            sky::Set& custom = stage.levelRenderer.CustomSky();
             const bool end = !params.sky.enabled;
             sky::Inputs skyIn;
             skyIn.worldTime = static_cast<int64_t>(worldTicks);
@@ -528,20 +561,28 @@ namespace perlin::worldview {
         }
     }
 
-    void FrameParamsBuilder::FillCloudParams(FrameContext& f) {
+    void FrameParamsBuilder::FillCloudParams(FrameContext& f, const Stage& stage) {
         auto& frameStart = f.frameStart;
         auto& env = f.env;
         auto& graphics = f.graphics;
         auto& params = f.params;
-        auto& startedAt = loop->startedAt;
+        auto& startedAt = stage.loop.startedAt;
         const glm::vec4 cloudColor = glm::round(glm::clamp(env.cloudColor, 0.0f, 1.0f) * 255.0f) / 255.0f;
         params.cloud.enabled = graphics.clouds && cloudColor.w > 0.0f;
-        params.cloud.fancy = graphics.fancyClouds;
+        params.cloud.bedrock = options.BedrockRendering();
+        // Bedrock emits exposed vertical faces even with fast graphics.
+        params.cloud.fancy = params.cloud.bedrock || graphics.fancyClouds;
         params.cloud.rangeChunks = graphics.cloudRange;
         std::copy_n(glm::value_ptr(cloudColor), 4, params.cloud.color);
+        if (params.cloud.bedrock && params.cloud.enabled) {
+            std::copy_n(glm::value_ptr(env.cloudColor), 3, params.cloud.color);
+            params.cloud.color[3] = 0.7f;
+        }
         params.cloud.height = env.cloudHeight;
-        params.cloud.gameTicks = std::chrono::duration<double>(frameStart - startedAt).count() * 20.0;
-        if (!f.live && !loop->preview) {
+        params.cloud.gameTicks = params.cloud.bedrock
+                                     ? f.gameSeconds * 20.0
+                                     : std::chrono::duration<double>(frameStart - startedAt).count() * 20.0;
+        if (!f.live && !stage.loop.preview) {
             static constexpr float kIdle[4] = {0.075f, 0.078f, 0.086f, 1.0f};
             params.sky.enabled = false;
             params.sky.endSky = false;
@@ -552,58 +593,43 @@ namespace perlin::worldview {
         }
     }
 
-    void FrameParamsBuilder::FillOverlayParams(FrameContext& f) {
+    void FrameParamsBuilder::FillOverlayParams(FrameContext& f, const Stage& stage) {
         auto& params = f.params;
-        auto& damage = loop->damage;
         params.crosshair = false;
         {
             int cw = 0, ch = 0;
-            renderer->FramebufferSize(cw, ch);
+            stage.renderer.FramebufferSize(cw, ch);
             params.guiScale = ui::JavaGuiScale(cw, ch, replayStudio.GuiScaleOption(cw, ch));
         }
-        params.screenTint[0] = 1.0f;
-        params.screenTint[1] = 0.0f;
-        params.screenTint[2] = 0.0f;
         const bool playerEffects = !f.live || f.live->Camera().PlayerEffectsEnabled();
-        params.screenTint[3] = options.damageTint && playerEffects ? damage.TintAlpha() : 0.0f;
         params.portalOverlay = playerEffects ? view.portalTime : 0.0f;
-        if (sessionReady && session) {
-            const glm::vec4 fade = session->Camera().Tint();
-            if (fade.a > 0.0f) {
-                const float base = params.screenTint[3];
-                const float total = fade.a + base * (1.0f - fade.a);
-                for (int i = 0; i < 3; i++)
-                    params.screenTint[i] =
-                        (fade[i] * fade.a + params.screenTint[i] * base * (1.0f - fade.a)) /
-                        std::max(total, 0.0001f);
-                params.screenTint[3] = total;
-            }
-        }
+        const glm::vec4 fade = f.live ? f.live->Camera().Tint() : glm::vec4(0.0f);
+        std::copy_n(&fade[0], 4, params.screenTint);
     }
 
-    void FrameParamsBuilder::FillTimeAndTileParams(FrameContext& f) {
+    void FrameParamsBuilder::FillTimeAndTileParams(FrameContext& f, const Stage& stage) {
         auto& frameStart = f.frameStart;
         auto& worldTicks = f.worldTicks;
         auto& params = f.params;
-        auto& startedAt = loop->startedAt;
-        auto& frameCounter = loop->frameCounter;
+        auto& startedAt = stage.loop.startedAt;
+        auto& frameCounter = stage.loop.frameCounter;
         {
-            if (levelRenderer) {
-                const auto& blocks = levelRenderer->Blocks();
+            {
+                const auto& blocks = stage.levelRenderer.Blocks();
                 if (blocks.Ready() &&
                     (tileLibrary != blocks.CacheIdentity() || tileSources != blocks.TileFlagSources())) {
                     tileLibrary = blocks.CacheIdentity();
                     tileSources = blocks.TileFlagSources();
                     const auto readLiquidTiles = [&](const char* name, float& top, float& side) {
-                        const auto* app = levelRenderer->Blocks().LookByName(name);
+                        const auto* app = stage.levelRenderer.Blocks().LookByName(name);
                         top = app && app->top ? static_cast<float>(app->top) : -1.0f;
                         side = app && app->side ? static_cast<float>(app->side) : -1.0f;
                     };
                     readLiquidTiles("minecraft:water", waterTile, flowTile);
                     readLiquidTiles("minecraft:lava", lavaTile, lavaFlowTile);
-                    std::vector<uint8_t> foliage = levelRenderer->Blocks().FoliageFlags();
+                    std::vector<uint8_t> foliage = stage.levelRenderer.Blocks().FoliageFlags();
                     if (foliage != lastFoliage) {
-                        renderer->UploadTileFlags(foliage);
+                        stage.renderer.UploadTileFlags(foliage);
                         lastFoliage = std::move(foliage);
                     }
                 }
@@ -613,15 +639,13 @@ namespace perlin::worldview {
             params.lavaTile = lavaTile;
             params.lavaFlowTile = lavaFlowTile;
             params.heldLight = static_cast<float>(options.heldLight);
-            if (const char* h = PERLIN_ENV("PERLIN_HELDLIGHT"))
-                params.heldLight = static_cast<float>(std::atoi(h));
         }
         params.timeSeconds = std::chrono::duration<float>(frameStart - startedAt).count();
         params.frameIndex = static_cast<uint32_t>(frameCounter++);
         {
             int64_t day = -1;
             int tick = -1;
-            if (sessionReady && session && session->World().GetTime(day, tick)) {
+            if (f.live && f.live->World().GetTime(day, tick)) {
                 params.worldDay = static_cast<int>(day);
                 params.worldTick = tick;
             } else {
@@ -631,7 +655,7 @@ namespace perlin::worldview {
         }
     }
 
-    void FrameParamsBuilder::FillLightmapParams(FrameContext& f) {
+    void FrameParamsBuilder::FillLightmapParams(FrameContext& f, const Stage& stage) {
         auto& env = f.env;
         auto& params = f.params;
         if (params.fullbright) {
@@ -639,12 +663,12 @@ namespace perlin::worldview {
             return;
         }
 
-        const bool bedrock = options.lightingStyle == "bedrock";
+        const bool bedrock = options.BedrockLighting();
         float nightVision = 0.0f;
-        if (sessionReady && session && session->Camera().PlayerEffectsEnabled()) {
+        if (f.live && f.live->Camera().PlayerEffectsEnabled()) {
             bool active = false;
             int ticks = 0;
-            for (const auto& fx : session->GetEffects()) {
+            for (const auto& fx : f.live->Player().EffectsAt(f.live->Movement().LastAuthTick())) {
                 if (fx.id == 16 || fx.id == 26) {
                     if (!active || fx.ticks == -1 || (ticks != -1 && fx.ticks > ticks))
                         ticks = fx.ticks;
@@ -660,6 +684,7 @@ namespace perlin::worldview {
                     nightVision = std::sin(static_cast<float>(ticks - 1) * 3.1415927f * 0.2f) * 0.3f + 0.7f;
             }
         }
+        decltype(lightmapParams) wanted;
         if (bedrock) {
             BedrockLightingInputs inputs;
             inputs.dimension = f.dimension;
@@ -670,23 +695,32 @@ namespace perlin::worldview {
             inputs.brightness = options.gamma;
             inputs.nightVision = nightVision;
             if (f.live && f.live->Camera().PlayerEffectsEnabled())
-                inputs.darkness = loop->darkness.At(f.partial);
+                inputs.darkness = stage.loop.darkness.At(f.partial);
             inputs.partialTick = f.partial;
-            inputs.lightningFlash = std::ranges::any_of(loop->frameEntities, [](const entity::Entity& e) {
-                return e.type == "minecraft:lightning_bolt";
-            });
-            BuildBedrockLightmap(inputs, params.lightmap);
+            inputs.lightningFlash =
+                std::ranges::any_of(stage.loop.frameEntities, [](const entity::Entity& e) {
+                    return e.type == "minecraft:lightning_bolt";
+                });
+            wanted = ResolveBedrockLightmap(inputs);
         } else {
-            LightmapParams lightmap;
-            lightmap.blockFactor = blockLight.Value() + 1.4f;
-            lightmap.skyFactor = env.skyLightFactor;
-            lightmap.skyLightColor = env.skyLightColor;
-            lightmap.ambientColor = env.ambientColor;
-            lightmap.blockLightTint = env.blockLightTint;
-            lightmap.nightVisionColor = env.nightVisionColor;
-            lightmap.nightVisionFactor = nightVision;
-            lightmap.brightness = options.gamma;
-            BuildLightmap(lightmap, params.lightmap);
+            LightmapParams java;
+            java.blockFactor = blockLight.Value() + 1.4f;
+            java.skyFactor = env.skyLightFactor;
+            java.skyLightColor = env.skyLightColor;
+            java.ambientColor = env.ambientColor;
+            java.blockLightTint = env.blockLightTint;
+            java.nightVisionColor = env.nightVisionColor;
+            java.nightVisionFactor = nightVision;
+            java.brightness = options.gamma;
+            wanted = java;
         }
+        if (wanted != lightmapParams) {
+            if (const auto* resolved = std::get_if<BedrockLightmapParams>(&wanted))
+                BuildBedrockLightmap(*resolved, lightmap.data());
+            else
+                BuildLightmap(std::get<LightmapParams>(wanted), lightmap.data());
+            lightmapParams = wanted;
+        }
+        std::ranges::copy(lightmap, params.lightmap);
     }
 }

@@ -1,11 +1,14 @@
 #pragma once
 #include "client/systems/text/FontProviderTables.hpp"
+
 #include <array>
-#include <memory>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace perlin::ui {
@@ -53,6 +56,12 @@ namespace perlin::ui {
         // centring with spaces), whatever glyph is drawn.
         static void SetJavaMetrics(bool on);
         static bool JavaMetrics();
+        void PreferUnicode(bool on) {
+            if (preferUnicode == on)
+                return;
+            preferUnicode = on;
+            ++revision;
+        }
         float Advance(uint32_t cp) const;
         float Width(std::string_view utf8, float scale = 1.0f, bool bold = false) const;
 
@@ -92,6 +101,7 @@ namespace perlin::ui {
         std::vector<std::shared_ptr<TtfFont>> ttfs;
         std::vector<std::string> ttfPaths;
         struct HexGlyph {
+            uint32_t codepoint = 0;
             std::array<uint8_t, 32> rows{};
             bool wide = false;
         };
@@ -107,10 +117,16 @@ namespace perlin::ui {
         std::unordered_map<uint32_t, GlyphPage> glyphPages;
         const Glyph* FromGlyphPage(uint32_t cp) const;
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> sheetChars;
-        std::unordered_map<uint32_t, HexGlyph> hex;
+        // Sorted by code point.
+        std::vector<HexGlyph> hex;
+        const HexGlyph* FindHex(uint32_t cp) const;
         std::string hexPath;
         std::unordered_map<uint32_t, Glyph> mapped;
         mutable std::unordered_map<uint32_t, Glyph> dyn;
+        // Fixed cells grow down from the base sheet. Resource-pack pages grow up from the bottom.
+        void ResetDynamicAtlas();
+        bool NextFixedCell(int& x, int& y) const;
+        const Glyph* CacheDoubleResolutionGlyph(uint32_t codepoint, int x, int y, Glyph& glyph) const;
         bool ReserveGlyphCell(int w, int h, int& x, int& y) const;
         mutable int glyphShelfX = 0, glyphShelfY = 0, glyphShelfHeight = 0, dynLimitY = 0;
         mutable int dynNext = 0;
@@ -124,6 +140,7 @@ namespace perlin::ui {
             uint32_t revision;
             int x, y, w, h;
         };
+        bool preferUnicode = false;
         mutable uint32_t revision = 0;
         mutable std::vector<DirtyRect> dirty;
         void Touch(int x, int y, int w, int h) const;

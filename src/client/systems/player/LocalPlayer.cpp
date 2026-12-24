@@ -1,16 +1,23 @@
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/player/component/bedrock/FlightForbidden.hpp"
+#include "client/systems/player/component/shared/FlightRequest.hpp"
+#include "client/systems/player/component/shared/FlightTap.hpp"
+#include "client/systems/player/component/shared/Spectator.hpp"
+#include "client/systems/player/system/bedrock/MovementTick.hpp"
+#include "client/systems/player/system/java/MovementTick.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "client/systems/model/EntityMotion.hpp"
-#include "world/movement/PerlinPowderSnow.hpp"
+#include "client/systems/multiplayer/HudItemConvert.hpp"
+#include "world/movement/PowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "network/java/JavaMovement.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
-#include "world/movement/PerlinScaffolding.hpp"
-#include "world/movement/PerlinSineTable.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/Scaffolding.hpp"
+#include "world/movement/SineTable.hpp"
+#include "world/movement/StatusEffect.hpp"
 #include "protocol/Packets.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
 #include "util/Env.hpp"
 
@@ -26,227 +33,6 @@
 #include "util/Log.hpp"
 
 namespace perlin {
-    namespace {
-        constexpr int kMaxTicksPerFrame = 5;
-    }
-    namespace {
-
-        bool HorseFamily(const std::string& type) {
-            return type == "minecraft:horse" || type == "minecraft:donkey" || type == "minecraft:mule" ||
-                   type == "minecraft:skeleton_horse" || type == "minecraft:zombie_horse";
-        }
-
-        std::optional<float> EntityAttribute(const entity::Entity& e, const char* name) {
-            const auto it = e.attributes.find(name);
-            if (it == e.attributes.end())
-                return std::nullopt;
-            return it->second.value;
-        }
-    }
-
-    bool LocalPlayer::TickVehicle(GameSession& session, float forward, float strafe, bool jump,
-                                  float riderPitch, const physics::World& world) {
-        rideSeatKnown = false;
-        const int64_t uid = session.Movement().RidingUid();
-        entity::Entity vehicle;
-        const bool riding = rideLock && uid != 0 && session.Entities().FindUnique(uid, vehicle);
-        const bool driver = riding && session.Movement().RidingAsDriver();
-
-        const bool drivingBoat = driver && vehicle.type.contains("boat");
-
-        const bool drivingHorse = driver && HorseFamily(vehicle.type) &&
-                                  (vehicle.flags & proto::FlagsMetadataFlags1::Tamed) != 0 &&
-                                  (vehicle.flags & proto::FlagsMetadataFlags1::Saddled) != 0;
-        if (!drivingBoat && boatActive) {
-            boatActive = false;
-            boatHistory.clear();
-            session.SetPredictedVehicle(0);
-        }
-        if (!drivingHorse && horseActive) {
-            horseActive = false;
-            horseHistory.clear();
-            session.SetPredictedVehicle(0);
-        }
-        const physics::MoveVector move = physics::ProcessMoveInput(forward, strafe, false, false);
-        if (drivingBoat) {
-            if (!boatActive || boatUid != uid) {
-                boat = {};
-                boat.x = static_cast<float>(vehicle.pos.x);
-                boat.y = static_cast<float>(vehicle.pos.y);
-                boat.z = static_cast<float>(vehicle.pos.z);
-                boat.pitch = vehicle.pitch;
-                boat.yaw = vehicle.yaw;
-                if (vehicle.boxWidth > 0.0f && vehicle.boxHeight > 0.0f) {
-                    boat.width = vehicle.boxWidth;
-                    boat.height = vehicle.boxHeight;
-                }
-                boat.onGround = vehicle.onGround;
-                boatActive = true;
-                boatUid = uid;
-                boatRuntime = vehicle.runtimeId;
-                boatHistory.clear();
-                session.SetPredictedVehicle(boatRuntime);
-            }
-            physics::vehicle::BoatInput in;
-            in.controlled = true;
-            in.moveX = -move.strafe;
-            in.moveZ = move.forward;
-            boat.leashed = (vehicle.flags & proto::FlagsMetadataFlags1::Leashed) != 0;
-            physics::vehicle::TickBoat(boat, in, physics::vehicle::Buoyancy{}, world);
-            boatHistory.push_back({0, in, boat});
-            while (boatHistory.size() > 200)
-                boatHistory.pop_front();
-            session.Entities().Move(boatRuntime, {boat.x, boat.y, boat.z}, boat.pitch, boat.yaw, boat.yaw,
-                                    boat.onGround);
-            vehicle.pos = {boat.x, boat.y, boat.z};
-            vehicle.yaw = boat.yaw;
-        }
-        if (drivingHorse) {
-            if (!horseActive || horseUid != uid) {
-                horse = {};
-
-                const float width =
-                    vehicle.boxWidth > 0.0f && vehicle.boxHeight > 0.0f ? vehicle.boxWidth : 1.4f;
-                const float height =
-                    vehicle.boxWidth > 0.0f && vehicle.boxHeight > 0.0f ? vehicle.boxHeight : 1.6f;
-                horse.state.mobSize = std::array<float, 2>{width, height};
-                horse.state.collisionHeight = height;
-                horse.state.x = static_cast<float>(vehicle.pos.x);
-                horse.state.y = static_cast<float>(vehicle.pos.y);
-                horse.state.z = static_cast<float>(vehicle.pos.z);
-                horse.state.onGround = vehicle.onGround;
-                horse.pitch = horse.previousPitch = vehicle.pitch;
-                horse.yaw = horse.previousYaw = vehicle.yaw;
-                horse.state.yaw = vehicle.yaw;
-                horseActive = true;
-                horseUid = uid;
-                horseRuntime = vehicle.runtimeId;
-                horseHistory.clear();
-                session.SetPredictedVehicle(horseRuntime);
-            }
-            physics::vehicle::HorseInput in;
-            in.forward = move.forward;
-            in.strafe = move.strafe;
-            in.riderYaw = state.yaw;
-            in.riderPitch = riderPitch;
-            in.jumpHeld = jump;
-            in.movement = EntityAttribute(vehicle, "minecraft:movement").value_or(0.1f);
-            in.jumpStrength = EntityAttribute(vehicle, "minecraft:horse.jump_strength");
-            in.underwaterMovement = EntityAttribute(vehicle, "minecraft:underwater_movement").value_or(0.02f);
-            in.lavaMovement = EntityAttribute(vehicle, "minecraft:lava_movement").value_or(0.02f);
-            in.canPowerJump = (vehicle.flags & proto::FlagsMetadataFlags1::CanPowerJump) != 0;
-            in.hasGravity = (vehicle.flags & proto::FlagsMetadataFlags1::AffectedByGravity) != 0;
-            in.canClimb = (vehicle.flags & proto::FlagsMetadataFlags1::CanClimb) != 0;
-            in.wallClimbing = (vehicle.flags & proto::FlagsMetadataFlags1::Wallclimbing) != 0;
-            physics::vehicle::TickHorse(horse, in, world);
-            horseHistory.push_back({0, in, horse});
-            while (horseHistory.size() > 200)
-                horseHistory.pop_front();
-            const auto& h = horse.state;
-            session.Entities().Move(horseRuntime, {h.x, h.y, h.z}, horse.pitch, horse.yaw, horse.yaw,
-                                    h.onGround);
-            vehicle.pos = {h.x, h.y, h.z};
-            vehicle.yaw = horse.yaw;
-        }
-        if (!riding)
-            return false;
-        if (const auto seat = session.OwnSeatOffset()) {
-            const auto feet = entity::motion::BedrockPlayerSeat(vehicle.pos, vehicle.yaw, *seat);
-            rideX = feet.x;
-            rideY = feet.y;
-            rideZ = feet.z;
-            rideSeatKnown = true;
-        }
-        return drivingBoat || drivingHorse;
-    }
-
-    void LocalPlayer::ApplyVehicleCorrections(GameSession& session) {
-        GameSession::VehicleCorrection c;
-        const auto sq = [](float a, float b) {
-            const float d = a - b;
-            return d * d;
-        };
-
-        const auto mismatch = [&](float x, float y, float z, float vx, float vy, float vz, float pitch,
-                                  float yaw, bool onGround, std::optional<float> angularVelocity) {
-            const float posErr = sq(c.pos[2], z) + (sq(c.pos[1], y) + sq(c.pos[0], x));
-            const float velErr = sq(c.delta[2], vz) + (sq(c.delta[1], vy) + sq(c.delta[0], vx));
-            const float rotErr = sq(c.rotation[1], yaw) + sq(c.rotation[0], pitch);
-            const bool spin = c.angularVelocity && angularVelocity &&
-                              !(1.0e-4f >= std::fabs(*angularVelocity - *c.angularVelocity));
-            return c.onGround != onGround || posErr > 1.0e-5f || velErr > 1.0e-5f || rotErr > 1.0e-5f || spin;
-        };
-        while (session.TakeVehicleCorrection(c)) {
-
-            if (boatActive) {
-                while (!boatHistory.empty() && boatHistory.front().tick != 0 &&
-                       boatHistory.front().tick < c.tick)
-                    boatHistory.pop_front();
-                if (boatHistory.empty() || boatHistory.front().tick != c.tick)
-                    continue;
-                auto& ours = boatHistory.front().after;
-                if (!mismatch(ours.x, ours.y, ours.z, ours.vx, ours.vy, ours.vz, ours.pitch, ours.yaw,
-                              ours.onGround, ours.angularVelocity))
-                    continue;
-                ours.x = c.pos[0];
-                ours.y = c.pos[1];
-                ours.z = c.pos[2];
-                ours.vx = c.delta[0];
-                ours.vy = c.delta[1];
-                ours.vz = c.delta[2];
-                ours.pitch = c.rotation[0];
-                ours.yaw = c.rotation[1];
-                if (c.angularVelocity)
-                    ours.angularVelocity = *c.angularVelocity;
-                ours.onGround = c.onGround;
-                physics::vehicle::Boat replay = ours;
-                LevelCollision world(session.NetLevel(), blocksPtr);
-                for (size_t i = 1; i < boatHistory.size(); ++i) {
-                    physics::vehicle::TickBoat(replay, boatHistory[i].input, physics::vehicle::Buoyancy{},
-                                               world);
-                    boatHistory[i].after = replay;
-                }
-                boat = replay;
-                session.Entities().Move(boatRuntime, {boat.x, boat.y, boat.z}, boat.pitch, boat.yaw, boat.yaw,
-                                        boat.onGround);
-            } else if (horseActive) {
-                while (!horseHistory.empty() && horseHistory.front().tick != 0 &&
-                       horseHistory.front().tick < c.tick)
-                    horseHistory.pop_front();
-                if (horseHistory.empty() || horseHistory.front().tick != c.tick)
-                    continue;
-                auto& ours = horseHistory.front().after;
-                auto& h = ours.state;
-
-                if (!mismatch(static_cast<float>(h.x), static_cast<float>(h.y), static_cast<float>(h.z),
-                              static_cast<float>(h.vx), static_cast<float>(h.vy), static_cast<float>(h.vz),
-                              ours.pitch, ours.yaw, h.onGround, std::nullopt))
-                    continue;
-                h.x = c.pos[0];
-                h.y = c.pos[1];
-                h.z = c.pos[2];
-                h.vx = c.delta[0];
-                h.vy = c.delta[1];
-                h.vz = c.delta[2];
-                ours.pitch = c.rotation[0];
-                ours.yaw = c.rotation[1];
-                h.yaw = ours.yaw;
-                h.onGround = c.onGround;
-                h.hasBox = false;
-                physics::vehicle::Horse replay = ours;
-                LevelCollision world(session.NetLevel(), blocksPtr);
-                for (size_t i = 1; i < horseHistory.size(); ++i) {
-                    physics::vehicle::TickHorse(replay, horseHistory[i].input, world);
-                    horseHistory[i].after = replay;
-                }
-                horse = replay;
-                const auto& r = horse.state;
-                session.Entities().Move(horseRuntime, {r.x, r.y, r.z}, horse.pitch, horse.yaw, horse.yaw,
-                                        r.onGround);
-            }
-        }
-    }
-
     void LocalPlayer::ModMotion(bool add, double x, double y, double z, bool ax, bool ay, bool az) {
         std::lock_guard lock(modMutex);
         if (modQueue.size() < 256)
@@ -276,7 +62,7 @@ namespace perlin {
                 if (!c.keep)
                     state.vx = state.vy = state.vz = 0.0;
                 previous = state;
-                history.clear();
+                history.ticks.clear();
                 continue;
             }
             if (c.ax)
@@ -288,196 +74,212 @@ namespace perlin {
         }
     }
 
-    void LocalPlayer::Update(GameSession& session, InputManager& input, Camera& camera,
-                             const BlockLibrary& blocks, float dt, const BeforeTick& beforeTick) {
-        GameSession::PlayerPose pose = session.Movement().Pose();
-        if (!pose.known)
-            return;
+    const LocalPlayer::Version LocalPlayer::bedrockVersion{
+        &LocalPlayer::TickBedrock, &LocalPlayer::ReceiveBedrockMotion, &movement::bedrockMovement};
+    LocalPlayer::Version LocalPlayer::javaVersion(java::Version version) {
+        return {&LocalPlayer::TickJava, &LocalPlayer::ReceiveJavaMotion, &movement::javaMovement(version)};
+    }
 
-        if (const uint64_t world = session.World().Serial(); world != worldSeen) {
-            worldSeen = world;
-            initialised = false;
-            tickTravelDistance = 0.0;
-            fov.Reset();
-            history.clear();
-            futureMotion.clear();
-            futureTeleports.clear();
-            futureEffectUpdates.clear();
-            futureAttributeUpdates.clear();
-            accumulator = 0.0;
-            correctionOffset = {};
+    void LocalPlayer::EnterWorld(GameSession& session, Camera& camera, const BlockLibrary& blocks) {
+        const auto pose = session.Movement().Pose();
+        history.ticks.clear();
+        upcoming = {};
+        SteerVehicle(nullptr, {});
+        accumulator = 0.0;
+        tickTravelDistance = 0.0;
+        correctionOffset = {};
+        fov.Reset();
+        movement::resetBody(actors, self);
+        actors.remove<movement::GivenSize>(self);
+        state.x = pose.x;
+        state.y = pose.y;
+        state.z = pose.z;
+        version = bedrockVersion;
+        if (session.gameEdition() == SessionEdition::Java) {
+            version = javaVersion(static_cast<java::Version>(session.Connection().Protocol()));
+            EnterJavaWorld(java::Of(session), camera, blocks);
         }
-        if (!initialised) {
-            javaBoatRuntime = 0;
-            state = {};
-            state.x = pose.x;
-            state.y = pose.y;
-            state.z = pose.z;
-            if (session.IsJava()) {
-                auto position = session.javaPlayer.Position();
-                state.x = position[0];
-                state.y = position[1];
-                state.z = position[2];
-                sprinting = sneaking = swimming = crawling = gliding = false;
-                jumpHeld = sprintHeld = sneakHeld = prevForwardHigh = prevSneakInput = false;
-                sprintTapTicks = flyTapTicks = javaSprintTicks = 0;
-            }
-            previous = state;
-            initialised = true;
-            flying = session.Player().IsFlying();
+        previous = state;
+        movement::setFlag<movement::Flying>(actors, self, session.Player().IsFlying());
+        actors.remove<movement::FlightRequest>(self);
+    }
+
+    void LocalPlayer::EnterJavaWorld(java::GameSession& session, Camera& camera, const BlockLibrary& blocks) {
+        const auto pose = session.Movement().Pose();
+        const auto position = session.javaPlayer.Position();
+        state.x = position[0];
+        state.y = position[1];
+        state.z = position[2];
+        actors.remove<movement::Sprinting, movement::Sneaking, movement::Swimming, movement::Crawling,
+                      movement::FlightTap>(self);
+        SetGliding(false);
+        ResetJavaMovement();
+        if (session.javaPlayer.AwaitingSpawn()) {
+            // Entity.preparePlayerToSpawn moves the new player up to the first free space.
+            const LevelCollision level(session.NetLevel(), &blocks);
+            while (state.y > 0.0 && state.y < 256.0 &&
+                   physics::java189::AnyCollision(level, physics::java189::Body(state)))
+                ++state.y;
+            javaYaw = pose.yaw;
+            javaPitch = pose.pitch;
+            camera.yaw = javaCameraYaw = pose.yaw + 90.0f;
+            camera.pitch = javaCameraPitch = -pose.pitch;
         }
-        blocksPtr = &blocks;
-        if (sneakToggle) {
-            if (input.Pressed(Action::Sneak))
-                sneakLatch = !sneakLatch;
-        } else {
-            sneakLatch = false;
-        }
-        if (sprintToggle) {
-            if (input.Pressed(Action::Sprint))
-                sprintLatch = !sprintLatch;
-        } else {
-            sprintLatch = false;
-        }
-        if (session.Player().Sleeping() ||
+        javaHeadYaw = 0.0f;
+    }
+
+    void LocalPlayer::ReadToggles(const InputManager& input) {
+        sneakLatch = sneakToggle && sneakLatch != input.Pressed(Action::Sneak);
+        sprintLatch = sprintToggle && sprintLatch != input.Pressed(Action::Sprint);
+    }
+
+    void LocalPlayer::ReceiveUpdates(GameSession& session, Camera& camera) {
+        if (Riding() || session.Player().Sleeping() ||
             (replayDimension && *replayDimension != session.World().DimensionId()))
-            history.clear();
-        if (rideLock) {
-            history.clear();
-            ApplyAttributeUpdates(session);
-            session.TakeEffectUpdates();
-            futureMotion.clear();
-            futureTeleports.clear();
-            GameSession::ServerMotion ignored;
-            while (session.TakeServerMotion(ignored)) {
-                if (session.IsJava())
-                    ApplyServerMotion(session, camera, ignored);
-            }
-            history.clear();
-            ApplyVehicleCorrections(session);
+            history.ticks.clear();
+        ApplyAttributeUpdates(session);
+        if (Riding()) {
+            session.Player().TakeEffectUpdates();
+            session.Player().TakeMovementFlagUpdates();
+            session.Player().TakeBodySizeUpdates();
+            upcoming.motion.clear();
+            upcoming.teleports.clear();
         } else {
-            ApplyAttributeUpdates(session);
             ApplyEffectUpdates(session);
             ApplyMovementEffectUpdates(session);
-            GameSession::ServerMotion motion;
-            while (session.TakeServerMotion(motion))
-                ApplyServerMotion(session, camera, motion);
-            ApplyVehicleCorrections(session);
+            ApplyMovementFlagUpdates(session);
         }
+        session::ServerMotion motion;
+        while (session.Movement().TakeServerMotion(motion))
+            (this->*version.receive)(session, camera, motion);
+        ApplyBodySizeUpdates(session);
+        ApplyVehicleCorrections(session);
         SyncFreeze(session);
         ApplyModCommands();
+        ApplyAbilityUpdates(session);
+    }
 
-        const auto now = std::chrono::steady_clock::now();
-        const bool spectator = session.NoClip() || session.Spectator();
-        if (spectator) {
-            if (!flying) {
-                flying = true;
-                // Java spectators are already flying (GameType.configurePlayerCapabilities);
-                // EntityPlayerSP only sends abilities when that flag was clear.
-                sendStartFlying = !session.IsJava() || !session.Player().IsFlying();
-            }
-        } else if (flying && !session.Player().MayFly() && !session.IsJava()) {
-            flying = false;
-            sendStopFlying = true;
+    void LocalPlayer::Update(GameSession& session, InputManager& input, Camera& camera,
+                             const BlockLibrary& blocks, float dt, const BeforeTick& beforeTick) {
+        if (!session.Movement().Pose().known)
+            return;
+        if (const uint64_t world = session.World().Serial(); worldSeen != world) {
+            worldSeen = world;
+            EnterWorld(session, camera, blocks);
         }
-        if (flyPending &&
-            (session.Player().IsFlying() == flying || now - flyPendingAt > std::chrono::milliseconds(750)))
-            flyPending = false;
+        blocksPtr = &blocks;
+        ReadToggles(input);
+        ReceiveUpdates(session, camera);
 
-        const bool abilitiesSent = session.Player().AbilitiesSeq() != abilitiesSeq;
-        abilitiesSeq = session.Player().AbilitiesSeq();
-        if ((session.IsJava() || !flyPending) &&
-            (abilitiesSent || session.Player().IsFlying() != serverFlying)) {
-            serverFlying = session.Player().IsFlying();
-            if (serverFlying && session.Player().MayFly() && !flying) {
-                flying = true;
-            } else if (!serverFlying && flying && !spectator) {
-                flying = false;
-            }
-        }
-        LevelCollision world(session.NetLevel(), &blocks);
-        int javaTicks = 0;
-        const bool javaMode = session.IsJava();
-        if (!session.Loading().Initialized()) {
-            accumulator = 0.0;
+        const LevelCollision world(session.NetLevel(), &blocks);
+        const session::VersionRules& rules = session.Rules();
+        const bool inWorld = session.PlayerInWorld();
+        int due = inWorld || rules.ticksBeforeSpawn ? rules.dueTicks(accumulator, dt) : 0;
+        if (!inWorld) {
+            if (!rules.ticksBeforeSpawn)
+                accumulator = 0.0;
+            session.Movement().authTick += static_cast<uint64_t>(std::exchange(due, 0));
             previous = state;
-        } else if (javaMode) {
-            javaTicks = physics::java189::AdvanceTickClock(accumulator, dt);
-        } else {
-            accumulator += std::min(dt, 0.1f);
         }
-        int ticks = 0;
-        while (javaMode ? javaTicks-- > 0 : accumulator >= physics::kTickSeconds) {
-            if (!javaMode) {
-                accumulator -= physics::kTickSeconds;
-                if (++ticks > kMaxTicksPerFrame) {
-                    accumulator = 0.0;
-                    break;
-                }
-            }
+        for (; due > 0; --due) {
             input.SetControlTick(tickCounter);
-            session.Entities().TickInterpolation();
+            if (!rules.playerTicksFirst)
+                session.Entities().TickInterpolation();
             Tick(session, input, camera, world, beforeTick);
+            if (rules.playerTicksFirst)
+                session.Entities().TickInterpolation();
             correctionOffset.Tick();
-            if (forcedYaw)
-                camera.yaw = *forcedYaw;
-            if (forcedPitch)
-                camera.pitch = *forcedPitch;
-
-            const float standEye =
-                static_cast<float>(session.IsJava() ? physics::java189::kEyeHeight : physics::kStandEye);
-
-            const float javaSneakEye =
-                session.ServerProtocol() == 763 ? 1.27f : physics::java189::kSneakEyeHeight;
-
-            const float targetEye =
-                rideLock ? (rideSeatKnown ? standEye : 1.2f)
-                : session.IsJava1122()
-                    ? physics::java1122::EyeHeight(state, sneaking, session.Player().Sleeping(), gliding)
-                : (crawling || gliding || swimming || state.spinAttack)
-                    ? static_cast<float>(physics::kCrawlEye)
-                : sneaking ? static_cast<float>(session.IsJava() ? javaSneakEye : physics::kSneakEye)
-                : session.Player().Sleeping() ? static_cast<float>(physics::kSleepEye)
-                                              : standEye;
-            eyeDropPrevious = eyeDrop;
-            eyeDrop =
-                session.IsJava() ? standEye - targetEye : (standEye - targetEye - eyeDrop) * 0.5f + eyeDrop;
+            camera.yaw = forcedYaw.value_or(camera.yaw);
+            camera.pitch = forcedPitch.value_or(camera.pitch);
+            eyeLevel.Tick(rules.standingEye - SeatedEyeHeight(session), rules.easesEyeHeight);
         }
+        CheckPlacement(session.NetLevel(), world);
+        PlaceCamera(rules, camera);
+    }
 
-        if (placement.active) {
-            if (tickCounter - placement.tick > 400) {
-                placement.active = false;
-            } else if (state.y < placement.y - 2.5) {
-                placement.active = false;
+    void LocalPlayer::Look(Camera& camera, LookDelta turn, float step) {
+        const auto count = turnSteps.take(turn, step);
+        const double lowest = std::ceil((-Camera::kPitchLimit - camera.pitch) / step);
+        const double highest = std::floor((Camera::kPitchLimit - camera.pitch) / step);
+        camera.Rotate(static_cast<float>(count.yaw * step),
+                      static_cast<float>(std::clamp(count.pitch, lowest, highest) * step));
+    }
 
-                const Level& level = session.NetLevel();
-                const int bx = static_cast<int>(std::floor(placement.x));
-                const int bz = static_cast<int>(std::floor(placement.z));
-                Log("spawn", "placed at ({},{},{}), {} ticks later at ({},{},{}): column below the placement",
-                    placement.x, placement.y, placement.z, tickCounter - placement.tick, state.x, state.y,
-                    state.z);
-                for (int dy = 0; dy >= -3; dy--) {
-                    const int by = static_cast<int>(std::floor(placement.y)) + dy;
-                    bool loaded = false;
-                    const uint16_t id = level.GetBlock(bx, by, bz, loaded);
-                    const auto shape = world.Query(bx, by, bz);
-                    Log("spawn", "  y={} loaded={} block='{}' collision boxes={}", by, loaded,
-                        BlockPalette::Instance().Name(id), shape.boxes.size());
-                }
+    void LocalPlayer::PlaceCamera(const session::VersionRules& rules, Camera& camera) {
+        const double t = std::clamp(accumulator / physics::kTickSeconds, 0.0, 1.0);
+        const glm::dvec3 offset = correctionOffset.Sample(t);
+        eyeOffset = rules.standingEye - eyeLevel.Drop(static_cast<float>(t));
+        camera.x = static_cast<float>(previous.x + (state.x - previous.x) * t + offset.x);
+        camera.y = static_cast<float>(previous.y + (state.y - previous.y) * t + offset.y) + eyeOffset;
+        camera.z = static_cast<float>(previous.z + (state.z - previous.z) * t + offset.z);
+    }
+
+    void LocalPlayer::WatchPlacement(const session::ServerMotion& motion) {
+        const glm::dvec3 at{motion.pos[0], motion.pos[1], motion.pos[2]};
+        if (std::abs(at.x - state.x) + std::abs(at.y - state.y) + std::abs(at.z - state.z) > 16.0)
+            placement = {at, tickCounter};
+    }
+
+    void LocalPlayer::CheckPlacement(const Level& level, const physics::World& world) {
+        if (!placement)
+            return;
+        const auto [at, tick] = *placement;
+        const bool fell = state.y < at.y - 2.5;
+        if (tickCounter - tick <= 400 && !fell)
+            return;
+        placement.reset();
+        if (tickCounter - tick > 400)
+            return;
+        Log("spawn", "placed at ({},{},{}), {} ticks later at ({},{},{}): column below the placement", at.x,
+            at.y, at.z, tickCounter - tick, state.x, state.y, state.z);
+        const glm::ivec3 cell(glm::floor(at));
+        for (int y = cell.y; y >= cell.y - 3; --y) {
+            bool loaded = false;
+            const uint16_t id = level.GetBlock(cell.x, y, cell.z, loaded);
+            Log("spawn", "  y={} loaded={} block='{}' collision boxes={}", y, loaded,
+                BlockRegistry::Instance().Name(id), world.Query(cell.x, y, cell.z).boxes.size());
+        }
+    }
+
+    void LocalPlayer::ApplyAbilityUpdates(const GameSession& session) {
+        const auto& abilities = session.Player();
+        const bool spectator = session.Spectator();
+        if (abilities.AbilitiesSeq() != abilitiesSeq) {
+            abilitiesSeq = abilities.AbilitiesSeq();
+            const bool flying = abilities.IsFlying();
+            if (flying ? abilities.MayFly() || spectator : !spectator) {
+                movement::setFlag<movement::Flying>(actors, self, flying);
+                actors.remove<movement::FlightRequest>(self);
             }
         }
+        movement::setFlag<movement::Spectator>(actors, self, spectator);
+        movement::setFlag<movement::FlightForbidden>(actors, self, !abilities.MayFly());
+        ecs::run(version.systems->permission, actors);
+    }
 
-        const double t = std::clamp(accumulator / physics::kTickSeconds, 0.0, 1.0);
-        const double x = previous.x + (state.x - previous.x) * t;
-        const double y = previous.y + (state.y - previous.y) * t;
-        const double z = previous.z + (state.z - previous.z) * t;
-        eyeOffset =
-            static_cast<float>(session.IsJava() ? physics::java189::kEyeHeight : physics::kStandEye) -
-            (session.IsJava() ? eyeDrop
-                              : eyeDropPrevious + (eyeDrop - eyeDropPrevious) * static_cast<float>(t));
-        const glm::dvec3 offset = correctionOffset.Sample(t);
-        camera.x = static_cast<float>(x + offset.x);
-        camera.y = static_cast<float>(y + offset.y) + eyeOffset;
-        camera.z = static_cast<float>(z + offset.z);
+    void LocalPlayer::ReadEquipment(const GameSession& session) {
+        CopyEquipmentInto(session.Carried().inventory, received);
+        for (size_t i = 0; i < equipment.hotbar.size(); ++i) {
+            UpdateHudItem(equipment.hotbar[i], received.hotbar[i]);
+        }
+        for (size_t i = 0; i < equipment.armor.size(); ++i) {
+            UpdateHudItem(equipment.armor[i], received.armor[i]);
+        }
+        UpdateHudItem(equipment.offhand, received.offhand);
+        equipment.selected = std::clamp(received.selected, 0, 8);
+    }
+
+    float LocalPlayer::SeatedEyeHeight(const GameSession& session) const {
+        const auto* passenger = actors.try_get<movement::Passenger>(self);
+        if (!passenger)
+            return EyeHeight(session);
+        return passenger->seatKnown ? session.Rules().standingEye : 1.2f;
+    }
+
+    float LocalPlayer::EyeHeight(const GameSession& session) const {
+        return session.Rules().eyeHeight(state, {.sneaking = Sneaking(),
+                                                 .sleeping = session.Player().Sleeping(),
+                                                 .gliding = Gliding(),
+                                                 .horizontal = Swimming() || Crawling() || SpinAttack()});
     }
 }

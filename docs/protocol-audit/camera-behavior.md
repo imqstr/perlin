@@ -109,7 +109,7 @@ Camera orientation is carried separately from player orientation into the moveme
 
 Player visual effects are controlled by the active preset. An explicit player-effects setting can enable overlays while using a free camera. Camera and player audio-listener selection follows the preset, and environmental sound sampling uses the resulting camera state. Preset selection, reset and interrupted transitions are tested through those consumers rather than only by checking stored packet fields.
 
-The controller uses the recovered spring easing and native sine-table calculation, with strict floating-point compilation for the camera tests. Dedicated deterministic clock hooks exercise mid-transition values, interruption continuity, persistent command state, fade overlap and FOV cleanup without relying on wall-clock sleeps. The final executable test totals are recorded in [VALIDATION.md](VALIDATION.md).
+The controller uses the recovered spring easing and native sine-table calculation, with strict floating-point compilation for the camera tests. Dedicated deterministic clock hooks exercise mid-transition values, interruption continuity, persistent command state, fade overlap and FOV cleanup without relying on wall-clock sleeps.
 
 ## Validation and scope
 
@@ -155,10 +155,7 @@ Remaining limits are material:
   exhaustively matched. Tests cover concrete consumers and do not certify every
   visual frame or multiplayer behavior.
 
-Relevant metadata is under `evidence/v26_51/continued/`, including
-`camera_fade_findings.json`, `camera_fov_findings.json`, and
-`camera_spline_findings.json`, with a reproducible query and
-`camera_spline_reference.json`. Microsoft's [camera command reference][camera-command]
+Microsoft's [camera command reference][camera-command]
 describes the public command surface; it does not replace version-matched wire
 or consumer evidence.
 

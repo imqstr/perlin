@@ -1,30 +1,16 @@
 #include "world/level/block/BlockPalette.hpp"
 
-#include <algorithm>
-#include <string_view>
-#include <atomic>
-#include <cstdio>
-#include <fstream>
-#include <iostream>
-#include <map>
-#include "util/Json.hpp"
-#include <set>
-#include "util/Log.hpp"
 #include "util/FileIo.hpp"
+#include "util/Json.hpp"
+#include "util/Log.hpp"
+
+#include <algorithm>
+#include <optional>
+#include <string_view>
+#include <utility>
 
 namespace perlin {
     namespace {
-
-        void PutU16(std::string& o, size_t v) {
-            o.push_back(static_cast<char>(v & 0xFF));
-            o.push_back(static_cast<char>((v >> 8) & 0xFF));
-        }
-
-        void PutName(std::string& o, const std::string& s) {
-            PutU16(o, s.size());
-            o += s;
-        }
-
         bool HasNativeWallStates(std::string_view name) {
             // These definitions add components to walls whose states are registered natively.
             constexpr std::string_view walls[] = {
@@ -37,118 +23,64 @@ namespace perlin {
             return std::ranges::find(walls, name) != std::ranges::end(walls);
         }
 
-        uint32_t Fnv1a(const std::string& b) {
-            uint32_t h = 0x811c9dc5u;
-            for (unsigned char c : b) {
-                h ^= c;
-                h *= 0x01000193u;
-            }
+        // The game orders its blocks by this hash of the name.
+        uint64_t NameSortKey(const std::string& name) {
+            uint64_t h = 0xcbf29ce484222325ull;
+            for (const unsigned char c : name)
+                h = (h * 0x100000001b3ull) ^ c;
             return h;
         }
 
-    }
-
-    int32_t BlockPalette::HashState(const std::string& name,
-                                    const std::vector<std::pair<std::string, StateValue>>& states) {
-        std::string nbt;
-        nbt.push_back(10);
-        PutName(nbt, "");
-        nbt.push_back(8);
-        PutName(nbt, "name");
-        PutName(nbt, name);
-        nbt.push_back(10);
-        PutName(nbt, "states");
-        for (const auto& [key, v] : states) {
-            switch (v.kind) {
-            case StateValue::Bool:
-                nbt.push_back(1);
-                PutName(nbt, key);
-                nbt.push_back(v.i ? 1 : 0);
-                break;
-            case StateValue::Int:
-                nbt.push_back(3);
-                PutName(nbt, key);
-                for (int b = 0; b < 4; b++)
-                    nbt.push_back(static_cast<char>((((uint32_t)v.i >> (8 * b)) & 0xFF)));
-                break;
-            case StateValue::String:
-                nbt.push_back(8);
-                PutName(nbt, key);
-                PutName(nbt, v.s);
-                break;
-            }
+        StateValue PlainValue(const json::View& value) {
+            if (value.isBool())
+                return value.boolean();
+            if (value.isNumber())
+                return static_cast<int32_t>(value.integer());
+            return value.str();
         }
-        nbt.push_back(0);
-        nbt.push_back(0);
-        return static_cast<int32_t>(Fnv1a(nbt));
-    }
 
-    int32_t BlockPalette::AirHash() {
-        static const int32_t h = HashState("minecraft:air", {});
-        return h;
-    }
-
-    BlockPalette::BlockPalette() : netByLocal(kMaxLocal, 0) {
-        netByLocal[0] = AirHash();
-        localByNet[AirHash()] = 0;
+        // A property of mojang-blocks.json writes its bits as true or as 1.
+        std::vector<StateValue> PropertyValues(const json::View& property) {
+            const std::string type = property["type"].str();
+            std::vector<StateValue> values;
+            for (const json::View v : property["values"].items()) {
+                const json::View value = v["value"];
+                if (type == "bool")
+                    values.emplace_back(value.isBool() ? value.boolean() : value.integer() != 0);
+                else if (type == "int")
+                    values.emplace_back(static_cast<int32_t>(value.integer()));
+                else
+                    values.emplace_back(value.str());
+            }
+            return values;
+        }
     }
 
     BlockPalette& BlockPalette::Instance() {
-        static BlockPalette p;
+        static BlockPalette p(BlockRegistry::Instance());
         return p;
     }
 
     bool BlockPalette::LoadVanillaDefinitions(const std::string& path) {
-        if (namesLoaded)
-            return true;
         std::lock_guard loadLock(loadMutex);
-        if (namesLoaded)
+        if (DefinitionsLoaded())
             return true;
-        std::ifstream f(path, std::ios::binary);
-        if (!f)
-            return false;
         std::string text;
-        file::ReadRest(f, text);
+        if (!file::Read(path, text))
+            return false;
         const auto document = json::Document::Parse(text);
         if (!document || !document->root().contains("block_properties") ||
             !document->root().contains("data_items")) {
             Log("blocks", "{} is not a mojang-blocks.json", path);
             return false;
         }
-        const json::View j = document->root();
+        const json::View root = document->root();
+        std::unordered_map<std::string, std::vector<StateValue>> properties;
+        for (const json::View property : root["block_properties"].items())
+            properties[property["name"].str()] = PropertyValues(property);
 
-        struct Prop {
-            StateValue::Kind kind = StateValue::Bool;
-            std::vector<StateValue> values;
-        };
-        std::unordered_map<std::string, Prop> props;
-        for (const json::View p : j["block_properties"].items()) {
-            Prop pr;
-            const std::string type = p["type"].str();
-            pr.kind = type == "bool"  ? StateValue::Bool
-                      : type == "int" ? StateValue::Int
-                                      : StateValue::String;
-            for (const json::View v : p["values"].items()) {
-                StateValue sv;
-                sv.kind = pr.kind;
-                const json::View val = v["value"];
-                if (pr.kind == StateValue::Bool)
-                    sv.i = val.isBool() ? (val.boolean() ? 1 : 0) : val.integer() != 0;
-                else if (pr.kind == StateValue::Int)
-                    sv.i = val.integer();
-                else
-                    sv.s = val.str();
-                pr.values.push_back(std::move(sv));
-            }
-            props[p["name"].str()] = std::move(pr);
-        }
-
-        std::unordered_map<int32_t, std::string> names;
-        std::unordered_map<int32_t, std::vector<std::pair<std::string, StateValue>>> states;
-        std::unordered_map<std::string, std::string> rpKeys;
-        std::unordered_map<std::string, std::vector<std::string>> propNames;
-        size_t collisions = 0;
-        for (const json::View item : j["data_items"].items()) {
+        const size_t before = registry.Size();
+        for (const json::View item : root["data_items"].items()) {
             const std::string name = item["name"].str();
             if (name.empty())
                 continue;
@@ -156,209 +88,116 @@ namespace perlin {
             if (sid.starts_with("tile."))
                 sid = sid.substr(5);
             if (!sid.empty())
-                rpKeys[name] = sid;
+                rpKeyByName[name] = sid;
 
-            std::map<std::string, const Prop*> sorted;
-            bool ok = true;
-            std::vector<std::string> propKeys;
-            for (const json::View pr : item["properties"].items()) {
-                const std::string propName = pr["name"].str();
-                auto it = props.find(propName);
-                if (it == props.end() || it->second.values.empty()) {
-                    ok = false;
+            BlockRegistry::StateChoices values;
+            bool complete = true;
+            for (const json::View property : item["properties"].items()) {
+                const auto it = properties.find(property["name"].str());
+                complete = complete && it != properties.end() && !it->second.empty();
+                if (!complete)
                     break;
-                }
-                sorted[propName] = &it->second;
-                propKeys.push_back(propName);
+                values[it->first] = &it->second;
             }
-            if (!ok)
-                continue;
-            propNames[name] = propKeys;
-            std::vector<std::string> keys;
-            std::vector<const Prop*> list;
-            for (auto& [k, p] : sorted) {
-                keys.push_back(k);
-                list.push_back(p);
-            }
-            std::vector<size_t> idx(list.size(), 0);
-            for (;;) {
-                std::vector<std::pair<std::string, StateValue>> st;
-                st.reserve(list.size());
-                for (size_t i = 0; i < list.size(); i++)
-                    st.emplace_back(keys[i], list[i]->values[idx[i]]);
-                int32_t h = HashState(name, st);
-                auto ins = names.emplace(h, name);
-                if (!ins.second && ins.first->second != name)
-                    collisions++;
-                if (ins.second)
-                    states.emplace(h, st);
-                size_t d = 0;
-                while (d < idx.size() && ++idx[d] == list[d]->values.size())
-                    idx[d++] = 0;
-                if (d == idx.size())
-                    break;
-            }
+            if (complete)
+                registry.AddGameStates(name, values);
         }
-        if (names.empty())
-            return false;
-        nameByHash = std::move(names);
-        statesByHash = std::move(states);
-        rpKeyByName = std::move(rpKeys);
-        propsByName = std::move(propNames);
-        namesLoaded = true;
-        Log("blocks", "derived {} block-state ids for {} blocks from {} ({} collisions)", nameByHash.size(),
-            rpKeyByName.size(), path, collisions);
+        definitionsLoaded.store(true, std::memory_order_release);
+        Log("blocks", "{} block states are newer than the bundled ones", registry.Size() - before);
         return true;
     }
 
-    bool BlockPalette::LoadServerStates(const std::string& path) {
-        std::ifstream f(path, std::ios::binary);
-        if (!f)
-            return false;
-        std::string text;
-        file::ReadRest(f, text);
-        return LoadServerStatesText(text, path);
+    std::string BlockPalette::ResourcePackKey(const std::string& fullName) const {
+        if (!DefinitionsLoaded())
+            return {};
+        const auto it = rpKeyByName.find(fullName);
+        return it == rpKeyByName.end() ? std::string() : it->second;
     }
 
-    bool BlockPalette::LoadServerStatesText(const std::string& text, const std::string& path) {
-        std::lock_guard loadLock(loadMutex);
-        if (path == "block_states.json" && sequenceFrozen)
-            return true;
-        const auto document = json::Document::Parse(text);
-        if (!document)
-            return false;
-        size_t added = 0, replaced = 0;
-        for (const json::View rec : document->root().items()) {
-            if (rec.size() < 3)
-                continue;
-            const int32_t hash = static_cast<int32_t>(rec[size_t{0}].integer());
-            const std::string name = rec[size_t{1}].str();
-            std::vector<std::pair<std::string, StateValue>> st;
-            for (const auto [key, value] : rec[size_t{2}].members()) {
-                StateValue sv;
-                const std::string kind = value[size_t{0}].str();
-                sv.kind = kind == "b" ? StateValue::Bool : kind == "i" ? StateValue::Int : StateValue::String;
-                if (sv.kind == StateValue::String)
-                    sv.s = value[size_t{1}].str();
-                else
-                    sv.i = static_cast<int32_t>(value[size_t{1}].integer());
-                st.emplace_back(key, std::move(sv));
-            }
-            std::ranges::sort(st, [](const auto& a, const auto& b) {
-                return a.first < b.first;
-            });
-            if (path == "block_states.json" && !sequenceFrozen) {
-                if (rec.size() > 3 && rec[size_t{3}].boolean(false) && !HasNativeWallStates(name))
-                    dataDrivenHashes.insert(hash);
-                const bool reserved = name == "cinnabar:reserved";
-                const uint64_t key = reserved ? (baseKeys.empty() ? 0 : baseKeys.back()) : NameSortKey(name);
-                sequenceIndex.emplace(hash, static_cast<int32_t>(sequence.size()));
-                sequence.push_back(hash);
-                baseSequence.push_back(hash);
-                baseKeys.push_back(key);
-                if (reserved) {
-                    reservedHashes.insert(hash);
-                    continue;
-                }
-                if (const auto known = nameByHash.find(hash);
-                    known != nameByHash.end() && known->second == name)
-                    continue;
-            }
-            auto it = nameByHash.find(hash);
-            if (it == nameByHash.end())
-                added++;
-            else if (it->second != name)
-                replaced++;
-            nameByHash[hash] = name;
-            statesByHash[hash] = std::move(st);
-            auto& props = propsByName[name];
-            for (const auto& [k, v] : statesByHash[hash]) {
-                (void)v;
-                if (std::ranges::find(props, k) == props.end())
-                    props.push_back(k);
-            }
-        }
-        if (path == "block_states.json") {
-            sequenceFrozen = true;
-            vanillaSequence = sequence.size();
-            sequenceKeys = baseKeys;
-            BuildLayoutLocked(false);
-        }
-        namesLoaded = namesLoaded.load() || !nameByHash.empty();
-        Log("blocks", "server registry: {} ids added, {} renamed from {}", added, replaced, path);
-        return added + replaced > 0 || !nameByHash.empty();
-    }
-
-    void BlockPalette::SetSequential(bool on) {
-        sequential.store(on, std::memory_order_release);
-        int32_t air = -1;
-        if (on) {
-            std::lock_guard<std::mutex> lk(mutex);
-            const auto it = sequenceIndex.find(AirHash());
-            if (it != sequenceIndex.end())
-                air = it->second;
-        }
-        sequentialAir.store(air, std::memory_order_release);
-    }
-
-    uint64_t BlockPalette::NameSortKey(const std::string& name) {
-        uint64_t h = 0xcbf29ce484222325ull;
-        for (unsigned char c : name)
-            h = (h * 0x100000001b3ull) ^ c;
-        return h;
-    }
-
-    void BlockPalette::TruncateSequence() {
-        std::lock_guard<std::mutex> lk(mutex);
-        if (baseSequence.empty())
-            return;
-        sequence = baseSequence;
-        sequenceKeys = baseKeys;
-        customRuns.clear();
-        keptDataDriven.clear();
-        layoutVerified = false;
-        layoutAppended = false;
-        BuildLayoutLocked(false);
-    }
-
-    bool BlockPalette::LoadVersionDeltas(const std::string& text) {
-        const auto document = json::Document::Parse(text);
+    bool BlockPalette::LoadVersions(const std::string& versionsJson) {
+        const auto document = json::Document::Parse(versionsJson);
         if (!document)
             return false;
         std::vector<VersionDelta> deltas;
         for (const json::View v : document->root()["versions"].items()) {
             VersionDelta d;
             d.before = v["before"].integer();
-            d.protocol = v["protocol"].integer();
             for (const json::View r : v["removed"].items())
                 d.removed.insert(r.str());
-            for (const auto [block, props] : v["pinned"].members()) {
-                auto& list = d.pinned[std::string(block)];
-                for (const auto [key, value] : props.members()) {
-                    StateValue sv;
-                    if (value.isBool()) {
-                        sv.kind = StateValue::Bool;
-                        sv.i = value.boolean() ? 1 : 0;
-                    } else if (value.isNumber()) {
-                        sv.kind = StateValue::Int;
-                        sv.i = value.integer();
-                    } else {
-                        sv.kind = StateValue::String;
-                        sv.s = value.str();
-                    }
-                    list.emplace_back(std::string(key), std::move(sv));
-                }
-            }
+            for (const auto [block, props] : v["pinned"].members())
+                for (const auto [key, value] : props.members())
+                    d.pinned[block].emplace_back(key, PlainValue(value));
             deltas.push_back(std::move(d));
         }
         std::unordered_map<std::string, int> retired;
         for (const auto [block, since] : document->root()["retired"].members())
-            retired.emplace(std::string(block), static_cast<int>(since.integer()));
+            retired.emplace(block, since.integer());
+
         std::lock_guard<std::mutex> lk(mutex);
         versionDeltas = std::move(deltas);
         retiredSince = std::move(retired);
-        versionDeltasLoaded = true;
+        baseSequence.clear();
+        for (const auto& state : registry.Vanilla()) {
+            const std::string& name = registry.Name(state.id);
+            baseSequence.push_back({state.id, NameSortKey(name)});
+            if (state.dataDriven && !HasNativeWallStates(name))
+                dataDriven.insert(state.id);
+        }
+        ChangeLayoutLocked(false);
         return true;
+    }
+
+    bool BlockPalette::SequenceLoaded() const {
+        std::lock_guard lock(mutex);
+        return !baseSequence.empty();
+    }
+
+    size_t BlockPalette::SequenceCount() const {
+        std::lock_guard lock(mutex);
+        return sequence.size();
+    }
+
+    bool BlockPalette::SequenceVerified() const {
+        std::lock_guard lock(mutex);
+        return layoutVerified;
+    }
+
+    void BlockPalette::SetSequential(bool on) {
+        // The mutex orders this with BuildLayoutLocked, which refreshes the air id of a sequential
+        // palette. The air id is published before sequential turns on and cleared after it turns off,
+        // so a reader that acquires sequential == true never pairs it with an air id from another mode.
+        std::lock_guard<std::mutex> lk(mutex);
+        int32_t air = -1;
+        if (on) {
+            EnsureLayoutLocked();
+            const auto it = sequenceIndex.find(BlockRegistry::kAir);
+            if (it != sequenceIndex.end())
+                air = it->second;
+        } else {
+            sequential.store(false, std::memory_order_release);
+        }
+        sequentialAir.store(air, std::memory_order_release);
+        if (on)
+            sequential.store(true, std::memory_order_release);
+    }
+
+    void BlockPalette::ChangeLayoutLocked(bool appended) {
+        layoutVerified = false;
+        layoutAppended = appended;
+        layoutStale = true;
+        if (sequential.load(std::memory_order_acquire))
+            EnsureLayoutLocked();
+    }
+
+    // Most servers name their blocks by hash and never need the sequence.
+    void BlockPalette::EnsureLayoutLocked() {
+        if (!std::exchange(layoutStale, false))
+            return;
+        if (std::exchange(versionStale, false))
+            HideOtherVersionsLocked();
+        if (std::exchange(runsStale, false))
+            SortOutRunsLocked();
+        BuildLayoutLocked(layoutAppended);
     }
 
     void BlockPalette::UseProtocol(int protocol) {
@@ -366,142 +205,109 @@ namespace perlin {
         if (protocol == sequenceProtocol && !baseSequence.empty())
             return;
         sequenceProtocol = protocol;
+        versionStale = true;
+        ChangeLayoutLocked(layoutAppended);
+    }
+
+    void BlockPalette::HideOtherVersionsLocked() {
+        const int protocol = sequenceProtocol;
         versionHidden.clear();
         if (!retiredSince.empty())
-            for (const int32_t h : baseSequence) {
-                const auto name = nameByHash.find(h);
-                if (name == nameByHash.end())
-                    continue;
-                const auto since = retiredSince.find(name->second);
+            for (const Slot& slot : baseSequence) {
+                const auto since = retiredSince.find(registry.Name(slot.id));
                 if (since != retiredSince.end() && (protocol <= 0 || protocol >= since->second))
-                    versionHidden.insert(h);
+                    versionHidden.insert(slot.id);
             }
         size_t applied = 0;
         for (const VersionDelta& d : versionDeltas) {
             if (protocol >= d.before)
                 continue;
             applied++;
-            for (const int32_t h : baseSequence) {
-                const auto name = nameByHash.find(h);
-                if (name == nameByHash.end())
-                    continue;
-                if (d.removed.contains(name->second)) {
-                    versionHidden.insert(h);
+            for (const Slot& slot : baseSequence) {
+                const std::string& name = registry.Name(slot.id);
+                if (d.removed.contains(name)) {
+                    versionHidden.insert(slot.id);
                     continue;
                 }
-                const auto pin = d.pinned.find(name->second);
+                const auto pin = d.pinned.find(name);
                 if (pin == d.pinned.end())
                     continue;
-                const auto st = statesByHash.find(h);
-                if (st == statesByHash.end())
-                    continue;
                 for (const auto& [key, want] : pin->second) {
-                    const auto have = std::ranges::find_if(st->second, [&](const auto& kv) {
-                        return kv.first == key;
-                    });
-                    if (have == st->second.end())
+                    const StateValue* have = registry.State(slot.id, key);
+                    if (!have)
                         continue;
                     const bool same =
-                        want.kind == StateValue::String ? have->second.s == want.s : have->second.i == want.i;
+                        StateNumber(want) ? StateNumber(*have) == StateNumber(want) : *have == want;
                     if (!same) {
-                        versionHidden.insert(h);
+                        versionHidden.insert(slot.id);
                         break;
                     }
                 }
             }
         }
-        layoutVerified = false;
-        BuildLayoutLocked(layoutAppended);
-        Log("blocks",
-            "block ids for protocol {}: {} older-version deltas, {} states hidden, {} in the sequence",
-            protocol, applied, versionHidden.size(), sequence.size());
+        Log("blocks", "block ids for protocol {}: {} older-version deltas, {} states hidden", protocol,
+            applied, versionHidden.size());
     }
 
     void BlockPalette::InsertCustomRuns(std::vector<CustomRun> runs) {
         std::lock_guard<std::mutex> lk(mutex);
         if (baseSequence.empty())
             return;
-        std::unordered_set<std::string> vanilla, dataDriven;
-        for (const int32_t h : baseSequence)
-            if (const auto it = nameByHash.find(h); it != nameByHash.end())
-                (dataDrivenHashes.contains(h) ? dataDriven : vanilla).insert(it->second);
-        keptDataDriven.clear();
-        for (const CustomRun& r : runs)
-            if (dataDriven.contains(r.name))
-                keptDataDriven.insert(r.name);
-        runs.erase(std::remove_if(runs.begin(), runs.end(),
-                                  [&](const CustomRun& r) {
-                                      return vanilla.contains(r.name) || dataDriven.contains(r.name);
-                                  }),
-                   runs.end());
         customRuns = std::move(runs);
-        layoutVerified = false;
-        BuildLayoutLocked(false);
+        runsStale = true;
+        ChangeLayoutLocked(false);
+    }
+
+    void BlockPalette::SortOutRunsLocked() {
+        std::unordered_set<std::string> native, announced;
+        for (const Slot& slot : baseSequence)
+            (dataDriven.contains(slot.id) ? announced : native).insert(registry.Name(slot.id));
+        keptDataDriven.clear();
+        for (const CustomRun& r : customRuns)
+            if (announced.contains(r.name))
+                keptDataDriven.insert(r.name);
+        std::erase_if(customRuns, [&](const CustomRun& r) {
+            return native.contains(r.name) || announced.contains(r.name);
+        });
     }
 
     void BlockPalette::BuildLayoutLocked(bool appended) {
-        sequence.clear();
-        sequenceKeys.clear();
-        for (size_t i = 0; i < baseSequence.size(); ++i) {
-            if (versionHidden.contains(baseSequence[i]))
-                continue;
-            if (dataDrivenHashes.contains(baseSequence[i])) {
-                const auto name = nameByHash.find(baseSequence[i]);
-                if (name == nameByHash.end() || !keptDataDriven.contains(name->second))
-                    continue;
-            }
-            sequence.push_back(baseSequence[i]);
-            sequenceKeys.push_back(baseKeys[i]);
-        }
+        std::vector<Slot> custom;
+        std::vector<const CustomRun*> order;
+        for (const CustomRun& run : customRuns)
+            order.push_back(&run);
+        if (!appended)
+            std::ranges::stable_sort(order, [](const CustomRun* a, const CustomRun* b) {
+                const uint64_t ka = NameSortKey(a->name), kb = NameSortKey(b->name);
+                return ka != kb ? ka < kb : a->name < b->name;
+            });
+        for (const CustomRun* run : order)
+            for (const int32_t hash : run->hashes)
+                custom.push_back({registry.Intern(hash), NameSortKey(run->name)});
+
+        std::vector<Slot> native;
+        native.reserve(baseSequence.size());
+        for (const Slot& slot : baseSequence)
+            if (!versionHidden.contains(slot.id) &&
+                (!dataDriven.contains(slot.id) || keptDataDriven.contains(registry.Name(slot.id))))
+                native.push_back(slot);
+
         layoutAppended = appended;
-        if (!customRuns.empty()) {
-            struct Keyed {
-                uint64_t key;
-                const CustomRun* run;
-            };
-            std::vector<Keyed> order;
-            order.reserve(customRuns.size());
-            for (const CustomRun& r : customRuns)
-                order.push_back({NameSortKey(r.name), &r});
-            if (appended) {
-                for (const Keyed& k : order)
-                    for (int32_t h : k.run->hashes) {
-                        sequence.push_back(h);
-                        sequenceKeys.push_back(k.key);
-                    }
-            } else {
-                std::ranges::stable_sort(order, [](const Keyed& a, const Keyed& b) {
-                    return a.key != b.key ? a.key < b.key : a.run->name < b.run->name;
-                });
-                std::vector<int32_t> merged;
-                std::vector<uint64_t> mergedKeys;
-                merged.reserve(sequence.size() + 256);
-                size_t next = 0;
-                for (size_t i = 0; i < sequence.size(); i++) {
-                    while (next < order.size() && order[next].key < sequenceKeys[i]) {
-                        for (int32_t h : order[next].run->hashes) {
-                            merged.push_back(h);
-                            mergedKeys.push_back(order[next].key);
-                        }
-                        next++;
-                    }
-                    merged.push_back(sequence[i]);
-                    mergedKeys.push_back(sequenceKeys[i]);
-                }
-                for (; next < order.size(); next++)
-                    for (int32_t h : order[next].run->hashes) {
-                        merged.push_back(h);
-                        mergedKeys.push_back(order[next].key);
-                    }
-                sequence = std::move(merged);
-                sequenceKeys = std::move(mergedKeys);
-            }
+        sequence.clear();
+        sequence.reserve(native.size() + custom.size());
+        size_t next = 0;
+        for (const Slot& slot : native) {
+            while (!appended && next < custom.size() && custom[next].key < slot.key)
+                sequence.push_back(custom[next++]);
+            sequence.push_back(slot);
         }
+        sequence.insert(sequence.end(), custom.begin() + static_cast<std::ptrdiff_t>(next), custom.end());
+
         sequenceIndex.clear();
         for (size_t i = 0; i < sequence.size(); i++)
-            sequenceIndex.emplace(sequence[i], static_cast<int32_t>(i));
+            sequenceIndex.emplace(sequence[i].id, static_cast<int32_t>(i));
         if (sequential.load(std::memory_order_acquire)) {
-            const auto it = sequenceIndex.find(AirHash());
+            const auto it = sequenceIndex.find(BlockRegistry::kAir);
             sequentialAir.store(it == sequenceIndex.end() ? -1 : it->second, std::memory_order_release);
         }
     }
@@ -510,9 +316,10 @@ namespace perlin {
         std::lock_guard<std::mutex> lk(mutex);
         if (layoutVerified || baseSequence.empty() || serverAirId < 0)
             return layoutVerified;
+        EnsureLayoutLocked();
         const auto airIs = [&] {
             return static_cast<size_t>(serverAirId) < sequence.size() &&
-                   sequence[static_cast<size_t>(serverAirId)] == AirHash();
+                   sequence[static_cast<size_t>(serverAirId)].id == BlockRegistry::kAir;
         };
         if (airIs()) {
             layoutVerified = true;
@@ -534,317 +341,87 @@ namespace perlin {
         return false;
     }
 
-    void BlockPalette::AppendSequence(int32_t hash) {
-        std::lock_guard<std::mutex> lk(mutex);
-        if (sequenceIndex.emplace(hash, static_cast<int32_t>(sequence.size())).second)
-            sequence.push_back(hash);
-    }
-
-    std::vector<std::pair<int32_t, std::string>> BlockPalette::OneStatePerName() const {
-        std::lock_guard<std::mutex> lk(mutex);
-        std::map<std::string, int32_t> lowest;
-        for (const auto& [hash, name] : nameByHash) {
-            const auto it = lowest.find(name);
-            if (it == lowest.end() || hash < it->second)
-                lowest[name] = hash;
-        }
-        std::vector<std::pair<int32_t, std::string>> out;
-        out.reserve(lowest.size());
-        for (const auto& [name, hash] : lowest)
-            out.emplace_back(hash, name);
-        return out;
-    }
-
-    int32_t BlockPalette::FindHash(const std::string& fullName, const std::string& key,
-                                   const std::string& valueText) const {
-        std::lock_guard<std::mutex> lk(mutex);
-        bool have = false;
-        int32_t best = 0;
-        for (const auto& [hash, name] : nameByHash) {
-            if (name != fullName || (have && hash >= best))
-                continue;
-            if (!key.empty()) {
-                const auto st = statesByHash.find(hash);
-                if (st == statesByHash.end())
-                    continue;
-                bool match = false;
-                for (const auto& [k, v] : st->second)
-                    if (k == key) {
-                        const std::string text = v.kind == StateValue::String ? v.s : std::to_string(v.i);
-                        match = text == valueText;
-                    }
-                if (!match)
-                    continue;
-            }
-            best = hash;
-            have = true;
-        }
-        return best;
-    }
-
-    int32_t
-    BlockPalette::FindHashMatching(const std::string& fullName,
-                                   const std::vector<std::pair<std::string, std::string>>& properties) const {
-        std::lock_guard lock(mutex);
-        bool have = false;
-        int32_t best = 0;
-        int bestScore = 0;
-        for (const auto& [hash, name] : nameByHash) {
-            if (name != fullName)
-                continue;
-            int score = 0;
-            const auto st = statesByHash.find(hash);
-            if (st != statesByHash.end())
-                for (const auto& [key, wanted] : properties) {
-                    for (const auto& [raw, value] : st->second) {
-                        std::string_view k = raw;
-                        if (k.starts_with("minecraft:"))
-                            k.remove_prefix(10);
-                        if (k != key)
-                            continue;
-                        auto actual = value.kind == StateValue::String ? value.s : std::to_string(value.i);
-                        score += actual == wanted ? 1 : -16;
-                        break;
-                    }
-                }
-            if (!have || score > bestScore || (score == bestScore && hash < best)) {
-                have = true;
-                best = hash;
-                bestScore = score;
-            }
-        }
-        return best;
-    }
-
-    uint16_t BlockPalette::LadderFacing(int face) {
-        if (face < 2 || face > 5)
-            return 0;
-        constexpr const char* name = "minecraft:ladder";
-        const uint16_t placed = Intern(HashState(name, {{"facing_direction", {StateValue::Int, face, {}}}}));
-        return Name(placed) == name && StateInt(placed, "facing_direction", -1) == face ? placed : 0;
-    }
-
     uint16_t BlockPalette::InternRuntime(int32_t runtimeId) {
-        if (sequential.load(std::memory_order_acquire)) {
-            if (runtimeId >= 0 && runtimeId == sequentialAir.load(std::memory_order_acquire))
-                return 0;
-            int32_t hash = 0;
-            bool found = false;
-            {
-                std::lock_guard<std::mutex> lk(mutex);
-                if (runtimeId >= 0 && static_cast<size_t>(runtimeId) < sequence.size()) {
-                    hash = sequence[static_cast<size_t>(runtimeId)];
-                    found = true;
-                }
-            }
-            if (found && reservedHashes.contains(hash))
-                return 0;
-            if (found)
-                return Intern(hash);
-            static std::atomic<bool> warned{false};
-            if (!warned.exchange(true)) {
-                const size_t size = SequenceCount();
-                if (!size)
-                    std::cout << "[blocks] server uses sequential block ids but no sequence table is loaded; "
-                                 "blocks it sends will read as air"
-                              << std::endl;
-                else
-                    std::cout << "[blocks] sequential block id " << runtimeId
-                              << " is outside the loaded table (" << size
-                              << " entries); this id will read as air" << std::endl;
-            }
-            return 0;
+        if (!sequential.load(std::memory_order_acquire))
+            return registry.Intern(runtimeId);
+        if (runtimeId >= 0 && runtimeId == sequentialAir.load(std::memory_order_acquire))
+            return BlockRegistry::kAir;
+        size_t count = 0;
+        {
+            std::lock_guard<std::mutex> lk(mutex);
+            count = sequence.size();
+            if (runtimeId >= 0 && static_cast<size_t>(runtimeId) < count)
+                return sequence[static_cast<size_t>(runtimeId)].id;
         }
-        return Intern(runtimeId);
+        static std::atomic<bool> warned{false};
+        if (!warned.exchange(true)) {
+            if (count == 0)
+                Log("blocks", "server uses sequential block ids but no sequence table is loaded; blocks it "
+                              "sends will read as air");
+            else
+                Log("blocks",
+                    "sequential block id {} is outside the loaded table ({} entries); this id will read as "
+                    "air",
+                    runtimeId, count);
+        }
+        return BlockRegistry::kAir;
     }
 
     std::string BlockPalette::RuntimeName(int32_t runtimeId) const {
-        int32_t hash = runtimeId;
-        if (sequential.load(std::memory_order_acquire)) {
-            if (runtimeId == sequentialAir.load(std::memory_order_acquire))
-                return "minecraft:air";
-            std::lock_guard lock(mutex);
-            if (runtimeId < 0 || static_cast<size_t>(runtimeId) >= sequence.size())
-                return {};
-            hash = sequence[static_cast<size_t>(runtimeId)];
+        if (!sequential.load(std::memory_order_acquire)) {
+            const auto id = registry.Lookup(runtimeId);
+            return id ? registry.Name(*id) : std::string();
         }
-        if (reservedHashes.contains(hash))
-            return "minecraft:air";
-        if (namesLoaded) {
-            const auto it = nameByHash.find(hash);
-            if (it != nameByHash.end())
-                return it->second;
-        }
-        std::lock_guard lock(learnedMutex);
-        const auto it = learned.find(hash);
-        return it == learned.end() ? std::string() : it->second;
+        if (runtimeId == sequentialAir.load(std::memory_order_acquire))
+            return registry.Name(BlockRegistry::kAir);
+        std::lock_guard lock(mutex);
+        if (runtimeId < 0 || static_cast<size_t>(runtimeId) >= sequence.size())
+            return {};
+        return registry.Name(sequence[static_cast<size_t>(runtimeId)].id);
     }
 
     int32_t BlockPalette::PlacementRuntimeId(const std::string& itemName, int32_t heldRuntimeId) {
-        const uint16_t held = InternRuntime(heldRuntimeId);
-        const std::string heldName = Name(held);
+        const std::string& heldName = registry.Name(InternRuntime(heldRuntimeId));
         if (itemName.empty() || heldName.empty() || heldName == itemName)
             return heldRuntimeId;
         // Some servers send an item stack whose block ID names a different
         // block than the item itself, while the world gets the right one.
         // When the item names a block of its own, place that block instead.
-        const int32_t hash = FindHash(itemName, "", "");
-        if (hash == 0)
+        const uint16_t own = registry.FindState(itemName);
+        if (own == BlockRegistry::kAir)
             return heldRuntimeId;
-        const uint16_t own = Intern(hash);
-        if (own == 0 || !States(own).empty())
+        if (!registry.States(own).empty())
             return 0;
         const int32_t runtime = RuntimeId(own);
         return InternRuntime(runtime) == own ? runtime : 0;
     }
 
+    uint16_t BlockPalette::LadderFacing(int face) const {
+        if (face < 2 || face > 5)
+            return BlockRegistry::kAir;
+        return registry.FindState("minecraft:ladder", "facing_direction", std::to_string(face));
+    }
+
+    uint16_t BlockPalette::ShulkerBox(const std::string& name, int face) {
+        return registry.Intern(name, {{"facing_direction", static_cast<int32_t>(face)}});
+    }
+
+    int BlockPalette::ShulkerBoxFace(uint16_t local, int told) const {
+        constexpr int up = 1;
+        return std::clamp(registry.StateInt(local, "facing_direction", told < 0 ? up : told), 0, 5);
+    }
+
     int32_t BlockPalette::RuntimeId(uint16_t local) const {
-        const int32_t hash = NetworkId(local);
+        const int32_t hash = registry.Hash(local);
         if (!sequential.load(std::memory_order_acquire))
             return hash;
-        if (local == 0 && sequentialAir.load(std::memory_order_acquire) >= 0)
-            return sequentialAir.load(std::memory_order_acquire);
+        if (local == BlockRegistry::kAir) {
+            if (const int32_t air = sequentialAir.load(std::memory_order_acquire); air >= 0)
+                return air;
+        }
         std::lock_guard<std::mutex> lk(mutex);
-        const auto it = sequenceIndex.find(hash);
+        const auto it = sequenceIndex.find(local);
         return it == sequenceIndex.end() ? hash : it->second;
-    }
-
-    uint16_t BlockPalette::Intern(int32_t networkId) {
-        std::lock_guard<std::mutex> lk(mutex);
-        auto it = localByNet.find(networkId);
-        if (it != localByNet.end())
-            return it->second;
-        size_t n = count.load(std::memory_order_relaxed);
-        if (n >= kMaxLocal)
-            return 1;
-        uint16_t local = static_cast<uint16_t>(n);
-        netByLocal[n] = networkId;
-        localByNet[networkId] = local;
-        count.store(n + 1, std::memory_order_release);
-        return local;
-    }
-
-    int32_t BlockPalette::NetworkId(uint16_t local) const {
-        if (local >= count.load(std::memory_order_acquire))
-            return 0;
-        return netByLocal[local];
-    }
-
-    int32_t BlockPalette::CurrentHash(uint16_t local) const {
-        static const std::unordered_map<std::string, std::string> kRenamed = {
-            {"minecraft:chain", "minecraft:iron_chain"},
-        };
-        const int32_t hash = NetworkId(local);
-        const auto it = kRenamed.find(Name(local));
-        if (it == kRenamed.end())
-            return hash;
-        auto states = States(local);
-        std::ranges::sort(states, [](const auto& a, const auto& b) {
-            return a.first < b.first;
-        });
-        return HashState(it->second, states);
-    }
-
-    bool BlockPalette::LearnName(int32_t networkId, const std::string& name) {
-        if (name.empty())
-            return false;
-        {
-            std::lock_guard<std::mutex> lk(learnedMutex);
-            if (!learned.emplace(networkId, name).second)
-                return false;
-        }
-        return true;
-    }
-
-    void BlockPalette::LearnState(int32_t networkId, const std::string& name,
-                                  std::vector<std::pair<std::string, StateValue>> states) {
-        if (name.empty())
-            return;
-        std::lock_guard<std::mutex> lk(learnedMutex);
-        learned.emplace(networkId, name);
-        learnedStates[networkId] = std::move(states);
-    }
-
-    std::string BlockPalette::Name(uint16_t local) const {
-        if (local == 0)
-            return "minecraft:air";
-        if (local >= count.load(std::memory_order_acquire))
-            return {};
-        if (namesLoaded) {
-            auto h = nameByHash.find(netByLocal[local]);
-            if (h != nameByHash.end())
-                return h->second;
-        }
-        std::lock_guard<std::mutex> lk(learnedMutex);
-        const auto it = learned.find(netByLocal[local]);
-        return it == learned.end() ? std::string() : it->second;
-    }
-
-    std::vector<std::pair<std::string, BlockPalette::StateValue>> BlockPalette::States(uint16_t local) const {
-        if (local == 0 || local >= count.load(std::memory_order_acquire))
-            return {};
-        if (namesLoaded) {
-            auto it = statesByHash.find(netByLocal[local]);
-            if (it != statesByHash.end())
-                return it->second;
-        }
-        std::lock_guard<std::mutex> lk(learnedMutex);
-        auto it = learnedStates.find(netByLocal[local]);
-        return it == learnedStates.end() ? std::vector<std::pair<std::string, StateValue>>{} : it->second;
-    }
-
-    int BlockPalette::StateInt(uint16_t local, const std::string& key, int fallback) const {
-        for (auto& [k, v] : States(local)) {
-            if (k == key && (v.kind == StateValue::Int || v.kind == StateValue::Bool))
-                return v.i;
-        }
-        return fallback;
-    }
-
-    std::string BlockPalette::StateString(uint16_t local, const std::string& key,
-                                          const std::string& fallback) const {
-        for (auto& [k, v] : States(local)) {
-            if (k == key && v.kind == StateValue::String)
-                return v.s;
-        }
-        return fallback;
-    }
-
-    bool BlockPalette::HasState(uint16_t local, const std::string& key) const {
-        for (auto& [k, v] : States(local)) {
-            (void)v;
-            if (k == key)
-                return true;
-        }
-        return false;
-    }
-
-    std::vector<std::string> BlockPalette::BlockProperties(const std::string& fullName) const {
-        const auto it = propsByName.find(fullName);
-        return it == propsByName.end() ? std::vector<std::string>{} : it->second;
-    }
-
-    bool BlockPalette::BlockHasProperty(const std::string& fullName, const std::string& prop) const {
-        auto it = propsByName.find(fullName);
-        if (it == propsByName.end())
-            return false;
-        for (auto& k : it->second) {
-            if (k == prop)
-                return true;
-        }
-        return false;
-    }
-
-    std::vector<std::string> BlockPalette::AllNames() const {
-        std::set<std::string> names;
-        for (auto& [h, n] : nameByHash)
-            names.insert(n);
-        return {names.begin(), names.end()};
-    }
-
-    std::string BlockPalette::ResourcePackKey(const std::string& fullName) const {
-        auto it = rpKeyByName.find(fullName);
-        return it == rpKeyByName.end() ? std::string() : it->second;
     }
 
 }

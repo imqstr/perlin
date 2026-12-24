@@ -22,10 +22,11 @@ namespace perlin {
             mode = static_cast<PerspectiveMode>((static_cast<int>(mode) + 1) % 3);
         }
 
-        void Rotate(float yawDelta, float pitchDelta, bool javaEdition = false) {
+        static constexpr float kPitchLimit = 89.0f;
+
+        void Rotate(float yawDelta, float pitchDelta) {
             yaw += yawDelta;
-            const float limit = javaEdition ? 90.0f : 89.0f;
-            pitch = glm::clamp(pitch + pitchDelta, -limit, limit);
+            pitch = glm::clamp(pitch + pitchDelta, -kPitchLimit, kPitchLimit);
         }
 
         glm::vec3 Direction() const {

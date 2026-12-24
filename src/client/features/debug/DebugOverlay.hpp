@@ -1,5 +1,5 @@
 #pragma once
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/audio/SoundSystem.hpp"
 #include "client/systems/camera/Camera.hpp"
@@ -7,7 +7,7 @@
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/input/InputManager.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
@@ -31,8 +31,9 @@ namespace perlin::debug {
         bool softPaused = false;
         bool advancedTooltips = false;
         int switcherIndex = -1;
-        int fps = 0;         // frames shown, generated ones included
-        int renderedFps = 0; // frames rendered
+        int fps = 0;           // frames submitted, generated ones included
+        int displayedFps = -1; // unavailable without presentation feedback
+        int renderedFps = 0;   // frames rendered
         int lowFps = 0;
         uint64_t rateTx = 0, rateRx = 0;
         int txRate = 0, rxRate = 0;
@@ -47,13 +48,12 @@ namespace perlin::debug {
     public:
         struct Deps {
             Options& options;
-            BlockPalette& blockPalette;
+            BlockRegistry& blockRegistry;
             ui::UiAssets& uiAssets;
             Input& input;
             InputManager& inputManager;
             Camera& camera;
             ui::ChatLog& chat;
-            ui::HudState& hudState;
             entity::EntityRenderer& entityRenderer;
             audio::SoundSystem& sounds;
             std::unique_ptr<LevelRenderer>& levelRenderer;
@@ -64,6 +64,7 @@ namespace perlin::debug {
             std::function<void(int&, int&)> framebufferSize;
             std::function<void(const std::string&)> setClipboard;
             std::function<void(std::vector<std::string>&, std::vector<std::string>&)> applyModDebugLines;
+            std::function<void()> crash;
         };
 
         explicit Overlay(Deps deps);
@@ -72,6 +73,7 @@ namespace perlin::debug {
 
         void HandleKeys(FrameContext& f, Level* previewLevel);
         void Fill(ui::HudState& state, GameSession* live, Level* level);
+        void ShowSwitcher(ui::HudState& state) const;
 
         State state;
 
@@ -79,13 +81,12 @@ namespace perlin::debug {
         void RayTargets(Level& level, glm::vec3 origin, glm::vec3 dir, double reach, ui::DebugInfo& info);
 
         Options& options;
-        BlockPalette& blockPalette;
+        BlockRegistry& blockRegistry;
         ui::UiAssets& uiAssets;
         Input& input;
         InputManager& inputManager;
         Camera& camera;
         ui::ChatLog& chat;
-        ui::HudState& hudState;
         entity::EntityRenderer& entityRenderer;
         audio::SoundSystem& sounds;
         std::unique_ptr<LevelRenderer>& levelRenderer;
@@ -96,9 +97,14 @@ namespace perlin::debug {
         std::function<void(int&, int&)> framebufferSize;
         std::function<void(const std::string&)> setClipboard;
         std::function<void(std::vector<std::string>&, std::vector<std::string>&)> applyModDebugLines;
+        std::function<void()> crash;
 
         std::unordered_map<uint16_t, int> blockKinds;
         std::chrono::steady_clock::time_point vramQueryAt;
+#ifdef __ANDROID__
+        std::chrono::steady_clock::time_point memoryQueryAt{};
+        uint64_t memUsed = 0, memPeak = 0, memTotal = 0;
+#endif
         bool vramKnown = false;
         uint64_t vramDedicated = 0, vramShared = 0;
         std::vector<std::string> cachedLeft, cachedRight;

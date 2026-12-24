@@ -1,7 +1,7 @@
 #include "client/systems/resources/Brand.hpp"
 #include "util/Paths.hpp"
 #include "util/Env.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
@@ -17,7 +17,7 @@
 #include "network/bedrock/ClientIdentity.hpp"
 
 #include <openssl/ec.h>
-#include "network/NetherNet.hpp"
+#include "network/nethernet/NetherNet.hpp"
 #include "util/VarInt.hpp"
 #include "network/bedrock/LoginClaims.hpp"
 #include "network/bedrock/LoginBuilder.hpp"
@@ -93,11 +93,11 @@ namespace perlin {
 
     void bedrock::ChunkPipeline::HandleLevelChunk(const LevelChunkPacket& pkt,
                                                   std::optional<ChunkLoadContext> resumed) {
-        auto& loading = game.loadProgress;
-        auto& level = game.netLevel;
-        auto& palette = game.blockPalette;
+        auto& loading = game.Loading();
+        auto& level = game.NetLevel();
+        auto& palette = game.Palette();
 
-        const uint64_t generation = ReceivedGeneration(game.netLevel);
+        const uint64_t generation = ReceivedGeneration(game.NetLevel());
         const bool requestMode = IsRequestMode(pkt);
         const bool distant =
             requestMode && std::max(std::abs(pkt.x - loading.viewCenterChunk[0]),
@@ -105,7 +105,7 @@ namespace perlin {
         ChunkLoadContext context;
         {
             std::lock_guard commitLock(commitMutex);
-            if (generation != level.IngestGeneration() || pkt.dimension != game.worldState.dimensionId)
+            if (generation != level.IngestGeneration() || pkt.dimension != game.World().dimensionId)
                 return;
             loadOrder.Synchronize(generation);
             if (resumed) {
@@ -113,22 +113,22 @@ namespace perlin {
                 if (!ChunkContextCurrent(context, false))
                     return;
             } else {
-                game.NoteModChunk(true, pkt.x, pkt.z);
+                game.World().NoteModChunk(true, pkt.x, pkt.z);
                 if (level.HasChunk(pkt.x, pkt.z)) {
                     level.RemoveChunk(pkt.x, pkt.z);
-                    game.blockEntities.RemoveChunk(pkt.x, pkt.z);
+                    game.BlockEntities().RemoveChunk(pkt.x, pkt.z);
                 }
                 level.EnsureChunk(pkt.x, pkt.z, true, distant);
                 context.order = loadOrder.BeginColumn(pkt.x, pkt.z);
                 changes.erase({pkt.x, pkt.z});
                 context.target = level.CaptureChunkWriteTarget(pkt.x, pkt.z);
                 {
-                    std::lock_guard lock(loading.reqMutex);
-                    loading.seenColumns.insert({pkt.x, pkt.z});
+                    std::lock_guard lock(requestMutex);
+                    seenColumns.insert({pkt.x, pkt.z});
                 }
                 loading.chunksReceived++;
-                loading.statLevelChunks++;
-                loading.lastColumnMs = static_cast<int64_t>(Level::NowMs());
+                ++counters.levelChunks;
+                lastColumnMs = static_cast<int64_t>(Level::NowMs());
             }
         }
         static int logged = 0;
@@ -147,27 +147,27 @@ namespace perlin {
             HandleCachedColumn(pkt, context);
             return;
         }
-        const DimensionInfo dim = ChunkCodec::Dimension(pkt.dimension);
+        const DimensionRange dim = ChunkCodec::Dimension(pkt.dimension);
         if (!requestMode) {
             const uint8_t* p = pkt.payload.data();
             size_t left = pkt.payload.size();
             std::vector<std::pair<int, SubChunkData>> parsed;
             size_t used = 0;
             const char* why = nullptr;
-            if (!ChunkCodec::ParseColumn(p, left, pkt.subChunkCount, dim.MinSubChunk(), dim.slots, parsed,
-                                         used, &why)) {
+            if (!ChunkCodec::ParseColumn(p, left, pkt.subChunkCount, dim.MinSubChunk(), dim.SectionCount(),
+                                         parsed, used, &why)) {
                 LogHex("inline column", why ? why : "?", pkt.payload);
                 std::lock_guard commitLock(commitMutex);
                 if (!ChunkContextCurrent(context, false))
                     return;
                 {
-                    std::lock_guard lock(loading.reqMutex);
+                    std::lock_guard lock(requestMutex);
                     ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
                     c.dim = pkt.dimension;
                     c.firstSubY = dim.MinSubChunk();
-                    c.slots = dim.slots;
+                    c.slots = dim.SectionCount();
                 }
-                QueueSubChunkRequests(pkt.dimension, pkt.x, pkt.z, dim.MinSubChunk(), dim.slots);
+                QueueSubChunkRequests(pkt.dimension, pkt.x, pkt.z, dim.MinSubChunk(), dim.SectionCount());
                 return;
             }
             p += used;
@@ -189,7 +189,7 @@ namespace perlin {
                                 Log("block",
                                     "server uses sequential block ids but its air id {} does not match our "
                                     "table; treating it as air (table says '{}')",
-                                    seen, palette.Name(palette.InternRuntime(seen)));
+                                    seen, game.Palette().Registry().Name(palette.InternRuntime(seen)));
                             }
                         } else if (palette.SequentialAir() < 0) {
                             palette.SetSequentialAir(seen);
@@ -206,7 +206,12 @@ namespace perlin {
                 prepared[i].valid =
                     PrepareSubChunk(pkt.x, pkt.z, parsed[i].first, parsed[i].second, prepared[i].chunk);
             };
-            if (parsed.size() >= 4 && decodePool)
+            // Sections of one block are not worth waking a thread for.
+            const auto mixed = std::ranges::count_if(parsed, [](const auto& section) {
+                const auto& storages = section.second.storages;
+                return storages.size() > 1 || (storages.size() == 1 && storages[0].bitsPerBlock != 0);
+            });
+            if (mixed >= 4 && decodePool)
                 decodePool->ParallelFor(parsed.size(), prepare);
             else
                 for (size_t i = 0; i < parsed.size(); ++i)
@@ -221,7 +226,7 @@ namespace perlin {
                 if (level.SetPreparedSubChunk(pkt.x, pkt.z, result.chunk.absY,
                                               std::move(result.chunk.storage), context.target)) {
                     loadOrder.RecordSectionWrite(context.order, result.chunk.absY);
-                    loading.statSubChunksApplied++;
+                    subChunksApplied++;
                 }
             }
             // Inline and cache-reassembled columns carry the same biome
@@ -235,9 +240,9 @@ namespace perlin {
             if (!ChunkContextCurrent(context, false))
                 return;
             ApplyBiomeColumn(pkt.x, pkt.z, pkt.payload.data(), pkt.payload.size(), dim);
-            const int slots = RequestSlots(pkt, dim.slots);
+            const int slots = RequestSlots(pkt, dim.SectionCount());
             {
-                std::lock_guard lock(loading.reqMutex);
+                std::lock_guard lock(requestMutex);
                 ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
                 c.dim = pkt.dimension;
                 c.firstSubY = dim.MinSubChunk();
@@ -280,23 +285,23 @@ namespace perlin {
                 if (!context || ((bx >> 4) == context->order.x && (bz >> 4) == context->order.z &&
                                  loadOrder.MayWriteSection(context->order, by >> 4) &&
                                  !HasNewerChunkBlockEntity(*context, bx, by, bz)))
-                    game.blockEntities.Set(bx, by, bz, nbt);
+                    game.BlockEntities().Set(bx, by, bz, nbt);
             }
             at += used;
         }
     }
 
-    size_t bedrock::ChunkPipeline::ApplyBiomeColumn(int cx, int cz, const uint8_t* data,
-                                                    size_t size, const DimensionInfo& dim) {
+    size_t bedrock::ChunkPipeline::ApplyBiomeColumn(int cx, int cz, const uint8_t* data, size_t size,
+                                                    const DimensionRange& dim) {
         size_t off = 0;
         int parsed = 0;
         ChunkCodec::BiomeCells cells{};
-        for (int i = 0; i < dim.slots && off < size; ++i) {
+        for (int i = 0; i < dim.SectionCount() && off < size; ++i) {
             size_t consumed = 0;
             if (!ChunkCodec::ParseBiomeStorage(data + off, size - off, consumed, cells, parsed != 0))
                 break;
             off += consumed;
-            game.netLevel.SetBiomeSubChunk(cx, cz, dim.MinSubChunk() + i, cells.data());
+            game.NetLevel().SetBiomeSubChunk(cx, cz, dim.MinSubChunk() + i, cells.data());
             ++parsed;
         }
         static int logged = 0;
@@ -308,23 +313,24 @@ namespace perlin {
     }
 
     void bedrock::ChunkPipeline::HandleSubChunk(const SubchunkPacket& pkt) {
-        auto& level = game.netLevel;
+        auto& level = game.NetLevel();
 
-        const uint64_t generation = ReceivedGeneration(game.netLevel);
+        const uint64_t generation = ReceivedGeneration(game.NetLevel());
         {
             std::lock_guard commitLock(commitMutex);
-            if (generation != level.IngestGeneration() || pkt.dimension != game.worldState.dimensionId)
+            if (generation != level.IngestGeneration() || pkt.dimension != game.World().dimensionId)
                 return;
             loadOrder.Synchronize(generation);
+            ++counters.subChunkReplies;
         }
-        game.loadProgress.statSubChunkReplies++;
         std::vector<SubChunkBody> bodies;
         bodies.reserve(pkt.entries.size());
         std::vector<uint64_t> missing, have;
         for (const SubChunkEntryEntry& e : pkt.entries) {
             const int cx = pkt.origin.x + e.dx, absY = pkt.origin.y + e.dy, cz = pkt.origin.z + e.dz;
             SubChunkBody body;
-            body.key = std::make_tuple(pkt.dimension, cx, absY, cz);
+            body.key = bedrock::SubChunkQueue::Key{static_cast<int>(pkt.dimension), cx, absY, cz};
+            const unsigned resultId = static_cast<unsigned>(e.result);
             {
                 std::lock_guard commitLock(commitMutex);
                 if (generation != level.IngestGeneration())
@@ -333,12 +339,11 @@ namespace perlin {
                 if (!body.context.target.incarnation && !pkt.cacheEnabled)
                     continue;
                 body.context.order = loadOrder.BeginSlot(cx, absY, cz);
+                ++counters.results[std::min<size_t>(resultId, counters.results.size() - 1)];
             }
             // Only packet-owned payloads are borrowed. A missing payload uses
             // this job's empty owned vector and never refers to a loop temporary.
             body.borrowed = e.payload ? &*e.payload : nullptr;
-            const unsigned resultId = static_cast<unsigned>(e.result);
-            game.loadProgress.statResult[resultId < 7 ? resultId : 7]++;
             {
                 static int shown = 0;
                 if (shown++ < 12)
@@ -371,7 +376,7 @@ namespace perlin {
                 body.borrowed = nullptr;
                 bodies.push_back(std::move(body));
             } else {
-                std::lock_guard lock(game.loadProgress.reqMutex);
+                std::lock_guard lock(requestMutex);
                 if (const auto pending = inflight.find(body.key); pending != inflight.end())
                     pending->second = std::chrono::steady_clock::now() + std::chrono::seconds(20);
             }
@@ -390,7 +395,7 @@ namespace perlin {
         const auto decode = [this, &bodies, &prepared](size_t i) {
             const auto& body = bodies[i];
             auto& result = prepared[i];
-            const int cx = std::get<1>(body.key), absY = std::get<2>(body.key), cz = std::get<3>(body.key);
+            const int cx = body.key.x, absY = body.key.y, cz = body.key.z;
             result.chunk.absY = absY;
             if (!body.hasData)
                 return;
@@ -416,7 +421,7 @@ namespace perlin {
         // Preparation can finish in any order. Publication follows the original
         // entry order, including all-air and failure entries, under one reset guard.
         std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         for (size_t i = 0; i < bodies.size(); ++i) {
             const auto& body = bodies[i];
             auto& result = prepared[i];
@@ -435,14 +440,14 @@ namespace perlin {
                 continue;
             }
             ApplyPendingChunkChanges(body.context, result.chunk);
-            const bool installed = game.netLevel.SetPreparedSubChunk(
-                std::get<1>(body.key), std::get<3>(body.key), result.chunk.absY,
-                std::move(result.chunk.storage), body.context.target);
+            const bool installed =
+                game.NetLevel().SetPreparedSubChunk(body.key.x, body.key.z, result.chunk.absY,
+                                                    std::move(result.chunk.storage), body.context.target);
             if (!installed)
                 continue;
             loadOrder.RecordSectionWrite(body.context.order, result.chunk.absY);
             if (!body.allAir)
-                game.loadProgress.statSubChunksApplied++;
+                subChunksApplied++;
             CompleteRequest(body.key, false);
             const auto& bytes = body.Bytes();
             if (!body.allAir && result.consumed < bytes.size())
@@ -451,13 +456,27 @@ namespace perlin {
         }
     }
 
+    bool bedrock::ChunkPipeline::FindBlob(uint64_t hash, std::vector<uint8_t>& out) {
+        const auto& replayBlobs = game.Observers().replayBlobs;
+        return (replayBlobs && replayBlobs->Get(hash, out)) || BlobCache::Instance().Get(hash, out);
+    }
+
+    void bedrock::ChunkPipeline::KeepBlob(uint64_t hash, const std::vector<uint8_t>& blob) {
+        auto& observers = game.Observers();
+        std::lock_guard lock(observers.blobMutex);
+        observers.usedBlobs.insert(hash);
+        if (observers.recordedBlobs)
+            observers.recordedBlobs->Put(hash, blob.data(), blob.size());
+    }
+
     bool bedrock::ChunkPipeline::LoadBlobs(BlobWait& wait, std::vector<uint64_t>& missing,
                                            std::vector<uint64_t>& have) {
         wait.parts.assign(wait.hashes.size(), {});
         wait.filled.assign(wait.hashes.size(), false);
         wait.missing = 0;
         for (size_t i = 0; i < wait.hashes.size(); i++) {
-            if (BlobCache::Instance().Get(wait.hashes[i], wait.parts[i])) {
+            if (FindBlob(wait.hashes[i], wait.parts[i])) {
+                KeepBlob(wait.hashes[i], wait.parts[i]);
                 wait.filled[i] = true;
                 have.push_back(wait.hashes[i]);
             } else {
@@ -469,7 +488,7 @@ namespace perlin {
         if (wait.missing == 0)
             return true;
         std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         if (!ChunkContextCurrent(wait.context, !wait.column.has_value()))
             return false;
         auto& weakChanges = changes[{wait.context.order.x, wait.context.order.z}];
@@ -550,16 +569,19 @@ namespace perlin {
     }
 
     void bedrock::ChunkPipeline::HandleCacheMiss(const ClientCacheMissResponsePacket& pkt) {
-        const uint64_t generation = ReceivedGeneration(game.netLevel);
-        if (generation != game.netLevel.IngestGeneration())
+        const uint64_t generation = ReceivedGeneration(game.NetLevel());
+        if (generation != game.NetLevel().IngestGeneration())
             return;
         std::vector<BlobWait> ready;
-        for (const Blob& blob : pkt.blobs)
-            BlobCache::Instance().Put(blob.hash, blob.payload.data(), blob.payload.size());
-        BlobCache::Instance().Flush();
+        BlobCache& cache = BlobCache::Instance();
+        for (const Blob& blob : pkt.blobs) {
+            KeepBlob(blob.hash, blob.payload);
+            cache.Put(blob.hash, blob.payload.data(), blob.payload.size());
+        }
+        cache.Flush();
         {
             std::lock_guard commitLock(commitMutex);
-            if (generation != game.netLevel.IngestGeneration())
+            if (generation != game.NetLevel().IngestGeneration())
                 return;
             loadOrder.Synchronize(generation);
             std::lock_guard lock(blobMutex);
@@ -610,9 +632,12 @@ namespace perlin {
         constexpr auto kBlobDeadline = std::chrono::seconds(20);
         const auto now = std::chrono::steady_clock::now();
         {
-            std::lock_guard commitLock(commitMutex);
-            loadOrder.Synchronize(game.netLevel.IngestGeneration());
-            std::vector<std::tuple<int, int, int, int>> dropped;
+            std::unique_lock commitLock(commitMutex, std::try_to_lock);
+            if (!commitLock.owns_lock())
+                return;
+            nextBlobSweep = now + std::chrono::milliseconds(100);
+            loadOrder.Synchronize(game.NetLevel().IngestGeneration());
+            std::vector<bedrock::SubChunkQueue::Key> dropped;
             bool inlineCacheExpired = false;
             {
                 std::lock_guard lock(blobMutex);
@@ -656,7 +681,7 @@ namespace perlin {
                                                  PreparedSubChunk& prepared) {
         prepared.absY = absSubY;
         if (sc.storages.empty()) {
-            prepared.storage = Chunk::PreparedSection{};
+            prepared.storage = SectionBlocks{};
             return true;
         }
         if (sc.hasYIndex && sc.yIndex != absSubY) {
@@ -668,51 +693,59 @@ namespace perlin {
             prepared.absY = absSubY;
         }
         const PaletteStorage& st = sc.storages[0];
-        ChunkCodec::CellIndices idx;
-        if (!ChunkCodec::ExpandIndices(st, idx)) {
+        ChunkCodec::CellIndices cells;
+        const bool uniform = st.bitsPerBlock == 0 && !st.palette.empty() && sc.storages.size() == 1;
+        if (!uniform && !ChunkCodec::ExpandIndices(st, cells)) {
             static std::atomic<int> logged{0};
             if (logged++ < 8)
                 Log("chunk", "sub-chunk ({},{},{}) storage did not expand (bpb={} palette={})", cx, absSubY,
                     cz, st.bitsPerBlock, st.palette.size());
             return false;
         }
-        std::vector<uint16_t> local(st.palette.size());
-        for (size_t i = 0; i < local.size(); i++) {
-            local[i] = st.persistent ? game.blockPalette.Intern(st.palette[i])
-                       : (st.palette[i] == 0 && !game.blockPalette.Sequential())
+        std::array<uint16_t, 16> smallPalette;
+        std::vector<uint16_t> largePalette;
+        auto* local = smallPalette.data();
+        if (st.palette.size() > smallPalette.size()) {
+            largePalette.resize(st.palette.size());
+            local = largePalette.data();
+        }
+        for (size_t i = 0; i < st.palette.size(); i++) {
+            local[i] = st.persistent ? game.Palette().Registry().Intern(st.palette[i])
+                       : (st.palette[i] == 0 && !game.Palette().Sequential())
                            ? uint16_t(0)
-                           : game.blockPalette.InternRuntime(st.palette[i]);
+                           : game.Palette().InternRuntime(st.palette[i]);
             static std::atomic<int> unknownLogged{0};
-            if (local[i] != 0 && unknownLogged < 20 && game.blockPalette.NamesLoaded() &&
-                game.blockPalette.Name(local[i]).empty()) {
+            if (local[i] != 0 && unknownLogged < 20 && game.Palette().Registry().Loaded() &&
+                game.Palette().Registry().Name(local[i]).empty()) {
                 unknownLogged++;
                 Log("chunk", "unknown block state hash {} in sub-chunk ({},{},{})", st.palette[i], cx,
                     absSubY, cz);
             }
         }
-        std::array<uint16_t, ChunkCodec::kCells> cells;
-        for (int i = 0; i < ChunkCodec::kCells; i++)
-            cells[static_cast<size_t>(i)] = local[idx[static_cast<size_t>(i)]];
-        std::array<uint16_t, ChunkCodec::kCells> liquid{};
-        const uint16_t* liquidPtr = nullptr;
-        if (sc.storages.size() > 1) {
-            const PaletteStorage& ls = sc.storages[1];
-            ChunkCodec::CellIndices lidx;
-            if (ChunkCodec::ExpandIndices(ls, lidx)) {
-                std::vector<uint16_t> llocal(ls.palette.size());
-                for (size_t i = 0; i < llocal.size(); i++)
-                    llocal[i] = ls.persistent ? game.blockPalette.Intern(ls.palette[i])
-                                              : game.blockPalette.InternRuntime(ls.palette[i]);
-                bool any = false;
-                for (int i = 0; i < ChunkCodec::kCells; i++) {
-                    liquid[static_cast<size_t>(i)] = llocal[lidx[static_cast<size_t>(i)]];
-                    any = any || liquid[static_cast<size_t>(i)] != 0;
-                }
-                if (any)
+        if (uniform) {
+            prepared.storage = SectionBlocks{};
+            prepared.storage.uniform = local[0];
+        } else {
+            // Palette indices and local IDs are both 16-bit. Translate in place to
+            // keep two extra 8 KiB buffers off the decode thread's stack.
+            for (auto& cell : cells)
+                cell = local[cell];
+            ChunkCodec::CellIndices liquid;
+            const uint16_t* liquidPtr = nullptr;
+            if (sc.storages.size() > 1) {
+                const PaletteStorage& ls = sc.storages[1];
+                if (ChunkCodec::ExpandIndices(ls, liquid)) {
+                    std::vector<uint16_t> llocal(ls.palette.size());
+                    for (size_t i = 0; i < llocal.size(); i++)
+                        llocal[i] = ls.persistent ? game.Palette().Registry().Intern(ls.palette[i])
+                                                  : game.Palette().InternRuntime(ls.palette[i]);
+                    for (auto& cell : liquid)
+                        cell = llocal[cell];
                     liquidPtr = liquid.data();
+                }
             }
+            prepared.storage = SectionBlocks::FromWire(cells.data(), liquidPtr);
         }
-        prepared.storage = Chunk::PrepareSection(cells.data(), liquidPtr);
         {
             static std::atomic<int> shown{0};
             if (shown++ < 12)
@@ -724,7 +757,7 @@ namespace perlin {
 
     bool bedrock::ChunkPipeline::ChunkContextCurrent(const ChunkLoadContext& context,
                                                      bool requireSlot) const {
-        const auto current = game.netLevel.CaptureChunkWriteTarget(context.order.x, context.order.z);
+        const auto current = game.NetLevel().CaptureChunkWriteTarget(context.order.x, context.order.z);
         if (!context.target.incarnation || current.generation != context.target.generation ||
             current.generation != context.order.generation ||
             current.incarnation != context.target.incarnation)
@@ -733,7 +766,7 @@ namespace perlin {
     }
 
     bool bedrock::ChunkPipeline::ChunkInputCurrent() const {
-        return ReceivedGeneration(game.netLevel) == game.netLevel.IngestGeneration();
+        return ReceivedGeneration(game.NetLevel()) == game.NetLevel().IngestGeneration();
     }
 
     std::shared_ptr<bedrock::ChunkPipeline::DeferredChunkChanges>
@@ -744,7 +777,7 @@ namespace perlin {
         if (found == changes.end())
             return {};
         auto pending = found->second.lock();
-        const auto target = game.netLevel.CaptureChunkWriteTarget(x >> 4, z >> 4);
+        const auto target = game.NetLevel().CaptureChunkWriteTarget(x >> 4, z >> 4);
         if (!pending || pending->target.generation != target.generation ||
             pending->target.incarnation != target.incarnation || !target.incarnation) {
             changes.erase(found);

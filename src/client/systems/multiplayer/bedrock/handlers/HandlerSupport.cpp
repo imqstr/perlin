@@ -29,6 +29,13 @@ namespace perlin::handlers {
         }
     }
 
+    bool IsSpectator(const GameSession& game, GameMode mode) {
+        if (mode == GameMode::Fallback)
+            mode = static_cast<GameMode>(game.World().Settings().worldGameMode);
+        return mode == GameMode::Spectator || mode == GameMode::SurvivalSpectator ||
+               mode == GameMode::CreativeSpectator;
+    }
+
     std::string UuidKey(const Uuid& u) {
         static const char* hex = "0123456789abcdef";
         std::string s;
@@ -134,9 +141,24 @@ namespace perlin::handlers {
         return false;
     }
 
+    std::optional<glm::ivec3> MetaBedPosition(const MetadataDictionaryEntry& m) {
+        if (m.key != MetadataDictionaryEntryKey::PlayerBedPosition ||
+            m.type != MetadataDictionaryEntryType::Vec3I)
+            return std::nullopt;
+        const auto* inner = std::get_if<4>(&m.value);
+        const auto* pos = inner ? std::get_if<Vec3I>(inner) : nullptr;
+        if (pos &&
+            SaneWorldPos(static_cast<float>(pos->x), static_cast<float>(pos->y), static_cast<float>(pos->z)))
+            return glm::ivec3(pos->x, pos->y, pos->z);
+        return std::nullopt;
+    }
+
     void ApplyMetadata(entity::EntityTracker& tracker, uint64_t rid,
                        const std::vector<MetadataDictionaryEntry>& metadata, bool playerSpawn) {
         std::optional<int> variant, mark, color;
+        std::optional<int> hitTicks, hitDirection, integrity;
+        std::optional<bool> actorAsleep, playerAsleep;
+        std::optional<glm::ivec3> bedPosition;
         float boxWidth = -1.0f, boxHeight = -1.0f;
         static const bool debugTags = std::getenv("PERLIN_DEBUG_NAMETAGS") != nullptr;
         entity::BedrockRiderRotation ridingRotation;
@@ -177,6 +199,10 @@ namespace perlin::handlers {
                         tracker.SetAlwaysShowNameTag(rid, *show);
                 continue;
             }
+            if (const auto bed = MetaBedPosition(m)) {
+                bedPosition = bed;
+                continue;
+            }
             double n = 0;
             if (!MetaNumber(m, n))
                 continue;
@@ -193,11 +219,11 @@ namespace perlin::handlers {
                                                       : static_cast<uint64_t>(static_cast<int64_t>(n));
                 tracker.SetFlagsExtended(rid, ext);
                 tracker.SetCrawling(rid, ((ext >> 50) & 1ull) != 0);
-                tracker.SetSleeping(rid, ((ext >> 12) & 1ull) != 0);
+                actorAsleep = (ext & FlagsMetadataFlags2::Sleeping) != 0;
                 break;
             }
             case MetadataDictionaryEntryKey::PlayerFlags:
-                tracker.SetSleeping(rid, (static_cast<int64_t>(n) & 2) != 0, true);
+                playerAsleep = (static_cast<int64_t>(n) & 2) != 0;
                 break;
             case MetadataDictionaryEntryKey::Scale:
                 tracker.SetScale(rid, static_cast<float>(n));
@@ -209,10 +235,71 @@ namespace perlin::handlers {
                 boxHeight = static_cast<float>(n);
                 break;
             case MetadataDictionaryEntryKey::FuseLength:
-                tracker.SetFuseLength(rid, static_cast<int>(std::clamp(n, 0.0, 72000.0)));
+                tracker.SetFuseLength(rid, static_cast<int>(std::clamp(n, -1.0, 72000.0)));
+                break;
+            case MetadataDictionaryEntryKey::ChargeAmount:
+                tracker.SetChargeAmount(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::LimitedLife:
+                tracker.SetLimitedLife(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::ShulkerPeekId:
+                tracker.SetShulkerPeek(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::ShulkerAttachFace:
+                tracker.SetShulkerFace(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::WitherInvulnerableTicks:
+                tracker.SetWitherInvulnerable(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::WitherAerialAttack:
+                tracker.SetWitherAerialAttack(rid, n != 0.0);
+                break;
+            case MetadataDictionaryEntryKey::HeartbeatIntervalTicks:
+                tracker.SetHeartbeatInterval(rid, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::Health:
+                integrity = static_cast<int>(n);
+                break;
+            case MetadataDictionaryEntryKey::HurtTime:
+                hitTicks = static_cast<int>(n);
+                break;
+            case MetadataDictionaryEntryKey::HurtDirection:
+                hitDirection = static_cast<int>(n);
+                break;
+            case MetadataDictionaryEntryKey::PaddleTimeLeft:
+                tracker.SetRowTime(rid, 0, static_cast<float>(n));
+                break;
+            case MetadataDictionaryEntryKey::PaddleTimeRight:
+                tracker.SetRowTime(rid, 1, static_cast<float>(n));
+                break;
+            case MetadataDictionaryEntryKey::MinecartDisplayBlock:
+                tracker.SetNumber(rid, &entity::Actor::horseFlags, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::MinecartHasDisplay: {
+                // A firework keeps the actor it pulls here, or -1.
+                int64_t pulled = -1;
+                MetaInt(m, pulled);
+                tracker.SetNumber(rid, &entity::Actor::rocketAttached, pulled != -1);
+                break;
+            }
+            case MetadataDictionaryEntryKey::ArmorStandPoseIndex:
+                tracker.SetNumber(rid, &entity::Actor::standPose, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::TradeTier:
+                tracker.SetNumber(rid, &entity::Actor::tradeTier, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::SkinId:
+                tracker.SetNumber(rid, &entity::Actor::skinId, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::GoatHornCount:
+                tracker.SetNumber(rid, &entity::Actor::hornCount, static_cast<int>(n));
                 break;
             case MetadataDictionaryEntryKey::Variant:
                 variant = static_cast<int>(n);
+                break;
+            case MetadataDictionaryEntryKey::PotionAuxValue:
+                tracker.SetPotion(rid, static_cast<int>(n));
                 break;
             case MetadataDictionaryEntryKey::ExperienceValue: {
                 const int xp = static_cast<int>(n);
@@ -253,11 +340,15 @@ namespace perlin::handlers {
         };
         if (ridingRotation.locked || ridingRotation.maxAngle || ridingRotation.seatYawOffset)
             tracker.ApplyRiderRotation(rid, ridingRotation);
+        if (hitTicks || hitDirection || integrity)
+            tracker.SetVehicleHit(rid, hitTicks, hitDirection, integrity);
         if (variant || mark || color)
             tracker.SetVariant(rid, clamp(variant), clamp(mark), clamp(color));
 
         if (boxWidth >= 0.0f || boxHeight >= 0.0f)
             tracker.SetBoundingBox(rid, boxWidth, boxHeight);
+        if (actorAsleep || playerAsleep || bedPosition)
+            tracker.SetBedState(rid, actorAsleep, playerAsleep, bedPosition);
     }
 
     uint64_t MetaFlags(const std::vector<MetadataDictionaryEntry>& metadata) {
@@ -267,6 +358,34 @@ namespace perlin::handlers {
                 return static_cast<uint64_t>(bits);
         }
         return 0;
+    }
+
+    namespace {
+        bool IsPlaceholderAtlas(const std::vector<uint8_t>& rgba) {
+            // Peak substitutes this opaque blue atlas and an empty geometry document.
+            // Match the exact placeholder, not arbitrary single-colour player skins.
+            for (size_t i = 0; i < rgba.size(); i += 4)
+                if (rgba[i] != 0x76 || rgba[i + 1] != 0x9a || rgba[i + 2] != 0xc6 || rgba[i + 3] != 255)
+                    return false;
+            return true;
+        }
+
+        // Whether both arm strips are painted over exactly their first columns: 14 for slim arms, 16 for wide.
+        bool HasArmLayout(const entity::SkinData& skin, int columns) {
+            if (skin.skinWidth != skin.skinHeight || (skin.skinWidth != 64 && skin.skinWidth != 128))
+                return false;
+            const int scale = skin.skinWidth / 64;
+            const auto arm = [&](int x, int y) {
+                for (int row = y * scale; row < (y + 12) * scale; ++row)
+                    for (int col = x * scale; col < (x + 16) * scale; ++col) {
+                        const auto alpha = skin.skinRgba[(row * skin.skinWidth + col) * 4 + 3];
+                        if ((alpha >= 16) != (col < (x + columns) * scale))
+                            return false;
+                    }
+                return true;
+            };
+            return arm(40, 20) && arm(32, 52);
+        }
     }
 
     std::shared_ptr<const entity::SkinData> ConvertSkin(const Skin& s) {
@@ -296,15 +415,51 @@ namespace perlin::handlers {
         std::string patchError;
         const bool patchParsed = json::Value::Parse(s.skinResourcePack, patch, patchError);
         std::string patchGeometry;
-        if (const json::Value* geometry = patchParsed ? patch.Find("geometry") : nullptr)
-            if (const json::Value* name = geometry->Find("default"))
-                patchGeometry = name->StringOr("");
+        const auto* rig = patchParsed ? patch.Find("geometry") : nullptr;
+        if (const auto* name = rig ? rig->Find("default") : nullptr)
+            patchGeometry = name->StringOr("");
         out->slim = out->slim || patchGeometry == "geometry.humanoid.customSlim";
         out->geometryName = patchGeometry;
+        if (!s.persona && (patchGeometry.empty() || patchGeometry == "geometry.humanoid.custom")) {
+            if (out->skinWidth == 64 && out->skinHeight == 64 && s.geometryData.size() <= 2 &&
+                IsPlaceholderAtlas(out->skinRgba)) {
+                // Use the ordinary missing-skin path for both the player and the tab list.
+                out->skinWidth = out->skinHeight = 0;
+                out->skinRgba.clear();
+            }
+            // Some servers report wide arms for a three-pixel texture, and others leave the arm size at
+            // zero, which reads as slim, for every player. A complete arm layout settles it.
+            out->slim = HasArmLayout(*out, 14) || (out->slim && !HasArmLayout(*out, 16));
+            if (out->slim)
+                out->geometryName = "geometry.humanoid.customSlim";
+        }
         if (!s.geometryData.empty() && s.geometryData.contains("geometry")) {
             out->geometryJson = s.geometryData;
             if (out->geometryName.empty())
                 out->geometryName = out->slim ? "geometry.humanoid.customSlim" : "geometry.humanoid.custom";
+        }
+        // Persona can put the entire head in a second rig with its own atlas.
+        const auto* faceRef = rig ? rig->Find("animated_face") : nullptr;
+        const auto faceName = faceRef ? faceRef->StringOr("") : std::string{};
+        if (!faceName.empty() && faceName != out->geometryName && !out->geometryJson.empty()) {
+            for (const auto& anim : s.animations) {
+                const auto& image = anim.skinImage;
+                if (anim.animationType != 1 || image.width <= 0 || image.height <= 0 || image.width > 2048 ||
+                    image.height > 2048 ||
+                    static_cast<size_t>(image.width) * image.height * 4 != image.data.size())
+                    continue;
+                auto face = std::make_shared<entity::PersonaFace>();
+                face->geometry = faceName;
+                face->width = image.width;
+                face->height = image.height;
+                face->rgba = image.data;
+                if (anim.animationFrames >= 1 && anim.animationFrames <= face->height &&
+                    std::floor(anim.animationFrames) == anim.animationFrames)
+                    face->frames = static_cast<int>(anim.animationFrames);
+                face->blinking = anim.expressionType == 1;
+                out->face = std::move(face);
+                break;
+            }
         }
         if (!s.persona) {
             const bool custom = !patchGeometry.empty() && patchGeometry != "geometry.humanoid.custom" &&

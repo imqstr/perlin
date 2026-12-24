@@ -1,6 +1,7 @@
 #include "network/java/1.12.2/Java1122Registry.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
-#include "network/Http.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/multiplayer/java/VersionActions.hpp"
+#include "network/http/Http.hpp"
 #include "network/java/JavaChat.hpp"
 #include "network/java/1.8.9/JavaCreative189.hpp"
 #include "network/java/JavaWindows.hpp"
@@ -59,9 +60,6 @@ namespace perlin {
         std::string ModesFile() {
             return (fs::path(paths::DataDir()) / "java-server-resource-packs.json").string();
         }
-        std::string PackDir() {
-            return (fs::path(paths::DataDir()) / "server-resource-packs").string();
-        }
         json::Value LoadModes() {
             std::ifstream in(ModesFile());
             std::string text((std::istreambuf_iterator<char>(in)), {}), error;
@@ -94,8 +92,8 @@ namespace perlin {
         game.javaPackets.Send(0x01, packet);
     }
 
-    uint32_t java::Screens::PushFormLocked(LocalForm form, const std::string& json) {
-        auto& uiState = game.serverUi;
+    uint32_t java::Screens::PushForm(LocalForm form, const std::string& json) {
+        auto& uiState = game.ServerUi();
 
         const uint32_t id = kJavaFormBase + (formSerial++ & 0x0FFFFFFFu);
         forms[id] = std::move(form);
@@ -132,20 +130,19 @@ namespace perlin {
         LocalForm f;
         f.kind = LocalForm::Kind::Command;
         f.command = std::move(edit);
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f), form.Dump());
+        PushForm(std::move(f), form.Dump());
     }
 
     // CommandBlockLogic.tryOpenEditCommandBlock for a block (GuiCommandBlock).
     void java::Screens::OpenCommandBlock(int x, int y, int z) {
-        if (!game.playerState.instabuild)
+        if (!game.Player().instabuild)
             return;
         java::CommandBlockEdit e;
         e.x = x;
         e.y = y;
         e.z = z;
         BlockEntity be;
-        if (game.blockEntities.Get(x, y, z, be)) {
+        if (game.BlockEntities().Get(x, y, z, be)) {
             json::Value nbt;
             std::string error;
             if (json::Value::Parse(be.nbt, nbt, error)) {
@@ -161,18 +158,14 @@ namespace perlin {
     }
 
     void java::Screens::OpenCommandMinecart(uint64_t eid) {
-        if (!game.playerState.instabuild)
+        if (!game.Player().instabuild)
             return;
         java::CommandBlockEdit e;
         e.minecart = true;
         e.entity = static_cast<int>(eid);
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            if (auto it = game.javaPlay.commandMinecarts.find(eid);
-                it != game.javaPlay.commandMinecarts.end()) {
-                e.command = it->second.first;
-                e.lastOutput = java::ChatText(it->second.second);
-            }
+        if (auto it = game.javaPlay.commandMinecarts.find(eid); it != game.javaPlay.commandMinecarts.end()) {
+            e.command = it->second.first;
+            e.lastOutput = java::ChatText(it->second.second);
         }
         ShowCommandBlock(std::move(e));
     }
@@ -184,13 +177,12 @@ namespace perlin {
             return;
         LocalForm f;
         f.kind = LocalForm::Kind::SpectatorRoot;
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f),
-                       FormButtons("Spectator", "", {"Teleport to Player", "Teleport to Team Member"}));
+        PushForm(std::move(f),
+                 FormButtons("Spectator", "", {"Teleport to Player", "Teleport to Team Member"}));
     }
 
     void java::Screens::SpectatorPlayers(const std::vector<std::string>& names) {
-        auto players = game.serverUi.PlayerList();
+        auto players = game.ServerUi().PlayerList();
         std::erase_if(players, [&](const perlin::session::TabPlayer& p) {
             return p.javaGameMode == 3 || (!names.empty() && std::ranges::find(names, p.name) == names.end());
         });
@@ -205,21 +197,17 @@ namespace perlin {
             buttons.push_back(p.name);
             f.actions.push_back(p.uuid);
         }
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f), FormButtons("Teleport to Player", "", buttons));
+        PushForm(std::move(f), FormButtons("Teleport to Player", "", buttons));
     }
 
     void java::Screens::SpectatorTeams() {
         std::vector<std::string> ids;
         std::map<std::string, std::vector<std::string>> members;
-        {
-            std::lock_guard lk(game.serverUi.mutex);
-            for (const auto& [name, team] : game.javaPlay.teams.membership)
-                members[team].push_back(name);
-            for (const auto& [id, team] : game.javaPlay.teams.teams)
-                ids.push_back(id);
-        }
-        const auto online = game.serverUi.PlayerList();
+        for (const auto& [name, team] : game.javaPlay.teams.membership)
+            members[team].push_back(name);
+        for (const auto& [id, team] : game.javaPlay.teams.teams)
+            ids.push_back(id);
+        const auto online = game.ServerUi().PlayerList();
         LocalForm f;
         f.kind = LocalForm::Kind::SpectatorTeams;
         std::vector<std::string> buttons;
@@ -238,35 +226,38 @@ namespace perlin {
                 joined += n + "\n";
             f.actions.push_back(joined);
         }
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f), FormButtons("Teleport to Team Member", "", buttons));
+        PushForm(std::move(f), FormButtons("Teleport to Team Member", "", buttons));
+    }
+
+    std::string java::Screens::PackDir() {
+        return (fs::path(paths::DataDir()) / "server-resource-packs").string();
+    }
+
+    // A pack inside a local world needs no download.
+    bool java::Screens::CanFetchLegacyPack(const std::string& url, const std::string& hash) {
+        using java::v763::PackStatus;
+        if (!url.starts_with("level://"))
+            return true;
+
+        const fs::path file = fs::path(paths::DataDir()) / "saves" / url.substr(8);
+        std::error_code ec;
+        if (fs::is_regular_file(file, ec)) {
+            SendPackStatus(hash, PackStatus::Accepted);
+            packJob = std::make_shared<PackJob>();
+            packJob->hash = hash;
+            packJob->path = file.string();
+            packJob->done = true;
+        } else
+            SendPackStatus(hash, PackStatus::Failed);
+        return false;
     }
 
     void java::Screens::OfferResourcePack(const std::string& url, const std::string& hash, bool required,
                                           const std::string& prompt) {
         using java::v763::PackStatus;
-        if (game.javaPlay.modern) {
-            CancelPack();
-            java::v763::PackUrl target;
-            if (!java::v763::ParsePackUrl(url, target)) {
-                SendPackStatus(hash, PackStatus::Failed);
-                return;
-            }
-        } else if (url.starts_with("level://")) {
-            const fs::path file = fs::path(paths::DataDir()) / "saves" / url.substr(8);
-            std::error_code ec;
-            if (fs::is_regular_file(file, ec)) {
-                SendPackStatus(hash, PackStatus::Accepted);
-                std::lock_guard lock(packMutex);
-                packJob = std::make_shared<PackJob>();
-                packJob->hash = hash;
-                packJob->path = file.string();
-                packJob->done = true;
-            } else
-                SendPackStatus(hash, PackStatus::Failed);
+        if (!(this->*game.javaPlay.actions->canFetchPack)(url, hash))
             return;
-        }
-        const std::string key = LowerAscii(game.connectionState.serverAddress);
+        const std::string key = LowerAscii(game.Connection().serverAddress);
         const json::Value modes = LoadModes();
         const auto* mode = modes.Find(key);
         const std::string m = mode && mode->IsString() ? mode->StringOrEmpty() : "prompt";
@@ -282,7 +273,7 @@ namespace perlin {
         LocalForm f;
         f.kind = LocalForm::Kind::PackPrompt;
         f.actions = {url, hash};
-        f.packSerial = packSerial.load();
+        f.packSerial = packSerial;
         f.required = required;
         json::Value form = json::Value::MakeObject();
         form.Set("type", json::Value("modal"));
@@ -296,33 +287,23 @@ namespace perlin {
         form.Set("content", json::Value(message));
         form.Set("button1", json::Value("Yes"));
         form.Set("button2", json::Value(required ? "Disconnect" : "No"));
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f), form.Dump());
+        PushForm(std::move(f), form.Dump());
     }
 
     // ResourcePackRepository.downloadResourcePack and HttpUtil.downloadResourcePack.
     void java::Screens::DownloadPack(const std::string& url, const std::string& hash) {
+        (this->*game.javaPlay.actions->downloadPack)(url, hash);
+    }
+
+    void java::Screens::DownloadLegacyPack(const std::string& url, const std::string& hash) {
         auto job = std::make_shared<PackJob>();
         job->hash = hash;
-        if (game.javaPlay.modern) {
-            job->path = (fs::path(PackDir()) / "763" / java::v763::PackDigest(url)).string();
-            {
-                std::lock_guard lock(packMutex);
-                packJob = job;
-            }
-
-            std::string uuid = game.javaPlay.Transport() ? game.javaPlay.Transport()->UUID() : std::string();
-            std::erase(uuid, '-');
-            std::thread(Download1201Pack, job, url, game.playerName, std::move(uuid)).detach();
-            return;
-        }
-
         bool hex = hash.size() == 40 && std::ranges::all_of(hash, [](char c) {
                        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
                    });
         job->path = (fs::path(PackDir()) / (hex ? hash : std::string("legacy"))).string();
         std::map<std::string, std::string> headers = {
-            {"X-Minecraft-Username", game.playerName},
+            {"X-Minecraft-Username", game.Connection().playerName},
             {"X-Minecraft-UUID",
              [&] {
                  std::string u =
@@ -333,12 +314,9 @@ namespace perlin {
             {"X-Minecraft-Version", "1.8.9"},
             {"User-Agent", "Java/1.8.0_51"},
         };
-        {
-            std::lock_guard lock(packMutex);
-            if (packJob)
-                packJob->cancel = true;
-            packJob = job;
-        }
+        if (packJob)
+            packJob->cancel = true;
+        packJob = job;
         std::thread([job, url, headers, hex] {
             std::error_code ec;
             fs::create_directories(fs::path(job->path).parent_path(), ec);
@@ -420,50 +398,57 @@ namespace perlin {
     }
 
     bool java::Screens::TakeDownloadedPack(std::string& path) {
-        {
-            std::lock_guard lock(packMutex);
-            if (!packJob || !packJob->done || packJob->taken || packJob->cancel)
-                return false;
+        if (!packJob || !packJob->done || packJob->taken || packJob->cancel)
+            return false;
 
-            packJob->taken = true;
-            if (packJob->valid) {
-                path = packJob->path;
-                return true;
-            }
+        packJob->taken = true;
+        if (packJob->valid) {
+            path = packPath = packJob->path;
+            return true;
         }
 
         PackApplied(false);
         return false;
     }
 
+    std::string java::Screens::PackPath() const {
+        return packPath;
+    }
+
+    void java::Screens::ProvidePack(const std::string& path) {
+        packJob = std::make_shared<PackJob>();
+        packJob->path = path;
+        packJob->valid = true;
+        packJob->done = true;
+    }
+
     // The resource reload finished: C19 SUCCESSFULLY_LOADED.
     void java::Screens::PackApplied(bool loaded) {
-        std::string hash;
-        {
-            std::lock_guard lock(packMutex);
-            if (!packJob || !packJob->taken || packJob->cancel)
-                return;
+        if (!packJob || !packJob->taken || packJob->cancel)
+            return;
 
-            hash = packJob->hash;
-            packJob.reset();
-        }
+        const std::string hash = packJob->hash;
+        packJob.reset();
 
         using java::v763::PackStatus;
-        SendPackStatus(hash, loaded || !game.javaPlay.modern ? PackStatus::Loaded : PackStatus::Failed);
+        SendPackStatus(hash, loaded || !game.javaSession->Rules().answersEveryPack ? PackStatus::Loaded
+                                                                                   : PackStatus::Failed);
+    }
+
+    void java::Screens::DropForms() {
+        forms.clear();
+        game.ServerUi().DropForms();
     }
 
     bool java::Screens::HandleLocalForm(uint32_t id, const std::string* data) {
         auto& packets = game.javaPackets;
 
         LocalForm f;
-        {
-            std::lock_guard lk(game.serverUi.mutex);
-            auto it = forms.find(id);
-            if (it == forms.end())
-                return false;
-            f = std::move(it->second);
-            forms.erase(it);
-        }
+        auto it = forms.find(id);
+        if (it == forms.end())
+            return false;
+        f = std::move(it->second);
+        forms.erase(it);
         json::Value answer;
         std::string error;
         const bool answered = data && json::Value::Parse(*data, answer, error) && !answer.IsNull();
@@ -471,9 +456,11 @@ namespace perlin {
         case LocalForm::Kind::Command: {
             if (!answered || !answer.IsArray() || answer.ArrayOrEmpty().size() < 3)
                 return true; // Cancel
-            const std::string command =
-                answer.ArrayOrEmpty()[0].IsString() ? answer.ArrayOrEmpty()[0].StringOrEmpty() : f.command.command;
-            const bool track = answer.ArrayOrEmpty()[2].IsBool() ? answer.ArrayOrEmpty()[2].BoolOr() : f.command.trackOutput;
+            const std::string command = answer.ArrayOrEmpty()[0].IsString()
+                                            ? answer.ArrayOrEmpty()[0].StringOrEmpty()
+                                            : f.command.command;
+            const bool track =
+                answer.ArrayOrEmpty()[2].IsBool() ? answer.ArrayOrEmpty()[2].BoolOr() : f.command.trackOutput;
             java::Writer p;
             p.String("MC|AdvCdm");
             p.Raw(java::CommandBlockPayload(f.command, command, track));
@@ -518,9 +505,9 @@ namespace perlin {
             return true;
         }
         case LocalForm::Kind::PackPrompt: {
-            if (f.actions.size() < 2 || f.packSerial != packSerial.load())
+            if (f.actions.size() < 2 || f.packSerial != packSerial)
                 return true;
-            if (!game.javaPlay.modern && (!answered || !answer.IsBool()))
+            if (!game.javaSession->Rules().answersEveryPack && (!answered || !answer.IsBool()))
                 return true;
 
             const bool accepted = answered && answer.IsBool() && answer.BoolOr();
@@ -528,7 +515,7 @@ namespace perlin {
             const auto& hash = f.actions[1];
             if (accepted || !f.required) {
                 json::Value modes = LoadModes();
-                modes.Set(LowerAscii(game.connectionState.serverAddress),
+                modes.Set(LowerAscii(game.Connection().serverAddress),
                           json::Value(accepted ? "enabled" : "disabled"));
                 std::ofstream(ModesFile()) << modes.Dump(2);
             }
@@ -539,8 +526,8 @@ namespace perlin {
                 DownloadPack(url, hash);
             } else if (f.required) {
                 const std::string reason = "The server requires its resource pack.";
-                game.SetDisconnectInfo(-1, reason, false);
-                game.FailConnect(reason);
+                game.Connection().report.SetDisconnect(-1, reason, false);
+                game.Connection().Fail(reason);
                 if (auto* connection = game.javaPlay.Transport())
                     connection->Close();
             }
@@ -553,59 +540,29 @@ namespace perlin {
     bool java::Screens::RequestCompletion(const std::string& text) {
         auto& play = game.javaPlay;
 
-        if (!game.IsJava() || !game.loadProgress.Initialized() || text.empty() || text.size() > 1024)
+        if (game.gameEdition() == SessionEdition::Bedrock || !game.Loading().Initialized() || text.empty() ||
+            text.size() > 1024)
             return false;
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            if (play.completionPending)
-                return false;
-            play.completionPending = text;
-            play.completion.reset();
-        }
-        if (play.modern) {
-            java::Writer request;
-            request.Var(++play.completionId);
-            request.String(text);
-
-            if (play.Transport() && play.Transport()->Send(0x09, request.bytes))
-                return true;
-
-            std::lock_guard lock(game.worldExtraMutex);
-            play.completionPending.reset();
+        if (play.completionPending)
             return false;
-        }
-
+        play.completionPending = text;
+        play.completion.reset();
         std::optional<std::array<int, 3>> block;
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            block = play.lookBlock;
-        }
-        java::Writer p;
-        p.String(text);
-        p.U8(block ? 1 : 0);
-        if (block)
-            p.Position((*block)[0], (*block)[1], (*block)[2]);
-        if (game.javaPackets.Send(0x14, p))
+        block = play.lookBlock;
+        if (game.javaSession->SendNative(
+                game.javaSession->EncodeCompletion(++play.completionId, text, block)))
             return true;
-        std::lock_guard lock(game.worldExtraMutex);
         play.completionPending.reset();
         return false;
     }
 
     std::optional<std::pair<std::string, std::vector<std::string>>> java::Screens::TakeCompletion() {
-        std::lock_guard lock(game.worldExtraMutex);
         auto result = std::move(game.javaPlay.completion);
         game.javaPlay.completion.reset();
         return result;
     }
 
     void java::Screens::SendPackStatus(const std::string& hash, java::v763::PackStatus status) {
-        if (game.javaPlay.modern) {
-            if (auto* connection = game.javaPlay.Transport())
-                connection->Send(0x24, java::v763::PackResponse(status).bytes);
-            return;
-        }
-
         java::Writer packet;
         packet.String(hash);
         packet.Var(static_cast<uint32_t>(status));
@@ -613,7 +570,6 @@ namespace perlin {
     }
 
     void java::Screens::CancelPack() {
-        std::lock_guard lock(packMutex);
         ++packSerial;
         if (packJob)
             packJob->cancel = true;
@@ -621,7 +577,8 @@ namespace perlin {
     }
 
     bool java::Screens::RequestStatistics() {
-        if (!game.IsJava() || !game.javaPlay.modern || !game.loadProgress.Initialized())
+        if (game.gameEdition() == SessionEdition::Bedrock || !game.Loading().Initialized() ||
+            !game.javaSession->Rules().requestsStatistics)
             return false;
 
         java::Writer request;

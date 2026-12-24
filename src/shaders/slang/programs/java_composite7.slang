@@ -1725,30 +1725,26 @@ void FXAA311(inout vec3 color) {
 
         vec3 newColor = texture2D(s_colortex3, finalUv).rgb;
 
-            float skipFXAA = min(
-                20.0 * length(cameraPosition - previousCameraPosition),
-                10 * 0.1
-            );
-
-            float z0 = texelFetch(s_sceneDepth, texelCoord, 0).r;
-            float z1 = texelFetch(s_depth, texelCoord, 0).r;
-            bool edge = false;
-            for (int i = 0; i < 8; i++) {
-                ivec2 texelCoordM = texelCoord + neighbourhoodOffsets[i];
-
-                float z0Check = texelFetch(s_sceneDepth, texelCoordM, 0).r;
-                float z1Check = texelFetch(s_depth, texelCoordM, 0).r;
-                if (max(abs(GetLinearDepth(z0Check) - GetLinearDepth(z0)), abs(GetLinearDepth(z1Check) - GetLinearDepth(z1))) > 0.09) {
-                    edge = true;
-                    break;
+        float skipFXAA = min(20.0 * length(cameraPosition - previousCameraPosition), 1.0);
+        // Both tests only ever set the skip weight to zero.
+        [branch] if (skipFXAA > 0.0) {
+            if (dot(texelFetch(s_colortex2, texelCoord, 0).rgb, vec3(1.0)) < 0.01) {
+                skipFXAA = 0.0;
+            } else {
+                float z0 = GetLinearDepth(texelFetch(s_sceneDepth, texelCoord, 0).r);
+                float z1 = GetLinearDepth(texelFetch(s_depth, texelCoord, 0).r);
+                for (int i = 0; i < 8; ++i) {
+                    ivec2 coord = texelCoord + neighbourhoodOffsets[i];
+                    float z0Check = GetLinearDepth(texelFetch(s_sceneDepth, coord, 0).r);
+                    float z1Check = GetLinearDepth(texelFetch(s_depth, coord, 0).r);
+                    if (max(abs(z0Check - z0), abs(z1Check - z1)) > 0.09) {
+                        skipFXAA = 0.0;
+                        break;
+                    }
                 }
             }
-            if (edge) skipFXAA = 0.0;
-
-            if (dot(texelFetch(s_colortex2, texelCoord, 0).rgb, vec3(1.0)) < 0.01) skipFXAA = 0.0;
-
-            skipFXAA = mix(skipFXAA, 1.0, 1.0 - 75 * 0.01);
-
+        }
+        skipFXAA = mix(skipFXAA, 1.0, 1.0 - 75 * 0.01);
         color = mix(newColor, color, skipFXAA);
 
     }

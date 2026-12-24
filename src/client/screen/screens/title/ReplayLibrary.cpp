@@ -1,20 +1,49 @@
 #include "client/screen/screens/title/ReplayLibrary.hpp"
 #include "client/systems/bindings/Keys.hpp"
+#include "client/systems/replay/Timeline.hpp"
 #include "client/ui/TextEdit.hpp"
+#include "client/systems/replay/ReplayController.hpp"
+#include "client/ui/ReplayControls.hpp"
 #include "util/Paths.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <set>
+#include <string_view>
+#include <vector>
 
 namespace perlin::screen {
     namespace fs = std::filesystem;
     using Clock = std::chrono::steady_clock;
 
     namespace {
-        std::string Duration(double ms) {
-            return ui::FormatReplayTime(ms);
+        constexpr auto kDoubleClickWindow = std::chrono::milliseconds(400);
+
+        enum class ReplaySort { Created, Name, Server, Duration, Size, Count };
+
+        bool ReplayLess(const ui::ReplayEntry& left, const ui::ReplayEntry& right, ReplaySort sort) {
+            switch (sort) {
+            case ReplaySort::Name:
+                return left.name < right.name;
+            case ReplaySort::Server:
+                // The displayed server line also includes the player and game version.
+                return left.line2 < right.line2;
+            case ReplaySort::Duration:
+                return left.durationMs < right.durationMs;
+            case ReplaySort::Size:
+                return left.sizeBytes < right.sizeBytes;
+            default:
+                return left.created < right.created;
+            }
+        }
+
+        const ui::ReplayEntry* SelectedReplay(const ui::TitleModel& title) {
+            if (title.replaySelected < 0 || title.replaySelected >= static_cast<int>(title.replays.size()))
+                return nullptr;
+            return &title.replays[static_cast<size_t>(title.replaySelected)];
         }
 
         std::string SizeText(uintmax_t bytes) {
@@ -54,66 +83,49 @@ namespace perlin::screen {
                 deps.title.replayMessage = "Recovered an interrupted recording";
         }
         std::vector<ui::ReplayEntry> list;
-        for (const auto& e : fs::directory_iterator(replay::ReplayDirectory(), ec)) {
-            if (!e.is_regular_file(ec) || e.path().extension() != replay::kExtension)
+        for (const auto& file : fs::directory_iterator(replay::ReplayDirectory(), ec)) {
+            if (!file.is_regular_file(ec) || file.path().extension() != replay::kExtension)
                 continue;
-            const std::string key = e.path().string();
-            CachedMeta& cm = metaCache[key];
-            const auto mtime = e.last_write_time(ec);
-            const uintmax_t size = e.file_size(ec);
-            if (cm.mtime != mtime || cm.size != size || (!cm.ok && cm.error.empty())) {
-                cm = CachedMeta{};
-                cm.mtime = mtime;
-                cm.size = size;
-                cm.ok = replay::Reader::ReadMetadata(key, cm.meta, nullptr, cm.error);
+            const std::string key = file.path().string();
+            CachedMeta& cached = metaCache[key];
+            const auto mtime = file.last_write_time(ec);
+            const uintmax_t size = file.file_size(ec);
+            if (cached.mtime != mtime || cached.size != size || (!cached.ok && cached.error.empty())) {
+                cached = CachedMeta{};
+                cached.mtime = mtime;
+                cached.size = size;
+                cached.ok = replay::Reader::ReadMetadata(key, cached.meta, nullptr, cached.error);
             }
-            ui::ReplayEntry r;
-            r.file = key;
-            r.sizeBytes = static_cast<long long>(size);
-            if (cm.ok) {
-                r.name = cm.meta.name.empty() ? e.path().stem().string() : cm.meta.name;
-                r.created = cm.meta.createdUnix;
-                r.durationMs = cm.meta.durationMs;
-                r.line1 = Duration(cm.meta.durationMs) + "  -  " + DateText(cm.meta.createdUnix) + "  -  " +
-                          SizeText(size);
-                r.line2 = (cm.meta.server.empty() ? std::string("unknown server") : cm.meta.server) +
-                          "  -  " + cm.meta.playerName +
-                          (cm.meta.gameVersion.empty() ? std::string() : "  -  " + cm.meta.gameVersion);
+            ui::ReplayEntry entry;
+            entry.file = key;
+            entry.sizeBytes = static_cast<long long>(size);
+            if (cached.ok) {
+                entry.name = cached.meta.name.empty() ? file.path().stem().string() : cached.meta.name;
+                entry.created = cached.meta.createdUnix;
+                entry.durationMs = cached.meta.durationMs;
+                entry.line1 = ui::FormatReplayTime(cached.meta.durationMs) + "  -  " +
+                              DateText(cached.meta.createdUnix) + "  -  " + SizeText(size);
+                entry.line2 =
+                    (cached.meta.server.empty() ? std::string("unknown server") : cached.meta.server) +
+                    "  -  " + cached.meta.playerName +
+                    (cached.meta.gameVersion.empty() ? std::string() : "  -  " + cached.meta.gameVersion);
             } else {
-                r.name = e.path().stem().string();
-                r.broken = true;
-                r.line1 = "Can't open: " + cm.error;
-                r.line2 = e.path().filename().string();
+                entry.name = file.path().stem().string();
+                entry.broken = true;
+                entry.line1 = "Can't open: " + cached.error;
+                entry.line2 = file.path().filename().string();
             }
-            list.push_back(std::move(r));
+            list.push_back(std::move(entry));
         }
-        const int sort = deps.title.replaySort;
-        const bool desc = deps.title.replaySortDesc;
-        const auto key = [&](const ui::ReplayEntry& a, const ui::ReplayEntry& b) {
-            const auto cmp = [](auto x, auto y) {
-                return x < y ? -1 : (y < x ? 1 : 0);
-            };
-            switch (sort) {
-            case 1:
-                return cmp(a.name, b.name);
-            case 2:
-                return cmp(a.line2, b.line2);
-            case 3:
-                return cmp(a.durationMs, b.durationMs);
-            case 4:
-                return cmp(a.sizeBytes, b.sizeBytes);
-            default:
-                return cmp(a.created, b.created);
-            }
-        };
-        std::ranges::stable_sort(list, [&](const ui::ReplayEntry& a, const ui::ReplayEntry& b) {
-            const int c = key(a, b);
-            return desc ? c > 0 : c < 0;
-        });
+        const auto sort = static_cast<ReplaySort>(deps.title.replaySort);
+        const bool descending = deps.title.replaySortDesc;
+        std::ranges::stable_sort(
+            list, [sort, descending](const ui::ReplayEntry& left, const ui::ReplayEntry& right) {
+                return descending ? ReplayLess(right, left, sort) : ReplayLess(left, right, sort);
+            });
         std::string selected;
-        if (deps.title.replaySelected >= 0 &&
-            deps.title.replaySelected < static_cast<int>(deps.title.replays.size()))
-            selected = deps.title.replays[static_cast<size_t>(deps.title.replaySelected)].file;
+        if (const auto* entry = SelectedReplay(deps.title))
+            selected = entry->file;
         deps.title.replays = std::move(list);
         deps.title.replaySelected = -1;
         for (size_t i = 0; i < deps.title.replays.size(); i++)
@@ -150,12 +162,6 @@ namespace perlin::screen {
 
     bool ReplayLibrary::Click(const std::string& hover) {
         const auto now = Clock::now();
-        const auto selectedEntry = [&]() -> const ui::ReplayEntry* {
-            if (deps.title.replaySelected < 0 ||
-                deps.title.replaySelected >= static_cast<int>(deps.title.replays.size()))
-                return nullptr;
-            return &deps.title.replays[static_cast<size_t>(deps.title.replaySelected)];
-        };
         if (hover == ui::kTitleReplays) {
             deps.title.page = ui::TitlePage::Replays;
             deps.title.replayMessage.clear();
@@ -167,18 +173,18 @@ namespace perlin::screen {
         if (deps.title.page != ui::TitlePage::Replays && deps.title.page != ui::TitlePage::ReplayRename &&
             deps.title.page != ui::TitlePage::ReplayDelete)
             return false;
-        const std::string rowPrefix = ui::kReplayRowPrefix;
+        constexpr std::string_view rowPrefix = ui::kReplayRowPrefix;
         if (hover.starts_with(rowPrefix)) {
             const int row = std::atoi(hover.c_str() + rowPrefix.size());
             deps.title.replaySelected = row;
-            if (row == clickRow && now - clickAt < std::chrono::milliseconds(400))
+            if (row == clickRow && now - clickAt < kDoubleClickWindow)
                 Click(ui::kReplayPlay);
             clickRow = row;
             clickAt = now;
             return true;
         }
         if (hover == ui::kReplayPlay) {
-            if (const ui::ReplayEntry* e = selectedEntry(); e && !e->broken)
+            if (const ui::ReplayEntry* e = SelectedReplay(deps.title); e && !e->broken)
                 deps.play(e->file);
             return true;
         }
@@ -189,13 +195,11 @@ namespace perlin::screen {
         if (hover == ui::kReplayFolder) {
             std::error_code ec;
             fs::create_directories(replay::ReplayDirectory(), ec);
-            std::string p = replay::ReplayDirectory();
-            std::replace(p.begin(), p.end(), '\\', '/');
-            deps.openUrl("file:///" + (!p.empty() && p[0] == '/' ? p.substr(1) : p));
+            deps.openUrl(paths::FileUrl(replay::ReplayDirectory()));
             return true;
         }
         if (hover == ui::kReplaySort) {
-            deps.title.replaySort = (deps.title.replaySort + 1) % 5;
+            deps.title.replaySort = (deps.title.replaySort + 1) % static_cast<int>(ReplaySort::Count);
             Refresh();
             return true;
         }
@@ -205,14 +209,14 @@ namespace perlin::screen {
             return true;
         }
         if (hover == ui::kReplayRename) {
-            if (const ui::ReplayEntry* e = selectedEntry()) {
+            if (const ui::ReplayEntry* e = SelectedReplay(deps.title)) {
                 deps.title.replayName = e->name;
                 deps.title.page = ui::TitlePage::ReplayRename;
             }
             return true;
         }
         if (hover == ui::kReplayDelete) {
-            if (selectedEntry())
+            if (SelectedReplay(deps.title))
                 deps.title.page = ui::TitlePage::ReplayDelete;
             return true;
         }
@@ -221,7 +225,7 @@ namespace perlin::screen {
             return true;
         }
         if (hover == ui::kReplayRenameOk) {
-            if (const ui::ReplayEntry* e = selectedEntry()) {
+            if (const ui::ReplayEntry* e = SelectedReplay(deps.title)) {
                 replay::Metadata meta;
                 std::string error;
                 const std::string file = e->file;
@@ -241,7 +245,7 @@ namespace perlin::screen {
             return true;
         }
         if (hover == ui::kReplayDeleteOk) {
-            if (const ui::ReplayEntry* e = selectedEntry()) {
+            if (const ui::ReplayEntry* e = SelectedReplay(deps.title)) {
                 std::error_code ec;
                 fs::remove(e->file, ec);
                 metaCache.erase(e->file);
@@ -257,29 +261,60 @@ namespace perlin::screen {
 
     bool ReplayLibrary::Import(const std::string& source) {
         std::error_code ec;
-        replay::Metadata meta;
-        std::string error;
-        if (!replay::Reader::ReadMetadata(source, meta, nullptr, error)) {
-            deps.title.replayMessage = "Not a valid replay: " + error;
+        const auto reject = [&](const std::string& message) {
+            deps.title.replayMessage = message;
             deps.announce("\xC2\xA7"
-                          "cNot a valid replay: " +
-                          error);
+                          "c" +
+                          message);
             return false;
+        };
+        replay::Reader reader;
+        std::string error;
+        if (!reader.Open(source, error))
+            return reject("Not a valid replay: " + error);
+        const auto editor = reader.ReadFile("editor.json");
+        replay::Timeline timeline;
+        if (!editor.empty() && !replay::Timeline::FromJson(editor, timeline))
+            return reject("Could not import: invalid editor timeline");
+
+        const fs::path directory = replay::ReplayDirectory();
+        fs::create_directories(directory, ec);
+        if (ec)
+            return reject("Could not import: " + ec.message());
+        const auto stem = replay::SafeFileName(fs::path(source).stem().string());
+        fs::path dest, media;
+        for (int n = 1;; ++n) {
+            dest = directory / (stem + (n == 1 ? "" : "_" + std::to_string(n)) + replay::kExtension);
+            media = dest.string() + ".media";
+            if (fs::exists(dest, ec))
+                continue;
+            if (ec)
+                return reject("Could not import: " + ec.message());
+            if (!fs::exists(media, ec))
+                break;
         }
-        fs::create_directories(replay::ReplayDirectory(), ec);
-        fs::path dest =
-            fs::path(replay::ReplayDirectory()) / replay::SafeFileName(fs::path(source).stem().string());
-        dest += replay::kExtension;
-        for (int n = 2; fs::exists(dest, ec); n++) {
-            dest = fs::path(replay::ReplayDirectory()) /
-                   (replay::SafeFileName(fs::path(source).stem().string()) + "_" + std::to_string(n) +
-                    replay::kExtension);
+        if (ec)
+            return reject("Could not import: " + ec.message());
+
+        // Publish the archive only once all referenced clips are in place.
+        std::set<std::string> files;
+        for (const auto& clip : timeline.media)
+            files.insert(clip.file);
+        if (!files.empty() && !fs::create_directory(media, ec))
+            return reject("Could not create replay media directory");
+        const auto rollback = [&](const std::string& message) {
+            if (!files.empty())
+                fs::remove_all(media, ec);
+            return reject("Could not import: " + message);
+        };
+        for (const auto& file : files) {
+            const auto from = fs::path(source + ".media") / file;
+            if (!fs::is_regular_file(fs::symlink_status(from, ec)) ||
+                !fs::copy_file(from, media / file, fs::copy_options::none, ec))
+                return rollback("cannot copy media " + file);
         }
-        fs::copy_file(source, dest, fs::copy_options::none, ec);
-        if (ec) {
-            deps.title.replayMessage = "Could not import: " + ec.message();
-            return false;
-        }
+        if (!fs::copy_file(source, dest, fs::copy_options::none, ec))
+            return rollback(ec.message());
         deps.title.replayMessage = "Imported " + dest.filename().string();
         deps.announce("\xC2\xA7"
                       "aImported replay " +

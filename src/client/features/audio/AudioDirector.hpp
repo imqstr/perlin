@@ -14,7 +14,7 @@
 #include "world/level/block/BlockPalette.hpp"
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/config/Options.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
 
@@ -34,9 +34,8 @@ namespace perlin::audio {
             AudioEngine& engine;
             const Camera& camera;
             const LocalPlayer& player;
-            ui::HudState& hudState;
             BlockPalette& palette;
-            std::function<void(const GameSession::SoundRequest&)> noteSound;
+            std::function<void(const session::SoundRequest&)> noteSound;
             std::function<std::string()> vanillaRoot;
             std::function<std::vector<std::string>()> packDirectories;
             std::function<int()> random;
@@ -47,18 +46,18 @@ namespace perlin::audio {
         AudioDirector(const AudioDirector&) = delete;
         AudioDirector& operator=(const AudioDirector&) = delete;
 
-        void Update(GameSession* live, double now, float dt);
+        void Update(GameSession* live, double now, float dt, bool background = false);
+        void FillSubtitles(ui::HudState& hud);
         void NoteLocalPlace(int x, int y, int z, Clock::time_point at) {
             lastLocalPlace = {x, y, z, at};
         }
 
     private:
         void OpenOnce();
-        void UpdateListener(GameSession* live);
+        void UpdateListener(GameSession* live, bool background);
         void DispatchRequests(GameSession& live);
         void UpdateMovement(GameSession& live, float dt);
-        void UpdateSubtitles();
-        bool EchoesLocalPlace(const GameSession::SoundRequest& r, const std::string& lowered) const;
+        bool EchoesLocalPlace(const session::SoundRequest& r, const std::string& lowered) const;
 
         Deps deps;
         Subtitles subtitles;
@@ -70,6 +69,7 @@ namespace perlin::audio {
         GameSession* soundSession = nullptr;
         std::unordered_map<uint64_t, uint64_t> serverSounds;
         std::unordered_set<uint64_t> serverVoices;
+        std::vector<uint64_t> activeVoices;
         std::unordered_map<uint64_t, std::pair<uint32_t, std::string>> javaVoices;
         glm::dvec3 listenerPosition{0.0};
     };

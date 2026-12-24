@@ -38,6 +38,12 @@ are experimental native ports. PlayStation and Switch are not supported.
   touched.
 - **The web** draws its own pointer for controllers too, since a page cannot move the system pointer.
 
+## What a server sees
+
+The Bedrock login reports the system Perlin runs on, the machine's own model name and the input device in use, with
+Bedrock's numbers. Windows is 8 (Win32), Android 1, iOS 2, macOS 3, tvOS 10, Xbox 13 and Linux 15. The BSDs count as
+Linux, and the web build reports the system of its browser. Each movement packet then carries the current input device.
+
 ## Notes per platform
 
 - **Windows on ARM** is cross-compiled on the x64 runner with clang-cl. NVIDIA Streamline (DLSS, Reflex) is x64

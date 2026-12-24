@@ -9,12 +9,18 @@
 @interface PerlinDocumentPicker : NSObject <UIDocumentPickerDelegate> {
 @public
     perlin::ios::DocumentSelected done;
+    std::function<void(int)> exported;
 }
 @end
 
 @implementation PerlinDocumentPicker
 - (void)documentPicker:(UIDocumentPickerViewController*)controller
     didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
+    if (exported) {
+        auto finish = std::move(exported);
+        finish(urls.count ? 1 : 0);
+        return;
+    }
     auto selected = std::move(done);
     NSURL* url = urls.firstObject;
     if (!selected || !url.isFileURL)
@@ -26,6 +32,10 @@
         [url stopAccessingSecurityScopedResource];
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)controller {
+    if (exported) {
+        auto finish = std::move(exported);
+        finish(0);
+    }
     done = {};
 }
 @end
@@ -55,11 +65,45 @@ namespace perlin::ios {
         NSArray<UTType*>* TypesFor(const std::string& kind) {
             if (kind == "skin" || kind == "cape")
                 return @[ UTTypePNG ];
+            if (kind == "screenshot")
+                return @[ UTTypePNG, UTTypeJPEG, UTTypeBMP ];
             if (kind == "replay_media")
                 return @[ UTTypeImage, UTTypeMovie, UTTypeAudio ];
 
             return @[ UTTypeData, UTTypeZIP ];
         }
+    }
+
+    void ExportSkin(const std::string& name, const std::string& png, std::function<void(int)> done) {
+        NSURL* temp = [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
+        NSURL* dir = [temp URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+        NSURL* file = [dir URLByAppendingPathComponent:[NSString stringWithUTF8String:name.c_str()]];
+        NSData* data = [NSData dataWithBytes:png.data() length:png.size()];
+        NSFileManager* manager = NSFileManager.defaultManager;
+        if (![manager createDirectoryAtURL:dir
+                withIntermediateDirectories:YES
+                                 attributes:nil
+                                      error:nullptr] ||
+            ![data writeToURL:file atomically:YES]) {
+            [manager removeItemAtURL:dir error:nullptr];
+            done(-1);
+            return;
+        }
+        UIViewController* top = TopController();
+        if (!top || [top isKindOfClass:[UIDocumentPickerViewController class]]) {
+            [manager removeItemAtURL:dir error:nullptr];
+            done(-1);
+            return;
+        }
+        UIDocumentPickerViewController* picker =
+            [[UIDocumentPickerViewController alloc] initForExportingURLs:@[ file ] asCopy:YES];
+        gDelegate = [PerlinDocumentPicker new];
+        gDelegate->exported = [dir, done](int status) {
+            [NSFileManager.defaultManager removeItemAtURL:dir error:nullptr];
+            done(status);
+        };
+        picker.delegate = gDelegate;
+        [top presentViewController:picker animated:YES completion:nil];
     }
 
     bool PickDocument(const std::string& kind, perlin::ios::DocumentSelected done) {

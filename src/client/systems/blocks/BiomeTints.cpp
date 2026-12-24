@@ -124,6 +124,7 @@ namespace perlin {
             return true;
         attempts++;
         vanillaGrassBlend = !hasServerPacks && !TexturePack::Instance().Active();
+        resourceRoot = vanillaRpRoot;
         mapAvg.clear();
         mapRGB.clear();
         packMaps.clear();
@@ -260,6 +261,12 @@ namespace perlin {
                 return;
             BiomeColorRule& rule = rules[ident.str()];
             std::array<float, 3> c;
+            const auto sky = components["minecraft:sky_color"]["sky_color"];
+            if (sky.isString() && ParseHex(sky.str(), c))
+                rule.sky = c;
+            const auto fog = components["minecraft:fog_appearance"]["fog_identifier"];
+            if (fog.isString())
+                rule.fog = fog.str();
             const json::View grass = components["minecraft:grass_appearance"];
             const json::View grassColor = grass["color"];
             if (grassColor.isString() && ParseHex(grassColor.str(), c)) {
@@ -364,19 +371,19 @@ namespace perlin {
                 static_cast<float>(p[2]) / 255.0f};
     }
 
-    bool BiomeTints::GrassVariesWithPosition(const std::string& biomeName) const {
+    bool BiomeTints::GrassVariesWithPosition(const std::string& biomeName, bool bedrock) const {
         const auto rule = rules.find(biomeName);
-        if (rule == rules.end() || !rule->second.packGrass) {
+        if (!bedrock && (rule == rules.end() || !rule->second.packGrass)) {
             if (const auto* java = JavaFoliageBiome(biomeName))
                 return JavaSwampGrass(java->biome);
         }
         return rule != rules.end() && rule->second.swampGrass && mapRGB.contains("swamp_grass");
     }
 
-    std::array<float, 3> BiomeTints::Grass(const std::string& biomeName, int x, int z) const {
+    std::array<float, 3> BiomeTints::Grass(const std::string& biomeName, int x, int z, bool bedrock) const {
         const auto it = rules.find(biomeName);
         const BiomeColorRule* rule = it != rules.end() ? &it->second : nullptr;
-        if (!rule || !rule->packGrass) {
+        if (!bedrock && (!rule || !rule->packGrass)) {
             if (const auto* java = JavaFoliageBiome(biomeName)) {
                 if (JavaSwampGrass(java->biome))
                     return TintRgb(JavaSwampGrassRgb(x, z));
@@ -417,11 +424,11 @@ namespace perlin {
         return rule && rule->shadedGrass ? TintRgb(0x5d7831) : kDefaultGrass;
     }
 
-    std::array<float, 3> BiomeTints::Foliage(const std::string& biomeName) const {
+    std::array<float, 3> BiomeTints::Foliage(const std::string& biomeName, bool bedrock) const {
         const auto rule = rules.find(biomeName);
         if (rule != rules.end() && rule->second.packFoliage)
             return rule->second.foliage;
-        const auto* java = JavaFoliageBiome(biomeName);
+        const auto* java = bedrock ? nullptr : JavaFoliageBiome(biomeName);
         const auto map = mapRGB.find("foliage");
         if (java) {
             if (!java->explicitFoliage && packMaps.contains("foliage") && map != mapRGB.end())
@@ -436,11 +443,11 @@ namespace perlin {
         return TintRgb(0x48b518);
     }
 
-    std::array<float, 3> BiomeTints::DryFoliage(const std::string& biomeName) const {
+    std::array<float, 3> BiomeTints::DryFoliage(const std::string& biomeName, bool bedrock) const {
         const auto rule = rules.find(biomeName);
         if (rule != rules.end() && rule->second.packDry)
             return rule->second.dryFoliage;
-        const auto* java = JavaFoliageBiome(biomeName);
+        const auto* java = bedrock ? nullptr : JavaFoliageBiome(biomeName);
         const auto map = mapRGB.find("dry_foliage");
         if (java) {
             if (!java->explicitDry && packMaps.contains("dry_foliage") && map != mapRGB.end())

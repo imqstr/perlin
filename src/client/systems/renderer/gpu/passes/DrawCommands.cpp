@@ -1,18 +1,18 @@
-#include <unordered_set>
-#include <unordered_map>
-#include "client/systems/renderer/gpu/DepthClearPolicy.hpp"
-#include "client/systems/renderer/gpu/DynamicLightBound.hpp"
-#include "client/systems/renderer/gpu/UiTexturePolicy.hpp"
-#include "client/systems/renderer/gpu/DirectDrawOffsets.hpp"
-#include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
+#include "client/systems/renderer/gpu/passes/DepthClearPolicy.hpp"
+#include "client/systems/renderer/gpu/passes/DynamicLightBound.hpp"
+#include "client/systems/renderer/gpu/passes/UiTexturePolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/DirectDrawOffsets.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
 #include <thread>
-#include "client/systems/renderer/gpu/InstanceCoalescing.hpp"
+#include "client/systems/renderer/gpu/passes/CameraSpace.hpp"
+#include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
+#include "client/systems/renderer/gpu/passes/KeyGroups.hpp"
 #include <chrono>
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
-#include "client/systems/renderer/gpu/QueueOverlapPolicy.hpp"
-#include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 #include "util/GraphicsDebugger.hpp"
 
 #include "client/systems/config/Options.hpp"
@@ -211,10 +211,11 @@ namespace perlin {
         return bool(dc.textures);
     }
 
-    void RenderContext_rhi::Push(View view, const DrawCall& templ, const Source& vertices,
-                                 const Source* indices, conduit::index_type indexType, uint32_t first,
-                                 uint32_t count, const conduit::rect* scissor) {
-        DrawCall dc = templ;
+    RenderContext_rhi::DrawCall& RenderContext_rhi::Push(View view, const DrawCall& templ,
+                                                         const Source& vertices, const Source* indices,
+                                                         conduit::index_type indexType, uint32_t first,
+                                                         uint32_t count, const conduit::rect* scissor) {
+        DrawCall& dc = views[static_cast<size_t>(view)].draws.emplace_back(templ);
         dc.vertices = vertices.buffer;
         dc.vertexOffset = vertices.offset;
         if (indices) {
@@ -228,7 +229,7 @@ namespace perlin {
             dc.scissor = true;
             dc.rect = *scissor;
         }
-        views[static_cast<size_t>(view)].draws.push_back(dc);
+        return dc;
     }
 
     bool RenderContext_rhi::CountedIndirect() const {
@@ -258,16 +259,16 @@ namespace perlin {
     }
 
     void RenderContext_rhi::PushTerrainRuns(View view, const DrawCall& templ,
-                                             conduit::buffer_handle vertexBuffer,
-                                             conduit::buffer_handle indexBuffer,
-                                             conduit::buffer_handle localIndices,
-                                             std::span<const gpu::ChunkMeshStore::Run> runs, bool multi) {
+                                            conduit::buffer_handle vertexBuffer,
+                                            conduit::buffer_handle indexBuffer,
+                                            conduit::buffer_handle localIndices,
+                                            std::span<const gpu::ChunkMeshStore::Run> runs, bool multi) {
         if (runs.empty() || !vertexBuffer || !indexBuffer)
             return;
         // Never add draws just to shrink the index type. Keep the global pattern for a batch with a large run.
         const bool local = localIndices && std::ranges::all_of(runs, [](const auto& r) {
-            return gpu::CanUseLocalCpuRun(r.first, r.count);
-        });
+                               return gpu::CanUseLocalCpuRun(r.first, r.count);
+                           });
         DrawCall dc = templ;
         dc.vertices = vertexBuffer;
         dc.vertexOffset = 0;
@@ -283,7 +284,8 @@ namespace perlin {
         const bool dx12 = gpu.Api() == conduit::api::d3d12 && !javaActive && !packActive && !PackRunning() &&
                           !PERLIN_ENV("PERLIN_NO_SMALL_DIRECT_DRAWS");
         if (gpu::BatchCpuTerrainRuns(runs.size(), multi, dx12, gpu.Caps().limits.max_indirect_draw_count)) {
-            const gpu::RingSlice slice = gpu.Ring(runs.size() * sizeof(conduit::draw_indexed_indirect_command), 16);
+            const gpu::RingSlice slice =
+                gpu.Ring(runs.size() * sizeof(conduit::draw_indexed_indirect_command), 16);
             if (slice.data) {
                 auto* cmds = reinterpret_cast<conduit::draw_indexed_indirect_command*>(slice.data);
                 for (size_t i = 0; i < runs.size(); ++i)
@@ -368,27 +370,17 @@ namespace perlin {
         // draws in submission order, so each entity's layers stay in order when
         // all entities of a type submit their layers in the same sequence.
         auto& draws = views[static_cast<size_t>(view)].draws;
-        struct Key {
-            uint64_t pipeline, textures, vertices, indices, instances;
-            uint32_t uniformChunk, uniformOffset;
-            bool operator==(const Key&) const = default;
+        static thread_local gpu::KeyGroups<7> groups;
+        static thread_local std::vector<uint32_t> group, start;
+        static thread_local std::vector<DrawCall> sorted;
+        size_t written = 0; // draws that already stand in sorted
+        const auto keepUntil = [&](size_t end) {
+            sorted.resize(draws.size());
+            std::copy(draws.begin() + static_cast<ptrdiff_t>(written),
+                      draws.begin() + static_cast<ptrdiff_t>(end),
+                      sorted.begin() + static_cast<ptrdiff_t>(written));
+            written = end;
         };
-        struct KeyHash {
-            size_t operator()(const Key& k) const noexcept {
-                uint64_t h = 0x9E3779B97F4A7C15ull;
-                for (const uint64_t v : {k.pipeline, k.textures, k.vertices, k.indices, k.instances,
-                                         (uint64_t(k.uniformChunk) << 32) | k.uniformOffset})
-                    h = (h ^ v) * 0x100000001B3ull;
-                return static_cast<size_t>(h ^ (h >> 29));
-            }
-        };
-        const auto keyOf = [](const DrawCall& d) {
-            return Key{d.pipeline.value, d.textures.value, d.vertices.value, d.indices.value, d.instances.value,
-                       d.uniformChunk, d.uniformOffset};
-        };
-        std::unordered_map<Key, uint32_t, KeyHash> groupOf;
-        std::vector<uint32_t> group, start;
-        std::vector<DrawCall> sorted;
         for (size_t i = 0; i < draws.size();) {
             if (!draws[i].reorderable && !draws[i].afterOpaque) {
                 ++i;
@@ -400,34 +392,42 @@ namespace perlin {
             const size_t n = end - i;
             if (opaque > 1) {
                 // Group 0 holds the other depth-tested draws and is emitted last.
-                groupOf.clear();
                 group.resize(n);
                 start.assign(1, 0);
+                groups.Reset(opaque);
                 for (size_t k = 0; k < n; ++k) {
                     const DrawCall& d = draws[i + k];
-                    if (!d.reorderable) {
-                        group[k] = 0;
-                        ++start[0];
-                        continue;
-                    }
-                    const auto [it, inserted] =
-                        groupOf.try_emplace(keyOf(d), static_cast<uint32_t>(groupOf.size() + 1));
-                    group[k] = it->second;
-                    if (inserted)
+                    group[k] = d.reorderable
+                                   ? 1 + groups.Of({d.pipeline.value, d.textures.value, d.vertices.value,
+                                                    d.indices.value, d.instances.value, d.uniformChunk,
+                                                    d.uniformOffset})
+                                   : 0;
+                    if (group[k] == start.size())
                         start.push_back(0);
-                    ++start[it->second];
+                    ++start[group[k]];
                 }
                 // Opaque groups first, in first-seen order, then group 0.
+                // Subtracting one maps group zero to UINT32_MAX.
+                if (std::ranges::is_sorted(group, {}, [](uint32_t id) {
+                        return id - 1u;
+                    })) {
+                    i = end;
+                    continue;
+                }
                 uint32_t at = 0;
                 for (size_t g = 1; g < start.size(); ++g)
                     at += std::exchange(start[g], at);
                 start[0] = at;
-                sorted.resize(n);
+                keepUntil(i);
                 for (size_t k = 0; k < n; ++k)
-                    sorted[start[group[k]]++] = std::move(draws[i + k]);
-                std::move(sorted.begin(), sorted.end(), draws.begin() + static_cast<ptrdiff_t>(i));
+                    sorted[i + start[group[k]]++] = draws[i + k];
+                written = end;
             }
             i = end;
+        }
+        if (written) {
+            keepUntil(draws.size());
+            draws.swap(sorted);
         }
     }
 
@@ -606,14 +606,15 @@ namespace perlin {
         const bool counted = gpu.Caps().features.draw_indirect_count && CountedIndirect();
         const uint32_t indirectLimit = gpu.Caps().limits.max_indirect_draw_count;
         // Built-in shaders do not consume draw ID. Runtime shader packs may do so.
-        const bool merge = !javaActive && !packActive && !PackRunning() && !counted && UseMultiDraw() &&
-                           !PERLIN_ENV("PERLIN_NO_INDIRECT_MERGE") && !diagnostics::Profile().views;
+        const bool merge = draws.size() > 1 && !javaActive && !packActive && !PackRunning() && !counted &&
+                           UseMultiDraw() && !PERLIN_ENV("PERLIN_NO_INDIRECT_MERGE") &&
+                           !diagnostics::Profile().views;
         static const char* skipPipe = std::getenv("PERLIN_SKIP_PIPE");
         static const bool gpuMarkers = gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_MARKERS"));
         const char* activeMarker = nullptr;
         const auto api = gpu.Api();
         const bool normalizeOffsets = !PERLIN_ENV("PERLIN_NO_DIRECT_DRAW_OFFSETS") &&
-                                      (api == conduit::api::d3d12 || api == conduit::api::vulkan);
+                                      api != conduit::api::gles && api != conduit::api::opengl;
         for (size_t i = 0; i < draws.size(); ++i) {
             const DrawCall& dc = draws[i];
             if (skipPipe && std::strcmp(gpu.PipelineName(dc.pipeline), skipPipe) == 0)
@@ -623,7 +624,8 @@ namespace perlin {
                 conduit::indexed_draw_range range{dc.indirect, dc.indirectOffset, drawCount};
                 while (i + 1 < draws.size()) {
                     const auto& n = draws[i + 1];
-                    if ((gpuMarkers && n.debugLabel != dc.debugLabel) || n.countBuffer || n.pipeline != dc.pipeline || n.uniformChunk != dc.uniformChunk ||
+                    if ((gpuMarkers && n.debugLabel != dc.debugLabel) || n.countBuffer ||
+                        n.pipeline != dc.pipeline || n.uniformChunk != dc.uniformChunk ||
                         n.uniformOffset != dc.uniformOffset || n.textures != dc.textures ||
                         n.vertices != dc.vertices || n.vertexOffset != dc.vertexOffset ||
                         n.indices != dc.indices || n.indexOffset != dc.indexOffset ||
@@ -783,7 +785,10 @@ namespace perlin {
         }
         for (View v : {View::ShadowBuild, View::ShadowGlass, View::ShadowEntity})
             views[static_cast<size_t>(v)].reversedZ = false;
-        const glm::mat4 worldProj = ReverseDepth(glm::make_mat4(params.viewProjection));
+        const glm::mat4 worldProj =
+            ReverseDepth(params.hasRelativeViewProjection
+                             ? glm::make_mat4(params.relativeViewProjection)
+                             : gpu::ClipFromCamera(params.viewProjection, params.cameraPosition));
         for (View v : {View::World, View::WorldLate, View::Entity, View::Late}) {
             views[static_cast<size_t>(v)].proj = worldProj;
         }
@@ -795,7 +800,6 @@ namespace perlin {
     }
 
     void RenderContext_rhi::SetFrameUniforms(const FrameParams& params) {
-        uni.Set("u_camera", params.cameraPosition, 3);
         uni.Set("u_fogColor", params.fogColor, 4);
         const float env[4] = {params.environmentalFogStart, params.environmentalFogEnd,
                               params.renderDistanceFogStart, params.renderDistanceFogEnd};
@@ -828,6 +832,9 @@ namespace perlin {
         const float held[4] = {params.heldLight, 0.0f, 0.0f, 0.0f};
         uni.Set("u_heldLight", held, 4);
         const int dynCount = params.dynMode ? std::clamp(params.dynCount, 0, 8) : 0;
+        const float camera[4] = {params.cameraPosition[0], params.cameraPosition[1], params.cameraPosition[2],
+                                 gpu::DynamicLightRadiusSquared(params.dynLights, dynCount)};
+        uni.Set("u_camera", camera, 4);
         const float dyn[4] = {static_cast<float>(params.dynMode), static_cast<float>(dynCount),
                               params.waterSurfaceAbove,
                               gpu::DynamicLightUpperBytes(params.dynLights, dynCount)};
@@ -836,7 +843,8 @@ namespace perlin {
         // Respect the engine's cloud toggle in the shader sky and reflections.
         float packSettings[32];
         std::copy_n(params.packSettings, 32, packSettings);
-        if (!params.cloud.enabled) packSettings[9] = 0.0f;
+        if (!params.cloud.enabled)
+            packSettings[9] = 0.0f;
         uni.Set("u_packSettings", packSettings, 32);
         uni.Set("u_packEffects", &params.packSettings[32], 4);
         {

@@ -1,8 +1,11 @@
 #pragma once
-#include <cstdint>
 #include "client/systems/diagnostics/SceneTest.hpp"
-#include <string>
+
+#include <cstddef>
+#include <cstdint>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace perlin::bench {
@@ -45,8 +48,8 @@ namespace perlin::bench {
         double x = 0, y = 0, z = 0;
         float yaw = 0, pitch = 0;
     };
-    Pose PathAt(double t);
-    Pose ScenePose(Scene id, double t);
+    Pose PathAt(double elapsedSeconds);
+    Pose ScenePose(Scene id, double elapsedSeconds);
 
     struct Telemetry {
         size_t frameWorkers = 0, gpuSamples = 0;
@@ -85,7 +88,7 @@ namespace perlin::bench {
 
     class Run {
     public:
-        explicit Run(Settings s) : settings(std::move(s)) {}
+        explicit Run(Settings config) : settings(std::move(config)) {}
         const Settings& Config() const {
             return settings;
         }

@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace perlin::log_detail {
     template <class> inline constexpr bool kUnsupported = false;
@@ -124,20 +125,48 @@ namespace perlin::log_detail {
 }
 
 namespace perlin {
+    enum class LogLevel : uint8_t { Info, Warn, Error };
+
+    using LogSink = void (*)(LogLevel level, std::string_view tag, std::string_view text);
+
+    inline void WriteLogLine(LogLevel level, std::string_view tag, std::string_view text) {
+        std::string line;
+        line.reserve(tag.size() + text.size() + 16);
+        line += '[';
+        line += tag;
+        line += level == LogLevel::Error ? "] error: " : level == LogLevel::Warn ? "] warning: " : "] ";
+        line += text;
+        line += '\n';
+        std::cout.write(line.data(), static_cast<std::streamsize>(line.size()));
+        std::cout.flush();
+    }
+
+    // Replace it before the first thread starts.
+    inline LogSink logSink = WriteLogLine;
+
+    template <class... Args>
+    void LogAt(LogLevel level, std::string_view tag,
+               log_detail::FormatString<std::type_identity_t<Args>...> fmt, Args&&... args) {
+        const std::array<log_detail::ArgRef, sizeof...(Args)> refs{
+            log_detail::ArgRef{&args, &log_detail::AppendErased<std::remove_cvref_t<Args>>}...};
+        std::string text;
+        log_detail::Format(text, fmt.str, refs.data());
+        logSink(level, tag, text);
+    }
 
     template <class... Args>
     void Log(std::string_view tag, log_detail::FormatString<std::type_identity_t<Args>...> fmt,
              Args&&... args) {
-        const std::array<log_detail::ArgRef, sizeof...(Args)> refs{
-            log_detail::ArgRef{&args, &log_detail::AppendErased<std::remove_cvref_t<Args>>}...};
-        std::string line;
-        line.reserve(96);
-        line += '[';
-        line += tag;
-        line += "] ";
-        log_detail::Format(line, fmt.str, refs.data());
-        line += '\n';
-        std::cout.write(line.data(), static_cast<std::streamsize>(line.size()));
-        std::cout.flush();
+        LogAt<Args...>(LogLevel::Info, tag, fmt, std::forward<Args>(args)...);
+    }
+    template <class... Args>
+    void LogWarn(std::string_view tag, log_detail::FormatString<std::type_identity_t<Args>...> fmt,
+                 Args&&... args) {
+        LogAt<Args...>(LogLevel::Warn, tag, fmt, std::forward<Args>(args)...);
+    }
+    template <class... Args>
+    void LogError(std::string_view tag, log_detail::FormatString<std::type_identity_t<Args>...> fmt,
+                  Args&&... args) {
+        LogAt<Args...>(LogLevel::Error, tag, fmt, std::forward<Args>(args)...);
     }
 }

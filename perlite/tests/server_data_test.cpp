@@ -1,0 +1,351 @@
+// The checks against a real behavior pack run only when PERLITE_VANILLA_PACK points at an imported copy.
+#include "test_util.hpp"
+#include <array>
+#include <filesystem>
+#include <string_view>
+
+#include "util/FileIo.hpp"
+#include "server/Config.hpp"
+#include "server/vanilla/BedrockData.hpp"
+#include "world/actor/mob/VanillaEntities.hpp"
+#include "world/level/block/VoxelShapes.hpp"
+#include "world/level/block/BlockCatalog.hpp"
+#include "world/level/chunk/Chunk.hpp"
+#include "world/level/block/Waterlog.hpp"
+#include "world/level/storage/WorldStorage.hpp"
+#include "util/ThreadPool.hpp"
+#include "world/level/chunk/ChunkManager.hpp"
+#include "world/level/levelgen/Generator.hpp"
+
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+
+#include <random>
+
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+using namespace perlin::server;
+namespace proto = perlin::proto;
+using perlin::ChunkPos;
+using perlin::kMinY;
+using perlin::kSections;
+using perlin::kCells;
+using perlin::CellIndex;
+using perlin::SectionBlocks;
+
+static bool Near(float a, float b) {
+    return std::fabs(a - b) < 1e-4f;
+}
+
+static void TestShippedProperties(const std::string& root) {
+    std::string shipped;
+    CHECK(perlin::file::Read(root + "/server.properties", shipped));
+    // A Windows checkout may turn the line endings into CRLF; the server reads either.
+    std::erase(shipped, '\r');
+    // The file in the repository is exactly what a first start writes.
+    CHECK(shipped == ServerConfig::FirstRun().PropertiesText());
+    std::istringstream lines(shipped);
+    std::string line, previous;
+    int settings = 0;
+    while (std::getline(lines, line)) {
+        CHECK(!line.empty());
+        if (line.find('=') != std::string::npos && line[0] != '#') {
+            settings++;
+            CHECK(previous.starts_with("#"));
+        }
+        previous = line;
+    }
+    CHECK(settings > 20);
+}
+
+static void TestEntityParser() {
+    // A made-up entity in the pack's format: adult and baby scale groups and a size class.
+    const char* text = R"({"format_version": "1.21.0", "minecraft:entity": {
+        "description": {"identifier": "test:hopper"},
+        // comments are allowed in pack files
+        "component_groups": {
+            "test:adult": {"minecraft:scale": {"value": 0.6}},
+            "test:baby": {"minecraft:is_baby": {}, "minecraft:scale": {"value": 0.4}},
+            "test:size_large": {"minecraft:variant": {"value": 4},
+                                "minecraft:collision_box": {"width": 2.0, "height": 2.0},
+                                "minecraft:health": {"value": 16, "max": 16}}
+        },
+        "components": {"minecraft:collision_box": {"width": 0.4, "height": 0.5},
+                       "minecraft:health": {"value": 3, "max": 3},
+                       "minecraft:movement": {"value": 0.3}}}})";
+    VanillaEntity e;
+    CHECK(VanillaEntities::ParseEntity(text, e));
+    CHECK(e.identifier == "test:hopper");
+    CHECK(Near(e.width, 0.4f) && Near(e.height, 0.5f) && Near(e.health, 3) && Near(e.speed, 0.3f));
+    CHECK(Near(e.scale, 0.6f) && Near(e.babyScale, 0.4f));
+    CHECK(e.sizes.size() == 1 && e.sizes[0].variant == 4 && Near(e.sizes[0].width, 2.0f));
+}
+
+static void TestVanillaEntities(const std::string& pack) {
+    VanillaEntities& v = VanillaEntities::Instance();
+    CHECK(v.Load(pack) > 100);
+    const VanillaEntity* rabbit = v.Get("minecraft:rabbit");
+    CHECK(rabbit != nullptr);
+    if (rabbit) {
+        CHECK(Near(rabbit->scale, 0.6f));
+        CHECK(Near(rabbit->babyScale, 0.4f));
+        CHECK(!rabbit->variants.empty());
+    }
+    const VanillaEntity* slime = v.Get("minecraft:slime");
+    CHECK(slime != nullptr);
+    if (slime) {
+        CHECK(slime->sizes.size() == 3);
+        bool little = false, medium = false, large = false;
+        for (const VanillaSize& s : slime->sizes) {
+            little |= s.variant == 1;
+            medium |= s.variant == 2;
+            large |= s.variant == 4;
+        }
+        CHECK(little && medium && large);
+    }
+}
+
+static void TestVoxelShapes() {
+    // A full block is one solid cell.
+    const proto::VoxelShape cube = VoxelShapes::ToCells({VoxelBox{{0, 0, 0}, {1, 1, 1}}});
+    CHECK(cube.cells.xSize == 1 && cube.cells.ySize == 1 && cube.cells.zSize == 1);
+    CHECK(cube.cells.storage.size() == 1 && cube.cells.storage[0] == 1);
+    CHECK(cube.xCoordinates.size() == 2 && cube.xCoordinates[1] == 1.0f);
+
+    // A stair: the bottom half, plus the top half over the back (z >= 0.5). Two cells per axis, and
+    // the cell bit is z + y*nz + x*nz*ny.
+    const proto::VoxelShape stair =
+        VoxelShapes::ToCells({VoxelBox{{0, 0, 0}, {1, 0.5f, 1}}, VoxelBox{{0, 0.5f, 0.5f}, {1, 1, 1}}});
+    CHECK(stair.cells.xSize == 1 && stair.cells.ySize == 2 && stair.cells.zSize == 2);
+    // cells: (y0,z0)=bit0 solid, (y0,z1)=bit1 solid, (y1,z0)=bit2 empty, (y1,z1)=bit3 solid
+    CHECK(stair.cells.storage.size() == 1 && stair.cells.storage[0] == 0b1011);
+
+    // No boxes: an empty shape with a single coordinate per axis.
+    const proto::VoxelShape empty = VoxelShapes::ToCells({});
+    CHECK(empty.cells.storage.empty() && empty.xCoordinates.size() == 1);
+}
+
+// The bytes sent for a chunk column must not change when the encoder is reworked: columns with
+// uniform sections, few and many block kinds, and both biome forms, hashed against the value the
+// original encoder produced.
+static constexpr uint64_t kChunkEncodingHash = 0xf5788649f08e3e7full;
+
+static uint64_t Fnv(const std::vector<uint8_t>& bytes, uint64_t h = 1469598103934665603ull) {
+    for (const uint8_t b : bytes)
+        h = (h ^ b) * 1099511628211ull;
+    return h;
+}
+
+static void TestChunkEncoding() {
+    BlockCatalog& catalog = BlockCatalog::Instance();
+    std::vector<uint16_t> kinds;
+    for (const char* n : {"minecraft:stone", "minecraft:dirt", "minecraft:grass_block", "minecraft:water",
+                          "minecraft:oak_log", "minecraft:deepslate", "minecraft:sand", "minecraft:gravel"})
+        kinds.push_back(catalog.DefaultBlock(n));
+    std::vector<uint16_t> many;
+    for (uint16_t id = 1; many.size() < 300; id++)
+        many.push_back(id);
+    std::mt19937 rng(7);
+    uint64_t h = 1469598103934665603ull;
+    for (int variant = 0; variant < 4; variant++) {
+        ChunkColumn col;
+        for (int sec = 0; sec < kSections; sec++) {
+            const int mode = (sec + variant) % 5;
+            if (mode == 0)
+                continue; // air
+            if (mode == 1) {
+                col.FillSection(sec, kinds[static_cast<size_t>(sec) % kinds.size()]);
+                continue;
+            }
+            for (int i = 0; i < kCells; i++) {
+                const int x = i >> 8, z = (i >> 4) & 15, y = i & 15;
+                uint16_t b;
+                if (mode == 2)
+                    b = kinds[rng() % 2];
+                else if (mode == 3)
+                    b = kinds[rng() % kinds.size()];
+                else
+                    b = many[rng() % many.size()];
+                col.Set(x, kMinY + sec * 16 + y, z, b);
+            }
+        }
+        for (int sec = 0; sec < kSections; sec++) {
+            std::array<uint8_t, kCells> biomes;
+            for (int x = 0; x < 16; x++)
+                for (int z = 0; z < 16; z++)
+                    for (int y = 0; y < 16; y++) {
+                        const int quart = (((sec * 16 + y) / 4) * 4 + z / 4) * 4 + x / 4;
+                        biomes[static_cast<size_t>(CellIndex(x, y, z))] =
+                            static_cast<uint8_t>(variant % 2 == 0 ? (x * z) % 7 : (quart / 7) % 9);
+                    }
+            col.SetBlockBiomes(sec, biomes.data());
+        }
+        if (variant >= 2)
+            col.Pack();
+        for (int dim : {kOverworld, kNether, kEnd}) {
+            std::vector<uint8_t> out;
+            col.EncodeNetwork(out, dim);
+            h = Fnv(out, h);
+        }
+    }
+    std::printf("server_data_test: chunk encoding hash %016llx\n", static_cast<unsigned long long>(h));
+    const char* expected = std::getenv("PERLITE_EXPECT_CHUNK_HASH");
+    CHECK(h == (expected ? std::strtoull(expected, nullptr, 16) : kChunkEncodingHash));
+}
+
+// The generation queue serves the chunk nearest a player first and drops chunks no player can reach.
+namespace {
+    class RecordingBackend : public TerrainBackend {
+    public:
+        const char* Name() const override {
+            return "recording";
+        }
+        bool ThreadSafe() const override {
+            return true;
+        }
+        void Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn>) override {
+            std::unique_lock lock(mutex);
+            for (const ChunkPos& p : positions)
+                order.push_back(p);
+            if (!open)
+                gate.wait(lock, [&] {
+                    return open;
+                });
+        }
+        void Open() {
+            {
+                std::lock_guard lock(mutex);
+                open = true;
+            }
+            gate.notify_all();
+        }
+        std::mutex mutex;
+        std::condition_variable gate;
+        bool open = false;
+        std::vector<ChunkPos> order;
+    };
+}
+
+static void TestChunkQueueOrder() {
+    auto backend = std::make_unique<RecordingBackend>();
+    RecordingBackend* rec = backend.get();
+    perlin::ThreadPool pool(1);
+    ChunkManager world(std::move(backend), pool);
+    world.Get({1000, 1000}); // taken first and held, so the rest queue up behind it
+    for (int i = 0; i < 200 &&
+                    [&] {
+                        std::lock_guard l(rec->mutex);
+                        return rec->order.empty();
+                    }();
+         i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::vector<ChunkPos> asked;
+    for (int x = -6; x <= 6; x++)
+        for (int z = -6; z <= 6; z++)
+            asked.push_back({x, z});
+    asked.push_back({40, 40});
+    asked.push_back({-40, 3});
+    std::mt19937 shuffle(3);
+    std::shuffle(asked.begin(), asked.end(), shuffle);
+    for (const ChunkPos& p : asked)
+        world.Get(p);
+    world.SetViewers({{{0, 0}, 3}});
+    rec->Open();
+    for (int i = 0; i < 400 && world.Pending() > 0; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        world.Pump();
+    }
+    std::vector<ChunkPos> order;
+    {
+        std::lock_guard lock(rec->mutex);
+        order.assign(rec->order.begin() + 1, rec->order.end());
+    }
+    // Only chunks within reach (radius 3 plus a margin of 2) were made, nearest first.
+    int last = -1;
+    bool sorted = true, inReach = true;
+    for (const ChunkPos& p : order) {
+        const int d = p.x * p.x + p.z * p.z;
+        sorted &= d >= last;
+        inReach &= d <= 25;
+        last = d;
+    }
+    CHECK(!order.empty() && sorted && inReach);
+    CHECK(std::ranges::find(order, ChunkPos{40, 40}) == order.end());
+    // A dropped chunk can be asked for again.
+    world.SetViewers({{{40, 40}, 2}});
+    CHECK(world.Get({40, 40}) == nullptr);
+    for (int i = 0; i < 400 && !world.Peek({40, 40}); i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        world.Pump();
+    }
+    CHECK(world.Peek({40, 40}) != nullptr);
+}
+
+// Kelp and seagrass always get water in the second layer; a fence only when water touches it; the
+// layer goes into the network chunk and through the disk format.
+static void TestWaterlogging() {
+    BlockCatalog& catalog = BlockCatalog::Instance();
+    const uint16_t water = catalog.DefaultBlock("minecraft:water");
+    const uint16_t seagrass = catalog.DefaultBlock("minecraft:seagrass");
+    const uint16_t fence = catalog.DefaultBlock("minecraft:oak_fence");
+    const uint16_t stone = catalog.DefaultBlock("minecraft:stone");
+    ChunkColumn c;
+    for (int x = 0; x < 16; x++)
+        for (int z = 0; z < 16; z++)
+            c.Set(x, 0, z, stone);
+    c.Set(3, 1, 3, seagrass);
+    c.Set(8, 1, 8, fence);
+    c.Set(9, 1, 8, water);
+    c.Set(12, 1, 12, fence);
+    waterlog::FillGenerated(c);
+    CHECK(c.GetLiquid(3, 1, 3) == water);
+    CHECK(c.GetLiquid(8, 1, 8) == water);
+    CHECK(c.GetLiquid(12, 1, 12) == 0);
+    std::vector<uint8_t> net;
+    c.EncodeNetwork(net);
+    const int section = (1 - kMinY) >> 4;
+    std::string disk;
+    WorldStorage::EncodeSubChunk(c, section, section + (kMinY >> 4), disk);
+    SectionBlocks blocks;
+    CHECK(WorldStorage::DecodeSubChunk(disk, blocks));
+    CHECK(blocks.Liquid(CellIndex(3, 1, 3)) == water);
+    CHECK(disk.size() > 3 && disk[1] == 2);
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::fprintf(stderr, "usage: server_data_test <source dir>\n");
+        return 2;
+    }
+    const std::string root = argv[1];
+    // First, so that the blocks get the ids of block_states.json.
+    std::string loadError;
+    CHECK(BlockCatalog::Instance().Load({}, loadError));
+    TestShippedProperties(root);
+    TestEntityParser();
+    TestChunkEncoding();
+    TestChunkQueueOrder();
+    TestVoxelShapes();
+    TestWaterlogging();
+    CHECK(BedrockData::Instance().Items().size() > 1000);
+    CHECK(!BedrockData::Instance().ItemComponents().empty());
+    CHECK(!BedrockData::Instance().BlockProperties().empty());
+    const char* pack = std::getenv("PERLITE_VANILLA_PACK");
+    if (pack && *pack) {
+        TestVanillaEntities(pack);
+    } else {
+        std::printf(
+            "server_data_test: PERLITE_VANILLA_PACK not set, skipping the checks against the real pack\n");
+    }
+    if (g_failed) {
+        std::fprintf(stderr, "%d check(s) failed\n", g_failed);
+        return 1;
+    }
+    std::printf("server_data_test: ok\n");
+    return 0;
+}

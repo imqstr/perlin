@@ -6,6 +6,7 @@
 <p align="center">
   <a href="https://github.com/theperlinproject/perlin/releases">Download</a> &nbsp;&middot;&nbsp;
   <a href="https://theperlinproject.github.io/perlin/">Play in browser</a> &nbsp;&middot;&nbsp;
+  <a href="https://discord.gg/pVE3qvXaWb">Discord</a> &nbsp;&middot;&nbsp;
   <a href="https://github.com/theperlinproject/perlin/issues">Issues</a>
 </p>
 
@@ -31,9 +32,9 @@ Perlin is actively developed. Compatibility and feature availability vary across
 
 Perlin targets Windows, macOS, Linux, FreeBSD, Android, iOS, and the web. Xbox Developer Mode, OpenBSD, and NetBSD are experimental ports.
 
-Download the latest available build from [Releases](https://github.com/theperlinproject/perlin/releases), or [play in your browser](https://theperlinproject.github.io/perlin/).
+Download the [stable release](https://github.com/theperlinproject/perlin/releases/latest) or [nightly build](https://github.com/theperlinproject/perlin/releases/tag/nightly), or [play in your browser](https://theperlinproject.github.io/perlin/). The [Perlite server](perlite/README.md) has its own [nightly packages](https://github.com/theperlinproject/perlin/releases/tag/perlite-nightly).
 
-For 64-bit ARM Android phones and tablets, including the Galaxy S21 FE, download [the ARM64 APK (`Perlin.apk`)](https://github.com/theperlinproject/perlin/releases/download/nightly/Perlin.apk). The ARM32 and x86_64 APKs are for devices that need those architectures.
+For 64-bit ARM Android phones and tablets, including the Galaxy S21 FE, download [the ARM64 APK (`Perlin.apk`)](https://github.com/theperlinproject/perlin/releases/latest/download/Perlin.apk). The ARM32 and x86_64 APKs are for devices that need those architectures.
 
 ## The Perlin Project
 
@@ -42,7 +43,7 @@ Perlin is part of a family of independently developed, open-source projects.
 | Project | Description |
 | --- | --- |
 | [Conduit](https://github.com/theperlinproject/conduit) | Cross-platform graphics and rendering library. |
-| [Perlite](https://github.com/theperlinproject/perlite) | Bedrock-compatible server software. |
+| [Perlite](perlite/README.md) | Bedrock-compatible server software. Lives in this repository, in `perlite/`. |
 | [Perlin API](https://github.com/theperlinproject/perlin-api) | WebAssembly plugin SDK and host runtime. |
 
 See the [source layout](docs/source-layout.md) for a guide to the repository, platform projects and test targets. Read [Contributing](CONTRIBUTING.md) before making changes.

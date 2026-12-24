@@ -299,7 +299,7 @@
   }
 
   async function ensureClientAssets() {
-    var baseReady = hasFile(DATA_DIR + '/assets/.ready13') && hasFile(DATA_DIR + '/assets/weather_rain.png') &&
+    var baseReady = hasFile(DATA_DIR + '/assets/.ready16') && hasFile(DATA_DIR + '/assets/weather_rain.png') &&
         hasFile(DATA_DIR + '/assets/weather_snow.png') && hasFile(DATA_DIR + '/fonts/unifont.hex') &&
         hasFile(DATA_DIR + '/font/ascii.png') && hasFile(DATA_DIR + '/font/accented.png');
     if (baseReady && programmerArtReady()) return;

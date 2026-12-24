@@ -4,7 +4,9 @@
 
 #include <chrono>
 #include <functional>
+#include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace perlin::screen {
@@ -27,6 +29,13 @@ namespace perlin::screen {
         {"The Void", "minecraft:air"},
     };
 
+    inline int FlatPresetIndex(const std::string& layers) {
+        for (size_t i = 0; i < std::size(kFlatPresets); ++i)
+            if (layers == kFlatPresets[i].layers)
+                return static_cast<int>(i);
+        return -1;
+    }
+
     struct FlatLayerRow {
         std::string block;
         int count = 1;
@@ -48,6 +57,7 @@ namespace perlin::screen {
             std::function<void(const WorldLaunch&)> play;
             std::function<std::string()> worldsDir;
             std::function<std::string()> backupsDir;
+            std::function<void()> opened;
         };
 
         explicit WorldLibrary(Deps d) : deps(std::move(d)) {}

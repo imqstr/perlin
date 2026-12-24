@@ -39,20 +39,19 @@ endif()
 if((EMSCRIPTEN OR ANDROID OR PERLIN_IOS) AND OPENSSL_ROOT_DIR)
     list(APPEND CMAKE_FIND_ROOT_PATH "${OPENSSL_ROOT_DIR}")
 endif()
-if(PERLIN_BUILD_APP)
-    if(PERLIN_NEW_BSD)
-        # The client uses OpenSSL APIs. On OpenBSD the base libssl is LibreSSL;
-        # require an explicitly selected OpenSSL installation, not mixed headers/libs.
-        if(PERLIN_OPENBSD AND NOT OPENSSL_ROOT_DIR)
-            message(FATAL_ERROR "OpenBSD requires an OpenSSL 3 installation: set OPENSSL_ROOT_DIR (see docs/bsd.md)")
-        endif()
-        find_package(OpenSSL 3.0 REQUIRED)
-        include(CheckCXXSourceCompiles)
-        include(CMakePushCheckState)
-        cmake_push_check_state(RESET)
-        set(CMAKE_REQUIRED_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
-        unset(PERLIN_BSD_OPENSSL_OK CACHE)
-        check_cxx_source_compiles([=[
+if(PERLIN_NEW_BSD)
+    # The client uses OpenSSL APIs. On OpenBSD the base libssl is LibreSSL;
+    # require an explicitly selected OpenSSL installation, not mixed headers/libs.
+    if(PERLIN_OPENBSD AND NOT OPENSSL_ROOT_DIR)
+        message(FATAL_ERROR "OpenBSD requires an OpenSSL 3 installation: set OPENSSL_ROOT_DIR (see docs/bsd.md)")
+    endif()
+    find_package(OpenSSL 3.0 REQUIRED)
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
+    unset(PERLIN_BSD_OPENSSL_OK CACHE)
+    check_cxx_source_compiles([=[
 #include <openssl/opensslv.h>
 #include <openssl/ssl.h>
 #if defined(LIBRESSL_VERSION_NUMBER) || !defined(OPENSSL_VERSION_MAJOR) || OPENSSL_VERSION_MAJOR < 3
@@ -60,12 +59,11 @@ if(PERLIN_BUILD_APP)
 #endif
 int main() { return OPENSSL_init_ssl(0, nullptr) == 1 ? 0 : 1; }
 ]=] PERLIN_BSD_OPENSSL_OK)
-        cmake_pop_check_state()
-        if(NOT PERLIN_BSD_OPENSSL_OK)
-            message(FATAL_ERROR "OpenSSL headers and libraries are incompatible; set the matching OpenSSL paths (docs/bsd.md)")
-        endif()
-    else()
-        find_package(OpenSSL REQUIRED)
+    cmake_pop_check_state()
+    if(NOT PERLIN_BSD_OPENSSL_OK)
+        message(FATAL_ERROR "OpenSSL headers and libraries are incompatible; set the matching OpenSSL paths (docs/bsd.md)")
     endif()
-    find_package(Threads REQUIRED)
+else()
+    find_package(OpenSSL REQUIRED)
 endif()
+find_package(Threads REQUIRED)

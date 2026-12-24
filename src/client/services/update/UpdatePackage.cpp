@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
+#include <vector>
 #include <fstream>
 #include <memory>
 
@@ -76,6 +78,59 @@ namespace perlin::update {
                (tag.size() > 1 && tag.starts_with('v') && tag.size() <= 128 &&
                 tag.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") ==
                     std::string_view::npos);
+    }
+
+    bool SwapPackage(const std::filesystem::path& root, const std::filesystem::path& files,
+                     const std::filesystem::path& backup, const std::filesystem::path& primary) {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        if (primary.empty() || primary.has_parent_path() || !fs::exists(files / primary, ec) ||
+            !fs::exists(root / primary, ec) || fs::is_symlink(files, ec) || ec)
+            return false;
+        std::vector<fs::path> names;
+        for (fs::directory_iterator it(files, ec), end; !ec && it != end; it.increment(ec)) {
+            auto name = it->path().filename();
+            if (primary.extension() == ".app" && name != primary)
+                continue;
+            auto lower = name.string();
+            std::ranges::transform(lower, lower.begin(), [](unsigned char ch) {
+                return static_cast<char>(std::tolower(ch));
+            });
+            // The portable data tree and updater state never belong to an application package.
+            if (lower == "data" || lower == "portable.txt" || lower.starts_with(".perlin-"))
+                return false;
+            names.push_back(name);
+        }
+        if (ec || names.empty() || !fs::create_directories(backup, ec))
+            return false;
+        size_t installed = 0;
+        for (const auto& name : names) {
+            const bool existed = fs::exists(root / name, ec);
+            if (ec)
+                break;
+            if (existed) {
+                fs::rename(root / name, backup / name, ec);
+                if (ec)
+                    break;
+            }
+            fs::rename(files / name, root / name, ec);
+            if (ec) {
+                if (existed)
+                    fs::rename(backup / name, root / name, ec);
+                break;
+            }
+            ++installed;
+        }
+        if (installed == names.size())
+            return true;
+        // Put both versions back in reverse order. Never delete an original on failure.
+        while (installed) {
+            const auto& name = names[--installed];
+            fs::rename(root / name, files / name, ec);
+            if (!ec && fs::exists(backup / name, ec))
+                fs::rename(backup / name, root / name, ec);
+        }
+        return false;
     }
 
     bool VerifyPackage(const std::filesystem::path& path, std::string_view digest) {

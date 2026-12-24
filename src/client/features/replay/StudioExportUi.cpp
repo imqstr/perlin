@@ -1,20 +1,20 @@
-#include "client/ui/GuiViewport.hpp"
+#include "client/features/replay/PlaybackControls.hpp"
 #include "client/features/replay/Studio.hpp"
 
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/replay/ExportForm.hpp"
-#include "client/systems/replay/LibavEncoder.hpp"
 #include "client/ui/ReplayControls.hpp"
 #include "client/ui/TextEdit.hpp"
+#include "util/Log.hpp"
 #include "util/Paths.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
-#include <iostream>
-#include "util/Log.hpp"
-#include "util/Strings.hpp"
+#include <string_view>
+#include <utility>
 
 namespace perlin::replay {
     namespace fs = std::filesystem;
@@ -23,21 +23,49 @@ namespace perlin::replay {
         using Clock = std::chrono::steady_clock;
         using ui::PanelRow;
 
+        enum ExportTab { Video, Output, Advanced };
+
+        struct QualityPreset {
+            std::string_view id;
+            const char* container;
+            const char* codec;
+            int crf;
+        };
+
+        constexpr QualityPreset kQualityPresets[] = {
+            {"ex_fast", "mp4", "h264", 22},
+            {"ex_sharp", "mp4", "h264", 16},
+            {"ex_master", "mov", "prores", 12},
+            {"ex_lossless", "mkv", "ffv1", 0},
+        };
+
+        const QualityPreset* FindQualityPreset(std::string_view id) {
+            for (const auto& preset : kQualityPresets)
+                if (preset.id == id)
+                    return &preset;
+            return nullptr;
+        }
+
+        void ApplyQualityPreset(ExportConfig& config, const QualityPreset& preset) {
+            config.container = preset.container;
+            config.codec = preset.codec;
+            config.crf = preset.crf;
+            config.bitrateKbps = 0;
+            config.automaticHardware = config.container == "mp4";
+            config.preset.clear();
+            config.pixelFormat.clear();
+            config.encoderOverride.clear();
+            config.muxerOverride.clear();
+            config.extensionOverride.clear();
+            config.extraArgs.clear();
+            config.transparent = false;
+        }
+
         std::string Num(double v, int decimals = 0) {
             char buf[48];
             std::snprintf(buf, sizeof buf, "%.*f", decimals, v);
             return buf;
         }
-        std::string Trim(std::string v, bool zeros) {
-            if (zeros && v.contains('.')) {
-                while (!v.empty() && v.back() == '0')
-                    v.pop_back();
-                if (!v.empty() && v.back() == '.')
-                    v.pop_back();
-            }
-            return v;
-        }
-
         PanelRow Header(const std::string& label) {
             PanelRow r;
             r.kind = PanelRow::Kind::Header;
@@ -108,7 +136,7 @@ namespace perlin::replay {
         }
         exportUi.open = true;
         exportUi.scrollDrag.Reset();
-        exportUi.tab = 0;
+        exportUi.tab = ExportTab::Video;
         exportUi.scroll = 0;
         exportUi.focus.clear();
         exportUi.signature.clear();
@@ -129,11 +157,9 @@ namespace perlin::replay {
     }
 
     namespace {
-        constexpr auto kClickGrace = std::chrono::milliseconds(150);
         constexpr auto kEscapeGrace = std::chrono::milliseconds(120);
         constexpr auto kCaretBlink = std::chrono::milliseconds(500);
         constexpr size_t kStatusChars = 96;
-        constexpr int kTabCount = 3;
 
         struct ExportPanelView {
             const replay::ExportConfig& cfg;
@@ -154,24 +180,19 @@ namespace perlin::replay {
                          enabled);
         }
 
-        std::string ContainerLabel(const ExportPanelView& v, const replay::ffmpeg::Container& k) {
-            std::string l = k.label;
-            if (v.catalog.available && !k.imageSequence && !k.muxer.empty() && !v.catalog.HasMuxer(k.muxer))
-                l += " (unavailable)";
-            return l;
+        std::string ContainerLabel(const ExportPanelView& v, const replay::ffmpeg::Container& container) {
+            std::string label = container.label;
+            if (v.catalog.available && !container.imageSequence && !container.muxer.empty() &&
+                !v.catalog.HasMuxer(container.muxer))
+                label += " (unavailable)";
+            return label;
         }
 
         std::string CodecLabel(const ExportPanelView& v) {
             const replay::ffmpeg::Codec* codec = v.derived.codec;
             std::string label = codec ? codec->label : v.cfg.codec;
-            if (codec && v.catalog.available && !v.catalog.HasEncoder(codec->encoder)) {
-                const bool alternative =
-                    std::ranges::any_of(codec->fallbackEncoders, [&](const std::string& f) {
-                        return v.catalog.HasEncoder(f);
-                    });
-                if (!alternative)
-                    label += " (missing)";
-            }
+            if (codec && v.catalog.available && !ffmpeg::CodecAvailable(*codec, v.catalog))
+                label += " (missing)";
             return label;
         }
 
@@ -300,10 +321,6 @@ namespace perlin::replay {
                 m.rows.push_back(Btn("ex_clearq", "Clear queue"));
             }
         }
-
-        replay::ffmpeg::Catalog QueryEncoders() {
-            return replay::ffmpeg::QueryPreferred();
-        }
     }
 
     void Studio::ExportCloseMenu(ui::Hud& h, TimePoint now) {
@@ -331,7 +348,7 @@ namespace perlin::replay {
             u.status = u.downloader->Status();
             return;
         }
-        u.cat = QueryEncoders();
+        u.cat = ffmpeg::QueryPreferred();
         const auto mediaTool = ffmpeg::Query(ffmpeg::FindExecutable());
         u.status = mediaTool.available ? "Optional FFmpeg media tool is ready"
                                        : "FFmpeg installed but could not be started";
@@ -362,10 +379,9 @@ namespace perlin::replay {
 
     void Studio::ExportOpenFolder() {
         std::error_code ec;
-        std::string p = replay::ExportDirectory(exportUi.cfg);
-        fs::create_directories(p, ec);
-        std::ranges::replace(p, '\\', '/');
-        host.OpenUrl("file:///" + (!p.empty() && p[0] == '/' ? p.substr(1) : p));
+        std::string directory = replay::ExportDirectory(exportUi.cfg);
+        fs::create_directories(directory, ec);
+        host.OpenUrl(paths::FileUrl(std::move(directory)));
     }
 
     bool Studio::ExportClick(ui::Hud& h, const std::string& hover, const replay::ExportDerived& d,
@@ -376,7 +392,8 @@ namespace perlin::replay {
         std::string base;
         int dir = 0;
         if (hover.starts_with(ui::kPanelTabPrefix)) {
-            u.tab = std::clamp(std::atoi(hover.c_str() + 6), 0, kTabCount - 1);
+            u.tab = std::clamp(std::atoi(hover.c_str() + std::string_view(ui::kPanelTabPrefix).size()),
+                               int(ExportTab::Video), int(ExportTab::Advanced));
             u.scroll = 0;
         } else if (replay::IsExportTextField(hover)) {
             u.focus = hover;
@@ -386,21 +403,9 @@ namespace perlin::replay {
             replay::StepExportOption(u.cfg, base, dir, input.IsKeyDown(Key::Shift), d);
         } else if (hover == "ex_hw") {
             u.cfg.automaticHardware = !u.cfg.automaticHardware;
-        } else if (hover == "ex_fast" || hover == "ex_sharp" || hover == "ex_master" ||
-                   hover == "ex_lossless") {
+        } else if (const auto* preset = FindQualityPreset(hover)) {
             auto& c = u.cfg;
-            c.container = hover == "ex_master" ? "mov" : hover == "ex_lossless" ? "mkv" : "mp4";
-            c.codec = hover == "ex_master" ? "prores" : hover == "ex_lossless" ? "ffv1" : "h264";
-            c.crf = hover == "ex_fast" ? 22 : hover == "ex_master" ? 12 : hover == "ex_lossless" ? 0 : 16;
-            c.bitrateKbps = 0;
-            c.automaticHardware = c.container == "mp4";
-            c.preset.clear();
-            c.pixelFormat.clear();
-            c.encoderOverride.clear();
-            c.muxerOverride.clear();
-            c.extensionOverride.clear();
-            c.extraArgs.clear();
-            c.transparent = false;
+            ApplyQualityPreset(c, *preset);
             if (c.codec == "h264" && !ffmpeg::CodecAvailable(*ffmpeg::FindCodec("h264"), u.cat)) {
                 c.codec = "mpeg4";
                 u.status = "MP4 / MPEG-4 (H.264 unavailable)";
@@ -409,9 +414,7 @@ namespace perlin::replay {
         } else if (hover == "ex_gui") {
             u.cfg.hideGui = !u.cfg.hideGui;
         } else if (hover == "ex_lastoutput") {
-            std::string path = u.lastOutput;
-            std::ranges::replace(path, '\\', '/');
-            host.OpenUrl("file:///" + (!path.empty() && path[0] == '/' ? path.substr(1) : path));
+            host.OpenUrl(paths::FileUrl(u.lastOutput));
         } else if (hover == "ex_openfolder") {
             ExportOpenFolder();
         } else if (hover == "ex_dl") {
@@ -421,7 +424,7 @@ namespace perlin::replay {
             u.downloader->Start();
             u.status = "Downloading ffmpeg...";
         } else if (hover == "ex_recheck") {
-            u.cat = QueryEncoders();
+            u.cat = ffmpeg::QueryPreferred();
             u.status = u.cat.available ? "ffmpeg found" : "ffmpeg still not found";
         } else if (hover == "ex_clearq") {
             u.queue.clear();
@@ -487,9 +490,9 @@ namespace perlin::replay {
         m.caret = u.caret;
         const ExportPanelView view{
             c, d, u.cat, u.focus, u.text, u.downloader.get(), u.queue.size(), replayCtl.cameraMode, frames};
-        if (u.tab == 0)
+        if (u.tab == ExportTab::Video)
             AddVideoTab(m, view);
-        else if (u.tab == 1) {
+        else if (u.tab == ExportTab::Output) {
             AddOutputTab(m, view);
             if (!u.lastOutput.empty())
                 m.rows.push_back(Btn("ex_lastoutput", "Open / download last export"));
@@ -502,7 +505,7 @@ namespace perlin::replay {
                      {"ex_close", "Close", true}};
         const ui::PanelLayout layout = ui::ComputePanelLayout(m, guiW, guiH);
         u.scroll = std::clamp(u.scroll, 0, std::max(0, static_cast<int>(m.rows.size()) - layout.visibleRows));
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.IsMouseDown(Mouse::Left);
         const bool scrollConsumed = u.scrollDrag.Update(
             ui::PanelScrollbar(layout, static_cast<int>(m.rows.size()), u.scroll),
             input.MouseX() / static_cast<float>(scale), input.MouseY() / static_cast<float>(scale),
@@ -523,235 +526,6 @@ namespace perlin::replay {
             ExportClick(h, h.Overlay().OverlayHover(), d, now))
             return true;
         u.leftDown = down;
-        return true;
-    }
-
-    bool Studio::UpdateKeyframePanel(ui::Hud& h, int fbW, int fbH) {
-        using namespace replay;
-        KeyframeUi& k = kfUi;
-        const auto now = Clock::now();
-        const auto [scale, guiW, guiH] = ui::OverlayViewport(h, fbW, fbH);
-        const auto closePanel = [&] {
-            k.open = false;
-            h.Overlay().ClearOverlay();
-            replayUi.signature.clear();
-            replayUi.openedAt = now;
-            replayUi.leftDown = true;
-        };
-        for (const auto& t : inputManager.TakeTyped())
-            if (!t.character && t.key == Key::Escape && now - k.openedAt > std::chrono::milliseconds(120)) {
-                closePanel();
-                return true;
-            }
-        {
-            const float wheel = inputManager.Scroll();
-            if (wheel != 0.0f)
-                k.scroll = std::max(0, k.scroll - static_cast<int>(std::lround(wheel)));
-        }
-        static const char* const kModeName[] = {"Free camera", "Follow player", "Keyframe path"};
-        static const char* const kTabs[] = {"Camera", "Speed", "Time of day"};
-        const double t = replayCtl.TimeMs();
-        ui::PanelModel m;
-        m.title = "Keyframes  " + ui::FormatReplayTime(t);
-        m.tabs = {kTabs[0], kTabs[1], kTabs[2]};
-        m.tab = k.tab;
-        m.rows.push_back(Cycle("kf_mode", "Camera mode", kModeName[static_cast<int>(replayCtl.cameraMode)]));
-        m.rows.push_back(Cycle("kf_interp", "Interpolation", InterpName(static_cast<Interp>(k.interp))));
-        int& sel = k.sel[k.tab];
-        const auto listRow = [&](const std::string& id, bool selected, const std::string& text) {
-            PanelRow r = Btn(id, (selected ? "> " : "  ") + text);
-            return r;
-        };
-        if (k.tab == 0) {
-            m.rows.push_back(
-                Cycle("kf_fov", "Field of view", Num(k.fov) + (k.fov == 70 ? " (default)" : "")));
-            m.rows.push_back(Cycle("kf_roll", "Roll", Num(k.roll) + " deg"));
-            m.rows.push_back(Btn("kf_add", "Add keyframe here (K)"));
-            m.rows.push_back(Btn("kf_upd", "Update selected from current view",
-                                 sel >= 0 && sel < static_cast<int>(timeline.camera.size())));
-            m.rows.push_back(
-                Btn("kf_del", "Delete selected", sel >= 0 && sel < static_cast<int>(timeline.camera.size())));
-            m.rows.push_back(Header("Camera keyframes (" + std::to_string(timeline.camera.size()) + ")"));
-            for (size_t i = 0; i < timeline.camera.size(); i++) {
-                const CamKey& ck = timeline.camera[i];
-                m.rows.push_back(listRow("kf_k" + std::to_string(i), static_cast<int>(i) == sel,
-                                         ui::FormatReplayTime(ck.tMs) + "  " + Num(ck.x) + " " + Num(ck.y) +
-                                             " " + Num(ck.z) + "  fov " + Num(ck.fov) + "  " +
-                                             InterpName(ck.interp)));
-            }
-        } else if (k.tab == 1) {
-            m.rows.push_back(Cycle("kf_speed", "Speed", Trim(Num(k.speed, 2), true) + "x"));
-            m.rows.push_back(Btn("kf_add", "Add speed keyframe here"));
-            m.rows.push_back(
-                Btn("kf_del", "Delete selected", sel >= 0 && sel < static_cast<int>(timeline.speed.size())));
-            m.rows.push_back(Info("Use a high speed for timelapses, low for slow motion"));
-            m.rows.push_back(Header("Speed keyframes (" + std::to_string(timeline.speed.size()) + ")"));
-            for (size_t i = 0; i < timeline.speed.size(); i++) {
-                const ValueKey& vk = timeline.speed[i];
-                m.rows.push_back(listRow("kf_k" + std::to_string(i), static_cast<int>(i) == sel,
-                                         ui::FormatReplayTime(vk.tMs) + "  " + Trim(Num(vk.value, 2), true) +
-                                             "x  " + InterpName(vk.interp)));
-            }
-        } else {
-            m.rows.push_back(Cycle("kf_tod", "Time of day", Num(k.timeTicks) + " ticks"));
-            m.rows.push_back(Toggle("kf_freeze", "Freeze time (hold first key)", timeline.freezeTimeOfDay));
-            m.rows.push_back(Btn("kf_add", "Add time keyframe here"));
-            m.rows.push_back(Btn("kf_del", "Delete selected",
-                                 sel >= 0 && sel < static_cast<int>(timeline.timeOfDay.size())));
-            m.rows.push_back(Header("Time keyframes (" + std::to_string(timeline.timeOfDay.size()) + ")"));
-            for (size_t i = 0; i < timeline.timeOfDay.size(); i++) {
-                const ValueKey& vk = timeline.timeOfDay[i];
-                m.rows.push_back(listRow("kf_k" + std::to_string(i), static_cast<int>(i) == sel,
-                                         ui::FormatReplayTime(vk.tMs) + "  " + Num(vk.value) + " ticks  " +
-                                             InterpName(vk.interp)));
-            }
-        }
-        m.buttons = {{"kf_clear", "Clear all", !timeline.Empty()}, {"kf_close", "Close", true}};
-        const ui::PanelLayout layout = ui::ComputePanelLayout(m, guiW, guiH);
-        k.scroll = std::clamp(k.scroll, 0, std::max(0, static_cast<int>(m.rows.size()) - layout.visibleRows));
-        const bool down = input.IsMouseDown(0);
-        const bool scrollConsumed = k.scrollDrag.Update(
-            ui::PanelScrollbar(layout, static_cast<int>(m.rows.size()), k.scroll),
-            input.MouseX() / static_cast<float>(scale), input.MouseY() / static_cast<float>(scale),
-            down && !k.leftDown && now - k.openedAt > std::chrono::milliseconds(150), down, k.scroll);
-        m.scroll = k.scroll;
-        const ui::SceneDoc doc = ui::BuildPanel(m, guiW, guiH);
-        if (const std::string dump = ui::DumpScene(doc); dump != k.signature || !h.Overlay().HasOverlay()) {
-            k.signature = dump;
-            std::string error;
-            if (!h.Overlay().SetOverlay(doc, error))
-                Log("ui", "keyframe panel: {}", error);
-        }
-        const float mx = input.MouseX() / static_cast<float>(scale),
-                    my = input.MouseY() / static_cast<float>(scale);
-        h.Overlay().MouseMove(mx, my);
-        h.UpdateOverlay(fbW, fbH, options.guiScale);
-
-        if (!scrollConsumed && !down && k.leftDown && now - k.openedAt > std::chrono::milliseconds(150)) {
-            const std::string hover = h.Overlay().OverlayHover();
-            std::string base;
-            int dir = 0;
-            const bool shift = input.IsKeyDown(Key::Shift);
-            const auto currentCamKey = [&](double at) {
-                CamKey ck;
-                ck.tMs = at;
-                ck.x = camera.x;
-                ck.y = camera.y;
-                ck.z = camera.z;
-                ck.yaw = camera.yaw;
-                ck.pitch = camera.pitch;
-                ck.roll = k.roll;
-                ck.fov = k.fov;
-                ck.interp = static_cast<Interp>(k.interp);
-                return ck;
-            };
-            if (hover.starts_with(ui::kPanelTabPrefix)) {
-                k.tab = std::clamp(std::atoi(hover.c_str() + 6), 0, 2);
-                k.scroll = 0;
-            } else if (replay::SplitCycleId(hover, base, dir)) {
-                if (base == "kf_mode") {
-                    replayCtl.cameraMode =
-                        static_cast<CameraMode>((static_cast<int>(replayCtl.cameraMode) + dir + 3) % 3);
-                } else if (base == "kf_interp") {
-                    k.interp = (k.interp + dir + 6) % 6;
-                } else if (base == "kf_fov") {
-                    k.fov = std::clamp(k.fov + static_cast<float>(dir) * (shift ? 1.0f : 5.0f), 5.0f, 170.0f);
-                } else if (base == "kf_roll") {
-                    k.roll =
-                        std::clamp(k.roll + static_cast<float>(dir) * (shift ? 1.0f : 5.0f), -180.0f, 180.0f);
-                } else if (base == "kf_speed") {
-                    static const float ladder[] = {0.05f, 0.1f, 0.25f, 0.5f,  0.75f, 1.0f,  1.5f,
-                                                   2.0f,  4.0f, 8.0f,  16.0f, 32.0f, 64.0f, 100.0f};
-                    int best = 0;
-                    for (int i = 1; i < 14; i++)
-                        if (std::fabs(ladder[i] - k.speed) < std::fabs(ladder[best] - k.speed))
-                            best = i;
-                    k.speed = ladder[std::clamp(best + dir, 0, 13)];
-                } else if (base == "kf_tod") {
-                    k.timeTicks = std::fmod(
-                        k.timeTicks + static_cast<float>(dir) * (shift ? 100.0f : 1000.0f) + 24000.0f,
-                        24000.0f);
-                }
-            } else if (hover == "kf_add") {
-                if (k.tab == 0) {
-                    timeline.SetCamera(currentCamKey(t));
-                } else if (k.tab == 1) {
-                    timeline.SetSpeed({t, k.speed, static_cast<Interp>(k.interp == 0 ? 1 : k.interp)});
-                } else {
-                    timeline.SetTimeOfDay(
-                        {t, k.timeTicks, static_cast<Interp>(k.interp == 0 ? 1 : k.interp)});
-                }
-                timelineDirty = true;
-                replayUi.signature.clear();
-                if (k.tab == 0 && timeline.camera.size() >= 2 &&
-                    replayCtl.cameraMode != CameraMode::Keyframes) {
-                    replayCtl.cameraMode = CameraMode::Keyframes;
-                    SetStatus("Camera mode: keyframe path");
-                }
-            } else if (hover == "kf_upd") {
-                if (k.tab == 0 && sel >= 0 && sel < static_cast<int>(timeline.camera.size())) {
-                    CamKey nk = currentCamKey(timeline.camera[static_cast<size_t>(sel)].tMs);
-                    timeline.camera[static_cast<size_t>(sel)] = nk;
-                    timelineDirty = true;
-                }
-            } else if (hover == "kf_del") {
-                if (sel >= 0) {
-                    auto erase = [&](auto& v) {
-                        if (sel < static_cast<int>(v.size()))
-                            v.erase(v.begin() + sel);
-                    };
-                    if (k.tab == 0)
-                        erase(timeline.camera);
-                    else if (k.tab == 1)
-                        erase(timeline.speed);
-                    else
-                        erase(timeline.timeOfDay);
-                    sel = -1;
-                    timelineDirty = true;
-                }
-            } else if (hover == "kf_freeze") {
-                timeline.freezeTimeOfDay = !timeline.freezeTimeOfDay;
-                timelineDirty = true;
-            } else if (hover == "kf_clear") {
-                timeline.Clear();
-                k.sel[0] = k.sel[1] = k.sel[2] = -1;
-                timelineDirty = true;
-            } else if (hover == "kf_close") {
-                closePanel();
-                return true;
-            } else if (hover.starts_with("kf_k")) {
-                const int idx = std::atoi(hover.c_str() + 4);
-                sel = idx;
-                double at = 0;
-                if (k.tab == 0 && idx < static_cast<int>(timeline.camera.size())) {
-                    const CamKey& ck = timeline.camera[static_cast<size_t>(idx)];
-                    at = ck.tMs;
-                    k.fov = ck.fov;
-                    k.roll = ck.roll;
-                    k.interp = static_cast<int>(ck.interp);
-                } else if (k.tab == 1 && idx < static_cast<int>(timeline.speed.size())) {
-                    at = timeline.speed[static_cast<size_t>(idx)].tMs;
-                    k.speed = timeline.speed[static_cast<size_t>(idx)].value;
-                } else if (k.tab == 2 && idx < static_cast<int>(timeline.timeOfDay.size())) {
-                    at = timeline.timeOfDay[static_cast<size_t>(idx)].tMs;
-                    k.timeTicks = timeline.timeOfDay[static_cast<size_t>(idx)].value;
-                } else {
-                    at = t;
-                }
-                replayCtl.Seek(at);
-                if (k.tab == 0 && idx < static_cast<int>(timeline.camera.size()) &&
-                    replayCtl.cameraMode != CameraMode::Keyframes) {
-                    const CamKey& ck = timeline.camera[static_cast<size_t>(idx)];
-                    camera.x = static_cast<float>(ck.x);
-                    camera.y = static_cast<float>(ck.y);
-                    camera.z = static_cast<float>(ck.z);
-                    camera.yaw = ck.yaw;
-                    camera.pitch = ck.pitch;
-                }
-            }
-            k.signature.clear();
-        }
-        k.leftDown = down;
         return true;
     }
 }

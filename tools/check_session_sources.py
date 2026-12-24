@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check multiplayer source ownership and direct logging dependencies."""
+"""Check which session a multiplayer source belongs to, and direct logging dependencies."""
 
 import re
 import sys
@@ -14,7 +14,7 @@ COMMENTS_AND_LITERALS = re.compile(
 
 
 SESSION_DEFINITION = re.compile(
-    r"\bGameSession::(?:~?\w+|operator=)\s*\([^;{}]*\)\s*"
+    r"(?<!bedrock::)(?<!java::)\bGameSession::(?:~?\w+|operator=)\s*\([^;{}]*\)\s*"
     r"(?:const\s*)?(?:noexcept\s*)?(?::[^;{}]+)?\{"
 )
 
@@ -32,6 +32,31 @@ def misplaced_definitions(root: Path) -> list[str]:
         for path in sorted((directory / edition).rglob("*.cpp"))
         if defines_game_session(path.read_text(encoding="utf-8"))
     ]
+
+
+INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
+EDITIONS = {
+    "bedrock": ("client/systems/multiplayer/bedrock/", "network/bedrock/"),
+    "java": ("client/systems/multiplayer/java/", "network/java/"),
+}
+
+
+def mixed_editions(root: Path) -> list[str]:
+    """Includes that tie one edition's session, or the shared part, to the other edition."""
+    directory = root / "src/client/systems/multiplayer"
+    found = []
+    for path in sorted(directory.rglob("*.[ch]pp")):
+        part = path.relative_to(directory).parts[0]
+        if part == "bedrock":
+            banned = EDITIONS["java"]
+        elif part == "java":
+            banned = EDITIONS["bedrock"]
+        else:
+            banned = tuple(folders[0] for folders in EDITIONS.values())
+        found += [f"{path.relative_to(root)}: must not include {header}"
+                  for header in INCLUDE.findall(path.read_text(encoding="utf-8"))
+                  if header.startswith(banned)]
+    return found
 
 
 def missing_log_include(source: str) -> bool:
@@ -61,6 +86,9 @@ if __name__ == "__main__":
     misplaced = misplaced_definitions(root)
     for source in misplaced:
         print(f"{source}: put GameSession definitions in GameSession.cpp or session/")
-    if not failures and not misplaced:
+    mixed = mixed_editions(root)
+    for problem in mixed:
+        print(problem)
+    if not failures and not misplaced and not mixed:
         print("Session ownership and logging dependencies verified")
-    sys.exit(bool(failures or misplaced))
+    sys.exit(bool(failures or misplaced or mixed))

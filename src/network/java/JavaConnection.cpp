@@ -223,6 +223,8 @@ namespace perlin::java {
 
         if (!valid)
             return false;
+        if (sink)
+            return sink(id, body);
         Bytes frame = Frame(id, body, compression);
         if (frame.empty())
             return false;
@@ -235,7 +237,21 @@ namespace perlin::java {
         ++txPackets;
         return true;
     }
+    void Connection::OpenReplay(Version replayVersion, std::string name, std::string playerUuid,
+                                Sink destination) {
+        replay = true;
+        sink = std::move(destination);
+        version = replayVersion;
+        username = std::move(name);
+        uuid = std::move(playerUuid);
+        state = State::Play;
+    }
+
     bool Connection::Send(uint32_t id, std::span<const uint8_t> body) {
+        if (replay && sink)
+            return SendFrame(id, body);
+        if (replay)
+            return true;
         std::lock_guard lock(sendMutex);
         return SendFrame(id, body);
     }
@@ -430,7 +446,7 @@ namespace perlin::java {
 
     void Connection::Poll(const Receive& receive) {
         auto s = state.load();
-        if (s == State::Closed || s == State::Failed)
+        if (replay || s == State::Closed || s == State::Failed)
             return;
         if (s != State::Play && std::chrono::steady_clock::now() > deadline) {
             Fail("Java connection timed out");

@@ -3,16 +3,28 @@
 
 #include <charconv>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace perlin {
+    inline constexpr uint16_t kDefaultBedrockPort = 19132;
+    inline constexpr uint16_t kHttpsPort = 443;
+
+    // Call after parsing succeeds. Bare IPv6 colons belong to the host.
+    inline bool HasExplicitPort(std::string_view address) {
+        if (address.starts_with('['))
+            return !address.ends_with(']');
+        const auto colon = address.find(':');
+        return colon != std::string_view::npos && colon == address.rfind(':');
+    }
+
     inline bool ParseServerAddress(std::string_view raw, std::string& host, uint16_t& port) {
         const std::string_view text = str::TrimView(raw);
         host = text;
-        port = 19132;
+        port = kDefaultBedrockPort;
         std::string_view portText;
         if (text.starts_with('[')) {
             const size_t close = text.find(']');
@@ -35,7 +47,8 @@ namespace perlin {
         portText = str::TrimView(portText);
         int value = 0;
         const auto [end, ec] = std::from_chars(portText.data(), portText.data() + portText.size(), value);
-        if (ec != std::errc() || end == portText.data() || value <= 0 || value > 65535)
+        if (ec != std::errc() || end != portText.data() + portText.size() || value <= 0 ||
+            value > std::numeric_limits<uint16_t>::max())
             return false;
         port = static_cast<uint16_t>(value);
         return !host.empty();
@@ -50,16 +63,28 @@ namespace perlin {
         bool httpFallback = false;
     };
 
+    // The game's order: both schemes on the port, then HTTPS on its own port.
     inline std::vector<SignalingRoute> SignalingCandidates(SignalingRoute route) {
         std::vector<SignalingRoute> candidates{{route.port, 0, route.https, false}};
+        if (route.httpFallback && route.https)
+            candidates.push_back({route.port, 0, false, false});
         if (route.fallbackPort)
             candidates.push_back({route.fallbackPort, 0, route.https, false});
-        if (route.httpFallback && route.https) {
-            candidates.push_back({route.port, 0, false, false});
-            if (route.fallbackPort)
-                candidates.push_back({80, 0, false, false});
-        }
         return candidates;
+    }
+
+    // For an address without a scheme.
+    inline SignalingRoute AnyScheme(uint16_t port) {
+        return {port, port == kHttpsPort ? uint16_t{0} : kHttpsPort, true, true};
+    }
+
+    inline std::string SignalingUrl(std::string_view host, const SignalingRoute& route) {
+        std::string url = route.https ? "https://" : "http://";
+        if (host.contains(':'))
+            url.append("[").append(host).append("]");
+        else
+            url += host;
+        return url + ":" + std::to_string(route.port);
     }
 
     struct ServerTarget {
@@ -70,10 +95,12 @@ namespace perlin {
 
     inline std::optional<ServerTarget> ParseServerTarget(std::string_view address, bool forceHttps = false) {
         address = str::TrimView(address);
-        const bool explicitHttps = address.starts_with("https://");
-        const bool explicitHttp = address.starts_with("http://");
+        constexpr std::string_view httpsPrefix = "https://";
+        constexpr std::string_view httpPrefix = "http://";
+        const bool explicitHttps = address.starts_with(httpsPrefix);
+        const bool explicitHttp = address.starts_with(httpPrefix);
         if (explicitHttps || explicitHttp)
-            address.remove_prefix(explicitHttps ? 8 : 7);
+            address.remove_prefix(explicitHttps ? httpsPrefix.size() : httpPrefix.size());
         while (address.ends_with('/'))
             address.remove_suffix(1);
 
@@ -83,16 +110,16 @@ namespace perlin {
         const bool loopback =
             target.host == "localhost" || target.host == "127.0.0.1" || target.host == "::1";
         const bool https = forceHttps || explicitHttps || (!explicitHttp && !loopback);
-        const auto colon = address.find(':');
-        const bool explicitPort = address.starts_with('[')
-                                      ? !address.ends_with(']')
-                                      : colon != std::string_view::npos && colon == address.rfind(':');
-        target.signaling = {target.gamePort, 0, https,
-                            !explicitHttps && !explicitHttp && !forceHttps && !loopback};
-        if (https && !explicitPort && (explicitHttps || forceHttps)) {
-            target.signaling.port = 443;
-        } else if (https && target.gamePort == 19132) {
-            target.signaling.fallbackPort = 443;
+        const bool explicitPort = HasExplicitPort(address);
+        if (https && !explicitHttps && !forceHttps) {
+            target.signaling = AnyScheme(target.gamePort);
+            return target;
+        }
+        target.signaling = {target.gamePort, 0, https, false};
+        if (https && !explicitPort) {
+            target.signaling.port = kHttpsPort;
+        } else if (https && target.gamePort == kDefaultBedrockPort) {
+            target.signaling.fallbackPort = kHttpsPort;
         }
         return target;
     }

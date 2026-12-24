@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/bedrock/ChunkRingScan.hpp"
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
@@ -16,9 +16,9 @@ namespace perlin {
                                                        bool distant) {
         bool idle = false;
         {
-            std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+            std::lock_guard<std::mutex> lk(requestMutex);
             for (int i = 0; i < count; i++) {
-                auto key = std::make_tuple(dim, cx, firstSubY + i, cz);
+                auto key = bedrock::SubChunkQueue::Key{dim, cx, firstSubY + i, cz};
                 if (!requestedSlots.insert(key).second)
                     continue;
                 colPending[{cx, cz}]++;
@@ -28,26 +28,25 @@ namespace perlin {
             idle = colPending.find({cx, cz}) == colPending.end();
         }
         if (idle)
-            game.netLevel.MarkComplete(cx, cz);
+            game.NetLevel().MarkComplete(cx, cz);
     }
 
     void bedrock::ChunkPipeline::Reload() {
         std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         std::vector<std::pair<ChunkPos, bedrock::ChunkPipeline::ColumnInfo>> cols;
         {
-            std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+            std::lock_guard<std::mutex> lk(requestMutex);
             for (const auto& [pos, info] : columns)
                 cols.emplace_back(
                     pos, bedrock::ChunkPipeline::ColumnInfo{info.dim, info.firstSubY, info.slots, {}});
             ClearRequests();
         }
         for (const auto& [pos, info] : cols) {
-            if (info.dim != game.worldState.dimensionId)
+            if (info.dim != game.World().dimensionId)
                 continue;
-            const bool distant =
-                std::max(std::abs(pos.x - game.loadProgress.viewCenterChunk[0]),
-                         std::abs(pos.z - game.loadProgress.viewCenterChunk[1])) > nearRadius;
+            const bool distant = std::max(std::abs(pos.x - game.Loading().viewCenterChunk[0]),
+                                          std::abs(pos.z - game.Loading().viewCenterChunk[1])) > nearRadius;
             if (distant) {
                 const int take = std::min(info.slots, 3);
                 QueueSubChunkRequests(info.dim, pos.x, pos.z, info.firstSubY + info.slots - take, take, true);
@@ -55,15 +54,15 @@ namespace perlin {
                 QueueSubChunkRequests(info.dim, pos.x, pos.z, info.firstSubY, info.slots);
             }
         }
-        game.netLevel.MarkAllDirty();
+        game.NetLevel().MarkAllDirty();
         Log("chunk", "reload requested for {} columns", cols.size());
     }
 
-    void bedrock::ChunkPipeline::DropSlot(const std::tuple<int, int, int, int>& key,
+    void bedrock::ChunkPipeline::DropSlot(const bedrock::SubChunkQueue::Key& key,
                                           std::vector<std::pair<int, int>>& completed) {
         if (requestedSlots.erase(key) == 0)
             return;
-        const std::pair<int, int> column{std::get<1>(key), std::get<3>(key)};
+        const std::pair<int, int> column{key.x, key.z};
         const auto it = colPending.find(column);
         if (it != colPending.end() && --it->second <= 0) {
             colPending.erase(it);
@@ -73,13 +72,13 @@ namespace perlin {
 
     void bedrock::ChunkPipeline::FinishColumns(const std::vector<std::pair<int, int>>& finished) {
         for (const auto& column : finished)
-            game.netLevel.MarkComplete(column.first, column.second);
+            game.NetLevel().MarkComplete(column.first, column.second);
     }
 
-    void bedrock::ChunkPipeline::CompleteRequest(const std::tuple<int, int, int, int>& key, bool retry) {
+    void bedrock::ChunkPipeline::CompleteRequest(const bedrock::SubChunkQueue::Key& key, bool retry) {
         std::vector<std::pair<int, int>> completed;
         {
-            std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+            std::lock_guard<std::mutex> lk(requestMutex);
             inflight.erase(key);
             if (retry && requestedSlots.contains(key) &&
                 ++retries[key] <= bedrock::ChunkPipeline::kMaxSubChunkRetries) {
@@ -93,37 +92,41 @@ namespace perlin {
     }
 
     int bedrock::ChunkPipeline::PendingSubChunkRequests() const {
-        std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+        std::lock_guard<std::mutex> lk(requestMutex);
         return static_cast<int>(reqQueue.size());
     }
 
     void bedrock::ChunkPipeline::FillUnstreamedColumns() {
-        auto& loading = game.loadProgress;
-        auto& world = game.worldState;
+        auto& loading = game.Loading();
+        auto& world = game.World();
 
-        std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
         const auto now = std::chrono::steady_clock::now();
-        if (now - loading.lastFill < std::chrono::milliseconds(750))
+        if (now - lastFill < std::chrono::milliseconds(750))
             return;
-        if (static_cast<int64_t>(Level::NowMs()) - loading.lastColumnMs.load() < 1500 ||
-            loading.lastColumnMs.load() == 0)
+        const auto lastColumn = lastColumnMs.load();
+        if (!lastColumn || static_cast<int64_t>(Level::NowMs()) - lastColumn < 1500)
             return;
-        loading.lastFill = now;
+        std::unique_lock commitLock(commitMutex, std::try_to_lock);
+        if (!commitLock.owns_lock())
+            return;
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
+        if (lastColumn != lastColumnMs.load())
+            return;
+        lastFill = now;
         const int cx = loading.viewCenterChunk[0], cz = loading.viewCenterChunk[1];
         int radius = loading.chunkRadius;
-        if (const int granted = loading.grantedRadius.load(); granted > 0)
+        if (const int granted = loading.grantedRadius; granted > 0)
             radius = std::min(radius, granted);
         if (loading.viewRadiusChunks > 0)
             radius = std::min(radius, loading.viewRadiusChunks);
-        const DimensionInfo& dim = ChunkCodec::Dimension(world.dimensionId);
+        const DimensionRange& dim = ChunkCodec::Dimension(world.dimensionId);
         constexpr size_t kPerScan = 48;
         std::vector<ChunkPos> missing;
         missing.reserve(kPerScan);
         {
-            std::lock_guard<std::mutex> lk(loading.reqMutex);
+            std::lock_guard<std::mutex> lk(requestMutex);
             VisitChunkRings(radius, [&](int dx, int dz) {
-                if (!loading.seenColumns.contains({cx + dx, cz + dz}))
+                if (!seenColumns.contains({cx + dx, cz + dz}))
                     missing.push_back({cx + dx, cz + dz});
                 return missing.size() < kPerScan;
             });
@@ -132,87 +135,88 @@ namespace perlin {
             return;
         for (const ChunkPos& p : missing) {
             const bool distant = std::max(std::abs(p.x - cx), std::abs(p.z - cz)) > nearRadius;
-            game.netLevel.EnsureChunk(p.x, p.z, true, distant);
+            game.NetLevel().EnsureChunk(p.x, p.z, true, distant);
             {
-                std::lock_guard<std::mutex> lk(loading.reqMutex);
-                loading.seenColumns.insert({p.x, p.z});
+                std::lock_guard<std::mutex> lk(requestMutex);
+                seenColumns.insert({p.x, p.z});
                 ColumnInfo& c = columns[p];
                 c.dim = world.dimensionId;
                 c.firstSubY = dim.MinSubChunk();
-                c.slots = dim.slots;
+                c.slots = dim.SectionCount();
             }
             if (distant) {
                 QueueSubChunkRequests(world.dimensionId, p.x, p.z, dim.MinSubChunk() + 6, 8, true);
             } else {
-                QueueSubChunkRequests(world.dimensionId, p.x, p.z, dim.MinSubChunk(), dim.slots, false);
+                QueueSubChunkRequests(world.dimensionId, p.x, p.z, dim.MinSubChunk(), dim.SectionCount(),
+                                      false);
             }
         }
-        loading.statFilled += missing.size();
+        filledColumns += missing.size();
         static int logged = 0;
         if (logged++ < 8)
             Log("chunk",
                 "client-side generation: requesting {} columns the server did not stream ({} so far, radius "
                 "{})",
-                missing.size(), loading.statFilled, radius);
+                missing.size(), filledColumns, radius);
     }
 
     void bedrock::ChunkPipeline::UpdateColumnLod() {
-        auto& loading = game.loadProgress;
+        auto& loading = game.Loading();
 
         const int cx = loading.viewCenterChunk[0], cz = loading.viewCenterChunk[1];
         if (cx == lodScanCentre[0] && cz == lodScanCentre[1] && nearRadius == lodScanRadius)
             return;
-        std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
-        lodScanRadius = nearRadius;
-        lodScanCentre[0] = cx;
-        lodScanCentre[1] = cz;
+        std::unique_lock commitLock(commitMutex, std::try_to_lock);
+        if (!commitLock.owns_lock())
+            return;
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
+        // Only server-requestable columns can change LOD. Snapshot keys,
+        // leaving heavy biome payloads in place until a promotion is needed.
         std::vector<ChunkPos> candidates, demote;
-        std::unordered_set<ChunkPos, ChunkPosHash> recoverable;
         {
-            std::lock_guard<std::mutex> lk(loading.reqMutex);
-            // Inline (server-supplied) columns are not recoverable LOD work.
-            // When there are none, the full level walk below cannot demote
-            // anything and there are no promotion candidates.
-            if (columns.empty())
+            std::unique_lock lk(requestMutex, std::try_to_lock);
+            if (!lk.owns_lock())
                 return;
-            recoverable.reserve(columns.size());
-            for (const auto& entry : columns) {
-                recoverable.insert(entry.first);
-                if (std::max(std::abs(entry.first.x - cx), std::abs(entry.first.z - cz)) <= nearRadius)
-                    candidates.push_back(entry.first);
-            }
+            candidates.reserve(columns.size());
+            for (const auto& entry : columns)
+                candidates.push_back(entry.first);
         }
-        {
-            std::shared_lock lk(game.netLevel.mutex);
-            candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
-                                            [&](const ChunkPos& p) {
-                                                const auto found = game.netLevel.chunks.find(p);
-                                                return found != game.netLevel.chunks.end() &&
-                                                       !found->second.lodOnly;
-                                            }),
-                             candidates.end());
-            for (const auto& entry : game.netLevel.chunks) {
-                const ChunkPos& p = entry.first;
-                if (!entry.second.lodOnly && recoverable.contains(p) &&
-                    std::max(std::abs(p.x - cx), std::abs(p.z - cz)) > nearRadius + 3)
+        if (!candidates.empty()) {
+            std::shared_lock lk(game.NetLevel().mutex, std::try_to_lock);
+            if (!lk.owns_lock())
+                return;
+            std::erase_if(candidates, [&](const ChunkPos& p) {
+                const auto distance = std::max(std::abs(int64_t(p.x) - cx), std::abs(int64_t(p.z) - cz));
+                if (distance > nearRadius && distance <= int64_t(nearRadius) + 3)
+                    return true;
+                const auto found = game.NetLevel().chunks.find(p);
+                const bool loaded = found != game.NetLevel().chunks.end() && !found->second.lodOnly;
+                if (loaded && distance > nearRadius)
                     demote.push_back(p);
-            }
+                return loaded || distance > nearRadius;
+            });
         }
         std::vector<std::pair<ChunkPos, ColumnInfo>> promote;
-        {
-            std::lock_guard<std::mutex> lk(loading.reqMutex);
+        if (!candidates.empty()) {
+            std::unique_lock lk(requestMutex, std::try_to_lock);
+            if (!lk.owns_lock())
+                return;
+            promote.reserve(candidates.size());
             for (const ChunkPos& p : candidates)
                 if (const auto found = columns.find(p); found != columns.end())
                     promote.emplace_back(p, found->second);
         }
+        // A busy lock above must leave the scan eligible for the next frame.
+        lodScanRadius = nearRadius;
+        lodScanCentre[0] = cx;
+        lodScanCentre[1] = cz;
         for (const ChunkPos& p : demote) {
-            game.netLevel.RemoveChunk(p.x, p.z);
-            game.blockEntities.RemoveChunk(p.x, p.z);
-            game.NoteModChunk(false, p.x, p.z);
+            game.NetLevel().RemoveChunk(p.x, p.z);
+            game.BlockEntities().RemoveChunk(p.x, p.z);
+            game.World().NoteModChunk(false, p.x, p.z);
         }
         if (!demote.empty()) {
-            std::lock_guard<std::mutex> lk(loading.reqMutex);
+            std::lock_guard<std::mutex> lk(requestMutex);
             const std::unordered_set<ChunkPos, ChunkPosHash> discarded(demote.begin(), demote.end());
             ForgetColumnRequestsIf([&](const ChunkPos& p) {
                 return discarded.contains(p);
@@ -221,10 +225,10 @@ namespace perlin {
         for (const auto& [pos, info] : promote) {
             if (info.slots <= 0)
                 continue;
-            if (!game.netLevel.PromoteLodOnly(pos.x, pos.z)) {
-                game.netLevel.EnsureChunk(pos.x, pos.z, true, false);
-                std::lock_guard<std::mutex> lk(loading.reqMutex);
-                loading.seenColumns.insert({pos.x, pos.z});
+            if (!game.NetLevel().PromoteLodOnly(pos.x, pos.z)) {
+                game.NetLevel().EnsureChunk(pos.x, pos.z, true, false);
+                std::lock_guard<std::mutex> lk(requestMutex);
+                seenColumns.insert({pos.x, pos.z});
             }
             ApplyBiomeColumn(pos.x, pos.z, info.biomes.data(), info.biomes.size(),
                              ChunkCodec::Dimension(info.dim));
@@ -234,16 +238,22 @@ namespace perlin {
 
     void bedrock::ChunkPipeline::PumpRequests(int budget) {
         constexpr size_t kMaxBatch = 32;
-        if (game.Cancelled() || game.connectionState.transferring || game.connectionState.transferRequested ||
-            game.state != GameSession::State::InGame)
+        if (game.Connection().Cancelled() || game.Connection().transferring ||
+            game.Connection().transferRequested || !game.Connection().InGame())
             return;
-        RetryBlobWaits();
+        const auto now = std::chrono::steady_clock::now();
+        // Timeouts are measured in seconds. Avoid contending with chunk
+        // publication on every frame. A zero budget explicitly pumps cleanup.
+        if (!budget || now >= nextBlobSweep)
+            RetryBlobWaits();
         if (cacheStalled)
             return;
-        auto now = std::chrono::steady_clock::now();
         std::vector<std::pair<int, int>> completed;
-        {
-            std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+        if (!budget || now >= nextRequestSweep) {
+            std::unique_lock lk(requestMutex, std::try_to_lock);
+            if (!lk.owns_lock())
+                return;
+            nextRequestSweep = now + std::chrono::milliseconds(100);
             for (auto it = inflight.begin(); it != inflight.end();) {
                 if (now - it->second < std::chrono::seconds(5)) {
                     ++it;
@@ -261,20 +271,20 @@ namespace perlin {
             }
         }
         FinishColumns(completed);
-        const auto deadline = now + std::chrono::milliseconds(game.loadProgress.Initialized() ? 2 : 6);
+        const auto deadline = now + std::chrono::microseconds(game.Loading().Initialized() ? 500 : 6000);
         for (int i = 0; i < budget && (i == 0 || std::chrono::steady_clock::now() < deadline); i++) {
             int dimension = 0, cx = 0, cz = 0, firstY = 0, count = 0;
             {
-                std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
-                const size_t allowance = session::SubChunkRequestAllowance(inflight.size(),
-                                                                          game.loadProgress.Initialized());
+                std::unique_lock lk(requestMutex, std::try_to_lock);
+                if (!lk.owns_lock())
+                    break;
+                const size_t allowance =
+                    session::SubChunkRequestAllowance(inflight.size(), game.Loading().Initialized());
                 if (allowance == 0)
                     break;
-                const bool farOk = game.netLevel.lodOnlyCount.load() < 1500;
-                reqQueue.SetCenter(game.loadProgress.viewCenterChunk[0],
-                                   game.loadProgress.viewCenterChunk[1]);
-                reqQueueFar.SetCenter(game.loadProgress.viewCenterChunk[0],
-                                      game.loadProgress.viewCenterChunk[1]);
+                const bool farOk = game.NetLevel().lodOnlyCount.load() < 1500;
+                reqQueue.setCenter(game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1]);
+                reqQueueFar.setCenter(game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1]);
                 const auto discardStale = [&](bedrock::ChunkPipeline::NearestQueue& q) {
                     while (!q.empty() && !requestedSlots.contains(q.front()))
                         q.pop();
@@ -285,33 +295,20 @@ namespace perlin {
                 if (queue.empty() || (&queue == &reqQueueFar && !farOk))
                     break;
                 auto key = queue.front();
-                dimension = std::get<0>(key);
-                cx = std::get<1>(key);
-                firstY = std::get<2>(key);
-                cz = std::get<3>(key);
-                std::array<int, kMaxBatch> ys{};
-                size_t used = 0;
-                while (!queue.empty() && used < std::min(kMaxBatch, allowance)) {
-                    auto k = queue.front();
-                    if (std::get<0>(k) != dimension || std::get<1>(k) != cx || std::get<3>(k) != cz)
+                dimension = key.dimension;
+                cx = key.x;
+                firstY = key.y;
+                cz = key.z;
+                const int limit = static_cast<int>(std::min(kMaxBatch, allowance));
+                while (!queue.empty() && count < limit) {
+                    const auto k = queue.front();
+                    if (k.dimension != dimension || k.x != cx || k.z != cz || k.y != int64_t(firstY) + count)
                         break;
                     queue.pop();
                     if (!requestedSlots.contains(k))
-                        continue;
-                    ys[used++] = std::get<2>(k);
-                    inflight[k] = now;
-                }
-                count = static_cast<int>(used);
-                for (size_t j = 1; j < used; j++) {
-                    if (ys[j] != ys[j - 1] + 1) {
-                        for (size_t k = j; k < used; k++) {
-                            auto rk = std::make_tuple(dimension, cx, ys[k], cz);
-                            inflight.erase(rk);
-                            queue.push(rk);
-                        }
-                        count = static_cast<int>(j);
                         break;
-                    }
+                    inflight[k] = now;
+                    ++count;
                 }
             }
             if (count == 0)
@@ -323,38 +320,49 @@ namespace perlin {
             for (int i = 0; i < count; i++)
                 req.requests.push_back({0, static_cast<int8_t>(firstY + i), 0});
             if (!game.Send(req)) {
-                std::lock_guard lock(game.loadProgress.reqMutex);
+                std::lock_guard lock(requestMutex);
                 for (int j = 0; j < count; ++j) {
-                    const auto key = std::make_tuple(dimension, cx, firstY + j, cz);
+                    const auto key = bedrock::SubChunkQueue::Key{dimension, cx, firstY + j, cz};
                     inflight.erase(key);
                     if (requestedSlots.contains(key))
                         reqQueue.push(key);
                 }
                 break;
             }
-            game.loadProgress.statRequestsSent += count;
+            requestsSent += count;
         }
         LogChunkStats();
     }
 
     void bedrock::ChunkPipeline::LogChunkStats() {
-        auto& loading = game.loadProgress;
-
-        auto now = std::chrono::steady_clock::now();
-        if (now - loading.lastStatLog < std::chrono::seconds(3))
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastStatLog < std::chrono::seconds(3))
             return;
-        loading.lastStatLog = now;
-        if (loading.statLevelChunks == 0 && loading.statRequestsSent == 0)
+        Counters seen;
+        size_t pending, distant, active;
+        {
+            std::unique_lock commitLock(commitMutex, std::try_to_lock);
+            if (!commitLock.owns_lock())
+                return;
+            std::unique_lock lock(requestMutex, std::try_to_lock);
+            if (!lock.owns_lock())
+                return;
+            seen = counters;
+            pending = reqQueue.size();
+            distant = reqQueueFar.size();
+            active = inflight.size();
+        }
+        lastStatLog = now;
+        if (seen.levelChunks == 0 && requestsSent == 0)
             return;
         Log("chunk",
-            "stats: levelChunks={} requestsSent={} replies={} subChunksApplied={} failed={} "
+            "stats: levelChunks={} requestsSent={} replies={} subChunksApplied={} "
             "results[0..6,other]={},{},{},{},{},{},{},{} queued={}+{} lodOnly={} inflight={} blocksKnown={} blobs hit={} miss={} wire={}KB",
-            loading.statLevelChunks, loading.statRequestsSent, loading.statSubChunkReplies,
-            loading.statSubChunksApplied.load(), loading.statSubChunksFailed, loading.statResult[0],
-            loading.statResult[1], loading.statResult[2], loading.statResult[3], loading.statResult[4],
-            loading.statResult[5], loading.statResult[6], loading.statResult[7], reqQueue.size(),
-            reqQueueFar.size(), game.netLevel.lodOnlyCount.load(), inflight.size(), game.blockPalette.Count(),
-            statBlobHit.load(), statBlobMiss.load(), game.networkStats.rxWireBytes.load() / 1024);
+            seen.levelChunks, requestsSent, seen.subChunkReplies, subChunksApplied.load(), seen.results[0],
+            seen.results[1], seen.results[2], seen.results[3], seen.results[4], seen.results[5],
+            seen.results[6], seen.results[7], pending, distant, game.NetLevel().lodOnlyCount.load(), active,
+            game.Palette().Registry().Size(), statBlobHit.load(), statBlobMiss.load(),
+            game.Stats().rxWireBytes / 1024);
     }
 
 }

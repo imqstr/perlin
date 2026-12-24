@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/platform/Application.hpp"
+#include "client/platform/crash/CrashHandler.hpp"
 
 #include <string>
 
@@ -10,5 +11,5 @@ namespace perlin::platform {
     int RunApplication(LaunchArgs args, ApplicationFactory factory);
 
     void BootMark(const char* message);
-    void StartLogging(const std::string& dataDir);
+    LogOutput StartLogging(const std::string& dataDir);
 }

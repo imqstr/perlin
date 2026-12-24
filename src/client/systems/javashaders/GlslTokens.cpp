@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <regex>
+#include <string_view>
 #include <unordered_set>
 
 namespace perlin::jshader::glsl {
@@ -12,102 +13,119 @@ namespace perlin::jshader::glsl {
         return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
     }
 
-    std::vector<Tok> Lex(const std::string& s) {
-        std::vector<Tok> out;
-        size_t i = 0;
-        std::string ws;
+    namespace {
+        size_t DirectiveEnd(const std::string& source, size_t start) {
+            size_t end = start;
+            while (end < source.size() && source[end] != '\n') {
+                if (source[end] == '\\' && end + 1 < source.size() &&
+                    (source[end + 1] == '\n' || source[end + 1] == '\r')) {
+                    end += 2;
+                    if (end < source.size() && source[end - 1] == '\r' && source[end] == '\n')
+                        end++;
+                    continue;
+                }
+                end++;
+            }
+            return end;
+        }
+
+        size_t NumberEnd(const std::string& source, size_t start) {
+            const char c = source[start];
+            size_t end = start;
+            if (c == '0' && end + 1 < source.size() && (source[end + 1] == 'x' || source[end + 1] == 'X')) {
+                end += 2;
+                while (end < source.size() && std::isxdigit(static_cast<unsigned char>(source[end])))
+                    end++;
+            } else {
+                while (end < source.size() &&
+                       (std::isdigit(static_cast<unsigned char>(source[end])) || source[end] == '.'))
+                    end++;
+                if (end < source.size() && (source[end] == 'e' || source[end] == 'E')) {
+                    size_t exponent = end + 1;
+                    if (exponent < source.size() && (source[exponent] == '+' || source[exponent] == '-'))
+                        exponent++;
+                    if (exponent < source.size() &&
+                        std::isdigit(static_cast<unsigned char>(source[exponent]))) {
+                        end = exponent;
+                        while (end < source.size() && std::isdigit(static_cast<unsigned char>(source[end])))
+                            end++;
+                    }
+                }
+            }
+            while (end < source.size() && (source[end] == 'f' || source[end] == 'F' || source[end] == 'u' ||
+                                           source[end] == 'U' || source[end] == 'l' || source[end] == 'L'))
+                end++;
+            return end;
+        }
+    }
+
+    std::vector<Tok> Lex(const std::string& source) {
+        std::vector<Tok> tokens;
+        size_t cursor = 0;
+        std::string whitespace;
         bool lineStart = true;
-        while (i < s.size()) {
-            const char c = s[i];
+        while (cursor < source.size()) {
+            const char c = source[cursor];
             if (c == '\n') {
-                ws += c;
-                i++;
+                whitespace += c;
+                cursor++;
                 lineStart = true;
                 continue;
             }
             if (c == ' ' || c == '\t' || c == '\r') {
-                ws += c;
-                i++;
+                whitespace += c;
+                cursor++;
                 continue;
             }
-            if (c == '/' && i + 1 < s.size() && s[i + 1] == '/') {
-                while (i < s.size() && s[i] != '\n')
-                    i++;
-                ws += ' ';
+            if (c == '/' && cursor + 1 < source.size() && source[cursor + 1] == '/') {
+                while (cursor < source.size() && source[cursor] != '\n')
+                    cursor++;
+                whitespace += ' ';
                 continue;
             }
-            if (c == '/' && i + 1 < s.size() && s[i + 1] == '*') {
-                size_t end = s.find("*/", i + 2);
-                const size_t stop = end == std::string::npos ? s.size() : end + 2;
-                for (size_t k = i; k < stop; k++)
-                    if (s[k] == '\n')
-                        ws += '\n';
-                ws += ' ';
-                i = stop;
+            if (c == '/' && cursor + 1 < source.size() && source[cursor + 1] == '*') {
+                const size_t end = source.find("*/", cursor + 2);
+                const size_t stop = end == std::string::npos ? source.size() : end + 2;
+                for (size_t k = cursor; k < stop; k++)
+                    if (source[k] == '\n')
+                        whitespace += '\n';
+                whitespace += ' ';
+                cursor = stop;
                 continue;
             }
             if (c == '#' && lineStart) {
-                size_t e = i;
-                while (e < s.size() && s[e] != '\n') {
-                    if (s[e] == '\\' && e + 1 < s.size() && (s[e + 1] == '\n' || s[e + 1] == '\r')) {
-                        e += 2;
-                        if (e < s.size() && s[e - 1] == '\r' && s[e] == '\n')
-                            e++;
-                        continue;
-                    }
-                    e++;
-                }
-                out.push_back({Tok::Directive, s.substr(i, e - i), ws});
-                ws.clear();
-                i = e;
+                const size_t end = DirectiveEnd(source, cursor);
+                tokens.push_back({Tok::Directive, source.substr(cursor, end - cursor), whitespace});
+                whitespace.clear();
+                cursor = end;
                 continue;
             }
             lineStart = false;
             if (IsIdStart(c)) {
-                size_t e = i;
-                while (e < s.size() && IsIdChar(s[e]))
-                    e++;
-                out.push_back({Tok::Ident, s.substr(i, e - i), ws});
-                ws.clear();
-                i = e;
+                size_t end = cursor;
+                while (end < source.size() && IsIdChar(source[end]))
+                    end++;
+                tokens.push_back({Tok::Ident, source.substr(cursor, end - cursor), whitespace});
+                whitespace.clear();
+                cursor = end;
                 continue;
             }
             if (std::isdigit(static_cast<unsigned char>(c)) ||
-                (c == '.' && i + 1 < s.size() && std::isdigit(static_cast<unsigned char>(s[i + 1])))) {
-                size_t e = i;
-                if (c == '0' && e + 1 < s.size() && (s[e + 1] == 'x' || s[e + 1] == 'X')) {
-                    e += 2;
-                    while (e < s.size() && std::isxdigit(static_cast<unsigned char>(s[e])))
-                        e++;
-                } else {
-                    while (e < s.size() && (std::isdigit(static_cast<unsigned char>(s[e])) || s[e] == '.'))
-                        e++;
-                    if (e < s.size() && (s[e] == 'e' || s[e] == 'E')) {
-                        size_t k = e + 1;
-                        if (k < s.size() && (s[k] == '+' || s[k] == '-'))
-                            k++;
-                        if (k < s.size() && std::isdigit(static_cast<unsigned char>(s[k]))) {
-                            e = k;
-                            while (e < s.size() && std::isdigit(static_cast<unsigned char>(s[e])))
-                                e++;
-                        }
-                    }
-                }
-                while (e < s.size() && (s[e] == 'f' || s[e] == 'F' || s[e] == 'u' || s[e] == 'U' ||
-                                        s[e] == 'l' || s[e] == 'L'))
-                    e++;
-                out.push_back({Tok::Number, s.substr(i, e - i), ws});
-                ws.clear();
-                i = e;
+                (c == '.' && cursor + 1 < source.size() &&
+                 std::isdigit(static_cast<unsigned char>(source[cursor + 1])))) {
+                const size_t end = NumberEnd(source, cursor);
+                tokens.push_back({Tok::Number, source.substr(cursor, end - cursor), whitespace});
+                whitespace.clear();
+                cursor = end;
                 continue;
             }
-            out.push_back({Tok::Punct, std::string(1, c), ws});
-            ws.clear();
-            i++;
+            tokens.push_back({Tok::Punct, std::string(1, c), whitespace});
+            whitespace.clear();
+            cursor++;
         }
-        if (!ws.empty())
-            out.push_back({Tok::Punct, "", ws});
-        return out;
+        if (!whitespace.empty())
+            tokens.push_back({Tok::Punct, "", whitespace});
+        return tokens;
     }
 
     bool IsOpaqueType(const std::string& t) {
@@ -140,11 +158,11 @@ namespace perlin::jshader::glsl {
         return set.contains(t);
     }
 
-    std::string Join(const std::vector<Tok>& t, size_t a, size_t b) {
+    std::string Join(const std::vector<Tok>& tokens, size_t first, size_t end) {
         std::string out;
-        for (size_t i = a; i < b && i < t.size(); i++) {
-            out += t[i].ws;
-            out += t[i].text;
+        for (size_t i = first; i < end && i < tokens.size(); i++) {
+            out += tokens[i].ws;
+            out += tokens[i].text;
         }
         return out;
     }
@@ -174,18 +192,22 @@ namespace perlin::jshader::glsl {
         // '{' or '}' up to and including the next ';'. Matching there gives the same declarations in the same
         // order (a boundary character before the statement is a non-word character, as at the text's start).
         std::vector<ImageDecl> out;
-        size_t done = 0; // statements are disjoint; skip words inside one already searched
-        for (size_t at = text.find("image"); at != std::string::npos; at = text.find("image", at + 5)) {
-            if (at + 7 > text.size() || text[at + 5] < '2' || text[at + 5] > '3' || text[at + 6] != 'D')
+        constexpr std::string_view prefix = "image";
+        size_t scannedUntil = 0;
+        for (size_t at = text.find(prefix); at != std::string::npos;
+             at = text.find(prefix, at + prefix.size())) {
+            const size_t dimension = at + prefix.size();
+            if (dimension + 2 > text.size() || text[dimension] < '2' || text[dimension] > '3' ||
+                text[dimension + 1] != 'D')
                 continue;
-            if (at < done)
+            if (at < scannedUntil)
                 continue;
             const size_t open = text.find_last_of(";{}", at);
             const size_t from = open == std::string::npos ? 0 : open + 1;
             const size_t semi = text.find(';', at);
             if (semi == std::string::npos)
                 break;
-            done = semi + 1;
+            scannedUntil = semi + 1;
             const auto first = text.begin() + static_cast<std::ptrdiff_t>(from);
             const auto last = text.begin() + static_cast<std::ptrdiff_t>(semi + 1);
             for (auto it = std::sregex_iterator(first, last, ImageDeclRegex(),

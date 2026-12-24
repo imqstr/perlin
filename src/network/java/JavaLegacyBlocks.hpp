@@ -8,6 +8,9 @@
 #include <vector>
 #include <utility>
 namespace perlin::java {
+    inline bool ShulkerBox(int id) {
+        return id >= 219 && id <= 234;
+    }
     // Legacy numeric registry. Translate into the shared renderer's modern block names.
     inline std::string LegacyBlock(uint16_t state) {
         static constexpr std::string_view names[] = {"air",

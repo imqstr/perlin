@@ -1,16 +1,16 @@
-#include "client/systems/renderer/gpu/DepthClearPolicy.hpp"
-#include "client/systems/renderer/gpu/PackPresentationPolicy.hpp"
-#include "client/systems/renderer/gpu/DynamicLightBound.hpp"
-#include "client/systems/renderer/gpu/UiTexturePolicy.hpp"
-#include "client/systems/renderer/gpu/DirectDrawOffsets.hpp"
+#include "client/systems/renderer/gpu/passes/DepthClearPolicy.hpp"
+#include "client/systems/renderer/gpu/pack/PackPresentationPolicy.hpp"
+#include "client/systems/renderer/gpu/passes/DynamicLightBound.hpp"
+#include "client/systems/renderer/gpu/passes/UiTexturePolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/DirectDrawOffsets.hpp"
 #include <thread>
-#include "client/systems/renderer/gpu/InstanceCoalescing.hpp"
+#include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
 #include <chrono>
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
-#include "client/systems/renderer/gpu/QueueOverlapPolicy.hpp"
-#include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 #include "util/GraphicsDebugger.hpp"
 
 #include "client/systems/config/Options.hpp"
@@ -23,6 +23,7 @@
 #include <conduit/submission.hpp>
 #include "util/Env.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "util/RenderWorkerBudget.hpp"
 #include "util/AndroidPerformance.hpp"
 #include "util/Platform.hpp"
@@ -111,8 +112,8 @@ namespace perlin {
         tunerSample = {};
         terrainPrepass = false;
         terrainPreparationMs = 0;
-        if (++pipelineSaveCounter % 7200 == 1800)
-            SavePipelineCache();
+        // Cache serialization may synchronize the driver and write several
+        // megabytes. Shutdown persists the cache after rendering stops.
         if (shaderReloadPending)
             ReloadShaders();
 #ifdef __EMSCRIPTEN__
@@ -122,8 +123,8 @@ namespace perlin {
             Log("javapack", "{}; using normal renderer", jpackError);
         }
 #endif
-        if (jpack && jpackReady &&
-            (gpu.Api() == conduit::api::webgpu || jpack->TessellationFailed()) && !jpack->Error().empty()) {
+        if (jpack && jpackReady && (gpu.Api() == conduit::api::webgpu || jpack->TessellationFailed()) &&
+            !jpack->Error().empty()) {
             jpackError = jpack->Error();
             jpackReady = false;
             Log("javapack", "shader pack disabled: {} (using normal renderer)", jpackError);
@@ -153,11 +154,12 @@ namespace perlin {
         if (PackRunning()) {
             packParams = paramsIn;
 
-            jpackScale =
-                paramsIn.upscaler != 0 && !PERLIN_ENV("PERLIN_NO_UPSCALE") ? paramsIn.renderScale : 1.0f;
+            jpackScale = paramsIn.upscaler != upscaler::kOff && !PERLIN_ENV("PERLIN_NO_UPSCALE")
+                             ? paramsIn.renderScale
+                             : 1.0f;
             jpackUpscaler = paramsIn.upscaler;
             packParams.renderScale = 1.0f;
-            packParams.upscaler = 0;
+            packParams.upscaler = upscaler::kOff;
             packParams.motionBlur = 0.0f;
             packParams.bloom = 0.0f;
             packParams.menuBlur = 0.0f;
@@ -216,21 +218,33 @@ namespace perlin {
         if (drawable)
             ApplyPresentMode();
 #ifdef __EMSCRIPTEN__
-        webFrameDrawable = drawable && !offscreen && gpu.Api() == conduit::api::webgpu;
+        webFrameDrawable = drawable && !params.holdPicture && !offscreen && gpu.Api() == conduit::api::webgpu;
         webFrameRendered = false;
 #endif
         frameSurfaceReady =
             gpu.PrepareSurface(static_cast<uint32_t>(std::max(0, w)), static_cast<uint32_t>(std::max(0, h)),
                                drawable, nativeChanged);
+        // These are CPU references and scratch arrays only. Reclaim them
+        // while the previous submission is still running. GPU allocations
+        // and mapped ring reuse remain behind the frame-slot fence.
+        {
+            frame::ProfileScope cleanup(frame::Profiler::FrameCleanup);
+            ReleaseFrameMeshes();
+            ResetSkinScratch();
+        }
         using StageClock = std::chrono::steady_clock;
         const auto begin = params.measureFrameStages ? StageClock::now() : StageClock::time_point{};
-        gpu.BeginFrame();
-        // Vulkan can recreate a chain during acquire(). Acquire before sizing attachments and
-        // planning passes; never combine an old depth target with a new swapchain image.
-        frameAcquireEarly =
-            !offscreen && (gpu.Api() == conduit::api::vulkan || gpu.Api() == conduit::api::webgpu);
-        frameImage = {};
-        frameImageReady = frameSurfaceReady && (!frameAcquireEarly || gpu.AcquireImage(frameImage));
+        {
+            frame::ProfileScope profile(frame::Profiler::FrameAcquire);
+            gpu.BeginFrame();
+            // Vulkan can recreate a chain during acquire(). Acquire before sizing attachments and
+            // planning passes; never combine an old depth target with a new swapchain image.
+            frameAcquireEarly =
+                !offscreen && (gpu.Api() == conduit::api::vulkan || gpu.Api() == conduit::api::webgpu);
+            frameImage = {};
+            frameImageReady = !params.holdPicture && frameSurfaceReady &&
+                              (!frameAcquireEarly || gpu.AcquireImage(frameImage));
+        }
         beginAcquireMs = params.measureFrameStages
                              ? std::chrono::duration<double, std::milli>(StageClock::now() - begin).count()
                              : 0;
@@ -240,7 +254,6 @@ namespace perlin {
         frameTargetFormat = gpu.TargetFormat();
         frameTargetsReady = CreateScreenTargets();
         FinishReadbacks();
-        ReleaseFrameMeshes();
         BeginSkinFrame();
         // Uniform-ring entries are keyed by the monotonic device frame number.
         gpuCullFrame = fixedCullFrame = false;
@@ -324,13 +337,18 @@ namespace perlin {
         rayVolumeReadyThisFrame = false;
         if (softwareRayTracing)
             uni.Vec4("u_rayGrid", 0.0f, 0.0f, 0.0f, 0.0f);
+        uni.Vec4("u_cloudOffset", 0.0f, 0.0f, 0.0f, CloudCellSize(params.cloud.bedrock));
         uni.Vec4("u_cloudMap", 0.0f, 3.96f, 1.0f / 3072.0f, 1.0f / 3072.0f);
         if (cloudTexture.width > 0 && cloudTexture.height > 0) {
-            const double widthBlocks = cloudTexture.width * 12.0;
-            uni.Vec4("u_cloudMap",
-                     static_cast<float>(std::fmod(params.cloud.gameTicks * 0.030000001, widthBlocks)), 3.96f,
+            const double size = CloudCellSize(params.cloud.bedrock);
+            const double widthBlocks = cloudTexture.width * size;
+            const float drift =
+                params.cloud.bedrock
+                    ? BedrockCloudDrift(params.cloud.gameTicks, cloudTexture.width)
+                    : static_cast<float>(std::fmod(params.cloud.gameTicks * 0.030000001, widthBlocks));
+            uni.Vec4("u_cloudMap", drift, params.cloud.bedrock ? 0.0f : 3.96f,
                      static_cast<float>(1.0 / widthBlocks),
-                     static_cast<float>(1.0 / (cloudTexture.height * 12.0)));
+                     static_cast<float>(1.0 / (cloudTexture.height * size)));
         }
         {
             const glm::mat4 inverse = glm::inverse(glm::make_mat4(mvp));
@@ -344,11 +362,16 @@ namespace perlin {
     bool RenderContext_rhi::EndFrame() {
         if (!initialized || !frameOpen)
             return false;
-        if (frameImageReady && frameTargetsReady)
+        if (frameImageReady && frameTargetsReady) {
+            frame::ProfileScope profile(frame::Profiler::PostSetup);
             RecordPost();
+        }
         frameOpen = false;
         const bool submitted = ExecuteFrame();
-        gpu.EndFrame();
+        {
+            frame::ProfileScope profile(frame::Profiler::FrameCleanup);
+            gpu.EndFrame();
+        }
 #if defined(_WIN32) && !defined(PERLIN_UWP)
         if (!offscreen && !startupFrameRecovery.Complete()) {
             using Action = gpu::StartupFrameRecovery::Action;
@@ -357,7 +380,8 @@ namespace perlin {
             if (submitted)
                 Log("render", "first normal frame submitted on {}", rendererName);
             else if (action != Action::None) {
-                Log("render", "startup frame missing on {}: surface={} image={} targets={} extent={}x{} acquire failures={}",
+                Log("render",
+                    "startup frame missing on {}: surface={} image={} targets={} extent={}x{} acquire failures={}",
                     rendererName, frameSurfaceReady, frameImageReady, frameTargetsReady, width, height,
                     gpu.AcquireFailures());
                 if (action == Action::Recreate) {
@@ -365,7 +389,8 @@ namespace perlin {
                     gpu.InvalidateSurface();
                     InvalidatePresentedHistory();
                 } else if (action == Action::Report) {
-                    Log("render", "startup swapchain retries exhausted; try PERLIN_RENDERER=d3d11 to isolate the backend");
+                    Log("render",
+                        "startup swapchain retries exhausted; try PERLIN_RENDERER=d3d11 to isolate the backend");
                 }
             }
         }
@@ -472,7 +497,10 @@ namespace perlin {
         gpu.Transition(list, image.texture, offscreen ? conduit::state::copy_src : conduit::state::present);
         gpu.FlushRings();
         gpu.SubmitFrameGraphics(list, copyReady);
-        gpu.PresentImage();
+        {
+            frame::ProfileScope profile(frame::Profiler::Present);
+            gpu.PresentImage();
+        }
         InvalidatePresentedHistory();
     }
 
@@ -484,11 +512,51 @@ namespace perlin {
         parallelDrawPasses = parallelDrawCommands = 0;
         conduit::swapchain::image image{};
         bool acquired = frameImageReady;
+        // These operations touch only the completed CPU draw arrays. Do them
+        // while the presentation queue drains, before waiting for a back buffer.
+        const bool noBatch = !features.On(gpu::GpuFeatures::GpuUi);
+        const bool cullEnabled = features.On(gpu::GpuFeatures::EntityCull);
+        const size_t candidates = views[static_cast<size_t>(View::Entity)].draws.size() +
+                                  views[static_cast<size_t>(View::Late)].draws.size();
+        const bool forceGpu = gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITY_CULL")) ||
+                              gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITIES"));
+        const bool indirectUi = UseMultiDraw() && gpu.Caps().features.draw_indirect_first_instance;
+        const bool cpuCull = cullEnabled && (CpuEntityFallback() || !indirectUi || noBatch ||
+                                             gpu::PreferCpuCull(candidates, gpu::kCpuEntityDraws, forceGpu));
+        const bool noCull = !cullEnabled || cpuCull;
+        size_t entityDrawsIn = 0;
+        if (acquired) {
+            frame::ProfileScope prep(frame::Profiler::CommandRecording);
+            if (cpuCull) {
+                const Frustum f = Frustum::FromViewProjection(glm::make_mat4(frame.viewProjection));
+                for (View v : {View::Entity, View::Late}) {
+                    auto& draws = views[static_cast<size_t>(v)].draws;
+                    // Custom shaders may displace geometry. Only reject bounded
+                    // built-in draws, and preserve the order of everything else.
+                    std::erase_if(draws, [&](const DrawCall& d) {
+                        return d.builtinInstances && d.cullable && gpu::SphereOutside(f.planes, d.bounds);
+                    });
+                }
+            }
+            if (!noBatch && !PERLIN_ENV("PERLIN_NO_INSTANCE_COALESCE")) {
+                CoalesceUiInstances(View::Entity, indirectUi && !noCull);
+                CoalesceUiInstances(View::Late, indirectUi && !noCull);
+                for (View v : {View::Hand, View::Gui, View::HudDoll, View::Debug, View::Doll, View::Top,
+                               View::ExportUi})
+                    CoalesceUiInstances(v);
+            }
+            static const bool noGrouping = PERLIN_ENV("PERLIN_NO_DRAW_GROUPING") != nullptr;
+            entityDrawsIn = views[static_cast<size_t>(View::Entity)].draws.size();
+            // Runtime shader packs may observe draw order; keep it for them.
+            if (!noBatch && !noGrouping && !javaActive && !packActive && !PackRunning())
+                GroupOpaqueDraws(View::Entity);
+        }
         if (acquired && frameAcquireEarly)
             image = frameImage;
         else if (acquired) {
             // Do not abandon an already acquired image on a late minimize event.
             const auto acquire = frame.measureFrameStages ? StageClock::now() : StageClock::time_point{};
+            frame::ProfileScope profile(frame::Profiler::FrameAcquire);
             acquired = !(!offscreen && surface && surface->WindowMinimized()) && gpu.AcquireImage(image);
             if (frame.measureFrameStages)
                 beginAcquireMs += StageMs(StageClock::now() - acquire).count();
@@ -553,13 +621,21 @@ namespace perlin {
             (gpuCullFrame ? terrain.TryRecordEarlyAsync() : fixedCullFrame && fixedCull.TryRecordAsync());
         const bool editorFit = PrepareEditorPreview(image.texture);
         conduit::fence_op copyReady{};
-        gpu.FlushAtFrameStart(*list, &copyReady);
+        {
+            frame::ProfileScope profile(frame::Profiler::FrameUploads);
+            gpu.FlushAtFrameStart(*list, &copyReady);
+        }
         uint64_t pendingSkinVertices = 0;
         if (asyncCull && !packActive && !javaActive)
             for (const auto& job : skinning.jobs)
                 if (!job.recorded)
                     pendingSkinVertices += job.params.count;
-        RecordSkins(*list);
+        {
+            frame::ProfileScope profile(frame::Profiler::SkinDispatch);
+            RecordSkins(*list);
+        }
+        auto& profiler = frame::Profiler::Get();
+        const auto commandStart = profiler.Enabled() ? StageClock::now() : StageClock::time_point{};
         gpu::ModGpu::Screen modScreen;
         modScreen.color = image.texture;
         modScreen.width = gpu.TargetWidth();
@@ -573,40 +649,6 @@ namespace perlin {
                 fixedCull.Record(*list);
         }
         {
-            const bool noBatch = !features.On(gpu::GpuFeatures::GpuUi);
-            const bool cullEnabled = features.On(gpu::GpuFeatures::EntityCull);
-            const size_t candidates = views[static_cast<size_t>(View::Entity)].draws.size() +
-                                      views[static_cast<size_t>(View::Late)].draws.size();
-            const bool forceGpu = gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITY_CULL")) ||
-                                  gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITIES"));
-            const bool indirectUi = UseMultiDraw() && gpu.Caps().features.draw_indirect_first_instance;
-            const bool cpuCull =
-                cullEnabled && (CpuEntityFallback() || !indirectUi || noBatch ||
-                                gpu::PreferCpuCull(candidates, gpu::kCpuEntityDraws, forceGpu));
-            const bool noCull = !cullEnabled || cpuCull;
-            if (cpuCull) {
-                const Frustum f = Frustum::FromViewProjection(glm::make_mat4(frame.viewProjection));
-                for (View v : {View::Entity, View::Late}) {
-                    auto& draws = views[static_cast<size_t>(v)].draws;
-                    // Custom shaders may displace geometry. Only reject bounded
-                    // built-in draws, and preserve the order of everything else.
-                    std::erase_if(draws, [&](const DrawCall& d) {
-                        return d.builtinInstances && d.cullable && gpu::SphereOutside(f.planes, d.bounds);
-                    });
-                }
-            }
-            if (!noBatch && !PERLIN_ENV("PERLIN_NO_INSTANCE_COALESCE")) {
-                CoalesceUiInstances(View::Entity, indirectUi && !noCull);
-                CoalesceUiInstances(View::Late, indirectUi && !noCull);
-                for (View v : {View::Hand, View::Gui, View::HudDoll, View::Debug, View::Doll, View::Top,
-                               View::ExportUi})
-                    CoalesceUiInstances(v);
-            }
-            static const bool noGrouping = PERLIN_ENV("PERLIN_NO_DRAW_GROUPING") != nullptr;
-            const size_t entityDrawsIn = views[static_cast<size_t>(View::Entity)].draws.size();
-            // Runtime shader packs may observe draw order; keep it for them.
-            if (!noBatch && !noGrouping && !javaActive && !packActive && !PackRunning())
-                GroupOpaqueDraws(View::Entity);
             if (!noBatch && indirectUi) {
                 size_t worldDraws = views[static_cast<size_t>(View::Entity)].draws.size() +
                                     views[static_cast<size_t>(View::Late)].draws.size();
@@ -687,7 +729,28 @@ namespace perlin {
             gpu::JavaPack::Output po;
             po.color = image.texture;
             po.colorFormat = gpu.TargetFormat();
-            po.depth = screenDepth;
+            // The normal hand/HUD stages clear their own depth. Inspect
+            // the final stage list after overlay splitting and preview edits.
+            bool worldDraws = false, otherDepthConsumer = false;
+            for (const Stage& stage : stages) {
+                if (stage.kind != Stage::Kind::Pass) {
+                    otherDepthConsumer |=
+                        stage.kind == Stage::Kind::Occlusion || stage.copySrc == screenDepth;
+                    continue;
+                }
+                if (stage.target.depth != screenDepth)
+                    continue;
+                if (stage.toScreen && !stage.views.empty() && stage.views.front() == View::World) {
+                    worldDraws |= std::ranges::any_of(stage.views, [&](View v) {
+                        return !views[static_cast<size_t>(v)].draws.empty();
+                    });
+                } else if (!stage.clearDepth) {
+                    otherDepthConsumer = true;
+                }
+            }
+            const bool needDepth = gpu::PackNeedsScreenDepth(generate, !plan.active && !editorFit, worldDraws,
+                                                             otherDepthConsumer);
+            po.depth = needDepth ? screenDepth : conduit::texture_handle{};
             po.width = gpu.TargetWidth();
             po.height = gpu.TargetHeight();
             po.scale = jpackScale;
@@ -709,7 +772,11 @@ namespace perlin {
                 post.packLowValid = false;
             const bool haveCompleteImage = plan.packUpscale && post.packLow && post.packLowValid;
             const bool waiting = haveCompleteImage && post.packWaiting && jpack->WaitingForPipelines();
-            const bool recorded = !waiting && jpack->Record(*list, frame, po);
+            bool recorded = false;
+            if (!waiting) {
+                frame::ProfileScope profile(frame::Profiler::JavaPackRecord);
+                recorded = jpack->Record(*list, frame, po);
+            }
             const bool failed = !recorded && !waiting && !jpack->Error().empty();
             const auto presentation = gpu::ChoosePackPresentation(recorded, haveCompleteImage, failed);
             const bool retained = presentation == gpu::PackPresentation::Retain;
@@ -730,7 +797,7 @@ namespace perlin {
             }
             if ((recorded || retained) && plan.packUpscale && post.packLow) {
                 post.packLowValid = true;
-                if (recorded)
+                if (recorded && needDepth)
                     depthReady = jpack->WriteEngineDepth(*list, full);
                 gpu.Transition(*list, post.packLow, conduit::state::shader_read);
             } else if (plan.packUpscale) {
@@ -748,7 +815,7 @@ namespace perlin {
                 for (Stage& stage : stages)
                     if (stage.toScreen && !stage.views.empty() && stage.views[0] == View::World) {
                         stage.clearColor = false;
-                        stage.clearDepth = !depthReady;
+                        stage.clearDepth = needDepth && !depthReady;
                         break;
                     }
         }
@@ -760,31 +827,36 @@ namespace perlin {
                     firstOverlay = i;
                     break;
                 }
+            const bool colorOnly = gpu::ColorOnlyUpscale(
+                plan, frame.antiAliasing, javaActive || packActive || PackRunning() || frame.modPost.enabled,
+                generate);
             for (size_t i = 0; i < stages.size(); i++) {
                 Stage& s = stages[i];
                 s.discardDepth = false;
                 if (s.kind != Stage::Kind::Pass || !s.target.depth || (generate && i < firstOverlay))
                     continue;
-                bool decided = false;
-                for (size_t j = i + 1; j < stages.size() && !decided; j++) {
-                    const Stage& n = stages[j];
-                    if (n.kind == Stage::Kind::Occlusion) {
-                        decided = true;
-                        continue;
-                    }
-                    if (n.kind == Stage::Kind::Copy) {
-                        decided = n.copySrc == s.target.depth || n.copyDst == s.target.depth;
-                        continue;
-                    }
-                    if (n.target.depth == s.target.depth) {
-                        s.discardDepth = n.clearDepth;
-                        decided = true;
-                    } else if (s.target.depth != screenDepth) {
-                        decided = true;
-                    }
+                const bool transient =
+                    s.target.depth == screenDepth || (colorOnly && s.target.depth == post.worldDepth);
+                s.discardDepth = gpu::DiscardAfterPass(std::span<const Stage>(stages).subspan(i + 1),
+                                                       s.target.depth, transient);
+            }
+        }
+        // Preserve the last world depth attachment until UnderHud runs, before hand depth clears.
+        if (!PackRunning() && gpu::ModGpuHub::Instance().NeedsWorldDepth()) {
+            for (auto& stage : stages) {
+                if (stage.kind != Stage::Kind::Pass || !stage.target.depth)
+                    continue;
+                if (std::ranges::any_of(stage.views, [](View view) {
+                        return view == View::Hand || view == View::Gui;
+                    }))
+                    break;
+                if (std::ranges::any_of(stage.views, [](View view) {
+                        return view == View::World || view == View::WorldLate || view == View::Entity ||
+                               view == View::Late;
+                    })) {
+                    stage.discardDepth = false;
+                    modScreen.worldDepth = stage.target.depth;
                 }
-                if (!decided && s.target.depth == screenDepth)
-                    s.discardDepth = true;
             }
         }
         if (!javaActive && !packActive && !PackRunning() && !PERLIN_ENV("PERLIN_NO_PASS_FUSION") &&
@@ -931,6 +1003,7 @@ namespace perlin {
         features.Mark(*list, "mods_overlay");
         if (!underHudDone)
             modGpu->Record(*list, gpu::ModStage::UnderHud, &modScreen);
+        modScreen.worldDepth = {};
         modGpu->Record(*list, gpu::ModStage::Overlay, &modScreen);
         if (generate && hudlessTaken)
             CaptureFinal(*list, screen);
@@ -950,13 +1023,19 @@ namespace perlin {
                                 : -1;
         features.GpuEnd(*list, trialCpuMs);
         gpu.Transition(*list, image.texture, offscreen ? conduit::state::copy_src : conduit::state::present);
+        if (profiler.Enabled())
+            profiler.Add(frame::Profiler::CommandRecording,
+                         StageMs(StageClock::now() - commandStart).count());
         const auto submit = frame.measureFrameStages ? StageClock::now() : StageClock::time_point{};
-        gpu.FlushRings();
-        if (orderedGraphics.empty())
-            gpu.SubmitFrameGraphics(*list, copyReady);
-        else {
-            orderedGraphics.push_back(list);
-            gpu.SubmitFrameGraphics(orderedGraphics, copyReady);
+        {
+            frame::ProfileScope profile(frame::Profiler::FrameSubmit);
+            gpu.FlushRings();
+            if (orderedGraphics.empty())
+                gpu.SubmitFrameGraphics(*list, copyReady);
+            else {
+                orderedGraphics.push_back(list);
+                gpu.SubmitFrameGraphics(orderedGraphics, copyReady);
+            }
         }
         const double submitMs = frame.measureFrameStages ? StageMs(StageClock::now() - submit).count() : 0;
         CommitSkinFrame();
@@ -986,7 +1065,10 @@ namespace perlin {
             Log("uwp", "first game swapchain Present entered");
 #endif
         const auto present = frame.measureFrameStages ? StageClock::now() : StageClock::time_point{};
-        gpu.PresentImage();
+        {
+            frame::ProfileScope profile(frame::Profiler::Present);
+            gpu.PresentImage();
+        }
         if (frame.measureFrameStages) {
             lastGpuWork.beginAcquireMs = beginAcquireMs;
             lastGpuWork.selectionMs = selectionMs;

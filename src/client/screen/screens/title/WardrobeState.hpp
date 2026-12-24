@@ -1,4 +1,6 @@
 #pragma once
+#include "WardrobePanel.hpp"
+#include "client/systems/resources/SkinDownload.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 
 #include <memory>
@@ -29,10 +31,16 @@ namespace perlin::screen {
     };
     struct WardrobeState {
         std::shared_ptr<JavaWardrobe> java;
+        wardrobe_ui::Panel panel;
+        platform::SkinResult download;
+        std::weak_ptr<wardrobe_ui::Lookup> downloadLookup;
+        std::vector<wardrobe_ui::Row> collection;
+        std::string imported;
         int line = 0;
         bool skinOpen = false, capeOpen = false, drag = false;
         float yaw = -25.0f, pitch = 0.0f, dragX = 0.0f, dragY = 0.0f;
         int previewSerial = 0;
+        uint64_t lookupSerial = 0;
         std::string previewKey, previewSource;
         std::vector<std::string> skins, capes;
         std::chrono::steady_clock::time_point listedAt;

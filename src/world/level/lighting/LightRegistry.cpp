@@ -1,9 +1,10 @@
 #include "world/level/lighting/LightRegistry.hpp"
 
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -13,20 +14,9 @@
 
 namespace perlin {
     namespace {
-        std::string StateText(uint16_t id, const std::string& key) {
-            for (const auto& [name, value] : BlockPalette::Instance().States(id)) {
-                if (name != key)
-                    continue;
-                switch (value.kind) {
-                case BlockPalette::StateValue::Bool:
-                    return value.i ? "true" : "false";
-                case BlockPalette::StateValue::Int:
-                    return std::to_string(value.i);
-                default:
-                    return value.s;
-                }
-            }
-            return {};
+        std::string TextOf(uint16_t id, const std::string& key) {
+            const StateValue* value = BlockRegistry::Instance().State(id, key);
+            return value ? StateText(*value) : std::string();
         }
 
         int Clamp(int v) {
@@ -63,31 +53,42 @@ namespace perlin {
         generation.fetch_add(1, std::memory_order_acq_rel);
     }
 
+    bool LightRegistry::OcclusionBitsLess::operator()(const FaceOcclusion& a, const FaceOcclusion& b) const {
+        return std::memcmp(a.bits, b.bits, sizeof(a.bits)) < 0;
+    }
+
+    const FaceOcclusion* LightRegistry::Intern(const FaceOcclusion& computed) const {
+        std::lock_guard lock(occlusionStoreMutex);
+        return &*occlusionStore.insert(computed).first;
+    }
+
     const FaceOcclusion* LightRegistry::Occlusion(uint16_t id) const {
-        uintptr_t v = occlusion[id].load(std::memory_order_acquire);
-        if (v == kNoOcclusion)
+        // Acquire pairs with the release store at the end of this function: a reader that sees a
+        // pointer also sees the shape it points to.
+        const uintptr_t cached = occlusion[id].load(std::memory_order_acquire);
+        if (cached == kNoOcclusion)
             return nullptr;
-        if (v > kNoOcclusion)
-            return reinterpret_cast<const FaceOcclusion*>(v);
+        if (cached > kNoOcclusion)
+            return reinterpret_cast<const FaceOcclusion*>(cached);
         OcclusionFn fn;
+        uint64_t computedFor = 0;
         {
             std::shared_lock lock(mutex);
             fn = occlusionFn;
+            computedFor = generation.load();
         }
         if (!fn || id == 0)
             return nullptr;
-        auto fresh = std::make_unique<FaceOcclusion>();
-        if (!fn(id, *fresh)) {
-            occlusion[id].store(kNoOcclusion, std::memory_order_release);
-            return nullptr;
-        }
-        const FaceOcclusion* published = fresh.get();
-        {
-            std::lock_guard lock(occlusionStoreMutex);
-            occlusionStore.push_back(std::move(fresh));
-        }
-        occlusion[id].store(reinterpret_cast<uintptr_t>(published), std::memory_order_release);
-        return published;
+        FaceOcclusion computed;
+        const FaceOcclusion* result = fn(id, computed) ? Intern(computed) : nullptr;
+        // Every writer that clears the slots holds the exclusive lock and bumps the generation. Under
+        // the shared lock, an unchanged generation proves no clear happened while fn ran, so this
+        // result cannot overwrite a newer invalidation. A stale result is returned but not cached.
+        std::shared_lock lock(mutex);
+        if (generation.load() == computedFor)
+            occlusion[id].store(result ? reinterpret_cast<uintptr_t>(result) : kNoOcclusion,
+                                std::memory_order_release);
+        return result;
     }
 
     void LightRegistry::Invalidate() {
@@ -111,10 +112,10 @@ namespace perlin {
         generation.fetch_add(1, std::memory_order_acq_rel);
     }
 
-    void LightRegistry::ClearCustom() {
+    void LightRegistry::ReplaceCustom(Levels emission, Levels opacity) {
         std::unique_lock lock(mutex);
-        customEmission.clear();
-        customOpacity.clear();
+        customEmission = std::move(emission);
+        customOpacity = std::move(opacity);
         for (auto& slot : memo)
             slot.store(kUnresolved, std::memory_order_relaxed);
         generation.fetch_add(1, std::memory_order_acq_rel);
@@ -228,11 +229,11 @@ namespace perlin {
         generation.fetch_add(1, std::memory_order_acq_rel);
     }
 
-    void LightRegistry::LoadBehaviorPack(const std::string& blocksDir) {
+    LightRegistry::BehaviorPack LightRegistry::ReadBehaviorPack(const std::string& blocksDir) {
         namespace fs = std::filesystem;
         std::error_code ec;
         if (!fs::is_directory(blocksDir, ec))
-            return;
+            return {};
 
         std::unordered_map<std::string, int> emission, opacity;
         for (const auto& entry : fs::recursive_directory_iterator(blocksDir, ec)) {
@@ -267,9 +268,15 @@ namespace perlin {
                 read(permutation["components"]);
         }
 
+        return {std::move(emission), std::move(opacity), true};
+    }
+
+    void LightRegistry::ApplyBehaviorPack(BehaviorPack pack) {
+        if (!pack.available)
+            return;
         std::unique_lock lock(mutex);
-        packEmission = std::move(emission);
-        packOpacity = std::move(opacity);
+        packEmission = std::move(pack.emission);
+        packOpacity = std::move(pack.opacity);
         for (auto& slot : memo)
             slot.store(kUnresolved, std::memory_order_relaxed);
         generation.fetch_add(1, std::memory_order_acq_rel);
@@ -297,11 +304,11 @@ namespace perlin {
         if (rule.value >= 0)
             return rule.value;
         for (const auto& [key, expected] : rule.conditions)
-            if (StateText(id, key) != expected)
+            if (TextOf(id, key) != expected)
                 return rule.fallback;
         if (rule.state.empty())
             return rule.fallback;
-        const std::string text = StateText(id, rule.state);
+        const std::string text = TextOf(id, rule.state);
         if (rule.linear)
             return text.empty() ? rule.fallback : Clamp(std::atoi(text.c_str()));
         const auto it = rule.map.find(text);
@@ -326,7 +333,7 @@ namespace perlin {
             return props;
         }
 
-        const std::string name = BlockPalette::Instance().Name(id);
+        const std::string name = BlockRegistry::Instance().Name(id);
         std::shared_lock lock(mutex);
 
         int emission = -1, opacity = -1;

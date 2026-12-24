@@ -87,14 +87,18 @@ vec4 i_data6 : INSTANCE6;
 vec4 i_data7 : INSTANCE7;
 vec4 v_color0 : COLOR0;
 vec2 v_texcoord0 : TEXCOORD0;
-vec4 v_fog : COLOR1;
-vec4 v_light : COLOR2;
+float v_fogAmount : COLOR1;
 vec4 v_layerUv : TEXCOORD1;
 vec4 v_uiParams : TEXCOORD2;
 vec4 v_uiOverlay : TEXCOORD3;
 '''
 UI_IO = 'v_color0, v_texcoord0, v_fog, v_light, v_layerUv'
-UI_STAGE_IO = UI_IO + ', v_uiParams, v_uiOverlay'
+UI_BASE = 'v_color0, v_texcoord0, v_uiParams, v_uiOverlay'
+UI_STAGE_IO = UI_BASE + ', v_fogAmount'
+GLINT_IO = UI_BASE + ', v_layerUv'
+UI_LIGHT = 'vec4(v_color0.rgb, 1.0)'
+UI_FOG = 'vec4(u_fogColor.rgb, v_fogAmount)'
+UI_ZERO = 'vec4_splat(0.0)'
 UI_ARGS = 'vec4 v_color0, vec2 v_texcoord0, vec4 v_fog, vec4 v_light, vec4 v_layerUv'
 UI_UNIFORMS = '#include "rd_ui.slang"\n'
 
@@ -137,19 +141,19 @@ PROGRAMS = {
     'celestial': ('vs_celestial', 'fs_celestial', 'varying_celestial'),
     'cloud': ('vs_cloud', 'fs_cloud', 'varying_cloud'),
     'screen': ('vs_screen', 'fs_screen', 'varying_screen'),
-    'ui': ('vs_ui', 'fs_ui', 'varying_ui'),
+    'ui': ('vs_flat_ui', 'fs_ui', 'varying_ui'),
     'entity': ('vs_ui', 'fs_entity', 'varying_ui'),
     'entity_mask': ('vs_ui', 'fs_entity_mask', 'varying_ui'),
     'entity_emissive': ('vs_ui', 'fs_entity_emissive', 'varying_ui'),
     'entity_emissive_only': ('vs_ui', 'fs_entity_emissive_only', 'varying_ui'),
-    'entity_glint': ('vs_ui', 'fs_entity_glint', 'varying_ui'),
+    'entity_glint': ('vs_glint', 'fs_entity_glint', 'varying_ui'),
     'particle': ('vs_ui', 'fs_particle', 'varying_ui'),
     'particle_cutout': ('vs_ui', 'fs_particle_cutout', 'varying_ui'),
     'particle_instances': ('vs_particle_instances', 'fs_particle', 'varying_particle_instances'),
     'particle_cutout_instances': ('vs_particle_instances', 'fs_particle_cutout', 'varying_particle_instances'),
     'weather': ('vs_ui', 'fs_weather', 'varying_ui'),
-    'cracks': ('vs_ui', 'fs_cracks', 'varying_ui'),
-    'nametag': ('vs_ui', 'fs_nametag', 'varying_ui'),
+    'cracks': ('vs_flat_ui', 'fs_cracks', 'varying_ui'),
+    'nametag': ('vs_flat_ui', 'fs_nametag', 'varying_ui'),
 }
 
 def generate(root, out):
@@ -162,7 +166,15 @@ def generate(root, out):
             manifest[name] = source
     def fragment(name, family, render_pass, io, args, prefix, call_args, suffix='', samples=None, replacements=None):
         body = upstream(root, family, render_pass, args, 'rdMain', samples, replacements)
-        write(name + '.sc', '$input ' + (UI_STAGE_IO if io == UI_IO else io) + '\n' + COMMON + DEFINES + prefix + body +
+        if io == UI_IO:
+            # Light RGB is already in vertex colour. Only the fog weight varies,
+            # and only enchanted items need the two rotated UV pairs.
+            glint = name == 'fs_entity_glint'
+            fog = name not in ('fs_ui', 'fs_nametag', 'fs_cracks', 'fs_entity_glint')
+            io = GLINT_IO if glint else UI_STAGE_IO if fog else UI_BASE
+            call_args = ', '.join(('v_color0', 'v_texcoord0', UI_FOG if fog else UI_ZERO,
+                                   UI_LIGHT, 'v_layerUv' if glint else UI_ZERO))
+        write(name + '.sc', '$input ' + io + '\n' + COMMON + DEFINES + prefix + body +
               '\nvoid main() { vec4 color = rdMain(' + call_args + ');\n' + suffix + '\ngl_FragColor = color; }\n',
               f'{family}.{render_pass}')
 
@@ -177,25 +189,28 @@ def generate(root, out):
               '\nvoid main() { gl_FragColor = rdMain(' + TERRAIN_CALL + '); }\n', 'RenderChunk.' + render_pass)
 
     write('varying_ui.def.sc', UI_VARYING)
-    write('vs_ui.sc', '$input a_position, a_color0, a_texcoord0, i_data0, i_data1, i_data2, i_data3, i_data4, i_data5, i_data6, i_data7\n$output ' + UI_STAGE_IO + '\n' + COMMON + UI_UNIFORMS + '''
-void main()
+    ui_inputs = '$input a_position, a_color0, a_texcoord0, i_data0, i_data1, i_data2, i_data3, i_data4, i_data5, i_data6, i_data7\n$output '
+    ui_vertex = '''void main()
 {
     mat4 model = mat4(i_data0, i_data1, i_data2, i_data3);
-    vec3 world = mul(model, vec4(a_position, 1.0)).xyz;
-    gl_Position = mul(u_viewProj, vec4(world, 1.0));
+    vec3 relative = mul(model, vec4(a_position, 1.0)).xyz;
+    gl_Position = mul(u_viewProj, vec4(relative, 1.0));
     v_color0 = a_color0;
     v_texcoord0 = a_texcoord0;
-    v_light = vec4(a_color0.rgb, 1.0);
-    v_fog = vec4(u_fogColor.rgb, rdFog(world - u_camera.xyz) * i_data7.x);
     v_uiParams = i_data4;
     v_uiOverlay = i_data5;
-    vec4 glintA = i_data6;
+'''
+    glint_vertex = '''    vec4 glintA = i_data6;
     vec2 glintC = a_texcoord0 - vec2(0.5, 0.5);
     vec2 glint0 = vec2(dot(glintC, vec2(0.9396926, -0.3420201)), dot(glintC, vec2(0.3420201, 0.9396926))) + vec2(0.5, 0.5);
     vec2 glint1 = vec2(dot(glintC, vec2(0.1736482, 0.9848078)), dot(glintC, vec2(-0.9848078, 0.1736482))) + vec2(0.5, 0.5);
     v_layerUv = vec4(glint0 * glintA.zw + vec2(glintA.x, 0.0), glint1 * glintA.zw + vec2(glintA.y, 0.0));
-}
-''')
+'''
+    for name, outputs, extra in (
+            ('vs_ui', UI_STAGE_IO, '    v_color0.rgb += i_data6.rgb;\n    v_fogAmount = rdFog(relative) * i_data7.x;\n'),
+            ('vs_flat_ui', UI_BASE, '    v_color0.a *= i_data7.w;\n'),
+            ('vs_glint', GLINT_IO, glint_vertex)):
+        write(name + '.sc', ui_inputs + outputs + '\n' + COMMON + UI_UNIFORMS + ui_vertex + extra + '}\n')
     particle_varying = UI_VARYING.replace('vec2 a_texcoord0', 'vec4 a_texcoord0')
     for i in range(4):
         particle_varying = particle_varying.replace(f'vec4 i_data{i}', f'vec3 i_data{i}')
@@ -210,19 +225,13 @@ void main()
     vec2 uv = a_position.x < 0.5 ? vec2(a_texcoord0.x, a_texcoord0.w) :
         (a_position.x < 1.5 ? vec2(a_texcoord0.z, a_texcoord0.w) :
         (a_position.x < 2.5 ? vec2(a_texcoord0.z, a_texcoord0.y) : vec2(a_texcoord0.x, a_texcoord0.y)));
-    vec3 world = mul(model, vec4(corner, 1.0)).xyz;
-    gl_Position = mul(u_viewProj, vec4(world, 1.0));
+    vec3 relative = mul(model, vec4(corner, 1.0)).xyz;
+    gl_Position = mul(u_viewProj, vec4(relative, 1.0));
     v_color0 = a_color0;
     v_texcoord0 = uv;
-    v_light = vec4(a_color0.rgb, 1.0);
-    v_fog = vec4(u_fogColor.rgb, rdFog(world - u_camera.xyz) * 1.0);
+    v_fogAmount = rdFog(relative);
     v_uiParams = u_particleParams;
     v_uiOverlay = u_particleOverlay;
-    vec4 glintA = u_particleGlint;
-    vec2 glintC = uv - vec2(0.5, 0.5);
-    vec2 glint0 = vec2(dot(glintC, vec2(0.9396926, -0.3420201)), dot(glintC, vec2(0.3420201, 0.9396926))) + vec2(0.5, 0.5);
-    vec2 glint1 = vec2(dot(glintC, vec2(0.1736482, 0.9848078)), dot(glintC, vec2(-0.9848078, 0.1736482))) + vec2(0.5, 0.5);
-    v_layerUv = vec4(glint0 * glintA.zw + vec2(glintA.x, 0.0), glint1 * glintA.zw + vec2(glintA.y, 0.0));
 }
 ''')
     samples = {'s_MatTexture0': 'rdBase', 's_MatTexture1': 'rdGlint', 's_GlyphTexture': 'rdBase', 's_ParticleTexture': 'rdBase', 's_CracksTexture': 'rdBase'}
@@ -237,7 +246,7 @@ void main()
                  'if (u_uiParams.x > 0.0 && color.a < u_uiParams.x) discard;\ncolor.a = v_color0.a;', samples)
     prefix = UI_UNIFORMS + functions + '#undef SOURCE_INPUT_TYPE0__SAMPLED\n#define SOURCE_INPUT_TYPE0__CONSTANT 1\n#define MatColor0 vec4_splat(0.0)\n#undef OverlayColor\n#define OverlayColor vec4_splat(0.0)\n'
     fragment('fs_entity_glint', 'Entity', 'Glint', UI_IO, UI_ARGS, prefix,
-             'v_color0, v_texcoord0, vec4_splat(0.0), v_light, v_layerUv',
+             UI_IO,
              'color.rgb *= texture2D(s_uiTex, v_texcoord0).a; color.a = 0.0;', samples)
     for name, render_pass in [('fs_particle', 'Transparent'), ('fs_particle_cutout', 'AlphaTest')]:
         fragment(name, 'Particle', render_pass, UI_IO, UI_ARGS, UI_UNIFORMS + functions, UI_IO,
@@ -253,7 +262,7 @@ void main()
 {
     vec4 color = rdBase(v_texcoord0) * v_color0;
     if (color.a < u_uiParams.x) discard;
-    color.rgb = mix(color.rgb, v_fog.rgb, v_fog.a);
+    color.rgb = mix(color.rgb, u_fogColor.rgb, v_fogAmount);
     gl_FragColor = color;
 }
 ''')
@@ -304,7 +313,7 @@ vec2 v_texcoord0 : TEXCOORD0;
         text = renderdragon_to_slang.convert(sources[vs + '.sc'], sources[fs + '.sc'], sources[varying + '.def.sc'], [],
                                      header='// Generated RenderDragon adapter; do not edit.\n',
                                      resources='rd_resources.slang', inline=False, shared=set(),
-                                     flat_varyings=('v_layer',) if varying == 'varying_terrain' else ())
+                                     flat_varyings=('v_layer', 'v_uiParams', 'v_uiOverlay'))
         target = out / (program + '.slang')
         if not target.exists() or target.read_text() != text:
             target.write_text(text, encoding='utf-8')

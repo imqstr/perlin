@@ -2,7 +2,7 @@
 // copies. The client scenes separately measure animation, submission and FPS.
 #include "Samples.hpp"
 #include "util/ThreadPool.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 
 int main() {
     using namespace scene_test;

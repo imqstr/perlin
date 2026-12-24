@@ -1,10 +1,11 @@
 #pragma once
+#include "client/screen/PauseNavigation.hpp"
+#include "client/ui/Notifications.hpp"
 #include "perlin_abi.h"
-#if PERLIN_API_REVISION >= 9
+#include "client/features/mods/ScreenReplacements.hpp"
 #include "host/PluginDataCodec.hpp"
-#endif
 #include "client/systems/camera/Camera.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/input/InputManager.hpp"
@@ -47,7 +48,6 @@ namespace perlin::gpu {
 }
 
 namespace perlin {
-    class BlockPalette;
     class TexturePack;
     namespace replay {
         class Studio;
@@ -66,7 +66,7 @@ namespace perlin {
         struct ScreenFlags {
             bool death = false, inventory = false, workbench = false, pause = false, disconnect = false,
                  editor = false;
-            int pauseView = 0;
+            int pauseView = pause_view::kMenu;
         };
         struct FrameStats {
             int fps = 0;
@@ -94,7 +94,7 @@ namespace perlin {
             TexturePack& texturePack;
             Camera& camera;
             Options& options;
-            ui::HudState& hudState;
+            const ui::HudState& hudState;
             std::unique_ptr<LevelRenderer>& levelRenderer;
             HandRenderer& handRenderer;
             Input& input;
@@ -125,6 +125,7 @@ namespace perlin {
             std::function<replay::Studio&()> studio;
             std::function<bool()> headless;
             LightRegistry* lighting = nullptr;
+            ui::Notifications* notifications = nullptr;
         };
 
         explicit ModHost(Deps d) : deps(std::move(d)) {}
@@ -152,6 +153,9 @@ namespace perlin {
         void SetupModExtensions();
         void DropModExtensions(const std::string& plugin);
         void PumpModExtensions();
+        [[nodiscard]] bool hasScreenReplacement(abi::ScreenRoute route) const {
+            return extension.replacements.contains(route);
+        }
         bool ReplaceScreen(abi::ScreenRoute route, int w, int h);
         void ApplyModPostEffect(FrameParams& params);
         void SetupModHooks();
@@ -174,6 +178,8 @@ namespace perlin {
         abi::Screen CurrentScreen() const;
         void ApplyModCamera(float& fov, glm::mat4& viewEffect);
         void DropModHooks(const std::string& plugin);
+        std::chrono::steady_clock::time_point nextPluginStats{};
+        std::vector<std::string> pluginStats;
         void ApplyModDebugLines(std::vector<std::string>& left, std::vector<std::string>& right);
         void ApplyModFog(FogState& fog);
 
@@ -186,11 +192,11 @@ namespace perlin {
         int ModFrameLimit(int fps) const;
         void PumpModHooks(GameSession* live);
         void SetupModExtra();
+        void HandTickHook(abi::Event event);
         void SetupModRev2();
         void PumpModRev2();
         void DropModRev2(const std::string& plugin);
         void RebuildBlockRemap();
-        BlockPalette& ModPalette();
         bool DetachCamera(float dt, glm::vec3 eye, PerspectiveMode& mode, bool& showSelf);
         bool DetachTakesLook();
         bool CameraDetachActive();
@@ -211,9 +217,7 @@ namespace perlin {
         GameSession* modLive = nullptr;
         // Content the server announced over the mod channel (revision 3), for ContentList.
         std::vector<abi::ContentEntry> modContent;
-#if PERLIN_API_REVISION >= 8
         std::atomic<uint32_t> remoteApiRevision{0};
-#endif
         GameSession* modChannelSession = nullptr;
         void PumpModChannel(GameSession* live, mods::ModManager& mm);
         Level* modLevel = nullptr;
@@ -261,6 +265,7 @@ namespace perlin {
             float playerYaw = 0.0f, playerPitch = 0.0f;
             float detachYaw = 0.0f, detachPitch = 0.0f;
             std::map<std::string, abi::BlockRemapData> remaps;
+            std::map<std::string, std::vector<abi::TerrainMaterial>> materials;
             size_t remapPaletteCount = 0;
             abi::BlockRemapStateData remapState;
             struct BoneSet {
@@ -323,7 +328,7 @@ namespace perlin {
             bool assetsDirty = false;
             std::map<std::string, std::set<uint64_t>> voices;
             std::map<std::string, audio::Volumes> mixers;
-            std::map<abi::ScreenRoute, std::string> replacements;
+            ScreenReplacements<abi::ScreenRoute::Asset> replacements;
             std::map<std::string, std::pair<TimePoint, abi::PostEffectData>> effects;
             struct OwnedChunk {
                 std::string owner;
@@ -333,9 +338,7 @@ namespace perlin {
             Level* chunkLevel = nullptr;
             uint64_t chunkGeneration = 0;
         } extension;
-#if PERLIN_API_REVISION >= 9
         mods::PluginAsync pluginAsync{mods::PluginDataCodec};
-#endif
         void RefreshModMixerLocked();
         struct ModExtra {
             struct Overlay {
@@ -409,9 +412,15 @@ namespace perlin {
         uint64_t modLayerVersion = 0;
         int modLayerW = 0, modLayerH = 0;
         bool modLayerShown = false;
-        std::string modCommandSig;
+        uint64_t pluginCommandsVersion = 0;
+        const GameSession* commandSession = nullptr;
+        bool commandsPublished = false;
         uint32_t modCommandsVersion = 0;
         std::vector<std::pair<uint32_t, std::vector<uint8_t>>> modPackets;
         mods::OpScope scope{deps.manager};
+
+    private:
+        void SyncModGfxTextures();
+        void RefreshModGfxLayers();
     };
 }

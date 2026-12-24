@@ -1,6 +1,9 @@
 #pragma once
 
+#include "protocol/Types.hpp"
+
 #include <cstdint>
+#include <functional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -14,25 +17,27 @@ namespace perlin::recipes {
             ids.clear();
         }
 
-        template <class Known> void Apply(uint32_t type, const std::vector<std::string>& names, Known known) {
-            if (type > 4)
+        template <class Known>
+        void Apply(uint32_t action, const std::vector<std::string>& names, Known known) {
+            using UnlockType = proto::UnlockedRecipesPacketUnlockType;
+            if (action > static_cast<uint32_t>(UnlockType::RemoveAllUnlocked))
                 return;
             present = true;
-            switch (type) {
-            case 1:
-            case 2:
+            switch (static_cast<UnlockType>(action)) {
+            case UnlockType::Empty:
+                break;
+            case UnlockType::InitiallyUnlocked:
+            case UnlockType::NewlyUnlocked:
                 for (const auto& name : names)
                     if (known(name))
                         ids.insert(name);
                 break;
-            case 3:
+            case UnlockType::RemoveUnlocked:
                 for (const auto& name : names)
                     ids.erase(name);
                 break;
-            case 4:
+            case UnlockType::RemoveAllUnlocked:
                 ids.clear();
-                break;
-            default:
                 break;
             }
         }

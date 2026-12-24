@@ -3,7 +3,7 @@
 #include "client/systems/blocks/BiomeTints.hpp"
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -46,7 +46,7 @@ namespace perlin {
             for (int i = 0; i < 3; i++)
                 c[i] = sum[i] / weight / 255.0f;
 
-        const std::string name = BlockPalette::Instance().Name(id);
+        const std::string name = BlockRegistry::Instance().Name(id);
         if (top && Has(name, "red_mushroom_block")) {
             c[0] = 0.71f;
             c[1] = 0.16f;

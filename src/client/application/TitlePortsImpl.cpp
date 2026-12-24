@@ -24,8 +24,8 @@ namespace perlin {
         services::AccountService& accounts = Service();
         const std::string activeId = accounts.ActiveId();
         for (const services::AccountEntry& e : accounts.Entries())
-            snapshot.entries.push_back(
-                {e.id, e.name, e.microsoft, e.id == activeId, e.skinKnown, e.skin, e.IsJava(), e.linkedId});
+            snapshot.entries.push_back({e.id, e.name, e.microsoft, e.id == activeId, e.skinKnown, e.skin,
+                                        e.signsInTo(services::AccountEdition::Java), e.linkedId});
         if (const services::AccountEntry* active = accounts.Active()) {
             snapshot.hasActive = true;
             snapshot.activeName = active->name;
@@ -48,11 +48,11 @@ namespace perlin {
     }
 
     void TitlePortsImpl::BeginSignIn() {
-        Service().BeginSignIn();
+        Service().BeginSignIn(services::AccountEdition::Bedrock);
     }
 
     void TitlePortsImpl::BeginJavaSignIn() {
-        Service().BeginSignIn(true);
+        Service().BeginSignIn(services::AccountEdition::Java);
     }
 
     void TitlePortsImpl::CancelSignIn() {
@@ -165,6 +165,10 @@ namespace perlin {
                     : info.action || u.state == State::Failed ? u.message
                                                               : std::string();
         return info;
+    }
+
+    bool TitlePortsImpl::InstallPending() {
+        return update::InstallPending();
     }
 
     bool TitlePortsImpl::ActOnUpdate() {

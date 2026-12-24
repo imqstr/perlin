@@ -1,4 +1,5 @@
 #pragma once
+#include "client/ui/StartupScreen.hpp"
 #include "client/systems/gfx/RenderSurface.hpp"
 #include "client/systems/config/FullscreenResolution.hpp"
 
@@ -40,6 +41,8 @@ public:
     }
 
     virtual void PumpFrame() {}
+    virtual void StartupProgress(perlin::ui::StartupStage) {}
+    virtual void ReleaseStartupSurface() {}
     // Called on the render thread; native window work must be deferred to the event thread.
     virtual void OnRendererReady() {}
 

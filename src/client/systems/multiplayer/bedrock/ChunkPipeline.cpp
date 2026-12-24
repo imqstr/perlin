@@ -63,17 +63,36 @@ namespace perlin::bedrock {
         // dispatch that is calling it, or reorder an entire UI lifecycle safely.
         if (workerId == std::this_thread::get_id())
             return BarrierResult::Reentrant;
-        const uint64_t watermark = submitted;
-        const uint64_t initialCancellation = cancellation;
-        ++barrierWaiters;
-        completionCv.notify_all();
-        completionCv.wait(lock, [&] {
-            return completed >= watermark || cancellation != initialCancellation || stop;
-        });
-        --barrierWaiters;
-        if (cancellation != initialCancellation || stop || generation != level.IngestGeneration())
+        if (!WaitFor(lock, submitted) || generation != level.IngestGeneration())
             return BarrierResult::Cancelled;
         return BarrierResult::Ready;
+    }
+
+    bool ChunkPipeline::WaitFor(std::unique_lock<std::mutex>& lock, uint64_t sequence,
+                                std::optional<std::chrono::milliseconds> longest) {
+        const uint64_t initialCancellation = cancellation;
+        const auto done = [&] {
+            return completed >= sequence || cancellation != initialCancellation || stop;
+        };
+        ++barrierWaiters;
+        completionCv.notify_all();
+        if (longest)
+            completionCv.wait_for(lock, *longest, done);
+        else
+            completionCv.wait(lock, done);
+        --barrierWaiters;
+        return cancellation == initialCancellation && !stop;
+    }
+
+    void ChunkPipeline::SettleBlocksBesidePlayer(std::chrono::milliseconds longest) {
+        std::unique_lock lock(mutex);
+        if (completed < lastBesidePlayer && workerId != std::this_thread::get_id())
+            WaitFor(lock, lastBesidePlayer, longest);
+    }
+
+    size_t ChunkPipeline::Waiting() {
+        std::lock_guard lock(mutex);
+        return in.size() + activeCount;
     }
 
     bool ChunkPipeline::Backpressured() {
@@ -135,53 +154,4 @@ namespace perlin::bedrock {
     const std::vector<uint8_t>& ChunkPipeline::SubChunkBody::Bytes() const {
         return borrowed ? *borrowed : owned;
     }
-
-    ChunkPipeline::NearestQueue::NearestQueue() : set(Less{this}) {}
-
-    void ChunkPipeline::NearestQueue::SetCenter(int x, int z) {
-        if (x == cx && z == cz)
-            return;
-        std::vector<Key> all(set.begin(), set.end());
-        set.clear();
-        cx = x;
-        cz = z;
-        set.insert(all.begin(), all.end());
-    }
-
-    void ChunkPipeline::NearestQueue::push(const Key& k) {
-        set.insert(k);
-    }
-
-    bool ChunkPipeline::NearestQueue::empty() const {
-        return set.empty();
-    }
-
-    size_t ChunkPipeline::NearestQueue::size() const {
-        return set.size();
-    }
-
-    ChunkPipeline::NearestQueue::Key ChunkPipeline::NearestQueue::front() const {
-        return *set.begin();
-    }
-
-    void ChunkPipeline::NearestQueue::pop() {
-        set.erase(set.begin());
-    }
-
-    void ChunkPipeline::NearestQueue::clear() {
-        set.clear();
-    }
-
-    bool ChunkPipeline::NearestQueue::Less::operator()(const Key& a, const Key& b) const {
-        const auto d = [this](const Key& k) {
-            const long long dx = std::get<1>(k) - q->cx, dz = std::get<3>(k) - q->cz;
-            return dx * dx + dz * dz;
-        };
-        const long long da = d(a), db = d(b);
-        if (da != db)
-            return da < db;
-        return std::tie(std::get<0>(a), std::get<1>(a), std::get<3>(a), std::get<2>(a)) <
-               std::tie(std::get<0>(b), std::get<1>(b), std::get<3>(b), std::get<2>(b));
-    }
-
 }

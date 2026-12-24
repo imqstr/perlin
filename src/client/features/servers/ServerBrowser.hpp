@@ -2,8 +2,9 @@
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/ui/TitleModel.hpp"
-#include "network/FriendWorld.hpp"
-#include "network/LanDiscovery.hpp"
+#include "network/xbox/Featured.hpp"
+#include "network/xbox/FriendWorld.hpp"
+#include "network/nethernet/LanSession.hpp"
 #include "util/TaskGroup.hpp"
 
 #include <atomic>
@@ -55,6 +56,7 @@ namespace perlin::servers {
 
         void JoinServer(const std::string& address);
         void JoinRealm(long long id);
+        void JoinExperience(const std::string& experienceId, const std::string& name = {});
         void JoinFriend(const ui::ServerEntry& entry);
         void JoinLanGame(const ui::ServerEntry& entry);
         void AddRealm(const std::string& code);
@@ -96,9 +98,13 @@ namespace perlin::servers {
         uint64_t nextPingGeneration = 0;
         mutable std::mutex tabMutex;
         std::vector<ui::ServerEntry> tabLan, tabRealms, tabFriends, tabFeatured;
+        std::map<std::string, std::string> featuredDirectFallback;
+        featured::PlayerCountsCache featuredCountsCache;
         std::string tabLanMsg, tabRealmsMsg, tabFriendsMsg, tabJoinMsg, realmJoinAddress;
         bool tabDirty = false, realmJoinReady = false;
+        std::atomic<bool> cancelLanScan{false};
         std::atomic<bool> lanBusy{false}, realmsBusy{false}, friendsBusy{false}, realmJoinBusy{false};
+        std::atomic<bool> experienceJoinBusy{false};
         std::atomic<bool> featuredBusy{false}, featuredPing{false}, featuredCacheLoaded{false};
         std::atomic<bool> realmAddBusy{false}, realmAddedFlag{false};
         TimePoint realmAddedAt;

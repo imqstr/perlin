@@ -2,16 +2,19 @@
 
 #include "network/Transport.hpp"
 
-#include <cstdint>
+#include <future>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace perlin {
+    class ThreadPool;
 
+    // Runs singleplayer worlds. Each world has one thread, which starts it, plays it and saves it.
+    // The terrain is generated on the caller's pool.
     class EmbeddedServer {
     public:
-        EmbeddedServer();
+        EmbeddedServer() = default;
         ~EmbeddedServer();
         EmbeddedServer(const EmbeddedServer&) = delete;
         EmbeddedServer& operator=(const EmbeddedServer&) = delete;
@@ -22,23 +25,23 @@ namespace perlin {
             float progress = -1.0f;
         };
 
-        bool Start(const std::string& dataDir, const std::string& configJson, std::string& error);
-        // Starts Perlite on its own thread; Connect() can be called right away and its transport waits
-        // for the server before the first packet.
-        void StartAsync(const std::string& dataDir, const std::string& configJson);
+        // Loads in the background what every world needs, for the first world to start sooner.
+        void Prepare(ThreadPool& workers);
+        // Connect() can be called right away: its transport waits for the world.
+        void StartAsync(const std::string& dataDir, const std::string& configJson, ThreadPool& workers);
+        // Returns at once. The world saves itself in the background.
         void Stop();
         bool SetPaused(bool paused);
         bool Running() const;
-        bool Starting() const;
         SetupStatus Status() const;
-
-        void Tick();
-        void Command(const std::string& line);
-
         std::unique_ptr<Transport> Connect();
 
     private:
-        struct Impl;
-        std::unique_ptr<Impl> impl;
+        struct World;
+        void ForgetClosedWorlds();
+
+        std::shared_future<void> prepared;
+        std::shared_ptr<World> current;
+        std::vector<std::shared_ptr<World>> leaving;
     };
 }

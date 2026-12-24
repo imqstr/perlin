@@ -1,5 +1,11 @@
+#include "client/systems/multiplayer/bedrock/ReplayPackets.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/renderer/JavaBiomeNames.hpp"
+#include "client/systems/replay/JavaSessionCache.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "util/Version.hpp"
+#include "client/features/replay/PlaybackControls.hpp"
 #include "client/features/replay/Studio.hpp"
 
 #include "client/systems/i18n/Lang.hpp"
@@ -27,9 +33,6 @@ namespace perlin::replay {
 
     namespace {
         using Clock = std::chrono::steady_clock;
-
-        const double kSpeeds[] = {0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0};
-        constexpr int kSpeedCount = 8;
     }
 
     Studio::Studio(Deps d)
@@ -60,17 +63,76 @@ namespace perlin::replay {
 
     void Studio::MakeSession() {
         const replay::Metadata& meta = replayCtl.Meta();
-        session = std::make_unique<GameSession>();
-        session->BeginReplayMode(meta.playerName.empty() ? options.playerName : meta.playerName,
-                                 meta.localRuntimeId, meta.protocol);
-        session->SetChunkRadius(options.renderDistance);
-        session->SetMaxViewDistance(std::max(32, options.renderDistance));
-        session->SetPackDirectory(paths::DataDir() + "/server_packs");
+        const std::string& name = meta.playerName.empty() ? options.playerName : meta.playerName;
+        javaBiomesNamed = false;
+        if (meta.Java()) {
+            auto replayed = std::make_unique<java::GameSession>(static_cast<java::Version>(meta.protocol));
+            replayed->BeginReplay(name, meta.playerUuid, meta.localRuntimeId);
+            if (!replayJavaPack.empty())
+                replayed->javaScreens.ProvidePack(replayJavaPack);
+            session = std::move(replayed);
+        } else {
+            auto replayed = std::make_unique<bedrock::GameSession>();
+            replayed->BeginReplayMode(name, meta.localRuntimeId, meta.protocol);
+            replayed->SetReplayBlobs(replayBlobs);
+            replayed->SetPackDirectory(paths::DataDir() + "/server_packs");
+            session = std::move(replayed);
+        }
+        session->Loading().SetChunkRadius(options.renderDistance);
+        if (meta.Java())
+            session->RequestChunkRadiusNow();
+        session->Loading().maxViewDistance = std::max(32, options.renderDistance);
         sessionReady = true;
+    }
+
+    // Unpacks the terrain a recording stored next to its packets. The copy goes away with the last session
+    // that reads it.
+    void Studio::OpenReplayBlobs() {
+        constexpr std::string_view prefix = "replay_blobs_";
+        replayBlobs.reset();
+        const fs::path dir = fs::path(paths::DataDir()) / "cache";
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        // A crash leaves its copy behind. A recent one may belong to another running Perlin.
+        const auto yesterday = fs::file_time_type::clock::now() - std::chrono::days(1);
+        for (const auto& old : fs::directory_iterator(dir, ec))
+            if (old.path().filename().string().starts_with(prefix) && old.last_write_time(ec) < yesterday)
+                fs::remove(old.path(), ec);
+
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const fs::path path = dir / (std::string(prefix) + std::to_string(stamp) + ".bin");
+        const auto discard = [path](BlobCache* blobs) {
+            delete blobs;
+            std::error_code ignored;
+            fs::remove(path, ignored);
+        };
+        if (replayCtl.GetReader()->ExtractFile(kBlobFile, path.string()))
+            replayBlobs = {new BlobCache(path.string(), BlobCache::WhenFull::Grow), discard};
+        else
+            fs::remove(path, ec);
+    }
+
+    // Closes the file by letting go of every reference to it.
+    void Studio::FinishRecordingBlobs() {
+        if (session)
+            session->StopRecordingBlobs();
+        if (blobCopy.valid())
+            blobCopy.wait();
+        blobCopy = {};
+    }
+
+    // The login packet needs them, and the renderer may still be starting.
+    bool Studio::PrepareJavaBiomes() {
+        if (replayCtl.Meta().protocol != static_cast<int>(java::Version::Release1201))
+            return true;
+        if (!javaBiomesNamed)
+            javaBiomesNamed = !levelRenderer || NameJavaBiomes(java::Of(*session), levelRenderer.get());
+        return javaBiomesNamed;
     }
 
     void Studio::MountPacks() {
         const auto stored = replayCtl.StoredPacks();
+        replayJavaPack.clear();
         const bool had = !serverPacks.Directories().empty();
         if (stored.empty() && !had)
             return;
@@ -92,7 +154,9 @@ namespace perlin::replay {
                 if (!f)
                     continue;
             }
-            if (serverPacks.Mount(out.string(), sp.uuid, sp.key))
+            if (replayCtl.Meta().Java())
+                replayJavaPack = out.string();
+            else if (serverPacks.Mount(out.string(), sp.uuid, sp.key))
                 mounted++;
         }
         Log("replay", "mounted {} of {} stored resource packs", mounted, stored.size());
@@ -113,6 +177,7 @@ namespace perlin::replay {
             return;
         }
         FinishRecording("a replay was opened");
+        chat.Clear();
         replayCtl.DetachSession();
         Log("replay", "opening {} ({} chunks, {}s)", path, replayCtl.Meta().chunks.size(),
             replayCtl.DurationMs() / 1000);
@@ -120,13 +185,14 @@ namespace perlin::replay {
         particleLevel = nullptr;
         sessionReady = false;
         if (session) {
-            if (!session->Transferring())
+            if (!session->Connection().transferring)
                 session->Disconnect();
             retiredSessions.push_back(std::move(session));
         }
         replayUi = ReplayUi{};
         ReleaseCameraInput();
         MountPacks();
+        OpenReplayBlobs();
         entityRenderer.ResetReplayViews();
         SimClock::EnterVirtual();
         replayTickClock.Reset(0);
@@ -137,10 +203,11 @@ namespace perlin::replay {
         host.ResetLoading();
         replayCtl.cameraMode = replay::CameraMode::Free;
         exportUi.open = false;
-        kfUi = KeyframeUi{};
+        keyframeDefaults = KeyframeDefaults{};
         editorUi = EditorUi{};
         LoadTimeline();
-        editorUi.inspectorTab = timeline.camera.empty() && timeline.media.empty() ? 3 : 0;
+        editorUi.inspectorTab = timeline.camera.empty() && timeline.media.empty() ? ui::ReplayInspector::Help
+                                                                                  : ui::ReplayInspector::Keys;
         editorUi.open = true;
         editorUi.openedAt = Clock::now();
         replayUi.menuOpen = false;
@@ -156,7 +223,7 @@ namespace perlin::replay {
         SaveTimeline();
         timeline = replay::Timeline{};
         exportUi.open = false;
-        kfUi = KeyframeUi{};
+        keyframeDefaults = KeyframeDefaults{};
         if (replayUi.dirty) {
             std::string error;
             if (!replayCtl.SaveMarkers(error))
@@ -164,11 +231,28 @@ namespace perlin::replay {
             replayUi.dirty = false;
         }
         replayCtl.Close();
+        replayBlobs.reset();
         SimClock::ExitVirtual();
         replayUi = ReplayUi{};
         editorUi = EditorUi{};
         host.ClosePause();
         host.ReturnToReplayList(hud);
+    }
+
+    void Studio::TogglePlayback() {
+        // Keep unsigned subtraction so zero-duration replays only restart at AtEnd().
+        constexpr uint32_t restartWindowMs = 1;
+        if (replayCtl.AtEnd() || replayCtl.TimeMs() >= replayCtl.DurationMs() - restartWindowMs) {
+            replayCtl.Seek(0);
+            replayCtl.SetPaused(false);
+        } else {
+            replayCtl.SetPaused(!replayCtl.Paused());
+        }
+    }
+
+    CameraMode Studio::NextCameraMode(CameraMode mode) {
+        constexpr int modeCount = static_cast<int>(CameraMode::Keyframes) + 1;
+        return static_cast<CameraMode>((static_cast<int>(mode) + 1) % modeCount);
     }
 
     void Studio::ReleaseCameraInput() {
@@ -182,10 +266,10 @@ namespace perlin::replay {
     void Studio::PrepareCameraInput(bool focused) {
         auto& u = replayUi;
         u.focused = focused;
-        const bool panel = exportUi.open || kfUi.open;
+        const bool panel = MenuOpen();
         const bool blocked = panel || host.PauseOpen() || exportJob.active || !focused ||
-                             !host.LoadingDone() || editorUi.drag != 0 || editorUi.sideDrag.active ||
-                             editorUi.panning || input.TextMode();
+                             !host.LoadingDone() || editorUi.drag != ui::ReplayDrag::Idle ||
+                             editorUi.sideDrag.active || editorUi.panning || input.TextMode();
         if (!host.PauseOpen() && host.LoadingDone())
             input.SetTextMode(panel);
         input.SetFreeCursor(true);
@@ -216,7 +300,7 @@ namespace perlin::replay {
                                  blocked, u.grab, wasCaptured);
         if (decision.capture != wasRequested || decision.capture != wasCaptured)
             host.SetCursorCaptured(decision.capture);
-        if ((wasRequested && !decision.capture) || (blocked && editorUi.drag == 0))
+        if ((wasRequested && !decision.capture) || (blocked && editorUi.drag == ui::ReplayDrag::Idle))
             editorUi.leftDown =
                 input.IsMouseDown(Mouse::Left); // Consume presses originating in another surface.
         u.cameraActive = decision.look;
@@ -232,13 +316,14 @@ namespace perlin::replay {
 
     void Studio::Pump(float dt) {
         replayActorDelta = 0.0f;
-        if (!replayCtl.Playing() || !session || !session->IsReplay())
+        replayActorTicks = 0;
+        if (!replayCtl.Playing() || !session || !session->Observers().replayMode)
             return;
         if (replayCtl.NeedsRestart()) {
             replayCtl.ClearRestart();
             const int64_t epoch = static_cast<int64_t>(replayCtl.SeekTargetMs()) / 1000;
-            bool keepWorld =
-                host.LoadingDone() && session->ReplayCanRewind(epoch) && session->ReplayRewindWorld(epoch);
+            bool keepWorld = host.LoadingDone() && session->NetLevel().CanRewindTo(epoch) &&
+                             session->ReplayRewindWorld(epoch);
             std::unique_ptr<GameSession> previousSession = std::move(session);
             particleLevel = nullptr;
             MakeSession();
@@ -251,7 +336,7 @@ namespace perlin::replay {
                 replayWorldFromMs = 0;
                 host.ResetLoading();
             }
-            if (!previousSession->Transferring())
+            if (!previousSession->Connection().transferring)
                 previousSession->Disconnect();
             retiredSessions.push_back(std::move(previousSession));
             replayTickClock.Reset(replayCtl.TimeMs());
@@ -260,6 +345,8 @@ namespace perlin::replay {
             entityRenderer.ResetReplayViews();
             SimClock::EnterVirtual();
         }
+        if (replayCtl.Meta().Java() && !PrepareJavaBiomes())
+            return;
         GameSession* s = session.get();
         const double before = replayCtl.TimeMs();
         double dtMs = host.LoadingDone() ? static_cast<double>(dt) * 1000.0 : 0.0;
@@ -270,16 +357,20 @@ namespace perlin::replay {
         else if (!timeline.speed.empty())
             replayCtl.SetSpeed(replayUi.baseSpeed * timeline.SpeedAt(replayCtl.TimeMs()));
         const double worldFrom = replayWorldFromMs;
-        replayCtl.SetClientSink([s](const replay::Record& r) {
-            if (r.id == 144 || r.id == 36 || r.id == 44 || r.id == 31)
+        const bool java = replayCtl.Meta().Java();
+        const auto version = static_cast<java::Version>(replayCtl.Meta().protocol);
+        replayCtl.SetClientSink([s, java](const replay::Record& r) {
+            if (java || bedrock::IsReplayClientPacket(r.id))
                 s->InjectClientPacket(r.id, r.body);
         });
+        replaySeeking = replayCtl.CatchingUp();
         replayCtl.Advance(
             dtMs,
-            [s, worldFrom](const replay::Record& r) {
-                const bool world = r.id == 21 || r.id == 58 || r.id == 110 || r.id == 172 || r.id == 174;
-                if (world) {
-                    if (static_cast<double>(r.timeMs) < worldFrom)
+            [s, worldFrom, java, version](const replay::Record& r) {
+                const bool retained = static_cast<double>(r.timeMs) < worldFrom;
+                s->Observers().worldRetained = retained;
+                if (java ? IsJavaWorldPacket(version, r.id) : bedrock::IsReplayWorldPacket(r.id)) {
+                    if (retained)
                         return;
                     s->ReplayEpoch(
                         std::max<int64_t>(r.timeMs / 1000, static_cast<int64_t>(worldFrom / 1000.0)));
@@ -293,8 +384,10 @@ namespace perlin::replay {
                     [](double ms) {
                         SimClock::Advance(ms);
                     },
-                    [s] {
+                    [this, s] {
+                        replayActorTicks++;
                         s->Entities().TickInterpolation();
+                        s->TickLids();
                     });
             });
         replayActorDelta = static_cast<float>(std::clamp((replayCtl.TimeMs() - before) / 1000.0, 0.0, 0.25));
@@ -387,7 +480,6 @@ namespace perlin::replay {
     }
 
     bool Studio::UpdateScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
-        (void)live;
         const auto now = Clock::now();
         if (host.PauseOpen()) {
             ReleaseCameraInput();
@@ -407,8 +499,6 @@ namespace perlin::replay {
         }
         if (exportUi.open)
             return UpdateExportMenu(hud, fbW, fbH);
-        if (kfUi.open)
-            return UpdateKeyframePanel(hud, fbW, fbH);
         if (editorUi.open)
             return UpdateEditor(hud, fbW, fbH);
         const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
@@ -429,8 +519,8 @@ namespace perlin::replay {
         };
         const bool kSpace = keyEdge(Key::Space), kLeft = keyEdge('J'), kRight = keyEdge('L'),
                    kM = keyEdge('M'), kC = keyEdge('C'), kK = keyEdge('K'), kI = keyEdge('I'),
-                   kO = keyEdge('O'), kTab = keyEdge(Key::Tab), kComma = keyEdge(0xBC),
-                   kPeriod = keyEdge(0xBE);
+                   kO = keyEdge('O'), kTab = keyEdge(Key::Tab), kComma = keyEdge(Key::Comma),
+                   kPeriod = keyEdge(Key::Period);
         const auto openMenu = [&](bool open) {
             replayUi.menuOpen = open;
             replayUi.openedAt = now;
@@ -446,34 +536,28 @@ namespace perlin::replay {
             SetStatus(replayUi.grab ? "Mouse captured - Tab or Esc to release" : "Mouse released");
         }
         const auto togglePlay = [&] {
-            if (replayCtl.AtEnd() || replayCtl.TimeMs() >= replayCtl.DurationMs() - 1) {
-                replayCtl.Seek(0);
-                replayCtl.SetPaused(false);
-            } else {
-                replayCtl.SetPaused(!replayCtl.Paused());
-            }
+            TogglePlayback();
             replayUi.signature.clear();
         };
         const auto setSpeed = [&](int idx) {
-            replayUi.speedIdx = std::clamp(idx, 0, kSpeedCount - 1);
-            replayCtl.SetSpeed(replayUi.baseSpeed = kSpeeds[replayUi.speedIdx]);
+            replayUi.speedIdx = std::clamp(idx, 0, kSpeedStepCount - 1);
+            replayCtl.SetSpeed(replayUi.baseSpeed = kSpeedSteps[replayUi.speedIdx]);
             char speedText[32];
-            std::snprintf(speedText, sizeof speedText, "Speed %gx", kSpeeds[replayUi.speedIdx]);
+            std::snprintf(speedText, sizeof speedText, "Speed %gx", kSpeedSteps[replayUi.speedIdx]);
             SetStatus(speedText);
         };
         if (kSpace)
             togglePlay();
         if (kLeft)
-            replayCtl.Seek(replayCtl.TimeMs() - (input.IsKeyDown(Key::Shift) ? 1000.0 : 5000.0));
+            replayCtl.Seek(replayCtl.TimeMs() - (input.IsKeyDown(Key::Shift) ? kFineJumpMs : kJumpMs));
         if (kRight)
-            replayCtl.Seek(replayCtl.TimeMs() + (input.IsKeyDown(Key::Shift) ? 1000.0 : 5000.0));
+            replayCtl.Seek(replayCtl.TimeMs() + (input.IsKeyDown(Key::Shift) ? kFineJumpMs : kJumpMs));
         if (kComma)
             setSpeed(replayUi.speedIdx - 1);
         if (kPeriod)
             setSpeed(replayUi.speedIdx + 1);
         const auto cycleCamera = [&] {
-            replayCtl.cameraMode =
-                static_cast<replay::CameraMode>((static_cast<int>(replayCtl.cameraMode) + 1) % 3);
+            replayCtl.cameraMode = NextCameraMode(replayCtl.cameraMode);
             replayUi.signature.clear();
             static const char* const names[] = {"Camera: free", "Camera: recorded player",
                                                 "Camera: keyframe path"};
@@ -483,21 +567,12 @@ namespace perlin::replay {
             cycleCamera();
         if (kK) {
             if (input.IsKeyDown(Key::Shift)) {
-                if (timeline.RemoveNear(0, replayCtl.TimeMs(), 400)) {
+                if (timeline.RemoveNear(kCameraTrack, replayCtl.TimeMs(), kRemoveKeyToleranceMs)) {
                     timelineDirty = true;
                     SetStatus("Camera keyframe removed");
                 }
             } else {
-                replay::CamKey ck;
-                ck.tMs = replayCtl.TimeMs();
-                ck.x = camera.x;
-                ck.y = camera.y;
-                ck.z = camera.z;
-                ck.yaw = camera.yaw;
-                ck.pitch = camera.pitch;
-                ck.roll = kfUi.roll;
-                ck.fov = kfUi.fov;
-                ck.interp = static_cast<replay::Interp>(kfUi.interp);
+                const CamKey ck = CurrentCameraKey();
                 timeline.SetCamera(ck);
                 timelineDirty = true;
                 if (timeline.camera.size() >= 2 && replayCtl.cameraMode != replay::CameraMode::Keyframes)
@@ -544,11 +619,11 @@ namespace perlin::replay {
         model.title = replayCtl.Meta().name;
         model.status = replayUi.status;
         for (const replay::CamKey& ck : timeline.camera)
-            model.keys.push_back({ck.tMs, 0});
+            model.keys.push_back({ck.tMs, kCameraTrack});
         for (const replay::ValueKey& vk : timeline.speed)
-            model.keys.push_back({vk.tMs, 1});
+            model.keys.push_back({vk.tMs, kSpeedTrack});
         for (const replay::ValueKey& vk : timeline.timeOfDay)
-            model.keys.push_back({vk.tMs, 2});
+            model.keys.push_back({vk.tMs, kTimeOfDayTrack});
         for (const replay::Marker& m : replayCtl.Markers())
             model.markers.push_back({static_cast<double>(m.timeMs), m.color, m.name});
         std::string signature =
@@ -574,7 +649,7 @@ namespace perlin::replay {
             return true;
         }
 
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.IsMouseDown(Mouse::Left);
         const std::string hover = hud.Overlay().OverlayHover();
         if (down && !replayUi.leftDown && hover == ui::kRbTrack) {
             replayUi.scrubbing = true;
@@ -589,8 +664,8 @@ namespace perlin::replay {
                 replayUi.lastScrubSeekMs = -1e9;
                 replayUi.signature.clear();
             } else {
-                if (std::fabs(replayUi.scrubMs - replayUi.lastScrubSeekMs) > 40.0 &&
-                    now - replayUi.lastScrubAt > std::chrono::milliseconds(70)) {
+                if (std::fabs(replayUi.scrubMs - replayUi.lastScrubSeekMs) > kSeekDragMinMs &&
+                    now - replayUi.lastScrubAt > kSeekDragMinInterval) {
                     replayCtl.Seek(replayUi.scrubMs);
                     replayUi.lastScrubSeekMs = replayUi.scrubMs;
                     replayUi.lastScrubAt = now;
@@ -599,19 +674,19 @@ namespace perlin::replay {
                     static_cast<long long>(model.scrubMs) / 100)
                     replayUi.signature.clear();
             }
-        } else if (!down && replayUi.leftDown && now - replayUi.openedAt > std::chrono::milliseconds(150)) {
+        } else if (!down && replayUi.leftDown && now - replayUi.openedAt > kClickGrace) {
             if (hover == ui::kRbPlay) {
                 togglePlay();
             } else if (hover == ui::kRbBack) {
-                replayCtl.Seek(replayCtl.TimeMs() - 5000.0);
+                replayCtl.Seek(replayCtl.TimeMs() - kJumpMs);
             } else if (hover == ui::kRbFwd) {
-                replayCtl.Seek(replayCtl.TimeMs() + 5000.0);
+                replayCtl.Seek(replayCtl.TimeMs() + kJumpMs);
             } else if (hover == ui::kRbSlower) {
                 setSpeed(replayUi.speedIdx - 1);
             } else if (hover == ui::kRbFaster) {
                 setSpeed(replayUi.speedIdx + 1);
             } else if (hover == ui::kRbSpeed) {
-                setSpeed(3);
+                setSpeed(kNormalSpeedIndex);
             } else if (hover == ui::kRbCamera) {
                 cycleCamera();
             } else if (hover == ui::kRbMarker) {
@@ -643,18 +718,21 @@ namespace perlin::replay {
 
     void Studio::ToggleRecording(bool start) {
         if (start) {
-            if (!session || session->IsReplay() || session->GetState() != GameSession::State::InGame ||
-                replayCtl.Recording()) {
+            if (!session || session->Observers().replayMode || !session->Connection().InGame() ||
+                session->Connection().transferring || replayCtl.Recording()) {
                 recordingError = "A live in-game session is required, and must not already be recording";
                 return;
             }
             recordingError.clear();
             lastRecordingPath.clear();
             replay::ReplayController::LiveInfo info;
-            info.server = session->ServerAddress();
-            info.gameVersion = session->GameVersion();
-            info.playerName = session->PlayerName();
-            info.protocol = session->ServerProtocol();
+            info.server = session->Connection().serverAddress;
+            info.gameVersion = session->Connection().gameVersion;
+            info.playerName = session->Connection().playerName;
+            info.protocol = session->Connection().Protocol();
+            info.java = session->gameEdition() == SessionEdition::Java;
+            if (info.java)
+                info.playerUuid = session->Connection().playerUuid;
             info.runtimeId = session->Movement().RuntimeId();
             const auto pose = session->Movement().Pose();
             info.pose = {pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.known};
@@ -662,6 +740,9 @@ namespace perlin::replay {
                 info.packs.push_back({pf.path, pf.fileName, pf.uuid, pf.key});
             std::string error;
             if (replayCtl.StartRecording(info, kVersion, error)) {
+                if (!info.java)
+                    blobCopy = bedrock::Of(*session).StartRecordingBlobs(std::make_shared<BlobCache>(
+                        ReplayController::RecordingBlobPath(), BlobCache::WhenFull::Grow));
                 chat.AddMessage("\xC2\xA7"
                                 "aReplay recording started",
                                 hudTicks);
@@ -683,6 +764,11 @@ namespace perlin::replay {
         if (!replayCtl.Recording())
             return;
         const uint32_t ms = replayCtl.RecordingMs();
+        if (session && session->gameEdition() == SessionEdition::Java) {
+            if (const std::string pack = java::Of(*session).javaScreens.PackPath(); !pack.empty())
+                replayCtl.AddRecordingPack({pack, std::filesystem::path(pack).filename().string(), {}, {}});
+        }
+        FinishRecordingBlobs();
         std::string path, error;
         if (replayCtl.StopRecording(path, error)) {
             lastRecordingPath = path;

@@ -10,7 +10,27 @@ namespace perlin {
     class BlockLibrary;
     class BiomeTints;
 
-    enum class TerrainLighting { Java, Bedrock, BedrockNether };
+    enum class TerrainLighting {
+        Java,
+        Bedrock,
+        BedrockNether,
+        BedrockStyle,
+        BedrockStyleNether,
+        BedrockStyleJavaLighting
+    };
+
+    constexpr bool UsesBedrockStyle(TerrainLighting lighting) {
+        return lighting == TerrainLighting::BedrockStyle || lighting == TerrainLighting::BedrockStyleNether ||
+               lighting == TerrainLighting::BedrockStyleJavaLighting;
+    }
+
+    constexpr bool UsesJavaLighting(TerrainLighting lighting) {
+        return lighting == TerrainLighting::Java || lighting == TerrainLighting::BedrockStyleJavaLighting;
+    }
+
+    constexpr bool UsesNetherLighting(TerrainLighting lighting) {
+        return lighting == TerrainLighting::BedrockNether || lighting == TerrainLighting::BedrockStyleNether;
+    }
 
     int BlockLightOpacity(BlockLibrary& library, uint16_t id);
     bool BlockFaceOcclusion(uint16_t id, FaceOcclusion& out);
@@ -18,7 +38,15 @@ namespace perlin {
     void MeshProfilePrint();
     void MesherInvalidateCaches();
     void MesherSetCullInnerLeaves(bool on);
+    struct BlockMaterial {
+        float opacity = 1.0f;
+        bool fullbright = false;
+    };
     struct BlockRemapTable {
+        std::vector<BlockMaterial> materials;
+        BlockMaterial Material(uint16_t id) const {
+            return id < materials.size() ? materials[id] : BlockMaterial{};
+        }
         std::vector<uint16_t> map;
         bool fullbright = false;
     };

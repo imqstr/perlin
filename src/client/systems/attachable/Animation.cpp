@@ -1,6 +1,5 @@
 #include <cstdlib>
 #include "util/Angles.hpp"
-#include "util/Env.hpp"
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/KeyframeSearch.hpp"
 #include "client/systems/attachable/Geometry.hpp"
@@ -8,10 +7,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <utility>
 
 namespace perlin::attachable {
     namespace {
         using molang::Expr;
+
+        constexpr float kLeastWeight = std::numeric_limits<float>::epsilon();
 
         std::shared_ptr<Expr> ParseValue(const Json& v) {
             if (v.IsNumber())
@@ -37,6 +40,43 @@ namespace perlin::attachable {
                 return true;
             }
             return false;
+        }
+
+        std::vector<AxisTurn> ParseTurns(const Json& v) {
+            std::vector<AxisTurn> turns;
+            for (const Json& turn : v.ArrayOrEmpty())
+                for (const auto& [axis, degrees] : turn.ObjectOrEmpty())
+                    if (axis.size() == 1 && axis[0] >= 'x' && axis[0] <= 'z')
+                        turns.push_back({axis[0] - 'x', ParseValue(degrees)});
+            return turns;
+        }
+
+        glm::vec3 EulerAngles(const glm::mat4& m) {
+            const float y = std::asin(std::clamp(-m[0][2], -1.0f, 1.0f));
+            if (std::abs(m[0][2]) > 0.99999f)
+                return glm::degrees(glm::vec3(-std::atan2(-m[2][1], m[1][1]), y, 0.0f));
+            return glm::degrees(glm::vec3(-std::atan2(m[1][2], m[2][2]), y, -std::atan2(m[0][1], m[0][0])));
+        }
+
+        // Turns every axis the short way.
+        void BlendShortest(Pose& pose, const Pose& from, const Pose& to, float amount, float weight) {
+            const auto blend = [&](const std::string& bone, const BoneXform& a, const BoneXform& b) {
+                BoneXform& x = pose[bone];
+                glm::vec3 turn = b.rotation - a.rotation;
+                for (int axis = 0; axis < 3; ++axis)
+                    turn[axis] = math::WrapDegrees(turn[axis]);
+                x.position += glm::mix(a.position, b.position, amount) * weight;
+                x.rotation += (a.rotation + turn * amount) * weight;
+                x.scale *= glm::mix(glm::vec3(1.0f), glm::mix(a.scale, b.scale, amount), weight);
+                x.entityRelativeRotation |= a.entityRelativeRotation || b.entityRelativeRotation;
+            };
+            for (const auto& [bone, a] : from) {
+                const auto b = to.find(bone);
+                blend(bone, a, b == to.end() ? BoneXform{} : b->second);
+            }
+            for (const auto& [bone, b] : to)
+                if (!from.contains(bone))
+                    blend(bone, {}, b);
         }
 
         void ParseCues(const Json& v, std::vector<ParticleCue>& out) {
@@ -102,6 +142,10 @@ namespace perlin::attachable {
         if (!present)
             return glm::vec3(0.0f);
         glm::vec3 out;
+        if (e[0] == e[1] && e[0] == e[2]) {
+            scope.thisValue = scope.thisVec[0];
+            return glm::vec3(static_cast<float>(e[0]->Number(scope)));
+        }
         for (int i = 0; i < 3; i++) {
             scope.thisValue = scope.thisVec[i];
             out[i] = static_cast<float>(e[i]->Number(scope));
@@ -109,7 +153,7 @@ namespace perlin::attachable {
         return out;
     }
 
-    glm::vec3 Channel::Eval(molang::Scope& scope, float time) const {
+    glm::vec3 Channel::Eval(molang::Scope& scope, float time, float weight) const {
         struct RestoreLerp {
             double& value;
             double previous;
@@ -132,11 +176,16 @@ namespace perlin::attachable {
         const float span = b.time - a.time;
         const float t = span > 0 ? (time - a.time) / span : 0.0f;
         scope.keyFrameLerpTime = t;
-        const glm::vec3 p1 = a.post.Eval(scope), p2 = b.pre.Eval(scope);
-        if (!a.catmullRom)
-            return glm::mix(p1, p2, t);
-        const glm::vec3 p0 = i > 0 ? keys[i - 1].post.Eval(scope) : p1;
-        const glm::vec3 p3 = i + 2 < keys.size() ? keys[i + 2].pre.Eval(scope) : p2;
+        const glm::vec3 p1 = a.post.Eval(scope);
+        if (!a.catmullRom) {
+            for (int axis = 0; axis < 3; ++axis)
+                scope.thisVec[axis] += p1[axis] * (1.0f - t) * weight;
+            return glm::mix(p1, b.pre.Eval(scope), t);
+        }
+        // The curve runs through the later value of a key and goes straight on at both ends.
+        const glm::vec3 p2 = b.post.Eval(scope);
+        const glm::vec3 p0 = i > 0 ? keys[i - 1].post.Eval(scope) : 2.0f * p1 - p2;
+        const glm::vec3 p3 = i + 2 < keys.size() ? keys[i + 2].post.Eval(scope) : 2.0f * p2 - p1;
         return 0.5f * (2.0f * p1 + (p2 - p0) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t * t +
                        (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t * t * t);
     }
@@ -167,11 +216,21 @@ namespace perlin::attachable {
                 a.animTimeUpdate = ParseValue(*u);
             if (const Json* w = def.Find("blend_weight"))
                 a.blendWeight = ParseValue(*w);
+            if (const Json* d = def.Find("start_delay"))
+                a.startDelay = ParseValue(*d);
+            // A given length still covers every key but the last one.
+            const bool measured = !def.Find("animation_length");
             if (const Json* bones = def.Find("bones"); bones && bones->IsObject()) {
                 for (const auto& [name, anim] : bones->ObjectOrEmpty()) {
                     BoneAnimation b;
-                    if (const Json* r = anim.Find("rotation"))
-                        ParseChannel(*r, b.rotation);
+                    if (const Json* r = anim.Find("rotation")) {
+                        b.turns = ParseTurns(*r);
+                        if (b.turns.empty())
+                            ParseChannel(*r, b.rotation);
+                    }
+                    const Json* relative = anim.Find("relative_to");
+                    const Json* frame = relative ? relative->Find("rotation") : nullptr;
+                    b.entityRelativeRotation = frame && frame->StringOr("") == "entity";
                     if (const Json* p = anim.Find("position"))
                         ParseChannel(*p, b.position);
                     if (const Json* s = anim.Find("scale"))
@@ -179,11 +238,13 @@ namespace perlin::attachable {
                     std::string lower = name;
                     for (char& c : lower)
                         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                    a.bones[lower] = std::move(b);
-                    for (const Channel* c :
-                         {&a.bones[lower].rotation, &a.bones[lower].position, &a.bones[lower].scale})
-                        if (!c->keys.empty())
+                    for (const Channel* c : {&b.rotation, &b.position, &b.scale}) {
+                        if (measured && !c->keys.empty())
                             a.length = std::max(a.length, c->keys.back().time);
+                        else if (c->keys.size() > 1)
+                            a.length = std::max(a.length, c->keys[c->keys.size() - 2].time);
+                    }
+                    a.bones[lower] = std::move(b);
                 }
             }
             if (const Json* fx = def.Find("particle_effects"); fx && fx->IsObject()) {
@@ -198,16 +259,9 @@ namespace perlin::attachable {
                     return x.first < y.first;
                 });
             }
-            if (!def.Find("animation_length")) {
-                for (const auto& [bone, channels] : a.bones) {
-                    (void)bone;
-                    for (const Channel* channel : {&channels.position, &channels.rotation, &channels.scale})
-                        if (!channel->keys.empty())
-                            a.length = std::max(a.length, channel->keys.back().time);
-                }
-                if (!a.particles.empty())
-                    a.length = std::max(a.length, a.particles.back().first);
-            }
+            if (const Json* timeline = def.Find("timeline"); measured && timeline)
+                for (const auto& [key, events] : timeline->ObjectOrEmpty())
+                    a.length = std::max(a.length, static_cast<float>(std::atof(key.c_str())));
             animations[id] = std::move(a);
             if (superseded)
                 superseded->animations.erase(id);
@@ -288,7 +342,13 @@ namespace perlin::attachable {
                     c.states[name] = std::move(s);
                 }
             }
-            controllers[id] = std::move(c);
+            for (auto& [name, state] : c.states)
+                std::erase_if(state.transitions, [&](const auto& transition) {
+                    return !transition.second || !c.states.contains(transition.first);
+                });
+            Controller& loaded = controllers[id];
+            c.revision = loaded.revision + 1;
+            loaded = std::move(c);
         }
     }
 
@@ -297,168 +357,262 @@ namespace perlin::attachable {
         return it == controllers.end() ? nullptr : &it->second;
     }
 
-    double AnimationClock::Update(const Animation& animation, molang::Scope& scope, double now,
-                                  double& animTime) {
-        if (evaluatedAt != now) {
-            // A custom time expression advances from the last sampled clip time, even
-            // when the same controller is evaluated by multiple passes in one frame.
-            animTime = sample;
-            sample = animation.animTimeUpdate ? animation.animTimeUpdate->Number(scope) : now - start;
-            if (animation.length > 0) {
-                if (animation.loop == Animation::Loop::Yes)
-                    sample = std::fmod(sample, animation.length);
-                else
-                    sample = std::min(sample, static_cast<double>(animation.length));
-            }
-            evaluatedAt = now;
+    std::optional<double> ClipPlayback::Advance(const Animation& animation, molang::Scope& scope,
+                                                double delta, double& animTime) {
+        if (!delay)
+            delay = animation.startDelay ? std::max(0.0, animation.startDelay->Number(scope)) : 0.0;
+        if (*delay > 0) {
+            *delay -= delta;
+            if (*delay > 0)
+                return std::nullopt;
+            delta = -std::exchange(*delay, 0.0);
         }
-        animTime = sample;
-        return sample;
-    }
-
-    bool AnimationClock::Finished(const Animation& animation, double now) const {
-        return animation.loop != Animation::Loop::Yes && animation.length > 0 &&
-               (animation.animTimeUpdate ? sample : now - start) >= animation.length;
+        animTime = time;
+        time = animation.animTimeUpdate ? animation.animTimeUpdate->Number(scope) : time + delta;
+        if (!std::isfinite(time))
+            time = 0;
+        finished = finished || time >= animation.length;
+        double shown = time;
+        switch (animation.loop) {
+        case Animation::Loop::HoldOnLastFrame:
+            shown = std::min(time, static_cast<double>(animation.length));
+            break;
+        case Animation::Loop::No:
+            if (time > animation.length)
+                return std::nullopt;
+            break;
+        case Animation::Loop::Yes:
+            if (animation.length > 0 && time > animation.length)
+                shown = time = std::fmod(time, animation.length);
+            break;
+        }
+        animTime = shown;
+        return shown;
     }
 
     float AnimationLibrary::State::OutgoingWeight(float elapsed) const {
         const auto next = blend.upper_bound(elapsed);
-        if (next == blend.end() || next == blend.begin())
+        if (blend.empty() || next == blend.begin())
             return 0;
+        if (next == blend.end())
+            return std::clamp(blend.rbegin()->second, 0.0f, 1.0f);
         const auto prev = std::prev(next);
         const float fraction = (elapsed - prev->first) / (next->first - prev->first);
         return std::clamp(std::lerp(prev->second, next->second, fraction), 0.0f, 1.0f);
-    }
-
-    void ControllerPlayback::Advance(const AnimationLibrary::Controller& controller, molang::Scope& scope,
-                                     double now) {
-        if (evaluatedAt == now)
-            return;
-        evaluatedAt = now;
-        const std::string before = state;
-        if (AdvanceController(controller, scope, state, entered, now)) {
-            previous = before;
-            outgoing = std::move(last);
-            last.clear();
-        }
-        const auto old = controller.states.find(previous);
-        outgoingWeight = old == controller.states.end()
-                             ? 0
-                             : old->second.OutgoingWeight(static_cast<float>(scope.stateTime));
-        shortestPath = old != controller.states.end() && old->second.shortestPath;
-        if (old == controller.states.end() || old->second.blend.empty() ||
-            scope.stateTime >= old->second.blend.rbegin()->first) {
-            previous.clear();
-            outgoing.clear();
-        }
-    }
-
-    void ControllerPlayback::BeginPose(const AnimationLibrary::State& current, const Pose& pose) {
-        if (!current.blend.empty() || outgoingWeight > 0)
-            base = pose;
-    }
-
-    void ControllerPlayback::FinishPose(const AnimationLibrary::State& current, Pose& pose) {
-        if (current.blend.empty() && outgoingWeight == 0)
-            return;
-        // Keep only this controller's contribution. Earlier layers can continue
-        // moving during a fade without replaying outgoing scripts or particles.
-        for (const auto& [bone, transform] : outgoing)
-            pose.try_emplace(bone);
-        last.clear();
-        for (auto& [bone, transform] : pose) {
-            const auto prior = base.find(bone);
-            const BoneXform start = prior == base.end() ? BoneXform{} : prior->second;
-            if (outgoingWeight > 0) {
-                const auto old = outgoing.find(bone);
-                const BoneXform delta = old == outgoing.end() ? BoneXform{} : old->second;
-                glm::vec3 turn = start.rotation + delta.rotation - transform.rotation;
-                if (shortestPath)
-                    for (int axis = 0; axis < 3; ++axis)
-                        turn[axis] = math::WrapDegrees(turn[axis]);
-                transform.rotation += turn * outgoingWeight;
-                transform.position =
-                    glm::mix(transform.position, start.position + delta.position, outgoingWeight);
-                transform.scale =
-                    glm::mix(transform.scale, start.scale + (delta.scale - 1.0f), outgoingWeight);
-            }
-            if (!current.blend.empty() &&
-                (transform.position != start.position || transform.rotation != start.rotation ||
-                 transform.scale != start.scale))
-                last[bone] = {transform.position - start.position, transform.rotation - start.rotation,
-                              transform.scale - start.scale + 1.0f};
-        }
     }
 
     StateTimeGuard::~StateTimeGuard() {
         scope.stateTime = previous;
     }
 
-    void StartController(const AnimationLibrary::Controller& controller, molang::Scope& scope,
-                         std::string& state, double& entered, bool& started, double now) {
-        scope.stateTime = started ? std::max(0.0, now - entered) : 0.0;
-        if (started)
+    void Playback::StatePlayback::Restart() {
+        time = 0;
+        finished = false;
+        for (Playback& child : children)
+            child.Restart();
+    }
+
+    // A controller keeps its state and starts that one again.
+    void Playback::Restart() {
+        finished = false;
+        clip = {};
+        fired = -1;
+        if (const auto running = std::ranges::find(states, state, &StatePlayback::name);
+            running != states.end())
+            running->Restart();
+    }
+
+    void Playback::Play(const Playable& playable, PlaybackFrame& frame, float weight, Pose& pose, int depth) {
+        if (!(weight >= kLeastWeight) || depth > 4)
             return;
-        started = true;
-        state = controller.initial;
-        entered = now;
-        if (const auto initial = controller.states.find(state); initial != controller.states.end())
-            for (const auto& script : initial->second.onEntry)
-                script->Eval(scope);
+        if (playable.controller)
+            PlayController(*playable.controller, frame, weight, pose, depth);
+        else if (playable.animation)
+            PlayClip(*playable.animation, frame, weight, pose);
     }
 
-    bool AdvanceController(const AnimationLibrary::Controller& controller, molang::Scope& scope,
-                           std::string& state, double& entered, double now) {
-        scope.stateTime = std::max(0.0, now - entered);
-        const auto current = controller.states.find(state);
-        if (current == controller.states.end())
-            return false;
+    void Playback::PlayClip(const Animation& animation, PlaybackFrame& frame, float weight, Pose& pose) {
+        if (animation.blendWeight)
+            weight *= static_cast<float>(animation.blendWeight->Number(frame.scope));
+        if (!(weight >= kLeastWeight))
+            return;
+        const auto time = clip.Advance(animation, frame.scope, frame.delta, frame.animTime);
+        finished = clip.finished;
+        if (!time && !finished)
+            return;
+        const double now = time.value_or(animation.length);
+        if (frame.fire)
+            for (const auto& [at, cue] : animation.particles)
+                if (now >= fired ? at > fired && at <= now : at > fired || at <= now)
+                    frame.fire(cue);
+        fired = now;
+        if (time)
+            Apply(animation, frame.scope, static_cast<float>(now), weight, pose);
+    }
 
-        for (const auto& [target, condition] : current->second.transitions) {
-            if (!condition || !condition->Eval(scope).Truthy())
-                continue;
-            const auto next = controller.states.find(target);
-            if (next == controller.states.end())
-                continue;
-            for (const auto& script : current->second.onExit)
-                script->Eval(scope);
-            scope.stateTime = 0;
-            state = target;
-            entered = now;
-            for (const auto& script : next->second.onEntry)
-                script->Eval(scope);
-            return true;
+    void Playback::Enter(const AnimationLibrary::Controller& controller, const std::string& next,
+                         PlaybackFrame& frame) {
+        previous.clear();
+        located = {};
+        const bool changed = next != state;
+        if (changed) {
+            if (const auto left = controller.states.find(state); left != controller.states.end()) {
+                for (const auto& script : left->second.onExit)
+                    script->Eval(frame.scope);
+                if (!left->second.blend.empty())
+                    previous = state;
+            }
+            fade = frame.delta;
+            state = next;
         }
-        return false;
+        states[IndexOf(state)].Restart();
+        frame.scope.stateTime = 0;
+        const auto entered = controller.states.find(state);
+        if (!changed || entered == controller.states.end())
+            return;
+        for (const auto& script : entered->second.onEntry)
+            script->Eval(frame.scope);
+        if (frame.fire)
+            for (const ParticleCue& cue : entered->second.particles)
+                frame.fire(cue);
     }
 
-    void Apply(const Animation& a, molang::Scope& scope, float time, float weight, Pose& pose,
-               const BindLookup& bindRotation, const BindLookup& bindTranslation) {
-        if (a.blendWeight)
-            weight *= static_cast<float>(a.blendWeight->Number(scope));
+    size_t Playback::IndexOf(const std::string& name) {
+        const auto found = std::ranges::find(states, name, &StatePlayback::name);
+        const auto index = static_cast<size_t>(found - states.begin());
+        if (found == states.end())
+            states.push_back({.name = name});
+        return index;
+    }
+
+    void Playback::Locate(const AnimationLibrary::Controller& controller, const PlaybackFrame& frame) {
+        if (located.controller == &controller && located.revision == controller.revision &&
+            located.source == frame.source && frame.source != 0)
+            return;
+        const auto find = [&](const std::string& name) {
+            const auto found = controller.states.find(name);
+            return found == controller.states.end() ? nullptr : &found->second;
+        };
+        located = {
+            &controller, controller.revision, frame.source, find(state), find(previous), IndexOf(state), 0};
+        if (located.previous)
+            located.leaving = IndexOf(previous);
+        const auto name = [&](const AnimationLibrary::State* definition, StatePlayback& playback) {
+            if (!definition)
+                return;
+            playback.children.resize(definition->animations.size());
+            for (size_t i = 0; i < playback.children.size(); ++i)
+                playback.children[i].playable = frame.find(definition->animations[i].first);
+        };
+        name(located.state, states[located.playing]);
+        name(located.previous, states[located.leaving]);
+    }
+
+    void Playback::AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame) {
+        if (state.empty()) {
+            Enter(controller, controller.initial, frame);
+            return;
+        }
+        Locate(controller, frame);
+        StatePlayback& running = states[located.playing];
+        frame.scope.stateTime = running.time;
+        if (frame.delta <= 0 || !located.state)
+            return;
+        running.time += frame.delta;
+        frame.scope.stateTime = frame.animTime = running.time;
+        fade += frame.delta;
+        frame.allFinished = true;
+        frame.anyFinished = false;
+        for (const Playback& child : running.children) {
+            if (!child.playable.animation && !child.playable.controller)
+                continue;
+            frame.allFinished = frame.allFinished && child.finished;
+            frame.anyFinished = frame.anyFinished || child.finished;
+        }
+        for (const auto& [target, condition] : located.state->transitions)
+            if (condition->Eval(frame.scope).Truthy()) {
+                Enter(controller, target, frame);
+                return;
+            }
+    }
+
+    void Playback::PlayState(const AnimationLibrary::State& definition, StatePlayback& running,
+                             PlaybackFrame& frame, float weight, Pose& pose, int depth) {
+        if (!(weight >= kLeastWeight))
+            return;
+        running.finished = true;
+        for (size_t i = 0; i < definition.animations.size(); ++i) {
+            const auto& blend = definition.animations[i].second;
+            Playback& child = running.children[i];
+            if (!child.playable.animation && !child.playable.controller)
+                continue;
+            const float share = blend ? static_cast<float>(blend->Number(frame.scope)) : 1.0f;
+            child.Play(child.playable, frame, share * weight, pose, depth + 1);
+            running.finished = running.finished && child.finished;
+        }
+    }
+
+    void Playback::PlayController(const AnimationLibrary::Controller& controller, PlaybackFrame& frame,
+                                  float weight, Pose& pose, int depth) {
+        StateTimeGuard restore{frame.scope};
+        AdvanceState(controller, frame);
+        Locate(controller, frame);
+        if (!located.state)
+            return;
+        const AnimationLibrary::State& current = *located.state;
+        StatePlayback& running = states[located.playing];
+        const float outgoing =
+            located.previous ? located.previous->OutgoingWeight(static_cast<float>(fade)) : 0.0f;
+        if (outgoing < kLeastWeight) {
+            if (!previous.empty()) {
+                previous.clear();
+                located = {};
+            }
+            PlayState(current, running, frame, weight, pose, depth);
+        } else if (StatePlayback& leaving = states[located.leaving]; !located.previous->shortestPath) {
+            PlayState(*located.previous, leaving, frame, weight * outgoing, pose, depth);
+            PlayState(current, running, frame, weight * (1.0f - outgoing), pose, depth);
+        } else {
+            Pose from, to;
+            PlayState(*located.previous, leaving, frame, 1.0f, from, depth);
+            PlayState(current, running, frame, 1.0f, to, depth);
+            BlendShortest(pose, from, to, 1.0f - outgoing, weight);
+        }
+        finished = running.finished;
+    }
+
+    void Apply(const Animation& a, molang::Scope& scope, float time, float weight, Pose& pose) {
         if (a.overridePrevious)
             for (const auto& entry : a.bones)
                 pose.erase(entry.first);
         for (const auto& [bone, anim] : a.bones) {
-            BoneXform& x = pose[bone];
+            const size_t slot = pose.slot(bone);
+            BoneXform& x = pose.bone(slot);
             const auto setThis = [&](const glm::vec3& v) {
                 scope.thisVec[0] = v.x;
                 scope.thisVec[1] = v.y;
                 scope.thisVec[2] = v.z;
             };
             if (anim.rotation.present) {
-                setThis(bindRotation ? x.rotation + bindRotation(bone) : x.rotation);
-                glm::vec3 r = anim.rotation.Eval(scope, time);
-                static const float armZ = PERLIN_ENV("PERLIN_ARMZ")
-                                              ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_ARMZ")))
-                                              : 1.0f;
-                if (bone == "rightarm" || bone == "leftarm")
-                    r.z *= gFirstPersonPose ? 1.0f : armZ;
-                x.rotation += r * weight;
+                setThis(x.rotation + pose.restRotation(slot));
+                x.rotation += anim.rotation.Eval(scope, time, weight) * weight;
+                x.entityRelativeRotation |= anim.entityRelativeRotation && weight != 0.0f;
+            }
+            if (!anim.turns.empty()) {
+                const glm::vec3 bind = pose.restRotation(slot);
+                glm::mat4 turned = EulerZYX(x.rotation + bind);
+                scope.thisValue = x.rotation.x + bind.x;
+                for (const auto& [axis, degrees] : anim.turns) {
+                    glm::vec3 turn(0.0f);
+                    turn[axis] = static_cast<float>(degrees->Number(scope)) * weight;
+                    turned = turned * EulerZYX(turn);
+                    scope.thisValue = 0;
+                }
+                x.rotation = EulerAngles(turned) - bind;
             }
             if (anim.position.present) {
-                setThis(bindTranslation ? x.position + bindTranslation(bone) : x.position);
-                x.position += anim.position.Eval(scope, time) * weight;
+                setThis(pose.skeleton ? x.position + pose.restTranslation(slot) : x.position);
+                x.position += anim.position.Eval(scope, time, weight) * weight;
             }
             if (anim.scale.present) {
                 setThis(x.scale);
@@ -467,29 +621,27 @@ namespace perlin::attachable {
         }
     }
 
-    BindLookup RestRotationLookup(const Geometry* g) {
-        if (!g)
-            return nullptr;
-        return [g](const std::string& bone) {
-            for (const Bone& b : g->bones)
-                if (b.name == bone)
-                    return b.rotation;
-            return glm::vec3(0.0f);
-        };
+    const Bone* Pose::resting(size_t slot) {
+        Mark& mark = marks[slot];
+        if (skeleton && mark.searched != skeleton) {
+            const auto found = std::ranges::find(skeleton->bones, bones[slot].first, &Bone::name);
+            mark.rest = found == skeleton->bones.end() ? nullptr : &*found;
+            mark.searched = skeleton;
+        }
+        return skeleton ? mark.rest : nullptr;
     }
 
-    BindLookup DefaultTranslationLookup(const Geometry* g) {
-        if (!g)
-            return nullptr;
-        return [g](const std::string& bone) {
-            for (const Bone& b : g->bones)
-                if (b.name == bone) {
-                    const glm::vec3 origin = (b.parent >= 0 && b.parent < static_cast<int>(g->bones.size()))
-                                                 ? g->bones[static_cast<size_t>(b.parent)].pivot
-                                                 : glm::vec3(0.0f, 24.0f, 0.0f);
-                    return b.pivot - origin;
-                }
+    glm::vec3 Pose::restRotation(size_t slot) {
+        const Bone* bone = resting(slot);
+        return bone ? bone->rotation : glm::vec3(0.0f);
+    }
+
+    glm::vec3 Pose::restTranslation(size_t slot) {
+        const Bone* bone = resting(slot);
+        if (!bone)
             return glm::vec3(0.0f);
-        };
+        const bool joined = bone->parent >= 0 && bone->parent < static_cast<int>(skeleton->bones.size());
+        return bone->pivot -
+               (joined ? skeleton->bones[static_cast<size_t>(bone->parent)].pivot : glm::vec3(0, 24, 0));
     }
 }

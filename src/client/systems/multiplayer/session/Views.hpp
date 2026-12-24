@@ -3,9 +3,10 @@
 #include "client/systems/multiplayer/InventorySlots.hpp"
 
 #include "network/java/JavaPlayState.hpp"
-#include "client/systems/model/EntityTracker.hpp"
-#include "client/systems/model/MapMarker.hpp"
-#include "client/systems/multiplayer/MovementSpeedEffect.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
+#include "client/systems/hud/MapMarker.hpp"
+#include "client/systems/hud/StoredItem.hpp"
+#include "client/systems/multiplayer/session/VehicleCorrection.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaWorldEvents.hpp"
 #include "protocol/Packets.hpp"
@@ -56,6 +57,7 @@ namespace perlin::session {
 
     struct ServerToast {
         std::string title, message;
+        bool warning = false;
     };
 
     struct InventoryUiOptions {
@@ -70,15 +72,6 @@ namespace perlin::session {
         bool filtering = false;
         int32_t layout = 0;
         uint64_t serial = 0;
-    };
-
-    struct VehicleCorrection {
-        uint64_t tick = 0;
-        float pos[3] = {0, 0, 0};
-        float delta[3] = {0, 0, 0};
-        float rotation[2] = {0, 0};
-        std::optional<float> angularVelocity;
-        bool onGround = false;
     };
 
     struct ServerMotion {
@@ -113,18 +106,24 @@ namespace perlin::session {
         bool particles = true;
     };
 
-    struct MovementAttributeState {
-        bool known = false;
-        std::vector<proto::PlayerAttributesEntryModifiersEntry> modifiers;
-        std::array<MovementSpeedEffect, physics::bds::kEffectSpeedModifiers.size()> speedEffects{};
-        std::array<float, 3> base{};
-        std::array<float, 2> limits{};
-        float value = 0.1f;
-    };
-
     struct AttributeUpdate {
         uint64_t tick = 0;
         std::vector<proto::PlayerAttributesEntry> attributes;
+        std::vector<EffectState> effects;
+    };
+
+    struct MovementFlagUpdate {
+        uint64_t tick = 0;
+        bool gliding = false;
+        bool sprinting = false;
+        bool swimming = false;
+        // Empty when the server left the word with this flag out.
+        std::optional<bool> crawling;
+    };
+
+    struct BodySizeUpdate {
+        uint64_t tick = 0;
+        float width = 0.6f, height = 1.8f;
     };
 
     struct FreezeUpdate {
@@ -142,7 +141,7 @@ namespace perlin::session {
         std::string entityType;
         bool baby = false, global = false, stopAll = false;
         std::optional<uint64_t> handle;
-        uint32_t loopCount = 0;
+        int32_t loopCount = 0; // Extra plays; negative repeats until stopped.
         bool bypassListenerRangeCheck = false;
         bool serverInitiated = false;
         std::optional<float> playbackPositionSeconds;
@@ -196,6 +195,7 @@ namespace perlin::session {
     };
 
     struct ScreenAnimation {
+        static constexpr int kTotem = 1000;
         int effect = -1;
         std::chrono::steady_clock::time_point started;
     };
@@ -211,6 +211,7 @@ namespace perlin::session {
         uint32_t action = 0;
         int x = 0, y = 0, z = 0, face = 0;
         int slot = 0;
+        bool offhand = false;
     };
 
     struct DisconnectInfo {
@@ -230,6 +231,8 @@ namespace perlin::session {
         int count = 0;
         int aux = 0;
         int damage = 0;
+        // Without it the item table says how much damage the item takes.
+        std::optional<int> maxDamage;
         uint32_t blockRuntimeId = 0;
         bool enchanted = false;
         std::string customName;
@@ -241,11 +244,14 @@ namespace perlin::session {
         int nbtTags = 0;
         std::vector<std::pair<int, int>> enchants;
         std::vector<std::string> lore;
+        std::vector<StoredItem> contents;
 
         std::vector<std::string> canDestroy;
         int networkId = 0;
         std::string headTexture;
         std::optional<int64_t> mapId;
+        std::vector<std::string> canPlaceOn;
+        bool operator==(const ItemStackInfo&) const = default;
         bool Empty() const {
             return name.empty() || count <= 0;
         }
@@ -263,8 +269,8 @@ namespace perlin::session {
     };
 
     struct InventoryView {
-        ItemStackInfo hotbar[9];
-        ItemStackInfo main[27];
+        ItemStackInfo hotbar[inventory::kHotbarCount];
+        ItemStackInfo main[inventory::kMainCount];
         ItemStackInfo offhand;
         ItemStackInfo armor[4];
         ItemStackInfo craft[4];
@@ -272,7 +278,7 @@ namespace perlin::session {
         ItemStackInfo output;
         ItemStackInfo cursor;
         int selected = 0;
-        ItemStackInfo horse[17];
+        ItemStackInfo horse[inventory::kHorseCount];
         bool horseOpen = false;
         int horseChestSlots = 0;
         int64_t horseEntity = 0;
@@ -281,6 +287,7 @@ namespace perlin::session {
         bool virtualContainer = false;
         int chestSlots = 0;
         std::string chestTitle;
+        std::string chestCustomName;
 
         bool chestFitRows = false;
         int furnaceKind = -1;
@@ -323,6 +330,7 @@ namespace perlin::session {
     struct JavaTradeView {
         ItemStackInfo buy, second, sell;
         bool hasSecond = false, disabled = false;
+        bool operator==(const JavaTradeView&) const = default;
     };
 
     struct JavaScreenView {
@@ -341,6 +349,7 @@ namespace perlin::session {
         std::vector<JavaTradeView> trades;
         int tradeIndex = 0;
         bool horseArmor = false, horseChest = false;
+        bool operator==(const JavaScreenView&) const = default;
     };
 
     struct EffectUpdate {
@@ -382,19 +391,5 @@ namespace perlin::session {
         std::vector<java::MapIcon> javaIcons;
         uint8_t javaScale = 0;
         std::vector<MapMarker> markers;
-    };
-
-    struct NpcDialogueView {
-        uint64_t entityId = 0;
-        std::string dialogue, screenName, npcName, actionJson;
-        bool open = true;
-    };
-
-    struct TradeView {
-        int windowId = 0;
-        std::string title;
-        std::vector<uint8_t> offers;
-        int64_t villagerUid = 0;
-        bool newUi = false;
     };
 }

@@ -1,22 +1,19 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include <algorithm>
 
 namespace perlin {
     int java::PlayerActions::HornInstrument(std::string_view instrument) const {
-        std::lock_guard lock(game.worldExtraMutex);
         return java::v763::HornInstrument(instrument, game.javaPlay.state1201.tags);
     }
 
     void java::PlayerActions::SetItemCooldown(std::string_view name, int ticks) {
-        std::lock_guard lock(game.statusMutex);
         const std::string item(name);
-        game.inventoryState.itemCooldownDefinitions[item] = {item, itemcooldown::Type::Use, ticks};
-        game.inventoryState.itemCooldowns.Start(item, std::max(ticks, 0));
+        game.Cooldowns().definitions[item] = {item, itemcooldown::Type::Use, ticks};
+        game.Cooldowns().running.Start(item, std::max(ticks, 0));
     }
 
     std::shared_ptr<const java::v763::AdvancementTree> java::Screens::AdvancementTree1201() {
-        std::lock_guard lock(game.worldExtraMutex);
         if (!game.javaPlay.advancementTree)
             game.javaPlay.advancementTree =
                 std::make_shared<java::v763::AdvancementTree>(game.javaPlay.state1201.BuildAdvancementTree());
@@ -25,30 +22,27 @@ namespace perlin {
     }
 
     void java::Screens::SetAdvancementsOpen(bool open, const std::string& tab) {
-        if (!game.javaPlay.modern || !game.loadProgress.Initialized() || !game.javaPlay.Transport())
+        if (!game.Loading().Initialized() || !game.javaPlay.Transport() ||
+            !game.javaSession->Rules().reportsOpenBooks)
             return;
 
         java::Writer packet;
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            if (open && !tab.empty()) {
-                const auto it = game.javaPlay.state1201.advancements.find(tab);
-                if (it == game.javaPlay.state1201.advancements.end() || !it->second.parent.empty() ||
-                    it->second.title.empty())
-                    return;
-
-                game.javaPlay.state1201.advancementTab = tab;
-                game.javaPlay.advancementTree.reset();
-            }
-            if (!game.javaPlay.state1201.WriteAdvancementTab(packet, open))
+        if (open && !tab.empty()) {
+            const auto it = game.javaPlay.state1201.advancements.find(tab);
+            if (it == game.javaPlay.state1201.advancements.end() || !it->second.parent.empty() ||
+                it->second.title.empty())
                 return;
+
+            game.javaPlay.state1201.advancementTab = tab;
+            game.javaPlay.advancementTree.reset();
         }
+        if (!game.javaPlay.state1201.WriteAdvancementTab(packet, open))
+            return;
 
         game.javaPlay.Transport()->Send(0x25, packet.bytes);
     }
 
     std::vector<perlin::session::RecipeEntry> java::InventoryActions::Recipes(int side) const {
-        std::lock_guard lock(game.statusMutex);
         std::vector<perlin::session::RecipeEntry> entries;
         const auto& book = game.javaPlay.state1201.book;
 
@@ -79,7 +73,6 @@ namespace perlin {
     }
 
     std::vector<perlin::session::ItemStackInfo> java::Screens::RecipePreview(size_t cycle) {
-        std::scoped_lock lock(game.statusMutex, game.worldExtraMutex);
         const auto& book = game.javaPlay.state1201.book;
         if (game.javaPlay.inventory.window && game.javaPlay.inventory.kind != java::WindowKind::Workbench)
             return {};
@@ -99,7 +92,7 @@ namespace perlin {
             bool expandable = false;
             if (count == 9 && java::v763::SlotName(grid[4]) == "minecraft:filled_map") {
                 const auto id = java::v763::DescribeItem(grid[4]).map;
-                if (const auto map = game.serverUi.maps.find(id); map != game.serverUi.maps.end()) {
+                if (const auto map = game.ServerUi().maps.find(id); map != game.ServerUi().maps.end()) {
                     expandable = map->second.javaScale < 4;
                     for (const auto& icon : map->second.javaIcons) {
                         if (icon.type == 8 || icon.type == 9)
@@ -130,8 +123,7 @@ namespace perlin {
     }
 
     void java::Screens::SetRecipeBookOpen(bool open) {
-        std::lock_guard lock(game.statusMutex);
-        if (!game.javaPlay.modern || !game.javaPlay.Transport())
+        if (!game.javaPlay.Transport() || !game.javaSession->Rules().reportsOpenBooks)
             return;
 
         auto& settings = game.javaPlay.state1201.book.settings;
@@ -144,7 +136,6 @@ namespace perlin {
     }
 
     void java::InventoryActions::FillRecipe(int index) {
-        std::lock_guard lock(game.statusMutex);
         auto& book = game.javaPlay.state1201.book;
         if (!game.javaPlay.Transport() || index < 0 || size_t(index) >= book.recipes.size())
             return;
@@ -180,17 +171,14 @@ namespace perlin {
             if (!modern::ReadStatistics(in, changes))
                 return false;
 
-            std::lock_guard lock(game.worldExtraMutex);
             for (const auto& [key, value] : changes)
                 game.javaPlay.statistics[key] = value;
 
             return true;
         }
 
-        case 0x10: {
-            std::lock_guard lock(game.javaPlay.chatMutex);
+        case 0x10:
             return game.javaPlay.state1201.commands.Read(in);
-        }
 
         case 0x15: {
             const auto name = modern::ItemName(in.Var());
@@ -208,14 +196,13 @@ namespace perlin {
             if (mode > 2 || !modern::ReadNames(in, names))
                 return false;
 
-            std::lock_guard lock(game.serverUi.tabMutex);
             if (mode == 2) {
-                game.serverUi.chatCompletions = std::move(names);
+                game.ServerUi().chatCompletions = std::move(names);
             } else if (mode == 0) {
-                game.serverUi.chatCompletions.insert(names.begin(), names.end());
+                game.ServerUi().chatCompletions.insert(names.begin(), names.end());
             } else {
                 for (const auto& name : names)
-                    game.serverUi.chatCompletions.erase(name);
+                    game.ServerUi().chatCompletions.erase(name);
             }
 
             return true;
@@ -223,7 +210,6 @@ namespace perlin {
 
         case 0x17: {
             const auto name = in.String();
-            std::lock_guard lock(game.worldExtraMutex);
             if (name == "minecraft:brand")
                 return game.javaPlay.plugins.Read("MC|Brand", in);
 
@@ -243,7 +229,6 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            std::lock_guard lock(game.statusMutex);
             if (window == game.javaPlay.inventory.window)
                 game.javaPlay.state1201.book.ghost = std::move(recipe);
 
@@ -263,20 +248,16 @@ namespace perlin {
         case 0x3d: {
             bool open;
             bool filtering;
-            {
-                std::lock_guard lock(game.statusMutex);
-                if (!game.javaPlay.state1201.book.Update(in))
-                    return false;
+            if (!game.javaPlay.state1201.book.Update(in))
+                return false;
 
-                open = game.javaPlay.state1201.book.settings[0] != 0;
-                filtering = game.javaPlay.state1201.book.settings[1] != 0;
-            }
+            open = game.javaPlay.state1201.book.settings[0] != 0;
+            filtering = game.javaPlay.state1201.book.settings[1] != 0;
 
-            std::lock_guard lock(game.serverUi.mutex);
-            game.serverUi.inventoryUiOptions.layout = open ? 2 : 1;
-            game.serverUi.inventoryUiOptions.craftingLayout = game.serverUi.inventoryUiOptions.layout;
-            game.serverUi.inventoryUiOptions.filtering = filtering;
-            ++game.serverUi.inventoryUiOptions.serial;
+            game.ServerUi().inventoryUiOptions.layout = open ? 2 : 1;
+            game.ServerUi().inventoryUiOptions.craftingLayout = game.ServerUi().inventoryUiOptions.layout;
+            game.ServerUi().inventoryUiOptions.filtering = filtering;
+            ++game.ServerUi().inventoryUiOptions.serial;
             return true;
         }
 
@@ -285,7 +266,6 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            std::lock_guard lock(game.worldExtraMutex);
             game.javaPlay.state1201.advancementTab = std::move(tab);
             game.javaPlay.advancementTree.reset();
             return true;
@@ -293,16 +273,12 @@ namespace perlin {
 
         case 0x69: {
             std::vector<java::v763::AdvancementNotice> notices;
-            {
-                std::lock_guard lock(game.worldExtraMutex);
-                if (!game.javaPlay.state1201.ReadAdvancements(in, &notices))
-                    return false;
+            if (!game.javaPlay.state1201.ReadAdvancements(in, &notices))
+                return false;
 
-                game.javaPlay.advancementTree.reset();
-            }
+            game.javaPlay.advancementTree.reset();
 
             using java::v763::AdvancementFrame;
-            std::lock_guard lock(game.serverUi.mutex);
             for (auto& notice : notices) {
                 std::string title = "Advancement Made!";
                 if (notice.frame == AdvancementFrame::Challenge)
@@ -310,9 +286,9 @@ namespace perlin {
                 else if (notice.frame == AdvancementFrame::Goal)
                     title = "Goal Reached!";
 
-                game.serverUi.toasts.push_back({std::move(title), std::move(notice.title)});
-                if (game.serverUi.toasts.size() > 8)
-                    game.serverUi.toasts.pop_front();
+                game.ServerUi().toasts.push_back({std::move(title), std::move(notice.title)});
+                if (game.ServerUi().toasts.size() > 8)
+                    game.ServerUi().toasts.pop_front();
             }
 
             return true;
@@ -337,7 +313,6 @@ namespace perlin {
             for (const auto& recipe : next.recipes)
                 outputs.push_back(game.javaInventory.DescribeItem(recipe.result));
 
-            std::lock_guard lock(game.statusMutex);
             game.javaPlay.recipeOutputs = std::move(outputs);
             game.javaPlay.state1201.book.recipes = std::move(next.recipes);
             game.javaPlay.state1201.book.ghost.clear();
@@ -345,7 +320,6 @@ namespace perlin {
         }
 
         case 0x6e: {
-            std::scoped_lock lock(game.statusMutex, game.worldExtraMutex);
             return game.javaPlay.state1201.ReadTags(in);
         }
 

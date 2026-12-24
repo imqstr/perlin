@@ -11,7 +11,7 @@
 #include <miniz.h>
 
 #include "util/Paths.hpp"
-#include "client/systems/model/LocalActor.hpp"
+#include "client/systems/actor/LocalActor.hpp"
 
 namespace perlin::replay {
     namespace fs = std::filesystem;
@@ -88,11 +88,15 @@ namespace perlin::replay {
             return static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 |
                    static_cast<uint32_t>(p[2]) << 16 | static_cast<uint32_t>(p[3]) << 24;
         }
-        int64_t NowTicks() {
+        // Recording follows elapsed real time, independently of the virtual
+        // clock used to play a recording back.
+        int64_t RecordingClockMs() {
             return std::chrono::duration_cast<std::chrono::milliseconds>(
                        std::chrono::steady_clock::now().time_since_epoch())
                 .count();
         }
+        constexpr size_t kRecordingFlushBytes = 4u << 20;
+        constexpr uint32_t kRecordingFlushMs = 15000;
         constexpr size_t kChunkByteCap = 384u << 20;
         constexpr size_t kListByteCap = 24u << 20;
         constexpr size_t kBlockUpdateCap = 120000;
@@ -158,6 +162,8 @@ namespace perlin::replay {
         j.Set("server", json::Value(server));
         j.Set("gameVersion", json::Value(gameVersion));
         j.Set("playerName", json::Value(playerName));
+        if (!playerUuid.empty())
+            j.Set("playerUuid", json::Value(playerUuid));
         j.Set("perlinVersion", json::Value(perlinVersion));
         j.Set("protocol", json::Value(protocol));
         j.Set("createdUnix", json::Value(static_cast<double>(createdUnix)));
@@ -212,6 +218,7 @@ namespace perlin::replay {
         m.server = str("server");
         m.gameVersion = str("gameVersion");
         m.playerName = str("playerName");
+        m.playerUuid = str("playerUuid");
         m.perlinVersion = str("perlinVersion");
         m.protocol = static_cast<int>(num("protocol"));
         m.createdUnix = static_cast<int64_t>(num("createdUnix"));
@@ -248,25 +255,32 @@ namespace perlin::replay {
         return true;
     }
 
-    void EncodeRecord(const Record& r, std::vector<uint8_t>& out) {
-        out.push_back(static_cast<uint8_t>(r.dir));
-        PutU32(out, r.timeMs);
-        PutU32(out, r.id);
-        PutU32(out, static_cast<uint32_t>(r.body.size()));
-        out.insert(out.end(), r.body.begin(), r.body.end());
+    void EncodeRecord(const Record& record, std::vector<uint8_t>& out) {
+        out.push_back(static_cast<uint8_t>(record.dir));
+        PutU32(out, record.timeMs);
+        PutU32(out, record.id);
+        PutU32(out, static_cast<uint32_t>(record.body.size()));
+        out.insert(out.end(), record.body.begin(), record.body.end());
     }
 
     size_t DecodeRecord(const uint8_t* data, size_t size, Record& out) {
-        if (size < 13)
+        constexpr size_t kTimeOffset = 1;
+        constexpr size_t kIdOffset = kTimeOffset + sizeof(uint32_t);
+        constexpr size_t kLengthOffset = kIdOffset + sizeof(uint32_t);
+        constexpr size_t kHeaderSize = kLengthOffset + sizeof(uint32_t);
+        if (size < kHeaderSize)
             return 0;
-        const uint32_t len = GetU32(data + 9);
-        if (size < 13 + static_cast<size_t>(len))
+        const uint32_t length = GetU32(data + kLengthOffset);
+        if (size < kHeaderSize + static_cast<size_t>(length))
             return 0;
-        out.dir = data[0] == 2 ? Dir::Snapshot : (data[0] ? Dir::ToServer : Dir::ToClient);
-        out.timeMs = GetU32(data + 1);
-        out.id = GetU32(data + 5);
-        out.body.assign(data + 13, data + 13 + len);
-        return 13 + static_cast<size_t>(len);
+        if (data[0] == static_cast<uint8_t>(Dir::Snapshot))
+            out.dir = Dir::Snapshot;
+        else
+            out.dir = data[0] ? Dir::ToServer : Dir::ToClient;
+        out.timeMs = GetU32(data + kTimeOffset);
+        out.id = GetU32(data + kIdOffset);
+        out.body.assign(data + kHeaderSize, data + kHeaderSize + length);
+        return kHeaderSize + static_cast<size_t>(length);
     }
 
     bool IsHandshakePacket(uint32_t id) {
@@ -317,7 +331,21 @@ namespace perlin::replay {
         return chunkBytes + joinBytes + listBytes;
     }
 
+    // Where the slot the player selected is kept, apart from the equipment the server announces.
+    static constexpr std::pair<uint32_t, uint64_t> kSelectedSlot{kMobEquipment, ~uint64_t{0}};
+
+    // The server never repeats that slot, so a recording would start on another one.
+    void StateCache::OnToServer(uint32_t id, const std::vector<uint8_t>& body) {
+        if (id != kMobEquipment)
+            return;
+        std::lock_guard<std::mutex> lk(mutex);
+        latest[kSelectedSlot] = {++seq, id, body};
+    }
+
     void StateCache::OnToClient(uint32_t id, const std::vector<uint8_t>& body) {
+        constexpr uint64_t kActorUpdateStride = 131;
+        constexpr uint64_t kWindowStride = 4096;
+        constexpr uint8_t kPlayerSpawn = 3;
         if (IsHandshakePacket(id))
             return;
         std::lock_guard<std::mutex> lk(mutex);
@@ -358,10 +386,10 @@ namespace perlin::replay {
                 return;
             }
         }
-        Entry e;
-        e.seq = ++seq;
-        e.id = id;
-        e.body = body;
+        Entry entry;
+        entry.seq = ++seq;
+        entry.id = id;
+        entry.body = body;
         if (id == entity::kLocalActorRecord) {
             uint64_t actorId = 0;
             bool removed = false;
@@ -371,19 +399,25 @@ namespace perlin::replay {
             if (removed)
                 localActors.erase(actorId);
             else if (localActors.contains(actorId) || localActors.size() < entity::kLocalActorLimit)
-                localActors[actorId] = std::move(e);
+                localActors[actorId] = std::move(entry);
             return;
         }
         if (!joined) {
             joinBytes += body.size();
-            join.push_back(std::move(e));
-            if (id == kPlayStatus && body.size() >= 4 && body[3] == 3)
+            join.push_back(std::move(entry));
+            if (id == kPlayStatus && body.size() >= 4 && body[3] == kPlayerSpawn)
                 joined = true;
             else if (id == kLevelChunk || id == kSubChunk || id == kNetworkChunkPublisher)
                 joined = true;
             return;
         }
         size_t pos = 0;
+        const auto storeChunk = [&](const auto& key) {
+            if (const auto previous = chunks.find(key); previous != chunks.end())
+                chunkBytes -= previous->second.body.size();
+            chunkBytes += body.size();
+            chunks[key] = std::move(entry);
+        };
         switch (id) {
         case kChangeDimension:
             chunks.clear();
@@ -391,7 +425,9 @@ namespace perlin::replay {
             blockUpdates.clear();
             entities.clear();
             localActors.clear();
-            latest.clear();
+            std::erase_if(latest, [](const auto& update) {
+                return update.first != kSelectedSlot;
+            });
             for (size_t i = 0; i < join.size();) {
                 if (join[i].id == kLevelChunk || join[i].id == kSubChunk) {
                     joinBytes -= join[i].body.size();
@@ -399,42 +435,34 @@ namespace perlin::replay {
                 } else
                     i++;
             }
-            singletons[id] = std::move(e);
+            singletons[id] = std::move(entry);
             return;
         case kLevelChunk: {
             uint64_t x = 0, z = 0, dim = 0;
             if (!ReadZigZag(body, pos, x) || !ReadZigZag(body, pos, z) || !ReadZigZag(body, pos, dim))
                 return;
-            // Opposite signed coordinates could collide under the old XOR key.
+            // Keep the dimension and both signed coordinates distinct.
             const auto key = std::tuple{id, dim, x, z};
-            auto it = chunks.find(key);
-            if (it != chunks.end())
-                chunkBytes -= it->second.body.size();
-            chunkBytes += body.size();
-            chunks[key] = std::move(e);
+            storeChunk(key);
             break;
         }
         case kSubChunk: {
             const uint64_t fingerprint = std::hash<std::string_view>{}(
                 std::string_view(reinterpret_cast<const char*>(body.data()), body.size()));
             const auto key = std::tuple{id, fingerprint, uint64_t{0}, uint64_t{0}};
-            auto it = chunks.find(key);
-            if (it != chunks.end())
-                chunkBytes -= it->second.body.size();
-            chunkBytes += body.size();
-            chunks[key] = std::move(e);
+            storeChunk(key);
             break;
         }
         case kUpdateBlock:
         case kUpdateBlockSynced:
         case kUpdateSubChunkBlocks:
-            blockUpdates.push_back(std::move(e));
+            blockUpdates.push_back(std::move(entry));
             if (blockUpdates.size() > kBlockUpdateCap)
                 blockUpdates.pop_front();
             return;
         case kPlayerList:
             listBytes += body.size();
-            playerLists.push_back(std::move(e));
+            playerLists.push_back(std::move(entry));
             while (listBytes > kListByteCap && playerLists.size() > 1) {
                 listBytes -= playerLists.front().body.size();
                 playerLists.pop_front();
@@ -445,22 +473,23 @@ namespace perlin::replay {
             uint64_t unique = 0, runtime = 0;
             if (!ReadZigZag(body, pos, unique) || !ReadVarU(body, pos, runtime))
                 return;
-            e.unique = unique;
-            e.runtime = runtime;
-            entities[runtime] = std::move(e);
+            entry.unique = unique;
+            entry.runtime = runtime;
+            entities[runtime] = std::move(entry);
             return;
         }
         case kAddPlayer: {
-            pos = 16;
+            constexpr size_t kUuidBytes = 16;
+            pos = kUuidBytes;
             uint64_t nameLen = 0, runtime = 0;
-            if (body.size() < 17 || !ReadVarU(body, pos, nameLen))
+            if (body.size() < kUuidBytes + 1 || !ReadVarU(body, pos, nameLen))
                 return;
             pos += static_cast<size_t>(nameLen);
             if (!ReadVarU(body, pos, runtime))
                 return;
-            e.unique = runtime;
-            e.runtime = runtime;
-            entities[runtime] = std::move(e);
+            entry.unique = runtime;
+            entry.runtime = runtime;
+            entities[runtime] = std::move(entry);
             return;
         }
         case kRemoveActor: {
@@ -468,11 +497,11 @@ namespace perlin::replay {
             if (!ReadZigZag(body, pos, unique))
                 return;
             std::vector<uint64_t> doomed;
-            for (const auto& [rt, en] : entities)
-                if (en.unique == unique || rt == unique)
-                    doomed.push_back(rt);
-            for (uint64_t rt : doomed)
-                DropEntity(rt);
+            for (const auto& [runtimeId, actor] : entities)
+                if (actor.unique == unique || runtimeId == unique)
+                    doomed.push_back(runtimeId);
+            for (uint64_t runtimeId : doomed)
+                DropEntity(runtimeId);
             return;
         }
         case kSetActorData:
@@ -487,12 +516,13 @@ namespace perlin::replay {
             uint64_t runtime = 0;
             if (!ReadVarU(body, pos, runtime))
                 return;
-            e.runtime = runtime;
-            e.unique = 1;
-            uint64_t sub = 0;
+            entry.runtime = runtime;
+            // In latest, unique marks actor updates for removal by DropEntity.
+            entry.unique = 1;
+            uint64_t effectKey = 0;
             if (id == kMobEffect && pos + 1 < body.size())
-                sub = body[pos + 1];
-            latest[{id, runtime * 131 + sub}] = std::move(e);
+                effectKey = body[pos + 1];
+            latest[{id, runtime * kActorUpdateStride + effectKey}] = std::move(entry);
             return;
         }
         case kPlayerHotbar:
@@ -504,8 +534,8 @@ namespace perlin::replay {
             uint64_t slot = 0;
             if (id == kInventorySlot)
                 ReadVarU(body, pos, slot);
-            e.unique = 0;
-            latest[{id, window * 4096 + slot}] = std::move(e);
+            entry.unique = 0;
+            latest[{id, window * kWindowStride + slot}] = std::move(entry);
             return;
         }
         case kSetTime:
@@ -515,7 +545,7 @@ namespace perlin::replay {
         case kGameRulesChanged:
         case kNetworkChunkPublisher:
         case kPlayStatus:
-            singletons[id] = std::move(e);
+            singletons[id] = std::move(entry);
             return;
         default:
             return;
@@ -533,58 +563,50 @@ namespace perlin::replay {
     std::vector<Record> StateCache::Snapshot() const {
         std::lock_guard<std::mutex> lk(mutex);
         std::vector<const Entry*> ordered;
-        auto add = [&](const Entry& e) {
-            ordered.push_back(&e);
+        const auto add = [&](const Entry& entry) {
+            ordered.push_back(&entry);
         };
-        for (const Entry& e : join)
-            add(e);
+        for (const Entry& entry : join)
+            add(entry);
         if (auto it = singletons.find(kChangeDimension); it != singletons.end())
             add(it->second);
-        for (const auto& [id, e] : singletons)
+        for (const auto& [id, entry] : singletons)
             if (id != kChangeDimension)
-                add(e);
-        for (const Entry& e : playerLists)
-            add(e);
+                add(entry);
+        for (const Entry& entry : playerLists)
+            add(entry);
+        // Preserve packet order within each phase. Block updates follow
+        // their chunks, and actor state follows the corresponding spawns.
+        const auto earlier = [](const Entry* a, const Entry* b) {
+            return a->seq < b->seq;
+        };
+        const auto appendBySequence = [&](const auto& entries, std::vector<const Entry*>& phase) {
+            phase.reserve(entries.size());
+            for (const auto& [key, entry] : entries)
+                phase.push_back(&entry);
+            std::ranges::sort(phase, earlier);
+            for (const Entry* entry : phase)
+                add(*entry);
+        };
         std::vector<const Entry*> chunkOrder;
-        chunkOrder.reserve(chunks.size());
-        for (const auto& [k, e] : chunks)
-            chunkOrder.push_back(&e);
-        std::ranges::sort(chunkOrder, [](const Entry* a, const Entry* b) {
-            return a->seq < b->seq;
-        });
-        for (const Entry* e : chunkOrder)
-            add(*e);
-        for (const Entry& e : blockUpdates)
-            add(e);
-        std::vector<const Entry*> ents;
-        ents.reserve(entities.size());
-        for (const auto& [k, e] : entities)
-            ents.push_back(&e);
-        std::ranges::sort(ents, [](const Entry* a, const Entry* b) {
-            return a->seq < b->seq;
-        });
-        for (const Entry* e : ents)
-            add(*e);
-        std::vector<const Entry*> lat;
-        lat.reserve(latest.size());
-        for (const auto& [k, e] : latest)
-            lat.push_back(&e);
-        std::ranges::sort(lat, [](const Entry* a, const Entry* b) {
-            return a->seq < b->seq;
-        });
-        for (const Entry* e : lat)
-            add(*e);
-        for (const auto& [id, e] : localActors)
-            add(e);
+        appendBySequence(chunks, chunkOrder);
+        for (const Entry& entry : blockUpdates)
+            add(entry);
+        std::vector<const Entry*> entityOrder;
+        appendBySequence(entities, entityOrder);
+        std::vector<const Entry*> updateOrder;
+        appendBySequence(latest, updateOrder);
+        for (const auto& [id, entry] : localActors)
+            add(entry);
         std::vector<Record> out;
         out.reserve(ordered.size());
-        for (const Entry* e : ordered) {
-            Record r;
-            r.dir = Dir::ToClient;
-            r.timeMs = 0;
-            r.id = e->id;
-            r.body = e->body;
-            out.push_back(std::move(r));
+        for (const Entry* entry : ordered) {
+            Record record;
+            record.dir = Dir::ToClient;
+            record.timeMs = 0;
+            record.id = entry->id;
+            record.body = entry->body;
+            out.push_back(std::move(record));
         }
         return out;
     }
@@ -596,11 +618,12 @@ namespace perlin::replay {
 
     uint32_t Recorder::ElapsedMs() const {
         std::lock_guard<std::mutex> lk(mutex);
-        return active ? static_cast<uint32_t>(NowTicks() - startTick) : meta.durationMs;
+        return active ? static_cast<uint32_t>(RecordingClockMs() - startedAtMs) : meta.durationMs;
     }
 
-    bool Recorder::Start(const std::string& workDir, Metadata m, const std::vector<Record>& snapshot,
-                         std::string& error, SnapshotProvider prov, uint32_t period, size_t maxBytes) {
+    bool Recorder::Start(const std::string& workDir, Metadata metadata, const std::vector<Record>& snapshot,
+                         std::string& error, SnapshotProvider snapshotProvider, uint32_t periodMs,
+                         size_t snapshotByteLimit) {
         std::lock_guard<std::mutex> lk(mutex);
         if (active)
             return false;
@@ -612,7 +635,7 @@ namespace perlin::replay {
             return false;
         }
         dir = workDir;
-        meta = std::move(m);
+        meta = std::move(metadata);
         meta.chunks.clear();
         meta.markers.clear();
         chunkInfos.clear();
@@ -620,19 +643,19 @@ namespace perlin::replay {
         bufferRecords = 0;
         bufferStartMs = lastMs = 0;
         bytesTotal = 0;
-        provider = std::move(prov);
-        periodicMs = period;
-        maxSnapshotBytes = maxBytes;
-        nextSnapshotMs = period;
+        provider = std::move(snapshotProvider);
+        periodicMs = periodMs;
+        maxSnapshotBytes = snapshotByteLimit;
+        nextSnapshotMs = periodMs;
         nextChunkSnapshot = false;
-        startTick = NowTicks();
+        startedAtMs = RecordingClockMs();
         {
-            std::ofstream pm(dir + "/pending.json", std::ios::binary);
+            std::ofstream pendingMetadata(dir + "/pending.json", std::ios::binary);
             const std::string text = meta.ToJson().Dump(2);
-            pm.write(text.data(), static_cast<std::streamsize>(text.size()));
+            pendingMetadata.write(text.data(), static_cast<std::streamsize>(text.size()));
         }
-        for (const Record& r : snapshot) {
-            EncodeRecord(r, buffer);
+        for (const Record& record : snapshot) {
+            EncodeRecord(record, buffer);
             bufferRecords++;
         }
         FlushLocked();
@@ -643,47 +666,47 @@ namespace perlin::replay {
     void Recorder::FlushLocked() {
         if (buffer.empty() && bufferRecords == 0)
             return;
-        ChunkInfo ci;
-        ci.file = "chunk_" + std::to_string(chunkInfos.size()) + ".bin";
-        ci.startMs = bufferStartMs;
-        ci.endMs = lastMs;
-        ci.records = bufferRecords;
-        ci.snapshot = nextChunkSnapshot;
+        ChunkInfo chunk;
+        chunk.file = "chunk_" + std::to_string(chunkInfos.size()) + ".bin";
+        chunk.startMs = bufferStartMs;
+        chunk.endMs = lastMs;
+        chunk.records = bufferRecords;
+        chunk.snapshot = nextChunkSnapshot;
         nextChunkSnapshot = false;
-        std::ofstream out(dir + "/" + ci.file, std::ios::binary);
+        std::ofstream out(dir + "/" + chunk.file, std::ios::binary);
         out.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
         bytesTotal += buffer.size();
-        chunkInfos.push_back(std::move(ci));
+        chunkInfos.push_back(std::move(chunk));
         buffer.clear();
         bufferRecords = 0;
         bufferStartMs = lastMs;
     }
 
-    void Recorder::Push(Dir d, uint32_t id, const std::vector<uint8_t>& body, bool preserveInjected) {
-        if (!preserveInjected && d == Dir::ToClient && IsHandshakePacket(id))
+    void Recorder::Push(Dir direction, uint32_t id, const std::vector<uint8_t>& body, bool preserveInjected) {
+        if (!preserveInjected && direction == Dir::ToClient && IsHandshakePacket(id))
             return;
         std::lock_guard<std::mutex> lk(mutex);
         if (!active)
             return;
-        Record r;
-        r.dir = d;
-        r.timeMs = static_cast<uint32_t>(NowTicks() - startTick);
-        r.id = id;
-        r.body = body;
-        lastMs = std::max(lastMs, r.timeMs);
-        if (provider && periodicMs && r.timeMs >= nextSnapshotMs) {
-            nextSnapshotMs = r.timeMs + periodicMs;
-            std::vector<Record> snap = provider();
+        Record record;
+        record.dir = direction;
+        record.timeMs = static_cast<uint32_t>(RecordingClockMs() - startedAtMs);
+        record.id = id;
+        record.body = body;
+        lastMs = std::max(lastMs, record.timeMs);
+        if (provider && periodicMs && record.timeMs >= nextSnapshotMs) {
+            nextSnapshotMs = record.timeMs + periodicMs;
+            std::vector<Record> checkpoint = provider();
             size_t bytes = 0;
-            for (const Record& s : snap)
-                bytes += s.body.size();
-            if (!snap.empty() && (!maxSnapshotBytes || bytes <= maxSnapshotBytes)) {
+            for (const Record& snapshotRecord : checkpoint)
+                bytes += snapshotRecord.body.size();
+            if (!checkpoint.empty() && (!maxSnapshotBytes || bytes <= maxSnapshotBytes)) {
                 FlushLocked();
-                bufferStartMs = r.timeMs;
-                for (Record& s : snap) {
-                    s.dir = Dir::Snapshot;
-                    s.timeMs = r.timeMs;
-                    EncodeRecord(s, buffer);
+                bufferStartMs = record.timeMs;
+                for (Record& snapshotRecord : checkpoint) {
+                    snapshotRecord.dir = Dir::Snapshot;
+                    snapshotRecord.timeMs = record.timeMs;
+                    EncodeRecord(snapshotRecord, buffer);
                     bufferRecords++;
                 }
                 nextChunkSnapshot = true;
@@ -691,10 +714,10 @@ namespace perlin::replay {
             }
         }
         if (bufferRecords == 0)
-            bufferStartMs = r.timeMs;
-        EncodeRecord(r, buffer);
+            bufferStartMs = record.timeMs;
+        EncodeRecord(record, buffer);
         bufferRecords++;
-        if (buffer.size() > (4u << 20) || r.timeMs - bufferStartMs > 15000)
+        if (buffer.size() > kRecordingFlushBytes || record.timeMs - bufferStartMs > kRecordingFlushMs)
             FlushLocked();
     }
 
@@ -702,10 +725,10 @@ namespace perlin::replay {
         std::lock_guard<std::mutex> lk(mutex);
         if (!active)
             return;
-        Marker m;
-        m.timeMs = static_cast<uint32_t>(NowTicks() - startTick);
-        m.name = name;
-        meta.markers.push_back(std::move(m));
+        Marker marker;
+        marker.timeMs = static_cast<uint32_t>(RecordingClockMs() - startedAtMs);
+        marker.name = name;
+        meta.markers.push_back(std::move(marker));
     }
 
     void Recorder::Abort() {
@@ -734,6 +757,8 @@ namespace perlin::replay {
         for (const ChunkInfo& c : meta.chunks)
             ok = ok && mz_zip_writer_add_file(&za, c.file.c_str(), (dir + "/" + c.file).c_str(), nullptr, 0,
                                               MZ_DEFAULT_LEVEL);
+        if (const std::string blobs = dir + "/" + kBlobFile; fs::exists(blobs, ec))
+            ok = ok && mz_zip_writer_add_file(&za, kBlobFile, blobs.c_str(), nullptr, 0, MZ_BEST_SPEED);
         if (!thumbnail.empty())
             ok = ok && mz_zip_writer_add_mem(&za, "thumbnail.png", thumbnail.data(), thumbnail.size(),
                                              MZ_NO_COMPRESSION);
@@ -761,7 +786,7 @@ namespace perlin::replay {
             return false;
         }
         active = false;
-        lastMs = std::max(lastMs, static_cast<uint32_t>(NowTicks() - startTick));
+        lastMs = std::max(lastMs, static_cast<uint32_t>(RecordingClockMs() - startedAtMs));
         FlushLocked();
         meta.chunks = chunkInfos;
         meta.durationMs = lastMs;
@@ -858,103 +883,88 @@ namespace perlin::replay {
         return std::string(data.begin(), data.end());
     }
 
+    bool Reader::ExtractFile(const std::string& name, const std::string& diskPath) {
+        if (!zip)
+            return false;
+        auto* holder = static_cast<ZipHolder*>(zip.get());
+        return mz_zip_reader_extract_file_to_file(&holder->za, name.c_str(), diskPath.c_str(), 0);
+    }
+
+    namespace {
+        template <class Replaced, class Append>
+        bool RewriteArchive(const std::string& path, Replaced replaced, Append append, std::string& error) {
+            ZipHolder source;
+            if (!mz_zip_reader_init_file(&source.za, path.c_str(), 0)) {
+                error = "cannot open " + path;
+                return false;
+            }
+            source.open = true;
+            const std::string temporary = path + ".tmp";
+            mz_zip_archive destination{};
+            if (!mz_zip_writer_init_file(&destination, temporary.c_str(), 0)) {
+                error = "cannot write " + temporary;
+                return false;
+            }
+            bool ok = true;
+            const mz_uint count = mz_zip_reader_get_num_files(&source.za);
+            for (mz_uint i = 0; i < count && ok; ++i) {
+                mz_zip_archive_file_stat entry;
+                if (!mz_zip_reader_file_stat(&source.za, i, &entry) || replaced(entry.m_filename))
+                    continue;
+                ok = mz_zip_writer_add_from_zip_reader(&destination, &source.za, i);
+            }
+            ok = ok && append(destination) && mz_zip_writer_finalize_archive(&destination);
+            mz_zip_writer_end(&destination);
+            std::error_code ec;
+            if (!ok) {
+                fs::remove(temporary, ec);
+                error = "failed to rewrite the archive";
+                return false;
+            }
+            // Release the source handle before replacing its path on Windows.
+            source.open = false;
+            mz_zip_reader_end(&source.za);
+            fs::remove(path, ec);
+            fs::rename(temporary, path, ec);
+            if (ec) {
+                error = ec.message();
+                return false;
+            }
+            return true;
+        }
+    }
+
     bool UpdateArchiveFile(const std::string& path, const std::string& name, const std::string& content,
                            std::string& error) {
-        ZipHolder src;
-        if (!mz_zip_reader_init_file(&src.za, path.c_str(), 0)) {
-            error = "cannot open " + path;
-            return false;
-        }
-        src.open = true;
-        const std::string tmp = path + ".tmp";
-        mz_zip_archive dst{};
-        if (!mz_zip_writer_init_file(&dst, tmp.c_str(), 0)) {
-            error = "cannot write " + tmp;
-            return false;
-        }
-        bool ok = true;
-        const mz_uint count = mz_zip_reader_get_num_files(&src.za);
-        for (mz_uint i = 0; i < count && ok; i++) {
-            mz_zip_archive_file_stat st;
-            if (!mz_zip_reader_file_stat(&src.za, i, &st))
-                continue;
-            if (name == st.m_filename)
-                continue;
-            ok = mz_zip_writer_add_from_zip_reader(&dst, &src.za, i);
-        }
-        if (ok && !content.empty())
-            ok = mz_zip_writer_add_mem(&dst, name.c_str(), content.data(), content.size(), MZ_DEFAULT_LEVEL);
-        ok = ok && mz_zip_writer_finalize_archive(&dst);
-        mz_zip_writer_end(&dst);
-        if (!ok) {
-            std::error_code ec;
-            fs::remove(tmp, ec);
-            error = "failed to rewrite the archive";
-            return false;
-        }
-        src.open = false;
-        mz_zip_reader_end(&src.za);
-        std::error_code ec;
-        fs::remove(path, ec);
-        fs::rename(tmp, path, ec);
-        if (ec) {
-            error = ec.message();
-            return false;
-        }
-        return true;
+        const auto replaced = [&](const char* entry) {
+            return name == entry;
+        };
+        const auto append = [&](mz_zip_archive& archive) {
+            return content.empty() || mz_zip_writer_add_mem(&archive, name.c_str(), content.data(),
+                                                            content.size(), MZ_DEFAULT_LEVEL);
+        };
+        return RewriteArchive(path, replaced, append, error);
     }
 
     bool AddArchiveFiles(const std::string& path, const std::vector<ArchiveAdd>& files, std::string& error) {
-        ZipHolder src;
-        if (!mz_zip_reader_init_file(&src.za, path.c_str(), 0)) {
-            error = "cannot open " + path;
-            return false;
-        }
-        src.open = true;
-        const std::string tmp = path + ".tmp";
-        mz_zip_archive dst{};
-        if (!mz_zip_writer_init_file(&dst, tmp.c_str(), 0)) {
-            error = "cannot write " + tmp;
-            return false;
-        }
-        bool ok = true;
-        const mz_uint count = mz_zip_reader_get_num_files(&src.za);
-        for (mz_uint i = 0; i < count && ok; i++) {
-            mz_zip_archive_file_stat st;
-            if (!mz_zip_reader_file_stat(&src.za, i, &st))
-                continue;
-            bool replaced = false;
-            for (const ArchiveAdd& f : files)
-                replaced = replaced || f.name == st.m_filename;
-            if (!replaced)
-                ok = mz_zip_writer_add_from_zip_reader(&dst, &src.za, i);
-        }
-        for (const ArchiveAdd& f : files) {
-            if (!ok)
-                break;
-            if (!f.diskPath.empty())
-                ok = mz_zip_writer_add_file(&dst, f.name.c_str(), f.diskPath.c_str(), nullptr, 0,
-                                            MZ_NO_COMPRESSION);
-            else
-                ok = mz_zip_writer_add_mem(&dst, f.name.c_str(), f.content.data(), f.content.size(),
-                                           MZ_DEFAULT_LEVEL);
-        }
-        ok = ok && mz_zip_writer_finalize_archive(&dst);
-        mz_zip_writer_end(&dst);
-        std::error_code ec;
-        if (!ok) {
-            fs::remove(tmp, ec);
-            error = "failed to rewrite the archive";
-            return false;
-        }
-        src.open = false;
-        mz_zip_reader_end(&src.za);
-        fs::remove(path, ec);
-        fs::rename(tmp, path, ec);
-        if (ec) {
-            error = ec.message();
-            return false;
-        }
-        return true;
+        const auto replaced = [&](const char* entry) {
+            return std::ranges::any_of(files, [&](const ArchiveAdd& file) {
+                return file.name == entry;
+            });
+        };
+        const auto append = [&](mz_zip_archive& archive) {
+            for (const ArchiveAdd& file : files) {
+                if (!file.diskPath.empty()) {
+                    if (!mz_zip_writer_add_file(&archive, file.name.c_str(), file.diskPath.c_str(), nullptr,
+                                                0, MZ_NO_COMPRESSION))
+                        return false;
+                } else if (!mz_zip_writer_add_mem(&archive, file.name.c_str(), file.content.data(),
+                                                  file.content.size(), MZ_DEFAULT_LEVEL)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        return RewriteArchive(path, replaced, append, error);
     }
 }

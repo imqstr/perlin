@@ -21,14 +21,24 @@ namespace perlin::screen {
         Claim Update(Frame& frame) override {
             return update ? update(frame) : Claim::None;
         }
+        void Leave(GameSession*) override {
+            if (leave)
+                leave();
+        }
 
         UpdateFn update;
         OpenFn isOpen;
+        std::function<void()> leave;
     };
 
     class OverlayScreen : public CallbackScreen {
     public:
         using CallbackScreen::CallbackScreen;
+
+        void Leave(GameSession*) override {
+            leftDown = false;
+            signature.clear();
+        }
 
         bool leftDown = false;
         std::string signature;

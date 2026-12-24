@@ -1,26 +1,27 @@
 #include "client/systems/entity/EntityView.hpp"
+#include "client/systems/entity/HeldItemView.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/model/ProjectileMotion.hpp"
+#include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
+#include <span>
 #include <string_view>
 #include "client/systems/attachable/AnimationStyle.hpp"
-#include "client/systems/model/SpearTiming.hpp"
+#include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/entity/NametagGlyphMesh.hpp"
-#include "client/systems/model/ClassicVisuals.hpp"
+#include "client/systems/actor/ClassicVisuals.hpp"
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/entity/EntityColor.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/entity/CapeGeometry.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
 
 #include <cstdio>
-#include "util/Env.hpp"
 #include "util/SimClock.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
-#include "client/systems/entity/EntityScale.hpp"
+#include "client/systems/actor/EntityScale.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/sprites/ItemData.hpp"
@@ -37,17 +38,16 @@
 #include <algorithm>
 #include <map>
 #include <string>
-#include <unordered_set>
+#include <unordered_map>
 #include <deque>
 #include <cmath>
 #include <ranges>
 #include <cstdlib>
 #include <cstring>
-#include <iostream>
 #include "util/Log.hpp"
 #include "client/systems/resources/Brand.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include "client/systems/sprites/PerlinBadge.hpp"
+#include "client/systems/sprites/ClientBadge.hpp"
 #include "util/Strings.hpp"
 #include "util/Angles.hpp"
 
@@ -73,34 +73,87 @@ namespace perlin::entity {
             }
         }
 
-        void SplitEmissive(Texture& t, bool eyes) {
-            for (size_t i = 3; i < t.pixels.size(); i += 4) {
-                uint8_t& a = t.pixels[i];
-                const bool glow = a > 0 && a < 255;
-                a = glow ? 255 : eyes ? 0 : a;
+        enum class HeldKind : uint8_t {
+            Other,
+            Bow,
+            Crossbow,
+            Spear,
+            Shield,
+            Trident,
+            Spyglass,
+            GoatHorn,
+            Brush,
+            HeavyCore
+        };
+
+        HeldKind HeldKindOf(std::string_view item) {
+            static const std::unordered_map<std::string_view, HeldKind> kinds{
+                {"minecraft:bow", HeldKind::Bow},           {"minecraft:crossbow", HeldKind::Crossbow},
+                {"minecraft:shield", HeldKind::Shield},     {"minecraft:trident", HeldKind::Trident},
+                {"minecraft:spyglass", HeldKind::Spyglass}, {"minecraft:goat_horn", HeldKind::GoatHorn},
+                {"minecraft:brush", HeldKind::Brush},       {"minecraft:heavy_core", HeldKind::HeavyCore},
+            };
+            if (const auto known = kinds.find(item); known != kinds.end())
+                return known->second;
+            return item.ends_with("_spear") ? HeldKind::Spear : HeldKind::Other;
+        }
+
+        std::optional<glm::mat4> NativeAttachment(HeldKind kind, bool main, bool left, bool inUse,
+                                                  bool scoped) {
+            switch (kind) {
+            case HeldKind::Bow:
+                return bedrock::BowAttachmentTransform(left);
+            case HeldKind::Crossbow:
+                return bedrock::CrossbowAttachmentTransform(left);
+            case HeldKind::Shield:
+                return bedrock::ShieldAttachmentTransform(main, left);
+            case HeldKind::Trident:
+                return bedrock::TridentAttachmentTransform(inUse, left);
+            case HeldKind::Spyglass:
+                return bedrock::SpyglassAttachmentTransform(scoped, left);
+            default:
+                return std::nullopt;
             }
         }
     }
-    namespace {
-
-        bool FacesCamera(const std::string& type) {
-            return type == "minecraft:snowball" || type == "minecraft:egg" ||
-                   type == "minecraft:ender_pearl" || type == "minecraft:splash_potion" ||
-                   type == "minecraft:lingering_potion" || type == "minecraft:xp_bottle" ||
-                   type == "minecraft:fireball" || type == "minecraft:small_fireball" ||
-                   type == "minecraft:dragon_fireball" || type == "minecraft:eye_of_ender_signal" ||
-                   type == "minecraft:fishing_hook";
+    void EntityRenderer::Layer::MeasureSkin() const {
+        if (skinBoundsReady)
+            return;
+        skinBoundsReady = true;
+        glm::vec3 lo(0.0f), hi(0.0f);
+        bool any = false;
+        for (size_t b = 0; b < skin->boxes.size() && b < bones.size(); b++) {
+            const attachable::SkinBox& box = skin->boxes[b];
+            const glm::mat4& m = bones[b];
+            if (!box.used || m[3][3] == 0.0f)
+                continue;
+            // Each output axis reaches its extrema at the sum of the
+            // independent column extrema, including mirrored bones.
+            glm::vec3 lower(m[3]), upper(m[3]);
+            for (int axis = 0; axis < 3; ++axis) {
+                const glm::vec3 a = glm::vec3(m[axis]) * box.lo[axis];
+                const glm::vec3 b = glm::vec3(m[axis]) * box.hi[axis];
+                lower += glm::min(a, b);
+                upper += glm::max(a, b);
+            }
+            lo = any ? glm::min(lo, lower) : lower;
+            hi = any ? glm::max(hi, upper) : upper;
+            any = true;
         }
-
+        if (any) {
+            const glm::vec3 centre = (lo + hi) * 0.5f;
+            skinBounds = {centre.x, centre.y, centre.z, glm::length(hi - centre)};
+        }
     }
-    void EntityRenderer::Draw(const Entity& e, const View& v, std::span<const Layer> layers, float scale,
-                              const FrameIn& in, const FrameIn::ModStyle* style) {
-        static const glm::vec3 l0 = glm::normalize(glm::vec3(0.2f, 1.0f, -0.7f));
-        static const glm::vec3 l1 = glm::normalize(glm::vec3(-0.2f, 1.0f, 0.7f));
+
+    void EntityRenderer::Draw(const Entity& e, const ActorLook& look, const View& v,
+                              std::span<const Layer> layers, float scale, const FrameIn& in,
+                              const FrameIn::ModStyle* style) {
         const bool builtinPlayer = e.isPlayer && bedrock::UsePlayerPose(false, v.fp, in.bedrockAnimations);
+        const bool nativeActions = builtinPlayer && look.nativeActions;
         const ClientEntityDef* bd = builtinPlayer ? nullptr : assets.Entity(e.type);
         const bool billboard = bd && bd->billboard;
-        const bool faceCamera = !fpModel && (billboard || FacesCamera(e.type));
+        const bool faceCamera = !fpModel && (billboard || look.facesCamera);
 
         float toCameraYaw = 0.0f, toCameraPitch = 0.0f;
         if (faceCamera) {
@@ -111,25 +164,43 @@ namespace perlin::entity {
                 static_cast<float>(-std::atan2(d.y, std::max(flat, 1e-6)) * 180.0 / 3.14159265358979);
         }
         const bool mirrored = !fpModel;
+        const bool classicLook = anim::ClassicThirdPerson(in.bedrockAnimations);
         const float rotation = fpModel ? 180.0f : faceCamera ? -toCameraYaw : -v.yaw;
         const glm::mat4 mirrorZ =
             mirrored ? glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, -1.0f)) : glm::mat4(1.0f);
         const glm::mat4 tilt = faceCamera
                                    ? glm::rotate(glm::mat4(1.0f), toCameraPitch * kDeg, glm::vec3(1, 0, 0))
                                    : glm::mat4(1.0f);
-        const glm::mat3 rot =
-            glm::mat3(glm::rotate(glm::mat4(1.0f), rotation * kDeg, glm::vec3(0, 1, 0)) * tilt * mirrorZ);
-        glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(v.pos));
-        model = glm::rotate(model, rotation * kDeg, glm::vec3(0, 1, 0)) * tilt * mirrorZ;
-        if (v.deathTime > 0.0f) {
-            const float t = v.deathTime * 20.0f;
-            const float f = std::min(std::sqrt(std::max(0.0f, (t - 1.0f) / 20.0f * 1.6f)), 1.0f);
-            model = glm::translate(model, glm::vec3(0, 0.0f, 0));
-            model = glm::rotate(model, f * 90.0f * kDeg, glm::vec3(0, 0, 1));
+        const glm::mat4 orientation =
+            glm::rotate(glm::mat4(1.0f), rotation * kDeg, glm::vec3(0, 1, 0)) * tilt * mirrorZ;
+        glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(v.pos)) * orientation;
+        if (v.deathTime > 0.0f && v.deathFall != 0.0f) {
+            model = glm::rotate(model, java::Fallen(v.deathTime) * v.deathFall * kDeg, glm::vec3(0, 0, 1));
         }
-        const float bodyPitch = e.isPlayer ? java::PlayerBodyPitch(e.sleeping, v.glideTime, v.pitch) : 0.0f;
-        if (bodyPitch != 0.0f)
-            model = glm::rotate(model, bodyPitch * kDeg, glm::vec3(1, 0, 0));
+        const bool bedrockSleep = nativeActions && !v.fp && e.sleeping && e.bedDirection >= 0;
+        const bool riptide = nativeActions && !v.fp && e.Has(flag::SpinAttack);
+        const bool bedrockFlight =
+            nativeActions && e.Has(flag::Gliding) && !e.Has(flag::SpinAttack) && !e.sleeping;
+        const auto flight = bedrockFlight ? bedrock::GlidingRotation(v.glideTime, v.pitch, v.headYaw,
+                                                                     {v.glideVelocity.x, v.glideVelocity.z})
+                                          : bedrock::FlightRotation{};
+        const float bodyPitch = bedrockFlight ? flight.pitch
+                                : e.isPlayer && !bedrockSleep
+                                    ? java::PlayerBodyPitch(e.sleeping, v.glideTime, v.pitch)
+                                    : 0.0f;
+        glm::mat4 bodyRotation(1);
+        if (riptide) {
+            bodyRotation = bedrock::RiptideTransform(v.pitch, (v.now - v.born) * 20.0);
+        } else {
+            if (bodyPitch != 0.0f)
+                bodyRotation = glm::rotate(bodyRotation, bodyPitch * kDeg, glm::vec3(1, 0, 0));
+            if (flight.bank != 0.0f)
+                bodyRotation = glm::rotate(bodyRotation, flight.bank * kDeg, glm::vec3(0, 1, 0));
+        }
+        const bool rotateBody = riptide || bodyPitch != 0.0f || flight.bank != 0.0f;
+        if (rotateBody)
+            model *= bodyRotation;
+        glm::mat3 rot(riptide || bedrockFlight ? orientation * bodyRotation : orientation);
         if (e.isSelf && (in.ownPose.x != 0.0f || in.ownPose.y != 0.0f || in.ownPose.z != 0.0f)) {
             model = glm::translate(model, glm::vec3(0.0f, 0.9f, 0.0f));
             model = glm::rotate(model, in.ownPose.y * kDeg, glm::vec3(0, 1, 0));
@@ -137,14 +208,16 @@ namespace perlin::entity {
             model = glm::rotate(model, in.ownPose.z * kDeg, glm::vec3(0, 0, 1));
             model = glm::translate(model, glm::vec3(0.0f, -0.9f, 0.0f));
         }
-        if (e.type == "minecraft:arrow" || e.type == "minecraft:thrown_trident") {
+        if (look.lodges) {
             model = motion::OrientModel(model, e.type, v.pitch, scale, e.javaEdition);
-            if (anim::ClassicThirdPerson(in.bedrockAnimations) && e.arrowShakeTicks > 0)
+            if (classicLook && e.arrowShakeTicks > 0)
                 model = glm::rotate(model, classic::ArrowShake(e.arrowShakeTicks - in.partialTick) * kDeg,
                                     glm::vec3(1, 0, 0));
         }
         model = glm::scale(model,
                            glm::vec3(scale / 16.0f) * (style ? style->scale : glm::vec3(1.0f)) * v.axisScale);
+        if (!classicLook)
+            model = glm::translate(model, glm::vec3(0.0f, bedrock::kModelLift, 0.0f));
         glm::vec3 light(1.0f);
         if (in.light)
             light = in.light(v.pos + glm::dvec3(0.0, 1.0, 0.0));
@@ -161,18 +234,25 @@ namespace perlin::entity {
             const float dollRotation = dollFacing ? *dollFacing : rotation;
             model =
                 *dollModel * glm::rotate(glm::mat4(1.0f), dollRotation * kDeg, glm::vec3(0, 1, 0)) * mirrorZ;
-            if (dollLayer == UiLayer::HudDoll && bodyPitch != 0.0f)
-                model = glm::rotate(model, bodyPitch * kDeg, glm::vec3(1, 0, 0));
+            if (dollLayer == UiLayer::HudDoll && rotateBody)
+                model *= bodyRotation;
             model = glm::scale(model, glm::vec3(scale / 16.0f) * v.axisScale);
             light = glm::vec3(1.0f);
         }
-        const float hurt = in.HurtTint(v.hurtTimer);
+
+        if (in.bedrockStyle) {
+            rot = glm::mat3(model);
+            // The screen counts downwards.
+            if (dollModel)
+                rot = glm::mat3(glm::scale(glm::mat4(1.0f), glm::vec3(1, -1, 1))) * rot;
+        }
 
         // The common one-layer and already sorted models need no temporary
         // allocation or sort. Preserve the old stable blend order otherwise.
         const auto blendLess = [](const Layer& a, const Layer& b) {
             return static_cast<int>(a.material.blend) < static_cast<int>(b.material.blend);
         };
+        const bool cacheBody = e.isPlayer && !packLit && v.crowdPose.CanCacheBody(e);
         std::vector<const Layer*> ordered;
         if (!std::ranges::is_sorted(layers, blendLess)) {
             ordered.reserve(layers.size());
@@ -203,6 +283,8 @@ namespace perlin::entity {
             uint32_t eyesTexture = 0;
             if (texturePath == "#skin")
                 texture = TextureFor(e, "default");
+            else if (texturePath == "#persona_face")
+                texture = TextureFor(e, "persona_face");
             else if (texturePath == "#cape")
                 texture = TextureFor(e, "cape");
             else if (texturePath == "#capemodel")
@@ -212,62 +294,59 @@ namespace perlin::entity {
                 if (layer.material.colorMask)
                     std::snprintf(maskKey, sizeof(maskKey), "#mask%06x", layer.maskRgb & 0xFFFFFFu);
 
-                const auto fetch = [&](const char* split) {
-                    // One key buffer for every layer: no string is built per layer per frame.
-                    thread_local std::string key;
-                    key.assign(texturePath).append(maskKey).append(layer.uvAnim ? "#repeat" : "").append(split);
-                    if (const auto it = textures.find(key); it != textures.end())
-                        return it->second;
-                    auto job = decoding.find(key);
-                    if (job == decoding.end()) {
-                        // Decoding a texture the first time it is drawn stalled whole frames when a
-                        // server spawned many new entity types at once: decode it on a worker.
-                        const bool mask = layer.material.colorMask;
-                        const uint32_t maskRgb = layer.maskRgb;
-                        const std::string splitMode = split;
-                        job = decoding
-                                  .emplace(key, std::async(std::launch::async,
-                                                           [this, path = texturePath, mask, maskRgb, splitMode] {
-                                                               DecodedTexture d;
-                                                               Texture& t = d.texture;
-                                                               d.found = uiAssets.Image(path, t) && t.width > 0;
-                                                               if (!d.found)
-                                                                   return d;
-                                                               if (mask)
-                                                                   BakeColorMask(t, maskRgb);
-                                                               bool glow = splitMode.empty();
-                                                               for (size_t i = 3; !glow && i < t.pixels.size(); i += 4)
-                                                                   glow = t.pixels[i] > 0 && t.pixels[i] < 255;
-                                                               if (!splitMode.empty())
-                                                                   SplitEmissive(t, splitMode[1] == 'e');
-                                                               d.upload = glow || splitMode[1] != 'e';
-                                                               return d;
-                                                           }))
-                                  .first;
+                static thread_local std::string variant, eyesKey;
+                const bool decorated = layer.material.colorMask || layer.uvAnim || packSplit;
+                if (decorated) {
+                    variant.assign(texturePath).append(maskKey).append(layer.uvAnim ? "#repeat" : "");
+                    if (packSplit) {
+                        eyesKey.assign(variant).append("#eyes");
+                        variant.append("#body");
                     }
-                    if (job->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-                        return uint32_t{0};
-                    DecodedTexture d = job->second.get();
-                    decoding.erase(job);
-                    uint32_t id = 0;
-                    if (d.found && d.upload)
-                        id = renderer->UiCreateTexture(d.texture.width, d.texture.height, d.texture.pixels.data(),
-                                                       false, layer.uvAnim);
-                    else if (!d.found && !warned[texturePath]) {
+                }
+                const std::string& key = decorated ? variant : texturePath;
+                if (const auto it = textures.find(key); it != textures.end()) {
+                    texture = it->second;
+                    if (packSplit) {
+                        const auto eyes = textures.find(eyesKey);
+                        if (eyes != textures.end())
+                            eyesTexture = eyes->second;
+                    }
+                } else {
+                    DecodedTexture decoded;
+                    const bool ready = decoding.Poll(
+                        key,
+                        [path = texturePath, root = uiAssets.VanillaRoot(), mask = layer.material.colorMask,
+                         rgb = layer.maskRgb, packSplit] {
+                            DecodedTexture result;
+                            auto& t = result.body;
+                            result.found = ui::UiAssets::DecodeDetached(root, path, t) && t.width > 0;
+                            if (result.found) {
+                                if (mask)
+                                    BakeColorMask(t, rgb);
+                                if (packSplit)
+                                    result.SplitEmissive();
+                            }
+                            return result;
+                        },
+                        decoded);
+                    if (!ready)
+                        continue;
+                    const auto upload = [&](const Texture& t) {
+                        return renderer->UiCreateTexture(t.width, t.height, t.pixels.data(), false,
+                                                         layer.uvAnim);
+                    };
+                    if (decoded.found) {
+                        texture = upload(decoded.body);
+                        if (!decoded.eyes.pixels.empty())
+                            eyesTexture = upload(decoded.eyes);
+                    } else if (!warned[texturePath]) {
                         warned[texturePath] = true;
                         Log("entity", "texture {} not found", texturePath);
                     }
-                    textures.emplace(key, id);
-                    return id;
-                };
-                texture = fetch(packSplit ? "#body" : "");
-                if (packSplit)
-                    eyesTexture = fetch("#eyes");
-            }
-            if (PERLIN_ENV("PERLIN_ENTITY_DEBUG") && !warned["draw:" + e.type + texturePath]) {
-                warned["draw:" + e.type + texturePath] = true;
-                Log("entity", "  draw {} tex {} id {} scale {} pos {},{},{} quads {}", e.type, texturePath,
-                    texture, scale, v.pos.x, v.pos.y, v.pos.z, layer.quads.size());
+                    textures.emplace(key, texture);
+                    if (packSplit)
+                        textures.emplace(eyesKey, eyesTexture);
+                }
             }
             if (packSplit && layer.material.emissive == 3) {
                 texture = eyesTexture;
@@ -275,20 +354,18 @@ namespace perlin::entity {
             }
             if (!texture)
                 continue;
-            static thread_local std::vector<UiVertex> vertices;
-            vertices.clear();
-            const float layerHurt = layer.material.hurtTint ? hurt : 0.0f;
+            static thread_local std::vector<UiVertex> scratch;
+            std::span<const UiVertex> vertices;
             const bool fullbright = layer.material.emissive == 2;
             const glm::vec3 tint(layerTint[0], layerTint[1], layerTint[2]);
             const glm::vec3 layerLight = layer.ignoreLighting ? glm::vec3(layer.lightMultiplier) : light;
+            const FaceShading shading = !layer.material.faceShading ? FaceShading::None
+                                        : in.bedrockStyle           ? FaceShading::Bedrock
+                                                                    : FaceShading::Java;
             const auto colorFor = [&](const glm::vec3& normal) {
                 const glm::vec3 n = rot * normal;
                 const float lit =
-                    !layer.material.faceShading
-                        ? 1.0f
-                        : std::min(1.0f, (std::max(0.0f, glm::dot(n, l0)) + std::max(0.0f, glm::dot(n, l1))) *
-                                                 0.6f +
-                                             0.4f);
+                    FaceLight(shading, in.bedrockStyle ? n / std::max(glm::length(n), 1e-20f) : n);
                 return fullbright || packLit ? PackColor(tint, layerTint[3])
                                              : PackColor(layerLight * lit * tint, layerTint[3]);
             };
@@ -315,48 +392,30 @@ namespace perlin::entity {
                     sd.uvScale[1] = layer.uvScale[1];
                     sd.uvOffset[0] = layer.uvOffset[0];
                     sd.uvOffset[1] = layer.uvOffset[1];
-                    sd.shade = layer.material.faceShading;
+                    sd.shading = shading;
                     sd.flat = fullbright || packLit;
-                    if (!layer.skinBoundsReady) {
-                        glm::vec3 lo(0.0f), hi(0.0f);
-                        bool any = false;
-                        for (size_t b = 0; b < skin.boxes.size() && b < layer.bones.size(); b++) {
-                            const attachable::SkinBox& box = skin.boxes[b];
-                            const glm::mat4& m = layer.bones[b];
-                            if (!box.used || m[3][3] == 0.0f)
-                                continue;
-                            for (int c = 0; c < 8; c++) {
-                                const glm::vec3 corner((c & 1) ? box.hi.x : box.lo.x,
-                                                       (c & 2) ? box.hi.y : box.lo.y,
-                                                       (c & 4) ? box.hi.z : box.lo.z);
-                                const glm::vec3 w = glm::vec3(m * glm::vec4(corner, 1.0f));
-                                lo = any ? glm::min(lo, w) : w;
-                                hi = any ? glm::max(hi, w) : w;
-                                any = true;
-                            }
-                        }
-                        if (any) {
-                            const glm::vec3 centre = (lo + hi) * 0.5f;
-                            sd.bounds[0] = centre.x;
-                            sd.bounds[1] = centre.y;
-                            sd.bounds[2] = centre.z;
-                            sd.bounds[3] = glm::length(hi - centre);
-                        }
-                        std::copy_n(sd.bounds, 4, layer.skinBounds.begin());
-                        layer.skinBoundsReady = true;
-                    } else {
-                        std::copy_n(layer.skinBounds.begin(), 4, sd.bounds);
-                    }
+                    layer.MeasureSkin();
+                    std::copy_n(layer.skinBounds.begin(), 4, sd.bounds);
                     mesh = renderer->UiCreateSkinnedFrameMesh(skin.gpu, sd);
                 } else if (!packLit && !cpuSkin) {
                     skinUnsupported = true;
                 }
                 if (!mesh) {
-                    auto& cached = skin.cpu;
-                    // Only cache the bounded CPU path. Compare all inputs by
-                    // their representations, including the model-local pose.
+                    // Only sampled player bodies reuse a pose across frames. Armor,
+                    // held items and fully animated actors keep the small skin cache.
+                    struct PoseSlot {
+                        std::weak_ptr<SkinCache> skin;
+                        SkinCache::CpuPose pose;
+                    };
+                    PoseSlot* slot = nullptr;
+                    if (cacheBody && layer.body && layer.bones.size() <= 64 && skin.vertices.size() <= 512) {
+                        static thread_local std::array<PoseSlot, 256> poses;
+                        slot = &poses[(e.runtimeId + 97 * layerIndex) % poses.size()];
+                    }
+                    auto& cached = slot ? slot->pose : skin.cpu;
                     std::array<float, 20> poseKey{};
-                    const bool cacheable = cpuSkin && skin.vertices.size() <= 192 && layer.bones.size() <= 64;
+                    const bool cacheable =
+                        slot || (cpuSkin && skin.vertices.size() <= 192 && layer.bones.size() <= 64);
                     const bool flat = fullbright || packLit;
                     if (cacheable) {
                         std::copy_n(&rot[0][0], 9, poseKey.begin());
@@ -366,19 +425,19 @@ namespace perlin::entity {
                         std::copy_n(layer.uvOffset, 2, poseKey.begin() + 18);
                     }
                     const bool hit =
-                        cacheable && cached.valid && cached.flat == flat &&
-                        cached.shade == layer.material.faceShading &&
+                        cacheable && cached.valid && (!slot || slot->skin.lock() == layer.skin) &&
+                        cached.flat == flat && cached.shading == shading &&
                         cached.bones.size() == layer.bones.size() &&
                         std::memcmp(cached.values.data(), poseKey.data(), sizeof(poseKey)) == 0 &&
                         std::memcmp(cached.bones.data(), layer.bones.data(),
                                     layer.bones.size() * sizeof(glm::mat4)) == 0;
-                    if (hit) {
-                        vertices = cached.vertices;
-                    } else {
+                    auto& output = cacheable ? cached.vertices : scratch;
+                    if (!hit) {
+                        output.clear();
                         const auto start = cpuSkin ? std::chrono::steady_clock::now()
                                                    : std::chrono::steady_clock::time_point{};
                         const size_t quadCount = skin.vertices.size() / 4;
-                        vertices.reserve(skin.vertices.size());
+                        output.reserve(skin.vertices.size());
                         for (size_t qi = 0; qi < quadCount; qi++) {
                             const SkinVertex* sv = &skin.vertices[qi * 4];
                             if (sv->bone >= layer.bones.size())
@@ -392,16 +451,17 @@ namespace perlin::entity {
                                 colorFor(len > 1e-6f ? posed / len : glm::vec3(0.0f, 1.0f, 0.0f));
                             for (int k = 0; k < 4; k++) {
                                 const glm::vec3 p = glm::vec3(m * glm::vec4(sv[k].x, sv[k].y, sv[k].z, 1.0f));
-                                vertices.push_back({p.x, p.y, p.z, color,
-                                                    sv[k].u * layer.uvScale[0] + layer.uvOffset[0],
-                                                    sv[k].v * layer.uvScale[1] + layer.uvOffset[1]});
+                                output.push_back({p.x, p.y, p.z, color,
+                                                  sv[k].u * layer.uvScale[0] + layer.uvOffset[0],
+                                                  sv[k].v * layer.uvScale[1] + layer.uvOffset[1]});
                             }
                         }
                         if (cacheable) {
+                            if (slot)
+                                slot->skin = layer.skin;
                             cached.values = poseKey;
                             cached.bones = layer.bones;
-                            cached.vertices = vertices;
-                            cached.shade = layer.material.faceShading;
+                            cached.shading = shading;
                             cached.flat = flat;
                             cached.valid = true;
                         }
@@ -414,27 +474,23 @@ namespace perlin::entity {
                                                           static_cast<uint64_t>(ns));
                         }
                     }
+                    vertices = output;
                 }
             } else {
-                vertices.reserve(layer.quads.size() * 4);
+                scratch.clear();
+                scratch.reserve(layer.quads.size() * 4);
                 for (const attachable::Quad& q : layer.quads) {
                     const uint32_t color = colorFor(q.n);
                     for (int i = 0; i < 4; i++)
-                        vertices.push_back({q.p[i].x, q.p[i].y, q.p[i].z, color,
-                                            q.uv[i].x * layer.uvScale[0] + layer.uvOffset[0],
-                                            q.uv[i].y * layer.uvScale[1] + layer.uvOffset[1]});
+                        scratch.push_back({q.p[i].x, q.p[i].y, q.p[i].z, color,
+                                           q.uv[i].x * layer.uvScale[0] + layer.uvOffset[0],
+                                           q.uv[i].y * layer.uvScale[1] + layer.uvOffset[1]});
                 }
+                vertices = scratch;
             }
             if (!mesh && !vertices.empty())
                 mesh =
                     renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
-            if (PERLIN_ENV("PERLIN_ENTITY_DEBUG") && !warned["mesh:" + e.type] && !vertices.empty()) {
-                warned["mesh:" + e.type] = true;
-                std::cout << "[entity]   mesh " << mesh << " verts " << vertices.size() << " v0 "
-                          << vertices[0].x << "," << vertices[0].y << "," << vertices[0].z << " uv "
-                          << vertices[0].u << "," << vertices[0].v << " color " << std::hex
-                          << vertices[0].abgr << std::dec << std::endl;
-            }
             if (!mesh)
                 continue;
             pendingMeshes.push_back(mesh);
@@ -444,12 +500,7 @@ namespace perlin::entity {
             std::copy_n(&model[0][0], 16, draw.model);
             draw.premultiplied = false;
             using Blend = MaterialInfo::Blend;
-            const bool emissiveTexture = layer.material.emissive == 1 || layer.material.emissive == 3;
-            draw.alphaCutoff = layer.material.blend == Blend::AlphaTest && emissiveTexture && !packSplit
-                                   ? 0.5f / 255.0f
-                               : layer.material.blend == Blend::AlphaTest ? 0.1f
-                               : layer.material.blend == Blend::Opaque    ? 0.0f
-                                                                          : 0.01f;
+            draw.alphaCutoff = layer.material.AlphaCutoff(e.javaEdition, packSplit, layerTint[3]);
             if (layer.material.blend == Blend::AlphaTest || layer.material.blend == Blend::Opaque)
                 draw.blend = 0;
             else
@@ -467,12 +518,18 @@ namespace perlin::entity {
             draw.colorMask = layer.material.colorMask;
             draw.emissive = packSplit ? (layer.material.emissive == 3 ? 3 : 0) : layer.material.emissive;
 
-            const float* overlay = layerHurt > 0.0f && layer.hurtColor[3] > 0.0f ? layer.hurtColor
+            const float* hurt =
+                fpModel ? (fp ? fp->armHurtColor : nullptr) : in.HurtColor(v.hurtTimer, layer.hurtColor);
+            const float* overlay = layer.material.hurtTint && hurt               ? hurt
                                    : layer.hasFireColor && e.Has(flag::Onfire)   ? layer.fireColor
                                    : layer.hasOverlay && layer.overlay[3] > 0.0f ? layer.overlay
                                                                                  : nullptr;
-            if (overlay)
+            if (overlay) {
                 std::copy_n(overlay, 4, draw.overlay);
+                if (in.bedrockStyle && !fullbright && !packLit)
+                    for (int i = 0; i < 3; ++i)
+                        draw.overlayLight[i] = layerLight[i] * tint[i] * kOverlayLight * overlay[3];
+            }
             draw.depthWrite = layer.material.depthWrite && draw.blend != 2;
             draw.depth = layer.material.depthTest;
             draw.depthFunc = layer.material.depthFunc;
@@ -489,9 +546,6 @@ namespace perlin::entity {
                 draw.blendSrc = layer.material.blendSrc;
                 draw.blendDst = layer.material.blendDst;
             }
-            if (fpModel && PERLIN_ENV("PERLIN_FP_DEBUG"))
-                std::cout << "[fp] submit mesh=" << mesh << " tex=" << texture << " blend=" << draw.blend
-                          << " cutoff=" << draw.alphaCutoff << " verts=" << vertices.size() << std::endl;
             if (dollModel && dollClip) {
                 draw.scissor = true;
                 std::copy_n(dollClip, 4, draw.scissorRect);
@@ -523,12 +577,12 @@ namespace perlin::entity {
         }
         if (itemRenderer && !e.spectator && !fpModel && (!dollModel || dollClip)) {
             const bool leftMain = e.isSelf && in.ownLeftHanded;
-            const bool nativeHeldPose = builtinPlayer && !e.javaEdition;
+            const HeldItemView items{e, leftMain};
             const auto held = [&](const std::string& name, int aux, const std::string& headTexture,
                                   const glm::mat4& arm, bool left) {
                 if (name.empty())
                     return;
-                ui::HudItem item;
+                static thread_local ui::HudItem item;
                 item.name = name;
                 item.headTexture = headTexture;
                 item.aux = aux;
@@ -539,119 +593,82 @@ namespace perlin::entity {
                 const float useTicks = v.nativeItemUse.TicksFor(main);
                 float bowTicks = useTicks;
                 const bool classic = anim::ClassicThirdPerson(in.bedrockAnimations);
-                if (!nativeHeldPose) {
-                    const bool drawing =
-                        e.AimingBow() ||
-                        (!classic && v.wasUsing && (name == "minecraft:bow" || name == "minecraft:crossbow"));
+                const HeldKind kind = HeldKindOf(name);
+                if (!nativeActions) {
+                    const bool aims =
+                        kind == HeldKind::Bow || kind == HeldKind::Crossbow || kind == HeldKind::Spear;
+                    const bool drawing = e.AimingBow() || (!classic && v.usingSince && aims) ||
+                                         (kind == HeldKind::Spear && e.Has(flag::UsingItem));
                     const bool active = main != (!classic && e.isSelf && in.ownUseOffhand);
-                    bowTicks = active && drawing ? static_cast<float>((v.now - v.usingSince) * 20.0) : -1.0f;
-                    if (active && e.isSelf && name == "minecraft:crossbow" && in.bedrockAnimations &&
-                        !classic)
+                    bowTicks = active && drawing ? static_cast<float>((v.now - *v.usingSince) * 20.0) : -1.0f;
+                    if (active && e.isSelf && kind == HeldKind::Crossbow && in.bedrockAnimations && !classic)
                         bowTicks = in.ownRangedUseTicks;
-                }
-                if (nativeHeldPose && name == "minecraft:bow" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockRanged(
-                            item, model * itemBone * bedrock::BowAttachmentTransform(left), light, useTicks,
-                            true))
-                        return;
                 }
                 // Only the hand that holds the raised shield uses shield_blocking; with a shield in
                 // both hands the main hand is the one in use.
-                const bool raised = v.blockingShield && name == "minecraft:shield" &&
-                                    (main || e.mainHand != "minecraft:shield");
+                const bool raised = v.blockingShield && kind == HeldKind::Shield &&
+                                    (main || HeldKindOf(e.mainHand) != HeldKind::Shield);
                 glm::mat4 grip = model * arm;
-                if (builtinPlayer && !e.javaEdition && main && name == "minecraft:heavy_core" &&
-                    (left ? v.hasItemL : v.hasItemR)) {
-                    // The generic block pose starts at the shoulder. Apply the heavy core's
-                    // held-item animation around the wrist before drawing that same pose.
-                    const glm::mat4& wrist = left ? v.itemL : v.itemR;
-                    grip = model * wrist * bedrock::HeavyCoreAttachmentTransform(left) * glm::inverse(wrist) *
-                           arm;
-                }
-                if (e.isPlayer && !e.javaEdition && in.bedrockAnimations && !classic &&
-                    name == "minecraft:goat_horn" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockHeld(
-                            item, model * itemBone * bedrock::GoatHornAttachmentTransform(left), light, true))
-                        return;
-                }
-                if (e.isPlayer && !e.javaEdition && in.bedrockAnimations && !classic &&
-                    name == "minecraft:brush" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockHeld(
-                            item, model * itemBone * bedrock::BrushSpriteTransform(left), light, true))
-                        return;
-                }
-                if (nativeHeldPose && name == "minecraft:spyglass") {
-                    const bool scoped = v.hasHeadItem && useTicks >= 0.0f;
-                    const glm::mat4& bone = scoped ? v.headItem : left ? v.itemL : v.itemR;
-                    if ((scoped || (left ? v.hasItemL : v.hasItemR)) &&
-                        itemRenderer->DrawBedrockHeld(
-                            item, model * bone * bedrock::SpyglassAttachmentTransform(scoped, left), light,
-                            true))
-                        return;
-                }
-                if (e.isPlayer && !e.javaEdition && in.bedrockAnimations && !classic &&
-                    name == "minecraft:shield" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockHeld(
-                            item, model * itemBone * bedrock::ShieldAttachmentTransform(main, left), light,
-                            true))
-                        return;
-                }
-                if (nativeHeldPose && name == "minecraft:trident" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    const bool charging = useTicks >= 0.0f;
-                    if (itemRenderer->DrawBedrockHeld(
-                            item, model * itemBone * bedrock::TridentAttachmentTransform(charging, left),
-                            light, true))
-                        return;
-                }
-                if (nativeHeldPose && name == "minecraft:crossbow" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockRanged(
-                            item, model * itemBone * bedrock::CrossbowAttachmentTransform(left), light,
-                            bowTicks, true))
-                        return;
-                }
-                if (e.isPlayer && !e.javaEdition && in.bedrockAnimations && !classic &&
-                    perlin::bedrock::FindSpear(name)) {
-                    const auto& attachment = v.spearAttachment[left];
-                    const auto& hit = main ? e.spearRecoil : e.offhandSpearRecoil;
-                    const float recoil = bedrock::SpearRecoilOffset(hit.Age(SimClock::Now()));
-                    if (left ? v.hasItemL : v.hasItemR) {
-                        const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                        const glm::mat4 placement = bedrock::SpearAttachmentTransform(
-                            attachment.roll, attachment.reach + 16 * recoil, left);
-                        if (itemRenderer->DrawBedrockHeld(item, model * itemBone * placement, light, true))
-                            return;
+                const bool hasBone = left ? v.hasItemL : v.hasItemR;
+                const glm::mat4& itemBone = left ? v.itemL : v.itemR;
+                // The pack can move the item apart from the arm. Attachables and spears do that below.
+                const bool plain =
+                    kind == HeldKind::Other || kind == HeldKind::GoatHorn || kind == HeldKind::Brush;
+                if (hasBone && plain && in.bedrockAnimations && !classic && look.nativeActions)
+                    grip = model * bedrock::ShoulderOfItemBone(itemBone, left);
+                if (nativeActions) {
+                    const bool inUse = useTicks >= 0.0f;
+                    const bool scoped = kind == HeldKind::Spyglass && v.hasHeadItem && inUse;
+                    if (scoped || hasBone) {
+                        if (const auto attachment = NativeAttachment(kind, main, left, inUse, scoped)) {
+                            const glm::mat4 placement =
+                                model * (scoped ? v.headItem : itemBone) * *attachment;
+                            const bool ranged = kind == HeldKind::Bow || kind == HeldKind::Crossbow;
+                            if (ranged
+                                    ? itemRenderer->DrawBedrockRanged(item, placement, light, useTicks, true)
+                                    : itemRenderer->DrawBedrockHeld(item, placement, light, true))
+                                return;
+                        }
                     }
-                    const auto& spear = attachment.grip;
-                    const glm::vec3 handAxes(1, -1, 1);
-                    const glm::mat4 toHand = glm::scale(glm::mat4(1), handAxes);
-                    const glm::vec3 offset =
-                        (spear.position + glm::vec3(0, 0, attachment.reach)) * handAxes / 16.0f;
-                    const glm::vec3 rotation = spear.rotation + glm::vec3(0, 0, attachment.roll);
-                    grip = glm::translate(grip, offset + glm::vec3(0, 0.4375f, 0)) * toHand *
-                           attachable::EulerZYX(rotation) * toHand *
-                           glm::translate(glm::mat4(1), glm::vec3(0, -0.4375f, recoil));
+                    if (main && hasBone && kind == HeldKind::HeavyCore) {
+                        // The generic block pose starts at the shoulder. Apply the heavy core's
+                        // held-item animation around the wrist before drawing that same pose.
+                        grip = model * itemBone * bedrock::HeavyCoreAttachmentTransform(left) *
+                               glm::inverse(itemBone) * arm;
+                    }
+                    if (kind == HeldKind::Spear && perlin::bedrock::FindSpear(name)) {
+                        const auto& attachment = v.spearAttachment[left];
+                        const auto& hit = main ? e.spearRecoil : e.offhandSpearRecoil;
+                        const float recoil = bedrock::SpearRecoilOffset(hit.Age(SimClock::Now()));
+                        if (hasBone) {
+                            const glm::mat4 placement = bedrock::SpearAttachmentTransform(
+                                attachment.roll, attachment.reach + 16 * recoil, left);
+                            if (itemRenderer->DrawBedrockHeld(item, model * itemBone * placement, light,
+                                                              true))
+                                return;
+                        }
+                        const auto& spear = attachment.grip;
+                        const glm::vec3 handAxes(1, -1, 1);
+                        const glm::mat4 toHand = glm::scale(glm::mat4(1), handAxes);
+                        const glm::vec3 offset =
+                            (spear.position + glm::vec3(0, 0, attachment.reach)) * handAxes / 16.0f;
+                        const glm::vec3 rotation = spear.rotation + glm::vec3(0, 0, attachment.roll);
+                        grip = glm::translate(grip, offset + glm::vec3(0, 0.4375f, 0)) * toHand *
+                               attachable::EulerZYX(rotation) * toHand *
+                               glm::translate(glm::mat4(1), glm::vec3(0, -0.4375f, recoil));
+                    }
                 }
                 itemRenderer->DrawHeldItem(item, grip, left, light, bowTicks, raised, e.javaEdition,
-                                           in.bedrockAnimations);
+                                           in.bedrockAnimations, v.attackTime);
             };
             itemRenderer->SetWorldShadowOnly(shadowOnlyPass);
             itemRenderer->SetDollClip(dollModel ? dollClip : nullptr, dollLayer);
             itemRenderer->SetPackLight(levels.x, levels.y);
             itemRenderer->SetPackEntity(e.type.c_str());
             if (v.hasArmR && !v.attachedItem[0])
-                held(leftMain ? e.offHand : e.mainHand, leftMain ? e.offHandAux : e.mainHandAux,
-                     leftMain ? e.offHandHeadTexture : e.mainHandHeadTexture, v.armR,
-                     false);
+                held(items.RightName(), items.RightAux(), items.RightHeadTexture(), v.armR, false);
             if (v.hasArmL && !v.attachedItem[1])
-                held(leftMain ? e.mainHand : e.offHand, leftMain ? e.mainHandAux : e.offHandAux,
-                     leftMain ? e.mainHandHeadTexture : e.offHandHeadTexture, v.armL,
-                     true);
+                held(items.LeftName(), items.LeftAux(), items.LeftHeadTexture(), v.armL, true);
             itemRenderer->SetPackLight(-1, -1);
             itemRenderer->SetPackEntity(nullptr);
             itemRenderer->SetDollClip(nullptr);
@@ -676,6 +693,7 @@ namespace perlin::entity {
         v.lastSeen = in.time;
         v.fp = true;
         fp = &state;
+        ChooseAnimations(in);
         // The world pass normally tracked the hidden local body already.
         if (!v.init || v.now != in.time)
             Track(e, v, in);
@@ -683,35 +701,13 @@ namespace perlin::entity {
         layers.clear();
         float scale = 1.0f;
         const bool built = Build(e, v, in, layers, scale) && v.hasArmR;
-        if (PERLIN_ENV("PERLIN_FP_DEBUG"))
-            Log("fp", "built={} layers={} main='{}'", built, layers.size(), e.mainHand);
         if (built) {
-            const float eyeBlocks = static_cast<float>(kPlayerEye);
-            static const float eyeOverride =
-                PERLIN_ENV("PERLIN_FPEYE") ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_FPEYE"))) : 0.0f;
-            static const bool mirror = PERLIN_ENV("PERLIN_FPNOMIR") == nullptr;
-            const float eyePx = eyeOverride > 0 ? eyeOverride : eyeBlocks * 16.0f / scale;
-            const glm::mat4 flip = mirror ? glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, -1.0f))
-                                          : glm::rotate(glm::mat4(1.0f), 3.14159265f, glm::vec3(0, 1, 0));
+            const float eyePx = static_cast<float>(kPlayerEye) * 16.0f / scale;
+            const glm::mat4 flip = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, -1.0f));
             glm::mat4 m = state.viewEffect * flip * glm::scale(glm::mat4(1.0f), glm::vec3(scale / 16.0f)) *
                           glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -eyePx, 0.0f));
-            if (PERLIN_ENV("PERLIN_FP_DEBUG"))
-                for (const Layer& l : layers) {
-                    glm::vec3 lo(1e9f), hi(-1e9f), mlo(1e9f), mhi(-1e9f);
-                    for (const auto& q : l.quads)
-                        for (const auto& pt : q.p) {
-                            lo = glm::min(lo, pt);
-                            hi = glm::max(hi, pt);
-                            const glm::vec3 w = glm::vec3(m * glm::vec4(pt, 1.0f));
-                            mlo = glm::min(mlo, w);
-                            mhi = glm::max(mhi, w);
-                        }
-                    Log("fp", "layer {} quads={} model {},{},{} .. {},{},{} view {},{},{} .. {},{},{}",
-                        l.texture, l.quads.size(), lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, mlo.x, mlo.y, mlo.z,
-                        mhi.x, mhi.y, mhi.z);
-                }
             fpModel = &m;
-            Draw(e, v, layers, scale, in);
+            Draw(e, LookOf(e), v, layers, scale, in);
             fpModel = nullptr;
         }
         layers.clear();
@@ -735,7 +731,16 @@ namespace perlin::entity {
             slot = std::make_unique<View>();
         View& v = *slot;
         v.lastSeen = in.time;
+        ChooseAnimations(in);
         Track(e, v, in);
+        const bool bedrockPlayer = e.isPlayer && animations.thirdPerson == PlayerLook::Bedrock;
+        // A menu turns the body itself: it must not trail behind the head.
+        if (bedrockPlayer && !hudLayer) {
+            v.yaw = e.yaw;
+            v.gait.Face(e.yaw);
+        }
+        if (bedrockPlayer && hudLayer && (e.flags & flag::Swimming))
+            feetY -= 0.8f * pxPerBlock;
         auto& layers = previewLayers;
         layers.clear();
         float scale = 1.0f;
@@ -746,7 +751,7 @@ namespace perlin::entity {
             dollClip = clip;
             dollFacing = facing;
             dollLayer = hudLayer ? UiLayer::HudDoll : UiLayer::Doll;
-            Draw(e, v, layers, scale, in);
+            Draw(e, LookOf(e), v, layers, scale, in);
             dollModel = nullptr;
             dollClip = nullptr;
             dollFacing.reset();

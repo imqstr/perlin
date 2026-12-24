@@ -184,15 +184,12 @@ def reference_handlers(path: Path | None, binary: dict[int, dict],
     }
 
 
-def make_inventory(root: Path, spec_path: Path, overrides_path: Path,
+def make_inventory(root: Path, spec_path: Path,
                    official_dir: Path | None = None, binary_path: Path | None = None,
                    reference_path: Path | None = None) -> dict:
     generator = load_generator(root)
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
-    overrides = json.loads(overrides_path.read_text(encoding="utf-8"))
-    if "legacy" in spec_path.parts:
-        overrides = generator.legacy_overrides(spec, overrides)
-    generated = generator.generate(copy.deepcopy(spec), copy.deepcopy(overrides))
+    generated = generator.generate(copy.deepcopy(spec))
     packet_types = {packet_id: type_name for packet_id, _, type_name in generator.build(generated.gen)}
     official = official_catalog(official_dir)
     binary = {}
@@ -259,7 +256,6 @@ def make_inventory(root: Path, spec_path: Path, overrides_path: Path,
         "perlin_base_revision": revision(root),
         "schema": spec_path.relative_to(root).as_posix(),
         "schema_sha256": digest(spec_path),
-        "overrides_sha256": digest(overrides_path),
         "official_revision": revision(official_dir.parent) if official_dir else None,
         "binary_catalog_sha256": digest(binary_path) if binary_path else None,
         "binary_executable_sha256": binary_executable_sha256,
@@ -317,7 +313,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--spec", type=Path, default=Path("tools/protogen/specs/bedrock-1.26.70.json"))
-    parser.add_argument("--overrides", type=Path, default=Path("tools/protogen/specs/overrides.json"))
     parser.add_argument("--official-dir", type=Path)
     parser.add_argument("--binary-inventory", type=Path)
     parser.add_argument("--reference-handler-manifest", type=Path)
@@ -325,7 +320,7 @@ def main() -> int:
     parser.add_argument("--markdown", type=Path)
     args = parser.parse_args()
     root = args.root.resolve()
-    data = make_inventory(root, root / args.spec, root / args.overrides,
+    data = make_inventory(root, root / args.spec,
                           args.official_dir, args.binary_inventory, args.reference_handler_manifest)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
