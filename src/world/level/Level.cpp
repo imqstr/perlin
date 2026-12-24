@@ -24,6 +24,7 @@ namespace perlin {
         javaStateEnabled.store(false, std::memory_order_release);
         loadedBounds = {};
         lightCache.reset();
+        sharedJava = {};
         lodOnlyCount = 0;
         dirty.clear();
         undo.clear();
@@ -127,6 +128,7 @@ namespace perlin {
         other.ingestGeneration.fetch_add(1, std::memory_order_release);
         chunks = std::move(other.chunks);
         sharedSections = std::exchange(other.sharedSections, {});
+        sharedJava = std::exchange(other.sharedJava, {});
         biomeWeather = std::move(other.biomeWeather);
         other.biomeWeather = {};
         ++biomeWeatherRevision;
@@ -826,6 +828,24 @@ namespace perlin {
         return true;
     }
 
+    namespace {
+        template <class Section>
+        void ShareSection(std::shared_ptr<const Section>& section, std::weak_ptr<const Section>& latest) {
+            if (!section)
+                return;
+            const auto other = latest.lock();
+            if (other && (other == section || *other == *section))
+                section = other;
+            else
+                latest = section;
+        }
+    }
+
+    void Level::ShareJavaLight(JavaChunkLight& light) {
+        for (size_t i = 0; i < light.sections.size(); ++i)
+            ShareSection(light.sections[i], sharedJava.light[i]);
+    }
+
     bool Level::SetJavaColumn(int cx, int cz, std::span<JavaColumnSection> sections, JavaChunkStates states,
                               JavaChunkLight light, uint32_t mask, bool full, ChunkWriteTarget target) {
         uint32_t seen = 0;
@@ -865,6 +885,11 @@ namespace perlin {
             if (section.biomes && !chunk.BiomeSectionEquals(index, section.biomes->data()))
                 chunk.SetBiomeSection(index, section.biomes->data());
         }
+        for (size_t i = 0; i < states.sections.size(); ++i) {
+            ShareSection(states.sections[i], sharedJava.states[i]);
+            ShareSection(states.wireSections[i], sharedJava.wireStates[i]);
+        }
+        ShareJavaLight(light);
         chunk.javaStates = std::make_shared<const JavaChunkStates>(std::move(states));
         chunk.javaLight = std::make_shared<const JavaChunkLight>(std::move(light));
         javaStateEnabled.store(true, std::memory_order_release);
@@ -892,6 +917,7 @@ namespace perlin {
                 if (!light.sections[i])
                     light.sections[i] = chunk.javaLight->sections[i];
         LogBefore(found->first);
+        ShareJavaLight(light);
         chunk.javaLight = std::make_shared<const JavaChunkLight>(std::move(light));
         ++chunk.version;
         ++chunk.borderVersion;

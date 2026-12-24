@@ -286,6 +286,13 @@ namespace perlin {
         int64_t undoFloor = 0;
         std::atomic<int64_t> currentEpoch{0};
         Chunk::SharedSections sharedSections;
+        // The last raw states and light seen at each height; equal ones are stored once.
+        struct SharedJavaSections {
+            std::array<std::weak_ptr<const JavaChunkStates::Section>, 24> states, wireStates;
+            std::array<std::weak_ptr<const std::array<uint8_t, 4096>>, 24> light;
+        };
+        SharedJavaSections sharedJava;
+        void ShareJavaLight(JavaChunkLight& light);
         std::atomic<uint64_t> ingestGeneration{0};
         BiomeWeatherTable biomeWeather{};
         std::vector<physics::ShulkerLid> shulkerLids;

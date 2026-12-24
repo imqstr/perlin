@@ -71,6 +71,31 @@ namespace {
         EXPECT_LT(storage.Bytes(), sizeof(cells));
     }
 
+    TEST(ChunkIngest, EqualJavaSectionsAreStoredOnce) {
+        Level level;
+        for (const int cx : {0, 1}) {
+            level.EnsureChunk(cx, 0);
+            JavaChunkStates states;
+            JavaChunkLight light;
+            auto ground = std::make_shared<JavaChunkStates::Section>();
+            ground->fill(16);
+            states.sections[4] = std::move(ground);
+            auto day = std::make_shared<std::array<uint8_t, 4096>>();
+            day->fill(0xF0);
+            light.sections[4] = std::move(day);
+            std::array<Level::JavaColumnSection, 1> sections;
+            sections[0].y = 4;
+            ASSERT_TRUE(level.SetJavaColumn(cx, 0, sections, std::move(states), std::move(light), 1u << 4,
+                                            true, level.CaptureChunkWriteTarget(cx, 0)));
+        }
+        EXPECT_EQ(level.JavaStatesSnapshot(0, 0)->sections[4], level.JavaStatesSnapshot(1, 0)->sections[4]);
+        EXPECT_EQ(level.JavaLightSnapshot(0, 0).sections[4], level.JavaLightSnapshot(1, 0).sections[4]);
+
+        level.SetJavaBlock(3, 70, 5, 7, 32);
+        EXPECT_EQ(level.GetJavaBlock(3, 70, 5), 32);
+        EXPECT_EQ(level.GetJavaBlock(19, 70, 5), 16);
+    }
+
     TEST(ChunkIngest, PreparedSectionsCommitOnce) {
         using Cells = std::array<uint16_t, kCells>;
         Cells cells{}, liquid{};
