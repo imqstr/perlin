@@ -86,11 +86,10 @@ namespace perlin::platform {
             constexpr timespec nap{.tv_sec = 0, .tv_nsec = 2'000'000};
             for (int i = 0; i < 100; ++i) {
                 pollfd pending{.fd = logOutput.pending, .events = POLLIN, .revents = 0};
-                if (poll(&pending, 1, 0) <= 0)
+                if (poll(&pending, 1, 0) <= 0 && !(logOutput.writing && logOutput.writing->test()))
                     break;
                 nanosleep(&nap, nullptr);
             }
-            nanosleep(&nap, nullptr);
         }
 
         void LeaveMarker(std::string_view reason, size_t count) {

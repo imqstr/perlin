@@ -5,6 +5,7 @@
 #include "util/Paths.hpp"
 
 #include <SDL3/SDL_log.h>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -19,6 +20,7 @@
 #include <android/log.h>
 #endif
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#include <poll.h>
 #include <unistd.h>
 #endif
 
@@ -146,6 +148,8 @@ namespace perlin::platform {
             if (pipe(fds) != 0)
                 return;
             output.pending = fds[0];
+            static std::atomic_flag writing;
+            output.writing = &writing;
             dup2(fds[1], STDOUT_FILENO);
             dup2(fds[1], STDERR_FILENO);
             close(fds[1]);
@@ -157,6 +161,10 @@ namespace perlin::platform {
 #endif
                 char buffer[8192];
                 for (;;) {
+                    writing.clear();
+                    pollfd ready{.fd = readFd, .events = POLLIN, .revents = 0};
+                    poll(&ready, 1, -1);
+                    writing.test_and_set();
                     const ssize_t count = read(readFd, buffer, sizeof(buffer));
                     if (count <= 0)
                         break;

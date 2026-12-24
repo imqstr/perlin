@@ -2,6 +2,7 @@
 
 #include "util/Platform.hpp"
 
+#include <atomic>
 #include <string>
 
 #if defined(__GLIBC__) || defined(__ANDROID__) || (defined(__APPLE__) && !defined(PERLIN_IOS))
@@ -14,6 +15,8 @@ namespace perlin::platform {
         int file = -1, terminal = -1;
         // What the game has printed and the log does not have yet.
         int pending = -1;
+        // Set while the thread that writes the log holds lines that it took from there.
+        const std::atomic_flag* writing = nullptr;
     };
 
     // The other systems have no handler, so nothing there can tell a crash from any other end.
