@@ -575,6 +575,29 @@ namespace {
         }
     }
 
+    TEST(FirstPersonHand, SpritesInTheOffHandLieAsInTheGame) {
+        const auto pixels = grow(glm::vec3(1 / 16.0f));
+        const auto flat = turn(90, X) * move({-1.25f, -1.125f, 0}) * turn(-80, Z) * turn(-20, Y) *
+                          move({-0.3125f, 0.25f, -0.03125f}) * pixels;
+        const auto tool =
+            move({-0.6875f, -0.125f, -1.53125f}) * turn(-10, Y) * turn(70, X) * turn(80, Z) * pixels;
+        // The game has the same place in the numbers for items of packs, rounded.
+        const auto packed = move({-1.053f, 0.136f, -0.803f}) * turn(-64.494f, Z) * turn(67.731f, Y) *
+                            turn(27.273f, X) * grow({0.063f, 0.063f, 0.062f});
+        const auto hand = hands::ItemTransform(0, 0, true);
+        for (const float x : {0.0f, 16.0f}) {
+            for (const float y : {0.0f, 16.0f}) {
+                const auto at = pointOf(hand * hands::OffhandSpriteGrip(false), x, y);
+                EXPECT_LT(glm::length(at - pixelOf(flat, x, y)), 0.0005f) << x << " " << y;
+                EXPECT_LT(glm::length(at - pixelOf(packed, x, y)), 0.015f) << x << " " << y;
+                EXPECT_LT(
+                    glm::length(pointOf(hand * hands::OffhandSpriteGrip(true), x, y) - pixelOf(tool, x, y)),
+                    0.0005f)
+                    << x << " " << y;
+            }
+        }
+    }
+
     TEST(FirstPersonHand, BrushStrokesHaveNoSteps) {
         glm::mat4 last = hands::FirstPersonBrushTransform(0, 0, 0, false);
         for (int step = 1; step <= 240 * 5; ++step) {

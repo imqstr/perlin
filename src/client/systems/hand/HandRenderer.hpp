@@ -283,7 +283,7 @@ namespace perlin {
         void DrawPackOrJava189Item(const Pass& pass, const Held& held);
         void DrawPackOrJavaItem(const Pass& pass, const Held& held);
         bool DrawPackItem(const Pass& pass, const Held& held);
-        bool DrawBedrockSprite(const Pass& pass, const Held& held, const glm::mat4& hand);
+        bool DrawBedrockSprite(const Pass& pass, const Held& held, const glm::mat4& grip);
         bool DrawMap(const Pass& pass, const Held& held, bool twoHanded);
         void DrawDisplayed(const Pass& pass, const Held& held, glm::mat4 m, bool leftHand,
                            std::string_view sprite = {});

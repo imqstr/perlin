@@ -386,18 +386,22 @@ namespace perlin {
             DrawHeld189(item, look, model, arm, left, light);
             return;
         }
-        const bool plain =
-            look.kind == ItemKind::Plain || look.kind == ItemKind::Food || look.kind == ItemKind::Map;
-        if (nativePose && plain && !look.rod && !model.block && !model.special) {
+        const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
+        // Attachables and the models of a pack bring their own place.
+        const bool placed = look.kind == ItemKind::Plain || look.kind == ItemKind::Food ||
+                            look.kind == ItemKind::Map || look.kind == ItemKind::GoatHorn ||
+                            look.kind == ItemKind::Brush;
+        if (nativePose && placed && !model.special && (!model.block || display.found)) {
+            const glm::mat4 hand = model.block ? entity::bedrock::HeldBlockTransform(look.low)
+                                               : entity::bedrock::HeldSpriteTransform(look.grip, left);
+            const bool shaped = model.block && display.hasLocal;
             worldPass = true;
-            DrawItemModel(model, arm * entity::bedrock::HeldSpriteTransform(look.tool, left), light,
-                          item.enchanted);
+            DrawItemModel(model, arm * (shaped ? hand * display.local : hand), light, item.enchanted);
             worldPass = false;
             return;
         }
         const float side = left ? -1.0f : 1.0f;
         const glm::mat4 grip = arm * Rx(-90.0f) * Ry(180.0f) * T(side / 16.0f, 2.0f / 16.0f, -10.0f / 16.0f);
-        const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
         worldPass = true;
         if (look.kind == ItemKind::Trident &&
             DrawGeometryItem(item, grip, left, false,
@@ -765,35 +769,34 @@ namespace perlin {
             break;
         }
         case ItemKind::Food: {
-            glm::mat4 m = view;
-            if (consumeTicks >= 0 && ShownInUse(held)) {
-                const float duration = static_cast<float>(items::find(item.name).useTicks);
-                m = m * entity::bedrock::FirstPersonConsumeTransform(ConsumeTicks(partial), duration, equip,
-                                                                     in.aspect, left);
-            } else {
-                m = bedrockItem(m, motion);
-                if (left)
-                    m = m * kMirrorX;
-            }
-            // Bedrock mirrors the right hand's sprite.
-            if (!DrawBedrockSprite(pass, held, m))
+            if (consumeTicks < 0 || !ShownInUse(held))
+                break;
+            const float duration = static_cast<float>(items::find(item.name).useTicks);
+            const glm::mat4 m = view * entity::bedrock::FirstPersonConsumeTransform(
+                                           ConsumeTicks(partial), duration, equip, in.aspect, left);
+            if (!DrawBedrockSprite(pass, held, m * entity::bedrock::SpriteGrip(false)))
                 DrawDisplayed(pass, held, m, false);
             return;
         }
         default:
             break;
         }
-        if (right && look.kind != ItemKind::Spear && DrawBedrockSprite(pass, held, bedrockItem(view, motion)))
+        // A sprite in the off hand has its own place, from which it does not sink when it changes.
+        const glm::mat4 sprite = left && !main
+                                     ? bedrockItem(view, {.swing = swing, .right = false}) *
+                                           entity::bedrock::OffhandSpriteGrip(look.tool)
+                                     : bedrockItem(view, motion) * (left ? kMirrorX : glm::mat4(1)) *
+                                           entity::bedrock::SpriteGrip(look.rod);
+        if (look.kind != ItemKind::Spear && DrawBedrockSprite(pass, held, sprite))
             return;
         DrawJavaItem(pass, held);
     }
 
-    bool HandRenderer::DrawBedrockSprite(const Pass& pass, const Held& held, const glm::mat4& hand) {
+    bool HandRenderer::DrawBedrockSprite(const Pass& pass, const Held& held, const glm::mat4& grip) {
         const Model& model = ItemModel(held.item);
         if (!model.valid || model.block || model.special)
             return false;
         currentItem = held.item.name;
-        const glm::mat4 grip = hand * entity::bedrock::SpriteGrip(held.look.rod);
         const glm::mat4 scaled = T(0.5f, 0.5f, 0.5f) * S(pass.settings.scale) * T(-0.5f, -0.5f, -0.5f);
         DrawItemModel(model, grip * scaled, pass.in.light, held.item.enchanted);
         return true;

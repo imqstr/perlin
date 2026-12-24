@@ -61,6 +61,12 @@ namespace {
         EXPECT_FALSE(sword.rod);
         EXPECT_TRUE(itemLook("minecraft:iron_pickaxe", 0).tool) << "a pickaxe is a tool and cannot block";
         EXPECT_FALSE(itemLook("minecraft:iron_pickaxe", 0).sword);
+        EXPECT_EQ(sword.grip, HeldGrip::Tool);
+        EXPECT_EQ(itemLook("minecraft:fishing_rod", 0).grip, HeldGrip::Rod);
+        EXPECT_EQ(itemLook("minecraft:arrow", 0).grip, HeldGrip::Arrow);
+        EXPECT_EQ(itemLook("minecraft:brush", 0).grip, HeldGrip::Flat);
+        EXPECT_TRUE(itemLook("minecraft:red_carpet", 0).low);
+        EXPECT_FALSE(itemLook("minecraft:moss_carpet", 0).low) << "only the dyed ones";
         EXPECT_TRUE(itemLook("minecraft:fishing_rod", 0).rod) << "a fishing rod points forwards";
         EXPECT_TRUE(itemLook("minecraft:iron_spear", 0).spear) << "only the game's own spears have a timing";
         EXPECT_FALSE(itemLook("foo:odd_spear", 0).spear);

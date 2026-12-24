@@ -63,6 +63,10 @@ namespace perlin::entity::bedrock {
         glm::vec3 BoundTo(const glm::vec3& bone, const glm::vec3& pivot) {
             return bone + pivot - glm::vec3(0, 24, 0);
         }
+        glm::mat4 turn(const glm::mat4& m, float degrees, glm::vec3 axis) {
+            return glm::rotate(m, glm::radians(degrees), axis);
+        }
+
         // Every flat item leans the same way in a hand, whichever way it is seen.
         glm::mat4 LeanSprite(const glm::mat4& hand) {
             const glm::vec3 y(0, 1, 0), z(0, 0, 1);
@@ -162,6 +166,20 @@ namespace perlin::entity::bedrock {
                        glm::vec3(0.4f)));
     }
 
+    glm::mat4 OffhandSpriteGrip(bool tool) {
+        const glm::vec3 x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
+        glm::mat4 m = glm::translate(glm::mat4(1), {0.56f, 0.52f, 0.72f});
+        if (tool) {
+            m = glm::translate(m, {-0.6875f, -0.125f, -1.53125f});
+            m = turn(turn(turn(m, -10, y), 70, x), 80, z);
+        } else {
+            m = glm::translate(turn(m, 90, x), {-1.25f, -1.125f, 0});
+            m = glm::translate(turn(turn(m, -80, z), -20, y), {-0.3125f, 0.25f, -0.03125f});
+        }
+        // The game's sprite lies on its back here.
+        return turn(glm::translate(m, {0, 1.0f / 32 - 0.5f, 1}), -90, x);
+    }
+
     glm::vec2 FirstPersonSwapOffsets(glm::vec2 equip, std::string_view mainItem, std::string_view offhandItem,
                                      bool blocking, bool twoHands) {
         const bool shield = offhandItem == "minecraft:shield";
@@ -251,32 +269,58 @@ namespace perlin::entity::bedrock {
         return m * SpriteGrip(false);
     }
 
-    glm::mat4 GoatHornAttachmentTransform(bool left) {
-        const float side = left ? -1.0f : 1.0f;
-        return glm::translate(glm::mat4(1), glm::vec3(0, -1.5f, -1)) *
-               attachable::EulerZYX({70, -40 * side, 0}) *
-               glm::scale(glm::mat4(1), glm::vec3(side * 10, 10, 10)) *
-               glm::translate(glm::mat4(1), glm::vec3(-0.875f, -0.375f, -0.5f));
-    }
-
     glm::mat4 HeavyCoreAttachmentTransform(bool left) {
         return glm::scale(glm::translate(glm::mat4(1), glm::vec3(left ? 1 : -1, 0, -2)), glm::vec3(0.7f));
     }
 
-    glm::mat4 HeldSpriteTransform(bool tool, bool left) {
-        const auto turn = [](const glm::mat4& m, float degrees, glm::vec3 axis) {
-            return glm::rotate(m, glm::radians(degrees), axis);
-        };
-        const glm::vec3 x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
-        glm::mat4 m = glm::translate(glm::mat4(1), glm::vec3(-1, 7, 1) / 16.0f);
-        if (tool) {
-            m = glm::translate(turn(m, 180, y), glm::vec3(left ? 0.0f : 0.1f, 0.265f, 0));
-            m = turn(turn(glm::scale(m, glm::vec3(0.625f)), 80, x), 45, y);
-        } else {
-            m = glm::scale(glm::translate(m, glm::vec3(0.3125f, 0.1875f, -0.1875f)), glm::vec3(0.375f));
-            m = turn(turn(turn(m, 60, z), -90, x), 20, z);
+    namespace {
+        constexpr glm::vec3 kItemAxes(1, -1, 1);
+
+        // From the shoulder to the item bone. Items are drawn two pixels further in, in both hands.
+        const glm::mat4 kHeldWrist = glm::translate(glm::mat4(1), glm::vec3(-1, 7, 1) / 16.0f);
+
+        glm::mat4 FlatGrip(glm::vec3 offset, float roll, float pitch, float spin) {
+            const glm::vec3 x(1, 0, 0), z(0, 0, 1);
+            const glm::mat4 m = glm::scale(glm::translate(kHeldWrist, offset), glm::vec3(0.375f));
+            return turn(turn(turn(m, roll, z), pitch, x), spin, z);
         }
-        return LeanSprite(m);
+    }
+
+    glm::mat4 HeldSpriteTransform(HeldGrip grip, bool left) {
+        const glm::vec3 x(1, 0, 0), y(0, 1, 0);
+        const auto upright = [&](const glm::mat4& m) {
+            return LeanSprite(turn(turn(glm::scale(m, glm::vec3(0.625f)), 80, x), 45, y));
+        };
+        switch (grip) {
+        case HeldGrip::Tool:
+            return upright(
+                glm::translate(turn(kHeldWrist, 180, y), glm::vec3(left ? 0.0f : 0.1f, 0.265f, 0)));
+        case HeldGrip::Rod:
+            return upright(
+                glm::translate(turn(kHeldWrist, 165, x), glm::vec3(left ? 0.225f : 0.1f, 0.065f, -0.0625f)));
+        case HeldGrip::Arrow:
+            return LeanSprite(
+                FlatGrip(left ? glm::vec3(0.375f, 0.1875f, -0.125f) : glm::vec3(0.25f, 0.1875f, -0.1875f), 60,
+                         -90, 20));
+        case HeldGrip::Totem:
+            if (left)
+                return LeanSprite(FlatGrip({0.34375f, 0.125f, -0.25f}, 35, -68, 40));
+            break;
+        case HeldGrip::Flat:
+            break;
+        }
+        return LeanSprite(FlatGrip({0.3125f, 0.1875f, -0.1875f}, 60, -90, 20));
+    }
+
+    glm::mat4 HeldBlockTransform(bool low) {
+        const glm::mat4 m = glm::translate(kHeldWrist, glm::vec3(0, low ? 0.03125f : 0.1875f, -0.3125f));
+        const glm::mat4 turned = turn(turn(m, 200, glm::vec3(1, 0, 0)), 225, glm::vec3(0, 1, 0));
+        return glm::translate(glm::scale(turned, glm::vec3(0.375f)), glm::vec3(-0.5f));
+    }
+
+    glm::mat4 ShoulderOfItemBone(const glm::mat4& itemBone, bool left) {
+        const glm::mat4 bone = glm::scale(itemBone, 16.0f * kItemAxes);
+        return glm::translate(bone, glm::vec3(left ? -1 : 1, -7, -1) / 16.0f);
     }
 
     namespace {
@@ -309,17 +353,6 @@ namespace perlin::entity::bedrock {
         m = glm::rotate(m, glm::radians(75 * stroke - 15), glm::vec3(1, 0, 0));
         m = glm::translate(m, glm::vec3(0, 0.452f, 0.608f) + RestingGrip(equip));
         return m * SpriteGrip(false);
-    }
-
-    glm::mat4 BrushSpriteTransform(bool left) {
-        const float side = left ? -1.0f : 1.0f;
-        const auto rest = BrushGrip(-1, left);
-        // The authored pose expects an item origin displaced from Perlin's wrist anchor.
-        const auto toRest = glm::transpose(glm::mat3(attachable::EulerZYX(rest.rotation)));
-        const glm::vec3 origin = toRest * -rest.position / rest.scale;
-        return glm::translate(glm::mat4(1), origin) * attachable::EulerZYX({0, 90 * side, 22 * side}) *
-               glm::scale(glm::mat4(1), glm::vec3(side * 10, 10, 10)) *
-               glm::translate(glm::mat4(1), glm::vec3(-0.27f, -0.27f, -0.5f));
     }
 
     glm::mat4 FirstPersonWrist(float attack, float equip, bool left, bool slim, float bob) {

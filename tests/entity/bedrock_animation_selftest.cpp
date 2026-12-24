@@ -580,11 +580,6 @@ TEST_F(BedrockAnimationTest, BrushStrokes) {
     EXPECT_NEAR(brushSecondStroke.position.z - brushRest.position.z, 3, 0.0001f);
     EXPECT_EQ(bedrock::BrushGrip(5, false).rotation, brushRest.rotation);
     EXPECT_EQ(bedrock::BrushGrip(13, false).rotation, brushFirstStroke.rotation);
-    const glm::vec4 handle = bedrock::BrushSpriteTransform(false) * glm::vec4(0.27f, 0.27f, 0.5f, 1);
-    const glm::vec3 brushWrist =
-        brushRest.position +
-        glm::mat3(perlin::attachable::EulerZYX(brushRest.rotation)) * (brushRest.scale * glm::vec3(handle));
-    EXPECT_LT(glm::length(brushWrist), 0.0001f) << "the resting brush handle lines up with the wrist";
     const auto brushRight = bedrock::FirstPersonBrushTransform(3, 0, 0, false);
     const auto brushLeft = bedrock::FirstPersonBrushTransform(3, 0, 0, true);
     EXPECT_NE(brushRight, bedrock::FirstPersonBrushTransform(7, 0, 0, false))
@@ -1323,17 +1318,61 @@ TEST_F(BedrockAnimationTest, ItemUseMovesTheArmsWithoutJumps) {
 }
 
 TEST(HeldSprite, SitsInTheHandLikeTheGame) {
+    using perlin::HeldGrip;
     struct Case {
-        bool tool, left;
+        HeldGrip grip;
+        bool left;
         glm::vec3 bottomLeft, bottomRight, topLeft;
     };
     // Pixels from the shoulder with Y down, computed from the game's own chain of moves.
-    for (const auto& [tool, left, bottomLeft, bottomRight, topLeft] :
-         {Case{false, false, {4.314f, 9.516f, 0.526f}, {-4.211f, 7.246f, -1.255f}, {6.591f, 7.632f, -7.975f}},
-          {true, false, {-0.685f, 9.887f, 4.626f}, {-1.87f, -2.35f, -3.968f}, {-0.133f, 18.467f, -7.665f}},
-          {false, true, {4.314f, 9.516f, 0.526f}, {-4.211f, 7.246f, -1.255f}, {6.591f, 7.632f, -7.975f}},
-          {true, true, {0.915f, 9.887f, 4.626f}, {-0.27f, -2.35f, -3.968f}, {1.467f, 18.467f, -7.665f}}}) {
-        const auto sprite = bedrock::HeldSpriteTransform(tool, left);
+    const Case flat{HeldGrip::Flat,
+                    false,
+                    {4.314f, 9.516f, 0.526f},
+                    {-4.211f, 7.246f, -1.255f},
+                    {6.591f, 7.632f, -7.975f}};
+    Case flatLeft = flat, totem = flat;
+    flatLeft.left = true;
+    totem.grip = HeldGrip::Totem;
+    for (const auto& [grip, left, bottomLeft, bottomRight, topLeft] : {flat,
+                                                                       flatLeft,
+                                                                       totem,
+                                                                       Case{HeldGrip::Tool,
+                                                                            false,
+                                                                            {-0.685f, 9.887f, 4.626f},
+                                                                            {-1.87f, -2.35f, -3.968f},
+                                                                            {-0.133f, 18.467f, -7.665f}},
+                                                                       {HeldGrip::Tool,
+                                                                        true,
+                                                                        {0.915f, 9.887f, 4.626f},
+                                                                        {-0.27f, -2.35f, -3.968f},
+                                                                        {1.467f, 18.467f, -7.665f}},
+                                                                       {HeldGrip::Rod,
+                                                                        false,
+                                                                        {-1.315f, 8.5f, 5.387f},
+                                                                        {-0.13f, 18.095f, -6.081f},
+                                                                        {-1.867f, -2.969f, -4.265f}},
+                                                                       {HeldGrip::Rod,
+                                                                        true,
+                                                                        {0.685f, 8.5f, 5.387f},
+                                                                        {1.87f, 18.095f, -6.081f},
+                                                                        {0.133f, -2.969f, -4.265f}},
+                                                                       {HeldGrip::Arrow,
+                                                                        false,
+                                                                        {3.314f, 9.516f, 0.526f},
+                                                                        {-5.211f, 7.246f, -1.255f},
+                                                                        {5.591f, 7.632f, -7.975f}},
+                                                                       {HeldGrip::Arrow,
+                                                                        true,
+                                                                        {5.314f, 9.516f, 1.526f},
+                                                                        {-3.211f, 7.246f, -0.255f},
+                                                                        {7.591f, 7.632f, -6.975f}},
+                                                                       {HeldGrip::Totem,
+                                                                        true,
+                                                                        {5.808f, 8.208f, -0.909f},
+                                                                        {-2.71f, 9.107f, 1.855f},
+                                                                        {2.917f, 6.461f, -9.251f}}}) {
+        SCOPED_TRACE(testing::Message() << "grip " << int(grip) << (left ? " left" : " right"));
+        const auto sprite = bedrock::HeldSpriteTransform(grip, left);
         const auto corner = [&](float x, float y) {
             return 16.0f * glm::vec3(sprite * glm::vec4(x, y, 0.5f, 1));
         };
@@ -1341,6 +1380,44 @@ TEST(HeldSprite, SitsInTheHandLikeTheGame) {
         EXPECT_LT(glm::distance(corner(1, 0), bottomRight), 0.002f);
         EXPECT_LT(glm::distance(corner(0, 1), topLeft), 0.002f);
         EXPECT_GT(glm::determinant(glm::mat3(sprite)), 0) << "the faces of the sprite keep their winding";
+    }
+}
+
+TEST(HeldBlock, SitsInTheHandLikeTheGame) {
+    for (const bool low : {false, true}) {
+        const auto block = bedrock::HeldBlockTransform(low);
+        // A carpet lies at the bottom of its cube, so the game lifts the cube by two and a half pixels.
+        const glm::vec3 lift(0, low ? 2.5f : 0.0f, 0);
+        const auto corner = [&](float x, float y) {
+            return 16.0f * glm::vec3(block * glm::vec4(x, y, 0, 1)) + lift;
+        };
+        EXPECT_LT(glm::distance(corner(0, 0), glm::vec3(3.243f, 12.819f, -2.974f)), 0.002f);
+        EXPECT_LT(glm::distance(corner(1, 0), glm::vec3(-1, 14.27f, -6.961f)), 0.002f);
+        EXPECT_LT(glm::distance(corner(0, 1), glm::vec3(3.243f, 7.181f, -5.026f)), 0.002f);
+        EXPECT_GT(glm::determinant(glm::mat3(block)), 0);
+    }
+}
+
+TEST(HeldItemBone, MovesTheItemWithThePackAndRestsAtTheArm) {
+    for (const bool left : {false, true}) {
+        const float side = left ? -1.0f : 1.0f;
+        const auto toModel = glm::scale(glm::mat4(1), glm::vec3(16, -16, 16));
+        const auto bone = glm::translate(glm::mat4(1), glm::vec3(-6 * side, 15, 1));
+        const auto arm = glm::translate(glm::mat4(1), glm::vec3(-5 * side, 22, 0)) * toModel;
+        const auto shoulder = bedrock::ShoulderOfItemBone(bone, left);
+        for (int column = 0; column < 4; ++column) {
+            EXPECT_LT(glm::distance(shoulder[column], arm[column]), 1e-4f) << left;
+        }
+        // Whatever turns the bone turns the item around the bone.
+        const auto brush = bedrock::BrushGrip(-1, left);
+        const auto grip = glm::translate(glm::mat4(1), brush.position) *
+                          perlin::attachable::EulerZYX(brush.rotation) *
+                          glm::scale(glm::mat4(1), brush.scale);
+        const auto moved = bedrock::ShoulderOfItemBone(bone * grip, left);
+        const auto expected = bone * grip * glm::inverse(bone) * arm;
+        for (int column = 0; column < 4; ++column) {
+            EXPECT_LT(glm::distance(moved[column], expected[column]), 1e-3f) << left;
+        }
     }
 }
 

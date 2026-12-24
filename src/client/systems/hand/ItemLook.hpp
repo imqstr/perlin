@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/actor/SpearTiming.hpp"
+#include "client/systems/attachable/HeldGrip.hpp"
 
 #include <cstdint>
 #include <string>
@@ -25,6 +26,8 @@ namespace perlin::hand {
         bool tool = false; // held upright by its handle
         bool rod = false;  // a tool whose tip points forwards
         bool sword = false;
+        HeldGrip grip = HeldGrip::Flat;
+        bool low = false;                            // a block that is only a layer
         const bedrock::SpearTiming* spear = nullptr; // none for a spear of a server pack
 
         // Java 1.8.9 has no way to hold these.

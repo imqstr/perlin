@@ -111,10 +111,6 @@ namespace perlin::entity {
                 return bedrock::TridentAttachmentTransform(inUse, left);
             case HeldKind::Spyglass:
                 return bedrock::SpyglassAttachmentTransform(scoped, left);
-            case HeldKind::GoatHorn:
-                return bedrock::GoatHornAttachmentTransform(left);
-            case HeldKind::Brush:
-                return bedrock::BrushSpriteTransform(left);
             default:
                 return std::nullopt;
             }
@@ -614,11 +610,16 @@ namespace perlin::entity {
                 const bool raised = v.blockingShield && kind == HeldKind::Shield &&
                                     (main || HeldKindOf(e.mainHand) != HeldKind::Shield);
                 glm::mat4 grip = model * arm;
+                const bool hasBone = left ? v.hasItemL : v.hasItemR;
+                const glm::mat4& itemBone = left ? v.itemL : v.itemR;
+                // The pack can move the item apart from the arm. Attachables and spears do that below.
+                const bool plain =
+                    kind == HeldKind::Other || kind == HeldKind::GoatHorn || kind == HeldKind::Brush;
+                if (hasBone && plain && in.bedrockAnimations && !classic && !e.javaEdition)
+                    grip = model * bedrock::ShoulderOfItemBone(itemBone, left);
                 if (nativeActions) {
                     const bool inUse = useTicks >= 0.0f;
                     const bool scoped = kind == HeldKind::Spyglass && v.hasHeadItem && inUse;
-                    const bool hasBone = left ? v.hasItemL : v.hasItemR;
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
                     if (scoped || hasBone) {
                         if (const auto attachment = NativeAttachment(kind, main, left, inUse, scoped)) {
                             const glm::mat4 placement =

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/systems/attachable/Animation.hpp"
+#include "client/systems/attachable/HeldGrip.hpp"
 #include "world/item/CrossbowState.hpp"
 #include "client/systems/actor/SpearTiming.hpp"
 #include <glm/mat4x4.hpp>
@@ -20,6 +21,7 @@ namespace perlin::entity::bedrock {
     glm::mat4 ItemTransform(float attack, float equip, bool left);
     // A flat sprite, one block wide, in the right hand. The tip of a `rod` points forwards.
     glm::mat4 SpriteGrip(bool rod);
+    glm::mat4 OffhandSpriteGrip(bool tool);
     glm::vec2 FirstPersonSwapOffsets(glm::vec2 equip, std::string_view mainItem, std::string_view offhandItem,
                                      bool blocking, bool twoHands);
     struct MapPose {
@@ -31,13 +33,15 @@ namespace perlin::entity::bedrock {
     glm::mat4 FirstPersonConsumeTransform(float usedTicks, float duration, float equip, float aspect,
                                           bool left);
     glm::mat4 FirstPersonGoatHornTransform(float equip, bool left);
-    glm::mat4 GoatHornAttachmentTransform(bool left);
     glm::mat4 HeavyCoreAttachmentTransform(bool left);
     // Places a sprite of one block in the hand of an arm that hangs along Y, in blocks from the shoulder.
-    glm::mat4 HeldSpriteTransform(bool tool, bool left);
+    glm::mat4 HeldSpriteTransform(HeldGrip grip, bool left);
+    // The same for a block. One that is `low`, a carpet or snow, is held a little higher.
+    glm::mat4 HeldBlockTransform(bool low);
+    // The shoulder that puts these on the item bone, which the pack can move apart from the arm.
+    glm::mat4 ShoulderOfItemBone(const glm::mat4& itemBone, bool left);
     attachable::BoneXform BrushGrip(float usedTicks, bool left);
     glm::mat4 FirstPersonBrushTransform(float usedTicks, float attack, float equip, bool left);
-    glm::mat4 BrushSpriteTransform(bool left);
     constexpr float kSpyglassScopeScale = 1.125f;
     glm::mat4 FirstPersonWrist(float attack, float equip, bool left, bool slim, float bob);
     glm::mat4 FirstPersonSpyglassTransform(float attack, float equip, bool left, bool slim, float bob);
