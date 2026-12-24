@@ -1018,7 +1018,8 @@ namespace perlin {
 
         CloudTexture cloudTexture;
         gpu::Arena cloudVb, cloudIb;
-        uint32_t cloudVertexCapacity = 0, cloudIndexCapacity = 0, cloudIndexCount = 0;
+        uint32_t cloudVertexCapacity = 0, cloudIndexCapacity = 0, cloudIndicesWritten = 0,
+                 cloudIndexCount = 0;
         CloudMesh cloudCpu;
         CloudFrame cloudBuiltFrame;
         bool cloudBuiltFancy = false;
@@ -1038,15 +1039,14 @@ namespace perlin {
         // Built-in clouds draw only the faces of blocks inside the frustum. The
         // compacted index buffer is rebuilt when the visible block set changes.
         std::vector<CloudCell> cloudCells;
-        CloudCullGrid cloudCullGrid;
-        std::vector<uint8_t> cloudCulledState;
+        std::vector<CloudBlock> cloudBlocks;
+        std::vector<uint8_t> cloudVisible, cloudCulledState;
         std::vector<uint32_t> cloudCulledScratch;
         gpu::Arena cloudCulledIb;
         uint32_t cloudCulledCapacity = 0, cloudCulledCount = 0, cloudCulledSerial = ~0u;
         // Java pack clouds keep the full vertex buffer and draw only the vertex
         // ranges of visible blocks, so culling never re-uploads vertices.
         bool cloudPackFaceAligned = false;
-        CloudCullGrid cloudPackGrid;
         std::vector<CloudFaceRange> cloudPackFaceRanges;
 
         static constexpr uint32_t kUiMeshSlotBits = 20;

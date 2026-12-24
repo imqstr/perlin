@@ -434,14 +434,20 @@ namespace perlin {
             if (indexCount > cloudIndexCapacity) {
                 cloudIb.Destroy(gpu.Dev());
                 cloudIndexCapacity = indexCount + indexCount / 4;
+                cloudIndicesWritten = 0;
                 cloudIb.Create(gpu.Dev(), cloudIndexCapacity, sizeof(uint32_t), conduit::buffer_usage::index,
                                "cloud indices");
             }
             if (vertexCount && indexCount) {
                 gpu.WriteBuffer(cloudVb, 0, mesh.vertices.data(),
                                 static_cast<uint64_t>(vertexCount) * sizeof(TextureVertex));
-                gpu.WriteBuffer(cloudIb, 0, mesh.indices.data(),
-                                static_cast<uint64_t>(indexCount) * sizeof(uint32_t));
+                // Every cloud mesh has the same quad indices, only more or fewer of them.
+                if (indexCount > cloudIndicesWritten) {
+                    gpu.WriteBuffer(cloudIb, uint64_t{cloudIndicesWritten} * sizeof(uint32_t),
+                                    mesh.indices.data() + cloudIndicesWritten,
+                                    uint64_t{indexCount - cloudIndicesWritten} * sizeof(uint32_t));
+                    cloudIndicesWritten = indexCount;
+                }
             }
             cloudIndexCount = vertexCount && indexCount ? indexCount : 0;
             // Culling regenerates indices from the cell ranges; use it only when
@@ -449,8 +455,10 @@ namespace perlin {
             cloudCells.clear();
             if (!mesh.cells.empty() && indexCount == vertexCount / 4 * 6 &&
                 static_cast<uint64_t>(mesh.cells.back().firstFace) + mesh.cells.back().faceCount ==
-                    vertexCount / 4)
+                    vertexCount / 4) {
                 cloudCells = std::move(mesh.cells);
+                cloudBlocks = std::move(mesh.blocks);
+            }
             if (PackRunning())
                 cloudCpu = std::move(mesh);
             else
@@ -577,8 +585,8 @@ namespace perlin {
                 return;
             std::vector<std::pair<uint32_t, uint32_t>> ranges;
             if (cloudPackFaceAligned) {
-                const uint32_t kept = CloudCullBlocks(cloudCells, cloudFrustum, rel[0], rel[1], rel[2],
-                                                      cloudPackGrid, now.bedrock);
+                const uint32_t kept = CloudCullBlocks(cloudBlocks, cloudFrustum, rel[0], rel[1], rel[2],
+                                                      cloudVisible, now.bedrock);
                 if (!kept)
                     return;
                 // Ranges share one binding; each costs only a draw call. Keep them
@@ -586,7 +594,7 @@ namespace perlin {
                 constexpr size_t kMaxCloudRanges = 32;
                 const uint64_t totalFaces = cloudPackCount / 6;
                 const uint32_t covered =
-                    VisibleCloudFaceRanges(cloudCells, cloudPackGrid, kMaxCloudRanges, cloudPackFaceRanges);
+                    VisibleCloudFaceRanges(cloudCells, cloudVisible, kMaxCloudRanges, cloudPackFaceRanges);
                 if (static_cast<uint64_t>(covered) * 4 <= totalFaces * 3) {
                     ranges.reserve(cloudPackFaceRanges.size());
                     for (const CloudFaceRange& r : cloudPackFaceRanges)
@@ -617,18 +625,18 @@ namespace perlin {
                                   now.bedrock))
                 return;
             if (!cloudCells.empty()) {
-                const uint32_t kept = CloudCullBlocks(cloudCells, cloudFrustum, offsetX, now.relativeBottomY,
-                                                      offsetZ, cloudCullGrid, now.bedrock);
+                const uint32_t kept = CloudCullBlocks(cloudBlocks, cloudFrustum, offsetX, now.relativeBottomY,
+                                                      offsetZ, cloudVisible, now.bedrock);
                 if (!kept)
                     return;
                 // Compaction costs an index upload whenever the visible block set
                 // changes, so use it only when it removes at least a quarter.
                 const uint64_t keptIndices = static_cast<uint64_t>(kept) * 6;
                 if (keptIndices * 4 <= static_cast<uint64_t>(cloudIndexCount) * 3) {
-                    if (cloudCulledSerial != cloudSerial || cloudCulledState != cloudCullGrid.state) {
+                    if (cloudCulledSerial != cloudSerial || cloudCulledState != cloudVisible) {
                         cloudCulledScratch.clear();
                         cloudCulledScratch.reserve(static_cast<size_t>(keptIndices));
-                        AppendVisibleCloudIndices(cloudCells, cloudCullGrid, cloudCulledScratch);
+                        AppendVisibleCloudIndices(cloudCells, cloudVisible, cloudCulledScratch);
                         const auto count = static_cast<uint32_t>(cloudCulledScratch.size());
                         if (count > cloudCulledCapacity || !cloudCulledIb.Buffer()) {
                             if (cloudCulledIb.Buffer())
@@ -646,7 +654,7 @@ namespace perlin {
                                             static_cast<uint64_t>(count) * sizeof(uint32_t));
                             cloudCulledCount = count;
                             cloudCulledSerial = cloudSerial;
-                            cloudCulledState = cloudCullGrid.state;
+                            cloudCulledState = cloudVisible;
                         }
                     }
                     if (cloudCulledCount && cloudCulledSerial == cloudSerial) {

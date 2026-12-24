@@ -123,12 +123,16 @@ TEST(CloudCull, NeverHidesAVisibleFace) {
 
                 // Cell ranges tile the mesh contiguously, in order.
                 uint32_t next = 0;
+                std::vector<uint32_t> blockFaces(mesh.blocks.size());
 
                 for (const CloudCell& c : mesh.cells) {
                     EXPECT_EQ(c.firstFace, next);
                     EXPECT_GT(c.faceCount, 0);
                     next = c.firstFace + c.faceCount;
+                    blockFaces.at(c.block) += c.faceCount;
                 }
+                for (size_t i = 0; i < blockFaces.size(); ++i)
+                    EXPECT_EQ(mesh.blocks[i].faceCount, blockFaces[i]);
 
                 EXPECT_EQ(static_cast<size_t>(next) * 4, mesh.vertices.size());
                 ASSERT_EQ(mesh.indices.size(), mesh.vertices.size() / 4 * 6);
@@ -144,11 +148,11 @@ TEST(CloudCull, NeverHidesAVisibleFace) {
                     const glm::mat4 vp = glm::perspectiveRH_ZO(fov, 16.0f / 9.0f, 0.05f, 1024.0f) *
                                          glm::lookAt(glm::vec3(0.0f), dir, up);
                     const Frustum frustum = Frustum::FromViewProjection(vp);
-                    CloudCullGrid grid;
-                    const uint32_t kept = CloudCullBlocks(mesh.cells, frustum, offsetX, frame.relativeBottomY,
-                                                          offsetZ, grid, bedrock);
+                    std::vector<uint8_t> visible;
+                    const uint32_t kept = CloudCullBlocks(mesh.blocks, frustum, offsetX,
+                                                          frame.relativeBottomY, offsetZ, visible, bedrock);
                     std::vector<uint32_t> indices;
-                    AppendVisibleCloudIndices(mesh.cells, grid, indices);
+                    AppendVisibleCloudIndices(mesh.cells, visible, indices);
                     ASSERT_EQ(indices.size(), static_cast<size_t>(kept) * 6);
                     frames++;
 
@@ -180,7 +184,8 @@ TEST(CloudCull, NeverHidesAVisibleFace) {
                     const uint32_t totalFaces = static_cast<uint32_t>(keptFace.size());
                     for (size_t maxRanges : {size_t{1}, size_t{3}, size_t{32}, size_t{1} << 20}) {
                         std::vector<CloudFaceRange> ranges;
-                        const uint32_t covered = VisibleCloudFaceRanges(mesh.cells, grid, maxRanges, ranges);
+                        const uint32_t covered =
+                            VisibleCloudFaceRanges(mesh.cells, visible, maxRanges, ranges);
                         EXPECT_LE(ranges.size(), maxRanges);
                         bool ordered = true;
                         uint32_t sum = 0, end = 0;
@@ -210,10 +215,7 @@ TEST(CloudCull, NeverHidesAVisibleFace) {
                 }
 
                 // Everything visible: the regenerated list is the original buffer.
-                CloudCullGrid all;
-                all.minBlock = -64;
-                all.side = 129;
-                all.state.assign(static_cast<size_t>(all.side) * all.side, 1);
+                const std::vector<uint8_t> all(mesh.blocks.size(), 1);
                 std::vector<uint32_t> full;
                 AppendVisibleCloudIndices(mesh.cells, all, full);
                 EXPECT_EQ(full, mesh.indices);
