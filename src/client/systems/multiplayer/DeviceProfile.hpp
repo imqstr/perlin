@@ -43,12 +43,14 @@ namespace perlin {
                                     : 4;
     }
 
-    // Random ids, created on the first run and kept in device.json.
     struct DeviceIds {
         std::string device;
         int64_t clientRandom = 0;
     };
-    DeviceIds LoadDeviceIds();
+    // The device id comes from the machine id. Without one it is random and kept in device.json.
+    DeviceIds LoadDeviceIds(const std::string& machineId);
+
+    std::string HashMachineId(const std::string& machineId);
 
     std::string DeriveSelfSignedId(int64_t clientRandomId, const std::string& deviceId);
 }

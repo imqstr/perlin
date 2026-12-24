@@ -107,6 +107,8 @@ TEST(LoginPacket, WritesTheClientDataLikeTheGame) {
     EXPECT_EQ(wire.identity, "{\"AuthenticationType\":2,\"Token\":\"a.b.c\"}\n");
 
     const auto os = CurrentDeviceOs();
+    const std::string machine = sysinfo::MachineId();
+    const std::string device = machine.empty() ? kDevice : HashMachineId(machine);
     const auto number = [](auto value) {
         return std::to_string(static_cast<int>(value));
     };
@@ -116,15 +118,16 @@ TEST(LoginPacket, WritesTheClientDataLikeTheGame) {
         "\"ClientEditorConnectionIntent\":0,\"ClientIsEditorCapable\":false,"
         "\"ClientRandomId\":-8000000000000000001,\"CompatibleWithClientSideChunkGen\":false,"
         "\"CurrentInputMode\":1,\"DefaultInputMode\":" +
-        number(DefaultInput(ClassOf(os))) + ",\"DeviceId\":\"" + kDevice + "\",\"DeviceModel\":\"" +
+        number(DefaultInput(ClassOf(os))) + ",\"DeviceId\":\"" + device + "\",\"DeviceModel\":\"" +
         sysinfo::DeviceModel() + "\",\"DeviceOS\":" + number(os) +
         ",\"FilterProfanity\":false,\"GameVersion\":\"1.26.70\",\"GraphicsMode\":1,\"GuiScale\":0,"
         "\"LanguageCode\":\"en_US\",\"MaxViewDistance\":32,\"MemoryTier\":" +
         number(MemoryTier(sysinfo::TotalMemory())) +
         ",\"OverrideSkin\":false,\"PersonaPieces\":[],\"PersonaSkin\":false,\"PieceTintColors\":[],"
         "\"PlatformOfflineId\":\"\",\"PlatformOnlineId\":\"\",\"PlatformType\":" +
-        number(ClassOf(os)) +
-        ",\"PremiumSkin\":false,\"ProfileHash\":\"\",\"SelfSignedId\":\"7529a1e6-7515-3f72-935a-d3fca8c65688\","
+        number(ClassOf(os)) + ",\"PremiumSkin\":false,\"ProfileHash\":\"\",\"SelfSignedId\":\"" +
+        DeriveSelfSignedId(kClientRandom, device) +
+        "\","
         "\"ServerAddress\":\"https://play.example.com:19132:19132\",\"SkinAnimationData\":\"\","
         "\"SkinColor\":\"#0\",\"SkinData\":\"AQID/w==\",\"SkinGeometryData\":\"" +
         kDefaultSkinGeometryB64 +
@@ -133,6 +136,10 @@ TEST(LoginPacket, WritesTheClientDataLikeTheGame) {
         "\"ewogICAiZ2VvbWV0cnkiIDogewogICAgICAiZGVmYXVsdCIgOiAiZ2VvbWV0cnkuaHVtYW5vaWQuY3VzdG9tIgogICB9Cn0K"
         "\",\"ThirdPartyName\":\"Tester\",\"TrustedSkin\":false,\"UIProfile\":0}\n";
     EXPECT_EQ(wire.payload, expected);
+}
+
+TEST(LoginPacket, DerivesTheSelfSignedIdLikeTheGame) {
+    EXPECT_EQ(DeriveSelfSignedId(kClientRandom, kDevice), "7529a1e6-7515-3f72-935a-d3fca8c65688");
 }
 
 TEST(LoginPacket, SortsTheKeysAndSendsANonceOnlyWhenTheHostGaveOne) {

@@ -81,13 +81,17 @@ namespace perlin::sysinfo {
             return CollapseSpaces(line);
         }
 #elif defined(_WIN32) && !defined(PERLIN_UWP)
-        std::string FirmwareText(const char* name) {
+        std::string RegistryText(const char* key, const char* name) {
             char buffer[256] = {};
             DWORD size = sizeof(buffer);
-            if (RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\BIOS", name, RRF_RT_REG_SZ,
-                             nullptr, buffer, &size) != ERROR_SUCCESS)
+            if (RegGetValueA(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ, nullptr, buffer, &size) !=
+                ERROR_SUCCESS)
                 return {};
-            return CollapseSpaces(buffer);
+            return buffer;
+        }
+
+        std::string FirmwareText(const char* name) {
+            return CollapseSpaces(RegistryText("HARDWARE\\DESCRIPTION\\System\\BIOS", name));
         }
 
         const char* DeviceForm() {
@@ -156,6 +160,14 @@ namespace perlin::sysinfo {
             model = std::string(system.sysname) + " " + system.machine;
 #endif
         return model;
+    }
+
+    std::string MachineId() {
+#if defined(_WIN32) && !defined(PERLIN_UWP)
+        return RegistryText("SOFTWARE\\Microsoft\\Cryptography", "MachineGuid");
+#else
+        return {};
+#endif
     }
 
     std::string OsName() {
@@ -235,12 +247,8 @@ namespace perlin::sysinfo {
         }
         return {};
 #elif defined(_WIN32) && !defined(PERLIN_UWP)
-        char buffer[256] = {};
-        DWORD size = sizeof(buffer);
-        if (RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
-                         "ProcessorNameString", RRF_RT_REG_SZ, nullptr, buffer, &size) == ERROR_SUCCESS)
-            return CollapseSpaces(buffer);
-        return {};
+        return CollapseSpaces(
+            RegistryText("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString"));
 #elif defined(__APPLE__)
         char buffer[256] = {};
         size_t size = sizeof(buffer);

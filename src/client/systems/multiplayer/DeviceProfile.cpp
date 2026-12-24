@@ -37,12 +37,12 @@ namespace perlin {
         }
     }
 
-    DeviceIds LoadDeviceIds() {
+    DeviceIds LoadDeviceIds(const std::string& machineId) {
         const std::string path = paths::DataDir() + "/device.json";
         const std::string saved = file::Read(path);
-        DeviceIds ids{Field(saved, "id")};
+        DeviceIds ids{machineId.empty() ? Field(saved, "id") : HashMachineId(machineId)};
         str::Parse(Field(saved, "clientRandomId"), ids.clientRandom);
-        const bool knownDevice = ValidId(ids.device);
+        const bool knownDevice = !machineId.empty() || ValidId(ids.device);
         if (knownDevice && ids.clientRandom != 0)
             return ids;
         std::random_device rd;
@@ -58,6 +58,20 @@ namespace perlin {
         std::ofstream(path, std::ios::trunc)
             << "{\"id\":\"" << ids.device << "\",\"clientRandomId\":\"" << ids.clientRandom << "\"}\n";
         return ids;
+    }
+
+    std::string HashMachineId(const std::string& machineId) {
+        const std::string salted = machineId + "MinecraftBedrockSalt";
+        std::array<unsigned char, 32> digest{};
+        EVP_Digest(salted.data(), salted.size(), digest.data(), nullptr, EVP_sha256(), nullptr);
+        constexpr size_t sentBytes = 16;
+        std::string id;
+        for (size_t i = 0; i < sentBytes; i++) {
+            constexpr const char* hex = "0123456789abcdef";
+            id += hex[digest[i] >> 4];
+            id += hex[digest[i] & 15];
+        }
+        return id;
     }
 
     std::string DeriveSelfSignedId(int64_t clientRandomId, const std::string& deviceId) {

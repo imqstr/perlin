@@ -118,7 +118,7 @@ namespace perlin {
             const std::string skinData =
                 loadedSkin.hasSkin() ? std::string(loadedSkin.skinRgba.begin(), loadedSkin.skinRgba.end())
                                      : std::string(64 * 64 * 4, '\xFF');
-            const DeviceIds ids = LoadDeviceIds();
+            const DeviceIds ids = LoadDeviceIds(sysinfo::MachineId());
             claims::ClientData skin;
             skin.ClientRandomId = ids.clientRandom;
             skin.MaxViewDistance = maxViewDistance;
