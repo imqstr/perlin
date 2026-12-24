@@ -36,7 +36,7 @@ namespace perlin {
         auto& motion = game.Movement();
         auto& world = game.javaWorld;
         auto& play = game.javaPlay;
-        auto& entities = game.entities;
+        auto& entities = game.Entities();
         auto& uiState = game.ServerUi();
         const auto& rules = game.javaSession->Rules();
 
@@ -145,7 +145,7 @@ namespace perlin {
                 if (kind == 70) {
                     const uint32_t packed = static_cast<uint32_t>(data);
                     const auto raw = static_cast<uint16_t>(((packed & 0xfff) << 4) | ((packed >> 12) & 15));
-                    variant = game.blockPalette.RuntimeId(world.ResolveBlock(raw));
+                    variant = game.Palette().RuntimeId(world.ResolveBlock(raw));
                 }
                 entities.AddEntity(eid, eid, type, pos, pitch, yaw, yaw, 0, 1, variant, 0, 0, true);
                 if (kind == 1)

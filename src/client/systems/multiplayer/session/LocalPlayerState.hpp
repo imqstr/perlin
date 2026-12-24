@@ -45,7 +45,6 @@ namespace perlin::session {
         bool IsImmobile() const;
         std::string NameTag() const;
 
-        // The effects that still run at that tick of the player's movement.
         std::vector<EffectState> EffectsAt(uint64_t tick) const;
         Vitals VitalsAt(uint64_t tick) const;
 

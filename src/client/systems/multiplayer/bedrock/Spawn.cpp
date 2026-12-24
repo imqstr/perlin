@@ -18,7 +18,7 @@ namespace perlin {
             current.x, current.z, current.known, initialRemoteSpawn && !game.Loading().spawnPoseConfirmed,
             game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1],
             game.Loading().viewRadiusChunks, [&](int cx, int cz) {
-                return game.ColumnSettled(cx, cz) && game.netLevel.ColumnReady(cx, cz);
+                return game.ColumnSettled(cx, cz) && game.NetLevel().ColumnReady(cx, cz);
             });
         const bool waitingForTerrain = ready == session::SpawnTerrain::Wait;
         // Some proxies send PlayerSpawn and wait for its ACK before sending any terrain.
@@ -97,7 +97,7 @@ namespace perlin {
             destination.known &&
             session::TerrainFootprintReady(
                 destination.x, destination.z, arrival.terrainPadding, [&](int cx, int cz) {
-                    return game.ColumnSettled(cx, cz) && (!local || game.netLevel.HasChunk(cx, cz));
+                    return game.ColumnSettled(cx, cz) && (!local || game.NetLevel().HasChunk(cx, cz));
                 });
         if (ready || std::chrono::steady_clock::now() - world.dimAckSince > arrival.patience)
             FinishDimensionChange();

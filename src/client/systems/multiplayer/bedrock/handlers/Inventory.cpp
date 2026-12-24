@@ -543,7 +543,7 @@ namespace perlin {
 
                 const std::string name =
                     actorOwned ? std::string()
-                               : BlockPalette::Instance().Name(game.netLevel.GetBlock(
+                               : BlockPalette::Instance().Name(game.NetLevel().GetBlock(
                                      p.coordinates.x, p.coordinates.y, p.coordinates.z, loaded));
                 const auto has = [&](const char* s) {
                     return name.contains(s);
@@ -559,13 +559,13 @@ namespace perlin {
                 if (actorOwned) {
 
                     entity::Entity holder;
-                    if ((game.entities.FindUnique(p.runtimeEntityId, holder) ||
-                         game.entities.Find(static_cast<uint64_t>(p.runtimeEntityId), holder)) &&
+                    if ((game.Entities().FindUnique(p.runtimeEntityId, holder) ||
+                         game.Entities().Find(static_cast<uint64_t>(p.runtimeEntityId), holder)) &&
                         !holder.nameTag.empty())
                         slots.chestTitle = holder.nameTag.substr(0, holder.nameTag.find('\n'));
                 } else if (wt != WindowType::MinecartChest && wt != WindowType::ChestBoat) {
                     BlockEntity block;
-                    if (game.blockEntities.Get(p.coordinates.x, p.coordinates.y, p.coordinates.z, block))
+                    if (game.BlockEntities().Get(p.coordinates.x, p.coordinates.y, p.coordinates.z, block))
                         slots.chestCustomName = std::move(block.customName);
                 }
                 slots.chestOpen = true;

@@ -286,7 +286,7 @@ namespace perlin {
         if (!vehicle)
             return false;
         entity::Entity e;
-        if (!game.entities.FindUnique(vehicle, e))
+        if (!game.Entities().FindUnique(vehicle, e))
             return false;
         return std::ranges::contains(game.javaSession->Rules().horses, std::string_view(e.type));
     }
@@ -405,7 +405,7 @@ namespace perlin {
 
     void java::PlayerActions::EndEntityTick(double x, double y, double z) {
         game.javaPlay.presence.EndTick(x, y, z, [this](int cx, int cz) {
-            return game.netLevel.JavaStatesSnapshot(cx, cz) != nullptr;
+            return game.NetLevel().JavaStatesSnapshot(cx, cz) != nullptr;
         });
     }
 
@@ -423,7 +423,7 @@ namespace perlin {
         // Minecraft.rightClickMouse: INTERACT_AT with the hit offset; a non-marker armor
         // stand accepts it on the client, any other entity is then sent INTERACT.
         entity::Entity target;
-        if (!game.entities.Find(targetRuntimeId, target))
+        if (!game.Entities().Find(targetRuntimeId, target))
             return false;
         if (!SendInteractAt(targetRuntimeId, static_cast<float>(click[0] - target.pos.x),
                             static_cast<float>(click[1] - target.pos.y),

@@ -188,7 +188,7 @@ namespace perlin {
             id == proto::ClientCacheMissResponsePacket::kId || id == proto::UpdateBlockPacket::kId ||
             id == proto::UpdateBlockSyncedPacket::kId || id == proto::UpdateSubchunkBlocksPacket::kId ||
             id == proto::BlockEntityDataPacket::kId) {
-            game.chunkPipeline.Enqueue(game.netLevel, id, std::move(body), codec);
+            game.chunkPipeline.Enqueue(game.NetLevel(), id, std::move(body), codec);
             return;
         }
         bool worldRead = id == proto::ContainerOpenPacket::kId || id == proto::OpenSignPacket::kId;
@@ -201,8 +201,8 @@ namespace perlin {
                             event.event == proto::LevelEventPacketEvent::BlockStopBreak;
         }
         if (worldRead) {
-            const uint64_t generation = game.chunkPipeline.ReceivedGeneration(game.netLevel);
-            const auto barrier = game.chunkPipeline.WaitForEarlierWork(game.netLevel, generation);
+            const uint64_t generation = game.chunkPipeline.ReceivedGeneration(game.NetLevel());
+            const auto barrier = game.chunkPipeline.WaitForEarlierWork(game.NetLevel(), generation);
             if (barrier == bedrock::ChunkPipeline::BarrierResult::Cancelled)
                 return;
             if (barrier == bedrock::ChunkPipeline::BarrierResult::Reentrant) {
@@ -211,7 +211,7 @@ namespace perlin {
                 return;
             }
             std::lock_guard commitLock(game.chunkPipeline.commitMutex);
-            if (generation != game.netLevel.IngestGeneration())
+            if (generation != game.NetLevel().IngestGeneration())
                 return;
             game.dispatcher.Dispatch(id, body.data(), body.size());
             return;

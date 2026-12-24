@@ -143,7 +143,7 @@ namespace perlin {
     bool bedrock::GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
         const BlockEntity* old = nullptr;
         BlockEntity copy;
-        if (blockEntities.Get(x, y, z, copy)) {
+        if (BlockEntities().Get(x, y, z, copy)) {
             old = &copy;
         }
         proto::BlockEntityDataPacket p;

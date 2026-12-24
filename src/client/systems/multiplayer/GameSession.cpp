@@ -1,7 +1,8 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 
 namespace perlin {
-    GameSession::GameSession(BlockPalette& palette) : blockPalette(palette) {}
+    GameSession::GameSession(BlockPalette& palette, const session::VersionRules& rules)
+        : blockPalette(palette), rules(rules) {}
 
     void GameSession::Retire() {
         Connection().Cancel();
@@ -13,5 +14,18 @@ namespace perlin {
             HandleInjected(id, body);
         else if (Observers().replayMode)
             LocalActors().Replay(body);
+    }
+
+    void GameSession::AdoptWorld(GameSession& source) {
+        NetLevel().TakeFrom(source.NetLevel());
+        BlockEntities().TakeFrom(source.BlockEntities());
+    }
+
+    void GameSession::ReplayEpoch(int64_t epoch) {
+        NetLevel().SetEpoch(epoch);
+    }
+
+    bool GameSession::ReplayRewindWorld(int64_t epoch) {
+        return NetLevel().RewindTo(epoch);
     }
 }

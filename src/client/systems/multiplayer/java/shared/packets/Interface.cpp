@@ -36,7 +36,7 @@ namespace perlin {
     bool java::PlayPackets::DecodeInterface(uint32_t id, java::Reader& in) {
         auto& motion = game.Movement();
         auto& uiState = game.ServerUi();
-        auto& entities = game.entities;
+        auto& entities = game.Entities();
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();
 
@@ -61,7 +61,7 @@ namespace perlin {
             auto nbt = json::Value::MakeObject();
             nbt.Set("id", json::Value("Sign"));
             nbt.Set("Text", json::Value(std::move(text)));
-            game.blockEntities.Set(sign.x, sign.y, sign.z, nbt);
+            game.BlockEntities().Set(sign.x, sign.y, sign.z, nbt);
             return true;
         }
         case 0x34: {
@@ -105,7 +105,7 @@ namespace perlin {
             if (y < 0 || y > 255)
                 return true;
             if (nbt.IsNull()) {
-                game.blockEntities.Remove(x, y, z);
+                game.BlockEntities().Remove(x, y, z);
                 return true;
             }
             if (!nbt.Has("id")) {
@@ -123,16 +123,16 @@ namespace perlin {
                     "minecraft:player_head", "minecraft:creeper_head"};
                 const auto* kind = nbt.Find("SkullType");
                 const int type = kind ? static_cast<int>(kind->NumberOr(0)) : 0;
-                if (auto raw = game.netLevel.GetJavaBlock(x, y, z);
+                if (auto raw = game.NetLevel().GetJavaBlock(x, y, z);
                     raw && (*raw >> 4) == 144 && type >= 0 && type < 5) {
-                    auto& palette = game.blockPalette;
+                    auto& palette = game.Palette();
                     const int face = std::clamp(int(*raw & 7), 1, 5);
                     if (auto hash = palette.FindHashMatching(names[type],
                                                              {{"facing_direction", std::to_string(face)}}))
-                        game.netLevel.SetJavaAppearance(x, y, z, palette.Intern(hash));
+                        game.NetLevel().SetJavaAppearance(x, y, z, palette.Intern(hash));
                 }
             }
-            game.blockEntities.Set(x, y, z, nbt);
+            game.BlockEntities().Set(x, y, z, nbt);
             return true;
         }
         case 0x36: {
@@ -141,7 +141,7 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
             if (y >= 0 && y < 256)
-                game.ServerUi().OpenSignForm(game.blockEntities, {x, y, z, true});
+                game.ServerUi().OpenSignForm(game.BlockEntities(), {x, y, z, true});
             return true;
         }
         case 0x37: {

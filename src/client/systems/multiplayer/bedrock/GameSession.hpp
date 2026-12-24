@@ -8,11 +8,15 @@
 #include "network/bedrock/ClientIdentity.hpp"
 #include "network/bedrock/PacketDispatcher.hpp"
 
+namespace perlin {
+    struct MovementProtocolTestAccess;
+    struct ChunkPipelineTestAccess;
+}
+
 namespace perlin::bedrock {
     class GameSession final : public perlin::GameSession {
         friend class Session;
         friend struct ChunkPipeline;
-        friend struct InventoryState;
         friend class Handlers;
         friend class Interactions;
         friend struct perlin::MovementProtocolTestAccess;

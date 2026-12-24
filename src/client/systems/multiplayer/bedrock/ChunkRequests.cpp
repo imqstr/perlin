@@ -28,12 +28,12 @@ namespace perlin {
             idle = colPending.find({cx, cz}) == colPending.end();
         }
         if (idle)
-            game.netLevel.MarkComplete(cx, cz);
+            game.NetLevel().MarkComplete(cx, cz);
     }
 
     void bedrock::ChunkPipeline::Reload() {
         std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         std::vector<std::pair<ChunkPos, bedrock::ChunkPipeline::ColumnInfo>> cols;
         {
             std::lock_guard<std::mutex> lk(requestMutex);
@@ -54,7 +54,7 @@ namespace perlin {
                 QueueSubChunkRequests(info.dim, pos.x, pos.z, info.firstSubY, info.slots);
             }
         }
-        game.netLevel.MarkAllDirty();
+        game.NetLevel().MarkAllDirty();
         Log("chunk", "reload requested for {} columns", cols.size());
     }
 
@@ -72,7 +72,7 @@ namespace perlin {
 
     void bedrock::ChunkPipeline::FinishColumns(const std::vector<std::pair<int, int>>& finished) {
         for (const auto& column : finished)
-            game.netLevel.MarkComplete(column.first, column.second);
+            game.NetLevel().MarkComplete(column.first, column.second);
     }
 
     void bedrock::ChunkPipeline::CompleteRequest(const bedrock::SubChunkQueue::Key& key, bool retry) {
@@ -109,7 +109,7 @@ namespace perlin {
         std::unique_lock commitLock(commitMutex, std::try_to_lock);
         if (!commitLock.owns_lock())
             return;
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         if (lastColumn != lastColumnMs.load())
             return;
         lastFill = now;
@@ -135,7 +135,7 @@ namespace perlin {
             return;
         for (const ChunkPos& p : missing) {
             const bool distant = std::max(std::abs(p.x - cx), std::abs(p.z - cz)) > nearRadius;
-            game.netLevel.EnsureChunk(p.x, p.z, true, distant);
+            game.NetLevel().EnsureChunk(p.x, p.z, true, distant);
             {
                 std::lock_guard<std::mutex> lk(requestMutex);
                 seenColumns.insert({p.x, p.z});
@@ -168,7 +168,7 @@ namespace perlin {
         std::unique_lock commitLock(commitMutex, std::try_to_lock);
         if (!commitLock.owns_lock())
             return;
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        loadOrder.Synchronize(game.NetLevel().IngestGeneration());
         // Only server-requestable columns can change LOD. Snapshot keys,
         // leaving heavy biome payloads in place until a promotion is needed.
         std::vector<ChunkPos> candidates, demote;
@@ -181,15 +181,15 @@ namespace perlin {
                 candidates.push_back(entry.first);
         }
         if (!candidates.empty()) {
-            std::shared_lock lk(game.netLevel.mutex, std::try_to_lock);
+            std::shared_lock lk(game.NetLevel().mutex, std::try_to_lock);
             if (!lk.owns_lock())
                 return;
             std::erase_if(candidates, [&](const ChunkPos& p) {
                 const auto distance = std::max(std::abs(int64_t(p.x) - cx), std::abs(int64_t(p.z) - cz));
                 if (distance > nearRadius && distance <= int64_t(nearRadius) + 3)
                     return true;
-                const auto found = game.netLevel.chunks.find(p);
-                const bool loaded = found != game.netLevel.chunks.end() && !found->second.lodOnly;
+                const auto found = game.NetLevel().chunks.find(p);
+                const bool loaded = found != game.NetLevel().chunks.end() && !found->second.lodOnly;
                 if (loaded && distance > nearRadius)
                     demote.push_back(p);
                 return loaded || distance > nearRadius;
@@ -210,8 +210,8 @@ namespace perlin {
         lodScanCentre[0] = cx;
         lodScanCentre[1] = cz;
         for (const ChunkPos& p : demote) {
-            game.netLevel.RemoveChunk(p.x, p.z);
-            game.blockEntities.RemoveChunk(p.x, p.z);
+            game.NetLevel().RemoveChunk(p.x, p.z);
+            game.BlockEntities().RemoveChunk(p.x, p.z);
             game.World().NoteModChunk(false, p.x, p.z);
         }
         if (!demote.empty()) {
@@ -224,8 +224,8 @@ namespace perlin {
         for (const auto& [pos, info] : promote) {
             if (info.slots <= 0)
                 continue;
-            if (!game.netLevel.PromoteLodOnly(pos.x, pos.z)) {
-                game.netLevel.EnsureChunk(pos.x, pos.z, true, false);
+            if (!game.NetLevel().PromoteLodOnly(pos.x, pos.z)) {
+                game.NetLevel().EnsureChunk(pos.x, pos.z, true, false);
                 std::lock_guard<std::mutex> lk(requestMutex);
                 seenColumns.insert({pos.x, pos.z});
             }
@@ -281,7 +281,7 @@ namespace perlin {
                     session::SubChunkRequestAllowance(inflight.size(), game.Loading().Initialized());
                 if (allowance == 0)
                     break;
-                const bool farOk = game.netLevel.lodOnlyCount.load() < 1500;
+                const bool farOk = game.NetLevel().lodOnlyCount.load() < 1500;
                 reqQueue.setCenter(game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1]);
                 reqQueueFar.setCenter(game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1]);
                 const auto discardStale = [&](bedrock::ChunkPipeline::NearestQueue& q) {
@@ -359,9 +359,8 @@ namespace perlin {
             "results[0..6,other]={},{},{},{},{},{},{},{} queued={}+{} lodOnly={} inflight={} blocksKnown={} blobs hit={} miss={} wire={}KB",
             seen.levelChunks, requestsSent, seen.subChunkReplies, subChunksApplied.load(), seen.results[0],
             seen.results[1], seen.results[2], seen.results[3], seen.results[4], seen.results[5],
-            seen.results[6], seen.results[7], pending, distant, game.netLevel.lodOnlyCount.load(), active,
-            game.blockPalette.Count(), statBlobHit.load(), statBlobMiss.load(),
-            game.Stats().rxWireBytes / 1024);
+            seen.results[6], seen.results[7], pending, distant, game.NetLevel().lodOnlyCount.load(), active,
+            game.Palette().Count(), statBlobHit.load(), statBlobMiss.load(), game.Stats().rxWireBytes / 1024);
     }
 
 }

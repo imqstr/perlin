@@ -1,59 +1,27 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/level/block/BlockPalette.hpp"
+
 #include <utility>
+#include <vector>
 
 namespace perlin {
-    void GameSession::AdoptWorld(GameSession& source) {
-        netLevel.TakeFrom(source.netLevel);
-        blockEntities.TakeFrom(source.blockEntities);
-    }
-
-    void GameSession::ReplayEpoch(int64_t epoch) {
-        netLevel.SetEpoch(epoch);
-    }
-
-    bool GameSession::ReplayRewindWorld(int64_t epoch) {
-        return netLevel.RewindTo(epoch);
-    }
-
-    CameraEffects& GameSession::Camera() {
-        return cameraEffects;
-    }
-
-    Level& GameSession::NetLevel() {
-        return netLevel;
-    }
-
-    BlockEntityStore& GameSession::BlockEntities() {
-        return blockEntities;
-    }
-
-    const BlockEntityStore& GameSession::BlockEntities() const {
-        return blockEntities;
-    }
-
     void GameSession::TickLids() {
         const auto& rules = Rules().shulkerLid;
         std::vector<physics::ShulkerLid> open;
-        for (const auto& [cell, facing] : blockEntities.OpenLids()) {
+        for (const auto& [cell, facing] : BlockEntities().OpenLids()) {
             const auto [x, y, z] = cell;
             bool loaded = false;
-            const uint16_t block = netLevel.GetBlock(x, y, z, loaded);
+            const uint16_t block = NetLevel().GetBlock(x, y, z, loaded);
             if (loaded && block == 0) {
-                blockEntities.ForgetLid(cell);
+                BlockEntities().ForgetLid(cell);
                 continue;
             }
-            const bool shulkerBox = IsShulkerBox(blockPalette.Name(block));
-            const auto lid = blockEntities.TickLid(cell, shulkerBox ? rules.step : physics::kChestLidStep);
+            const bool shulkerBox = IsShulkerBox(Palette().Name(block));
+            const auto lid = BlockEntities().TickLid(cell, shulkerBox ? rules.step : physics::kChestLidStep);
             if (shulkerBox && !lid.closed())
                 open.push_back(
-                    physics::OpenShulkerLid(cell, blockPalette.ShulkerBoxFace(block, facing), lid, rules));
+                    physics::OpenShulkerLid(cell, Palette().ShulkerBoxFace(block, facing), lid, rules));
         }
-        netLevel.SetShulkerLids(std::move(open));
+        NetLevel().SetShulkerLids(std::move(open));
     }
-
-    entity::EntityTracker& GameSession::Entities() {
-        return entities;
-    }
-
 }

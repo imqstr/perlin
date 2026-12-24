@@ -142,7 +142,7 @@ namespace perlin {
         e.y = y;
         e.z = z;
         BlockEntity be;
-        if (game.blockEntities.Get(x, y, z, be)) {
+        if (game.BlockEntities().Get(x, y, z, be)) {
             json::Value nbt;
             std::string error;
             if (json::Value::Parse(be.nbt, nbt, error)) {

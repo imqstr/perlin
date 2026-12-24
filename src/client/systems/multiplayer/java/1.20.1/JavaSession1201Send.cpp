@@ -53,7 +53,7 @@ namespace perlin {
         auto* transport = game.javaPlay.Transport();
         const auto* vehicle = SteeredVehicle(input);
         entity::Entity current;
-        const bool sendBoat = vehicle && game.entities.Find(vehicle->runtime, current) &&
+        const bool sendBoat = vehicle && game.Entities().Find(vehicle->runtime, current) &&
                               current.spawnSerial == vehicle->spawnSerial &&
                               current.javaVehicleCorrectionSerial == vehicle->correctionSerial;
         if (!sendBoat)

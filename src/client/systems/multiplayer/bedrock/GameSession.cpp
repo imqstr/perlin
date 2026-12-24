@@ -10,7 +10,8 @@
 namespace perlin {
     bedrock::GameSession::GameSession() : GameSession(BlockPalette::Instance()) {}
 
-    bedrock::GameSession::GameSession(BlockPalette& palette) : perlin::GameSession(palette) {
+    bedrock::GameSession::GameSession(BlockPalette& palette)
+        : perlin::GameSession(palette, session::bedrockRules) {
         Handlers::Bind(*this);
         chunkPipeline.Start();
     }
@@ -107,7 +108,7 @@ namespace perlin {
     }
 
     void bedrock::GameSession::PlayEmote(emotes::Id id) {
-        if (CanPlayEmotes() && entities.StartLocalEmote(id))
+        if (CanPlayEmotes() && Entities().StartLocalEmote(id))
             bedrockPlayer.SendEmote(id);
     }
 
@@ -116,7 +117,7 @@ namespace perlin {
         Movement().ResetSeat();
         Connection().SetShieldItem(-1);
         ServerUi().Reset();
-        cameraEffects.Reset();
+        Camera().Reset();
         ServerUi().locatorWaypoints.clear();
         ServerUi().trackedPlayerLocations.clear();
         World().screenAnimation = {};
@@ -164,17 +165,17 @@ namespace perlin {
     }
 
     void bedrock::GameSession::ReplayEpoch(int64_t epoch) {
-        if (epoch == netLevel.Epoch())
+        if (epoch == NetLevel().Epoch())
             return;
         WaitChunkWorkIdle();
         std::lock_guard commitLock(chunkPipeline.commitMutex);
-        netLevel.SetEpoch(epoch);
+        NetLevel().SetEpoch(epoch);
     }
 
     bool bedrock::GameSession::ReplayRewindWorld(int64_t epoch) {
         WaitChunkWorkIdle();
         std::lock_guard lock(chunkPipeline.commitMutex);
-        if (!chunkPipeline.Rewind(netLevel, epoch))
+        if (!chunkPipeline.Rewind(NetLevel(), epoch))
             return false;
         chunkPipeline.ResetTracking();
         chunkPipeline.completionCv.notify_all();
@@ -188,8 +189,8 @@ namespace perlin {
         ServerUi().DropForms();
         chunkPipeline.CancelQueuedWork();
         if (!Observers().worldRetained) {
-            netLevel.Clear();
-            blockEntities.Clear();
+            NetLevel().Clear();
+            BlockEntities().Clear();
         }
         chunkPipeline.ResetTracking();
         chunkPipeline.ClearBlobWaits();

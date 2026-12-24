@@ -343,7 +343,7 @@ namespace perlin {
         });
 
         game.OnPartial<StartGamePacket>([this](const StartGamePacket& p) {
-            auto& palette = game.blockPalette;
+            auto& palette = game.Palette();
             auto& world = game.World();
             auto& motion = game.Movement();
             auto& loading = game.Loading();
@@ -362,7 +362,7 @@ namespace perlin {
                 Log("blocks", "server defines {} custom blocks ({} states)", p.blockProperties.size(), n);
             const float x = p.playerPosition.x, y = p.playerPosition.y, z = p.playerPosition.z;
             motion.runtimeId = p.runtimeEntityId;
-            game.entities.SetSelf(p.runtimeEntityId, game.Connection().playerUuid);
+            game.Entities().SetSelf(p.runtimeEntityId, game.Connection().playerUuid);
             motion.uniqueId = p.entityId;
             game.Player().gameType = static_cast<int>(p.playerGamemode);
             world.settings.difficulty = p.difficulty;

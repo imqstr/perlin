@@ -147,7 +147,7 @@ namespace perlin {
             if (game.Movement().runtimeId == 0 || p.runtimeEntityId != game.Movement().runtimeId) {
                 // The local input tick cannot date an effect on another actor.
                 const auto duration = on ? std::optional<int32_t>{p.duration} : std::nullopt;
-                game.entities.SetSwingEffect(p.runtimeEntityId, p.effectId, p.amplifier, duration);
+                game.Entities().SetSwingEffect(p.runtimeEntityId, p.effectId, p.amplifier, duration);
                 return;
             }
             const uint64_t now = game.Movement().LastAuthTick();

@@ -14,8 +14,8 @@ namespace perlin {
         static void OpenJava(java::GameSession& session, java::Connection::Sink sink) {
             const auto version = session.javaSession->Protocol();
             session.Connection().SetProtocol(static_cast<int>(version));
-            session.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
-            session.blockPalette.SetSequential(false);
+            session.NetLevel().SetJavaProtocol(static_cast<uint32_t>(version));
+            session.Palette().SetSequential(false);
             session.javaSession->OpenReplay("PerlinTest", "00000000-0000-0001-0000-000000000002",
                                             std::move(sink));
         }

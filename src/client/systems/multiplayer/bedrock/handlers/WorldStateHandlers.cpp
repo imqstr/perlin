@@ -20,7 +20,7 @@ namespace perlin {
                 ++count;
             }
             if (count) {
-                game.netLevel.SetBiomeWeather(std::move(table));
+                game.NetLevel().SetBiomeWeather(std::move(table));
                 Log("bedrock", "received climate for {} biome IDs", count);
             }
         });
@@ -141,7 +141,7 @@ namespace perlin {
         game.On<ChangeDimensionPacket>([&game](const ChangeDimensionPacket& p) {
             auto& world = game.World();
 
-            game.entities.Clear();
+            game.Entities().Clear();
             Log("bedrock", "ChangeDimension {} -> {} pos=({},{},{})", world.dimensionId.load(), p.dimension,
                 p.position.x, p.position.y, p.position.z);
             world.dimensionId = p.dimension;

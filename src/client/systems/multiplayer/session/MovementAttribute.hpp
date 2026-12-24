@@ -10,9 +10,7 @@
 namespace perlin::session {
     // The walking speed as the player computes it between two updates of the server.
     struct MovementAttributeState {
-        // The server's snapshot replaces the value and every modifier.
         void Apply(const proto::PlayerAttributesEntry& entry, std::span<const EffectState> activeEffects);
-        // The speed of one tick, which counts the start and the end of sprints and effects.
         float Predict(bool sprintingNow, std::optional<float> freezeStrength = std::nullopt,
                       std::span<const EffectState> effects = {});
 

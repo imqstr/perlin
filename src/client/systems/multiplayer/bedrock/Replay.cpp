@@ -24,7 +24,7 @@ namespace perlin {
 
     void bedrock::GameSession::BeginReplayMode(const std::string& name, uint64_t localRuntimeId,
                                                int protocol) {
-        cameraEffects.Reset();
+        Camera().Reset();
         Player().Reset();
         Movement().ResetSeat();
         ResetSessionItems();
@@ -34,7 +34,7 @@ namespace perlin {
         Connection().codec.store({protocol, -1});
         net::context::SetProtocol(protocol);
         Connection().stage = perlin::session::ConnectionStage::InGame;
-        netLevel.EnableUndo(kReplayUndoBytes);
+        NetLevel().EnableUndo(kReplayUndoBytes);
     }
 
     std::future<void> bedrock::GameSession::StartRecordingBlobs(std::shared_ptr<BlobCache> store) {

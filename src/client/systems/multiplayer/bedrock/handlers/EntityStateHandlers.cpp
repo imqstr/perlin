@@ -40,7 +40,7 @@ namespace perlin {
                 const std::string key = UuidKey(r.uuid);
                 if (r.type == PlayerRecordType::Add) {
                     auto skin = ConvertSkin(r.skinData);
-                    game.entities.SetSkin(key, skin);
+                    game.Entities().SetSkin(key, skin);
                     if (r.entityUniqueId != 0 && r.entityUniqueId == game.Movement().SelfUid())
                         WearServerSkin(uiState, r.skinData.overridingPlayerAppearance, skin);
                     bool found = false;
@@ -62,7 +62,7 @@ namespace perlin {
                                 t.perm = pm->second;
                         }
                 } else {
-                    game.entities.RemoveSkin(key);
+                    game.Entities().RemoveSkin(key);
                     uiState.tabPlayers.erase(std::remove_if(uiState.tabPlayers.begin(),
                                                             uiState.tabPlayers.end(),
                                                             [&](const session::TabPlayer& t) {
@@ -76,7 +76,7 @@ namespace perlin {
         game.On<PlayerSkinPacket>([&game](const PlayerSkinPacket& p) {
             const std::string key = UuidKey(p.uuid);
             auto skin = ConvertSkin(p.skin);
-            game.entities.SetSkin(key, skin, false);
+            game.Entities().SetSkin(key, skin, false);
             for (session::TabPlayer& t : game.ServerUi().tabPlayers)
                 if (t.uuid == key) {
                     t.skin = skin;
@@ -96,11 +96,11 @@ namespace perlin {
                                                ? game.inventoryState.ConvertItemStack(p.item).crossbow
                                                : CrossbowState{};
             if (static_cast<int>(p.windowId) == 119)
-                game.entities.SetOffHand(p.runtimeEntityId, name, static_cast<int>(p.item.metadata), {},
-                                         crossbow);
+                game.Entities().SetOffHand(p.runtimeEntityId, name, static_cast<int>(p.item.metadata), {},
+                                           crossbow);
             else
-                game.entities.SetHeld(p.runtimeEntityId, name, static_cast<int>(p.item.metadata), {},
-                                      crossbow);
+                game.Entities().SetHeld(p.runtimeEntityId, name, static_cast<int>(p.item.metadata), {},
+                                        crossbow);
         });
 
         game.On<MobArmorEquipmentPacket>([&game](const MobArmorEquipmentPacket& p) {
@@ -110,7 +110,7 @@ namespace perlin {
             for (int slot = 0; slot < 4; ++slot) {
                 const auto item = game.inventoryState.ConvertItemStack(*items[slot]);
                 const int64_t color = item.hasColor ? static_cast<int64_t>(item.color & 0xFFFFFFu) : -1;
-                game.entities.SetArmor(p.runtimeEntityId, slot, item.name, color, item.enchanted);
+                game.Entities().SetArmor(p.runtimeEntityId, slot, item.name, color, item.enchanted);
             }
         });
 
@@ -131,7 +131,7 @@ namespace perlin {
                 if (self)
                     for (const auto id : p.runtimeEntityIds)
                         if (id && id != self)
-                            game.entities.StartRemoteEmote(id, clip->id);
+                            game.Entities().StartRemoteEmote(id, clip->id);
                 return;
             }
             auto animation = std::make_shared<entity::ServerAnimation>();
@@ -145,13 +145,13 @@ namespace perlin {
                     return;
                 animation->stop = std::move(expression);
             }
-            game.entities.PlayServerAnimation(p.runtimeEntityIds, game.Movement().runtimeId, animation);
+            game.Entities().PlayServerAnimation(p.runtimeEntityIds, game.Movement().runtimeId, animation);
         });
 
         game.On<EmotePacket>([&game](const EmotePacket& p) {
             const auto id = bedrock::RemoteEmote(p, game.Movement().runtimeId);
             if (id != emotes::Id::None)
-                game.entities.StartRemoteEmote(p.entityId, id);
+                game.Entities().StartRemoteEmote(p.entityId, id);
         });
 
         game.On<AnimatePacket>([&game](const AnimatePacket& p) {
@@ -161,19 +161,19 @@ namespace perlin {
                 if (self)
                     game.Player().WakeUp();
                 else
-                    game.entities.WakePlayer(p.runtimeEntityId);
+                    game.Entities().WakePlayer(p.runtimeEntityId);
                 return;
             }
             if (p.actionId == AnimatePacketActionId::SwingArm && !self) {
                 std::optional<bool> offhand;
                 if (game.Connection().Protocol() >= kAnimateHandProtocol && p.hand <= 1)
                     offhand = p.hand == 1;
-                game.entities.Swing(p.runtimeEntityId, offhand);
+                game.Entities().Swing(p.runtimeEntityId, offhand);
             }
             if (p.actionId == AnimatePacketActionId::CriticalHit ||
                 p.actionId == AnimatePacketActionId::MagicCriticalHit) {
                 entity::Entity e;
-                if (!game.entities.Find(p.runtimeEntityId, e))
+                if (!game.Entities().Find(p.runtimeEntityId, e))
                     return;
                 session::ParticleEvent pe;
                 pe.name = p.actionId == AnimatePacketActionId::CriticalHit
@@ -187,7 +187,7 @@ namespace perlin {
         });
 
         game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
-            auto& entities = game.entities;
+            auto& entities = game.Entities();
             const auto ownId = game.Movement().runtimeId;
             const bool self = ownId != 0 && p.runtimeEntityId == ownId;
 
@@ -221,9 +221,9 @@ namespace perlin {
 
             if (game.Movement().runtimeId == 0 || p.runtimeEntityId != game.Movement().runtimeId) {
                 for (const PlayerAttributesEntry& a : p.attributes) {
-                    game.entities.SetAttribute(p.runtimeEntityId, a.name, a.min, a.current, a.max);
+                    game.Entities().SetAttribute(p.runtimeEntityId, a.name, a.min, a.current, a.max);
                     if (a.name == "minecraft:health")
-                        game.entities.SetHealth(p.runtimeEntityId, a.current);
+                        game.Entities().SetHealth(p.runtimeEntityId, a.current);
                 }
                 return;
             }
@@ -322,7 +322,7 @@ namespace perlin {
                 r.z = motion.pose.z;
             } else {
                 entity::Entity e;
-                if (!game.entities.Find(p.runtimeEntityId, e))
+                if (!game.Entities().Find(p.runtimeEntityId, e))
                     return;
                 r.entityType = e.type;
                 r.x = static_cast<float>(e.pos.x);
@@ -363,7 +363,7 @@ namespace perlin {
                                                 std::chrono::steady_clock::now()};
             } else {
                 entity::Entity e;
-                if (!game.entities.Find(p.runtimeEntityId, e))
+                if (!game.Entities().Find(p.runtimeEntityId, e))
                     return;
                 at = {e.pos.x, e.pos.y + 0.9, e.pos.z};
             }
@@ -388,7 +388,7 @@ namespace perlin {
             motion.ridingUid = vehicle;
             motion.ridingDriver = link.type == 1;
         } else if (rider != 0) {
-            game.entities.SetBedrockVehicle(rider, vehicle);
+            game.Entities().SetBedrockVehicle(rider, vehicle);
         }
         if (PERLIN_ENV("PERLIN_NETWORK_DEBUG"))
             Log("bedrock", "link rider={} vehicle={} type={}", rider, vehicle, int(link.type));

@@ -44,7 +44,7 @@ namespace perlin {
         auto& uiState = game.ServerUi();
         auto& play = game.javaPlay;
         auto& motion = game.Movement();
-        auto& entities = game.entities;
+        auto& entities = game.Entities();
 
         switch (id) {
         case 0x10c: {
@@ -184,8 +184,8 @@ namespace perlin {
             const int x = std::bit_cast<int32_t>(in.U32()), z = std::bit_cast<int32_t>(in.U32());
             if (!in.ok || in.Remaining() || !java_session_detail::SaneColumn(x, z))
                 return false;
-            game.netLevel.RemoveChunk(x, z);
-            game.blockEntities.RemoveChunk(x, z);
+            game.NetLevel().RemoveChunk(x, z);
+            game.BlockEntities().RemoveChunk(x, z);
             game.javaWorld.RefreshColumnBorder(x, z);
             return true;
         }

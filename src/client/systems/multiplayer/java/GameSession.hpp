@@ -8,6 +8,10 @@
 #include "client/systems/multiplayer/java/shared/WorldActions.hpp"
 #include "client/systems/multiplayer/java/shared/packets/PlayPackets.hpp"
 
+namespace perlin {
+    struct MovementProtocolTestAccess;
+}
+
 namespace perlin::java {
     class GameSession final : public perlin::GameSession {
         friend struct PlayState;

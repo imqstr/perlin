@@ -37,7 +37,7 @@ namespace perlin {
             const auto current = game.Movement().Pose();
             if (current.known &&
                 session::TerrainFootprintReady(current.x, current.z, 0.5, [&](int cx, int cz) {
-                    return game.ColumnSettled(cx, cz) && game.netLevel.ColumnReady(cx, cz);
+                    return game.ColumnSettled(cx, cz) && game.NetLevel().ColumnReady(cx, cz);
                 })) {
                 TraceJoin("spawn columns ready");
                 loading.spawnPlacementPending = false;

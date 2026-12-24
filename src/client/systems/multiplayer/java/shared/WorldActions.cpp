@@ -54,7 +54,7 @@ namespace perlin {
             return ResolveBlock(16);
         if (play.blocksKnown[value])
             return play.blocks[value];
-        auto& palette = game.blockPalette;
+        auto& palette = game.Palette();
         const auto& rules = game.javaSession->Rules();
         const auto name = rules.blockName(value);
         if (name.ends_with("_shulker_box")) {
@@ -99,22 +99,22 @@ namespace perlin {
             mapped = found->second;
         else {
             const auto appearance = java::LegacyAppearance(key);
-            auto& palette = game.blockPalette;
+            auto& palette = game.Palette();
             auto hash = palette.FindHashMatching(appearance.first, appearance.second);
             mapped = hash ? palette.Intern(hash) : ResolveBlock(*raw);
             if (play.appearanceCache.size() < 16384)
                 play.appearanceCache.emplace(key, mapped);
         }
-        game.netLevel.SetJavaAppearance(x, y, z, mapped);
+        game.NetLevel().SetJavaAppearance(x, y, z, mapped);
     }
 
     void java::WorldActions::RefreshColumnBorder(int cx, int cz) {
-        JavaBlockSnapshotReader reader(game.netLevel);
+        JavaBlockSnapshotReader reader(game.NetLevel());
         // Also refresh already-loaded columns when an adjacent column arrives or unloads.
         for (const auto& side : std::array<std::array<int, 4>, 4>{
                  {{-1, 0, 15, -1}, {1, 0, 0, -1}, {0, -1, -1, 15}, {0, 1, -1, 0}}}) {
             const int nx = cx + side[0], nz = cz + side[1];
-            auto states = game.netLevel.JavaStatesSnapshot(nx, nz);
+            auto states = game.NetLevel().JavaStatesSnapshot(nx, nz);
             if (!states)
                 continue;
             for (int sy = 0; sy < 16; ++sy)
@@ -134,15 +134,15 @@ namespace perlin {
         if (y < dimension.Bottom() || y >= dimension.Top())
             return;
 
-        auto previous = game.netLevel.GetJavaBlock(x, y, z);
+        auto previous = game.NetLevel().GetJavaBlock(x, y, z);
         if (previous && (*previous >> 4) != (state >> 4))
-            game.blockEntities.Remove(x, y, z);
-        game.netLevel.SetJavaBlock(x, y, z, ResolveBlock(state), state);
+            game.BlockEntities().Remove(x, y, z);
+        game.NetLevel().SetJavaBlock(x, y, z, ResolveBlock(state), state);
 
         if (!game.javaSession->Rules().statesNeedNeighbours)
             return;
 
-        JavaBlockSnapshotReader reader(game.netLevel);
+        JavaBlockSnapshotReader reader(game.NetLevel());
         for (int dz = -1; dz <= 1; ++dz)
             for (int dx = -1; dx <= 1; ++dx)
                 RefreshAppearance(x + dx, y, z + dz, reader);
@@ -184,15 +184,15 @@ namespace perlin {
                         &*column))
             return false;
         if (column->full)
-            game.blockEntities.RemoveChunk(column->x, column->z);
+            game.BlockEntities().RemoveChunk(column->x, column->z);
         for (const auto& tile : tiles)
-            game.blockEntities.Set(tile.x, tile.y, tile.z, tile.nbt);
+            game.BlockEntities().Set(tile.x, tile.y, tile.z, tile.nbt);
         return true;
     }
 
     bool java::WorldActions::ReadColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full,
                                         const java::v1122::Column* modern) {
-        auto& level = game.netLevel;
+        auto& level = game.NetLevel();
 
         if (!SaneColumn(x, z) || (!modern && in.Remaining() < java::ColumnBytes(mask, sky, full)))
             return false;
@@ -290,7 +290,7 @@ namespace perlin {
             if (!level.SetJavaColumn(x, z, prepared, std::move(states), std::move(lighting), mask, full,
                                      target))
                 return false;
-            JavaBlockSnapshotReader reader(game.netLevel);
+            JavaBlockSnapshotReader reader(game.NetLevel());
             for (const auto& c : contextual)
                 RefreshAppearance(c[0], c[1], c[2], reader);
             // Partial sections can change a door or tall plant crossing a section boundary.
@@ -364,7 +364,7 @@ namespace perlin {
                 player.ownFlagWords[1] &= ~static_cast<uint64_t>(flag);
             player.ownFlagWordsKnown[1] = true;
         }
-        game.entities.SetSleeping(eid, asleep, true);
+        game.Entities().SetSleeping(eid, asleep, true);
     }
 
     void java::WorldActions::PredictBreak(int x, int y, int z) {
@@ -459,7 +459,7 @@ namespace perlin {
             {java::Swimming, entity::flag::Swimming},   {java::Gliding, entity::flag::Gliding}};
 
         auto& player = game.Player();
-        auto& entities = game.entities;
+        auto& entities = game.Entities();
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();
 
@@ -548,7 +548,7 @@ namespace perlin {
                 const auto name = rules.itemName(field.item);
                 uint32_t block = 0;
                 if (field.item.id <= rules.lastBlockItem)
-                    block = static_cast<uint32_t>(game.blockPalette.RuntimeId(ResolveBlock(
+                    block = static_cast<uint32_t>(game.Palette().RuntimeId(ResolveBlock(
                         static_cast<uint16_t>((field.item.id << 4) | (field.item.damage & 15)))));
                 entities.AddItem(eid, eid, e.pos, name, field.item.count, field.item.damage, block, false,
                                  game.javaInventory.DescribeItem(field.item).headTexture);
@@ -606,7 +606,7 @@ namespace perlin {
         for (auto& p : game.ServerUi().tabPlayers)
             if (p.uuid == uuid)
                 p.skin = data;
-        game.entities.SetSkin(uuid, data);
+        game.Entities().SetSkin(uuid, data);
         if (uuid == game.Connection().playerUuid && !game.javaPlay.localAppearance &&
             !data->skinRgba.empty()) {
             LoadedSkin loaded;
@@ -708,17 +708,17 @@ namespace perlin {
     }
 
     bool java::WorldActions::Predict1201(int x, int y, int z, java::v763::VerifiedBlock block) {
-        const auto states = game.netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
+        const auto states = game.NetLevel().JavaStatesSnapshot(x >> 4, z >> 4);
         const auto dimension = Dimension1201();
         const int section = (y >> 4) - dimension.bottom;
         if (!states || !game.javaPlay.sequence || section < 0 || section >= dimension.sections)
             return false;
 
-        const java::v763::VerifiedBlock original{game.netLevel.GetBlock(x, y, z), states->Get(x, y, z),
+        const java::v763::VerifiedBlock original{game.NetLevel().GetBlock(x, y, z), states->Get(x, y, z),
                                                  states->WireState(x, y, z)};
         game.javaPlay.predictions.Predict({x, y, z}, game.javaPlay.sequence, original,
                                           game.javaPlay.position);
-        game.netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
+        game.NetLevel().SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
         return true;
     }
 

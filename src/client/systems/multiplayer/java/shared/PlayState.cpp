@@ -97,7 +97,7 @@ namespace perlin {
         cameraEntity = 0;
         game.javaWorld.SetSleeping(game.Movement().runtimeId, false);
         for (const auto& [eid, at] : lightning)
-            game.entities.RemoveRuntime(eid);
+            game.Entities().RemoveRuntime(eid);
         lightning.clear();
         border = {};
         combat = {};
@@ -113,10 +113,10 @@ namespace perlin {
 
     void java::PlayState::PrepareProtocol(java::Version version) {
         game.Connection().SetProtocol(static_cast<int>(version));
-        game.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
+        game.NetLevel().SetJavaProtocol(static_cast<uint32_t>(version));
         game.Loading().grantedRadius = game.Loading().chunkRadius;
         ResetConnection();
-        game.blockPalette.SetSequential(false);
+        game.Palette().SetSequential(false);
     }
 
     void java::PlayState::OpenReplay(const std::string& name, const std::string& uuid) {
@@ -184,7 +184,7 @@ namespace perlin {
         const auto now = std::chrono::steady_clock::now();
         for (auto it = lightning.begin(); it != lightning.end();) {
             if (now >= it->second) {
-                game.entities.RemoveRuntime(it->first);
+                game.Entities().RemoveRuntime(it->first);
                 it = lightning.erase(it);
             } else
                 ++it;

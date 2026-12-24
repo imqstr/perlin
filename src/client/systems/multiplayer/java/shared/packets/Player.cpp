@@ -37,7 +37,7 @@ namespace perlin {
         auto& protocol = game.javaSession;
         auto& world = game.World();
         auto& play = game.javaPlay;
-        auto& entities = game.entities;
+        auto& entities = game.Entities();
         const auto& rules = protocol->Rules();
 
         switch (id) {
@@ -221,7 +221,7 @@ namespace perlin {
         world.settings.worldGameMode = game.Player().gameType;
         game.Connection().playerName = play.Transport()->Username();
         game.Connection().playerUuid = java::CanonicalUuid(play.Transport()->UUID());
-        game.entities.SetSelf(game.Movement().runtimeId, game.Connection().playerUuid);
+        game.Entities().SetSelf(game.Movement().runtimeId, game.Connection().playerUuid);
         auto textures = play.ownTextures.value_or(java::Textures{});
         if (!play.ownTextures)
             textures.slim = java::DefaultSlim(game.Connection().playerUuid);
@@ -253,15 +253,15 @@ namespace perlin {
         // A normal same-dimension death keeps the existing WorldClient, just as vanilla does.
         if (dimensionChanged) {
             if (!game.Observers().worldRetained) {
-                game.netLevel.Clear();
-                game.blockEntities.Clear();
+                game.NetLevel().Clear();
+                game.BlockEntities().Clear();
             }
-            game.entities.Clear();
-            game.entities.SetSelf(game.Movement().runtimeId, game.Connection().playerUuid);
+            game.Entities().Clear();
+            game.Entities().SetSelf(game.Movement().runtimeId, game.Connection().playerUuid);
             world.haveWorldSpawn = false;
             for (const auto& [uuid, texture] : play.skinRequests) {
                 if (auto cached = play.skinCache.find(SkinCacheKey(texture)); cached != play.skinCache.end())
-                    game.entities.SetSkin(uuid, cached->second);
+                    game.Entities().SetSkin(uuid, cached->second);
             }
         }
         game.Movement().serverMotions.clear();
@@ -300,7 +300,7 @@ namespace perlin {
             play.position = {8.5, 65.0, 8.5};
             game.Movement().pose = {8.5f, 65.0f, 8.5f, -180.0f, 0.0f, -180.0f, false, true};
             play.awaitingSpawn = true;
-            play.presence.Spawn(8.5, 65.0, 8.5, game.netLevel.JavaStatesSnapshot(0, 0) != nullptr);
+            play.presence.Spawn(8.5, 65.0, 8.5, game.NetLevel().JavaStatesSnapshot(0, 0) != nullptr);
             play.terrainScreen = dimensionChanged;
         }
         play.skyLight = dim == 0;

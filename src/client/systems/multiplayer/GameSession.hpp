@@ -58,16 +58,11 @@
 namespace perlin {
 
     class BlockPalette;
-    struct MovementProtocolTestAccess;
-    struct ChunkPipelineTestAccess;
-
     enum class SessionEdition { Bedrock, Java };
 
     // What a connection to a server has in every edition. bedrock::GameSession and java::GameSession
     // add the protocol; a connection creates one of them.
     class GameSession {
-        friend struct MovementProtocolTestAccess;
-
     public:
         virtual ~GameSession() = default;
 
@@ -147,6 +142,31 @@ namespace perlin {
             return serverUi;
         }
 
+        const Level& NetLevel() const {
+            return netLevel;
+        }
+        Level& NetLevel() {
+            return netLevel;
+        }
+        const BlockEntityStore& BlockEntities() const {
+            return blockEntities;
+        }
+        BlockEntityStore& BlockEntities() {
+            return blockEntities;
+        }
+        const entity::EntityTracker& Entities() const {
+            return entities;
+        }
+        entity::EntityTracker& Entities() {
+            return entities;
+        }
+        CameraEffects& Camera() {
+            return cameraEffects;
+        }
+        BlockPalette& Palette() const {
+            return blockPalette;
+        }
+
         virtual session::PlayerActions& Actions() = 0;
         virtual void PlayEmote(emotes::Id) {}
         bool CanPlayEmotes() const;
@@ -155,7 +175,7 @@ namespace perlin {
         // Connection and identity
         [[nodiscard]] virtual SessionEdition gameEdition() const noexcept = 0;
         [[nodiscard]] const session::VersionRules& Rules() const noexcept {
-            return *rules;
+            return rules;
         }
         virtual bool Connect(const std::string& host, uint16_t port) = 0;
         virtual void Update() = 0;
@@ -176,14 +196,8 @@ namespace perlin {
         }
 
         // World and chunks
-
-        Level& NetLevel();
-        BlockEntityStore& BlockEntities();
-        const BlockEntityStore& BlockEntities() const;
         // One tick for the lids of chests and shulker boxes.
         void TickLids();
-        entity::EntityTracker& Entities();
-        CameraEffects& Camera();
         virtual bool ChunkWorkIdle() {
             return true;
         }
@@ -208,7 +222,6 @@ namespace perlin {
         int GameType() const;
         bool Spectator() const;
 
-        // Movement and vehicles
         // Whether the local player ticks yet.
         virtual bool PlayerInWorld() const {
             return Loading().Initialized();
@@ -260,7 +273,6 @@ namespace perlin {
         }
 
         // Server interface
-
         bool SendFormResponse(uint32_t id, const std::string* data, bool busy);
         virtual bool SendDduiUpdate(const ui::DduiScreen&, const std::string&, const json::Value&) {
             return false;
@@ -291,7 +303,7 @@ namespace perlin {
         virtual void InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) = 0;
 
     protected:
-        explicit GameSession(BlockPalette& palette);
+        GameSession(BlockPalette& palette, const session::VersionRules& rules);
 
         using OpenBookState = session::ServerUiState::OpenBookState;
         enum class HeldBook { None, Unreadable, Readable };
@@ -304,17 +316,13 @@ namespace perlin {
         virtual session::ScoreboardView ReadScoreboard() const = 0;
         virtual void HandleInjected(uint32_t id, const std::vector<uint8_t>& body) = 0;
 
+    private:
         BlockPalette& blockPalette;
+        const session::VersionRules& rules;
+        Level netLevel;
         BlockEntityStore blockEntities;
         CameraEffects cameraEffects;
-
-        const session::VersionRules* rules = &session::bedrockRules;
-
-        Level netLevel;
-
         entity::EntityTracker entities;
-
-    private:
         session::ConnectionState connectionState;
         session::NetworkStats networkStats;
         session::LocalPlayerState playerState;

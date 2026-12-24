@@ -415,7 +415,7 @@ namespace perlin {
     // Minecraft.middleClickMouse with InventoryPlayer.setCurrentItem. Creative players get the
     // stack in the selected hotbar slot and send it with C10.
     bool java::InventoryActions::PickBlock(int x, int y, int z) {
-        const auto raw = game.netLevel.GetJavaBlock(x, y, z);
+        const auto raw = game.NetLevel().GetJavaBlock(x, y, z);
         if (!raw)
             return false;
         const auto picked = PickedItem(*raw);
@@ -428,7 +428,7 @@ namespace perlin {
         if (game.GameType() != 1)
             return false;
         entity::Entity e;
-        if (!game.entities.Find(target, e))
+        if (!game.Entities().Find(target, e))
             return false;
         static constexpr std::pair<std::string_view, int> objects[] = {{"minecraft:painting", 321},
                                                                        {"minecraft:leash_knot", 420},
@@ -505,7 +505,7 @@ namespace perlin {
         if (item.id == 355)
             view.aux = rules.bedColor.value_or(item.damage);
         if (item.id > 0 && item.id <= rules.lastBlockItem)
-            view.blockRuntimeId = static_cast<uint32_t>(game.blockPalette.RuntimeId(
+            view.blockRuntimeId = static_cast<uint32_t>(game.Palette().RuntimeId(
                 game.javaWorld.ResolveBlock(static_cast<uint16_t>((item.id << 4) | (item.damage & 15)))));
         auto info = rules.describeItem(item);
         auto& details = info.display;
@@ -725,7 +725,7 @@ namespace perlin {
             auto spec = rules.window(type, count);
             if (spec && horse >= 0) {
                 entity::Entity e;
-                if (!game.entities.Find(static_cast<uint64_t>(horse), e) || e.type != "minecraft:horse")
+                if (!game.Entities().Find(static_cast<uint64_t>(horse), e) || e.type != "minecraft:horse")
                     spec.reset();
             }
             if (!spec)

@@ -158,7 +158,7 @@ namespace perlin {
         Disconnect();
         game.ResetWorldForDimension();
         game.chunkPipeline.Start();
-        game.entities.Clear();
+        game.Entities().Clear();
         ResetNegotiation();
         game.World().SetEmbeddedPaused(false);
         loading.ResetSpawn();

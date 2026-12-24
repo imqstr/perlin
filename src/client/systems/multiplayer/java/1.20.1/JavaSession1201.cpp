@@ -23,16 +23,16 @@ namespace perlin {
     void java::WorldActions::ApplyBlockCorrection(const java::v763::BlockCorrection& correction) {
         const auto [x, y, z] = correction.position;
         const auto& block = correction.block;
-        const auto states = game.netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
+        const auto states = game.NetLevel().JavaStatesSnapshot(x >> 4, z >> 4);
         if (!states)
             return;
 
         const auto current = states->WireState(x, y, z);
         const bool changed =
             current != UINT16_MAX ? current != block.wireState : states->Get(x, y, z) != block.raw;
-        game.netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
+        game.NetLevel().SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
         if (!block.raw)
-            game.blockEntities.Remove(x, y, z);
+            game.BlockEntities().Remove(x, y, z);
 
         if (!changed || block.wireState == UINT16_MAX)
             return;
@@ -174,7 +174,7 @@ namespace perlin {
             if (!in.ok || !java::ValidPositionLook({{position.x, position.y, position.z}}))
                 return false;
 
-            game.entities.AddEntity(eid, eid, "minecraft:xp_orb", position, 0, 0, 0, 0, 1, count, 0, 0);
+            game.Entities().AddEntity(eid, eid, "minecraft:xp_orb", position, 0, 0, 0, 0, 1, count, 0, 0);
             return true;
         }
 
@@ -200,9 +200,9 @@ namespace perlin {
             const int z = modern::Signed(position >> 12, 26);
 
             if (update.data.IsNull())
-                game.blockEntities.Remove(x, y, z);
+                game.BlockEntities().Remove(x, y, z);
             else
-                game.blockEntities.Set(x, y, z, update.data);
+                game.BlockEntities().Set(x, y, z, update.data);
 
             return true;
         }
@@ -377,8 +377,8 @@ namespace perlin {
                     continue;
 
                 entity::Entity passenger;
-                if (game.entities.Find(rider, passenger) && passenger.vehicleUid == vehicle)
-                    game.entities.SetVehicle(rider, 0);
+                if (game.Entities().Find(rider, passenger) && passenger.vehicleUid == vehicle)
+                    game.Entities().SetVehicle(rider, 0);
             }
 
             const auto self = std::ranges::find(riders, game.Movement().runtimeId);
@@ -396,7 +396,7 @@ namespace perlin {
 
             for (const auto rider : riders) {
                 const entity::JavaPassengerSeat seat{rider == riders.front(), riders.size() > 1};
-                game.entities.SetVehicle(rider, vehicle, seat);
+                game.Entities().SetVehicle(rider, vehicle, seat);
             }
 
             if (riders.empty())
@@ -427,7 +427,7 @@ namespace perlin {
                     sound.x = game.Movement().pose.x;
                     sound.y = game.Movement().pose.y;
                     sound.z = game.Movement().pose.z;
-                } else if (game.entities.Find(eid, source)) {
+                } else if (game.Entities().Find(eid, source)) {
                     sound.x = source.pos.x;
                     sound.y = source.pos.y;
                     sound.z = source.pos.z;
@@ -463,7 +463,7 @@ namespace perlin {
             in.Var();
 
             if (in.ok)
-                game.entities.Pickup(item, collector);
+                game.Entities().Pickup(item, collector);
 
             return in.ok;
         }
@@ -535,7 +535,7 @@ namespace perlin {
             if (entity == game.Movement().runtimeId)
                 game.Player().NoteHurt();
             else
-                game.entities.Hurt(entity);
+                game.Entities().Hurt(entity);
 
             return true;
         }
@@ -598,8 +598,8 @@ namespace perlin {
                 return false;
 
             game.javaPlay.predictions.Forget(x, z);
-            game.netLevel.RemoveChunk(x, z);
-            game.blockEntities.RemoveChunk(x, z);
+            game.NetLevel().RemoveChunk(x, z);
+            game.BlockEntities().RemoveChunk(x, z);
             return true;
         }
 
@@ -640,9 +640,9 @@ namespace perlin {
                     continue;
 
                 if (!raw)
-                    game.blockEntities.Remove(x, y, z);
+                    game.BlockEntities().Remove(x, y, z);
 
-                game.netLevel.SetJavaBlock(x, y, z, local, raw, wireState);
+                game.NetLevel().SetJavaBlock(x, y, z, local, raw, wireState);
             }
 
             return true;
@@ -664,12 +664,12 @@ namespace perlin {
             if (!in.ok || type.empty() || !java::ValidPositionLook({{position.x, position.y, position.z}}))
                 return false;
 
-            game.entities.AddEntity(eid, eid, std::string(type), position, pitch, yaw, head, 0, 1, 0, 0, 0,
-                                    true);
+            game.Entities().AddEntity(eid, eid, std::string(type), position, pitch, yaw, head, 0, 1, 0, 0, 0,
+                                      true);
             if (const auto* size = modern::DimensionsForEntity(typeId))
-                game.entities.SetBoundingBox(eid, size->width, size->height);
+                game.Entities().SetBoundingBox(eid, size->width, size->height);
 
-            game.entities.SetMotion(eid, velocity);
+            game.Entities().SetMotion(eid, velocity);
             return true;
         }
 
@@ -683,7 +683,7 @@ namespace perlin {
             if (!in.ok || !java::ValidPositionLook({{position.x, position.y, position.z}}))
                 return false;
 
-            game.entities.MoveJava(eid, position, false, true, yaw, pitch, ground);
+            game.Entities().MoveJava(eid, position, false, true, yaw, pitch, ground);
             return true;
         }
 
@@ -791,7 +791,7 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            game.ServerUi().OpenSignForm(game.blockEntities,
+            game.ServerUi().OpenSignForm(game.BlockEntities(),
                                          {modern::Signed(position >> 38, 26), modern::Signed(position, 12),
                                           modern::Signed(position >> 12, 26), front});
             return true;
@@ -949,11 +949,11 @@ namespace perlin {
 
                 auto view = game.javaInventory.DescribeItem(item);
                 if (slot == 0)
-                    game.entities.SetHeld(eid, view.name, view.damage, view.headTexture);
+                    game.Entities().SetHeld(eid, view.name, view.damage, view.headTexture);
                 else if (slot == 1)
-                    game.entities.SetOffHand(eid, view.name, view.damage, view.headTexture);
+                    game.Entities().SetOffHand(eid, view.name, view.damage, view.headTexture);
                 else if (slot >= 2 && slot <= 5)
-                    game.entities.SetArmor(eid, 5 - slot, view.name, view.color, view.enchanted);
+                    game.Entities().SetArmor(eid, 5 - slot, view.name, view.color, view.enchanted);
             } while (more);
 
             return true;

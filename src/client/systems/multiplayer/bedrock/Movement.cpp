@@ -260,8 +260,8 @@ namespace perlin {
         use.playerPos = {motion.lastAuthPos[0], motion.lastAuthPos[1] + 1.62f, motion.lastAuthPos[2]};
         use.clickPos = {0.5f, 0.5f, 0.5f};
         bool loaded = false;
-        const uint16_t id = game.netLevel.GetBlock(bx, by, bz, loaded);
-        use.blockRuntimeId = loaded ? static_cast<uint32_t>(game.blockPalette.RuntimeId(id)) : 0;
+        const uint16_t id = game.NetLevel().GetBlock(bx, by, bz, loaded);
+        use.blockRuntimeId = loaded ? static_cast<uint32_t>(game.Palette().RuntimeId(id)) : 0;
         use.clientPrediction = proto::TransactionUseItemClientPrediction::Success;
         packet.transaction.transactionData = use;
         game.Send(packet);

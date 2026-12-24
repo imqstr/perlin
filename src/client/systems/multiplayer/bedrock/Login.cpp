@@ -362,7 +362,7 @@ namespace perlin {
         // Item registries merge within a connection; start each one empty.
         ServerBlocks::Instance().ClearItems();
         game.ServerUi().Reset();
-        game.cameraEffects.Reset();
+        game.Camera().Reset();
         game.Player().Reset();
         game.Movement().ResetSeat();
         ChunkCodec::ResetDimensions();
@@ -400,7 +400,7 @@ namespace perlin {
             net.reset();
         }
         packs.Reset();
-        game.netLevel.SetBiomeWeather({});
+        game.NetLevel().SetBiomeWeather({});
         if (transfer && game.identity && game.identity->Valid()) {
         } else {
 

@@ -5,16 +5,16 @@
 #include <utility>
 
 namespace perlin::session {
-    LocalActors::LocalActors(entity::EntityTracker& tracker, PacketObservers& observers)
-        : tracker(tracker), observers(observers) {}
+    LocalActors::LocalActors(entity::EntityTracker& tracker, PacketObservers& Observers())
+        : tracker(tracker), observers(Observers()) {}
 
     void LocalActors::Record(uint64_t id, bool removed, const entity::LocalActor& actor) {
-        if (!observers.tapActive.load(std::memory_order_acquire))
+        if (!Observers().tapActive.load(std::memory_order_acquire))
             return;
         const auto data = entity::EncodeLocalActor(id, removed, actor);
-        std::lock_guard lock(observers.tapMutex);
-        if (observers.recordTap)
-            observers.recordTap(recording::Incoming, entity::kLocalActorRecord, data);
+        std::lock_guard lock(Observers().tapMutex);
+        if (Observers().recordTap)
+            Observers().recordTap(recording::Incoming, entity::kLocalActorRecord, data);
     }
 
     void LocalActors::Replay(const std::vector<uint8_t>& record) {

@@ -51,8 +51,8 @@ namespace perlin {
             if (!SaneColumn(x, z))
                 return true;
             if (full && mask == 0) {
-                game.netLevel.RemoveChunk(x, z);
-                game.blockEntities.RemoveChunk(x, z);
+                game.NetLevel().RemoveChunk(x, z);
+                game.BlockEntities().RemoveChunk(x, z);
                 game.javaWorld.RefreshColumnBorder(x, z);
                 play.presence.ChunkUnloaded(x, z);
                 return true;
@@ -105,7 +105,7 @@ namespace perlin {
             if (action.y < play.dimension.Bottom() || action.y >= play.dimension.Top())
                 return true;
             if (action.ChestLid())
-                game.blockEntities.SetLidOpen(action.x, action.y, action.z, action.value > 0);
+                game.BlockEntities().SetLidOpen(action.x, action.y, action.z, action.value > 0);
             if (action.block == 25 && action.value < 25) {
                 static constexpr const char* instruments[] = {"note.harp", "note.bd", "note.snare",
                                                               "note.hat", "note.bass"};
@@ -311,7 +311,7 @@ namespace perlin {
                 particle(11, 10, .2f);
                 break;
             case 2001: {
-                auto runtime = game.blockPalette.RuntimeId(game.javaWorld.ResolveBlock(effect.BreakState()));
+                auto runtime = game.Palette().RuntimeId(game.javaWorld.ResolveBlock(effect.BreakState()));
                 perlin::session::ParticleEvent e;
                 e.event = 2001;
                 e.x = effect.x;
@@ -431,11 +431,11 @@ namespace perlin {
                 return false;
             if (kind == 1) {
                 if (play.lightning.size() >= 128) {
-                    game.entities.RemoveRuntime(play.lightning.begin()->first);
+                    game.Entities().RemoveRuntime(play.lightning.begin()->first);
                     play.lightning.erase(play.lightning.begin());
                 }
-                game.entities.AddEntity(eid, eid, "minecraft:lightning_bolt", pos, 0, 0, 0, 0, 1, 0, 0, 0,
-                                        true);
+                game.Entities().AddEntity(eid, eid, "minecraft:lightning_bolt", pos, 0, 0, 0, 0, 1, 0, 0, 0,
+                                          true);
                 play.lightning[eid] = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
                 perlin::session::SoundRequest thunder;
                 thunder.name = "ambient.weather.thunder";

@@ -410,24 +410,24 @@ namespace perlin {
             const auto slot = java::v763::StateOffset(state);
             if (name.ends_with("shulker_box") && slot.count == std::size(kFacing6)) {
                 const auto box =
-                    game.blockPalette.ShulkerBox(std::string(BedrockName(name)), kFacing6[slot.offset]);
+                    game.Palette().ShulkerBox(std::string(BedrockName(name)), kFacing6[slot.offset]);
                 return game.javaPlay.modernBlocks.emplace(state, std::pair{box, raw}).first->second;
             }
             std::string bedrock;
             Props props;
             if (raw && slot.count && DecodeAppearance(name, slot.offset, slot.count, bedrock, props)) {
-                if (const auto hash = game.blockPalette.FindHashMatching(bedrock, props))
+                if (const auto hash = game.Palette().FindHashMatching(bedrock, props))
                     return game.javaPlay.modernBlocks
-                        .emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
+                        .emplace(state, std::pair{game.Palette().Intern(hash), raw})
                         .first->second;
             }
             if (raw && it == legacy.end() && name != "minecraft:snow") {
                 const std::string_view renamed = BedrockName(name);
                 if (renamed != name)
-                    if (const auto hash = game.blockPalette.FindHashMatching(std::string(renamed),
-                                                                             java::LegacyProperties(raw)))
+                    if (const auto hash = game.Palette().FindHashMatching(std::string(renamed),
+                                                                          java::LegacyProperties(raw)))
                         return game.javaPlay.modernBlocks
-                            .emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
+                            .emplace(state, std::pair{game.Palette().Intern(hash), raw})
                             .first->second;
             }
         }
@@ -435,8 +435,8 @@ namespace perlin {
         if (raw && (it != legacy.end() || name == "minecraft:snow")) {
             local = ResolveBlock(raw);
         } else if (raw) {
-            const auto hash = game.blockPalette.FindHashMatching(name, java::LegacyProperties(raw));
-            local = hash ? game.blockPalette.Intern(hash) : ResolveBlock(raw);
+            const auto hash = game.Palette().FindHashMatching(name, java::LegacyProperties(raw));
+            local = hash ? game.Palette().Intern(hash) : ResolveBlock(raw);
         }
 
         return game.javaPlay.modernBlocks.emplace(state, std::pair{local, raw}).first->second;
@@ -567,7 +567,7 @@ namespace perlin {
 
     void java::PlayPackets::ApplyBiomes(int x, int z, int y, const std::array<uint16_t, 64>& samples) {
         const auto biomes = ExpandBiomes1201(samples);
-        game.netLevel.SetBiomeSubChunk(x, z, y, biomes.data());
+        game.NetLevel().SetBiomeSubChunk(x, z, y, biomes.data());
     }
 
     bool java::PlayPackets::DecodeWorldEvent(uint32_t id, java::Reader& in) {
@@ -593,14 +593,14 @@ namespace perlin {
                 world.border = game.javaWorld.Border();
                 world.state = [&](physics::java1201::PistonCell position) -> uint16_t {
                     const auto [bx, by, bz] = position;
-                    const auto states = game.netLevel.JavaStatesSnapshot(bx >> 4, bz >> 4);
+                    const auto states = game.NetLevel().JavaStatesSnapshot(bx >> 4, bz >> 4);
                     return states ? states->WireState(bx, by, bz) : UINT16_MAX;
                 };
 
                 world.motion = [&](physics::java1201::PistonCell position)
                     -> std::optional<physics::java1201::MovingBlock> {
                     const auto [bx, by, bz] = position;
-                    const auto states = game.netLevel.JavaStatesSnapshot(bx >> 4, bz >> 4);
+                    const auto states = game.NetLevel().JavaStatesSnapshot(bx >> 4, bz >> 4);
                     const auto* piston = states ? states->PistonAt(bx, by, bz) : nullptr;
                     if (piston)
                         return piston->block;
@@ -616,10 +616,10 @@ namespace perlin {
                     if (change.motion) {
                         const auto [local, raw] = game.javaWorld.ResolveBlock1201(change.motion->state);
                         const JavaPiston piston{*change.motion, local, raw};
-                        game.netLevel.SetJavaBlock(bx, by, bz, local, raw, change.wire, &piston);
+                        game.NetLevel().SetJavaBlock(bx, by, bz, local, raw, change.wire, &piston);
                     } else {
                         const auto [local, raw] = game.javaWorld.ResolveBlock1201(change.wire);
-                        game.netLevel.SetJavaBlock(bx, by, bz, local, raw, change.wire);
+                        game.NetLevel().SetJavaBlock(bx, by, bz, local, raw, change.wire);
                     }
                 }
 
@@ -638,7 +638,7 @@ namespace perlin {
 
             if (action == 1 && (block == "minecraft:chest" || block == "minecraft:trapped_chest" ||
                                 block == "minecraft:ender_chest" || block.ends_with("shulker_box")))
-                game.blockEntities.SetLidOpen(x, y, z, value != 0);
+                game.BlockEntities().SetLidOpen(x, y, z, value != 0);
 
             return true;
         }
@@ -661,7 +661,7 @@ namespace perlin {
             if (victim == game.Movement().runtimeId) {
                 entity::Entity attacker;
                 const auto source = direct ? direct : cause;
-                if (!origin && source && game.entities.Find(source - 1, attacker))
+                if (!origin && source && game.Entities().Find(source - 1, attacker))
                     origin = attacker.pos;
 
                 // The separate hurt animation packet triggers the camera shake.
@@ -669,7 +669,7 @@ namespace perlin {
                     game.Player().NoteKnockback(game.javaPlay.position[0] - origin->x,
                                                 game.javaPlay.position[2] - origin->z);
             } else {
-                game.entities.Hurt(victim);
+                game.Entities().Hurt(victim);
             }
 
             return true;
@@ -706,7 +706,7 @@ namespace perlin {
             if (!vehicle || !game.Movement().ridingDriver)
                 return true;
 
-            game.entities.CorrectJavaVehicle(vehicle, position, yaw, pitch);
+            game.Entities().CorrectJavaVehicle(vehicle, position, yaw, pitch);
             return game.javaPlay.Transport()->Send(0x18, body);
         }
 
@@ -720,7 +720,7 @@ namespace perlin {
                     return false;
 
                 entity::Entity entity;
-                if (game.entities.Find(eid, entity)) {
+                if (game.Entities().Find(eid, entity)) {
                     target = entity.pos;
                     if (eyes)
                         target.y += entity.isPlayer ? 1.62 : std::max(0.f, entity.boxHeight) * 0.85;
@@ -751,9 +751,9 @@ namespace perlin {
             const auto eid = in.U32();
             const auto holder = in.U32();
             entity::Entity mob;
-            if (in.ok && game.entities.Find(eid, mob)) {
+            if (in.ok && game.Entities().Find(eid, mob)) {
                 const auto leash = entity::flag::Leashed;
-                game.entities.SetFlags(eid, holder ? mob.flags | leash : mob.flags & ~leash);
+                game.Entities().SetFlags(eid, holder ? mob.flags | leash : mob.flags & ~leash);
             }
 
             return in.ok;
@@ -837,8 +837,8 @@ namespace perlin {
         Level::ChunkWriteTarget target{};
         if (full) {
             game.javaPlay.predictions.Forget(x, z);
-            game.netLevel.EnsureChunk(x, z, true);
-            target = game.netLevel.CaptureChunkWriteTarget(x, z);
+            game.NetLevel().EnsureChunk(x, z, true);
+            target = game.NetLevel().CaptureChunkWriteTarget(x, z);
             prepared.reserve(sections.size());
             for (int i = 0; i < game.javaPlay.dimension.sections; i++) {
                 int y = game.javaPlay.dimension.bottom + i;
@@ -858,7 +858,7 @@ namespace perlin {
                 prepared.push_back({y, Chunk::PrepareJavaSection(mapped.data()), std::move(biomes)});
             }
         }
-        auto light = full ? JavaChunkLight{} : game.netLevel.JavaLightSnapshot(x, z);
+        auto light = full ? JavaChunkLight{} : game.NetLevel().JavaLightSnapshot(x, z);
         light.bottom = Chunk::MIN_Y / 16;
         light.authoritative = true;
         light.sky = game.javaPlay.dimension.sky;
@@ -900,17 +900,17 @@ namespace perlin {
         }
 
         if (full) {
-            if (!game.netLevel.SetJavaColumn(x, z, prepared, std::move(states), std::move(light), 0, true,
-                                             target))
+            if (!game.NetLevel().SetJavaColumn(x, z, prepared, std::move(states), std::move(light), 0, true,
+                                               target))
                 return false;
-            game.blockEntities.RemoveChunk(x, z);
+            game.BlockEntities().RemoveChunk(x, z);
             for (const auto& entityUpdate : updates)
-                game.blockEntities.Set(x * 16 + entityUpdate.x, entityUpdate.y, z * 16 + entityUpdate.z,
-                                       entityUpdate.data);
-            game.netLevel.MarkComplete(x, z);
+                game.BlockEntities().Set(x * 16 + entityUpdate.x, entityUpdate.y, z * 16 + entityUpdate.z,
+                                         entityUpdate.data);
+            game.NetLevel().MarkComplete(x, z);
             ++game.Loading().chunksReceived;
         } else {
-            game.netLevel.SetJavaLighting(x, z, std::move(light), true);
+            game.NetLevel().SetJavaLighting(x, z, std::move(light), true);
         }
         return true;
     }

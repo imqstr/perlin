@@ -34,7 +34,6 @@ namespace perlin::session {
             return stage == ConnectionStage::Failed;
         }
         void Fail(std::string error);
-        // Fails, and tells the player that the connection was lost.
         void Lose(std::string error);
 
         // Sticky: an abandoned session must never publish another world.

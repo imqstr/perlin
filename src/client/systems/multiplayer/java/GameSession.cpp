@@ -18,9 +18,9 @@ namespace perlin {
     java::GameSession::GameSession(java::Version version) : GameSession(version, BlockPalette::Instance()) {}
 
     java::GameSession::GameSession(java::Version version, BlockPalette& palette)
-        : perlin::GameSession(palette), javaSession(java::session::Create(version)) {
-        rules = &perlin::session::javaRules(version);
-        entities.UseJavaSystems(version);
+        : perlin::GameSession(palette, perlin::session::javaRules(version)),
+          javaSession(java::session::Create(version)) {
+        Entities().UseJavaSystems(version);
         javaPlay.actions = &java::ActionsFor(version);
     }
 
@@ -87,7 +87,7 @@ namespace perlin {
         // Java 1.8.9 derives the HUD from nearby actors instead of a boss bar packet.
         constexpr double legacyBossRadius = 256.0;
         const auto me = Movement().Pose();
-        const auto boss = entities.nearestBoss({me.x, me.y, me.z}, legacyBossRadius);
+        const auto boss = Entities().nearestBoss({me.x, me.y, me.z}, legacyBossRadius);
         if (!boss) {
             return {};
         }
@@ -166,7 +166,7 @@ namespace perlin {
     }
 
     bool java::GameSession::ColumnSettled(int cx, int cz) const {
-        return netLevel.ColumnReady(cx, cz);
+        return NetLevel().ColumnReady(cx, cz);
     }
 
     std::optional<std::array<double, 4>> java::GameSession::WorldBorder() const {
@@ -234,7 +234,7 @@ namespace perlin {
         Movement().runtimeId = localRuntimeId;
         javaPlay.OpenReplay(name, uuid);
         Connection().stage = perlin::session::ConnectionStage::InGame;
-        netLevel.EnableUndo(kReplayUndoBytes);
+        NetLevel().EnableUndo(kReplayUndoBytes);
     }
 
     void java::GameSession::HandleInjected(uint32_t id, const std::vector<uint8_t>& body) {

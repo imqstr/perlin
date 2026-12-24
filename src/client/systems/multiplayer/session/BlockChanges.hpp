@@ -10,12 +10,10 @@ namespace perlin {
 
 namespace perlin::session {
     struct BlockChanges {
-        // The cracks to draw. Those of a block that changed or that nobody breaks any more go away.
         std::vector<BlockCrack> Cracks(const Level& level);
         void ClearCrack(int x, int y, int z);
         bool TakeNamesLearned();
 
-        // The server named blocks that the palette did not know.
         bool namesLearned = false;
         bool itemUseOnActive = false;
         int itemUseDest[3] = {0, 0, 0};

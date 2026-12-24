@@ -33,7 +33,7 @@ namespace perlin {
                     if (fresh && p.event == LevelEventPacketEvent::BlockBreakSpeed)
                         return;
                     bool present = false;
-                    const uint16_t cur = game.netLevel.GetBlock(bx, by, bz, present);
+                    const uint16_t cur = game.NetLevel().GetBlock(bx, by, bz, present);
                     if (!present || !cur ||
                         (!fresh && it->targetBlock != cur &&
                          p.event == LevelEventPacketEvent::BlockBreakSpeed)) {
@@ -224,8 +224,8 @@ namespace perlin {
 
         game.On<UpdateBlockPacket>([&game](const UpdateBlockPacket& p) {
             auto& chunks = game.chunkPipeline;
-            auto& palette = game.blockPalette;
-            auto& level = game.netLevel;
+            auto& palette = game.Palette();
+            auto& level = game.NetLevel();
 
             std::lock_guard commitLock(chunks.commitMutex);
             if (!chunks.ChunkInputCurrent())
@@ -268,8 +268,8 @@ namespace perlin {
                         if (id != 0)
                             for (const auto& [aboveY, old] : b.above) {
                                 bool loaded = false;
-                                if (game.netLevel.GetBlock(b.x, aboveY, b.z, loaded) == 0 && loaded) {
-                                    game.netLevel.SetBlock(b.x, aboveY, b.z, old);
+                                if (game.NetLevel().GetBlock(b.x, aboveY, b.z, loaded) == 0 && loaded) {
+                                    game.NetLevel().SetBlock(b.x, aboveY, b.z, old);
                                     game.chunkPipeline.RecordChunkCellUpdate(b.x, aboveY, b.z, 0, old);
                                 }
                             }
@@ -293,7 +293,7 @@ namespace perlin {
                 if (y < -64 || y >= 320 || std::abs(b.position.x) > 30000000 ||
                     std::abs(b.position.z) > 30000000)
                     return false;
-                return game.netLevel.HasChunk(b.position.x >> 4, b.position.z >> 4);
+                return game.NetLevel().HasChunk(b.position.x >> 4, b.position.z >> 4);
             };
             static int logged = 0;
             if (logged < 100 || PERLIN_ENV("PERLIN_BLOCK_DEBUG")) {
@@ -313,9 +313,9 @@ namespace perlin {
             }
             for (const BlockUpdate& b : p.extra)
                 if (sane(b)) {
-                    const uint16_t id = game.blockPalette.InternRuntime(static_cast<int32_t>(b.runtimeId));
-                    game.netLevel.SetLiquid(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
-                                            id);
+                    const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(b.runtimeId));
+                    game.NetLevel().SetLiquid(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
+                                              id);
                     chunks.RecordChunkCellUpdate(b.position.x, static_cast<int32_t>(b.position.y),
                                                  b.position.z, 1, id);
                 }
@@ -323,11 +323,11 @@ namespace perlin {
                 if (!sane(b))
                     continue;
                 game.bedrockPlayer.NoteUnknownBlock(static_cast<int32_t>(b.runtimeId));
-                const uint16_t id = game.blockPalette.InternRuntime(static_cast<int32_t>(b.runtimeId));
+                const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(b.runtimeId));
                 if (game.bedrockPlayer.ConfirmPlace(b.position.x, static_cast<int32_t>(b.position.y),
                                                     b.position.z, static_cast<int32_t>(b.runtimeId)))
-                    game.netLevel.SetBlock(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
-                                           id);
+                    game.NetLevel().SetBlock(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
+                                             id);
                 chunks.RecordChunkCellUpdate(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
                                              0, id);
             }
@@ -340,12 +340,12 @@ namespace perlin {
             if (!chunks.ChunkInputCurrent())
                 return;
             const int x = p.position.x, y = static_cast<int32_t>(p.position.y), z = p.position.z;
-            const uint16_t id = game.blockPalette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
+            const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
             if (p.layer == 0) {
                 if (game.bedrockPlayer.ConfirmPlace(x, y, z, static_cast<int32_t>(p.blockRuntimeId)))
-                    game.netLevel.SetBlock(x, y, z, id);
+                    game.NetLevel().SetBlock(x, y, z, id);
             } else if (p.layer == 1)
-                game.netLevel.SetLiquid(x, y, z, id);
+                game.NetLevel().SetLiquid(x, y, z, id);
             if (p.layer <= 1)
                 chunks.RecordChunkCellUpdate(x, y, z, p.layer, id);
         });

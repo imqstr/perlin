@@ -64,7 +64,7 @@ namespace perlin {
     bool bedrock::Interactions::SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3],
                                                    const float eye[3], int use, const int dest[3],
                                                    bool repeat) {
-        auto& level = game.netLevel;
+        auto& level = game.NetLevel();
         auto& items = game.inventoryState;
         auto& motion = game.Movement();
         auto& changes = game.BlockChanges();
@@ -479,7 +479,7 @@ namespace perlin {
         if (uid == 0)
             return false;
         entity::Entity vehicle;
-        if (!game.entities.FindUnique(uid, vehicle))
+        if (!game.Entities().FindUnique(uid, vehicle))
             return false;
         InteractPacket p;
         p.actionId = InteractPacketActionId::LeaveVehicle;
@@ -584,7 +584,7 @@ namespace perlin {
     }
 
     bool bedrock::Interactions::PredictPlaceState(int x, int y, int z, int32_t heldRuntimeId, bool resolved) {
-        auto& level = game.netLevel;
+        auto& level = game.NetLevel();
         auto& changes = game.BlockChanges();
 
         if (heldRuntimeId == 0)
@@ -692,10 +692,10 @@ namespace perlin {
     }
 
     bool bedrock::Interactions::PredictAnchorCharge(int x, int y, int z) {
-        auto& palette = game.blockPalette;
+        auto& palette = game.Palette();
         std::lock_guard commitLock(game.chunkPipeline.commitMutex);
         bool loaded = false;
-        const uint16_t anchor = game.netLevel.GetBlock(x, y, z, loaded);
+        const uint16_t anchor = game.NetLevel().GetBlock(x, y, z, loaded);
         const std::string name = palette.Name(anchor);
         const int charge = palette.StateInt(anchor, "respawn_anchor_charge", -1);
         if (!loaded || name != "minecraft:respawn_anchor" || charge < 0 ||
@@ -708,7 +708,7 @@ namespace perlin {
         const uint16_t charged = palette.Intern(BlockPalette::HashState(name, states));
         if (palette.Name(charged) != name)
             return false;
-        return ShowPrediction(x, y, z, charged, anchor, game.netLevel.IngestGeneration());
+        return ShowPrediction(x, y, z, charged, anchor, game.NetLevel().IngestGeneration());
     }
 
     // The caller holds the chunk commit lock.
@@ -720,14 +720,14 @@ namespace perlin {
         });
         if (changes.predictedPlaces.size() >= 64)
             return false;
-        game.netLevel.SetBlock(x, y, z, id);
+        game.NetLevel().SetBlock(x, y, z, id);
         changes.predictedPlaces.push_back(
             {x, y, z, id, previous, std::chrono::steady_clock::now(), generation});
         return true;
     }
 
     void bedrock::Interactions::ExpirePredictions() {
-        auto& level = game.netLevel;
+        auto& level = game.NetLevel();
         auto& changes = game.BlockChanges();
 
         std::lock_guard commitLock(game.chunkPipeline.commitMutex);
@@ -765,7 +765,7 @@ namespace perlin {
         auto& changes = game.BlockChanges();
 
         {
-            const uint16_t id = game.blockPalette.InternRuntime(runtimeId);
+            const uint16_t id = game.Palette().InternRuntime(runtimeId);
             const auto here = [&](const session::BlockChanges::PredictedPlace& p) {
                 return p.x == x && p.y == y && p.z == z;
             };

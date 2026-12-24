@@ -730,7 +730,7 @@ namespace perlin {
 
         game.On<BlockEventPacket>([&game](const BlockEventPacket& p) {
             if (p.type == BlockEventPacketType::ChangeState)
-                game.blockEntities.SetLidOpen(p.position.x, p.position.y, p.position.z, p.data > 0);
+                game.BlockEntities().SetLidOpen(p.position.x, p.position.y, p.position.z, p.data > 0);
         });
         game.On<MotionPredictionHintsPacket>([&game](const MotionPredictionHintsPacket& p) {
             auto& motion = game.Movement();
@@ -740,8 +740,8 @@ namespace perlin {
                 return;
             }
             if (p.entityRuntimeId != motion.predictedVehicleRuntime)
-                game.entities.SetMotion(p.entityRuntimeId, {p.velocity.x, p.velocity.y, p.velocity.z},
-                                        p.onGround);
+                game.Entities().SetMotion(p.entityRuntimeId, {p.velocity.x, p.velocity.y, p.velocity.z},
+                                          p.onGround);
         });
     }
 

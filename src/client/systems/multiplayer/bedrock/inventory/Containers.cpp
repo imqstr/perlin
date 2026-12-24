@@ -53,7 +53,7 @@ namespace perlin {
     bool bedrock::InventoryState::OpenMount() {
         const int64_t mountId = game.Movement().ridingUid;
         entity::Entity mount;
-        if (mountId == 0 || !game.entities.FindUnique(mountId, mount))
+        if (mountId == 0 || !game.Entities().FindUnique(mountId, mount))
             return false;
         InteractPacket packet;
         packet.actionId = InteractPacketActionId::OpenInventory;

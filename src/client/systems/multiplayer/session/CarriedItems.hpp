@@ -4,7 +4,6 @@
 
 namespace perlin::session {
     struct CarriedItems {
-        // The item in the hand that acts.
         const ItemStackInfo& Held() const;
         bool ChestOpen() const;
         bool ContainerJustOpened() const;

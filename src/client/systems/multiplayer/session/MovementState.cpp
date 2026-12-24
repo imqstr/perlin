@@ -18,15 +18,6 @@ namespace perlin::session {
         return uniqueId;
     }
 
-    bool MovementState::GetSpawnPosition(float out[3]) const {
-        if (!pose.known)
-            return false;
-        out[0] = pose.x;
-        out[1] = pose.y;
-        out[2] = pose.z;
-        return true;
-    }
-
     PlayerPose MovementState::Pose() const {
         return pose;
     }
