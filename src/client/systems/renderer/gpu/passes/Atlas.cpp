@@ -1,6 +1,7 @@
 #include "client/systems/renderer/gpu/device/SafeMode.hpp"
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/transfer/AtlasLayerBatch.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include <bit>
 
@@ -196,6 +197,21 @@ namespace perlin {
                 offset += n;
             }
         }
+
+        template <class PageHandle>
+        void UploadTiles(gpu::Gpu& gpu, int grid, const uint8_t* rgba, int tilePx, int first, int count,
+                         PageHandle&& pageHandle) {
+            gpu::AtlasLayerBatch batch(
+                grid, tilePx,
+                [&](int page, uint32_t layer, uint32_t mip, uint32_t x, uint32_t y, uint32_t width,
+                    uint32_t height, const uint8_t* pixels, uint32_t rowBytes) {
+                    gpu.WriteTexture(pageHandle(page), layer, x, y, width, height, pixels, rowBytes, mip);
+                });
+            BuildMipsBounded(rgba, tilePx, first, count, [&](int tile, const gpu::TileMips& mips) {
+                batch.Add(tile, mips);
+            });
+            batch.Flush();
+        }
     }
 
     int RenderContext_rhi::MaxAtlasTiles(int tilePx) const {
@@ -320,8 +336,8 @@ namespace perlin {
             return;
         // A full upload used to create and join a new worker pool for every page.
         // Only upload the successfully allocated prefix, in original layer order.
-        BuildMipsBounded(rgba, tilePx, 0, atlasTiles, [&](int tile, const gpu::TileMips& mips) {
-            WriteAtlasTile(AtlasPage(tile / kAtlasPageTiles), tile % kAtlasPageTiles, mips);
+        UploadTiles(gpu, atlasGrid, rgba, tilePx, 0, atlasTiles, [&](int page) {
+            return AtlasPage(page).handle;
         });
         atlasSource.reserve(tileBytes * static_cast<size_t>(reserved));
         atlasSource.assign(rgba, rgba + tileBytes * static_cast<size_t>(atlasTiles));
@@ -350,8 +366,8 @@ namespace perlin {
                 !MakeAtlasPage(page, std::min(tiles - page * kAtlasPageTiles, kAtlasPageTiles), tilePx))
                 return false;
         const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
-        BuildMipsBounded(rgba, tilePx, first, tiles - first, [&](int tile, const gpu::TileMips& mips) {
-            WriteAtlasTile(AtlasPage(tile / kAtlasPageTiles), tile % kAtlasPageTiles, mips);
+        UploadTiles(gpu, atlasGrid, rgba, tilePx, first, tiles - first, [&](int page) {
+            return AtlasPage(page).handle;
         });
         atlasSource.insert(atlasSource.end(), rgba + tileBytes * static_cast<size_t>(first),
                            rgba + tileBytes * static_cast<size_t>(tiles));

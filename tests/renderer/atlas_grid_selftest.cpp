@@ -1,12 +1,15 @@
 #include "client/systems/gfx/AtlasGrid.hpp"
+#include "client/systems/renderer/gpu/transfer/AtlasLayerBatch.hpp"
 
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <random>
 #include <set>
 #include <tuple>
+#include <vector>
 
 using namespace perlin;
 
@@ -62,5 +65,48 @@ TEST(AtlasGrid, PackedTilesRepeatLikeLoneOnes) {
         const int texel = static_cast<int>(std::floor(packed * static_cast<float>(mipSize * grid)));
         ASSERT_EQ(texel, corner * mipSize + Texel(uv, mipSize))
             << "uv " << uv << " size " << size << " mip " << mip << " grid " << grid;
+    }
+}
+
+TEST(AtlasGrid, LayersAreWrittenLikeSingleTiles) {
+    constexpr int tilePx = 4, mipCount = 3;
+    std::mt19937 rng(20261224);
+    for (const int grid : {1, 2, 4, 8}) {
+        SCOPED_TRACE(grid);
+        std::map<std::tuple<int, uint32_t, uint32_t>, std::vector<uint32_t>> expected, actual;
+        size_t copies = 0;
+        const auto write = [&](auto& texels, int page, uint32_t layer, uint32_t mip, uint32_t x, uint32_t y,
+                               uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t rowBytes) {
+            const uint32_t side = static_cast<uint32_t>((tilePx >> mip) * grid);
+            ASSERT_LE(x + width, side);
+            ASSERT_LE(y + height, side);
+            auto& target = texels[{page, layer, mip}];
+            target.resize(size_t{side} * side, 0xdeadbeefu);
+            for (uint32_t row = 0; row < height; ++row)
+                std::memcpy(&target[size_t{y + row} * side + x],
+                            rgba + size_t{row} * (rowBytes ? rowBytes : width * 4), size_t{width} * 4);
+        };
+        gpu::AtlasLayerBatch batch(grid, tilePx, [&](auto... copy) {
+            ++copies;
+            write(actual, copy...);
+        });
+        const int first = kAtlasPageTiles - 70, last = kAtlasPageTiles + 131;
+        for (int tile = first; tile < last; ++tile) {
+            gpu::TileMips mips(mipCount);
+            const AtlasCell cell = AtlasCellOf(tile % kAtlasPageTiles, grid);
+            for (uint32_t mip = 0; mip < mipCount; ++mip) {
+                const uint32_t size = tilePx >> mip;
+                mips[mip].resize(size_t{size} * size * 4);
+                for (uint8_t& value : mips[mip])
+                    value = static_cast<uint8_t>(rng());
+                write(expected, tile / kAtlasPageTiles, cell.layer, mip, cell.x * size, cell.y * size, size,
+                      size, mips[mip].data(), 0);
+            }
+            batch.Add(tile, mips);
+        }
+        batch.Flush();
+        EXPECT_EQ(actual, expected);
+        if (grid == 4)
+            EXPECT_EQ(copies, 15u * mipCount) << "a full layer is one copy per mip";
     }
 }
