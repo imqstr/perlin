@@ -777,9 +777,7 @@ namespace perlin::entity {
             BlockEntityPieces::Entry& entry = pieces.entries[i];
             const bool sign = d.kind == BlockEntityDraw::Kind::Sign;
             const glm::dvec3 centre = d.origin + glm::dvec3(0.5, 0.5, 0.5);
-            const glm::dvec3 delta = centre - scene.camera;
-            const double dist2 = glm::dot(delta, delta), maxDist = sign ? 32.0 : 64.0;
-            if (dist2 > maxDist * maxDist) {
+            if (!BlockEntityInRange(d.kind, d.origin, scene.camera)) {
                 if (!entry.pieces.empty())
                     entry = {};
                 continue;

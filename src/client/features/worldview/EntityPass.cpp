@@ -399,7 +399,7 @@ namespace perlin::worldview {
         static const BlockEntityStore emptyStore;
         entity::BuildBlockEntityDraws(specialBlocks, live ? live->BlockEntities() : emptyStore, blockPalette,
                                       live ? live->Rules().shulkerLid : physics::ShulkerLidRules{},
-                                      ein.partialTick, blockEntityDraws);
+                                      ein.partialTick, ein.camera, blockEntityDraws);
         entityRenderer.RenderBlockEntities(blockEntityDraws, ein);
         // Opaque block entities must write depth before the damage overlay.
         if (!ein.cracks.empty())

@@ -230,7 +230,9 @@ namespace perlin::entity {
             const BlockRegistry& blocks;
             const physics::ShulkerLidRules& shulkerLid;
             float partialTick;
+            const glm::dvec3& camera;
             std::set<std::tuple<int, int, int>> beds{};
+            BlockEntity be{}, neighbour{};
 
             float LidOf(int x, int y, int z, bool eases) const {
                 const float progress = store.LidProgress(x, y, z, partialTick);
@@ -245,12 +247,13 @@ namespace perlin::entity {
                 BedStep(direction, dx, dz);
                 const int fx = head ? s.x - dx : s.x, fz = head ? s.z - dz : s.z;
                 const int ox = head ? fx : fx + dx, oz = head ? fz : fz + dz;
-                if (!beds.emplace(fx, s.y, fz).second)
-                    return false;
                 d.kind = BlockEntityDraw::Kind::Bed;
                 d.origin = glm::dvec3(fx, s.y, fz);
+                if (!BlockEntityInRange(d.kind, d.origin, camera))
+                    return false;
+                if (!beds.emplace(fx, s.y, fz).second)
+                    return false;
                 d.yaw = BedYaw(direction + 2);
-                BlockEntity be;
                 int color = -1;
                 if (store.Get(s.x, s.y, s.z, be))
                     color = be.color;
@@ -260,7 +263,7 @@ namespace perlin::entity {
                 return true;
             }
 
-            bool Chest(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
+            bool Chest(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) {
                 std::string dir = blocks.StateString(s.id, "minecraft:cardinal_direction", "");
                 if (dir.empty()) {
                     static const char* const kFacing[] = {"south", "south", "north", "south", "west", "east"};
@@ -270,11 +273,9 @@ namespace perlin::entity {
                 const int rx = dir == "south" ? 1 : dir == "north" ? -1 : 0;
                 const int rz = dir == "west" ? 1 : dir == "east" ? -1 : 0;
                 const auto pairedWith = [&](int ox, int oz) {
-                    BlockEntity other;
-                    return store.Get(ox, s.y, oz, other) && other.paired && other.pairX == s.x &&
-                           other.pairZ == s.z;
+                    return store.Get(ox, s.y, oz, neighbour) && neighbour.paired && neighbour.pairX == s.x &&
+                           neighbour.pairZ == s.z;
                 };
-                BlockEntity be;
                 bool left = false, right = false;
                 if (store.Get(s.x, s.y, s.z, be) && be.paired) {
                     right = be.pairX == s.x + rx && be.pairZ == s.z + rz;
@@ -293,24 +294,21 @@ namespace perlin::entity {
                 return true;
             }
 
-            void ShulkerBox(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
-                BlockEntity be;
+            void ShulkerBox(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) {
                 d.face = palette.ShulkerBoxFace(s.id, store.Get(s.x, s.y, s.z, be) ? be.facing : -1);
                 d.color = look.color;
                 d.lid = LidOf(s.x, s.y, s.z, shulkerLid.eases);
             }
 
-            void Banner(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
+            void Banner(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) {
                 d.yaw =
                     look.wall
                         ? FacingYaw(blocks.StateInt(s.id, "facing_direction", 3))
                         : static_cast<float>(blocks.StateInt(s.id, "ground_sign_direction", 0) % 16) * 22.5f;
-                BlockEntity be;
                 BannerLayers(store.Get(s.x, s.y, s.z, be) ? &be : nullptr, d);
             }
 
-            void Skull(const SpecialBlock& s, BlockEntityDraw& d) const {
-                BlockEntity be;
+            void Skull(const SpecialBlock& s, BlockEntityDraw& d) {
                 const bool hasData = store.Get(s.x, s.y, s.z, be);
                 if (hasData && be.skullType >= 0 && be.skullType <= static_cast<int>(Model::PiglinHead))
                     d.model = static_cast<Model>(be.skullType);
@@ -321,17 +319,15 @@ namespace perlin::entity {
                 d.yaw = d.onWall ? FacingYaw(facing) : hasData ? be.rotation : 0.0f;
             }
 
-            void DecoratedPot(const SpecialBlock& s, BlockEntityDraw& d) const {
+            void DecoratedPot(const SpecialBlock& s, BlockEntityDraw& d) {
                 static constexpr float kTurns[] = {-90.0f, 180.0f, 90.0f, 0.0f};
                 d.kind = BlockEntityDraw::Kind::DecoratedPot;
                 d.yaw = kTurns[blocks.StateInt(s.id, "direction", 0) & 3];
-                BlockEntity be;
                 if (store.Get(s.x, s.y, s.z, be))
                     d.sherds = be.sherds;
             }
 
-            bool Sign(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
-                BlockEntity be;
+            bool Sign(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) {
                 if (!store.Get(s.x, s.y, s.z, be) || (be.front.text.empty() && be.back.text.empty()))
                     return false;
                 d.kind = BlockEntityDraw::Kind::Sign;
@@ -391,11 +387,22 @@ namespace perlin::entity {
 
     void BuildBlockEntityDraws(const std::vector<SpecialBlock>& specials, const BlockEntityStore& store,
                                const BlockPalette& palette, const physics::ShulkerLidRules& shulkerLid,
-                               float partialTick, std::vector<BlockEntityDraw>& out) {
-        BlockEntityPlacer placer{store, palette, palette.Registry(), shulkerLid, partialTick};
+                               float partialTick, const glm::dvec3& camera,
+                               std::vector<BlockEntityDraw>& out) {
+        BlockEntityPlacer placer{store, palette, palette.Registry(), shulkerLid, partialTick, camera};
+        std::optional<uint16_t> known;
+        BlockEntityLook look;
         for (const SpecialBlock& s : specials) {
+            if (known != s.id) {
+                known = s.id;
+                look = LookOf(palette.Registry().Name(s.id));
+            }
+            const auto kind =
+                look.kind == Kind::Sign ? BlockEntityDraw::Kind::Sign : BlockEntityDraw::Kind::Model;
+            if (look.kind != Kind::Bed && !BlockEntityInRange(kind, glm::dvec3(s.x, s.y, s.z), camera))
+                continue;
             BlockEntityDraw d;
-            if (placer.Place(s, LookOf(palette.Registry().Name(s.id)), d))
+            if (placer.Place(s, look, d))
                 out.push_back(std::move(d));
         }
     }

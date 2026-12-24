@@ -333,9 +333,11 @@ TEST(EntityRender, BlockEntityDraws) {
         EXPECT_TRUE(json::Value::Parse(text, nbt, error)) << "invalid block entity fixture";
         store.Set(x, 60, 0, nbt);
     };
+    glm::dvec3 camera(0.5, 60.5, 0.5);
     const auto draw = [&](const BlockEntityStore& store, const std::vector<SpecialBlock>& blocks) {
         std::vector<BlockEntityDraw> draws;
-        entity::BuildBlockEntityDraws(blocks, store, palette, physics::bedrockShulkerLid, 0.5f, draws);
+        entity::BuildBlockEntityDraws(blocks, store, palette, physics::bedrockShulkerLid, 0.5f, camera,
+                                      draws);
         return draws;
     };
     const StateList south{{"minecraft:cardinal_direction", std::string("south")}};
@@ -382,6 +384,13 @@ TEST(EntityRender, BlockEntityDraws) {
     EXPECT_EQ(draws[2].patterns[0],
               (std::pair{std::string("textures/entity/banner/banner_stripe_bottom"), 12}));
     EXPECT_EQ(draws[3].model, BlockEntityModel::OxidizedCopperGolem) << "waxed statues keep their oxidation";
+
+    camera.z = 32.5;
+    EXPECT_EQ(draw(store, {{0, 60, 0, sign}}).size(), 1) << "sign text is drawn up to 32 blocks away";
+    camera.z = 64.5;
+    EXPECT_TRUE(draw(store, {{0, 60, 0, sign}, {1, 60, 0, skull}}).empty());
+    EXPECT_EQ(draw(store, {{0, 60, 0, statue}}).size(), 1) << "models are drawn up to 64 blocks away";
+    camera.z = 0.5;
 
     put(store, 4, R"({"id":"ShulkerBox","facing":4})");
     store.SetLidOpen(4, 60, 0, true);
@@ -718,7 +727,7 @@ TEST(EntityRender, DecoratedPotsTurnAndShowTheirSherds) {
         pots.push_back({direction, 60, 0,
                         palette.Registry().Intern("minecraft:decorated_pot", {{"direction", direction}})});
     std::vector<BlockEntityDraw> draws;
-    entity::BuildBlockEntityDraws(pots, store, palette, {}, 1.0f, draws);
+    entity::BuildBlockEntityDraws(pots, store, palette, {}, 1.0f, {0, 60, 0}, draws);
     ASSERT_EQ(draws.size(), 4);
     const float yaws[] = {-90.0f, 180.0f, 90.0f, 0.0f};
     for (size_t i = 0; i < draws.size(); ++i) {
@@ -764,9 +773,9 @@ TEST(EntityRender, BedsAndNamedChests) {
     store.Set(1, 61, 1, nbt);
     EXPECT_TRUE(store.Get(1, 61, 1, chest)) << "replacement chest kept a stale name";
     EXPECT_TRUE(chest.customName.empty());
-    std::vector<SpecialBlock> specials = {{0, 61, 0, foot}, {0, 61, 1, head}, {0, 317, 1, foot}};
+    std::vector<SpecialBlock> specials = {{0, 61, 0, foot}, {0, 61, 1, head}, {0, 71, 1, foot}};
     std::vector<entity::BlockEntityDraw> draws;
-    entity::BuildBlockEntityDraws(specials, store, palette, {}, 1.0f, draws);
+    entity::BuildBlockEntityDraws(specials, store, palette, {}, 1.0f, {0, 61, 0}, draws);
     ASSERT_EQ(draws.size(), 2) << "bed halves duplicated or different beds collided";
     EXPECT_EQ(draws.front().color, 3) << "bed head colour was lost";
 }

@@ -72,6 +72,14 @@ namespace perlin::entity {
         bool operator==(const BlockEntityDraw&) const = default;
     };
 
+    // The text of signs is drawn up to 32 blocks from the camera, everything else up to 64.
+    inline bool BlockEntityInRange(BlockEntityDraw::Kind kind, const glm::dvec3& origin,
+                                   const glm::dvec3& camera) {
+        const glm::dvec3 delta = origin + glm::dvec3(0.5, 0.5, 0.5) - camera;
+        const double range = kind == BlockEntityDraw::Kind::Sign ? 32.0 : 64.0;
+        return !(glm::dot(delta, delta) > range * range);
+    }
+
     struct MeshBatch {
         std::vector<UiVertex> vertices;
         std::vector<uint32_t> indices;
