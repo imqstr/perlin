@@ -1,12 +1,13 @@
+#include "support/Arguments.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <iostream>
 #include <span>
 #include <string>
 
@@ -72,21 +73,23 @@ namespace {
     }
 }
 
-int main(int argc, char** argv) {
-    if (argc < 3)
-        return 2;
+TEST(LiquidMesh, FollowsDepthAndNeighbours) {
+    const auto& arguments = perlin::test::arguments();
+    ASSERT_GE(arguments.size(), 2) << "expects a pack folder and a cache folder";
     BlockLibrary blocks;
-    if (!blocks.EnsureLoaded(argv[2], std::string(argv[1]) + "/vanilla/resource_pack"))
-        return 2;
+    EXPECT_TRUE(blocks.EnsureLoaded(arguments[1], arguments[0] + "/vanilla/resource_pack"));
 
     const auto falling = LiquidId("minecraft:water", 13);
     const auto water = LiquidId("minecraft:water", 4);
     const auto lava = LiquidId("minecraft:lava", 0);
     const auto& waterLook = blocks.Look(water);
     const auto& lavaLook = blocks.Look(lava);
-    if (!waterLook.top || !waterLook.side || waterLook.top == waterLook.side || !lavaLook.top ||
-        !lavaLook.side || lavaLook.top == lavaLook.side)
-        return 2;
+    EXPECT_TRUE(waterLook.top);
+    EXPECT_TRUE(waterLook.side);
+    EXPECT_NE(waterLook.top, waterLook.side);
+    EXPECT_TRUE(lavaLook.top);
+    EXPECT_TRUE(lavaLook.side);
+    EXPECT_NE(lavaLook.top, lavaLook.side);
 
     Level level;
     level.EnsureChunk(0, 0);
@@ -114,35 +117,26 @@ int main(int argc, char** argv) {
     constexpr float waterRim = (4.0f / 9.0f) / 3;
     constexpr float joinedWater = (5.0f / 9.0f) / 4;
     constexpr float joinedLava = (84.0f / 9.0f) / 13;
-    if (!CheckTop(mesh, 4, 4, blocks.Look(falling).top, {fallingRim, fallingRim, fallingRim, fallingRim},
-                  still)) {
-        std::cerr << "A disconnected diagonal or falling depth changed the water rim\n";
-        return 1;
-    }
-    if (!CheckTop(mesh, 15, 6, waterLook.side, {waterRim, joinedWater, waterRim, joinedWater}, east) ||
-        !CheckNorthSide(mesh, 15, 6, waterLook.side)) {
-        std::cerr << "Water mesh has incorrect heights or UVs at the chunk boundary\n";
-        return 1;
-    }
-    if (!CheckTop(mesh, 9, 12, lavaLook.side, {fallingRim, fallingRim, joinedLava, joinedLava}, south) ||
-        !CheckNorthSide(mesh, 9, 12, lavaLook.side)) {
-        std::cerr << "Flowing lava mesh has incorrect heights or UVs\n";
-        return 1;
-    }
+    EXPECT_TRUE(CheckTop(mesh, 4, 4, blocks.Look(falling).top,
+                         {fallingRim, fallingRim, fallingRim, fallingRim}, still))
+        << "A disconnected diagonal or falling depth changed the water rim";
+    EXPECT_TRUE(CheckTop(mesh, 15, 6, waterLook.side, {waterRim, joinedWater, waterRim, joinedWater}, east))
+        << "Water mesh has incorrect heights or UVs at the chunk boundary";
+    EXPECT_TRUE(CheckNorthSide(mesh, 15, 6, waterLook.side));
+    EXPECT_TRUE(CheckTop(mesh, 9, 12, lavaLook.side, {fallingRim, fallingRim, joinedLava, joinedLava}, south))
+        << "Flowing lava mesh has incorrect heights or UVs";
+    EXPECT_TRUE(CheckNorthSide(mesh, 9, 12, lavaLook.side));
 
     const auto columnSide = Face(mesh, 11, 2, false);
-    if (!Face(mesh, 11, 2, true).empty() || !std::ranges::any_of(columnSide, [](const Vertex& v) {
-            return v.y == 1.0f && Near(v.v, 0.0f);
-        })) {
-        std::cerr << "A covered liquid block has a gap below the next block\n";
-        return 1;
-    }
+    EXPECT_TRUE(Face(mesh, 11, 2, true).empty()) << "a liquid column has no surface inside";
+    EXPECT_TRUE(std::ranges::any_of(columnSide, [](const Vertex& v) {
+        return v.y == 1.0f && Near(v.v, 0.0f);
+    })) << "the side of a liquid column reaches the next block";
 
     level.SetBlock(4, 0, 3, falling);
     Build(level, mesh, blocks);
     constexpr float connectedRim = (160.0f / 9.0f) / 22;
-    if (!CheckTop(mesh, 4, 4, blocks.Look(falling).top, {1, connectedRim, fallingRim, fallingRim}, still)) {
-        std::cerr << "The liquid column did not raise the connected corner\n";
-        return 1;
-    }
+    EXPECT_TRUE(
+        CheckTop(mesh, 4, 4, blocks.Look(falling).top, {1, connectedRim, fallingRim, fallingRim}, still))
+        << "The liquid column did not raise the connected corner";
 }

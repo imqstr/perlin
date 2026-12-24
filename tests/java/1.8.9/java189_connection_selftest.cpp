@@ -1,13 +1,15 @@
+#include "../../support/Arguments.hpp"
 #include "client/systems/multiplayer/java/Session.hpp"
 #include "network/java/JavaTeams.hpp"
+#include <gtest/gtest.h>
 #include <chrono>
-#include <iostream>
+#include <cstdio>
 #include <thread>
 using namespace perlin::java;
-int main(int argc, char** argv) {
-    if (argc != 2 && argc != 3)
-        return 2;
-    const bool online = argc == 3;
+TEST(Java189Connection, JoinsAndSurvivesABrokenTeamPacket) {
+    const auto& arguments = perlin::test::arguments();
+    ASSERT_GE(arguments.size(), 1) << "expects a port";
+    const bool online = arguments.size() > 1;
     bool authorized = false;
     std::string hash;
     Connection::Authorize auth;
@@ -18,8 +20,7 @@ int main(int argc, char** argv) {
             return true;
         };
     auto session = perlin::java::session::Create(Version::Release189);
-    if (!session->Open("127.0.0.1", static_cast<uint16_t>(std::stoi(argv[1])), "Perlin", auth))
-        return 3;
+    EXPECT_TRUE(session->Open("127.0.0.1", static_cast<uint16_t>(std::stoi(arguments[0])), "Perlin", auth));
     Connection& c = *session->Transport();
     bool joined = false, keepalive = false, team = false, recovered = false;
     TeamBook teams;
@@ -52,16 +53,17 @@ int main(int argc, char** argv) {
         });
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    if (!joined || !keepalive || !team || !recovered || c.Username() != "Perlin" ||
-        c.UUID() != "12345678-1234-1234-1234-123456789012") {
-        std::cerr << c.Error() << '\n';
-        return 4;
-    }
+    EXPECT_TRUE(joined) << c.Error();
+    EXPECT_TRUE(keepalive);
+    EXPECT_TRUE(team);
+    EXPECT_TRUE(recovered);
+    EXPECT_EQ(c.Username(), "Perlin");
+    EXPECT_EQ(c.UUID(), "12345678-1234-1234-1234-123456789012");
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     if (online) {
-        if (!authorized || hash.empty())
-            return 7;
-        std::cout << "Session hash: " << hash << '\n';
+        EXPECT_TRUE(authorized);
+        EXPECT_FALSE(hash.empty());
+        // The script compares it with its own.
+        std::printf("Session hash: %s\n", hash.c_str());
     }
-    std::cout << "Java loopback login, compression, scoreboard team recovery and keepalive passed\n";
 }

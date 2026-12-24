@@ -1,17 +1,17 @@
+#include "../../support/Arguments.hpp"
 #include "client/systems/multiplayer/java/Session.hpp"
 #include "network/java/1.12.2/Java1122Wire.hpp"
 #include "network/java/JavaTarget.hpp"
+#include <gtest/gtest.h>
 #include <chrono>
-#include <iostream>
 #include <thread>
 using namespace perlin::java;
 namespace v = perlin::java::v1122;
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 2;
+TEST(Java1122Connection, JoinsAndConfirmsTheTeleport) {
+    ASSERT_EQ(perlin::test::arguments().size(), 1) << "expects a port";
     auto session = perlin::java::session::Create(VersionForTarget("java+340://127.0.0.1:25565"));
-    if (!session->Open("127.0.0.1", static_cast<uint16_t>(std::stoi(argv[1])), "Perlin", {}))
-        return 3;
+    EXPECT_TRUE(session->Open("127.0.0.1", static_cast<uint16_t>(std::stoi(perlin::test::arguments()[0])),
+                              "Perlin", {}));
     Connection& c = *session->Transport();
     bool joined = false, alive = false, spawn = false, teleported = false;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -44,11 +44,9 @@ int main(int argc, char** argv) {
         });
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    if (!(joined && alive && spawn && teleported)) {
-        std::cerr << c.Error() << '\n';
-        return 4;
-    }
+    EXPECT_TRUE(joined) << c.Error();
+    EXPECT_TRUE(alive);
+    EXPECT_TRUE(spawn);
+    EXPECT_TRUE(teleported);
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    std::cout
-        << "Protocol 340 login, compression, spawn position, 64-bit keepalive and teleport replies passed\n";
 }
