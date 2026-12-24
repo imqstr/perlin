@@ -245,6 +245,64 @@ namespace perlin::test {
         EXPECT_FALSE(r.interactionPlayer.localCrack.active) << "stopping breaking clears the local crack";
     }
 
+    TEST(PlayerInteraction, GatesAndDoorsMoveAtTheClick) {
+        bedrock::GameSession session;
+        session.BeginReplayMode("swing", 7, kBedrockProtocol);
+        MovementProtocolTestAccess::Initialize(session);
+        auto& level = session.NetLevel();
+        auto& registry = G().blockRegistry;
+        level.EnsureChunk(0, 0);
+        const auto state = [&](int y, const char* key) {
+            return registry.StateInt(level.GetBlock(2, y, 3), key, -1);
+        };
+        const StateList shutGate{{"direction", 0}, {"in_wall_bit", false}, {"open_bit", false}};
+        level.SetBlock(2, 64, 3, registry.Intern("minecraft:fence_gate", shutGate));
+        session.Movement().SetPose(2.5f, 64, 1.5f, 180, 0);
+        EXPECT_TRUE(session.bedrockPlayer.PredictSwing(2, 64, 3));
+        EXPECT_EQ(state(64, "open_bit"), 1) << "a gate opens before the server answers";
+        EXPECT_EQ(state(64, "direction"), 2) << "and never towards the player";
+        EXPECT_TRUE(session.bedrockPlayer.PredictSwing(2, 64, 3));
+        EXPECT_EQ(state(64, "open_bit"), 0);
+        EXPECT_EQ(state(64, "direction"), 2);
+
+        const auto half = [](bool upper) {
+            return StateList{
+                {"direction", 0}, {"door_hinge_bit", false}, {"open_bit", false}, {"upper_block_bit", upper}};
+        };
+        level.SetBlock(2, 70, 3, registry.Intern("minecraft:wooden_door", half(false)));
+        level.SetBlock(2, 71, 3, registry.Intern("minecraft:wooden_door", half(true)));
+        EXPECT_TRUE(session.bedrockPlayer.PredictSwing(2, 71, 3));
+        EXPECT_EQ(state(70, "open_bit"), 1) << "the lower half of a door knows whether it is open";
+        EXPECT_EQ(state(70, "direction"), 0) << "a door does not turn around";
+
+        level.SetBlock(2, 74, 3, registry.Intern("minecraft:iron_door", half(false)));
+        EXPECT_FALSE(session.bedrockPlayer.PredictSwing(2, 74, 3)) << "no hand opens iron";
+    }
+
+    TEST(PlayerInteraction, WaterStaysAroundAPlacedWeb) {
+        bedrock::GameSession session;
+        session.BeginReplayMode("wet-web", 7, kBedrockProtocol);
+        MovementProtocolTestAccess::Initialize(session);
+        auto& level = session.NetLevel();
+        auto& registry = G().blockRegistry;
+        level.EnsureChunk(0, 0);
+        const auto water = [&](int depth) {
+            return registry.Intern("minecraft:flowing_water", {{"liquid_depth", depth}});
+        };
+        const uint16_t web = registry.Intern("minecraft:web");
+        const auto place = [&](int y, uint16_t block, uint16_t over) {
+            level.SetBlock(2, y, 3, over);
+            EXPECT_TRUE(
+                session.bedrockPlayer.PredictPlaceState(2, y, 3, session.Palette().RuntimeId(block), true));
+            return level.GetLiquid(2, y, 3);
+        };
+        EXPECT_EQ(place(64, web, water(0)), water(0));
+        EXPECT_EQ(place(66, web, water(3)), 0) << "running water makes room";
+        EXPECT_EQ(place(68, registry.Intern("minecraft:stone"), water(0)), 0) << "a full block leaves none";
+        EXPECT_TRUE(session.bedrockPlayer.ConfirmPlace(2, 64, 3, session.Palette().RuntimeId(0)));
+        EXPECT_EQ(level.GetLiquid(2, 64, 3), 0) << "a refused web takes its water along";
+    }
+
     TEST(PlayerInteraction, CreativeBreaking) {
         InteractionRig r;
         bedrock::GameSession session;

@@ -4,6 +4,7 @@
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -14,7 +15,9 @@
 #include <vector>
 #include <string_view>
 #include "world/level/block/BlockPalette.hpp"
+#include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
+#include "world/level/block/BlockDefinition.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
 
@@ -34,6 +37,42 @@ namespace perlin {
             static int32_t last = 0;
             last = std::bit_cast<int32_t>(static_cast<uint32_t>(std::min(last, int32_t{-2})) - 2u);
             return last;
+        }
+
+        std::string_view bareKey(std::string_view key) {
+            constexpr std::string_view prefix = "minecraft:";
+            return key.starts_with(prefix) ? key.substr(prefix.size()) : key;
+        }
+
+        bool isWaterSource(uint16_t block) {
+            const auto& shape = LevelCollision::ShapeOf(block);
+            return shape.fluid == 1 && shape.fluidDepth == 0;
+        }
+
+        bool fillsItsCell(uint16_t block) {
+            const auto& boxes = LevelCollision::ShapeOf(block).boxes;
+            return std::ranges::any_of(boxes, [](const physics::Box& box) {
+                return box.x0 <= 0 && box.y0 <= 0 && box.z0 <= 0 && box.x1 >= 1 && box.y1 >= 1 && box.z1 >= 1;
+            });
+        }
+
+        // The quarter turn that a player faces: south, west, north, east.
+        int quarterTurn(float yaw) {
+            return static_cast<int>(std::floor(yaw / 90.0f + 0.5f)) & 3;
+        }
+
+        // A gate that opens towards the player turns around.
+        void turnGateAway(StateList& states, int facing) {
+            static constexpr std::array<std::string_view, 4> kTurns{"south", "west", "north", "east"};
+            for (auto& [key, value] : states) {
+                const auto bare = bareKey(key);
+                if (auto* text = std::get_if<std::string>(&value); text && bare == "cardinal_direction") {
+                    if (*text == kTurns[facing ^ 2])
+                        *text = kTurns[facing];
+                } else if (!text && bare == "direction" && StateNumber(value) == (facing ^ 2)) {
+                    value = NumberLike(value, facing);
+                }
+            }
         }
     }
 
@@ -603,9 +642,6 @@ namespace perlin {
             return palette.InternRuntime(runtime) == placed && PredictPlaceState(x, y, z, runtime, true);
         }
         auto states = game.Palette().Registry().States(held);
-        const auto bareKey = [](const std::string& key) {
-            return key.starts_with("minecraft:") ? key.substr(10) : key;
-        };
         const bool slab = name.ends_with("_slab") && !name.contains("double");
         const bool stairs = name.ends_with("_stairs");
         const bool pillar =
@@ -777,6 +813,32 @@ namespace perlin {
         return ShowPrediction(x, y, z, charged, anchor, game.NetLevel().IngestGeneration());
     }
 
+    bool bedrock::Interactions::PredictSwing(int x, int y, int z) {
+        std::lock_guard commitLock(game.chunkPipeline.commitMutex);
+        const auto& level = game.NetLevel();
+        auto& registry = game.Palette().Registry();
+        bool loaded = false;
+        uint16_t block = level.GetBlock(x, y, z, loaded);
+        const std::string name = registry.Name(block);
+        if (!loaded || !blocks::find(name).swings)
+            return false;
+        if (registry.StateInt(block, "upper_block_bit", 0) != 0) {
+            block = level.GetBlock(x, --y, z, loaded);
+            if (!loaded || registry.Name(block) != name)
+                return false;
+        }
+        const bool opens = registry.StateInt(block, "open_bit", 0) == 0;
+        auto states = registry.States(block);
+        for (auto& [key, value] : states)
+            if (key == "open_bit")
+                value = NumberLike(value, opens ? 1 : 0);
+        const bool gate = registry.StateInt(block, "in_wall_bit", -1) >= 0;
+        if (opens && gate)
+            turnGateAway(states, quarterTurn(game.Movement().pose.yaw));
+        return ShowPrediction(x, y, z, registry.Intern(name, std::move(states)), block,
+                              level.IngestGeneration());
+    }
+
     // The caller holds the chunk commit lock.
     bool bedrock::Interactions::ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous,
                                                uint64_t generation) {
@@ -786,10 +848,25 @@ namespace perlin {
         });
         if (changes.predictedPlaces.size() >= 64)
             return false;
-        game.NetLevel().SetBlock(x, y, z, id);
+        auto& level = game.NetLevel();
+        const uint16_t liquid = level.GetLiquid(x, y, z);
+        level.SetBlock(x, y, z, id);
+        // Bedrock keeps a source of water around a block that does not fill its cell.
+        if (liquid == 0 && isWaterSource(previous) && !fillsItsCell(id))
+            level.SetLiquid(x, y, z, previous);
+        Log("place", "showing {} at ({},{},{}) in place of {}, afterAuthTick={}",
+            game.Palette().Registry().Name(id), x, y, z, game.Palette().Registry().Name(previous),
+            game.Movement().LastAuthTick());
         changes.predictedPlaces.push_back(
-            {x, y, z, id, previous, std::chrono::steady_clock::now(), generation});
+            {x, y, z, id, previous, liquid, std::chrono::steady_clock::now(), generation});
         return true;
+    }
+
+    void bedrock::Interactions::ReceiveLiquid(int x, int y, int z, uint16_t id) {
+        for (auto& place : game.BlockChanges().predictedPlaces)
+            if (place.x == x && place.y == y && place.z == z)
+                place.liquid = id;
+        game.NetLevel().SetLiquid(x, y, z, id);
     }
 
     void bedrock::Interactions::ExpirePredictions() {
@@ -809,9 +886,10 @@ namespace perlin {
                 const auto newer = std::find_if(it + 1, changes.predictedPlaces.end(), [&](const auto& p) {
                     return p.x == it->x && p.y == it->y && p.z == it->z;
                 });
-                if (newer != changes.predictedPlaces.end())
+                if (newer != changes.predictedPlaces.end()) {
                     newer->previous = it->previous;
-                else
+                    newer->liquid = it->liquid;
+                } else
                     expired.push_back(*it);
                 it = changes.predictedPlaces.erase(it);
             } else {
@@ -822,6 +900,7 @@ namespace perlin {
             bool loaded = false;
             if (level.GetBlock(p.x, p.y, p.z, loaded) == p.id && loaded) {
                 level.SetBlock(p.x, p.y, p.z, p.previous);
+                level.SetLiquid(p.x, p.y, p.z, p.liquid);
                 Log("place", "the server never confirmed the block at ({},{},{}); reverted", p.x, p.y, p.z);
             }
         }
@@ -848,10 +927,13 @@ namespace perlin {
                     return here(p) && p.previous == id;
                 });
                 if (replaced != places.end()) {
+                    replaced->liquid = std::ranges::find_if(places, here)->liquid;
                     places.erase(std::remove_if(places.begin(), replaced, here), replaced);
                     return false;
                 }
             }
+            if (newest != places.rend() && id != newest->id)
+                game.NetLevel().SetLiquid(x, y, z, std::ranges::find_if(places, here)->liquid);
             std::erase_if(places, here);
         }
         if (!changes.pendingPlace.active)

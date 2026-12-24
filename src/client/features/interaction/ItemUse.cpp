@@ -366,6 +366,8 @@ namespace perlin::interaction {
                          target.cell);
         if (live && use == blockuse::Use::Interact && held.name == "minecraft:glowstone")
             bedrock::Of(*live).bedrockPlayer.PredictAnchorCharge(aim.bx, aim.by, aim.bz);
+        if (live && use == blockuse::Use::Interact)
+            bedrock::Of(*live).bedrockPlayer.PredictSwing(aim.bx, aim.by, aim.bz);
         const bool places = use == blockuse::Use::Place;
         if (places && holdsBlock) {
             const auto& shape =

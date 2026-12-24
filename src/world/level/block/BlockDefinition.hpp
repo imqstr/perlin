@@ -18,6 +18,8 @@ namespace perlin::blocks {
     struct BlockDefinition {
         bool replaceable = false;
         bool interactive = false;
+        // A click opens or closes it.
+        bool swings = false;
         bool needsSupportBelow = false;
         bool breaksWholeStack = false;
         AmbientParticles ambient = AmbientParticles::None;
@@ -78,7 +80,7 @@ namespace perlin::blocks {
         {"enchanting_table", {.interactive = true}},
         {"end_portal", {.liquidWall = kNoLiquidWall}},
         {"end_rod", {.liquidWall = kNoLiquidWall}},
-        {"fence_gate", {.interactive = true, .liquidWall = kFullLiquidWall}},
+        {"fence_gate", {.interactive = true, .swings = true, .liquidWall = kFullLiquidWall}},
         {"fern", {.replaceable = true, .needsSupportBelow = true}},
         {"fire", {.replaceable = true, .ambient = AmbientParticles::Fire}},
         {"firefly_bush", {.needsSupportBelow = true}},
@@ -159,7 +161,7 @@ namespace perlin::blocks {
         {"torch", {.needsSupportBelow = true, .ambient = AmbientParticles::Torch}},
         {"torchflower", {.needsSupportBelow = true}},
         {"torchflower_crop", {.needsSupportBelow = true}},
-        {"trapdoor", {.interactive = true}},
+        {"trapdoor", {.interactive = true, .swings = true}},
         {"unpowered_comparator",
          {.interactive = true, .needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
         {"unpowered_repeater", {.interactive = true, .needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
@@ -183,13 +185,13 @@ namespace perlin::blocks {
         {"candle_cake", {.needsSupportBelow = true}},
         {"carpet", {.needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
         {"chest", {.interactive = true}},
-        {"door", {.interactive = true, .needsSupportBelow = true, .breaksWholeStack = true}},
-        {"fence_gate", {.interactive = true, .liquidWall = kFullLiquidWall}},
+        {"door", {.interactive = true, .swings = true, .needsSupportBelow = true, .breaksWholeStack = true}},
+        {"fence_gate", {.interactive = true, .swings = true, .liquidWall = kFullLiquidWall}},
         {"pressure_plate", {.needsSupportBelow = true, .liquidWall = kFullLiquidWall}},
         {"sapling", {.needsSupportBelow = true}},
         {"shulker_box", {.interactive = true}},
         {"sign", {.needsSupportBelow = true, .liquidWall = kFullLiquidWall}},
-        {"trapdoor", {.interactive = true}},
+        {"trapdoor", {.interactive = true, .swings = true}},
         {"tulip", {.needsSupportBelow = true}},
     });
 

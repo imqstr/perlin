@@ -231,9 +231,10 @@ namespace perlin {
             if (!chunks.ChunkInputCurrent())
                 return;
             const int x = p.position.x, y = static_cast<int32_t>(p.position.y), z = p.position.z;
+            constexpr int kLogged = 1500;
             static int blockLogs = 0;
-            if (blockLogs < 24 || PERLIN_ENV("PERLIN_BLOCK_DEBUG")) {
-                if (blockLogs < 24)
+            if (blockLogs < kLogged || PERLIN_ENV("PERLIN_BLOCK_DEBUG")) {
+                if (blockLogs < kLogged)
                     ++blockLogs;
                 Log("block", "update_block ({},{},{}) layer {} id {} {} afterAuthTick={}", p.position.x,
                     p.position.y, p.position.z, p.layer, static_cast<int32_t>(p.blockRuntimeId),
@@ -278,7 +279,7 @@ namespace perlin {
                     });
             } else if (p.layer == 1) {
                 const uint16_t id = palette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
-                level.SetLiquid(x, y, z, id);
+                game.bedrockPlayer.ReceiveLiquid(x, y, z, id);
                 chunks.RecordChunkCellUpdate(x, y, z, 1, id);
             }
         });
@@ -315,8 +316,8 @@ namespace perlin {
             for (const BlockUpdate& b : p.extra)
                 if (sane(b)) {
                     const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(b.runtimeId));
-                    game.NetLevel().SetLiquid(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
-                                              id);
+                    game.bedrockPlayer.ReceiveLiquid(b.position.x, static_cast<int32_t>(b.position.y),
+                                                     b.position.z, id);
                     chunks.RecordChunkCellUpdate(b.position.x, static_cast<int32_t>(b.position.y),
                                                  b.position.z, 1, id);
                 }
@@ -346,7 +347,7 @@ namespace perlin {
                 if (game.bedrockPlayer.ConfirmPlace(x, y, z, static_cast<int32_t>(p.blockRuntimeId)))
                     game.NetLevel().SetBlock(x, y, z, id);
             } else if (p.layer == 1)
-                game.NetLevel().SetLiquid(x, y, z, id);
+                game.bedrockPlayer.ReceiveLiquid(x, y, z, id);
             if (p.layer <= 1)
                 chunks.RecordChunkCellUpdate(x, y, z, p.layer, id);
         });

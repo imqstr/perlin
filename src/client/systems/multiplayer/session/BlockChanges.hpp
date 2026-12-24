@@ -21,6 +21,8 @@ namespace perlin::session {
         struct PredictedPlace {
             int x = 0, y = 0, z = 0;
             uint16_t id = 0, previous = 0;
+            // The water around the block before the prediction.
+            uint16_t liquid = 0;
             std::chrono::steady_clock::time_point at;
             uint64_t generation = 0;
         };

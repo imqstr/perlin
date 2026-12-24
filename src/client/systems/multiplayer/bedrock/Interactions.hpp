@@ -18,10 +18,14 @@ namespace perlin::bedrock {
         bool PredictBridgePlace(int x, int y, int z, int32_t heldRuntimeId, int face, const float click[3]);
         // The game waits for the server to show the charge; showing it at once keeps the next click correct.
         bool PredictAnchorCharge(int x, int y, int z);
+        // A door, a trapdoor or a fence gate moves at the click, before the server answers.
+        bool PredictSwing(int x, int y, int z);
         void EndItemUseOn() override;
         bool PredictPlaceState(int x, int y, int z, int32_t runtimeId, bool resolved);
         // False when the server sent this block before it could have seen the newest prediction there.
         bool ConfirmPlace(int x, int y, int z, int32_t runtimeId);
+        // The water that the server puts around a block.
+        void ReceiveLiquid(int x, int y, int z, uint16_t id);
         void ExpirePredictions();
         void NoteUnknownBlock(int32_t networkId);
         bool SendPredictionSync();
