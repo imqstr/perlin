@@ -4,6 +4,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <array>
 #include <numbers>
+#include <optional>
+#include <string_view>
 
 namespace perlin::entity::java {
     namespace {
@@ -296,12 +298,12 @@ namespace perlin::entity::java {
     bool ApplyPlayerPose(const PlayerPose& p, const attachable::Geometry* g, attachable::Pose& pose) {
         if (!g)
             return false;
-        const std::array<std::pair<const char*, const Part*>, 6> parts = {{{"head", &p.head},
-                                                                           {"body", &p.body},
-                                                                           {"rightarm", &p.rightArm},
-                                                                           {"leftarm", &p.leftArm},
-                                                                           {"rightleg", &p.rightLeg},
-                                                                           {"leftleg", &p.leftLeg}}};
+        const std::array<std::pair<std::string_view, const Part*>, 6> parts = {{{"head", &p.head},
+                                                                                {"body", &p.body},
+                                                                                {"rightarm", &p.rightArm},
+                                                                                {"leftarm", &p.leftArm},
+                                                                                {"rightleg", &p.rightLeg},
+                                                                                {"leftleg", &p.leftLeg}}};
         for (const auto& [name, part] : parts)
             if (std::ranges::none_of(g->bones, [&](const auto& b) {
                     return b.name == name;
@@ -310,37 +312,55 @@ namespace perlin::entity::java {
         for (const char* name :
              {"root", "waist", "hat", "jacket", "leftsleeve", "rightsleeve", "leftpants", "rightpants"})
             pose.erase(name);
-        std::vector<glm::mat4> world(g->bones.size(), glm::mat4(1));
+        struct Joint {
+            glm::mat4 world{1};
+            std::optional<glm::mat4> inverse;
+            bool used = false;
+        };
+        // The first one is the model itself.
+        std::vector<Joint> joints(g->bones.size() + 1);
+        for (const auto& b : g->bones)
+            joints[std::max(b.parent + 1, 0)].used = true;
         for (size_t i = 0; i < g->bones.size(); ++i) {
             const auto& b = g->bones[i];
             const auto found = std::ranges::find_if(parts, [&](const auto& part) {
                 return b.name == part.first;
             });
-            const glm::mat4 parent = b.parent >= 0 ? world[b.parent] : glm::mat4(1);
+            Joint& parent = joints[std::max(b.parent + 1, 0)];
             auto& xf = pose[b.name];
+            glm::vec3 angles;
+            glm::mat4 turn;
             if (found != parts.end()) {
                 const auto& part = *found->second;
                 const glm::vec3 degrees = glm::degrees(part.rotation);
                 const glm::mat4 desired = glm::translate(glm::mat4(1), part.offset + b.pivot) *
                                           attachable::EulerZYX(degrees) *
                                           glm::translate(glm::mat4(1), -b.pivot);
-                const glm::mat4 fit = glm::inverse(parent) * desired;
+                if (!parent.inverse)
+                    parent.inverse = glm::inverse(parent.world);
+                const glm::mat4 fit = *parent.inverse * desired;
                 const float y = std::asin(std::clamp(-fit[0][2], -1.0f, 1.0f));
                 const bool singular = std::hypot(fit[0][0], fit[0][1]) < 1e-5f;
                 const float x =
                     singular ? std::atan2(-fit[2][1], fit[1][1]) : std::atan2(fit[1][2], fit[2][2]);
                 const float z = singular ? 0.0f : std::atan2(fit[0][1], fit[0][0]);
-                const glm::vec3 rotation = glm::degrees(glm::vec3(-x, y, -z));
-                xf.rotation = rotation - b.rotation;
-                xf.position =
-                    glm::vec3(fit[3]) - b.pivot + glm::mat3(attachable::EulerZYX(rotation)) * b.pivot;
+                angles = glm::degrees(glm::vec3(-x, y, -z));
+                turn = attachable::EulerZYX(angles);
+                xf.rotation = angles - b.rotation;
+                xf.position = glm::vec3(fit[3]) - b.pivot + glm::mat3(turn) * b.pivot;
                 xf.scale = glm::vec3(1);
                 // The fit above already removed the parents' rotation.
                 xf.entityRelativeRotation = false;
             }
-            world[i] = parent * glm::translate(glm::mat4(1), xf.position + b.pivot) *
-                       attachable::EulerZYX(b.rotation + xf.rotation) * glm::scale(glm::mat4(1), xf.scale) *
-                       glm::translate(glm::mat4(1), -b.pivot);
+            Joint& joint = joints[i + 1];
+            if (!joint.used)
+                continue;
+            const glm::vec3 shown = b.rotation + xf.rotation;
+            if (found == parts.end() || angles != shown)
+                turn = attachable::EulerZYX(shown);
+            joint.world = parent.world * glm::translate(glm::mat4(1), xf.position + b.pivot) * turn *
+                          glm::scale(glm::mat4(1), xf.scale) * glm::translate(glm::mat4(1), -b.pivot);
+            joint.inverse.reset();
         }
         return true;
     }
