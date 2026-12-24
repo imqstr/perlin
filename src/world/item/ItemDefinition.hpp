@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 
 namespace perlin::items {
     // The mining tools keep the numbers that block data uses.
@@ -63,6 +64,8 @@ namespace perlin::items {
         Ammunition shoots = Ammunition::None;
         Ammunition ammunition = Ammunition::None;
         Rarity rarity = Rarity::Common;
+        // Held by its handle; empty when no server says so.
+        std::optional<bool> handEquipped;
         bool alwaysEdible = false;
         bool glides = false;
         bool repeatsAirUse = false;

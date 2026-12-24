@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -95,6 +96,7 @@ namespace perlin::ui {
 
         std::string Localize(const std::string& key);
         std::string ItemName(const std::string& identifier);
+        std::optional<bool> HandEquipped(const std::string& identifier) const;
         std::string ItemName(const std::string& identifier, int aux);
 
     private:

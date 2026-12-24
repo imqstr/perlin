@@ -358,7 +358,7 @@ namespace perlin {
         currentItem = item.name;
         if (!renderer || item.Empty())
             return;
-        const ItemLook look = itemLook(item.name, item.aux);
+        const ItemLook look = itemLook(item.name, item.aux, uiAssets.HandEquipped(item.name));
         const bool java189 = anim::ClassicThirdPerson(bedrockAnimations);
         const bool nativePose = bedrockAnimations && !javaEdition && !java189;
         std::optional<ui::HudItem> drawn;

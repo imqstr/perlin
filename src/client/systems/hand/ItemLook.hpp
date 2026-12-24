@@ -3,6 +3,7 @@
 #include "client/systems/attachable/HeldGrip.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace perlin::hand {
@@ -47,5 +48,6 @@ namespace perlin::hand {
         }
     };
 
-    ItemLook itemLook(const std::string& name, int aux);
+    // A server may say itself whether an item is held by its handle.
+    ItemLook itemLook(const std::string& name, int aux, std::optional<bool> handEquipped = {});
 }

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <optional>
 
 namespace perlin {
     namespace {
@@ -64,6 +65,19 @@ namespace perlin {
                     return hit;
             return nullptr;
         }
+
+        std::optional<bool> HandEquipped(const json::Value& nbt) {
+            const auto read = [&nbt](const char* component, const char* field) {
+                const json::Value* node = FindKey(nbt, component);
+                return node && node->IsObject() ? node->Find(field) : nullptr;
+            };
+            const json::Value* equipped = read("item_properties", "hand_equipped");
+            if (!equipped)
+                equipped = read("minecraft:hand_equipped", "value");
+            if (!equipped || !(equipped->IsNumber() || equipped->IsBool()))
+                return std::nullopt;
+            return equipped->IsBool() ? equipped->BoolOr() : equipped->NumberOr(0) != 0;
+        }
     }
 
     size_t RegisterCustomItems(const std::vector<proto::ItemstatesEntry>& items,
@@ -97,6 +111,7 @@ namespace perlin {
                 def.maxStack = component;
             def.maxDurability =
                 itemvisual::PositiveLimit(FindKey(nbt, "minecraft:durability"), "max_durability", 65535);
+            def.handEquipped = HandEquipped(nbt);
             def.icon = itemvisual::IconKey(FindKey(nbt, "minecraft:icon"));
             if (def.icon.empty())
                 def.icon = itemvisual::IconKey(FindKey(nbt, "icon"));

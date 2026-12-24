@@ -260,8 +260,8 @@ namespace perlin {
             int offSlot = 0;
             TickEquip(offHand.item, offSlot, offHand.height, in.off, 0, SameItem(offHand.item, in.off));
         }
-        mainHand.look = itemLook(mainHand.item.name, mainHand.item.aux);
-        offHand.look = itemLook(offHand.item.name, offHand.item.aux);
+        for (Hand* held : {&mainHand, &offHand})
+            held->look = itemLook(held->item.name, held->item.aux, uiAssets.HandEquipped(held->item.name));
     }
 
     namespace {

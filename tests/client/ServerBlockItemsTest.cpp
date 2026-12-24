@@ -2,6 +2,8 @@
 #include "TestEnvironment.hpp"
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
+#include "client/systems/hand/ItemLook.hpp"
+#include "client/systems/multiplayer/CustomBlocks.hpp"
 
 #include <gtest/gtest.h>
 #include <fstream>
@@ -44,6 +46,37 @@ namespace {
 }
 
 namespace perlin::test {
+    TEST(ServerBlockItems, ServersTellWhichItemsAreHeldByTheirHandle) {
+        const auto item = [](const char* name, std::optional<bool> equipped) {
+            std::string nbt{10, 0};
+            if (equipped) {
+                nbt += std::string{10, 15} + "item_properties" + std::string{1, 13} + "hand_equipped";
+                nbt += std::string{static_cast<char>(*equipped), 0};
+            }
+            nbt += '\0';
+            proto::ItemstatesEntry entry;
+            entry.name = name;
+            entry.nbt.bytes.assign(nbt.begin(), nbt.end());
+            return entry;
+        };
+        std::map<std::string, itemcooldown::Definition, std::less<>> cooldowns;
+        ASSERT_EQ(
+            RegisterCustomItems({item("test:duel", true), item("test:flat_sword", false),
+                                 item("test:plain", std::nullopt), item("test:old_sword", std::nullopt)},
+                                cooldowns),
+            size_t{4});
+        const ui::UiAssets assets;
+        const auto grip = [&assets](const char* name) {
+            return hand::itemLook(name, 0, assets.HandEquipped(name)).grip;
+        };
+        EXPECT_EQ(grip("test:duel"), HeldGrip::Tool) << "the server says so, whatever the name is";
+        EXPECT_TRUE(hand::itemLook("test:duel", 0, assets.HandEquipped("test:duel")).tool);
+        EXPECT_EQ(grip("test:flat_sword"), HeldGrip::Flat);
+        EXPECT_EQ(grip("test:plain"), HeldGrip::Flat);
+        EXPECT_EQ(grip("test:old_sword"), HeldGrip::Tool) << "the name decides when the server says nothing";
+        ServerBlocks::Instance().ClearItems();
+    }
+
     TEST(ServerBlockItems, BlocksWithoutGeometryAreCubes) {
         TempDataDir data;
         const auto pack = data.Path() / "pack";

@@ -60,7 +60,7 @@ namespace perlin::hand {
         constexpr int dragonHead = 5;
     }
 
-    ItemLook itemLook(const std::string& name, int aux) {
+    ItemLook itemLook(const std::string& name, int aux, std::optional<bool> handEquipped) {
         std::string_view id = name;
         if (id.starts_with("minecraft:")) {
             id.remove_prefix(10);
@@ -69,13 +69,18 @@ namespace perlin::hand {
             const bool dragon = id == "skull" && (aux < 0 || aux >= dragonHead);
             return dragon ? ItemLook{} : known->second;
         }
+        ItemLook found = of(ui::IsFood(name) ? ItemKind::Food : ItemKind::Plain);
         for (const auto& [suffix, look] : families) {
             if (id.ends_with(suffix)) {
-                ItemLook found = look;
+                found = look;
                 found.spear = bedrock::FindSpear(name);
-                return found;
+                break;
             }
         }
-        return of(ui::IsFood(name) ? ItemKind::Food : ItemKind::Plain);
+        if (handEquipped && found.kind != ItemKind::Spear) {
+            found.tool = *handEquipped;
+            found.grip = *handEquipped ? HeldGrip::Tool : HeldGrip::Flat;
+        }
+        return found;
     }
 }

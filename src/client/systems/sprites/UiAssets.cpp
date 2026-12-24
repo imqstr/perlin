@@ -433,6 +433,10 @@ namespace perlin::ui {
         return ItemName(identifier);
     }
 
+    std::optional<bool> UiAssets::HandEquipped(const std::string& identifier) const {
+        return serverBlocks.ItemRules(identifier).handEquipped;
+    }
+
     std::string UiAssets::ItemName(const std::string& identifier) {
         std::lock_guard lock(mutex);
         const std::string name = std::string(str::StripAnyNamespace(identifier));
@@ -441,7 +445,7 @@ namespace perlin::ui {
             if (i18n::Lang::Get().Find(std::string(prefix) + identifier + ".name", text))
                 return text;
         CustomItemDef custom;
-        if (ServerBlocks::Instance().Item(identifier, custom) && !custom.displayName.empty()) {
+        if (serverBlocks.Item(identifier, custom) && !custom.displayName.empty()) {
             if (i18n::Lang::Get().Find(custom.displayName, text))
                 return text;
             return custom.displayName;
