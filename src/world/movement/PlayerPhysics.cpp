@@ -86,8 +86,7 @@ namespace perlin::physics {
         return bds::CollectLiquidCells(
             collision::CollisionBox(box), material, false,
             [&](bds::BlockPosition position) {
-                const auto shape = world.Query(position[0], position[1], position[2]);
-                return shape.fluid == 1 ? kWaterMaterial : (shape.fluid == 2 ? kLavaMaterial : 0u);
+                return FluidMaterial(world.Query(position[0], position[1], position[2]));
             },
             [](bds::BlockPosition, uint8_t) {});
     }

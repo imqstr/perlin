@@ -1,12 +1,18 @@
 #pragma once
 #include "util/NameTable.hpp"
 #include "util/Strings.hpp"
+#include "world/movement/LiquidWall.hpp"
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace perlin::blocks {
+    using physics::kFullLiquidWall;
+    using physics::kNoLiquidWall;
+    using physics::LiquidWall;
+
     enum class AmbientParticles : uint8_t { None, Torch, SoulTorch, RedstoneTorch, Lava, Fire, BubbleColumn };
 
     struct BlockDefinition {
@@ -15,6 +21,8 @@ namespace perlin::blocks {
         bool needsSupportBelow = false;
         bool breaksWholeStack = false;
         AmbientParticles ambient = AmbientParticles::None;
+        // Without one, a block with a collision box is a full wall.
+        std::optional<LiquidWall> liquidWall{};
     };
 
     // Sorted by name. A block that is not here has the default definition or that of its family.
@@ -30,6 +38,7 @@ namespace perlin::blocks {
         {"bed", {.interactive = true}},
         {"beetroot", {.needsSupportBelow = true}},
         {"bell", {.interactive = true}},
+        {"big_dripleaf", {.liquidWall = kNoLiquidWall}},
         {"blast_furnace", {.interactive = true}},
         {"blue_orchid", {.needsSupportBelow = true}},
         {"brewing_stand", {.interactive = true}},
@@ -38,17 +47,21 @@ namespace perlin::blocks {
         {"bush", {.needsSupportBelow = true}},
         {"cactus", {.needsSupportBelow = true, .breaksWholeStack = true}},
         {"cake", {.interactive = true}},
+        {"campfire", {.liquidWall = LiquidWall{.guidesFall = true}}},
         {"carrots", {.needsSupportBelow = true}},
         {"cartography_table", {.interactive = true}},
         {"cave_vines", {.needsSupportBelow = true}},
         {"chest", {.interactive = true}},
         {"chipped_anvil", {.interactive = true}},
+        {"cocoa", {.liquidWall = kNoLiquidWall}},
         {"comparator", {.needsSupportBelow = true}},
         {"composter", {.interactive = true}},
+        {"conduit", {.liquidWall = LiquidWall{.guidesFall = true}}},
         {"copper_torch", {.needsSupportBelow = true, .ambient = AmbientParticles::Torch}},
         {"cornflower", {.needsSupportBelow = true}},
         {"crafter", {.interactive = true}},
         {"crafting_table", {.interactive = true}},
+        {"creeper_head", {.liquidWall = kNoLiquidWall}},
         {"crimson_roots", {.replaceable = true}},
         {"damaged_anvil", {.interactive = true}},
         {"dandelion", {.needsSupportBelow = true}},
@@ -56,15 +69,20 @@ namespace perlin::blocks {
         {"daylight_detector_inverted", {.interactive = true}},
         {"dead_bush", {.replaceable = true, .needsSupportBelow = true}},
         {"deadbush", {.replaceable = true, .needsSupportBelow = true}},
+        {"decorated_pot", {.liquidWall = LiquidWall{.guidesFall = true}}},
         {"detector_rail", {.needsSupportBelow = true}},
         {"dispenser", {.interactive = true}},
         {"double_plant", {.needsSupportBelow = true, .breaksWholeStack = true}},
+        {"dragon_head", {.liquidWall = kNoLiquidWall}},
         {"dropper", {.interactive = true}},
         {"enchanting_table", {.interactive = true}},
-        {"fence_gate", {.interactive = true}},
+        {"end_portal", {.liquidWall = kNoLiquidWall}},
+        {"end_rod", {.liquidWall = kNoLiquidWall}},
+        {"fence_gate", {.interactive = true, .liquidWall = kFullLiquidWall}},
         {"fern", {.replaceable = true, .needsSupportBelow = true}},
         {"fire", {.replaceable = true, .ambient = AmbientParticles::Fire}},
         {"firefly_bush", {.needsSupportBelow = true}},
+        {"flower_pot", {.liquidWall = kNoLiquidWall}},
         {"flowing_lava", {.replaceable = true, .ambient = AmbientParticles::Lava}},
         {"flowing_water", {.replaceable = true}},
         {"frogspawn", {.needsSupportBelow = true}},
@@ -95,13 +113,16 @@ namespace perlin::blocks {
         {"noteblock", {.interactive = true}},
         {"oxeye_daisy", {.needsSupportBelow = true}},
         {"peony", {.needsSupportBelow = true, .breaksWholeStack = true}},
+        {"piglin_head", {.liquidWall = kNoLiquidWall}},
         {"pink_petals", {.needsSupportBelow = true}},
-        {"pitcher_crop", {.needsSupportBelow = true}},
+        {"pitcher_crop", {.needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
         {"pitcher_plant", {.needsSupportBelow = true, .breaksWholeStack = true}},
+        {"player_head", {.liquidWall = kNoLiquidWall}},
         {"poppy", {.needsSupportBelow = true}},
         {"potatoes", {.needsSupportBelow = true}},
-        {"powered_comparator", {.interactive = true, .needsSupportBelow = true}},
-        {"powered_repeater", {.interactive = true, .needsSupportBelow = true}},
+        {"powder_snow", {.liquidWall = LiquidWall{.stopsFlow = true}}},
+        {"powered_comparator", {.interactive = true, .needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
+        {"powered_repeater", {.interactive = true, .needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
         {"pumpkin_stem", {.needsSupportBelow = true}},
         {"rail", {.needsSupportBelow = true}},
         {"red_flower", {.needsSupportBelow = true}},
@@ -113,18 +134,22 @@ namespace perlin::blocks {
         {"repeater", {.needsSupportBelow = true}},
         {"rose_bush", {.needsSupportBelow = true, .breaksWholeStack = true}},
         {"sapling", {.needsSupportBelow = true}},
+        {"scaffolding", {.liquidWall = kNoLiquidWall}},
+        {"sea_pickle", {.liquidWall = kNoLiquidWall}},
         {"seagrass", {.replaceable = true, .needsSupportBelow = true}},
         {"short_dry_grass", {.needsSupportBelow = true}},
         {"short_grass", {.replaceable = true, .needsSupportBelow = true}},
         {"shulker_box", {.interactive = true}},
+        {"skeleton_skull", {.liquidWall = kNoLiquidWall}},
         {"smithing_table", {.interactive = true}},
         {"smoker", {.interactive = true}},
         {"snow", {.needsSupportBelow = true}},
-        {"snow_layer", {.needsSupportBelow = true}},
+        {"snow_layer", {.needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
+        {"soul_campfire", {.liquidWall = LiquidWall{.guidesFall = true}}},
         {"soul_fire", {.replaceable = true}},
         {"soul_torch", {.needsSupportBelow = true, .ambient = AmbientParticles::SoulTorch}},
         {"stonecutter_block", {.interactive = true}},
-        {"structure_void", {.replaceable = true}},
+        {"structure_void", {.replaceable = true, .liquidWall = LiquidWall{.guidesFall = true}}},
         {"sugar_cane", {.needsSupportBelow = true, .breaksWholeStack = true}},
         {"sunflower", {.needsSupportBelow = true, .breaksWholeStack = true}},
         {"sweet_berry_bush", {.needsSupportBelow = true}},
@@ -135,8 +160,9 @@ namespace perlin::blocks {
         {"torchflower", {.needsSupportBelow = true}},
         {"torchflower_crop", {.needsSupportBelow = true}},
         {"trapdoor", {.interactive = true}},
-        {"unpowered_comparator", {.interactive = true, .needsSupportBelow = true}},
-        {"unpowered_repeater", {.interactive = true, .needsSupportBelow = true}},
+        {"unpowered_comparator",
+         {.interactive = true, .needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
+        {"unpowered_repeater", {.interactive = true, .needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
         {"vine", {.replaceable = true}},
         {"warped_roots", {.replaceable = true}},
         {"water", {.replaceable = true}},
@@ -144,23 +170,25 @@ namespace perlin::blocks {
         {"wheat", {.needsSupportBelow = true}},
         {"wildflowers", {.needsSupportBelow = true}},
         {"wither_rose", {.needsSupportBelow = true}},
+        {"wither_skeleton_skull", {.liquidWall = kNoLiquidWall}},
         {"yellow_flower", {.needsSupportBelow = true}},
+        {"zombie_head", {.liquidWall = kNoLiquidWall}},
     });
 
     inline constexpr auto kFamilies = std::to_array<NameRow<BlockDefinition>>({
-        {"banner", {.needsSupportBelow = true}},
+        {"banner", {.needsSupportBelow = true, .liquidWall = kFullLiquidWall}},
         {"bed", {.interactive = true}},
-        {"button", {.interactive = true}},
-        {"candle", {.needsSupportBelow = true}},
+        {"button", {.interactive = true, .liquidWall = kFullLiquidWall}},
+        {"candle", {.needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
         {"candle_cake", {.needsSupportBelow = true}},
-        {"carpet", {.needsSupportBelow = true}},
+        {"carpet", {.needsSupportBelow = true, .liquidWall = kNoLiquidWall}},
         {"chest", {.interactive = true}},
         {"door", {.interactive = true, .needsSupportBelow = true, .breaksWholeStack = true}},
-        {"fence_gate", {.interactive = true}},
-        {"pressure_plate", {.needsSupportBelow = true}},
+        {"fence_gate", {.interactive = true, .liquidWall = kFullLiquidWall}},
+        {"pressure_plate", {.needsSupportBelow = true, .liquidWall = kFullLiquidWall}},
         {"sapling", {.needsSupportBelow = true}},
         {"shulker_box", {.interactive = true}},
-        {"sign", {.needsSupportBelow = true}},
+        {"sign", {.needsSupportBelow = true, .liquidWall = kFullLiquidWall}},
         {"trapdoor", {.interactive = true}},
         {"tulip", {.needsSupportBelow = true}},
     });

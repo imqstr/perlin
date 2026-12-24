@@ -225,6 +225,7 @@ TEST(PlayerPhysics, TeleportInWaterKeepsSwimming) {
         BlockShape shape;
         shape.fluid = 1;
         shape.fluidLevel = 1;
+        shape.fluidDepth = 0;
         return shape;
     };
     Walker s;
@@ -553,6 +554,7 @@ TEST(PlayerPhysics, LavaCutsTheFall) {
         BlockShape shape;
         shape.fluid = fluid;
         shape.fluidLevel = 1;
+        shape.fluidDepth = 0;
         return shape;
     };
     Walker s;
@@ -581,6 +583,7 @@ TEST(PlayerPhysics, ClimbsOutOfWaterAtALedge) {
         if (y == 0) {
             shape.fluid = 1;
             shape.fluidLevel = 1;
+            shape.fluidDepth = 0;
         }
         return shape;
     };
@@ -612,6 +615,7 @@ TEST(PlayerPhysics, BubbleColumns) {
         BlockShape shape;
         shape.fluid = 1;
         shape.fluidLevel = 1;
+        shape.fluidDepth = 0;
         shape.bubbleColumn = direction;
         return shape;
     };
@@ -644,6 +648,7 @@ TEST(PlayerPhysics, BubbleColumns) {
         BlockShape shape;
         shape.fluid = 1;
         shape.fluidLevel = 1;
+        shape.fluidDepth = 0;
         shape.bubbleColumn = 1;
         return shape;
     };
@@ -664,6 +669,7 @@ TEST(PlayerPhysics, BubbleColumns) {
         if (y < 11) {
             shape.fluid = 1;
             shape.fluidLevel = 1;
+            shape.fluidDepth = 0;
             shape.bubbleColumn = 1;
         }
         return shape;
@@ -694,6 +700,7 @@ TEST(PlayerPhysics, LeavingTheWaterStopsSwimming) {
         if (y == 0) {
             b.fluid = 1;
             b.fluidLevel = 1;
+            b.fluidDepth = 0;
         }
         return b;
     };

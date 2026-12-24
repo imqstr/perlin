@@ -15,6 +15,7 @@
 #include "util/Paths.hpp"
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"
+#include "world/level/block/BlockDefinition.hpp"
 #include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
@@ -318,6 +319,7 @@ namespace perlin {
                 info.full = true;
             } else {
                 info = ClassifyVanilla(id, blocks);
+                info.shape.liquidWall = perlin::blocks::find(ownName).liquidWall;
             }
         }
         const BlockTransform* transform = custom.transform ? &*custom.transform : nullptr;
@@ -549,6 +551,7 @@ namespace perlin {
                    n == "tall_seagrass" || n == "kelp_plant") {
             s.fluid = 1;
             s.fluidLevel = 8.0f / 9.0f;
+            s.fluidDepth = 0;
             if (n == "bubble_column")
                 s.bubbleColumn = State(id, "drag_down", 0) ? -1 : 1;
         } else if (n == "web" || n == "cobweb") {
@@ -773,7 +776,9 @@ namespace perlin {
 
     physics::BlockShape LevelCollision::QueryTerrain(int x, int y, int z) const {
         BlockShape s = QueryMain(x, y, z);
-        if (s.fluid == 0 && y >= Chunk::MIN_Y && y < Chunk::MIN_Y + Chunk::HEIGHT) {
+        // The states of Java already hold the water of the block.
+        const bool layered = s.fluid == 0 || !level.HasJavaStates();
+        if (layered && y >= Chunk::MIN_Y && y < Chunk::MIN_Y + Chunk::HEIGHT) {
             const uint16_t liquid = level.GetLiquid(x, y, z);
             if (liquid != 0) {
                 const Info& li = Lookup(liquid, blocks);

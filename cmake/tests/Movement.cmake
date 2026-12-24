@@ -40,6 +40,7 @@ perlin_test_program(perlin_movement_tests STRICT_MATH SOURCES
     tests/movement/player_tick_selftest.cpp
     tests/movement/sneaking_selftest.cpp
     tests/movement/sprinting_selftest.cpp
+    tests/movement/liquid_current_selftest.cpp
     tests/movement/swimming_selftest.cpp
     tests/movement/vehicle_prediction_selftest.cpp
     tests/movement/player_correction_offset_selftest.cpp

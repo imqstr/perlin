@@ -33,3 +33,25 @@ TEST(BlockDefinitions, DescribeFamilies) {
     EXPECT_EQ(find("soul_torch").ambient, AmbientParticles::SoulTorch) << "a torch emits particles";
     EXPECT_EQ(find("stone").ambient, AmbientParticles::None);
 }
+
+TEST(BlockDefinitions, TellWhatHoldsLiquid) {
+    const auto wall = [](std::string_view name) {
+        return find(name).liquidWall;
+    };
+    EXPECT_FALSE(wall("stone")) << "a full block follows from its collision box";
+    for (const char* name : {"acacia_wall_sign", "oak_hanging_sign", "stone_button", "wooden_pressure_plate",
+                             "fence_gate", "spruce_fence_gate", "standing_banner"}) {
+        ASSERT_TRUE(wall(name)) << name;
+        EXPECT_TRUE(wall(name)->stopsFlow) << name;
+        EXPECT_TRUE(wall(name)->guidesFall) << name;
+    }
+    for (const char* name : {"white_carpet", "snow_layer", "red_candle", "player_head", "scaffolding"}) {
+        ASSERT_TRUE(wall(name)) << name;
+        EXPECT_FALSE(wall(name)->stopsFlow) << name;
+        EXPECT_FALSE(wall(name)->guidesFall) << name;
+    }
+    EXPECT_FALSE(wall("campfire")->stopsFlow);
+    EXPECT_TRUE(wall("campfire")->guidesFall);
+    EXPECT_TRUE(wall("powder_snow")->stopsFlow);
+    EXPECT_FALSE(wall("powder_snow")->guidesFall);
+}

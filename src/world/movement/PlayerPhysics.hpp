@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "world/movement/LiquidWall.hpp"
 #include "world/movement/Collision.hpp"
 #include "world/movement/Landing.hpp"
 #include "world/movement/WorldCollision.hpp"
@@ -68,8 +69,13 @@ namespace perlin::physics {
         bool javaBedBounce = false;
         bool javaLilyPad = false;
         bool javaSuffocates = false;
+        std::optional<LiquidWall> liquidWall;
         bool Empty() const {
             return boxes.empty();
+        }
+        LiquidWall WallForLiquid() const {
+            const bool solid = !Empty() && !climbable && !web;
+            return liquidWall.value_or(solid ? kFullLiquidWall : kNoLiquidWall);
         }
         bds::Float3 OffsetAt(int x, int y, int z) const {
             return randomOffset ? bds::GenerateBlockOffset(*randomOffset, {x, y, z}) : bds::Float3{};
@@ -171,6 +177,9 @@ namespace perlin::physics {
     BlockShape FeetBlock(const State& state, const World& world);
 
     constexpr uint32_t kWaterMaterial = 5, kLavaMaterial = 6;
+    constexpr uint32_t FluidMaterial(const BlockShape& block) {
+        return block.fluid == 1 ? kWaterMaterial : block.fluid == 2 ? kLavaMaterial : 0u;
+    }
     // The fluid that the body is in, or 0.
     uint32_t FluidAround(const World& world, const Box& body);
     bool TouchesFluid(const World& world, const Box& box, uint32_t material);
