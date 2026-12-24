@@ -42,11 +42,11 @@ namespace perlin::entity {
         bedrock::HeldItemUse nativeItemUse;
         hand::Swing remotePlayerSwing;
         float attackTime = 0, hurtTimer = 0, deathTime = 0, deathSeconds = 1, deathFall = 90;
-        double born = 0, lastSeen = 0, now = 0, scriptsAt = -1;
+        double born = 0, lastSeen = 0, now = 0;
         float dt = 0;
         std::optional<glm::vec2> flightAngles;
         bedrock::SwimBlend swimBlend;
-        float swimTime = 0;
+        double swimTime = 0;
         float glideTime = 0, yawSpeed = 0, standAmount = 0, sitAmount = 0, swimAmount = 0, lieAmount = 0,
               swellAmount = 0;
         glm::vec3 glideVelocity{0};
@@ -57,33 +57,20 @@ namespace perlin::entity {
         attachable::BoneMatrixMemo boneMemo;
         std::vector<std::string> localVariableNames;
         bool initialised = false;
-        struct AnimStamp {
-            attachable::AnimationClock clock;
-            uint32_t seen = 0;
-
-            double last = -1.0;
-        };
-        std::unordered_map<std::string, AnimStamp> animStart;
+        // One for every entry of the definition's animate list.
+        std::vector<attachable::Playback> playing;
+        double posedAt = -1;
         uint32_t animEpoch = 0;
-        std::unordered_map<std::string, attachable::ControllerPlayback> ctrl;
-        // Top-level controllers by their resolved id (an AnimRoute id, stable like animRoutes):
-        // skips building and hashing the "path + id" key for every controller every frame.
-        // Points into ctrl, whose elements never move; cleared with ctrl and animRoutes.
-        std::unordered_map<const std::string*, attachable::ControllerPlayback*> ctrlTop;
         // Short animation names (owned by the entity definition and the controllers, so their
         // addresses are stable until the assets reload, which clears every view) resolved to the
-        // full id, controller and clip: RunAnimations repeated these string lookups every frame.
-        struct AnimRoute {
-            const std::string* id = nullptr;
-            const attachable::AnimationLibrary::Controller* controller = nullptr;
-            const attachable::Animation* animation = nullptr;
-        };
-        std::unordered_map<const std::string*, AnimRoute> animRoutes;
+        // controller and clip: RunAnimations repeated these string lookups every frame.
+        std::unordered_map<const std::string*, attachable::Playable> animRoutes;
         const void* animRoutesDef = nullptr;
         bool animRoutesClassic = false;
         struct ServerPlayback {
             std::shared_ptr<const ServerAnimation> request;
             double started = 0;
+            attachable::Playback playback;
         };
         struct ServerController {
             std::shared_ptr<const ServerAnimation> latest;

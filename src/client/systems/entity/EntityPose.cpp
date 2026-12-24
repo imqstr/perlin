@@ -181,14 +181,6 @@ namespace perlin::entity {
 
     bool EntityRenderer::Build(const Entity& e, View& v, const FrameIn& in, std::vector<Layer>& layers,
                                float& outScale, bool paperDoll) {
-        struct FpPoseGuard {
-            FpPoseGuard(bool on) {
-                attachable::gFirstPersonPose = on;
-            }
-            ~FpPoseGuard() {
-                attachable::gFirstPersonPose = false;
-            }
-        } fpPoseGuard(v.fp);
         const AnimationRules& rules = animations.For(e);
         const PlayerLook look = v.fp ? animations.firstPerson : animations.thirdPerson;
         const bool javaLook = animations.thirdPerson == PlayerLook::Java;
@@ -199,7 +191,13 @@ namespace perlin::entity {
             return false;
         EntityHost host;
         host.e = &e;
-        host.dt = v.dt;
+        if (in.time < v.posedAt)
+            v.playing.clear();
+        // A pose can be reused for a few frames, and one frame can need it twice.
+        host.dt = v.posedAt < 0 || in.time < v.posedAt
+                      ? v.dt
+                      : static_cast<float>(std::min(in.time - v.posedAt, 0.25));
+        v.posedAt = in.time;
         host.now = in.time;
         host.partial = in.partialTick;
         host.classic = javaLook;
@@ -232,7 +230,7 @@ namespace perlin::entity {
         host.swimAmount = nativePlayerActor || bedrockMob
                               ? v.swimBlend.Sample(static_cast<float>(v.limbAcc / 0.05))
                               : v.swimAmount;
-        host.swimTime = v.swimTime;
+        host.swimTime = static_cast<float>(v.swimTime);
         host.lieAmount = v.lieAmount;
         host.swellAmount = v.swellAmount;
         host.hurtTime = v.hurtTimer * 20.0f;
@@ -356,10 +354,6 @@ namespace perlin::entity {
                     s->Eval(scope);
             }
             applyOverrides();
-            // A pose can be reused for a few frames, and its scripts count in seconds.
-            if (v.scriptsAt >= 0.0 && in.time >= v.scriptsAt)
-                host.dt = static_cast<float>(std::min(in.time - v.scriptsAt, 0.25));
-            v.scriptsAt = in.time;
             for (const auto& s : def->preAnimation)
                 s->Eval(scope);
             applyOverrides();

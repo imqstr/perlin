@@ -125,8 +125,7 @@ namespace perlin::attachable {
         molang::Scope scope;
         Host host;
         bool initialised = false;
-        std::map<std::string, AnimationClock> animStart;
-        std::map<std::string, ControllerPlayback> controllerStates;
+        std::vector<Playback> playing;
         double now = 0;
     };
 
@@ -404,76 +403,29 @@ namespace perlin::attachable {
             s->Eval(in.scope);
 
         Pose pose;
-        std::map<std::string, bool> active;
-        const auto play = [&](const std::string& id, const std::string& key, float weight) {
-            const Animation* a = resources.animations.Find(id);
-            if (!a)
-                return;
-            active[key] = true;
-            auto& clock = in.animStart.try_emplace(key, AnimationClock{in.now}).first->second;
-            const double time = clock.Update(*a, in.scope, in.now, in.host.animTime);
-            Apply(*a, in.scope, static_cast<float>(time), weight, pose);
-        };
-
-        for (const auto& [shortName, cond] : e->animate) {
-            if (state.pose == ItemPose::BindPose)
-                break;
-            const float rootWeight = cond ? static_cast<float>(cond->Number(in.scope)) : 1.0f;
-            if (rootWeight == 0.0f)
-                continue;
-            const auto found = e->animations.find(shortName);
-            if (found == e->animations.end())
-                continue;
-            const std::string& id = found->second;
-            if (const auto* controller = resources.animations.FindController(id)) {
-                StateTimeGuard restore{in.scope};
-                auto& cs = in.controllerStates[id];
-                StartController(*controller, in.scope, cs.state, cs.entered, cs.started, in.now);
-                in.host.animTime = in.now - cs.entered;
-                in.host.allFinished = false;
-                in.host.anyFinished = false;
-                if (const auto current = controller->states.find(cs.state);
-                    current != controller->states.end()) {
-                    bool all = !current->second.animations.empty();
-                    for (const auto& [name, blend] : current->second.animations) {
-                        (void)blend;
-                        const auto child = e->animations.find(name);
-                        const auto* animation =
-                            child != e->animations.end() ? resources.animations.Find(child->second) : nullptr;
-                        bool done = false;
-                        if (animation) {
-                            const std::string key = id + "/" + cs.state + "/" + child->second;
-                            const auto start = in.animStart.find(key);
-                            done = start != in.animStart.end() && start->second.finished;
-                        }
-                        all = all && done;
-                        in.host.anyFinished = in.host.anyFinished || done;
-                    }
-                    in.host.allFinished = all;
-                }
-                cs.Advance(*controller, in.scope, in.now);
-                const auto st = controller->states.find(cs.state);
-                if (st == controller->states.end())
-                    continue;
-                cs.BeginPose(st->second, pose);
-                for (const auto& [animShort, animCond] : st->second.animations) {
-                    const float weight =
-                        rootWeight * (animCond ? static_cast<float>(animCond->Number(in.scope)) : 1.0f);
-                    if (weight == 0.0f)
-                        continue;
-                    const auto aid = e->animations.find(animShort);
-                    if (aid == e->animations.end())
-                        continue;
-                    const std::string stateKey = id + "/" + cs.state + "/" + aid->second;
-                    play(aid->second, stateKey, weight);
-                }
-                cs.FinishPose(st->second, pose);
-            } else {
-                play(id, id, rootWeight);
+        if (state.pose != ItemPose::BindPose) {
+            PlaybackFrame playback{in.scope,
+                                   in.host.delta,
+                                   in.host.animTime,
+                                   in.host.allFinished,
+                                   in.host.anyFinished,
+                                   [&](const std::string& shortName) -> Playable {
+                                       const auto found = e->animations.find(shortName);
+                                       if (found == e->animations.end())
+                                           return {};
+                                       return {resources.animations.Find(found->second),
+                                               resources.animations.FindController(found->second)};
+                                   },
+                                   {},
+                                   {},
+                                   {}};
+            in.playing.resize(e->animate.size());
+            for (size_t i = 0; i < e->animate.size(); ++i) {
+                const auto& [shortName, cond] = e->animate[i];
+                const float weight = cond ? static_cast<float>(cond->Number(in.scope)) : 1.0f;
+                in.playing[i].Play(playback.find(shortName), playback, weight, pose);
             }
         }
-        for (auto it = in.animStart.begin(); it != in.animStart.end();)
-            it = active.contains(it->first) ? std::next(it) : in.animStart.erase(it);
 
         Frame frame = BuildFrame(*e, in.scope, pose, state.enchanted, resources);
         in.host.state = nullptr;

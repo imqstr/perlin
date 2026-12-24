@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace perlin::entity::bedrock {
     namespace {
@@ -325,28 +326,28 @@ namespace perlin::entity::bedrock {
         };
         if (c.now < sampled)
             *this = {};
-        if (sampled < 0.0)
-            outgoing = wing = ElytraWingPose(Resting, {}, 0);
         const bool active[] = {true, c.e->Has(flag::Gliding), c.e->Has(flag::Sneaking), c.e->sleeping,
                                (c.e->flags & flag::Swimming) != 0};
-        if (c.now != sampled) {
+        const auto step = sampled < 0 ? 0.0f : static_cast<float>(c.now - sampled);
+        sampled = c.now;
+        if (step > 0) {
             ElytraMode next = Resting;
             for (const ElytraMode candidate : transitions[static_cast<size_t>(mode)])
                 if (active[static_cast<size_t>(candidate)]) {
                     next = candidate;
                     break;
                 }
+            fade += step;
             if (next != mode) {
-                outgoing = wing;
-                mode = next;
-                changed = c.now;
+                previous = std::exchange(mode, next);
+                fade = step;
             }
-            sampled = c.now;
         }
-        wing = ElytraWingPose(mode, speed, c.swimAmount);
-        const float blend = std::clamp(static_cast<float>((c.now - changed) / 0.1), 0.0f, 1.0f);
-        wing.position = glm::mix(outgoing.position, wing.position, blend);
-        wing.rotation = glm::mix(outgoing.rotation, wing.rotation, blend);
+        const float arrived = std::min(fade / 0.1f, 1.0f);
+        attachable::BoneXform wing = ElytraWingPose(mode, speed, c.swimAmount);
+        const attachable::BoneXform left = ElytraWingPose(previous, speed, c.swimAmount);
+        wing.position = glm::mix(left.position, wing.position, arrived);
+        wing.rotation = glm::mix(left.rotation, wing.rotation, arrived);
         return wing;
     }
 

@@ -56,16 +56,14 @@ namespace {
             view.limbAmount = step.speed;
             view.swimAmount = swim.Sample(partial);
             if (view.swimAmount > 0) {
-                view.swimTime = swimming ? view.swimTime + static_cast<float>(dt) : 0;
+                view.swimTime = static_cast<float>(swimTime += dt);
             }
-            swimming = view.swimAmount > 0;
         }
 
     private:
         looks::SwimBlend swim;
         looks::WalkCycle walk;
-        double accumulator = 0;
-        bool swimming = false;
+        double accumulator = 0, swimTime = 0;
     };
 
     constexpr std::array bones = {"root", "body", "head", "leftarm", "rightarm", "leftleg", "rightleg"};

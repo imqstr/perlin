@@ -274,22 +274,20 @@ TEST_F(BedrockAnimationTest, ElytraUnfold) {
     };
     const auto restedWing = sampleWings(1);
     flyer.SetFlag(flag::Gliding);
-    const auto liftWing = sampleWings(1.05);
-    const auto halfwayWing = sampleWings(1.10);
-    const auto openWing = sampleWings(1.15);
-    EXPECT_EQ(liftWing.position, restedWing.position)
-        << "elytra unfold with the Bedrock hundred-millisecond transition";
+    const auto halfwayWing = sampleWings(1.05);
+    const auto openWing = sampleWings(1.10);
+    EXPECT_EQ(restedWing.position.x, 4.5f);
     EXPECT_NEAR(halfwayWing.position.x, 3.25f, 0.0001f);
     EXPECT_NEAR(halfwayWing.rotation.z, -51.5f, 0.0001f);
     EXPECT_NEAR(openWing.rotation.z, -90, 0.0001f);
     EXPECT_NEAR(sampleWings(1.16, {0, -1}).rotation.z, -15, 0.0001f) << "elytra narrow in a vertical dive";
     flyer.SetFlag(flag::Swimming);
     flightView.swimAmount = 0.5f;
-    const auto interruptedWing = sampleWings(1.17);
+    const auto interruptedWing = sampleWings(1.17, {0, -1});
     flyer.flags &= ~flag::Gliding;
     const auto swimWing = sampleWings(1.27);
     EXPECT_NEAR(interruptedWing.rotation.z, -15, 0.0001f)
-        << "elytra blend from their current angle when swimming interrupts a glide";
+        << "elytra blend from the glide when swimming interrupts it";
     EXPECT_NEAR(swimWing.rotation.x, 7.5f, 0.0001f);
     EXPECT_NEAR(swimWing.position.x, 5, 0.0001f);
     const auto sleepingWing = bedrock::ElytraWingPose(bedrock::ElytraMode::Sleeping, {}, 0);

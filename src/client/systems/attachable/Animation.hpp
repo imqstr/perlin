@@ -7,12 +7,12 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace perlin::attachable {
-    inline thread_local bool gFirstPersonPose = false;
     using Json = json::Value;
 
     struct BoneXform {
@@ -42,11 +42,19 @@ namespace perlin::attachable {
         Vec3Expr constant;
         std::vector<Keyframe> keys;
         bool orderedFiniteKeys = false;
-        glm::vec3 Eval(molang::Scope& scope, float time) const;
+        // "this" of the next key already holds the share of the key before it.
+        glm::vec3 Eval(molang::Scope& scope, float time, float weight = 0.0f) const;
+    };
+
+    struct AxisTurn {
+        int axis = 0;
+        std::shared_ptr<molang::Expr> degrees;
     };
 
     struct BoneAnimation {
         Channel rotation, position, scale;
+        // "rotation": [{"y": ...}, {"x": ...}] turns around one axis after the other.
+        std::vector<AxisTurn> turns;
         // "relative_to": {"rotation": "entity"} turns the bone apart from its parents.
         bool entityRelativeRotation = false;
     };
@@ -61,20 +69,21 @@ namespace perlin::attachable {
         bool overridePrevious = false;
         std::shared_ptr<molang::Expr> animTimeUpdate;
         std::shared_ptr<molang::Expr> blendWeight;
-        std::shared_ptr<molang::Expr> startDelay; // seconds
+        std::shared_ptr<molang::Expr> startDelay;
         std::map<std::string, BoneAnimation> bones;
 
         std::vector<std::pair<float, ParticleCue>> particles;
     };
 
-    struct AnimationClock {
-        double start = 0;
-        double sample = 0;
-        double evaluatedAt = -1;
-        // A clip that repeats is finished too once it has played through.
+    struct ClipPlayback {
+        double time = 0;
+        std::optional<double> delay;
+        // Played through at least once, also when it loops.
         bool finished = false;
 
-        double Update(const Animation& animation, molang::Scope& scope, double now, double& animTime);
+        // The time to show. Nothing while the clip waits and after a clip without loop has ended.
+        std::optional<double> Advance(const Animation& animation, molang::Scope& scope, double delta,
+                                      double& animTime);
     };
 
     class AnimationLibrary {
@@ -105,36 +114,70 @@ namespace perlin::attachable {
         std::unordered_map<std::string, Controller> controllers;
     };
 
-    struct ControllerPlayback {
-        std::string state;
-        double entered = 0;
-        bool started = false;
-
-        void Advance(const AnimationLibrary::Controller& controller, molang::Scope& scope, double now);
-        void BeginPose(const AnimationLibrary::State& current, const Pose& pose);
-        void FinishPose(const AnimationLibrary::State& current, Pose& pose);
-
-    private:
-        double evaluatedAt = -1;
-        std::string previous;
-        float outgoingWeight = 0;
-        bool shortestPath = false;
-        Pose base, last, outgoing;
-    };
-
-    // Nested controllers borrow the same expression scope.
     struct StateTimeGuard {
         molang::Scope& scope;
         double previous = scope.stateTime;
         ~StateTimeGuard();
     };
 
-    void StartController(const AnimationLibrary::Controller& controller, molang::Scope& scope,
-                         std::string& state, double& entered, bool& started, double now);
-    bool AdvanceController(const AnimationLibrary::Controller& controller, molang::Scope& scope,
-                           std::string& state, double& entered, double now);
-
     using BindLookup = std::function<glm::vec3(const std::string& bone)>;
+
+    // What a short name of an actor stands for.
+    struct Playable {
+        const Animation* animation = nullptr;
+        const AnimationLibrary::Controller* controller = nullptr;
+        bool holdEnd = false;
+    };
+
+    // Shared by all animations of one actor in one frame. A frame that is evaluated again has no delta.
+    struct PlaybackFrame {
+        molang::Scope& scope;
+        double delta;
+        double& animTime;
+        bool &allFinished, &anyFinished;
+        std::function<Playable(const std::string& shortName)> find;
+        std::function<void(const ParticleCue& cue)> fire;
+        BindLookup bindRotation, bindTranslation;
+    };
+
+    // One animation or controller as it plays on one actor. Every state keeps its own playbacks.
+    class Playback {
+    public:
+        void Play(const Playable& playable, PlaybackFrame& frame, float weight, Pose& pose, int depth = 0);
+        void Restart();
+        bool Finished() const {
+            return finished;
+        }
+        const std::string& State() const {
+            return state;
+        }
+
+    private:
+        struct StatePlayback {
+            double time = 0;
+            bool finished = false;
+            std::vector<Playback> children;
+            void Restart();
+        };
+
+        void PlayClip(const Animation& animation, bool holdEnd, PlaybackFrame& frame, float weight,
+                      Pose& pose);
+        void PlayController(const AnimationLibrary::Controller& controller, PlaybackFrame& frame,
+                            float weight, Pose& pose, int depth);
+        static void PlayState(const AnimationLibrary::State& definition, StatePlayback& running,
+                              PlaybackFrame& frame, float weight, Pose& pose, int depth);
+        void AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame);
+        void Enter(const AnimationLibrary::Controller& controller, const std::string& next,
+                   PlaybackFrame& frame);
+
+        bool finished = false;
+        ClipPlayback clip;
+        double fired = -1;
+        std::string state, previous;
+        double fade = 0;
+        std::map<std::string, StatePlayback> states;
+    };
+
     void Apply(const Animation& animation, molang::Scope& scope, float time, float weight, Pose& pose,
                const BindLookup& bindRotation = nullptr, const BindLookup& bindTranslation = nullptr);
     BindLookup RestRotationLookup(const struct Geometry* geometry);

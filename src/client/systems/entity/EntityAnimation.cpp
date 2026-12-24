@@ -146,7 +146,7 @@ namespace perlin::entity {
             v.glideVelocity = glm::vec3(0);
             v.elytra = {};
             v.swimBlend = {};
-            v.swimTime = 0.0f;
+            v.swimTime = 0;
         }
         const AnimationRules& rules = animations.For(e);
         const PlayerLook look = animations.thirdPerson;
@@ -407,7 +407,9 @@ namespace perlin::entity {
         ease(v.sitAmount, e.Has(flag::Sitting), 0.3f);
         const float swimAmount =
             nativeBedrockPlayer ? v.swimBlend.Sample(static_cast<float>(v.limbAcc / 0.05)) : v.swimAmount;
-        v.swimTime = swimAmount > 0.0f ? v.swimTime + dt : 0.0f;
+        // The swimming clip goes on where the last swim left it.
+        if (swimAmount > 0.0f)
+            v.swimTime += dt;
         ease(v.swimAmount, e.Has(flag::Swimming), 0.4f);
         ease(v.lieAmount, e.Has(flag::LayingDown), 0.4f);
         v.glideTime = e.Has(flag::Gliding) ? v.glideTime + dt : 0.0f;
@@ -419,10 +421,8 @@ namespace perlin::entity {
                                        const attachable::Geometry* bindGeometry, bool nativePlayer) {
         const PlayerLook look = v.fp ? animations.firstPerson : animations.thirdPerson;
         if (nativePlayer) {
-            v.ctrl.clear();
-            v.ctrlTop.clear();
+            v.playing.clear();
             if (look == PlayerLook::Bedrock || e.serverAnimations.empty()) {
-                v.animStart.clear();
                 v.serverControllers.clear();
                 return false;
             }
@@ -432,36 +432,26 @@ namespace perlin::entity {
             return assets.animations.Find(id, classic ? &assets.javaAnimationOverrides : nullptr);
         };
         if (v.animRoutesDef != &def || v.animRoutesClassic != classic) {
+            if (v.animRoutesDef != &def)
+                v.playing.clear();
             v.animRoutes.clear();
-            v.ctrlTop.clear();
             v.animRoutesDef = &def;
             v.animRoutesClassic = classic;
         }
-        const auto routeOf = [&](const std::string& shortName) -> const View::AnimRoute& {
+        const auto routeOf = [&](const std::string& shortName) -> const attachable::Playable& {
             auto [it, inserted] = v.animRoutes.try_emplace(&shortName);
             if (inserted) {
                 if (const auto found = def.animations.find(shortName); found != def.animations.end()) {
-                    it->second.id = &found->second;
-                    it->second.controller = assets.animations.FindController(found->second);
-                    it->second.animation = findAnimation(found->second);
+                    if (found->second != "animation.actor.billboard")
+                        it->second = {findAnimation(found->second),
+                                      assets.animations.FindController(found->second)};
                 }
             }
             return it->second;
         };
-        const attachable::BindLookup restRotation = attachable::RestRotationLookup(bindGeometry);
-        const attachable::BindLookup defaultTranslation = attachable::DefaultTranslationLookup(bindGeometry);
         molang::Scope& scope = v.scope;
         const double now = v.now;
         const uint32_t epoch = ++v.animEpoch;
-        const auto activate = [&](const std::string& key, const Animation& clip) -> View::AnimStamp& {
-            auto it = v.animStart.find(key);
-            if (it == v.animStart.end()) {
-                const double delay = clip.startDelay ? std::max(clip.startDelay->Number(scope), 0.0) : 0.0;
-                it = v.animStart.emplace(key, View::AnimStamp{{now + delay}, epoch}).first;
-            }
-            it->second.seen = epoch;
-            return it->second;
-        };
         EntityHost* host = static_cast<EntityHost*>(scope.host);
 
         const auto fire = [&](const attachable::ParticleCue& cue) {
@@ -483,118 +473,28 @@ namespace perlin::entity {
                 particleRequests.push_back({fx->second, at, cue.preScript});
         };
 
-        std::function<void(const std::string&, float, int, const std::string&)> run;
-        std::function<void(const std::string&, float, int, const std::string&, const View::AnimRoute*)> runId;
-        run = [&](const std::string& shortName, float weight, int depth, const std::string& path) {
-            if (weight == 0.0f || depth > 4)
-                return;
-            const View::AnimRoute& route = routeOf(shortName);
-            if (!route.id)
-                return;
-            runId(*route.id, weight, depth, path, &route);
-        };
-        runId = [&](const std::string& id, float weight, int depth, const std::string& path,
-                    const View::AnimRoute* route) {
-            if (id == "animation.actor.billboard")
-                return;
-            if (weight == 0.0f || depth > 4)
-                return;
-            // Keys are built in a reused buffer; map references stay valid.
-            thread_local std::string scratchKey;
-            if (const auto* controller = route ? route->controller : assets.animations.FindController(id)) {
-                attachable::StateTimeGuard restore{scope};
-                attachable::ControllerPlayback* playback = nullptr;
-                if (route && path.empty()) {
-                    auto [top, fresh] = v.ctrlTop.try_emplace(route->id, nullptr);
-                    if (fresh)
-                        top->second = &v.ctrl[id];
-                    playback = top->second;
-                } else {
-                    scratchKey.assign(path).append(id);
-                    playback = &v.ctrl[scratchKey];
-                }
-                auto& cs = *playback;
-                // Per-depth buffers: recursion below never touches this depth's strings.
-                thread_local std::array<std::string, 8> stateBuffers, keyBuffers, pathBuffers;
-                const size_t slot = static_cast<size_t>(std::clamp(depth, 0, 7));
-                std::string& stateBefore = stateBuffers[slot];
-                stateBefore.assign(cs.state);
-                const bool startedBefore = cs.started;
-                attachable::StartController(*controller, scope, cs.state, cs.entered, cs.started, now);
-                std::string& key = keyBuffers[slot];
-                if (const auto st = controller->states.find(cs.state); st != controller->states.end()) {
-                    host->animTime = static_cast<float>(now - cs.entered);
-                    {
-                        bool all = true, any = false;
-                        for (const auto& [animShort, blend] : st->second.animations) {
-                            (void)blend;
-                            const View::AnimRoute& child = routeOf(animShort);
-                            const Animation* ca = child.animation;
-                            if (!ca) {
-                                all = false;
-                                continue;
-                            }
-                            key.assign(path).append(id).append("/").append(cs.state).append("/").append(
-                                *child.id);
-                            const auto startIt = v.animStart.find(key);
-                            const bool done = startIt != v.animStart.end() && startIt->second.clock.finished;
-                            all = all && done;
-                            any = any || done;
-                        }
-                        host->allFinished = all && !st->second.animations.empty();
-                        host->anyFinished = any;
-                    }
-                    cs.Advance(*controller, scope, now);
-                }
-                const auto st = controller->states.find(cs.state);
-                if (st == controller->states.end())
-                    return;
-
-                if (!startedBefore || cs.state != stateBefore)
-                    for (const attachable::ParticleCue& cue : st->second.particles)
-                        fire(cue);
-                cs.BeginPose(st->second, pose);
-                std::string& childPath = pathBuffers[slot];
-                childPath.assign(path).append(id).append("/").append(cs.state).append("/");
-                for (const auto& [animShort, blend] : st->second.animations) {
-                    const float w = blend ? static_cast<float>(blend->Number(scope)) : 1.0f;
-                    run(animShort, w * weight, depth + 1, childPath);
-                }
-                cs.FinishPose(st->second, pose);
-                return;
-            }
-            const Animation* a = route ? route->animation : findAnimation(id);
-            if (!a)
-                return;
-            scratchKey.assign(path).append(id);
-            auto& stamp = activate(scratchKey, *a);
-            if (now < stamp.clock.start)
-                return;
-            const double since = stamp.clock.Update(*a, scope, now, host->animTime);
-            if (!a->particles.empty()) {
-                const double prev = stamp.last;
-                for (const auto& [time, cue] : a->particles) {
-                    const bool passed = prev < 0.0      ? time <= since
-                                        : since >= prev ? time > prev && time <= since
-                                                        : time > prev || time <= since;
-                    if (passed)
-                        fire(cue);
-                }
-                stamp.last = since;
-            }
-            attachable::Apply(*a, scope, static_cast<float>(since), weight, pose, restRotation,
-                              defaultTranslation);
-        };
+        attachable::PlaybackFrame playback{scope,
+                                           host->dt,
+                                           host->animTime,
+                                           host->allFinished,
+                                           host->anyFinished,
+                                           routeOf,
+                                           fire,
+                                           attachable::RestRotationLookup(bindGeometry),
+                                           attachable::DefaultTranslationLookup(bindGeometry)};
         // A plugin can select the Bedrock base pose independently of the built-in mode.
         if (!nativePlayer) {
-            for (const auto& entry : def.animate) {
-                const float w = entry.weight ? static_cast<float>(entry.weight->Number(scope)) : 1.0f;
-                if (entry.name.starts_with("ctrl:")) {
-                    if (const auto c = def.controllers.find(entry.name.substr(5)); c != def.controllers.end())
-                        runId(c->second, w, 0, "", nullptr);
-                } else {
-                    run(entry.name, w, 0, "");
-                }
+            v.playing.resize(def.animate.size());
+            for (size_t i = 0; i < def.animate.size(); ++i) {
+                const auto& entry = def.animate[i];
+                const float weight = entry.weight ? static_cast<float>(entry.weight->Number(scope)) : 1.0f;
+                attachable::Playable playable;
+                if (!entry.name.starts_with("ctrl:"))
+                    playable = routeOf(entry.name);
+                else if (const auto c = def.controllers.find(entry.name.substr(5));
+                         c != def.controllers.end())
+                    playable.controller = assets.animations.FindController(c->second);
+                v.playing[i].Play(playable, playback, weight, pose);
             }
         }
         const auto resolveClip = [&](const std::string& name) -> const std::string& {
@@ -602,17 +502,12 @@ namespace perlin::entity {
                 return alias->second;
             return name;
         };
-        const auto applyServerClip = [&](const View::ServerPlayback& playback, float weight) {
+        const auto applyServerClip = [&](View::ServerPlayback& server, float weight) {
             attachable::StateTimeGuard restore{scope};
-            scope.stateTime = std::max(0.0, now - playback.started);
-            const auto& id = resolveClip(playback.request->animation);
-            const std::string path =
-                "server/" + std::to_string(reinterpret_cast<uintptr_t>(playback.request.get())) + "/";
-            auto& stamp = v.animStart[path + id];
-            if (stamp.clock.start != playback.started)
-                stamp = {{playback.started}, epoch};
-            runId(id, weight, 0, path, nullptr);
-            return stamp.clock.sample;
+            scope.stateTime = std::max(0.0, now - server.started);
+            const attachable::Playable playable{findAnimation(resolveClip(server.request->animation)),
+                                                nullptr, true};
+            server.playback.Play(playable, playback, weight, pose);
         };
 
         if (v.serverAnimationOwner != e.uniqueId) {
@@ -655,18 +550,13 @@ namespace perlin::entity {
             const double elapsed = now - controller.current.started;
             attachable::StateTimeGuard restore{scope};
             scope.stateTime = std::max(0.0, elapsed);
-            bool finished =
-                !clip->animTimeUpdate && clip->loop != Animation::Loop::Yes && elapsed >= clip->length;
             host->animTime = static_cast<float>(elapsed);
-            host->allFinished = host->anyFinished = finished;
             if (amount > 0.0f) {
-                const double sample = applyServerClip(controller.current, amount);
-                if (clip->animTimeUpdate) {
-                    finished = clip->loop != Animation::Loop::Yes && sample >= clip->length;
-                    host->allFinished = host->anyFinished = finished;
-                }
+                applyServerClip(controller.current, amount);
                 serverPosed = true;
             }
+            const bool finished = controller.current.playback.Finished();
+            host->allFinished = host->anyFinished = finished;
 
             // The local view can be evaluated again for first-person rendering in the same frame.
             if (controller.evaluatedAt == now)
@@ -686,8 +576,6 @@ namespace perlin::entity {
         std::erase_if(v.serverControllers, [epoch](const auto& entry) {
             return entry.second.seen != epoch;
         });
-        for (auto it = v.animStart.begin(); it != v.animStart.end();)
-            it = it->second.seen == epoch ? std::next(it) : v.animStart.erase(it);
         return serverPosed;
     }
 

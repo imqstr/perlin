@@ -18,9 +18,9 @@ namespace perlin::test {
     public:
         // Keeps clips running and controllers in their state from one frame to the next.
         struct History {
-            std::map<std::string, attachable::ControllerPlayback> controllers;
-            std::map<std::string, std::pair<attachable::AnimationClock, int>> clips;
-            int frame = 0;
+            std::vector<attachable::Playback> playing;
+            attachable::Playback wings;
+            double now = -1;
         };
 
         explicit VanillaPlayer(const std::string& pack) {
@@ -63,12 +63,18 @@ namespace perlin::test {
             }
             preAnimation->Eval(scope);
             attachable::Pose pose;
-            play("controller.animation.player.root", "third_person", scope, pose, history);
-            if (history) {
-                std::erase_if(history->clips, [&](const auto& clip) {
-                    return clip.second.second != history->frame;
-                });
-                ++history->frame;
+            const std::string root = "controller.animation.player.root";
+            if (!history) {
+                settle(root, "third_person", scope, pose);
+                return pose;
+            }
+            const auto& list = library.FindController(root)->states.at("third_person").animations;
+            history->playing.resize(list.size());
+            auto frame = nextFrame(host, scope, *history, "");
+            for (size_t i = 0; i < list.size(); ++i) {
+                const auto& [name, weight] = list[i];
+                const float share = weight ? static_cast<float>(weight->Number(scope)) : 1.0f;
+                history->playing[i].Play(frame.find(name), frame, share, pose);
             }
             return pose;
         }
@@ -79,15 +85,9 @@ namespace perlin::test {
             molang::Scope scope;
             scope.host = &host;
             attachable::Pose pose;
-            const std::string id = "controller.animation.elytra.default";
-            auto& playback = history.controllers[id];
-            advance(playback, id, scope, context.now);
-            const auto& state = library.FindController(id)->states.at(playback.state);
-            playback.BeginPose(state, pose);
-            for (const auto& [name, weight] : state.animations) {
-                attachable::Apply(*library.Find("animation.elytra." + name), scope, 0, 1, pose);
-            }
-            playback.FinishPose(state, pose);
+            auto frame = nextFrame(host, scope, history, "animation.elytra.");
+            history.wings.Play({nullptr, library.FindController("controller.animation.elytra.default")},
+                               frame, 1, pose);
             return pose;
         }
 
@@ -146,43 +146,48 @@ namespace perlin::test {
                 return actor.Context(name, out);
             }
         };
-        void advance(attachable::ControllerPlayback& playback, const std::string& id, molang::Scope& scope,
-                     double now) const {
-            const auto& controller = *library.FindController(id);
-            attachable::StartController(controller, scope, playback.state, playback.entered, playback.started,
-                                        now);
-            playback.Advance(controller, scope, now);
+        // `prefix` leads from a short name to its clip, or the entity definition when it is empty.
+        attachable::PlaybackFrame nextFrame(Host& host, molang::Scope& scope, History& history,
+                                            const std::string& prefix) const {
+            auto& actor = host.actor;
+            const double delta = history.now < 0 ? 0 : actor.now - history.now;
+            history.now = actor.now;
+            actor.dt = static_cast<float>(delta);
+            return {scope,
+                    delta,
+                    actor.animTime,
+                    actor.allFinished,
+                    actor.anyFinished,
+                    [this, prefix](const std::string& name) -> attachable::Playable {
+                        const std::string id = prefix.empty() ? names.at(name) : prefix + name;
+                        return {library.Find(id), library.FindController(id)};
+                    },
+                    {},
+                    {},
+                    {}};
         }
 
-        void play(const std::string& controller, const std::string& state, molang::Scope& scope,
-                  attachable::Pose& pose, History* history) const {
-            const double now = static_cast<const Host*>(scope.host)->actor.now;
+        // The state every controller goes to from its first one, without a fade and with all clips at their start.
+        void settle(const std::string& controller, const std::string& state, molang::Scope& scope,
+                    attachable::Pose& pose) const {
             for (const auto& [name, weight] :
                  library.FindController(controller)->states.at(state).animations) {
                 if (weight && !weight->Eval(scope).Truthy()) {
                     continue;
                 }
                 const std::string& id = names.at(name);
-                if (library.FindController(id)) {
-                    attachable::ControllerPlayback once;
-                    auto& playback = history ? history->controllers[id] : once;
-                    advance(playback, id, scope, now);
-                    play(id, playback.state, scope, pose, history);
-                    continue;
-                }
-                const auto& clip = *library.Find(id);
-                double time = 0;
-                if (history) {
-                    auto [found, fresh] = history->clips.try_emplace(id);
-                    auto& [clock, frame] = found->second;
-                    if (fresh) {
-                        clock.start = now;
+                if (const auto* nested = library.FindController(id)) {
+                    std::string next = nested->initial;
+                    for (const auto& [target, condition] : nested->states.at(next).transitions) {
+                        if (condition->Eval(scope).Truthy()) {
+                            next = target;
+                            break;
+                        }
                     }
-                    frame = history->frame;
-                    double animTime = 0;
-                    time = clock.Update(clip, scope, now, animTime);
+                    settle(id, next, scope, pose);
+                } else {
+                    attachable::Apply(*library.Find(id), scope, 0, 1, pose);
                 }
-                attachable::Apply(clip, scope, static_cast<float>(time), 1, pose);
             }
         }
 

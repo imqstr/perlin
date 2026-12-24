@@ -46,9 +46,8 @@ namespace perlin::entity::bedrock {
         attachable::BoneXform Sample(const QueryContext& context, glm::vec2 speed);
 
     private:
-        ElytraMode mode = ElytraMode::Resting;
-        attachable::BoneXform wing, outgoing;
-        double changed = 0;
+        ElytraMode mode = ElytraMode::Resting, previous = ElytraMode::Resting;
+        float fade = 0;
         double sampled = -1;
     };
 
