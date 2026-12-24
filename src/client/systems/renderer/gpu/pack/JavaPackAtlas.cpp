@@ -88,6 +88,7 @@ namespace perlin::gpu {
 
     void JavaPack::BuildBlockMap() {
         blockMatcher = {};
+        blockIdCache.clear();
         entityIdMap.clear();
         itemIdMap.clear();
         paletteMap.Reset();
@@ -153,8 +154,12 @@ namespace perlin::gpu {
     int JavaPack::PackBlockIdByName(const std::string& bedrockName) {
         if (blockMatcher.Empty() || bedrockName.empty())
             return 0;
-        const int id = blockMatcher.Match(jshader::ToJavaBlock(bedrockName));
-        return id < 0 ? 0 : id;
+        const auto cached = blockIdCache.find(bedrockName);
+        if (cached != blockIdCache.end())
+            return cached->second;
+        const int id = std::max(0, blockMatcher.Match(jshader::ToJavaBlock(bedrockName)));
+        blockIdCache.emplace(bedrockName, id);
+        return id;
     }
 
     void JavaPack::SetAtlas(const uint8_t* rgba, int tilePx, int tiles) {

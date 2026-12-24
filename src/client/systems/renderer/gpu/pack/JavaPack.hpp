@@ -584,7 +584,7 @@ namespace perlin::gpu {
         std::function<std::string(uint16_t)> blockName;
         std::function<int(uint16_t)> blockEmission;
         jshader::BlockIdMatcher blockMatcher;
-        std::unordered_map<std::string, int> entityIdMap, itemIdMap, entityIdCache, itemIdCache;
+        std::unordered_map<std::string, int> entityIdMap, itemIdMap, entityIdCache, itemIdCache, blockIdCache;
         int fluidIds[2] = {-1, -1};
         PackBlockCache paletteMap;
 
