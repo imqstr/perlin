@@ -32,3 +32,4 @@ __pycache__/
 # Local build logs and downloaded vanilla packs
 /*.log
 /repo/
+.wrangler/
