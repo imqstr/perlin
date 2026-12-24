@@ -1,6 +1,0 @@
-radius 6: 157 eligible chunk columns
-radius 8: 257 eligible chunk columns
-radius 12: 533 eligible chunk columns
-radius 16: 921 eligible chunk columns
-radius 32: 3461 eligible chunk columns
-Java view footprint (all 127 radii), server limits, foliage registrations, 67 biome records and fallback tests passed

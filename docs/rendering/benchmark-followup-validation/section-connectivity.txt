@@ -1,9 +1,0 @@
-BENCH air              old_ms=15.425 new_ms=3.264 speedup=4.73 sections=3200 order=ABBA
-BENCH solid            old_ms=22.220 new_ms=5.388 speedup=4.12 sections=3200 order=ABBA
-BENCH sealed cavities  old_ms=129.709 new_ms=5.697 speedup=22.77 sections=3200 order=ABBA
-BENCH terrain          old_ms=40.824 new_ms=22.757 speedup=1.79 sections=3200 order=ABBA
-BENCH sparse           old_ms=132.435 new_ms=6.248 speedup=21.20 sections=3200 order=ABBA
-BENCH dense            old_ms=37.571 new_ms=7.492 speedup=5.01 sections=3200 order=ABBA
-BENCH random           old_ms=167.275 new_ms=10.061 speedup=16.63 sections=3200 order=ABBA
-BENCH checksum=1797615200
-section_connectivity_selftest: ok (2649 checks, 0 failures)
