@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/shared/Flying.hpp"
 #include "client/systems/player/component/java/FluidDepth.hpp"
 #include "client/systems/player/component/java/Terrain.hpp"
 #include "client/systems/player/component/java/TravelsInLava.hpp"

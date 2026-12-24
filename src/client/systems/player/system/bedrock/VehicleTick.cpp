@@ -1,6 +1,6 @@
 #include "client/systems/player/system/bedrock/VehicleTick.hpp"
 
-#include "client/systems/player/system/TravelSystem.hpp"
+#include "client/systems/player/system/bedrock/TravelSystem.hpp"
 #include "client/systems/player/system/bedrock/BoatBuoyancySystem.hpp"
 #include "client/systems/player/system/bedrock/BoatControlSystem.hpp"
 #include "client/systems/player/system/bedrock/BoatFrictionSystem.hpp"

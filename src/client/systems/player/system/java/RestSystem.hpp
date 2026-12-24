@@ -1,7 +1,7 @@
 #pragma once
-#include "client/systems/player/component/Sprinting.hpp"
+#include "client/systems/player/component/shared/Sprinting.hpp"
 #include "client/systems/player/component/java/Asleep.hpp"
-#include "client/systems/player/component/java/Immobile.hpp"
+#include "client/systems/player/component/shared/Immobile.hpp"
 #include "client/systems/player/component/java/Terrain.hpp"
 #include "util/Ecs.hpp"
 

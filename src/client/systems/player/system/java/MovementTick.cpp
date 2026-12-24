@@ -1,9 +1,9 @@
 #include "client/systems/player/system/java/MovementTick.hpp"
 
-#include "client/systems/player/system/FlightActionSystem.hpp"
-#include "client/systems/player/system/FlightIntentSystem.hpp"
-#include "client/systems/player/system/FlightTapSystem.hpp"
-#include "client/systems/player/system/SpectatorFlightSystem.hpp"
+#include "client/systems/player/system/shared/FlightActionSystem.hpp"
+#include "client/systems/player/system/shared/FlightIntentSystem.hpp"
+#include "client/systems/player/system/shared/FlightTapSystem.hpp"
+#include "client/systems/player/system/shared/SpectatorFlightSystem.hpp"
 #include "client/systems/player/system/java/AccelerationSystem.hpp"
 #include "client/systems/player/system/java/BlockContactSystem.hpp"
 #include "client/systems/player/system/java/BlockEscapeSystem.hpp"

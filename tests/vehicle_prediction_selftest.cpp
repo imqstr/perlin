@@ -1,5 +1,5 @@
-#include "client/systems/player/component/MovingPlayer.hpp"
-#include "client/systems/player/component/SetFlag.hpp"
+#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/DrivenVehicle.hpp"
 #include "client/systems/player/VehiclePose.hpp"
 

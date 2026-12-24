@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/player/component/Terrain.hpp"
+#include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/component/bedrock/AngularVelocity.hpp"
 #include "client/systems/player/component/bedrock/BoatGrip.hpp"
 #include "client/systems/player/component/bedrock/Leashed.hpp"

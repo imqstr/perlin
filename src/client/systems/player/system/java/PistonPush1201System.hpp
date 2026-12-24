@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/shared/Spectator.hpp"
 #include "client/systems/player/component/java/MovingBlocks.hpp"
 #include "client/systems/player/component/java/Terrain.hpp"
 #include "client/systems/player/component/java/Vehicle.hpp"

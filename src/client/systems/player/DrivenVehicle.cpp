@@ -1,6 +1,6 @@
 #include "client/systems/player/DrivenVehicle.hpp"
 
-#include "client/systems/player/component/Terrain.hpp"
+#include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/VehiclePose.hpp"
 #include "client/systems/player/system/bedrock/VehicleTick.hpp"
 

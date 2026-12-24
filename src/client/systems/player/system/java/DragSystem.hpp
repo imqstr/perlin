@@ -1,6 +1,6 @@
 #pragma once
-#include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/Gliding.hpp"
+#include "client/systems/player/component/shared/Flying.hpp"
+#include "client/systems/player/component/shared/Gliding.hpp"
 #include "client/systems/player/component/java/FlightClimb.hpp"
 #include "client/systems/player/component/java/FluidDepth.hpp"
 #include "client/systems/player/component/java/Stride.hpp"
@@ -8,7 +8,7 @@
 #include "client/systems/player/component/java/TravelsInLava.hpp"
 #include "client/systems/player/component/java/TravelsInWater.hpp"
 #include "client/systems/player/component/java/Weight.hpp"
-#include "client/systems/player/component/Sprinting.hpp"
+#include "client/systems/player/component/shared/Sprinting.hpp"
 #include "client/systems/player/system/java/Walkers.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 

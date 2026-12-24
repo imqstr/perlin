@@ -1,8 +1,8 @@
 #pragma once
-#include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/Gliding.hpp"
-#include "client/systems/player/component/JumpInput.hpp"
-#include "client/systems/player/component/Sprinting.hpp"
+#include "client/systems/player/component/shared/Flying.hpp"
+#include "client/systems/player/component/shared/Gliding.hpp"
+#include "client/systems/player/component/shared/JumpInput.hpp"
+#include "client/systems/player/component/shared/Sprinting.hpp"
 #include "client/systems/player/component/java/FluidDepth.hpp"
 #include "client/systems/player/component/java/JumpBoost.hpp"
 #include "client/systems/player/component/java/JumpCooldown.hpp"

@@ -1,7 +1,7 @@
 #pragma once
-#include "client/systems/player/component/Passenger.hpp"
+#include "client/systems/player/component/shared/Passenger.hpp"
 #include "client/systems/player/component/java/BoatPassenger.hpp"
-#include "client/systems/player/component/java/Immobile.hpp"
+#include "client/systems/player/component/shared/Immobile.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::movement {

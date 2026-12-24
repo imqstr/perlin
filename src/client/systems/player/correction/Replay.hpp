@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/player/component/PredictedTick.hpp"
+#include "client/systems/player/component/bedrock/PredictedTick.hpp"
 
 #include <cstddef>
 

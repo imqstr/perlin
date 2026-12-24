@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/player/component/Terrain.hpp"
+#include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/component/bedrock/HorseTraits.hpp"
 #include "client/systems/player/component/bedrock/PendingJump.hpp"
 #include "util/Ecs.hpp"

@@ -1,8 +1,8 @@
 #pragma once
-#include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/Gliding.hpp"
-#include "client/systems/player/component/SneakInput.hpp"
-#include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/shared/Flying.hpp"
+#include "client/systems/player/component/shared/Gliding.hpp"
+#include "client/systems/player/component/shared/SneakInput.hpp"
+#include "client/systems/player/component/shared/Spectator.hpp"
 #include "client/systems/player/component/java/ArmorPerks.hpp"
 #include "client/systems/player/component/java/Stride.hpp"
 #include "client/systems/player/component/java/StuckInBlock.hpp"

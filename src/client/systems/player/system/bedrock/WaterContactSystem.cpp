@@ -1,0 +1,10 @@
+#include "client/systems/player/system/bedrock/WaterContactSystem.hpp"
+
+namespace perlin::movement {
+    void senseWater(Query<Read<physics::State>> actors, Shared<Terrain> terrain,
+                    Change<TouchesWater> touches) {
+        for (const auto [actor, state] : actors.each()) {
+            touches.set(actor, physics::TouchingWater(state, *terrain->blocks));
+        }
+    }
+}

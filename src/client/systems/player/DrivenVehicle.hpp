@@ -1,7 +1,7 @@
 #pragma once
 #include "client/systems/multiplayer/session/VehicleCorrection.hpp"
 #include "client/systems/player/component/bedrock/RiderInput.hpp"
-#include "client/systems/player/component/Simulated.hpp"
+#include "client/systems/player/component/bedrock/Simulated.hpp"
 #include "client/systems/player/component/bedrock/VehicleHistory.hpp"
 #include "client/systems/player/component/bedrock/Boat.hpp"
 #include "client/systems/player/component/bedrock/BoatGrip.hpp"

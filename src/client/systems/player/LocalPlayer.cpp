@@ -1,9 +1,9 @@
 #include "client/systems/player/LocalPlayer.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
-#include "client/systems/player/component/FlightForbidden.hpp"
-#include "client/systems/player/component/FlightRequest.hpp"
-#include "client/systems/player/component/FlightTap.hpp"
-#include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/bedrock/FlightForbidden.hpp"
+#include "client/systems/player/component/shared/FlightRequest.hpp"
+#include "client/systems/player/component/shared/FlightTap.hpp"
+#include "client/systems/player/component/shared/Spectator.hpp"
 #include "client/systems/player/system/java/MovementTick.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"

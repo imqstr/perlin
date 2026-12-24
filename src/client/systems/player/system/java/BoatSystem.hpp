@@ -1,7 +1,7 @@
 #pragma once
 #include "client/systems/player/component/java/BoatDriver.hpp"
 #include "client/systems/player/component/java/BoatPassenger.hpp"
-#include "client/systems/player/component/java/Immobile.hpp"
+#include "client/systems/player/component/shared/Immobile.hpp"
 #include "client/systems/player/component/java/RowedBoat.hpp"
 #include "client/systems/player/component/java/Terrain.hpp"
 #include "client/systems/player/component/java/Vehicle.hpp"

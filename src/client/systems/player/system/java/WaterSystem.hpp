@@ -1,7 +1,7 @@
 #pragma once
-#include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/SneakInput.hpp"
-#include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/shared/Flying.hpp"
+#include "client/systems/player/component/shared/SneakInput.hpp"
+#include "client/systems/player/component/shared/Spectator.hpp"
 #include "client/systems/player/component/java/FlewAtTickStart.hpp"
 #include "client/systems/player/component/java/FluidDepth.hpp"
 #include "client/systems/player/component/java/Terrain.hpp"

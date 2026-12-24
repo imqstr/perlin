@@ -1,6 +1,6 @@
 #include "client/systems/player/VehiclePose.hpp"
 
-#include "client/systems/player/component/SetFlag.hpp"
+#include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/component/bedrock/AngularVelocity.hpp"
 #include "client/systems/player/component/bedrock/OnGround.hpp"
 #include "client/systems/player/component/bedrock/Position.hpp"

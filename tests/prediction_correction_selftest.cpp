@@ -1,4 +1,4 @@
-#include "client/systems/player/component/UpcomingUpdates.hpp"
+#include "client/systems/player/component/bedrock/UpcomingUpdates.hpp"
 #include "client/systems/player/correction/MovementFlagCorrection.hpp"
 #include "client/systems/player/correction/PositionCorrection.hpp"
 #include "client/systems/player/correction/Replay.hpp"

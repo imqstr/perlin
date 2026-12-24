@@ -1,6 +1,6 @@
 #pragma once
 #include "client/systems/player/component/bedrock/RiderInput.hpp"
-#include "client/systems/player/component/TickHistory.hpp"
+#include "client/systems/player/component/shared/TickHistory.hpp"
 #include "client/systems/player/component/bedrock/AngularVelocity.hpp"
 #include "client/systems/player/component/bedrock/BoatPaddles.hpp"
 #include "client/systems/player/component/bedrock/HorseTraits.hpp"

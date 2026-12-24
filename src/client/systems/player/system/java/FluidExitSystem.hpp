@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/player/component/SneakInput.hpp"
+#include "client/systems/player/component/shared/SneakInput.hpp"
 #include "client/systems/player/component/java/ArmorPerks.hpp"
 #include "client/systems/player/component/java/Stride.hpp"
 #include "client/systems/player/component/java/Terrain.hpp"

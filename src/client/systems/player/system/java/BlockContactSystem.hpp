@@ -1,6 +1,6 @@
 #pragma once
-#include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/shared/Flying.hpp"
+#include "client/systems/player/component/shared/Spectator.hpp"
 #include "client/systems/player/component/java/ArmorPerks.hpp"
 #include "client/systems/player/component/java/StuckInBlock.hpp"
 #include "client/systems/player/component/java/Terrain.hpp"

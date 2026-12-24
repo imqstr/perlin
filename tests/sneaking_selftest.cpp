@@ -1,11 +1,11 @@
-#include "client/systems/player/component/Crawling.hpp"
-#include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/Headroom.hpp"
-#include "client/systems/player/component/MovingPlayer.hpp"
-#include "client/systems/player/component/SneakRequest.hpp"
-#include "client/systems/player/component/Sneaking.hpp"
-#include "client/systems/player/component/TouchesWater.hpp"
-#include "client/systems/player/system/MovementStateTick.hpp"
+#include "client/systems/player/component/shared/Crawling.hpp"
+#include "client/systems/player/component/shared/Flying.hpp"
+#include "client/systems/player/component/bedrock/Headroom.hpp"
+#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/SneakRequest.hpp"
+#include "client/systems/player/component/shared/Sneaking.hpp"
+#include "client/systems/player/component/bedrock/TouchesWater.hpp"
+#include "client/systems/player/system/bedrock/MovementTick.hpp"
 
 #include <cstdio>
 #include <entt/entity/registry.hpp>
