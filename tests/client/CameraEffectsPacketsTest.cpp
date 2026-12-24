@@ -373,6 +373,7 @@ namespace perlin::test {
     }
 
     TEST_P(CameraEffectsPackets, ControlSchemes) {
+        rig.Set(0);
         proto::ClientboundControlsSchemePacket control;
         control.scheme = proto::ClientboundControlsSchemePacketScheme::CameraRelative;
         rig.Inject(control);

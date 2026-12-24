@@ -8,6 +8,7 @@
 #include "client/systems/replay/ReplayFormat.hpp"
 #include "network/java/JavaChunks.hpp"
 #include "util/SimClock.hpp"
+#include "world/level/block/BlockData.hpp"
 
 #include "protocol/Packets.hpp"
 
@@ -538,6 +539,7 @@ namespace perlin::test {
     }
 
     TEST(Studio, JavaReplays) {
+        LoadBlockData();
         for (const auto version : {java::Version::Release189, java::Version::Release1122})
             CheckJavaReplay(version);
     }

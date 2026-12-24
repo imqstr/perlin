@@ -15,7 +15,7 @@ TEST(BedrockCollision, MatchesTheServer) {
     int contactCases = 0, moveCases = 0, recoveryCases = 0, updateCases = 0, stepCases = 0, broadCases = 0,
         filterCases = 0;
     for (const std::string_view file : {"bds_collision.txt", "bds_step.txt", "bds_broadphase.txt"}) {
-        std::ifstream input(perlin::test::testData(file));
+        std::ifstream input(perlin::test::testData("movement/data/" + std::string(file)));
         ASSERT_TRUE(input);
         std::string line;
         while (std::getline(input, line)) {

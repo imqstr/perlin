@@ -31,7 +31,8 @@ TEST(FlatWorld, RecreatesAndLaunchesWorlds) {
                                   },
                                   [&] {
                                       return root.string();
-                                  }});
+                                  },
+                                  [] {}});
     library.Open();
     model.worldSelected = 0;
     model.createFlatLayers = "minecraft:air";

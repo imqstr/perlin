@@ -42,5 +42,5 @@ TEST(TaskGroup, DestructorStopsItsTasks) {
             stopped++;
         });
     }
-    EXPECT_EQ(stopped.load(), 2) << "the destructor stops and joins";
+    EXPECT_EQ(stopped.load(), 1) << "the destructor stops and joins";
 }

@@ -81,11 +81,8 @@ int main() {
                 continue;
             const ChunkColumn* region[kDecorationArea]{};
             for (int z = -kDecorationReach; z <= kDecorationReach; ++z)
-                for (int x = -kDecorationReach; x <= kDecorationReach; ++x) {
-                    auto& neighbor = columns[index(p.x + x, p.z + z)];
-                    if (neighbor.generatedNow)
-                        region[DecorationSlot(x, z)] = &neighbor;
-                }
+                for (int x = -kDecorationReach; x <= kDecorationReach; ++x)
+                    region[DecorationSlot(x, z)] = &columns[index(p.x + x, p.z + z)];
             auto slot = index(p.x, p.z);
             auto& output = decorated.emplace_back(slot, columns[slot].Clone()).second;
             backend.Decorate(p, region, output);

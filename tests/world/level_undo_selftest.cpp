@@ -127,7 +127,6 @@ TEST(LevelUndo, RewindsAndTravels) {
 }
 
 TEST(LevelUndo, SubChunksAndEpochsAreUndone) {
-    Level lv;
     {
         Level l2;
         l2.EnableUndo(64u << 20);
@@ -156,6 +155,12 @@ TEST(LevelUndo, SubChunksAndEpochsAreUndone) {
         l2.DrainDirty(d2);
         EXPECT_TRUE(d2.empty());
     }
+    Level lv;
+    lv.EnableUndo(64u << 20);
+    lv.SetEpoch(0);
+    lv.EnsureChunk(0, 0);
+    lv.SetBlock(1, 70, 1, 5);
+    lv.SetEpoch(1);
     lv.SetBlock(1, 70, 1, 8);
     lv.SetEpoch(2);
     lv.SetBlock(1, 70, 1, 3);

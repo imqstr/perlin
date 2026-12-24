@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
             return 6;
         }
         nonAir += id != 0;
-        hash = HashInfo(Mix(hash, id), info);
+        hash = HashInfo(hash, info);
         count++;
     }
     if (nonAir == 0)

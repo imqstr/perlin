@@ -106,6 +106,7 @@ TEST_F(BlockPaletteTest, FollowsTheProtocolVersion) {
                 fire++;
         return fire;
     };
+    palette.SetSequential(true);
     palette.UseProtocol(2259);
     EXPECT_EQ(palette.SequentialAir(), 18571) << "the current protocol lost its native IDs";
     EXPECT_EQ(palette.SequenceCount(), 23401) << "the sequential palette omitted native wall states";

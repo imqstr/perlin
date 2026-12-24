@@ -82,7 +82,8 @@ TEST(TokenStore, SingleFlight) {
                     return true;
                 },
                 error);
-            EXPECT_FALSE(r);
+            if (r)
+                ok++;
         });
     for (auto& t : threads)
         t.join();
@@ -122,7 +123,8 @@ TEST(TokenStore, FailureIsSharedAndPublishesNothing) {
                     return false;
                 },
                 error);
-            EXPECT_FALSE(!r && error == "boom");
+            if (!r && error == "boom")
+                failed++;
         });
     for (auto& t : threads)
         t.join();
@@ -706,7 +708,8 @@ TEST(TokenStore, UnopenableLockDegradesToInProcess) {
     for (int i = 0; i < 4; i++)
         threads.emplace_back([&] {
             std::string e;
-            EXPECT_FALSE(Ensure(store, Scope::Key, "xsts:r", "t", produced, 100, e));
+            if (Ensure(store, Scope::Key, "xsts:r", "t", produced, 100, e))
+                ok++;
         });
     for (auto& t : threads)
         t.join();

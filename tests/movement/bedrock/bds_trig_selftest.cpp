@@ -14,7 +14,7 @@ using namespace perlin::physics::bds;
 TEST(BedrockTrigonometry, MatchesTheServer) {
     int sineCases = 0, cosineCases = 0, movementCases = 0;
     for (const std::string_view fixture : {"bds_trig.txt", "bds_relative_movement.txt"}) {
-        std::ifstream input(perlin::test::testData(fixture));
+        std::ifstream input(perlin::test::testData("movement/data/" + std::string(fixture)));
         ASSERT_TRUE(input);
         std::string line;
         while (std::getline(input, line)) {

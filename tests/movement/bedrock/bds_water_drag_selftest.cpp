@@ -14,7 +14,7 @@ using namespace perlin::physics::bds;
 TEST(BedrockWater, DragAndAccelerationMatchTheServer) {
     int cases = 0, dragCases = 0, accelerationCases = 0;
     for (const std::string_view fixture : {"bds_water_drag.txt", "bds_water_acceleration.txt"}) {
-        std::ifstream input(perlin::test::testData(fixture));
+        std::ifstream input(perlin::test::testData("movement/data/" + std::string(fixture)));
         ASSERT_TRUE(input);
         std::string line;
         while (std::getline(input, line)) {

@@ -202,8 +202,9 @@ namespace perlin::test {
         FrameContext f = r.Frame(0.05f, true);
         r.tick.TickGame(f, *r.loop);
         EXPECT_LT(r.handRenderer.ConsumeTicks(0.5f), 0) << "an unaccepted press leaves the food lowered";
-        r.heldItemTicks = 4;
-        r.tick.TickGame(f, *r.loop);
+        for (r.heldItemTicks = 0; r.heldItemTicks < 5; ++r.heldItemTicks) {
+            r.tick.TickGame(f, *r.loop);
+        }
         EXPECT_EQ(r.handRenderer.ConsumeTicks(0.5f), 4.5f)
             << "the render pose interpolates from the accepted use clock";
         r.heldItemTicks = 0;

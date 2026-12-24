@@ -14,7 +14,7 @@ using namespace perlin::physics::bds;
 TEST(BedrockGliding, MatchesTheServer) {
     int rotations = 0, glides = 0, indices = 0;
     for (const std::string_view fixture : {"bds_rotation.txt", "bds_gliding.txt"}) {
-        std::ifstream input(perlin::test::testData(fixture));
+        std::ifstream input(perlin::test::testData("movement/data/" + std::string(fixture)));
         ASSERT_TRUE(input);
         std::string line;
         while (std::getline(input, line)) {

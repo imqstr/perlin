@@ -152,7 +152,9 @@ TEST(WardrobePanel, DefaultSkinsComeFirst) {
     b.modified = 10;
     b.favorite = true;
     Row hd = b;
-    Row owned = b, custom = b, none;
+    hd.width = hd.height = 128;
+    Row owned = b, none;
+    owned.cape = none.cape = true;
     Row steve, alex;
     steve.defaultRank = 1;
     alex.defaultRank = 2;

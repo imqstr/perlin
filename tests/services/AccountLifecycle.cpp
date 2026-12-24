@@ -648,8 +648,9 @@ namespace perlin::auth_test {
             threads.emplace_back([&, store] {
                 xbox::Account account(store);
                 std::string h, x, e;
-                EXPECT_FALSE(account.AuthorizationHeader(kMultiplayerParty, h, x, e) &&
-                             h.find("x=uhsA;") != std::string::npos);
+                if (account.AuthorizationHeader(kMultiplayerParty, h, x, e) &&
+                    h.find("x=uhsA;") != std::string::npos)
+                    ok++;
             });
         for (auto& t : threads)
             t.join();

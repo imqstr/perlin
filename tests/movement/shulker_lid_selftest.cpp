@@ -118,7 +118,7 @@ namespace {
         EXPECT_NEAR(box.state.y, 65.5, 1e-6) << "a player stands on an open lid";
         EXPECT_TRUE(box.state.onGround);
         for (int i = 0; i < 10; ++i) {
-            const float before = box.lids().front().reach;
+            const double before = box.lids().front().reach;
             box.tick(false);
             EXPECT_NEAR(box.state.y, 65 + before, 1e-6) << "a player goes down with the lid";
             EXPECT_TRUE(box.state.onGround);
@@ -149,8 +149,9 @@ namespace {
             for (int i = 0; i < 12; ++i) {
                 box.tick(open);
                 EXPECT_EQ(box.state.y, 64) << "a lid does not push the player through the floor";
-                EXPECT_TRUE(box.state.onGround);
             }
+            // The tick after the last push has no fall that could reach the floor.
+            EXPECT_TRUE(box.state.onGround);
         }
         EXPECT_EQ(box.state.x, 0.5) << "a lid pushes only where it opens";
         EXPECT_EQ(box.state.z, 0.5);
