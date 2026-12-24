@@ -647,6 +647,10 @@ namespace perlin::update {
         return !kCommit.empty() && !kRepo.empty() && !PackageAsset(CurrentPackage(), kAsset).empty();
     }
 
+    int BuildNumber() {
+        return PERLIN_UPDATE_RUN;
+    }
+
     std::string BuildLabel() {
         if (kCommit.empty())
             return "dev build";

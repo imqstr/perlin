@@ -4,6 +4,7 @@
 #include "ScreenshotGallery.hpp"
 #include "client/screen/PauseNavigation.hpp"
 #include "ReportForm.hpp"
+#include "MyReports.hpp"
 #include "options/SettingsPanel.hpp"
 #include "client/screen/OverlayScreen.hpp"
 #include "client/ui/Scene.hpp"
@@ -284,6 +285,8 @@ namespace perlin::screen {
         std::function<void()> captureScreenshot = {};
         PackChoices* packChoices = nullptr;
         std::function<void(bool)> packSettingsChanged = {};
+        report::History* reportHistory = nullptr;
+        std::function<void()> saveReportHistory = {};
     };
 
     struct PackMenuInput {
@@ -409,6 +412,9 @@ namespace perlin::screen {
         void CloseReport(ui::Hud& hud);
         void SendReport();
         void UpdateReportPage(PauseFrame& f);
+        void UpdateMyReports(PauseFrame& f);
+        void ShowReport(ui::Hud& hud, int page);
+        void CloseMyReports(ui::Hud& hud);
         void UpdateLogsPage(PauseFrame& f);
         void UpdateStoragePage(PauseFrame& f, const PackMenuInput& in, OptionsModel* panelModel = nullptr);
         void BuildChatOptions(OptionsModel& m, PauseFrame& f);
@@ -478,6 +484,12 @@ namespace perlin::screen {
         report_form::Form reportForm;
         report::Draft reportTried;
         ui::Scene reportScene;
+        struct {
+            std::vector<report::Past> shown;
+            bool open = false, news = false;
+            float scroll = 0;
+            float grabbedY = 0, lastY = 0; // of a finger or the mouse
+        } myReports;
 
         const Host& host;
         const PauseHost& services;

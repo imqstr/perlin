@@ -1,12 +1,17 @@
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/crash/CrashHandler.hpp"
 #include "client/services/reports/Reports.hpp"
+#include "client/services/update/Updater.hpp"
 #include "util/Log.hpp"
 #include "util/Platform.hpp"
 
 #include <chrono>
 #include <ctime>
+#include <exception>
 #include <filesystem>
+#include <future>
+#include <memory>
+#include <optional>
 #include <utility>
 
 namespace perlin {
@@ -33,15 +38,59 @@ namespace perlin {
                               },
                               [this](std::function<void()> job) {
                                   return tasks.Run(std::move(job));
+                              },
+                              [this](const report::Draft& draft, const std::string& id) {
+                                  if (id.empty())
+                                      return;
+                                  reportHistory.Add(id, draft, std::time(nullptr));
+                                  reportSetup.hasReports = true;
+                                  services::SaveHistory(reportHistory, paths::DataDir());
                               }};
+    }
+
+    void ClientApplication::updateReports() {
+        reportSender.Update();
+        if (!reportAnswers.valid() ||
+            reportAnswers.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        try {
+            if (const auto answers = reportAnswers.get(); answers && reportHistory.Take(*answers))
+                services::SaveHistory(reportHistory, paths::DataDir());
+        } catch (const std::exception& error) {
+            LogError("report", "could not ask about the reports: {}", error.what());
+        }
+    }
+
+    bool ClientApplication::takeReportNews() {
+        if (toldReportNews || reportHistory.News(reportSetup).empty())
+            return false;
+        toldReportNews = true;
+        return true;
     }
 
     void ClientApplication::startReports() {
         reportSetup.hasLog = platform::kOs != platform::Os::Web;
         reportSetup.detectsCrashes = platform::kDetectsCrashes;
-        if (!platform::kDetectsCrashes || !IsPlayed(args))
-            return;
+        reportSetup.build = update::BuildNumber();
+        reportSetup.updates = update::Supported() && options.autoUpdate;
         const std::filesystem::path dataDir = paths::DataDir();
+        reportHistory = services::LoadHistory(dataDir);
+        reportSetup.hasReports = !reportHistory.Reports().empty();
+        if (!IsPlayed(args))
+            return;
+        if (reportSetup.hasReports) {
+            auto question = std::make_shared<std::packaged_task<std::optional<report::Answers>()>>(
+                [ids = reportHistory.Ids()] {
+                    return services::AskAnswers(ids);
+                });
+            reportAnswers = question->get_future();
+            if (!tasks.Run([question] {
+                    (*question)();
+                }))
+                reportAnswers = {};
+        }
+        if (!platform::kDetectsCrashes)
+            return;
         crash::Decision last = services::PickUpCrash(dataDir, options.sendCrashReports, std::time(nullptr));
         reportSetup.lastRunCrashed = last.crashed;
         if (last.crashed)

@@ -81,14 +81,15 @@ namespace perlin::report {
         return {{}, FailureOf(status, text("error"))};
     }
 
-    Sender::Sender(Prepare prepare, Background background)
-        : prepare(std::move(prepare)), background(std::move(background)) {}
+    Sender::Sender(Prepare prepare, Background background, Arrived arrived)
+        : prepare(std::move(prepare)), background(std::move(background)), arrived(std::move(arrived)) {}
 
     bool Sender::Send(const Draft& draft) {
         if (outcome.valid() || !Complete(draft))
             return false;
         auto task = std::make_shared<std::packaged_task<Outcome()>>(prepare(draft));
         outcome = task->get_future();
+        sending = draft;
         status = {State::Sending};
         const bool accepted = background([task] {
             (*task)();
@@ -110,6 +111,8 @@ namespace perlin::report {
             }
             const State state = result.failure == Failure::None ? State::Sent : State::Failed;
             status = {state, std::move(result.id), result.failure};
+            if (state == State::Sent && arrived)
+                arrived(sending, status.id);
         }
         return status;
     }

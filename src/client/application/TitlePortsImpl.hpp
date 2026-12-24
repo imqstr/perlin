@@ -21,6 +21,7 @@ namespace perlin {
             std::function<void()> joinSingleplayer;
             std::function<bool(ui::Hud&, int, int)> updateAssetScreen;
             std::function<void()> quit;
+            std::function<bool()> takeReportNews = {};
         };
 
         explicit TitlePortsImpl(Deps deps);
@@ -63,6 +64,7 @@ namespace perlin {
         UpdateInfo UpdateStatus() override;
         bool InstallPending() override;
         bool ActOnUpdate() override;
+        bool TakeReportNews() override;
         void Quit() override;
 
     private:
@@ -79,5 +81,6 @@ namespace perlin {
         std::function<void()> joinSingleplayer;
         std::function<bool(ui::Hud&, int, int)> updateAssetScreen;
         std::function<void()> quit;
+        std::function<bool()> takeReportNews;
     };
 }

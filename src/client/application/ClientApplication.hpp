@@ -154,6 +154,8 @@ namespace perlin {
         void startReports();
         report::System reportSystem() const;
         void logReportSystem();
+        void updateReports();
+        bool takeReportNews();
         void startMods();
         void loadAccounts();
         void loadJavaWardrobe(std::shared_ptr<screen::JavaWardrobe> wardrobe, std::string path,
@@ -428,6 +430,9 @@ namespace perlin {
         report::System loggedSystem;
         TimePoint nextSystemCheck{};
         std::string playedEdition;
+        report::History reportHistory;
+        std::future<std::optional<report::Answers>> reportAnswers;
+        bool toldReportNews = false;
         report::Sender CreateReportSender();
         report::Sender reportSender = CreateReportSender();
         screen::PauseHost CreatePauseHost();

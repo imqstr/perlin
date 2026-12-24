@@ -26,6 +26,8 @@ namespace perlin::update {
     bool Supported();
 
     std::string BuildLabel();
+    // Published builds count up. 0 for the others.
+    int BuildNumber();
 
     bool RecoverySuggested();
     bool RecoverPrevious();

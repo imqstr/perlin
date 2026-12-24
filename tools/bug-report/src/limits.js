@@ -1,6 +1,9 @@
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
+// Without the letters that look like digits. Eight of them make two reports with one number unlikely.
+const SYMBOLS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
 // One object counts every report, one after the other.
 export class Limits {
     constructor(state, env) {
@@ -36,7 +39,7 @@ export class Limits {
             : null;
         if (refused) return Response.json({ refused });
 
-        const id = crypto.randomUUID().replaceAll("-", "").slice(0, 6).toUpperCase();
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => SYMBOLS[byte % 32]).join("");
         await this.storage.put("reports", [...kept, { id, at: now, who, what }]);
         return Response.json({ id });
     }

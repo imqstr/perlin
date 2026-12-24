@@ -10,6 +10,16 @@ Players report bugs and ideas from the game. "Report Issues" is in the pause men
 
 `src/client/systems/diagnostics/report/` decides what a report contains and when a crash is reported. It needs no screen, network or clock. `src/client/services/reports/` reads the files and sends.
 
+## Answers
+
+The game remembers the reports this installation has sent in `reports.json`: number, title, kind, time and the last answer. When it starts and there are any, it asks the report server what became of them. It sends the numbers and nothing else. Without a sent report it asks nothing, and neither do runs with `--headless` or `--hidden`.
+
+The title screen then shows news once: a fix that is in the running build, a question, or that it is not a bug. A fix that is not in this build yet waits for the automatic update. Where Perlin does not update by itself, the player is told to update. "Being worked on" is only shown in "My Reports", which opens from the report form. "Still Broken" and "Answer" open the form with the number of the old report.
+
+Only reports sent from the game can be answered, because the game does not know who wrote an issue on GitHub. The [report server](../tools/bug-report/README.md#answer-a-report) describes how to answer.
+
+An answer is plain text of at most 200 characters. The game opens no link and runs nothing because of it, and it ignores answers to numbers it did not ask for.
+
 ## Crash reports
 
 "Send Crash Reports Automatically" is off by default. When it is on, a crash is sent at the next start, with `perlin.prev.log`.
@@ -28,6 +38,6 @@ The next start removes the marker before anything else. It counts when it is com
 
 A stack overflow on macOS and Linux ends the process before the handler can run, so it is not reported.
 
-Mods cannot cause a false report. They run in an interpreter, where a trap is an error value and not a signal.
+Mods cannot cause a false report. A trap in an interpreted mod is an error value. The engine of compiled mods handles the signals of its own code first, and passes the others on to the crash handler.
 
 Holding F3 and C crashes the game on purpose and leaves no marker.

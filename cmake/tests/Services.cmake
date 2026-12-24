@@ -17,6 +17,7 @@ perlin_test_program(perlin_services_tests SOURCES
     tests/services/discord_service_difftest.cpp
     tests/services/report_content_test.cpp
     tests/services/report_sender_test.cpp
+    tests/services/report_history_test.cpp
     tests/services/crash_report_test.cpp
     tests/services/crash_handler_test.cpp
     ${PERLIN_SERVICES_TEST_SOURCES})

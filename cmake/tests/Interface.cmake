@@ -34,7 +34,8 @@ perlin_test_program(perlin_interface_tests SOURCES
     tests/interface/input_press_selftest.cpp
     tests/interface/notification_selftest.cpp
     tests/interface/experiment_menus_test.cpp
-    tests/interface/report_form_test.cpp)
+    tests/interface/report_form_test.cpp
+    tests/interface/my_reports_test.cpp)
 perlin_discover_tests(perlin_interface_tests FILTER "InputPress.*:Notification.*:ExperimentMenus.*:ReportFormEntry.*" PREFIX "experiments/"
     ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 

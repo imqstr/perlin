@@ -126,6 +126,18 @@ namespace {
         EXPECT_FALSE(notice({}).contains("perlin.log"));
     }
 
+    TEST_F(ReportFormTest, LeadsToTheOlderReportsWhenThereAreSome) {
+        EXPECT_FALSE(Shown({}).contains("My Reports"));
+        for (const bool sent : {false, true}) {
+            layout = Arrange(320, kHeight, {.hasLog = true, .hasReports = true}, sent);
+            EXPECT_EQ(Press(layout.mine), Target::Mine);
+            EXPECT_LE(layout.mine.x + layout.mine.w, layout.frame.x + layout.frame.w);
+            EXPECT_LE(layout.frame.y, layout.mine.y);
+            if (!sent)
+                EXPECT_LE(layout.mine.y + layout.mine.h, layout.bug.y);
+        }
+    }
+
     TEST(ReportFormLayout, FitsOnEveryScreen) {
         for (const auto [width, height] : {std::pair{320, 240}, {427, 240}, {640, 360}, {960, 540}})
             for (const bool crashed : {false, true}) {

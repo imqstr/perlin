@@ -119,6 +119,8 @@ namespace perlin::screen {
         if (!consumed && !down && titleScreen.leftDown &&
             now - titleScreen.openedAt > std::chrono::milliseconds(150))
             HandleTitleClick(hud.Overlay().OverlayHover(), now);
+        else if (title.page == ui::TitlePage::Main && !titleScreen.options && ports.TakeReportNews())
+            OpenTitleOptions(pause_view::kMyReports);
         titleScreen.leftDown = down;
         return titleScreen.active || titleScreen.IsOpen();
     }

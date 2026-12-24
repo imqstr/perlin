@@ -48,6 +48,7 @@ namespace perlin::screen {
         if (view == pause_view::kScreenshots)
             gallery.Clear();
         reportForm.Focus(report_form::Field::None);
+        myReports = {};
         packUi.browser.focused = false;
         packUi.shaderPendingInit = packUi.closeWhenLoaded = false;
         optionsUi.bindCapture = optionsUi.typingRow = optionsUi.drag = -1;
@@ -181,6 +182,11 @@ namespace perlin::screen {
                 if (OnReport()) {
                     if (!reportForm.Type(t))
                         CloseReport(hud);
+                    continue;
+                }
+                if (view == pause_view::kMyReports) {
+                    if (!t.character && t.mouse < 0 && t.key == Key::Escape)
+                        CloseMyReports(hud);
                     continue;
                 }
                 if (ui::UiExperiments() && view == pause_view::kWardrobe) {
@@ -430,6 +436,8 @@ namespace perlin::screen {
             return UpdateGallery(f);
         if (OnReport())
             return UpdateReportPage(f);
+        if (view == pause_view::kMyReports)
+            return UpdateMyReports(f);
         if (this->view == pause_view::kOptions && optionsUi.page == options_page::kKeyBindings)
             return UpdateKeybindPage(f);
         if (this->view == pause_view::kWardrobe)

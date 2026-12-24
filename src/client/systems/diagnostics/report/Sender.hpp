@@ -51,6 +51,9 @@ namespace perlin::report {
         bool hasLog = false;
         bool lastRunCrashed = false;
         bool detectsCrashes = false;
+        bool hasReports = false; // this installation has sent some
+        int build = 0;           // the number of this build, 0 when it was not published
+        bool updates = false;    // this build updates by itself
     };
 
     // Sends one report at a time. Only the frame uses it. The job runs elsewhere and hands back its outcome.
@@ -59,8 +62,9 @@ namespace perlin::report {
         using Job = std::function<Outcome()>;
         using Prepare = std::function<Job(const Draft&)>;
         using Background = std::function<bool(std::function<void()>)>;
+        using Arrived = std::function<void(const Draft&, const std::string& id)>;
 
-        Sender(Prepare prepare, Background background);
+        Sender(Prepare prepare, Background background, Arrived arrived = {});
 
         bool Send(const Draft& draft);
         const Status& Update();
@@ -69,6 +73,8 @@ namespace perlin::report {
     private:
         Prepare prepare;
         Background background;
+        Arrived arrived;
+        Draft sending;
         std::future<Outcome> outcome;
         Status status;
     };

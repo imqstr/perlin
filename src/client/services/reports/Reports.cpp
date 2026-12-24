@@ -29,7 +29,21 @@ namespace perlin::services {
         constexpr const char* kPreviousLogFile = "perlin.prev.log";
         constexpr const char* kStoredFile = "crash-report.stored";
         constexpr const char* kHistoryFile = "crash-reports.json";
-        constexpr int kTimeoutSeconds = 20;
+        constexpr const char* kReportsFile = "reports.json";
+        constexpr int kTimeoutSeconds = 20, kQuestionSeconds = 10;
+
+        struct Address {
+            std::string host, path;
+        };
+        std::optional<Address> ServerAddress() {
+            constexpr std::string_view scheme = "https://";
+            constexpr std::string_view address = PERLIN_BUG_REPORT_URL;
+            const size_t path = address.find('/', scheme.size());
+            if (!address.starts_with(scheme) || path == std::string_view::npos)
+                return std::nullopt;
+            return Address{std::string(address.substr(scheme.size(), path - scheme.size())),
+                           std::string(address.substr(path))};
+        }
 
         std::string TakeFile(const fs::path& path) {
             const std::string content = file::Read(path);
@@ -79,16 +93,13 @@ namespace perlin::services {
     }
 
     report::Outcome SendReport(const report::Report& report) {
-        constexpr std::string_view scheme = "https://";
-        constexpr std::string_view address = PERLIN_BUG_REPORT_URL;
-        const size_t path = address.find('/', scheme.size());
-        if (!address.starts_with(scheme) || path == std::string_view::npos)
+        const auto server = ServerAddress();
+        if (!server)
             return {{}, report::Failure::Gone};
-        const std::string host(address.substr(scheme.size(), path - scheme.size()));
         const report::Form form = report::Encode(report);
         const http::Response answer =
-            http::Request(host, 443, true, "POST", std::string(address.substr(path)), form.body,
-                          form.contentType, {{"User-Agent", "Perlin"}}, kTimeoutSeconds);
+            http::Request(server->host, 443, true, "POST", server->path, form.body, form.contentType,
+                          {{"User-Agent", "Perlin"}}, kTimeoutSeconds);
         const report::Outcome outcome = report::ReadAnswer(answer.status, answer.body);
         if (outcome.failure == report::Failure::None)
             Log("report", "sent as {}", outcome.id);
@@ -96,6 +107,31 @@ namespace perlin::services {
             LogWarn("report", "not sent: {} (status {}) {}", report::TextOf(outcome.failure).english,
                     answer.status, answer.error);
         return outcome;
+    }
+
+    std::optional<report::Answers> AskAnswers(const std::vector<std::string>& ids) {
+        const auto server = ServerAddress();
+        if (!server || ids.empty())
+            return std::nullopt;
+        const std::string path = server->path.substr(0, server->path.rfind('/') + 1) + "answers";
+        const http::Response answer =
+            http::Request(server->host, 443, true, "POST", path, report::AskForAnswers(ids),
+                          "application/json", {{"User-Agent", "Perlin"}}, kQuestionSeconds);
+        auto answers = report::ReadAnswers(answer.status, answer.body);
+        if (answers)
+            Log("report", "{} of {} reports are answered", answers->size(), ids.size());
+        else
+            LogWarn("report", "could not ask about the reports (status {}) {}", answer.status, answer.error);
+        return answers;
+    }
+
+    report::History LoadHistory(const fs::path& dataDir) {
+        return report::History::FromJson(file::Read(dataDir / kReportsFile));
+    }
+
+    void SaveHistory(const report::History& history, const fs::path& dataDir) {
+        if (!file::Write(dataDir / kReportsFile, history.ToJson()))
+            LogWarn("report", "could not write {}", kReportsFile);
     }
 
     crash::Decision PickUpCrash(const fs::path& dataDir, bool mayReport, int64_t now) {

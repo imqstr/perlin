@@ -17,7 +17,7 @@ namespace perlin::screen::report_form {
         using ui::panel_text::Text;
 
         constexpr float kLine = 10, kRow = 20, kGap = 6, kPadding = 5;
-        constexpr float kWidest = 310, kMargin = 10, kHeading = 20;
+        constexpr float kWidest = 310, kMargin = 10, kHeading = 20, kMine = 76;
         constexpr float kShortestDescription = 54, kTallestDescription = 114;
         constexpr float kUnlimited = 1e6f;
         constexpr std::array kFields{Field::Title, Field::Description, Field::Contact};
@@ -135,9 +135,11 @@ namespace perlin::screen::report_form {
             const float buttons = top + height - kRow;
             l.close = {left, buttons, half, kRow};
             l.send = {left + width - half, buttons, half, kRow};
+            if (setup.hasReports)
+                l.mine = {left + width - kMine, top - kGap, kMine, kRow};
         };
         if (sent) {
-            constexpr float height = kHeading + 3 * kLine + kGap + kMargin + kRow;
+            constexpr float height = kHeading + 4 * kLine + kGap + kMargin + kRow;
             place(std::floor((screen - height) / 2), height);
             l.noticeTop = l.headingTop + kHeading + kGap;
             return l;
@@ -304,6 +306,8 @@ namespace perlin::screen::report_form {
             return Target::Close;
         if (on(layout.send))
             return Target::Send;
+        if (on(layout.mine))
+            return Target::Mine;
         if (locked)
             return Target::None;
         constexpr std::array fields{Target::Title, Target::Description, Target::Contact};
@@ -390,6 +394,8 @@ namespace perlin::screen::report_form {
             Frame(scene, l.frame, "#08090b", "#191b20ee");
         kit::Heading(scene, static_cast<float>(guiW), l.headingTop,
                      i18n::TrOr("perlin.report.title", "Report Issues"));
+        if (l.mine.w > 0)
+            Button(scene, "reportmine", l.mine, i18n::TrOr("perlin.report.mine", "My Reports"), false);
         const auto line = [&](float y, const std::string& text, const char* color, bool center = false) {
             const float width = l.frame.w - 2 * kMargin;
             const float space = center ? std::max(0.0f, std::floor((width - Width(text)) / 2)) : 0;
@@ -402,6 +408,9 @@ namespace perlin::screen::report_form {
                  "#80ff20", true);
             line(l.noticeTop + kLine + 4,
                  i18n::TrOr("perlin.report.number", "Its number is") + " " + status.id, "#ffffff", true);
+            line(l.noticeTop + 2 * (kLine + 4),
+                 i18n::TrOr("perlin.report.later", "Perlin asks for our answer when it starts."), "#a0a0a0",
+                 true);
             Button(scene, "reportagain", l.close, i18n::TrOr("perlin.report.again", "Write Another"), false);
             Button(scene, "reportdone", l.send, i18n::TrOr("gui.done", "Done"), false);
             return doc;

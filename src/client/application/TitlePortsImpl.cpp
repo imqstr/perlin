@@ -8,7 +8,7 @@ namespace perlin {
           connectsInFlight(d.connectsInFlight), serverPacks(d.serverPacks),
           applyActiveAccount(std::move(d.applyActiveAccount)),
           joinSingleplayer(std::move(d.joinSingleplayer)), updateAssetScreen(std::move(d.updateAssetScreen)),
-          quit(std::move(d.quit)) {}
+          quit(std::move(d.quit)), takeReportNews(std::move(d.takeReportNews)) {}
 
     bool TitlePortsImpl::PollAccounts() {
         return Service().Poll();
@@ -173,6 +173,10 @@ namespace perlin {
 
     bool TitlePortsImpl::ActOnUpdate() {
         return update::Act();
+    }
+
+    bool TitlePortsImpl::TakeReportNews() {
+        return takeReportNews && takeReportNews();
     }
 
     void TitlePortsImpl::Quit() {

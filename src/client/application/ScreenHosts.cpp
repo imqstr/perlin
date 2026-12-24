@@ -1,3 +1,4 @@
+#include "client/services/reports/Reports.hpp"
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
@@ -128,6 +129,10 @@ namespace perlin {
             &packManager.Choices(),
             [this](bool reopen) {
                 packManager.PackSettingsChanged(reopen);
+            },
+            &reportHistory,
+            [this] {
+                services::SaveHistory(reportHistory, paths::DataDir());
             }};
     }
 

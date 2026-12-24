@@ -118,6 +118,9 @@ namespace perlin {
                                                    },
                                                    [this] {
                                                        platform->isRunning = false;
+                                                   },
+                                                   [this] {
+                                                       return takeReportNews();
                                                    }}};
     }
 

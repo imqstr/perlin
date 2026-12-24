@@ -12,7 +12,7 @@
 
 namespace perlin::screen::report_form {
     enum class Field : uint8_t { None, Title, Description, Contact };
-    enum class Target : uint8_t { None, Bug, Idea, Title, Description, Contact, Send, Close, Again };
+    enum class Target : uint8_t { None, Bug, Idea, Title, Description, Contact, Send, Close, Mine };
 
     struct Box {
         float x = 0, y = 0, w = 0, h = 0;
@@ -23,7 +23,7 @@ namespace perlin::screen::report_form {
     };
 
     struct Layout {
-        Box frame, bug, idea, title, description, contact, send, close;
+        Box frame, mine, bug, idea, title, description, contact, send, close;
         std::vector<std::string> notice;
         float headingTop = 0, noticeTop = 0;
     };
