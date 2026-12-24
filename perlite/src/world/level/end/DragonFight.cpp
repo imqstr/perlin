@@ -7,6 +7,9 @@
 #include "network/session/Session.hpp"
 #include "server/Server.hpp"
 #include "world/actor/ActorManager.hpp"
+#include "world/actor/access/Level.hpp"
+#include "world/actor/combat/Blasts.hpp"
+#include "world/actor/component/Components.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
@@ -30,6 +33,10 @@ namespace perlin::server {
             return BlockRegistry::Instance().Name(id);
         }
         constexpr double kEye = 1.62;
+
+        entt::handle placeCrystal(ActorManager& actors, const theend::Spike& pillar) {
+            return actors.Spawn().crystal(pillar.x + 0.5, pillar.height + 1, pillar.z + 0.5, true);
+        }
     }
 
     void DragonFight::Load(const std::string& dir) {
@@ -182,8 +189,8 @@ namespace perlin::server {
         int n = 0;
         ActorManager& mobs = server.MobsIn(kEnd);
         for (const auto& [pillar, id] : pillarCrystal) {
-            const Mob* m = mobs.Find(id);
-            n += m && m->deathTime == 0;
+            const auto crystal = mobs.Find(id);
+            n += crystal && !crystal.all_of<actor::Dying>();
         }
         return n;
     }
@@ -211,11 +218,9 @@ namespace perlin::server {
             // would float).
             if (NameOf(server.BlockAt(kEnd, s.x, s.height, s.z)) != "minecraft:bedrock")
                 continue;
-            if (Mob* c = mobs.SpawnCrystal(s.x + 0.5, s.height + 1, s.z + 0.5, true)) {
-                pillarCrystal[static_cast<int>(i)] = c->id;
-                if (server.BlockAt(kEnd, s.x, s.height + 1, s.z) == BlockRegistry::kAir)
-                    server.SetBlockIn(kEnd, s.x, s.height + 1, s.z, B("minecraft:fire"));
-            }
+            pillarCrystal[static_cast<int>(i)] = placeCrystal(mobs, s).get<actor::ActorId>().value;
+            if (server.BlockAt(kEnd, s.x, s.height + 1, s.z) == BlockRegistry::kAir)
+                server.SetBlockIn(kEnd, s.x, s.height + 1, s.z, B("minecraft:fire"));
         }
     }
 
@@ -327,34 +332,36 @@ namespace perlin::server {
 
     void DragonFight::UpdateBossBar() {
         ActorManager& mobs = server.MobsIn(kEnd);
-        const Mob* d = dragon ? mobs.Find(dragon) : nullptr;
+        // Clients need to know the dragon before they get its bar.
+        const auto found = mobs.Find(dragon);
+        const bool shown = found && found.all_of<actor::Shown>();
         const std::vector<Session*> players = server.PlayersIn(kEnd);
         std::erase_if(barShown, [&](uint64_t id) {
             Session* s = server.FindSession(id);
             if (!s || s->DimensionId() != kEnd) {
-                if (s && d)
-                    s->BossBar(d->id, 2, "", 0.0f);
+                if (s && shown)
+                    s->BossBar(dragon, 2, "", 0.0f);
                 return true;
             }
             return false;
         });
-        if (!d) {
+        if (!shown) {
             for (Session* s : players)
                 HideBossBar(*s);
             return;
         }
-        const float health =
-            std::max(0.0f, d->health) / std::max(1.0f, d->maxHealth > 0 ? d->maxHealth : d->def->health);
+        const auto& points = found.get<actor::Health>();
+        const float health = std::max(0.0f, points.current) / std::max(1.0f, points.max);
         for (Session* s : players) {
             // Players within 192 blocks of the island's centre see the bar.
             const bool nearby = std::hypot(s->X(), s->Z()) < 192.0;
             if (nearby && !barShown.contains(s->Id())) {
-                s->BossBar(d->id, 0, "Ender Dragon", health);
+                s->BossBar(dragon, 0, "Ender Dragon", health);
                 barShown.insert(s->Id());
             } else if (!nearby) {
                 HideBossBar(*s);
             } else if (health != barHealth) {
-                s->BossBar(d->id, 4, "Ender Dragon", health);
+                s->BossBar(dragon, 4, "Ender Dragon", health);
             }
         }
         barHealth = health;
@@ -385,14 +392,13 @@ namespace perlin::server {
         if (tickCount % 100 == 1)
             ChunksReady(-9 * 16, -9 * 16, 9 * 16 + 15, 9 * 16 + 15);
         ActorManager& mobs = server.MobsIn(kEnd);
-        const Mob* d = dragon ? mobs.Find(dragon) : nullptr;
-        if (!d)
+        if (!mobs.Find(dragon))
             dragon = 0;
         if (!killed && !dragon && respawnStage < 0) {
             if (!ChunksReady(-16, -16, 15, 15))
                 return;
-            if (Mob* m = mobs.SpawnDragon(0.5, 128.0, 0.5)) {
-                dragon = m->id;
+            if (const auto spawned = mobs.Spawn().dragon(0.5, 128.0, 0.5)) {
+                dragon = spawned.get<actor::ActorId>().value;
                 barShown.clear();
                 barHealth = -1;
             }
@@ -410,13 +416,14 @@ namespace perlin::server {
         if (server.BlockAt(by.DimensionId(), x, y + 1, z) != BlockRegistry::kAir)
             return false;
         ActorManager& mobs = server.MobsIn(by.DimensionId());
-        for (const Mob& m : mobs.All())
-            if (m.deathTime == 0 && (m.kind == actorkind::Mob || m.kind == actorkind::Crystal) &&
-                std::abs(m.x - (x + 0.5)) < 1.0 && std::abs(m.z - (z + 0.5)) < 1.0 && m.y >= y + 1 - 1.0 &&
-                m.y < y + 3)
+        for (const auto other : mobs.All()) {
+            const auto& at = other.get<actor::Position>();
+            if (other.any_of<actor::Creature, actor::EndCrystal>() && !other.all_of<actor::Dying>() &&
+                std::abs(at.x - (x + 0.5)) < 1.0 && std::abs(at.z - (z + 0.5)) < 1.0 && at.y >= y &&
+                at.y < y + 3)
                 return false;
-        if (!mobs.SpawnCrystal(x + 0.5, y + 1, z + 0.5, false))
-            return false;
+        }
+        mobs.Spawn().crystal(x + 0.5, y + 1, z + 0.5, false);
         if (!by.Creative()) {
             by.Inventory().TakeHeld(1);
             by.SendHeldSlot();
@@ -428,11 +435,10 @@ namespace perlin::server {
         std::vector<uint64_t> found;
         for (const auto& r : kRim) {
             uint64_t at = 0;
-            for (const Mob& m : mobs.All())
-                if (m.kind == actorkind::Crystal && m.deathTime == 0 &&
-                    static_cast<int>(std::floor(m.x)) == r[0] && static_cast<int>(std::floor(m.z)) == r[1] &&
-                    static_cast<int>(std::floor(m.y)) == portalY + 1)
-                    at = m.id;
+            for (const auto crystal : mobs.All())
+                if (crystal.all_of<actor::EndCrystal>() && !crystal.all_of<actor::Dying>() &&
+                    actor::blockAt(crystal.get<actor::Position>()) == actor::Block{r[0], portalY + 1, r[1]})
+                    at = crystal.get<actor::ActorId>().value;
             if (!at)
                 return true;
             found.push_back(at);
@@ -447,10 +453,11 @@ namespace perlin::server {
 
     void DragonFight::TickRespawn() {
         ActorManager& mobs = server.MobsIn(kEnd);
-        const auto beamAll = [&](bool on, int x, int y, int z) {
+        const actor::Blasts blasts(mobs.World());
+        const auto beamAll = [&](int x, int y, int z) {
             for (uint64_t id : respawnCrystals)
-                if (Mob* c = mobs.Find(id))
-                    mobs.SetBeam(*c, on, x, y, z);
+                if (const auto crystal = mobs.Find(id))
+                    crystal.emplace_or_replace<actor::Beam>(x, y, z);
         };
         const auto growl = [&] {
             for (Session* s : server.PlayersIn(kEnd))
@@ -460,7 +467,7 @@ namespace perlin::server {
         const auto& spikes = theend::Spikes(server.Config().seed);
         switch (respawnStage) {
         case 0: // the crystals point at the sky above the portal
-            beamAll(true, 0, 128, 0);
+            beamAll(0, 128, 0);
             respawnStage = 1;
             respawnTicks = 0;
             break;
@@ -487,7 +494,7 @@ namespace perlin::server {
             }
             const theend::Spike& s = spikes[index];
             if (first) {
-                beamAll(true, s.x, s.height + 1, s.z);
+                beamAll(s.x, s.height + 1, s.z);
                 break;
             }
             if (!ChunksReady(s.x - 12, s.z - 12, s.x + 12, s.z + 12)) {
@@ -504,37 +511,34 @@ namespace perlin::server {
                     for (int y = s.height - 10; y <= s.height + 10; y++)
                         if (y >= 0 && server.BlockAt(kEnd, x, y, z) != BlockRegistry::kAir)
                             server.SetBlockIn(kEnd, x, y, z, BlockRegistry::kAir);
-            mobs.Explosion(s.x + 0.5, s.height, s.z + 0.5, 5.0f, 0, true);
+            blasts.explode(s.x + 0.5, s.height, s.z + 0.5, 5.0f, 0, true);
             theend::PlaceSpike(s, [&](int x, int y, int z, uint16_t block) {
                 if (server.BlockAt(kEnd, x, y, z) != block)
                     server.SetBlockIn(kEnd, x, y, z, block);
             });
-            if (Mob* c = mobs.SpawnCrystal(s.x + 0.5, s.height + 1, s.z + 0.5, true)) {
-                pillarCrystal[static_cast<int>(index)] = c->id;
-                mobs.SetBeam(*c, true, 0, 128, 0);
-                server.SetBlockIn(kEnd, s.x, s.height + 1, s.z, B("minecraft:fire"));
-            }
+            const auto crystal = placeCrystal(mobs, s);
+            crystal.emplace<actor::Beam>(0, 128, 0);
+            pillarCrystal[static_cast<int>(index)] = crystal.get<actor::ActorId>().value;
+            server.SetBlockIn(kEnd, s.x, s.height + 1, s.z, B("minecraft:fire"));
             crystalGone[index] = false;
             break;
         }
         case 3: // the dragon
             if (t >= 100) {
                 for (const auto& [pillar, id] : pillarCrystal)
-                    if (Mob* c = mobs.Find(id))
-                        mobs.SetBeam(*c, false);
+                    if (const auto crystal = mobs.Find(id))
+                        crystal.remove<actor::Beam>();
                 for (uint64_t id : respawnCrystals)
-                    if (Mob* c = mobs.Find(id)) {
-                        const double x = c->x, y = c->y, z = c->z;
-                        c->deathTime = 1;
-                        for (Session* p : server.PlayersIn(kEnd))
-                            p->HideItem(id);
-                        mobs.QueueExplosion(x, y, z, 6.0f, id, false);
+                    if (const auto crystal = mobs.Find(id)) {
+                        const auto& at = crystal.get<actor::Position>();
+                        mobs.Combat().vanish(crystal);
+                        blasts.queue(at.x, at.y, at.z, 6.0f, id, false);
                     }
                 respawnCrystals.clear();
                 respawnStage = -1;
                 killed = false;
-                if (Mob* m = mobs.SpawnDragon(0.5, 128.0, 0.5)) {
-                    dragon = m->id;
+                if (const auto spawned = mobs.Spawn().dragon(0.5, 128.0, 0.5)) {
+                    dragon = spawned.get<actor::ActorId>().value;
                     barShown.clear();
                     barHealth = -1;
                 }
@@ -542,7 +546,7 @@ namespace perlin::server {
             } else if (t >= 80) {
                 growl();
             } else if (t == 0) {
-                beamAll(true, 0, 128, 0);
+                beamAll(0, 128, 0);
             } else if (t < 5) {
                 growl();
             }

@@ -5,6 +5,10 @@
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/actor/ActorManager.hpp"
 #include "world/level/storage/WorldStorage.hpp"
+#include "support/Actors.hpp"
+#include "world/actor/component/ImpactDamage.hpp"
+#include "world/actor/component/PrimedTnt.hpp"
+#include "world/actor/component/Projectile.hpp"
 #include <filesystem>
 #include <numeric>
 #include <algorithm>
@@ -14,6 +18,7 @@ using namespace perlin::server;
 using perlin::BlockRegistry;
 using perlin::StateList;
 using perlin::BlockNetworkHash;
+using namespace perlin::server::testactors;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 
@@ -233,9 +238,7 @@ int main() {
         open(s, a, 15, 82, 5, 9);
         CHECK(count(a.Inventory().container, arrow->networkId) == 1);
         s.CloseContainer(a);
-        CHECK(std::ranges::any_of(s.MobsIn(0).All(), [](const auto& m) {
-            return m.projectile && m.shot == projectile::Arrow;
-        }));
+        CHECK((anyActor<actor::Projectile, actor::ImpactDamage>(s.MobsIn(0))));
         // Dispenser bucket replacement, source pickup, spawn eggs and tool wear.
         const auto* waterBucket = catalog.ItemByName("minecraft:water_bucket");
         const auto* bucket = catalog.ItemByName("minecraft:bucket");
@@ -285,10 +288,10 @@ int main() {
         CHECK(a.Inventory().container[0].Empty());
         s.CloseContainer(a);
         CHECK(std::ranges::any_of(s.MobsIn(0).All(), [](const auto& m) {
-            return m.def && std::string_view(m.def->id) == "minecraft:cow";
+            return isType(m, "minecraft:cow");
         }));
         const auto cows = std::ranges::count_if(s.MobsIn(0).All(), [](const auto& m) {
-            return m.def && std::string_view(m.def->id) == "minecraft:cow";
+            return isType(m, "minecraft:cow");
         });
         a.Inventory().main[0] = a.Inventory().MakeStack(cowEgg->networkId, 2);
         a.Inventory().selected = 0;
@@ -296,7 +299,7 @@ int main() {
         CHECK(s.PlayerPlace(a, 14, 89, 10, 1, .5, 1, .5));
         CHECK(a.Inventory().main[0].count == 1);
         CHECK(std::ranges::count_if(s.MobsIn(0).All(), [](const auto& m) {
-                  return m.def && std::string_view(m.def->id) == "minecraft:cow";
+                  return isType(m, "minecraft:cow");
               }) == cows + 1);
         setup(95, 5, flint->networkId, 1, 0);
         pulse(95, 5);
@@ -311,7 +314,7 @@ int main() {
         CHECK(a.Inventory().container[0].Empty());
         s.CloseContainer(a);
         CHECK(BlockRegistry::Instance().Name(s.BlockAt(0, 16, 95, 10)) == "minecraft:stone");
-        CHECK(std::ranges::any_of(s.Items(), [&](const auto& e) {
+        CHECK(std::ranges::any_of(droppedItems(s), [&](const auto& e) {
             return e.stack.networkId == lavaBucket->networkId;
         }));
         // Live-world redstone ignition and openable state transitions.
@@ -328,14 +331,12 @@ int main() {
         set(13, 95, 12, block("redstone_block"));
         ticks(s, 2);
         CHECK(s.BlockAt(0, 12, 95, 12) == 0);
-        CHECK(std::ranges::any_of(s.MobsIn(0).All(), [](const auto& m) {
-            return m.kind == actorkind::PrimedTnt;
-        }));
+        CHECK(anyActor<actor::PrimedTnt>(s.MobsIn(0)));
         a.Teleport(15.5, 81.62, 5.5);
         // Removing an occupied machine through a world edit drops its contents once, and does not resurrect old inventory.
-        const auto before = s.Items().size();
+        const auto before = droppedItems(s).size();
         set(15, 80, 5, 0);
-        CHECK(s.Items().size() == before + 1);
+        CHECK(droppedItems(s).size() == before + 1);
         set(15, 80, 5, dropper);
         open(s, a, 15, 80, 5, 9);
         CHECK(count(a.Inventory().container, diamond) == 0);

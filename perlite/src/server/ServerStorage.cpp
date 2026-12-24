@@ -7,6 +7,7 @@
 
 #include "util/Log.hpp"
 #include "world/level/storage/WorldStorage.hpp"
+#include "world/actor/storage/ActorStorage.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -172,7 +173,7 @@ namespace perlin::server {
         SaveContainers();
         for (int d = 0; d < kDimensionCount; ++d)
             if (d != kCustom || LoadedWorld(d))
-                storage->SaveActors(d, MobsIn(d).SavePersistent());
+                storage->SaveActors(d, actor::saveActors(MobsIn(d).World()));
         SavePortals();
         fight->Save();
         storage->SaveLevel(CurrentLevelInfo());

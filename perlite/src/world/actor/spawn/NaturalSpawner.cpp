@@ -1,236 +1,286 @@
-#include "world/actor/ActorInternal.hpp"
+#include "world/actor/spawn/NaturalSpawner.hpp"
+
+#include "network/session/Session.hpp"
+#include "world/actor/BlockShape.hpp"
+#include "world/actor/access/Body.hpp"
+#include "world/actor/access/Level.hpp"
+#include "world/actor/access/Random.hpp"
+#include "world/actor/access/Roster.hpp"
+#include "world/actor/component/Components.hpp"
+#include "world/actor/mob/MobDef.hpp"
+#include "world/actor/mob/VanillaEntities.hpp"
+#include "world/actor/spawn/Spawner.hpp"
+#include "world/level/block/Blocks.hpp"
+#include "world/level/chunk/Chunk.hpp"
 #include "world/level/levelgen/bedrock/SpawnRules.hpp"
+
+#include <algorithm>
+#include <cmath>
 #include <limits>
+#include <numbers>
 #include <optional>
+#include <string>
+#include <vector>
 
-namespace perlin::server {
-    void ActorManager::SpawnPack(const std::string& category, int x, int z, int surfaceY, bool chunkGen) {
-        SpawnBedrockPack(category, x, z, surfaceY, chunkGen);
-    }
-
-    void ActorManager::SpawnBedrockPack(const std::string& category, int x, int z, int candidateY,
-                                        bool chunkGen) {
+namespace perlin::server::actor {
+    namespace {
         using Rules = bedrock::SpawnRules;
-        const Rules* rules = World().Backend().BedrockSpawns();
-        if (!rules || rules->Empty())
-            return;
-        const bool aquaticMonster = category == "water_monster";
-        const auto group = category == "monster" || aquaticMonster ? Rules::Category::Monster
-                           : category == "water_creature"          ? Rules::Category::Water
-                           : category == "ambient"                 ? Rules::Category::Ambient
-                                                                   : Rules::Category::Creature;
-        const bool aquatic = group == Rules::Category::Water || aquaticMonster;
-        const auto players = server.PlayersIn(dimension);
-        // The server currently has no light engine: keep the existing conservative sky/night test.
-        // A future authoritative light query can replace this without changing the rule compiler.
+
         struct Candidate {
             Rules::Context context;
             std::string ground;
-            int y;
+            int y = 0;
         };
-        const auto at = [&](int px, int pz, int requestedY) -> std::optional<Candidate> {
-            const auto entry = World().Peek({px >> 4, pz >> 4});
-            if (!entry)
-                return std::nullopt;
-            const int surface = SurfaceY(px, pz);
-            int y = requestedY;
-            if (y <= kMinY || y >= kMinY + kHeight - 1)
-                return std::nullopt;
-            const auto& column = entry->column;
-            const uint16_t b = World().GetBlock(px, y, pz);
-            const bool water = BlockRegistry::Instance().Name(b).ends_with(":water") ||
-                               BlockRegistry::Instance().Name(b).ends_with(":flowing_water");
-            if (aquatic != water || (!water && (BlockSolid(b) || BlockLiquid(b))))
-                return std::nullopt;
-            const uint16_t below = World().GetBlock(px, y - 1, pz);
-            if (!water && !BlockSolid(below))
-                return std::nullopt;
-            double distance = std::numeric_limits<double>::infinity();
-            for (Session* player : players)
+
+        constexpr int kBabyChance = 20;
+
+        bool growsUp(const MobDef& def) {
+            const auto* vanilla = VanillaEntities::Instance().Get(def.id);
+            return vanilla && vanilla->animal.growTicks > 0;
+        }
+
+        Rules::Category categoryOf(const std::string& name) {
+            return name == "monster" || name == "water_monster" ? Rules::Category::Monster
+                   : name == "water_creature"                   ? Rules::Category::Water
+                   : name == "ambient"                          ? Rules::Category::Ambient
+                                                                : Rules::Category::Creature;
+        }
+
+        double nearestPlayer(const Level& level, int x, int y, int z) {
+            double nearest = std::numeric_limits<double>::infinity();
+            for (const Session* player : level.players()) {
                 if (!player->Spectator()) {
-                    const double dx = player->X() - px - 0.5, dy = player->Y() - y,
-                                 dz = player->Z() - pz - 0.5;
-                    distance = std::min(distance, std::sqrt(dx * dx + dy * dy + dz * dz));
+                    const double dx = player->X() - x - 0.5, dy = player->Y() - y, dz = player->Z() - z - 0.5;
+                    nearest = std::min(nearest, std::sqrt(dx * dx + dy * dy + dz * dz));
                 }
-            if (!std::isfinite(distance))
-                distance = chunkGen ? 24 : 1e9;
-            if (!chunkGen && distance < 24)
+            }
+            return nearest;
+        }
+
+        // What the spawn rules ask about a place; nothing when no mob of this kind fits there.
+        std::optional<Candidate> candidateAt(const Level& level, int x, int y, int z, bool aquatic,
+                                             bool newLand) {
+            const auto* column = level.blocks().Column(x >> 4, z >> 4);
+            if (!column || y <= kMinY || y >= kMinY + kHeight - 1) {
                 return std::nullopt;
-            const bool isSurface = water ? y >= surface - 12 : y >= surface;
-            const int light = Dark(px, y, pz) ? 0 : (Day() ? 15 : 7);
-            const int biome = column.BlockNetBiome(px & 15, y, pz & 15);
-            Candidate out{{biome, y, light, server.Config().difficulty, isSurface, water, {}},
-                          BlockRegistry::Instance().Name(below),
-                          y};
-            return out;
+            }
+            const auto& blocks = BlockRegistry::Instance();
+            const int surface = level.surfaceY(x, z);
+            const uint16_t here = level.block(x, y, z), below = level.block(x, y - 1, z);
+            const std::string name = blocks.Name(here);
+            const bool water = name.ends_with(":water") || name.ends_with(":flowing_water");
+            if (aquatic != water ||
+                (!water && (BlockSolid(here) || BlockLiquid(here) || !BlockSolid(below)))) {
+                return std::nullopt;
+            }
+            if (!newLand && nearestPlayer(level, x, y, z) < 24) {
+                return std::nullopt;
+            }
+            const bool onSurface = water ? y >= surface - 12 : y >= surface;
+            const int light = level.dark(x, y, z) ? 0 : (level.day() ? 15 : 7);
+            const int biome = column->BlockNetBiome(x & 15, y, z & 15);
+            return Candidate{
+                {biome, y, light, level.difficulty(), onSurface, water, {}}, blocks.Name(below), y};
+        }
+
+    }
+
+    bool NaturalSpawner::crowded(double x, double y, double z) const {
+        const auto& actors = world->ctx().get<Roster>().actors;
+        return std::ranges::any_of(actors, [&](entt::entity actor) {
+            if (!world->valid(actor) || world->all_of<Dying>(actor)) {
+                return false;
+            }
+            const auto& at = world->get<Position>(actor);
+            return std::abs(at.x - x) < 1.0 && std::abs(at.z - z) < 1.0 && std::abs(at.y - y) < 2.0;
+        });
+    }
+
+    bool NaturalSpawner::fits(const MobDef& def, double x, double y, double z) const {
+        return !world->ctx().get<Level>().collides(bodyOf(def, nullptr, false), x, y, z) && !crowded(x, y, z);
+    }
+
+    void NaturalSpawner::pack(const std::string& category, const Place& at, bool newLand) const {
+        const auto& level = world->ctx().get<Level>();
+        auto& random = world->ctx().get<Random>();
+        const Rules* rules = level.blocks().Backend().BedrockSpawns();
+        if (!rules || rules->Empty()) {
+            return;
+        }
+        const auto group = categoryOf(category);
+        const bool aquatic = group == Rules::Category::Water || category == "water_monster";
+        const int surface = level.surfaceY(at.x, at.z);
+        const auto anyDepth = [&] {
+            return kMinY + 2 + random.below(surface - kMinY - 2);
         };
-        const int surface = SurfaceY(x, z);
-        if (aquatic)
-            candidateY = surface - 2;
-        else if (chunkGen)
-            candidateY = surface;
-        if (aquatic && surface > kMinY + 8 && rng() % 3 == 0)
-            candidateY = kMinY + 2 + static_cast<int>(rng() % static_cast<unsigned>(surface - kMinY - 2));
+        int y = aquatic ? surface - 2 : newLand ? surface : at.y;
+        if (aquatic && surface > kMinY + 8 && random.oneIn(3)) {
+            y = anyDepth();
+        }
         if (group == Rules::Category::Ambient) {
             // The ambient category includes cave bats, which must not be selected at the surface.
-            if (surface <= kMinY + 4)
+            if (surface <= kMinY + 4) {
                 return;
-            candidateY = kMinY + 2 + static_cast<int>(rng() % static_cast<unsigned>(surface - kMinY - 2));
-            while (candidateY > kMinY + 1 && !BlockSolid(World().GetBlock(x, candidateY - 1, z)))
-                --candidateY;
+            }
+            y = anyDepth();
+            while (y > kMinY + 1 && !BlockSolid(level.block(at.x, y - 1, at.z))) {
+                --y;
+            }
         }
-        auto center = at(x, z, candidateY);
-        if (!center)
+        auto center = candidateAt(level, at.x, y, at.z, aquatic, newLand);
+        if (!center) {
             return;
+        }
         center->context.ground = center->ground;
-        const auto eligible = [&](const Rules::Rule& r, const Candidate& c) {
-            if (r.category != group || !r.Matches(c.context))
+
+        const auto eligible = [&](const Rules::Rule& rule, const Candidate& place) {
+            if (rule.category != group || !rule.Matches(place.context)) {
                 return false;
-            const MobDef* def = FindMob(r.type.c_str());
+            }
+            const MobDef* def = FindMob(rule.type.c_str());
             return def && ((def->flags & mobflag::Aquatic) != 0) == aquatic;
         };
         std::vector<const Rules::Rule*> candidates;
         int64_t weight = 0;
-        for (size_t index : rules->Candidates(center->context.biome)) {
-            const auto& r = rules->At(index);
-            if (eligible(r, *center)) {
-                candidates.push_back(&r);
-                weight += r.weight;
+        for (const size_t index : rules->Candidates(center->context.biome)) {
+            if (const auto& rule = rules->At(index); eligible(rule, *center)) {
+                candidates.push_back(&rule);
+                weight += rule.weight;
             }
         }
-        if (weight <= 0)
+        if (weight <= 0) {
             return;
-        int64_t pick = std::uniform_int_distribution<int64_t>(0, weight - 1)(rng);
-        const Rules::Rule* chosen = nullptr;
-        for (const auto* r : candidates)
-            if ((pick -= r->weight) < 0) {
-                chosen = r;
-                break;
-            }
-        if (!chosen)
-            return;
-        const int count = std::uniform_int_distribution<int>(chosen->minCount, chosen->maxCount)(rng);
+        }
+        int64_t pick = std::uniform_int_distribution<int64_t>(0, weight - 1)(random.engine);
+        const auto found = std::ranges::find_if(candidates, [&](const Rules::Rule* rule) {
+            return (pick -= rule->weight) < 0;
+        });
+        const Rules::Rule& chosen = **found;
+        const int count = random.pick(chosen.minCount, chosen.maxCount);
         std::vector<std::pair<int, int>> taken;
         for (int i = 0; i < count; ++i) {
-            const int px = x + static_cast<int>(rng() % 7) - 3, pz = z + static_cast<int>(rng() % 7) - 3;
-            if (std::find(taken.begin(), taken.end(), std::make_pair(px, pz)) != taken.end())
+            const int x = at.x + random.below(7) - 3;
+            const int z = at.z + random.below(7) - 3;
+            if (std::ranges::find(taken, std::pair(x, z)) != taken.end()) {
                 continue;
-            const int y =
-                chunkGen && group == Rules::Category::Creature && !aquatic ? SurfaceY(px, pz) : center->y;
-            auto c = at(px, pz, y);
-            if (!c)
+            }
+            const bool onLand = newLand && group == Rules::Category::Creature && !aquatic;
+            auto place =
+                candidateAt(level, x, onLand ? level.surfaceY(x, z) : center->y, z, aquatic, newLand);
+            if (!place) {
                 continue;
-            c->context.ground = c->ground;
+            }
+            place->context.ground = place->ground;
             // A pack crossing a biome boundary still has to satisfy that biome's tag filter.
-            bool validBiome = false;
-            for (size_t index : rules->Candidates(c->context.biome))
-                if (&rules->At(index) == chosen) {
-                    validBiome = true;
-                    break;
-                }
-            if (!validBiome || !eligible(*chosen, *c))
+            const auto local = rules->Candidates(place->context.biome);
+            const bool sameRule = std::ranges::any_of(local, [&](size_t index) {
+                return &rules->At(index) == &chosen;
+            });
+            if (!sameRule || !eligible(chosen, *place)) {
                 continue;
-            const std::string& type = chosen->type;
-            const MobDef* def = FindMob(type.c_str());
-            if (!def)
+            }
+            const MobDef* def = FindMob(chosen.type.c_str());
+            if (!def || !fits(*def, x + 0.5, place->y, z + 0.5)) {
                 continue;
-            Mob probe;
-            probe.def = def;
-            if (Collides(probe, px + 0.5, c->y, pz + 0.5))
-                continue;
-            bool crowded = false;
-            for (const Mob& m : mobs)
-                if (!m.deathTime && std::abs(m.x - px - 0.5) < 1.0 && std::abs(m.z - pz - 0.5) < 1.0 &&
-                    std::abs(m.y - c->y) < 2.0) {
-                    crowded = true;
-                    break;
-                }
-            if (crowded)
-                continue;
-            taken.emplace_back(px, pz);
-            Mob* m = Spawn(type, px + 0.5, c->y, pz + 0.5, group == Rules::Category::Creature);
-            if (m &&
-                ((def->flags & mobflag::BabyOk) ||
-                 (group == Rules::Category::Creature && VanillaEntities::Instance().Get(def->id) &&
-                  VanillaEntities::Instance().Get(def->id)->animal.growTicks > 0)) &&
-                rng() % 20 == 0) {
-                m->baby = true;
-                NotifyAnimal(*m);
+            }
+            taken.emplace_back(x, z);
+            const bool animal = group == Rules::Category::Creature;
+            const auto mob = Spawner(*world).mob(chosen.type, x + 0.5, place->y, z + 0.5, animal);
+            if (mob && animal && growsUp(*def) && random.oneIn(kBabyChance)) {
+                mob.emplace<Baby>();
             }
         }
     }
 
-    void ActorManager::OnChunkReady(int chunkX, int chunkZ) {
+    void NaturalSpawner::populate(int chunkX, int chunkZ) const {
         const uint64_t key =
             (static_cast<uint64_t>(static_cast<uint32_t>(chunkX)) << 32) | static_cast<uint32_t>(chunkZ);
-        if (!spawnedChunks.insert(key).second)
+        auto& random = world->ctx().get<Random>();
+        if (!world->ctx().get<SpawnClock>().populatedChunks.insert(key).second ||
+            !world->ctx().get<Level>().rule("domobspawning") || random.between(0, 1) >= 0.1) {
             return;
-        if (!server.RuleValue("domobspawning"))
-            return;
-        if (std::uniform_real_distribution<double>(0, 1)(rng) >= 0.1)
-            return;
-        const int x = chunkX * 16 + static_cast<int>(rng() % 16),
-                  z = chunkZ * 16 + static_cast<int>(rng() % 16);
-        SpawnPack("creature", x, z, 0, true);
+        }
+        const int x = chunkX * 16 + random.below(16);
+        const int z = chunkZ * 16 + random.below(16);
+        pack("creature", {x, 0, z}, true);
     }
 
-    void ActorManager::NaturalSpawns() {
-        if (!server.RuleValue("domobspawning"))
-            return;
-        const std::vector<Session*> players = server.PlayersIn(dimension);
-        if (players.empty())
-            return;
-        int monsters = 0, water = 0, ambient = 0, creatures = 0;
-        for (const Mob& m : mobs) {
-            if (m.deathTime || m.projectile ||
-                !World().Peek(
-                    {static_cast<int>(std::floor(m.x)) >> 4, static_cast<int>(std::floor(m.z)) >> 4}))
-                continue;
-            if (m.def->flags & mobflag::Hostile)
-                monsters++;
-            else if (m.def->flags & mobflag::Aquatic)
-                water++;
-            else if (m.def->flags & mobflag::Fly)
-                ambient++;
-            else
-                creatures++;
-        }
-        const size_t n = players.size();
-        for (Session* s : players) {
-            if (s->Spectator())
-                continue;
-            const double a = std::uniform_real_distribution<double>(0, 2 * kPi)(rng);
-            const double r = 24 + static_cast<double>(rng() % 80);
-            const int x = static_cast<int>(std::floor(s->X() + std::cos(a) * r));
-            const int z = static_cast<int>(std::floor(s->Z() + std::sin(a) * r));
-            if (!World().Peek({x >> 4, z >> 4}))
-                continue;
-            const int surface = SurfaceY(x, z);
-            if (surface <= kMinY)
-                continue;
-            if (server.Config().difficulty > 0 && monsters < static_cast<int>(40 * n)) {
-                int y = surface;
-                if (rng() % 3 == 0) {
-                    y = kMinY + 8 +
-                        static_cast<int>(rng() % static_cast<unsigned>(std::max(1, surface - kMinY - 8)));
-                    while (y > kMinY + 1 && !BlockSolid(World().GetBlock(x, y - 1, z)))
-                        y--;
-                    if (BlockSolid(World().GetBlock(x, y, z)) || BlockSolid(World().GetBlock(x, y + 1, z)))
-                        y = surface;
-                }
-                if (Dark(x, y, z) && !BlockLiquid(World().GetBlock(x, y - 1, z)))
-                    SpawnPack("monster", x, z, y, false);
+    NaturalSpawner::Census NaturalSpawner::census() const {
+        const auto& level = world->ctx().get<Level>();
+        Census out;
+        eachOf(*world, world->ctx().get<Roster>().actors, [&](entt::entity actor) {
+            const auto& at = world->get<Position>(actor);
+            if (world->any_of<Dying, Projectile, FishingHook>(actor) || !level.loaded(at.x, at.z)) {
+                return;
             }
-            if (water < static_cast<int>(5 * n) && rng() % 4 == 0)
-                SpawnPack("water_creature", x, z, surface, !World().Backend().BedrockSpawns());
-            if (World().Backend().BedrockSpawns() && server.Config().difficulty > 0 &&
-                monsters < static_cast<int>(40 * n) && rng() % 8 == 0)
-                SpawnBedrockPack("water_monster", x, z, surface - 2, false);
-            if (World().Backend().BedrockSpawns() && creatures < static_cast<int>(10 * n) && rng() % 8 == 0)
-                SpawnPack("creature", x, z, surface, false);
-            if (ambient < static_cast<int>(8 * n) && rng() % 8 == 0 &&
-                (!Day() || World().Backend().BedrockSpawns()))
-                SpawnPack("ambient", x, z, surface, !World().Backend().BedrockSpawns());
+            const uint32_t flags = world->get<Definition>(actor).def->flags;
+            ++(flags & mobflag::Hostile   ? out.monsters
+               : flags & mobflag::Aquatic ? out.fish
+               : flags & mobflag::Fly     ? out.flyers
+                                          : out.animals);
+        });
+        return out;
+    }
+
+    void NaturalSpawner::spawnAroundPlayers() const {
+        const auto& level = world->ctx().get<Level>();
+        const auto players = level.players();
+        if (!level.rule("domobspawning") || players.empty()) {
+            return;
+        }
+        const auto counted = census();
+        for (const Session* player : players) {
+            if (!player->Spectator()) {
+                spawnAround(*player, counted, static_cast<int>(players.size()));
+            }
+        }
+    }
+
+    void NaturalSpawner::spawnMonsters(int x, int z, int surface) const {
+        const auto& level = world->ctx().get<Level>();
+        auto& random = world->ctx().get<Random>();
+        int y = surface;
+        if (random.oneIn(3)) {
+            y = kMinY + 8 + random.below(std::max(1, surface - kMinY - 8));
+            while (y > kMinY + 1 && !BlockSolid(level.block(x, y - 1, z))) {
+                --y;
+            }
+            if (BlockSolid(level.block(x, y, z)) || BlockSolid(level.block(x, y + 1, z))) {
+                y = surface;
+            }
+        }
+        if (level.dark(x, y, z) && !BlockLiquid(level.block(x, y - 1, z))) {
+            pack("monster", {x, y, z}, false);
+        }
+    }
+
+    void NaturalSpawner::spawnAround(const Session& player, const Census& census, int players) const {
+        const auto& level = world->ctx().get<Level>();
+        auto& random = world->ctx().get<Random>();
+        const double angle = random.between(0, 2 * std::numbers::pi);
+        const double distance = 24 + random.below(80);
+        const auto at =
+            blockAt(player.X() + std::cos(angle) * distance, 0, player.Z() + std::sin(angle) * distance);
+        const int surface = level.surfaceY(at.x, at.z);
+        if (surface <= kMinY) {
+            return;
+        }
+        const bool byRules = level.blocks().Backend().BedrockSpawns() != nullptr;
+        const bool monsters = level.difficulty() > 0 && census.monsters < 40 * players;
+        if (monsters) {
+            spawnMonsters(at.x, at.z, surface);
+        }
+        if (census.fish < 5 * players && random.oneIn(4)) {
+            pack("water_creature", {at.x, surface, at.z}, false);
+        }
+        if (byRules && monsters && random.oneIn(8)) {
+            pack("water_monster", {at.x, surface - 2, at.z}, false);
+        }
+        if (byRules && census.animals < 10 * players && random.oneIn(8)) {
+            pack("creature", {at.x, surface, at.z}, false);
+        }
+        if (census.flyers < 8 * players && random.oneIn(8) && (!level.day() || byRules)) {
+            pack("ambient", {at.x, surface, at.z}, false);
         }
     }
 }

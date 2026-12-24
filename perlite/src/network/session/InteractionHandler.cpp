@@ -5,6 +5,9 @@
 #include "world/inventory/RangedWeapons.hpp"
 #include "world/inventory/Durability.hpp"
 #include "world/actor/projectile/PotionEffects.hpp"
+#include "world/actor/component/Components.hpp"
+#include "world/actor/access/Body.hpp"
+#include "world/actor/interaction/Interaction.hpp"
 
 namespace perlin::server {
     bool Session::InReach(int x, int y, int z) const {
@@ -180,10 +183,12 @@ namespace perlin::server {
                         victim && victim->DimensionId() == dimension)
                         wet = server.WetAt(dimension, victim->X(), victim->Y() - 1.62, victim->Y(),
                                            victim->Z());
-                    else if (auto* mob = server.MobsIn(dimension).Find(on->entityRuntimeId);
-                             mob && mob->kind == actorkind::Mob)
-                        wet = server.WetAt(dimension, mob->x, mob->y,
-                                           mob->y + MobRegistry::Instance().BodyOf(*mob).height, mob->z);
+                    else if (const auto mob = server.MobsIn(dimension).Find(on->entityRuntimeId);
+                             mob && mob.all_of<actor::Creature>()) {
+                        const auto& at = mob.get<actor::Position>();
+                        wet = server.WetAt(dimension, at.x, at.y,
+                                           at.y + actor::bodyOf(*mob.registry(), mob).height, at.z);
+                    }
                     damage = projectile_rules::TridentDamage(damage, held.Enchant(29), wet);
                 }
                 if (server.HookPlayerAttack(*this, on->entityRuntimeId, damage))
@@ -195,15 +200,13 @@ namespace perlin::server {
                 const bool crit = !onGround && fallDistance > 0.0f && !swimming && !gliding && !flying;
                 if (!std::isfinite(damage) || damage <= 0)
                     return;
-                if (server.MobsIn(dimension).Attack(*this, on->entityRuntimeId, damage,
-                                                    (sprinting ? 0.9f : 0.4f) +
-                                                        0.5f * std::max(0, held.Enchant(12)))) {
+                auto& mobs = server.MobsIn(dimension);
+                if (mobs.Combat().attack(*this, on->entityRuntimeId, damage,
+                                         (sprinting ? 0.9f : 0.4f) + 0.5f * std::max(0, held.Enchant(12)))) {
                     if (const int fire = held.Enchant(13); fire > 0) {
-                        if (Mob* mob = server.MobsIn(dimension).Find(on->entityRuntimeId);
-                            mob && !mob->deathTime) {
-                            mob->burning = true;
-                            mob->burnTicks = std::max(mob->burnTicks, 80 * fire);
-                        }
+                        if (const auto mob = mobs.Find(on->entityRuntimeId);
+                            mob && !mob.all_of<actor::Dying>())
+                            mobs.Combat().ignite(mob, 80 * fire);
                     }
                     Exhaust(0.1f);
                     if (crit)
@@ -219,7 +222,7 @@ namespace perlin::server {
                     SetSprinting(false);
                 }
             } else {
-                server.MobsIn(dimension).Interact(*this, on->entityRuntimeId);
+                actor::interact(server.MobsIn(dimension).World(), *this, on->entityRuntimeId);
             }
             return;
         }
@@ -501,17 +504,18 @@ namespace perlin::server {
         ax /= alen;
         ay /= alen;
         az /= alen;
-        if (Mob* arrow = server.MobsIn(dimension).SpawnProjectile(
-                projectile::Arrow, posX + dirX * 0.5, posY - 0.1 + dirY * 0.5, posZ + dirZ * 0.5, ax * speed,
-                ay * speed, az * speed, runtimeId, pickup, ammo)) {
-            arrow->crit = charge >= 1.0f;
+        if (const auto arrow = server.MobsIn(dimension).Spawn().projectile(
+                actor::ProjectileType::Arrow, posX + dirX * 0.5, posY - 0.1 + dirY * 0.5, posZ + dirZ * 0.5,
+                ax * speed, ay * speed, az * speed, runtimeId, pickup, ammo)) {
+            if (charge >= 1.0f)
+                arrow.emplace<actor::Critical>();
             if (power > 0)
-                arrow->arrowDamage += 0.5f * static_cast<float>(power) + 0.5f;
-            arrow->punch = punch;
-            arrow->flame = flame > 0;
+                arrow.get<actor::ImpactDamage>().perSpeed += 0.5f * static_cast<float>(power) + 0.5f;
+            if (punch > 0)
+                arrow.emplace<actor::Punch>(punch);
+            if (flame > 0)
+                arrow.emplace<actor::Flame>();
             if (ammo) {
-                arrow->pickupItem = ammo->networkId;
-                arrow->pickupMeta = ammo->meta;
                 if (pickup) {
                     if (--ammo->count == 0)
                         *ammo = {};
@@ -672,18 +676,17 @@ namespace perlin::server {
             const double yr = (yaw + (i == 1 ? -10.0 : i == 2 ? 10.0 : 0.0)) * 3.14159265358979323846 / 180.0;
             const double x = -std::sin(yr) * std::cos(pr), y = -std::sin(pr), z = std::cos(yr) * std::cos(pr);
             const double speed = rocket ? 1.6 : 3.15;
-            auto* shot = server.MobsIn(dimension).SpawnProjectile(
-                rocket ? projectile::Firework : projectile::Arrow, posX + x * 0.5, posY - 0.1 + y * 0.5,
-                posZ + z * 0.5, x * speed, y * speed, z * speed, runtimeId, !rocket && !Creative() && i == 0,
-                &*loaded);
+            const auto shot = server.MobsIn(dimension).Spawn().projectile(
+                rocket ? actor::ProjectileType::Firework : actor::ProjectileType::Arrow, posX + x * 0.5,
+                posY - 0.1 + y * 0.5, posZ + z * 0.5, x * speed, y * speed, z * speed, runtimeId,
+                !rocket && !Creative() && i == 0, &*loaded);
             if (!shot)
                 continue;
             ++spawned;
-            shot->pickupItem = loaded->networkId;
-            shot->pickupMeta = loaded->meta;
             if (!rocket) {
-                shot->pierceRemaining = ranged::Piercing(bow);
-                shot->fixedDamage = 9.0f;
+                if (const int piercing = ranged::Piercing(bow); piercing > 0)
+                    shot.emplace<actor::Piercing>(piercing);
+                shot.get<actor::ImpactDamage>().fixed = 9.0f;
             }
         }
         if (!spawned) {
@@ -723,26 +726,24 @@ namespace perlin::server {
             DamageHeld(1);
             return;
         }
-        auto* shot = server.MobsIn(dimension).SpawnProjectile(
-            projectile::Trident, posX + x * 0.5, posY - 0.1 + y * 0.5, posZ + z * 0.5,
+        ItemStack thrown = held;
+        if (!Creative()) {
+            static thread_local std::mt19937 rng{std::random_device{}()};
+            thrown.damage = static_cast<uint16_t>(thrown.damage + durability::Loss(thrown, 1, false, rng));
+        }
+        const auto shot = server.MobsIn(dimension).Spawn().projectile(
+            actor::ProjectileType::Trident, posX + x * 0.5, posY - 0.1 + y * 0.5, posZ + z * 0.5,
             x * projectile_rules::TridentPower, y * projectile_rules::TridentPower,
-            z * projectile_rules::TridentPower, runtimeId, !Creative());
+            z * projectile_rules::TridentPower, runtimeId, !Creative(), &thrown);
         if (!shot) {
             SendHeldSlot();
             return;
         }
-        auto item = std::make_shared<ItemStack>(held);
-        item->count = 1;
-        item->stackId = 0;
-        if (!Creative()) {
-            static thread_local std::mt19937 rng{std::random_device{}()};
-            item->damage = static_cast<uint16_t>(item->damage + durability::Loss(*item, 1, false, rng));
-        }
-        shot->carriedItem = std::move(item);
-        shot->projectileOwner = StorageId();
-        shot->fixedDamage = 8.0f;
-        shot->loyalty = std::clamp(held.Enchant(31), 0, 3);
-        shot->impaling = std::clamp(held.Enchant(29), 0, 5);
+        shot.get<actor::Shooter>().account = StorageId();
+        shot.get<actor::ImpactDamage>().fixed = projectile_rules::TridentThrowDamage;
+        auto& trident = shot.get<actor::Trident>();
+        trident.loyalty = std::clamp(held.Enchant(31), 0, 3);
+        trident.impaling = std::clamp(held.Enchant(29), 0, 5);
         if (!Creative())
             held = {};
         SendInventory();
@@ -759,33 +760,33 @@ namespace perlin::server {
         if (n == "minecraft:crossbow" && FireCrossbow())
             return true;
         if (n == "minecraft:fishing_rod")
-            return fishing::UseRod(server, *this);
-        int type = -1;
+            return actor::fishing::useRod(server.MobsIn(dimension).World(), *this);
+        using enum actor::ProjectileType;
+        std::optional<actor::ProjectileType> type;
         double speed = 1.5;
         float aimPitch = pitch;
         if (n == "minecraft:snowball")
-            type = projectile::Snowball;
+            type = Snowball;
         else if (n == "minecraft:egg" || n == "minecraft:blue_egg" || n == "minecraft:brown_egg")
-            type = projectile::Egg;
+            type = Egg;
         else if (n == "minecraft:ender_pearl")
-            type = projectile::EnderPearl;
+            type = EnderPearl;
         else if (n == "minecraft:experience_bottle") {
-            type = projectile::XpBottle;
+            type = XpBottle;
             speed = 0.5;
             aimPitch -= 20.0f;
         } else if (n == "minecraft:wind_charge") {
-            type = projectile::WindCharge;
+            type = WindCharge;
             speed = projectile_rules::WindPower;
         } else if (n == "minecraft:splash_potion" || n == "minecraft:lingering_potion") {
-            type = n == "minecraft:splash_potion" ? projectile::SplashPotion : projectile::LingeringPotion;
+            type = n == "minecraft:splash_potion" ? SplashPotion : LingeringPotion;
             speed = 0.5;
             aimPitch -= 20.0f;
         }
-        if (type < 0)
+        if (!type)
             return false;
         const auto now = server.TickCount();
-        if ((type == projectile::EnderPearl && now < pearlReadyAt) ||
-            (type == projectile::WindCharge && now < windReadyAt)) {
+        if ((type == EnderPearl && now < pearlReadyAt) || (type == WindCharge && now < windReadyAt)) {
             SendHeldSlot();
             return true;
         }
@@ -793,18 +794,15 @@ namespace perlin::server {
         const double pitchRad = static_cast<double>(aimPitch) * 3.14159265358979323846 / 180.0;
         const double dirX = -std::sin(yawRad) * std::cos(pitchRad), dirY = -std::sin(pitchRad),
                      dirZ = std::cos(yawRad) * std::cos(pitchRad);
-        auto* shot = server.MobsIn(dimension).SpawnProjectile(
-            type, posX + dirX * 0.3, posY - 0.1 + dirY * 0.3, posZ + dirZ * 0.3, dirX * speed, dirY * speed,
-            dirZ * speed, runtimeId, false,
-            (type == projectile::SplashPotion || type == projectile::LingeringPotion) ? &held : nullptr);
+        const auto shot = server.MobsIn(dimension).Spawn().projectile(
+            *type, posX + dirX * 0.3, posY - 0.1 + dirY * 0.3, posZ + dirZ * 0.3, dirX * speed, dirY * speed,
+            dirZ * speed, runtimeId, false, &held);
         if (!shot) {
             SendHeldSlot();
             return true;
         }
-        if (type == projectile::SplashPotion || type == projectile::LingeringPotion)
-            shot->pickupMeta = held.meta;
-        if (type == projectile::EnderPearl || type == projectile::WindCharge) {
-            const bool wind = type == projectile::WindCharge;
+        if (type == EnderPearl || type == WindCharge) {
+            const bool wind = type == WindCharge;
             const int duration = wind ? 10 : 20;
             (wind ? windReadyAt : pearlReadyAt) = now + duration;
             proto::ClientStartItemCooldownPacket cooldown;

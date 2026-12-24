@@ -192,7 +192,7 @@ namespace perlin::server {
                     continue;
                 if (BlockRegistry::Instance().Name(nearby) == "minecraft:tnt") {
                     ApplyBlock(f.dimension, bx, by, bz, BlockRegistry::kAir);
-                    MobsIn(f.dimension).SpawnPrimedTnt(bx + 0.5, by, bz + 0.5, 80);
+                    MobsIn(f.dimension).Spawn().tnt(bx + 0.5, by, bz + 0.5, 80);
                     continue;
                 }
                 ApplyBlock(f.dimension, bx, by, bz, BlockRegistry::kAir);

@@ -9,7 +9,7 @@ namespace perlin::server::mobs {
         def.health = 40.0f;
         def.speed = 0.25f;
         def.damage = 8.0f;
-        def.flags = mobflag::Hostile;
+        def.flags = mobflag::Hostile | mobflag::FireImmune;
         def.tempt = "";
         def.drops = "rotten_flesh:1:3:1";
         def.families = "zoglin,zoglin_adult,undead,monster,mob";

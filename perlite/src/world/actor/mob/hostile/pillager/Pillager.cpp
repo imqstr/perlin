@@ -13,6 +13,7 @@ namespace perlin::server::mobs {
         def.tempt = "";
         def.drops = "arrow:0:2:1";
         def.families = "pillager,monster,illager,mob";
+        def.held = "minecraft:crossbow";
         registry.Add(def, MobCategory::Hostile);
     }
 }

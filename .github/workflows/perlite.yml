@@ -6,6 +6,7 @@ on:
     paths: &paths
       - perlite/**
       - cmake/CPM.cmake
+      - cmake/EnTT.cmake
       - cmake/PerlinApi*.cmake
       - cmake/PerlinCommon.cmake
       - cmake/PerlinIce.cmake

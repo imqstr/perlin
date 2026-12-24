@@ -9,7 +9,7 @@ namespace perlin::server::mobs {
         def.health = 500.0f;
         def.speed = 0.3f;
         def.damage = 30.0f;
-        def.flags = mobflag::Hostile;
+        def.flags = mobflag::Hostile | mobflag::FireImmune;
         def.tempt = "";
         def.drops = "sculk_catalyst:1:1:1";
         def.families = "warden,monster,mob";

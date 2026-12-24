@@ -13,6 +13,7 @@ namespace perlin::server::mobs {
         def.tempt = "";
         def.drops = "emerald:0:1:1";
         def.families = "vindicator,monster,illager,mob";
+        def.held = "minecraft:iron_axe";
         registry.Add(def, MobCategory::Hostile);
     }
 }

@@ -2,9 +2,11 @@
 #include "world/inventory/RangedWeapons.hpp"
 #include "world/actor/projectile/PotionEffects.hpp"
 #include "world/actor/projectile/ProjectileRules.hpp"
-#include "world/actor/projectile/TridentPersistence.hpp"
+#include "world/actor/projectile/ProjectileKinds.hpp"
+#include "world/actor/storage/TridentStorage.hpp"
 #include "world/actor/projectile/FireworkRules.hpp"
 #include "world/actor/projectile/WeatherRules.hpp"
+#include "world/actor/component/Components.hpp"
 #include <cmath>
 
 using namespace perlin::server;
@@ -146,43 +148,53 @@ int main(int argc, char** argv) {
     const auto* trident = catalog.ItemByName("minecraft:trident");
     CHECK(trident != nullptr);
     if (trident) {
-        Mob thrown;
-        thrown.id = 5000032;
-        thrown.projectile = true;
-        thrown.kind = actorkind::Projectile;
-        thrown.shot = projectile::Trident;
-        thrown.canPickup = true;
-        thrown.projectileOwner = "account_test";
-        thrown.x = 31.25;
-        thrown.y = 64;
-        thrown.z = -9.25;
-        thrown.vy = .1;
-        thrown.returning = true;
-        thrown.spent = true;
-        thrown.age = 40;
-        thrown.carriedItem = std::make_shared<ItemStack>(inv.MakeStack(trident->networkId, 1));
-        thrown.carriedItem->damage = 16;
-        thrown.carriedItem->name = "Named Trident";
-        thrown.carriedItem->enchants = {{31, 3}, {29, 4}};
-        thrown.carriedItem->extraNbt = bow.extraNbt;
-        CHECK(projectile_storage::Saveable(thrown));
-        auto record = projectile_storage::Encode(thrown);
+        ItemStack stack = inv.MakeStack(trident->networkId, 1);
+        stack.damage = 16;
+        stack.name = "Named Trident";
+        stack.enchants = {{31, 3}, {29, 4}};
+        stack.extraNbt = bow.extraNbt;
+        const actor::SavedTrident thrown{.position = {31.25, 64, -9.25},
+                                         .velocity = {0, .1, 0},
+                                         .account = "account_test",
+                                         .stack = stack,
+                                         .age = 40,
+                                         .returning = true,
+                                         .spent = true};
+        entt::registry world;
+        const auto make = [&](const actor::SavedTrident& state) {
+            const entt::handle actor(world, world.create());
+            actor.emplace<actor::ActorId>(uint64_t{5000032});
+            actor.emplace<actor::Position>(state.position);
+            actor.emplace<actor::Velocity>();
+            actor.emplace<actor::Rotation>();
+            actor.emplace<actor::Age>();
+            actor::describeProjectile(actor, actor::ProjectileType::Trident);
+            actor::restoreTrident(actor, state);
+            return actor;
+        };
+        const auto original = make(thrown);
+        CHECK(actor::savesTrident(original));
         std::vector<uint8_t> saved;
-        nbt::Write(record, nbt::Encoding::LittleEndian, saved);
+        nbt::Write(actor::saveTrident(original), nbt::Encoding::LittleEndian, saved);
         nbt::Value parsed;
         CHECK(nbt::Read(saved, nbt::Encoding::LittleEndian, parsed));
-        auto restoredTrident = projectile_storage::Decode(parsed);
-        CHECK(restoredTrident && restoredTrident->carriedItem->Same(*thrown.carriedItem));
-        CHECK(restoredTrident && restoredTrident->id == thrown.id && restoredTrident->owner == 0 &&
-              restoredTrident->projectileOwner == thrown.projectileOwner);
-        CHECK(restoredTrident && restoredTrident->loyalty == 3 && restoredTrident->impaling == 4 &&
-              restoredTrident->returning && restoredTrident->spent);
-        CHECK(restoredTrident && restoredTrident->x == thrown.x && restoredTrident->vy == thrown.vy &&
-              restoredTrident->age == 40);
+        CHECK(parsed.Int("UniqueId") == 5000032);
+        const auto record = actor::readTrident(parsed);
+        CHECK(record);
+        if (record) {
+            const auto restored = make(*record);
+            const auto& state = restored.get<actor::Trident>();
+            const auto& shooter = restored.get<actor::Shooter>();
+            CHECK(restored.get<actor::Recoverable>().stack.Same(stack));
+            CHECK(shooter.id == 0 && shooter.account == thrown.account);
+            CHECK(state.loyalty == 3 && state.impaling == 4 && state.returning && state.spent);
+            CHECK(restored.get<actor::Position>().x == 31.25 && restored.get<actor::Velocity>().y == .1 &&
+                  restored.get<actor::Age>().ticks == 40);
+        }
         parsed.Set("Item", ItemToNbt(inv.main[1], 0));
-        CHECK(!projectile_storage::Decode(parsed));
-        thrown.canPickup = false;
-        CHECK(!projectile_storage::Saveable(thrown));
+        CHECK(!actor::readTrident(parsed));
+        original.remove<actor::Recoverable>();
+        CHECK(!actor::savesTrident(original));
     }
     std::printf("Ranged item persistence, charge, ammo, impact rules: %d failures\n", g_failed);
     return g_failed ? 1 : 0;

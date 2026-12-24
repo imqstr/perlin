@@ -1,15 +1,6 @@
 #include "world/actor/mob/MobRegistry.hpp"
 
 namespace perlin::server::mobs {
-    namespace {
-        class CreeperBehavior : public MobBehavior {
-        public:
-            float ExplosionPower(const Mob&) const override {
-                return 3.0f;
-            }
-        };
-    }
-
     void RegisterCreeper(MobRegistry& registry) {
         MobDef def{};
         def.id = "minecraft:creeper";
@@ -22,6 +13,6 @@ namespace perlin::server::mobs {
         def.tempt = "";
         def.drops = "gunpowder:0:2:1";
         def.families = "creeper,monster,mob";
-        registry.Add(def, MobCategory::Hostile, std::make_unique<CreeperBehavior>());
+        registry.Add(def, MobCategory::Hostile);
     }
 }

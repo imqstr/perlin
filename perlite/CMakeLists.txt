@@ -50,6 +50,7 @@ if(PERLITE_TOP_LEVEL)
     include(PerlinSharedDependencies)
 endif()
 include(PerliteDependencies)
+include(EnTT)
 include(PerlinCommon)
 set(PERLIN_PROTOCOL_CURRENT_ONLY ${PERLITE_TOP_LEVEL})
 include(PerlinProtocol)
@@ -105,24 +106,7 @@ set(PERLITE_SOURCES
     src/server/commands/builtin/PlayerCommands.cpp
     src/server/commands/builtin/ServerCommands.cpp
     src/server/commands/builtin/WorldCommands.cpp
-    src/world/actor/ActorManager.cpp
-    src/world/actor/Explosion.cpp
-    src/world/actor/ai/MobBrain.cpp
-    src/world/actor/ai/MobPhysics.cpp
-    src/world/actor/combat/MobCombat.cpp
-    src/world/actor/mob/AnimalGameplay.cpp
-    src/world/actor/mob/ActorPersistence.cpp
-    src/world/actor/misc/ExperienceOrb.cpp
-    src/world/actor/misc/FallingBlock.cpp
-    src/world/actor/misc/PrimedTnt.cpp
-    src/world/actor/mob/MobRegistry.cpp
-    src/world/actor/mob/VanillaEntities.cpp
     src/world/level/block/VoxelShapes.cpp
-    src/world/actor/mob/VanillaMobs.cpp
-    src/world/actor/projectile/Arrow.cpp
-    src/world/actor/projectile/Fishing.cpp
-    src/world/actor/boss/EnderDragon.cpp
-    src/world/actor/spawn/NaturalSpawner.cpp
     src/world/container/Containers.cpp
     src/world/crafting/Crafter.cpp
     src/world/crafting/RecipeData.cpp
@@ -143,8 +127,8 @@ set(PERLITE_SOURCES
     src/world/loot/Loot.cpp
     src/world/loot/LootData.cpp)
 
-file(GLOB_RECURSE PERLITE_MOB_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/world/actor/mob/*/*/*.cpp")
-list(APPEND PERLITE_SOURCES ${PERLITE_MOB_SOURCES})
+file(GLOB_RECURSE PERLITE_ACTOR_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/world/actor/*.cpp")
+list(APPEND PERLITE_SOURCES ${PERLITE_ACTOR_SOURCES})
 file(GLOB_RECURSE PERLITE_WORLDGEN_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/world/level/levelgen/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/world/level/structure/*.cpp"
@@ -181,7 +165,7 @@ foreach(t perlite_objects ${PERLITE_LIB})
     target_compile_features(${t} PUBLIC cxx_std_23)
     set_target_properties(${t} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
     target_compile_definitions(${t} PRIVATE PERLITE_BUILD_SHARED "PERLITE_DATA_DIR=\"${PERLIN_DATA_DIR}\"")
-    target_link_libraries(${t} PRIVATE perlin_common perlin_protocol miniz)
+    target_link_libraries(${t} PRIVATE perlin_common perlin_protocol miniz EnTT::EnTT)
     if(PERLITE_NETHERNET)
         target_link_libraries(${t} PRIVATE datachannel-static)
         target_compile_definitions(${t} PRIVATE PERLITE_HAS_NETHERNET=1)
@@ -226,7 +210,7 @@ endif()
 if(PERLITE_BUILD_EXE)
     add_executable(perlite src/main/Main.cpp src/main/ServerLog.cpp)
     target_include_directories(perlite PRIVATE src include ${PERLIN_API_INCLUDE_DIRS})
-    target_link_libraries(perlite PRIVATE perlite_core perlin_common perlin_protocol miniz)
+    target_link_libraries(perlite PRIVATE perlite_core perlin_common perlin_protocol miniz EnTT::EnTT)
     if(UNIX AND NOT APPLE)
         target_link_options(perlite PRIVATE $<$<CONFIG:Release>:-s>)
     endif()
