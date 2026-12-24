@@ -879,8 +879,11 @@ void AppPlatform_SDL::Run() {
 #elif defined(SDL_PLATFORM_ANDROID)
         if (isRunning && SDL_WaitEventTimeout(&e, WindowMinimized() ? 50 : pollMs))
             HandleEvent(e);
-#else
+#elif defined(PERLIN_IOS)
         if (isRunning && SDL_WaitEventTimeout(&e, 2))
+            HandleEvent(e);
+#else
+        if (isRunning && SDL_WaitEventTimeout(&e, WindowMinimized() ? 50 : 2))
             HandleEvent(e);
 #endif
     }
