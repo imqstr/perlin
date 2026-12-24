@@ -212,47 +212,40 @@ namespace perlin {
         const std::unordered_map<int32_t, PhysRecord>& Registry() {
             static const std::unordered_map<int32_t, PhysRecord> table = [] {
                 std::unordered_map<int32_t, PhysRecord> t;
-                for (int once = 0; once < 1; once++) {
-                    std::string raw;
-                    if (!resources::Read(resources::path::kBlockPhysics, raw))
-                        continue;
-                    std::vector<uint8_t> d(raw.begin(), raw.end());
-                    if (d.size() < 8 || std::memcmp(d.data(), "PHY1", 4) != 0)
-                        continue;
+                resources::Use(resources::path::kBlockPhysics, [&](std::string_view d) {
+                    if (d.size() < 8 || !d.starts_with("PHY1"))
+                        return;
                     uint32_t count;
                     std::memcpy(&count, d.data() + 4, 4);
                     size_t p = 8;
                     auto have = [&](size_t k) {
                         return p + k <= d.size();
                     };
+                    t.reserve(std::min<size_t>(count, d.size() / 23));
                     for (uint32_t i = 0; i < count && have(22); i++) {
                         int32_t hash;
                         PhysRecord r;
-                        float hs, vs, fh;
                         std::memcpy(&hash, &d[p], 4);
-                        r.flags = d[p + 4];
-                        r.surface = d[p + 5];
+                        r.flags = static_cast<uint8_t>(d[p + 4]);
+                        r.surface = static_cast<uint8_t>(d[p + 5]);
                         std::memcpy(&r.friction, &d[p + 6], 4);
-                        std::memcpy(&hs, &d[p + 10], 4);
-                        std::memcpy(&vs, &d[p + 14], 4);
-                        std::memcpy(&fh, &d[p + 18], 4);
                         p += 22;
                         if (!have(1))
                             break;
-                        const int nb = d[p++];
-                        if (!have(static_cast<size_t>(nb) * 24))
+                        const size_t boxes = static_cast<uint8_t>(d[p++]);
+                        if (!have(boxes * 24))
                             break;
-                        for (int b = 0; b < nb; b++, p += 24) {
+                        r.boxes.reserve(boxes);
+                        for (size_t b = 0; b < boxes; b++, p += 24) {
                             float v[6];
-                            std::memcpy(v, &d[p], 24);
+                            std::memcpy(v, d.data() + p, 24);
                             r.boxes.push_back({v[0], v[1], v[2], v[3], v[4], v[5]});
                         }
                         t.emplace(hash, std::move(r));
                     }
                     std::printf("[physics] block registry: %zu records from %s\n", t.size(),
                                 "embedded block_physics.bin");
-                    break;
-                }
+                });
                 if (t.empty())
                     std::printf("[physics] block_physics.bin not found; using heuristic collision shapes\n");
                 return t;
