@@ -666,7 +666,7 @@ namespace perlin {
         if (palette.Registry().Name(placed) != palette.Registry().Name(held) ||
             palette.InternRuntime(runtime) != placed)
             return false;
-        const auto other = OtherHalfOf(placed);
+        const auto other = OtherHalfOf(palette.Registry(), placed);
         if (!other)
             return PredictPlaceState(x, y, z, runtime, true);
         const auto [dx, dy, dz] = other->offset;
@@ -680,7 +680,7 @@ namespace perlin {
 
     uint16_t bedrock::Interactions::PlacedState(int32_t heldRuntimeId, int face, const float click[3]) const {
         auto& palette = game.Palette();
-        const auto& registry = palette.Registry();
+        auto& registry = palette.Registry();
         const uint16_t held = palette.InternRuntime(heldRuntimeId);
         const std::string name = registry.Name(held);
         if (!name.starts_with("minecraft:") || face < 0 || face > 5 || !std::isfinite(click[1]))
@@ -690,7 +690,7 @@ namespace perlin {
         if (!turnsWhenPlaced(name, registry.States(held)))
             return 0;
         const auto& pose = game.Movement().pose;
-        return OrientedState(held, {face, click[1], pose.yaw, pose.pitch});
+        return OrientedState(registry, held, {face, click[1], pose.yaw, pose.pitch});
     }
 
     bool bedrock::Interactions::PredictPlaceState(int x, int y, int z, int32_t heldRuntimeId, bool resolved) {

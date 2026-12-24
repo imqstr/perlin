@@ -5,6 +5,8 @@
 #include <optional>
 
 namespace perlin {
+    class BlockRegistry;
+
     // The face a block is placed against, where it was clicked and how the player looks.
     struct PlacementAim {
         int face = 1;
@@ -19,10 +21,10 @@ namespace perlin {
     };
 
     // The states a block takes when it is placed, as the client predicts them.
-    uint16_t OrientedState(uint16_t base, const PlacementAim& aim);
+    uint16_t OrientedState(BlockRegistry& registry, uint16_t base, const PlacementAim& aim);
     // The horizontal face towards which a player with this yaw looks.
     int Looking(float yaw);
-    std::optional<OtherHalf> OtherHalfOf(uint16_t block);
+    std::optional<OtherHalf> OtherHalfOf(BlockRegistry& registry, uint16_t block);
     // Only the lower half of a door knows whether it is open, so the rest of the state may differ.
-    bool IsOtherHalf(uint16_t block, const OtherHalf& half);
+    bool IsOtherHalf(const BlockRegistry& registry, uint16_t block, const OtherHalf& half);
 }

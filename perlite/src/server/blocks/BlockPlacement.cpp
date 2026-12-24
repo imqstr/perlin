@@ -139,12 +139,13 @@ namespace perlin::server {
 
     bool BlockPlacement::PlaceNew(Session& by, const BlockPos& at, uint16_t base, const PlacementAim& aim,
                                   const CatalogItem& item) {
-        const uint16_t block = rails.ShapeFor(at, OrientedState(base, aim));
+        auto& registry = BlockRegistry::Instance();
+        const uint16_t block = rails.ShapeFor(at, OrientedState(registry, base, aim));
         if (!Known(block))
             return false;
         // All of it is checked before anything is written. Each half counts as there for the other.
         std::vector<PlannedBlock> planned{{at, block, KeepsWater(at, block)}};
-        if (const auto other = OtherHalfOf(block)) {
+        if (const auto other = OtherHalfOf(registry, block)) {
             const BlockPos beside = at.Offset(other->offset);
             planned.push_back({beside, other->block, KeepsWater(beside, other->block)});
         }

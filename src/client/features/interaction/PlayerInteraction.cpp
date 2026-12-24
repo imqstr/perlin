@@ -479,7 +479,7 @@ namespace perlin::interaction {
             return; // Java server supplies changes to dependent blocks.
         }
         auto& level = live.NetLevel();
-        const auto otherHalf = OtherHalfOf(level.GetBlock(x, y, z));
+        const auto otherHalf = OtherHalfOf(blockPalette.Registry(), level.GetBlock(x, y, z));
         level.SetBlock(x, y, z, 0);
         level.PrioritizeBreak(x, z);
         std::vector<std::pair<glm::ivec3, uint16_t>> gone;
@@ -490,7 +490,8 @@ namespace perlin::interaction {
         if (otherHalf) {
             const auto [dx, dy, dz] = otherHalf->offset;
             const glm::ivec3 at{x + dx, y + dy, z + dz};
-            if (const uint16_t there = level.GetBlock(at.x, at.y, at.z); IsOtherHalf(there, *otherHalf))
+            if (const uint16_t there = level.GetBlock(at.x, at.y, at.z);
+                IsOtherHalf(blockPalette.Registry(), there, *otherHalf))
                 clear(at, there);
         }
         for (int up = 1; up <= 4; up++) {
