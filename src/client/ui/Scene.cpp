@@ -10,12 +10,21 @@
 #include <string_view>
 
 namespace perlin::ui {
-    SceneNode& SceneBuilder::Add(SceneNode node) {
-        Current().push_back(std::move(node));
-        return Current().back();
+    SceneNode& SceneBuilder::Add(SceneNode&& node) {
+        return Current().emplace_back(std::move(node));
     }
 
-    SceneNode& SceneBuilder::Begin(SceneNode node) {
+    SceneNode& SceneBuilder::Add(const SceneNode& node) {
+        return Current().emplace_back(node);
+    }
+
+    SceneNode& SceneBuilder::Begin() {
+        SceneNode& added = Add();
+        stack.push_back(&added.children);
+        return added;
+    }
+
+    SceneNode& SceneBuilder::Begin(SceneNode&& node) {
         SceneNode& added = Add(std::move(node));
         stack.push_back(&added.children);
         return added;

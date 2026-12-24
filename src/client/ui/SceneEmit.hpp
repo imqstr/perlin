@@ -69,9 +69,8 @@ namespace perlin::ui {
         SceneWriter(const SceneWriter&) = delete;
         SceneWriter& operator=(const SceneWriter&) = delete;
 
-        void Image(float ax, float ay, float w, float h, int z, const std::string& texture,
-                   const ImageStyle& style);
-        void Item(float ax, float ay, float w, float h, int z, const std::string& itemKey, float alpha = 1.0f,
+        void Image(float ax, float ay, float w, float h, int z, std::string texture, const ImageStyle& style);
+        void Item(float ax, float ay, float w, float h, int z, std::string itemKey, float alpha = 1.0f,
                   bool glint = false);
         void Rect(float ax, float ay, float w, float h, int z, float r, float g, float b, float a);
         void Text(float ax, float ay, float w, float h, int z, const std::vector<std::string>& lines,
@@ -312,6 +311,7 @@ namespace perlin::ui {
         std::unordered_map<std::string, std::string> elements;
         const LNode* grouped = nullptr;
 
+        size_t lastNodes = 0;
         std::unordered_map<std::string, CustomRenderer> renderers;
         std::vector<std::string> unknown;
     };

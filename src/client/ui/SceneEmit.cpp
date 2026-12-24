@@ -57,7 +57,7 @@ namespace perlin::ui {
         }
     }
 
-    void SceneWriter::Image(float ax, float ay, float w, float h, int z, const std::string& texture,
+    void SceneWriter::Image(float ax, float ay, float w, float h, int z, std::string texture,
                             const ImageStyle& st) {
         drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
@@ -65,14 +65,14 @@ namespace perlin::ui {
         if (w <= 0 || h <= 0)
             return;
         count++;
-        SceneNode n;
+        SceneNode& n = Builder().Add();
         n.kind = SceneNode::Image;
         n.x = ax;
         n.y = ay;
         n.w = w;
         n.h = h;
         n.z = std::to_string(z);
-        n.src = texture;
+        n.src = std::move(texture);
         n.bilinear = st.bilinear;
         n.grayscale = st.grayscale;
         if (st.u != 0 || st.v != 0 || st.uw >= 0 || st.vh >= 0)
@@ -101,7 +101,6 @@ namespace perlin::ui {
         if (st.cursorEffect)
             n.cls = "cursor-effect";
         n.id = st.id;
-        Builder().Add(std::move(n));
     }
 
     void SceneWriter::Gradient(float ax, float ay, float w, float h, int z, bool vertical, const float c1[4],
@@ -120,7 +119,7 @@ namespace perlin::ui {
             return std::string(buf);
         };
         count++;
-        SceneNode n;
+        SceneNode& n = Builder().Add();
         n.kind = SceneNode::Gradient;
         n.x = ax;
         n.y = ay;
@@ -129,14 +128,13 @@ namespace perlin::ui {
         n.z = std::to_string(z);
         n.decorator =
             std::string(vertical ? "vertical" : "horizontal") + "-gradient(" + hex(c1) + " " + hex(c2) + ")";
-        Builder().Add(std::move(n));
     }
 
     void SceneWriter::Link(float ax, float ay, float w, float h, int z, const std::string& command) {
         ax -= ox;
         ay -= oy;
         count++;
-        SceneNode n;
+        SceneNode& n = Builder().Add();
         n.kind = SceneNode::Link;
         n.cls = "link";
         n.id = "link:" + command;
@@ -145,14 +143,13 @@ namespace perlin::ui {
         n.w = w;
         n.h = h;
         n.z = std::to_string(z);
-        Builder().Add(std::move(n));
     }
 
     SceneNode& SceneWriter::BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
                                      const std::string& id, bool clip, float scroll, const BoxSound& sound,
                                      bool inheritedClip, std::string_view animatedWidgetPath) {
         count++;
-        SceneNode n;
+        SceneNode& n = Builder().Begin();
         n.kind = SceneNode::Box;
         n.cls = cls;
         n.inheritedClip = inheritedClip;
@@ -168,16 +165,15 @@ namespace perlin::ui {
         n.w = w;
         n.h = h;
         n.z = z == kAutoZ ? "auto" : std::to_string(z);
-        SceneNode& box = Builder().Begin(std::move(n));
         origins.emplace_back(ox, oy);
         ox = ax;
         oy = ay + scroll;
-        return box;
+        return n;
     }
 
     void SceneWriter::BeginLayer(int z, const std::string& layer) {
         count++;
-        SceneNode n;
+        SceneNode& n = Builder().Begin();
         n.kind = SceneNode::Box;
         n.layer = layer;
         n.x = -ox;
@@ -185,7 +181,6 @@ namespace perlin::ui {
         n.w = 0;
         n.h = 0;
         n.z = std::to_string(z);
-        Builder().Begin(std::move(n));
         origins.emplace_back(ox, oy);
         ox = 0;
         oy = 0;
@@ -229,25 +224,24 @@ namespace perlin::ui {
         Image(ax, ay, w, h, z, "mc:white", st);
     }
 
-    void SceneWriter::Item(float ax, float ay, float w, float h, int z, const std::string& itemKey,
-                           float alpha, bool glint) {
+    void SceneWriter::Item(float ax, float ay, float w, float h, int z, std::string itemKey, float alpha,
+                           bool glint) {
         drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
         count++;
-        SceneNode n;
+        SceneNode& n = Builder().Add();
         n.kind = SceneNode::Item;
         n.x = ax;
         n.y = ay;
         n.w = w;
         n.h = h;
         n.z = std::to_string(z);
-        n.key = itemKey;
+        n.key = std::move(itemKey);
         if (alpha != 1.0f)
             n.alpha = Num(alpha);
         if (glint)
             n.glint = "1";
-        Builder().Add(std::move(n));
     }
 
     void SceneWriter::Text(float ax, float ay, float w, float h, int z, const std::vector<std::string>& lines,
@@ -266,7 +260,7 @@ namespace perlin::ui {
                  ? std::max(9.0f * st.scale, TenFont::Instance(st.font).CellHeight(st.scale))
                  : 10.0f * st.scale) +
             st.linePadding;
-        SceneNode n;
+        SceneNode& n = Builder().Add();
         n.kind = SceneNode::Text;
         n.cls = st.font == FontKind::Ten ? "t ten" : "t";
         if (st.outline)
@@ -302,7 +296,6 @@ namespace perlin::ui {
                     carry = ActiveCodes(carry);
             }
         }
-        Builder().Add(std::move(n));
     }
 
     namespace {
@@ -410,7 +403,7 @@ namespace perlin::ui {
         st.grayscale = n.Bool("grayscale", false);
         if (st.alpha <= 0.0f)
             return;
-        out.Image(n.ax, n.ay, n.w, n.h, n.layer, texture, st);
+        out.Image(n.ax, n.ay, n.w, n.h, n.layer, std::move(texture), st);
     }
 
     void SceneEmitter::EmitLabel(const LNode& n, SceneWriter& out) {
@@ -1442,6 +1435,7 @@ namespace perlin::ui {
         pointerActions.clear();
         sliderTracks.clear();
         SceneWriter writer;
+        writer.Nodes().reserve(lastNodes);
         unknown.clear();
         slotHoverText.clear();
         viewportName.clear();
@@ -1486,13 +1480,12 @@ namespace perlin::ui {
         auto& out = result.scene.nodes;
         auto& first = layout == EmitLayout::Screen ? chat : hud;
         auto& second = layout == EmitLayout::Screen ? hud : chat;
-        if (out.empty() && (first.empty() || second.empty())) {
-            out = std::move(first.empty() ? second : first);
-        } else {
-            out.reserve(out.size() + first.size() + second.size());
-            kit::Append(out, first);
+        out = std::move(first.empty() ? second : first);
+        if (!second.empty()) {
+            out.reserve(out.size() + second.size());
             kit::Append(out, second);
         }
+        lastNodes = out.size();
         for (auto& [name, list] : sec)
             if (name != "chat_lines" && name != "chat_scroll" && name != "chat_input" && name != "chat_top" &&
                 name != "chat_top_doll")

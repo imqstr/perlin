@@ -133,8 +133,13 @@ namespace perlin::ui {
             stack.push_back(&root);
         }
 
-        SceneNode& Add(SceneNode node);
-        SceneNode& Begin(SceneNode node);
+        SceneNode& Add() {
+            return Current().emplace_back();
+        }
+        SceneNode& Add(SceneNode&& node);
+        SceneNode& Add(const SceneNode& node);
+        SceneNode& Begin();
+        SceneNode& Begin(SceneNode&& node);
         void End();
         int Depth() const {
             return static_cast<int>(stack.size()) - 1;
