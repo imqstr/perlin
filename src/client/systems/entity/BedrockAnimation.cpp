@@ -362,8 +362,7 @@ namespace perlin::entity::bedrock {
 
     glm::dvec3 SleepingAnchor(glm::ivec3 bedHead, bool strawBed) {
         constexpr double eyeOffset = 0.2;
-        constexpr double modelOffset = 1.0 / 128.0;
-        return SleepingEye(bedHead, strawBed) + glm::dvec3(0, modelOffset - eyeOffset, 0);
+        return SleepingEye(bedHead, strawBed) - glm::dvec3(0, eyeOffset, 0);
     }
 
     CameraPose SleepingCamera(glm::ivec3 bedHead, int direction, bool strawBed, float seconds) {

@@ -390,7 +390,8 @@ namespace perlin::entity {
         v.hurtTimer = std::max(0.0f, v.hurtTimer - dt);
         bool deathPoof = false;
         if (e.dying) {
-            v.deathFall = look == PlayerLook::Java ? 90.0f : v.traits.bedrockDeathFall;
+            // Bedrock corpses fall to their left.
+            v.deathFall = look == PlayerLook::Java ? 90.0f : -v.traits.bedrockDeathFall;
             v.deathSeconds = v.deathFall == 0.0f ? 10.0f : 1.0f;
             const bool fallen = v.deathTime >= v.deathSeconds;
             v.deathTime = std::min(v.deathTime + dt, v.deathSeconds);

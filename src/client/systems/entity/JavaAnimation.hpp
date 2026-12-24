@@ -9,6 +9,11 @@ namespace perlin::entity::java {
     inline float Turn(float a, float b, float t) {
         return a + math::WrapDegrees(b - a) * t;
     }
+    // How far a corpse has tipped over, from 0 to 1.
+    inline float Fallen(float seconds) {
+        return std::min(1.0f, std::sqrt(std::max(0.0f, (seconds * 20.0f - 1.0f) / 20.0f * 1.6f)));
+    }
+
     inline float PlayerBodyPitch(bool sleeping, float glideTime, float pitch) {
         const float glideProgress = std::clamp(glideTime * 2.0f, 0.0f, 1.0f);
         return (sleeping ? -90.0f : 0.0f) - glideProgress * glideProgress * (90.0f + pitch);

@@ -839,14 +839,10 @@ namespace perlin::attachable {
             if (!pose.entityRelativeRotation)
                 return parent * local;
 
+            // Neither the turn nor the size of the parents reaches this bone.
             const glm::mat3 entityBasis = rootParent ? glm::mat3(*rootParent) : glm::mat3(1);
-            const glm::mat3 inherited =
-                rootParent ? glm::inverse(entityBasis) * glm::mat3(parent) : glm::mat3(parent);
-            const glm::vec3 scale(glm::length(inherited[0]), glm::length(inherited[1]),
-                                  glm::length(inherited[2]));
             const glm::vec3 pivot(parent * glm::vec4(bone.pivot + pose.position, 1));
-            const glm::mat4 orientation(entityBasis * glm::mat3(local));
-            return glm::translate(glm::mat4(1), pivot) * glm::scale(orientation, scale) *
+            return glm::translate(glm::mat4(1), pivot) * glm::mat4(entityBasis * glm::mat3(local)) *
                    glm::translate(glm::mat4(1), -bone.pivot);
         }
     }

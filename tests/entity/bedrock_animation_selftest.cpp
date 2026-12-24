@@ -417,7 +417,7 @@ TEST_F(BedrockAnimationTest, SleepingPose) {
     const auto straw = bedrock::SleepingAnchor({-2, 64, 5}, true);
     EXPECT_EQ(anchor.x, -1.5) << "bed and straw bed use their native sleeping heights above the block";
     EXPECT_EQ(anchor.z, 5.5);
-    EXPECT_NEAR(static_cast<float>(anchor.y - 64), 0.7140625f, 0.0001f);
+    EXPECT_NEAR(static_cast<float>(anchor.y - 64), 0.70625f, 0.0001f);
     EXPECT_NEAR(static_cast<float>(anchor.y - straw.y), 5.0f / 16, 0.0001f);
     EXPECT_FALSE(bedrock::JavaPlayerPose(sleepingView, 0, false).contains("root"))
         << "Java actors retain their existing sleeping pose";

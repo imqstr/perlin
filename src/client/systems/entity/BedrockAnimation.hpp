@@ -54,6 +54,8 @@ namespace perlin::entity::bedrock {
     glm::dvec3 SleepingAnchor(glm::ivec3 bedHead, bool strawBed);
     CameraPose SleepingCamera(glm::ivec3 bedHead, int direction, bool strawBed, float seconds);
     float SleepingFade(float seconds);
+    // Every model stands an eighth of a pixel above the ground.
+    inline constexpr float kModelLift = 0.125f;
     glm::mat4 RiptideTransform(float pitch, double lifeTicks);
     std::vector<attachable::Quad> RiptideEffect(double lifeTicks);
     struct SwimBlend {

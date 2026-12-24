@@ -134,6 +134,7 @@ namespace perlin::entity {
                 static_cast<float>(-std::atan2(d.y, std::max(flat, 1e-6)) * 180.0 / 3.14159265358979);
         }
         const bool mirrored = !fpModel;
+        const bool classicLook = anim::ClassicThirdPerson(in.bedrockAnimations);
         const float rotation = fpModel ? 180.0f : faceCamera ? -toCameraYaw : -v.yaw;
         const glm::mat4 mirrorZ =
             mirrored ? glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, -1.0f)) : glm::mat4(1.0f);
@@ -144,10 +145,7 @@ namespace perlin::entity {
             glm::rotate(glm::mat4(1.0f), rotation * kDeg, glm::vec3(0, 1, 0)) * tilt * mirrorZ;
         glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(v.pos)) * orientation;
         if (v.deathTime > 0.0f && v.deathFall != 0.0f) {
-            const float t = v.deathTime * 20.0f;
-            const float f = std::min(std::sqrt(std::max(0.0f, (t - 1.0f) / 20.0f * 1.6f)), 1.0f);
-            model = glm::translate(model, glm::vec3(0, 0.0f, 0));
-            model = glm::rotate(model, f * v.deathFall * kDeg, glm::vec3(0, 0, 1));
+            model = glm::rotate(model, java::Fallen(v.deathTime) * v.deathFall * kDeg, glm::vec3(0, 0, 1));
         }
         const bool bedrockSleep = nativeActions && !v.fp && e.sleeping && e.bedDirection >= 0;
         const bool riptide = nativeActions && !v.fp && e.Has(flag::SpinAttack);
@@ -182,12 +180,14 @@ namespace perlin::entity {
         }
         if (look.lodges) {
             model = motion::OrientModel(model, e.type, v.pitch, scale, e.javaEdition);
-            if (anim::ClassicThirdPerson(in.bedrockAnimations) && e.arrowShakeTicks > 0)
+            if (classicLook && e.arrowShakeTicks > 0)
                 model = glm::rotate(model, classic::ArrowShake(e.arrowShakeTicks - in.partialTick) * kDeg,
                                     glm::vec3(1, 0, 0));
         }
         model = glm::scale(model,
                            glm::vec3(scale / 16.0f) * (style ? style->scale : glm::vec3(1.0f)) * v.axisScale);
+        if (!classicLook)
+            model = glm::translate(model, glm::vec3(0.0f, bedrock::kModelLift, 0.0f));
         glm::vec3 light(1.0f);
         if (in.light)
             light = in.light(v.pos + glm::dvec3(0.0, 1.0, 0.0));
