@@ -665,3 +665,38 @@ TEST(GuardianEye, FollowsItsTarget) {
     guardian.targetEye = glm::dvec3(0, 0, 10);
     EXPECT_NEAR(ask("eye_target_x_rotation"), 0.0, 1e-3);
 }
+
+TEST_F(VanillaMobs, EveryBoatHasItsWoodAndItsShape) {
+    const std::vector<std::string> woods{"oak",      "spruce", "birch",  "jungle",  "acacia", "darkoak",
+                                         "mangrove", "bamboo", "cherry", "paleoak", "poplar"};
+    for (const std::string type : {"boat", "chest_boat"}) {
+        const auto& def = Pack::instance().mob(type);
+        for (size_t wood = 0; wood < woods.size(); ++wood) {
+            SCOPED_TRACE(type + " " + woods[wood]);
+            Stage stage(type);
+            stage.tracker.SetVariant(Stage::id, static_cast<int>(wood), {}, {});
+            stage.run(0.1);
+            ASSERT_EQ(stage.layers.size(), 1u);
+            EXPECT_EQ(stage.layers[0].texture, def.textures.at(woods[wood]));
+            // A root, the hull or the two layers of a raft, two paddles and the three parts of a chest.
+            EXPECT_EQ(stage.layers[0].bones.size(),
+                      1u + (woods[wood] == "bamboo" ? 2u : 5u) + 2u + (type == "chest_boat" ? 3u : 0u));
+        }
+    }
+}
+
+TEST_F(VanillaMobs, PaddlesReachIntoTheWater) {
+    auto& geometries = Pack::instance().assets().geometries;
+    for (const std::string id :
+         {"geometry.boat", "geometry.chest_boat", "geometry.raft", "geometry.chest_raft"}) {
+        const auto* boat = geometries.Find(id);
+        ASSERT_TRUE(boat) << id;
+        for (const auto& bone : boat->bones) {
+            if (!bone.name.starts_with("paddle_"))
+                continue;
+            ASSERT_EQ(bone.cubes.size(), 2u);
+            const auto &handle = bone.cubes[0], &blade = bone.cubes[1];
+            EXPECT_EQ(blade.origin.z, handle.origin.z + 13.0f) << id << " " << bone.name;
+        }
+    }
+}

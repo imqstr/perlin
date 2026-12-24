@@ -270,29 +270,74 @@ namespace perlin::entity {
     }
 
     namespace {
+        // The game builds its boats and rafts itself, so the pack has no model of them.
         const char* kBuiltinGeometry = R"GEO({
   "format_version": "1.8.0",
   "geometry.boat": {
     "texturewidth": 128, "textureheight": 64,
     "bones": [
       {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
-      {"name": "bottom", "parent": "root", "pivot": [0, 3, 1], "rotation": [90, 0, 0],
-       "cubes": [{"origin": [-14, -4, -2], "size": [28, 16, 3], "uv": [0, 0]}]},
-      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 270, 0],
-       "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
-      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 90, 0],
-       "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
-      {"name": "right", "parent": "root", "pivot": [0, 2, -9], "rotation": [0, 180, 0],
-       "cubes": [{"origin": [-14, 3, -10], "size": [28, 6, 2], "uv": [0, 35]}]},
-      {"name": "left", "parent": "root", "pivot": [0, 2, 9],
-       "cubes": [{"origin": [-14, 3, 8], "size": [28, 6, 2], "uv": [0, 43]}]},
-      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5],
-       "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-4.001, 8, 17], "size": [1, 6, 7], "uv": [62, 20]}]},
-      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5],
-       "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-4.001, 8, -24], "size": [1, 6, 7], "uv": [62, 20]}]}
+      {"name": "bottom", "parent": "root", "pivot": [0, 3, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -4, -2], "size": [28, 16, 3], "uv": [0, 0]}]},
+      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 270, 0], "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
+      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 90, 0], "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
+      {"name": "right", "parent": "root", "pivot": [0, 2, -9], "rotation": [0, 180, 0], "cubes": [{"origin": [-14, 3, -10], "size": [28, 6, 2], "uv": [0, 35]}]},
+      {"name": "left", "parent": "root", "pivot": [0, 2, 9], "cubes": [{"origin": [-14, 3, 8], "size": [28, 6, 2], "uv": [0, 43]}]},
+      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [62, 0]}]},
+      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [62, 20]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [62, 20]}]}
+    ]
+  },
+  "geometry.chest_boat": {
+    "texturewidth": 128, "textureheight": 128,
+    "bones": [
+      {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
+      {"name": "bottom", "parent": "root", "pivot": [0, 3, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -4, -2], "size": [28, 16, 3], "uv": [0, 0]}]},
+      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 270, 0], "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
+      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 90, 0], "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
+      {"name": "right", "parent": "root", "pivot": [0, 2, -9], "rotation": [0, 180, 0], "cubes": [{"origin": [-14, 3, -10], "size": [28, 6, 2], "uv": [0, 35]}]},
+      {"name": "left", "parent": "root", "pivot": [0, 2, 9], "cubes": [{"origin": [-14, 3, 8], "size": [28, 6, 2], "uv": [0, 43]}]},
+      {"name": "chest_bottom", "parent": "root", "pivot": [2, 11, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [-10, 3, -6], "size": [12, 8, 12], "uv": [0, 76]}]},
+      {"name": "chest_lid", "parent": "root", "pivot": [14, 10, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [2, 10, -18], "size": [12, 5, 12], "uv": [0, 59], "inflate": 0.01}]},
+      {"name": "chest_lock", "parent": "root", "pivot": [16, 10, 0], "rotation": [0, 270, 0], "cubes": [{"origin": [15, 8, -15], "size": [2, 4, 1], "uv": [0, 59]}]},
+      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [62, 0]}]},
+      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [62, 20]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [62, 20]}]}
+    ]
+  },
+  "geometry.raft": {
+    "texturewidth": 128, "textureheight": 64,
+    "bones": [
+      {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
+      {"name": "bottom_above", "parent": "root", "pivot": [0, 8, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -3], "size": [28, 20, 4], "uv": [0, 0]}]},
+      {"name": "bottom_below", "parent": "root", "pivot": [0, 4, 3], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -1], "size": [28, 16, 4], "uv": [0, 0]}]},
+      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [0, 24]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [0, 24]}]},
+      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [40, 24]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [40, 24]}]}
+    ]
+  },
+  "geometry.chest_raft": {
+    "texturewidth": 128, "textureheight": 128,
+    "bones": [
+      {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
+      {"name": "bottom_above", "parent": "root", "pivot": [0, 8, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -3], "size": [28, 20, 4], "uv": [0, 0]}]},
+      {"name": "bottom_below", "parent": "root", "pivot": [0, 4, 3], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -1], "size": [28, 16, 4], "uv": [0, 0]}]},
+      {"name": "chest_bottom", "parent": "root", "pivot": [2, 16, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [-10, 8, -6], "size": [12, 8, 12], "uv": [0, 76]}]},
+      {"name": "chest_lid", "parent": "root", "pivot": [14, 15, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [2, 15, -18], "size": [12, 5, 12], "uv": [0, 59], "inflate": 0.01}]},
+      {"name": "chest_lock", "parent": "root", "pivot": [16, 15, 0], "rotation": [0, 270, 0], "cubes": [{"origin": [15, 13, -15], "size": [2, 4, 1], "uv": [0, 59]}]},
+      {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [0, 24]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [0, 24]}]},
+      {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [40, 24]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [40, 24]}]}
     ]
   }
 })GEO";
+        const char* kBoatController = R"RC({
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.perlin_boat": {
+      "arrays": {"textures": {"Array.woods": ["Texture.oak", "Texture.spruce", "Texture.birch", "Texture.jungle",
+        "Texture.acacia", "Texture.darkoak", "Texture.mangrove", "Texture.bamboo", "Texture.cherry",
+        "Texture.paleoak", "Texture.poplar"]}},
+      "geometry": "query.variant == 7 ? Geometry.raft : Geometry.default",
+      "textures": ["Array.woods[query.variant]"]
+    }
+  }
+})RC";
     }
 
     namespace {
@@ -384,10 +429,37 @@ namespace perlin::entity {
         }
     }
 
+    namespace {
+        void AddDefaultController(const std::string& id, ClientEntityDef& def) {
+            if (!def.renderControllers.empty() || def.geometries.empty())
+                return;
+            static const std::unordered_map<std::string_view, const char*> rafts{
+                {"minecraft:boat", "geometry.raft"}, {"minecraft:chest_boat", "geometry.chest_raft"}};
+            const auto raft = rafts.find(id);
+            const auto wood = def.textures.find("default");
+            if (raft != rafts.end() && wood != def.textures.end()) {
+                // Older packs do not have every wood.
+                for (const char* name : {"oak", "spruce", "birch", "jungle", "acacia", "darkoak", "mangrove",
+                                         "bamboo", "cherry", "paleoak", "poplar"})
+                    def.textures.try_emplace(name, wood->second);
+                def.geometries.emplace("raft", raft->second);
+                def.renderControllers.push_back({"controller.render.perlin_boat", nullptr});
+            } else {
+                def.renderControllers.push_back({"controller.render.perlin_implicit_default", nullptr});
+            }
+        }
+    }
+
     void EntityAssets::LoadAll() {
         const auto start = std::chrono::steady_clock::now();
         std::string text;
         geometries.Load(kBuiltinGeometry);
+        {
+            Json boats;
+            std::string error;
+            if (Json::Parse(kBoatController, boats, error))
+                ParseRenderControllers(boats, controllers);
+        }
         for (const fs::path& p : JsonFiles(fs::path(root) / "models" / "entity"))
             if (file::Read(p, text))
                 geometries.Load(text);
@@ -489,8 +561,7 @@ namespace perlin::entity {
             }
         }
         for (auto& [id, def] : entities)
-            if (def.renderControllers.empty() && !def.geometries.empty())
-                def.renderControllers.push_back({"controller.render.perlin_implicit_default", nullptr});
+            AddDefaultController(id, def);
         for (const auto& [id, def] : entities)
             for (const auto& ref : def.renderControllers)
                 if (!controllers.contains(ref.id)) {
@@ -573,8 +644,7 @@ namespace perlin::entity {
                 Log("entity", "cannot parse {}: {}", p.string(), error);
         }
         for (auto& [id, def] : entities)
-            if (def.renderControllers.empty() && !def.geometries.empty())
-                def.renderControllers.push_back({"controller.render.perlin_implicit_default", nullptr});
+            AddDefaultController(id, def);
         for (const auto& [id, def] : entities)
             for (const auto& ref : def.renderControllers)
                 if (!controllers.contains(ref.id)) {
