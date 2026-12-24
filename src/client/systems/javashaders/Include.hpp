@@ -34,16 +34,29 @@ namespace perlin::jshader {
         std::string error;
     };
 
+    // One file of the pack with its options applied; every include directive is cut out of the text.
+    struct IncludeFile {
+        struct Include {
+            size_t at;
+            int line;
+            std::string path;
+        };
+        std::string path;
+        std::string text;
+        std::vector<Include> includes;
+        bool found = false;
+    };
+
     struct IncludeContext {
         const PackSource* pack = nullptr;
         const OptionValues* overrides = nullptr;
         std::vector<ShaderOption>* options = nullptr;
         std::set<std::string> seenOptionKeys;
         const std::map<std::string, std::vector<std::string>>* declaredValues = nullptr;
+        std::map<std::string, IncludeFile> files;
     };
 
     ExpandedSource ExpandIncludes(IncludeContext& ctx, const std::string& path);
     void ScanOptionsInText(IncludeContext& ctx, const std::string& path, const std::string& text,
                            bool nested = false);
-    ExpandedSource ExpandIncludesText(IncludeContext& ctx, const std::string& path, const std::string& text);
 }

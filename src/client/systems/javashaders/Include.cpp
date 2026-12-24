@@ -1,8 +1,10 @@
 #include "client/systems/javashaders/Include.hpp"
+#include "client/systems/javashaders/Lines.hpp"
 #include "util/Strings.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <sstream>
 #include <string_view>
 
@@ -128,18 +130,24 @@ namespace perlin::jshader {
             ctx.options->push_back(std::move(opt));
         }
 
-        std::string ApplyOptions(IncludeContext& ctx, const std::string& file, const std::string& line) {
-            if (!line.contains("define") && !line.contains("const"))
-                return line;
+        bool MayHoldOption(std::string_view line) {
+            const std::string_view t = str::TrimView(line);
+            return t.starts_with("const") ||
+                   ((t.starts_with('#') || t.starts_with("//")) && t.contains("define"));
+        }
+
+        std::optional<std::string> ApplyOptions(IncludeContext& ctx, const std::string& file,
+                                                const std::string& line) {
             DefineLine d;
             if (ParseDefine(line, d)) {
-                auto declared = ctx.declaredValues ? ctx.declaredValues->find(d.name) :
-                    std::map<std::string, std::vector<std::string>>::const_iterator{};
+                auto declared = ctx.declaredValues
+                                    ? ctx.declaredValues->find(d.name)
+                                    : std::map<std::string, std::vector<std::string>>::const_iterator{};
                 const bool propertyOption = ctx.declaredValues && declared != ctx.declaredValues->end();
                 const bool hasList = d.comment.contains('[') || propertyOption;
                 if (d.value.empty() && (!d.commentedOut || true)) {
                     if (d.commentedOut && d.name.empty())
-                        return line;
+                        return std::nullopt;
                     ShaderOption opt;
                     opt.name = d.name;
                     opt.kind = ShaderOption::Kind::Toggle;
@@ -155,7 +163,7 @@ namespace perlin::jshader {
                                    (d.comment.empty() ? "" : " //" + d.comment);
                         }
                     }
-                    return line;
+                    return std::nullopt;
                 }
                 if (!d.commentedOut && hasList) {
                     ShaderOption opt;
@@ -171,11 +179,12 @@ namespace perlin::jshader {
                     if (ctx.overrides) {
                         const auto it = ctx.overrides->find(d.name);
                         if (it != ctx.overrides->end() &&
-                            (!propertyOption || std::ranges::find(opt.values, it->second) != opt.values.end()))
+                            (!propertyOption ||
+                             std::ranges::find(opt.values, it->second) != opt.values.end()))
                             return d.indent + "#define " + d.name + " " + it->second + " //" + d.comment;
                     }
                 }
-                return line;
+                return std::nullopt;
             }
             ConstLine c;
             if (ParseConst(line, c) && c.comment.contains('[')) {
@@ -194,116 +203,131 @@ namespace perlin::jshader {
                                c.tail;
                 }
             }
-            return line;
+            return std::nullopt;
         }
 
-        void TrackConditionalDepth(const std::string& line, int& depth) {
-            const std::string t = str::Trim(line);
-            if (t.empty() || t[0] != '#')
+        void TrackConditionalDepth(std::string_view line, int& depth) {
+            const std::string_view t = str::TrimView(line);
+            if (!t.starts_with('#'))
                 return;
-            const std::string directive = str::Trim(t.substr(1));
+            const std::string_view directive = str::TrimView(t.substr(1));
             if (directive.starts_with("if"))
                 depth++;
             else if (directive.starts_with("endif") && depth > 0)
                 depth--;
         }
 
-        void Expand(IncludeContext& ctx, const std::string& path, const std::string& text,
-                    ExpandedSource& out, int depth) {
-            out.files.insert(path);
-            std::istringstream in(text);
-            std::string line;
-            int number = 0;
-            while (std::getline(in, line)) {
-                number++;
-                if (!line.empty() && line.back() == '\r')
-                    line.pop_back();
-                const std::string t = str::Trim(line);
-                const std::string directive = t.starts_with('#') ? str::Trim(t.substr(1)) : std::string();
-                const std::string_view word =
-                    std::string_view(directive).substr(0, directive.find_first_of(" \t\"<"));
-                // Some shipped packs misspell the include directive.
-                if (word == "include" || word == "incude") {
-                    const size_t q1 = t.find_first_of("\"<");
-                    const size_t q2 = q1 == std::string::npos ? q1 : t.find_first_of("\">", q1 + 1);
-                    if (q1 != std::string::npos && q2 != std::string::npos) {
-                        const std::string target = t.substr(q1 + 1, q2 - q1 - 1);
-                        std::string resolved = JoinPath(DirectoryOf(path), target);
-                        if (depth > 32) {
-                            out.ok = false;
-                            out.error = "include depth exceeded at " + path + ":" + std::to_string(number);
-                            return;
-                        }
-                        std::string content;
-                        bool found = ctx.pack->Read(resolved, content);
-                        if (!found) {
-                            // Fall back to a unique case-insensitive match. Exact
-                            // archive entries always win over the fallback.
-                            const std::string folded = str::Lower(resolved);
-                            std::string match;
-                            for (const std::string& entry : ctx.pack->List({})) {
-                                if (str::Lower(entry) != folded)
-                                    continue;
-                                if (!match.empty()) {
-                                    match.clear();
-                                    break;
-                                }
-                                match = entry;
-                            }
-                            if (!match.empty()) {
-                                resolved = std::move(match);
-                                found = ctx.pack->Read(resolved, content);
-                            }
-                        }
-                        if (!found) {
-                            out.ok = false;
-                            out.error = path + ":" + std::to_string(number) + ": cannot include " + resolved;
-                            out.text += "\n";
-                            out.origins.push_back({path, number});
-                            continue;
-                        }
-                        Expand(ctx, resolved, content, out, depth + 1);
-                        if (!out.ok)
-                            return;
+        std::optional<std::string_view> IncludeTarget(std::string_view line) {
+            const std::string_view t = str::TrimView(line);
+            if (!t.starts_with('#'))
+                return std::nullopt;
+            const std::string_view directive = str::TrimView(t.substr(1));
+            const std::string_view word = directive.substr(0, directive.find_first_of(" \t\"<"));
+            // Some shipped packs misspell the include directive.
+            if (word != "include" && word != "incude")
+                return std::nullopt;
+            const size_t open = t.find_first_of("\"<");
+            const size_t close = open == std::string_view::npos ? open : t.find_first_of("\">", open + 1);
+            if (close == std::string_view::npos)
+                return std::nullopt;
+            return t.substr(open + 1, close - open - 1);
+        }
+
+        const IncludeFile& PrepareFile(IncludeContext& ctx, const std::string& path) {
+            const auto [it, added] = ctx.files.try_emplace(path);
+            IncludeFile& file = it->second;
+            if (!added)
+                return file;
+            file.path = path;
+            std::string content;
+            file.found = ctx.pack->Read(path, content);
+            if (!file.found) {
+                // Fall back to a unique case-insensitive match. Exact
+                // archive entries always win over the fallback.
+                const std::string folded = str::Lower(path);
+                std::string match;
+                for (const std::string& entry : ctx.pack->List({})) {
+                    if (str::Lower(entry) != folded)
                         continue;
+                    if (!match.empty()) {
+                        match.clear();
+                        break;
                     }
+                    match = entry;
                 }
-                out.text += ApplyOptions(ctx, path, line);
-                out.text += '\n';
-                out.origins.push_back({path, number});
+                if (!match.empty()) {
+                    file.path = std::move(match);
+                    file.found = ctx.pack->Read(file.path, content);
+                }
             }
+            if (!file.found)
+                return file;
+            file.text.reserve(content.size() + 1);
+            const std::string directory = DirectoryOf(file.path);
+            int number = 0;
+            ForEachLine(content, [&](std::string_view line) {
+                number++;
+                if (const auto target = IncludeTarget(line)) {
+                    file.includes.push_back(
+                        {file.text.size(), number, JoinPath(directory, std::string(*target))});
+                    return;
+                }
+                std::optional<std::string> changed;
+                if (MayHoldOption(line))
+                    changed = ApplyOptions(ctx, file.path, std::string(line));
+                file.text += changed ? std::string_view(*changed) : line;
+                file.text += '\n';
+            });
+            return file;
+        }
+
+        void Expand(IncludeContext& ctx, const IncludeFile& file, ExpandedSource& out, int depth) {
+            size_t copied = 0;
+            for (const IncludeFile::Include& include : file.includes) {
+                out.text.append(file.text, copied, include.at - copied);
+                copied = include.at;
+                if (depth > 32) {
+                    out.ok = false;
+                    out.error = "include depth exceeded at " + file.path + ":" + std::to_string(include.line);
+                    return;
+                }
+                const IncludeFile& target = PrepareFile(ctx, include.path);
+                if (!target.found) {
+                    out.ok = false;
+                    out.error =
+                        file.path + ":" + std::to_string(include.line) + ": cannot include " + target.path;
+                    out.text += "\n";
+                    continue;
+                }
+                Expand(ctx, target, out, depth + 1);
+                if (!out.ok)
+                    return;
+            }
+            out.text.append(file.text, copied);
         }
     }
 
     void ScanOptionsInText(IncludeContext& ctx, const std::string& path, const std::string& text,
                            bool nested) {
-        std::istringstream in(text);
-        std::string line;
         int condDepth = 0;
-        while (std::getline(in, line)) {
-            if (!line.empty() && line.back() == '\r')
-                line.pop_back();
+        ForEachLine(text, [&](std::string_view line) {
             const bool topLevel = condDepth == 0;
             TrackConditionalDepth(line, condDepth);
-            if (topLevel != nested)
-                ApplyOptions(ctx, path, line);
-        }
-    }
-
-    ExpandedSource ExpandIncludesText(IncludeContext& ctx, const std::string& path, const std::string& text) {
-        ExpandedSource out;
-        Expand(ctx, path, text, out, 0);
-        return out;
+            if (topLevel != nested && MayHoldOption(line))
+                ApplyOptions(ctx, path, std::string(line));
+        });
     }
 
     ExpandedSource ExpandIncludes(IncludeContext& ctx, const std::string& path) {
-        std::string text;
-        if (!ctx.pack->Read(path, text)) {
-            ExpandedSource out;
+        ExpandedSource out;
+        const IncludeFile& file = PrepareFile(ctx, path);
+        if (!file.found || file.path != path) {
             out.ok = false;
             out.error = "cannot read " + path;
             return out;
         }
-        return ExpandIncludesText(ctx, path, text);
+        Expand(ctx, file, out, 0);
+        out.text.shrink_to_fit();
+        return out;
     }
 }

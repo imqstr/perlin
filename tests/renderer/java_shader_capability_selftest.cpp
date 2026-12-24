@@ -12,6 +12,7 @@ namespace {
     class MemoryPack final : public PackSource {
     public:
         std::map<std::string, std::string> files;
+        mutable std::map<std::string, int> reads;
         bool Exists(const std::string& path) const override {
             return files.contains(path);
         }
@@ -20,6 +21,7 @@ namespace {
             if (it == files.end())
                 return false;
             out = it->second;
+            reads[path]++;
             return true;
         }
         std::vector<std::string> List(const std::string& dir) const override {
@@ -132,6 +134,35 @@ TEST(JavaShaderCapability, PicksProgramsByFeatureAndOption) {
     instance.Reload({});
     EXPECT_EQ(instance.MissingFeatures(), std::vector<std::string>{"TESSELLATION_SHADERS"});
     EXPECT_FALSE(instance.FirstError().empty());
+}
+
+TEST(JavaShaderCapability, ReadsEachFileOnceForAllPrograms) {
+    auto pack = std::make_shared<MemoryPack>();
+    pack->files = {
+        {"lib/common.glsl", "#define QUALITY 2 //[1 2 3]\nconst float shadowDistance = 64.0 * QUALITY;\n"},
+        {"lib/loop.glsl", "#include \"/lib/loop.glsl\"\n"},
+        {"gbuffers_basic.fsh", "#include \"/lib/common.glsl\"\n/* DRAWBUFFERS:03 */\n"
+                               "const bool colortex3MipmapEnabled = true;\nvoid main() {}"},
+        {"gbuffers_basic.vsh", "#include \"/lib/common.glsl\"\r\nvoid main() {}\r\n"},
+        {"composite.fsh", "  # include </lib/common.glsl>\nvoid main() {}\n"},
+        {"final.fsh", "#include \"lib/loop.glsl\"\n"}};
+    ShaderPackInstance instance(pack, {{"QUALITY", "3"}}, {});
+    pack->reads.clear();
+    EXPECT_EQ(instance.GetDirectives().Number("shadowDistance", 0.0), 192.0);
+    const auto basic = instance.Program("gbuffers_basic"), line = instance.Program("gbuffers_line");
+    for (const auto& [path, count] : pack->reads)
+        EXPECT_EQ(count, 1) << path;
+    EXPECT_EQ(basic->vertex.text,
+              "#define QUALITY 3 //[1 2 3]\nconst float shadowDistance = 64.0 * QUALITY;\n"
+              "void main() {}\n");
+    EXPECT_EQ(basic->drawBuffers, (std::vector<int>{0, 3}));
+    EXPECT_TRUE(basic->colorMips[3]);
+    EXPECT_EQ(line->name, "gbuffers_line");
+    EXPECT_EQ(line->sourceName, "gbuffers_basic");
+    EXPECT_EQ(line->fragment.text, basic->fragment.text);
+    EXPECT_EQ(line->drawBuffers, basic->drawBuffers);
+    EXPECT_FALSE(line->colorMips[3]);
+    EXPECT_EQ(instance.Program("final")->fragment.error, "include depth exceeded at lib/loop.glsl:1");
 }
 
 TEST(JavaShaderCapability, UnfinishedConditionsAreZero) {
