@@ -25,7 +25,7 @@ DEBTS = {
     "locks_and_atomics": (
         r"std::(?:recursive_|shared_|timed_)*mutex\b(?!>)|std::atomic\b",
         "Needed only when two threads can touch the data at the same time.", ("",)),
-    "singletons": (
+    "singleton_calls": (
         r"\b[A-Z]\w*(?:::\w+)*::Instance\(\)", "Pass the dependency in.", ("",)),
 }
 
