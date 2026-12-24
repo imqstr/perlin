@@ -669,7 +669,7 @@ namespace perlin {
             default:
                 return;
             }
-            game.PushSound(std::move(request));
+            game.Events().PushSound(std::move(request));
         });
 
         game.On<LevelSoundEventOldPacket>([&game](const LevelSoundEventOldPacket& p) {
@@ -685,7 +685,7 @@ namespace perlin {
             r.extra = p.blockId;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<LevelSoundEventV2Packet>([&game](const LevelSoundEventV2Packet& p) {
@@ -702,7 +702,7 @@ namespace perlin {
             r.entityType = p.entityType;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<UpdateSoftEnumPacket>([&game](const UpdateSoftEnumPacket& p) {
@@ -749,7 +749,7 @@ namespace perlin {
         // Kept for the mod host (the Perlin mod channel); only "perlin:" messages, and a bounded
         // number, so a server flooding them costs nothing.
         game.On<ScriptMessagePacket>([&game](const ScriptMessagePacket& p) {
-            game.scriptMessages.Push(p.messageId, p.data);
+            game.Events().scriptMessages.Push(p.messageId, p.data);
         });
         auto accept = [&game]<class... T>() {
             (game.On<T>([](const T&) {}), ...);

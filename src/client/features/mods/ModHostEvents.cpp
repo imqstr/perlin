@@ -293,7 +293,7 @@ namespace perlin {
     // ContentAnnounced; a mod's own channel raises ModChannel. "perlin:" channels other than the
     // content list are the server's own and stay here.
     void ModHost::PumpModChannel(GameSession* live, mods::ModManager& mm) {
-        for (GameSession::ScriptMessage& m : live->TakeScriptMessages()) {
+        for (ModChannelQueue::Message& m : live->Events().scriptMessages.Take()) {
             if (!m.id.starts_with("perlin:"))
                 continue;
             const std::string channel = m.id.substr(7);

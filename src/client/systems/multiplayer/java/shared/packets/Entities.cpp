@@ -83,7 +83,7 @@ namespace perlin {
                 perlin::session::ParticleEvent event;
                 event.javaCriticalTarget = eid;
                 event.data = action;
-                game.PushParticle(std::move(event));
+                game.Events().PushParticle(std::move(event));
             }
             return true;
         }
@@ -311,7 +311,7 @@ namespace perlin {
                     const float a = random(rng), b = random(rng);
                     sound.pitch = java::LivingDamagePitch(a, b);
                     sound.serverInitiated = true;
-                    game.PushSound(std::move(sound));
+                    game.Events().PushSound(std::move(sound));
                 }
                 if (action == 2) {
                     if (self)

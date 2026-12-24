@@ -130,11 +130,4 @@ namespace perlin::session {
 
         TitleTextState titleText;
     };
-
-    // Packet handlers add events. The frame loop takes whole buffers.
-    struct EventInbox {
-        std::vector<java::RichChat> chat;
-        std::vector<SoundRequest> sounds;
-        std::vector<ParticleEvent> particles;
-    };
 }

@@ -182,7 +182,7 @@ namespace perlin {
                 pe.x = e.pos.x;
                 pe.y = e.pos.y + 1.0;
                 pe.z = e.pos.z;
-                game.PushParticle(std::move(pe));
+                game.Events().PushParticle(std::move(pe));
             }
         });
 
@@ -338,7 +338,7 @@ namespace perlin {
                 r.kind = session::SoundRequest::Kind::Level;
                 r.name = event;
             }
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<SpawnParticleEffectPacket>([&game](const SpawnParticleEffectPacket& p) {
@@ -349,7 +349,7 @@ namespace perlin {
             pe.x = p.position.x;
             pe.y = p.position.y;
             pe.z = p.position.z;
-            game.PushParticle(std::move(pe));
+            game.Events().PushParticle(std::move(pe));
         });
 
         game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
@@ -372,7 +372,7 @@ namespace perlin {
             pe.x = at.x;
             pe.y = at.y;
             pe.z = at.z;
-            game.PushParticle(std::move(pe));
+            game.Events().PushParticle(std::move(pe));
         });
 
         game.On<SetEntityLinkPacket>([&game](const SetEntityLinkPacket& p) {

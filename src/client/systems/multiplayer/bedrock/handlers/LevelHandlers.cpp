@@ -74,7 +74,7 @@ namespace perlin {
                     pe.y = p.position.y;
                     pe.z = p.position.z;
                     pe.data = static_cast<int32_t>(p.data);
-                    game.PushParticle(std::move(pe));
+                    game.Events().PushParticle(std::move(pe));
                 }
             }
             const auto named = [&](const char* sound, float volume = 1.0f, float pitch = 1.0f) {
@@ -85,7 +85,7 @@ namespace perlin {
                 r.z = p.position.z;
                 r.volume = volume;
                 r.pitch = pitch;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
             };
             switch (p.event) {
             case LevelEventPacketEvent::SoundClick:
@@ -161,7 +161,7 @@ namespace perlin {
                 r.y = p.position.y;
                 r.z = p.position.z;
                 r.extra = p.data;
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
                 break;
             }
             default:

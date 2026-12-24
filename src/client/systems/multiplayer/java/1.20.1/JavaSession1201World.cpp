@@ -687,7 +687,7 @@ namespace perlin {
                     event.data = game.javaWorld.ResolveBlock1201(state).first;
 
                 event.javaBurst = burst;
-                game.PushParticle(std::move(event));
+                game.Events().PushParticle(std::move(event));
             }
 
             return true;
@@ -780,7 +780,7 @@ namespace perlin {
                 return false;
 
             sound.stopAll = flags == 0;
-            game.PushSound(std::move(sound));
+            game.Events().PushSound(std::move(sound));
             return true;
         }
 

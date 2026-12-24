@@ -6,13 +6,13 @@
 #include "client/systems/multiplayer/DduiState.hpp"
 #include "client/systems/multiplayer/InventorySnapshots.hpp"
 #include "client/systems/multiplayer/ItemCooldowns.hpp"
-#include "client/systems/multiplayer/ModChannelQueue.hpp"
 #include "client/systems/multiplayer/PackDownloader.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "client/systems/multiplayer/TitleTextState.hpp"
 #include "client/systems/multiplayer/session/BlockChanges.hpp"
 #include "client/systems/multiplayer/session/CarriedItems.hpp"
 #include "client/systems/multiplayer/session/ConnectionState.hpp"
+#include "client/systems/multiplayer/session/EventInbox.hpp"
 #include "client/systems/multiplayer/session/InventoryActions.hpp"
 #include "client/systems/multiplayer/session/LoadingProgress.hpp"
 #include "client/systems/multiplayer/session/LocalPlayerState.hpp"
@@ -124,6 +124,12 @@ namespace perlin {
         session::Cooldowns& Cooldowns() {
             return cooldowns;
         }
+        const session::EventInbox& Events() const {
+            return inbox;
+        }
+        session::EventInbox& Events() {
+            return inbox;
+        }
         const session::ServerUiState& ServerUi() const {
             return serverUi;
         }
@@ -225,14 +231,7 @@ namespace perlin {
         virtual int HeldItemEnchantLevel(int id) const = 0;
 
         // Messages and events
-        // Script messages (ScriptMessagePacket): the carrier of the Perlin mod channel. The server
-        // sends "perlin:<channel>" ones to client mods; the rest are the scripting API's own.
-        using ScriptMessage = ModChannelQueue::Message;
-        using SoundRequest = session::SoundRequest;
-        using ParticleEvent = session::ParticleEvent;
-
         virtual bool SendChat(const std::string& message) = 0;
-        std::vector<java::RichChat> TakeChat();
         virtual bool SendCommand(const std::string& command) = 0;
         // Command completion by the server, for the versions whose client does not complete itself.
         using Completion = std::pair<std::string, std::vector<std::string>>;
@@ -246,12 +245,9 @@ namespace perlin {
             return false;
         }
         virtual bool SendScriptMessage(const std::string& id, const std::string& data) = 0;
-        std::vector<ScriptMessage> TakeScriptMessages();
         virtual bool SendSkinUpdate() {
             return false;
         }
-        std::vector<SoundRequest> TakeSounds();
-        std::vector<ParticleEvent> TakeParticles();
 
         // Server interface
 
@@ -327,17 +323,10 @@ namespace perlin {
 
         void RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor = {});
 
-        void PushChat(const std::string& line);
-        void PushRichChat(java::RichChat line);
-        void PushSound(SoundRequest request);
-        void PushParticle(ParticleEvent event);
-
         BlockPalette& blockPalette;
         BlockEntityStore blockEntities;
         CameraEffects cameraEffects;
 
-        session::EventInbox inbox;
-        ModChannelQueue scriptMessages;
         const session::VersionRules* rules = &session::bedrockRules;
 
         session::PacketObservers observers;
@@ -360,6 +349,7 @@ namespace perlin {
         session::BlockChanges blockChanges;
         session::CarriedItems carriedItems;
         session::Cooldowns cooldowns;
+        session::EventInbox inbox;
         session::ServerUiState serverUi;
     };
 

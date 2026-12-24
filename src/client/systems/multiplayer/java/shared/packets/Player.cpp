@@ -65,7 +65,7 @@ namespace perlin {
                 if (where == 2) {
                     game.ServerUi().titleText.SetAction(text.text, TitleTextState::Clock::now());
                 } else
-                    game.PushRichChat(std::move(text));
+                    game.Events().PushRichChat(std::move(text));
             }
             return in.ok;
         }

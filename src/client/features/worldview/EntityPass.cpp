@@ -466,7 +466,7 @@ namespace perlin::worldview {
         dataParticles.PollConfiguration();
         if (live) {
             size_t javaBudget = 4096;
-            for (const GameSession::ParticleEvent& pe : live->TakeParticles()) {
+            for (const session::ParticleEvent& pe : live->Events().TakeParticles()) {
                 if (pe.javaCriticalTarget) {
                     const auto id = *pe.javaCriticalTarget;
                     entity::Entity target;

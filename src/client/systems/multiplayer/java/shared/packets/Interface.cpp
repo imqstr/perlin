@@ -336,7 +336,7 @@ namespace perlin {
             if (channel == "MC|TrList" || channel == "MC|BOpen")
                 return game.javaScreens.HandleCustomPayload(channel, in);
             auto data = in.Raw(in.Remaining());
-            game.scriptMessages.Push(
+            game.Events().scriptMessages.Push(
                 channel, std::string_view(reinterpret_cast<const char*>(data.data()), data.size()));
             // Unknown extension channels have no vanilla consumer and must not terminate the session.
             return in.ok;

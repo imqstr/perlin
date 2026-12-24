@@ -128,7 +128,7 @@ namespace perlin {
         }
 
         if (visible)
-            game.PushRichChat(std::move(line));
+            game.Events().PushRichChat(std::move(line));
 
         return true;
     }
@@ -451,7 +451,7 @@ namespace perlin {
 
             if (!sound.name.empty() && std::isfinite(sound.volume) && std::isfinite(sound.pitch)) {
                 sound.serverInitiated = true;
-                game.PushSound(std::move(sound));
+                game.Events().PushSound(std::move(sound));
             }
 
             return true;
@@ -520,7 +520,7 @@ namespace perlin {
                 return false;
 
             if (visible)
-                game.PushRichChat(std::move(line));
+                game.Events().PushRichChat(std::move(line));
 
             return true;
         }
@@ -707,7 +707,7 @@ namespace perlin {
                 java::RichChat remove;
                 remove.signature = std::move(signature);
                 remove.deleted = true;
-                game.PushRichChat(std::move(remove));
+                game.Events().PushRichChat(std::move(remove));
             }
 
             return true;
@@ -739,7 +739,7 @@ namespace perlin {
             if (overlay) {
                 game.ServerUi().titleText.SetAction(line.text, TitleTextState::Clock::now());
             } else {
-                game.PushRichChat(std::move(line));
+                game.Events().PushRichChat(std::move(line));
             }
 
             return true;

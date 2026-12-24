@@ -134,7 +134,7 @@ namespace perlin {
                 r.x = static_cast<float>(taken.pos.x);
                 r.y = static_cast<float>(taken.pos.y);
                 r.z = static_cast<float>(taken.pos.z);
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
             } else if (found && game.Movement().runtimeId != 0 &&
                        p.takerRuntimeId == game.Movement().runtimeId) {
                 session::SoundRequest r;
@@ -145,7 +145,7 @@ namespace perlin {
                 r.z = static_cast<float>(taken.pos.z);
                 r.volume = 0.35f;
                 r.pitch = 1.0f + (static_cast<float>(taken.runtimeId % 5) * 0.03f);
-                game.PushSound(std::move(r));
+                game.Events().PushSound(std::move(r));
                 auto& orb = game.bedrockSession.lastOrb;
                 orb.timeMs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                                        std::chrono::steady_clock::now().time_since_epoch())

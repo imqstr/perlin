@@ -163,7 +163,7 @@ namespace perlin {
             if (soundId < java::v1122::Sounds.size() && sound.volume > 0) {
                 sound.name = java::v1122::Sounds[soundId];
                 sound.serverInitiated = true;
-                game.PushSound(std::move(sound));
+                game.Events().PushSound(std::move(sound));
             }
             return true;
         }

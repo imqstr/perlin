@@ -84,13 +84,13 @@ namespace perlin::selftest {
 
         net::context::SetProtocol(kBedrockProtocol);
         older.InjectIncoming(play.kId, oldWire);
-        auto oldSounds = older.TakeSounds();
+        auto oldSounds = older.Events().TakeSounds();
         t.Check(oldSounds.size() == 1 && oldSounds[0].name == play.name && oldSounds[0].loopCount == 0 &&
                     !oldSounds[0].handle,
                 "older session decoding ignores another session's current global profile");
         net::context::SetProtocol(oldProtocol);
         current.InjectIncoming(play.kId, currentWire);
-        auto currentSounds = current.TakeSounds();
+        auto currentSounds = current.Events().TakeSounds();
         t.Check(currentSounds.size() == 1 && currentSounds[0].loopCount == 3 &&
                     currentSounds[0].handle == play.handle &&
                     currentSounds[0].playbackPositionSeconds == play.playbackPositionSeconds,
@@ -127,7 +127,7 @@ namespace perlin::selftest {
         older.InjectIncoming(play.kId, oldWire);
         t.Check(nestedRan && net::context::Protocol() == 1001,
                 "return from dispatch restores the standalone caller's default");
-        older.TakeSounds();
+        older.Events().TakeSounds();
 
         // Both callbacks are held inside their active Send scopes at the same
         // time. This fails if the override itself is process-global.

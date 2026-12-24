@@ -297,7 +297,7 @@ namespace perlin {
             if (auto completion = live->TakeCompletion())
                 chat.ApplyServerCompletion(completion->first, std::move(completion->second));
         if (live)
-            for (auto& line : live->TakeChat())
+            for (auto& line : live->Events().TakeChat())
                 if (line.deleted || !modHost.FilterIncomingChat(line.text)) {
                     if (line.actions.empty() && line.signature.empty())
                         chat.AddMessage(line.text, hudAnim.ticks);

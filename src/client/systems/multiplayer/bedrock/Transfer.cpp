@@ -152,7 +152,7 @@ namespace perlin {
 
         StopBatchPipeline();
         game.chunkPipeline.Stop();
-        game.scriptMessages.Clear();
+        game.Events().scriptMessages.Clear();
         loading.grantedRadius = 0;
         loading.viewRadiusChunks = 0;
         Disconnect();

@@ -289,7 +289,7 @@ namespace perlin {
             if (line.empty())
                 return;
             Log("chat", "{}", line);
-            game.PushChat(line);
+            game.Events().PushChat(line);
         });
         game.OnPartial<CommandOutputPacket>([this](const CommandOutputPacket& c) {
             for (const auto& e : c.output) {
@@ -298,7 +298,7 @@ namespace perlin {
                                              ? ui::FormatRawText(*e.rawMessage)
                                              : ui::FormatCommandOutput(e.messageId, e.success, e.parameters);
                 if (!line.empty())
-                    game.PushChat(line);
+                    game.Events().PushChat(line);
             }
         });
         // Player chat a server routes through Mojang Managed Chat. Show the
@@ -323,7 +323,7 @@ namespace perlin {
             if (line.empty())
                 return;
             Log("chat", "{}", line);
-            game.PushChat(line);
+            game.Events().PushChat(line);
         });
 
         game.On<PacketViolationWarningPacket>([this](const PacketViolationWarningPacket& p) {

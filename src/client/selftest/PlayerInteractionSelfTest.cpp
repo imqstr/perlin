@@ -59,7 +59,7 @@ namespace perlin::selftest {
                                               camera,
                                               player,
                                               selftest::G().blockPalette,
-                                              [](const GameSession::SoundRequest&) {},
+                                              [](const session::SoundRequest&) {},
                                               [] {
                                                   return std::string();
                                               },

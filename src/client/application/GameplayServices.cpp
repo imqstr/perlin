@@ -10,7 +10,7 @@ namespace perlin {
     audio::AudioDirector ClientApplication::CreateAudioDirector() {
         return audio::AudioDirector{audio::AudioDirector::Deps{
             options, sounds, audioEngine, camera, player, blockPalette,
-            [this](const GameSession::SoundRequest& r) {
+            [this](const session::SoundRequest& r) {
                 modHost.NoteModSound(r.name, r.x, r.y, r.z, r.volume, r.pitch);
             },
             [this] {

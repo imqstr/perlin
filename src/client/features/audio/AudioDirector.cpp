@@ -66,8 +66,7 @@ namespace perlin::audio {
         }
     }
 
-    bool AudioDirector::EchoesLocalPlace(const GameSession::SoundRequest& r,
-                                         const std::string& lowered) const {
+    bool AudioDirector::EchoesLocalPlace(const session::SoundRequest& r, const std::string& lowered) const {
         if (lowered != "place" && lowered != "itemuseon")
             return false;
         if (Clock::now() - lastLocalPlace.at >= std::chrono::milliseconds(900))
@@ -78,12 +77,12 @@ namespace perlin::audio {
     }
 
     void AudioDirector::DispatchRequests(GameSession& live) {
-        for (const GameSession::SoundRequest& r : live.TakeSounds()) {
+        for (const session::SoundRequest& r : live.Events().TakeSounds()) {
             const glm::dvec3 at(r.x, r.y, r.z);
             if (deps.noteSound)
                 deps.noteSound(r);
             switch (r.kind) {
-            case GameSession::SoundRequest::Kind::Named: {
+            case session::SoundRequest::Kind::Named: {
                 if (r.serverInitiated && !r.bypassListenerRangeCheck) {
                     const glm::vec3 delta = glm::vec3(at) - glm::vec3(listenerPosition);
                     const float range = 16.0f * (r.volume > 1.0f ? r.volume : 1.0f);
@@ -106,7 +105,7 @@ namespace perlin::audio {
                     serverSounds[*r.handle] = id;
                 break;
             }
-            case GameSession::SoundRequest::Kind::Level: {
+            case session::SoundRequest::Kind::Level: {
                 std::string lowered = r.name;
                 std::ranges::transform(lowered, lowered.begin(), [](unsigned char c) {
                     return static_cast<char>(std::tolower(c));
@@ -116,7 +115,7 @@ namespace perlin::audio {
                 deps.sounds.PlayLevelSound(r.name, at, r.extra, r.entityType, r.baby, r.global);
                 break;
             }
-            case GameSession::SoundRequest::Kind::Stop:
+            case session::SoundRequest::Kind::Stop:
                 if (r.javaSource) {
                     for (const auto& [voice, sound] : javaVoices) {
                         if (sound.first == *r.javaSource && (r.name.empty() || sound.second == r.name))
@@ -128,7 +127,7 @@ namespace perlin::audio {
                 } else
                     deps.sounds.Stop(r.name);
                 break;
-            case GameSession::SoundRequest::Kind::Control: {
+            case session::SoundRequest::Kind::Control: {
                 if (!r.handle)
                     break;
                 const auto found = serverSounds.find(*r.handle);
@@ -136,26 +135,26 @@ namespace perlin::audio {
                     break;
                 const uint64_t id = found->second;
                 switch (r.control) {
-                case GameSession::SoundRequest::Control::Stop:
+                case session::SoundRequest::Control::Stop:
                     deps.engine.Stop(id);
                     serverSounds.erase(found);
                     break;
-                case GameSession::SoundRequest::Control::Volume:
+                case session::SoundRequest::Control::Volume:
                     deps.engine.SetVolume(id, r.controlValue);
                     break;
-                case GameSession::SoundRequest::Control::Pitch:
+                case session::SoundRequest::Control::Pitch:
                     deps.engine.SetPitch(id, r.controlValue);
                     break;
-                case GameSession::SoundRequest::Control::Fade:
+                case session::SoundRequest::Control::Fade:
                     deps.engine.FadeVolume(id, r.controlDuration, r.controlValue);
                     break;
-                case GameSession::SoundRequest::Control::Seek:
+                case session::SoundRequest::Control::Seek:
                     deps.engine.Seek(id, r.controlValue);
                     break;
-                case GameSession::SoundRequest::Control::Pause:
+                case session::SoundRequest::Control::Pause:
                     deps.engine.SetScriptPaused(id, true);
                     break;
-                case GameSession::SoundRequest::Control::Resume:
+                case session::SoundRequest::Control::Resume:
                     deps.engine.SetScriptPaused(id, false);
                     break;
                 }

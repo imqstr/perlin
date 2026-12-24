@@ -184,7 +184,7 @@ namespace perlin {
             r.handle = p.handle;
             r.loopCount = p.loopCount;
             r.playbackPositionSeconds = p.playbackPositionSeconds;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<StopSoundPacket>([&game](const StopSoundPacket& p) {
@@ -192,7 +192,7 @@ namespace perlin {
             r.kind = session::SoundRequest::Kind::Stop;
             r.name = p.name;
             r.stopAll = p.stopAll;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<LevelSoundEventPacket>([&game](const LevelSoundEventPacket& p) {
@@ -206,7 +206,7 @@ namespace perlin {
             r.entityType = p.entityType;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            game.PushSound(std::move(r));
+            game.Events().PushSound(std::move(r));
         });
 
         game.On<AvailableCommandsPacket>([&game](const AvailableCommandsPacket& p) {
