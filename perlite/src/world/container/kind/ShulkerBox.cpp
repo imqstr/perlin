@@ -1,21 +1,35 @@
 #include "world/container/kind/ShulkerBox.hpp"
 
-#include "world/actor/ActorManager.hpp"
 #include "world/container/ContainerKind.hpp"
 #include "world/inventory/ItemNbt.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
+#include "world/level/levelgen/bedrock/BlockTraits.hpp"
 
 #include <algorithm>
 
 namespace perlin::server {
+    namespace {
+        // Whether a block's box is in the half of its cell that the lid of a box behind it moves into.
+        bool ReachesInto(const std::array<float, 6>& box, const std::array<int, 3>& way) {
+            for (size_t axis = 0; axis < 3; axis++) {
+                const float low = way[axis] < 0 ? 0.5f : 0.0f, high = way[axis] > 0 ? 0.5f : 1.0f;
+                if (box[axis] >= high || box[axis] + box[axis + 3] <= low)
+                    return false;
+            }
+            return box[3] > 0 && box[4] > 0 && box[5] > 0;
+        }
+    }
+
     ShulkerBoxBehaviour::ShulkerBoxBehaviour(const BlockWorld& blocks)
         : StorageBehaviour(
               {.slots = 27, .slotType = proto::ContainerSlotType::Shulker, .actorId = "ShulkerBox"}),
           blocks(blocks) {}
 
     bool ShulkerBoxBehaviour::CanOpen(const BlockContainer& c) const {
-        return !BlockSolid(blocks.Read(c.at.Beside(c.facing)).value_or(BlockRegistry::kAir));
+        const uint16_t block = blocks.Read(c.at.Beside(c.facing)).value_or(BlockRegistry::kAir);
+        return !ReachesInto(bedrock::Blocks::Get().Entry(block).collision,
+                            kFaceOffsets[static_cast<size_t>(c.facing)]);
     }
 
     const char* ShulkerBoxBehaviour::LidSound(bool opening) const {
@@ -25,8 +39,7 @@ namespace perlin::server {
     // Boxes do not go into boxes.
     std::vector<int> ShulkerBoxBehaviour::Inputs(const BlockContainer& c, const ItemStack& item,
                                                  int face) const {
-        const auto* def = BlockCatalog::Instance().ItemById(item.networkId);
-        if (def && container::ShulkerName(def->name))
+        if (container::ShulkerItem(item.networkId))
             return {};
         return StorageBehaviour::Inputs(c, item, face);
     }

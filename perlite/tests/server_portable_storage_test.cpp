@@ -159,6 +159,16 @@ int main() {
         s.windows.Close(*p);
         s.blocks.Write({0, 5, 81, 5}, block("stone"));
         CHECK(!s.blockUse.Use(*p, {kOverworld, 5, 80, 5}));
+        // Only what is in the half block that the lid needs keeps it shut.
+        s.blocks.Write({0, 5, 81, 5},
+                       state("oak_slab", {{"minecraft:vertical_half", std::string("bottom")}}));
+        CHECK(!s.blockUse.Use(*p, {kOverworld, 5, 80, 5}));
+        s.blocks.Write({0, 5, 81, 5}, state("oak_slab", {{"minecraft:vertical_half", std::string("top")}}));
+        CHECK(open(s, *p, 5, 80, 5, 27));
+        s.windows.Close(*p);
+        s.blocks.Write({0, 5, 81, 5}, block("short_grass"));
+        CHECK(open(s, *p, 5, 80, 5, 27));
+        s.windows.Close(*p);
         s.blocks.Write({0, 5, 81, 5}, 0);
         // On breaking, one box drop, all contents and extra metadata retained; no separate content drops.
         const auto before = s.items.All().size();

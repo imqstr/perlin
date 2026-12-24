@@ -110,6 +110,7 @@ namespace perlin::server::bedrock {
         bool vineSupport = false;
         bool bdsSolid = true;
         bool collisionCube = true;
+        std::array<float, 6> collision{}; // the box: its low corner and its size, 0 for none
         bool topCentre = false;
         bool raisedTop = false;
         bool liquid = false;
