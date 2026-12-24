@@ -2,6 +2,7 @@
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
+#include "world/level/block/Blocks.hpp"
 
 namespace perlin {
     using namespace proto;
@@ -35,6 +36,13 @@ namespace perlin {
              },
              [collision = LevelCollision(game.NetLevel(), nullptr)](int x, int y, int z) {
                  return collision.QueryTerrain(x, y, z);
+             },
+             [&game](int x, int y, int z) -> std::optional<int> {
+                 const auto& blocks = game.Palette().Registry();
+                 const uint16_t block = game.NetLevel().GetBlock(x, y, z);
+                 if (!blocks.HasState(block, "rail_direction"))
+                     return std::nullopt;
+                 return blocks.StateInt(block, "rail_direction", 0);
              }});
         game.On<AddPlayerPacket>([&game](const AddPlayerPacket& p) {
             auto& uiState = game.ServerUi();

@@ -1,4 +1,5 @@
 #include "client/systems/entity/MobVariables.hpp"
+#include "client/systems/entity/AnimalVariables.hpp"
 
 #include "client/systems/entity/HeldUse.hpp"
 #include "util/Angles.hpp"
@@ -91,6 +92,7 @@ namespace perlin::entity {
         setHumanoid(c, vars);
         setAttack(*c.e, vars);
         setShulker(c, vars);
+        SetAnimalVariables(c, vars);
         if (c.e->flightFrames)
             setFlightFrames(*c.e->flightFrames, c.partial, vars);
     }

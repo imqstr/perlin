@@ -87,6 +87,33 @@ namespace perlin::entity {
             const bool dragon = type == "minecraft:ender_dragon";
             set<Boss>(actor, type == "minecraft:wither" || dragon);
             set<FlightHistory>(actor, dragon);
+            attachAnimalPose(actor, type);
+        }
+
+        void attachAnimalPose(entt::entity actor, std::string_view type) {
+            if (type.starts_with("minecraft:"))
+                type.remove_prefix(10);
+            const auto is = [type](std::initializer_list<std::string_view> names) {
+                return std::ranges::find(names, type) != names.end();
+            };
+            const bool horse = is({"horse", "donkey", "mule", "skeleton_horse", "zombie_horse"});
+            const bool fish = is({"cod", "salmon", "tropicalfish", "pufferfish"});
+            set<WingFlap>(actor, is({"chicken", "ender_dragon", "parrot"}));
+            set<LieDown>(actor, type == "cat");
+            set<FishSwim>(actor, fish);
+            set<SquidSwim>(actor, type.ends_with("squid"));
+            set<WolfPose>(actor, type == "wolf");
+            set<PandaPose>(actor, type == "panda");
+            set<StandUp>(actor, horse || type == "polar_bear");
+            set<HorseTail>(actor, horse);
+            set<Grazing>(actor, type == "sheep");
+            set<RaisedArms>(actor, is({"villager", "villager_v2", "wandering_trader"}));
+            set<RailRide>(actor, type.ends_with("minecart"));
+            set<BoatStroke>(actor, is({"boat", "chest_boat"}));
+            set<VehicleHit>(actor, type.ends_with("minecart") || type == "armor_stand");
+            set<Immersion>(actor, fish || type.ends_with("squid") || type.contains(':') ||
+                                      is({"axolotl", "camel", "camel_husk", "elder_guardian", "frog",
+                                          "guardian", "tadpole", "turtle"}));
         }
 
         template <class Visit> void visitBosses(Visit&& visit) {

@@ -114,9 +114,9 @@ namespace perlin::entity::motion {
         return true;
     }
 
-    bool Terrain::InWater(glm::dvec3 pos, double halfWidth, double height) const {
+    Terrain::Fluids Terrain::FluidsAt(glm::dvec3 pos, double halfWidth, double height) const {
         if (!query)
-            return false;
+            return {};
         const glm::vec3 lo = pos - glm::dvec3(halfWidth, 0, halfWidth);
         const glm::vec3 hi = pos + glm::dvec3(halfWidth, height, halfWidth);
         const auto bounds = physics::bds::MakeLiquidQueryBounds({lo.x, lo.y, lo.z, hi.x, hi.y, hi.z});
@@ -129,7 +129,12 @@ namespace perlin::entity::motion {
                 },
                 [](physics::bds::BlockPosition, uint8_t) {});
         };
-        return touches(bounds.water, 5) && !touches(bounds.lava, 6);
+        return {touches(bounds.water, 5), touches(bounds.lava, 6)};
+    }
+
+    bool Terrain::InWater(glm::dvec3 pos, double halfWidth, double height) const {
+        const auto fluids = FluidsAt(pos, halfWidth, height);
+        return fluids.water && !fluids.lava;
     }
 
     std::optional<double> Terrain::Trace(glm::dvec3 from, glm::dvec3 delta) const {

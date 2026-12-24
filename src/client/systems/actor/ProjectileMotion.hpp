@@ -30,8 +30,13 @@ namespace perlin::entity::motion {
     struct Terrain {
         std::function<bool(int, int)> columnReady;
         std::function<physics::BlockShape(int, int, int)> query;
+        std::function<std::optional<int>(int, int, int)> rail; // the rail_direction of a rail
 
         bool Ready(glm::dvec3 from, glm::dvec3 to, double halfWidth) const;
+        struct Fluids {
+            bool water = false, lava = false;
+        };
+        Fluids FluidsAt(glm::dvec3 pos, double halfWidth, double height) const;
         bool InWater(glm::dvec3 pos, double halfWidth, double height) const;
         std::optional<double> Trace(glm::dvec3 from, glm::dvec3 delta) const;
     };

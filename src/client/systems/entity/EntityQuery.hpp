@@ -26,7 +26,6 @@ namespace perlin::entity {
         bool onScreen = true;
         double timeOfDay = 0.0;
         double day = 0.0;
-        bool inWater = false, inRain = false;
         bool allFinished = false, anyFinished = false;
         float usedTicks = 0, maxUseTicks = 1;
         bool using_ = false, useOffhand = false, blocking = false;

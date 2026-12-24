@@ -4,6 +4,7 @@
 #include "client/systems/actor/component/shared/OnGround.hpp"
 #include "client/systems/actor/component/shared/Self.hpp"
 #include "client/systems/actor/component/shared/Ticked.hpp"
+#include "client/systems/actor/component/shared/WorldClock.hpp"
 
 #include <entt/entity/registry.hpp>
 #include <tuple>
@@ -16,7 +17,8 @@ namespace perlin::entity {
     public:
         explicit ActorReader(entt::registry& world)
             : columns(world.storage<Core>()..., world.storage<Extra>()..., world.storage<OnGround>(),
-                      world.storage<Ticked>(), world.storage<Self>(), world.storage<Death>()) {
+                      world.storage<Ticked>(), world.storage<Self>(), world.storage<Death>()),
+              clock(world.ctx().emplace<WorldClock>()) {
             static_cast<void>(world.group<Core...>());
         }
 
@@ -30,6 +32,8 @@ namespace perlin::entity {
             out.dying = column<Death>().contains(actor);
             out.boxSent = column<CollisionBox>().contains(actor);
             out.javaEdition = column<JavaMotion>().contains(actor);
+            out.ridden = out.riddenByPlayer = false;
+            out.tick = clock.ticks;
             out.localOnly = column<LocalOnly>().contains(actor);
         }
 
@@ -54,5 +58,6 @@ namespace perlin::entity {
         std::tuple<Column<Core>..., Column<Extra>..., Column<OnGround>, Column<Ticked>, Column<Self>,
                    Column<Death>>
             columns;
+        const WorldClock& clock;
     };
 }

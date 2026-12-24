@@ -153,7 +153,8 @@ namespace perlin::entity {
             const auto mix = [&](float from, float to) {
                 return from + math::WrapDegrees(to - from) * static_cast<float>(a);
             };
-            v.yaw = mix(e.prevYaw, e.yaw);
+            const bool railed = e.onRail && !rules.java && look != PlayerLook::Java;
+            v.yaw = railed ? mix(e.prevRailYaw, e.railYaw) : mix(e.prevYaw, e.yaw);
             v.headYaw = mix(e.prevHeadYaw, e.headYaw);
             v.pitch = mix(e.prevPitch, e.pitch);
             if (dt > 0.0f)

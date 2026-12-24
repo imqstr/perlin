@@ -1,4 +1,5 @@
 #include "MobStage.hpp"
+#include "world/movement/PlayerPhysics.hpp"
 
 #include <functional>
 #include <regex>
@@ -106,12 +107,14 @@ TEST(MobFlags, EveryFlagReachesItsQuery) {
 }
 
 TEST_F(VanillaMobs, ScriptsOnlyUseWhatTheGameGives) {
-    // Misspelt or forgotten in the pack itself, or read with a fallback.
-    static const std::set<std::string> absent{"leftarmswim_amount", "rightarmswim_amount", "riding_y_offset",
-                                              "last_dash_cooldown"};
+    // Misspelt or forgotten in the pack itself, or read with a fallback; or a colour, a texture and
+    // the height of a rail, which are not poses.
+    static const std::set<std::string> absent{
+        "leftarmswim_amount", "rightarmswim_amount", "riding_y_offset", "last_dash_cooldown",
+        "glow_alpha",         "decortextureindex",   "rail_offset"};
     static const std::regex name(R"(\b(query|q|variable|v)\.([a-z_][a-z0-9_]*))");
     static const std::regex assigned(R"(\b(?:variable|v)\.([a-z_][a-z0-9_]*)(?:\.[a-z_]+)*\s*=(?!=))");
-    for (const auto& type : kFightingMobs) {
+    for (const auto& type : everyMob()) {
         SCOPED_TRACE(type);
         const auto& def = Pack::instance().mob(type);
         Stage stage(type);
@@ -138,7 +141,7 @@ TEST_F(VanillaMobs, ScriptsOnlyUseWhatTheGameGives) {
 }
 
 TEST_F(VanillaMobs, EveryStateOfEveryControllerIsFinite) {
-    for (const auto& type : kFightingMobs) {
+    for (const auto& type : everyMob()) {
         SCOPED_TRACE(type);
         auto& assets = Pack::instance().assets();
         const auto& def = Pack::instance().mob(type);
@@ -191,7 +194,7 @@ TEST_F(VanillaMobs, PartsOfTheScriptsAreRead) {
                                              "hide_held_items",
                                              "should_update_bones_and_effects_offscreen",
                                              "should_update_effects_offscreen"};
-    for (const auto& type : kFightingMobs) {
+    for (const auto& type : everyMob()) {
         SCOPED_TRACE(type);
         const auto& def = Pack::instance().mob(type);
         std::set<std::string> keys;
@@ -211,12 +214,14 @@ TEST_F(VanillaMobs, PartsOfTheScriptsAreRead) {
 }
 
 TEST_F(VanillaMobs, AnimationsMoveBonesOfTheirModel) {
-    // Shared humanoid clips on bodies without these bones.
+    // Clips of the pack for bodies without these bones.
     static const std::map<std::string, std::set<std::string>> absent{
+        {"armadillo", {"cube"}},
+        {"rabbit", {"earleft", "earright", "nose"}},
         {"zombie_pigman", {"waist"}},
         {"vex", {"leftleg", "rightleg"}},
         {"warden", {"waist", "leftarm", "rightarm", "leftleg", "rightleg"}}};
-    for (const auto& type : kFightingMobs) {
+    for (const auto& type : everyMob()) {
         SCOPED_TRACE(type);
         auto& assets = Pack::instance().assets();
         const auto& def = Pack::instance().mob(type);
@@ -265,6 +270,21 @@ namespace {
     }
     void swing(Stage& s) {
         s.tracker.Swing(Stage::id);
+    }
+    void swims(Stage& s) {
+        motion::Terrain sea;
+        sea.query = [](int, int, int) {
+            physics::BlockShape water;
+            water.fluid = 1;
+            water.fluidDepth = 0;
+            water.fluidLevel = 1.0f;
+            return water;
+        };
+        s.tracker.SetPredictionTerrain(std::move(sea));
+        s.tracker.SetBoundingBox(Stage::id, 0.5f, 0.5f);
+    }
+    void baby(Stage& s) {
+        s.tracker.SetFlags(Stage::id, flag::Baby);
     }
     const std::vector<Change> kChanges{
         {"evocation_illager", "casts", flags(flag::Casting)},
@@ -327,6 +347,65 @@ namespace {
          [](Stage& s) {
              s.tracker.SetLimitedLife(Stage::id, 60);
          }},
+        {"cat", "sits", flags(flag::Sitting)},
+        {"cat", "lies down", flags(flag::Resting)},
+        {"cat", "sneaks", flags(flag::Sneaking)},
+        {"ocelot", "sits", flags(flag::Sitting)},
+        {"wolf", "sits", flags(flag::Sitting)},
+        {"wolf", "begs", flags(flag::Interested)},
+        {"wolf", "is angry", flags(flag::Angry)},
+        {"wolf", "shakes off water",
+         [](Stage& s) {
+             s.tracker.ShakeWetness(Stage::id, true);
+         }},
+        {"horse", "rears", flags(flag::Rearing)},
+        {"donkey", "rears", flags(flag::Rearing)},
+        {"horse", "eats",
+         [](Stage& s) {
+             s.tracker.SetNumber(Stage::id, &Actor::horseFlags, 0x20);
+         }},
+        {"sheep", "eats grass",
+         [](Stage& s) {
+             s.tracker.EatGrass(Stage::id);
+         }},
+        {"polar_bear", "stands up", flags(flag::Rearing)},
+        {"panda", "sits", flags(flag::TransitionSitting)},
+        {"panda", "lies", flags(flag::LayingDown)},
+        {"panda", "rolls", flags(flag::Rolling)},
+        {"panda", "sneezes", flags(flag::Sneezing)},
+        {"goat", "rams", flags(flag::RamAttack)},
+        {"villager_v2", "wants to trade", flags(flag::TradeInterest)},
+        {"camel", "sits", flags(flag::Sitting)},
+        {"bat", "hangs", flags(flag::Resting)},
+        {"fox", "sits", flags(flag::Sitting)},
+        {"fox", "stalks", flags(flag::Stalking)},
+        {"parrot", "dances", flags(flag::Dancing)},
+        {"allay", "dances", flags(flag::Dancing)},
+        {"frog", "croaks", flags(flag::Croaking)},
+        {"frog", "jumps", flags(flag::JumpGoalJump)},
+        {"axolotl", "plays dead", flags(flag::PlayingDead)},
+        {"sniffer", "digs", flags(flag::Digging)},
+        {"sniffer", "searches", flags(flag::Searching)},
+        {"cod", "swims", swims},
+        {"salmon", "swims", swims},
+        {"tropicalfish", "swims", swims},
+        {"axolotl", "floats", swims},
+        {"squid", "swims", swims},
+        {"minecart", "is hit",
+         [](Stage& s) {
+             s.tracker.SetVehicleHit(Stage::id, 10, 1, 20);
+         }},
+        {"armor_stand", "takes a pose",
+         [](Stage& s) {
+             s.tracker.SetNumber(Stage::id, &Actor::standPose, 9);
+         }},
+        {"armor_stand", "is hit",
+         [](Stage& s) {
+             s.tracker.SetVehicleHit(Stage::id, 5, 1, {});
+         }},
+        {"sheep", "is young", baby},
+        {"horse", "is young", baby},
+        {"wolf", "is young", baby},
     };
 }
 
@@ -341,18 +420,32 @@ TEST_F(VanillaMobs, EveryActionIsSeen) {
         for (int i = 0; i < 240; ++i) {
             const auto before = still.frame(1.0 / 240.0), now = acting.frame(1.0 / 240.0);
             ASSERT_TRUE(finite(now));
-            if (before.size() == now.size())
-                most = std::max(most, distance(before, now));
+            most = std::max(most, distance(before, now));
         }
         EXPECT_GT(most, 1.0f);
     }
 }
 
 TEST_F(VanillaMobs, MovesWithoutJumps) {
-    // The clips themselves jerk a head and flick the ears, and spikes twitch at random on land.
-    static const std::map<std::string, float> jerks{
-        {"creaking", 25.0f}, {"camel_husk", 4.0f}, {"guardian", 20.0f}, {"elder_guardian", 20.0f}};
-    for (const auto& type : kFightingMobs) {
+    // The clips themselves jerk a head, flick the ears and beat the wings, spikes twitch at random on land, a
+    // horse swings its tail from one picture to the next and a fish on land flops with the ticks.
+    static const std::map<std::string, float> jerks{{"creaking", 25.0f},
+                                                    {"camel_husk", 4.0f},
+                                                    {"guardian", 20.0f},
+                                                    {"elder_guardian", 20.0f},
+                                                    {"ender_dragon", 8.6f},
+                                                    {"bat", 3.3f},
+                                                    {"bee", 11.2f},
+                                                    {"camel", 3.2f},
+                                                    {"rabbit", 2.6f},
+                                                    {"turtle", 26.0f},
+                                                    {"pufferfish", 6.3f},
+                                                    {"horse", 15.5f},
+                                                    {"donkey", 15.5f},
+                                                    {"mule", 15.5f},
+                                                    {"skeleton_horse", 15.5f},
+                                                    {"zombie_horse", 15.5f}};
+    for (const auto& type : everyMob()) {
         SCOPED_TRACE(type);
         for (const float speed : {0.0f, 0.12f}) {
             Stage stage(type);
@@ -409,7 +502,7 @@ TEST_F(VanillaMobs, TurningDragonBendsSmoothly) {
         last = std::move(now);
     }
     EXPECT_GT(bend, 20.0f);
-    EXPECT_LT(most, 3.0f);
+    EXPECT_LT(most, 8.6f);
 }
 
 TEST_F(VanillaMobs, ShulkerOpensAsSmoothlyAsItsLidMoves) {

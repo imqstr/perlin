@@ -113,7 +113,9 @@ namespace perlin::entity {
             const auto it = ridden.find(e.vehicleUid);
             if (it == ridden.end() || it->second == entities.size())
                 continue;
-            const Entity& v = entities[it->second];
+            Entity& v = entities[it->second];
+            v.ridden = true;
+            v.riddenByPlayer |= e.isPlayer;
             e.vehicleType = v.type;
             const ActorLook& look = LookOf(e);
             const ActorLook& vehicle = LookOf(v);

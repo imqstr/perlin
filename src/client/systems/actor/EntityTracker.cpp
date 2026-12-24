@@ -458,6 +458,48 @@ namespace perlin::entity {
             actors->world.get_or_emplace<OfferFlower>(actor).offerFlowerTicks = offer ? 400 : 0;
     }
 
+    void EntityTracker::SetNumber(uint64_t rid, int Actor::* field, int value) {
+        if (auto* entity = FindActor(rid))
+            entity->*field = value;
+    }
+
+    void EntityTracker::SetVehicleHit(uint64_t rid, std::optional<int> ticks, std::optional<int> direction,
+                                      std::optional<int> integrity) {
+        const auto actor = actors->find(rid);
+        auto* hit = actor != entt::null ? actors->world.try_get<VehicleHit>(actor) : nullptr;
+        if (!hit)
+            return;
+        // Both sides count down, so only a new hit or a real difference restarts the local count.
+        const auto receive = [](int& count, std::optional<int> sent) {
+            if (sent && std::abs(*sent - count) > 2)
+                count = *sent;
+        };
+        receive(hit->hitTicks, ticks);
+        receive(hit->integrity, integrity);
+        hit->hitDirection = direction.value_or(hit->hitDirection);
+    }
+
+    void EntityTracker::SetRowTime(uint64_t rid, int side, float seconds) {
+        const auto actor = actors->find(rid);
+        if (auto* stroke = actor != entt::null ? actors->world.try_get<BoatStroke>(actor) : nullptr)
+            stroke->sentRowTime[static_cast<size_t>(side)] = seconds;
+    }
+
+    void EntityTracker::EatGrass(uint64_t rid) {
+        const auto actor = actors->find(rid);
+        if (auto* grazing = actor != entt::null ? actors->world.try_get<Grazing>(actor) : nullptr)
+            grazing->grazeTicks = 40;
+    }
+
+    void EntityTracker::ShakeWetness(uint64_t rid, bool shaking) {
+        const auto actor = actors->find(rid);
+        auto* wolf = actor != entt::null ? actors->world.try_get<WolfPose>(actor) : nullptr;
+        if (wolf && !(shaking && wolf->shaking)) {
+            wolf->shaking = shaking;
+            wolf->shake = wolf->prevShake = 0.0f;
+        }
+    }
+
     void EntityTracker::SetHealth(uint64_t rid, float health) {
         const auto actor = actors->find(rid);
         if (actor == entt::null)
@@ -562,11 +604,14 @@ namespace perlin::entity {
         case 26:
             effect = &Actor::swingConduit;
             break;
+        case 24:
+            effect = &Actor::levitation;
+            break;
         default:
             return;
         }
         auto* entity = FindActor(rid);
-        if (!entity || !entity->isPlayer)
+        if (!entity || (!entity->isPlayer && effect != &Actor::levitation))
             return;
 
         auto& current = entity->*effect;

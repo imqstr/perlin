@@ -156,6 +156,7 @@ namespace perlin::handlers {
     void ApplyMetadata(entity::EntityTracker& tracker, uint64_t rid,
                        const std::vector<MetadataDictionaryEntry>& metadata, bool playerSpawn) {
         std::optional<int> variant, mark, color;
+        std::optional<int> hitTicks, hitDirection, integrity;
         std::optional<bool> actorAsleep, playerAsleep;
         std::optional<glm::ivec3> bedPosition;
         float boxWidth = -1.0f, boxHeight = -1.0f;
@@ -257,6 +258,43 @@ namespace perlin::handlers {
             case MetadataDictionaryEntryKey::HeartbeatIntervalTicks:
                 tracker.SetHeartbeatInterval(rid, static_cast<int>(n));
                 break;
+            case MetadataDictionaryEntryKey::Health:
+                integrity = static_cast<int>(n);
+                break;
+            case MetadataDictionaryEntryKey::HurtTime:
+                hitTicks = static_cast<int>(n);
+                break;
+            case MetadataDictionaryEntryKey::HurtDirection:
+                hitDirection = static_cast<int>(n);
+                break;
+            case MetadataDictionaryEntryKey::PaddleTimeLeft:
+                tracker.SetRowTime(rid, 0, static_cast<float>(n));
+                break;
+            case MetadataDictionaryEntryKey::PaddleTimeRight:
+                tracker.SetRowTime(rid, 1, static_cast<float>(n));
+                break;
+            case MetadataDictionaryEntryKey::MinecartDisplayBlock:
+                tracker.SetNumber(rid, &entity::Actor::horseFlags, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::MinecartHasDisplay: {
+                // A firework keeps the actor it pulls here, or -1.
+                int64_t pulled = -1;
+                MetaInt(m, pulled);
+                tracker.SetNumber(rid, &entity::Actor::rocketAttached, pulled != -1);
+                break;
+            }
+            case MetadataDictionaryEntryKey::ArmorStandPoseIndex:
+                tracker.SetNumber(rid, &entity::Actor::standPose, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::TradeTier:
+                tracker.SetNumber(rid, &entity::Actor::tradeTier, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::SkinId:
+                tracker.SetNumber(rid, &entity::Actor::skinId, static_cast<int>(n));
+                break;
+            case MetadataDictionaryEntryKey::GoatHornCount:
+                tracker.SetNumber(rid, &entity::Actor::hornCount, static_cast<int>(n));
+                break;
             case MetadataDictionaryEntryKey::Variant:
                 variant = static_cast<int>(n);
                 break;
@@ -299,6 +337,8 @@ namespace perlin::handlers {
         };
         if (ridingRotation.locked || ridingRotation.maxAngle || ridingRotation.seatYawOffset)
             tracker.ApplyRiderRotation(rid, ridingRotation);
+        if (hitTicks || hitDirection || integrity)
+            tracker.SetVehicleHit(rid, hitTicks, hitDirection, integrity);
         if (variant || mark || color)
             tracker.SetVariant(rid, clamp(variant), clamp(mark), clamp(color));
 

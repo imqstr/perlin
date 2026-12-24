@@ -3,6 +3,7 @@
 #include "client/systems/actor/system/bedrock/EmoteSystem.hpp"
 #include "client/systems/actor/system/bedrock/FallingSystem.hpp"
 #include "client/systems/actor/system/bedrock/ProjectileSystem.hpp"
+#include "client/systems/actor/system/shared/AnimalPoseSystem.hpp"
 #include "client/systems/actor/system/shared/DroppedItemSystem.hpp"
 #include "client/systems/actor/system/shared/FlightHistorySystem.hpp"
 #include "client/systems/actor/system/shared/InterpolationSystem.hpp"
@@ -22,6 +23,7 @@ namespace perlin::entity {
             system<moveDroppedItems>,
             system<flyBedrockProjectiles>,
             system<fallBedrock>,
+            poseAnimals,
         };
     }
 

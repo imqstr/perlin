@@ -216,6 +216,11 @@ namespace perlin {
                 entities.Swing(p.runtimeEntityId);
             if (p.eventId == EntityEventPacketEventId::VibrationDetected)
                 entities.DetectVibration(p.runtimeEntityId);
+            if (p.eventId == EntityEventPacketEventId::EatGrassAnimation)
+                entities.EatGrass(p.runtimeEntityId);
+            if (p.eventId == EntityEventPacketEventId::ShakeWet ||
+                p.eventId == EntityEventPacketEventId::WetnessStop)
+                entities.ShakeWetness(p.runtimeEntityId, p.eventId == EntityEventPacketEventId::ShakeWet);
             if (p.eventId == EntityEventPacketEventId::IronGolemOfferFlower ||
                 p.eventId == EntityEventPacketEventId::IronGolemWithdrawFlower)
                 entities.SetOfferFlower(p.runtimeEntityId,

@@ -66,6 +66,71 @@ namespace perlin::test {
         "phantom",        "silverfish",     "endermite",   "camel_husk",      "zombie_nautilus",
         "iron_golem",     "snow_golem",
     };
+    inline const std::vector<std::string> kPeacefulMobs{
+        "allay",
+        "armadillo",
+        "armor_stand",
+        "arrow",
+        "axolotl",
+        "bat",
+        "bee",
+        "camel",
+        "cat",
+        "chest_minecart",
+        "chicken",
+        "cod",
+        "command_block_minecart",
+        "copper_golem",
+        "cow",
+        "dolphin",
+        "donkey",
+        "ender_crystal",
+        "fishing_hook",
+        "fox",
+        "frog",
+        "glow_squid",
+        "goat",
+        "hopper_minecart",
+        "horse",
+        "leash_knot",
+        "llama",
+        "minecart",
+        "mooshroom",
+        "mule",
+        "nautilus",
+        "ocelot",
+        "panda",
+        "parrot",
+        "pig",
+        "polar_bear",
+        "pufferfish",
+        "rabbit",
+        "salmon",
+        "sheep",
+        "skeleton_horse",
+        "sniffer",
+        "squid",
+        "strider",
+        "tadpole",
+        "thrown_trident",
+        "tnt_minecart",
+        "trader_llama",
+        "tropicalfish",
+        "turtle",
+        "villager",
+        "villager_v2",
+        "wandering_trader",
+        "wolf",
+        "zombie_horse",
+    };
+    inline const std::vector<std::string>& everyMob() {
+        static const auto mobs = [] {
+            auto all = kFightingMobs;
+            all.insert(all.end(), kPeacefulMobs.begin(), kPeacefulMobs.end());
+            return all;
+        }();
+        return mobs;
+    }
 
     struct Pack {
         ui::UiAssets ui;
@@ -118,7 +183,7 @@ namespace perlin::test {
                 nextTick += 0.05;
                 pos.z += speed;
                 tracker.TickInterpolation();
-                tracker.Move(id, pos, pitch, yaw, headYaw, true);
+                tracker.Move(id, pos, pitch, yaw, headYaw, true, EntityTracker::MoveKind::Lerp);
             }
             in.time = 100.0 + clock;
             in.dt = static_cast<float>(dt);

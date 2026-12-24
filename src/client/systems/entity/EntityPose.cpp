@@ -4,6 +4,7 @@
 #include "client/systems/entity/HeldItemView.hpp"
 #include "client/systems/entity/HeldUse.hpp"
 #include "client/systems/entity/EntityHost.hpp"
+#include "client/systems/entity/AnimalVariables.hpp"
 #include "client/systems/entity/MobVariables.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/actor/ProjectileMotion.hpp"
@@ -213,8 +214,15 @@ namespace perlin::entity {
             if (e.Has(flag::Gliding))
                 host.glidingSpeed = bedrock::GlidingSpeed(v.glideVelocity);
         }
-        host.groundSpeed = v.groundSpeed;
-        host.verticalSpeed = v.verticalSpeed;
+        if (!e.isPlayer && !javaLook && !rules.java && e.ticked) {
+            // The whole step of the last tick, so that a picture between two ticks never reads zero.
+            const glm::dvec3 step = (e.pos - e.prevPos) * 20.0;
+            host.groundSpeed = static_cast<float>(glm::length(step));
+            host.verticalSpeed = static_cast<float>(step.y);
+        } else {
+            host.groundSpeed = v.groundSpeed;
+            host.verticalSpeed = v.verticalSpeed;
+        }
         host.capeFlap = v.capeFlap;
         host.bodyYaw = v.yaw;
         host.headYaw = v.headYaw;
@@ -463,10 +471,11 @@ namespace perlin::entity {
             }
         }
         const bool serverPosed = RunAnimations(e, v, scripts, pose, bindGeometry, nativePlayer);
-        if (!serverPosed && rules.java && v.traits.paddles) {
+        if (!serverPosed && v.traits.paddles && (rules.java || !javaLook)) {
             for (int side = 0; side < 2; ++side) {
-                const auto angles =
-                    physics::java1201::PaddleAngles(e.javaRowing[side], in.partialTick, side == 1);
+                const auto angles = rules.java ? physics::java1201::PaddleAngles(e.javaRowing[side],
+                                                                                 in.partialTick, side == 1)
+                                               : BoatPaddleAngles(e, side, in.partialTick);
                 auto& paddle = pose[side == 0 ? "paddle_left" : "paddle_right"];
                 paddle.rotation.x = glm::degrees(angles[0]) + 11.25f;
                 paddle.rotation.y = glm::degrees(angles[1]) - (side == 0 ? 0.f : 180.f);

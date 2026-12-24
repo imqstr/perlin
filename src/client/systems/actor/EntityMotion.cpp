@@ -329,6 +329,7 @@ namespace perlin::entity {
     }
 
     void EntityTracker::TickInterpolation() {
+        ++actors->world.ctx().get<WorldClock>().ticks;
         ecs::run(actors->systems, actors->world);
     }
 

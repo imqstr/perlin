@@ -7,6 +7,20 @@
 #include "client/systems/actor/component/shared/CollisionBox.hpp"
 #include "client/systems/actor/component/shared/FlightHistory.hpp"
 #include "client/systems/actor/component/shared/Fuse.hpp"
+#include "client/systems/actor/component/shared/BoatStroke.hpp"
+#include "client/systems/actor/component/shared/FishSwim.hpp"
+#include "client/systems/actor/component/shared/Grazing.hpp"
+#include "client/systems/actor/component/shared/HorseTail.hpp"
+#include "client/systems/actor/component/shared/Immersion.hpp"
+#include "client/systems/actor/component/shared/LieDown.hpp"
+#include "client/systems/actor/component/shared/PandaPose.hpp"
+#include "client/systems/actor/component/shared/RailRide.hpp"
+#include "client/systems/actor/component/shared/RaisedArms.hpp"
+#include "client/systems/actor/component/shared/SquidSwim.hpp"
+#include "client/systems/actor/component/shared/StandUp.hpp"
+#include "client/systems/actor/component/shared/VehicleHit.hpp"
+#include "client/systems/actor/component/shared/WingFlap.hpp"
+#include "client/systems/actor/component/shared/WolfPose.hpp"
 #include "client/systems/actor/component/java/Motion.hpp"
 #include "client/systems/actor/component/shared/LocalOnly.hpp"
 #include "client/systems/actor/component/shared/MoveSerial.hpp"
@@ -138,6 +152,7 @@ namespace perlin::entity {
             Chested = 1ull << 36,
             Stackable = 1ull << 37,
 
+            ShowBase = 1ull << 38,
             Rearing = 1ull << 39,
             Shaking = 1ull << 40,
             Idling = 1ull << 41,
@@ -155,6 +170,7 @@ namespace perlin::entity {
             Bribed = 1ull << 58,
             Pregnant = 1ull << 59,
             LayingEgg = 1ull << 60,
+            TransitionSitting = 1ull << 62,
             Eating = 1ull << 63,
             Sleeping = 0,
             Charging = 1ull << 43,
@@ -169,6 +185,7 @@ namespace perlin::entity {
         inline constexpr Extended Rolling{1ull << 3};
         inline constexpr Extended Scared{1ull << 4};
         inline constexpr Extended Blocking{1ull << 8};
+        inline constexpr Extended TradeInterest{1ull << 14};
         inline constexpr Extended IllagerCaptain{1ull << 18};
         inline constexpr Extended Stunned{1ull << 19};
         inline constexpr Extended Roaring{1ull << 20};
@@ -231,13 +248,15 @@ namespace perlin::entity {
         float scale = 1.0f;
         int variant = 0, markVariant = 0, color = 0;
         int chargeAmount = 0;
+        int tradeTier = 0, skinId = 0, hornCount = 0, horseFlags = 0, standPose = 0;
+        int rocketAttached = 0;
         std::optional<int> limitedLife; // ticks
         float health = -1.0f;
         uint32_t hurtSerial = 0;
         uint32_t jumpSerial = 0;
         uint32_t swingSerial = 0;
         std::optional<bool> swingOffhand;
-        SwingEffect swingHaste, swingConduit, swingFatigue;
+        SwingEffect swingHaste, swingConduit, swingFatigue, levitation;
         perlin::bedrock::SpearRecoil spearRecoil, offhandSpearRecoil;
         ServerAnimations serverAnimations;
         bool isItem = false;
@@ -289,9 +308,11 @@ namespace perlin::entity {
     template <class... Components> struct ActorView : Components... {};
     // Every actor has the core.
     using ActorCore = ActorView<Transform, PreviousTransform, Velocity, MoveSerial, Actor>;
-    using ActorExtras = ActorView<CollisionBox, JavaMotion, ProjectileView, Fuse, SquishView, Rowing,
-                                  Properties, LocalOnly, Emoting, AttackAnimation, FlightHistory, OfferFlower,
-                                  ShulkerShell, WardenSenses, WitherState>;
+    using ActorExtras =
+        ActorView<CollisionBox, JavaMotion, ProjectileView, Fuse, SquishView, Rowing, Properties, LocalOnly,
+                  Emoting, AttackAnimation, FlightHistory, OfferFlower, ShulkerShell, WardenSenses,
+                  WitherState, RailRide, BoatStroke, FishSwim, Grazing, HorseTail, Immersion, LieDown,
+                  PandaPose, RaisedArms, SquidSwim, StandUp, VehicleHit, WingFlap, WolfPose>;
 
     // One actor as rendering and gameplay read it.
     struct Entity : ActorCore, ActorExtras {
@@ -302,6 +323,8 @@ namespace perlin::entity {
         bool dying = false;
         bool boxSent = false;
         bool javaEdition = false;
+        bool ridden = false, riddenByPlayer = false;
+        uint64_t tick = 0;
 
         glm::dvec3 InterpolatedPosition(double partialTick) const {
             const glm::dvec3 step = pos - prevPos;
@@ -454,6 +477,12 @@ namespace perlin::entity {
         void SetHeartbeatInterval(uint64_t rid, int ticks);
         void DetectVibration(uint64_t rid);
         void SetOfferFlower(uint64_t rid, bool offer);
+        void SetNumber(uint64_t rid, int Actor::* field, int value);
+        void SetVehicleHit(uint64_t rid, std::optional<int> ticks, std::optional<int> direction,
+                           std::optional<int> integrity);
+        void SetRowTime(uint64_t rid, int side, float seconds);
+        void EatGrass(uint64_t rid);
+        void ShakeWetness(uint64_t rid, bool shaking);
         void SetHealth(uint64_t rid, float health);
         void SetAttribute(uint64_t rid, const std::string& name, float min, float value, float max);
         void SetOwner(uint64_t rid, int64_t ownerUid);
