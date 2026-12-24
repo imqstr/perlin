@@ -371,6 +371,15 @@ namespace perlin::entity {
                                const FrameIn& in);
         void QueueLightning(std::span<const Entity* const> bolts, const FrameIn& in);
         static void TickPlayerBody(const Entity& e, View& v, float dt, float prevYaw, PlayerLook look);
+        struct EffectMaterial {
+            std::string name;
+            bool found = false, blending = false;
+            MaterialInfo info;
+        };
+        std::vector<EffectMaterial> effectMaterials;
+        uint32_t effectMaterialsFrom = 0;
+        const EffectMaterial& EffectMaterialOf(std::string_view name);
+        void StyleFromMaterial(UiDraw& draw, std::string_view name);
         void DrawShadow(const glm::dvec3& pos, float radius, float strength, const FrameIn& in);
         uint32_t shadowTexture = 0;
         struct Tag {

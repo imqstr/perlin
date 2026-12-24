@@ -54,35 +54,51 @@ namespace perlin::entity {
     using attachable::Pose;
     using molang::Value;
 
-    namespace {
-        void StyleFromMaterial(UiDraw& draw, const material::Db& materials, const char* name) {
-            const std::string_view materialName(name);
-            if (materialName.starts_with("particles_"))
-                draw.material = DrawMaterial::Particle;
-            else if (materialName.starts_with("name_"))
-                draw.material = DrawMaterial::Nametag;
-            else if (materialName == "cracks_overlay")
-                draw.material = DrawMaterial::Cracks;
-            const material::Def* def = materials.Find(name);
-            if (!def)
-                return;
-            const MaterialInfo m = InfoFromDef(*def);
-            draw.depth = m.depthTest;
-            draw.depthFunc = m.depthFunc;
-            draw.depthWrite = m.depthWrite;
-            draw.colorWrite = m.colorWrite;
-            draw.alphaWrite = m.alphaWrite;
-            draw.customBlend = false;
-            if (!def->Blending()) {
-                draw.blend = 0;
-                return;
-            }
-            draw.blend = m.blend == MaterialInfo::Blend::Additive ? 2 : 1;
-            if (m.customBlend) {
-                draw.customBlend = true;
-                draw.blendSrc = m.blendSrc;
-                draw.blendDst = m.blendDst;
-            }
+    const EntityRenderer::EffectMaterial& EntityRenderer::EffectMaterialOf(std::string_view name) {
+        const material::Db& db = materials.Get();
+        if (effectMaterialsFrom != materials.Generation()) {
+            effectMaterials.clear();
+            effectMaterialsFrom = materials.Generation();
+        }
+        const auto known = std::ranges::find(effectMaterials, name, &EffectMaterial::name);
+        if (known != effectMaterials.end())
+            return *known;
+        EffectMaterial& added = effectMaterials.emplace_back();
+        added.name = name;
+        if (const material::Def* def = db.Find(added.name)) {
+            added.found = true;
+            added.blending = def->Blending();
+            added.info = InfoFromDef(*def);
+        }
+        return added;
+    }
+
+    void EntityRenderer::StyleFromMaterial(UiDraw& draw, std::string_view name) {
+        if (name.starts_with("particles_"))
+            draw.material = DrawMaterial::Particle;
+        else if (name.starts_with("name_"))
+            draw.material = DrawMaterial::Nametag;
+        else if (name == "cracks_overlay")
+            draw.material = DrawMaterial::Cracks;
+        const EffectMaterial& known = EffectMaterialOf(name);
+        if (!known.found)
+            return;
+        const MaterialInfo& m = known.info;
+        draw.depth = m.depthTest;
+        draw.depthFunc = m.depthFunc;
+        draw.depthWrite = m.depthWrite;
+        draw.colorWrite = m.colorWrite;
+        draw.alphaWrite = m.alphaWrite;
+        draw.customBlend = false;
+        if (!known.blending) {
+            draw.blend = 0;
+            return;
+        }
+        draw.blend = m.blend == MaterialInfo::Blend::Additive ? 2 : 1;
+        if (m.customBlend) {
+            draw.customBlend = true;
+            draw.blendSrc = m.blendSrc;
+            draw.blendDst = m.blendDst;
         }
     }
 
@@ -291,12 +307,25 @@ namespace perlin::entity {
                     top = static_cast<float>(frame) / static_cast<float>(std::max(frames, 1));
                     bottom = static_cast<float>(frame + 1) / static_cast<float>(std::max(frames, 1));
                 };
-                const auto flameName = [&](int layer, bool soul) {
-                    std::string name = std::string("textures/blocks/") + (soul ? "soul_fire_" : "fire_") +
-                                       (layer % 2 == 0 ? "0" : "1");
-                    if (soul && FlipbookFrames(name) == 0)
-                        name = std::string("textures/blocks/fire_") + (layer % 2 == 0 ? "0" : "1");
-                    return name;
+                struct Flame {
+                    std::string texture;
+                    int frames = 0;
+                };
+                std::optional<Flame> flames[2][2];
+                const auto flameOf = [&](int layer, bool soul) -> const Flame& {
+                    auto& known = flames[soul][layer % 2];
+                    if (!known) {
+                        const char* number = layer % 2 == 0 ? "0" : "1";
+                        Flame& flame = known.emplace();
+                        const auto look = [&](const char* name) {
+                            flame.texture = std::string("textures/blocks/") + name + number;
+                            flame.frames = FlipbookFrames(flame.texture);
+                        };
+                        look(soul ? "soul_fire_" : "fire_");
+                        if (soul && flame.frames == 0)
+                            look("fire_");
+                    }
+                    return *known;
                 };
 
                 const glm::vec3 flatForward =
@@ -313,18 +342,17 @@ namespace perlin::entity {
                         const float zBase = -0.3f + static_cast<float>(static_cast<int>(remaining)) * 0.02f;
                         float half = 0.5f, lift = 0.0f, depth = 0.0f;
                         for (int layer = 0; remaining > 0.0f && layer < 24; layer++) {
-                            const std::string name = flameName(layer, sprite.soul);
-                            const int frames = FlipbookFrames(name);
-                            if (frames == 0)
+                            const Flame& flame = flameOf(layer, sprite.soul);
+                            if (flame.frames == 0)
                                 break;
                             particle::CustomQuad q;
-                            q.texture = name;
+                            q.texture = flame.texture;
                             q.blend = 2;
                             q.centre = sprite.pos + glm::dvec3((flatForward * ((zBase + depth) * scale)) +
                                                                glm::vec3(0.0f, (0.7f + lift) * scale, 0.0f));
                             q.right = flatRight * (half * scale);
                             q.up = glm::vec3(0.0f, 0.7f * scale, 0.0f);
-                            frameRows(frames, q.v0, q.v1);
+                            frameRows(flame.frames, q.v0, q.v1);
 
                             const bool flipped = (layer / 2) % 2 == 0;
                             q.u0 = flipped ? 0.0f : 1.0f;
@@ -373,10 +401,9 @@ namespace perlin::entity {
                 draw.texture = cached->second;
                 std::copy_n(&model[0][0], 16, draw.model);
                 draw.premultiplied = false;
-                StyleFromMaterial(draw, materials.Get(),
-                                  keyPair.second == 1
-                                      ? "particles_add"
-                                      : (keyPair.second == 2 ? "particles_blend" : "particles_alpha"));
+                StyleFromMaterial(draw, keyPair.second == 1
+                                            ? "particles_add"
+                                            : (keyPair.second == 2 ? "particles_blend" : "particles_alpha"));
                 draw.alphaCutoff = keyPair.second == 0 ? 0.5f : 0.02f;
                 draw.emissive = 2;
                 draw.shadowOnly = shadowOnlyPass;
@@ -416,7 +443,7 @@ namespace perlin::entity {
             draw.texture = texture;
             std::copy_n(&model[0][0], 16, draw.model);
             draw.premultiplied = false;
-            StyleFromMaterial(draw, materials.Get(), tile < 0 ? "particles_blend" : "particles_alpha");
+            StyleFromMaterial(draw, tile < 0 ? "particles_blend" : "particles_alpha");
             draw.alphaCutoff = tile < 0 ? 0.02f : 0.5f;
             draw.emissive = 2;
             draw.shadowOnly = shadowOnlyPass;
@@ -477,10 +504,10 @@ namespace perlin::entity {
         const bool java = bool(in.javaNameTag);
         const float kScale = java ? 0.026666667f : 0.025f;
         UiDraw styles[2][2];
-        StyleFromMaterial(styles[0][0], materials.Get(), "name_tag_depth_tested");
-        StyleFromMaterial(styles[0][1], materials.Get(), "name_tag");
-        StyleFromMaterial(styles[1][0], materials.Get(), "name_text_depth_tested");
-        StyleFromMaterial(styles[1][1], materials.Get(), "name_tag_text");
+        StyleFromMaterial(styles[0][0], "name_tag_depth_tested");
+        StyleFromMaterial(styles[0][1], "name_tag");
+        StyleFromMaterial(styles[1][0], "name_text_depth_tested");
+        StyleFromMaterial(styles[1][1], "name_tag_text");
         for (const auto& item : order) {
             const Tag& tag = tags[item.index];
             // Keep short labels in billboard space. Slot collisions only cause
@@ -746,7 +773,7 @@ namespace perlin::entity {
             draw.texture = it->second;
             std::copy_n(&model[0][0], 16, draw.model);
             draw.premultiplied = false;
-            StyleFromMaterial(draw, materials.Get(), "cracks_overlay");
+            StyleFromMaterial(draw, "cracks_overlay");
             draw.alphaCutoff = 0.5f;
             draw.emissive = 2;
             draw.shadowOnly = shadowOnlyPass;
