@@ -184,10 +184,10 @@ TEST(ActorMatrices, VanillaMobsStandTurnAndWalk) {
             host.distance = i / 24.0;
             scope.variables["tcos0"] = molang::Value::Num(40 * std::cos(host.distance * 0.6662));
             Pose pose;
+            pose.skeleton = geometry;
             for (const char* clip : mob.clips) {
                 ASSERT_TRUE(library.Find(clip)) << clip;
-                Apply(*library.Find(clip), scope, 0, 1, pose, RestRotationLookup(geometry),
-                      DefaultTranslationLookup(geometry));
+                Apply(*library.Find(clip), scope, 0, 1, pose);
             }
             ASSERT_FALSE(pose.empty());
             expectSame(*geometry, pose, {{i / 240.0, 0, 0}, i * 0.75, 0, 1});

@@ -430,7 +430,8 @@ namespace perlin::entity {
             if (bindGeometry)
                 break;
         }
-        Pose pose;
+        thread_local Pose pose;
+        pose.clear();
         host.bonePivot = [bindGeometry](const std::string& bone, int axis, double& out) {
             if (!bindGeometry || axis < 0 || axis > 2)
                 return false;
@@ -498,7 +499,7 @@ namespace perlin::entity {
             if (gesture.weight > 0)
                 gesture.Blend(jp.rightArm.rotation, jp.leftArm.rotation, jp.head.rotation, jp.body.rotation,
                               jp.rightLeg.rotation, jp.leftLeg.rotation, glm::radians(1.f));
-            const attachable::BoneXform root = pose.count("root") ? pose["root"] : attachable::BoneXform{};
+            const attachable::BoneXform root = pose.contains("root") ? pose["root"] : attachable::BoneXform{};
             attachable::Pose posed = pose;
             if (java::ApplyPlayerPose(jp, bindGeometry, posed)) {
                 pose = std::move(posed);

@@ -440,8 +440,7 @@ namespace perlin::attachable {
                     frame.fire(cue);
         fired = now;
         if (time)
-            Apply(animation, frame.scope, static_cast<float>(now), weight, pose, frame.bindRotation,
-                  frame.bindTranslation);
+            Apply(animation, frame.scope, static_cast<float>(now), weight, pose);
     }
 
     void Playback::Enter(const AnimationLibrary::Controller& controller, const std::string& next,
@@ -537,39 +536,32 @@ namespace perlin::attachable {
             PlayState(current->second, running, frame, weight * (1.0f - outgoing), pose, depth);
         } else {
             Pose from, to;
-            const BindLookup bindRotation = std::exchange(frame.bindRotation, nullptr);
-            const BindLookup bindTranslation = std::exchange(frame.bindTranslation, nullptr);
             PlayState(left->second, states[previous], frame, 1.0f, from, depth);
             PlayState(current->second, running, frame, 1.0f, to, depth);
-            frame.bindRotation = bindRotation;
-            frame.bindTranslation = bindTranslation;
             BlendShortest(pose, from, to, 1.0f - outgoing, weight);
         }
         finished = running.finished;
     }
 
-    void Apply(const Animation& a, molang::Scope& scope, float time, float weight, Pose& pose,
-               const BindLookup& bindRotation, const BindLookup& bindTranslation) {
+    void Apply(const Animation& a, molang::Scope& scope, float time, float weight, Pose& pose) {
         if (a.overridePrevious)
             for (const auto& entry : a.bones)
                 pose.erase(entry.first);
         for (const auto& [bone, anim] : a.bones) {
-            BoneXform& x = pose[bone];
+            const size_t slot = pose.slot(bone);
+            BoneXform& x = pose.bone(slot);
             const auto setThis = [&](const glm::vec3& v) {
                 scope.thisVec[0] = v.x;
                 scope.thisVec[1] = v.y;
                 scope.thisVec[2] = v.z;
             };
-            const auto rest = [&] {
-                return bindRotation ? bindRotation(bone) : glm::vec3(0.0f);
-            };
             if (anim.rotation.present) {
-                setThis(x.rotation + rest());
+                setThis(x.rotation + pose.restRotation(slot));
                 x.rotation += anim.rotation.Eval(scope, time, weight) * weight;
                 x.entityRelativeRotation |= anim.entityRelativeRotation && weight != 0.0f;
             }
             if (!anim.turns.empty()) {
-                const glm::vec3 bind = rest();
+                const glm::vec3 bind = pose.restRotation(slot);
                 glm::mat4 turned = EulerZYX(x.rotation + bind);
                 scope.thisValue = x.rotation.x + bind.x;
                 for (const auto& [axis, degrees] : anim.turns) {
@@ -581,7 +573,7 @@ namespace perlin::attachable {
                 x.rotation = EulerAngles(turned) - bind;
             }
             if (anim.position.present) {
-                setThis(bindTranslation ? x.position + bindTranslation(bone) : x.position);
+                setThis(pose.skeleton ? x.position + pose.restTranslation(slot) : x.position);
                 x.position += anim.position.Eval(scope, time, weight) * weight;
             }
             if (anim.scale.present) {
@@ -591,29 +583,27 @@ namespace perlin::attachable {
         }
     }
 
-    BindLookup RestRotationLookup(const Geometry* g) {
-        if (!g)
-            return nullptr;
-        return [g](const std::string& bone) {
-            for (const Bone& b : g->bones)
-                if (b.name == bone)
-                    return b.rotation;
-            return glm::vec3(0.0f);
-        };
+    const Bone* Pose::resting(size_t slot) {
+        Mark& mark = marks[slot];
+        if (skeleton && mark.searched != skeleton) {
+            const auto found = std::ranges::find(skeleton->bones, bones[slot].first, &Bone::name);
+            mark.rest = found == skeleton->bones.end() ? nullptr : &*found;
+            mark.searched = skeleton;
+        }
+        return skeleton ? mark.rest : nullptr;
     }
 
-    BindLookup DefaultTranslationLookup(const Geometry* g) {
-        if (!g)
-            return nullptr;
-        return [g](const std::string& bone) {
-            for (const Bone& b : g->bones)
-                if (b.name == bone) {
-                    const glm::vec3 origin = (b.parent >= 0 && b.parent < static_cast<int>(g->bones.size()))
-                                                 ? g->bones[static_cast<size_t>(b.parent)].pivot
-                                                 : glm::vec3(0.0f, 24.0f, 0.0f);
-                    return b.pivot - origin;
-                }
+    glm::vec3 Pose::restRotation(size_t slot) {
+        const Bone* bone = resting(slot);
+        return bone ? bone->rotation : glm::vec3(0.0f);
+    }
+
+    glm::vec3 Pose::restTranslation(size_t slot) {
+        const Bone* bone = resting(slot);
+        if (!bone)
             return glm::vec3(0.0f);
-        };
+        const bool joined = bone->parent >= 0 && bone->parent < static_cast<int>(skeleton->bones.size());
+        return bone->pivot -
+               (joined ? skeleton->bones[static_cast<size_t>(bone->parent)].pivot : glm::vec3(0, 24, 0));
     }
 }

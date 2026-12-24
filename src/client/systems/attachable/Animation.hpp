@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/actor/Molang.hpp"
+#include "client/systems/attachable/Pose.hpp"
 #include "util/JsonValue.hpp"
 
 #include <glm/glm.hpp>
@@ -14,16 +15,6 @@
 
 namespace perlin::attachable {
     using Json = json::Value;
-
-    struct BoneXform {
-        glm::vec3 position{0.0f};
-        glm::vec3 rotation{0.0f};
-        glm::vec3 scale{1.0f};
-        bool entityRelativeRotation = false;
-    };
-    // Looked up by bone name for every channel of every animation, per entity per frame; no code
-    // depends on bone order (ResolveMatrices walks the geometry's bones).
-    using Pose = std::unordered_map<std::string, BoneXform>;
 
     struct Vec3Expr {
         std::shared_ptr<molang::Expr> e[3];
@@ -120,8 +111,6 @@ namespace perlin::attachable {
         ~StateTimeGuard();
     };
 
-    using BindLookup = std::function<glm::vec3(const std::string& bone)>;
-
     // What a short name of an actor stands for.
     struct Playable {
         const Animation* animation = nullptr;
@@ -136,7 +125,6 @@ namespace perlin::attachable {
         bool &allFinished, &anyFinished;
         std::function<Playable(const std::string& shortName)> find;
         std::function<void(const ParticleCue& cue)> fire;
-        BindLookup bindRotation, bindTranslation;
     };
 
     // One animation or controller as it plays on one actor. Every state keeps its own playbacks.
@@ -181,8 +169,5 @@ namespace perlin::attachable {
         std::map<std::string, StatePlayback> states;
     };
 
-    void Apply(const Animation& animation, molang::Scope& scope, float time, float weight, Pose& pose,
-               const BindLookup& bindRotation = nullptr, const BindLookup& bindTranslation = nullptr);
-    BindLookup RestRotationLookup(const struct Geometry* geometry);
-    BindLookup DefaultTranslationLookup(const struct Geometry* geometry);
+    void Apply(const Animation& animation, molang::Scope& scope, float time, float weight, Pose& pose);
 }

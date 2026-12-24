@@ -162,8 +162,6 @@ namespace perlin::test {
                         const std::string id = prefix.empty() ? names.at(name) : prefix + name;
                         return {library.Find(id), library.FindController(id)};
                     },
-                    {},
-                    {},
                     {}};
         }
 

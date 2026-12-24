@@ -461,15 +461,9 @@ namespace perlin::entity {
                 particleRequests.push_back({fx->second, at, cue.preScript});
         };
 
-        attachable::PlaybackFrame playback{scope,
-                                           host->dt,
-                                           host->animTime,
-                                           host->allFinished,
-                                           host->anyFinished,
-                                           routeOf,
-                                           fire,
-                                           attachable::RestRotationLookup(bindGeometry),
-                                           attachable::DefaultTranslationLookup(bindGeometry)};
+        attachable::PlaybackFrame playback{
+            scope, host->dt, host->animTime, host->allFinished, host->anyFinished, routeOf, fire};
+        pose.skeleton = bindGeometry;
         // A plugin can select the Bedrock base pose independently of the built-in mode.
         if (!nativePlayer) {
             v.playing.resize(def.animate.size());

@@ -416,8 +416,6 @@ namespace perlin::attachable {
                                        return {resources.animations.Find(found->second),
                                                resources.animations.FindController(found->second)};
                                    },
-                                   {},
-                                   {},
                                    {}};
             in.playing.resize(e->animate.size());
             for (size_t i = 0; i < e->animate.size(); ++i) {

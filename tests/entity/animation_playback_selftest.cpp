@@ -11,6 +11,9 @@
 #include <filesystem>
 #include <functional>
 #include <limits>
+#include <map>
+#include <random>
+#include <string>
 #include <vector>
 
 using namespace perlin;
@@ -72,9 +75,7 @@ namespace {
                                 },
                                 [this](const ParticleCue& cue) {
                                     effects.push_back(cue.effect);
-                                },
-                                {},
-                                {}};
+                                }};
             playback.Play(find(name), frame, weight, pose);
             return pose;
         }
@@ -92,6 +93,37 @@ namespace {
     std::string ramp(const char* id, const char* extra) {
         return std::string("\"") + id + "\":{" + extra +
                R"("bones":{"arm":{"rotation":{"0":[0,0,0],"1":[10,0,0]}}}})";
+    }
+}
+
+TEST(Pose, FindsBonesLikeAMap) {
+    std::mt19937 random(11);
+    const char* parts[] = {
+        "", "arm", "leg", "left", "right", "leftarmclothing", "a_very_long_name_of_a_bone_"};
+    for (int round = 0; round < 50; ++round) {
+        Pose pose;
+        std::map<std::string, float> expected;
+        BoneXform& first = pose["first"];
+        for (int i = 0; i < 400; ++i) {
+            const std::string name =
+                std::string(parts[random() % 7]) + parts[random() % 7] + std::to_string(random() % 12);
+            if (random() % 5 == 0) {
+                pose.erase(name);
+                expected.erase(name);
+            } else {
+                pose[name].rotation.x += static_cast<float>(i);
+                expected[name] += static_cast<float>(i);
+            }
+            EXPECT_EQ(pose.contains(name), expected.contains(name)) << name;
+        }
+        EXPECT_EQ(&first, &pose["first"]);
+        pose.erase("first");
+        size_t bones = 0;
+        for (const auto& [name, transform] : pose) {
+            ++bones;
+            EXPECT_EQ(transform.rotation.x, expected.at(name)) << name;
+        }
+        EXPECT_EQ(bones, expected.size());
     }
 }
 
