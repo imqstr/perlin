@@ -10,6 +10,8 @@
 namespace perlin::movement {
     struct MovementSystems {
         std::span<const ecs::System> permission = {};
+        // Feels the water at the head. Runs again for every tick that a correction replays.
+        std::span<const ecs::System> immerse = {};
         // Reads the blocks around the player.
         std::span<const ecs::System> sense = {};
         // Decides what the player does.

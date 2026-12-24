@@ -2,6 +2,7 @@
 #include "client/systems/player/component/bedrock/Body.hpp"
 #include "client/systems/player/component/bedrock/CameraSteering.hpp"
 #include "client/systems/player/component/bedrock/ClimbAbility.hpp"
+#include "client/systems/player/EyeLevel.hpp"
 #include "client/systems/player/component/bedrock/FlySpeed.hpp"
 #include "client/systems/player/component/shared/ForwardPush.hpp"
 #include "client/systems/player/component/bedrock/Freezing.hpp"
@@ -26,7 +27,7 @@ namespace perlin::movement {
         entt::type_list<physics::State, PreviousState, StickInput, JumpInput, SneakInput, SprintInput,
                         ForwardPush, physics::MoveVector, SneakSpeed, CameraSteering, Look, LookHeight,
                         InputTick, NearbyMobs, Freezing, physics::Attributes, StatusEffects, FlySpeed,
-                        ClimbAbility, SwimAmount, LastRotation, physics::bds::MovementEffects,
+                        ClimbAbility, SwimAmount, EyeLevel, LastRotation, physics::bds::MovementEffects,
                         physics::bds::RecoveryState>;
 
     template <class... Component> entt::entity spawn(entt::registry& actors, entt::type_list<Component...>) {

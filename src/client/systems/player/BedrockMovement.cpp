@@ -312,6 +312,7 @@ namespace perlin {
         const physics::LidWorld lidded(world, lids);
         const physics::World& terrain = lids.empty() ? world : lidded;
         actors.ctx().insert_or_assign(movement::Terrain{&terrain});
+        ecs::run(version.systems->immerse, actors);
         ecs::run(version.systems->sense, actors);
         ecs::run(version.systems->tick, actors);
         ecs::run(version.systems->prepare, actors);

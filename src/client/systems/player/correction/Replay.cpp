@@ -48,6 +48,7 @@ namespace perlin::movement {
             applyTeleport(actors, actor, tick.teleport);
             applyMotion(state, tick.motion);
             tick.orders.restore(actors, actor);
+            ecs::run(bedrockMovement.immerse, actors);
             ecs::run(bedrockMovement.travel, actors);
             body = Body(actors, actor);
             tick.after = body;

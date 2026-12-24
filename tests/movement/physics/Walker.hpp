@@ -1,8 +1,11 @@
 #pragma once
 #include "client/systems/player/component/bedrock/Body.hpp"
+#include "client/systems/player/component/bedrock/BreathBlock.hpp"
+#include "client/systems/player/component/bedrock/HeadInWater.hpp"
 #include "client/systems/player/component/bedrock/JumpStarted.hpp"
 #include "client/systems/player/component/bedrock/Orders.hpp"
 #include "client/systems/player/component/bedrock/Restitution.hpp"
+#include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "world/movement/VerticalMotion.hpp"
@@ -39,6 +42,7 @@ namespace walk {
 
     struct Walker : physics::State {
         float swimAmount = 0;
+        perlin::EyeLevel eyes;
         int jumpDelay = 0;
         float stuckX = 0, stuckY = 0, stuckZ = 0;
         bool hasTeleported = false;
@@ -93,7 +97,6 @@ namespace walk {
         out.set<WasFlying>(in.flying != in.flyToggled);
         out.set<NoClip>(in.noClip);
         out.set<Creative>(in.creativeFlight);
-        out.set<HeadInWater>(in.headInWater);
         out.set<Weightless>(!in.gravity.hasGravity);
         out.set<Tempted>(in.tempted);
         out.set<SeeksSpace>(in.pushTowardsClosestSpace);
@@ -107,6 +110,7 @@ namespace walk {
         out.edit<physics::bds::MovementEffects>() = walker.movementEffects;
         out.edit<physics::bds::RecoveryState>() = walker.recovery;
         out.edit<SwimAmount>().value = walker.swimAmount;
+        out.edit<perlin::EyeLevel>() = walker.eyes;
         out.edit<LastRotation>().rotation = walker.previousRotation;
         out.edit<MoveAttempt>() = walker.attempt;
         out.set<HeldByTeleport>(walker.hasTeleported);
@@ -128,6 +132,7 @@ namespace walk {
         walker.movementEffects = body.get<physics::bds::MovementEffects>();
         walker.recovery = body.get<physics::bds::RecoveryState>();
         walker.swimAmount = body.get<SwimAmount>().value;
+        walker.eyes = body.get<perlin::EyeLevel>();
         walker.previousRotation = body.get<LastRotation>().rotation;
         walker.attempt = body.has<MoveAttempt>() ? body.get<MoveAttempt>() : MoveAttempt{};
         walker.hasTeleported = body.has<HeldByTeleport>();
@@ -150,6 +155,8 @@ namespace walk {
         actors.ctx().insert_or_assign(Terrain{&world});
         ordersOf(controls, traits).restore(actors, actor);
         bodyOf(walker).restore(actors, actor);
+        setFlag<HeadInWater>(actors, actor, controls.headInWater);
+        actors.emplace<BreathBlock>(actor, controls.headInWater ? BreathBlock::Liquid : BreathBlock::Air);
         if (walker.restitution) {
             actors.emplace<Restitution>(actor, *walker.restitution);
         }

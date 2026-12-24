@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/player/EyeLevel.hpp"
 #include "client/systems/player/component/bedrock/HeldByTeleport.hpp"
 #include "client/systems/player/component/bedrock/JumpDelay.hpp"
 #include "client/systems/player/component/bedrock/LastRotation.hpp"
@@ -15,7 +16,7 @@ namespace perlin::movement {
     // What one tick of movement hands on to the next.
     using Body =
         Snapshot<physics::State, physics::bds::MovementEffects, physics::bds::RecoveryState, SwimAmount,
-                 LastRotation, JumpDelay, StuckInBlock, SpinAttack, MoveAttempt, HeldByTeleport>;
+                 EyeLevel, LastRotation, JumpDelay, StuckInBlock, SpinAttack, MoveAttempt, HeldByTeleport>;
 
     inline void resetBody(entt::registry& actors, entt::entity actor) {
         actors.remove<JumpDelay, StuckInBlock, SpinAttack, MoveAttempt, HeldByTeleport>(actor);
@@ -23,6 +24,7 @@ namespace perlin::movement {
         actors.emplace_or_replace<physics::bds::MovementEffects>(actor);
         actors.emplace_or_replace<physics::bds::RecoveryState>(actor);
         actors.emplace_or_replace<SwimAmount>(actor);
+        actors.emplace_or_replace<EyeLevel>(actor);
         actors.emplace_or_replace<LastRotation>(actor);
     }
 }

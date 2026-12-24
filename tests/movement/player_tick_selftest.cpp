@@ -12,8 +12,14 @@
 #include "client/systems/player/component/shared/Immobile.hpp"
 #include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/component/shared/Sneaking.hpp"
+#include "client/systems/player/component/shared/Sprinting.hpp"
+#include "client/systems/player/component/shared/Swimming.hpp"
 #include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"
+#include "client/systems/player/component/bedrock/WasFlying.hpp"
+#include "client/systems/player/component/shared/FlightTap.hpp"
+#include "client/systems/player/component/shared/FlightToggleEnabled.hpp"
+#include "client/systems/player/component/shared/Flying.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
 
 #include <gtest/gtest.h>
@@ -29,6 +35,7 @@ namespace {
     struct Plain : physics::World {
         enum class Above { Air, Water, PowderSnow } above = Above::Air;
         double ceiling = 0;
+        int waterBottom = 0, waterTop = 1000;
 
         physics::BlockShape Query(int, int y, int) const override {
             physics::BlockShape shape;
@@ -36,7 +43,7 @@ namespace {
             if (y < 64 || low) {
                 shape.isAir = false;
                 shape.boxes.push_back({0, low ? ceiling : 0, 0, 1, 1, 1});
-            } else if (above == Above::Water) {
+            } else if (above == Above::Water && y >= waterBottom && y < waterTop) {
                 shape.isAir = false;
                 shape.fluid = 1;
                 shape.fluidDepth = 0;
@@ -53,7 +60,8 @@ namespace {
         entt::registry actors;
         entt::entity player = spawn(actors, MovingPlayer{});
         physics::State& state = actors.get<physics::State>(player);
-        bool jump = false, immobile = false;
+        bool jump = false, sprint = false, immobile = false;
+        float forward = 0;
 
         Player() {
             state.x = state.z = 0.5;
@@ -65,10 +73,13 @@ namespace {
         void tick() {
             actors.get<PreviousState>(player).state = state;
             actors.get<JumpInput>(player).update(jump);
+            actors.get<SprintInput>(player).update(sprint);
+            actors.get<StickInput>(player).forward = forward;
+            setFlag<WasFlying>(actors, player, actors.all_of<Flying>(player));
             setFlag<Immobile>(actors, player, immobile);
             actors.ctx().insert_or_assign(Terrain{&plain});
-            for (const auto systems : {bedrockMovement.sense, bedrockMovement.tick, bedrockMovement.prepare,
-                                       bedrockMovement.travel}) {
+            for (const auto systems : {bedrockMovement.immerse, bedrockMovement.sense, bedrockMovement.tick,
+                                       bedrockMovement.prepare, bedrockMovement.travel}) {
                 ecs::run(systems, actors);
             }
         }
@@ -129,6 +140,33 @@ TEST(PlayerTick, DeepWaterCoversTheHead) {
     player.tick();
     EXPECT_TRUE(player.is<TouchesWater>()) << "deep water covers the head";
     EXPECT_TRUE(player.is<HeadInWater>());
+}
+
+TEST(PlayerTick, EyesFollowThePoseHalfwayEachTick) {
+    Player player;
+    player.plain.above = Plain::Above::Water;
+    player.plain.waterTop = 65;
+    player.forward = 1;
+    player.tick();
+    EXPECT_FALSE(player.is<HeadInWater>()) << "a standing head is above shallow water";
+    player.actors.emplace<Swimming>(player.player);
+    for (int i = 0; i < 3; ++i) {
+        player.tick();
+        EXPECT_FALSE(player.is<HeadInWater>()) << "the eyes sink slower than the body";
+    }
+    player.tick();
+    EXPECT_TRUE(player.is<Swimming>());
+    EXPECT_TRUE(player.is<HeadInWater>());
+}
+
+TEST(PlayerTick, WaterAboveTheBodyAloneDoesNotCoverTheHead) {
+    Player player;
+    player.plain.above = Plain::Above::Water;
+    player.plain.waterBottom = 66;
+    player.state.y = 64.45;
+    player.state.onGround = false;
+    player.tick();
+    EXPECT_FALSE(player.is<HeadInWater>());
 }
 
 TEST(PlayerTick, PowderSnowFreezes) {

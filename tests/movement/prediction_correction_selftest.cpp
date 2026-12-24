@@ -62,6 +62,40 @@ namespace {
         EXPECT_EQ(landed.vy, fall.state.vy);
     }
 
+    TEST(PredictionCorrection, ReplayFeelsTheWaterAgain) {
+        struct Lake final : physics::World {
+            physics::BlockShape Query(int, int y, int) const override {
+                physics::BlockShape shape;
+                if (y < 65) {
+                    shape.isAir = false;
+                    shape.fluid = 1;
+                    shape.fluidDepth = 0;
+                }
+                return shape;
+            }
+        } lake;
+        entt::registry actors;
+        const entt::entity player = spawn(actors, MovingPlayer{});
+        actors.emplace<Simulated>(player);
+        actors.emplace<Swimming>(player);
+        actors.get<JumpInput>(player).held = true;
+        actors.get<SwimAmount>(player).value = 1;
+        for (int i = 0; i < 30; ++i) {
+            actors.get<EyeLevel>(player).Tick(1.22f, true);
+        }
+        auto& state = actors.get<physics::State>(player);
+        state.swimming = true;
+        state.collisionHeight = static_cast<float>(physics::kCrawlHeight);
+        state.y = 60;
+        PredictedTicks history;
+        history.record({.tick = 1, .orders = Orders(actors, player)});
+        EXPECT_GT(replay(history, 0, Body(actors, player), lake).get<physics::State>().vy, 0)
+            << "the jump key lifts a swimmer whose head is under water";
+        state.y = 64.6;
+        EXPECT_EQ(replay(history, 0, Body(actors, player), lake).get<physics::State>().vy, 0)
+            << "a correction to the surface holds them there";
+    }
+
     TEST(PredictionCorrection, VelocityPushesFromTheTickAfterItsStamp) {
         Fall fall;
         const auto first = correctMotion(fall.history, fall.upcoming, 40, {5, {1, 0, 0}});

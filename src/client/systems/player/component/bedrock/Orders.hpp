@@ -6,7 +6,6 @@
 #include "client/systems/player/component/shared/Flying.hpp"
 #include "client/systems/player/component/bedrock/ForcedSneak.hpp"
 #include "client/systems/player/component/shared/Gliding.hpp"
-#include "client/systems/player/component/bedrock/HeadInWater.hpp"
 #include "client/systems/player/component/shared/Immobile.hpp"
 #include "client/systems/player/component/shared/JumpInput.hpp"
 #include "client/systems/player/component/bedrock/Look.hpp"
@@ -31,9 +30,9 @@
 
 namespace perlin::movement {
     // What the player and the server decided about one tick, before it moves.
-    using Orders = Snapshot<physics::MoveVector, physics::Attributes, StatusEffects, FlySpeed, ClimbAbility,
-                            JumpInput, SneakInput, Look, LookHeight, StartingEffects, ScaffoldingContact,
-                            RiptideRequest, SpinTargets, MovementScale, Gliding, Simulated, Immobile,
-                            Sprinting, Swimming, Crawling, ForcedSneak, Flying, WasFlying, NoClip, Creative,
-                            HeadInWater, Weightless, Tempted, SeeksSpace>;
+    using Orders =
+        Snapshot<physics::MoveVector, physics::Attributes, StatusEffects, FlySpeed, ClimbAbility, JumpInput,
+                 SneakInput, Look, LookHeight, StartingEffects, ScaffoldingContact, RiptideRequest,
+                 SpinTargets, MovementScale, Gliding, Simulated, Immobile, Sprinting, Swimming, Crawling,
+                 ForcedSneak, Flying, WasFlying, NoClip, Creative, Weightless, Tempted, SeeksSpace>;
 }

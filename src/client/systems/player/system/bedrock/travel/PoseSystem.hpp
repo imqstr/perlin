@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/player/EyeLevel.hpp"
 #include "client/systems/player/component/bedrock/ForcedSneak.hpp"
 #include "client/systems/player/component/bedrock/SwimAmount.hpp"
 #include "client/systems/player/component/bedrock/TravelType.hpp"
@@ -16,6 +17,9 @@ namespace perlin::movement {
     void takePose(Query<ReadWrite<physics::State>, Has<Travelling>,
                         Maybe<Crawling, Flying, ForcedSneak, Gliding, SneakInput, Swimming>>
                       actors);
+    void lowerEyes(Query<Read<physics::State>, ReadWrite<EyeLevel>, Has<Travelling>,
+                         Maybe<Flying, ForcedSneak, SneakInput>>
+                       actors);
     void lieDownToSwim(
         Query<Read<physics::State>, ReadWrite<SwimAmount>, Has<Travelling>, Maybe<Gliding, Swimming>> actors);
 }

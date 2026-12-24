@@ -21,6 +21,18 @@ namespace perlin::movement {
         }
     }
 
+    void lowerEyes(Query<Read<physics::State>, ReadWrite<EyeLevel>, Has<Travelling>,
+                         Maybe<Flying, ForcedSneak, SneakInput>>
+                       actors) {
+        constexpr auto kStand = static_cast<float>(physics::kStandEye);
+        for (const auto [actor, state, eyes] : actors.each()) {
+            const double height = state.HorizontalPose()    ? physics::kCrawlEye
+                                  : crouches(actors, actor) ? physics::kSneakEye
+                                                            : physics::kStandEye;
+            eyes.Tick(kStand - static_cast<float>(height), true);
+        }
+    }
+
     void lieDownToSwim(
         Query<Read<physics::State>, ReadWrite<SwimAmount>, Has<Travelling>, Maybe<Gliding, Swimming>>
             actors) {

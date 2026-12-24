@@ -71,9 +71,14 @@
 
 namespace perlin::movement {
     namespace {
+        // Runs again for every tick that a correction replays, like the travel.
+        constexpr System bedrockImmerse[]{
+            system<senseHeadInWater>,
+        };
+
         constexpr System bedrockSense[]{
-            system<senseWater>,     system<senseHeadInWater>, system<senseHeadroom>,
-            system<senseOpenAbove>, system<senseClimbing>,    system<senseScaffolding>,
+            system<senseWater>,    system<senseHeadroom>,    system<senseOpenAbove>,
+            system<senseClimbing>, system<senseScaffolding>,
         };
 
         constexpr System bedrockTick[]{
@@ -88,7 +93,6 @@ namespace perlin::movement {
         };
 
         constexpr System bedrockPrepare[]{
-            system<senseHeadInWater>,
             system<findSpinTargets>,
             system<boostGlide>,
         };
@@ -103,6 +107,7 @@ namespace perlin::movement {
             system<pushByCurrent>,
             system<touchFluids>,
             system<takePose>,
+            system<lowerEyes>,
             system<holdLadder>,
             system<feelGround>,
 
@@ -175,6 +180,7 @@ namespace perlin::movement {
 
     const MovementSystems bedrockMovement{
         .permission = bedrockPermission,
+        .immerse = bedrockImmerse,
         .sense = bedrockSense,
         .tick = bedrockTick,
         .prepare = bedrockPrepare,
