@@ -33,12 +33,12 @@ namespace perlin::server {
         }
         std::vector<std::string> Split(const std::string& s, char c) {
             std::vector<std::string> out;
-            std::string part;
-            std::istringstream in(s);
-            while (std::getline(in, part, c))
-                out.push_back(part);
-            if (!s.empty() && s.back() == c)
-                out.emplace_back();
+            if (s.empty())
+                return out;
+            size_t start = 0;
+            for (size_t end; (end = s.find(c, start)) != std::string::npos; start = end + 1)
+                out.emplace_back(s, start, end - start);
+            out.emplace_back(s, start);
             return out;
         }
         // The behavior pack still uses legacy identifiers/aux values in some recipes. Map only
