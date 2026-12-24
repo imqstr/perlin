@@ -74,7 +74,7 @@ namespace perlin::server::bedrock {
         probe.biome = [this](int x, int y, int z) {
             return GeneratorBiomeOf(static_cast<uint8_t>(BiomeAt(x, y, z)));
         };
-        structures = std::make_unique<structure::StructureGenerator>(nullptr, std::move(probe));
+        structures = std::make_unique<structure::StructureGenerator>(std::move(probe));
     }
 
     std::shared_ptr<const SurfaceWindow::Tile> OverworldBackend::SurfaceTile(int cx, int cz) const {

@@ -6,7 +6,6 @@
 #include "network/session/GameplayRules.hpp"
 #include "world/actor/projectile/WeatherRules.hpp"
 #include "world/level/end/DragonFight.hpp"
-#include "world/level/structure/Templates.hpp"
 #include "util/ThreadPool.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/block/PistonArm.hpp"

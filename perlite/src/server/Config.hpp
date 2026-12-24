@@ -33,8 +33,6 @@ namespace perlin::server {
         // Villages, temples and other structures; kept in the world (level.dat) once it exists
         bool generateStructures = true;
         std::string dataDir = ".";
-        // An imported behavior pack to generate from, for the comparisons in tests; the server never sets it.
-        std::string referencePack;
         bool xboxAuth = false;
         std::vector<std::string> authRootKeys;
         std::string pluginDir;

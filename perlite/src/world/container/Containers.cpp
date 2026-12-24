@@ -1682,65 +1682,8 @@ namespace perlin::server {
 #include "world/actor/ActorManager.hpp"
 #include "world/loot/Loot.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
-#include "world/level/structure/Templates.hpp"
-
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 
 namespace perlin::server {
-    namespace {
-        // Chest loot tables the built-in data lacks come from the structure pack's loot_tables
-        // folder (the same Bedrock pack the templates come from).
-        bool EnsureLootTable(const ServerConfig& config, const std::string& key) {
-            if (LootTables::Instance().Has(key))
-                return true;
-            // Loot tables come from the structure pack when one is installed, else from the vanilla behavior pack.
-            const std::vector<std::string> roots = [&] {
-                std::vector<std::string> out;
-                if (const auto store = structure::TemplateStore::Find(config.referencePack, config.dataDir))
-                    out.push_back(std::filesystem::path(store->Directory()).parent_path().string());
-                return out;
-            }();
-            std::ifstream in;
-            for (const std::string& root : roots) {
-                in = std::ifstream(std::filesystem::path(root) / "loot_tables" / (key + ".json"));
-                if (in)
-                    break;
-            }
-            if (!in)
-                return false;
-            std::stringstream text;
-            text << in.rdbuf();
-            std::string error;
-            // Legacy parser only handles the Java schema. Do not silently install
-            // unsupported native Bedrock functions as a Java override.
-            const auto document = json::Document::Parse(text.str());
-            const json::View root = json::Root(document);
-            if (!document)
-                return false;
-            const auto& pools = root["pools"];
-            const auto hasNative = [](const auto& self, json::View v) -> bool {
-                if (v.isObject()) {
-                    if (v["functions"].isArray() || v["conditions"].isArray() ||
-                        v["type"].str() == "loot_table")
-                        return true;
-                    for (const auto& [k, c] : v.members())
-                        if (self(self, c))
-                            return true;
-                }
-                if (v.isArray())
-                    for (const auto& c : v.items())
-                        if (self(self, c))
-                            return true;
-                return false;
-            };
-            if (!pools.isArray() || hasNative(hasNative, root))
-                return false;
-            return LootTables::Instance().Override(key, text.str(), error);
-        }
-    }
-
     // A newly generated chunk's structure leftovers: chests are filled from their loot tables (the
     // items scattered over the slots, as the game does) and the structure's mobs appear.
     void Server::ConsumeGenerated(int dimension, ChunkPos pos) {
@@ -1797,7 +1740,7 @@ namespace perlin::server {
                     blockEntityChunks.insert({dimension, pos.x, pos.z});
                     continue;
                 }
-                if (!EnsureLootTable(config, e.text)) {
+                if (!LootTables::Instance().Has(e.text)) {
                     LogWarn("perlite", "No supported loot table for generated container: {}", e.text);
                     blockEntityChunks.insert({dimension, pos.x, pos.z});
                     continue;

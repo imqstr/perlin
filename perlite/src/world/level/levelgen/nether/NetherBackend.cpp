@@ -21,10 +21,11 @@ namespace perlin::server::nether {
         probe.surface = [](int, int) {
             return 64;
         };
+        probe.ground = probe.surface;
         probe.biome = [this](int x, int, int z) {
             return BiomeAt(x, z);
         };
-        structures = std::make_unique<structure::StructureGenerator>(nullptr, std::move(probe));
+        structures = std::make_unique<structure::StructureGenerator>(std::move(probe));
     }
 
     void NetherBackend::Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) {
