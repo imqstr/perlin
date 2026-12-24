@@ -772,7 +772,6 @@ namespace perlin::ui {
 
     bool UiAssets::ItemIcon(const std::string& key, Texture& out) {
         const auto headTexture = playerheads::FromItemKey(key);
-        const ItemSprite* s = Item(key.substr(0, key.find("!head=")));
         // The Java item model decides how the icon is drawn, whatever block state ("#runtime id") the
         // stack carries: a special renderer (shield, chest, bed, ...), the item's own inventory mesh
         // (a fence icon has rails, stairs face the Java way, a shelf shows its front), or a flat sprite
@@ -780,23 +779,26 @@ namespace perlin::ui {
         const size_t idEnd = key.find_first_of(";@!#");
         const bool vanilla =
             key.find(':') == std::string::npos || key.starts_with("minecraft:") || key.find(':') > idEnd;
-        if (vanilla && key.find("!d") == std::string::npos) {
-            const std::string base = IconBaseName(key);
-            const itemdisplay::Entry& display = itemdisplay::LookupJava(base, itemdisplay::Context::Gui);
+        const bool modelled = vanilla && key.find("!d") == std::string::npos;
+        const std::string base = modelled ? IconBaseName(key) : std::string();
+        const itemdisplay::Entry& display = itemdisplay::LookupJava(base, itemdisplay::Context::Gui);
+        if (modelled) {
             if (display.found && display.kind == itemdisplay::Entry::Kind::Special &&
                 BakeSpecialIcon(base, out, headTexture) &&
                 (base != "shield" || special::VisibleIcon(out.pixels)))
                 return true;
-
-            if (base == "shield" && (!s || s->generic || !special::VisibleIcon(s->rgba))) {
-                special::ShieldIcon(out);
-                return true;
-            }
-
             const bool blockModel = !display.found || display.kind == itemdisplay::Entry::Kind::Block;
             if (blockModel && blocks && blocks->Ready() && blocks->Models().FindItem(base) &&
                 BakeModelIcon(base, 0, 64, out, true))
                 return true;
+        }
+        // This opens many files, so an icon with a model does without it.
+        const ItemSprite* s = Item(key.substr(0, key.find("!head=")));
+        if (modelled) {
+            if (base == "shield" && (!s || s->generic || !special::VisibleIcon(s->rgba))) {
+                special::ShieldIcon(out);
+                return true;
+            }
             if (display.found && display.kind == itemdisplay::Entry::Kind::Flat && (!s || s->fromBlock)) {
                 // Java draws it as a flat item, but no item texture was found under the Bedrock id:
                 // try the Java texture's name and the Java id.
