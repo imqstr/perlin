@@ -1,5 +1,8 @@
 #include "world/container/ContainerKind.hpp"
 #include "world/actor/ActorManager.hpp"
+#include "world/actor/component/DroppedItem.hpp"
+#include "world/actor/component/Position.hpp"
+#include "world/actor/component/StackChanged.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "server/Server.hpp"
@@ -962,19 +965,17 @@ namespace perlin::server {
         if (machines.empty())
             return;
         std::ranges::sort(machines);
-        // Build a local index only when a hopper can collect items. Mark fully
-        // collected entities empty until the pass ends so indices stay valid.
-        std::unordered_map<int64_t, std::vector<size_t>> loose;
+        // Build a local index only when a hopper can collect items.
+        std::unordered_map<int64_t, std::vector<entt::handle>> loose;
         if (haveHoppers)
-            for (size_t i = 0; i < itemEntities.size(); ++i) {
-                const auto& e = itemEntities[i];
-                const int x = static_cast<int>(std::floor(e.x)), z = static_cast<int>(std::floor(e.z));
-                const int y = static_cast<int>(std::floor(e.y));
-                if (!e.stack.Empty()) {
-                    loose[container::BlockKey(x, y, z, e.dimension)].push_back(i);
-                    loose[container::BlockKey(x, y - 1, z, e.dimension)].push_back(i);
+            for (int d = 0; d < kDimensionCount; ++d)
+                for (const auto item : MobsIn(d).Items()) {
+                    const auto& at = item.get<actor::Position>();
+                    const int x = static_cast<int>(std::floor(at.x)), y = static_cast<int>(std::floor(at.y)),
+                              z = static_cast<int>(std::floor(at.z));
+                    loose[container::BlockKey(x, y, z, d)].push_back(item);
+                    loose[container::BlockKey(x, y - 1, z, d)].push_back(item);
                 }
-            }
         const auto access = RedstoneWorld();
         const auto read = [&](Redstone::Pos p) {
             return access.read(p);
@@ -1121,19 +1122,19 @@ namespace perlin::server {
                 else if (const auto aboveBlock = read(above); aboveBlock && !BlockSolid(*aboveBlock)) {
                     if (const auto it = loose.find(container::BlockKey(p.x, p.y, p.z, p.dimension));
                         it != loose.end())
-                        for (size_t i : it->second) {
-                            auto& e = itemEntities[i];
-                            if (e.stack.Empty() || e.y < p.y + 0.50 || e.y > p.y + 2.0)
+                        for (const auto& item : it->second) {
+                            if (!item || item.get<actor::Position>().y < p.y + 0.50 ||
+                                item.get<actor::Position>().y > p.y + 2.0)
                                 continue;
-                            const int got = insert(*c, e.stack, e.stack.count, 1);
+                            auto& stack = item.get<actor::DroppedItem>().stack;
+                            const int got = insert(*c, stack, stack.count, 1);
                             if (!got)
                                 continue;
-                            e.stack.count = static_cast<uint16_t>(e.stack.count - got);
-                            for (auto* player : PlayersIn(p.dimension)) {
-                                player->HideItem(e.id);
-                                if (!e.stack.Empty())
-                                    player->ShowItem(e);
-                            }
+                            stack.count = static_cast<uint16_t>(stack.count - got);
+                            if (stack.Empty())
+                                MobsIn(p.dimension).Spawn().remove(item);
+                            else
+                                item.emplace_or_replace<actor::StackChanged>();
                             moved = true;
                             break;
                         }
@@ -1291,7 +1292,7 @@ namespace perlin::server {
                     bool lit = false;
                     if (blockName == "minecraft:tnt") {
                         ApplyBlock(p.dimension, target.x, target.y, target.z, 0);
-                        MobsIn(p.dimension).SpawnPrimedTnt(target.x + .5, target.y, target.z + .5, 80);
+                        MobsIn(p.dimension).Spawn().tnt(target.x + .5, target.y, target.z + .5, 80);
                         lit = true;
                     } else if (*destBlock == 0)
                         lit = TryLightPortal(p.dimension, target.x, target.y, target.z) ||
@@ -1313,27 +1314,28 @@ namespace perlin::server {
                 if (name.ends_with("_spawn_egg") && !BlockSolid(*destBlock)) {
                     const auto mob = name.substr(0, name.size() - 10);
                     if (MobRegistry::Instance().Find(mob)) {
-                        if (MobsIn(p.dimension).Spawn(mob, target.x + .5, target.y, target.z + .5, true))
+                        if (MobsIn(p.dimension)
+                                .Spawn()
+                                .mob(mob, target.x + .5, target.y, target.z + .5, true))
                             take(*c, slot, 1);
                         continue;
                     }
                 }
-                int shot = -1;
+                using enum actor::ProjectileType;
+                std::optional<actor::ProjectileType> shot;
                 if (name == "minecraft:arrow" && one.meta == 0)
-                    shot = projectile::Arrow;
+                    shot = Arrow;
                 else if (name == "minecraft:snowball")
-                    shot = projectile::Snowball;
+                    shot = Snowball;
                 else if (name == "minecraft:egg")
-                    shot = projectile::Egg;
+                    shot = Egg;
                 else if (name == "minecraft:experience_bottle")
-                    shot = projectile::XpBottle;
-                if (shot >= 0) {
-                    MobsIn(p.dimension)
-                        .SpawnProjectile(shot, x, y, z, dx * 1.1, dy * 1.1, dz * 1.1, 0,
-                                         shot == projectile::Arrow);
+                    shot = XpBottle;
+                if (shot) {
+                    MobsIn(p.dimension).Spawn().projectile(*shot, x, y, z, dx * 1.1, dy * 1.1, dz * 1.1, 0);
                     fired = true;
                 } else if (name == "minecraft:tnt" && !BlockSolid(*destBlock)) {
-                    MobsIn(p.dimension).SpawnPrimedTnt(target.x + 0.5, target.y, target.z + 0.5, 80);
+                    MobsIn(p.dimension).Spawn().tnt(target.x + 0.5, target.y, target.z + 0.5, 80);
                     fired = true;
                 }
             }
@@ -1346,10 +1348,6 @@ namespace perlin::server {
         for (auto p : changed)
             if (auto* c = at(p))
                 PushContainer(*c, true);
-        if (haveHoppers)
-            std::erase_if(itemEntities, [](const ItemEntity& e) {
-                return e.stack.Empty();
-            });
     }
 
     void Server::TickContainers() {
@@ -1766,7 +1764,7 @@ namespace perlin::server {
                     id = "minecraft:villager_v2";
                 if (id == "minecraft:zombie_villager")
                     id = "minecraft:zombie_villager_v2";
-                MobsIn(dimension).Spawn(id, e.x + 0.5, e.y, e.z + 0.5, true);
+                MobsIn(dimension).Spawn().mob(id, e.x + 0.5, e.y, e.z + 0.5, true);
             }
         }
     }

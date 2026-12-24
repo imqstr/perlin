@@ -13,6 +13,7 @@ namespace perlin::server::mobs {
         def.tempt = "";
         def.drops = "coal:0:1:1;bone:0:2:1;skull:1:1:0.025";
         def.families = "wither,monster,undead,skeleton,mob";
+        def.held = "minecraft:stone_sword";
         registry.Add(def, MobCategory::Hostile);
     }
 }

@@ -5,11 +5,13 @@
 #include "world/inventory/ItemNbt.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/storage/WorldStorage.hpp"
+#include "support/Actors.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <chrono>
 
 using namespace perlin::server;
+using namespace perlin::server::testactors;
 namespace nbt = perlin::nbt;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
@@ -161,12 +163,12 @@ int main() {
         CHECK(!s.UseBlock(*p, 5, 80, 5));
         s.SetBlockIn(0, 5, 81, 5, 0);
         // On breaking, one box drop, all contents and extra metadata retained; no separate content drops.
-        const auto before = s.Items().size();
+        const auto before = droppedItems(s).size();
         CHECK(s.PlayerBreak(*p, 5, 80, 5));
-        CHECK(s.Items().size() == before + 1);
-        if (s.Items().size() != before + 1)
+        CHECK(droppedItems(s).size() == before + 1);
+        if (droppedItems(s).size() != before + 1)
             return 1;
-        auto drop = s.Items().back().stack;
+        auto drop = droppedItems(s).back().stack;
         CHECK(drop.networkId == boxId && drop.count == 1 && drop.name == filled.name);
         nbt::Value tag;
         CHECK(nbt::Read(drop.extraNbt, nbt::Encoding::LittleEndian, tag));
@@ -320,10 +322,10 @@ int main() {
             return 1;
         CHECK(count(p->Inventory().container, diamond) == 1);
         CHECK(p->Inventory().container[32].count == 7);
-        const auto before = s.Items().size();
+        const auto before = droppedItems(s).size();
         s.SetBlockIn(0, 15, 80, 5, 0);
         CHECK(p->Inventory().containerKind == -1 && q->Inventory().containerKind == -1);
-        CHECK(s.Items().size() == before + 27);
+        CHECK(droppedItems(s).size() == before + 27);
         if (!open(s, *p, 16, 80, 5, 27))
             return 1;
         CHECK(count(p->Inventory().container, diamond) == 1);

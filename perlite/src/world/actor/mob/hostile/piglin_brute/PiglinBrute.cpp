@@ -13,6 +13,7 @@ namespace perlin::server::mobs {
         def.tempt = "";
         def.drops = "";
         def.families = "piglin,adult_piglin,piglin_brute,monster";
+        def.held = "minecraft:golden_axe";
         registry.Add(def, MobCategory::Hostile);
     }
 }

@@ -11,7 +11,6 @@
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/actor/ActorManager.hpp"
-#include "world/actor/mob/MobRegistry.hpp"
 #include "protocol/Packets.hpp"
 #include "protocol/Version.hpp"
 #include "util/Strings.hpp"
@@ -283,110 +282,6 @@ namespace perlin::server {
         inline bool FireCause(Session::DamageCause c) {
             using C = Session::DamageCause;
             return c == C::Lava || c == C::Fire || c == C::Burning || c == C::Magma;
-        }
-
-        inline uint8_t MobAngle(float degrees) {
-            return static_cast<uint8_t>(static_cast<int>(std::floor(degrees / 360.0f * 256.0f)) & 255);
-        }
-
-        inline proto::MetadataDictionaryEntry FloatEntry(proto::MetadataDictionaryEntryKey key, float value) {
-            proto::MetadataDictionaryEntry e;
-            e.key = key;
-            e.type = proto::MetadataDictionaryEntryType::Float;
-            e.legacyType = static_cast<uint8_t>(e.type); // DataItem Type byte, = index
-            auto& inner = e.value.template emplace<4>();
-            inner.template emplace<4>(value);
-            return e;
-        }
-
-        inline proto::MetadataDictionaryEntry IntEntry(proto::MetadataDictionaryEntryKey key, int32_t value) {
-            proto::MetadataDictionaryEntry e;
-            e.key = key;
-            e.type = proto::MetadataDictionaryEntryType::Int;
-            e.legacyType = static_cast<uint8_t>(e.type); // DataItem Type byte, = index
-            auto& inner = e.value.template emplace<4>();
-            inner.template emplace<3>(value);
-            return e;
-        }
-
-        inline std::vector<proto::MetadataDictionaryEntry> MobMetadata(const Mob& mob) {
-            std::vector<proto::MetadataDictionaryEntry> out;
-            if (mob.kind == actorkind::FallingBlock)
-                out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::Variant,
-                                       BlockRegistry::Instance().Hash(mob.block)));
-            if (mob.kind == actorkind::PrimedTnt)
-                out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::FuseLength, std::max(0, mob.fuse)));
-            if (mob.kind == actorkind::ExperienceOrb)
-                out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::ExperienceValue, mob.block));
-            proto::MetadataDictionaryEntry flags;
-            flags.key = proto::MetadataDictionaryEntryKey::Flags;
-            flags.type = proto::MetadataDictionaryEntryType::Long;
-            flags.legacyType = static_cast<uint8_t>(flags.type); // DataItem Type byte, = index
-            flags.value.template emplace<1>(static_cast<int64_t>(ActorManager::Flags(mob)));
-            out.push_back(flags);
-            const MobBody body = MobRegistry::Instance().BodyOf(mob);
-            out.push_back(FloatEntry(proto::MetadataDictionaryEntryKey::Scale, body.scale));
-            out.push_back(FloatEntry(proto::MetadataDictionaryEntryKey::BoundingboxWidth, body.width));
-            out.push_back(FloatEntry(proto::MetadataDictionaryEntryKey::BoundingboxHeight, body.height));
-            if (mob.kind == actorkind::Projectile &&
-                (mob.shot == projectile::Arrow || mob.shot == projectile::SplashPotion ||
-                 mob.shot == projectile::LingeringPotion))
-                out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::PotionAuxValue, mob.pickupMeta));
-            if (mob.variant >= 0)
-                out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::Variant, mob.variant));
-            if (mob.color >= 0) {
-                proto::MetadataDictionaryEntry color;
-                color.key = proto::MetadataDictionaryEntryKey::Color;
-                color.type = proto::MetadataDictionaryEntryType::Byte;
-                color.legacyType = static_cast<uint8_t>(color.type);
-                color.value.template emplace<4>().template emplace<1>(static_cast<int8_t>(mob.color));
-                out.push_back(color);
-            }
-            if (mob.kind == actorkind::Mob || !mob.customName.empty()) {
-                proto::MetadataDictionaryEntry name;
-                name.key = proto::MetadataDictionaryEntryKey::Nametag;
-                name.type = proto::MetadataDictionaryEntryType::String;
-                name.legacyType = static_cast<uint8_t>(name.type);
-                name.value.template emplace<4>().template emplace<5>(mob.customName);
-                out.push_back(name);
-            }
-            if (mob.kind == actorkind::Crystal) {
-                // Where the crystal's beam points; at its own block when it has none.
-                proto::MetadataDictionaryEntry target;
-                target.key = proto::MetadataDictionaryEntryKey::BlockTarget;
-                target.type = proto::MetadataDictionaryEntryType::Vec3I;
-                target.legacyType = static_cast<uint8_t>(target.type);
-                auto& inner = target.value.template emplace<4>();
-                if (mob.beam)
-                    inner.template emplace<7>(proto::Vec3I{mob.beamX, mob.beamY, mob.beamZ});
-                else
-                    inner.template emplace<7>(proto::Vec3I{static_cast<int32_t>(std::floor(mob.x)),
-                                                           static_cast<int32_t>(std::floor(mob.y)),
-                                                           static_cast<int32_t>(std::floor(mob.z))});
-                out.push_back(target);
-            }
-            if (mob.kind == actorkind::Mob) {
-                // Who the mob is after: the client poses on it (a skeleton draws its bow, a
-                // pillager raises its crossbow, a guardian aims its beam). 0 = no target.
-                proto::MetadataDictionaryEntry target;
-                target.key = proto::MetadataDictionaryEntryKey::TargetEid;
-                target.type = proto::MetadataDictionaryEntryType::Long;
-                target.legacyType = static_cast<uint8_t>(target.type);
-                auto& inner = target.value.template emplace<4>();
-                inner.template emplace<8>(static_cast<int64_t>(mob.target));
-                out.push_back(target);
-            }
-            if ((mob.kind == actorkind::Projectile && mob.owner != 0) || !mob.tameOwner.empty()) {
-                // Who shot it: the client draws the arrow as theirs and does not hit them with it.
-                proto::MetadataDictionaryEntry owner;
-                owner.key = proto::MetadataDictionaryEntryKey::OwnerEid;
-                owner.type = proto::MetadataDictionaryEntryType::Long;
-                owner.legacyType = static_cast<uint8_t>(owner.type);
-                auto& inner = owner.value.template emplace<4>();
-                inner.template emplace<8>(static_cast<int64_t>(mob.owner));
-                out.push_back(owner);
-            }
-            return out;
         }
 
     }

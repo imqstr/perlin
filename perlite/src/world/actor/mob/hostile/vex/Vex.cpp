@@ -13,6 +13,7 @@ namespace perlin::server::mobs {
         def.tempt = "";
         def.drops = "";
         def.families = "vex,monster,mob";
+        def.held = "minecraft:iron_sword";
         registry.Add(def, MobCategory::Hostile);
     }
 }

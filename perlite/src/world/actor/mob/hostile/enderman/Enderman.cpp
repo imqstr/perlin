@@ -1,15 +1,6 @@
 #include "world/actor/mob/MobRegistry.hpp"
 
 namespace perlin::server::mobs {
-    namespace {
-        class EndermanBehavior : public MobBehavior {
-        public:
-            bool AutoTargets(const Mob&) const override {
-                return false;
-            }
-        };
-    }
-
     void RegisterEnderman(MobRegistry& registry) {
         MobDef def{};
         def.id = "minecraft:enderman";
@@ -18,10 +9,10 @@ namespace perlin::server::mobs {
         def.health = 40.0f;
         def.speed = 0.3f;
         def.damage = 7.0f;
-        def.flags = mobflag::Hostile;
+        def.flags = mobflag::Hostile | mobflag::Unprovoked;
         def.tempt = "";
         def.drops = "ender_pearl:0:1:1";
         def.families = "enderman,monster,mob";
-        registry.Add(def, MobCategory::Hostile, std::make_unique<EndermanBehavior>());
+        registry.Add(def, MobCategory::Hostile);
     }
 }

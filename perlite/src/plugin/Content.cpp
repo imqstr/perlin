@@ -13,6 +13,8 @@
 #include "world/level/levelgen/GeneratorBiomes.hpp"
 #include "world/loot/Loot.hpp"
 #include "world/inventory/Inventory.hpp"
+#include "world/actor/component/Definition.hpp"
+#include "world/actor/component/Position.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -519,9 +521,10 @@ namespace perlin::server {
                         if (static_cast<int>(rule.dimension) != d || worldRng() % 100 >= rule.weight)
                             continue;
                         int nearby = 0;
-                        for (const Mob& m : MobsIn(d).All())
+                        for (const auto [actor, definition, at] :
+                             MobsIn(d).World().view<const actor::Definition, const actor::Position>().each())
                             nearby +=
-                                m.def && e.id == m.def->id && std::hypot(m.x - p->X(), m.z - p->Z()) < 64;
+                                e.id == definition.def->id && std::hypot(at.x - p->X(), at.z - p->Z()) < 64;
                         if (nearby >= 8)
                             continue;
                         const double a = static_cast<double>(worldRng() % 6283) / 1000.0,
@@ -547,7 +550,7 @@ namespace perlin::server {
                             rule.minGroup +
                             worldRng() % (std::max(rule.maxGroup, rule.minGroup) - rule.minGroup + 1));
                         for (int i = 0; i < count; i++)
-                            MobsIn(d).Spawn(e.id, x + 0.5 + i % 2, y + 1, z + 0.5 + i / 2, false);
+                            MobsIn(d).Spawn().mob(e.id, x + 0.5 + i % 2, y + 1, z + 0.5 + i / 2, false);
                     }
     }
 }

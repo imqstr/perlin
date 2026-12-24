@@ -4,12 +4,15 @@
 #include "network/session/Session.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/storage/LevelDb.hpp"
+#include "support/Actors.hpp"
+#include "world/actor/component/Components.hpp"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <cmath>
 
 using namespace perlin::server;
+using namespace perlin::server::testactors;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 namespace {
@@ -56,15 +59,30 @@ namespace {
         client.Send(hit);
         client.Settle(2);
     }
-    Mob* spawn(Server& s, const char* name, double x, double z, bool persistent = true) {
-        auto* m = s.Mobs().Spawn(std::string("minecraft:") + name, x, 80, z, persistent);
+    entt::handle spawn(Server& s, const char* name, double x, double z, bool persistent = true) {
+        const auto m = s.Mobs().Spawn().mob(std::string("minecraft:") + name, x, 80, z, persistent);
         CHECK(m);
         return m;
     }
-    int drops(const Server& s, const char* n) {
+    int colorOf(const entt::handle& m) {
+        const auto* color = m.try_get<actor::Color>();
+        return color ? color->value : -1;
+    }
+    std::string nameOf(const entt::handle& m) {
+        const auto* name = m.try_get<actor::CustomName>();
+        return name ? name->text : std::string();
+    }
+    std::string ownerOf(const entt::handle& m) {
+        const auto* tamed = m.try_get<actor::Tamed>();
+        return tamed ? tamed->account : std::string();
+    }
+    float maxHealthOf(const entt::handle& m) {
+        return m.get<actor::Health>().max;
+    }
+    int drops(Server& s, const char* n) {
         int count = 0;
         const auto id = item(n);
-        for (const auto& d : s.Items())
+        for (const auto& d : droppedItems(s))
             if (d.stack.networkId == id)
                 count += d.stack.count;
         return count;
@@ -109,18 +127,18 @@ int main() {
         p->Teleport(6.5, 81.62, 6.5);
         q->Teleport(7.5, 81.62, 6.5);
         a.Settle(4);
-        auto* cow = spawn(s, "cow", 5.5, 5.5);
-        auto* cow2 = spawn(s, "cow", 5.5, 7.5);
-        auto* sheep = spawn(s, "sheep", 8.5, 5.5);
-        auto* chicken = spawn(s, "chicken", 9.5, 7.5);
-        auto* wolf = spawn(s, "wolf", 8.5, 8.5);
-        auto* cat = spawn(s, "cat", 4.5, 8.5);
+        const auto cow = spawn(s, "cow", 5.5, 5.5);
+        const auto cow2 = spawn(s, "cow", 5.5, 7.5);
+        const auto sheep = spawn(s, "sheep", 8.5, 5.5);
+        const auto chicken = spawn(s, "chicken", 9.5, 7.5);
+        const auto wolf = spawn(s, "wolf", 8.5, 8.5);
+        const auto cat = spawn(s, "cat", 4.5, 8.5);
         if (!cow || !cow2 || !sheep || !chicken || !wolf || !cat)
             return 1;
-        cowId = cow->id;
-        sheepId = sheep->id;
-        wolfId = wolf->id;
-        catId = cat->id;
+        cowId = idOf(cow);
+        sheepId = idOf(sheep);
+        wolfId = idOf(wolf);
+        catId = idOf(cat);
         hold(*p, "bucket");
         interact(a, cowId);
         CHECK(p->Inventory().Held().networkId == item("milk_bucket"));
@@ -134,12 +152,12 @@ int main() {
         CHECK(milk >= 1);
         hold(*p, "red_dye", 2);
         interact(a, sheepId);
-        CHECK(sheep->color == 14 && p->Inventory().Held().count == 1);
+        CHECK(colorOf(sheep) == 14 && p->Inventory().Held().count == 1);
         a.Take<proto::SetEntityDataPacket>();
         hold(*p, "shears");
         const int wool = drops(s, "red_wool");
         interact(a, sheepId);
-        CHECK(sheep->sheared);
+        CHECK(sheep.all_of<actor::Sheared>());
         CHECK(p->Inventory().Held().damage == 1);
         CHECK(drops(s, "red_wool") - wool >= 1 && drops(s, "red_wool") - wool <= 3);
         CHECK(metadata(a.Take<proto::SetEntityDataPacket>(), sheepId,
@@ -147,117 +165,107 @@ int main() {
         const int after = drops(s, "red_wool");
         interact(a, sheepId);
         CHECK(p->Inventory().Held().damage == 1 && drops(s, "red_wool") == after);
-        sheep->x = 8.5;
-        sheep->y = 80;
-        sheep->z = 5.5;
-        sheep->onGround = true;
-        sheep->grazeTicks = 1;
-        sheep->panicTicks = 0;
+        place(sheep, 8.5, 80, 5.5);
+        sheep.emplace_or_replace<actor::OnGround>();
+        sheep.emplace_or_replace<actor::Grazing>(1);
+        sheep.remove<actor::Panicking>();
         s.SetBlockIn(0, 8, 79, 5, block("grass_block"));
         a.Settle(2);
-        CHECK(!sheep->sheared);
+        CHECK(!sheep.all_of<actor::Sheared>());
         CHECK(s.BlockAt(0, 8, 79, 5) == block("dirt"));
         hold(*p, "name_tag");
         p->Inventory().main[0].name = "Ruby";
         interact(a, sheepId);
-        CHECK(sheep->customName == "Ruby" && p->Inventory().Held().Empty());
+        CHECK(nameOf(sheep) == "Ruby" && p->Inventory().Held().Empty());
         CHECK(metadata(a.Take<proto::SetEntityDataPacket>(), sheepId,
                        proto::MetadataDictionaryEntryKey::Nametag));
         // Two fed cows pair, produce a single calf, and enter their cooldown.
-        cow->x = 5.5;
-        cow->z = 5.5;
-        cow->y = 80;
-        cow2->x = 5.5;
-        cow2->z = 7.5;
-        cow2->y = 80;
+        place(cow, 5.5, 80, 5.5);
+        place(cow2, 5.5, 80, 7.5);
         hold(*p, "wheat", 8);
         interact(a, cowId);
-        interact(a, cow2->id);
-        CHECK(cow->loveTicks > 0 && cow2->loveTicks > 0);
-        for (int t = 0; t < 140 && (!cow->breedCooldown || !cow2->breedCooldown); ++t) {
+        interact(a, idOf(cow2));
+        CHECK(cow.all_of<actor::InLove>() && cow2.all_of<actor::InLove>());
+        for (int t = 0;
+             t < 140 && (!ticksOf<actor::BreedCooldown>(cow) || !ticksOf<actor::BreedCooldown>(cow2)); ++t) {
             s.Tick();
         }
-        CHECK(cow->breedCooldown > 0 && cow2->breedCooldown > 0 && cow->loveTicks == 0 &&
-              cow2->loveTicks == 0);
+        CHECK(ticksOf<actor::BreedCooldown>(cow) > 0 && ticksOf<actor::BreedCooldown>(cow2) > 0);
+        CHECK(!cow.all_of<actor::InLove>() && !cow2.all_of<actor::InLove>());
         int calves = 0;
         for (const auto& m : s.Mobs().All())
-            if (std::string_view(m.def->id) == "minecraft:cow" && m.baby) {
+            if (isType(m, "minecraft:cow") && m.all_of<actor::Baby>()) {
                 ++calves;
-                childId = m.id;
+                childId = idOf(m);
             }
         CHECK(calves == 1);
-        auto* child = s.Mobs().Find(childId);
+        const auto child = s.Mobs().Find(childId);
         if (!child)
             return 1;
-        child->x = 6.5;
-        child->y = 80;
-        child->z = 5.5;
+        auto& baby = child.get<actor::Baby>();
+        place(child, 6.5, 80, 5.5);
         hold(*p, "bucket");
         interact(a, childId);
         CHECK(p->Inventory().Held().networkId == item("bucket"));
         hold(*p, "wheat", 2);
-        const int age = child->growTicks;
+        const int age = baby.growTicks;
         interact(a, childId);
-        CHECK(child->growTicks < age - 10 && p->Inventory().Held().count == 1);
-        child->growTicks = 1000;
+        CHECK(baby.growTicks < age - 10 && p->Inventory().Held().count == 1);
+        baby.growTicks = 1000;
         hold(*p, "golden_dandelion", 2);
         if (p->Inventory().Held().networkId) {
             interact(a, childId);
-            CHECK(child->growthPaused && child->growTicks == 24000 && p->Inventory().Held().count == 1);
-            const int left = child->growTicks;
+            CHECK(child.all_of<actor::GrowthPaused>() && baby.growTicks == 24000 &&
+                  p->Inventory().Held().count == 1);
+            const int left = baby.growTicks;
             a.Settle(5);
-            CHECK(child->growTicks == left);
+            CHECK(baby.growTicks == left);
             interact(a, childId);
-            CHECK(child->growthPaused && p->Inventory().Held().count == 1);
+            CHECK(child.all_of<actor::GrowthPaused>() && p->Inventory().Held().count == 1);
             for (int i = 0; i < 40; ++i)
                 s.Tick();
-            child->x = 6.5;
-            child->y = 80;
-            child->z = 5.5;
+            place(child, 6.5, 80, 5.5);
             interact(a, childId);
-            CHECK(!child->growthPaused && child->growTicks > 23990 && p->Inventory().Held().Empty());
+            CHECK(!child.all_of<actor::GrowthPaused>() && baby.growTicks > 23990 &&
+                  p->Inventory().Held().Empty());
         }
-        chicken->eggTicks = 1;
+        chicken.get<actor::LaysEggs>().ticks = 1;
         const int eggs = drops(s, "egg");
         a.Settle(2);
         CHECK(drops(s, "egg") == eggs + 1);
         // Tame using the actual packet path; probability is bounded by many attempts.
-        wolf->x = 8.5;
-        wolf->y = 80;
-        wolf->z = 8.5;
-        wolf->angry = false;
+        place(wolf, 8.5, 80, 8.5);
+        wolf.remove<actor::Target>();
         hold(*p, "bone", 64);
-        for (int i = 0; i < 64 && wolf->tameOwner.empty(); ++i)
+        for (int i = 0; i < 64 && ownerOf(wolf).empty(); ++i)
             interact(a, wolfId);
-        CHECK(wolf->tameOwner == owner && wolf->maxHealth == 40 && wolf->sitting);
+        CHECK(ownerOf(wolf) == owner && maxHealthOf(wolf) == 40 && wolf.all_of<actor::Sitting>());
         hold(*q, nullptr);
         interact(b, wolfId);
-        CHECK(wolf->sitting);
+        CHECK(wolf.all_of<actor::Sitting>());
         hold(*p, nullptr);
         interact(a, wolfId);
-        CHECK(!wolf->sitting);
+        CHECK(!wolf.all_of<actor::Sitting>());
         interact(a, wolfId);
-        CHECK(wolf->sitting);
-        wolf->health = 10;
+        CHECK(wolf.all_of<actor::Sitting>());
+        wolf.get<actor::Health>().current = 10;
         hold(*p, "cooked_beef", 2);
         interact(a, wolfId);
-        CHECK(wolf->health > 10 && p->Inventory().Held().count == 1);
-        petHealth = wolf->health;
-        cat->x = 4.5;
-        cat->y = 80;
-        cat->z = 8.5;
+        CHECK(wolf.get<actor::Health>().current > 10 && p->Inventory().Held().count == 1);
+        petHealth = wolf.get<actor::Health>().current;
+        place(cat, 4.5, 80, 8.5);
         hold(*p, "cod", 64);
-        for (int i = 0; i < 64 && cat->tameOwner.empty(); ++i)
+        for (int i = 0; i < 64 && ownerOf(cat).empty(); ++i)
             interact(a, catId);
-        CHECK(cat->tameOwner == owner && cat->maxHealth == 20 && cat->sitting);
+        CHECK(ownerOf(cat) == owner && maxHealthOf(cat) == 20 && cat.all_of<actor::Sitting>());
         // Brown mooshrooms without a flower produce ordinary stew; shearing replaces
         // the actor with a cow and drops the five observed loot-table mushrooms.
-        auto* shroom = spawn(s, "mooshroom", 6.5, 8.5);
+        const auto shroom = spawn(s, "mooshroom", 6.5, 8.5);
         if (!shroom)
             return 1;
-        shroom->variant = 1;
-        shroom->customName = "Mushroom";
-        const auto shroomId = shroom->id;
+        shroom.emplace_or_replace<actor::Variant>(1);
+        shroom.emplace<actor::CustomName>("Mushroom");
+        const auto shroomId = idOf(shroom);
         hold(*p, "bowl");
         interact(a, shroomId);
         CHECK(p->Inventory().Held().networkId == item("mushroom_stew"));
@@ -267,23 +275,23 @@ int main() {
         CHECK(!s.Mobs().Find(shroomId));
         CHECK(drops(s, "brown_mushroom") == beforeMushrooms + 5);
         CHECK(p->Inventory().Held().damage == 1);
-        CHECK(std::ranges::any_of(s.Mobs().All(), [](const Mob& m) {
-            return std::string_view(m.def->id) == "minecraft:cow" && m.customName == "Mushroom";
+        CHECK(std::ranges::any_of(s.Mobs().All(), [](const auto& m) {
+            return isType(m, "minecraft:cow") && nameOf(m) == "Mushroom";
         }));
-        auto* rem = spawn(s, "pig", 3.5, 3.5);
-        auto* tmp = spawn(s, "pig", 3.5, 4.5, false);
+        const auto rem = spawn(s, "pig", 3.5, 3.5);
+        const auto tmp = spawn(s, "pig", 3.5, 4.5, false);
         if (!rem || !tmp)
             return 1;
-        removed = rem->id;
-        temporary = tmp->id;
+        removed = idOf(rem);
+        temporary = idOf(tmp);
         CHECK(s.Mobs().Remove(removed));
-        auto* nether = s.MobsIn(1).Spawn("minecraft:pig", 8.5, 80, 8.5, true);
+        const auto nether = s.MobsIn(1).Spawn().mob("minecraft:pig", 8.5, 80, 8.5);
         CHECK(nether);
         if (nether)
-            netherId = nether->id;
-        sheep->sheared = true;
-        child->growthPaused = true;
-        child->growTicks = 777;
+            netherId = idOf(nether);
+        sheep.emplace_or_replace<actor::Sheared>();
+        child.emplace_or_replace<actor::GrowthPaused>();
+        baby.growTicks = 777;
         s.SaveWorld();
         a.endpoint->Close();
         b.endpoint->Close();
@@ -297,24 +305,25 @@ int main() {
             std::fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
-        auto* cow = s.Mobs().Find(cowId);
-        auto* sheep = s.Mobs().Find(sheepId);
-        auto* child = s.Mobs().Find(childId);
-        auto* wolf = s.Mobs().Find(wolfId);
-        auto* cat = s.Mobs().Find(catId);
+        const auto cow = s.Mobs().Find(cowId);
+        const auto sheep = s.Mobs().Find(sheepId);
+        const auto child = s.Mobs().Find(childId);
+        const auto wolf = s.Mobs().Find(wolfId);
+        const auto cat = s.Mobs().Find(catId);
         CHECK(cow && sheep && child && wolf && cat);
         if (!cow || !sheep || !child || !wolf || !cat)
             return 1;
-        CHECK(cow->breedCooldown > 0);
-        CHECK(sheep->color == 14 && sheep->sheared && sheep->customName == "Ruby");
-        CHECK(child->baby && child->growthPaused && child->growTicks == 777);
-        CHECK(wolf->tameOwner == owner && wolf->sitting && wolf->maxHealth == 40 &&
-              std::abs(wolf->health - petHealth) < .01f);
-        CHECK(cat->tameOwner == owner && cat->maxHealth == 20);
+        CHECK(ticksOf<actor::BreedCooldown>(cow) > 0);
+        CHECK(colorOf(sheep) == 14 && sheep.all_of<actor::Sheared>() && nameOf(sheep) == "Ruby");
+        CHECK((child.all_of<actor::Baby, actor::GrowthPaused>()));
+        CHECK(child.get<actor::Baby>().growTicks == 777);
+        CHECK(ownerOf(wolf) == owner && wolf.all_of<actor::Sitting>() && maxHealthOf(wolf) == 40 &&
+              std::abs(wolf.get<actor::Health>().current - petHealth) < .01f);
+        CHECK(ownerOf(cat) == owner && maxHealthOf(cat) == 20);
         CHECK(!s.Mobs().Find(removed) && !s.Mobs().Find(temporary));
         CHECK(s.MobsIn(1).Find(netherId));
-        auto* newMob = spawn(s, "pig", 3.5, 3.5);
-        CHECK(newMob && newMob->id != cowId && newMob->id != childId && newMob->id != catId);
+        const auto newMob = spawn(s, "pig", 3.5, 3.5);
+        CHECK(newMob && idOf(newMob) != cowId && idOf(newMob) != childId && idOf(newMob) != catId);
         s.Stop();
     }
     // A corrupt actor snapshot must fail startup without silently replacing

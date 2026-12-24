@@ -9,10 +9,11 @@ namespace perlin::server::mobs {
         def.health = 20.0f;
         def.speed = 0.23f;
         def.damage = 5.0f;
-        def.flags = mobflag::Hostile;
+        def.flags = mobflag::Hostile | mobflag::BabyLoot;
         def.tempt = "";
         def.drops = "rotten_flesh:0:1:1;gold_nugget:0:1:1;gold_ingot:1:1:0.025";
         def.families = "baby_undead,baby_zombie_pigman,undead,monster,mob";
+        def.held = "minecraft:golden_sword";
         registry.Add(def, MobCategory::Hostile);
     }
 }

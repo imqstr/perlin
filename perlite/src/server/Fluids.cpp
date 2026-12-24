@@ -428,7 +428,7 @@ namespace perlin::server {
                 std::string mob = item.substr(0, item.size() - 7);
                 if (mob == "minecraft:tropical_fish")
                     mob = "minecraft:tropicalfish";
-                if (!MobsIn(dim).Spawn(mob, tx + 0.5, ty, tz + 0.5, true))
+                if (!MobsIn(dim).Spawn().mob(mob, tx + 0.5, ty, tz + 0.5, true))
                     return false;
             }
             if (water && dim == kNether) {

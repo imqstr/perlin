@@ -13,6 +13,9 @@
 #include "server/Server.hpp"
 #include "world/actor/ActorManager.hpp"
 #include "world/level/block/BlockCatalog.hpp"
+#include "world/actor/component/Fuse.hpp"
+#include "world/actor/component/Position.hpp"
+#include "world/actor/component/PrimedTnt.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -363,10 +366,10 @@ int main(int argc, char** argv) {
             // Primed TNT thrown into chunks nobody has loaded waits there, as in vanilla; it does
             // not count.
             size_t primed = 0;
-            for (const Mob& m : server.Mobs().All())
-                primed += m.kind == actorkind::PrimedTnt &&
-                          server.Chunks().Peek({static_cast<int>(std::floor(m.x)) >> 4,
-                                                static_cast<int>(std::floor(m.z)) >> 4});
+            for (const auto [tnt, at] :
+                 server.Mobs().World().view<const actor::PrimedTnt, const actor::Position>().each())
+                primed += server.Chunks().Peek({static_cast<int>(std::floor(at.x)) >> 4,
+                                                static_cast<int>(std::floor(at.z)) >> 4}) != nullptr;
             peak = std::max(peak, primed);
             if (primed == 0 && ticks > 20)
                 break;
@@ -381,11 +384,16 @@ int main(int argc, char** argv) {
         tnt.Print("tnt");
         if (std::getenv("BENCH_DEBUG")) {
             int shown = 0;
-            for (const Mob& m : server.Mobs().All())
-                if (m.kind == actorkind::PrimedTnt && shown++ < 5)
-                    std::printf("  left: tnt at %.1f %.1f %.1f fuse %d loaded %d\n", m.x, m.y, m.z, m.fuse,
-                                server.Chunks().Peek({static_cast<int>(std::floor(m.x)) >> 4,
-                                                      static_cast<int>(std::floor(m.z)) >> 4}) != nullptr);
+            for (const auto [tnt, fuse, at] :
+                 server.Mobs()
+                     .World()
+                     .view<const actor::PrimedTnt, const actor::Fuse, const actor::Position>()
+                     .each())
+                if (shown++ < 5)
+                    std::printf("  left: tnt at %.1f %.1f %.1f fuse %d loaded %d\n", at.x, at.y, at.z,
+                                fuse.ticks,
+                                server.Chunks().Peek({static_cast<int>(std::floor(at.x)) >> 4,
+                                                      static_cast<int>(std::floor(at.z)) >> 4}) != nullptr);
             std::printf("  players at %.1f %.1f %.1f\n", clients[0]->x, clients[0]->y, clients[0]->z);
         }
     }

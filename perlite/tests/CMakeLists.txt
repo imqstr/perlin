@@ -31,7 +31,7 @@ function(perlite_test name)
     add_executable(${name} ${name}.cpp ${T_SOURCES})
     target_include_directories(${name} PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}"
         ${PERLIN_API_INCLUDE_DIRS})
-    target_link_libraries(${name} PRIVATE perlite_core perlin_common perlin_protocol miniz ${T_LIBS})
+    target_link_libraries(${name} PRIVATE perlite_core perlin_common perlin_protocol miniz EnTT::EnTT ${T_LIBS})
     if(WIN32)
         target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
     endif()
@@ -46,6 +46,7 @@ target_include_directories(actor_api_policy_test PRIVATE "${PROJECT_SOURCE_DIR}/
 target_compile_features(actor_api_policy_test PRIVATE cxx_std_23)
 add_test(NAME actor_api_policy_test COMMAND actor_api_policy_test)
 perlite_test(server_actor_api_test)
+perlite_test(actor_systems_test)
 if(PERLITE_WASM_CLANG)
     set(content_guest "${CMAKE_CURRENT_BINARY_DIR}/content_${PERLITE_TEST_WASM_TARGET}.wasm")
     add_custom_command(OUTPUT "${content_guest}"

@@ -252,9 +252,6 @@ namespace perlin::server {
         void DropFromPlayer(Session& by, const ItemStack& stack, bool checkHook = true);
         void SpawnItem(const ItemStack& stack, double x, double y, double z, double vx, double vy, double vz,
                        int pickupDelay, int dimension = kOverworld, bool fromFishing = false);
-        const std::vector<ItemEntity>& Items() const {
-            return itemEntities;
-        }
         ActorManager& Mobs() {
             return *mobWorld;
         }
@@ -481,8 +478,8 @@ namespace perlin::server {
         BlockContainer* OwnedMachine(PluginCall&, const abi::MachinePosition&);
         bool HookPlayerUse(Session& who, int x, int y, int z, int face);
         bool HookPlayerAttack(Session& who, uint64_t target, float& damage);
-        bool HookEntityDamage(Mob& mob, float& amount, Session* attacker);
-        void HookEntityDeath(Mob& mob, Session* killer);
+        bool HookEntityDamage(uint64_t id, const char* type, float& amount, Session* attacker);
+        void HookEntityDeath(uint64_t id, const char* type, double x, double y, double z, Session* killer);
         bool HookEntitySpawn(const std::string& type, uint64_t id, double x, double y, double z,
                              bool natural);
         bool HookItemConsume(Session& who, const std::string& item);
@@ -518,7 +515,6 @@ namespace perlin::server {
         void PumpWorlds();
         void Pump();
         void Serve();
-        void TickItems();
         void ReapClosed();
 
         ServerConfig config;
@@ -578,7 +574,6 @@ namespace perlin::server {
         std::map<std::string, CommandDef> commands;
         std::vector<uint8_t> itemRegistryBody, creativeBody;
         int32_t shieldItemId = -1;
-        std::vector<ItemEntity> itemEntities;
         std::array<std::unique_ptr<ActorManager>, kDimensionCount> mobWorlds;
         std::unique_ptr<DragonFight> fight;
         struct ContentState;

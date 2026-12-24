@@ -8,6 +8,7 @@ namespace perlin::server::projectile_rules {
     // Current BDS behavior pack component values (native launch and motion integration still need capture tests).
     inline constexpr double TridentPower = 4.0, TridentGravity = 0.1, WindPower = 1.5,
                             WindLiquidInertia = 1.0;
+    inline constexpr float TridentThrowDamage = 8.0f;
     inline constexpr double WindBurstVelocity(int level) {
         return level <= 0 ? 0.0 : 1.2 + 0.55 * (std::clamp(level, 1, 3) - 1);
     }

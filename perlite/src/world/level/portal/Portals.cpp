@@ -121,7 +121,7 @@ namespace perlin::server {
             return UseBucket(by, item.name, true, x, y, z, face);
         if ((item.name == "minecraft:flint_and_steel" || item.name == "minecraft:fire_charge") &&
             NameOf(BlockAt(dimension, x, y, z)) == "minecraft:tnt") {
-            if (!MobsIn(dimension).SpawnPrimedTnt(x + 0.5, y, z + 0.5, 80))
+            if (!MobsIn(dimension).Spawn().tnt(x + 0.5, y, z + 0.5, 80))
                 return false;
             ApplyBlock(dimension, x, y, z, BlockRegistry::kAir);
             if (!by.Creative()) {
@@ -160,7 +160,7 @@ namespace perlin::server {
             if (!world || ty < range.minY || ty > range.MaxY() || !world->Column(tx >> 4, tz >> 4) ||
                 !by.InReach(tx, ty, tz) || BlockSolid(world->GetBlock(tx, ty, tz)))
                 return false;
-            if (!MobsIn(dimension).Spawn(mob, tx + 0.5, ty, tz + 0.5, true))
+            if (!MobsIn(dimension).Spawn().mob(mob, tx + 0.5, ty, tz + 0.5, true))
                 return false;
             if (!by.Creative()) {
                 by.Inventory().TakeHeld(1);
@@ -254,9 +254,6 @@ namespace perlin::server {
                 other->HidePlayer(who);
                 who.HidePlayer(*other);
             }
-        for (const ItemEntity& item : itemEntities)
-            if (item.dimension == from)
-                who.HideItem(item.id);
         MobsIn(from).Hide(who);
         World(dimension);
         who.SwitchDimension(dimension, x, y, z);
@@ -267,9 +264,6 @@ namespace perlin::server {
                 other->ShowArmor(who);
                 who.ShowArmor(*other);
             }
-        for (const ItemEntity& item : itemEntities)
-            if (item.dimension == dimension)
-                who.ShowItem(item);
         MobsIn(dimension).Show(who);
         SendWorldState(who);
         HookDimensionChange(who, from, dimension);

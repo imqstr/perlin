@@ -3,16 +3,18 @@
 #include "support/LoopbackClient.hpp"
 #include "server/Server.hpp"
 #include "network/session/Session.hpp"
-#include "world/actor/projectile/Fishing.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/loot/BedrockLoot.hpp"
 #include "world/inventory/Durability.hpp"
+#include "support/Actors.hpp"
+#include "world/actor/component/Components.hpp"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 
 using namespace perlin::server;
+using namespace perlin::server::testactors;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 namespace {
@@ -36,12 +38,12 @@ namespace {
         u.hotbarSlot = 0;
         c.Send(packet);
     }
-    Mob* hook(Server& s, Session& p) {
-        Mob* out = nullptr;
+    entt::handle hook(Server& s, Session& p) {
+        entt::handle out;
         for (const auto& m : s.MobsIn(p.DimensionId()).All())
-            if (fishing::IsHook(m) && m.owner == p.Id()) {
+            if (m.all_of<actor::FishingHook>() && m.get<actor::Shooter>().id == p.Id()) {
                 CHECK(!out);
-                out = s.MobsIn(p.DimensionId()).Find(m.id);
+                out = m;
             }
         return out;
     }
@@ -157,11 +159,11 @@ int main(int argc, char** argv) {
     use(a);
     use(a);
     a.Settle(3);
-    auto* h = hook(s, *p);
+    auto h = hook(s, *p);
     CHECK(h);
     if (!h)
         return 1;
-    const auto id = h->id;
+    const auto id = idOf(h);
     CHECK(p->Inventory().Held().damage == 0);
     bool shown = false;
     for (const auto& add : a.Take<proto::AddEntityPacket>())
@@ -172,17 +174,21 @@ int main(int argc, char** argv) {
                     shown = true;
         }
     CHECK(shown);
-    for (int i = 0; i < 20 && h && !h->inWater; ++i) {
+    const auto floats = [&] {
+        return h && h.all_of<actor::InWater>();
+    };
+    for (int i = 0; i < 20 && h && !floats(); ++i) {
         s.Tick();
         h = hook(s, *p);
     }
-    CHECK(h && h->inWater);
-    if (!h || !h->inWater)
+    CHECK(floats());
+    if (!floats())
         return 1;
-    CHECK(h->goalTicks > 0 && h->goalTicks <= 600);
-    h->goalTicks = 2;
+    auto& line = h.get<actor::FishingHook>();
+    CHECK(line.waitTicks > 0 && line.waitTicks <= 600);
+    line.waitTicks = 2;
     a.Settle(4);
-    CHECK(h->attackCooldown > 0);
+    CHECK(line.biteTicks > 0);
     CHECK(event(a, id, proto::EntityEventPacketEventId::FishHookHook));
     a.Take<proto::AddItemEntityPacket>();
     use(a);
@@ -200,11 +206,9 @@ int main(int argc, char** argv) {
     h = hook(s, *p);
     CHECK(h);
     if (h) {
-        h->inWater = true;
-        h->attackCooldown = 0;
-        h->goalTicks = 200;
-        h->stuck = false;
-        h->target = 0;
+        h.emplace_or_replace<actor::InWater>();
+        h.remove<actor::Stuck>();
+        h.get<actor::FishingHook>() = {.waitTicks = 200};
         use(a);
         a.Settle(2);
         CHECK(!hook(s, *p) && p->Inventory().Held().damage == 1);
@@ -222,7 +226,7 @@ int main(int argc, char** argv) {
     use(a);
     a.Settle(4);
     h = hook(s, *p);
-    CHECK(h && h->stuck);
+    CHECK(h && h.all_of<actor::Stuck>());
     if (h) {
         use(a);
         a.Settle(2);
@@ -283,7 +287,7 @@ int main(int argc, char** argv) {
     s.SetRule("keepinventory", 0);
     p->Kill();
     bool vanished = true, normalDropped = false;
-    for (const auto& d : s.Items()) {
+    for (const auto& d : droppedItems(s)) {
         if (d.stack.networkId == item("diamond_sword"))
             vanished = false;
         if (d.stack.networkId == item("golden_sword"))
