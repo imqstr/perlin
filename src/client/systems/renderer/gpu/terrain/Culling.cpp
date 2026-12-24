@@ -546,40 +546,46 @@ namespace perlin::gpu {
         }
         const int camX = static_cast<int>(std::floor(in.camera[0] / 16.0f));
         const int camZ = static_cast<int>(std::floor(in.camera[2] / 16.0f));
-        for (uint32_t i = 0; i < highWater; i++) {
-            const Record& r = mirror[i];
-            if (r.bucket == ~0u)
+        for (const auto& [key, e] : entries) {
+            if (!e.size)
                 continue;
-            if (!(r.flags & kFlagLod) && in.cullRadius > 0) {
-                if (!InJavaViewDistance(camX, camZ, r.chunkX, r.chunkZ, in.cullRadius))
+            if (!key.lod && in.cullRadius > 0 &&
+                !InJavaViewDistance(camX, camZ, mirror[e.start].chunkX, mirror[e.start].chunkZ,
+                                    in.cullRadius))
+                continue;
+            const uint8_t planes =
+                FrustumPlaneMask(in.frustum.planes, e.lo[0], e.lo[1], e.lo[2], e.hi[0], e.hi[1], e.hi[2]);
+            if (planes == kFrustumOutside)
+                continue;
+            for (const Record& r : std::span(mirror).subspan(e.start, e.size)) {
+                if (in.caveCulling && r.caveSlot < bySlot.size() && r.caveBit < 32 &&
+                    !(bySlot[r.caveSlot] & (1u << r.caveBit)))
                     continue;
-            }
-            if (in.caveCulling && r.caveSlot < bySlot.size() && r.caveBit < 32 &&
-                !(bySlot[r.caveSlot] & (1u << r.caveBit)))
-                continue;
-            if (!in.frustum.Visible(r.minX, r.minY, r.minZ, r.maxX, r.maxY, r.maxZ))
-                continue;
-            const uint32_t mask = faces ? VisibleFaces(r, in.camera, kFaceMargin) : 0x7Fu;
-            if (!countCommands) {
-                uint64_t visible = TerrainRecordTotal(r.flags);
-                if (!visible || (TerrainRecordMask(r.flags) & mask) != TerrainRecordMask(r.flags)) {
-                    visible = 0;
-                    for (uint32_t g = 0; g < kFaceGroups; ++g)
-                        if (mask & (1u << g))
-                            visible += r.faces[g];
+                if (!FrustumVisibleMasked(in.frustum.planes, planes, r.minX, r.minY, r.minZ, r.maxX, r.maxY,
+                                          r.maxZ))
+                    continue;
+                const uint32_t mask = faces ? VisibleFaces(r, in.camera, kFaceMargin) : 0x7Fu;
+                if (!countCommands) {
+                    uint64_t visible = TerrainRecordTotal(r.flags);
+                    if (!visible || (TerrainRecordMask(r.flags) & mask) != TerrainRecordMask(r.flags)) {
+                        visible = 0;
+                        for (uint32_t g = 0; g < kFaceGroups; ++g)
+                            if (mask & (1u << g))
+                                visible += r.faces[g];
+                    }
+                    out.indices += visible;
+                    out.sections += visible != 0;
+                    continue;
                 }
-                out.indices += visible;
-                out.sections += visible != 0;
-                continue;
-            }
-            uint32_t first[4], count[4];
-            const uint32_t runs = Runs(r, mask, first, count);
-            if (!runs)
-                continue;
-            out.sections++;
-            for (uint32_t k = 0; k < runs; k++) {
-                out.commands += localIndices ? LocalRunCount(count[k]) : 1;
-                out.indices += count[k];
+                uint32_t first[4], count[4];
+                const uint32_t runs = Runs(r, mask, first, count);
+                if (!runs)
+                    continue;
+                out.sections++;
+                for (uint32_t k = 0; k < runs; k++) {
+                    out.commands += localIndices ? LocalRunCount(count[k]) : 1;
+                    out.indices += count[k];
+                }
             }
         }
         return out;
