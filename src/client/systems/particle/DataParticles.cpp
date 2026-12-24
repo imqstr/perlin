@@ -488,6 +488,35 @@ namespace perlin::particle {
         }
     }
 
+    // Particles by definition. The memory stays for the next frame.
+    struct DataParticles::Groups {
+        std::unordered_map<const Def*, Group> map;
+        const Def* lastDef = nullptr;
+        Group* last = nullptr;
+
+        void Restart() {
+            lastDef = nullptr;
+            for (auto& [def, g] : map) {
+                g.indices.clear();
+                g.batched = false;
+            }
+        }
+        // Neighbouring particles mostly share their definition.
+        Group& Of(const Def* def) {
+            if (def != lastDef) {
+                last = &map[def];
+                lastDef = def;
+            }
+            return *last;
+        }
+        void DropUnused() {
+            lastDef = nullptr;
+            std::erase_if(map, [](const auto& entry) {
+                return entry.second.indices.empty();
+            });
+        }
+    };
+
     void DataParticles::Prepare(molang::Scope& scope, const Emitter& e, const Particle* p) const {
         const auto& sym = ParticleSymbols();
         auto& vars = scope.variables;
@@ -944,25 +973,22 @@ namespace perlin::particle {
             RotDrag,
             MotionCount
         };
-        struct Group {
-            std::vector<uint32_t> indices;
-            std::vector<std::vector<double>> results;
-            std::vector<uint8_t> scalarLanes;
-            bool batched = false;
-        };
-        std::unordered_map<const Def*, Group> groups;
-        std::vector<uint32_t> rowOf(particles.size(), 0);
+        thread_local Groups groups;
+        thread_local std::vector<uint32_t> rowOf;
+        groups.Restart();
+        rowOf.assign(particles.size(), 0);
         for (size_t i = 0; i < particles.size(); ++i) {
             const Particle& p = particles[i];
             if (p.def->constantMotion || p.emitter >= emitters.size() ||
                 emitters[p.emitter].id != p.emitterId)
                 continue;
-            auto& g = groups[p.def];
+            auto& g = groups.Of(p.def);
             rowOf[i] = static_cast<uint32_t>(g.indices.size());
             g.indices.push_back(static_cast<uint32_t>(i));
         }
+        groups.DropUnused();
         const ExprPtr none;
-        for (auto& [def, g] : groups) {
+        for (auto& [def, g] : groups.map) {
             const Def& d = *def;
             const bool collide = d.dynamic && d.collide && world.solid;
             const ExprPtr* exprs[MotionCount] = {&d.particleExpire,
@@ -986,8 +1012,7 @@ namespace perlin::particle {
                               : nullptr;
             bool dead = false;
             if (owner) {
-                const auto found = d.constantMotion ? groups.end() : groups.find(p.def);
-                const Group* group = found == groups.end() ? nullptr : &found->second;
+                const Group* group = d.constantMotion ? nullptr : &groups.Of(p.def);
                 const uint32_t row = rowOf[i];
                 const bool batched = group && group->batched && !group->scalarLanes[row];
                 if (!d.constantMotion && !batched)
@@ -1080,19 +1105,9 @@ namespace perlin::particle {
             Interpolant,
             SlotCount
         };
-        struct Group {
-            std::vector<uint32_t> indices;
-            std::vector<std::vector<double>> results;
-            std::vector<uint8_t> scalarLanes;
-            bool batched = false;
-        };
-        thread_local std::unordered_map<const Def*, Group> groups;
+        thread_local Groups groups;
         thread_local std::vector<uint32_t> rowOf;
-        for (auto& [def, g] : groups) {
-            (void)def;
-            g.indices.clear();
-            g.batched = false;
-        }
+        groups.Restart();
         constexpr uint32_t hidden = UINT32_MAX;
         rowOf.assign(particles.size(), 0);
         for (size_t index = 0; index < particles.size(); ++index) {
@@ -1114,23 +1129,18 @@ namespace perlin::particle {
             }
             if (p.def->constantAppearance)
                 continue;
-            auto& g = groups[p.def];
+            auto& g = groups.Of(p.def);
             rowOf[index] = static_cast<uint32_t>(g.indices.size());
             g.indices.push_back(static_cast<uint32_t>(index));
         }
-        for (auto it = groups.begin(); it != groups.end();) {
-            Group& g = it->second;
-            if (g.indices.empty()) {
-                it = groups.erase(it);
-                continue;
-            }
-            const Def& d = *it->first;
+        groups.DropUnused();
+        for (auto& [def, g] : groups.map) {
+            const Def& d = *def;
             const ExprPtr* exprs[SlotCount] = {
                 &d.size[0],   &d.size[1],   &d.uv[0],     &d.uv[1],     &d.uvSize[0],  &d.uvSize[1],
                 &d.baseUv[0], &d.baseUv[1], &d.sizeUv[0], &d.sizeUv[1], &d.maxFrame,   &d.fps,
                 &d.color[0],  &d.color[1],  &d.color[2],  &d.color[3],  &d.interpolant};
             g.batched = g.indices.size() >= 4 && EvaluateGroup(d, g.indices, exprs, g.results, g.scalarLanes);
-            ++it;
         }
         molang::Scope scope;
         for (size_t index = 0; index < particles.size(); ++index) {
@@ -1138,7 +1148,7 @@ namespace perlin::particle {
             if (rowOf[index] == hidden)
                 continue;
             const Def& d = *p.def;
-            const Group* group = d.constantAppearance ? nullptr : &groups[p.def];
+            const Group* group = d.constantAppearance ? nullptr : &groups.Of(p.def);
             const uint32_t row = rowOf[index];
             const bool batched = group && group->batched && !group->scalarLanes[row];
             if (!d.constantAppearance && !batched)

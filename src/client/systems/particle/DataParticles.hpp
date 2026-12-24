@@ -181,6 +181,13 @@ namespace perlin::particle {
         };
         std::future<Loaded> pending;
         std::vector<std::string> loadingDirs, requestedDirs;
+        struct Group {
+            std::vector<uint32_t> indices;
+            std::vector<std::vector<double>> results;
+            std::vector<uint8_t> scalarLanes;
+            bool batched = false;
+        };
+        struct Groups;
         void Prepare(molang::Scope& scope, const Emitter& e, const Particle* p) const;
         // Evaluates expressions for particles of one definition as
         // structure-of-arrays batches. Returns false when the definition must
