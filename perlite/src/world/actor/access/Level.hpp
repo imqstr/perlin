@@ -5,6 +5,7 @@
 #include "world/actor/component/Position.hpp"
 #include "world/inventory/Inventory.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -36,11 +37,19 @@ namespace perlin::server::actor {
         std::vector<Session*> players() const;
         // The player with this id while it is in the dimension, or null.
         Session* player(uint64_t id) const;
+        // The same players as players(), without a list of its own.
+        template <class Visit> void eachPlayer(Visit&& visit) const {
+            if (playersThisTick) {
+                std::ranges::for_each(*playersThisTick, visit);
+            } else {
+                std::ranges::for_each(server.players.In(dimension), visit);
+            }
+        }
         // The nearest player within range that accept allows.
         template <class Accept> Session* nearest(const Position& from, double range, Accept&& accept) const {
             Session* best = nullptr;
             double bestDistance = range * range;
-            for (Session* player : players()) {
+            eachPlayer([&](Session* player) {
                 const double dx = player->X() - from.x, dy = (player->Y() - kEyeHeight) - from.y,
                              dz = player->Z() - from.z;
                 const double distance = dx * dx + dy * dy + dz * dz;
@@ -48,7 +57,7 @@ namespace perlin::server::actor {
                     bestDistance = distance;
                     best = player;
                 }
-            }
+            });
             return best;
         }
         Session* nearest(const Position& from, double range) const;

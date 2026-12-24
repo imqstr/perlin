@@ -9,11 +9,11 @@ namespace perlin::server::actor {
                                       Shared<Level> level, SharedWrite<Random> random, Spawner spawner) {
         const auto [position] = *self;
         double nearest = std::numeric_limits<double>::max();
-        for (const Session* player : level->players()) {
+        level->eachPlayer([&](const Session* player) {
             const double dx = player->X() - position.x, dy = player->Y() - position.y,
                          dz = player->Z() - position.z;
             nearest = std::min(nearest, dx * dx + dy * dy + dz * dz);
-        }
+        });
         if (nearest > 128.0 * 128.0 || (nearest > 32.0 * 32.0 && random->oneIn(800))) {
             spawner.remove(self);
         }
