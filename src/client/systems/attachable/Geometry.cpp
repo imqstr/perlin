@@ -486,23 +486,24 @@ namespace perlin::attachable {
             const bool client = c.boxUv && layout == BoxLayout::Bedrock;
             const float inf = c.inflate;
             const glm::vec3 lo = c.origin - glm::vec3(inf), hi = c.origin + c.size + glm::vec3(inf);
-            const float x0 = lo.x, y0 = lo.y, z0 = lo.z, x1 = hi.x, y1 = hi.y, z1 = hi.z;
             glm::mat4 cubeM = m;
             if (c.hasRotation)
                 cubeM = m * glm::translate(glm::mat4(1.0f), c.pivot) * EulerZYX(c.rotation) *
                         glm::translate(glm::mat4(1.0f), -c.pivot);
 
+            // The bits of a corner say on which axes it is on the far side.
+            glm::vec3 corners[8];
+            for (int i = 0; i < 8; ++i)
+                corners[i] = glm::vec3(
+                    cubeM * glm::vec4(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z, 1.0f));
             struct FaceDef {
-                glm::vec3 tl, tr, br, bl;
+                // Top left, top right, bottom right, bottom left.
+                int corners[4];
                 glm::vec3 n;
             };
-            const FaceDef faces[6] = {
-                {{x1, y1, z1}, {x1, y1, z0}, {x1, y0, z0}, {x1, y0, z1}, {1, 0, 0}},
-                {{x0, y1, z0}, {x0, y1, z1}, {x0, y0, z1}, {x0, y0, z0}, {-1, 0, 0}},
-                {{x1, y1, z0}, {x0, y1, z0}, {x0, y0, z0}, {x1, y0, z0}, {0, 0, -1}},
-                {{x0, y1, z1}, {x1, y1, z1}, {x1, y0, z1}, {x0, y0, z1}, {0, 0, 1}},
-                {{x1, y1, z1}, {x0, y1, z1}, {x0, y1, z0}, {x1, y1, z0}, {0, 1, 0}},
-                {{x1, y0, z0}, {x0, y0, z0}, {x0, y0, z1}, {x1, y0, z1}, {0, -1, 0}},
+            static constexpr FaceDef faces[6] = {
+                {{7, 3, 1, 5}, {1, 0, 0}}, {{2, 6, 4, 0}, {-1, 0, 0}}, {{3, 2, 0, 1}, {0, 0, -1}},
+                {{6, 7, 5, 4}, {0, 0, 1}}, {{7, 6, 2, 3}, {0, 1, 0}},  {{1, 0, 4, 5}, {0, -1, 0}},
             };
             const float w = c.size.x, h = c.size.y, d = c.size.z;
             glm::vec2 uvOrigin[6], uvSize[6];
@@ -568,15 +569,23 @@ namespace perlin::attachable {
                     dd = ring[(7 - turns) % 4];
                 }
                 Quad q;
-                const glm::vec3* corners[4] = {&f.tl, &f.tr, &f.br, &f.bl};
                 const glm::vec2* uvs[4] = {&a, &b, &cc, &dd};
                 for (int k = 0; k < 4; k++) {
-                    q.p[k] = glm::vec3(cubeM * glm::vec4(*corners[k], 1.0f));
+                    q.p[k] = corners[f.corners[k]];
                     q.uv[k] = {uvs[k]->x / g.textureWidth, uvs[k]->y / g.textureHeight};
                 }
                 q.n = glm::normalize(glm::mat3(cubeM) * f.n);
                 out.push_back(q);
             }
+        }
+
+        size_t FaceCount(const Bone& bone, BoxLayout layout) {
+            size_t faces = bone.polys.size() + bone.voxels.size();
+            for (const Cube& c : bone.cubes)
+                faces += !c.boxUv ? std::ranges::count(c.faces, true, &Cube::FaceUv::present)
+                         : layout == BoxLayout::Bedrock && c.size.y < 1.0f ? 2
+                                                                           : 6;
+            return faces;
         }
 
         void AddTextureMesh(const TextureMesh& tm, const Texture& tex, const glm::mat4& boneM,
@@ -866,6 +875,10 @@ namespace perlin::attachable {
                    const BoneFilter& visible, const glm::mat4* rootParent, bool mirrorTextures,
                    const BoneWorlds* attach, BoxLayout layout) {
         std::vector<glm::mat4> world(g.bones.size(), glm::mat4(1.0f));
+        size_t faces = out.body.size();
+        for (const Bone& b : g.bones)
+            faces += b.neverRender ? 0 : FaceCount(b, layout);
+        out.body.reserve(faces);
         for (size_t i = 0; i < g.bones.size(); i++) {
             const Bone& b = g.bones[i];
             const auto worn = attach ? attach->find(b.name) : BoneWorlds::const_iterator();
@@ -957,6 +970,10 @@ namespace perlin::attachable {
         boxes.assign(g.bones.size(), SkinBox{});
         const bool twoLegs = std::ranges::contains(g.bones, std::string_view("leftleg"), &Bone::name) &&
                              std::ranges::contains(g.bones, std::string_view("rightleg"), &Bone::name);
+        size_t faces = 0;
+        for (const Bone& b : g.bones)
+            faces += b.neverRender ? 0 : FaceCount(b, layout);
+        out.reserve(4 * faces);
         std::vector<Quad> quads;
         const glm::mat4 identity(1.0f);
         for (size_t i = 0; i < g.bones.size(); i++) {
