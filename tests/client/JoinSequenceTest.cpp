@@ -195,5 +195,11 @@ namespace perlin::test {
         EXPECT_EQ(second.tick, 4u);
         EXPECT_FLOAT_EQ(first.position.y, 65.62001f + 1.62001f) << "the player stands on the start position";
         EXPECT_EQ(second.position.y, first.position.y) << "nobody falls before the world is there";
+        EXPECT_EQ(second.playMode, proto::PlayerAuthInputPacketPlayMode::Normal);
+
+        join.LoadTerrain();
+        join.Tick();
+        EXPECT_EQ(join.wire.sent.back().As<proto::PlayerAuthInputPacket>().playMode,
+                  proto::PlayerAuthInputPacketPlayMode::Screen);
     }
 }

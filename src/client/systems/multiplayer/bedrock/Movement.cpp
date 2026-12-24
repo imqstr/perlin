@@ -74,7 +74,9 @@ namespace perlin {
         for (uint32_t id : inputFlags)
             packet.inputData.push_back(static_cast<proto::InputData>(id));
         packet.inputMode = static_cast<proto::PlayerAuthInputPacketInputMode>(input.device);
-        packet.playMode = proto::PlayerAuthInputPacketPlayMode::Normal;
+        // The HUD turns the screen mode on, after the loading screen.
+        packet.playMode = game.Loading().Initialized() ? proto::PlayerAuthInputPacketPlayMode::Screen
+                                                       : proto::PlayerAuthInputPacketPlayMode::Normal;
         packet.interactionModel =
             static_cast<proto::PlayerAuthInputPacketInteractionModel>(input.interaction);
         packet.interactRotation = {input.pitch, input.yaw};
