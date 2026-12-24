@@ -346,7 +346,9 @@ namespace perlin::attachable {
                 std::erase_if(state.transitions, [&](const auto& transition) {
                     return !transition.second || !c.states.contains(transition.first);
                 });
-            controllers[id] = std::move(c);
+            Controller& loaded = controllers[id];
+            c.revision = loaded.revision + 1;
+            loaded = std::move(c);
         }
     }
 
@@ -415,8 +417,9 @@ namespace perlin::attachable {
         finished = false;
         clip = {};
         fired = -1;
-        if (const auto running = states.find(state); running != states.end())
-            running->second.Restart();
+        if (const auto running = std::ranges::find(states, state, &StatePlayback::name);
+            running != states.end())
+            running->Restart();
     }
 
     void Playback::Play(const Playable& playable, PlaybackFrame& frame, float weight, Pose& pose, int depth) {
@@ -450,6 +453,7 @@ namespace perlin::attachable {
     void Playback::Enter(const AnimationLibrary::Controller& controller, const std::string& next,
                          PlaybackFrame& frame) {
         previous.clear();
+        located = {};
         const bool changed = next != state;
         if (changed) {
             if (const auto left = controller.states.find(state); left != controller.states.end()) {
@@ -461,7 +465,7 @@ namespace perlin::attachable {
             fade = frame.delta;
             state = next;
         }
-        states[state].Restart();
+        states[IndexOf(state)].Restart();
         frame.scope.stateTime = 0;
         const auto entered = controller.states.find(state);
         if (!changed || entered == controller.states.end())
@@ -473,40 +477,54 @@ namespace perlin::attachable {
                 frame.fire(cue);
     }
 
-    Playback::Running Playback::Current(const AnimationLibrary::Controller& controller) {
-        const auto found = controller.states.find(state);
-        return {found == controller.states.end() ? nullptr : &found->second, states[state]};
+    size_t Playback::IndexOf(const std::string& name) {
+        const auto found = std::ranges::find(states, name, &StatePlayback::name);
+        const auto index = static_cast<size_t>(found - states.begin());
+        if (found == states.end())
+            states.push_back({.name = name});
+        return index;
     }
 
-    Playback::Running Playback::AdvanceState(const AnimationLibrary::Controller& controller,
-                                             PlaybackFrame& frame) {
+    void Playback::Locate(const AnimationLibrary::Controller& controller) {
+        if (located.controller == &controller && located.revision == controller.revision)
+            return;
+        const auto find = [&](const std::string& name) {
+            const auto found = controller.states.find(name);
+            return found == controller.states.end() ? nullptr : &found->second;
+        };
+        located = {&controller, controller.revision, find(state), find(previous), IndexOf(state), 0};
+        if (located.previous)
+            located.leaving = IndexOf(previous);
+    }
+
+    void Playback::AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame) {
         if (state.empty()) {
             Enter(controller, controller.initial, frame);
-            return Current(controller);
+            return;
         }
-        const Running now = Current(controller);
-        frame.scope.stateTime = now.playback.time;
-        if (frame.delta <= 0 || !now.definition)
-            return now;
-        now.playback.time += frame.delta;
-        frame.scope.stateTime = frame.animTime = now.playback.time;
+        Locate(controller);
+        StatePlayback& running = states[located.playing];
+        frame.scope.stateTime = running.time;
+        if (frame.delta <= 0 || !located.state)
+            return;
+        running.time += frame.delta;
+        frame.scope.stateTime = frame.animTime = running.time;
         fade += frame.delta;
         frame.allFinished = true;
         frame.anyFinished = false;
-        for (size_t i = 0; i < now.definition->animations.size(); ++i) {
-            const Playable child = frame.find(now.definition->animations[i].first);
+        for (size_t i = 0; i < located.state->animations.size(); ++i) {
+            const Playable child = frame.find(located.state->animations[i].first);
             if (!child.animation && !child.controller)
                 continue;
-            const bool done = i < now.playback.children.size() && now.playback.children[i].finished;
+            const bool done = i < running.children.size() && running.children[i].finished;
             frame.allFinished = frame.allFinished && done;
             frame.anyFinished = frame.anyFinished || done;
         }
-        for (const auto& [target, condition] : now.definition->transitions)
+        for (const auto& [target, condition] : located.state->transitions)
             if (condition->Eval(frame.scope).Truthy()) {
                 Enter(controller, target, frame);
-                return Current(controller);
+                return;
             }
-        return now;
     }
 
     void Playback::PlayState(const AnimationLibrary::State& definition, StatePlayback& running,
@@ -530,22 +548,27 @@ namespace perlin::attachable {
     void Playback::PlayController(const AnimationLibrary::Controller& controller, PlaybackFrame& frame,
                                   float weight, Pose& pose, int depth) {
         StateTimeGuard restore{frame.scope};
-        const auto [current, running] = AdvanceState(controller, frame);
-        if (!current)
+        AdvanceState(controller, frame);
+        Locate(controller);
+        if (!located.state)
             return;
-        const auto left = controller.states.find(previous);
+        const AnimationLibrary::State& current = *located.state;
+        StatePlayback& running = states[located.playing];
         const float outgoing =
-            left == controller.states.end() ? 0.0f : left->second.OutgoingWeight(static_cast<float>(fade));
+            located.previous ? located.previous->OutgoingWeight(static_cast<float>(fade)) : 0.0f;
         if (outgoing < kLeastWeight) {
-            previous.clear();
-            PlayState(*current, running, frame, weight, pose, depth);
-        } else if (!left->second.shortestPath) {
-            PlayState(left->second, states[previous], frame, weight * outgoing, pose, depth);
-            PlayState(*current, running, frame, weight * (1.0f - outgoing), pose, depth);
+            if (!previous.empty()) {
+                previous.clear();
+                located = {};
+            }
+            PlayState(current, running, frame, weight, pose, depth);
+        } else if (StatePlayback& leaving = states[located.leaving]; !located.previous->shortestPath) {
+            PlayState(*located.previous, leaving, frame, weight * outgoing, pose, depth);
+            PlayState(current, running, frame, weight * (1.0f - outgoing), pose, depth);
         } else {
             Pose from, to;
-            PlayState(left->second, states[previous], frame, 1.0f, from, depth);
-            PlayState(*current, running, frame, 1.0f, to, depth);
+            PlayState(*located.previous, leaving, frame, 1.0f, from, depth);
+            PlayState(current, running, frame, 1.0f, to, depth);
             BlendShortest(pose, from, to, 1.0f - outgoing, weight);
         }
         finished = running.finished;

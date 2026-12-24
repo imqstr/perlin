@@ -96,6 +96,8 @@ namespace perlin::attachable {
         struct Controller {
             std::string initial = "default";
             std::map<std::string, State> states;
+            // Changes with the states.
+            uint32_t revision = 0;
         };
         void LoadControllers(const std::string& text);
         const Controller* FindController(const std::string& id) const;
@@ -148,6 +150,7 @@ namespace perlin::attachable {
 
     private:
         struct StatePlayback {
+            std::string name;
             double time = 0;
             bool finished = false;
             std::vector<Playback> children;
@@ -159,19 +162,23 @@ namespace perlin::attachable {
                             float weight, Pose& pose, int depth);
         static void PlayState(const AnimationLibrary::State& definition, StatePlayback& running,
                               PlaybackFrame& frame, float weight, Pose& pose, int depth);
-        struct Running {
-            const AnimationLibrary::State* definition;
-            StatePlayback& playback;
-        };
-        Running Current(const AnimationLibrary::Controller& controller);
-        Running AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame);
+        void AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame);
+        size_t IndexOf(const std::string& name);
+        // Looks both states up again after one of them or the controller changed.
+        void Locate(const AnimationLibrary::Controller& controller);
 
         bool finished = false;
         ClipPlayback clip;
         double fired = -1;
         std::string state, previous;
         double fade = 0;
-        std::map<std::string, StatePlayback> states;
+        std::vector<StatePlayback> states;
+        struct {
+            const AnimationLibrary::Controller* controller = nullptr;
+            uint32_t revision = 0;
+            const AnimationLibrary::State *state = nullptr, *previous = nullptr;
+            size_t playing = 0, leaving = 0;
+        } located;
     };
 
     void Apply(const Animation& animation, molang::Scope& scope, float time, float weight, Pose& pose);

@@ -38,8 +38,10 @@ namespace perlin::entity {
     }
 
     void ServerAnimationPlayer::update(const ServerAnimations& requests, const Names& names) {
-        for (auto& running : controllers)
+        for (auto& running : controllers) {
             running.controller.states.clear();
+            ++running.controller.revision;
+        }
         std::vector<std::shared_ptr<const ServerAnimation>> latest(controllers.size());
         for (const auto& request : requests) {
             // The game ignores a clip it does not know.
