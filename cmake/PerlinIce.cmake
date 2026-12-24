@@ -355,7 +355,97 @@ function(perlin_configure_peer)
     target_include_directories(datachannel-static PRIVATE "${root}/src/impl")
 endfunction()
 
+function(perlin_replace_in code from to)
+    string(FIND "${${code}}" "${from}" at)
+    if(at EQUAL -1)
+        message(FATAL_ERROR "Review the SCTP changes for this libdatachannel revision: ${from}")
+    endif()
+    string(REPLACE "${from}" "${to}" updated "${${code}}")
+    set(${code} "${updated}" PARENT_SCOPE)
+endfunction()
+
+# usrsctp and the game's SCTP stack offer different things in their first packet and open and
+# close differently. The numbers that are settings are in PeerSctpSettings().
+function(perlin_configure_sctp)
+    if(NOT TARGET datachannel-static)
+        return()
+    endif()
+    get_target_property(root datachannel-static SOURCE_DIR)
+    get_target_property(sources datachannel-static SOURCES)
+    foreach(name sctptransport datachannel)
+        set(original "${root}/src/impl/${name}.cpp")
+        if(NOT original IN_LIST sources)
+            message(FATAL_ERROR "Review the SCTP sources for this libdatachannel revision")
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
+        file(READ "${original}" ${name})
+        string(REPLACE "\r\n" "\n" ${name} "${${name}}")
+        # The public headers use these names too.
+        string(REGEX REPLACE "\"(datachannel|peerconnection|utils)\\.hpp\"" "\"impl/\\1.hpp\"" ${name} "${${name}}")
+        list(REMOVE_ITEM sources "${original}")
+        list(APPEND sources "${CMAKE_CURRENT_BINARY_DIR}/generated/sctp/${name}.cpp")
+    endforeach()
+
+    # Real checksums in both directions, and no offer to leave them out.
+    perlin_replace_in(sctptransport "#include \"impl/utils.hpp\""
+        "#include \"impl/utils.hpp\"\n#include \"SctpClose.hpp\"\n#include \"SctpHandshake.hpp\"\n#undef SCTP_ACCEPT_ZERO_CHECKSUM")
+    perlin_replace_in(sctptransport "uint32_t *checksum = reinterpret_cast<uint32_t *>(data) + 2;"
+        "perlin::nethernet::OrderHandshake(static_cast<uint8_t *>(data), len);\n\t\tuint32_t *checksum = reinterpret_cast<uint32_t *>(data) + 2;")
+    perlin_replace_in(sctptransport "usrsctp_sysctl_set_sctp_ecn_enable(0);"
+        "usrsctp_sysctl_set_sctp_ecn_enable(0);\n\tusrsctp_sysctl_set_sctp_auth_enable(0);\n\tusrsctp_sysctl_set_sctp_asconf_enable(0);\n\tusrsctp_sysctl_set_sctp_use_cwnd_based_maxburst(0);")
+    perlin_replace_in(sctptransport "MAX_SCTP_STREAMS_COUNT" "uint16_t(65535)")
+    # 1188 bytes with the SCTP header.
+    perlin_replace_in(sctptransport "config.mtu.value_or(DEFAULT_MTU) - 12 - 48 - 8 - 40" "1188 - 12")
+    # No mark in the IP header. Wi-Fi takes this one for background traffic, which waits for the rest.
+    perlin_replace_in(sctptransport "message->dscp = 10;" "message->dscp = 0;")
+    # The first window is ten packets. After that at most four leave at once.
+    perlin_replace_in(sctptransport "throw std::runtime_error(\"Connection attempt failed, errno=\" + std::to_string(errno));"
+        "throw std::runtime_error(\"Connection attempt failed, errno=\" + std::to_string(errno));\n\n\tstruct sctp_assoc_value burst = {};\n\tburst.assoc_value = 4;\n\tif (usrsctp_setsockopt(mSock, IPPROTO_SCTP, SCTP_MAX_BURST, &burst, sizeof(burst)))\n\t\tthrow std::runtime_error(\"Could not set socket option SCTP_MAX_BURST, errno=\" + std::to_string(errno));")
+    # A close is an abort with a reason. It lets the last message, such as the reason of a kick,
+    # arrive first unless the owner drops the connection at once, as the client does.
+    perlin_replace_in(sctptransport "if (!mSendQueue.running() && !std::exchange(mSendShutdown, true)) {
+		PLOG_DEBUG << \"SCTP shutdown\";
+		if (usrsctp_shutdown(mSock, SHUT_WR)) {
+			if (errno == ENOTCONN) {
+				PLOG_VERBOSE << \"SCTP already shut down\";
+			} else {
+				PLOG_WARNING << \"SCTP shutdown failed, errno=\" << errno;
+				changeState(State::Disconnected);
+				recv(nullptr);
+			}
+		}
+	}"
+        "if (!mSendQueue.running() && !mSendShutdown && perlin::nethernet::AllAcknowledged(mSock)) {
+		mSendShutdown = true;
+		changeState(State::Disconnected);
+		perlin::nethernet::AbortAssociation(mSock);
+		recv(nullptr);
+	}")
+    perlin_replace_in(sctptransport "	unregisterIncoming();
+
+	usrsctp_close(mSock);"
+        "	unregisterIncoming();
+
+	if (state() == State::Connected)
+		perlin::nethernet::AbortAssociation(mSock);
+	usrsctp_close(mSock);")
+    perlin_replace_in(sctptransport "if (state() == State::Failed)\n\t\treturn;\n\n\tif (!message)"
+        "if (state() == State::Failed || state() == State::Disconnected)\n\t\treturn;\n\n\tif (!message)")
+
+    perlin_replace_in(datachannel "open.priority = htons(0);" "open.priority = htons(256);")
+    # Ordered messages may follow the open message at once. The peer reads them after it.
+    perlin_replace_in(datachannel "transport->send(make_message(buffer.begin(), buffer.end(), Message::Control, mStream.value()));\n}\n\nvoid OutgoingDataChannel::processOpenMessage"
+        "transport->send(make_message(buffer.begin(), buffer.end(), Message::Control, mStream.value()));\n\tif (!mReliability->unordered && !mIsOpen.exchange(true))\n\t\ttriggerOpen();\n}\n\nvoid OutgoingDataChannel::processOpenMessage")
+
+    foreach(name sctptransport datachannel)
+        file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/sctp/${name}.cpp" CONTENT "${${name}}" @ONLY)
+    endforeach()
+    set_property(TARGET datachannel-static PROPERTY SOURCES "${sources}")
+    target_include_directories(datachannel-static PRIVATE "${root}/src/impl" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/network/nethernet")
+endfunction()
+
 if(NOT CMAKE_SCRIPT_MODE_FILE)
     perlin_configure_ice()
     perlin_configure_peer()
+    perlin_configure_sctp()
 endif()

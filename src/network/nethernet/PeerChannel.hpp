@@ -8,15 +8,24 @@
 #include <span>
 
 namespace perlin::nethernet {
-    // The library waits a full second before it repeats the first lost message of a new association.
+    // The numbers of the game's SCTP stack.
     inline rtc::SctpSettings PeerSctpSettings() {
+        using namespace std::chrono_literals;
         rtc::SctpSettings settings;
-        settings.initialRetransmitTimeout = std::chrono::milliseconds(200);
+        settings.recvBufferSize = 5 * 1024 * 1024;
+        settings.initialCongestionWindow = 10;
+        settings.initialRetransmitTimeout = 1000ms;
+        settings.minRetransmitTimeout = 400ms;
+        settings.maxRetransmitTimeout = 3000ms;
+        // The route checks decide when a connection is lost.
+        settings.maxRetransmitAttempts = 1000;
+        settings.delayedSackTime = 200ms;
+        settings.heartbeatInterval = 30000ms;
         return settings;
     }
 
     // For every connection that the process opens afterwards.
-    inline void ApplyPeerTiming() {
+    inline void ApplyPeerSettings() {
         static std::once_flag once;
         std::call_once(once, [] {
             rtc::SetSctpSettings(PeerSctpSettings());

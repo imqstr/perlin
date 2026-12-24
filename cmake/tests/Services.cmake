@@ -23,6 +23,16 @@ perlin_test_program(perlin_services_tests SOURCES
 # These replace the network with their own answers.
 perlin_test_program(perlin_samples_tests SOURCES tests/services/samples_refresh_selftest.cpp)
 
+# Reads the packets under the encryption, which needs the headers behind the public ones.
+if(TARGET datachannel-static)
+    perlin_test_program(perlin_sctp_tests SOURCES tests/services/sctp_wire_selftest.cpp
+        LIBRARIES datachannel-static)
+    target_include_directories(perlin_sctp_tests PRIVATE
+        $<TARGET_PROPERTY:datachannel-static,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(perlin_sctp_tests PRIVATE
+        $<TARGET_PROPERTY:datachannel-static,COMPILE_DEFINITIONS>)
+endif()
+
 if(TARGET juice-static)
     get_target_property(juice_root juice-static SOURCE_DIR)
     add_executable(ice_binding_selftest tests/services/ice_binding_selftest.c)

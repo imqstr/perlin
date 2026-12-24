@@ -398,7 +398,7 @@ namespace perlin {
     }
 
     std::expected<void, std::string> NetherNet::BuildPeer(const rtc::Configuration& config) {
-        nethernet::ApplyPeerTiming();
+        nethernet::ApplyPeerSettings();
         impl = std::make_unique<Impl>();
         Log("nethernet", "{} ICE servers", config.iceServers.size());
         try {

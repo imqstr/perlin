@@ -196,7 +196,7 @@ namespace perlin::server {
 
             bool Start(EventQueue& q, std::string& error) override {
                 queue = &q;
-                nethernet::ApplyPeerTiming();
+                nethernet::ApplyPeerSettings();
                 rtc::InitLogger(std::getenv("PS_RTC_LOG") ? rtc::LogLevel::Debug : rtc::LogLevel::Error);
 
                 std::string identityNote;
