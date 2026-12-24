@@ -112,9 +112,9 @@ namespace {
         e.SetFlag(flag::Sneaking);
         const auto& rules = set(PlayerModel::Java1201, true).For(e);
         QueryContext c = resolve(rules, e);
-        const auto idle = rules.bedrockPose(c, 0, false, false, nullptr).at("rightarm").rotation;
+        const auto idle = rules.bedrockPose(c, 0, false, false, nullptr, {}).at("rightarm").rotation;
         c.blocking = true;
-        const auto raised = rules.bedrockPose(c, 0, false, false, nullptr).at("rightarm").rotation;
+        const auto raised = rules.bedrockPose(c, 0, false, false, nullptr, {}).at("rightarm").rotation;
         EXPECT_LT(raised.y, idle.y) << "sneaking alone does not raise the shield of a Java player";
     }
 

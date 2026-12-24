@@ -129,6 +129,33 @@ TEST(Pose, FindsBonesLikeAMap) {
     }
 }
 
+TEST(Pose, ForgetsTheActorBefore) {
+    Pose pose;
+    for (const char* bone : {"head", "body", "tail"}) {
+        pose[bone] = {glm::vec3(1), glm::vec3(2), glm::vec3(3), true};
+    }
+    pose.clear();
+    EXPECT_TRUE(pose.empty());
+    EXPECT_FALSE(pose.contains("head"));
+    EXPECT_EQ(pose.find("tail"), pose.end());
+
+    const BoneXform& wing = pose["wing"];
+    EXPECT_EQ(wing.position, glm::vec3(0));
+    EXPECT_EQ(wing.rotation, glm::vec3(0));
+    EXPECT_EQ(wing.scale, glm::vec3(1));
+    EXPECT_FALSE(wing.entityRelativeRotation);
+    Pose larger;
+    for (const char* bone : {"a", "b", "c", "d"}) {
+        larger[bone].position.x = 9;
+    }
+    larger = pose;
+    for (const Pose& copy : {pose, larger}) {
+        EXPECT_EQ(std::distance(copy.begin(), copy.end()), 1);
+        EXPECT_TRUE(copy.contains("wing"));
+        EXPECT_FALSE(copy.contains("b"));
+    }
+}
+
 TEST(AnimationPlayback, CurvesGoStraightOnAtBothEnds) {
     Actor actor(R"("two":{"bones":{"arm":{"rotation":{
             "0":{"post":[0,0,0],"lerp_mode":"catmullrom"},"1":{"post":[10,0,0],"lerp_mode":"catmullrom"}}}}},

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace perlin::entity {
     namespace {
@@ -186,8 +187,9 @@ namespace perlin::entity {
 
         attachable::Pose javaPlayerInBedrockLook(const QueryContext& c, float attack, bool leftHanded,
                                                  bool offhandSwing,
-                                                 std::array<bedrock::SpearAttachmentMotion, 2>*) {
-            return bedrock::JavaPlayerPose(c, attack, leftHanded, offhandSwing);
+                                                 std::array<bedrock::SpearAttachmentMotion, 2>*,
+                                                 attachable::Pose pose) {
+            return bedrock::JavaPlayerPose(c, attack, leftHanded, offhandSwing, std::move(pose));
         }
 
         const AnimationRules bedrockRules{

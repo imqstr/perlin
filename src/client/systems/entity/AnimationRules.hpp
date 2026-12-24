@@ -28,7 +28,8 @@ namespace perlin::entity {
         java::PlayerPose (*javaPose)(const java::PlayerState& state);
         attachable::Pose (*bedrockPose)(const QueryContext& c, float attack, bool leftHanded,
                                         bool offhandSwing,
-                                        std::array<bedrock::SpearAttachmentMotion, 2>* spearMotion);
+                                        std::array<bedrock::SpearAttachmentMotion, 2>* spearMotion,
+                                        attachable::Pose pose);
     };
 
     java::PlayerPose JavaLookPose(const AnimationRules& rules, const QueryContext& c, float age, float attack,

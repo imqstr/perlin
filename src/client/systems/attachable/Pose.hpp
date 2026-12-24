@@ -1,10 +1,10 @@
 #pragma once
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <deque>
-#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -32,14 +32,33 @@ namespace perlin::attachable {
         // Clips can read where the bones of the skeleton rest.
         const Geometry* skeleton = nullptr;
 
+        Pose() = default;
+        Pose(Pose&&) = default;
+        Pose(const Pose& other)
+            : skeleton(other.skeleton), bones(other.begin(), other.end()), marks(other.marks) {}
+        Pose& operator=(Pose&&) = default;
+        Pose& operator=(const Pose& other) {
+            if (this != &other) {
+                skeleton = other.skeleton;
+                marks = other.marks;
+                bones.resize(std::max(bones.size(), marks.size()));
+                std::ranges::copy(other, bones.begin());
+            }
+            return *this;
+        }
+
         size_t slot(std::string_view name) {
             const uint64_t print = fingerprint(name);
-            if (const size_t known = find(name, print); known != none) {
-                return known;
+            const size_t place = locate(name, print);
+            if (place == marks.size()) {
+                if (place == bones.size()) {
+                    bones.emplace_back();
+                }
+                bones[place].first = name;
+                bones[place].second = {};
+                marks.push_back({print});
             }
-            bones.emplace_back(name, BoneXform{});
-            marks.push_back({print});
-            return marks.size() - 1;
+            return place;
         }
         BoneXform& bone(size_t slot) {
             return bones[slot].second;
@@ -52,37 +71,33 @@ namespace perlin::attachable {
             return bone(slot(name));
         }
         iterator find(std::string_view name) {
-            const size_t known = find(name, fingerprint(name));
-            return known == none ? bones.end() : bones.begin() + static_cast<std::ptrdiff_t>(known);
+            return begin() + static_cast<std::ptrdiff_t>(locate(name, fingerprint(name)));
         }
         const_iterator find(std::string_view name) const {
-            const size_t known = find(name, fingerprint(name));
-            return known == none ? bones.end() : bones.begin() + static_cast<std::ptrdiff_t>(known);
+            return begin() + static_cast<std::ptrdiff_t>(locate(name, fingerprint(name)));
         }
         const BoneXform& at(std::string_view name) const {
-            const size_t known = find(name, fingerprint(name));
-            if (known == none) {
+            const size_t known = locate(name, fingerprint(name));
+            if (known == marks.size()) {
                 throw std::out_of_range("bone");
             }
             return bones[known].second;
         }
         bool contains(std::string_view name) const {
-            return find(name, fingerprint(name)) != none;
+            return locate(name, fingerprint(name)) != marks.size();
         }
         void erase(std::string_view name) {
-            const size_t known = find(name, fingerprint(name));
-            if (known == none) {
+            const size_t known = locate(name, fingerprint(name));
+            if (known == marks.size()) {
                 return;
             }
             if (known + 1 != marks.size()) {
-                bones[known] = std::move(bones.back());
+                bones[known] = std::move(bones[marks.size() - 1]);
                 marks[known] = marks.back();
             }
-            bones.pop_back();
             marks.pop_back();
         }
         void clear() {
-            bones.clear();
             marks.clear();
             skeleton = nullptr;
         }
@@ -93,17 +108,16 @@ namespace perlin::attachable {
             return bones.begin();
         }
         iterator end() {
-            return bones.end();
+            return bones.begin() + static_cast<std::ptrdiff_t>(marks.size());
         }
         const_iterator begin() const {
             return bones.begin();
         }
         const_iterator end() const {
-            return bones.end();
+            return bones.begin() + static_cast<std::ptrdiff_t>(marks.size());
         }
 
     private:
-        static constexpr size_t none = std::numeric_limits<size_t>::max();
         struct Mark {
             uint64_t print = 0;
             const Geometry* searched = nullptr;
@@ -127,15 +141,18 @@ namespace perlin::attachable {
             }
             return (head ^ size) * 0x9E3779B97F4A7C15ull ^ tail;
         }
-        size_t find(std::string_view name, uint64_t print) const {
-            for (size_t i = 0; i < marks.size(); ++i) {
+        // Where the bone is, or where the next one goes.
+        size_t locate(std::string_view name, uint64_t print) const {
+            const size_t count = marks.size();
+            for (size_t i = 0; i < count; ++i) {
                 if (marks[i].print == print && bones[i].first == name) {
                     return i;
                 }
             }
-            return none;
+            return count;
         }
 
+        // The bones behind the last mark only keep their memory for the next pose.
         std::deque<value_type> bones;
         std::vector<Mark> marks;
     };

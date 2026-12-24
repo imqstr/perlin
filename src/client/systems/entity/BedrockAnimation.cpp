@@ -449,10 +449,10 @@ namespace perlin::entity::bedrock {
             support.z -= 15 * side;
     }
 
-    attachable::Pose JavaPlayerPose(const QueryContext& c, float attack, bool leftHanded, bool offhandSwing) {
+    attachable::Pose JavaPlayerPose(const QueryContext& c, float attack, bool leftHanded, bool offhandSwing,
+                                    attachable::Pose pose) {
         const auto& e = *c.e;
         const float yaw = math::WrapDegrees(c.headYaw - c.bodyYaw);
-        attachable::Pose pose;
         pose["head"].rotation = {e.Has(flag::Gliding) ? -45.0f : c.pitch, yaw, 0};
         Walk(pose, c, leftHanded, std::min(c.limbAmount, 1.0f), IdleSway(c));
         if (Crouching(e))
@@ -487,7 +487,7 @@ namespace perlin::entity::bedrock {
     }
 
     attachable::Pose PlayerPose(const QueryContext& c, float attack, bool leftHanded, bool offhandSwing,
-                                std::array<SpearAttachmentMotion, 2>* spearMotion) {
+                                std::array<SpearAttachmentMotion, 2>* spearMotion, attachable::Pose pose) {
         const auto& e = *c.e;
         const auto* mainSpear = spearMotion ? perlin::bedrock::FindSpear(e.mainHand) : nullptr;
         const auto* offSpear = spearMotion ? perlin::bedrock::FindSpear(e.offHand) : nullptr;
@@ -500,7 +500,6 @@ namespace perlin::entity::bedrock {
             pose[activeLeft ? "leftarm" : "rightarm"].rotation +=
                 ToolAim(use, c, activeLeft ? -1.0f : 1.0f, yaw);
         };
-        attachable::Pose pose;
         Walk(pose, c, leftHanded, std::min(c.limbAmount, 1.0f) * (e.Has(flag::Baby) ? 1.5f : 1.0f),
              Tool(use) ? 0.0f : IdleSway(c));
         // Spyglass and trident aim precede the swim and attack layers.

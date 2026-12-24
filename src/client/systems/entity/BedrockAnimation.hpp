@@ -69,12 +69,14 @@ namespace perlin::entity::bedrock {
     };
 
     void HoldCrossbow(attachable::Pose& pose, const QueryContext& c, bool leftHanded);
+    // Both fill the empty pose they are given, which keeps its memory.
     attachable::Pose PlayerPose(const QueryContext& context, float attack, bool leftHanded,
                                 bool offhandSwing = false,
-                                std::array<SpearAttachmentMotion, 2>* spearMotion = nullptr);
+                                std::array<SpearAttachmentMotion, 2>* spearMotion = nullptr,
+                                attachable::Pose pose = {});
     // The Bedrock look for a player of a Java server, which reports less than a Bedrock one.
     attachable::Pose JavaPlayerPose(const QueryContext& context, float attack, bool leftHanded,
-                                    bool offhandSwing = false);
+                                    bool offhandSwing = false, attachable::Pose pose = {});
 
     void BlendEmote(attachable::Pose& pose, const emotes::Pose& emote);
 

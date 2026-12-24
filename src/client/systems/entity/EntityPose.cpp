@@ -183,7 +183,8 @@ namespace perlin::entity {
     namespace {
         // Lists that every pose fills again.
         struct Scratch {
-            Pose pose;
+            // What the actor, a layer with its own joints and one piece of armor wear.
+            Pose pose, fitted, wings, offsets;
             std::string geometryName, textureName;
             std::vector<std::string> materialNames;
             std::vector<std::pair<std::string_view, std::string_view>> materialRules;
@@ -475,7 +476,7 @@ namespace perlin::entity {
                 const bool left = e.isSelf && in.ownLeftHanded;
                 const bool offhandSwing = e.isSelf ? in.ownAttackOffhand : v.remotePlayerSwing.offhand;
                 pose = rules.bedrockPose(host, v.attackTime, left, offhandSwing,
-                                         builtinPlayer ? &v.spearAttachment : nullptr);
+                                         builtinPlayer ? &v.spearAttachment : nullptr, std::move(pose));
                 if (nativePlayerActor) {
                     bedrock::HoldCrossbow(pose, host, left);
                     for (const bool leftArm : {false, true}) {
@@ -518,9 +519,7 @@ namespace perlin::entity {
                               jp.rightLeg.rotation, jp.leftLeg.rotation, glm::radians(1.f));
             // Only a seat moves the whole body. Packs also bend it to sneak, which the Java pose does itself.
             const attachable::BoneXform root = e.Has(flag::Riding) ? pose["root"] : attachable::BoneXform{};
-            attachable::Pose posed = pose;
-            if (java::ApplyPlayerPose(jp, bindGeometry, posed)) {
-                pose = std::move(posed);
+            if (java::ApplyPlayerPose(jp, bindGeometry, pose)) {
                 pose["root"] = root;
                 if (e.Has(flag::Sneaking) && !e.Has(flag::Riding))
                     pose["root"].position.y -= 2.0f;
@@ -705,9 +704,9 @@ namespace perlin::entity {
                     physicsCape = true;
                 }
             }
-            attachable::Pose fittedPose;
             const attachable::Pose* layerPose = &pose;
             if (v.classicLimbs && geometry != bindGeometry && ClassicRig(e, geometry)) {
+                Pose& fittedPose = scratch.fitted;
                 fittedPose = pose;
                 if (java::ApplyPlayerPose(*v.classicLimbs, geometry, fittedPose)) {
                     for (const char* kept :
@@ -988,9 +987,8 @@ namespace perlin::entity {
                     nativePlayerActor && item.mainHand && name == "minecraft:heavy_core"
                         ? wrist * bedrock::HeavyCoreAttachmentTransform(left)
                         : wrist;
-                for (const attachable::Part& part : frame.parts) {
+                for (attachable::Part& part : frame.parts) {
                     Layer layer;
-                    layer.texture = part.texture;
                     for (int channel = 0; channel < 4; ++channel)
                         layer.tint[channel] = part.tint[channel];
                     const glm::mat4 bone =
@@ -998,7 +996,8 @@ namespace perlin::entity {
                             ? boneWorld * glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, kAttachDrop, 0.0f))
                             : boneWorld;
                     layer.material = assets.Material("entity_alphatest", builtinPlayer);
-                    layer.quads = part.quads;
+                    layer.texture = std::move(part.texture);
+                    layer.quads = std::move(part.quads);
                     for (attachable::Quad& q : layer.quads) {
                         for (glm::vec3& p : q.p)
                             p = glm::vec3(bone * glm::vec4(p, 1.0f));
@@ -1047,19 +1046,17 @@ namespace perlin::entity {
                     memo.found = memo.native || lookupArmor(false);
                     memo.valid = true;
                 }
-                std::string geometryId = memo.geometryId;
-                std::string texture = memo.texture;
                 const bool nativeArmor = memo.native;
                 const bool found = memo.found;
                 if (!found)
                     continue;
+                std::optional<policy::BabyArmor> baby;
                 if (jointArmor && !e.isPlayer && e.Has(flag::Baby) &&
-                    geometryId.starts_with("geometry.humanoid.armor.") &&
+                    memo.geometryId.starts_with("geometry.humanoid.armor.") &&
                     scope.NumberVariable("use_dedicated_baby_armor") != 0)
-                    if (auto baby = policy::BabyArmorFor(slot, texture)) {
-                        geometryId = std::move(baby->geometry);
-                        texture = std::move(baby->texture);
-                    }
+                    baby = policy::BabyArmorFor(slot, memo.texture);
+                const std::string& geometryId = baby ? baby->geometry : memo.geometryId;
+                const std::string& texture = baby ? baby->texture : memo.texture;
                 const attachable::Geometry* geometry = assets.Geometry(geometryId, nativeArmor);
                 if (!geometry && !nativeArmor && library)
                     geometry = library->value.Find(geometryId);
@@ -1070,13 +1067,13 @@ namespace perlin::entity {
                 }
                 if (bindArmor)
                     armorPose.Ensure(*bindGeometry, pose);
-                attachable::Pose elytraPose;
                 const attachable::Pose* meshPose = &pose;
                 const glm::mat4* elytraRoot = nullptr;
                 using Fit = attachable::WornPose::Fit;
                 Fit fit = jointArmor && bindArmor ? Fit::Joints : Fit::Bones;
-                attachable::Pose armorOffsets;
                 if (fit == Fit::Joints) {
+                    Pose& armorOffsets = scratch.offsets;
+                    armorOffsets.clear();
                     if (e.isPlayer && playerGeometry)
                         for (const auto& shift : policy::armorLocators)
                             if (shift.slot == slot)
@@ -1087,6 +1084,8 @@ namespace perlin::entity {
                 }
                 if (item == "minecraft:elytra") {
                     fit = Fit::None;
+                    Pose& elytraPose = scratch.wings;
+                    elytraPose.clear();
                     attachable::BoneXform wing;
                     if (nativeElytra) {
                         elytraRoot = bindArmor ? armorPose.Find("body") : nullptr;
