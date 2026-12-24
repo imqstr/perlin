@@ -87,7 +87,9 @@ TEST(BlockOffsetDefinition, AcceptsAnEmptyDefinition) {
 
 TEST(BlockOffsetDefinition, ResetRemovesTheCollision) {
     auto& registry = ServerBlocks::Instance();
-    registry.Reset();
+    registry.SetCollision("test:random_offset", {});
     CustomBlockCollision removed;
+    ASSERT_TRUE(registry.Collision("test:random_offset", removed));
+    registry.Reset();
     EXPECT_FALSE(registry.Collision("test:random_offset", removed));
 }
