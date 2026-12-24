@@ -150,7 +150,7 @@ namespace perlin::server {
 
     void Containers::Tick() {
         for (auto& [at, c] : containers)
-            if (blocks.Read(at))
+            if (container::Progresses(c.kind) && blocks.Read(at))
                 if (const ContainerNews news = BehaviourOf(c.kind).Tick(c); news != ContainerNews::None)
                     windows.Push(c, news);
     }

@@ -44,6 +44,10 @@ namespace perlin::server::container {
     constexpr bool Cooks(int kind) {
         return kind >= Furnace && kind <= Smoker;
     }
+    // Moves on with the ticks: cooking, brewing and the lid of a shulker box.
+    constexpr bool Progresses(int kind) {
+        return Cooks(kind) || kind == BrewingStand || kind == Campfire || kind == Shulker;
+    }
     // Keeps its items in the block.
     constexpr bool Persistent(int kind) {
         return kind == Chest || kind == Barrel || Cooks(kind) || kind == BrewingStand || kind == Campfire ||
