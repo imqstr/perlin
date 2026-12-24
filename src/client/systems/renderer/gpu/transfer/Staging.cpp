@@ -52,6 +52,10 @@ namespace perlin::gpu {
 
     }
     using namespace upload;
+    static constexpr uint64_t TextureBit(texture_handle texture) {
+        return uint64_t{1} << (texture.value * 2654435761u >> 26);
+    }
+
     bind_group_handle Gpu::TextureGroup(const TextureSet& set) {
         if (const auto recent = recentTextureGroups.Find(set))
             return recent;
@@ -59,8 +63,9 @@ namespace perlin::gpu {
             recentTextureGroups.Remember(set, group);
             return group;
         };
+        RetireForgottenGroups();
         if (const auto it = textureGroups.find(set); it != textureGroups.end())
-            return remember(it->second);
+            return remember(it->second.group);
         auto& entries = textureEntryScratch;
         entries.clear();
         entries.reserve(library.texture_slots().size() * 2);
@@ -102,7 +107,10 @@ namespace perlin::gpu {
         gd.name = "textures";
         const bind_group_handle group = device->create_bind_group(gd);
         if (group) {
-            textureGroups.emplace(set, group);
+            uint64_t textures = 0;
+            for (const texture_handle& t : set.texture)
+                textures |= TextureBit(t);
+            textureGroups.emplace(set, CachedTextureGroup{group, textures});
             remember(group);
         }
         return group;
@@ -177,18 +185,31 @@ namespace perlin::gpu {
         recentTextureGroups.ForgetIf([&](const TextureSet& set) {
             return std::ranges::find(set.texture, texture) != set.texture.end();
         });
+        forgottenTextures.push_back(texture.value);
+        textureStates.erase(texture.value);
+    }
+
+    void Gpu::RetireForgottenGroups() {
+        if (forgottenTextures.empty())
+            return;
+        std::ranges::sort(forgottenTextures);
+        uint64_t forgotten = 0;
+        for (const uint32_t id : forgottenTextures)
+            forgotten |= TextureBit({id});
         for (auto it = textureGroups.begin(); it != textureGroups.end();) {
-            bool uses = false;
-            for (const texture_handle& t : it->first.texture)
-                uses |= t == texture;
+            const bool uses = (it->second.textures & forgotten) &&
+                              std::ranges::any_of(it->first.texture, [&](texture_handle t) {
+                                  return (TextureBit(t) & forgotten) &&
+                                         std::ranges::binary_search(forgottenTextures, t.value);
+                              });
             if (uses) {
-                retiredGroups.push_back(it->second);
+                retiredGroups.push_back(it->second.group);
                 it = textureGroups.erase(it);
             } else {
                 ++it;
             }
         }
-        textureStates.erase(texture.value);
+        forgottenTextures.clear();
     }
 
     texture_handle Gpu::CreateSampled(texture_desc desc) {

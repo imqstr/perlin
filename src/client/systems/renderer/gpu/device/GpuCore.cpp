@@ -446,9 +446,10 @@ namespace perlin::gpu {
         freshBuffers.clear();
         DestroyScatterPipeline();
         ClearPipelines();
-        for (auto& [set, group] : textureGroups)
-            device->destroy(group);
+        for (auto& [set, cached] : textureGroups)
+            device->destroy(cached.group);
         textureGroups.clear();
+        forgottenTextures.clear();
         recentTextureGroups.Clear();
         for (const bind_group_handle& g : retiredGroups)
             device->destroy(g);

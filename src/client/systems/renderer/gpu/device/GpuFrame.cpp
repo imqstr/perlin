@@ -249,6 +249,7 @@ namespace perlin::gpu {
                 GpuLostHandler()();
             std::exit(3);
         }
+        RetireForgottenGroups();
         for (const bind_group_handle& g : retiredGroups)
             device->destroy(g);
         retiredGroups.clear();

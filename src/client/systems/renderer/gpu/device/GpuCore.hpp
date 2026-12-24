@@ -541,10 +541,16 @@ namespace perlin::gpu {
         bool ringStorage = true;
 
         std::unordered_map<PipelineKey, conduit::pipeline_handle, PipelineKeyHash> pipelines;
-        std::unordered_map<TextureSet, conduit::bind_group_handle, TextureSetHash> textureGroups;
+        struct CachedTextureGroup {
+            conduit::bind_group_handle group;
+            uint64_t textures = 0; // one bit per bound texture, several can share a bit
+        };
+        std::unordered_map<TextureSet, CachedTextureGroup, TextureSetHash> textureGroups;
         RecentMaterialGroups<TextureSet, conduit::bind_group_handle, 8> recentTextureGroups;
         std::vector<conduit::bind_group_entry> textureEntryScratch;
         std::vector<conduit::bind_group_handle> retiredGroups;
+        std::vector<uint32_t> forgottenTextures;
+        void RetireForgottenGroups();
 
         std::vector<std::vector<RingChunk>> rings;
         std::vector<std::vector<conduit::bind_group_handle>> ringGroups;
