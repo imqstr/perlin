@@ -2,6 +2,7 @@
 
 #include "protocol/Version.hpp"
 #include "util/Json.hpp"
+#include "util/LevelDat.hpp"
 #include "util/Log.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/vanilla/VanillaSurface.hpp"
@@ -18,6 +19,8 @@
 
 namespace perlin::server {
     namespace {
+        constexpr int kStorageVersion = 10;
+
         std::vector<std::string> SplitLayers(const std::string& text) {
             std::vector<std::string> out;
             size_t start = 0;
@@ -604,7 +607,7 @@ namespace perlin::server {
         db.Put(ChunkKey(dimension, pos, kTagFinalized), finalized);
     }
 
-    std::vector<uint8_t> WorldStorage::LevelDat(const LevelInfo& info) {
+    nbt::Value WorldStorage::LevelTags(const LevelInfo& info) {
         nbt::Value root = nbt::Value::Make(nbt::Compound);
         root.SetString("LevelName", info.name);
         root.SetLong("RandomSeed", static_cast<int64_t>(info.seed));
@@ -618,7 +621,7 @@ namespace perlin::server {
         root.SetInt("Generator", info.generator);
         if (!info.perliteGenerator.empty())
             root.SetString("PerliteGenerator", info.perliteGenerator);
-        root.SetInt("StorageVersion", 10);
+        root.SetInt("StorageVersion", kStorageVersion);
         root.SetInt("NetworkVersion", kBedrockProtocol);
         root.SetInt("Platform", 2);
         root.SetLong("LastPlayed",
@@ -666,24 +669,10 @@ namespace perlin::server {
             root.SetByte(name, value ? 1 : 0);
         for (const auto& [name, value] : info.intRules)
             root.SetInt(name, value);
-        std::vector<uint8_t> body;
-        nbt::Write(root, nbt::Encoding::LittleEndian, body);
-        std::vector<uint8_t> out;
-        const uint32_t header[2] = {10, static_cast<uint32_t>(body.size())};
-        for (uint32_t h : header)
-            for (int i = 0; i < 4; i++)
-                out.push_back(static_cast<uint8_t>(h >> (8 * i)));
-        out.insert(out.end(), body.begin(), body.end());
-        return out;
+        return root;
     }
 
-    bool WorldStorage::ParseLevelDat(const std::vector<uint8_t>& bytes, LevelInfo& info) {
-        if (bytes.size() < 8)
-            return false;
-        nbt::Value root;
-        if (!nbt::Read(std::span<const uint8_t>(bytes.data() + 8, bytes.size() - 8),
-                       nbt::Encoding::LittleEndian, root))
-            return false;
+    void WorldStorage::ReadLevelTags(const nbt::Value& root, LevelInfo& info) {
         info.name = root.String("LevelName", info.name);
         info.seed = static_cast<uint64_t>(root.Int("RandomSeed", static_cast<int64_t>(info.seed)));
         info.spawnX = static_cast<int>(root.Int("SpawnX", info.spawnX));
@@ -713,38 +702,25 @@ namespace perlin::server {
             else if (v.type == nbt::Int)
                 info.intRules.emplace_back(key, static_cast<int>(v.integer));
         }
-        return true;
     }
 
     bool WorldStorage::LoadLevel(LevelInfo& info) const {
-        std::ifstream in(fs::path(dir) / "level.dat", std::ios::binary);
-        if (!in)
+        nbt::Value root;
+        uint32_t version = 0;
+        if (!ReadLevelDat(fs::path(dir) / "level.dat", root, version))
             return false;
-        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),
-                                         std::istreambuf_iterator<char>());
-        return ParseLevelDat(bytes, info);
+        ReadLevelTags(root, info);
+        return true;
     }
 
     bool WorldStorage::SaveLevel(const LevelInfo& info) const {
         if (dir.empty())
             return false;
-        const std::vector<uint8_t> bytes = LevelDat(info);
         const fs::path target = fs::path(dir) / "level.dat";
-        const fs::path temp = fs::path(dir) / "level.dat.tmp";
-        {
-            std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-            if (!out)
-                return false;
-            out.write(reinterpret_cast<const char*>(bytes.data()),
-                      static_cast<std::streamsize>(bytes.size()));
-            if (!out)
-                return false;
-        }
         std::error_code ec;
         if (fs::exists(target, ec))
             fs::copy_file(target, fs::path(dir) / "level.dat_old", fs::copy_options::overwrite_existing, ec);
-        fs::rename(temp, target, ec);
-        if (ec)
+        if (!WriteLevelDat(target, LevelTags(info), kStorageVersion))
             return false;
         std::ofstream(fs::path(dir) / "levelname.txt", std::ios::trunc) << info.name;
         return true;

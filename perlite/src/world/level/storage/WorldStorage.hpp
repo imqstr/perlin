@@ -101,8 +101,8 @@ namespace perlin::server {
                                    uint16_t* liquid = nullptr, bool* hasLiquid = nullptr);
         static bool DecodeBiomeData(std::string_view data, int dimension, ChunkColumn& out);
         static std::string EncodeBiomeData(int dimension, const ChunkColumn& column);
-        static std::vector<uint8_t> LevelDat(const LevelInfo& info);
-        static bool ParseLevelDat(const std::vector<uint8_t>& bytes, LevelInfo& info);
+        static nbt::Value LevelTags(const LevelInfo& info);
+        static void ReadLevelTags(const nbt::Value& root, LevelInfo& info);
 
     private:
         using SaveKey = std::tuple<int, int32_t, int32_t>;

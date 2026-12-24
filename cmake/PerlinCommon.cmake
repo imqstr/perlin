@@ -4,12 +4,13 @@ include_guard(GLOBAL)
 # here, and may use nothing outside src/util, src/network and src/world.
 get_filename_component(PERLIN_COMMON_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(PERLIN_COMMON_SOURCES
-    src/util/Json.cpp
     src/network/LanDiscoveryWire.cpp
     src/network/NetherNetSignal.cpp
     src/network/bedrock/BatchCodec.cpp
     src/network/bedrock/Es384.cpp
     src/network/bedrock/PacketCipher.cpp
+    src/util/Json.cpp
+    src/util/LevelDat.cpp
     src/util/ModSocket.cpp
     src/util/Nbt.cpp
     src/util/WebSocket.cpp)

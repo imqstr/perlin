@@ -148,7 +148,7 @@ namespace {
         info.boolRules = {{"dodaylightcycle", false}};
         info.intRules = {{"randomtickspeed", 7}};
         LevelInfo back;
-        CHECK(WorldStorage::ParseLevelDat(WorldStorage::LevelDat(info), back));
+        WorldStorage::ReadLevelTags(WorldStorage::LevelTags(info), back);
         CHECK(back.name == info.name && back.seed == info.seed && back.spawnX == -12 && back.spawnZ == 99 &&
               back.time == 13000);
         CHECK(back.perliteGenerator == "bedrock");

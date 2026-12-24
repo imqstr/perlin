@@ -4,6 +4,7 @@
 #include "world/level/storage/LevelDb.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "util/Json.hpp"
+#include "util/LevelDat.hpp"
 #include "support/ReferenceTerrain.hpp"
 #include <array>
 #include <filesystem>
@@ -106,15 +107,17 @@ int main(int argc, char** argv) {
     }
     std::unique_ptr<TerrainBackend> backend;
     if (compare) {
-        std::ifstream level(world / "level.dat", std::ios::binary);
+        perlin::nbt::Value level;
+        uint32_t storageVersion = 0;
         LevelInfo info;
-        if (manifest["server_version"].str() != "1.26.66.1" || !level ||
-            !WorldStorage::ParseLevelDat({std::istreambuf_iterator<char>(level), {}}, info) ||
+        if (manifest["server_version"].str() != "1.26.66.1" ||
+            !perlin::ReadLevelDat(world / "level.dat", level, storageVersion) ||
             !fs::is_directory(fs::path(argv[4]) / "structures")) {
             std::cerr
                 << "Comparison requires a BDS 1.26.66.1 capture, readable level.dat and imported pack\n";
             return 1;
         }
+        WorldStorage::ReadLevelTags(level, info);
         backend =
             test::ReferenceBackend(data.string(), argv[4], info.seed, dim, info.generateStructures, error);
         if (!backend) {
