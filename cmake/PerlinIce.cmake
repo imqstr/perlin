@@ -273,32 +273,89 @@ function(perlin_configure_ice)
     endif()
 endfunction()
 
-# OpenSSL waits a full second before it repeats a lost handshake message, which
-# a server switch then spends on the loading screen. Start at 100 ms instead.
-# The delay still doubles after each attempt.
-function(perlin_configure_dtls)
+# The hellos, the choice of the cipher and the key exchange of OpenSSL depend on these settings.
+function(perlin_patch_dtls_source variable)
+    set(code "${${variable}}")
+    perlin_replace_once(code "SSL_CTX_set_min_proto_version(mCtx, DTLS1_VERSION);"
+        "SSL_CTX_set_min_proto_version(mCtx, DTLS1_2_VERSION);\n		SSL_CTX_set_max_proto_version(mCtx, DTLS1_2_VERSION);")
+    perlin_replace_once(code "SSL_OP_NO_RENEGOTIATION);" [=[SSL_OP_NO_RENEGOTIATION | SSL_OP_NO_TICKET);
+#ifdef SSL_OP_LEGACY_EC_POINT_FORMATS // OpenSSL 3.6 dropped two of the three formats by default
+		SSL_CTX_set_options(mCtx, SSL_OP_LEGACY_EC_POINT_FORMATS);
+#endif]=])
+    perlin_replace_once(code "\"ALL:!SHA256:!SHA384:!aPSK:!ECDSA+SHA1:!ADH:!LOW:!EXP:!MD5:!3DES:!SSLv3:!TLSv1\""
+        "\"DEFAULT:!NULL:!aNULL:!SHA256:!SHA384:!aECDH:!AESGCM+AES256:!aPSK:!3DES\"")
+    perlin_replace_once(code "SSL_CTX_set1_groups_list(mCtx, \"P-256\")"
+        "SSL_CTX_set1_groups_list(mCtx, \"X25519:P-256:X448:P-384:P-521\")")
+    perlin_replace_until(code "		if (SSL_set_tlsext_use_srtp(mSsl, \"SRTP_AES128_CM_SHA1_80\"))\n			throw" "\n			throw"
+        "		if (SSL_set_tlsext_use_srtp(\n		        mSsl, \"SRTP_AES128_CM_SHA1_80:SRTP_AEAD_AES_256_GCM:SRTP_AEAD_AES_128_GCM\"))")
+
+    # OpenSSL waits a full second before it repeats a lost handshake message, which a server switch
+    # then spends on the loading screen. Start at 250 ms, longer than a usual round trip.
+    perlin_replace_once(code "// Initiate the handshake"
+        "DTLS_set_timer_cb(mSsl, [](SSL *, unsigned int us) { return us ? us + us / 2 : 250000u; });\n		// Initiate the handshake")
+    set(${variable} "${code}" PARENT_SCOPE)
+endfunction()
+
+# The certificate goes over the network in clear.
+function(perlin_patch_certificate_source variable)
+    set(code "${${variable}}")
+    perlin_replace_once(code "Certificate::Generate(type, \"libdatachannel\")" "Certificate::Generate(type, \"WebRTC\")")
+    perlin_replace_until(code "	const size_t serialSize = 16;\n	auto *commonNameBytes =\n	    reinterpret_cast<unsigned char *>" "	auto *commonNameBytes ="
+        "	const int serialBits = 64;\n	const int daySeconds = 24 * 60 * 60;\n	time_t now = std::time(nullptr);\n")
+    perlin_replace_until(code "	if (!X509_gmtime_adj(X509_getm_notBefore(x509.get()), 3600 * -1) ||" "	    !X509_NAME_add_entry_by_NID(" [=[
+	if (!X509_time_adj(X509_getm_notBefore(x509.get()), -daySeconds, &now) ||
+	    !X509_time_adj(X509_getm_notAfter(x509.get()), 30L * daySeconds, &now) ||
+	    !X509_set_version(x509.get(), 2) || // X.509 v3
+	    !BN_rand(serial_number.get(), serialBits, 0, 0) ||
+	    !BN_to_ASN1_INTEGER(serial_number.get(), X509_get_serialNumber(x509.get())) ||
+]=])
+    perlin_replace_once(code "#include \"certificate.hpp\"" "#include \"certificate.hpp\"\n\n#include <ctime>")
+    set(${variable} "${code}" PARENT_SCOPE)
+endfunction()
+
+# Datagrams leave without a service class.
+function(perlin_patch_ice_transport_source variable)
+    set(code "${${variable}}")
+    perlin_replace_once(code "#include \"utils.hpp\"" "#include \"impl/utils.hpp\"")
+    perlin_replace_until(code "	// Explicit Congestion Notification takes the least-significant 2 bits of the DS field\n	int ds = int(message->dscp << 2);\n	return juice" "	return juice" "")
+    perlin_replace_once(code "	                           message->size(), ds) >= 0;" "	                           message->size(), 0) >= 0;")
+    set(${variable} "${code}" PARENT_SCOPE)
+endfunction()
+
+# `patch` is one of the functions above and gets the name of the variable that holds the source.
+function(perlin_write_peer_source source output patch)
+    file(READ "${source}" code)
+    string(REPLACE "\r\n" "\n" code "${code}")
+    cmake_language(CALL ${patch} code)
+    file(CONFIGURE OUTPUT "${output}" CONTENT "${code}" @ONLY)
+endfunction()
+
+function(perlin_configure_peer)
     if(NOT TARGET datachannel-static)
         return()
     endif()
     get_target_property(root datachannel-static SOURCE_DIR)
     get_target_property(sources datachannel-static SOURCES)
-    set(original "${root}/src/impl/dtlstransport.cpp")
-    set(patched "${CMAKE_CURRENT_BINARY_DIR}/generated/dtls/dtlstransport.cpp")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
-    file(READ "${original}" code)
-    set(start "// Initiate the handshake")
-    set(timer "DTLS_set_timer_cb(mSsl, [](SSL *, unsigned int us) { return us ? us * 2 : 100000u; });")
-    string(REPLACE "${start}" "${timer}\n\t\t${start}" updated "${code}")
-    if(updated STREQUAL code OR NOT original IN_LIST sources)
-        message(FATAL_ERROR "Review the DTLS retransmission timer for this libdatachannel revision")
-    endif()
-    file(CONFIGURE OUTPUT "${patched}" CONTENT "${updated}" @ONLY)
-    list(REMOVE_ITEM sources "${original}")
-    set_property(TARGET datachannel-static PROPERTY SOURCES "${sources};${patched}")
+    foreach(change dtlstransport:perlin_patch_dtls_source certificate:perlin_patch_certificate_source
+                   icetransport:perlin_patch_ice_transport_source)
+        string(REPLACE ":" ";" change "${change}")
+        list(GET change 0 name)
+        list(GET change 1 patch)
+        set(original "${root}/src/impl/${name}.cpp")
+        set(patched "${CMAKE_CURRENT_BINARY_DIR}/generated/peer/${name}.cpp")
+        if(NOT original IN_LIST sources)
+            message(FATAL_ERROR "Review the sources of this libdatachannel revision")
+        endif()
+        perlin_write_peer_source("${original}" "${patched}" ${patch})
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
+        list(REMOVE_ITEM sources "${original}")
+        list(APPEND sources "${patched}")
+    endforeach()
+    set_property(TARGET datachannel-static PROPERTY SOURCES "${sources}")
     target_include_directories(datachannel-static PRIVATE "${root}/src/impl")
 endfunction()
 
 if(NOT CMAKE_SCRIPT_MODE_FILE)
     perlin_configure_ice()
-    perlin_configure_dtls()
+    perlin_configure_peer()
 endif()

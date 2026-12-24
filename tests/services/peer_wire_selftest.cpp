@@ -2,6 +2,7 @@
 #include "../support/PeerLink.hpp"
 
 #include <gtest/gtest.h>
+#include <openssl/x509.h>
 
 #include <algorithm>
 #include <map>
@@ -92,7 +93,36 @@ namespace {
         return messages;
     }
 
-    constexpr uint32_t kClientHello = 1;
+    struct Hello {
+        uint32_t version = 0;
+        size_t sessionId = 0;
+        std::vector<uint32_t> ciphers;
+        std::vector<uint32_t> extensionOrder;
+        std::map<uint32_t, Datagram> extensions;
+
+        Hello(const Datagram& body, bool client) {
+            Reader reader{body};
+            version = reader.Read(2);
+            reader.Take(32);
+            sessionId = reader.Block(1).rest.size();
+            if (client) {
+                reader.Block(1); // cookie
+                ciphers = reader.Block(2).Numbers(2);
+                reader.Block(1); // compression
+            } else {
+                ciphers = {reader.Read(2)};
+                reader.Read(1);
+            }
+            Reader list = reader.Block(2);
+            while (list.rest.size() >= 4) {
+                const auto type = list.Read(2);
+                const auto value = list.Block(2).rest;
+                extensionOrder.push_back(type);
+                extensions[type].assign(value.begin(), value.end());
+            }
+        }
+    };
+    constexpr uint32_t kClientHello = 1, kServerHello = 2, kCertificate = 11, kServerKeyExchange = 12;
 
     // What both sides of one connection sent.
     struct Conversation {
@@ -130,6 +160,10 @@ namespace {
         if (start == std::string::npos)
             return {};
         return text.substr(start, text.find_first_of("\r\n", start) - start);
+    }
+
+    std::vector<uint32_t> KeyExchangeGroups(const Hello& hello) {
+        return Reader{hello.extensions.at(10)}.Block(2).Numbers(2);
     }
 }
 
@@ -177,6 +211,62 @@ TEST(PeerWire, ChecksStartFastAndSlowDown) {
     EXPECT_GE(since(0, 2), 60);
     EXPECT_LT(since(0, 2), 400);
     EXPECT_GE(since(2, 3), 600);
+}
+
+TEST(PeerWire, ServerHelloIsTheOneOfTheGame) {
+    const auto messages = HandshakeMessages(Recorded().fromOfferer);
+    ASSERT_TRUE(messages.contains(kServerHello));
+    const Hello hello(messages.at(kServerHello), false);
+    EXPECT_EQ(hello.version, 0xFEFDu);
+    EXPECT_EQ(hello.sessionId, 32u);
+    EXPECT_EQ(hello.extensionOrder, (std::vector<uint32_t>{65281, 11, 14, 23}));
+    EXPECT_EQ(hello.extensions.at(11).size(), 4u);
+    EXPECT_EQ(hello.extensions.at(14), (Datagram{0, 2, 0, 1, 0}));
+    ASSERT_TRUE(messages.contains(kServerKeyExchange));
+    const auto& exchange = messages.at(kServerKeyExchange);
+    EXPECT_EQ(Number(Bytes(exchange).first(3)), 0x03001Du) << "X25519 on a named curve";
+}
+
+TEST(PeerWire, ClientHelloIsTheOneOfTheGame) {
+    const auto messages = HandshakeMessages(Recorded().fromAnswerer);
+    ASSERT_TRUE(messages.contains(kClientHello));
+    const Hello hello(messages.at(kClientHello), true);
+    EXPECT_EQ(hello.version, 0xFEFDu);
+    EXPECT_EQ(hello.sessionId, 0u);
+    EXPECT_FALSE(hello.extensions.contains(35)) << "session ticket";
+    EXPECT_EQ(KeyExchangeGroups(hello), (std::vector<uint32_t>{0x1D, 0x17, 0x1E, 0x18, 0x19}));
+    EXPECT_EQ(hello.extensions.at(14), (Datagram{0, 6, 0, 1, 0, 8, 0, 7, 0}));
+    const auto offers = [&](uint32_t cipher) {
+        return std::ranges::contains(hello.ciphers, cipher);
+    };
+    EXPECT_TRUE(offers(0xC02B));
+    EXPECT_TRUE(offers(0xC009));
+    EXPECT_FALSE(offers(0xC02C)) << "AES-256-GCM";
+}
+
+TEST(PeerWire, CertificateIsTheOneOfTheGame) {
+    const auto messages = HandshakeMessages(Recorded().fromOfferer);
+    ASSERT_TRUE(messages.contains(kCertificate));
+    Reader chain = Reader{messages.at(kCertificate)}.Block(3);
+    const auto der = chain.Block(3).rest;
+    const uint8_t* cursor = der.data();
+    const std::unique_ptr<X509, decltype(&X509_free)> certificate(
+        d2i_X509(nullptr, &cursor, long(der.size())), X509_free);
+    ASSERT_TRUE(certificate);
+    EXPECT_EQ(X509_get_version(certificate.get()), 2);
+    EXPECT_EQ(ASN1_STRING_length(X509_get0_serialNumber(certificate.get())), 8);
+    int days = 0, seconds = 0;
+    ASN1_TIME_diff(&days, &seconds, X509_get0_notBefore(certificate.get()),
+                   X509_get0_notAfter(certificate.get()));
+    EXPECT_EQ(days, 31);
+    EXPECT_EQ(seconds, 0);
+    const auto* subject = X509_get_subject_name(certificate.get());
+    ASSERT_EQ(X509_NAME_entry_count(subject), 1);
+    const auto* name = X509_NAME_ENTRY_get_data(X509_NAME_get_entry(subject, 0));
+    EXPECT_EQ(ASN1_STRING_type(name), V_ASN1_UTF8STRING);
+    EXPECT_EQ(std::string(reinterpret_cast<const char*>(ASN1_STRING_get0_data(name)),
+                          size_t(ASN1_STRING_length(name))),
+              "WebRTC");
 }
 
 TEST(PeerWire, SilentRouteIsCheckedUntilItAnswers) {
