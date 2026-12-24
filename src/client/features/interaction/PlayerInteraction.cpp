@@ -399,21 +399,24 @@ namespace perlin::interaction {
             live.Actions().SendBreakAction(2, x, y, z, face);
         }
         FinishBlockBreak(live, x, y, z, blockPalette.Registry().Name(id));
-        SwingHand();
-        SwingWhileMining(live);
+        SwingAtBlock(live);
         return true;
     }
 
-    void Player::TickCreativeBreaking(GameSession& live) {
+    void Player::TickHeldAttack(GameSession& live) {
         if (live.gameEdition() == SessionEdition::Java) {
             heldDestroy.Reset();
             Java(live).tick(java::Of(live));
             return;
         }
         const auto& held = player.Equipped().held();
-        if (SessionGameMode(live) != ui::GameMode::Creative || !input.Captured() || input.TextMode() ||
-            replayPlaying() || !inputManager.IsDown(Action::Attack) || inputManager.Pressed(Action::Attack) ||
-            !TrackCreativeHold(live, held)) {
+        // The frame of the press answers it after its ticks.
+        const bool holds = input.Captured() && !input.TextMode() && !replayPlaying() &&
+                           inputManager.IsDown(Action::Attack) && !inputManager.Pressed(Action::Attack);
+        if (holds && !held.name.ends_with("_spear") && player.Actor().get<UseClock>().airUseReady() &&
+            MinesAimedBlock(live, held))
+            SwingAtBlock(live);
+        if (!holds || SessionGameMode(live) != ui::GameMode::Creative || !TrackCreativeHold(live, held)) {
             heldDestroy.Reset();
             return;
         }
@@ -489,12 +492,19 @@ namespace perlin::interaction {
             live.NoteBrokenSupport(x, y, z, std::move(clearedAbove));
     }
 
-    void Player::SwingWhileMining(GameSession& live) {
-        constexpr double kSwingSeconds = 0.3;
-        if (sinceMiningSwing <= kSwingSeconds)
-            return;
-        sinceMiningSwing = 0;
+    void Player::SwingAtBlock(GameSession& live) {
+        SwingHand();
         live.Actions().SendSwingArm("mine");
+    }
+
+    bool Player::MinesAimedBlock(GameSession& live, const ui::HudItem& held) const {
+        if (aimHit.kind != AimHit::Kind::Block ||
+            (SessionGameMode(live) == ui::GameMode::Creative && held.name.ends_with("_sword")))
+            return false;
+        bool loaded = false;
+        // The block can have gone since the last frame aimed at it.
+        const uint16_t block = live.NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
+        return loaded && block != 0 && MayStartBreaking(live, held, blockPalette.Registry().Name(block));
     }
 
     void Player::UpdateBlockBreaking(FrameContext& f, const ui::HudItem& held, bool creative) {
@@ -532,15 +542,17 @@ namespace perlin::interaction {
                     handRenderer.SpearJab(held.name);
             }
             selfSwing++;
-            sinceMiningSwing = 0;
         };
-        if (!spear || !live)
+        auto& clock = player.Actor().get<UseClock>();
+        // An attack is followed by a pause in which a click alone does not move the arm.
+        const bool swings = !spear && clock.airUseReady();
+        if (swings || !live)
             swing();
         if (!live)
             return;
         live->Carried().attackOffhand = offAttack;
-        if (!spear)
-            live->Actions().SendSwingArm(aimHit.kind != AimHit::Kind::Block ? "attack" : "mine");
+        if (swings)
+            live->Actions().SendSwingArm(MinesAimedBlock(*live, held) ? "mine" : "attack");
         if (aimHit.kind == AimHit::Kind::None && !spear)
             live->Movement().QueueInputFlag(InputFlag::MissedSwing);
         const bool aimsAtEntity = aimHit.kind == AimHit::Kind::Entity;
@@ -557,7 +569,7 @@ namespace perlin::interaction {
             // Cooldown is reported in the transaction. Only the swing is conditional.
             const bool onCooldown = live->Cooldowns().AttackOnCooldown(held.name);
             live->Actions().SendSpearAttack(eyeF, directionF);
-            player.Actor().get<UseClock>().delayAirUse();
+            clock.delayAirUse();
             if (!onCooldown) {
                 swing();
                 live->Actions().SendSwingArm("attack");
@@ -566,6 +578,9 @@ namespace perlin::interaction {
             const float click[3] = {static_cast<float>(aimHit.point.x), static_cast<float>(aimHit.point.y),
                                     static_cast<float>(aimHit.point.z)};
             live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
+            clock.delayAirUse();
+            swing();
+            live->Actions().SendSwingArm("attack");
         }
         live->Carried().attackOffhand = false;
     }
@@ -609,8 +624,6 @@ namespace perlin::interaction {
             ReportMining(live, actor.get<MiningStep>());
         }
         ShowCrack();
-        if (aims && actor.get<AttackInput>().held)
-            SwingWhileMining(live);
     }
 
     // The server can finish a break first. The rest of the frame must not mine through the new hole.
@@ -687,7 +700,6 @@ namespace perlin::interaction {
         const auto& [cell, face, block, progress, hits] = step.target;
         const bool authoritative = live.ServerAuthoritativeBlockBreaking();
         const std::string name = blockPalette.Registry().Name(block);
-        SwingHand();
         live.Actions().SendBreakAction(authoritative ? 27 : 18, cell.x, cell.y, cell.z, face);
         HitBlock(step.target, name);
         if (step.finished) {
@@ -696,7 +708,7 @@ namespace perlin::interaction {
                 live.Actions().SendBreakAction(2, cell.x, cell.y, cell.z, face);
             FinishBlockBreak(live, cell.x, cell.y, cell.z, name);
             live.BlockChanges().ClearCrack(cell.x, cell.y, cell.z);
-            SwingHand();
+            SwingAtBlock(live);
         }
         live.Movement().EndBlockActionTick();
     }

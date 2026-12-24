@@ -84,7 +84,6 @@ namespace perlin::interaction {
         const auto actor = player.Actor();
         actor.get_or_emplace<UseClock>().sinceUse += seconds;
         actor.get_or_emplace<BreakClock>().elapsed += seconds;
-        sinceMiningSwing += seconds;
     }
 
     void Player::Run(std::span<const ecs::System> systems) {

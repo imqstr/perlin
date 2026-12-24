@@ -1,4 +1,5 @@
 #include <utility>
+#include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/multiplayer/bedrock/Emote.hpp"
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 
@@ -42,13 +43,22 @@ namespace perlin {
             game.Send(EmotePacketFor(runtimeId, *clip));
     }
 
-    bool bedrock::Interactions::SendSwingArm(const char* source) {
-        const auto now = std::chrono::steady_clock::now();
-        auto& motion = game.Movement();
-        if (now - motion.lastSwingAt < std::chrono::milliseconds(150))
-            return false;
-        motion.lastSwingAt = now;
+    int bedrock::Interactions::SwingTicks() const {
+        const auto& items = game.Carried();
+        int fast = -1, slow = -1;
+        for (const auto& effect : game.Player().EffectsAt(game.Movement().LastAuthTick())) {
+            if (effect.id == 3 || effect.id == 26)
+                fast = std::max(fast, effect.amplifier);
+            else if (effect.id == 4)
+                slow = std::max(slow, effect.amplifier);
+        }
+        const auto& swung = game.Movement().armSwing.offhand ? items.inventory.offhand : items.Held();
+        return hand::ModifiedSwingTicks(bedrock::BaseSwingTicks(swung.name), fast, slow);
+    }
 
+    // The server hears of a swing when the arm starts one, not of every click.
+    bool bedrock::Interactions::SendSwingArm(const char* source) {
+        auto& motion = game.Movement();
         AnimatePacket packet;
         packet.actionId = AnimatePacketActionId::SwingArm;
         packet.runtimeEntityId = motion.runtimeId;
@@ -58,7 +68,7 @@ namespace perlin {
         packet.hand = (kind == "attack" || kind == "mine") ? (game.Carried().attackOffhand ? 1 : 0)
                       : kind == "dropitem"                 ? 0
                                                            : (game.Carried().useOffhand ? 1 : 0);
-        return game.Send(packet);
+        return motion.armSwing.begin(SwingTicks(), packet.hand != 0) && game.Send(packet);
     }
 
     bool bedrock::Interactions::SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3],

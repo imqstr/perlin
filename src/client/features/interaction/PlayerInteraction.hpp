@@ -99,7 +99,7 @@ namespace perlin::interaction {
         Player& operator=(const Player&) = delete;
 
         void UpdateGameInput(FrameContext& f, const View& frameView);
-        void TickCreativeBreaking(GameSession& live);
+        void TickHeldAttack(GameSession& live);
         void UpdateEatingAndDrinking(FrameContext& f, GameSession& live);
         const UsingItem* ItemInUse() const;
         bool UsesOffhand() const;
@@ -157,7 +157,8 @@ namespace perlin::interaction {
         bool AcceptBreak(GameSession& live, const ui::HudItem& held, StartBreakRequest& request);
         MiningSpeed SpeedOf(GameSession& live, const ui::HudItem& held, uint16_t block) const;
         void ReportMining(GameSession& live, const MiningStep& step);
-        void SwingWhileMining(GameSession& live);
+        void SwingAtBlock(GameSession& live);
+        bool MinesAimedBlock(GameSession& live, const ui::HudItem& held) const;
         void ShowCrack();
         float BreakStep(GameSession& live, const ui::HudItem& held, const std::string& blockName,
                         bool onGround, bool inWater) const;
@@ -227,7 +228,6 @@ namespace perlin::interaction {
             int dimension = 0;
             bool operator==(const BreakScope&) const = default;
         } creativeBreakScope;
-        double sinceMiningSwing = 0.0;
         std::optional<BreakingBlock> recorded; // the block being mined in the replay
         double recordedElapsed = 0.0;
         const GameSession* recordedSession = nullptr;

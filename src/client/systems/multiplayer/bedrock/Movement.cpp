@@ -121,6 +121,7 @@ namespace perlin {
         // Ticks identify simulated frames, including frames whose transport
         // fails. Pending acknowledgments/actions belong to accepted sends.
         motion.authTick = packet.tick;
+        motion.armSwing.tick(SwingTicks());
         // A mod may queue more input while it looks at this packet.
         const size_t sentFlags = motion.pendingInputFlags.size();
         const bool sentTeleport = std::exchange(motion.pendingTeleportAck, false);

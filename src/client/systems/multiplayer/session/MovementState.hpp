@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/actor/BedrockRiderRotation.hpp"
+#include "client/systems/hand/Swing.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/MoveInput.hpp"
 #include <array>
@@ -47,7 +48,7 @@ namespace perlin::session {
         bool pendingTeleportAck = false;
         std::vector<uint32_t> pendingInputFlags;
 
-        std::chrono::steady_clock::time_point lastSwingAt;
+        hand::SwingClock armSwing;
         std::deque<movement::BlockActionData> pendingBlockActions;
         uint32_t blockActionGroup = 0;
         std::deque<ServerMotion> serverMotions;

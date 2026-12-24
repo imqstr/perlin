@@ -101,6 +101,7 @@ namespace perlin::session {
         authTick = 0;
         haveLastAuthPos = false;
         movePacketsSent = 0;
+        armSwing = {};
         predictionSyncCountdown = -1;
     }
 

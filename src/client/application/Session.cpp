@@ -134,7 +134,7 @@ namespace perlin {
             player.SetFovEffects(options.fovEffects);
             player.Update(*live, inputManager, camera, levelRenderer->Blocks(),
                           live->Rules().catchesUpLongFrames ? f.javaSimulationDt : dt, [&] {
-                              interaction.TickCreativeBreaking(*live);
+                              interaction.TickHeldAttack(*live);
                           });
         }
 

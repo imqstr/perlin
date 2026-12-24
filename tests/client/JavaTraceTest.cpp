@@ -145,7 +145,7 @@ namespace perlin::test {
                 frame.dt = seconds;
                 rig.interactionPlayer.UpdateEatingAndDrinking(frame, session);
                 rig.player.Update(session, rig.inputManager, rig.camera, blocks, seconds, [this] {
-                    rig.interactionPlayer.TickCreativeBreaking(session);
+                    rig.interactionPlayer.TickHeldAttack(session);
                 });
                 session.Entities().Snapshot(rig.entities);
                 rig.interactionPlayer.UpdateGameInput(frame, rig.View(false));

@@ -45,6 +45,7 @@ namespace perlin::bedrock {
     private:
         bool ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous, uint64_t generation);
         void TickPredictionSync();
+        int SwingTicks() const;
         void SendBreakTransaction(int x, int y, int z, int face);
         GameSession& game;
     };
