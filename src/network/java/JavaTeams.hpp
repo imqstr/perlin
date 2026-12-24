@@ -133,9 +133,7 @@ namespace perlin::java {
             auto t = teams.find(m->second);
             return t == teams.end() ? nullptr : &t->second;
         }
-        bool NameVisible(const std::string& member, const std::string& viewer, bool invisible) const {
-            const auto* team = Find(member);
-            const auto* own = Find(viewer);
+        static bool NameVisible(const TeamUpdate* team, const TeamUpdate* own, bool invisible) {
             const bool same = team && own && team->id == own->id;
             if (invisible && !(same && (team->flags & 2)))
                 return false;
@@ -149,10 +147,14 @@ namespace perlin::java {
                 return !own || !same;
             return true;
         }
+        bool NameVisible(const std::string& member, const std::string& viewer, bool invisible) const {
+            return NameVisible(Find(member), Find(viewer), invisible);
+        }
+        static std::string Format(const TeamUpdate* team, const std::string& name) {
+            return team ? team->prefix + name + team->suffix : name;
+        }
         std::string Format(const std::string& name) const {
-            if (const auto* t = Find(name))
-                return t->prefix + name + t->suffix;
-            return name;
+            return Format(Find(name), name);
         }
         std::string FormatSidebar(const std::string& name) const {
             auto visible = LegacySidebarKey(name);

@@ -359,18 +359,30 @@ namespace perlin {
     }
 
     std::vector<perlin::session::TabPlayer> java::WorldActions::TabPlayers() const {
-        auto players = game.ServerUi().PlayerList();
-        auto key = [&](const perlin::session::TabPlayer& p) {
-            auto* team = game.javaPlay.teams.Find(p.name);
-            return std::tuple(p.javaGameMode == 3, team ? team->id : std::string{}, p.name);
+        struct Row {
+            bool spectator;
+            std::string_view team, name;
+            const java::TeamUpdate* style;
+            perlin::session::TabPlayer* player;
         };
-        std::ranges::stable_sort(players, [&](const auto& a, const auto& b) {
-            return key(a) < key(b);
+        auto players = game.ServerUi().PlayerList();
+        std::vector<Row> rows;
+        rows.reserve(players.size());
+        for (auto& p : players) {
+            const auto* team = game.javaPlay.teams.Find(p.name);
+            rows.push_back({p.javaGameMode == 3, team ? team->id : std::string_view{}, p.name, team, &p});
+        }
+        std::ranges::stable_sort(rows, {}, [](const Row& row) {
+            return std::tuple(row.spectator, row.team, row.name);
         });
-        for (auto& p : players)
+        std::vector<perlin::session::TabPlayer> sorted;
+        sorted.reserve(rows.size());
+        for (const auto& row : rows) {
+            auto& p = sorted.emplace_back(std::move(*row.player));
             if (!p.javaDisplayName)
-                p.javaDisplayName = game.javaPlay.teams.Format(p.name);
-        return players;
+                p.javaDisplayName = java::TeamBook::Format(row.style, p.name);
+        }
+        return sorted;
     }
 
     void java::WorldActions::SetSleeping(uint64_t eid, bool asleep) {
@@ -440,8 +452,7 @@ namespace perlin {
                                                               "minecraft:fireworks_rocket",
                                                               "minecraft:eye_of_ender_signal",
                                                               "minecraft:fishing_hook"};
-            const bool living = std::ranges::find(kNotLiving, e.type) == std::end(kNotLiving);
-            if (e.type == "minecraft:armor_stand" || !living)
+            if (e.type == "minecraft:armor_stand" || std::ranges::contains(kNotLiving, e.type))
                 return always ? std::optional<std::string>(java::LegacyDisplayText(e.nameTag)) : std::nullopt;
             if (e.HiddenByMetadata() || ridden || !(always || pointed))
                 return std::nullopt;
@@ -453,11 +464,11 @@ namespace perlin {
         // without a team the player must be visible and carry no passenger.
         const auto* team = play.teams.Find(e.name);
         if (team) {
-            if (!play.teams.NameVisible(e.name, game.Connection().playerName, false))
+            if (!java::TeamBook::NameVisible(team, play.teams.Find(game.Connection().playerName), false))
                 return std::nullopt;
         } else if (ridden || (e.HiddenByMetadata() && game.GameType() != 6))
             return std::nullopt;
-        std::string label = play.teams.Format(e.name);
+        std::string label = java::TeamBook::Format(team, e.name);
         if (withinScoreRange && !play.displayObjectives[2].empty()) {
             auto id = play.scoreIds.find(e.name);
             auto obj = uiState.objectives.find(play.displayObjectives[2]);
