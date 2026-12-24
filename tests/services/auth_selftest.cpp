@@ -227,6 +227,8 @@ TEST(Auth, OnlyTheBadgeNamesPerlin) {
     std::string err;
     ASSERT_TRUE(LoadSkinConfig(worn, own, err)) << err;
     EXPECT_FALSE(own.capeId.contains("Perlin"));
+    EXPECT_EQ(brand::SentSkinId(own),
+              "aaaaaaaa-7b21-4637-9b63-8ad63622ef01." + own.skinId + own.capeId);
     for (LoadedSkin* skin : {&own, &none, &noneSlim}) {
         skin->perlinBadge = false;
         const std::string plain = brand::SentSkinId(*skin);

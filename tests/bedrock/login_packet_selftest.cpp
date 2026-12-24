@@ -25,7 +25,8 @@ namespace {
         LoadedSkin skin;
         skin.skinRgba = {1, 2, 3, 255};
         skin.skinWidth = skin.skinHeight = 1;
-        skin.skinId = "Perlin_test";
+        skin.skinId = "test";
+        skin.perlinBadge = true;
         skin.slimArms = slim;
         return skin;
     }
@@ -127,7 +128,7 @@ TEST(LoginPacket, WritesTheClientDataLikeTheGame) {
         "\"ServerAddress\":\"https://play.example.com:19132:19132\",\"SkinAnimationData\":\"\","
         "\"SkinColor\":\"#0\",\"SkinData\":\"AQID/w==\",\"SkinGeometryData\":\"" +
         kDefaultSkinGeometryB64 +
-        "\",\"SkinGeometryDataEngineVersion\":\"MC4wLjA=\",\"SkinId\":\"Perlin_test\","
+        "\",\"SkinGeometryDataEngineVersion\":\"MC4wLjA=\",\"SkinId\":\"Perlin_aaaaaaaa-7b21-4637-9b63-8ad63622ef01.test\","
         "\"SkinImageHeight\":1,\"SkinImageWidth\":1,\"SkinResourcePatch\":"
         "\"ewogICAiZ2VvbWV0cnkiIDogewogICAgICAiZGVmYXVsdCIgOiAiZ2VvbWV0cnkuaHVtYW5vaWQuY3VzdG9tIgogICB9Cn0K"
         "\",\"ThirdPartyName\":\"Tester\",\"TrustedSkin\":false,\"UIProfile\":0}\n";
