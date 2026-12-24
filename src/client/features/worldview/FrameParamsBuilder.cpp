@@ -123,17 +123,11 @@ namespace perlin::worldview {
                 cameraBob = BobViewMatrix(bob, alpha, hand.bobStrength);
                 handBob = cameraBob;
                 if (bedrockHands) {
-                    const float distance = std::lerp(bob.bedrockDistO, bob.bedrockDist, alpha);
-                    const float handAmount = std::lerp(bob.oBob, bob.bob, alpha) * hand.bobStrength;
-                    handBob = glm::translate(
-                        glm::mat4(1),
-                        entity::bedrock::HandBob(distance * entity::bedrock::kWalkDistanceScale, handAmount));
-                }
-                if (bedrockHands && options.bedrockAnimations) {
-                    const float distance = bob.bedrockDist + (bob.bedrockDist - bob.bedrockDistO) * alpha;
+                    const float distance = bob.BedrockDistance(alpha);
                     const float amount = std::lerp(bob.bedrockBobO, bob.bedrockBob, alpha) * hand.bobStrength;
-                    cameraBob = entity::bedrock::CameraBob(distance * entity::bedrock::kWalkDistanceScale,
-                                                           amount, camera.pitch);
+                    handBob = entity::bedrock::HandView(distance, amount);
+                    if (options.bedrockAnimations)
+                        cameraBob = entity::bedrock::CameraBob(distance, amount, camera.pitch);
                 }
             }
             const float pitch = jump_tilt::Angle(options.jumpTilt, bob.oPitch, bob.pitch, alpha);

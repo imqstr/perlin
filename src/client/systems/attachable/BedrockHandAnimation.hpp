@@ -12,10 +12,16 @@ namespace perlin::entity::bedrock {
     float WalkStep(float horizontal, bool onGround, bool sneaking);
     float CameraBobAmount(float previous, float horizontal, bool walking);
     glm::mat4 CameraBob(float distance, float amount, float pitch);
+    // The walk seen by everything in the hands, and what the arm adds to it.
+    glm::mat4 HandView(float distance, float amount);
+    glm::vec3 ArmWalk(float distance, float strength, bool slim);
     attachable::BoneXform FirstPersonArm(float attack, float equip);
     glm::mat4 ArmTransform(float attack, float equip, bool left, bool slim);
     glm::mat4 ItemTransform(float attack, float equip, bool left);
-    glm::vec2 FirstPersonSwapOffsets(glm::vec2 equip, std::string_view offhandItem, bool blocking);
+    // A flat sprite, one block wide, in the right hand. The tip of a `rod` points forwards.
+    glm::mat4 SpriteGrip(bool rod);
+    glm::vec2 FirstPersonSwapOffsets(glm::vec2 equip, std::string_view mainItem, std::string_view offhandItem,
+                                     bool blocking, bool twoHands);
     struct MapPose {
         glm::mat4 paper;
         glm::mat4 rightArm;
@@ -78,10 +84,12 @@ namespace perlin::entity::bedrock {
     };
     constexpr float kSpearMotionScale = 40.0f;
     SpearMotion SampleSpear(const perlin::bedrock::SpearTiming& timing, float attack, float useTicks);
+    // A jab that the use interrupted fades into the raised spear.
+    SpearMotion FirstPersonSpearMotion(const perlin::bedrock::SpearTiming& timing, float attack,
+                                       float useTicks, bool jabInterrupted);
     float SpearRecoilOffset(float seconds);
     glm::mat4 SpearAttachmentTransform(float roll, float reach, bool left);
     glm::mat4 FirstPersonSpearTransform(const SpearMotion& motion, float equip, bool left, bool slim,
                                         float recoil, float bob);
     glm::mat4 SpearItemTransform(const SpearMotion& motion, float equip, bool left, float recoil = 0.0f);
-    glm::vec3 HandBob(float distance, float amount);
 }

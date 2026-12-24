@@ -480,15 +480,19 @@ TEST_F(BedrockAnimationTest, CameraBob) {
 
 TEST_F(BedrockAnimationTest, SwapOffsets) {
     const glm::vec2 swap(0.6f, 0.4f);
-    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:stick", false), swap)
+    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:bow", "minecraft:stick", false, false), swap)
         << "ordinary Bedrock items follow their hand's equip height";
-    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:stick", true), swap);
-    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:filled_map", false), glm::vec2(0.6f, 0))
+    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:bow", "minecraft:stick", true, false), swap);
+    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:bow", "minecraft:filled_map", false, false),
+              glm::vec2(0.6f, 0))
         << "the normal Bedrock swap keeps an offhand map or shield in place";
-    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:shield", false), glm::vec2(0.6f, 0));
-    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:shield", true), glm::vec2(0, 0.4f))
+    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:bow", "minecraft:shield", false, false),
+              glm::vec2(0.6f, 0));
+    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:bow", "minecraft:shield", true, false),
+              glm::vec2(0, 0.4f))
         << "blocking with an offhand shield holds the main hand at its current stance";
-    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:filled_map", true), swap);
+    EXPECT_EQ(bedrock::FirstPersonSwapOffsets(swap, "minecraft:bow", "minecraft:filled_map", true, false),
+              swap);
 }
 
 TEST_F(BedrockAnimationTest, MapPose) {
@@ -510,7 +514,8 @@ TEST_F(BedrockAnimationTest, MapPose) {
         << "the map and hands follow attacks and equipment changes";
     EXPECT_NE(swingingMap.rightArm, fullMap.rightArm);
     EXPECT_LT(swappingMap.paper[3].y, fullMap.paper[3].y);
-    EXPECT_LT(swappingMap.leftArm[3].y, fullMap.leftArm[3].y);
+    EXPECT_LT(swappingMap.rightArm[3].y, fullMap.rightArm[3].y);
+    EXPECT_EQ(swappingMap.leftArm, fullMap.leftArm) << "the empty hand does not drop with the map";
 }
 
 TEST_F(BedrockAnimationTest, ConsumeTransform) {
@@ -1461,5 +1466,5 @@ TEST_F(BedrockAnimationTest, ItemSwing) {
     }
     EXPECT_EQ(bedrock::ItemTransform(1, 0, false), rest) << "item swing returns to rest";
     EXPECT_NEAR(bedrock::ItemTransform(0, 1, false)[3].y, -1.12f, 0.0001f) << "equip lowers the item by 0.6";
-    EXPECT_EQ(bedrock::HandBob(1.0f, 0), glm::vec3(0)) << "idle hand has no step displacement";
+    EXPECT_EQ(bedrock::ArmWalk(1.0f, 0, false), glm::vec3(0)) << "idle hand has no step displacement";
 }

@@ -22,6 +22,7 @@ perlin_test_program(perlin_entity_tests SOURCES
     tests/entity/animation_set_selftest.cpp
     tests/entity/hand_style_selftest.cpp
     tests/entity/hand_anim_selftest.cpp
+    tests/entity/first_person_hand_selftest.cpp
     tests/entity/attachable_selftest.cpp
     tests/entity/particle_selftest.cpp
     tests/entity/particle_batch_selftest.cpp

@@ -57,9 +57,16 @@ namespace perlin {
                        bool sneaking) {
         bedrockDistO = bedrockDist;
         bedrockDist += entity::bedrock::WalkStep(static_cast<float>(moved), onGround, sneaking);
+        // Whole strides, so that a long walk does not lose its precision.
+        constexpr float strides = 1000.0f;
+        if (bedrockDistO >= strides) {
+            bedrockDistO -= strides;
+            bedrockDist -= strides;
+        }
+        const bool walking = onGround && !swimming && moved <= 8.0;
+        bedrockSpeed = walking ? static_cast<float>(horizontalVelocity) : 0.0f;
         bedrockBobO = bedrockBob;
-        bedrockBob = entity::bedrock::CameraBobAmount(bedrockBob, static_cast<float>(horizontalVelocity),
-                                                      onGround && !swimming && moved <= 8.0);
+        bedrockBob = entity::bedrock::CameraBobAmount(bedrockBob, bedrockSpeed, walking);
         walkDistO = walkDist;
         oBob = bob;
         oPitch = pitch;
@@ -67,6 +74,10 @@ namespace perlin {
         const float speed = onGround && !swimming ? std::min(0.1f, static_cast<float>(moved) * 0.546f) : 0.0f;
         bob += (speed - bob) * 0.4f;
         pitch = jump_tilt::Tick(pitch, onGround, movedY);
+    }
+
+    float WalkBob::BedrockDistance(float partial) const {
+        return (bedrockDist + (bedrockDist - bedrockDistO) * partial) * entity::bedrock::kWalkDistanceScale;
     }
 
     glm::mat4 BobViewMatrix(const WalkBob& b, float partial, float strength) {
@@ -548,14 +559,22 @@ namespace perlin {
     glm::mat4 HandRenderer::Pass::ArmSpace(bool right) const {
         const HandSettings& s = settings;
         const float side = right ? 1.0f : -1.0f;
-        return view * playerOffset(s.armX, s.armY, s.armZ, s.armRotX, s.armRotY, s.armRotZ, s.armScale, side);
+        return armView *
+               playerOffset(s.armX, s.armY, s.armZ, s.armRotX, s.armRotY, s.armRotZ, s.armScale, side);
+    }
+
+    glm::mat4 HandRenderer::Pass::ItemOffset(bool right) const {
+        const HandSettings& s = settings;
+        return playerOffset(s.itemX, s.itemY, s.itemZ, s.itemRotX, s.itemRotY, s.itemRotZ, s.itemScale,
+                            right ? 1.0f : -1.0f);
     }
 
     glm::mat4 HandRenderer::Pass::ItemSpace(bool right) const {
-        const HandSettings& s = settings;
-        const float side = right ? 1.0f : -1.0f;
-        return view *
-               playerOffset(s.itemX, s.itemY, s.itemZ, s.itemRotX, s.itemRotY, s.itemRotZ, s.itemScale, side);
+        return view * ItemOffset(right);
+    }
+
+    glm::mat4 HandRenderer::Pass::AttachmentSpace(bool right) const {
+        return armView * ItemOffset(right);
     }
 
     bool HandRenderer::InUse(const Held& held) const {
@@ -637,8 +656,8 @@ namespace perlin {
 
         currentItem = item.name;
         const auto wrist = entity::bedrock::FirstPersonWrist(motion.swing, motion.equip, !motion.right,
-                                                             in.Slim(), in.breathingBob);
-        const auto model = pass.ItemSpace(motion.right) * wrist * S(pass.settings.scale);
+                                                             in.Slim(), main ? in.breathingBob : 0.0f);
+        const auto model = pass.AttachmentSpace(motion.right) * wrist * S(pass.settings.scale);
         for (const auto& part : frame.parts) {
             const uint32_t texture = AttachableTexture(part.texture);
             if (texture)
@@ -672,8 +691,8 @@ namespace perlin {
         const FrameIn& in = pass.in;
         const auto [swing, equip, right, pointsAhead] = motion;
         const bool left = !right, slim = in.Slim();
-        const float bob = in.breathingBob, partial = in.partial;
-        const glm::mat4 space = pass.ItemSpace(right);
+        const float bob = main ? in.breathingBob : 0.0f, partial = in.partial;
+        const glm::mat4 space = pass.AttachmentSpace(right), view = pass.ItemSpace(right);
         const glm::mat4 scale = S(pass.settings.scale);
         const glm::mat4 spriteScale = T(0.5f, 0.5f, 0.5f) * scale * T(-0.5f, -0.5f, -0.5f);
         const float useTicks = ShownUseTicks(held, partial);
@@ -696,17 +715,17 @@ namespace perlin {
                                                                        left, slim, bob, in.lifeSeconds);
             if (!DrawBedrockRanged(item, space * pose.item * scale, in.light, ticks, false))
                 break;
-            if (pose.supportArm)
+            if (pose.supportArm && !rules->twoHands)
                 DrawArm(in, left, pass.ArmSpace(left) * *pose.supportArm * scale);
             return;
         }
         case ItemKind::GoatHorn:
             if (useTicks >= 0.0f &&
-                draw(space * entity::bedrock::FirstPersonGoatHornTransform(equip, left) * spriteScale))
+                draw(view * entity::bedrock::FirstPersonGoatHornTransform(equip, left) * spriteScale))
                 return;
             break;
         case ItemKind::Brush:
-            if (draw(space * entity::bedrock::FirstPersonBrushTransform(useTicks, swing, equip, left) *
+            if (draw(view * entity::bedrock::FirstPersonBrushTransform(useTicks, swing, equip, left) *
                      spriteScale))
                 return;
             break;
@@ -737,7 +756,8 @@ namespace perlin {
             if (!look.spear)
                 break;
             const float recoil = !ShownInUse(held) ? 0.0f : main ? in.spearRecoil : in.offhandSpearRecoil;
-            const auto spear = entity::bedrock::SampleSpear(*look.spear, swing, useTicks);
+            const auto spear =
+                entity::bedrock::FirstPersonSpearMotion(*look.spear, swing, useTicks, usedDuringSwing);
             if (draw(space *
                      entity::bedrock::FirstPersonSpearTransform(spear, equip, left, slim, recoil, bob) *
                      scale))
@@ -745,7 +765,7 @@ namespace perlin {
             break;
         }
         case ItemKind::Food: {
-            glm::mat4 m = space;
+            glm::mat4 m = view;
             if (consumeTicks >= 0 && ShownInUse(held)) {
                 const float duration = static_cast<float>(items::find(item.name).useTicks);
                 m = m * entity::bedrock::FirstPersonConsumeTransform(ConsumeTicks(partial), duration, equip,
@@ -756,13 +776,27 @@ namespace perlin {
                     m = m * kMirrorX;
             }
             // Bedrock mirrors the right hand's sprite.
-            DrawDisplayed(pass, held, m, false);
+            if (!DrawBedrockSprite(pass, held, m))
+                DrawDisplayed(pass, held, m, false);
             return;
         }
         default:
             break;
         }
+        if (right && look.kind != ItemKind::Spear && DrawBedrockSprite(pass, held, bedrockItem(view, motion)))
+            return;
         DrawJavaItem(pass, held);
+    }
+
+    bool HandRenderer::DrawBedrockSprite(const Pass& pass, const Held& held, const glm::mat4& hand) {
+        const Model& model = ItemModel(held.item);
+        if (!model.valid || model.block || model.special)
+            return false;
+        currentItem = held.item.name;
+        const glm::mat4 grip = hand * entity::bedrock::SpriteGrip(held.look.rod);
+        const glm::mat4 scaled = T(0.5f, 0.5f, 0.5f) * S(pass.settings.scale) * T(-0.5f, -0.5f, -0.5f);
+        DrawItemModel(model, grip * scaled, pass.in.light, held.item.enchanted);
+        return true;
     }
 
     void HandRenderer::DrawJavaItem(const Pass& pass, const Held& held) {
@@ -910,7 +944,7 @@ namespace perlin {
     }
 
     float HandRenderer::ConsumeTicks(float partial) const {
-        return consumeTicks >= 0 ? static_cast<float>(consumeTicks) + partial : -1.0f;
+        return eatTicks > 0 ? static_cast<float>(eatTicks - 1) + partial : -1.0f;
     }
 
     bool HandRenderer::WantsRig(bool bedrockAnimations, const HandSettings& settings) const {
@@ -1003,8 +1037,28 @@ namespace perlin {
                usedItemName == mainHand.item.name && mainSlot == usedItemSlot;
     }
 
+    bool HandRenderer::HangsOnArm(const Hand& hand, const HandSettings& settings) {
+        switch (hand.look.kind) {
+        case ItemKind::Bow:
+        case ItemKind::Crossbow:
+        case ItemKind::Trident:
+        case ItemKind::Spear:
+        case ItemKind::Shield:
+        case ItemKind::Map:
+        case ItemKind::Spyglass:
+            return true;
+        default:
+            return hand.item.Empty() || (settings.attachables && attachables.HasMounted(hand.item.name));
+        }
+    }
+
     void HandRenderer::DrawBedrockHands(const Pass& pass, Swings swings, glm::vec2 equip) {
-        equip = entity::bedrock::FirstPersonSwapOffsets(equip, equippedOffhand, use.shieldRaised);
+        const glm::vec2 arms = entity::bedrock::FirstPersonSwapOffsets(
+            equip, mainHand.item.name, equippedOffhand, use.shieldRaised, rules->twoHands);
+        if (HangsOnArm(mainHand, pass.settings))
+            equip.x = arms.x;
+        if (HangsOnArm(offHand, pass.settings))
+            equip.y = arms.y;
         const Held main = MainHeld(pass, swings.main, equip.x);
         if (main.look.kind == ItemKind::Map && offHand.item.Empty() && DrawMap(pass, main, true))
             return;
@@ -1012,6 +1066,22 @@ namespace perlin {
         const bool behindBow = offHand.look.kind == ItemKind::Map && MainDrawsBow();
         if ((rules->twoHands || pass.settings.showOffhand) && !behindBow)
             DrawHand(pass, OffHeld(pass, swings.off, equip.y));
+    }
+
+    void HandRenderer::Move(FrameIn& in, const HandSettings& s) {
+        const float seconds = static_cast<float>(in.lifeSeconds - movedAt);
+        movedAt = in.lifeSeconds;
+        stepStrength.follow(in.walkSpeed, seconds);
+        turnSway.turn({in.pitch, in.yaw}, seconds);
+        const float yaw = Unwrap(in.yaw);
+        if (!s.sway)
+            return;
+        if (!anim::ClassicFirstPerson(in.bedrockAnimations)) {
+            in.viewEffect = in.viewEffect * turnSway.view();
+            return;
+        }
+        const float xb = Lerp(in.partial, xBobO, xBob), yb = Lerp(in.partial, yBobO, yBob);
+        in.viewEffect = in.viewEffect * Rx((in.pitch - xb) * 0.1f) * Ry((yaw - yb) * 0.1f);
     }
 
     void HandRenderer::Render(const FrameIn& in, const HandSettings& s) {
@@ -1025,12 +1095,12 @@ namespace perlin {
         if (!s.show || firstTick || use.scoping)
             return;
 
-        const float yaw = Unwrap(in.yaw);
-        const float xb = Lerp(in.partial, xBobO, xBob), yb = Lerp(in.partial, yBobO, yBob);
         const Style style = chooseStyle(*rules, in.bedrockAnimations);
-        Pass pass{in, s, steps[static_cast<size_t>(style)], in.viewEffect};
-        if (s.sway)
-            pass.view = pass.view * Rx((in.pitch - xb) * 0.1f) * Ry((yaw - yb) * 0.1f);
+        Pass pass{in, s, steps[static_cast<size_t>(style)], in.viewEffect, in.viewEffect};
+        if (s.viewBobbing && s.bobHand && !anim::ClassicFirstPerson(in.bedrockAnimations))
+            pass.armView = glm::translate(
+                pass.view,
+                entity::bedrock::ArmWalk(in.walkDistance, stepStrength.value() * s.bobStrength, in.Slim()));
         const Swings swings = showSwing ? (this->*pass.steps.swings)(in.partial) : Swings{};
         const glm::vec2 equip(1.0f - Lerp(in.partial, mainHand.oHeight, mainHand.height),
                               1.0f - Lerp(in.partial, offHand.oHeight, offHand.height));

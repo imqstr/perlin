@@ -170,6 +170,11 @@ namespace perlin::worldview {
             if (settings.viewBobbing && settings.bobHand)
                 handFrame.breathingBob =
                     0.5f * std::sin(glm::radians(static_cast<float>(std::fmod(f.gameSeconds, 8.0)) * 45.0f));
+            if (live && live->Camera().PlayerEffectsEnabled()) {
+                handFrame.walkDistance = player.Bob().BedrockDistance(player.PartialTick());
+                handFrame.walkSpeed = player.Bob().bedrockSpeed;
+            }
+            handRenderer.Move(handFrame, settings);
             if (fpSelf && !fpSelf->serverAnimations.empty() &&
                 handRenderer.WantsRig(handFrame.bedrockAnimations, settings)) {
                 const HandRenderer::RigState rs = handRenderer.Rig(partial);

@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/config/Options.hpp"
 #include "client/systems/hand/HandAnim.hpp"
+#include "client/systems/hand/HandMotion.hpp"
 #include "client/systems/hand/HandRules.hpp"
 #include "client/systems/hand/JavaHandPose.hpp"
 #include "client/systems/attachable/Attachable.hpp"
@@ -29,10 +30,13 @@ namespace perlin {
         float walkDist = 0, walkDistO = 0;
         float bedrockDist = 0, bedrockDistO = 0;
         float bedrockBob = 0, bedrockBobO = 0;
+        float bedrockSpeed = 0;
         float bob = 0, oBob = 0;
         float pitch = 0, oPitch = 0;
         void Tick(double moved, double horizontalVelocity, bool onGround, bool swimming, double movedY,
                   bool sneaking);
+        // The steps go on at the speed of the last tick until the next one.
+        float BedrockDistance(float partial) const;
     };
 
     glm::mat4 BobViewMatrix(const WalkBob& bob, float partial, float strength);
@@ -104,6 +108,7 @@ namespace perlin {
             float spearRecoil = 0.0f;
             float offhandSpearRecoil = 0.0f;
             float breathingBob = 0.0f;
+            float walkDistance = 0.0f, walkSpeed = 0.0f;
             double lifeSeconds = 0;
             bool Slim() const {
                 return skin && skin->slimArms;
@@ -114,6 +119,8 @@ namespace perlin {
             };
             std::function<MapPaper(int64_t)> map;
         };
+        // Lets the hands trail the camera and the steps, once per frame before they are drawn.
+        void Move(FrameIn& in, const HandSettings& settings);
         void Render(const FrameIn& in, const HandSettings& settings);
 
         void PrepareAttachables() {
@@ -245,8 +252,11 @@ namespace perlin {
             const HandSettings& settings;
             const Steps& steps;
             glm::mat4 view;
+            glm::mat4 armView;
 
             glm::mat4 ArmSpace(bool right) const;
+            glm::mat4 AttachmentSpace(bool right) const;
+            glm::mat4 ItemOffset(bool right) const;
             glm::mat4 ItemSpace(bool right) const;
         };
         // The steps of a frame that differ between the styles.
@@ -273,6 +283,7 @@ namespace perlin {
         void DrawPackOrJava189Item(const Pass& pass, const Held& held);
         void DrawPackOrJavaItem(const Pass& pass, const Held& held);
         bool DrawPackItem(const Pass& pass, const Held& held);
+        bool DrawBedrockSprite(const Pass& pass, const Held& held, const glm::mat4& hand);
         bool DrawMap(const Pass& pass, const Held& held, bool twoHanded);
         void DrawDisplayed(const Pass& pass, const Held& held, glm::mat4 m, bool leftHand,
                            std::string_view sprite = {});
@@ -285,6 +296,8 @@ namespace perlin {
         bool ShownInUse(const Held& held) const;
         float ShownUseTicks(const Held& held, float partial) const;
         bool ShieldRaised(const Held& held) const;
+        // The Bedrock arm carries the item, instead of the camera.
+        bool HangsOnArm(const Hand& hand, const HandSettings& settings);
         bool MainDrawsBow() const;
 
         void DrawHeld189(const ui::HudItem& item, const hand::ItemLook& look, const Model& model,
@@ -312,6 +325,9 @@ namespace perlin {
         float xBob = 0, xBobO = 0, yBob = 0, yBobO = 0;
         float yawUnwrapped = 0, lastYawRaw = 0;
         bool haveYaw = false;
+        hand::TurnSway turnSway;
+        hand::StepStrength stepStrength;
+        double movedAt = 0.0;
 
         std::unordered_map<std::string, Model> items;
         uint32_t itemGeneration = 0;
@@ -324,6 +340,7 @@ namespace perlin {
         int eatTicks = 0;
         int consumeTicks = -1;
         int usedTicks = 0;
+        bool usedDuringSwing = false;
         std::string usedItemName;
         int usedItemSlot = -1;
         int shieldBlockTicks = 0;

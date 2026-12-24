@@ -230,6 +230,8 @@ namespace perlin {
         const bool sameShield = use.shieldRaised && (sameHand || !rules->twoHands) &&
                                 offShield == (offHand.look.kind == ItemKind::Shield);
         usedTicks = now.drawing ? drawnTicks + 1 : 0;
+        if (usedTicks <= 1)
+            usedDuringSwing = usedTicks == 1 && bedrockSwing.swinging;
         shieldBlockTicks = now.shieldRaised && sameShield ? std::min(shieldBlockTicks + 1, 2) : 0;
         oScopeScale = now.scoping ? scopeScale : 0.5f;
         scopeScale = now.scoping ? scopeScale + (1.125f - scopeScale) * 0.5f : 0.5f;
