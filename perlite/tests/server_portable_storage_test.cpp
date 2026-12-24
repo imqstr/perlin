@@ -185,6 +185,18 @@ int main() {
         ItemListFromNbt(tag.Find("Items"), nullptr, contents);
         CHECK(contents[4].Same(tagged) && contents[4].count == 5);
         CHECK(contents[0].networkId == coalId);
+        // Water in a cauldron takes the colour off and leaves everything else.
+        const auto cauldron = [&](int level) {
+            return state("cauldron",
+                         {{"cauldron_liquid", std::string("water")}, {"fill_level", int32_t(level)}});
+        };
+        s.blocks.Write({0, 6, 79, 8}, cauldron(6));
+        p->Inventory().main[0] = drop;
+        CHECK(s.placement.Place(*p, {kOverworld, 6, 79, 8}, 1, 0.5));
+        const ItemStack washed = p->Inventory().main[0];
+        CHECK(washed.networkId == catalog.ItemByName("minecraft:undyed_shulker_box")->networkId);
+        CHECK(washed.Same(drop.As(washed.networkId)));
+        CHECK(s.dimensions.BlockAt({0, 6, 79, 8}) == cauldron(4));
         s.blocks.Write({0, 6, 79, 5}, block("stone"));
         p->Inventory().main[0] = drop;
         CHECK(s.placement.Place(*p, {kOverworld, 6, 79, 5}, 1, 0.5));

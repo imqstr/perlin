@@ -22,6 +22,8 @@ namespace perlin::server {
     private:
         bool Ignite(Session& by, const BlockPos& at, int face, bool charge);
         bool Hatch(Session& by, const BlockPos& at, int face, const std::string& egg);
+        // Water in a cauldron takes the colour off a shulker box.
+        bool WashBox(Session& by, const BlockPos& at, const CatalogItem& box);
         bool SetEye(Session& by, const BlockPos& at);
         bool HasEye(const BlockPos& at) const;
         void OpenEndPortal(const BlockPos& frame);

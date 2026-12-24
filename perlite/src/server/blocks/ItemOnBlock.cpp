@@ -12,6 +12,8 @@
 #include "world/level/end/DragonFight.hpp"
 #include "world/level/levelgen/bedrock/BlockTraits.hpp"
 
+#include <algorithm>
+
 namespace perlin::server {
     namespace {
         void TakeOne(Session& by) {
@@ -37,6 +39,8 @@ namespace perlin::server {
             return Ignite(by, at, face, n == "minecraft:fire_charge");
         if (n.ends_with("_spawn_egg"))
             return Hatch(by, at, face, n);
+        if (n.ends_with("_shulker_box"))
+            return WashBox(by, at, item);
         if (n == "minecraft:end_crystal")
             return fight.UseEndCrystal(by, at.x, at.y, at.z);
         return n == "minecraft:ender_eye" && SetEye(by, at);
@@ -72,6 +76,25 @@ namespace perlin::server {
             !actors.In(at.dimension).Spawn(mob, spot.x + 0.5, spot.y, spot.z + 0.5, true))
             return false;
         TakeOne(by);
+        return true;
+    }
+
+    bool ItemOnBlock::WashBox(Session& by, const BlockPos& at, const CatalogItem& box) {
+        constexpr int kLevel = 2; // of the six steps of a full cauldron
+        const auto& all = bedrock::Blocks::Get();
+        const uint16_t cauldron = blocks.Read(at).value_or(BlockRegistry::kAir);
+        const CatalogItem* plain = BlockCatalog::Instance().ItemByName("minecraft:undyed_shulker_box");
+        const std::string* liquid = all.Text(cauldron, "cauldron_liquid");
+        const int water = all.Int(cauldron, "fill_level").value_or(0);
+        if (!plain || plain->networkId == box.networkId || !liquid || *liquid != "water" || water == 0)
+            return false;
+        blocks.Write(at, all.With(cauldron, "fill_level", std::max(0, water - kLevel)));
+        ItemStack& held = by.Inventory().HeldRef();
+        held = held.As(plain->networkId);
+        held.stackId = by.Inventory().NewStackId();
+        by.SendHeldSlot();
+        for (Session* s : players.In(at.dimension))
+            s->SendLevelEvent(3503, at.x + 0.5, at.y + 0.5, at.z + 0.5);
         return true;
     }
 
