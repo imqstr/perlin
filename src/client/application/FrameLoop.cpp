@@ -119,6 +119,7 @@ namespace perlin {
             if (GameSession* live = OwnedSession()) {
                 live->Update();
                 live->RequestChunks(256);
+                live->FlushPackets();
             }
             platform->PumpFrame();
             return;
@@ -184,6 +185,8 @@ namespace perlin {
             frame::ProfileScope p(frame::Profiler::Tick);
             gameTick.TickGame(f, *loop);
             hudPartial = f.partial;
+            if (f.live)
+                f.live->FlushPackets();
         }
         if (!benchmarkCliStarted) {
             benchmarkCliStarted = true;

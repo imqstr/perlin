@@ -125,7 +125,7 @@ namespace perlin {
         // A mod may queue more input while it looks at this packet.
         const size_t sentFlags = motion.pendingInputFlags.size();
         const bool sentTeleport = std::exchange(motion.pendingTeleportAck, false);
-        if (!game.bedrockSession.Transmit(PlayerAuthInputPacket::kId, body, true)) {
+        if (!game.bedrockSession.Transmit(PlayerAuthInputPacket::kId, body)) {
             motion.pendingTeleportAck |= sentTeleport;
             return false;
         }

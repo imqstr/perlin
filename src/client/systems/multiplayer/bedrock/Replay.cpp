@@ -98,7 +98,7 @@ namespace perlin {
 
     bool bedrock::GameSession::SendRaw(uint32_t id, const std::vector<uint8_t>& body) {
         const net::context::ScopedSettings codecScope(PacketCodecSettings());
-        return bedrockSession.Transmit(id, body, true);
+        return bedrockSession.Transmit(id, body);
     }
 
     void bedrock::GameSession::HandleInjected(uint32_t id, const std::vector<uint8_t>& body) {

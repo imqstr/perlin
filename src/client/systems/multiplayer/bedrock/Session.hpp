@@ -30,8 +30,6 @@ namespace perlin::bedrock {
         Session(const Session&) = delete;
         Session& operator=(const Session&) = delete;
 
-        enum class SendResult { Sent, Failed, CipherError };
-
     private:
         friend class GameSession;
         friend class Handlers;
@@ -63,7 +61,10 @@ namespace perlin::bedrock {
         bool AcknowledgeSpawn();
         void FinishLoadingIfReady();
         bool SendLatencyReply(uint64_t timestamp);
-        bool Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable);
+        // Queues a packet for the next Flush().
+        bool Transmit(uint32_t packetId, const std::vector<uint8_t>& body);
+        // Sends the queued packets as one batch.
+        void Flush();
         // Handles the next batch or packet. False when none is waiting.
         bool HandleNext();
         void HandleBatch(PreparedBatch batch);
@@ -74,7 +75,7 @@ namespace perlin::bedrock {
         void AcknowledgeDimensionIfReady();
         void FinishDimensionChange();
 
-        SendResult SendLocked(uint32_t id, const std::vector<uint8_t>& body, bool reliable);
+        bool QueueLocked(uint32_t id, const std::vector<uint8_t>& body);
         bool StartReceive();
         bool Receive(PreparedBatch& out);
         void StopReceive();
@@ -118,6 +119,8 @@ namespace perlin::bedrock {
         std::unique_ptr<Transport> net;
         std::unique_ptr<PacketCipher> cipher;
         BatchCodec batchCodec;
+        // The packets that wait for the next flush. The chunk worker adds to them too.
+        std::vector<uint8_t> outgoing;
         bool batchPipelineAttempted = false;
         std::mutex txMutex;
         // Last: the pipeline joins before the transport or cipher is destroyed.

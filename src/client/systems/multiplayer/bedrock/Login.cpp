@@ -378,10 +378,6 @@ namespace perlin {
         stats.receiveLatency = {};
         stats.codecLatency = {};
         stats.dispatchLatency = {};
-        {
-            std::lock_guard lock(txMutex);
-            stats.transmitLatency = {};
-        }
         stats.transportPingMs = -1.0f;
         stats.nextTransportSample = {};
 
@@ -394,8 +390,10 @@ namespace perlin {
 
         {
             std::lock_guard<std::mutex> lk(txMutex);
+            stats.transmitLatency = {};
             cipher.reset();
             net.reset();
+            outgoing.clear();
         }
         packs.Reset();
         game.NetLevel().SetBiomeWeather({});
@@ -595,6 +593,7 @@ namespace perlin {
             game.Connection().Fail("failed to send RequestNetworkSettings");
             return false;
         }
+        Flush();
         TraceJoin("network settings requested");
         game.Connection().stage = session::ConnectionStage::WaitingNetworkSettings;
         if (!FinishAuthentication())
@@ -605,6 +604,7 @@ namespace perlin {
         while (!game.Connection().Cancelled() && !game.Connection().InGame() && !game.Connection().Failed()) {
             game.StartRequestedTransfer();
             game.Update();
+            game.FlushPackets();
             const uint64_t received = game.Stats().ReceiveTotals().packets;
             if (received != seenPackets) {
                 seenPackets = received;

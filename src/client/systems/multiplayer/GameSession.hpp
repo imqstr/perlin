@@ -179,6 +179,8 @@ namespace perlin {
         }
         virtual bool Connect(const std::string& host, uint16_t port) = 0;
         virtual void Update() = 0;
+        // Sends what the frame has queued. Call it after the ticks and Update().
+        virtual void FlushPackets() {}
         virtual void StartRequestedTransfer() {}
         virtual void Disconnect() = 0;
         virtual void Retire();

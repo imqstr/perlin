@@ -44,6 +44,7 @@ namespace perlin::bedrock {
 
         bool Connect(const std::string& host, uint16_t port) override;
         void Update() override;
+        void FlushPackets() override;
         void StartRequestedTransfer() override;
         void Disconnect() override;
         void Retire() override;
@@ -93,10 +94,13 @@ namespace perlin::bedrock {
         bool SendRaw(uint32_t id, const std::vector<uint8_t>& body) override;
 
         template <class P> bool Send(const P& packet) {
-            return Transmit(packet, true);
-        }
-        template <class P> bool SendUnreliable(const P& packet) {
-            return Transmit(packet, false);
+            const net::context::ScopedSettings codecScope(PacketCodecSettings());
+            std::vector<uint8_t> body;
+            if (!net::EncodeChecked(packet, body)) {
+                std::cout << "[net] refusing to send malformed " << P::kName << std::endl;
+                return false;
+            }
+            return bedrockSession.Transmit(P::kId, body);
         }
         template <class P, class Fn> void On(Fn&& fn) {
             dispatcher.On<P>(std::forward<Fn>(fn));
@@ -106,16 +110,6 @@ namespace perlin::bedrock {
         }
 
     private:
-        template <class P> bool Transmit(const P& packet, bool reliable) {
-            const net::context::ScopedSettings codecScope(PacketCodecSettings());
-            std::vector<uint8_t> body;
-            if (!net::EncodeChecked(packet, body)) {
-                std::cout << "[net] refusing to send malformed " << P::kName << std::endl;
-                return false;
-            }
-            return bedrockSession.Transmit(P::kId, body, reliable);
-        }
-
         bool CanUpdate() const;
         net::context::Settings PacketCodecSettings() const;
         void HandleInjected(uint32_t id, const std::vector<uint8_t>& body) override;

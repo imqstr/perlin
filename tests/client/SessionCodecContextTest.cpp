@@ -120,9 +120,6 @@ namespace perlin::test {
             << "reliable send binds its owning session through encoding and transport callbacks";
         EXPECT_EQ(sent, oldWire);
         EXPECT_EQ(tapProtocol, oldProtocol);
-        EXPECT_TRUE(older.SendUnreliable(play)) << "unreliable send uses the same owning profile";
-        EXPECT_EQ(sent, oldWire);
-        EXPECT_EQ(tapProtocol, oldProtocol);
         EXPECT_TRUE(older.SendRaw(play.kId, oldWire))
             << "raw-send transport logging and callbacks bind their owning session";
         EXPECT_EQ(tapProtocol, oldProtocol);

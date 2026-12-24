@@ -58,6 +58,11 @@ namespace perlin {
             bedrockSession.Update();
     }
 
+    void bedrock::GameSession::FlushPackets() {
+        if (CanUpdate())
+            bedrockSession.Flush();
+    }
+
     void bedrock::GameSession::StartRequestedTransfer() {
         if (CanUpdate() && Connection().transferRequested && !bedrockSession.IsTransferWorker())
             bedrockSession.BeginTransfer();

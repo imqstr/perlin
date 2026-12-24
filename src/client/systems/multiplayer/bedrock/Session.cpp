@@ -4,23 +4,13 @@
 namespace perlin::bedrock {
     Session::Session(GameSession& owner) : game(owner) {}
 
-    Session::SendResult Session::SendLocked(uint32_t packetId, const std::vector<uint8_t>& body,
-                                            bool reliable) {
+    bool Session::QueueLocked(uint32_t packetId, const std::vector<uint8_t>& body) {
         if (!net || !net->IsConnected())
-            return SendResult::Failed;
+            return false;
         if (net->CarriesPackets())
-            return net->SendPacket({packetId, body}) ? SendResult::Sent : SendResult::Failed;
-        // Send immediately on the caller; no additional queue or batching timer.
-        std::vector<uint8_t> content;
-        content.reserve(body.size() + 8);
-        BatchCodec::AppendPacket(content, packetId, body);
-        std::vector<uint8_t> batch = batchCodec.Seal(content);
-        if (cipher && cipher->Active()) {
-            if (!cipher->EncryptInPlace(batch))
-                return SendResult::CipherError;
-        }
-        const bool sent = reliable ? net->SendReliable(batch) : net->SendUnreliable(batch);
-        return sent ? SendResult::Sent : SendResult::Failed;
+            return net->SendPacket({packetId, body});
+        BatchCodec::AppendPacket(outgoing, packetId, body);
+        return true;
     }
 
     bool Session::StartReceive() {
@@ -67,5 +57,6 @@ namespace perlin::bedrock {
         if (net)
             net->Disconnect();
         batchCodec = {};
+        outgoing.clear();
     }
 }

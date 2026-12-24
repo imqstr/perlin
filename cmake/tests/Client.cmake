@@ -27,6 +27,7 @@ perlin_test_program(perlin_client_tests SOURCES
     tests/client/MovementEffectsTest.cpp
     tests/client/MovementProtocolTest.cpp
     tests/client/PackManagerTest.cpp
+    tests/client/PacketBatchingTest.cpp
     tests/client/PlayerDispatchTest.cpp
     tests/client/PlayerInteractionTest.cpp
     tests/client/RangedItemTest.cpp

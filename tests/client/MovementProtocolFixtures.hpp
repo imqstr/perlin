@@ -22,6 +22,11 @@ namespace perlin {
         static bool ReceiveJava(java::GameSession& session, uint32_t id, java::Reader& body) {
             return session.javaPackets.Handle(id, body);
         }
+        // A connection to the caller with compression from a threshold of 256 bytes on.
+        static void SetTransport(bedrock::GameSession& session, std::unique_ptr<Transport> transport) {
+            session.bedrockSession.net = std::move(transport);
+            session.bedrockSession.ConfigureCompression(256, 0);
+        }
         static void SetUniqueId(GameSession& session, int64_t id) {
             session.Movement().uniqueId = id;
         }

@@ -11,7 +11,7 @@
 
 namespace perlin {
 
-    bool bedrock::Session::Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable) {
+    bool bedrock::Session::Transmit(uint32_t packetId, const std::vector<uint8_t>& body) {
         auto& observers = game.Observers();
         auto& stats = game.Stats();
 
@@ -37,21 +37,28 @@ namespace perlin {
             if (std::ranges::find(observers.droppedOut, packetId) != observers.droppedOut.end())
                 return true;
         }
-        const auto started = NetworkClock::now();
         std::lock_guard<std::mutex> txLock(txMutex);
-        const auto result = SendLocked(packetId, body, reliable);
-        if (result == bedrock::Session::SendResult::CipherError) {
-            game.Connection().stage = session::ConnectionStage::Failed;
+        if (!QueueLocked(packetId, body))
             return false;
+        stats.txPackets++;
+        stats.txBytes += body.size();
+        return true;
+    }
+
+    void bedrock::Session::Flush() {
+        std::lock_guard lock(txMutex);
+        if (outgoing.empty())
+            return;
+        const auto started = NetworkClock::now();
+        std::vector<uint8_t> batch = batchCodec.Seal(outgoing);
+        outgoing.clear();
+        if (cipher && cipher->Active() && !cipher->EncryptInPlace(batch)) {
+            game.Connection().stage = session::ConnectionStage::Failed;
+            return;
         }
-        const bool sent = result == bedrock::Session::SendResult::Sent;
-        if (sent) {
-            stats.txPackets++;
-            stats.txBytes += body.size();
-        }
-        stats.transmitLatency.Add(
+        net->SendReliable(batch);
+        game.Stats().transmitLatency.Add(
             std::chrono::duration<double, std::milli>(NetworkClock::now() - started).count());
-        return sent;
     }
 
     void bedrock::Session::StartBatchPipeline() {
