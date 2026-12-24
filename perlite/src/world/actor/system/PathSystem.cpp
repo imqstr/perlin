@@ -1,11 +1,9 @@
 #include "world/actor/system/PathSystem.hpp"
 
 #include "world/actor/ai/GroundNavigation.hpp"
-#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <string>
 
 namespace perlin::server::actor {
     namespace {
@@ -16,8 +14,16 @@ namespace perlin::server::actor {
             Ground(const Level& level, const Body& body) : level(level), body(body) {}
 
             bool stands(Node n) const {
-                return n.y >= kMinY && n.y < kMinY + kHeight - 1 && !dangerous(n) &&
-                       level.solid(n.x + 0.5, n.y - 0.25, n.z + 0.5) &&
+                if (n.y < kMinY || n.y >= kMinY + kHeight - 1) {
+                    return false;
+                }
+                const ChunkColumn* column = level.blocks().Column(n.x >> 4, n.z >> 4);
+                if (!column) {
+                    return false;
+                }
+                const uint16_t below = column->Get(n.x & 15, n.y - 1, n.z & 15);
+                return !BlockHarmful(below) && !BlockHarmful(column->Get(n.x & 15, n.y, n.z & 15)) &&
+                       (n.y == kMinY || BlockSolid(below)) &&
                        !level.collides(body, n.x + 0.5, n.y, n.z + 0.5);
             }
             bool reaches(Node from, Node to) const {
@@ -28,20 +34,6 @@ namespace perlin::server::actor {
             }
 
         private:
-            bool dangerous(Node n) const {
-                if (!level.loaded(n.x, n.z)) {
-                    return true;
-                }
-                for (const int y : {n.y - 1, n.y}) {
-                    const std::string name = BlockRegistry::Instance().Name(level.block(n.x, y, n.z));
-                    if (name.contains("lava") || name.contains("fire") || name.contains("cactus") ||
-                        name.contains("magma")) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-
             const Level& level;
             Body body;
         };

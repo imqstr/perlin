@@ -2,31 +2,38 @@
 
 #include "world/level/block/Blocks.hpp"
 
+#include <algorithm>
 #include <atomic>
+#include <initializer_list>
 #include <mutex>
 #include <string>
 #include <vector>
 
 namespace perlin::server {
     namespace {
-        struct Shape {
-            bool solid = false;
-            bool liquid = false;
-        };
+        enum : uint8_t { kKnown = 1, kSolid = 2, kLiquid = 4, kHarmful = 8, kSeenThrough = 16 };
 
-        Shape shapeOf(uint16_t id) {
-            // One byte per block id: 0 unknown, 1 passable, 2 solid, 3 liquid. Threads that trace blasts
-            // may fill the same id with the same value.
-            static std::atomic<int8_t> cache[0x10000] = {};
-            if (const int8_t known = cache[id].load(std::memory_order_relaxed))
-                return {known == 2, known == 3};
-            const std::string n = BlockRegistry::Instance().Name(id);
-            int8_t kind = 1;
-            if (id == 0 || n.ends_with(":air"))
-                kind = 1;
-            else if (n.contains("water") || n.contains("lava"))
-                kind = 3;
-            else {
+        bool containsAny(const std::string& name, std::initializer_list<const char*> parts) {
+            return std::ranges::any_of(parts, [&](const char* part) {
+                return name.contains(part);
+            });
+        }
+
+        // The traits of a block by its name, kept by id. Threads that trace blasts may fill the same id
+        // with the same value.
+        uint8_t shapeOf(uint16_t id) {
+            static std::atomic<uint8_t> cache[0x10000] = {};
+            if (const uint8_t known = cache[id].load(std::memory_order_relaxed))
+                return known;
+            const std::string& n = BlockRegistry::Instance().Name(id);
+            uint8_t shape = kKnown;
+            if (containsAny(n, {"lava", "fire", "cactus", "magma"}))
+                shape |= kHarmful;
+            if (containsAny(n, {"glass", "leaves", "fence", "bars", "slab", "stairs"}))
+                shape |= kSeenThrough;
+            if (n.contains("water") || n.contains("lava")) {
+                shape |= kLiquid;
+            } else if (id != 0 && !n.ends_with(":air")) {
                 static const char* const passable[] = {
                     "grass",         "fern",          "flower",      "sapling",       "bush",
                     "vine",          "torch",         "rail",        "button",        "pressure_plate",
@@ -46,19 +53,28 @@ namespace perlin::server {
                         pass = true;
                         break;
                     }
-                kind = pass ? 1 : 2;
+                if (!pass)
+                    shape |= kSolid;
             }
-            cache[id].store(kind, std::memory_order_relaxed);
-            return {kind == 2, kind == 3};
+            cache[id].store(shape, std::memory_order_relaxed);
+            return shape;
         }
     }
 
     bool BlockSolid(uint16_t id) {
-        return shapeOf(id).solid;
+        return shapeOf(id) & kSolid;
     }
 
     bool BlockLiquid(uint16_t id) {
-        return shapeOf(id).liquid;
+        return shapeOf(id) & kLiquid;
+    }
+
+    bool BlockHarmful(uint16_t id) {
+        return shapeOf(id) & kHarmful;
+    }
+
+    bool BlockSeenThrough(uint16_t id) {
+        return shapeOf(id) & kSeenThrough;
     }
 
     bool FallsWithGravity(uint16_t id) {

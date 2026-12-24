@@ -4,12 +4,10 @@
 #include "world/actor/BlockShape.hpp"
 #include "world/actor/access/Body.hpp"
 #include "world/actor/component/Position.hpp"
-#include "world/level/block/Blocks.hpp"
 #include "world/level/chunk/Chunk.hpp"
 
 #include <cmath>
 #include <optional>
-#include <string>
 #include <vector>
 
 namespace perlin::server::actor {
@@ -56,7 +54,11 @@ namespace perlin::server::actor {
 
     bool Level::solid(double x, double y, double z) const {
         const auto at = blockAt(x, y, z);
-        return at.y < kMinY || !loaded(x, z) || BlockSolid(block(at));
+        if (at.y < kMinY) {
+            return true;
+        }
+        const ChunkColumn* column = blocks().Column(at.x >> 4, at.z >> 4);
+        return !column || BlockSolid(column->Get(at.x & 15, at.y, at.z & 15));
     }
 
     bool Level::solidBlock(double x, double y, double z) const {
@@ -66,10 +68,12 @@ namespace perlin::server::actor {
     bool Level::collides(const Body& body, double x, double y, double z) const {
         const double half = body.width * 0.5 - 0.001, height = body.height - 0.001;
         const auto lowest = blockAt(x - half, y, z - half), highest = blockAt(x + half, y + height, z + half);
+        const ChunkManager& world = blocks();
         for (int bx = lowest.x; bx <= highest.x; ++bx) {
             for (int bz = lowest.z; bz <= highest.z; ++bz) {
+                const ChunkColumn* column = world.Column(bx >> 4, bz >> 4);
                 for (int by = lowest.y; by <= highest.y; ++by) {
-                    if (solid(bx + 0.5, by + 0.5, bz + 0.5)) {
+                    if (by < kMinY || !column || BlockSolid(column->Get(bx & 15, by, bz & 15))) {
                         return true;
                     }
                 }
@@ -85,6 +89,7 @@ namespace perlin::server::actor {
         if (length > 128.0) {
             return false;
         }
+        const ChunkManager& world = blocks();
         const int steps = static_cast<int>(length / 0.25) + 1;
         std::optional<Block> last;
         for (int i = 1; i < steps; ++i) {
@@ -94,16 +99,12 @@ namespace perlin::server::actor {
                 continue;
             }
             last = at;
-            if (!blocks().Column(at.x >> 4, at.z >> 4)) {
+            const ChunkColumn* column = world.Column(at.x >> 4, at.z >> 4);
+            if (!column) {
                 return false;
             }
-            const uint16_t id = block(at);
-            if (!BlockSolid(id)) {
-                continue;
-            }
-            const std::string name = BlockRegistry::Instance().Name(id);
-            if (!name.contains("glass") && !name.contains("leaves") && !name.contains("fence") &&
-                !name.contains("bars") && !name.contains("slab") && !name.contains("stairs")) {
+            const uint16_t id = column->Get(at.x & 15, at.y, at.z & 15);
+            if (BlockSolid(id) && !BlockSeenThrough(id)) {
                 return false;
             }
         }
