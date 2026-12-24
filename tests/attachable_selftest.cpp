@@ -6,66 +6,60 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "util/FileIo.hpp"
 
+#include "support/TestData.hpp"
+#include <gtest/gtest.h>
 #include <cmath>
 #include <chrono>
 #include <filesystem>
-#include <iostream>
 #include <limits>
 #include <random>
 #include <bit>
 
 using namespace perlin;
 
-static int failures = 0;
-#define CHECK(cond)                                                                                          \
-    do {                                                                                                     \
-        if (!(cond)) {                                                                                       \
-            std::cout << "FAIL " << __FILE__ << ":" << __LINE__ << " " #cond << std::endl;                   \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
+namespace {
+    double Eval(const std::string& text, molang::Scope& scope) {
+        return molang::Expr::Parse(text)->Number(scope);
+    }
 
-static double Eval(const std::string& text, molang::Scope& scope) {
-    return molang::Expr::Parse(text)->Number(scope);
+    std::string Slurp(const std::string& path) {
+        const std::string contents = file::Read(path);
+        return contents;
+    }
+
+    struct TestHost : molang::Host {
+        double animTime = 0;
+        bool Query(const std::string& name, const molang::Args&, molang::Value& out) override {
+            if (name == "anim_time") {
+                out = molang::Value::Num(animTime);
+                return true;
+            }
+            if (name == "life_time") {
+                out = molang::Value::Num(2.0);
+                return true;
+            }
+            if (name == "use") {
+                out = molang::Value::Num(5.0);
+                return true;
+            }
+            return false;
+        }
+        bool Context(const std::string& name, molang::Value& out) override {
+            if (name == "is_first_person") {
+                out = molang::Value::Num(1.0);
+                return true;
+            }
+            return false;
+        }
+    };
 }
 
-static std::string Slurp(const std::string& path) {
-    const std::string contents = file::Read(path);
-    return contents;
-}
-
-struct TestHost : molang::Host {
-    double animTime = 0;
-    bool Query(const std::string& name, const molang::Args&, molang::Value& out) override {
-        if (name == "anim_time") {
-            out = molang::Value::Num(animTime);
-            return true;
-        }
-        if (name == "life_time") {
-            out = molang::Value::Num(2.0);
-            return true;
-        }
-        if (name == "use") {
-            out = molang::Value::Num(5.0);
-            return true;
-        }
-        return false;
-    }
-    bool Context(const std::string& name, molang::Value& out) override {
-        if (name == "is_first_person") {
-            out = molang::Value::Num(1.0);
-            return true;
-        }
-        return false;
-    }
-};
-
-static void CheckNativeItemPose() {
+TEST(Attachable, NativeItemPose) {
     namespace fs = std::filesystem;
     using attachable::ItemPose;
     const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
     const fs::path root = fs::temp_directory_path() / ("perlin-attachable-" + std::to_string(suffix));
-    CHECK(file::Write(root / "attachables/scope_probe.json", R"({
+    EXPECT_TRUE(file::Write(root / "attachables/scope_probe.json", R"({
         "minecraft:attachable": {"description": {
             "identifier": "test:scope_probe",
             "textures": {"default": "rest", "scripted": "scripted", "enchanted": "enchanted"},
@@ -79,15 +73,15 @@ static void CheckNativeItemPose() {
             "render_controllers": ["controller.render.scope_probe"]
         }}
     })"));
-    CHECK(file::Write(root / "models/entity/scope_probe.geo.json", R"({
+    EXPECT_TRUE(file::Write(root / "models/entity/scope_probe.geo.json", R"({
         "format_version": "1.8.0",
         "geometry.scope_probe": {"bones": [{"name": "probe", "cubes": [{"origin": [0, 0, 0], "size": [2, 2, 2], "uv": [0, 0]}]}]},
         "geometry.scope_probe.alternate": {"bones": [{"name": "probe", "cubes": [{"origin": [5, 0, 0], "size": [2, 2, 2], "uv": [0, 0]}]}]}
     })"));
-    CHECK(file::Write(root / "animations/scope_probe.animation.json", R"({
+    EXPECT_TRUE(file::Write(root / "animations/scope_probe.animation.json", R"({
         "animations": {"animation.scope_probe.offset": {"loop": true, "bones": {"probe": {"position": [8, 0, 0]}}}}
     })"));
-    CHECK(file::Write(root / "render_controllers/scope_probe.render_controllers.json", R"({
+    EXPECT_TRUE(file::Write(root / "render_controllers/scope_probe.render_controllers.json", R"({
         "render_controllers": {"controller.render.scope_probe": {
             "geometry": "q.get_animation_frame == 1 ? Geometry.alternate : Geometry.default",
             "textures": ["v.pass = v.pass + 1; return (v.did_init && v.did_update) || v.pass > 1 ? Texture.scripted : (v.is_enchanted ? Texture.enchanted : Texture.default);"]
@@ -105,14 +99,16 @@ static void CheckNativeItemPose() {
         item.pose = mode;
         item.lifeSeconds += 0.05;
         const auto frame = attachables.Evaluate(item, instance);
-        CHECK(frame.valid && frame.parts.size() == 1 && frame.glint == item.enchanted);
+        EXPECT_TRUE(frame.valid);
+        ASSERT_EQ(frame.parts.size(), 1);
+        EXPECT_EQ(frame.glint, item.enchanted);
         if (frame.parts.size() == 1) {
-            CHECK(frame.parts.front().texture == texture);
+            EXPECT_EQ(frame.parts.front().texture, texture);
             float minX = std::numeric_limits<float>::max();
             for (const auto& quad : frame.parts.front().quads)
                 for (const auto& point : quad.p)
                     minX = std::min(minX, point.x);
-            CHECK(std::abs(minX - expectedX) < 0.001f);
+            EXPECT_NEAR(minX, expectedX, 0.001f);
         }
     };
     checkPose(ItemPose::Pack, "scripted", 8);
@@ -126,11 +122,11 @@ static void CheckNativeItemPose() {
     fs::remove_all(root);
 }
 
-static void CheckMountedLayers() {
+TEST(Attachable, MountedLayers) {
     namespace fs = std::filesystem;
     const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto root = fs::temp_directory_path() / ("perlin-layers-" + std::to_string(suffix));
-    CHECK(file::Write(root / "attachables/subfolder/custom.json", R"json({
+    EXPECT_TRUE(file::Write(root / "attachables/subfolder/custom.json", R"json({
         "minecraft:attachable": {"description": {
             "identifier": "test:blade",
             "textures": {"red": "first", "green": "second"},
@@ -160,14 +156,14 @@ static void CheckMountedLayers() {
     entity::RenderControllers controllers;
     json::Value doc;
     std::string error;
-    CHECK(json::Value::Parse(R"json({"render_controllers":{
+    EXPECT_TRUE(json::Value::Parse(R"json({"render_controllers":{
         "controller.render.red":{"textures":["Texture.red"],
             "part_visibility":[{"*":false},{"pixel0":"math.mod(v.bits,8)==1"}]},
         "controller.render.green":{"textures":["Texture.green"],
             "color":{"r":0.25,"g":"v.bits / 17","b":0},
             "part_visibility":[{"pixel*":0},{"pixel1":"math.mod(math.floor(v.bits/8),8)==2"}]}
     }})json",
-                             doc, error));
+                                   doc, error));
     entity::ParseRenderControllers(doc, controllers);
     const entity::RenderResources resources{geometry, animations, controllers};
     attachable::Attachables items([](const std::string&, Texture&) {
@@ -180,58 +176,73 @@ static void CheckMountedLayers() {
     item.identifier = "test:blade";
     item.owner = &owner;
     item.resources = &resources;
-    CHECK(!items.Has(item.identifier));
+    EXPECT_FALSE(items.Has(item.identifier));
     ServerPacks::Instance().AddDirectory(root.string());
-    CHECK(items.HasMounted(item.identifier));
+    EXPECT_TRUE(items.HasMounted(item.identifier));
     for (bool first : {true, false}) {
         item.firstPerson = first;
         item.pose = first ? attachable::ItemPose::Pack : attachable::ItemPose::Native;
         const auto frame = items.Evaluate(item, 0);
-        CHECK(frame.valid && frame.parts.size() == 2);
+        EXPECT_TRUE(frame.valid);
+        EXPECT_EQ(frame.parts.size(), 2);
         if (frame.parts.size() != 2)
             continue;
-        CHECK(frame.parts[0].texture == "first" && frame.parts[1].texture == "second");
-        CHECK(frame.parts[1].tint == glm::vec4(0.25f, 1, 0, 1));
+        EXPECT_EQ(frame.parts[0].texture, "first");
+        EXPECT_EQ(frame.parts[1].texture, "second");
+        EXPECT_EQ(frame.parts[1].tint, glm::vec4(0.25f, 1, 0, 1));
         for (const auto& layer : frame.parts) {
-            CHECK(layer.quads.size() == 6 && layer.bound);
+            EXPECT_EQ(layer.quads.size(), 6);
+            EXPECT_TRUE(layer.bound);
             for (const auto& quad : layer.quads)
                 for (const auto& point : quad.p) {
-                    CHECK(point.y >= (first ? 5 : 0) && point.y <= (first ? 6 : 1));
-                    CHECK(layer.texture == "first" ? point.x <= 1 : point.x >= 2);
+                    EXPECT_GE(point.y, (first ? 5 : 0));
+                    EXPECT_LE(point.y, (first ? 6 : 1));
+                    EXPECT_TRUE(layer.texture == "first" ? point.x <= 1 : point.x >= 2);
                 }
         }
     }
     owner.props.Set("test:word", 16);
     const auto changed = items.Evaluate(item, 0);
-    CHECK(changed.parts.size() == 1 && changed.parts[0].texture == "second");
+    ASSERT_EQ(changed.parts.size(), 1);
+    EXPECT_EQ(changed.parts[0].texture, "second");
     owner.propText.Set("test:mode", "off");
     const auto hidden = items.Evaluate(item, 0);
-    CHECK(hidden.valid && hidden.parts.empty());
+    EXPECT_TRUE(hidden.valid);
+    EXPECT_TRUE(hidden.parts.empty());
     item.owner = nullptr;
     const auto inactive = items.Evaluate(item, 0);
-    CHECK(inactive.valid && inactive.parts.empty());
+    EXPECT_TRUE(inactive.valid);
+    EXPECT_TRUE(inactive.parts.empty());
 
     // A lookup always sees the current packs, even when they changed during a scan.
     items.PrepareServerIndex();
     ServerPacks::Instance().AddDirectory((root / "empty").string());
     items.PrepareServerIndex();
-    CHECK(file::Write(root / "second/attachables/late.json", R"json({
+    EXPECT_TRUE(file::Write(root / "second/attachables/late.json", R"json({
         "minecraft:attachable": {"description": {"identifier": "test:late"}}})json"));
     ServerPacks::Instance().AddDirectory((root / "second").string());
     items.PrepareServerIndex();
-    CHECK(items.HasMounted("test:late") && items.HasMounted(item.identifier));
+    EXPECT_TRUE(items.HasMounted("test:late"));
+    EXPECT_TRUE(items.HasMounted(item.identifier));
     // Dropping the loaded items does not read every file of the packs again.
     fs::remove_all(root);
     items.Clear();
-    CHECK(items.HasMounted("test:late") && !items.Has("test:late"));
+    EXPECT_TRUE(items.HasMounted("test:late"));
+    EXPECT_FALSE(items.Has("test:late"));
 }
 
-int main(int argc, char** argv) {
-    CheckMountedLayers();
-    CheckNativeItemPose();
-    {
-        attachable::GeometryLibrary library;
-        library.Load(R"({"format_version": "1.8.0",
+class AttachableTest : public testing::Test {
+protected:
+    AttachableTest() {
+        s.host = &host;
+    }
+    TestHost host;
+    molang::Scope s;
+};
+
+TEST_F(AttachableTest, GeometryInheritance) {
+    attachable::GeometryLibrary library;
+    library.Load(R"({"format_version": "1.8.0",
             "geometry.humanoid": {"bones": [
                 {"name": "head", "pivot": [0, 24, 0],
                  "cubes": [{"origin": [-4, 24, -4], "size": [8, 8, 8], "uv": [0, 0]}]},
@@ -247,29 +258,37 @@ int main(int argc, char** argv) {
                 {"name": "body", "pivot": [0, 19, 2],
                  "cubes": [{"origin": [-4, 13, -5], "size": [8, 16, 6], "uv": [28, 8], "inflate": 1.75}]}]}
         })");
-        const attachable::Geometry* custom = library.Find("geometry.humanoid.custom");
-        CHECK(custom != nullptr);
-        if (custom)
-            for (const attachable::Bone& b : custom->bones)
-                if (b.name == "hat")
-                    CHECK(!b.neverRender && b.cubes.size() == 1);
-        const attachable::Geometry* sheep = library.Find("geometry.sheep");
-        CHECK(sheep != nullptr);
-        if (sheep)
-            for (const attachable::Bone& b : sheep->bones)
-                if (b.name == "body")
-                    CHECK(b.cubes.size() == 2);
-    }
-    {
-        const glm::vec4 wrist(0, -10, 0, 1);
-        const auto left = perlin::attachable::EulerZYX({-90, 28.65f, 0}) * wrist;
-        const auto right = perlin::attachable::EulerZYX({-90, -5.73f, 0}) * wrist;
-        CHECK(left.x < -4 && left.z < -8);
-        CHECK(right.x > .9f && right.z < -9);
-        const auto head = perlin::attachable::EulerZYX({0, 90, 0}) * glm::vec4(0, 0, -1, 0);
-        CHECK(head.x < -.99f);
-    }
+    const attachable::Geometry* custom = library.Find("geometry.humanoid.custom");
+    EXPECT_NE(custom, nullptr);
+    if (custom)
+        for (const attachable::Bone& b : custom->bones)
+            if (b.name == "hat") {
+                EXPECT_FALSE(b.neverRender);
+                EXPECT_EQ(b.cubes.size(), 1);
+            }
+    const attachable::Geometry* sheep = library.Find("geometry.sheep");
+    EXPECT_NE(sheep, nullptr);
+    if (sheep)
+        for (const attachable::Bone& b : sheep->bones)
+            if (b.name == "body")
+                EXPECT_EQ(b.cubes.size(), 2);
+}
 
+TEST_F(AttachableTest, RotationsApplyInBedrockOrder) {
+    const glm::vec4 wrist(0, -10, 0, 1);
+    const auto left = perlin::attachable::EulerZYX({-90, 28.65f, 0}) * wrist;
+    const auto right = perlin::attachable::EulerZYX({-90, -5.73f, 0}) * wrist;
+    EXPECT_LT(left.x, -4);
+    EXPECT_LT(left.z, -8);
+    EXPECT_GT(right.x, .9f);
+    EXPECT_LT(right.z, -9);
+    const auto head = perlin::attachable::EulerZYX({0, 90, 0}) * glm::vec4(0, 0, -1, 0);
+    EXPECT_LT(head.x, -.99f);
+}
+
+TEST_F(AttachableTest, BoneMatricesMatchTheReference) {}
+
+TEST_F(AttachableTest, SkinMatchesTheMesh) {
     {
         std::mt19937 rng(313);
         auto same = [](const glm::mat4& a, const glm::mat4& b) {
@@ -306,10 +325,10 @@ int main(int argc, char** argv) {
             std::vector<glm::mat4> cached;
             for (int repeat = 0; repeat < 3; ++repeat) {
                 attachable::ComputeBoneMatrices(g, pose, nullptr, nullptr, cached, &memo);
-                CHECK(memo.entries.size() == g.bones.size());
+                ASSERT_EQ(memo.entries.size(), g.bones.size());
                 for (size_t i = 0; i < matrices.size(); ++i) {
-                    CHECK(same(matrices[i], cached[i]));
-                    CHECK(memo.entries[i].valid);
+                    EXPECT_TRUE(same(matrices[i], cached[i]));
+                    EXPECT_TRUE(memo.entries[i].valid);
                 }
                 if (repeat == 1 && !g.bones.empty()) {
                     pose[g.bones.front().name].position.x += 1.25f;
@@ -319,10 +338,10 @@ int main(int argc, char** argv) {
             for (const auto& bone : g.bones) {
                 glm::mat4 old, current;
                 glm::vec3 oldPivot, newPivot;
-                CHECK(attachable::BoneWorld(g, pose, bone.name, old, oldPivot));
-                CHECK(attachable::BoneWorldFromMatrices(g, matrices, bone.name, current, newPivot));
-                CHECK(same(old, current));
-                CHECK(oldPivot == newPivot);
+                EXPECT_TRUE(attachable::BoneWorld(g, pose, bone.name, old, oldPivot));
+                EXPECT_TRUE(attachable::BoneWorldFromMatrices(g, matrices, bone.name, current, newPivot));
+                EXPECT_TRUE(same(old, current));
+                EXPECT_EQ(oldPivot, newPivot);
             }
             for (int group = 0; group < 3; ++group) {
                 auto masked = matrices;
@@ -332,12 +351,12 @@ int main(int argc, char** argv) {
                 size_t expected = 0;
                 for (const auto& b : g.bones)
                     expected += !b.neverRender && !b.cubes.empty() && filter(b.name);
-                CHECK(attachable::MaskSkinBones(g, filter, masked) == expected);
+                EXPECT_EQ(attachable::MaskSkinBones(g, filter, masked), expected);
                 for (size_t i = 0; i < g.bones.size(); ++i) {
                     const auto& b = g.bones[i];
-                    CHECK(same(masked[i], !b.neverRender && !b.cubes.empty() && filter(b.name)
-                                              ? matrices[i]
-                                              : glm::mat4(0.0f)));
+                    EXPECT_TRUE(same(masked[i], !b.neverRender && !b.cubes.empty() && filter(b.name)
+                                                    ? matrices[i]
+                                                    : glm::mat4(0.0f)));
                 }
             }
         }
@@ -382,21 +401,24 @@ int main(int argc, char** argv) {
                 pose["child"].scale.x = 1.5f;
             attachable::ComputeBoneMatrices(g, pose, &parent, &attachment, reference);
             attachable::ComputeBoneMatrices(g, pose, &parent, &attachment, cached, &memo);
-            CHECK(cached.size() == 2 && same(cached[0], reference[0]) && same(cached[1], reference[1]));
-            CHECK(memo.entries[0].valid && memo.entries[1].valid);
+            ASSERT_EQ(cached.size(), 2);
+            EXPECT_TRUE(same(cached[0], reference[0]));
+            EXPECT_TRUE(same(cached[1], reference[1]));
+            EXPECT_TRUE(memo.entries[0].valid);
+            EXPECT_TRUE(memo.entries[1].valid);
             attachable::BuiltMesh mesh;
             attachable::BuildMesh(g, pose, {}, mesh, {}, &parent, false, &attachment);
-            CHECK(mesh.body.size() == 12);
+            ASSERT_EQ(mesh.body.size(), 12);
             // Compare actual CPU-transformed mesh to skin vertices with the same matrices.
             std::vector<SkinVertex> vertices;
             std::vector<attachable::SkinBox> boxes;
             attachable::BuildSkin(g, false, vertices, boxes);
-            CHECK(vertices.size() == mesh.body.size() * 4);
+            ASSERT_EQ(vertices.size(), mesh.body.size() * 4);
             for (size_t v = 0; v < vertices.size() && v / 4 < mesh.body.size(); ++v) {
                 const auto& vertex = vertices[v];
                 const auto p = glm::vec3(cached[vertex.bone] * glm::vec4(vertex.x, vertex.y, vertex.z, 1.0f));
                 const auto actual = mesh.body[v / 4].p[v % 4];
-                CHECK(glm::length(actual - p) < 1e-5f);
+                EXPECT_LT(glm::length(actual - p), 1e-5f);
             }
         }
         // An unchanged key must reuse its stored local transform rather than
@@ -404,169 +426,181 @@ int main(int argc, char** argv) {
         memo.entries[1].local[3][0] += 100.0f;
         const auto sentinel = memo.entries[1].local;
         attachable::ComputeBoneMatrices(g, pose, nullptr, nullptr, cached, &memo);
-        CHECK(same(memo.entries[1].local, sentinel));
-        CHECK(!same(cached[1], reference[1]));
+        EXPECT_TRUE(same(memo.entries[1].local, sentinel));
+        EXPECT_FALSE(same(cached[1], reference[1]));
         pose["child"].rotation.x += 1.0f;
         attachable::ComputeBoneMatrices(g, pose, nullptr, nullptr, cached, &memo);
         attachable::ComputeBoneMatrices(g, pose, nullptr, nullptr, reference);
-        CHECK(same(cached[1], reference[1]));
+        EXPECT_TRUE(same(cached[1], reference[1]));
     }
-    TestHost host;
-    molang::Scope s;
-    s.host = &host;
-    {
-        attachable::Animation animation;
-        animation.length = 1;
-        animation.animTimeUpdate = molang::Expr::Parse("q.anim_time + 0.25");
-        attachable::AnimationClock clock{2};
-        CHECK(clock.Update(animation, s, 2, host.animTime) == 0.25);
-        CHECK(clock.Update(animation, s, 2, host.animTime) == 0.25);
-        CHECK(clock.Update(animation, s, 4, host.animTime) == 0.5);
-        CHECK(!clock.Finished(animation, 4));
-        CHECK(clock.Update(animation, s, 5, host.animTime) == 0.75);
-        CHECK(clock.Update(animation, s, 6, host.animTime) == 1);
-        CHECK(clock.Finished(animation, 6));
-        animation.loop = attachable::Animation::Loop::Yes;
-        CHECK(clock.Update(animation, s, 7, host.animTime) == 0.25);
-        CHECK(!clock.Finished(animation, 7));
-    }
-    {
-        attachable::AnimationLibrary library;
-        library.LoadControllers(R"({"animation_controllers":{"controller.test":{"initial_state":"a","states":{
+}
+
+TEST_F(AttachableTest, AnimationClock) {
+    attachable::Animation animation;
+    animation.length = 1;
+    animation.animTimeUpdate = molang::Expr::Parse("q.anim_time + 0.25");
+    attachable::AnimationClock clock{2};
+    EXPECT_EQ(clock.Update(animation, s, 2, host.animTime), 0.25);
+    EXPECT_EQ(clock.Update(animation, s, 2, host.animTime), 0.25);
+    EXPECT_EQ(clock.Update(animation, s, 4, host.animTime), 0.5);
+    EXPECT_FALSE(clock.Finished(animation, 4));
+    EXPECT_EQ(clock.Update(animation, s, 5, host.animTime), 0.75);
+    EXPECT_EQ(clock.Update(animation, s, 6, host.animTime), 1);
+    EXPECT_TRUE(clock.Finished(animation, 6));
+    animation.loop = attachable::Animation::Loop::Yes;
+    EXPECT_EQ(clock.Update(animation, s, 7, host.animTime), 0.25);
+    EXPECT_FALSE(clock.Finished(animation, 7));
+}
+
+TEST_F(AttachableTest, ControllerRunsItsTransitions) {
+    attachable::AnimationLibrary library;
+    library.LoadControllers(R"({"animation_controllers":{"controller.test":{"initial_state":"a","states":{
             "a":{"on_entry":["v.entries = v.entries + 1;"],"on_exit":["v.exits = v.exits + q.state_time;"],"transitions":[{"b":"q.state_time >= 1"}]},
             "b":{"on_entry":["v.entries = v.entries + 10 + c.state_time;"],"transitions":[{"c":"1"}]},
             "c":{"on_entry":["v.entries = v.entries + 100;"]}
         }}}})");
-        const auto* controller = library.FindController("controller.test");
-        CHECK(controller != nullptr);
-        if (controller) {
-            s.stateTime = 7;
-            attachable::StateTimeGuard restore{s};
-            s.cacheQueries = true;
-            std::string state;
-            double entered = 0;
-            bool started = false;
-            attachable::StartController(*controller, s, state, entered, started, 2);
-            CHECK(state == "a" && entered == 2 && Eval("v.entries", s) == 1);
-            CHECK(!attachable::AdvanceController(*controller, s, state, entered, 2.5));
-            CHECK(Eval("c.state_time", s) == 0.5);
-            CHECK(attachable::AdvanceController(*controller, s, state, entered, 3));
-            CHECK(Eval("q.state_time", s) == 0);
-            CHECK(state == "b" && entered == 3 && Eval("v.entries", s) == 11 && Eval("v.exits", s) == 1);
-            attachable::StartController(*controller, s, state, entered, started, 4);
-            CHECK(state == "b" && Eval("v.entries", s) == 11);
-            CHECK(attachable::AdvanceController(*controller, s, state, entered, 4));
-            CHECK(state == "c" && entered == 4 && Eval("v.entries", s) == 111);
-            CHECK(!attachable::AdvanceController(*controller, s, state, entered, 5));
-            s.cacheQueries = false;
-        }
-        CHECK(s.stateTime == 7);
+    const auto* controller = library.FindController("controller.test");
+    EXPECT_NE(controller, nullptr);
+    if (controller) {
+        s.stateTime = 7;
+        attachable::StateTimeGuard restore{s};
+        s.cacheQueries = true;
+        std::string state;
+        double entered = 0;
+        bool started = false;
+        attachable::StartController(*controller, s, state, entered, started, 2);
+        EXPECT_EQ(state, "a");
+        EXPECT_EQ(entered, 2);
+        EXPECT_EQ(Eval("v.entries", s), 1);
+        EXPECT_FALSE(attachable::AdvanceController(*controller, s, state, entered, 2.5));
+        EXPECT_EQ(Eval("c.state_time", s), 0.5);
+        EXPECT_TRUE(attachable::AdvanceController(*controller, s, state, entered, 3));
+        EXPECT_EQ(Eval("q.state_time", s), 0);
+        EXPECT_EQ(state, "b");
+        EXPECT_EQ(entered, 3);
+        EXPECT_EQ(Eval("v.entries", s), 11);
+        EXPECT_EQ(Eval("v.exits", s), 1);
+        attachable::StartController(*controller, s, state, entered, started, 4);
+        EXPECT_EQ(state, "b");
+        EXPECT_EQ(Eval("v.entries", s), 11);
+        EXPECT_TRUE(attachable::AdvanceController(*controller, s, state, entered, 4));
+        EXPECT_EQ(state, "c");
+        EXPECT_EQ(entered, 4);
+        EXPECT_EQ(Eval("v.entries", s), 111);
+        EXPECT_FALSE(attachable::AdvanceController(*controller, s, state, entered, 5));
+        s.cacheQueries = false;
     }
-    {
-        attachable::AnimationLibrary library;
-        library.LoadControllers(R"({"animation_controllers":{"test":{"states":{
+    EXPECT_EQ(s.stateTime, 7);
+}
+
+TEST_F(AttachableTest, ControllerBlendsItsStates) {
+    attachable::AnimationLibrary library;
+    library.LoadControllers(R"({"animation_controllers":{"test":{"states":{
             "default":{"blend_transition":{"0.5":0.5,"1":0},"blend_via_shortest_path":true,
                        "transitions":[{"next":"q.state_time >= 1"}]},
             "next":{"blend_transition":2,"transitions":[{"last":"q.state_time >= 1"}]},
             "last":{}
         }}}})");
-        const auto* controller = library.FindController("test");
-        CHECK(controller);
-        if (controller) {
-            attachable::ControllerPlayback playback;
-            attachable::Pose pose;
-            const auto frame = [&](double now, float base) {
-                attachable::StartController(*controller, s, playback.state, playback.entered,
-                                            playback.started, now);
-                playback.Advance(*controller, s, now);
-                const auto& state = controller->states.at(playback.state);
-                pose.clear();
-                pose["arm"].position.x = base;
-                playback.BeginPose(state, pose);
-                if (playback.state == "default") {
-                    pose["arm"].rotation.x = 170;
-                    pose["arm"].position.x += 8;
-                } else {
-                    pose["arm"].rotation.x = -170;
-                }
-                playback.FinishPose(state, pose);
-            };
-            frame(0, 0);
-            frame(1, 1);
-            CHECK(playback.state == "next" && pose.at("arm").position.x == 9);
-            frame(1.5, 2);
-            CHECK(pose.at("arm").position.x == 6);
-            CHECK(std::abs(pose.at("arm").rotation.x) == 180);
-            frame(2, 3);
-            CHECK(playback.state == "last");
-            CHECK(controller->states.at("next").OutgoingWeight(1) == 0.5f);
+    const auto* controller = library.FindController("test");
+    ASSERT_TRUE(controller);
+    attachable::ControllerPlayback playback;
+    attachable::Pose pose;
+    const auto frame = [&](double now, float base) {
+        attachable::StartController(*controller, s, playback.state, playback.entered, playback.started, now);
+        playback.Advance(*controller, s, now);
+        const auto& state = controller->states.at(playback.state);
+        pose.clear();
+        pose["arm"].position.x = base;
+        playback.BeginPose(state, pose);
+        if (playback.state == "default") {
+            pose["arm"].rotation.x = 170;
+            pose["arm"].position.x += 8;
+        } else {
+            pose["arm"].rotation.x = -170;
         }
-    }
-    CHECK(Eval("1 + 2 * 3", s) == 7);
-    CHECK(Eval("(1 + 2) * 3", s) == 9);
-    CHECK(Eval("-4 + 10 / 4", s) == -1.5);
-    CHECK(Eval("1 < 2 && 3 >= 3", s) == 1);
-    CHECK(Eval("0 || !1", s) == 0);
-    CHECK(Eval("c.is_first_person ? -5.5 : 0.5", s) == -5.5);
-    CHECK(Eval("q.life_time * 2.0f", s) == 4.0);
-    CHECK(std::fabs(Eval("math.sin(90)", s) - 1.0) < 1e-9);
-    CHECK(Eval("math.clamp(12, 0.0, 1.0f)", s) == 1.0);
-    CHECK(Eval("math.lerp(0, 10, 0.25)", s) == 2.5);
-    CHECK(Eval("variable.a = 3; variable.b = variable.a * 2; return variable.b + 1;", s) == 7 &&
-          Eval("variable.a = 3; variable.b = variable.a * 2; variable.b + 1", s) == 0);
-    CHECK(Eval("variable.charge = math.clamp((100 - (query.use - 0.5 + 1.0)) / 10.0, 0.0, 1.0f);", s) ==
-              0.0 ||
-          true);
-    CHECK(s.variables["charge"].n == 1.0);
-    CHECK(Eval("return 5; 9", s) == 5);
-    CHECK(Eval("'a' == 'A'", s) == 0 && Eval("'a' == 'a'", s) == 1);
-    CHECK(Eval("'a' == 'b'", s) == 0);
-    CHECK(Eval("variable.nothing", s) == 0);
+        playback.FinishPose(state, pose);
+    };
+    frame(0, 0);
+    frame(1, 1);
+    EXPECT_EQ(playback.state, "next");
+    EXPECT_EQ(pose.at("arm").position.x, 9);
+    frame(1.5, 2);
+    EXPECT_EQ(pose.at("arm").position.x, 6);
+    EXPECT_EQ(std::abs(pose.at("arm").rotation.x), 180);
+    frame(2, 3);
+    EXPECT_EQ(playback.state, "last");
+    EXPECT_EQ(controller->states.at("next").OutgoingWeight(1), 0.5f);
+}
+
+TEST_F(AttachableTest, MolangExpressions) {
+    EXPECT_EQ(Eval("1 + 2 * 3", s), 7);
+    EXPECT_EQ(Eval("(1 + 2) * 3", s), 9);
+    EXPECT_EQ(Eval("-4 + 10 / 4", s), -1.5);
+    EXPECT_EQ(Eval("1 < 2 && 3 >= 3", s), 1);
+    EXPECT_EQ(Eval("0 || !1", s), 0);
+    EXPECT_EQ(Eval("c.is_first_person ? -5.5 : 0.5", s), -5.5);
+    EXPECT_EQ(Eval("q.life_time * 2.0f", s), 4.0);
+    EXPECT_NEAR(Eval("math.sin(90)", s), 1.0, 1e-9);
+    EXPECT_EQ(Eval("math.clamp(12, 0.0, 1.0f)", s), 1.0);
+    EXPECT_EQ(Eval("math.lerp(0, 10, 0.25)", s), 2.5);
+    EXPECT_EQ(Eval("variable.a = 3; variable.b = variable.a * 2; return variable.b + 1;", s), 7);
+    EXPECT_EQ(Eval("variable.a = 3; variable.b = variable.a * 2; variable.b + 1", s), 0);
+    EXPECT_EQ(Eval("variable.charge = math.clamp((100 - (query.use - 0.5 + 1.0)) / 10.0, 0.0, 1.0f);", s), 0);
+    EXPECT_EQ(s.variables["charge"].n, 1.0);
+    EXPECT_EQ(Eval("return 5; 9", s), 5);
+    EXPECT_EQ(Eval("'a' == 'A'", s), 0);
+    EXPECT_EQ(Eval("'a' == 'a'", s), 1);
+    EXPECT_EQ(Eval("'a' == 'b'", s), 0);
+    EXPECT_EQ(Eval("variable.nothing", s), 0);
+}
+
+TEST_F(AttachableTest, MolangArrays) {
     s.arrays["array.frames"] = {molang::Value::Str("geometry.default"), molang::Value::Str("geometry.p0")};
-    CHECK(molang::Expr::Parse("array.frames[1]")->Eval(s).s == "geometry.p0");
-    CHECK(molang::Expr::Parse("array.frames[9]")->Eval(s).s == "geometry.p0");
-    CHECK(!molang::Expr::Parse("1 +")->Ok() || true);
+    EXPECT_EQ(molang::Expr::Parse("array.frames[1]")->Eval(s).s, "geometry.p0");
+    EXPECT_EQ(molang::Expr::Parse("array.frames[9]")->Eval(s).s, "geometry.p0");
+    EXPECT_FALSE(molang::Expr::Parse("1 +")->Ok());
+}
 
-    {
-        attachable::AnimationLibrary pack, javaOverrides;
-        pack.LoadAnimations(R"({"animations":{"animation.test":{"animation_length":1},
+TEST_F(AttachableTest, PackAnimationsOverrideTheDefaults) {
+    attachable::AnimationLibrary pack, javaOverrides;
+    pack.LoadAnimations(R"({"animations":{"animation.test":{"animation_length":1},
             "animation.fallback":{"animation_length":4}}})");
-        javaOverrides.LoadAnimations(R"({"animations":{"animation.test":{"animation_length":2}}})");
-        const auto length = [](const attachable::Animation* animation) {
-            return animation ? animation->length : -1.0f;
-        };
-        CHECK(length(pack.Find("animation.test")) == 1.0f);
-        CHECK(length(pack.Find("animation.test", &javaOverrides)) == 2.0f);
-        CHECK(length(pack.Find("animation.fallback", &javaOverrides)) == 4.0f);
-        CHECK(pack.Find("animation.missing", &javaOverrides) == nullptr);
-        pack.LoadAnimations(R"({"animations":{"animation.test":false}})", &javaOverrides);
-        CHECK(length(pack.Find("animation.test", &javaOverrides)) == 2.0f);
-        pack.LoadAnimations(R"({"animations":{"animation.test":{"animation_length":3}}})", &javaOverrides);
-        CHECK(length(pack.Find("animation.test")) == 3.0f);
-        CHECK(length(pack.Find("animation.test", &javaOverrides)) == 3.0f);
-        CHECK(javaOverrides.Find("animation.test") == nullptr);
-    }
+    javaOverrides.LoadAnimations(R"({"animations":{"animation.test":{"animation_length":2}}})");
+    const auto length = [](const attachable::Animation* animation) {
+        return animation ? animation->length : -1.0f;
+    };
+    EXPECT_EQ(length(pack.Find("animation.test")), 1.0f);
+    EXPECT_EQ(length(pack.Find("animation.test", &javaOverrides)), 2.0f);
+    EXPECT_EQ(length(pack.Find("animation.fallback", &javaOverrides)), 4.0f);
+    EXPECT_EQ(pack.Find("animation.missing", &javaOverrides), nullptr);
+    pack.LoadAnimations(R"({"animations":{"animation.test":false}})", &javaOverrides);
+    EXPECT_EQ(length(pack.Find("animation.test", &javaOverrides)), 2.0f);
+    pack.LoadAnimations(R"({"animations":{"animation.test":{"animation_length":3}}})", &javaOverrides);
+    EXPECT_EQ(length(pack.Find("animation.test")), 3.0f);
+    EXPECT_EQ(length(pack.Find("animation.test", &javaOverrides)), 3.0f);
+    EXPECT_EQ(javaOverrides.Find("animation.test"), nullptr);
+}
 
+TEST_F(AttachableTest, KeyFramesAreInterpolated) {
     attachable::AnimationLibrary lib;
     lib.LoadAnimations(R"({"animations": {"animation.t": {"loop": true, "bones": {"Arm": {
         "position": {"0": [0, 0, 0], "1.0": [10, 20, 0]}, "rotation": ["c.is_first_person ? 38.0 : 0.0", 0, 0]}}}}})");
     const attachable::Animation* a = lib.Find("animation.t");
-    CHECK(a != nullptr);
-    if (a) {
-        attachable::Pose pose;
-        attachable::Apply(*a, s, 0.5f, 1.0f, pose);
-        CHECK(std::fabs(pose["arm"].position.x - 5.0f) < 1e-4f);
-        CHECK(std::fabs(pose["arm"].position.y - 10.0f) < 1e-4f);
-        CHECK(pose["arm"].rotation.x == 38.0f);
-        attachable::Pose blended;
-        attachable::Apply(*a, s, 0.5f, 0.25f, blended);
-        CHECK(std::fabs(blended["arm"].position.x - 1.25f) < 1e-4f);
-        CHECK(std::fabs(blended["arm"].rotation.x - 9.5f) < 1e-4f);
-    }
+    ASSERT_NE(a, nullptr);
+    attachable::Pose pose;
+    attachable::Apply(*a, s, 0.5f, 1.0f, pose);
+    EXPECT_NEAR(pose["arm"].position.x, 5.0f, 1e-4f);
+    EXPECT_NEAR(pose["arm"].position.y, 10.0f, 1e-4f);
+    EXPECT_EQ(pose["arm"].rotation.x, 38.0f);
+    attachable::Pose blended;
+    attachable::Apply(*a, s, 0.5f, 0.25f, blended);
+    EXPECT_NEAR(blended["arm"].position.x, 1.25f, 1e-4f);
+    EXPECT_NEAR(blended["arm"].rotation.x, 9.5f, 1e-4f);
+}
 
-    {
-        attachable::AnimationLibrary sampling;
-        sampling.LoadAnimations(R"({"animations":{
+TEST_F(AttachableTest, SmoothKeyFrames) {
+    attachable::AnimationLibrary sampling;
+    sampling.LoadAnimations(R"({"animations":{
             "animation.curve":{"bones":{"body":{"scale":[2],"position":{
                 "0":[0,0,0],"1":{"post":[0,0,0],"lerp_mode":"catmullrom"},
                 "2":[10,0,0],"3":[10,0,0]}}}},
@@ -575,72 +609,77 @@ int main(int argc, char** argv) {
                 "1":{"pre":["q.key_frame_lerp_time() * 20",0,0],"post":[40,0,0]}
             }}}}
         }})");
-        const auto* curve = sampling.Find("animation.curve");
-        const auto* timing = sampling.Find("animation.timing");
-        CHECK(curve && timing);
-        if (curve && timing) {
-            molang::Scope context;
-            context.host = &host;
-            context.cacheQueries = true;
-            context.keyFrameLerpTime = 0.625;
-            const auto& channel = curve->bones.at("body").position;
-            CHECK(curve->length == 3);
-            CHECK(std::fabs(channel.Eval(context, 1.25f).x - 2.03125f) < 1e-5f);
-            CHECK(channel.Eval(context, 1).x == 0 && channel.Eval(context, 2).x == 10);
-            CHECK(curve->bones.at("body").scale.Eval(context, 0) == glm::vec3(2));
-            const auto& rotation = timing->bones.at("body").rotation;
-            CHECK(rotation.Eval(context, 0).x == 0);
-            CHECK(std::fabs(rotation.Eval(context, 0.25f).x - 5) < 1e-5f);
-            CHECK(std::fabs(rotation.Eval(context, 0.75f).x - 15) < 1e-5f);
-            CHECK(rotation.Eval(context, 1).x == 40);
-            CHECK(context.keyFrameLerpTime == 0.625);
-        }
+    const auto* curve = sampling.Find("animation.curve");
+    const auto* timing = sampling.Find("animation.timing");
+    ASSERT_TRUE(curve);
+    EXPECT_TRUE(timing);
+    if (curve && timing) {
+        molang::Scope context;
+        context.host = &host;
+        context.cacheQueries = true;
+        context.keyFrameLerpTime = 0.625;
+        const auto& channel = curve->bones.at("body").position;
+        EXPECT_EQ(curve->length, 3);
+        EXPECT_NEAR(channel.Eval(context, 1.25f).x, 2.03125f, 1e-5f);
+        EXPECT_EQ(channel.Eval(context, 1).x, 0);
+        EXPECT_EQ(channel.Eval(context, 2).x, 10);
+        EXPECT_EQ(curve->bones.at("body").scale.Eval(context, 0), glm::vec3(2));
+        const auto& rotation = timing->bones.at("body").rotation;
+        EXPECT_EQ(rotation.Eval(context, 0).x, 0);
+        EXPECT_NEAR(rotation.Eval(context, 0.25f).x, 5, 1e-5f);
+        EXPECT_NEAR(rotation.Eval(context, 0.75f).x, 15, 1e-5f);
+        EXPECT_EQ(rotation.Eval(context, 1).x, 40);
+        EXPECT_EQ(context.keyFrameLerpTime, 0.625);
     }
+}
 
-    if (argc > 1) {
-        const std::string root = argv[1];
-        attachable::AnimationLibrary vanilla;
-        vanilla.LoadAnimations(Slurp(root + "/animations/bow.animation.json"));
-        vanilla.LoadAnimations(Slurp(root + "/animations/shield.animation.json"));
-        vanilla.LoadAnimations(Slurp(root + "/animations/sheep.animation.json"));
-        const auto* grazing = vanilla.Find("animation.sheep.grazing.v2");
-        CHECK(grazing);
-        if (grazing) {
-            const float actual = grazing->bones.at("head").rotation.Eval(s, 0.6f).x;
-            const double expected =
-                180.0 * (0.2 + 0.07 * std::sin(0.25 * 1644.39 * 3.141592653589793 / 180.0));
-            CHECK(std::fabs(actual - expected) < 0.001);
-        }
-        vanilla.LoadControllers(Slurp(root + "/animation_controllers/shield.animation_controllers.json"));
-        CHECK(vanilla.Find("animation.bow.wield") != nullptr);
-        CHECK(vanilla.Find("animation.bow.wield_first_person_pull") != nullptr);
-        CHECK(vanilla.FindController("controller.animation.shield.wield") != nullptr);
-        attachable::GeometryLibrary geos;
-        geos.Load(Slurp(root + "/models/entity/bow.geo.json"));
-        geos.Load(Slurp(root + "/models/entity/shield.geo.json"));
-        const attachable::Geometry* bow = geos.Find("geometry.bow_standby");
-        CHECK(bow != nullptr && bow->bones.size() == 1 && bow->bones[0].meshes.size() == 1);
-        const attachable::Geometry* shield = geos.Find("geometry.shield");
-        CHECK(shield != nullptr && shield->bones.size() == 1 && shield->bones[0].cubes.size() == 2);
-        if (shield) {
-            attachable::BuiltMesh mesh;
-            attachable::BuildMesh(*shield, {}, {}, mesh);
-            CHECK(mesh.body.size() == 12);
-        }
-        if (bow) {
-            Texture t;
-            t.width = t.height = 2;
-            t.pixels = {255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255};
-            attachable::BuiltMesh mesh;
-            attachable::BuildMesh(
-                *bow, {},
-                [&](const std::string&) {
-                    return &t;
-                },
-                mesh);
-            CHECK(mesh.extras.size() == 1 && mesh.extras[0].quads.size() > 2);
-        }
+TEST_F(AttachableTest, VanillaAnimationsAndGeometry) {
+    const std::string root = perlin::test::vanillaPack();
+    if (root.empty())
+        GTEST_SKIP() << "set PERLIN_VANILLA_PACK to the extracted vanilla resource pack";
+    attachable::AnimationLibrary vanilla;
+    vanilla.LoadAnimations(Slurp(root + "/animations/bow.animation.json"));
+    vanilla.LoadAnimations(Slurp(root + "/animations/shield.animation.json"));
+    vanilla.LoadAnimations(Slurp(root + "/animations/sheep.animation.json"));
+    const auto* grazing = vanilla.Find("animation.sheep.grazing.v2");
+    EXPECT_TRUE(grazing);
+    if (grazing) {
+        const float actual = grazing->bones.at("head").rotation.Eval(s, 0.6f).x;
+        const double expected = 180.0 * (0.2 + 0.07 * std::sin(0.25 * 1644.39 * 3.141592653589793 / 180.0));
+        EXPECT_NEAR(actual, expected, 0.001);
     }
-    std::cout << (failures == 0 ? "attachable_selftest OK" : "attachable_selftest FAILED") << std::endl;
-    return failures == 0 ? 0 : 1;
+    vanilla.LoadControllers(Slurp(root + "/animation_controllers/shield.animation_controllers.json"));
+    EXPECT_NE(vanilla.Find("animation.bow.wield"), nullptr);
+    EXPECT_NE(vanilla.Find("animation.bow.wield_first_person_pull"), nullptr);
+    EXPECT_NE(vanilla.FindController("controller.animation.shield.wield"), nullptr);
+    attachable::GeometryLibrary geos;
+    geos.Load(Slurp(root + "/models/entity/bow.geo.json"));
+    geos.Load(Slurp(root + "/models/entity/shield.geo.json"));
+    const attachable::Geometry* bow = geos.Find("geometry.bow_standby");
+    ASSERT_NE(bow, nullptr);
+    ASSERT_EQ(bow->bones.size(), 1);
+    EXPECT_EQ(bow->bones[0].meshes.size(), 1);
+    const attachable::Geometry* shield = geos.Find("geometry.shield");
+    ASSERT_NE(shield, nullptr);
+    ASSERT_EQ(shield->bones.size(), 1);
+    EXPECT_EQ(shield->bones[0].cubes.size(), 2);
+    if (shield) {
+        attachable::BuiltMesh mesh;
+        attachable::BuildMesh(*shield, {}, {}, mesh);
+        EXPECT_EQ(mesh.body.size(), 12);
+    }
+    if (bow) {
+        Texture t;
+        t.width = t.height = 2;
+        t.pixels = {255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255};
+        attachable::BuiltMesh mesh;
+        attachable::BuildMesh(
+            *bow, {},
+            [&](const std::string&) {
+                return &t;
+            },
+            mesh);
+        ASSERT_EQ(mesh.extras.size(), 1);
+        EXPECT_GT(mesh.extras[0].quads.size(), 2);
+    }
 }

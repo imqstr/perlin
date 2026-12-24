@@ -1,15 +1,11 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/entity/TextureDecodes.hpp"
+#include <gtest/gtest.h>
 #include <array>
-#include <cassert>
-#include <cstdio>
 
 using namespace perlin::entity;
 using namespace std::chrono_literals;
 
-int main() {
+TEST(EntityDecodes, KeepsOneTicketPerDecode) {
     // Compare the fused conversion with the two independent shader-pack images.
     for (size_t first = 0; first <= 256; ++first) {
         DecodedTexture t;
@@ -29,10 +25,12 @@ int main() {
             eyes[i] = lit ? 255 : 0;
         }
         t.SplitEmissive();
-        assert(t.body.pixels == body);
-        assert(glow ? t.eyes.pixels == eyes : t.eyes.pixels.empty());
+        EXPECT_EQ(t.body.pixels, body);
+        EXPECT_TRUE(glow ? t.eyes.pixels == eyes : t.eyes.pixels.empty());
     }
+}
 
+TEST(EntityDecodes, DecodesOnlyWhatIsStillWanted) {
     TextureDecodes queue;
     queue.Start();
     std::promise<void> running, release;
@@ -41,12 +39,15 @@ int main() {
     DecodedTexture out;
     const auto deadline = std::chrono::steady_clock::now() + 10s;
     while (started.wait_for(1ms) != std::future_status::ready) {
-        assert(std::chrono::steady_clock::now() < deadline);
-        queue.Poll("same", [&] {
-            running.set_value();
-            gate.wait();
-            return DecodedTexture{};
-        }, out);
+        ASSERT_LT(std::chrono::steady_clock::now(), deadline);
+        queue.Poll(
+            "same",
+            [&] {
+                running.set_value();
+                gate.wait();
+                return DecodedTexture{};
+            },
+            out);
     }
     // Clear must finish while the old decode is still blocked.
     queue.Clear();
@@ -59,19 +60,20 @@ int main() {
         return d;
     };
     while (!queue.Poll("same", load, out)) {
-        assert(std::chrono::steady_clock::now() < deadline);
+        ASSERT_LT(std::chrono::steady_clock::now(), deadline);
         std::this_thread::yield();
     }
-    assert(out.found && calls == 1);
+    EXPECT_TRUE(out.found);
+    EXPECT_EQ(calls, 1);
 
     std::array<bool, 192> done{};
     size_t complete = 0;
     while (complete < done.size()) {
-        assert(std::chrono::steady_clock::now() < deadline);
+        ASSERT_LT(std::chrono::steady_clock::now(), deadline);
         queue.BeginFrame();
         for (size_t i = 0; i < done.size(); ++i) {
             if (!done[i] && queue.Poll(std::to_string(i), load, out)) {
-                assert(out.found);
+                EXPECT_TRUE(out.found);
                 done[i] = true;
                 ++complete;
             }
@@ -79,6 +81,5 @@ int main() {
         std::this_thread::yield();
     }
     queue.Shutdown();
-    assert(calls == done.size() + 1);
-    std::puts("257 emissive cases, in-flight invalidation and 192 distinct textures passed");
+    EXPECT_EQ(calls, done.size() + 1);
 }

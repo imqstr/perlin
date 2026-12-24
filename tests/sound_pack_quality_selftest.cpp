@@ -3,31 +3,25 @@
 #include "client/systems/config/AntiAliasing.hpp"
 #include "client/systems/resources/PackRoots.hpp"
 
+#include "support/TestData.hpp"
+#include <gtest/gtest.h>
 #include <fstream>
-#include <iostream>
 #include <iterator>
 #include <random>
 #include <stdexcept>
 
 using namespace perlin;
 using namespace perlin::audio;
-static unsigned checks = 0;
-#define CHECK(condition)                                                                                     \
-    do {                                                                                                     \
-        ++checks;                                                                                            \
-        if (!(condition))                                                                                    \
-            throw std::runtime_error(std::string(#condition) + " at line " + std::to_string(__LINE__));      \
-    } while (false)
-static bool Close(float a, float b) {
-    return std::abs(a - b) < 1e-5f;
+
+namespace {
+    void Load(SoundEvents& events, std::string_view text) {
+        json::Value doc;
+        std::string error;
+        EXPECT_TRUE(json::Value::Parse(text, doc, error));
+        events.Load(doc);
+    }
 }
-static void Load(SoundEvents& events, std::string_view text) {
-    json::Value doc;
-    std::string error;
-    CHECK(json::Value::Parse(text, doc, error));
-    events.Load(doc);
-}
-int main(int argc, char** argv) {
+TEST(SoundPackQuality, BlockSoundsInheritTheirDefaults) {
     SoundEvents events;
     Load(events, R"({
         "block_sounds":{
@@ -41,37 +35,63 @@ int main(int argc, char** argv) {
         "individual_named_sounds":{"sounds":{"alias":{"sound":"moo","volume":0.4}}}
     })");
     EventSound s;
-    CHECK(events.FindBlock("stone", "hit", s) && s.sound == "hit.stone" && Close(s.volumeLo, 0.25f) &&
-          Close(s.pitchLo, 0.5f));
-    CHECK(events.FindBlock("derived", "break", s) && s.sound == "dig.stone" && Close(s.volumeLo, 0.8f) &&
-          Close(s.pitchHi, 1.2f));
-    CHECK(events.FindBlock("derived", "step", s) && s.sound == "step.stone");
-    CHECK(!events.FindBlock("cycle", "hit", s));
-    CHECK(events.FindEntity("minecraft:horse", "step", s, false, "wood") && s.sound == "wood" &&
-          Close(s.volumeLo, 0.45f));
-    CHECK(events.FindEntity("cat", "ambient", s, true) && s.sound == "kitten" && s.babyVariant &&
-          Close(s.pitchLo, 0.5f));
-    CHECK(events.FindEntity("cow", "hurt", s) && s.sound == "old.hurt");
-    CHECK(events.FindIndividual("Explode") && Close(events.FindIndividual("Explode")->volumeLo, 4));
-    CHECK(events.FindNamed("alias") && Close(events.FindNamed("alias")->volumeLo, 0.4f));
+    EXPECT_TRUE(events.FindBlock("stone", "hit", s));
+    EXPECT_EQ(s.sound, "hit.stone");
+    EXPECT_NEAR(s.volumeLo, 0.25f, 1e-5f);
+    EXPECT_NEAR(s.pitchLo, 0.5f, 1e-5f);
+    EXPECT_TRUE(events.FindBlock("derived", "break", s));
+    EXPECT_EQ(s.sound, "dig.stone");
+    EXPECT_NEAR(s.volumeLo, 0.8f, 1e-5f);
+    EXPECT_NEAR(s.pitchHi, 1.2f, 1e-5f);
+    EXPECT_TRUE(events.FindBlock("derived", "step", s));
+    EXPECT_EQ(s.sound, "step.stone");
+    EXPECT_FALSE(events.FindBlock("cycle", "hit", s));
+    EXPECT_TRUE(events.FindEntity("minecraft:horse", "step", s, false, "wood"));
+    EXPECT_EQ(s.sound, "wood");
+    EXPECT_NEAR(s.volumeLo, 0.45f, 1e-5f);
+    EXPECT_TRUE(events.FindEntity("cat", "ambient", s, true));
+    EXPECT_EQ(s.sound, "kitten");
+    EXPECT_TRUE(s.babyVariant);
+    EXPECT_NEAR(s.pitchLo, 0.5f, 1e-5f);
+    EXPECT_TRUE(events.FindEntity("cow", "hurt", s));
+    EXPECT_EQ(s.sound, "old.hurt");
+    EXPECT_TRUE(events.FindIndividual("Explode"));
+    EXPECT_NEAR(events.FindIndividual("Explode")->volumeLo, 4, 1e-5f);
+    EXPECT_TRUE(events.FindNamed("alias"));
+    EXPECT_NEAR(events.FindNamed("alias")->volumeLo, 0.4f, 1e-5f);
     Load(events,
          R"({"block_sounds":{"stone":{"events":{"hit":"","step":{"sound":"quiet.step","volume":[0.1,0.2]}}}},
         "entity_sounds":{"defaults":{"events":{"hurt":"new.hurt"}},"entities":{"cat":{"events":{"ambient":"new.meow"}}}},
         "individual_named_sounds":{"sounds":{"alias":""}}})");
-    CHECK(events.FindBlock("derived", "hit", s) && !s.Valid());
-    CHECK(events.FindBlock("stone", "step", s) && s.sound == "quiet.step" && Close(s.volumeLo, 0.1f) &&
-          Close(s.volumeHi, 0.2f));
-    CHECK(events.FindEntity("cow", "hurt", s) && s.sound == "new.hurt");
-    CHECK(events.FindEntity("cat", "ambient", s, true) && s.sound == "new.meow");
-    CHECK(events.FindNamed("alias") && !events.FindNamed("alias")->Valid());
-    CHECK(packroots::Discover({"wrapper/sounds.json"}).size() == 1);
+    EXPECT_TRUE(events.FindBlock("derived", "hit", s));
+    EXPECT_FALSE(s.Valid());
+    EXPECT_TRUE(events.FindBlock("stone", "step", s));
+    EXPECT_EQ(s.sound, "quiet.step");
+    EXPECT_NEAR(s.volumeLo, 0.1f, 1e-5f);
+    EXPECT_NEAR(s.volumeHi, 0.2f, 1e-5f);
+    EXPECT_TRUE(events.FindEntity("cow", "hurt", s));
+    EXPECT_EQ(s.sound, "new.hurt");
+    EXPECT_TRUE(events.FindEntity("cat", "ambient", s, true));
+    EXPECT_EQ(s.sound, "new.meow");
+    EXPECT_TRUE(events.FindNamed("alias"));
+    EXPECT_FALSE(events.FindNamed("alias")->Valid());
+    EXPECT_EQ(packroots::Discover({"wrapper/sounds.json"}).size(), 1);
+}
+
+TEST(SoundPackQuality, FindsSoundRoots) {
     auto roots = packroots::Discover({"assets/minecraft/sounds.json"});
-    CHECK(roots.size() == 1 && roots[0].java && roots[0].prefix == "assets/minecraft/");
-    CHECK(Close(VoiceGain(4.0f, 0.25f), 0.25f));
-    CHECK(VoiceGain(1, 0) == 0);
+    ASSERT_EQ(roots.size(), 1);
+    EXPECT_TRUE(roots[0].java);
+    EXPECT_EQ(roots[0].prefix, "assets/minecraft/");
+}
+
+TEST(SoundPackQuality, VoiceGainAndStereo) {
+    EXPECT_NEAR(VoiceGain(4.0f, 0.25f), 0.25f, 1e-5f);
+    EXPECT_EQ(VoiceGain(1, 0), 0);
     float left = 1, right = 0.25f;
     NormalizeStereo(left, right);
-    CHECK(left == 0.5f && right == 0.125f);
+    EXPECT_EQ(left, 0.5f);
+    EXPECT_EQ(right, 0.125f);
     std::mt19937 rng(137);
     std::uniform_real_distribution<float> value(-100, 100);
     for (int i = 0; i < 100000; ++i) {
@@ -79,40 +99,62 @@ int main(int argc, char** argv) {
         left = a;
         right = b;
         NormalizeStereo(left, right);
-        CHECK(std::abs(left) <= 1.000001f && std::abs(right) <= 1.000001f);
-        CHECK(std::abs(left * b - right * a) < 0.00003f);
+        EXPECT_LE(std::abs(left), 1.000001f);
+        EXPECT_LE(std::abs(right), 1.000001f);
+        EXPECT_NEAR(left * b, right * a, 0.00003f);
     }
+}
+
+TEST(SoundPackQuality, AntialiasingLevels) {
     for (int level : antialiasing::kLevels) {
-        CHECK(antialiasing::FromSlider(antialiasing::ToSlider(level)) == level);
-        CHECK(antialiasing::Parse(std::to_string(level)) == level);
+        EXPECT_EQ(antialiasing::FromSlider(antialiasing::ToSlider(level)), level);
+        EXPECT_EQ(antialiasing::Parse(std::to_string(level)), level);
     }
-    CHECK(antialiasing::Parse("160") == -1 && antialiasing::Parse("off") == 0);
-    CHECK(antialiasing::Clamp(1000) == 16 && antialiasing::Clamp(-10) == 0);
+    EXPECT_EQ(antialiasing::Parse("160"), -1);
+    EXPECT_EQ(antialiasing::Parse("off"), 0);
+    EXPECT_EQ(antialiasing::Clamp(1000), 16);
+    EXPECT_EQ(antialiasing::Clamp(-10), 0);
     int last = 0;
     for (int i = 0; i <= 10000; ++i) {
         const int level = antialiasing::FromSlider(i / 10000.0f);
-        CHECK(level >= last);
+        EXPECT_GE(level, last);
         last = level;
     }
-    if (argc > 1) {
-        SoundEvents reference;
-        std::ifstream f(argv[1], std::ios::binary);
-        CHECK(f.good());
-        const std::string text{std::istreambuf_iterator<char>(f), {}};
-        Load(reference, text);
-        CHECK(reference.BlockCount() == 140);
-        CHECK(reference.FindBlock("normal", "hit", s) && Close(s.volumeLo, 0.27f) && Close(s.pitchLo, 0.5f));
-        CHECK(reference.FindBlock("metal", "hit", s) && Close(s.pitchLo, 0.75f) && Close(s.volumeLo, 0.3f));
-        CHECK(reference.FindBlock("metal", "step", s) && Close(s.pitchLo, 1.5f) && Close(s.volumeLo, 0.35f));
-        CHECK(reference.FindBlock("amethyst_cluster", "hit", s) && Close(s.pitchLo, 0.5f) &&
-              Close(s.pitchHi, 1.2f));
-        CHECK(reference.FindBlock("bamboo_sapling", "hit", s) && !s.Valid());
-        CHECK(reference.FindBlock("copper_chest", "break", s) && s.sound == "dig.copper");
-        CHECK(reference.FindEntity("cat", "ambient", s, true) && s.sound == "mob.baby_cat.ambient" &&
-              Close(s.pitchLo, 0.5f));
-        CHECK(reference.FindEntity("horse", "step", s, false, "wood") && s.sound == "mob.horse.wood" &&
-              Close(s.volumeLo, 0.45f));
-        CHECK(reference.FindIndividual("explode") && Close(reference.FindIndividual("explode")->volumeLo, 4));
-    }
-    std::cout << checks << " sound-pack, mix and AA-setting checks passed\n";
+}
+
+TEST(SoundPackQuality, VanillaSounds) {
+    EventSound s;
+    const std::string root = perlin::test::vanillaPack();
+    if (root.empty())
+        GTEST_SKIP() << "set PERLIN_VANILLA_PACK to the extracted vanilla resource pack";
+    SoundEvents reference;
+    std::ifstream f(root + "/sounds.json", std::ios::binary);
+    EXPECT_TRUE(f.good());
+    const std::string text{std::istreambuf_iterator<char>(f), {}};
+    Load(reference, text);
+    EXPECT_EQ(reference.BlockCount(), 140);
+    EXPECT_TRUE(reference.FindBlock("normal", "hit", s));
+    EXPECT_NEAR(s.volumeLo, 0.27f, 1e-5f);
+    EXPECT_NEAR(s.pitchLo, 0.5f, 1e-5f);
+    EXPECT_TRUE(reference.FindBlock("metal", "hit", s));
+    EXPECT_NEAR(s.pitchLo, 0.75f, 1e-5f);
+    EXPECT_NEAR(s.volumeLo, 0.3f, 1e-5f);
+    EXPECT_TRUE(reference.FindBlock("metal", "step", s));
+    EXPECT_NEAR(s.pitchLo, 1.5f, 1e-5f);
+    EXPECT_NEAR(s.volumeLo, 0.35f, 1e-5f);
+    EXPECT_TRUE(reference.FindBlock("amethyst_cluster", "hit", s));
+    EXPECT_NEAR(s.pitchLo, 0.5f, 1e-5f);
+    EXPECT_NEAR(s.pitchHi, 1.2f, 1e-5f);
+    EXPECT_TRUE(reference.FindBlock("bamboo_sapling", "hit", s));
+    EXPECT_FALSE(s.Valid());
+    EXPECT_TRUE(reference.FindBlock("copper_chest", "break", s));
+    EXPECT_EQ(s.sound, "dig.copper");
+    EXPECT_TRUE(reference.FindEntity("cat", "ambient", s, true));
+    EXPECT_EQ(s.sound, "mob.baby_cat.ambient");
+    EXPECT_NEAR(s.pitchLo, 0.5f, 1e-5f);
+    EXPECT_TRUE(reference.FindEntity("horse", "step", s, false, "wood"));
+    EXPECT_EQ(s.sound, "mob.horse.wood");
+    EXPECT_NEAR(s.volumeLo, 0.45f, 1e-5f);
+    EXPECT_TRUE(reference.FindIndividual("explode"));
+    EXPECT_NEAR(reference.FindIndividual("explode")->volumeLo, 4, 1e-5f);
 }

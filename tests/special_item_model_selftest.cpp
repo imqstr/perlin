@@ -4,6 +4,7 @@
 #include "client/systems/sprites/SpecialItemModels.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 
+#include <gtest/gtest.h>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
@@ -44,24 +45,19 @@ namespace {
     }
 }
 
-#define CHECK(expr)                                                                                          \
-    do {                                                                                                     \
-        if (!(expr)) {                                                                                       \
-            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #expr);                                     \
-            return 1;                                                                                        \
-        }                                                                                                    \
-    } while (false)
-
-int main() {
+TEST(SpecialItemModel, IconsNeedVisiblePixels) {
     perlin::Texture icon;
-    if (perlin::ui::special::VisibleIcon({255, 255, 255, 0}))
-        return 1;
+    EXPECT_FALSE(perlin::ui::special::VisibleIcon({255, 255, 255, 0}));
 
     perlin::ui::special::ShieldIcon(icon);
-    if (!perlin::ui::special::VisibleIcon(icon.pixels) || icon.width != 16 || icon.height != 16 ||
-        icon.pixels[3] != 0 || icon.pixels[(8 * 16 + 8) * 4 + 3] != 255)
-        return 1;
+    EXPECT_TRUE(perlin::ui::special::VisibleIcon(icon.pixels));
+    EXPECT_EQ(icon.width, 16);
+    EXPECT_EQ(icon.height, 16);
+    EXPECT_EQ(icon.pixels[3], 0);
+    EXPECT_EQ(icon.pixels[(8 * 16 + 8) * 4 + 3], 255);
+}
 
+TEST(SpecialItemModel, ShieldIsHeldBelowTheCrosshair) {
     Entry shield;
     shield.found = true;
     shield.kind = Entry::Kind::Special;
@@ -71,8 +67,9 @@ int main() {
     shield.local = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, -1.0f, -1.0f));
     shield.hasLocal = true;
     std::vector<perlin::ui::special::Part> parts;
-    CHECK(perlin::ui::special::Build(shield, "minecraft:shield", parts));
-    CHECK(parts.size() == 1 && parts[0].quads.size() == 12);
+    EXPECT_TRUE(perlin::ui::special::Build(shield, "minecraft:shield", parts));
+    ASSERT_EQ(parts.size(), 1);
+    EXPECT_EQ(parts[0].quads.size(), 12);
 
     // ItemInHandRenderer.applyItemArmTransform at rest, then ItemTransform.apply.
     for (const bool left : {false, true}) {
@@ -80,14 +77,16 @@ int main() {
         const glm::mat4 arm = glm::translate(glm::mat4(1.0f), glm::vec3(side * 0.56f, -0.52f, -0.72f));
         const Bounds b = Measure(
             parts, arm * perlin::itemdisplay::Pose(left ? shield.firstLeft : shield.firstRight, left));
-        std::printf("%s shield x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f\n", left ? "left" : "right", b.lo.x,
-                    b.hi.x, b.lo.y, b.hi.y, b.lo.z, b.hi.z);
         // Held to the side and below the crosshair, in front of the camera.
-        CHECK(side * b.lo.x > 0.0f || side * b.hi.x > 0.0f);
-        CHECK(side * (b.lo.x + b.hi.x) * 0.5f > 0.3f);
-        CHECK(b.hi.y < 0.0f);
-        CHECK(b.hi.z < -0.3f);
+        EXPECT_TRUE(side * b.lo.x > 0.0f || side * b.hi.x > 0.0f);
+        EXPECT_GT(side * (b.lo.x + b.hi.x) * 0.5f, 0.3f);
+        EXPECT_LT(b.hi.y, 0.0f);
+        EXPECT_LT(b.hi.z, -0.3f);
     }
+}
+
+TEST(SpecialItemModel, StatueStandsOnItsFeet) {
+    std::vector<perlin::ui::special::Part> parts;
 
     Entry statue;
     statue.found = true;
@@ -97,10 +96,11 @@ int main() {
     statue.local =
         glm::scale(glm::translate(glm::mat4(1), glm::vec3(0.5f, 1.5f, 0.5f)), glm::vec3(1, -1, -1));
     statue.ground = Make({0, 0, 180}, {0, 0, 0}, 0.35f);
-    CHECK(perlin::ui::special::Build(statue, "minecraft:copper_golem_statue", parts));
+    EXPECT_TRUE(perlin::ui::special::Build(statue, "minecraft:copper_golem_statue", parts));
     const auto ground = perlin::itemdisplay::Pose(statue.ground, false);
     const auto bounds = Measure(parts, ground);
-    CHECK(Near(bounds.lo.y, -0.35f) && bounds.hi.y > 0.17f);
+    EXPECT_NEAR(bounds.lo.y, -0.35f, 1e-4f);
+    EXPECT_GT(bounds.hi.y, 0.17f);
     // The antenna is four pixels wide, while the two feet span eight pixels.
     float topWidth = 0, bottomWidth = 0;
     for (const auto& quad : parts.front().quads) {
@@ -112,7 +112,13 @@ int main() {
                 bottomWidth = std::max(bottomWidth, std::abs(v.x));
         }
     }
-    CHECK(topWidth > 0 && topWidth < bottomWidth && Near(bottomWidth, 0.35f * 4 / 16));
+    EXPECT_GT(topWidth, 0);
+    EXPECT_LT(topWidth, bottomWidth);
+    EXPECT_NEAR(bottomWidth, 0.35f * 4 / 16, 1e-4f);
+}
+
+TEST(SpecialItemModel, ConduitIsCentred) {
+    std::vector<perlin::ui::special::Part> parts;
 
     Entry conduit;
     conduit.found = true;
@@ -120,26 +126,36 @@ int main() {
     conduit.special = "conduit";
     conduit.local = glm::translate(glm::mat4(1.0f), glm::vec3(0.5f));
     conduit.hasLocal = true;
-    CHECK(perlin::ui::special::Build(conduit, "minecraft:conduit", parts));
+    EXPECT_TRUE(perlin::ui::special::Build(conduit, "minecraft:conduit", parts));
     const Bounds c = Measure(parts, glm::mat4(1.0f));
-    CHECK(Near(c.lo.x, 5.0f / 16.0f) && Near(c.hi.x, 11.0f / 16.0f));
-    CHECK(Near(c.lo.y, 5.0f / 16.0f) && Near(c.hi.y, 11.0f / 16.0f));
+    EXPECT_NEAR(c.lo.x, 5.0f / 16.0f, 1e-4f);
+    EXPECT_NEAR(c.hi.x, 11.0f / 16.0f, 1e-4f);
+    EXPECT_NEAR(c.lo.y, 5.0f / 16.0f, 1e-4f);
+    EXPECT_NEAR(c.hi.y, 11.0f / 16.0f, 1e-4f);
+}
+
+TEST(SpecialItemModel, ChestFillsItsBlock) {
+    std::vector<perlin::ui::special::Part> parts;
 
     Entry chest;
     chest.found = true;
     chest.kind = Entry::Kind::Special;
     chest.special = "chest";
     chest.args["texture"] = "normal";
-    CHECK(perlin::ui::special::Build(chest, "minecraft:chest", parts));
+    EXPECT_TRUE(perlin::ui::special::Build(chest, "minecraft:chest", parts));
     const Bounds k = Measure(parts, glm::mat4(1.0f));
-    CHECK(Near(k.lo.x, 1.0f / 16.0f) && Near(k.hi.x, 15.0f / 16.0f));
-    CHECK(Near(k.lo.y, 0.0f) && Near(k.hi.y, 14.0f / 16.0f));
-    CHECK(Near(k.hi.z, 1.0f)); // the latch faces south
+    EXPECT_NEAR(k.lo.x, 1.0f / 16.0f, 1e-4f);
+    EXPECT_NEAR(k.hi.x, 15.0f / 16.0f, 1e-4f);
+    EXPECT_NEAR(k.lo.y, 0.0f, 1e-4f);
+    EXPECT_NEAR(k.hi.y, 14.0f / 16.0f, 1e-4f);
+    EXPECT_NEAR(k.hi.z, 1.0f, 1e-4f); // the latch faces south
+}
 
+TEST(SpecialItemModel, CubeTexturesMatchJava) {
     // ModelPart.Cube: a 2x3x4 box at texOffs(10, 20) on a 64x64 texture.
     std::vector<perlin::attachable::Quad> quads;
     perlin::ui::special::AddJavaCube(quads, glm::mat4(1.0f), {0, 0, 0}, {2, 3, 4}, {10, 20}, {64, 64});
-    CHECK(quads.size() == 6);
+    ASSERT_EQ(quads.size(), 6);
     const auto uvBounds = [](const perlin::attachable::Quad& q) {
         glm::vec2 lo(1e9f), hi(-1e9f);
         for (const glm::vec2& t : q.uv) {
@@ -152,11 +168,20 @@ int main() {
     };
     // down: (u+d, v)-(u+d+w, v+d); north: (u+d, v+d)-(u+d+w, v+d+h); south: (u+2d+w, v+d)-(u+2d+2w, v+d+h)
     auto [dl, dh] = uvBounds(quads[0]);
-    CHECK(Near(dl.x, 14) && Near(dl.y, 20) && Near(dh.x, 16) && Near(dh.y, 24));
+    EXPECT_NEAR(dl.x, 14, 1e-4f);
+    EXPECT_NEAR(dl.y, 20, 1e-4f);
+    EXPECT_NEAR(dh.x, 16, 1e-4f);
+    EXPECT_NEAR(dh.y, 24, 1e-4f);
     auto [nl, nh] = uvBounds(quads[3]);
-    CHECK(Near(nl.x, 14) && Near(nl.y, 24) && Near(nh.x, 16) && Near(nh.y, 27));
+    EXPECT_NEAR(nl.x, 14, 1e-4f);
+    EXPECT_NEAR(nl.y, 24, 1e-4f);
+    EXPECT_NEAR(nh.x, 16, 1e-4f);
+    EXPECT_NEAR(nh.y, 27, 1e-4f);
     auto [sl, sh] = uvBounds(quads[5]);
-    CHECK(Near(sl.x, 20) && Near(sl.y, 24) && Near(sh.x, 22) && Near(sh.y, 27));
-    CHECK(quads[3].n.z < -0.99f && quads[5].n.z > 0.99f);
-    std::puts("special item models passed");
+    EXPECT_NEAR(sl.x, 20, 1e-4f);
+    EXPECT_NEAR(sl.y, 24, 1e-4f);
+    EXPECT_NEAR(sh.x, 22, 1e-4f);
+    EXPECT_NEAR(sh.y, 27, 1e-4f);
+    EXPECT_LT(quads[3].n.z, -0.99f);
+    EXPECT_GT(quads[5].n.z, 0.99f);
 }

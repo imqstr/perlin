@@ -1,42 +1,35 @@
 #include "client/systems/entity/ActorLook.hpp"
 
-#include <cstdlib>
-#include <iostream>
+#include <gtest/gtest.h>
 
 using namespace perlin::entity;
 
-static void Check(bool ok, const char* what) {
-    if (!ok) {
-        std::cerr << what << '\n';
-        std::exit(1);
-    }
-}
-
-int main() {
+TEST(ActorLook, FollowsTheTypeAndEdition) {
     for (const bool java : {false, true}) {
         const auto look = [&](const char* type) {
             return ResolveActorLook(type, java);
         };
-        Check(look("minecraft:cow").model == ActorModel::Rig && !look("minecraft:cow").Vehicle(),
-              "an ordinary mob uses its rig");
-        Check(look("minecraft:tnt").Block() && look("minecraft:falling_block").Block(),
-              "TNT and falling blocks are drawn as blocks");
-        Check(look("minecraft:painting").WallHung() && look("minecraft:glow_item_frame").WallHung(),
-              "paintings and frames hang on walls");
-        Check(look("minecraft:minecart").mount == Mount::Minecart &&
-                  look("minecraft:hopper_minecart").mount == Mount::CargoMinecart &&
-                  look("minecraft:chest_boat").mount == Mount::ChestBoat,
-              "vehicles keep their kind");
-        Check(look("server:my_minecart").mount == Mount::CargoMinecart &&
-                  look("server:boat_red").mount == Mount::OtherVehicle,
-              "server vehicles are recognised by name");
-        Check(look("minecraft:cushion").playerSeatDrop == 0.35 && !look("minecraft:cushion").blobShadow,
-              "cushions seat lower and cast no shadow");
-        Check(look("minecraft:arrow").predictedFlight && !look("minecraft:cow").predictedFlight,
-              "projectiles stay visible outside the reached sections");
-        Check(look("minecraft:player").nativeActions == !java && look("minecraft:player").crowdPose == !java,
-              "only Bedrock players use the native actions and the shared crowd pose");
-        Check(look("minecraft:tnt").centredOnCarrier == !java, "only Bedrock centres carried TNT");
+        EXPECT_EQ(look("minecraft:cow").model, ActorModel::Rig) << "an ordinary mob uses its rig";
+        EXPECT_FALSE(look("minecraft:cow").Vehicle());
+        EXPECT_TRUE(look("minecraft:tnt").Block()) << "TNT and falling blocks are drawn as blocks";
+        EXPECT_TRUE(look("minecraft:falling_block").Block());
+        EXPECT_TRUE(look("minecraft:painting").WallHung()) << "paintings and frames hang on walls";
+        EXPECT_TRUE(look("minecraft:glow_item_frame").WallHung());
+        EXPECT_EQ(look("minecraft:minecart").mount, Mount::Minecart) << "vehicles keep their kind";
+        EXPECT_EQ(look("minecraft:hopper_minecart").mount, Mount::CargoMinecart);
+        EXPECT_EQ(look("minecraft:chest_boat").mount, Mount::ChestBoat);
+        EXPECT_EQ(look("server:my_minecart").mount, Mount::CargoMinecart)
+            << "server vehicles are recognised by name";
+        EXPECT_EQ(look("server:boat_red").mount, Mount::OtherVehicle);
+        EXPECT_EQ(look("minecraft:cushion").playerSeatDrop, 0.35) << "cushions seat lower and cast no shadow";
+        EXPECT_FALSE(look("minecraft:cushion").blobShadow);
+        EXPECT_TRUE(look("minecraft:arrow").predictedFlight)
+            << "projectiles stay visible outside the reached sections";
+        EXPECT_FALSE(look("minecraft:cow").predictedFlight);
+        EXPECT_EQ(look("minecraft:player").nativeActions, !java)
+            << "only Bedrock players use the native actions and the shared crowd pose";
+        EXPECT_EQ(look("minecraft:player").crowdPose, !java);
+        EXPECT_EQ(look("minecraft:tnt").centredOnCarrier, !java) << "only Bedrock centres carried TNT";
     }
-    Check(ResolveActorLook("minecraft:shulker_bullet", false).predictedFlight, "Bedrock bullets fly");
+    EXPECT_TRUE(ResolveActorLook("minecraft:shulker_bullet", false).predictedFlight) << "Bedrock bullets fly";
 }

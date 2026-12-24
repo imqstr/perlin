@@ -2,8 +2,8 @@
 #include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/multiplayer/bedrock/Emote.hpp"
 
+#include <gtest/gtest.h>
 #include <chrono>
-#include <cstdio>
 #include <set>
 #include <array>
 #include <cmath>
@@ -13,14 +13,6 @@ using namespace perlin;
 using namespace std::chrono_literals;
 
 namespace {
-    int failures = 0;
-
-    void Check(bool ok, const char* message) {
-        if (!ok) {
-            std::fprintf(stderr, "FAIL: %s\n", message);
-            ++failures;
-        }
-    }
 
     void Layout(int w, int h) {
         using Part = ui::EmotePart;
@@ -35,91 +27,107 @@ namespace {
             return box.x >= 0 && box.y >= 0 && box.x + box.w <= w && box.y + box.h <= h;
         };
         const auto doc = wheel.Build(menu, assigned, hit(wheel.slots[0]));
-        Check(ui::SceneHasId(doc, "emote.wave") && ui::SceneHasText(doc, "Wave"), "active hover");
-        Check(ui::SceneHasId(doc, "emote.browse"), "browse button is in the wheel");
+        EXPECT_TRUE(ui::SceneHasId(doc, "emote.wave")) << "active hover";
+        EXPECT_TRUE(ui::SceneHasText(doc, "Wave"));
+        EXPECT_TRUE(ui::SceneHasId(doc, "emote.browse")) << "browse button is in the wheel";
         for (int i = 0; i < 8; ++i) {
             const auto box = wheel.slots[i];
-            Check(inside(box) && ui::SceneHasText(doc, std::to_string(i + 1)), "numbered slots fit");
-            Check((hit(box).part == Part::Slot) == (i == 0), "unused slots are inert");
-            Check(!wheel.browse.Contains(box.MidX(), box.y) &&
-                      !box.Contains(wheel.browse.MidX(), wheel.browse.y + wheel.browse.h - 1),
-                  "browse clears slot 7");
-            Check(inside(wheel.assignments[i]), "assignment grid fits");
+            EXPECT_TRUE(inside(box)) << "numbered slots fit";
+            EXPECT_TRUE(ui::SceneHasText(doc, std::to_string(i + 1)));
+            EXPECT_EQ((hit(box).part == Part::Slot), (i == 0)) << "unused slots are inert";
+            EXPECT_FALSE(wheel.browse.Contains(box.MidX(), box.y)) << "browse clears slot 7";
+            EXPECT_FALSE(box.Contains(wheel.browse.MidX(), wheel.browse.y + wheel.browse.h - 1));
+            EXPECT_TRUE(inside(wheel.assignments[i])) << "assignment grid fits";
         }
-        Check(inside(wheel.Card(0, 0)) && inside(wheel.clear) && inside(wheel.done), "gallery fits");
-        Check(menu.Activate(hit(wheel.browse), assigned) == Id::None && menu.browsing, "open gallery");
-        Check(inside(wheel.search) && hit(wheel.search).part == Part::Search, "search field fits");
-        Check(menu.Count() == static_cast<int>(emotes::kCatalog.size()), "catalog visible before search");
-        Check(hit(wheel.Thumb(menu)).part == Part::Scrollbar, "thumb is draggable");
+        EXPECT_TRUE(inside(wheel.Card(0, 0))) << "gallery fits";
+        EXPECT_TRUE(inside(wheel.clear));
+        EXPECT_TRUE(inside(wheel.done));
+        EXPECT_EQ(menu.Activate(hit(wheel.browse), assigned), Id::None) << "open gallery";
+        EXPECT_TRUE(menu.browsing);
+        EXPECT_TRUE(inside(wheel.search)) << "search field fits";
+        EXPECT_EQ(hit(wheel.search).part, Part::Search);
+        EXPECT_EQ(menu.Count(), static_cast<int>(emotes::kCatalog.size())) << "catalog visible before search";
+        EXPECT_EQ(hit(wheel.Thumb(menu)).part, Part::Scrollbar) << "thumb is draggable";
         menu.Navigate(wheel.visibleRows, wheel.visibleRows);
-        Check(menu.Index() == wheel.visibleRows && menu.scroll > 0, "Page Down from the initial list");
+        EXPECT_EQ(menu.Index(), wheel.visibleRows) << "Page Down from the initial list";
+        EXPECT_GT(menu.scroll, 0);
         menu.Refilter();
         menu.scroll = wheel.DragScroll(menu, wheel.track.y + wheel.track.h, 0);
-        Check(menu.scroll == wheel.MaxScroll(menu), "scroll to bottom");
+        EXPECT_EQ(menu.scroll, wheel.MaxScroll(menu)) << "scroll to bottom";
         const int last = menu.Count() - 1;
         const auto lastBox = wheel.Card(last, menu.scroll);
-        Check(inside(lastBox) && hit(lastBox).index == last, "bottom row hit");
-        Check(wheel.Preview(last, true, menu.scroll).w > 0 && !wheel.Preview(0, true, menu.scroll).w,
-              "only visible rows have previews");
-        Check(ui::SceneHasText(wheel.Build(menu, assigned, {}), "Zombie"), "last row is painted");
+        EXPECT_TRUE(inside(lastBox)) << "bottom row hit";
+        EXPECT_EQ(hit(lastBox).index, last);
+        EXPECT_GT(wheel.Preview(last, true, menu.scroll).w, 0) << "only visible rows have previews";
+        EXPECT_FALSE(wheel.Preview(0, true, menu.scroll).w);
+        EXPECT_TRUE(ui::SceneHasText(wheel.Build(menu, assigned, {}), "Zombie")) << "last row is painted";
         menu.Activate(hit(wheel.search), assigned);
-        Check(menu.searching, "focus search");
+        EXPECT_TRUE(menu.searching) << "focus search";
         menu.query = "not in list";
         menu.Refilter();
-        Check(!menu.Count() && !menu.scroll && !wheel.MaxScroll(menu) &&
-                  ui::SceneHasText(wheel.Build(menu, assigned, {}), "No matches") &&
-                  hit(wheel.Card(0, 0)).part == Part::None,
-              "empty search cannot select hidden clips");
+        EXPECT_FALSE(menu.Count()) << "empty search cannot select hidden clips";
+        EXPECT_FALSE(menu.scroll);
+        EXPECT_FALSE(wheel.MaxScroll(menu));
+        EXPECT_TRUE(ui::SceneHasText(wheel.Build(menu, assigned, {}), "No matches"));
+        EXPECT_EQ(hit(wheel.Card(0, 0)).part, Part::None);
         menu.Activate(hit(wheel.reset), assigned);
-        Check(menu.query.empty() && menu.Count() > 150 && menu.searching, "clear query");
+        EXPECT_TRUE(menu.query.empty()) << "clear query";
+        EXPECT_GT(menu.Count(), 150);
+        EXPECT_TRUE(menu.searching);
         menu.query = "  AiR Gui  ";
         menu.Refilter();
-        Check(menu.Count() == 1 && menu.At(0)->id == Id::AirGuitar && !menu.At(1), "case insensitive search");
+        EXPECT_EQ(menu.Count(), 1) << "case insensitive search";
+        EXPECT_EQ(menu.At(0)->id, Id::AirGuitar);
+        EXPECT_FALSE(menu.At(1));
         menu.Activate(hit(wheel.Card(0, 0)), assigned);
-        Check(menu.selected == Id::AirGuitar && !menu.searching, "select filtered card");
+        EXPECT_EQ(menu.selected, Id::AirGuitar) << "select filtered card";
+        EXPECT_FALSE(menu.searching);
         menu.query = "wave";
         menu.Refilter();
-        Check(menu.Count() == 2 && menu.At(0)->id == Id::DoubleWave && menu.At(1)->id == Id::Wave,
-              "all matching rows remain sorted");
+        EXPECT_EQ(menu.Count(), 2) << "all matching rows remain sorted";
+        EXPECT_EQ(menu.At(0)->id, Id::DoubleWave);
+        EXPECT_EQ(menu.At(1)->id, Id::Wave);
         menu.Navigate(1, wheel.visibleRows);
         menu.Navigate(1, wheel.visibleRows);
-        Check(menu.selected == Id::Wave, "navigate filtered results");
+        EXPECT_EQ(menu.selected, Id::Wave) << "navigate filtered results";
         const auto gallery = wheel.Build(menu, assigned, {});
-        Check(ui::SceneHasId(gallery, "emote.card.wave") && ui::SceneHasText(gallery, "Wave"),
-              "library lists Wave");
-        Check(menu.Activate(hit(wheel.Card(1, 0)), assigned) == Id::None && menu.selected == Id::Wave,
-              "select without playing");
+        EXPECT_TRUE(ui::SceneHasId(gallery, "emote.card.wave")) << "library lists Wave";
+        EXPECT_TRUE(ui::SceneHasText(gallery, "Wave"));
+        EXPECT_EQ(menu.Activate(hit(wheel.Card(1, 0)), assigned), Id::None) << "select without playing";
+        EXPECT_EQ(menu.selected, Id::Wave);
         for (int i = 0; i < 8; ++i) {
-            Check(menu.Activate(hit(wheel.assignments[i]), assigned) == Id::None, "assign without playing");
-            Check(assigned[i] == Id::Wave && std::ranges::count(assigned, Id::Wave) == 1, "move to any slot");
+            EXPECT_EQ(menu.Activate(hit(wheel.assignments[i]), assigned), Id::None)
+                << "assign without playing";
+            EXPECT_EQ(assigned[i], Id::Wave) << "move to any slot";
+            EXPECT_EQ(std::ranges::count(assigned, Id::Wave), 1);
         }
-        Check(emotes::LoadSlots(emotes::SaveSlots(assigned)) == assigned, "persist moved slot");
+        EXPECT_EQ(emotes::LoadSlots(emotes::SaveSlots(assigned)), assigned) << "persist moved slot";
         menu.Activate(hit(wheel.clear), assigned);
-        Check(emotes::LoadSlots(emotes::SaveSlots(assigned)) == emotes::Slots{},
-              "empty wheel stays empty after load");
+        EXPECT_EQ(emotes::LoadSlots(emotes::SaveSlots(assigned)), emotes::Slots{})
+            << "empty wheel stays empty after load";
         menu.Activate(hit(wheel.done), assigned);
-        Check(!menu.browsing && hit(wheel.slots[7]).part == Part::None, "cleared slot cannot play");
+        EXPECT_FALSE(menu.browsing) << "cleared slot cannot play";
+        EXPECT_EQ(hit(wheel.slots[7]).part, Part::None);
         menu.Activate(hit(wheel.browse), assigned);
         menu.query = "wave";
         menu.Refilter();
-        Check(ui::SceneHasId(wheel.Build(menu, assigned, {}), "emote.card.wave"),
-              "unequipped Wave is still available");
+        EXPECT_TRUE(ui::SceneHasId(wheel.Build(menu, assigned, {}), "emote.card.wave"))
+            << "unequipped Wave is still available";
         menu.Activate(hit(wheel.Card(1, 0)), assigned);
         menu.Activate(hit(wheel.assignments[5]), assigned);
         menu.Activate(hit(wheel.done), assigned);
-        Check(menu.Activate(hit(wheel.slots[5]), assigned) == Id::Wave &&
-                  menu.Activate({Part::Slot, 0}, assigned) == Id::None,
-              "new assignment plays");
-        Check(emotes::LoadSlots({"unknown", "wave", "wave"}) == emotes::Slots{Id::None, Id::Wave},
-              "skip missing and duplicate clips");
+        EXPECT_EQ(menu.Activate(hit(wheel.slots[5]), assigned), Id::Wave) << "new assignment plays";
+        EXPECT_EQ(menu.Activate({Part::Slot, 0}, assigned), Id::None);
+        EXPECT_EQ(emotes::LoadSlots({"unknown", "wave", "wave"}), (emotes::Slots{Id::None, Id::Wave}))
+            << "skip missing and duplicate clips";
     }
 
-    void Pages() {
+    TEST(Emote, Pages) {
         using Part = ui::EmotePart;
         using Id = emotes::Id;
         auto pages = emotes::LoadPages({"wave", "", "robot"});
-        Check(pages[0][2] == Id::Robot && pages.back() == emotes::Slots{},
-              "legacy settings stay on page one");
+        EXPECT_EQ(pages[0][2], Id::Robot) << "legacy settings stay on page one";
+        EXPECT_EQ(pages.back(), emotes::Slots{});
         ui::EmoteMenu menu;
         ui::EmoteWheel wheel(320, 180);
         const auto click = [&](const auto& box) {
@@ -130,108 +138,120 @@ namespace {
         };
         click(wheel.prev);
         menu.TurnPage(5);
-        Check(menu.page == 0 && menu.pageCount == 1, "locked wheel ignores arrows and scroll");
+        EXPECT_EQ(menu.page, 0) << "locked wheel ignores arrows and scroll";
+        EXPECT_EQ(menu.pageCount, 1);
         for (int i = 0; i < 7; ++i)
             pages[0][i] = emotes::kCatalog[i + 10].id;
         pages[0][0] = Id::Wave;
         menu.SyncPages(pages);
-        Check(menu.pageCount == 1, "seven slots stay on one wheel");
+        EXPECT_EQ(menu.pageCount, 1) << "seven slots stay on one wheel";
         pages[0][7] = Id::Robot;
         menu.SyncPages(pages);
         click(wheel.prev);
-        Check(menu.page == 1 && menu.pageCount == 2, "eighth slot unlocks one more wheel");
+        EXPECT_EQ(menu.page, 1) << "eighth slot unlocks one more wheel";
+        EXPECT_EQ(menu.pageCount, 2);
         click(wheel.browse);
         menu.query = "guitar";
         menu.Refilter();
         click(wheel.Card(0, 0));
         click(wheel.assignments[7]);
         click(wheel.galleryNext);
-        Check(menu.page == 0 && menu.selected == Id::AirGuitar && menu.Count() == 1,
-              "keep selection and search");
+        EXPECT_EQ(menu.page, 0) << "keep selection and search";
+        EXPECT_EQ(menu.selected, Id::AirGuitar);
+        EXPECT_EQ(menu.Count(), 1);
         click(wheel.assignments[3]);
         click(wheel.galleryPrev);
         click(wheel.done);
-        Check(click(wheel.slots[7]) == Id::AirGuitar && !menu.browsing, "play on the chosen page");
+        EXPECT_EQ(click(wheel.slots[7]), Id::AirGuitar) << "play on the chosen page";
+        EXPECT_FALSE(menu.browsing);
         click(wheel.next);
-        Check(click(wheel.slots[0]) == Id::Wave && click(wheel.slots[3]) == Id::AirGuitar,
-              "independent pages");
+        EXPECT_EQ(click(wheel.slots[0]), Id::Wave) << "independent pages";
+        EXPECT_EQ(click(wheel.slots[3]), Id::AirGuitar);
         pages[0][0] = Id::None;
         menu.SyncPages(pages);
-        Check(menu.pageCount == 2, "preserve populated later wheels");
+        EXPECT_EQ(menu.pageCount, 2) << "preserve populated later wheels";
         pages[1] = {};
         menu.SyncPages(pages);
-        Check(menu.pageCount == 1 && !menu.page, "relock unused trailing wheel");
+        EXPECT_EQ(menu.pageCount, 1) << "relock unused trailing wheel";
+        EXPECT_FALSE(menu.page);
         pages.back()[3] = Id::Wave;
         menu.SyncPages(pages);
-        Check(menu.pageCount == 20, "legacy sparse assignments remain accessible");
+        EXPECT_EQ(menu.pageCount, 20) << "legacy sparse assignments remain accessible";
         pages = {};
         for (size_t i = 0; i < emotes::kCatalog.size(); ++i)
             pages[i / 8][i % 8] = emotes::kCatalog[i].id;
-        Check(emotes::LoadPages(emotes::SavePages(pages)) == pages, "all pages survive restart");
-        Check(emotes::LoadPages(emotes::SavePages({})) == emotes::Pages{}, "empty wheels survive restart");
+        EXPECT_EQ(emotes::LoadPages(emotes::SavePages(pages)), pages) << "all pages survive restart";
+        EXPECT_EQ(emotes::LoadPages(emotes::SavePages({})), emotes::Pages{})
+            << "empty wheels survive restart";
     }
 
-    void Catalog() {
+    TEST(Emote, Catalog) {
         using namespace emotes;
-        Check(kCatalog.size() == 151, "150 new clips plus Wave");
+        EXPECT_EQ(kCatalog.size(), 151) << "150 new clips plus Wave";
         std::set<std::string_view> keys, packets;
         std::set<std::vector<float>> traces;
         std::string previous;
         const auto start = Playback::Time{};
         for (const auto& clip : kCatalog) {
             const auto name = str::Lower(std::string(clip.name));
-            Check(previous < name, "strict alphabetical order");
+            EXPECT_LT(previous, name) << "strict alphabetical order";
             ui::EmoteMenu menu;
             menu.query = std::string(clip.name);
             menu.Refilter();
             menu.selected = clip.id;
-            Check(menu.Index() >= 0, "display name can be searched");
+            EXPECT_GE(menu.Index(), 0) << "display name can be searched";
             previous = name;
-            Check(keys.insert(clip.key).second && packets.insert(clip.packetId).second, "unique stable keys");
+            EXPECT_TRUE(keys.insert(clip.key).second) << "unique stable keys";
+            EXPECT_TRUE(packets.insert(clip.packetId).second);
             auto upper = std::string(clip.packetId);
             for (auto& c : upper)
                 if (c >= 'a' && c <= 'f')
                     c = static_cast<char>(c - 'a' + 'A');
-            Check(FindPacket(upper) == &clip, "case insensitive relayed UUID");
+            EXPECT_EQ(FindPacket(upper), &clip) << "case insensitive relayed UUID";
             auto event = std::string(kAnimationPrefix) + std::string(clip.key);
-            Check(FindAnimation(event, kController) == &clip && !FindAnimation(event, "other") &&
-                      !FindAnimation(event + ".unknown", kController),
-                  "exact animation bridge namespace");
-            Check(Find(clip.id) == &clip && FindPacket(clip.packetId) == &clip, "catalog lookup");
-            Check(LoadSlots(SaveSlots({clip.id}))[0] == clip.id, "slot round trip");
+            EXPECT_EQ(FindAnimation(event, kController), &clip) << "exact animation bridge namespace";
+            EXPECT_FALSE(FindAnimation(event, "other"));
+            EXPECT_FALSE(FindAnimation(event + ".unknown", kController));
+            EXPECT_EQ(Find(clip.id), &clip) << "catalog lookup";
+            EXPECT_EQ(FindPacket(clip.packetId), &clip);
+            EXPECT_EQ(LoadSlots(SaveSlots({clip.id}))[0], clip.id) << "slot round trip";
             const auto packet = bedrock::EmotePacketFor(8, clip);
             std::vector<uint8_t> bytes;
             net::WriteStream out(bytes);
             proto::Write(out, packet);
             net::ReadStream in(bytes.data(), bytes.size());
             proto::EmotePacket decoded;
-            Check(proto::Read(in, decoded) && !in.remaining() &&
-                      bedrock::RemoteEmote(decoded, 7) == clip.id && decoded.emoteLengthTicks == clip.ticks,
-                  "codec and remote lookup");
+            EXPECT_TRUE(proto::Read(in, decoded)) << "codec and remote lookup";
+            EXPECT_FALSE(in.remaining());
+            EXPECT_EQ(bedrock::RemoteEmote(decoded, 7), clip.id);
+            EXPECT_EQ(decoded.emoteLengthTicks, clip.ticks);
             emotes::Playback player;
-            Check(player.Start(clip.id, start) && !player.Active(start - 1ms) &&
-                      !player.Active(start + 50ms * clip.ticks),
-                  "bounded playback");
+            EXPECT_TRUE(player.Start(clip.id, start)) << "bounded playback";
+            EXPECT_FALSE(player.Active(start - 1ms));
+            EXPECT_FALSE(player.Active(start + 50ms * clip.ticks));
             std::vector<float> trace;
             for (int frame = 0; frame <= 40; ++frame) {
                 const auto pose = Sample(player, start + 50ms * clip.ticks * frame / 40);
-                Check(pose.weight >= 0 && pose.weight <= 1, "finite blend");
+                EXPECT_GE(pose.weight, 0) << "finite blend";
+                EXPECT_LE(pose.weight, 1);
                 if (frame == 0 || frame == 40)
-                    Check(!pose.weight, "rest at both ends");
+                    EXPECT_FALSE(pose.weight) << "rest at both ends";
                 for (const auto joint :
                      {pose.head, pose.body, pose.leftArm, pose.rightArm, pose.leftLeg, pose.rightLeg})
                     for (int axis = 0; axis < 3; ++axis) {
-                        Check(std::isfinite(joint[axis]), "finite pose");
+                        EXPECT_TRUE(std::isfinite(joint[axis])) << "finite pose";
                         trace.push_back(joint[axis]);
                     }
                 trace.push_back(pose.rise);
             }
-            Check(traces.insert(std::move(trace)).second, "unique sampled motion");
+            EXPECT_TRUE(traces.insert(std::move(trace)).second) << "unique sampled motion";
         }
-        Check(!Find(Id::None) && !Find(static_cast<Id>(255)) && !FindPacket("invalid"), "reject unknown");
+        EXPECT_FALSE(Find(Id::None)) << "reject unknown";
+        EXPECT_FALSE(Find(static_cast<Id>(255)));
+        EXPECT_FALSE(FindPacket("invalid"));
     }
 
-    void Packet() {
+    TEST(Emote, Packet) {
         constexpr uint64_t actor = (uint64_t{1} << 48) + 8;
         const auto wave = bedrock::EmotePacketFor(actor, emotes::kWave);
         std::vector<uint8_t> bytes;
@@ -239,24 +259,26 @@ namespace {
         proto::Write(out, wave);
         net::ReadStream in(bytes.data(), bytes.size());
         proto::EmotePacket received;
-        Check(proto::Read(in, received) && !in.remaining(), "packet round trip");
-        Check(received.entityId == actor && received.emoteLengthTicks == 36 &&
-                  received.emoteId == "63695168-0bda-5316-9e71-eb64a405dd7d" &&
-                  received.flags == proto::EmotePacketFlags::MuteChat && received.xuid.empty() &&
-                  received.platformId.empty(),
-              "stable Wave packet and no extra identities");
-        Check(bedrock::RemoteEmote(received, actor) == emotes::Id::None, "ignore self echo");
-        Check(bedrock::RemoteEmote(received, 0) == emotes::Id::None, "ignore before local spawn");
+        EXPECT_TRUE(proto::Read(in, received)) << "packet round trip";
+        EXPECT_FALSE(in.remaining());
+        EXPECT_EQ(received.entityId, actor) << "stable Wave packet and no extra identities";
+        EXPECT_EQ(received.emoteLengthTicks, 36);
+        EXPECT_EQ(received.emoteId, "63695168-0bda-5316-9e71-eb64a405dd7d");
+        EXPECT_EQ(received.flags, proto::EmotePacketFlags::MuteChat);
+        EXPECT_TRUE(received.xuid.empty());
+        EXPECT_TRUE(received.platformId.empty());
+        EXPECT_EQ(bedrock::RemoteEmote(received, actor), emotes::Id::None) << "ignore self echo";
+        EXPECT_EQ(bedrock::RemoteEmote(received, 0), emotes::Id::None) << "ignore before local spawn";
         received.flags = static_cast<proto::EmotePacketFlags>(3);
         received.emoteLengthTicks = UINT32_MAX;
-        Check(bedrock::RemoteEmote(received, 7) == emotes::Id::Wave, "server relay identifies Wave");
+        EXPECT_EQ(bedrock::RemoteEmote(received, 7), emotes::Id::Wave) << "server relay identifies Wave";
         received.emoteId += "x";
-        Check(bedrock::RemoteEmote(received, 7) == emotes::Id::None, "unknown emotes ignored");
+        EXPECT_EQ(bedrock::RemoteEmote(received, 7), emotes::Id::None) << "unknown emotes ignored";
         net::ReadStream truncated(bytes.data(), bytes.size() - 1);
-        Check(!proto::Read(truncated, received), "truncated packet rejected");
+        EXPECT_FALSE(proto::Read(truncated, received)) << "truncated packet rejected";
     }
 
-    void Playback() {
+    TEST(Emote, Playback) {
         SimClock::EnterVirtual();
         entity::EntityTracker tracker;
         tracker.SetSelf(7, "self");
@@ -265,47 +287,45 @@ namespace {
         tracker.AddPlayer(11, 110, "java", "Player", {}, 0, 0, 0, 0, "", true);
         const auto start = SimClock::Now();
         const auto wave = emotes::Id::Wave;
-        Check(!tracker.StartRemoteEmote(11, wave), "Java actors never play a Bedrock emote");
-        Check(!tracker.StartRemoteEmote(7, wave) && !tracker.StartRemoteEmote(9, wave) &&
-                  !tracker.StartRemoteEmote(10, wave),
-              "ignore self, nonplayer and missing actors");
-        Check(tracker.StartLocalEmote(wave) && tracker.StartRemoteEmote(8, wave), "independent playbacks");
+        EXPECT_FALSE(tracker.StartRemoteEmote(11, wave)) << "Java actors never play a Bedrock emote";
+        EXPECT_FALSE(tracker.StartRemoteEmote(7, wave)) << "ignore self, nonplayer and missing actors";
+        EXPECT_FALSE(tracker.StartRemoteEmote(9, wave));
+        EXPECT_FALSE(tracker.StartRemoteEmote(10, wave));
+        EXPECT_TRUE(tracker.StartLocalEmote(wave)) << "independent playbacks";
+        EXPECT_TRUE(tracker.StartRemoteEmote(8, wave));
         entity::Entity local, remote;
         tracker.CopyLocalPresentation(local);
-        Check(tracker.Find(8, remote) && remote.emote.Active(start) && local.emote.Active(start),
-              "renderer snapshots contain the emote");
-        Check(emotes::Sample(local.emote, start).weight == 0 &&
-                  emotes::Sample(remote.emote, start + 160ms).weight == .5f &&
-                  emotes::Sample(remote.emote, start + 320ms).weight == 1,
-              "smooth lift");
-        Check(emotes::Sample(local.emote, start + 610ms).rightArm.z >
-                  emotes::Sample(remote.emote, start + 900ms).rightArm.z,
-              "arm swings back and forth");
+        EXPECT_TRUE(tracker.Find(8, remote)) << "renderer snapshots contain the emote";
+        EXPECT_TRUE(remote.emote.Active(start));
+        EXPECT_TRUE(local.emote.Active(start));
+        EXPECT_EQ(emotes::Sample(local.emote, start).weight, 0) << "smooth lift";
+        EXPECT_EQ(emotes::Sample(remote.emote, start + 160ms).weight, .5f);
+        EXPECT_EQ(emotes::Sample(remote.emote, start + 320ms).weight, 1);
+        EXPECT_GT(emotes::Sample(local.emote, start + 610ms).rightArm.z,
+                  emotes::Sample(remote.emote, start + 900ms).rightArm.z)
+            << "arm swings back and forth";
         SimClock::Advance(1100);
-        Check(!tracker.StartLocalEmote(wave) && !tracker.StartRemoteEmote(8, wave),
-              "duplicates cannot restart an active emote");
+        EXPECT_FALSE(tracker.StartLocalEmote(wave)) << "duplicates cannot restart an active emote";
+        EXPECT_FALSE(tracker.StartRemoteEmote(8, wave));
         tracker.RemoveRuntime(8);
         tracker.AddPlayer(8, 81, "new", "Player", {}, 0, 0, 0, 0, "");
-        Check(tracker.Find(8, remote) && !remote.emote.Active(SimClock::Now()), "no runtime ID reuse leak");
+        EXPECT_TRUE(tracker.Find(8, remote)) << "no runtime ID reuse leak";
+        EXPECT_FALSE(remote.emote.Active(SimClock::Now()));
         SimClock::Advance(700);
-        Check(emotes::Sample(local.emote, SimClock::Now()).weight == 0 && tracker.StartLocalEmote(wave),
-              "local clip length controls expiry and permits replay");
+        EXPECT_EQ(emotes::Sample(local.emote, SimClock::Now()).weight, 0)
+            << "local clip length controls expiry and permits replay";
+        EXPECT_TRUE(tracker.StartLocalEmote(wave));
         tracker.Clear();
         tracker.CopyLocalPresentation(local);
-        Check(!local.emote.Active(SimClock::Now()), "world clear ends playback");
+        EXPECT_FALSE(local.emote.Active(SimClock::Now())) << "world clear ends playback";
         SimClock::ExitVirtual();
     }
 }
 
-int main() {
+TEST(Emote, WheelLayout) {
     Layout(176, 136);
     Layout(436, 428);
     Layout(427, 240);
     Layout(240, 427);
     Layout(320, 180);
-    Pages();
-    Catalog();
-    Packet();
-    Playback();
-    return failures != 0;
 }

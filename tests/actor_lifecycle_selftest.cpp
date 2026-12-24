@@ -1,36 +1,52 @@
 #include "client/systems/actor/EntityTracker.hpp"
 #include "util/SimClock.hpp"
 
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
-#include <cassert>
+#include <gtest/gtest.h>
 
-int main() {
-    using perlin::SimClock;
-    SimClock::EnterVirtual();
+using perlin::SimClock;
+
+class ActorLifecycleTest : public testing::Test {
+protected:
+    ActorLifecycleTest() {
+        SimClock::EnterVirtual();
+    }
+    ~ActorLifecycleTest() override {
+        SimClock::ExitVirtual();
+    }
+
     perlin::entity::EntityTracker actors;
-    auto spawn = [&](int runtime, int unique) {
+    void spawn(int runtime, int unique) {
         actors.AddPlayer(runtime, unique, "uuid", "name", {1, 2, 3}, 0, 0, 0, 0, "");
-    };
+    }
+};
+
+TEST_F(ActorLifecycleTest, SpectatorFollowsTheUniqueId) {
     spawn(1, 42);
     actors.SetSpectator(1, true);
-    assert(!actors.Snapshot().front().spectator);
+    EXPECT_FALSE(actors.Snapshot().front().spectator);
     actors.SetSpectator(42, true);
-    assert(actors.Snapshot().front().spectator);
+    EXPECT_TRUE(actors.Snapshot().front().spectator);
     actors.SetSpectator(42, false);
-    assert(!actors.Snapshot().front().spectator);
+    EXPECT_FALSE(actors.Snapshot().front().spectator);
+}
+
+TEST_F(ActorLifecycleTest, ANewActorReplacesTheDyingOne) {
     actors.SetSpectator(42, true);
     actors.SetHealth(1, 0);
     actors.Remove(42);
-    assert(actors.Snapshot().size() == 1);
+    ASSERT_EQ(actors.Snapshot().size(), 1);
     spawn(2, 42);
-    assert(!actors.Snapshot().front().spectator);
-    assert(actors.Count() == 1 && actors.Snapshot().front().runtimeId == 2);
+    EXPECT_FALSE(actors.Snapshot().front().spectator);
+    EXPECT_EQ(actors.Count(), 1);
+    EXPECT_EQ(actors.Snapshot().front().runtimeId, 2);
     actors.SetHealth(2, 0);
     actors.SetHealth(2, 10);
     actors.Remove(42);
-    assert(actors.Count() == 0);
+    EXPECT_EQ(actors.Count(), 0);
+}
+
+TEST_F(ActorLifecycleTest, CorpsesStayForTheirDeathAnimation) {
+    SimClock::EnterVirtual();
 
     for (int id = 1; id <= 128; ++id) {
         spawn(id, id);
@@ -38,22 +54,31 @@ int main() {
         actors.Remove(id);
     }
     SimClock::Advance(1099);
-    assert(actors.Snapshot().size() == 128);
+    ASSERT_EQ(actors.Snapshot().size(), 128);
     SimClock::Advance(2);
-    assert(actors.Snapshot().empty());
+    EXPECT_TRUE(actors.Snapshot().empty());
+}
+
+TEST_F(ActorLifecycleTest, MovingAwayMeansRespawned) {
+    SimClock::EnterVirtual();
 
     // A player that moves away has respawned, unless the server already removed it.
     spawn(1, 42);
     actors.SetHealth(1, 0);
-    assert(actors.Snapshot().front().dying);
+    EXPECT_TRUE(actors.Snapshot().front().dying);
     actors.Move(1, {9, 3, 3}, 0, 0, 0, true);
-    assert(!actors.Snapshot().front().dying);
+    EXPECT_FALSE(actors.Snapshot().front().dying);
     actors.SetHealth(1, 0);
     actors.Remove(42);
     actors.Move(1, {1, 3, 3}, 0, 0, 0, true);
-    assert(actors.Snapshot().size() == 1 && actors.Snapshot().front().dying);
+    ASSERT_EQ(actors.Snapshot().size(), 1);
+    EXPECT_TRUE(actors.Snapshot().front().dying);
     SimClock::Advance(1101);
-    assert(actors.Snapshot().empty());
+    EXPECT_TRUE(actors.Snapshot().empty());
+}
+
+TEST_F(ActorLifecycleTest, CollectedItemsFlyToTheViewer) {
+    SimClock::EnterVirtual();
 
     actors.SetViewer(999, {4, 0, 0});
     for (int id = 1; id <= 128; ++id) {
@@ -63,16 +88,21 @@ int main() {
     }
     SimClock::Advance(80);
     const auto items = actors.Snapshot();
-    assert(items.size() == 128);
+    EXPECT_EQ(items.size(), 128);
     for (const auto& item : items) {
-        assert(item.scale == 0.5f && item.pos.x == 1.0);
+        EXPECT_EQ(item.scale, 0.5f);
+        EXPECT_EQ(item.pos.x, 1.0);
     }
     actors.RemoveRuntime(1);
     spawn(1, 1000);
     SimClock::Advance(81);
-    assert(actors.Snapshot().size() == 1 && actors.Snapshot().front().uniqueId == 1000);
+    ASSERT_EQ(actors.Snapshot().size(), 1);
+    EXPECT_EQ(actors.Snapshot().front().uniqueId, 1000);
     actors.Clear();
-    assert(actors.Snapshot().empty());
+    EXPECT_TRUE(actors.Snapshot().empty());
+}
+
+TEST_F(ActorLifecycleTest, FindsTheNearestBoss) {
     const auto checkBosses = [&] {
         std::vector<uint64_t> expected;
         actors.Visit([&](const auto& actor) {
@@ -81,9 +111,9 @@ int main() {
             }
         });
         const auto boss = actors.nearestBoss({}, 256);
-        assert(boss.has_value() == !expected.empty());
+        EXPECT_EQ(boss.has_value(), !expected.empty());
         if (boss) {
-            assert(boss->runtimeId == expected.back());
+            EXPECT_EQ(boss->runtimeId, expected.back());
         }
     };
     const auto add = [&](int id, const char* type) {
@@ -93,8 +123,8 @@ int main() {
     add(1, "minecraft:wither");
     checkBosses();
     actors.SetHealth(1, 150);
-    assert(actors.nearestBoss({256, 0, 0}, 256)->progress == 0.5f);
-    assert(!actors.nearestBoss({257, 0, 0}, 256));
+    EXPECT_EQ(actors.nearestBoss({256, 0, 0}, 256)->progress, 0.5f);
+    EXPECT_FALSE(actors.nearestBoss({257, 0, 0}, 256));
     add(2, "minecraft:ender_dragon");
     checkBosses();
     for (int i = 3; i < 512; ++i) {
@@ -108,14 +138,20 @@ int main() {
     perlin::entity::LocalActor local;
     local.type = "minecraft:wither";
     const auto localId = perlin::entity::kLocalActorIdBase;
-    assert(actors.UpsertLocalActor(localId, local));
+    EXPECT_TRUE(actors.UpsertLocalActor(localId, local));
     checkBosses();
     local.type = "minecraft:cow";
-    assert(actors.UpsertLocalActor(localId, local));
+    EXPECT_TRUE(actors.UpsertLocalActor(localId, local));
     actors.RemoveRuntime(1);
     checkBosses();
     actors.Clear();
     checkBosses();
+}
+
+TEST_F(ActorLifecycleTest, ReusedSnapshotSlotsAreClean) {
+    const auto add = [&](int id, const char* type) {
+        actors.AddEntity(id, id, type, {}, 0, 0, 0, 0, 1, 0, 0, 0, true);
+    };
 
     // A reused snapshot slot keeps nothing of the actor that was in it.
     std::vector<perlin::entity::Entity> slots;
@@ -125,27 +161,48 @@ int main() {
         actors.SetBoundingBox(1, 1, 1);
         actors.SetProperty(1, "test:key", 1);
         actors.Snapshot(slots);
-        assert(slots.size() == 1 && slots[0].boxSent && slots[0].javaEdition && slots[0].props.size() == 1);
-        assert((slots[0].fuseTicks == 80) == (slots[0].type == "minecraft:tnt"));
-        assert(slots[0].arrowStopped == (slots[0].type == "minecraft:arrow"));
+        ASSERT_EQ(slots.size(), 1);
+        EXPECT_TRUE(slots[0].boxSent);
+        EXPECT_TRUE(slots[0].javaEdition);
+        EXPECT_EQ(slots[0].props.size(), 1);
+        EXPECT_EQ((slots[0].fuseTicks == 80), (slots[0].type == "minecraft:tnt"));
+        EXPECT_EQ(slots[0].arrowStopped, (slots[0].type == "minecraft:arrow"));
         actors.Clear();
         actors.AddEntity(2, 2, "minecraft:cow", {}, 0, 0, 0, 0, 1, 0, 0, 0);
         actors.Snapshot(slots);
         const auto& cow = slots[0];
-        assert(slots.size() == 1 && cow.runtimeId == 2 && cow.fuseTicks == -1 && !cow.arrowStopped);
-        assert(cow.arrowShakeTicks == 0 && !cow.boxSent && cow.boxWidth == -1 && !cow.javaEdition);
-        assert(cow.props.empty() && cow.onGround && !cow.ticked);
+        EXPECT_EQ(slots.size(), 1);
+        EXPECT_EQ(cow.runtimeId, 2);
+        EXPECT_EQ(cow.fuseTicks, -1);
+        EXPECT_FALSE(cow.arrowStopped);
+        EXPECT_EQ(cow.arrowShakeTicks, 0);
+        EXPECT_FALSE(cow.boxSent);
+        EXPECT_EQ(cow.boxWidth, -1);
+        EXPECT_FALSE(cow.javaEdition);
+        EXPECT_TRUE(cow.props.empty());
+        EXPECT_TRUE(cow.onGround);
+        EXPECT_FALSE(cow.ticked);
         actors.Clear();
     }
+}
+
+TEST_F(ActorLifecycleTest, ReusedLocalActorsAreClean) {
+    SimClock::EnterVirtual();
+    perlin::entity::LocalActor local;
+    const auto localId = perlin::entity::kLocalActorIdBase;
+
+    // A reused snapshot slot keeps nothing of the actor that was in it.
+    std::vector<perlin::entity::Entity> slots;
     local.type = "minecraft:tnt";
     local.variables = {{"test", 1.f}};
-    assert(actors.UpsertLocalActor(localId, local));
+    EXPECT_TRUE(actors.UpsertLocalActor(localId, local));
     actors.SetFlags(localId, 1);
     local.type = "minecraft:cow";
     local.variables.clear();
-    assert(actors.UpsertLocalActor(localId, local));
+    EXPECT_TRUE(actors.UpsertLocalActor(localId, local));
     actors.Snapshot(slots);
-    assert(slots.size() == 1 && slots[0].localOnly && slots[0].flags == 0);
-    assert(slots[0].molangVariables.empty());
-    SimClock::ExitVirtual();
+    ASSERT_EQ(slots.size(), 1);
+    EXPECT_TRUE(slots[0].localOnly);
+    EXPECT_EQ(slots[0].flags, 0);
+    EXPECT_TRUE(slots[0].molangVariables.empty());
 }

@@ -4,6 +4,7 @@
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/systems/text/McFont.hpp"
 
+#include <gtest/gtest.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -15,16 +16,6 @@ namespace perlin::entity::orig {
         struct BedCube {
             float o[3], s[3], uv[2];
         };
-
-        const BedCube kBedCubes[] = {
-            {{0, 0, 0}, {16, 32, 6}, {0, 0}}, {{13, 29, 6}, {3, 3, 3}, {12, 38}},
-            {{0, 29, 6}, {3, 3, 3}, {0, 38}}, {{13, 0, 6}, {3, 3, 3}, {12, 44}},
-            {{0, 0, 6}, {3, 3, 3}, {0, 44}},
-        };
-
-        const char* const kDyeNames[] = {"white", "orange", "magenta", "light_blue", "yellow", "lime",
-                                         "pink",  "gray",   "silver",  "cyan",       "purple", "blue",
-                                         "brown", "green",  "red",     "black"};
 
         struct WrappedLine {
             std::string text;
@@ -592,34 +583,29 @@ namespace perlin::entity::orig {
 
 namespace pe = perlin::entity;
 namespace {
-    int failures = 0;
-    void Fail(const char* what, int seed) {
-        if (failures++ < 10)
-            std::fprintf(stderr, "MISMATCH %s (seed %d)\n", what, seed);
-    }
     bool Same(const std::vector<perlin::UiVertex>& a, const std::vector<perlin::UiVertex>& b) {
         return a.size() == b.size() &&
                (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(perlin::UiVertex)) == 0);
     }
 
-    void CheckChestCracks() {
+    TEST(BlockEntityMeshes, ChestCracks) {
         pe::BlockEntityDraw chest;
         chest.kind = pe::BlockEntityDraw::Kind::Model;
         const glm::ivec3 pos(128, 64, -32);
         chest.origin = pos;
         chest.model = pe::BlockEntityModel::Chest;
         pe::MeshBatch closed, open, adjacent;
-        if (!pe::BuildChestCrackMesh({chest}, pos, closed) || closed.vertices.size() != 72 ||
-            pe::BuildChestCrackMesh({chest}, pos + glm::ivec3(1, 0, 0), adjacent))
-            Fail("single chest body, lid, latch and neighbour", 0);
+        ASSERT_TRUE(pe::BuildChestCrackMesh({chest}, pos, closed));
+        EXPECT_EQ(closed.vertices.size(), 72) << "body, lid and latch";
+        EXPECT_FALSE(pe::BuildChestCrackMesh({chest}, pos + glm::ivec3(1, 0, 0), adjacent));
         chest.lid = 1;
-        if (!pe::BuildChestCrackMesh({chest}, pos, open) || open.vertices.size() != closed.vertices.size() ||
-            Same(open.vertices, closed.vertices))
-            Fail("open chest pose", 0);
-        else
-            for (size_t i = 0; i < open.vertices.size(); ++i)
-                if (open.vertices[i].u != closed.vertices[i].u || open.vertices[i].v != closed.vertices[i].v)
-                    Fail("cracks move with the lid", 0);
+        ASSERT_TRUE(pe::BuildChestCrackMesh({chest}, pos, open));
+        ASSERT_EQ(open.vertices.size(), closed.vertices.size());
+        EXPECT_FALSE(Same(open.vertices, closed.vertices));
+        for (size_t i = 0; i < open.vertices.size(); ++i) {
+            EXPECT_EQ(open.vertices[i].u, closed.vertices[i].u) << "cracks move with the lid";
+            EXPECT_EQ(open.vertices[i].v, closed.vertices[i].v);
+        }
 
         chest.model = pe::BlockEntityModel::DoubleChest;
         chest.lid = 0;
@@ -629,16 +615,20 @@ namespace {
             chest.yaw = 90.0f * direction++;
             for (const auto& target : {pos, pos + step}) {
                 pe::MeshBatch half;
-                if (!pe::BuildChestCrackMesh({chest}, target, half) || half.vertices.size() != 60)
-                    Fail("double chest has no internal seam", direction);
-                for (const auto& v : half.vertices)
-                    if (v.x < -0.003f || v.x > 1.003f || v.z < -0.003f || v.z > 1.003f)
-                        Fail("cracks confined to mined half", direction);
+                SCOPED_TRACE(direction);
+                EXPECT_TRUE(pe::BuildChestCrackMesh({chest}, target, half));
+                EXPECT_EQ(half.vertices.size(), 60) << "a double chest has no internal seam";
+                for (const auto& v : half.vertices) {
+                    EXPECT_GE(v.x, -0.003f) << "cracks stay on the mined half";
+                    EXPECT_LE(v.x, 1.003f);
+                    EXPECT_GE(v.z, -0.003f);
+                    EXPECT_LE(v.z, 1.003f);
+                }
             }
         }
     }
 
-    bool gObf = false;
+    bool obfuscated = false;
     std::string RandText(std::mt19937& g) {
         static const char* const pieces[] = {"Hello",
                                              "World",
@@ -656,13 +646,13 @@ namespace {
         std::string s;
         const int n = static_cast<int>(g() % 5);
         for (int i = 0; i < n; i++)
-            s += (gObf && g() % 3 == 0) ? "\xc2\xa7"
-                                          "kobf"
-                                        : pieces[g() % (sizeof(pieces) / sizeof(*pieces))];
+            s += (obfuscated && g() % 3 == 0) ? "\xc2\xa7"
+                                                "kobf"
+                                              : pieces[g() % (sizeof(pieces) / sizeof(*pieces))];
         return s;
     }
 
-    void CheckBlockNames() {
+    TEST(BlockEntityMeshes, BlockNames) {
         using Model = pe::BlockEntityModel;
         for (const auto& [model, name] :
              {std::pair{Model::WitherSkeletonSkull, "minecraft:wither_skeleton_skull"},
@@ -686,22 +676,18 @@ namespace {
             draw.model = model;
             draw.patterns = {{"textures/entity/banner/banner_cross", 3}};
             const auto batches = pe::BuildBlockEntityBatches({draw}, {});
-            if (batches.models.empty())
-                Fail("block model without a batch", static_cast<int>(model));
+            EXPECT_FALSE(batches.models.empty()) << name;
             for (const auto& [texture, batch] : batches.models)
-                if (std::string_view(batch.block) != name)
-                    Fail("block name for shader packs", static_cast<int>(model));
+                EXPECT_EQ(std::string_view(batch.block), name) << static_cast<int>(model);
         }
     }
 }
 
-int main() {
-    CheckChestCracks();
-    CheckBlockNames();
+TEST(BlockEntityMeshes, MatchTheReference) {
     perlin::ui::McFont::Instance().UseBuiltin();
-    long compared = 0, nonEmptyBeds = 0, nonEmptySkulls = 0, nonEmptyText = 0;
+    long nonEmptyBeds = 0, nonEmptySkulls = 0, nonEmptyText = 0;
     for (int seed = 1; seed <= 400; seed++) {
-        gObf = seed > 300;
+        obfuscated = seed > 300;
         std::mt19937 g(static_cast<uint32_t>(seed));
         auto rf = [&](float lo, float hi) {
             return lo + (hi - lo) * static_cast<float>(g() % 10001) / 10000.0f;
@@ -733,6 +719,7 @@ int main() {
             draws.push_back(std::move(d));
         }
         for (int mode = 0; mode < 4; mode++) {
+            SCOPED_TRACE("seed " + std::to_string(seed) + " mode " + std::to_string(mode));
             pe::BlockEntityScene sc;
             sc.camera = glm::dvec3(rf(-30, 30), rf(0, 30), rf(-30, 30));
             perlin::Frustum fr{};
@@ -768,44 +755,37 @@ int main() {
             }
             auto want = pe::orig::Run(draws, sc, sc.signTextAvailable ? 1u : 0u);
             auto got = pe::BuildBlockEntityBatches(draws, sc);
-            compared++;
             {
                 auto wi = want.beds.begin();
                 auto gi = got.beds.begin();
-                if (want.beds.size() != got.beds.size())
-                    Fail("bed count", seed);
+                EXPECT_EQ(want.beds.size(), got.beds.size());
                 for (; wi != want.beds.end() && gi != got.beds.end(); ++wi, ++gi) {
-                    if (wi->first != gi->first)
-                        Fail("bed key/order", seed);
-                    if (!Same(wi->second.first, gi->second.vertices) ||
-                        wi->second.second != gi->second.indices)
-                        Fail("bed mesh", seed);
-                    if (sc.packLit && want.light[&wi->second.first] != gi->second.light)
-                        Fail("bed light", seed);
-                    if (!sc.packLit && !gi->second.light.empty())
-                        Fail("bed light nonpack", seed);
+                    EXPECT_EQ(wi->first, gi->first);
+                    EXPECT_TRUE(Same(wi->second.first, gi->second.vertices));
+                    EXPECT_EQ(wi->second.second, gi->second.indices);
+                    if (sc.packLit)
+                        EXPECT_TRUE(want.light[&wi->second.first] == gi->second.light);
+                    else
+                        EXPECT_TRUE(gi->second.light.empty());
                     nonEmptyBeds += !gi->second.vertices.empty();
                 }
             }
             {
-                if (want.skulls.size() != got.models.size())
-                    Fail("skull count", seed);
+                EXPECT_EQ(want.skulls.size(), got.models.size());
                 auto wi = want.skulls.begin();
                 auto gi = got.models.begin();
                 for (; wi != want.skulls.end() && gi != got.models.end(); ++wi, ++gi) {
-                    if (wi->first != gi->first)
-                        Fail("skull key", seed);
-                    if (wi->second.overlay != gi->second.overlay)
-                        Fail("skull overlay", seed);
-                    if (!Same(wi->second.v, gi->second.vertices) || wi->second.i != gi->second.indices)
-                        Fail("skull mesh", seed);
-                    if (sc.packLit && want.light[&wi->second.v] != gi->second.light)
-                        Fail("skull light", seed);
+                    EXPECT_EQ(wi->first, gi->first);
+                    EXPECT_EQ(wi->second.overlay, gi->second.overlay);
+                    EXPECT_TRUE(Same(wi->second.v, gi->second.vertices));
+                    EXPECT_EQ(wi->second.i, gi->second.indices);
+                    if (sc.packLit)
+                        EXPECT_TRUE(want.light[&wi->second.v] == gi->second.light);
                     nonEmptySkulls += !gi->second.vertices.empty();
                 }
             }
             const auto textSame = [&] {
-                if (!gObf)
+                if (!obfuscated)
                     return Same(want.text.first, got.text.vertices);
                 if (want.text.first.size() != got.text.vertices.size())
                     return false;
@@ -817,40 +797,32 @@ int main() {
                 }
                 return true;
             };
-            if (!textSame() || want.text.second != got.text.indices) {
-                if (failures < 3)
-                    std::fprintf(stderr, "text: orig v=%zu i=%zu new v=%zu i=%zu mode=%d\n",
-                                 want.text.first.size(), want.text.second.size(), got.text.vertices.size(),
-                                 got.text.indices.size(), mode);
-                if (failures < 3)
-                    for (size_t q = 0; q < want.text.first.size() && q < got.text.vertices.size(); q++)
-                        if (std::memcmp(&want.text.first[q], &got.text.vertices[q],
-                                        sizeof(perlin::UiVertex)) != 0) {
-                            const auto& a = want.text.first[q];
-                            const auto& b = got.text.vertices[q];
-                            std::fprintf(stderr, "v%zu orig %g %g %g %08x %g %g | new %g %g %g %08x %g %g\n",
-                                         q, a.x, a.y, a.z, a.abgr, a.u, a.v, b.x, b.y, b.z, b.abgr, b.u, b.v);
-                            break;
-                        }
-                Fail("text mesh", seed);
-            }
-            if (sc.packLit && want.light[&want.text.first] != got.text.light)
-                Fail("text light", seed);
+            EXPECT_TRUE(textSame());
+            EXPECT_EQ(want.text.second, got.text.indices);
+            if (sc.packLit)
+                EXPECT_TRUE(want.light[&want.text.first] == got.text.light);
             nonEmptyText += !got.text.vertices.empty();
         }
     }
-    {
-        std::vector<pe::BlockEntityDraw> one(1);
-        one[0].kind = pe::BlockEntityDraw::Kind::Sign;
-        one[0].front = "text";
-        pe::BlockEntityScene sc;
-        sc.signTextAvailable = true;
-        const auto none = pe::BuildBlockEntityBatches(one, sc);
-        if (!none.text.vertices.empty())
-            Fail("text built without a font", 0);
-    }
+    EXPECT_NE(nonEmptyBeds, 0);
+    EXPECT_NE(nonEmptySkulls, 0);
+    EXPECT_NE(nonEmptyText, 0);
+}
+
+TEST(BlockEntityMeshes, SignTextNeedsAFont) {
+    std::vector<pe::BlockEntityDraw> one(1);
+    one[0].kind = pe::BlockEntityDraw::Kind::Sign;
+    one[0].front = "text";
+    pe::BlockEntityScene sc;
+    sc.signTextAvailable = true;
+    const auto none = pe::BuildBlockEntityBatches(one, sc);
+    EXPECT_TRUE(none.text.vertices.empty());
+}
+
+TEST(BlockEntityMeshes, OpenShulkerBoxesReachTowardsTheirFace) {
     for (int face = 0; face < 6; ++face)
         for (float lid : {0.0f, 1.0f}) {
+            SCOPED_TRACE(testing::Message() << "face " << face << " lid " << lid);
             std::vector<pe::BlockEntityDraw> box(1);
             box[0].kind = pe::BlockEntityDraw::Kind::Model;
             box[0].model = pe::BlockEntityModel::ShulkerBox;
@@ -859,10 +831,7 @@ int main() {
             box[0].color = 8;
             const auto batches = pe::BuildBlockEntityBatches(box, {});
             const auto mesh = batches.models.find("textures/entity/shulker/shulker_silver");
-            if (mesh == batches.models.end()) {
-                Fail("shulker box texture", face);
-                continue;
-            }
+            ASSERT_NE(mesh, batches.models.end());
             glm::vec3 lo(9), hi(-9);
             for (const auto& v : mesh->second.vertices) {
                 lo = glm::min(lo, glm::vec3(v.x, v.y, v.z));
@@ -873,20 +842,15 @@ int main() {
             const glm::vec3 reach = kOut[face] * lid * 0.5f;
             const glm::vec3 wantLo = glm::min(reach, glm::vec3(0)),
                             wantHi = 1.0f + glm::max(reach, glm::vec3(0));
-            if (glm::any(glm::greaterThan(glm::abs(lo - wantLo), glm::vec3(0.001f))) ||
-                glm::any(glm::greaterThan(glm::abs(hi - wantHi), glm::vec3(0.001f))))
-                Fail("an open shulker box reaches half a block towards its face", face);
+            for (int axis = 0; axis < 3; ++axis) {
+                EXPECT_NEAR(lo[axis], wantLo[axis], 0.001f);
+                EXPECT_NEAR(hi[axis], wantHi[axis], 0.001f);
+            }
         }
-    if (std::string(pe::BedBlockName(0)) != "minecraft:white_bed" ||
-        std::string(pe::BedBlockName(15)) != "minecraft:black_bed" ||
-        pe::BedTextureName(8) != "bed_silver.png")
-        Fail("name helpers", 0);
-    std::printf(
-        "block_entity_meshes_difftest: %ld scenes compared, nonEmpty beds=%ld skulls=%ld text=%ld, failures=%d\n",
-        compared, nonEmptyBeds, nonEmptySkulls, nonEmptyText, failures);
-    if (nonEmptyBeds == 0 || nonEmptySkulls == 0 || nonEmptyText == 0) {
-        std::fprintf(stderr, "test is vacuous\n");
-        return 1;
-    }
-    return failures ? 1 : 0;
+}
+
+TEST(BlockEntityMeshes, BedNames) {
+    EXPECT_EQ(std::string(pe::BedBlockName(0)), "minecraft:white_bed");
+    EXPECT_EQ(std::string(pe::BedBlockName(15)), "minecraft:black_bed");
+    EXPECT_EQ(pe::BedTextureName(8), "bed_silver.png");
 }

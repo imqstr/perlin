@@ -1,5 +1,6 @@
 #include "client/systems/audio/MovementSounds.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -138,11 +139,10 @@ namespace {
         };
     }
 
-    int failures = 0;
     long steps = 0;
 }
 
-int main() {
+TEST(MovementSounds, MovementEventsMatchTheReference) {
     std::mt19937 rng(1234);
     const char* names[] = {"minecraft:stone", "minecraft:grass", "minecraft:air",
                            "minecraft:glass", "minecraft:wool",  "minecraft:mute"};
@@ -197,17 +197,13 @@ int main() {
             steps++;
         }
         eventsSeen += static_cast<long>(orec.events.size());
-        if (orec.events != nrec.events) {
-            failures++;
-            std::printf("trial %d: movement events differ (%zu vs %zu)\n", trial, orec.events.size(),
-                        nrec.events.size());
-        }
+        EXPECT_EQ(orec.events, nrec.events) << "trial " << trial << ": movement events differ ("
+                                            << orec.events.size() << " vs " << nrec.events.size() << ")";
     }
-    if (eventsSeen < 1000) {
-        failures++;
-        std::printf("too few movement events generated: %ld\n", eventsSeen);
-    }
+    EXPECT_GE(eventsSeen, 1000) << "too few movement events generated";
+}
 
+TEST(MovementSounds, MusicMatchesTheReference) {
     for (unsigned seed = 1; seed <= 20; seed++) {
         orig::Music om{std::mt19937(seed)};
         std::mt19937 nr(seed);
@@ -230,11 +226,9 @@ int main() {
             });
             steps++;
         }
-        if (olog != nlog || olog.empty()) {
-            failures++;
-            std::printf("seed %u: music sequences differ (%zu vs %zu)\n", seed, olog.size(), nlog.size());
-        }
+        EXPECT_EQ(olog, nlog) << "seed " << seed << ": music sequences differ (" << olog.size() << " vs "
+                              << nlog.size() << ")";
+        EXPECT_FALSE(olog.empty()) << "seed " << seed << ": music sequences differ (" << olog.size() << " vs "
+                                   << nlog.size();
     }
-    std::printf("%ld steps, %ld movement events, %d failures\n", steps, eventsSeen, failures);
-    return failures ? 1 : 0;
 }

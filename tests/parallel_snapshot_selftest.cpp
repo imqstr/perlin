@@ -1,36 +1,41 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/actor/EntityTracker.hpp"
 #include "util/ThreadPool.hpp"
-#include <cassert>
 
-int main() {
-    using namespace perlin;
+#include <gtest/gtest.h>
+
+using namespace perlin;
+
+class ParallelSnapshotTest : public testing::Test {
+protected:
+    ParallelSnapshotTest() {
+        for (int i = 1; i <= 2048; ++i)
+            add(i);
+    }
     entity::EntityTracker tracker;
-    ThreadPool pool(3);
+    ThreadPool pool{3};
     std::vector<entity::Entity> serial, parallel;
-    const auto add = [&](int i) {
+    void add(int i) {
         tracker.AddPlayer(i, i, "id" + std::to_string(i), "Player " + std::to_string(i), {i, 64, 0}, 0, 0, 0,
                           0, "minecraft:diamond_sword");
         tracker.SetPropertyText(i, "test:name", std::to_string(i));
-    };
-    const auto compare = [&] {
+    }
+    void compare() {
         tracker.Snapshot(serial);
         tracker.Snapshot(parallel, &pool);
-        assert(serial.size() == parallel.size());
+        ASSERT_EQ(serial.size(), parallel.size());
         for (size_t i = 0; i < serial.size(); ++i) {
             const auto& a = serial[i];
             const auto& b = parallel[i];
-            assert(a.runtimeId == b.runtimeId && a.uuid == b.uuid && a.name == b.name);
-            assert(a.pos == b.pos && a.mainHand == b.mainHand);
-            assert(a.propText.at("test:name") == b.propText.at("test:name"));
+            EXPECT_EQ(a.runtimeId, b.runtimeId);
+            EXPECT_EQ(a.uuid, b.uuid);
+            EXPECT_EQ(a.name, b.name);
+            EXPECT_EQ(a.pos, b.pos);
+            EXPECT_EQ(a.mainHand, b.mainHand);
+            EXPECT_EQ(a.propText.at("test:name"), b.propText.at("test:name"));
         }
-    };
-    for (int i = 1; i <= 2048; ++i)
-        add(i);
+    }
     std::vector<entity::CollisionActor> collision;
-    const auto checkCollision = [&] {
+    void checkCollision() {
         for (bool mobs : {false, true}) {
             tracker.SnapshotCollision(collision, mobs);
             auto actors = tracker.Snapshot();
@@ -39,13 +44,18 @@ int main() {
                 entity::CollisionActor current;
                 if (!entity::CopyCollisionActor(e, current, mobs))
                     continue;
-                assert(n < collision.size() && collision[n].runtimeId == current.runtimeId);
-                assert(collision[n].pos == current.pos && collision[n].boxHeight == current.boxHeight);
+                ASSERT_LT(n, collision.size());
+                EXPECT_EQ(collision[n].runtimeId, current.runtimeId);
+                EXPECT_EQ(collision[n].pos, current.pos);
+                EXPECT_EQ(collision[n].boxHeight, current.boxHeight);
                 ++n;
             }
-            assert(n == collision.size());
+            EXPECT_EQ(n, collision.size());
         }
-    };
+    }
+};
+
+TEST_F(ParallelSnapshotTest, MatchesTheSerialSnapshot) {
     compare();
     checkCollision();
     tracker.SetFlags(5, entity::flag::Stackable);

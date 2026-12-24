@@ -1,24 +1,18 @@
 #include "client/systems/renderer/gpu/passes/RecentSkinJobs.hpp"
+#include <gtest/gtest.h>
 #include <array>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <deque>
 #include <random>
 #include <vector>
 
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
-            std::abort();                                                                                    \
-        }                                                                                                    \
-    } while (0)
-struct Slice {
-    const uint8_t* data = nullptr;
-    uint64_t offset = 0;
-};
-int main() {
+namespace {
+    struct Slice {
+        const uint8_t* data = nullptr;
+        uint64_t offset = 0;
+    };
+}
+TEST(SkinPalette, ReusesRecentPalettesOnly) {
     perlin::gpu::RecentBonePalettes<Slice> cache;
     perlin::gpu::SkinPoseBytes poses;
     std::mt19937 rng(74129);
@@ -44,9 +38,9 @@ int main() {
             auto found = match.slice;
             if (found.data) {
                 ++hits;
-                CHECK(std::memcmp(found.data, bytes.data(), bytes.size()) == 0);
-                CHECK(found.offset < ring.size());
-                CHECK(ring[found.offset] == bytes);
+                EXPECT_EQ(std::memcmp(found.data, bytes.data(), bytes.size()), 0);
+                EXPECT_LT(found.offset, ring.size());
+                EXPECT_EQ(ring[found.offset], bytes);
             } else {
                 uploaded += bytes.size();
                 ring.push_back(bytes);
@@ -56,17 +50,21 @@ int main() {
         }
         cache.Reset();
         poses.Reset();
-        CHECK(!cache.Find(poses, palettes[0].data(), palettes[0].size()).slice.data);
+        EXPECT_FALSE(cache.Find(poses, palettes[0].data(), palettes[0].size()).slice.data);
     }
+    EXPECT_GT(hits, 0);
+    EXPECT_LT(uploaded, original);
+}
+
+TEST(SkinPalette, RemembersTheMappedCopy) {
+    perlin::gpu::RecentBonePalettes<Slice> cache;
+    perlin::gpu::SkinPoseBytes poses;
     std::array<uint8_t, 64> cpu{}, mapped{};
     cpu.fill(11);
     mapped.fill(11);
     const auto offset = poses.Append(cpu.data(), cpu.size());
     cache.Remember({mapped.data(), 0}, offset, cpu.size());
     mapped.fill(99);
-    CHECK(cache.Find(poses, cpu.data(), cpu.size()).slice.data == mapped.data());
-    CHECK(!cache.Find(poses, mapped.data(), mapped.size()).slice.data);
-    CHECK(hits > 0 && uploaded < original);
-    std::printf("100000 frame-local palette requests: %llu hits; %llu -> %llu uploaded bytes\n",
-                (unsigned long long)hits, (unsigned long long)original, (unsigned long long)uploaded);
+    EXPECT_EQ(cache.Find(poses, cpu.data(), cpu.size()).slice.data, mapped.data());
+    EXPECT_FALSE(cache.Find(poses, mapped.data(), mapped.size()).slice.data);
 }

@@ -1,28 +1,22 @@
 #include "client/systems/renderer/gpu/passes/RecentSkinJobs.hpp"
+#include <gtest/gtest.h>
 #include <array>
-#include <cstdio>
-#include <cstdlib>
 #include <random>
 #include <vector>
 
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
-            std::abort();                                                                                    \
-        }                                                                                                    \
-    } while (0)
 using namespace perlin::gpu;
-struct Params {
-    uint32_t outBase, count, tint, flat;
-};
-struct Job {
-    uint32_t skin;
-    Params params;
-    std::array<uint8_t, 64> bones;
-    bool valid;
-};
-int main() {
+namespace {
+    struct Params {
+        uint32_t outBase, count, tint, flat;
+    };
+    struct Job {
+        uint32_t skin;
+        Params params;
+        std::array<uint8_t, 64> bones;
+        bool valid;
+    };
+}
+TEST(SkinHistory, ReusesUnchangedJobsOnly) {
     SkinResultHistory<Params> history;
     SkinPoseBytes next;
     std::mt19937 rng(19721);
@@ -60,11 +54,11 @@ int main() {
                 if (old.valid && old.skin == j.skin &&
                     std::memcmp(&old.params, &j.params, sizeof(Params)) == 0 && old.bones == j.bones)
                     expected = true;
-            CHECK(match == expected);
-            CHECK(!history.Matches(j.skin, j.params, j.bones.data(), j.bones.size() - 1));
+            EXPECT_EQ(match, expected);
+            EXPECT_FALSE(history.Matches(j.skin, j.params, j.bones.data(), j.bones.size() - 1));
             auto shifted = j.params;
             shifted.outBase += 1;
-            CHECK(!history.Matches(j.skin, shifted, j.bones.data(), j.bones.size()));
+            EXPECT_FALSE(history.Matches(j.skin, shifted, j.bones.data(), j.bones.size()));
             j.valid = match || rng() % 37 != 0; // Dispatch can fail.
             ++jobs;
             hits += match;
@@ -90,7 +84,5 @@ int main() {
             previous.clear();
         } // Abandoned/resized frame.
     }
-    CHECK(hits > jobs / 2);
-    std::printf("%llu exact pose history decisions; %llu reusable results (modeled)\n",
-                (unsigned long long)jobs, (unsigned long long)hits);
+    EXPECT_GT(hits, jobs / 2);
 }

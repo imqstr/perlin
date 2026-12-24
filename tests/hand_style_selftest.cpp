@@ -3,23 +3,14 @@
 #include "client/systems/hand/JavaHandPose.hpp"
 #include "client/systems/hand/PoseMath.hpp"
 
+#include <gtest/gtest.h>
 #include <cmath>
-#include <cstdio>
 #include <functional>
 
 using namespace perlin;
 using namespace perlin::hand;
 
 namespace {
-    int checks = 0, failures = 0;
-
-    void check(bool condition, const char* behaviour) {
-        ++checks;
-        if (!condition) {
-            ++failures;
-            std::printf("FAIL: %s\n", behaviour);
-        }
-    }
 
     ui::HudItem stack(const char* name) {
         ui::HudItem item;
@@ -56,135 +47,140 @@ namespace {
         return true;
     }
 
-    void itemLooks() {
-        check(kindOf("minecraft:bow") == ItemKind::Bow && kindOf("minecraft:filled_map") == ItemKind::Map,
-              "an item is known by its identifier");
-        check(kindOf("minecraft:bread") == ItemKind::Food && kindOf("minecraft:stone") == ItemKind::Plain,
-              "food is known by the food table");
-        check(kindOf("minecraft:skull", 4) == ItemKind::Skull &&
-                  kindOf("minecraft:skull", 5) == ItemKind::Plain,
-              "the dragon head is not a skull in the hand");
+    TEST(HandStyle, ItemLooks) {
+        EXPECT_EQ(kindOf("minecraft:bow"), ItemKind::Bow) << "an item is known by its identifier";
+        EXPECT_EQ(kindOf("minecraft:filled_map"), ItemKind::Map);
+        EXPECT_EQ(kindOf("minecraft:bread"), ItemKind::Food) << "food is known by the food table";
+        EXPECT_EQ(kindOf("minecraft:stone"), ItemKind::Plain);
+        EXPECT_EQ(kindOf("minecraft:skull", 4), ItemKind::Skull)
+            << "the dragon head is not a skull in the hand";
+        EXPECT_EQ(kindOf("minecraft:skull", 5), ItemKind::Plain);
         const ItemLook sword = itemLook("foo:big_sword", 0);
-        check(sword.tool && sword.sword && !sword.rod, "a sword of a server pack is held like a sword");
-        check(itemLook("minecraft:iron_pickaxe", 0).tool && !itemLook("minecraft:iron_pickaxe", 0).sword,
-              "a pickaxe is a tool and cannot block");
-        check(itemLook("minecraft:fishing_rod", 0).rod, "a fishing rod points forwards");
-        check(itemLook("minecraft:iron_spear", 0).spear && !itemLook("foo:odd_spear", 0).spear &&
-                  kindOf("foo:odd_spear") == ItemKind::Spear,
-              "only the game's own spears have a timing");
+        EXPECT_TRUE(sword.tool) << "a sword of a server pack is held like a sword";
+        EXPECT_TRUE(sword.sword);
+        EXPECT_FALSE(sword.rod);
+        EXPECT_TRUE(itemLook("minecraft:iron_pickaxe", 0).tool) << "a pickaxe is a tool and cannot block";
+        EXPECT_FALSE(itemLook("minecraft:iron_pickaxe", 0).sword);
+        EXPECT_TRUE(itemLook("minecraft:fishing_rod", 0).rod) << "a fishing rod points forwards";
+        EXPECT_TRUE(itemLook("minecraft:iron_spear", 0).spear) << "only the game's own spears have a timing";
+        EXPECT_FALSE(itemLook("foo:odd_spear", 0).spear);
+        EXPECT_EQ(kindOf("foo:odd_spear"), ItemKind::Spear);
         for (const char* name :
              {"minecraft:shield", "minecraft:trident", "minecraft:crossbow", "minecraft:spyglass",
               "minecraft:goat_horn", "minecraft:brush", "minecraft:stone_spear"}) {
-            check(itemLook(name, 0).afterJava189(), "newer items have no Java 1.8.9 pose");
+            EXPECT_TRUE(itemLook(name, 0).afterJava189()) << "newer items have no Java 1.8.9 pose";
         }
         for (const char* name : {"minecraft:bow", "minecraft:filled_map", "minecraft:zombie_head",
                                  "minecraft:apple", "minecraft:stone"}) {
-            check(!itemLook(name, 0).afterJava189(), "older items have a Java 1.8.9 pose");
+            EXPECT_FALSE(itemLook(name, 0).afterJava189()) << "older items have a Java 1.8.9 pose";
         }
     }
 
-    void bedrockUse() {
+    TEST(HandStyle, BedrockUse) {
         TickIn in = holding(bedrockRules, "minecraft:bow", "minecraft:shield");
         in.usePressed = true;
-        check(!use(in).drawing, "a press that the session did not accept draws nothing");
+        EXPECT_FALSE(use(in).drawing) << "a press that the session did not accept draws nothing";
         in.useTicks = 0;
-        check(use(in).drawing, "an accepted press draws the bow");
+        EXPECT_TRUE(use(in).drawing) << "an accepted press draws the bow";
         in.usePressed = false;
-        check(!use(in).drawing, "a released button lowers the bow");
-        check(!use(in).shieldRaised, "the shield rests while standing");
+        EXPECT_FALSE(use(in).drawing) << "a released button lowers the bow";
+        EXPECT_FALSE(use(in).shieldRaised) << "the shield rests while standing";
         in.sneaking = true;
-        check(use(in).shieldRaised, "sneaking raises the shield of either hand");
+        EXPECT_TRUE(use(in).shieldRaised) << "sneaking raises the shield of either hand";
 
         for (const char* name : {"minecraft:brush", "minecraft:goat_horn", "minecraft:iron_spear"}) {
             TickIn tool = holding(bedrockRules, name);
             tool.usePressed = true;
             tool.useTicks = 3;
-            check(use(tool).drawing, "Bedrock poses its own tools in use");
+            EXPECT_TRUE(use(tool).drawing) << "Bedrock poses its own tools in use";
         }
         TickIn scope = holding(bedrockRules, "minecraft:spyglass");
         scope.usePressed = true;
         scope.useTicks = 0;
-        check(use(scope).scoping && !use(scope).drawing, "a spyglass shows the scope");
+        EXPECT_TRUE(use(scope).scoping) << "a spyglass shows the scope";
+        EXPECT_FALSE(use(scope).drawing);
 
         TickIn crossbow = holding(bedrockRules, "minecraft:crossbow");
-        check(use(crossbow, 25).drawing, "a finished draw is held until the server loads the crossbow");
-        check(!use(crossbow, 5).drawing, "an interrupted draw is lowered at once");
-        check(!use(crossbow, 40).drawing, "a crossbow that is never loaded is lowered");
+        EXPECT_TRUE(use(crossbow, 25).drawing)
+            << "a finished draw is held until the server loads the crossbow";
+        EXPECT_FALSE(use(crossbow, 5).drawing) << "an interrupted draw is lowered at once";
+        EXPECT_FALSE(use(crossbow, 40).drawing) << "a crossbow that is never loaded is lowered";
         crossbow.main.crossbow.projectile = CrossbowState::Projectile::Arrow;
-        check(!use(crossbow, 25).drawing, "the loaded crossbow ends the draw");
+        EXPECT_FALSE(use(crossbow, 25).drawing) << "the loaded crossbow ends the draw";
     }
 
-    void twoHandsUse() {
+    TEST(HandStyle, TwoHandsUse) {
         TickIn in = holding(bedrockTwoHandsRules, "minecraft:stone", "minecraft:shield");
         in.sneaking = true;
         in.useTicks = 0;
-        check(!use(in).shieldRaised, "with two hands sneaking does not raise the shield");
+        EXPECT_FALSE(use(in).shieldRaised) << "with two hands sneaking does not raise the shield";
         in.useOff = true;
-        check(use(in).shieldRaised, "with two hands the used shield is raised");
+        EXPECT_TRUE(use(in).shieldRaised) << "with two hands the used shield is raised";
 
         in = holding(javaTwoHandsRules, "minecraft:diamond_sword", "minecraft:shield");
         in.usePressed = in.hasAmmo = true;
         in.useTicks = 0;
-        check(!use(in).swordRaised && !use(in).shieldRaised, "a modern Java sword does not block");
+        EXPECT_FALSE(use(in).swordRaised) << "a modern Java sword does not block";
+        EXPECT_FALSE(use(in).shieldRaised);
         in.useOff = true;
-        check(use(in).shieldRaised, "the off hand raises its shield");
+        EXPECT_TRUE(use(in).shieldRaised) << "the off hand raises its shield";
         in = holding(javaTwoHandsRules, "minecraft:brush");
         in.useTicks = 0;
-        check(!use(in).drawing, "Java has no pose for a brush in use");
+        EXPECT_FALSE(use(in).drawing) << "Java has no pose for a brush in use";
     }
 
-    void java189Use() {
+    TEST(HandStyle, Java189Use) {
         TickIn in = holding(java189Rules, "minecraft:diamond_sword");
         in.usePressed = in.hasAmmo = true;
-        check(use(in).swordRaised, "a 1.8.9 sword blocks while the button is held");
+        EXPECT_TRUE(use(in).swordRaised) << "a 1.8.9 sword blocks while the button is held";
         in.main = stack("minecraft:bow");
-        check(use(in).drawing, "a 1.8.9 bow draws while the button is held");
+        EXPECT_TRUE(use(in).drawing) << "a 1.8.9 bow draws while the button is held";
         in.hasAmmo = false;
-        check(!use(in).drawing, "a 1.8.9 bow needs an arrow");
+        EXPECT_FALSE(use(in).drawing) << "a 1.8.9 bow needs an arrow";
     }
 
-    void swings() {
+    TEST(HandStyle, Swings) {
         const ItemLook spear = itemLook("minecraft:netherite_spear", 0);
-        check(bedrockRules.swingTicks(spear) == 23 && bedrockRules.swingTicks({}) == 6,
-              "a Bedrock spear swings at its own speed");
-        check(java189Rules.swingTicks(spear) == 6, "every Java item swings at one speed");
+        EXPECT_EQ(bedrockRules.swingTicks(spear), 23) << "a Bedrock spear swings at its own speed";
+        EXPECT_EQ(bedrockRules.swingTicks({}), 6);
+        EXPECT_EQ(java189Rules.swingTicks(spear), 6) << "every Java item swings at one speed";
     }
 
-    void styles() {
-        check(chooseStyle(bedrockRules, true) == Style::Bedrock &&
-                  chooseStyle(bedrockTwoHandsRules, true) == Style::Bedrock,
-              "Bedrock animations draw the Bedrock hand");
-        check(chooseStyle(bedrockRules, false) == Style::Java189WithNewItems,
-              "Java animations keep a pose for the items that 1.8.9 lacks");
-        check(chooseStyle(java189Rules, false) == Style::Java189 &&
-                  chooseStyle(javaTwoHandsRules, false) == Style::JavaTwoHands,
-              "each Java version has its own hand");
-        check(chooseStyle(java189Rules, true) == Style::JavaOnBedrockArm &&
-                  chooseStyle(javaTwoHandsRules, true) == Style::JavaOnBedrockArm,
-              "Java items can move on the Bedrock arm");
+    TEST(HandStyle, Styles) {
+        EXPECT_EQ(chooseStyle(bedrockRules, true), Style::Bedrock)
+            << "Bedrock animations draw the Bedrock hand";
+        EXPECT_EQ(chooseStyle(bedrockTwoHandsRules, true), Style::Bedrock);
+        EXPECT_EQ(chooseStyle(bedrockRules, false), Style::Java189WithNewItems)
+            << "Java animations keep a pose for the items that 1.8.9 lacks";
+        EXPECT_EQ(chooseStyle(java189Rules, false), Style::Java189) << "each Java version has its own hand";
+        EXPECT_EQ(chooseStyle(javaTwoHandsRules, false), Style::JavaTwoHands);
+        EXPECT_EQ(chooseStyle(java189Rules, true), Style::JavaOnBedrockArm)
+            << "Java items can move on the Bedrock arm";
+        EXPECT_EQ(chooseStyle(javaTwoHandsRules, true), Style::JavaOnBedrockArm);
         anim::gFirstPersonStyle = 1;
-        check(chooseStyle(bedrockRules, true) == Style::Java189WithNewItems,
-              "a mod can ask for the Java hand");
+        EXPECT_EQ(chooseStyle(bedrockRules, true), Style::Java189WithNewItems)
+            << "a mod can ask for the Java hand";
         anim::gFirstPersonStyle = 2;
-        check(chooseStyle(bedrockRules, false) == Style::BedrockModdedArm &&
-                  chooseStyle(java189Rules, false) == Style::JavaOnModdedArm,
-              "a mod can ask for the Bedrock arm");
+        EXPECT_EQ(chooseStyle(bedrockRules, false), Style::BedrockModdedArm)
+            << "a mod can ask for the Bedrock arm";
+        EXPECT_EQ(chooseStyle(java189Rules, false), Style::JavaOnModdedArm);
         anim::gFirstPersonStyle = 0;
     }
 
-    void poses() {
+    TEST(HandStyle, Poses) {
         const glm::mat4 one(1.0f);
-        check(close(javaItem(one, {}), T(0.56f, -0.52f, -0.72f)), "a Java item rests at its place");
-        check(close(javaItem(one, {.equip = 1.0f}), T(0.56f, -1.12f, -0.72f)),
-              "a lowered item is off the screen");
-        check(close(javaItem(one, {.pointsAhead = true}),
-                    T(0.56f, -0.52f, -0.72f) * T(-0.641864f, 0.0f, 0.0f) * Ry(10.0f)),
-              "a loaded crossbow points ahead at rest");
-        check(close(javaItem(one, {.swing = 0.5f, .pointsAhead = true}), javaItem(one, {.swing = 0.5f})),
-              "a loaded crossbow swings like any item");
-        check(close(javaSpearUse(one, {}, "foo:odd_spear", 30.0f),
-                    javaSpearUse(one, {}, "minecraft:iron_spear", 30.0f)),
-              "a spear of a server pack moves like the iron one");
+        EXPECT_TRUE(close(javaItem(one, {}), T(0.56f, -0.52f, -0.72f))) << "a Java item rests at its place";
+        EXPECT_TRUE(close(javaItem(one, {.equip = 1.0f}), T(0.56f, -1.12f, -0.72f)))
+            << "a lowered item is off the screen";
+        EXPECT_TRUE(close(javaItem(one, {.pointsAhead = true}),
+                          T(0.56f, -0.52f, -0.72f) * T(-0.641864f, 0.0f, 0.0f) * Ry(10.0f)))
+            << "a loaded crossbow points ahead at rest";
+        EXPECT_TRUE(
+            close(javaItem(one, {.swing = 0.5f, .pointsAhead = true}), javaItem(one, {.swing = 0.5f})))
+            << "a loaded crossbow swings like any item";
+        EXPECT_TRUE(close(javaSpearUse(one, {}, "foo:odd_spear", 30.0f),
+                          javaSpearUse(one, {}, "minecraft:iron_spear", 30.0f)))
+            << "a spear of a server pack moves like the iron one";
 
         using Pose = std::function<glm::mat4(const Motion&)>;
         const Pose mirrored[]{
@@ -220,7 +216,8 @@ namespace {
             Motion motion{.swing = 0.3f, .equip = 0.2f, .right = true};
             const glm::mat4 right = pose(motion);
             motion.right = false;
-            check(close(pose(motion), kMirrorX * right * kMirrorX), "the left hand mirrors the right one");
+            EXPECT_TRUE(close(pose(motion), kMirrorX * right * kMirrorX))
+                << "the left hand mirrors the right one";
         }
 
         Java189Use drawing, eating, blocking;
@@ -228,22 +225,12 @@ namespace {
         eating.eatRemaining = 20.0f;
         blocking.swordRaised = true;
         for (const Java189Use& held : {drawing, eating, blocking}) {
-            check(close(java189Item(one, {.swing = 0.4f}, held), java189Item(one, {}, held)),
-                  "a 1.8.9 item in use does not swing");
-            check(!close(java189Item(one, {}, held), java189Item(one, {}, {})), "each use has its own pose");
+            EXPECT_TRUE(close(java189Item(one, {.swing = 0.4f}, held), java189Item(one, {}, held)))
+                << "a 1.8.9 item in use does not swing";
+            EXPECT_FALSE(close(java189Item(one, {}, held), java189Item(one, {}, {})))
+                << "each use has its own pose";
         }
-        check(!close(java189Item(one, {.swing = 0.4f}, {}), java189Item(one, {}, {})), "a 1.8.9 item swings");
+        EXPECT_FALSE(close(java189Item(one, {.swing = 0.4f}, {}), java189Item(one, {}, {})))
+            << "a 1.8.9 item swings";
     }
-}
-
-int main() {
-    itemLooks();
-    bedrockUse();
-    twoHandsUse();
-    java189Use();
-    swings();
-    styles();
-    poses();
-    std::printf("hand_style_selftest: %d checks, %d failures\n", checks, failures);
-    return failures == 0 ? 0 : 1;
 }

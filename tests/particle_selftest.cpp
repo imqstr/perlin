@@ -3,8 +3,8 @@
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/particle/TerrainTile.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -12,52 +12,50 @@
 namespace fs = std::filesystem;
 
 namespace {
-    int failures = 0;
 
-    void Check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            failures++;
-        }
-    }
-
-    void CheckTerrainTiles() {
+    TEST(Particle, TerrainTiles) {
         using perlin::particle::TerrainTileFor;
         using perlin::particle::DecodeBlockHit;
         for (int face = 0; face < 6; ++face) {
             const auto packed = DecodeBlockHit(2014, (face << 24) | 0xabcdef);
             const auto direct = DecodeBlockHit(3603 + face, -1456724);
-            Check(packed && packed->face == face && packed->runtimeId == 0xcdef, "packed hit face and ID");
-            Check(direct && direct->face == face && direct->runtimeId == -1456724, "full hit runtime ID");
+            ASSERT_TRUE(packed) << "packed hit face and ID";
+            EXPECT_EQ(packed->face, face);
+            EXPECT_EQ(packed->runtimeId, 0xcdef);
+            ASSERT_TRUE(direct) << "full hit runtime ID";
+            EXPECT_EQ(direct->face, face);
+            EXPECT_EQ(direct->runtimeId, -1456724);
         }
-        Check(!DecodeBlockHit(2014, 6 << 24) && !DecodeBlockHit(2001, 0), "reject invalid hit events");
+        EXPECT_FALSE(DecodeBlockHit(2014, 6 << 24)) << "reject invalid hit events";
+        EXPECT_FALSE(DecodeBlockHit(2001, 0));
         perlin::BlockAppearance grass;
         grass.top = 10;
         grass.side = 11;
         grass.bottom = 12;
         grass.overlayTile = 13;
         grass.overlayFrac = 1.0f;
-        Check(TerrainTileFor(grass, 1, true).tile == 10, "grass top face uses the top texture");
-        Check(TerrainTileFor(grass, 1, true).tintable, "grass top face takes the biome tint");
+        EXPECT_EQ(TerrainTileFor(grass, 1, true).tile, 10) << "grass top face uses the top texture";
+        EXPECT_TRUE(TerrainTileFor(grass, 1, true).tintable) << "grass top face takes the biome tint";
         for (int face : {2, 3, 4, 5}) {
-            Check(TerrainTileFor(grass, face, true).tile == 12, "grass side face uses dirt");
-            Check(!TerrainTileFor(grass, face, true).tintable, "grass side face is not tinted");
+            EXPECT_EQ(TerrainTileFor(grass, face, true).tile, 12) << "grass side face uses dirt";
+            EXPECT_FALSE(TerrainTileFor(grass, face, true).tintable) << "grass side face is not tinted";
         }
-        Check(TerrainTileFor(grass, 0, true).tile == 12, "grass bottom face uses dirt");
-        Check(!TerrainTileFor(grass, 0, true).tintable, "grass bottom face is not tinted");
-        Check(TerrainTileFor(grass, -1, true).tile == 10, "grass general texture stays the top");
+        EXPECT_EQ(TerrainTileFor(grass, 0, true).tile, 12) << "grass bottom face uses dirt";
+        EXPECT_FALSE(TerrainTileFor(grass, 0, true).tintable) << "grass bottom face is not tinted";
+        EXPECT_EQ(TerrainTileFor(grass, -1, true).tile, 10) << "grass general texture stays the top";
 
         const auto debris = perlin::particle::BedrockTerrainTile(grass, true);
-        Check(debris.tile == 12 && !debris.tintable, "Bedrock grass uses the uncoloured dirt texture");
+        EXPECT_EQ(debris.tile, 12) << "Bedrock grass uses the uncoloured dirt texture";
+        EXPECT_FALSE(debris.tintable);
 
         perlin::BlockAppearance log;
         log.top = 20;
         log.side = 21;
         log.bottom = 22;
-        Check(TerrainTileFor(log, 1, false).tile == 20, "log top face");
-        Check(TerrainTileFor(log, 0, false).tile == 22, "log bottom face");
-        Check(TerrainTileFor(log, 2, false).tile == 21, "log side face");
-        Check(TerrainTileFor(log, -1, false).tile == 21, "log general texture is the side");
+        EXPECT_EQ(TerrainTileFor(log, 1, false).tile, 20) << "log top face";
+        EXPECT_EQ(TerrainTileFor(log, 0, false).tile, 22) << "log bottom face";
+        EXPECT_EQ(TerrainTileFor(log, 2, false).tile, 21) << "log side face";
+        EXPECT_EQ(TerrainTileFor(log, -1, false).tile, 21) << "log general texture is the side";
 
         perlin::BlockAppearance furnace;
         furnace.top = 30;
@@ -65,23 +63,23 @@ namespace {
         furnace.bottom = 30;
         furnace.sideTile[0] = 32;
         furnace.sideTile[3] = 33;
-        Check(TerrainTileFor(furnace, 5, false).tile == 32, "east face uses its own texture");
-        Check(TerrainTileFor(furnace, 2, false).tile == 33, "north face uses its own texture");
-        Check(TerrainTileFor(furnace, 3, false).tile == 31, "south face falls back to the side");
-        Check(TerrainTileFor(furnace, 4, false).tile == 31, "west face falls back to the side");
+        EXPECT_EQ(TerrainTileFor(furnace, 5, false).tile, 32) << "east face uses its own texture";
+        EXPECT_EQ(TerrainTileFor(furnace, 2, false).tile, 33) << "north face uses its own texture";
+        EXPECT_EQ(TerrainTileFor(furnace, 3, false).tile, 31) << "south face falls back to the side";
+        EXPECT_EQ(TerrainTileFor(furnace, 4, false).tile, 31) << "west face falls back to the side";
 
         perlin::BlockAppearance topOnly;
         topOnly.top = 40;
-        Check(TerrainTileFor(topOnly, 3, false).tile == 40, "missing face texture falls back");
+        EXPECT_EQ(TerrainTileFor(topOnly, 3, false).tile, 40) << "missing face texture falls back";
     }
 }
 
-int main() {
-    CheckTerrainTiles();
-    const fs::path root = fs::temp_directory_path() / "perlin_particle_selftest";
-    fs::remove_all(root);
-    fs::create_directories(root / "particles");
-    std::ofstream(root / "particles" / "burst.json") << R"({
+class ParticleTest : public testing::Test {
+protected:
+    ParticleTest() {
+        fs::remove_all(root);
+        fs::create_directories(root / "particles");
+        std::ofstream(root / "particles" / "burst.json") << R"({
   "format_version": "1.10.0",
   "particle_effect": {
     "description": {
@@ -107,45 +105,56 @@ int main() {
     }
   }
 })";
-    std::ofstream(root / "particles" / "heart.json") << R"({
+        std::ofstream(root / "particles" / "heart.json") << R"({
       "particle_effect":{"description":{"identifier":"minecraft:heart_particle"},
       "components":{"minecraft:emitter_rate_manual":{"max_particles":1},
         "minecraft:particle_lifetime_expression":{"max_lifetime":1},
         "minecraft:particle_appearance_billboard":{"size":[0.1,0.1]}}}})";
-    std::ofstream(root / "particles" / "goo.json") << R"({
+        std::ofstream(root / "particles" / "goo.json") << R"({
       "particle_effect":{"description":{"identifier":"minecraft:sulfur_cube_goo"},
       "components":{"minecraft:emitter_rate_instant":{"num_particles":2},
         "minecraft:emitter_lifetime_once":{"active_time":0},
         "minecraft:particle_lifetime_expression":{"max_lifetime":1},
         "minecraft:particle_appearance_billboard":{"size":[0.1,0.1]}}}})";
+    }
+    const fs::path root = fs::temp_directory_path() / "perlin_particle_selftest";
+};
+
+TEST_F(ParticleTest, EmittersStartAndStop) {
     perlin::particle::DataParticles system;
     system.Configure({root.string()});
     system.ConfigureNow({});
-    Check(!system.Has("test:burst"), "switching profiles discards a pending pack scan");
+    EXPECT_FALSE(system.Has("test:burst")) << "switching profiles discards a pending pack scan";
     system.Configure({});
     system.ConfigureNow({root.string()});
-    Check(system.Has("test:burst"), "definition loaded");
-    Check(!system.Has("test:missing"), "missing definition");
-    Check(!system.SpawnBedrockEvent(2001, {}, 0), "block breaks stay on the terrain path");
-    Check(!system.SpawnBedrockEvent(0x4005, {}, 0), "missing smoke definition falls back");
-    Check(system.SpawnBedrockEvent(0x4000 + 101, {}, 0), "instant event selects its emitter");
+    EXPECT_TRUE(system.Has("test:burst")) << "definition loaded";
+    EXPECT_FALSE(system.Has("test:missing")) << "missing definition";
+    EXPECT_FALSE(system.SpawnBedrockEvent(2001, {}, 0)) << "block breaks stay on the terrain path";
+    EXPECT_FALSE(system.SpawnBedrockEvent(0x4005, {}, 0)) << "missing smoke definition falls back";
+    EXPECT_TRUE(system.SpawnBedrockEvent(0x4000 + 101, {}, 0)) << "instant event selects its emitter";
     system.Update(0.05f, {});
-    Check(system.Count() == 2, "zero-duration emitter fires its initial burst");
+    EXPECT_EQ(system.Count(), 2) << "zero-duration emitter fires its initial burst";
     system.Update(0.05f, {});
-    Check(system.Count() == 2, "zero-duration emitter does not repeat");
+    EXPECT_EQ(system.Count(), 2) << "zero-duration emitter does not repeat";
     system.Clear();
-    Check(system.SpawnBedrockEvent(0x4014, {10, 64, 10}, 0), "numeric heart event selects its emitter");
+    EXPECT_TRUE(system.SpawnBedrockEvent(0x4014, {10, 64, 10}, 0))
+        << "numeric heart event selects its emitter";
     system.Update(0.05f, {});
-    Check(system.Count() == 1, "manual event emits exactly once");
+    EXPECT_EQ(system.Count(), 1) << "manual event emits exactly once";
     system.Clear();
-    Check(system.Spawn("test:burst", {10, 64, 10}), "spawn");
+}
+
+TEST_F(ParticleTest, BurstMovesAndExpires) {
+    perlin::particle::DataParticles system;
+    system.ConfigureNow({root.string()});
+    EXPECT_TRUE(system.Spawn("test:burst", {10, 64, 10}));
     perlin::particle::DataWorld world;
     system.Update(0.05f, world);
-    Check(system.Count() == 12, "instant emitter count");
+    EXPECT_EQ(system.Count(), 12) << "instant emitter count";
     perlin::particle::CameraView view;
     std::vector<perlin::particle::CustomQuad> quads;
     system.Collect(view, world, quads);
-    Check(quads.size() == 12, "quad per particle");
+    ASSERT_EQ(quads.size(), 12) << "quad per particle";
     using Output = perlin::particle::DataParticles::Output;
     auto reused = quads;
     reused.emplace_back();
@@ -153,33 +162,44 @@ int main() {
     reused.front().blockLight = 15;
     reused.front().skyLight = 15;
     system.Collect(view, world, reused, Output::Replace);
-    Check(reused.size() == quads.size() && reused.front().texture == quads.front().texture &&
-              reused.front().blockLight == -1 && reused.front().skyLight == -1,
-          "replace stale frame data");
+    ASSERT_EQ(reused.size(), quads.size()) << "replace stale frame data";
+    EXPECT_EQ(reused.front().texture, quads.front().texture);
+    EXPECT_EQ(reused.front().blockLight, -1);
+    EXPECT_EQ(reused.front().skyLight, -1);
     system.Collect(view, world, reused);
-    Check(reused.size() == 2 * quads.size(), "default collection appends");
+    EXPECT_EQ(reused.size(), 2 * quads.size()) << "default collection appends";
     perlin::Frustum outside{};
     outside.planes[0][0] = 1;
     outside.planes[0][3] = -10000;
     view.frustum = &outside;
     std::vector<perlin::particle::CustomQuad> clipped;
     system.Collect(view, world, clipped);
-    Check(clipped.empty() && system.Count() == 12, "offscreen particles keep simulating");
+    EXPECT_TRUE(clipped.empty()) << "offscreen particles keep simulating";
+    EXPECT_EQ(system.Count(), 12);
     system.Collect(view, world, reused, Output::Replace);
-    Check(reused.empty(), "replace clears all culled quads");
+    EXPECT_TRUE(reused.empty()) << "replace clears all culled quads";
     view.frustum = nullptr;
-    Check(!quads.empty() && quads[0].texture == "textures/particle/test", "texture path");
-    Check(!quads.empty() && quads[0].blend == 2, "blend material");
+    ASSERT_FALSE(quads.empty()) << "texture path";
+    EXPECT_EQ(quads[0].texture, "textures/particle/test");
+    ASSERT_FALSE(quads.empty()) << "blend material";
+    EXPECT_EQ(quads[0].blend, 2);
     double radius = 0;
     for (const auto& q : quads)
         radius = std::max(radius, std::abs(q.centre.x - 10.0) + std::abs(q.centre.z - 10.0));
-    Check(radius > 0.1, "particles move outward");
+    EXPECT_GT(radius, 0.1) << "particles move outward";
     for (int i = 0; i < 20; i++)
         system.Update(0.05f, world);
-    Check(system.Count() == 0, "particles expire");
+    EXPECT_EQ(system.Count(), 0) << "particles expire";
     quads.clear();
     system.Collect(view, world, quads);
-    Check(quads.empty(), "no quads after expiry");
+    EXPECT_TRUE(quads.empty()) << "no quads after expiry";
+}
+
+TEST_F(ParticleTest, ConstantsMatchExpressions) {
+    perlin::particle::DataWorld world;
+    perlin::particle::CameraView view;
+    perlin::Frustum outside{};
+    outside.planes[0][0] = 1;
     // Identical effects, one using literals, one reading a zero-valued
     // expression. Exercise the constant fast paths and owner-index remapping.
     const std::string constant = R"({
@@ -211,29 +231,33 @@ int main() {
     for (int frame = 0; frame < 120; ++frame) {
         if (frame % 3 == 0) {
             const glm::dvec3 at(frame, 64, 10);
-            Check(fast.Spawn("test:constant", at), "constant spawn");
-            Check(reference.Spawn("test:dynamic", at), "dynamic spawn");
+            EXPECT_TRUE(fast.Spawn("test:constant", at));
+            EXPECT_TRUE(reference.Spawn("test:dynamic", at));
         }
         fast.Update(0.025f, world);
         reference.Update(0.025f, world);
-        Check(fast.Count() == reference.Count(), "constant particle count");
+        EXPECT_EQ(fast.Count(), reference.Count()) << "constant particle count";
         std::vector<perlin::particle::CustomQuad> a, b;
         // Sweep the same clip plane across fixed and expression-sized particles.
         outside.planes[0][3] = 6.0f - static_cast<float>(frame);
         view.frustum = frame % 2 ? &outside : nullptr;
         fast.Collect(view, world, a);
         reference.Collect(view, world, b);
-        Check(a.size() == b.size(), "constant quad count");
+        ASSERT_EQ(a.size(), b.size()) << "constant quad count";
         for (size_t j = 0; j < std::min(a.size(), b.size()); ++j) {
-            Check(a[j].centre == b[j].centre && a[j].right == b[j].right && a[j].up == b[j].up &&
-                      a[j].abgr == b[j].abgr && a[j].u0 == b[j].u0 && a[j].v0 == b[j].v0 &&
-                      a[j].u1 == b[j].u1 && a[j].v1 == b[j].v1 && a[j].texture == b[j].texture &&
-                      a[j].blend == b[j].blend && a[j].blockLight == b[j].blockLight &&
-                      a[j].skyLight == b[j].skyLight,
-                  "constant particle geometry and color equivalence");
+            EXPECT_EQ(a[j].centre, b[j].centre) << "constant particle geometry and color equivalence";
+            EXPECT_EQ(a[j].right, b[j].right);
+            EXPECT_EQ(a[j].up, b[j].up);
+            EXPECT_EQ(a[j].abgr, b[j].abgr);
+            EXPECT_EQ(a[j].u0, b[j].u0);
+            EXPECT_EQ(a[j].v0, b[j].v0);
+            EXPECT_EQ(a[j].u1, b[j].u1);
+            EXPECT_EQ(a[j].v1, b[j].v1);
+            EXPECT_EQ(a[j].texture, b[j].texture);
+            EXPECT_EQ(a[j].blend, b[j].blend);
+            EXPECT_EQ(a[j].blockLight, b[j].blockLight);
+            EXPECT_EQ(a[j].skyLight, b[j].skyLight);
         }
     }
     fs::remove_all(root);
-    std::printf(failures ? "particle_selftest FAILED\n" : "particle_selftest ok\n");
-    return failures ? 1 : 0;
 }

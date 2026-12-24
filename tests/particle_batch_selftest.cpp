@@ -4,10 +4,9 @@
 #include "TempDirectory.hpp"
 #include "client/systems/particle/DataParticles.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <bit>
-#include <chrono>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -16,13 +15,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-    int failures = 0;
-    void Check(bool ok, const std::string& what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what.c_str());
-            failures++;
-        }
-    }
 
     std::string Effect(const std::string& id, const std::string& suffix) {
         // `suffix` multiplies selected expressions by exactly one.
@@ -74,7 +66,7 @@ namespace {
     }
 }
 
-int main() {
+TEST(ParticleBatch, MatchesTheReference) {
     const perlin::test::TempDirectory temporary;
     const auto& root = temporary.Path();
     fs::create_directories(root / "particles");
@@ -84,41 +76,26 @@ int main() {
     perlin::particle::DataParticles batched, reference;
     batched.ConfigureNow({root.string()});
     reference.ConfigureNow({root.string()});
-    Check(batched.Has("test:batched") && reference.Has("test:reference"), "definitions load");
+    EXPECT_TRUE(batched.Has("test:batched")) << "definitions load";
+    EXPECT_TRUE(reference.Has("test:reference"));
     perlin::particle::DataWorld world;
     perlin::particle::CameraView view;
-    double batchedMs = 0, referenceMs = 0;
     for (int emitter = 0; emitter < 4; ++emitter) {
         const glm::dvec3 at(emitter * 3.0, 70, 0);
-        Check(batched.Spawn("test:batched", at, R"({"variable.extra": 2})"), "spawn batched");
-        Check(reference.Spawn("test:reference", at, R"({"variable.extra": 2})"), "spawn reference");
+        EXPECT_TRUE(batched.Spawn("test:batched", at, R"({"variable.extra": 2})"));
+        EXPECT_TRUE(reference.Spawn("test:reference", at, R"({"variable.extra": 2})"));
     }
     std::vector<perlin::particle::CustomQuad> a;
     for (int frame = 0; frame < 90; ++frame) {
-        auto t0 = std::chrono::steady_clock::now();
         batched.Update(1.0f / 60, world);
         std::vector<perlin::particle::CustomQuad> b;
         batched.Collect(view, world, a, perlin::particle::DataParticles::Output::Replace);
-        auto t1 = std::chrono::steady_clock::now();
         reference.Update(1.0f / 60, world);
         reference.Collect(view, world, b);
-        auto t2 = std::chrono::steady_clock::now();
-        batchedMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
-        referenceMs += std::chrono::duration<double, std::milli>(t2 - t1).count();
-        Check(batched.Count() == reference.Count(), "same particle count at frame " + std::to_string(frame));
-        Check(a.size() == b.size(), "same quad count at frame " + std::to_string(frame));
-        for (size_t i = 0; i < std::min(a.size(), b.size()); ++i)
-            if (!SameQuad(a[i], b[i])) {
-                Check(false, "quad " + std::to_string(i) + " differs at frame " + std::to_string(frame));
-                break;
-            }
-        if (failures > 5)
-            break;
+        EXPECT_EQ(batched.Count(), reference.Count()) << "frame " << frame;
+        ASSERT_EQ(a.size(), b.size()) << "frame " << frame;
+        for (size_t i = 0; i < a.size(); ++i)
+            ASSERT_TRUE(SameQuad(a[i], b[i])) << "quad " << i << " differs at frame " << frame;
     }
-    Check(batched.Count() > 500, "particles alive during the comparison");
-    std::printf("particle frames: batched %.2f ms, per-particle scopes %.2f ms\n", batchedMs, referenceMs);
-    if (failures)
-        return 1;
-    std::printf("particle_batch_selftest passed\n");
-    return 0;
+    EXPECT_GT(batched.Count(), 500) << "particles alive during the comparison";
 }
