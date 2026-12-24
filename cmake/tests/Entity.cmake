@@ -1,4 +1,5 @@
 perlin_test_program(perlin_entity_tests SOURCES
+    tests/entity/body_seams_selftest.cpp
     tests/entity/skin_lifetime_selftest.cpp
     tests/entity/skin_palette_selftest.cpp
     tests/entity/skin_history_selftest.cpp

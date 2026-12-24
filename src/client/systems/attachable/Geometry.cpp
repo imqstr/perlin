@@ -10,6 +10,7 @@
 #include <iterator>
 #include <limits>
 #include <functional>
+#include <string_view>
 
 namespace perlin::attachable {
     namespace {
@@ -913,10 +914,49 @@ namespace perlin::attachable {
         }
     }
 
+    namespace {
+        // Models put the faces of the torso, the arms and the legs in one plane, where depth cannot order them.
+        struct Seam {
+            glm::vec3 grow{0.0f}, turn{0.0f};
+        };
+
+        Seam SeamOf(std::string_view bone) {
+            constexpr glm::vec3 torsoGrow(0.02f), legGrow(0.0f, 0.0f, -0.03f), legTurn(0.0f, 0.35f, 0.15f);
+            for (const std::string_view part : {"body", "jacket", "bodyarmor", "belt"})
+                if (bone == part)
+                    return {torsoGrow, glm::vec3(0.0f)};
+            for (const std::string_view part : {"leg", "pants", "boot", "sock"}) {
+                if (bone.starts_with("right") && bone.substr(5).starts_with(part))
+                    return {legGrow, legTurn};
+                if (bone.starts_with("left") && bone.substr(4).starts_with(part))
+                    return {legGrow, -legTurn};
+            }
+            return {};
+        }
+
+        void KeepApart(std::vector<Quad>& quads, const glm::vec3& joint, const Seam& seam) {
+            if (quads.empty() || seam.grow == glm::vec3(0.0f))
+                return;
+            glm::vec3 lo = quads.front().p[0], hi = lo;
+            for (const Quad& q : quads)
+                for (const glm::vec3& p : q.p) {
+                    lo = glm::min(lo, p);
+                    hi = glm::max(hi, p);
+                }
+            const glm::vec3 middle = (lo + hi) * 0.5f;
+            const glm::mat3 turn(EulerZYX(seam.turn));
+            for (Quad& q : quads)
+                for (glm::vec3& p : q.p)
+                    p = joint + turn * (p + glm::sign(p - middle) * seam.grow - joint);
+        }
+    }
+
     void BuildSkin(const Geometry& g, bool mirrorTextures, std::vector<SkinVertex>& out,
                    std::vector<SkinBox>& boxes, BoxLayout layout) {
         out.clear();
         boxes.assign(g.bones.size(), SkinBox{});
+        const bool twoLegs = std::ranges::contains(g.bones, std::string_view("leftleg"), &Bone::name) &&
+                             std::ranges::contains(g.bones, std::string_view("rightleg"), &Bone::name);
         std::vector<Quad> quads;
         const glm::mat4 identity(1.0f);
         for (size_t i = 0; i < g.bones.size(); i++) {
@@ -937,6 +977,8 @@ namespace perlin::attachable {
             }
             for (const Quad& vq : b.voxels)
                 quads.push_back(vq);
+            if (twoLegs)
+                KeepApart(quads, b.pivot, SeamOf(b.name));
             SkinBox& box = boxes[i];
             for (const Quad& q : quads)
                 for (int k = 0; k < 4; k++) {
