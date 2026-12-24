@@ -261,12 +261,15 @@ namespace perlin::attachable {
         };
         readMap("textures", e.textures);
         readMap("geometry", e.geometries);
+        // Worn pieces hide the player's own layer below them.
+        const Json* scripts = desc->Find("scripts");
+        e.worn = scripts && scripts->Find("parent_setup") && !text.contains("main_hand");
         if (vanilla) {
             e.ok = true;
             return &e;
         }
         readMap("animations", e.animations);
-        if (const Json* scripts = desc->Find("scripts")) {
+        if (scripts) {
             const auto readScripts = [&](const char* key, std::vector<std::shared_ptr<Expr>>& dest) {
                 if (const Json* l = scripts->Find(key); l && l->IsArray())
                     for (const Json& s : l->ArrayOrEmpty())
@@ -354,8 +357,17 @@ namespace perlin::attachable {
         return serverFiles.contains(identifier);
     }
 
+    bool Attachables::IsWorn(const std::string& identifier) {
+        const Entry* entry = Load(identifier);
+        return entry && entry->worn;
+    }
+
+    bool Attachables::HasHeldModel(const std::string& identifier) {
+        return HasMounted(identifier) && !IsWorn(identifier);
+    }
+
     bool Attachables::HasOwnModel(const std::string& identifier) {
-        const Entry* pack = HasMounted(identifier) ? Load(identifier) : nullptr;
+        const Entry* pack = HasHeldModel(identifier) ? Load(identifier) : nullptr;
         if (!pack || !pack->mounted)
             return false;
         const Entry* game = Load(identifier, true);

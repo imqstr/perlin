@@ -649,7 +649,7 @@ namespace perlin {
         if (!pass.settings.attachables)
             return false;
         attachables.Configure(uiAssets.VanillaRoot());
-        if (!attachables.HasMounted(item.name))
+        if (!attachables.HasHeldModel(item.name))
             return false;
 
         attachable::ItemState state;
@@ -982,9 +982,9 @@ namespace perlin {
                                         std::shared_ptr<attachable::Attachables::Instance>& instance,
                                         attachable::Frame& out) {
         const ItemKind kind = itemLook(state.identifier, 0).kind;
-        if (kind == ItemKind::Shield)
-            return false;
         attachables.Configure(uiAssets.VanillaRoot());
+        if (kind == ItemKind::Shield || attachables.IsWorn(state.identifier))
+            return false;
         if (state.using_ && kind == ItemKind::Bow) {
             const float pull = state.usedTicks / 20.0f;
             state.animationFrame = pull >= 0.9f ? 3 : pull >= 0.65f ? 2 : 1;
@@ -1073,7 +1073,7 @@ namespace perlin {
         case ItemKind::Spyglass:
             return true;
         default:
-            return hand.item.Empty() || (settings.attachables && attachables.HasMounted(hand.item.name));
+            return hand.item.Empty() || (settings.attachables && attachables.HasHeldModel(hand.item.name));
         }
     }
 

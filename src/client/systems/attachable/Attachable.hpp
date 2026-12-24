@@ -59,6 +59,9 @@ namespace perlin::attachable {
         bool PrepareServerIndex();
         bool Has(const std::string& identifier);
         bool HasMounted(const std::string& identifier);
+        // Made to be worn. In the hand such an item is its icon.
+        bool IsWorn(const std::string& identifier);
+        bool HasHeldModel(const std::string& identifier);
         // A pack brings another model for the item, not a copy of the game's own definition.
         bool HasOwnModel(const std::string& identifier);
         struct Instance;
@@ -70,7 +73,7 @@ namespace perlin::attachable {
 
     private:
         struct Entry {
-            bool mounted = false, ok = false;
+            bool mounted = false, ok = false, worn = false;
             std::string identifier, name;
             std::map<std::string, std::string> textures, geometries, animations;
             std::vector<std::shared_ptr<molang::Expr>> initialize, preAnimation;

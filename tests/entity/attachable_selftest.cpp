@@ -259,6 +259,31 @@ TEST(Attachable, KnowsAPackThatOnlyCopiesTheGame) {
     ServerPacks::Instance().Clear();
 }
 
+TEST(Attachable, ShowsWornPiecesAsIconsInTheHand) {
+    test::TempDirectory directory;
+    const auto define = [&](const std::string& item, const std::string& scripts) {
+        EXPECT_TRUE(file::Write(directory.Path() / "attachables" / (item + ".json"),
+                                R"({"minecraft:attachable": {"description": {"identifier": "test:)" + item +
+                                    R"(", "geometry": {"default": "geometry.test"}, "scripts": )" + scripts +
+                                    "}}}"));
+    };
+    define("boots", R"({"parent_setup": "variable.boot_layer_visible = 0.0;"})");
+    define("hat", R"({"parent_setup": "variable.helmet_layer_visible = 0.0;",
+                      "animate": [{"hold": "c.item_slot == 'main_hand'"}]})");
+    define("gun", R"({"animate": ["hold"]})");
+    ServerPacks::Instance().AddDirectory(directory.Path().string());
+    attachable::Attachables items([](const std::string&, Texture&) {
+        return false;
+    });
+    EXPECT_TRUE(items.HasMounted("test:boots"));
+    EXPECT_FALSE(items.HasHeldModel("test:boots"));
+    EXPECT_FALSE(items.HasOwnModel("test:boots"));
+    EXPECT_TRUE(items.HasHeldModel("test:hat")) << "a hat that has a pose for the hand";
+    EXPECT_TRUE(items.HasOwnModel("test:gun"));
+    EXPECT_FALSE(items.HasHeldModel("test:other"));
+    ServerPacks::Instance().Clear();
+}
+
 class AttachableTest : public testing::Test {
 protected:
     AttachableTest() {
