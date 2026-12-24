@@ -15,6 +15,21 @@
 #include <unordered_set>
 
 namespace perlin::jshader::transform {
+    size_t FindMatch(const std::string& text, std::string_view literal, const std::regex& expression,
+                     std::smatch& match, size_t from) {
+        size_t at = text.find(literal, from);
+        while (at != std::string::npos) {
+            const auto flags =
+                at == 0 ? std::regex_constants::match_continuous
+                        : std::regex_constants::match_continuous | std::regex_constants::match_prev_avail;
+            if (std::regex_search(text.begin() + static_cast<std::ptrdiff_t>(at), text.end(), match,
+                                  expression, flags))
+                break;
+            at = text.find(literal, at + 1);
+        }
+        return at;
+    }
+
     int TypeSlots(const std::string& type) {
         if (type == "mat2" || type == "mat2x2" || type == "mat2x3" || type == "mat2x4")
             return 2;
@@ -31,12 +46,13 @@ namespace perlin::jshader::transform {
         if (depth > 4)
             return 0;
         static const std::regex kBlock(R"(\bstruct\s+(\w+)\s*\{([^}]*)\})");
-        for (auto it = std::sregex_iterator(source.begin(), source.end(), kBlock);
-             it != std::sregex_iterator(); ++it) {
-            if ((*it)[1].str() != name)
+        std::smatch block;
+        for (size_t at = FindMatch(source, "struct", kBlock, block); at != std::string::npos;
+             at = FindMatch(source, "struct", kBlock, block, at + static_cast<size_t>(block.length(0)))) {
+            if (block[1].str() != name)
                 continue;
             int total = 0;
-            std::stringstream members((*it)[2].str());
+            std::stringstream members(block[2].str());
             std::string decl;
             while (std::getline(members, decl, ';')) {
                 std::istringstream words(decl);
@@ -108,11 +124,12 @@ namespace perlin::jshader::transform {
             return out;
         }
         static const std::regex kBlock(R"(\bstruct\s+(\w+)\s*\{([^}]*)\})");
-        for (auto it = std::sregex_iterator(source.begin(), source.end(), kBlock);
-             it != std::sregex_iterator(); ++it) {
-            if ((*it)[1].str() != type)
+        std::smatch block;
+        for (size_t at = FindMatch(source, "struct", kBlock, block); at != std::string::npos;
+             at = FindMatch(source, "struct", kBlock, block, at + static_cast<size_t>(block.length(0)))) {
+            if (block[1].str() != type)
                 continue;
-            std::string body = StripGlslComments((*it)[2].str());
+            std::string body = StripGlslComments(block[2].str());
             std::stringstream members(body);
             std::string decl;
             while (std::getline(members, decl, ';')) {

@@ -29,7 +29,6 @@ namespace perlin::jshader {
         return decls;
     }
 
-
     namespace {
         struct TessInterface {
             std::string output, input;
@@ -39,7 +38,8 @@ namespace perlin::jshader {
                                TessInterface& result, std::string& error) {
             const bool arrayOutput = producer.stage == Stage::TessControl;
             const bool arrayInput = consumer.stage == Stage::TessControl ||
-                                    consumer.stage == Stage::TessEvaluation || consumer.stage == Stage::Geometry;
+                                    consumer.stage == Stage::TessEvaluation ||
+                                    consumer.stage == Stage::Geometry;
             struct Entry {
                 const InterfaceVar* var;
                 int location;
@@ -157,7 +157,7 @@ namespace perlin::jshader {
             static const std::regex declaration(R"(\blayout\s*\(([^)]*)\)\s*(in|out)\s*;)");
             std::smatch match;
             bool topology = false;
-            while (std::regex_search(body, match, declaration)) {
+            for (size_t at; (at = FindMatch(body, "layout", declaration, match)) != std::string::npos;) {
                 const std::string fields = StripSpace(match[1].str());
                 if (stage == Stage::TessControl && match[2] == "out" && fields == "vertices=3")
                     topology = true;
@@ -168,7 +168,7 @@ namespace perlin::jshader {
                         topology = topology || token == "triangles";
                 }
                 layout += match[0].str() + "\n";
-                body.erase(static_cast<size_t>(match.position()), static_cast<size_t>(match.length()));
+                body.erase(at, static_cast<size_t>(match.length()));
             }
             if (!topology) {
                 error = "tessellation requires 3 control outputs and a triangle evaluation domain";
@@ -187,7 +187,8 @@ namespace perlin::jshader {
         const bool multiStage = program.tessellated || program.geometryEnabled;
         if (geometry && (program.tessellated || !geometry->ok || geometry->text.empty() ||
                          vertexSource.text.empty() || fragmentSource.text.empty())) {
-            program.error = "geometry requires explicit valid vertex/geometry/fragment sources (no combined tessellation yet)";
+            program.error =
+                "geometry requires explicit valid vertex/geometry/fragment sources (no combined tessellation yet)";
             return program;
         }
         if (!vertexSource.ok || !fragmentSource.ok) {
@@ -315,9 +316,11 @@ namespace perlin::jshader {
                 has(program.fragment.inputs, "isWater", "float") &&
                 has(program.fragment.inputs, "isStainedGlass", "float")) {
                 std::erase_if(program.fragment.inputs, [&](const InterfaceVar& v) {
-                    if (v.type != "float" || has(outputs, v.name.c_str(), "float")) return false;
+                    if (v.type != "float" || has(outputs, v.name.c_str(), "float"))
+                        return false;
                     if (v.name == "isWater") {
-                        geometryFragmentCompatibility += "#define isWater float(mcEntity == 8.0 || mcEntity == 9.0)\n";
+                        geometryFragmentCompatibility +=
+                            "#define isWater float(mcEntity == 8.0 || mcEntity == 9.0)\n";
                         return true;
                     }
                     if (v.name == "invalidForVolume") {
@@ -347,8 +350,10 @@ namespace perlin::jshader {
                     return program;
                 }
             if (!LinkTessInterface(program.vertex, program.tessControl, vertexControl, program.error) ||
-                !LinkTessInterface(program.tessControl, program.tessEvaluation, controlEvaluation, program.error) ||
-                !LinkTessInterface(program.tessEvaluation, program.fragment, evaluationFragment, program.error))
+                !LinkTessInterface(program.tessControl, program.tessEvaluation, controlEvaluation,
+                                   program.error) ||
+                !LinkTessInterface(program.tessEvaluation, program.fragment, evaluationFragment,
+                                   program.error))
                 return program;
         }
 
@@ -775,12 +780,13 @@ namespace perlin::jshader {
             static const std::regex declaration(R"(\blayout\s*\(([^)]*)\)\s*(in|out)\s*;)");
             std::smatch match;
             bool triangles = false, strip = false;
-            while (std::regex_search(body, match, declaration)) {
+            for (size_t at; (at = FindMatch(body, "layout", declaration, match)) != std::string::npos;) {
                 const std::string fields = StripSpace(match[1].str());
                 triangles = triangles || (match[2] == "in" && fields == "triangles");
-                strip = strip || (match[2] == "out" && fields.contains("triangle_strip") && fields.contains("max_vertices="));
+                strip = strip || (match[2] == "out" && fields.contains("triangle_strip") &&
+                                  fields.contains("max_vertices="));
                 layout += match[0].str() + "\n";
-                body.erase(static_cast<size_t>(match.position()), static_cast<size_t>(match.length()));
+                body.erase(at, static_cast<size_t>(match.length()));
             }
             if (!triangles || !strip) {
                 program.error = "geometry currently requires triangle input and triangle-strip output";
@@ -798,8 +804,10 @@ namespace perlin::jshader {
             // Convert at each emitted vertex, not in the vertex shader or after
             // the geometry main, because user code works in GL clip space.
             prelude += "void iris_emit_vertex() { vec4 saved = gl_Position;\n";
-            if (options.flipVertexY) prelude += "gl_Position.y = -gl_Position.y;\n";
-            if (options.zeroToOneDepth) prelude += "gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n";
+            if (options.flipVertexY)
+                prelude += "gl_Position.y = -gl_Position.y;\n";
+            if (options.zeroToOneDepth)
+                prelude += "gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n";
             prelude += "EmitVertex(); gl_Position = saved; }\n#define EmitVertex iris_emit_vertex\n";
             const std::string structs = HoistStructs(body);
             r.glsl = "#version 450\n" + layout + structs + vertexControl.input + evaluationFragment.output +
@@ -878,12 +886,12 @@ namespace perlin::jshader {
                 R"(\bshared\s+(?:(?:highp|mediump|lowp|precise)\s+)*\w+\s+(\w+)\s*((?:\[[^\]\[;]*\]\s*)+);)");
             std::map<std::string, int> arrays;
             std::vector<std::pair<size_t, size_t>> decls;
-            for (auto it = std::sregex_iterator(body.begin(), body.end(), decl); it != std::sregex_iterator();
-                 ++it) {
-                const std::string dims = (*it)[2].str();
-                arrays[(*it)[1].str()] = static_cast<int>(std::ranges::count(dims, '['));
-                decls.emplace_back(static_cast<size_t>(it->position(0)),
-                                   static_cast<size_t>(it->position(0) + it->length(0)));
+            std::smatch match;
+            for (size_t at = FindMatch(body, "shared", decl, match); at != std::string::npos;
+                 at = FindMatch(body, "shared", decl, match, decls.back().second)) {
+                const std::string dims = match[2].str();
+                arrays[match[1].str()] = static_cast<int>(std::ranges::count(dims, '['));
+                decls.emplace_back(at, at + static_cast<size_t>(match.length(0)));
             }
             if (arrays.empty())
                 return body;
@@ -910,20 +918,20 @@ namespace perlin::jshader {
         const std::string& text = r.glsl;
         std::smatch m;
         static const std::regex local(R"(local_size_([xyz])\s*=\s*([0-9]+))");
-        for (auto it = std::sregex_iterator(text.begin(), text.end(), local); it != std::sregex_iterator();
-             ++it) {
-            const int axis = (*it)[1].str()[0] - 'x';
-            out.localSize[axis] = static_cast<uint32_t>(std::max(1, std::atoi((*it)[2].str().c_str())));
+        for (size_t at = FindMatch(text, "local_size_", local, m); at != std::string::npos;
+             at = FindMatch(text, "local_size_", local, m, at + static_cast<size_t>(m.length(0)))) {
+            const int axis = m[1].str()[0] - 'x';
+            out.localSize[axis] = static_cast<uint32_t>(std::max(1, std::atoi(m[2].str().c_str())));
         }
         static const std::regex groups(
             R"(const\s+ivec3\s+workGroups\s*=\s*ivec3\s*\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*\))");
         static const std::regex render(
             R"(const\s+vec2\s+workGroupsRender\s*=\s*vec2\s*\(\s*([0-9.eE+-]+)\s*,\s*([0-9.eE+-]+)\s*\))");
-        if (std::regex_search(text, m, groups)) {
+        if (FindMatch(text, "const", groups, m) != std::string::npos) {
             out.fixedGroups = true;
             for (int a = 0; a < 3; a++)
                 out.workGroups[a] = static_cast<uint32_t>(std::atoi(m[a + 1].str().c_str()));
-        } else if (std::regex_search(text, m, render)) {
+        } else if (FindMatch(text, "const", render, m) != std::string::npos) {
             out.workGroupsRender[0] = static_cast<float>(std::atof(m[1].str().c_str()));
             out.workGroupsRender[1] = static_cast<float>(std::atof(m[2].str().c_str()));
         }

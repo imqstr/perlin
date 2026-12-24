@@ -103,15 +103,15 @@ namespace perlin::jshader::transform {
             return glsl;
         std::string out;
         size_t last = 0;
-        for (auto it = std::sregex_iterator(glsl.begin(), glsl.end(), re); it != std::sregex_iterator();
-             ++it) {
-            const std::smatch& m = *it;
+        std::smatch m;
+        for (size_t at = FindMatch(glsl, "layout", re, m); at != std::string::npos;
+             at = FindMatch(glsl, "layout", re, m, last)) {
             std::string layout = m[1].str();
             if (!layout.contains("set"))
                 layout = "set = 3, " + layout;
-            out += glsl.substr(last, static_cast<size_t>(m.position(0)) - last);
+            out.append(glsl, last, at - last);
             out += "layout(" + layout + ")" + m[2].str() + " buffer";
-            last = static_cast<size_t>(m.position(0) + m.length(0));
+            last = at + static_cast<size_t>(m.length(0));
         }
         out += glsl.substr(last);
         return out;
@@ -258,13 +258,13 @@ namespace perlin::jshader::transform {
                 const std::regex call("\\b(texture|textureLod)\\s*\\(\\s*" + smp.name + "\\s*,");
                 std::string replaced;
                 size_t last = 0;
-                for (auto it = std::sregex_iterator(glsl.begin(), glsl.end(), call);
-                     it != std::sregex_iterator(); ++it) {
-                    const std::smatch& m = *it;
-                    replaced += glsl.substr(last, static_cast<size_t>(m.position(0)) - last);
+                std::smatch m;
+                for (size_t at = FindMatch(glsl, "texture", call, m); at != std::string::npos;
+                     at = FindMatch(glsl, "texture", call, m, last)) {
+                    replaced.append(glsl, last, at - last);
                     replaced += (m[1].str() == "texture" ? "iris_inearest_" : "iris_inearestlod_") + dim +
                                 "(" + smp.type + ", " + t;
-                    last = static_cast<size_t>(m.position(0) + m.length(0));
+                    last = at + static_cast<size_t>(m.length(0));
                     any = true;
                 }
                 replaced += glsl.substr(last);

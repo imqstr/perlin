@@ -48,6 +48,7 @@ perlin_test_program(perlin_renderer_tests SOURCES
     tests/renderer/shader_usage_selftest.cpp
     tests/renderer/sampler_rename_selftest.cpp
     tests/renderer/glsl_image_decl_selftest.cpp
+    tests/renderer/glsl_search_selftest.cpp
     tests/renderer/custom_uniforms_selftest.cpp
     tests/renderer/java_program_cache_selftest.cpp
     tests/renderer/java_shader_capability_selftest.cpp
