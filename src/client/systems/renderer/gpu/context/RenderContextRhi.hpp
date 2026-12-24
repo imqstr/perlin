@@ -408,7 +408,7 @@ namespace perlin {
                              conduit::buffer_handle indexBuffer, conduit::buffer_handle localIndices,
                              std::span<const gpu::ChunkMeshStore::Run> runs, bool multi);
         bool UseMultiDraw() const;
-        void SavePipelineCache();
+        void SavePipelineCache() override;
 
         struct DrawState {
             Program program = Program::Ui;

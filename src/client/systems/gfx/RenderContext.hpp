@@ -224,6 +224,7 @@ namespace perlin {
 
         virtual bool Initialize(RenderSurface& surface, const Options& options) = 0;
         virtual void Shutdown() = 0;
+        virtual void SavePipelineCache() {}
         virtual bool ReloadShaders() {
             return false;
         }

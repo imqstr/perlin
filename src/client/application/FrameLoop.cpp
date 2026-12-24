@@ -93,11 +93,16 @@ namespace perlin {
         // Do not submit GPU work while the OS has suspended the drawable.
         // The SDL event thread and sign-in tasks remain independent.
         if (!args.headless && platform->WindowMinimized()) {
+            // Phones often kill a suspended app without another call.
+            if (!loop->suspended)
+                renderer->SavePipelineCache();
+            loop->suspended = true;
             loop->previous = Clock::now();
             loop->paceDeadline = {};
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             return;
         }
+        loop->suspended = false;
 #endif
 #ifdef __EMSCRIPTEN__
         // A fence cannot be synchronously waited on from the JS event loop.
