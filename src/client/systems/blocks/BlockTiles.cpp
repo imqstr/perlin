@@ -43,7 +43,13 @@ namespace perlin {
 
     int BlockLibrary::NewTile() {
         const int t = nextTile++;
-        atlas.resize(static_cast<size_t>(nextTile) * tilePx * tilePx * 4, 0);
+        const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
+        const size_t bytes = static_cast<size_t>(nextTile) * tileBytes;
+        // More than the vanilla blocks need. What is not used yet is never written.
+        constexpr int kRoom = 2048;
+        if (bytes > atlas.capacity())
+            atlas.reserve(static_cast<size_t>(nextTile + kRoom - 1) / kRoom * kRoom * tileBytes);
+        atlas.resize(bytes, 0);
         return t;
     }
 
