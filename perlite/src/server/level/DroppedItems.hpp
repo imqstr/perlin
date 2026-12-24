@@ -1,4 +1,5 @@
 #pragma once
+#include "server/level/Push.hpp"
 #include "world/actor/item/ItemEntity.hpp"
 #include "world/level/BlockPos.hpp"
 
@@ -28,6 +29,7 @@ namespace perlin::server {
         // The player drops the stack the way they look. A plugin can give it back to them.
         void SpawnFrom(Session& by, ItemStack stack, bool askPlugins = true);
         void Tick();
+        void Shove(const Push& push);
         void Show(Session& to) const;
         void Hide(Session& from) const;
 

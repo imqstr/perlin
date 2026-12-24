@@ -1,5 +1,7 @@
 #include "world/container/kind/ShulkerBox.hpp"
 
+#include "server/level/ActorWorlds.hpp"
+#include "server/level/DroppedItems.hpp"
 #include "world/container/ContainerKind.hpp"
 #include "world/inventory/ItemNbt.hpp"
 #include "world/level/block/BlockCatalog.hpp"
@@ -10,6 +12,8 @@
 
 namespace perlin::server {
     namespace {
+        constexpr int kLidTicks = 10;
+
         // Whether a block's box is in the half of its cell that the lid of a box behind it moves into.
         bool ReachesInto(const std::array<float, 6>& box, const std::array<int, 3>& way) {
             for (size_t axis = 0; axis < 3; axis++) {
@@ -21,10 +25,32 @@ namespace perlin::server {
         }
     }
 
-    ShulkerBoxBehaviour::ShulkerBoxBehaviour(const BlockWorld& blocks)
+    ShulkerBoxBehaviour::ShulkerBoxBehaviour(const BlockWorld& blocks, ActorWorlds& actors,
+                                             DroppedItems& items)
         : StorageBehaviour(
               {.slots = 27, .slotType = proto::ContainerSlotType::Shulker, .actorId = "ShulkerBox"}),
-          blocks(blocks) {}
+          blocks(blocks), actors(actors), items(items) {}
+
+    ContainerNews ShulkerBoxBehaviour::Tick(BlockContainer& c) {
+        if (!c.lidOpen)
+            c.lidTicks = std::max(0, c.lidTicks - 1);
+        if (!c.lidOpen || c.lidTicks == kLidTicks)
+            return ContainerNews::None;
+        c.lidTicks++;
+        const auto& way = kFaceOffsets[static_cast<size_t>(c.facing)];
+        const std::array<int, 3> corner{c.at.x, c.at.y, c.at.z};
+        constexpr double kStep = 0.5 / kLidTicks;
+        const double reach = kStep * c.lidTicks;
+        Push push{.dimension = c.at.dimension};
+        for (size_t axis = 0; axis < 3; axis++) {
+            push.low[axis] = corner[axis] + (way[axis] > 0 ? 1.0 : way[axis] < 0 ? -reach : 0.0);
+            push.high[axis] = corner[axis] + (way[axis] > 0 ? 1.0 + reach : way[axis] < 0 ? 0.0 : 1.0);
+            push.by[axis] = way[axis] * kStep;
+        }
+        actors.Shove(push);
+        items.Shove(push);
+        return ContainerNews::None;
+    }
 
     bool ShulkerBoxBehaviour::CanOpen(const BlockContainer& c) const {
         const uint16_t block = blocks.Read(c.at.Beside(c.facing)).value_or(BlockRegistry::kAir);

@@ -223,7 +223,7 @@ namespace perlin::server {
             return;
         const auto& all = bedrock::Blocks::Get();
         const uint16_t block = blocks.Read(at).value_or(BlockRegistry::kAir);
-        const BlockContainer* c = containers.Find(at);
+        BlockContainer* c = containers.At(at);
         const BlockContainer* other = c ? containers.Partner(*c) : nullptr;
         // Every viewer more or less changes what a trapped chest gives, not only the first and last.
         if (all.NameIs(block, "minecraft:trapped_chest")) {
@@ -234,6 +234,8 @@ namespace perlin::server {
         const int viewers = Viewers(at);
         if (viewers != (opening ? 1 : 0))
             return;
+        if (c)
+            c->lidOpen = opening;
         if (kind == container::Barrel)
             blocks.Write(at, all.With(block, "open_bit", opening));
         for (Session* s : players.In(at.dimension)) {

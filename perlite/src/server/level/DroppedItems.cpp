@@ -179,6 +179,19 @@ namespace perlin::server {
         ForgetTaken();
     }
 
+    void DroppedItems::Shove(const Push& push) {
+        constexpr double kSize = 0.25;
+        for (ItemEntity& it : items) {
+            if (it.dimension != push.dimension || !push.Touches(it.x, it.y, it.z, kSize, kSize))
+                continue;
+            it.x += push.by[0];
+            it.y += push.by[1];
+            it.z += push.by[2];
+            it.unsent = true;
+            SendMotion(it, players.In(it.dimension));
+        }
+    }
+
     void DroppedItems::ForgetTaken() {
         std::erase_if(items, [](const ItemEntity& e) {
             return e.stack.Empty();

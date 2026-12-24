@@ -6,6 +6,7 @@
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/storage/WorldStorage.hpp"
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <chrono>
 
@@ -238,6 +239,30 @@ int main() {
         };
         dispense(2, 10, true);
         dispense(2, 13, false);
+        // The opening lid moves mobs and items half a block out, and only those in its way.
+        s.blocks.Write({0, 6, 80, 10}, block("purple_shulker_box"));
+        s.containers.Unpack({0, 6, 80, 10}, drop, 5);
+        s.blocks.Write({0, 7, 79, 10}, block("stone"));
+        Mob* cow = s.actors.In(kOverworld).Spawn("minecraft:cow", 7.6, 80, 10.5, true);
+        CHECK(cow);
+        if (!cow)
+            return 1;
+        cow->apiAiEnabled = false;
+        const uint64_t cowId = cow->id;
+        s.items.Spawn(tagged, {kOverworld, 7.2, 80, 10.5}, 1000);
+        s.items.Spawn(tagged, {kOverworld, 7.2, 80, 12.5}, 1000);
+        const auto xOf = [&](size_t fromLast) {
+            return s.items.All()[s.items.All().size() - fromLast].x;
+        };
+        a.Settle(2);
+        const double cowAt = s.actors.Find(cowId)->x, inWay = xOf(2), aside = xOf(1);
+        if (!open(s, *p, 6, 80, 10, 27))
+            return 1;
+        a.Settle(14);
+        CHECK(std::abs(s.actors.Find(cowId)->x - cowAt - 0.5) < 0.06);
+        CHECK(xOf(2) - inWay > 0.3 && xOf(2) - inWay < 0.51);
+        CHECK(std::abs(xOf(1) - aside) < 0.01);
+        s.windows.Close(*p);
         // Two Ender Chests share the same player's inventory, never another player's inventory.
         s.blocks.Write({0, 8, 80, 5}, block("ender_chest"));
         s.blocks.Write({0, 8, 80, 7}, block("ender_chest"));

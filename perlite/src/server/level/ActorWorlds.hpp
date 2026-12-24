@@ -1,4 +1,5 @@
 #pragma once
+#include "server/level/Push.hpp"
 #include "world/actor/ActorManager.hpp"
 #include "world/level/chunk/Chunk.hpp"
 
@@ -18,6 +19,7 @@ namespace perlin::server {
         ActorManager* Owner(uint64_t id);
         Mob* Find(uint64_t id);
         size_t Count() const;
+        void Shove(const Push& push);
         void SpawnExperience(int dimension, double x, double y, double z, int amount);
 
     private:

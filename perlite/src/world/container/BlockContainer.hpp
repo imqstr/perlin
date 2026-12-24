@@ -21,6 +21,8 @@ namespace perlin::server {
         int crafterAnimation = 0;
         ItemStack boxItem;               // a shulker box as an item, without what is in it
         int facing = 1;                  // the face a shulker box opens to
+        bool lidOpen = false;            // someone looks into the shulker box
+        int lidTicks = 0;                // how far its lid is up, of ten
         std::optional<BlockPos> partner; // the other half of a double chest
         bool leads = false;              // the half whose items come first
         std::string modData;

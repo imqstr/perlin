@@ -3,10 +3,15 @@
 #include "world/container/ContainerBehaviour.hpp"
 
 namespace perlin::server {
+    class ActorWorlds;
+    class DroppedItems;
+
     class ShulkerBoxBehaviour final : public StorageBehaviour {
     public:
-        explicit ShulkerBoxBehaviour(const BlockWorld& blocks);
+        ShulkerBoxBehaviour(const BlockWorld& blocks, ActorWorlds& actors, DroppedItems& items);
 
+        // An opening lid pushes what is in its way.
+        ContainerNews Tick(BlockContainer& c) override;
         bool CanOpen(const BlockContainer& c) const override;
         const char* LidSound(bool opening) const override;
         bool WriteActor(nbt::Writer& w, const BlockContainer& c) const override;
@@ -18,5 +23,7 @@ namespace perlin::server {
 
     private:
         const BlockWorld& blocks;
+        ActorWorlds& actors;
+        DroppedItems& items;
     };
 }

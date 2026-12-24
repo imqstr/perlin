@@ -154,7 +154,7 @@ namespace perlin::server {
         containers.Use(container::Chest, std::make_unique<ChestBehaviour>(blocks));
         containers.Use(container::Barrel, std::make_unique<BarrelBehaviour>());
         containers.Use(container::EnderChest, std::make_unique<EnderChestBehaviour>());
-        containers.Use(container::Shulker, std::make_unique<ShulkerBoxBehaviour>(blocks));
+        containers.Use(container::Shulker, std::make_unique<ShulkerBoxBehaviour>(blocks, actors, items));
         const auto furnace = [this](container::Kind kind, int station,
                                     const ContainerBehaviour::Shape& shape) {
             containers.Use(kind, std::make_unique<FurnaceBehaviour>(shape, station, blocks, clock));

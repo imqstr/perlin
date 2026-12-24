@@ -1,5 +1,7 @@
 #include "server/level/ActorWorlds.hpp"
 
+#include "world/actor/mob/MobRegistry.hpp"
+
 #include <algorithm>
 
 namespace perlin::server {
@@ -22,6 +24,20 @@ namespace perlin::server {
     Mob* ActorWorlds::Find(uint64_t id) {
         ActorManager* owner = Owner(id);
         return owner ? owner->Find(id) : nullptr;
+    }
+
+    void ActorWorlds::Shove(const Push& push) {
+        ActorManager& world = In(push.dimension);
+        for (const Mob& there : world.All()) {
+            const MobBody body = MobRegistry::Instance().BodyOf(there);
+            if (there.deathTime > 0 || !push.Touches(there.x, there.y, there.z, body.width, body.height))
+                continue;
+            Mob& m = *world.Find(there.id);
+            m.x += push.by[0];
+            m.y += push.by[1];
+            m.z += push.by[2];
+            world.Moved(m);
+        }
     }
 
     size_t ActorWorlds::Count() const {
