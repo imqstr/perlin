@@ -87,7 +87,7 @@ namespace perlin::screen {
                 return screen.creative;
             }
             void Read(ui::InventoryView& view, GameSession* live, const Host&) const override {
-                const auto inventory = live->Carried().inventory;
+                const auto& inventory = live->Carried().inventory;
                 ReadSession(view, inventory, *live, ui::playerWindow);
                 // Bedrock opens entity-owned containers in small_chest_screen whatever their size.
                 const bool smallScreen = inventory.chestFitRows || inventory.virtualContainer ||

@@ -396,15 +396,16 @@ namespace perlin::screen {
     void InventoryScreen::Draw(InventoryFrame& frame, const ui::InventoryView& view,
                                const std::string& packScreen) {
         const bool packLayout = !packScreen.empty() && chestUi.CanBuild(packScreen);
-        Drawn<ShownWindow> next{
-            {view, packLayout ? packScreen : std::string(), packLayout ? chestUi.InteractionRevision() : 0},
-            frame.guiW,
-            frame.guiH};
+        const std::string shownScreen = packLayout ? packScreen : std::string();
+        const unsigned revision = packLayout ? chestUi.InteractionRevision() : 0;
         auto& overlay = frame.hud.Overlay();
         const auto at = frame.pointer;
-        if (drawn == next && overlay.HasOverlay() && !(packLayout && chestUi.NeedsAnimationFrame(at.x, at.y)))
+        const bool current = drawn && drawn->guiW == frame.guiW && drawn->guiH == frame.guiH &&
+                             drawn->view.packScreen == shownScreen && drawn->view.packRevision == revision &&
+                             drawn->view.view == view;
+        if (current && overlay.HasOverlay() && !(packLayout && chestUi.NeedsAnimationFrame(at.x, at.y)))
             return;
-        drawn = std::move(next);
+        drawn = Drawn<ShownWindow>{{view, shownScreen, revision}, frame.guiW, frame.guiH};
 
         std::string error;
         ui::SceneDoc doc;

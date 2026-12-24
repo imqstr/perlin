@@ -22,7 +22,6 @@ namespace perlin::screen {
         ui::InventoryView view;
         std::string packScreen;
         unsigned packRevision = 0;
-        bool operator==(const ShownWindow&) const = default;
     };
 
     struct InventoryScreen : OverlayScreen {
