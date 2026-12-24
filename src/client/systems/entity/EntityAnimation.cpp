@@ -119,7 +119,6 @@ namespace perlin::entity {
         const PlayerLook look = animations.thirdPerson;
         const bool buffered = !e.isSelf;
         const bool bedrockMob = e.hasMobMotion && look == PlayerLook::Bedrock;
-        const double follow = e.isSelf ? 1.0 : 1.0 - std::exp(-static_cast<double>(dt) / 0.06);
         v.lastPos = v.pos;
         const float prevYaw = v.yaw;
         glm::dvec3 d = e.pos - v.pos;
@@ -141,9 +140,9 @@ namespace perlin::entity {
                 v.yawSpeed = math::WrapDegrees(v.yaw - prevYaw) / dt;
             }
         } else {
-            v.pos = glm::length(d) > 24.0 ? e.pos : v.pos + d * follow;
-            const auto turn = [&](float cur, float target) {
-                return cur + math::WrapDegrees(target - cur) * static_cast<float>(follow);
+            v.pos = glm::length(d) > 24.0 ? e.pos : v.pos + d;
+            const auto turn = [](float cur, float target) {
+                return cur + math::WrapDegrees(target - cur);
             };
             v.yaw = turn(v.yaw, e.yaw);
             if (dt > 0.0f)
@@ -156,7 +155,7 @@ namespace perlin::entity {
             } else {
                 v.headTicks.reset();
             }
-            v.pitch = v.pitch + math::WrapDegrees(e.pitch - v.pitch) * static_cast<float>(follow);
+            v.pitch = turn(v.pitch, e.pitch);
         }
         if (v.traits.projectile) {
             rules.aimProjectile(e, in.partialTick, v.flightAngles);
@@ -308,24 +307,25 @@ namespace perlin::entity {
             const glm::dvec3 ps = v.tickPosPrev + (v.tickPos - v.tickPosPrev) * pd;
             v.capeFlap = nativeBedrockPlayer ? bedrock::CapeFlapAmount(glm::vec3(cl - ps), v.yaw)
                                              : std::clamp(v.groundSpeed / 7.0f, 0.0f, 1.0f) * 0.25f;
-            const double dx = cl.x - ps.x, dy = cl.y - ps.y, dz = cl.z - ps.z;
-            const float rad = v.yaw * 0.017453292f;
-            const double sn = std::sin(rad), cs = std::cos(rad);
-            float flap = std::clamp(static_cast<float>(dy) * 10.0f, -6.0f, 32.0f);
-            const float lean = std::clamp(static_cast<float>(dx * sn - dz * cs) * 100.0f, 0.0f, 150.0f);
-            const float lean2 = std::clamp(static_cast<float>(-dx * cs - dz * sn) * 100.0f, -20.0f, 20.0f);
-            const float bob = v.bobPrev + (v.bob - v.bobPrev) * p;
-            const float walk = v.walkDistPrev + (v.walkDist - v.walkDistPrev) * p;
-            flap += std::sin(walk * 6.0f) * 32.0f * bob;
-            v.capeX = 6.0f + lean / 2.0f + flap;
-            v.capeZ = lean2 / 2.0f;
-
-            if (e.isPlayer)
+            if (e.isPlayer) {
+                const double dx = cl.x - ps.x, dy = cl.y - ps.y, dz = cl.z - ps.z;
+                const float rad = v.yaw * 0.017453292f;
+                const double sn = std::sin(rad), cs = std::cos(rad);
+                float flap = std::clamp(static_cast<float>(dy) * 10.0f, -6.0f, 32.0f);
+                const float lean = std::clamp(static_cast<float>(dx * sn - dz * cs) * 100.0f, 0.0f, 150.0f);
+                const float lean2 =
+                    std::clamp(static_cast<float>(-dx * cs - dz * sn) * 100.0f, -20.0f, 20.0f);
+                const float bob = v.bobPrev + (v.bob - v.bobPrev) * p;
+                const float walk = v.walkDistPrev + (v.walkDist - v.walkDistPrev) * p;
+                flap += std::sin(walk * 6.0f) * 32.0f * bob;
+                v.capeX = 6.0f + lean / 2.0f + flap;
+                v.capeZ = lean2 / 2.0f;
                 v.cape.Sample(p, in.capePhysics == 2, walk * 6.0f,
                               in.capePhysics > 0 ? std::clamp(v.groundSpeed / 3.0f, 0.0f, 1.0f) *
                                                        (std::fabs(v.verticalSpeed) < 2.0f ? 1.0f : 0.0f)
                                                  : 0.0f,
                               dt);
+            }
         }
 
         const bool usingItem = e.Has(flag::UsingItem) || e.AimingBow();
