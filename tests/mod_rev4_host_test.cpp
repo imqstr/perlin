@@ -1,19 +1,13 @@
 #include "client/systems/mods/ModInternal.hpp"
 #include "client/systems/mods/GfxGeometry.hpp"
 #include "client/systems/resources/RuntimeAssetValidation.hpp"
+#include <gtest/gtest.h>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x);                                        \
-            std::abort();                                                                                    \
-        }                                                                                                    \
-    } while (0)
 namespace perlin::mods {
     struct WasmInstance::Impl {};
     WasmInstance::~WasmInstance() = default;
@@ -76,87 +70,107 @@ namespace perlin::mods {
                 .raw(&first, sizeof(first))
                 .raw(&second, sizeof(second));
             gfx_detail::Geometry geo;
-            CHECK(gfx_detail::Decode(blob.data, &geo));
-            CHECK(geo.ranges.size() == 1 && geo.ranges[0].count == 6 && geo.indices[3] == 3 &&
-                  geo.indices[5] == 5);
+            EXPECT_TRUE(gfx_detail::Decode(blob.data, &geo));
+            ASSERT_EQ(geo.ranges.size(), 1);
+            EXPECT_EQ(geo.ranges[0].count, 6);
+            EXPECT_EQ(geo.indices[3], 3);
+            EXPECT_EQ(geo.indices[5], 5);
             Writer submit;
             submit.str("hud").put<int32_t>(1).bytes(blob.Data(), blob.Size());
-            CHECK(run(Op::GfxSubmit, submit).first == 0);
+            EXPECT_EQ(run(Op::GfxSubmit, submit).first, 0);
             auto& layer = mod.reg.gfxLayers.at("hud");
             const auto originalVersion = layer.serial;
-            CHECK(run(Op::GfxSubmit, submit).first == 0 && layer.serial == originalVersion &&
-                  mod.reg.gfxUnchanged == 1);
+            EXPECT_EQ(run(Op::GfxSubmit, submit).first, 0);
+            EXPECT_EQ(layer.serial, originalVersion);
+            EXPECT_EQ(mod.reg.gfxUnchanged, 1);
             Writer cfg;
             cfg.write(GfxLayerConfig{"hud", 101, false, true, 20, 30, 2, 3});
-            CHECK(run(Op::GfxLayerConfigure, cfg).first == 0 && !layer.visible && layer.streaming &&
-                  layer.z == 101 && layer.serial == originalVersion);
+            EXPECT_EQ(run(Op::GfxLayerConfigure, cfg).first, 0);
+            EXPECT_FALSE(layer.visible);
+            EXPECT_TRUE(layer.streaming);
+            EXPECT_EQ(layer.z, 101);
+            EXPECT_EQ(layer.serial, originalVersion);
             Writer patch;
             patch.write(GfxLayerPatchVerticesRequest{"hud", 1, {{12, 14, 0, 0, 0xffffffff}}});
-            CHECK(run(Op::GfxLayerPatchVertices, patch).first == 0 && layer.serial != originalVersion);
-            CHECK(gfx_detail::Decode(*layer.data, &geo) && geo.vertices[1].x == 12 &&
-                  geo.vertices[1].y == 14);
+            EXPECT_EQ(run(Op::GfxLayerPatchVertices, patch).first, 0);
+            EXPECT_NE(layer.serial, originalVersion);
+            EXPECT_TRUE(gfx_detail::Decode(*layer.data, &geo));
+            EXPECT_EQ(geo.vertices[1].x, 12);
+            EXPECT_EQ(geo.vertices[1].y, 14);
             const auto patched = layer.serial;
             patch.Clear();
             patch.write(GfxLayerPatchVerticesRequest{"hud", 6, {{}}});
-            CHECK(run(Op::GfxLayerPatchVertices, patch).first == int32_t(Status::BadArguments) &&
-                  layer.serial == patched);
+            EXPECT_EQ(run(Op::GfxLayerPatchVertices, patch).first, int32_t(Status::BadArguments));
+            EXPECT_EQ(layer.serial, patched);
             patch.Clear();
             patch.write(GfxLayerPatchVerticesRequest{"hud", 0, {{std::numeric_limits<float>::infinity()}}});
-            CHECK(run(Op::GfxLayerPatchVertices, patch).first == int32_t(Status::BadArguments) &&
-                  layer.serial == patched);
+            EXPECT_EQ(run(Op::GfxLayerPatchVertices, patch).first, int32_t(Status::BadArguments));
+            EXPECT_EQ(layer.serial, patched);
             second.texture = 7;
             patch.Clear();
             patch.write(GfxLayerPatchCommandsRequest{"hud", 1, {second}});
-            CHECK(run(Op::GfxLayerPatchCommands, patch).first == 0 && gfx_detail::Decode(*layer.data, &geo) &&
-                  geo.ranges.size() == 2);
+            EXPECT_EQ(run(Op::GfxLayerPatchCommands, patch).first, 0);
+            EXPECT_TRUE(gfx_detail::Decode(*layer.data, &geo));
+            EXPECT_EQ(geo.ranges.size(), 2);
             const auto commandVersion = layer.serial;
             second.vertexOffset = 6;
             patch.Clear();
             patch.write(GfxLayerPatchCommandsRequest{"hud", 1, {second}});
-            CHECK(run(Op::GfxLayerPatchCommands, patch).first == int32_t(Status::BadArguments) &&
-                  layer.serial == commandVersion);
-            CHECK(gfx_detail::ClipEdge(10, 2, 5, 100, false) == 25);
-            CHECK(gfx_detail::ClipEdge(1e30f, 1024, 0, 100, true) == 100);
-            CHECK(gfx_detail::ClipEdge(-1e30f, 1024, 0, 100, false) == 0);
+            EXPECT_EQ(run(Op::GfxLayerPatchCommands, patch).first, int32_t(Status::BadArguments));
+            EXPECT_EQ(layer.serial, commandVersion);
+            EXPECT_EQ(gfx_detail::ClipEdge(10, 2, 5, 100, false), 25);
+            EXPECT_EQ(gfx_detail::ClipEdge(1e30f, 1024, 0, 100, true), 100);
+            EXPECT_EQ(gfx_detail::ClipEdge(-1e30f, 1024, 0, 100, false), 0);
             auto malformed = blob.data;
             malformed.pop_back();
-            CHECK(!gfx_detail::Decode(malformed));
+            EXPECT_FALSE(gfx_detail::Decode(malformed));
             Writer look;
             look.put<float>(0).put<float>(0);
             Writer batch;
             batch.write(BatchApplyRequest{{{static_cast<uint32_t>(Op::Look), look.data},
                                            {static_cast<uint32_t>(Op::GfxLayerConfigure), cfg.data}}});
-            CHECK(run(Op::BatchApply, batch, 1).first == -(kNeedMoreBase + 12) && lookCalls == 0);
+            EXPECT_EQ(run(Op::BatchApply, batch, 1).first, -(kNeedMoreBase + 12));
+            EXPECT_EQ(lookCalls, 0);
             auto [rc, response] = run(Op::BatchApply, batch);
-            CHECK(rc == 12 && lookCalls == 0);
+            EXPECT_EQ(rc, 12);
+            EXPECT_EQ(lookCalls, 0);
             Reader reply(response.data(), response.size());
             auto statuses = reply.read<BatchApplyResponse>().statuses;
-            CHECK(statuses == std::vector<Status>({Status::Denied, Status::Ok}));
+            EXPECT_EQ(statuses, std::vector<Status>({Status::Denied, Status::Ok}));
             mod.permissions |= static_cast<uint32_t>(Permission::Control);
-            CHECK(run(Op::BatchApply, batch, 1).first == -(kNeedMoreBase + 12) && lookCalls == 0);
-            CHECK(run(Op::BatchApply, batch).first == 12 && lookCalls == 1);
+            EXPECT_EQ(run(Op::BatchApply, batch, 1).first, -(kNeedMoreBase + 12));
+            EXPECT_EQ(lookCalls, 0);
+            EXPECT_EQ(run(Op::BatchApply, batch).first, 12);
+            EXPECT_EQ(lookCalls, 1);
             batch.data.push_back(0);
-            CHECK(run(Op::BatchApply, batch).first == int32_t(Status::BadArguments) && lookCalls == 1);
+            EXPECT_EQ(run(Op::BatchApply, batch).first, int32_t(Status::BadArguments));
+            EXPECT_EQ(lookCalls, 1);
             batch.Clear();
             batch.write(BatchReadRequest{{{static_cast<uint32_t>(Op::Clock), {}},
                                           {static_cast<uint32_t>(Op::ResourceLayerList), {}},
                                           {static_cast<uint32_t>(Op::BatchApply), {}},
                                           {static_cast<uint32_t>(Op::Clock), {0}}}});
             auto [readRc, readResponse] = run(Op::BatchRead, batch);
-            CHECK(readRc > 0);
+            EXPECT_GT(readRc, 0);
             Reader rr(readResponse.data(), readResponse.size());
             auto results = rr.read<BatchReadResponse>().results;
-            CHECK(rr.Ok() && rr.Remaining() == 0 && results.size() == 4);
-            CHECK(results[0].status == Status::Ok && results[1].status == Status::Denied &&
-                  results[2].status == Status::Denied && results[3].status == Status::BadArguments);
+            EXPECT_TRUE(rr.Ok());
+            EXPECT_EQ(rr.Remaining(), 0);
+            ASSERT_EQ(results.size(), 4);
+            EXPECT_EQ(results[0].status, Status::Ok);
+            EXPECT_EQ(results[1].status, Status::Denied);
+            EXPECT_EQ(results[2].status, Status::Denied);
+            EXPECT_EQ(results[3].status, Status::BadArguments);
             Reader clock(results[0].response.data(), results[0].response.size());
-            CHECK(clock.get<int64_t>() == 42);
+            EXPECT_EQ(clock.get<int64_t>(), 42);
             Writer usage;
             auto [usageRc, usageReply] = run(Op::GfxUsageGet, usage);
-            CHECK(usageRc > 0);
+            EXPECT_GT(usageRc, 0);
             Reader ur(usageReply.data(), usageReply.size());
             auto stats = ur.read<GfxUsage>();
-            CHECK(stats.layers == 1 && stats.acceptedSubmissions == 3 && stats.unchangedSubmissions == 1);
+            EXPECT_EQ(stats.layers, 1);
+            EXPECT_EQ(stats.acceptedSubmissions, 3);
+            EXPECT_EQ(stats.unchangedSubmissions, 1);
             auto serviceOwner = std::make_unique<ModManager::Plugin>();
             serviceOwner->name = "service-owner";
             serviceOwner->owner = &mgr;
@@ -166,43 +180,49 @@ namespace perlin::mods {
             service.write(PluginService{"example.render", 2, "render", "Test service"});
             uint8_t empty[1]{};
             auto& provider = *mgr.mods.front();
-            CHECK(mgr.HostCall(provider, static_cast<uint32_t>(Op::ServicePublish), service.Data(),
-                               service.Size(), empty, 0) == 0);
+            EXPECT_EQ(mgr.HostCall(provider, static_cast<uint32_t>(Op::ServicePublish), service.Data(),
+                                   service.Size(), empty, 0),
+                      0);
             Writer query;
             query.write(ServiceListRequest{"example.render"});
             auto [serviceRc, serviceBytes] = run(Op::ServiceList, query);
-            CHECK(serviceRc > 0);
+            EXPECT_GT(serviceRc, 0);
             Reader sr(serviceBytes.data(), serviceBytes.size());
             auto services = sr.read<ServiceListResponse>();
-            CHECK(sr.Ok() && services.services.size() == 1 &&
-                  services.services[0].plugin == "service-owner" &&
-                  services.services[0].service.version == 2);
+            EXPECT_TRUE(sr.Ok());
+            ASSERT_EQ(services.services.size(), 1);
+            EXPECT_EQ(services.services[0].plugin, "service-owner");
+            EXPECT_EQ(services.services[0].service.version, 2);
             service.data.push_back(0);
-            CHECK(mgr.HostCall(provider, static_cast<uint32_t>(Op::ServicePublish), service.Data(),
-                               service.Size(), empty, 0) == int32_t(Status::BadArguments));
+            EXPECT_EQ(mgr.HostCall(provider, static_cast<uint32_t>(Op::ServicePublish), service.Data(),
+                                   service.Size(), empty, 0),
+                      int32_t(Status::BadArguments));
             Writer enable;
             enable.write(PluginProfileEnableRequest{true});
-            CHECK(run(Op::PluginProfileEnable, enable).first == 0);
-            CHECK(run(Op::Clock, Writer{}).first == 8);
+            EXPECT_EQ(run(Op::PluginProfileEnable, enable).first, 0);
+            EXPECT_EQ(run(Op::Clock, Writer{}).first, 8);
             auto [prc, prbytes] = run(Op::PluginProfileGet, Writer{});
-            CHECK(prc > 0);
+            EXPECT_GT(prc, 0);
             Reader pr(prbytes.data(), prbytes.size());
             auto profile = pr.read<PluginProfile>();
-            CHECK(profile.enabled && profile.hostCalls == 1 && profile.responseBytes == 8);
-            CHECK(run(Op::PluginProfileReset, Writer{}).first == 0 && mod.hostCalls == 0);
-            CHECK(run(Op::PluginReloadSelf, Writer{}).first == int32_t(Status::Unavailable));
-            CHECK(runtime_assets::Path("textures/example.png") && !runtime_assets::Path("../escape") &&
-                  !runtime_assets::Path("a//b") && !runtime_assets::Path("a\\b") &&
-                  !runtime_assets::Path("C:/x"));
+            EXPECT_TRUE(profile.enabled);
+            EXPECT_EQ(profile.hostCalls, 1);
+            EXPECT_EQ(profile.responseBytes, 8);
+            EXPECT_EQ(run(Op::PluginProfileReset, Writer{}).first, 0);
+            EXPECT_EQ(mod.hostCalls, 0);
+            EXPECT_EQ(run(Op::PluginReloadSelf, Writer{}).first, int32_t(Status::Unavailable));
+            EXPECT_TRUE(runtime_assets::Path("textures/example.png"));
+            EXPECT_FALSE(runtime_assets::Path("../escape"));
+            EXPECT_FALSE(runtime_assets::Path("a//b"));
+            EXPECT_FALSE(runtime_assets::Path("a\\b"));
+            EXPECT_FALSE(runtime_assets::Path("C:/x"));
             runtime_assets::Files assets{{"textures/example.png", {1, 2, 3}}};
-            CHECK(runtime_assets::Valid(assets));
+            EXPECT_TRUE(runtime_assets::Valid(assets));
             assets["/abs"] = {};
-            CHECK(!runtime_assets::Valid(assets));
-            std::puts(
-                "revision 4 host: geometry, retained layers, patches, permissions, batch reply preflight, services, opt-in profiling, runtime asset validation and malformed requests passed");
+            EXPECT_FALSE(runtime_assets::Valid(assets));
         }
     };
 }
-int main() {
+TEST(ModHost, ServesRevision4) {
     perlin::mods::ModApiTestAccess::Run();
 }

@@ -1,7 +1,9 @@
 #include "client/systems/mods/ModTargets.hpp"
-#include <cstdio>
+
+#include <gtest/gtest.h>
+
 using namespace perlin;
-int main() {
+TEST(ModTarget, ManifestChoosesTheTarget) {
     const struct Case {
         const char* manifest;
         bool client, server;
@@ -17,11 +19,9 @@ int main() {
     for (const auto& c : cases) {
         json::Value v;
         std::string e;
-        if (!json::Value::Parse(c.manifest, v, e))
-            return 1;
+        ASSERT_TRUE(json::Value::Parse(c.manifest, v, e));
         const auto t = mods::ParseModTargets(v);
-        if (t.client != c.client || t.server != c.server)
-            return 2;
+        ASSERT_EQ(t.client, c.client);
+        ASSERT_EQ(t.server, c.server);
     }
-    std::puts("9 mod-target classification cases passed");
 }

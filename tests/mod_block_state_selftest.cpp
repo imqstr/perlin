@@ -1,33 +1,30 @@
 #include "client/features/mods/ModBlockState.hpp"
 
+#include <gtest/gtest.h>
 #include <cstdint>
-#include <iostream>
 #include <limits>
 #include <string>
 #include <utility>
 #include <vector>
 
-int main() {
+TEST(ModBlockState, TextAndMatching) {
     using State = perlin::BlockPalette::StateValue;
     using perlin::mods::BlockStateText;
     using perlin::mods::MatchesBlockState;
 
-    if (BlockStateText({State::Bool, 0, {}}) != "false" || BlockStateText({State::Bool, -1, {}}) != "true" ||
-        BlockStateText({State::Int, std::numeric_limits<int32_t>::min(), {}}) != "-2147483648" ||
-        BlockStateText({State::String, 1, "001"}) != "001") {
-        std::cerr << "Unexpected mod block state representation\n";
-        return 1;
-    }
+    EXPECT_EQ(BlockStateText({State::Bool, 0, {}}), "false") << "Unexpected mod block state representation";
+    EXPECT_EQ(BlockStateText({State::Bool, -1, {}}), "true");
+    EXPECT_EQ(BlockStateText({State::Int, std::numeric_limits<int32_t>::min(), {}}), "-2147483648");
+    EXPECT_EQ(BlockStateText({State::String, 1, "001"}), "001");
 
     const std::vector<std::pair<std::string, State>> states{
         {"open", {State::Bool, 1, {}}},
         {"label", {State::String, 0, ""}},
         {"open", {State::Bool, 0, {}}},
     };
-    if (MatchesBlockState(states, "open", "true") || !MatchesBlockState(states, "open", "false") ||
-        MatchesBlockState(states, "open", "0") || MatchesBlockState(states, "absent", "") ||
-        !MatchesBlockState(states, "label", "")) {
-        std::cerr << "Unexpected mod block query match\n";
-        return 1;
-    }
+    EXPECT_FALSE(MatchesBlockState(states, "open", "true")) << "Unexpected mod block query match";
+    EXPECT_TRUE(MatchesBlockState(states, "open", "false"));
+    EXPECT_FALSE(MatchesBlockState(states, "open", "0"));
+    EXPECT_FALSE(MatchesBlockState(states, "absent", ""));
+    EXPECT_TRUE(MatchesBlockState(states, "label", ""));
 }
