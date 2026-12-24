@@ -335,6 +335,10 @@ namespace perlin {
         virtual double LastGpuMs() const {
             return -1.0;
         }
+        // The average of the few frames that were timed for the log, negative when there was none.
+        virtual double TakeLogGpuMs() {
+            return -1.0;
+        }
         virtual double TakeGeneratedGpuMs(bool = false) {
             return -1.0;
         }

@@ -294,7 +294,7 @@ namespace perlin {
             if (!chunks.ChunkInputCurrent())
                 return;
             const int x = p.position.x, y = static_cast<int32_t>(p.position.y), z = p.position.z;
-            constexpr int kLogged = 1500;
+            constexpr int kLogged = 40;
             static int blockLogs = 0;
             if (blockLogs < kLogged || PERLIN_ENV("PERLIN_BLOCK_DEBUG")) {
                 if (blockLogs < kLogged)

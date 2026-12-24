@@ -105,6 +105,17 @@ namespace perlin::gpu {
         double LastGpuMs() const {
             return lastGpuMs;
         }
+        // A frame that is only timed for the log. Nothing else sees its time.
+        void TimeForLog(bool on) {
+            forLog = on;
+        }
+        // The average of those frames since the last call, negative without any.
+        double TakeLogGpuMs() {
+            const double ms = logFrames ? logMs / logFrames : -1.0;
+            logMs = 0;
+            logFrames = 0;
+            return ms;
+        }
         // Independent of the frame generator's timing consumer. Never
         // present an interpolated frame or a reused timestamp as headroom.
         double TakeRaySample() {
@@ -152,6 +163,7 @@ namespace perlin::gpu {
         struct Pending {
             bool repeat = false;
             bool valid = false;
+            bool forLog = false;
             uint32_t used = 2;
             OcclusionSample sample{};
             TerrainTimingSample terrainSample{};
@@ -174,7 +186,9 @@ namespace perlin::gpu {
         TerrainTiming terrainTiming{};
         TunerSample tunerFrameSample{};
         TunerTiming tunerTiming{};
-        bool everyFrame = false, detailed = false;
+        bool everyFrame = false, detailed = false, forLog = false;
+        double logMs = 0;
+        int logFrames = 0;
         double raySampleMs = -1.0;
         double lastGpuMs = -1.0, peakSampleMs = -1.0, repeatSampleMs = -1.0;
         double period = 1.0;

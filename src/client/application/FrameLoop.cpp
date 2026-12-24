@@ -249,7 +249,10 @@ namespace perlin {
 #endif
         handRenderer.SetBedrockRendering(options.BedrockRendering());
         uiAssets.SetBedrockRendering(options.BedrockRendering());
-        frameParams.PrepareView(f, stage());
+        {
+            frame::ProfileScope p(frame::Profiler::Prep);
+            frameParams.PrepareView(f, stage());
+        }
         // Never synthesize loading screens, inventories, menus, or unfocused windows.
         const bool holdPicture = holdsPicture();
         const bool frameGenSafe = (f.live || loop->previewLevel) && frameGenScreenSafe() && !holdPicture;

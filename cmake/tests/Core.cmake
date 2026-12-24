@@ -38,6 +38,7 @@ perlin_test_program(perlin_core_tests SOURCES
     tests/core/benchmark_driver_difftest.cpp
     tests/core/scene_test_selftest.cpp
     tests/core/profile_settings_selftest.cpp
+    tests/core/frame_summary_selftest.cpp
     tests/core/settings_diagnostics_selftest.cpp
     tests/core/visual_defaults_selftest.cpp
     tests/core/fullscreen_resolution_selftest.cpp

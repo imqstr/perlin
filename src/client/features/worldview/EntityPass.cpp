@@ -54,6 +54,7 @@ namespace perlin::worldview {
             f.sceneConsidered = counts.considered;
         }
         RenderWeather(f, stage);
+        frame::ProfileScope p(frame::Profiler::BlockEntities);
         RenderBlockEntityPass(f, stage, ein);
     }
 

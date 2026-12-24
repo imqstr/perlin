@@ -2,6 +2,7 @@
 #include "client/systems/diagnostics/report/CrashMarker.hpp"
 #include "util/FileIo.hpp"
 #include "util/GraphicsDebugger.hpp"
+#include "util/Log.hpp"
 #include "util/Paths.hpp"
 
 #include <SDL3/SDL_log.h>
@@ -104,6 +105,20 @@ namespace perlin::platform {
 #endif
 
 #ifndef __EMSCRIPTEN__
+        // A line that repeats for hours must not fill the disk. Past this size only the few lines about speed
+        // go on. A crash is written by its handler and always gets in.
+        constexpr size_t kMostLogBytes = 16u << 20;
+
+        void WriteLimitedLine(LogLevel level, std::string_view tag, std::string_view text) {
+            static std::atomic<size_t> written{0};
+            const size_t size = tag.size() + text.size() + 4;
+            const size_t before = written.fetch_add(size, std::memory_order_relaxed);
+            if (before < kMostLogBytes || tag == "perf")
+                WriteLogLine(level, tag, text);
+            if (before < kMostLogBytes && before + size >= kMostLogBytes)
+                WriteLogLine(LogLevel::Warn, "log", "the log is full, only the lines about speed follow");
+        }
+
         // Preserve the crash log across the next launch.
         void KeepPreviousLog(const std::string& path) {
             std::error_code ec;
@@ -160,6 +175,8 @@ namespace perlin::platform {
                 LogcatTee logcat;
 #endif
                 char buffer[8192];
+                // Libraries print past the limit for lines of the game.
+                size_t room = 4 * kMostLogBytes;
                 for (;;) {
                     writing.clear();
                     pollfd ready{.fd = readFd, .events = POLLIN, .revents = 0};
@@ -169,8 +186,11 @@ namespace perlin::platform {
                     if (count <= 0)
                         break;
                     const size_t size = static_cast<size_t>(count);
-                    std::fwrite(buffer, 1, size, log);
-                    std::fflush(log);
+                    if (size <= room) {
+                        std::fwrite(buffer, 1, size, log);
+                        std::fflush(log);
+                        room -= size;
+                    }
 #if defined(__ANDROID__)
                     logcat.Feed(buffer, size);
 #else
@@ -208,18 +228,17 @@ namespace perlin::platform {
 
         void SdlLogToPerlin(void*, int category, SDL_LogPriority priority, const char* message) {
             const char* area = SdlLogArea(category);
-            const char* level = "";
-            if (priority >= SDL_LOG_PRIORITY_ERROR)
-                level = "error: ";
-            else if (priority == SDL_LOG_PRIORITY_WARN)
-                level = "warning: ";
-            std::printf("[%s] %s%s\n", area, level, message ? message : "");
+            const LogLevel level = priority >= SDL_LOG_PRIORITY_ERROR  ? LogLevel::Error
+                                   : priority == SDL_LOG_PRIORITY_WARN ? LogLevel::Warn
+                                                                       : LogLevel::Info;
+            LogAt(level, area, "{}", message ? message : "");
         }
     }
 
     LogOutput StartLogging(const std::string& dataDir) {
         LogOutput output;
 #ifndef __EMSCRIPTEN__
+        logSink = WriteLimitedLine;
         output.run = NewRunId();
         StartLogCapture(dataDir + "/perlin.log", output);
 #else

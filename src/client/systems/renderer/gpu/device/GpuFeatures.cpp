@@ -141,7 +141,7 @@ namespace perlin::gpu {
         frameSample = sample;
         terrainFrameSample = terrainSample;
         tunerFrameSample = tunerSample;
-        if ((!everyFrame && !queries) || !dev.caps().features.timestamp_queries)
+        if ((!everyFrame && !forLog && !queries) || !dev.caps().features.timestamp_queries)
             return;
         slots = std::max(1u, slots);
         if (!queries) {
@@ -177,7 +177,10 @@ namespace perlin::gpu {
                 uint64_t t[kQueriesPerSlot];
                 std::memcpy(t, data, p.used * sizeof(uint64_t));
                 const uint32_t last = p.used - 1;
-                if (t[last] > t[0]) {
+                if (t[last] > t[0] && p.forLog) {
+                    logMs += static_cast<double>(t[last] - t[0]) * period * 1e-6;
+                    logFrames++;
+                } else if (t[last] > t[0]) {
                     lastGpuMs = static_cast<double>(t[last] - t[0]) * period * 1e-6;
                     if (!p.repeat)
                         raySampleMs = lastGpuMs;
@@ -212,7 +215,7 @@ namespace perlin::gpu {
             }
         }
         p.valid = false;
-        if (!everyFrame)
+        if (!everyFrame && !forLog)
             return;
         list.write_timestamp(queries, curSlot * kQueriesPerSlot);
         used = 1;
@@ -246,6 +249,7 @@ namespace perlin::gpu {
         Pending& p = pending[curSlot];
         p.valid = true;
         p.repeat = repeat;
+        p.forLog = !everyFrame;
         p.used = used;
         p.labels.swap(frameLabels);
         p.sample = frameSample;

@@ -118,12 +118,11 @@ namespace perlin {
             }
         }
 
-        if (frame::Profiler::Get().Enabled()) {
-            if (const double gpuMs = renderer->LastGpuMs(); gpuMs >= 0)
-                frame::Profiler::Get().Add(frame::Profiler::Gpu, gpuMs);
-            if (frame::Profiler::Get().FinishFrame(frameStart))
-                MeshProfilePrint();
-        }
+        auto& profiler = frame::Profiler::Get();
+        if (const double gpuMs = renderer->LastGpuMs(); profiler.Enabled() && gpuMs >= 0)
+            profiler.Add(frame::Profiler::Gpu, gpuMs);
+        if (profiler.FinishFrame(frameStart))
+            MeshProfilePrint();
 
         if (submitted)
             frames++;

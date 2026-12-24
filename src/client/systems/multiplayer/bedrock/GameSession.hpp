@@ -7,6 +7,7 @@
 #include "network/Transport.hpp"
 #include "network/bedrock/ClientIdentity.hpp"
 #include "network/bedrock/PacketDispatcher.hpp"
+#include "util/Log.hpp"
 
 namespace perlin {
     struct MovementProtocolTestAccess;
@@ -98,7 +99,7 @@ namespace perlin::bedrock {
             const net::context::ScopedSettings codecScope(PacketCodecSettings());
             std::vector<uint8_t> body;
             if (!net::EncodeChecked(packet, body)) {
-                std::cout << "[net] refusing to send malformed " << P::kName << std::endl;
+                Log("net", "refusing to send malformed {}", P::kName);
                 return false;
             }
             return bedrockSession.Transmit(P::kId, body);

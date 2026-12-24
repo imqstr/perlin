@@ -1,11 +1,12 @@
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/crash/CrashHandler.hpp"
-#include "client/systems/diagnostics/ProfileSettings.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
 #include "util/GamePerformance.hpp"
 #include "util/Log.hpp"
 #include "util/PerformancePolicy.hpp"
+#include "util/SystemInfo.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -22,6 +23,10 @@ namespace perlin {
         };
         static Window w;
         const auto now = std::chrono::steady_clock::now();
+        const int uptime = static_cast<int>(std::chrono::duration<double>(now - loop->startedAt).count());
+        auto& profiler = frame::Profiler::Get();
+        if (const auto slow = profiler.TakeSlowFrame())
+            Log("perf", "slow frame at {} s: {}", uptime, *slow);
         if (w.last.time_since_epoch().count() == 0) {
             w.start = w.last = now;
             w.cpuStart = performance::CurrentThreadCpuMilliseconds();
@@ -38,7 +43,9 @@ namespace perlin {
             }
         }
         const double seconds = std::chrono::duration<double>(now - w.start).count();
-        if (seconds < 10.0 || w.frameMs.size() < 2)
+        // Often while the game starts and joins, then rarely enough for a session of many hours.
+        const double window = uptime < 300 ? 10.0 : 30.0;
+        if (seconds < window || w.frameMs.size() < 2)
             return;
         const double cpuNow = performance::CurrentThreadCpuMilliseconds();
         const auto frames = static_cast<double>(w.frameMs.size());
@@ -55,8 +62,14 @@ namespace perlin {
         slowest /= static_cast<double>(worst);
         const double frameMs = total / frames;
         const double cpuMs = (cpuNow - w.cpuStart) / frames;
-        const double gpuMs = w.gpuFrames ? w.gpuSum / w.gpuFrames : -1.0;
-        const char* bound = gpuMs < 0 ? "unknown" : gpuMs >= cpuMs * 0.9 ? "gpu" : "cpu";
+        const double sampledGpuMs = renderer->TakeLogGpuMs();
+        // The other times may be left over from a measurement that ended long ago.
+        const double gpuMs = sampledGpuMs >= 0 ? sampledGpuMs : w.gpuFrames ? w.gpuSum / w.gpuFrames : -1.0;
+        const bool limited = options.vsync || options.EffectiveFpsCap() > 0;
+        const char* bound = limited && frameMs > std::max(cpuMs, gpuMs) * 1.3 ? "fps limit"
+                            : gpuMs < 0                                       ? "unknown"
+                            : gpuMs >= cpuMs * 0.9                            ? "gpu"
+                                                                              : "cpu";
         // Log checks its format string at compile time: numbers are rounded here, not with {:.1f}.
         char line[256];
         std::snprintf(
@@ -64,7 +77,9 @@ namespace perlin {
             "fps %.1f frame %.2f ms cpu %.2f ms gpu %.2f ms bound %s low1%% %.1f res %dx%d scale %.0f%%",
             frames / seconds, frameMs, cpuMs, gpuMs, bound, slowest > 0 ? 1000.0 / slowest : 0.0, f.width,
             f.height, static_cast<double>(f.params.renderScale) * 100.0);
-        Log("perf", "{} renderer {}", line, renderer->RendererName());
+        Log("perf", "{} renderer {}; at {} s; {}; chunks {}, entities {}, memory {} MB", line,
+            renderer->RendererName(), uptime, profiler.Summary().Take(), levelRenderer->MeshedChunks(),
+            loop->frameEntities.size(), sysinfo::ProcessMemory() >> 20);
 #if defined(__ANDROID__)
         platform::ForgetSurvivedCrash();
 #endif

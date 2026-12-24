@@ -43,6 +43,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include "util/Log.hpp"
 #include "util/FileIo.hpp"
 
@@ -73,6 +74,19 @@ namespace perlin {
     void RenderContext_rhi::SavePipelineCache() {
         if (!PERLIN_ENV("PERLIN_NO_PIPELINE_CACHE"))
             gpu.SavePipelineCache();
+    }
+
+    // The queries cost time on some cards, so only a few frames tell how long the card works.
+    bool RenderContext_rhi::TimeThisFrameForLog() {
+#if defined(PERLIN_MOBILE) || defined(__EMSCRIPTEN__)
+        return false;
+#else
+        constexpr uint32_t every = 100;
+        if (++untimedFrames < every || gpu::SafeModeLevel().load() != 0)
+            return false;
+        untimedFrames = 0;
+        return true;
+#endif
     }
 
     bool RenderContext_rhi::FrameSlotReady() {
@@ -589,6 +603,7 @@ namespace perlin {
                                     bool(occlusionSample) || bool(terrainTimingSample) || bool(tunerSample) ||
                                     (softwareRayTracing && frame.packSettings[35] >= 2.5f),
                                 diagnostics::Profile().enabled);
+        features.TimeForLog(TimeThisFrameForLog());
         features.GpuBegin(dev, *list, gpu.FrameSlot(), gpu.Frames(), occlusionSample, terrainTimingSample,
                           tunerSample);
         if (const auto timing = features.TakeTunerTiming();
@@ -634,8 +649,7 @@ namespace perlin {
             frame::ProfileScope profile(frame::Profiler::SkinDispatch);
             RecordSkins(*list);
         }
-        auto& profiler = frame::Profiler::Get();
-        const auto commandStart = profiler.Enabled() ? StageClock::now() : StageClock::time_point{};
+        std::optional<frame::ProfileScope> recording(std::in_place, frame::Profiler::CommandRecording);
         gpu::ModGpu::Screen modScreen;
         modScreen.color = image.texture;
         modScreen.width = gpu.TargetWidth();
@@ -1023,9 +1037,7 @@ namespace perlin {
                                 : -1;
         features.GpuEnd(*list, trialCpuMs);
         gpu.Transition(*list, image.texture, offscreen ? conduit::state::copy_src : conduit::state::present);
-        if (profiler.Enabled())
-            profiler.Add(frame::Profiler::CommandRecording,
-                         StageMs(StageClock::now() - commandStart).count());
+        recording.reset();
         const auto submit = frame.measureFrameStages ? StageClock::now() : StageClock::time_point{};
         {
             frame::ProfileScope profile(frame::Profiler::FrameSubmit);

@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/diagnostics/FrameSummary.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
@@ -6,10 +7,15 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace perlin::frame {
+    class ProfileScope;
+
     class Profiler {
     public:
         enum Stage {
@@ -61,6 +67,7 @@ namespace perlin::frame {
             PostSetup,
             DeviceBegin,
             SurfaceAcquire,
+            BlockEntities,
             kStages
         };
 
@@ -71,6 +78,10 @@ namespace perlin::frame {
         bool Enabled() const {
             return enabled;
         }
+        // The stages are always timed on the thread that draws, for the summary in the log.
+        static bool Recording() {
+            return recording;
+        }
         void Add(Stage stage, double ms) {
             total[stage] += ms;
             last[stage] += ms;
@@ -80,12 +91,31 @@ namespace perlin::frame {
             total[stage] += ms;
         }
 
+        // Work inside a stage that may explain a slow frame. The name lives as long as the program.
+        void Note(std::string_view name, double ms) {
+            if (ms > longest.ms)
+                longest = {name, ms};
+        }
+
+        FrameSummary& Summary() {
+            return summary;
+        }
+
         bool FinishFrame(std::chrono::steady_clock::time_point frameStart) {
-            if (!enabled)
-                return false;
             const double frameMs =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameStart)
                     .count();
+            if (recording)
+                slowFrame = summary.Add(frameMs, own, longest);
+            std::ranges::fill(own, 0.0);
+            longest = {};
+#ifndef __EMSCRIPTEN__
+            recording = true;
+#else
+            recording = enabled; // the clock of the browser is slow
+#endif
+            if (!enabled)
+                return false;
             total[Frame] += frameMs;
             last[Frame] = frameMs;
             if (typicalMs > 0.0 && frameMs > typicalMs * 2.0 && frameMs > typicalMs + kHitchMarginMs)
@@ -108,7 +138,15 @@ namespace perlin::frame {
             return true;
         }
 
+        // The line about the frame that just ended, when it was a slow one.
+        std::optional<std::string> TakeSlowFrame() {
+            return std::exchange(slowFrame, std::nullopt);
+        }
+
     private:
+        friend class ProfileScope;
+        static inline thread_local bool recording = false;
+        static inline thread_local ProfileScope* open = nullptr;
         static constexpr double kHitchMarginMs = 6.0;
         static constexpr int kReportFrameCount = 240;
         static constexpr auto kReportInterval = std::chrono::seconds(5);
@@ -204,34 +242,74 @@ namespace perlin::frame {
                                                         "frame cleanup",
                                                         "post setup",
                                                         "device begin",
-                                                        "surface acquire"};
+                                                        "surface acquire",
+                                                        "block entities"};
         bool enabled = diagnostics::Profile().enabled;
         double total[kStages] = {};
         double worst[kStages] = {};
         double last[kStages] = {};
+        double own[kStages] = {};
+        FrameSummary summary{kNames};
+        NamedWork longest;
+        std::optional<std::string> slowFrame;
         double typicalMs = 0.0; // Smoothed frame time in ms, carried across report windows.
         std::vector<double> frameTimes;
         int frames = 0;
         std::chrono::steady_clock::time_point reportStart{};
     };
 
+    // Scopes may lie inside each other. Each stage also gets its time without the scopes inside it.
     class ProfileScope {
     public:
-        explicit ProfileScope(Profiler::Stage stage) : stage(stage) {
-            if (Profiler::Get().Enabled())
-                start = std::chrono::steady_clock::now();
+        explicit ProfileScope(Profiler::Stage stage) : stage(stage), timed(Profiler::Recording()) {
+            if (!timed)
+                return;
+            outer = std::exchange(Profiler::open, this);
+            start = std::chrono::steady_clock::now();
         }
         ~ProfileScope() {
-            if (Profiler::Get().Enabled())
-                Profiler::Get().Add(
-                    stage, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                               .count());
+            if (!timed)
+                return;
+            const double ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            Profiler::open = outer;
+            if (outer)
+                outer->insideMs += ms;
+            auto& profiler = Profiler::Get();
+            profiler.own[stage] += ms - insideMs;
+            if (profiler.Enabled())
+                profiler.Add(stage, ms);
         }
         ProfileScope(const ProfileScope&) = delete;
         ProfileScope& operator=(const ProfileScope&) = delete;
 
     private:
         Profiler::Stage stage;
+        bool timed;
+        ProfileScope* outer = nullptr;
+        double insideMs = 0;
+        std::chrono::steady_clock::time_point start;
+    };
+
+    // Names a piece of work whose time the summary tells when a slow frame is due to it.
+    class NoteScope {
+    public:
+        explicit NoteScope(std::string_view name) : name(name), timed(Profiler::Recording()) {
+            if (timed)
+                start = std::chrono::steady_clock::now();
+        }
+        ~NoteScope() {
+            if (timed)
+                Profiler::Get().Note(
+                    name, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                              .count());
+        }
+        NoteScope(const NoteScope&) = delete;
+        NoteScope& operator=(const NoteScope&) = delete;
+
+    private:
+        std::string_view name;
+        bool timed;
         std::chrono::steady_clock::time_point start;
     };
 }

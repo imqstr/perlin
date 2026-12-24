@@ -157,6 +157,9 @@ namespace perlin {
             editorPreviewRect = {x, y, w, h};
         }
         bool EndFrame() override;
+        double TakeLogGpuMs() override {
+            return features.TakeLogGpuMs();
+        }
         double LastGpuMs() const override {
             return features.LastGpuMs();
         }
@@ -857,6 +860,8 @@ namespace perlin {
         std::vector<DrawCall> prepassScratch;
         void InitDeviceTuner();
         void SaveDeviceTuner();
+        uint32_t untimedFrames = 0;
+        bool TimeThisFrameForLog();
         uint64_t TunerSceneKey() const;
         double terrainPreparationMs = 0;
         double beginAcquireMs = 0, selectionMs = 0;

@@ -193,7 +193,8 @@ namespace perlin {
         bool presentStartup(ui::StartupStage stage);
         TimePoint startupUntil{};
         void recordFrameStats(bool submitted);
-        // One [perf] line every 10 s: fps, frame, cpu, gpu, bound, 1% low, resolution, renderer.
+        // The [perf] lines: one about speed and what the frames spend their time on, every 10 s for five
+        // minutes and then every 30 s, and at most two more about slow frames in between.
         void recordPerfLine(const FrameContext& f, bool submitted);
         void frameStep();
         bool pumpBatch();

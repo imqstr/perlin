@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/bedrock/ReplayPackets.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "network/bedrock/PacketHeader.hpp"
 #include "client/systems/multiplayer/PacketLog.hpp"
@@ -223,6 +224,7 @@ namespace perlin {
             TraceJoin("first terrain packet");
         }
         packetlog::Record(false, id, body.data(), body.size());
+        const frame::NoteScope note(proto::PacketName(id));
         if (id == proto::LevelChunkPacket::kId || id == proto::SubchunkPacket::kId ||
             id == proto::ClientCacheMissResponsePacket::kId || id == proto::UpdateBlockPacket::kId ||
             id == proto::UpdateBlockSyncedPacket::kId || id == proto::UpdateSubchunkBlocksPacket::kId ||

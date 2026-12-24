@@ -124,14 +124,14 @@ namespace perlin {
                     uiState.commandResult.output += " " + parameter;
                 uiState.commandResult.output += '\n';
             }
-            std::cout << "[bedrock] CommandOutput success=" << p.successCount << " msgs=" << p.output.size();
+            std::string shown;
             for (size_t i = 0; i < p.output.size() && i < 4; i++) {
-                std::cout << " [" << p.output[i].messageId;
+                shown += " [" + p.output[i].messageId;
                 for (size_t j = 0; j < p.output[i].parameters.size() && j < 4; j++)
-                    std::cout << " '" << p.output[i].parameters[j].substr(0, 40) << "'";
-                std::cout << "]";
+                    shown += " '" + p.output[i].parameters[j].substr(0, 40) + "'";
+                shown += "]";
             }
-            std::cout << std::endl;
+            Log("bedrock", "CommandOutput success={} msgs={}{}", p.successCount, p.output.size(), shown);
         });
     }
 }
