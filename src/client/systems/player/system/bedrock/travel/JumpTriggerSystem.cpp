@@ -12,11 +12,13 @@ namespace perlin::movement {
     namespace {
         // Powder snow holds nobody who has no leather boots, so it cannot be jumped from.
         bool standsOnPowderSnow(const physics::World& blocks, const physics::State& state, bool crouched) {
+            if (!physics::FeetBlock(state, blocks).powderSnow) {
+                return false;
+            }
             auto probe = physics::BoundingBox(state, crouched);
             probe.y0 = probe.y1 = static_cast<float>(probe.y0) - 0.2f;
             thread_local std::vector<physics::Box> scratch;
-            return physics::collision::NoCollision(blocks, probe, scratch) &&
-                   physics::FeetBlock(state, blocks).powderSnow;
+            return physics::collision::NoCollision(blocks, probe, scratch);
         }
 
         bool mayLeaveGround(const ScaffoldingContact& scaffolding, bool powderSnow, bool boots) {
