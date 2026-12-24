@@ -716,6 +716,27 @@ TEST(PlayerPhysics, LeavingTheWaterStopsSwimming) {
     EXPECT_FALSE(s.inWater);
 }
 
+TEST(PlayerPhysics, FluidAroundAsksForEachBlockOnce) {
+    TestWorld pool;
+    int fluid = 0, asked = 0;
+    pool.fn = [&](int x, int y, int) {
+        ++asked;
+        BlockShape b;
+        b.fluid = static_cast<uint8_t>(y == 0 ? x == 0 ? fluid : 1 : 0);
+        return b;
+    };
+    Walker s;
+    s.x = s.z = 0.5;
+    EXPECT_EQ(FluidAround(pool, BoundingBox(s, false)), 0u);
+    EXPECT_EQ(asked, 2);
+    fluid = 1;
+    EXPECT_EQ(FluidAround(pool, BoundingBox(s, false)), kWaterMaterial);
+    fluid = 2;
+    EXPECT_EQ(FluidAround(pool, BoundingBox(s, false)), kLavaMaterial);
+    s.x = 0.9;
+    EXPECT_EQ(FluidAround(pool, BoundingBox(s, false)), kLavaMaterial) << "lava counts before water";
+}
+
 TEST(PlayerPhysics, SlowInputIsScaledOnce) {
     Traits attr;
 

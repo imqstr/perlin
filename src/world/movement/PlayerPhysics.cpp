@@ -93,8 +93,30 @@ namespace perlin::physics {
 
     uint32_t FluidAround(const World& world, const Box& body) {
         const auto bounds = bds::MakeLiquidQueryBounds(collision::CollisionBox(body));
-        const bool lava = TouchesFluid(world, collision::PhysicsBox(bounds.lava), kLavaMaterial);
-        const bool water = TouchesFluid(world, collision::PhysicsBox(bounds.water), kWaterMaterial);
+        struct Cell {
+            bds::BlockPosition at;
+            uint32_t material;
+        };
+        // Both boxes cover almost the same blocks, at most twelve around a player.
+        std::array<Cell, 12> known;
+        size_t count = 0;
+        const auto read = [&](const bds::BlockPosition& at) {
+            for (size_t i = 0; i < count; ++i) {
+                if (known[i].at == at) {
+                    return known[i].material;
+                }
+            }
+            const uint32_t material = FluidMaterial(world.Query(at[0], at[1], at[2]));
+            if (count < known.size()) {
+                known[count++] = {at, material};
+            }
+            return material;
+        };
+        const auto touches = [&](const bds::CollisionBox& box, uint32_t material) {
+            return bds::CollectLiquidCells(box, material, false, read, [](bds::BlockPosition, uint8_t) {});
+        };
+        const bool lava = touches(bounds.lava, kLavaMaterial);
+        const bool water = touches(bounds.water, kWaterMaterial);
         return bds::SelectFluidMaterial(water, lava);
     }
 }
