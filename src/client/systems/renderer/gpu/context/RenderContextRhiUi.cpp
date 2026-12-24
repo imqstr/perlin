@@ -2,6 +2,7 @@
 #include "client/systems/renderer/gpu/pack/PackHandPolicy.hpp"
 #include "client/ui/Crosshair.hpp"
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/passes/CameraSpace.hpp"
 #include "client/systems/renderer/gpu/passes/UiTexturePolicy.hpp"
 #include "client/systems/sprites/Glint.hpp"
 
@@ -713,7 +714,7 @@ namespace perlin {
         for (size_t i = 0; i < quads.size(); ++i)
             std::memcpy(instances.data + i * sizeof(ParticleInstance), &quads[i].geometry,
                         sizeof(ParticleInstance));
-        const glm::mat4 matrix = glm::make_mat4(draw.model);
+        const glm::mat4 matrix = gpu::FromCamera(glm::make_mat4(draw.model), frame.cameraPosition);
         float rows[16];
         for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 4; ++c)
@@ -884,6 +885,7 @@ namespace perlin {
         const bool world = layer == UiLayer::World || layer == UiLayer::WorldLate;
         const bool entityView =
             world || layer == UiLayer::Hand || layer == UiLayer::Doll || layer == UiLayer::HudDoll;
+        const glm::mat4 placement = world ? gpu::FromCamera(modelMatrix, frame.cameraPosition) : modelMatrix;
         const DrawMaterial domain =
             draw.material == DrawMaterial::Auto && entityView ? DrawMaterial::Entity : draw.material;
         const Program program = UiProgram(draw, domain, glint);
@@ -909,7 +911,7 @@ namespace perlin {
         if (!Instanced(program)) {
             BindTexture("s_uiTex", texture ? texture->handle : gpu.White2D(),
                         texture ? texture->sampler : gpu::SamplerKind::LinearRepeat);
-            SetTransform(modelMatrix);
+            SetTransform(placement);
             Submit(view, state, vertices, &indices, conduit::index_type::u32, first, count, scissor);
             return;
         }
@@ -920,7 +922,7 @@ namespace perlin {
         gpu::UiInstance inst{};
         for (int r = 0; r < 4; r++)
             for (int c = 0; c < 4; c++)
-                inst.modelRows[r][c] = modelMatrix[c][r];
+                inst.modelRows[r][c] = placement[c][r];
         inst.params[0] = draw.alphaCutoff;
         inst.params[1] = glint ? 1.0f : 0.0f;
         inst.params[2] = draw.glintStrength;

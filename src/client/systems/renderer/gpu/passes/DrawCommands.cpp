@@ -4,6 +4,7 @@
 #include "client/systems/renderer/gpu/terrain/DirectDrawOffsets.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainIndexPattern.hpp"
 #include <thread>
+#include "client/systems/renderer/gpu/passes/CameraSpace.hpp"
 #include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
 #include "client/systems/renderer/gpu/passes/KeyGroups.hpp"
 #include <chrono>
@@ -784,7 +785,10 @@ namespace perlin {
         }
         for (View v : {View::ShadowBuild, View::ShadowGlass, View::ShadowEntity})
             views[static_cast<size_t>(v)].reversedZ = false;
-        const glm::mat4 worldProj = ReverseDepth(glm::make_mat4(params.viewProjection));
+        const glm::mat4 worldProj =
+            ReverseDepth(params.hasRelativeViewProjection
+                             ? glm::make_mat4(params.relativeViewProjection)
+                             : gpu::ClipFromCamera(params.viewProjection, params.cameraPosition));
         for (View v : {View::World, View::WorldLate, View::Entity, View::Late}) {
             views[static_cast<size_t>(v)].proj = worldProj;
         }

@@ -27,6 +27,8 @@ with tempfile.TemporaryDirectory() as temp:
         assert ('output.v_fogAmount' in stage) == (name in ('entity', 'particle', 'particle_instances'))
         assert stage.count('nointerpolation vec4 v_uiParams') == 2
         assert stage.count('nointerpolation vec4 v_uiOverlay') == 2
+        # Matrices and corners arrive from the camera, so no large coordinate is left to subtract.
+        assert 'u_camera' not in stage
     # All generated terrain stages must consume the CPU's conservative bound.
     for name in ('terrain_solid', 'terrain_cutout', 'terrain_translucent'):
         terrain = (root / 'out' / (name + '.slang')).read_text()

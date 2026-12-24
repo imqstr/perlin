@@ -193,8 +193,8 @@ def generate(root, out):
     ui_vertex = '''void main()
 {
     mat4 model = mat4(i_data0, i_data1, i_data2, i_data3);
-    vec3 world = mul(model, vec4(a_position, 1.0)).xyz;
-    gl_Position = mul(u_viewProj, vec4(world, 1.0));
+    vec3 relative = mul(model, vec4(a_position, 1.0)).xyz;
+    gl_Position = mul(u_viewProj, vec4(relative, 1.0));
     v_color0 = a_color0;
     v_texcoord0 = a_texcoord0;
     v_uiParams = i_data4;
@@ -207,7 +207,7 @@ def generate(root, out):
     v_layerUv = vec4(glint0 * glintA.zw + vec2(glintA.x, 0.0), glint1 * glintA.zw + vec2(glintA.y, 0.0));
 '''
     for name, outputs, extra in (
-            ('vs_ui', UI_STAGE_IO, '    v_color0.rgb += i_data6.rgb;\n    v_fogAmount = rdFog(world - u_camera.xyz) * i_data7.x;\n'),
+            ('vs_ui', UI_STAGE_IO, '    v_color0.rgb += i_data6.rgb;\n    v_fogAmount = rdFog(relative) * i_data7.x;\n'),
             ('vs_flat_ui', UI_BASE, '    v_color0.a *= i_data7.w;\n'),
             ('vs_glint', GLINT_IO, glint_vertex)):
         write(name + '.sc', ui_inputs + outputs + '\n' + COMMON + UI_UNIFORMS + ui_vertex + extra + '}\n')
@@ -225,11 +225,11 @@ void main()
     vec2 uv = a_position.x < 0.5 ? vec2(a_texcoord0.x, a_texcoord0.w) :
         (a_position.x < 1.5 ? vec2(a_texcoord0.z, a_texcoord0.w) :
         (a_position.x < 2.5 ? vec2(a_texcoord0.z, a_texcoord0.y) : vec2(a_texcoord0.x, a_texcoord0.y)));
-    vec3 world = mul(model, vec4(corner, 1.0)).xyz;
-    gl_Position = mul(u_viewProj, vec4(world, 1.0));
+    vec3 relative = mul(model, vec4(corner, 1.0)).xyz;
+    gl_Position = mul(u_viewProj, vec4(relative, 1.0));
     v_color0 = a_color0;
     v_texcoord0 = uv;
-    v_fogAmount = rdFog(world - u_camera.xyz);
+    v_fogAmount = rdFog(relative);
     v_uiParams = u_particleParams;
     v_uiOverlay = u_particleOverlay;
 }
