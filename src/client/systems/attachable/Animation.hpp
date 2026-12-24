@@ -159,7 +159,12 @@ namespace perlin::attachable {
                             float weight, Pose& pose, int depth);
         static void PlayState(const AnimationLibrary::State& definition, StatePlayback& running,
                               PlaybackFrame& frame, float weight, Pose& pose, int depth);
-        void AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame);
+        struct Running {
+            const AnimationLibrary::State* definition;
+            StatePlayback& playback;
+        };
+        Running Current(const AnimationLibrary::Controller& controller);
+        Running AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame);
 
         bool finished = false;
         ClipPlayback clip;

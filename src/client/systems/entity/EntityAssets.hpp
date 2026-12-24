@@ -28,6 +28,8 @@ namespace perlin::entity {
         struct Animate {
             std::string name;
             ExprPtr weight;
+            // From the older list of controllers, not the one of animations.
+            bool controller = false;
         };
         std::vector<Animate> animate;
         ExprPtr scale;

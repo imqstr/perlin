@@ -102,7 +102,7 @@ namespace perlin::entity {
                                 if (id.IsString()) {
                                     const std::string key = str::Lower(shortName);
                                     d.controllers[key] = id.StringOrEmpty();
-                                    d.animate.push_back({"ctrl:" + key, nullptr});
+                                    d.animate.push_back({key, nullptr, true});
                                 }
             if (const Json* rcs = desc->Find("render_controllers"); rcs && rcs->IsArray())
                 for (const Json& r : rcs->ArrayOrEmpty()) {

@@ -39,6 +39,7 @@
 #include <string>
 #include <unordered_set>
 #include <deque>
+#include <functional>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -439,6 +440,13 @@ namespace perlin::entity {
             }
             return it->second;
         };
+        const auto controllerOf = [&](const std::string& shortName) -> const attachable::Playable& {
+            auto [it, inserted] = v.animRoutes.try_emplace(&shortName);
+            if (inserted)
+                if (const auto found = def.controllers.find(shortName); found != def.controllers.end())
+                    it->second.controller = assets.animations.FindController(found->second);
+            return it->second;
+        };
         molang::Scope& scope = v.scope;
         EntityHost* host = static_cast<EntityHost*>(scope.host);
 
@@ -462,7 +470,8 @@ namespace perlin::entity {
         };
 
         attachable::PlaybackFrame playback{
-            scope, host->dt, host->animTime, host->allFinished, host->anyFinished, routeOf, fire};
+            scope,         host->dt, host->animTime, host->allFinished, host->anyFinished, std::ref(routeOf),
+            std::ref(fire)};
         pose.skeleton = bindGeometry;
         // A plugin can select the Bedrock base pose independently of the built-in mode.
         if (!nativePlayer) {
@@ -470,14 +479,13 @@ namespace perlin::entity {
             for (size_t i = 0; i < def.animate.size(); ++i) {
                 const auto& entry = def.animate[i];
                 const float weight = entry.weight ? static_cast<float>(entry.weight->Number(scope)) : 1.0f;
-                attachable::Playable playable;
-                if (!entry.name.starts_with("ctrl:"))
-                    playable = routeOf(entry.name);
-                else if (const auto c = def.controllers.find(entry.name.substr(5));
-                         c != def.controllers.end())
-                    playable.controller = assets.animations.FindController(c->second);
-                v.playing[i].Play(playable, playback, weight, pose);
+                v.playing[i].Play(entry.controller ? controllerOf(entry.name) : routeOf(entry.name), playback,
+                                  weight, pose);
             }
+        }
+        if (e.serverAnimations.empty()) {
+            v.serverAnimations = {};
+            return false;
         }
         return v.serverAnimations.play(e.serverAnimations, {def.animations, findAnimation}, playback, pose);
     }
