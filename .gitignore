@@ -24,3 +24,11 @@ CMakeUserPresets.json
 
 # Local Finder metadata
 .DS_Store
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Local build logs and downloaded vanilla packs
+/*.log
+/repo/
