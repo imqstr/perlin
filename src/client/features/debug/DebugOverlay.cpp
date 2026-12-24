@@ -262,11 +262,6 @@ namespace perlin::debug {
             return std::string(b);
         };
         const float feetY = camera.y - 1.62f;
-        const std::string dimName = live ? (live->World().DimensionId() == 1   ? "minecraft:the_nether"
-                                            : live->World().DimensionId() == 2 ? "minecraft:the_end"
-                                                                               : "minecraft:overworld")
-                                         : "minecraft:overworld";
-        (void)dimName;
         if (edge('A')) {
             if (live)
                 live->ReloadChunks();
