@@ -116,6 +116,36 @@ namespace perlin::entity {
             }
         }
     }
+    void EntityRenderer::Layer::MeasureSkin() const {
+        if (skinBoundsReady)
+            return;
+        skinBoundsReady = true;
+        glm::vec3 lo(0.0f), hi(0.0f);
+        bool any = false;
+        for (size_t b = 0; b < skin->boxes.size() && b < bones.size(); b++) {
+            const attachable::SkinBox& box = skin->boxes[b];
+            const glm::mat4& m = bones[b];
+            if (!box.used || m[3][3] == 0.0f)
+                continue;
+            // Each output axis reaches its extrema at the sum of the
+            // independent column extrema, including mirrored bones.
+            glm::vec3 lower(m[3]), upper(m[3]);
+            for (int axis = 0; axis < 3; ++axis) {
+                const glm::vec3 a = glm::vec3(m[axis]) * box.lo[axis];
+                const glm::vec3 b = glm::vec3(m[axis]) * box.hi[axis];
+                lower += glm::min(a, b);
+                upper += glm::max(a, b);
+            }
+            lo = any ? glm::min(lo, lower) : lower;
+            hi = any ? glm::max(hi, upper) : upper;
+            any = true;
+        }
+        if (any) {
+            const glm::vec3 centre = (lo + hi) * 0.5f;
+            skinBounds = {centre.x, centre.y, centre.z, glm::length(hi - centre)};
+        }
+    }
+
     void EntityRenderer::Draw(const Entity& e, const ActorLook& look, const View& v,
                               std::span<const Layer> layers, float scale, const FrameIn& in,
                               const FrameIn::ModStyle* style) {
@@ -364,39 +394,8 @@ namespace perlin::entity {
                     sd.uvOffset[1] = layer.uvOffset[1];
                     sd.shading = shading;
                     sd.flat = fullbright || packLit;
-                    if (!layer.skinBoundsReady) {
-                        glm::vec3 lo(0.0f), hi(0.0f);
-                        bool any = false;
-                        for (size_t b = 0; b < skin.boxes.size() && b < layer.bones.size(); b++) {
-                            const attachable::SkinBox& box = skin.boxes[b];
-                            const glm::mat4& m = layer.bones[b];
-                            if (!box.used || m[3][3] == 0.0f)
-                                continue;
-                            // Each output axis reaches its extrema at the sum of the
-                            // independent column extrema, including mirrored bones.
-                            glm::vec3 lower(m[3]), upper(m[3]);
-                            for (int axis = 0; axis < 3; ++axis) {
-                                const glm::vec3 a = glm::vec3(m[axis]) * box.lo[axis];
-                                const glm::vec3 b = glm::vec3(m[axis]) * box.hi[axis];
-                                lower += glm::min(a, b);
-                                upper += glm::max(a, b);
-                            }
-                            lo = any ? glm::min(lo, lower) : lower;
-                            hi = any ? glm::max(hi, upper) : upper;
-                            any = true;
-                        }
-                        if (any) {
-                            const glm::vec3 centre = (lo + hi) * 0.5f;
-                            sd.bounds[0] = centre.x;
-                            sd.bounds[1] = centre.y;
-                            sd.bounds[2] = centre.z;
-                            sd.bounds[3] = glm::length(hi - centre);
-                        }
-                        std::copy_n(sd.bounds, 4, layer.skinBounds.begin());
-                        layer.skinBoundsReady = true;
-                    } else {
-                        std::copy_n(layer.skinBounds.begin(), 4, sd.bounds);
-                    }
+                    layer.MeasureSkin();
+                    std::copy_n(layer.skinBounds.begin(), 4, sd.bounds);
                     mesh = renderer->UiCreateSkinnedFrameMesh(skin.gpu, sd);
                 } else if (!packLit && !cpuSkin) {
                     skinUnsupported = true;

@@ -746,6 +746,10 @@ namespace perlin::entity {
         const bool timed = EntityProfileEnabled();
         const auto start = timed ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         v.prebuiltOk = Build(e, v, in, v.cachedLayers, scale);
+        if (!skinUnsupported && !renderer->JavaPackDrawing())
+            for (const Layer& layer : v.cachedLayers)
+                if (layer.skin && !layer.bones.empty())
+                    layer.MeasureSkin();
         if (timed) {
             gPoseNs.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                         std::chrono::steady_clock::now() - start)

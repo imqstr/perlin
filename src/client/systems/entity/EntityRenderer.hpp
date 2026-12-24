@@ -277,6 +277,7 @@ namespace perlin::entity {
             // Model-space bounds depend only on the immutable skin and pose.
             mutable bool skinBoundsReady = false;
             mutable std::array<float, 4> skinBounds{0, 0, 0, -1};
+            void MeasureSkin() const;
             std::string texture;
             bool translucent = false;
             float tint[4] = {1, 1, 1, 1};
