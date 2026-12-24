@@ -115,16 +115,13 @@ namespace perlin {
             const std::string skinData =
                 loadedSkin.hasSkin() ? std::string(loadedSkin.skinRgba.begin(), loadedSkin.skinRgba.end())
                                      : std::string(64 * 64 * 4, '\xFF');
-            std::random_device rd;
-            const std::string deviceId = LoadDeviceId();
-            const int64_t clientRandomId =
-                static_cast<int64_t>(((static_cast<uint64_t>(rd()) << 32) | rd()) >> 1);
+            const DeviceIds ids = LoadDeviceIds();
             claims::ClientData skin;
-            skin.ClientRandomId = clientRandomId;
+            skin.ClientRandomId = ids.clientRandom;
             skin.MaxViewDistance = maxViewDistance;
-            skin.DeviceId = deviceId;
+            skin.DeviceId = ids.device;
             skin.GameVersion = gameVersion;
-            skin.SelfSignedId = DeriveSelfSignedId(clientRandomId, deviceId);
+            skin.SelfSignedId = DeriveSelfSignedId(ids.clientRandom, ids.device);
             skin.SkinId = brand::SentSkinId(loadedSkin);
             skin.SkinColor = "#b37b62";
             skin.ServerAddress = serverAddress;
@@ -156,10 +153,7 @@ namespace perlin {
             skin.PlatformType = static_cast<int>(ClassOf(os));
             skin.CurrentInputMode = static_cast<int>(inputDevice);
             skin.DefaultInputMode = static_cast<int>(DefaultInput(ClassOf(os)));
-            {
-                const uint64_t gib = sysinfo::TotalMemory() >> 20;
-                skin.MemoryTier = gib < 1536 ? 0 : gib < 2048 ? 1 : gib < 4096 ? 2 : gib < 8192 ? 3 : 4;
-            }
+            skin.MemoryTier = MemoryTier(sysinfo::TotalMemory());
             const claims::Header skinHeader{.x5u = cpk};
             std::string skinJwt = signJwt(skinHeader, skin);
             if (skinJwt.empty()) {

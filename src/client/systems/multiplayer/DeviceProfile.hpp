@@ -33,8 +33,22 @@ namespace perlin {
         }
     }
 
-    // A random id, created on the first run and kept in device.json.
-    std::string LoadDeviceId();
+    // Sent as MemoryTier.
+    constexpr int MemoryTier(uint64_t bytes) {
+        constexpr uint64_t gib = 1ull << 30;
+        return bytes <= gib * 3 / 2 ? 0
+               : bytes <= 2 * gib   ? 1
+               : bytes <= 4 * gib   ? 2
+               : bytes <= 8 * gib   ? 3
+                                    : 4;
+    }
+
+    // Random ids, created on the first run and kept in device.json.
+    struct DeviceIds {
+        std::string device;
+        int64_t clientRandom = 0;
+    };
+    DeviceIds LoadDeviceIds();
 
     std::string DeriveSelfSignedId(int64_t clientRandomId, const std::string& deviceId);
 }

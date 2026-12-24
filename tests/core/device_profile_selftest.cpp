@@ -1,4 +1,7 @@
+#include "../support/SavedEnvironment.hpp"
+#include "../support/TempDirectory.hpp"
 #include "client/systems/multiplayer/DeviceProfile.hpp"
+#include "util/EnvVar.hpp"
 #include "util/FileIo.hpp"
 #include "util/Paths.hpp"
 #include "util/SystemInfo.hpp"
@@ -37,20 +40,35 @@ TEST(DeviceProfile, HasAModelName) {
     EXPECT_FALSE(model.empty()) << "the machine has a model name";
 }
 
-TEST(DeviceProfile, KeepsItsDeviceId) {
+TEST(DeviceProfile, KeepsItsIds) {
+    const test::SavedEnvironment environment{"PERLIN_DATA_DIR"};
+    const test::TempDirectory data;
+    env::Set("PERLIN_DATA_DIR", data.Path().string());
     const std::string model = sysinfo::DeviceModel();
 
     // Files from older versions also held an invented phone model.
     const std::string saved = "0123456789ab4def8123456789abcdef";
     const std::string path = paths::DataDir() + "/device.json";
-    paths::EnsureDir(paths::DataDir());
     std::ofstream(path, std::ios::trunc) << "{\"id\":\"" << saved << "\",\"model\":\"GOOGLE Pixel 9\"}\n";
-    EXPECT_EQ(LoadDeviceId(), saved) << "an existing device id is kept";
+    const DeviceIds upgraded = LoadDeviceIds();
+    EXPECT_EQ(upgraded.device, saved) << "an existing device id is kept";
+    EXPECT_NE(upgraded.clientRandom, 0) << "a file without the client id gets one";
+    EXPECT_EQ(LoadDeviceIds().clientRandom, upgraded.clientRandom) << "the client id stays the same";
     EXPECT_EQ(sysinfo::DeviceModel(), model) << "an old saved model is not used";
 
     std::ofstream(path, std::ios::trunc) << "{}\n";
-    const std::string created = LoadDeviceId();
-    EXPECT_EQ(created.size(), 32) << "a missing device id is created";
-    EXPECT_NE(created, saved);
-    EXPECT_EQ(LoadDeviceId(), created) << "the created device id is saved";
+    const DeviceIds created = LoadDeviceIds();
+    EXPECT_EQ(created.device.size(), 32) << "a missing device id is created";
+    EXPECT_NE(created.device, saved);
+    EXPECT_EQ(LoadDeviceIds().device, created.device) << "the created device id is saved";
+}
+
+TEST(DeviceProfile, RanksMemoryLikeTheGame) {
+    constexpr uint64_t gib = 1ull << 30;
+    EXPECT_EQ(MemoryTier(gib * 3 / 2), 0);
+    EXPECT_EQ(MemoryTier(gib * 3 / 2 + 1), 1);
+    EXPECT_EQ(MemoryTier(2 * gib + 1), 2);
+    EXPECT_EQ(MemoryTier(4 * gib + 1), 3);
+    EXPECT_EQ(MemoryTier(8 * gib), 3);
+    EXPECT_EQ(MemoryTier(8 * gib + 1), 4);
 }

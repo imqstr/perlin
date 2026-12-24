@@ -2,6 +2,7 @@
 
 #include "util/Paths.hpp"
 #include "util/FileIo.hpp"
+#include "util/Strings.hpp"
 
 #include <openssl/evp.h>
 
@@ -36,19 +37,27 @@ namespace perlin {
         }
     }
 
-    std::string LoadDeviceId() {
+    DeviceIds LoadDeviceIds() {
         const std::string path = paths::DataDir() + "/device.json";
-        std::string id = Field(file::Read(path), "id");
-        if (ValidId(id))
-            return id;
+        const std::string saved = file::Read(path);
+        DeviceIds ids{Field(saved, "id")};
+        str::Parse(Field(saved, "clientRandomId"), ids.clientRandom);
+        const bool knownDevice = ValidId(ids.device);
+        if (knownDevice && ids.clientRandom != 0)
+            return ids;
         std::random_device rd;
-        char buf[33];
-        std::snprintf(buf, sizeof(buf), "%08x%04x4%03x%04x%08x%04x", rd(), rd() & 0xFFFF, rd() & 0xFFF,
-                      0x8000 | (rd() & 0x3FFF), rd(), rd() & 0xFFFF);
-        id = buf;
+        if (!knownDevice) {
+            char buf[33];
+            std::snprintf(buf, sizeof(buf), "%08x%04x4%03x%04x%08x%04x", rd(), rd() & 0xFFFF, rd() & 0xFFF,
+                          0x8000 | (rd() & 0x3FFF), rd(), rd() & 0xFFFF);
+            ids.device = buf;
+        }
+        while (ids.clientRandom == 0)
+            ids.clientRandom = static_cast<int64_t>((static_cast<uint64_t>(rd()) << 32) | rd());
         paths::EnsureDir(paths::DataDir());
-        std::ofstream(path, std::ios::trunc) << "{\"id\":\"" << id << "\"}\n";
-        return id;
+        std::ofstream(path, std::ios::trunc)
+            << "{\"id\":\"" << ids.device << "\",\"clientRandomId\":\"" << ids.clientRandom << "\"}\n";
+        return ids;
     }
 
     std::string DeriveSelfSignedId(int64_t clientRandomId, const std::string& deviceId) {
