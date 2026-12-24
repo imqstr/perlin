@@ -438,9 +438,9 @@ namespace perlin::gpu {
                             conduit::format backFormat = conduit::format::unknown,
                             const std::string& alpha = {});
 
-        std::string AlphaFor(const std::string& progName, float defaultRef) const;
+        const std::string& AlphaFor(const std::string& progName, float defaultRef) const;
         std::string ComputeAlpha(const std::string& progName, float defaultRef) const;
-        mutable std::unordered_map<std::string, std::string> alphaCache;
+        mutable std::unordered_map<std::string, std::map<float, std::string>> alphaCache;
         const jshader::ProgramConfig* BlendConfigFor(const std::string& progName) const;
         Program* Finish(const std::string& key, const std::string& name, const Converted& c,
                         std::shared_ptr<jshader::ProgramSource> source);

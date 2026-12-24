@@ -253,16 +253,12 @@ namespace perlin::gpu {
         return raw;
     }
 
-    std::string JavaPack::AlphaFor(const std::string& progName, float defaultRef) const {
-
-        char keyBuf[16];
-        std::snprintf(keyBuf, sizeof(keyBuf), "|%g", static_cast<double>(defaultRef));
-        std::string cacheKey = progName + keyBuf;
-        if (auto it = alphaCache.find(cacheKey); it != alphaCache.end())
-            return it->second;
-        std::string result = ComputeAlpha(progName, defaultRef);
-        alphaCache.emplace(std::move(cacheKey), result);
-        return result;
+    const std::string& JavaPack::AlphaFor(const std::string& progName, float defaultRef) const {
+        auto& known = alphaCache[progName];
+        const auto it = known.find(defaultRef);
+        return it != known.end()
+                   ? it->second
+                   : known.emplace(defaultRef, ComputeAlpha(progName, defaultRef)).first->second;
     }
 
     std::string JavaPack::ComputeAlpha(const std::string& progName, float defaultRef) const {
