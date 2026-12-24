@@ -331,6 +331,8 @@ namespace perlin {
                 return;
             }
             ApplyMetadata(game.Entities(), p.runtimeEntityId, p.metadata);
+            if (p.properties.ints.empty() && p.properties.floats.empty())
+                return;
             entity::Entity target;
             if (game.Entities().Find(p.runtimeEntityId, target))
                 game.bedrockSession.ApplyEntityProperties(p.runtimeEntityId, target.type, p.properties);
