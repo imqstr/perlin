@@ -6,6 +6,11 @@
 #include <utility>
 
 namespace perlin::server::container {
+    bool ShulkerItem(int16_t item) {
+        const auto* def = BlockCatalog::Instance().ItemById(item);
+        return def && ShulkerName(def->name);
+    }
+
     int KindOf(const std::string& blockName) {
         std::string_view name = blockName;
         if (!name.starts_with("minecraft:")) {

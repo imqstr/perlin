@@ -636,8 +636,7 @@ namespace perlin::server {
                     (a.destination.slotType.containerId == Container::Container ||
                      a.destination.slotType.containerId == Container::Shulker ||
                      a.destination.slotType.containerId == Container::Barrel)) {
-                    const auto* item = BlockCatalog::Instance().ItemById(src->networkId);
-                    if (item && container::ShulkerName(item->name))
+                    if (container::ShulkerItem(src->networkId))
                         return result;
                 }
                 if (a.destination.slotType.containerId == Container::Armor &&
@@ -669,8 +668,7 @@ namespace perlin::server {
                         (type != Container::Container && type != Container::Barrel &&
                          type != Container::Shulker))
                         return true;
-                    const auto* def = BlockCatalog::Instance().ItemById(item.networkId);
-                    return !def || !container::ShulkerName(def->name);
+                    return !container::ShulkerItem(item.networkId);
                 };
                 if (!shulkerSlot(a.destination.slotType.containerId, *src) ||
                     !shulkerSlot(a.source.slotType.containerId, *dst))
@@ -787,7 +785,7 @@ namespace perlin::server {
                                      : crafted->input.size() > 4))
                     return result;
                 craftTimes = std::max<int>(1, a.timesCrafted);
-                if (craftTimes > 64)
+                if (craftTimes > (crafted->dyesBox ? 1 : 64))
                     return result;
                 craftAtRecipe = work.craft;
                 if (crafted->smithing) {
@@ -898,6 +896,11 @@ namespace perlin::server {
                 if (bound(a.source.slotType.containerId, *src))
                     return result;
                 consumed.push_back({a.source.slotType.containerId, a.source.slot, *src, a.count});
+                if (crafted && crafted->dyesBox && container::ShulkerItem(src->networkId)) {
+                    const int32_t stackId = work.output.stackId;
+                    work.output = src->As(crafted->outputId);
+                    work.output.stackId = stackId;
+                }
                 src->count = static_cast<uint16_t>(src->count - a.count);
                 if (src->count == 0)
                     *src = ItemStack{};

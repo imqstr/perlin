@@ -66,25 +66,26 @@ namespace perlin::server {
         };
         if (!match)
             return play("CrafterFail");
+        const CraftRecipe& recipe = *match->recipe;
+        ItemStack result{.networkId = recipe.outputId, .meta = static_cast<uint16_t>(recipe.outputData)};
+        for (const ItemStack& stack : c.slots)
+            if (recipe.dyesBox && container::ShulkerItem(stack.networkId))
+                result = stack.As(recipe.outputId);
         for (int i = 0; i < 9; ++i)
             if (match->consume[i])
                 transfer.Take(c, i, match->consume[i]);
         BlockContainer* to = containers.At(c.at.Beside(face));
         const auto& way = kFaceOffsets[static_cast<size_t>(face)];
-        const auto emit = [&](int16_t id, int count, int metadata) {
-            ItemStack out;
-            out.networkId = id;
+        const auto emit = [&](ItemStack out, int count) {
             out.count = static_cast<uint16_t>(count);
-            out.meta = static_cast<uint16_t>(metadata);
             if (to)
                 out.count = static_cast<uint16_t>(count - transfer.Insert(*to, out, count, face ^ 1));
             items.Spawn(out, {c.at.dimension, c.at.x + .5 + way[0] * .7, c.at.y + .5 + way[1] * .7,
                               c.at.z + .5 + way[2] * .7, way[0] * .2, way[1] * .2 + .1, way[2] * .2});
         };
-        const CraftRecipe& recipe = *match->recipe;
-        emit(recipe.outputId, recipe.outputCount, recipe.outputData);
+        emit(result, recipe.outputCount);
         for (const auto& rest : recipe.byproducts)
-            emit(rest.itemId, rest.count, rest.metadata);
+            emit({.networkId = rest.itemId, .meta = static_cast<uint16_t>(rest.metadata)}, rest.count);
         c.crafterAnimation = kAnimation;
         SetState(c.at, "crafting", true);
         play("CrafterCraft");

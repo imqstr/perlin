@@ -32,6 +32,7 @@ namespace perlin::server {
         std::vector<RecipeOutput> byproducts;
         std::string block = "crafting_table"; // the station: crafting_table, stonecutter, smithing_table
         bool smithing = false;
+        bool dyesBox = false; // the result is the shulker box that went in, in another colour
         bool trim =
             false; // an armour trim: the result is the base with the trim of the template and material                // input is template, base, addition; the base's data carries over
     };
@@ -76,6 +77,7 @@ namespace perlin::server {
         void RebuildBody();
         std::string packDir;
         void LoadPackRecipes();
+        void AddBoxDyeing();
         std::vector<CraftRecipe> crafting;
         std::vector<SmeltRecipe> smelting;
         std::vector<uint8_t> body;

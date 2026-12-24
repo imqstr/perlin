@@ -31,6 +31,12 @@ namespace perlin::server {
                    meta == o.meta && name == o.name && repairCost == o.repairCost && patterns == o.patterns &&
                    trimPattern == o.trimPattern && trimMaterial == o.trimMaterial && extraNbt == o.extraNbt;
         }
+        // The same stack as another item: its name, contents and all other data stay.
+        ItemStack As(int16_t item) const {
+            ItemStack out = *this;
+            out.networkId = item;
+            return out;
+        }
         int Enchant(int id) const {
             for (const auto& [e, level] : enchants)
                 if (e == id)

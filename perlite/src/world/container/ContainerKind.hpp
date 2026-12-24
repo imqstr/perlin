@@ -38,6 +38,8 @@ namespace perlin::server::container {
     };
     // The kind of container a block is, or None.
     int KindOf(const std::string& blockName);
+    // A shulker box as an item.
+    bool ShulkerItem(int16_t item);
     constexpr bool ShulkerName(std::string_view name) {
         return name.ends_with("_shulker_box") || name == "minecraft:shulker_box" || name == "shulker_box";
     }

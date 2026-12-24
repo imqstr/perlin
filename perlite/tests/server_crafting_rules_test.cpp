@@ -171,6 +171,34 @@ static void Enchanting() {
     CHECK(inv.main[0].networkId == Id("diamond_pickaxe") && inv.main[0].enchants == offer.enchants);
     CHECK(inv.craft[14].Empty() && inv.craft[15].count == 3 - price);
 }
+static void BoxDyeing() {
+    const CraftRecipe* recipe = nullptr;
+    PlayerInventory inv;
+    ItemStack box = inv.MakeStack(Id("red_shulker_box"), 1);
+    box.name = "tools";
+    box.extraNbt = {1, 2, 3};
+    inv.craft[28] = box;
+    inv.craft[29] = inv.MakeStack(Id("purple_dye"), 2);
+    size_t recipes = 0;
+    for (const auto& r : Recipes::Instance().Crafting()) {
+        recipes += r.dyesBox;
+        if (r.identifier == "minecraft:purple_shulker_box_from_red_shulker_box")
+            recipe = &r;
+    }
+    CHECK(recipes == 16 * 16);
+    if (!recipe)
+        return;
+    const auto dye = [&](int times) {
+        return Apply(inv,
+                     {Craft(*recipe, times), Move(A::Consume, C::CraftingInput, 28, 1),
+                      Move(A::Consume, C::CraftingInput, 29, 1), Move(A::Take, C::CraftingOutput, 50, 1)});
+    };
+    CHECK(!dye(2).ok);
+    CHECK(dye(1).ok);
+    CHECK(inv.main[0].networkId == Id("purple_shulker_box") && inv.main[0].name == "tools" &&
+          inv.main[0].extraNbt == box.extraNbt);
+    CHECK(inv.craft[28].Empty() && inv.craft[29].count == 1);
+}
 int main(int argc, char** argv) {
     if (argc < 2 || argc > 3)
         return 1;
@@ -191,6 +219,7 @@ int main(int argc, char** argv) {
     RepeatedIngredients();
     MineAndTotem();
     Enchanting();
+    BoxDyeing();
     std::printf("Crafting, mining and held totems (%zu recipes): %d failures\n",
                 Recipes::Instance().Crafting().size(), g_failed);
     return g_failed ? 1 : 0;
