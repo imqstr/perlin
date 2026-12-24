@@ -100,6 +100,10 @@ namespace perlin::replay {
         constexpr size_t kChunkByteCap = 384u << 20;
         constexpr size_t kListByteCap = 24u << 20;
         constexpr size_t kBlockUpdateCap = 120000;
+        constexpr uint64_t kActorUpdateStride = 131;
+        constexpr uint32_t kActorUpdates[] = {kSetActorData,   kMobEffect,         kUpdateAttributes,
+                                              kMobEquipment,   kMobArmorEquipment, kMoveActorAbsolute,
+                                              kMoveActorDelta, kMovePlayer,        kSetActorMotion};
 
         struct ZipHolder {
             mz_zip_archive za{};
@@ -308,6 +312,7 @@ namespace perlin::replay {
         chunkBytes = joinBytes = listBytes = 0;
         join.clear();
         chunks.clear();
+        chunkAges.clear();
         blockUpdates.clear();
         playerLists.clear();
         entities.clear();
@@ -318,11 +323,24 @@ namespace perlin::replay {
 
     void StateCache::DropEntity(uint64_t id) {
         entities.erase(id);
-        for (auto it = latest.begin(); it != latest.end();) {
-            if (it->second.runtime == id && it->second.unique == 1)
-                it = latest.erase(it);
-            else
-                ++it;
+        const auto drop = [&](uint32_t packet, uint64_t first, uint64_t last) {
+            for (auto it = latest.lower_bound({packet, first});
+                 it != latest.end() && it->first <= std::pair{packet, last};) {
+                if (it->second.runtime == id && it->second.unique == 1)
+                    it = latest.erase(it);
+                else
+                    ++it;
+            }
+        };
+        // The keys of one actor follow each other, and may wrap around.
+        const uint64_t first = id * kActorUpdateStride, last = first + 0xFF;
+        for (const uint32_t packet : kActorUpdates) {
+            if (first <= last) {
+                drop(packet, first, last);
+            } else {
+                drop(packet, first, ~uint64_t{0});
+                drop(packet, 0, last);
+            }
         }
     }
 
@@ -343,7 +361,6 @@ namespace perlin::replay {
     }
 
     void StateCache::OnToClient(uint32_t id, const std::vector<uint8_t>& body) {
-        constexpr uint64_t kActorUpdateStride = 131;
         constexpr uint64_t kWindowStride = 4096;
         constexpr uint8_t kPlayerSpawn = 3;
         if (IsHandshakePacket(id))
@@ -386,10 +403,14 @@ namespace perlin::replay {
                 return;
             }
         }
-        Entry entry;
-        entry.seq = ++seq;
-        entry.id = id;
-        entry.body = body;
+        const uint64_t order = ++seq;
+        const auto store = [&](Entry& entry, uint64_t unique = 0, uint64_t runtime = 0) {
+            entry.seq = order;
+            entry.id = id;
+            entry.body = body;
+            entry.unique = unique;
+            entry.runtime = runtime;
+        };
         if (id == entity::kLocalActorRecord) {
             uint64_t actorId = 0;
             bool removed = false;
@@ -399,12 +420,12 @@ namespace perlin::replay {
             if (removed)
                 localActors.erase(actorId);
             else if (localActors.contains(actorId) || localActors.size() < entity::kLocalActorLimit)
-                localActors[actorId] = std::move(entry);
+                store(localActors[actorId]);
             return;
         }
         if (!joined) {
             joinBytes += body.size();
-            join.push_back(std::move(entry));
+            store(join.emplace_back());
             if (id == kPlayStatus && body.size() >= 4 && body[3] == kPlayerSpawn)
                 joined = true;
             else if (id == kLevelChunk || id == kSubChunk || id == kNetworkChunkPublisher)
@@ -413,14 +434,17 @@ namespace perlin::replay {
         }
         size_t pos = 0;
         const auto storeChunk = [&](const auto& key) {
-            if (const auto previous = chunks.find(key); previous != chunks.end())
-                chunkBytes -= previous->second.body.size();
+            Entry& chunk = chunks[key];
+            chunkBytes -= chunk.body.size();
             chunkBytes += body.size();
-            chunks[key] = std::move(entry);
+            chunkAges.erase(chunk.seq);
+            chunkAges.emplace(order, key);
+            chunk = {order, id, body};
         };
         switch (id) {
         case kChangeDimension:
             chunks.clear();
+            chunkAges.clear();
             chunkBytes = 0;
             blockUpdates.clear();
             entities.clear();
@@ -435,7 +459,7 @@ namespace perlin::replay {
                 } else
                     i++;
             }
-            singletons[id] = std::move(entry);
+            store(singletons[id]);
             return;
         case kLevelChunk: {
             uint64_t x = 0, z = 0, dim = 0;
@@ -456,13 +480,13 @@ namespace perlin::replay {
         case kUpdateBlock:
         case kUpdateBlockSynced:
         case kUpdateSubChunkBlocks:
-            blockUpdates.push_back(std::move(entry));
+            store(blockUpdates.emplace_back());
             if (blockUpdates.size() > kBlockUpdateCap)
                 blockUpdates.pop_front();
             return;
         case kPlayerList:
             listBytes += body.size();
-            playerLists.push_back(std::move(entry));
+            store(playerLists.emplace_back());
             while (listBytes > kListByteCap && playerLists.size() > 1) {
                 listBytes -= playerLists.front().body.size();
                 playerLists.pop_front();
@@ -473,9 +497,7 @@ namespace perlin::replay {
             uint64_t unique = 0, runtime = 0;
             if (!ReadZigZag(body, pos, unique) || !ReadVarU(body, pos, runtime))
                 return;
-            entry.unique = unique;
-            entry.runtime = runtime;
-            entities[runtime] = std::move(entry);
+            store(entities[runtime], unique, runtime);
             return;
         }
         case kAddPlayer: {
@@ -487,9 +509,7 @@ namespace perlin::replay {
             pos += static_cast<size_t>(nameLen);
             if (!ReadVarU(body, pos, runtime))
                 return;
-            entry.unique = runtime;
-            entry.runtime = runtime;
-            entities[runtime] = std::move(entry);
+            store(entities[runtime], runtime, runtime);
             return;
         }
         case kRemoveActor: {
@@ -516,13 +536,11 @@ namespace perlin::replay {
             uint64_t runtime = 0;
             if (!ReadVarU(body, pos, runtime))
                 return;
-            entry.runtime = runtime;
-            // In latest, unique marks actor updates for removal by DropEntity.
-            entry.unique = 1;
             uint64_t effectKey = 0;
             if (id == kMobEffect && pos + 1 < body.size())
                 effectKey = body[pos + 1];
-            latest[{id, runtime * kActorUpdateStride + effectKey}] = std::move(entry);
+            // In latest, unique marks actor updates for removal by DropEntity.
+            store(latest[{id, runtime * kActorUpdateStride + effectKey}], 1, runtime);
             return;
         }
         case kPlayerHotbar:
@@ -534,8 +552,7 @@ namespace perlin::replay {
             uint64_t slot = 0;
             if (id == kInventorySlot)
                 ReadVarU(body, pos, slot);
-            entry.unique = 0;
-            latest[{id, window * kWindowStride + slot}] = std::move(entry);
+            store(latest[{id, window * kWindowStride + slot}]);
             return;
         }
         case kSetTime:
@@ -545,18 +562,17 @@ namespace perlin::replay {
         case kGameRulesChanged:
         case kNetworkChunkPublisher:
         case kPlayStatus:
-            singletons[id] = std::move(entry);
+            store(singletons[id]);
             return;
         default:
             return;
         }
         while (chunkBytes > kChunkByteCap && !chunks.empty()) {
-            auto oldest = chunks.begin();
-            for (auto it = chunks.begin(); it != chunks.end(); ++it)
-                if (it->second.seq < oldest->second.seq)
-                    oldest = it;
+            const auto age = chunkAges.begin();
+            const auto oldest = chunks.find(age->second);
             chunkBytes -= oldest->second.body.size();
             chunks.erase(oldest);
+            chunkAges.erase(age);
         }
     }
 

@@ -101,7 +101,9 @@ namespace perlin::replay {
         bool joined = false;
         size_t chunkBytes = 0, joinBytes = 0, listBytes = 0;
         std::vector<Entry> join;
-        std::map<std::tuple<uint32_t, uint64_t, uint64_t, uint64_t>, Entry> chunks;
+        using ChunkKey = std::tuple<uint32_t, uint64_t, uint64_t, uint64_t>;
+        std::map<ChunkKey, Entry> chunks;
+        std::map<uint64_t, ChunkKey> chunkAges; // by the sequence of the entry
         std::deque<Entry> blockUpdates;
         std::deque<Entry> playerLists;
         std::map<uint64_t, Entry> entities;
