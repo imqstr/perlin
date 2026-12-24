@@ -223,12 +223,13 @@ namespace perlin {
 
     int RenderContext_rhi::AtlasReserveFor(int tiles, int tilePx) const {
         const int want = tiles + std::max(256, tiles / 4);
-        const int reserve = std::min(kAtlasPageTiles, (want + 255) / 256 * 256);
+        int reserve = std::min(kAtlasPageTiles, (want + 255) / 256 * 256);
+        // A page that grows is built and uploaded again, so take all of it when that costs at most 3 MB.
+        if (int64_t{kAtlasPageTiles - reserve} * tilePx * tilePx * 16 / 3 <= 3 << 20)
+            reserve = kAtlasPageTiles;
 #ifdef __ANDROID__
         if (platform::LowMemoryAndroid())
             return platform::LimitAtlasReserve(tiles, reserve, tilePx);
-#else
-        (void)tilePx;
 #endif
         return reserve;
     }
