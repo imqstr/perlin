@@ -25,6 +25,8 @@ namespace perlin::entity {
         bool classic = false;
         // A Bedrock server and the Bedrock look.
         bool bedrock = false;
+        // The actor follows the animation rules of a Java server.
+        bool java = false;
         bool onScreen = true;
         double timeOfDay = 0.0;
         double day = 0.0;

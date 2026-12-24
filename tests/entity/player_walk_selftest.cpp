@@ -188,7 +188,7 @@ TEST(TargetRotation, OnlyBedrockHeadsStopAtTheShoulder) {
     perlin::molang::Value out;
     ASSERT_TRUE(EvalEntityQuery(context, "target_y_rotation", {}, out));
     EXPECT_EQ(out.n, 85);
-    actor.javaEdition = true;
+    context.java = true;
     ASSERT_TRUE(EvalEntityQuery(context, "target_y_rotation", {}, out));
     EXPECT_EQ(out.n, 120);
 }

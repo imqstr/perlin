@@ -138,7 +138,7 @@ namespace perlin::entity {
 
         double targetYaw(const QueryContext& c, const Args&) {
             const float turn = math::WrapDegrees(c.headYaw - c.bodyYaw);
-            return c.e->javaEdition ? turn : std::clamp(turn, -85.0f, 85.0f);
+            return c.java ? turn : std::clamp(turn, -85.0f, 85.0f);
         }
 
         // A creeper reaches its full size two ticks before it has counted to 30.
@@ -482,10 +482,10 @@ namespace perlin::entity {
                     {"rotation_to_camera"sv, {rotationToCamera}},
                     {"camera_distance_range_lerp"sv, {cameraDistanceRange}},
                     {"shake_time"sv, {[](const QueryContext& c, const Args&) -> double {
-                         return c.classic || c.e->javaEdition ? 0 : c.e->arrowShakeTicks;
+                         return c.classic || c.java ? 0 : c.e->arrowShakeTicks;
                      }}},
                     {"target_x_rotation"sv, {[](const QueryContext& c, const Args&) -> double {
-                         return !c.e->javaEdition && c.e->type == "minecraft:arrow" ? -c.pitch : c.pitch;
+                         return !c.java && c.e->type == "minecraft:arrow" ? -c.pitch : c.pitch;
                      }}},
                     {"target_y_rotation"sv, {targetYaw}},
                     {"head_x_rotation"sv, {[](const QueryContext& c, const Args&) -> double {
