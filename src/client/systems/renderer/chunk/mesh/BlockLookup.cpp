@@ -34,6 +34,7 @@ namespace perlin::mesh_detail {
                 g.stoneStairs = nm == "minecraft:stone_stairs";
                 g.fire = nm == "minecraft:fire" || nm == "minecraft:soul_fire";
                 g.endPortal = nm == "minecraft:end_portal";
+                g.endGateway = nm.ends_with(":end_gateway");
                 g.scaffolding = pal.HasState(id, "stability_check");
                 g.hangingScaffolding = pal.StateInt(id, "stability_check", 0) != 0;
                 if (g.fire && pal.HasState(id, "minecraft:connection_north")) {

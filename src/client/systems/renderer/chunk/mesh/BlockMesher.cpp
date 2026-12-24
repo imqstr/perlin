@@ -578,6 +578,10 @@ namespace perlin::mesh_detail {
             tess.AddQuad(quad, col, uv, false, 15, 15);
             return;
         }
+        if (gi.endGateway && app) {
+            EmitEndGateway(blk);
+            return;
+        }
         if (app && (gi.stair || gi.fence || gi.wall || gi.cakeBites >= 0)) {
             EmitStairLike(blk);
             return;

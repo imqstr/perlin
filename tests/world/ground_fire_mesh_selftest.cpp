@@ -40,11 +40,14 @@ namespace {
                     {"name":"minecraft:test_wall","properties":[{"name":"wall_connection_type_east"},
                     {"name":"wall_connection_type_north"},{"name":"wall_connection_type_south"},
                     {"name":"wall_connection_type_west"},{"name":"wall_post_bit"}]},
+                    {"name":"minecraft:end_gateway"},{"name":"minecraft:end_portal"},
                     {"name":"minecraft:netherrack"},{"name":"minecraft:soul_sand"},{"name":"minecraft:soul_soil"},
                     {"name":"minecraft:fire","properties":[{"name":"age"},{"name":"minecraft:connection_north"}]},
                     {"name":"minecraft:soul_fire","properties":[{"name":"age"}]}]})");
         Write(pack / "blocks.json", R"({
                     "test_wall":{"textures":"ground"},
+                    "end_gateway":{"textures":"soul_fire_0"},
+                    "end_portal":{"textures":"soul_fire_1"},
                     "netherrack":{"textures":"ground"},
                     "soul_sand":{"textures":"ground"},
                     "soul_soil":{"textures":"ground"},
@@ -213,4 +216,34 @@ TEST(GroundFireMesh, WallsAndFireMatchBedrock) {
     EXPECT_TRUE(HasFire(mesh, blocks, fire, -12, 1, 3));
     EXPECT_TRUE(HasFire(mesh, blocks, soulFire, -8, 1, 8));
     EXPECT_TRUE(HasFire(mesh, blocks, soulFire, -4, 1, 13));
+}
+
+TEST(EndGatewayMesh, IsACubeWithTheLookOfThePortal) {
+    const perlin::test::TempDirectory temporary;
+    const auto& root = temporary.Path();
+    WritePack(root);
+    BlockLibrary blocks;
+    ASSERT_TRUE(blocks.EnsureLoaded((root / "perlin").string(), (root / "resource_pack").string()));
+    const uint16_t gateway = BlockId("minecraft:end_gateway");
+    const auto* portal = blocks.LookByName("minecraft:end_portal");
+    ASSERT_TRUE(portal);
+    ASSERT_NE(portal->top, blocks.Look(gateway).top);
+
+    Level level;
+    level.EnsureChunk(0, 0);
+    level.SetBlock(4, 1, 4, gateway);
+    level.SetBlock(4, 0, 4, BlockId("minecraft:netherrack"));
+    Tessellator::SetCaptureQuadInfo(true);
+    Tessellator mesh;
+    mesh.Begin();
+    BuildChunkMesh(level, {0, 0}, mesh, &blocks, nullptr);
+    mesh.End();
+    int faces = 0;
+    for (size_t i = 0; i < mesh.Quads().size(); ++i) {
+        if (mesh.Quads()[i].block != gateway)
+            continue;
+        ++faces;
+        EXPECT_EQ(mesh.Vertices()[i * 4].light >> 16, static_cast<uint32_t>(portal->top));
+    }
+    EXPECT_EQ(faces, 5) << "the block below hides one side";
 }
