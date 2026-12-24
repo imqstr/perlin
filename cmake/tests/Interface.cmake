@@ -31,8 +31,9 @@ perlin_test_program(perlin_interface_tests SOURCES
     tests/interface/material_selftest.cpp
     tests/interface/input_press_selftest.cpp
     tests/interface/notification_selftest.cpp
+    tests/interface/experiment_menus_test.cpp
     tests/interface/report_form_test.cpp)
-perlin_discover_tests(perlin_interface_tests FILTER "InputPress.*:Notification.*" PREFIX "experiments/"
+perlin_discover_tests(perlin_interface_tests FILTER "InputPress.*:Notification.*:ExperimentMenus.*:ReportFormEntry.*" PREFIX "experiments/"
     ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 
 # These replace the fonts, or the network, with their own.

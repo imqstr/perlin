@@ -126,7 +126,10 @@ namespace perlin {
                         keyboard =
                             keyboard || form.model.elements[static_cast<size_t>(form.model.focus)].kind ==
                                             ui::FormElement::Kind::Input;
-                    keyboard = keyboard || (pause.IsOpen() && pause.WritesReport());
+                    keyboard =
+                        keyboard ||
+                        (pause.IsOpen() && (pause.WritesReport() ||
+                                            (pause.view == pause_view::kScreenshots && pause.gallery.focus)));
 #ifdef PERLIN_MOBILE
                     if (inventory.IsOpen() && inventory.wantsKeyboard)
                         keyboard = true;

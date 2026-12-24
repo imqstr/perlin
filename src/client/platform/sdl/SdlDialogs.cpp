@@ -249,6 +249,8 @@ namespace {
     AppPlatform_SDL* gWebPicker = nullptr;
 
     const char* WebImportTypes(std::string_view kind, bool image) {
+        if (kind == "screenshot")
+            return ".png,.bmp,.jpg,.jpeg";
         if (kind == "replay_media")
             return "image/*,audio/*,video/*";
         if (image)
@@ -349,6 +351,21 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
         new Request{this, kind, image}, false);
     return true;
 #elif !defined(PERLIN_UWP)
+    if (perlin::ui::UiExperiments() && kind == "screenshot") {
+        SDL_RunOnMainThread(
+            [](void* userdata) {
+                static const SDL_DialogFileFilter images[] = {{"Screenshots", "png;bmp;jpg;jpeg"}};
+                SDL_ShowOpenFileDialog(
+                    [](void* context, const char* const* files, int) {
+                        if (files)
+                            for (auto file = files; *file; ++file)
+                                static_cast<AppPlatform_SDL*>(context)->PushDropped(*file);
+                    },
+                    userdata, nullptr, images, 1, nullptr, true);
+            },
+            this, false);
+        return true;
+    }
     if (perlin::ui::UiExperiments() && (kind == "skin" || kind == "cape")) {
         SDL_RunOnMainThread(
             [](void* userdata) {
@@ -421,18 +438,20 @@ namespace perlin::platform {
         struct SkinExport {
             std::string name, png;
             SkinResult result;
+            bool screenshot;
 
             void Fallback() const {
                 namespace fs = std::filesystem;
                 const auto leaf = fs::path(std::u8string(name.begin(), name.end()));
                 if (const char* folder = SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS); folder && *folder) {
                     const std::string path(folder);
-                    if (SaveSkinCopy(fs::path(std::u8string(path.begin(), path.end())), leaf, png)) {
+                    if (SaveSkinCopy(fs::path(std::u8string(path.begin(), path.end())), leaf, png,
+                                     screenshot)) {
                         *result = SkinSave::Downloads;
                         return;
                     }
                 }
-                *result = SaveSkinCopy(fs::path(paths::DataDir()) / "Downloads", leaf, png)
+                *result = SaveSkinCopy(fs::path(paths::DataDir()) / "Downloads", leaf, png, screenshot)
                               ? SkinSave::PrivateDownloads
                               : SkinSave::Failed;
             }
@@ -491,17 +510,25 @@ namespace perlin::platform {
         }
     }
 
-    SkinResult DownloadSkin(std::string name, std::string png) {
+    static SkinResult DownloadPng(std::string name, std::string png, bool screenshot) {
         auto result = std::make_shared<std::atomic<SkinSave>>(SkinSave::Pending);
         if (png.empty()) {
             *result = SkinSave::Failed;
             return result;
         }
-        auto* request = new SkinExport{std::move(name), std::move(png), result};
+        auto* request = new SkinExport{std::move(name), std::move(png), result, screenshot};
         if (!SDL_RunOnMainThread(ShowSkinSave, request, false)) {
             request->Fallback();
             delete request;
         }
         return result;
+    }
+
+    SkinResult DownloadSkin(std::string name, std::string png) {
+        return DownloadPng(std::move(name), std::move(png), false);
+    }
+
+    SkinResult DownloadScreenshot(std::string name, std::string png) {
+        return DownloadPng(std::move(name), std::move(png), true);
     }
 }

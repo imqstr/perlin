@@ -1,3 +1,4 @@
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/pause/ReportForm.hpp"
 #include "client/screen/screens/pause/PauseScreen.hpp"
 #include "client/systems/bindings/Keys.hpp"
@@ -154,10 +155,11 @@ namespace {
         }
     }
 
-    TEST(ReportFormEntry, IsInThePauseMenuUnlessJavaNeedsThePlace) {
+    TEST(ReportFormEntry, KeepsItsOwnButtonInTheExperimentalJavaMenu) {
         ui::PauseScreenText text;
         EXPECT_TRUE(ui::SceneHasId(ui::BuildPauseScreen(text, kWidth, kHeight), ui::kPauseReportId));
         text.showJavaStats = true;
-        EXPECT_FALSE(ui::SceneHasId(ui::BuildPauseScreen(text, kWidth, kHeight), ui::kPauseReportId));
+        EXPECT_EQ(ui::SceneHasId(ui::BuildPauseScreen(text, kWidth, kHeight), ui::kPauseReportId),
+                  ui::UiExperiments());
     }
 }

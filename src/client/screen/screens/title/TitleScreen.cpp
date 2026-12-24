@@ -150,21 +150,33 @@ namespace perlin::ui {
             if (!m.nativePanorama)
                 Panorama(b, w, h);
             const int cx = w / 2;
+            const bool experiment = UiExperiments();
+            const int logoY = experiment ? std::max(28, h / 4 - 55) : 30;
             if (!m.logoSrc.empty()) {
                 const int lw = std::clamp(m.logoW, 1, 256), lh = std::clamp(m.logoH, 1, 64);
-                Sprite(b, cx - lw / 2, 30 + (64 - lh) / 2, lw, lh, m.logoSrc, {}, {}, "3");
+                Sprite(b, cx - lw / 2, logoY + (64 - lh) / 2, lw, lh, m.logoSrc, {}, {}, "3");
             } else {
-                Sprite(b, cx - 128, 30, 256, 64, "mcres:ui_menu_logo.png", {}, {}, "3");
+                Sprite(b, cx - 128, logoY, 256, 64, "mcres:ui_menu_logo.png", {}, {}, "3");
             }
-            const int j = h / 4 + 48;
+            const int j = experiment ? std::max(94, h / 4 + 28) : h / 4 + 48;
             Btn(b, kTitleSingle, cx - 100, j, 200, "Singleplayer", false, kSingleplayerTip);
             Btn(b, kTitleMulti, cx - 100, j + 24, 200, "Multiplayer");
             Btn(b, kTitleMods, cx - 100, j + 48, 200, "Mods");
-            IconBtn(b, kTitleWardrobe, cx + 104, j + 48, "textures/ui/glyph_skin_pack.png");
+            if (!experiment)
+                IconBtn(b, kTitleWardrobe, cx + 104, j + 48, "textures/ui/glyph_skin_pack.png");
             Btn(b, kTitleReplays, cx - 100, j + 72, 200, "Replays");
             Btn(b, kTitleOptions, cx - 100, j + 102, 98, "Options...");
             Btn(b, kTitleQuit, cx + 2, j + 102, 98, "Quit Game");
-            if (!m.accountUser.empty()) {
+            if (experiment) {
+                const auto label = m.accountUser.empty() ? std::string("Accounts") : m.accountUser;
+                const int room = std::max(40, w - 74);
+                const int bw = std::clamp(
+                    (m.accountHead.empty() ? 6 : 20) + text::DefaultTextWidth(label) + 7, 40, room);
+                HeadBtn(b, kTitleAccounts, 4, 4, bw, label, m.accountHead);
+                IconBtn(b, kTitleWardrobe, bw + 6, 4, "mcres:ui/wardrobe/skins.png");
+                IconBtn(b, kTitleReport, bw + 28, 4, "mcres:ui/menus/report.png");
+                IconBtn(b, kTitleScreenshots, bw + 50, 4, "mcres:ui/menus/camera.png");
+            } else if (!m.accountUser.empty()) {
                 const int textX = m.accountHead.empty() ? 6 : 20;
                 const int bw =
                     std::clamp(textX + text::DefaultTextWidth(m.accountUser) + 7, 40, std::max(40, w - 8));

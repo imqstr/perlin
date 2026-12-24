@@ -11,6 +11,7 @@ namespace perlin::pause_view {
     inline constexpr int kJavaStatistics = 6;
     inline constexpr int kJavaAdvancements = 7;
     inline constexpr int kReport = 8;
+    inline constexpr int kScreenshots = 9;
 }
 
 namespace perlin::options_page {

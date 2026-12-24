@@ -121,6 +121,9 @@ namespace perlin {
             update::Select,
             [this](std::function<void()> job) {
                 return tasks.Run(std::move(job));
+            },
+            [this] {
+                takeScreenshot();
             }};
     }
 

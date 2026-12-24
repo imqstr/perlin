@@ -1,5 +1,7 @@
 #pragma once
 #include "ModPanel.hpp"
+#include "client/ui/ExperimentMenu.hpp"
+#include "ScreenshotGallery.hpp"
 #include "client/screen/PauseNavigation.hpp"
 #include "ReportForm.hpp"
 #include "options/SettingsPanel.hpp"
@@ -36,32 +38,6 @@
 
 namespace perlin::ui {
     class UiAssets;
-    struct PauseScreenText {
-        std::string title, back, options, quit, advancements, stats, report, lan, players, world, mods;
-        bool showReplay = false;
-        bool showJavaStats = false;
-        bool showAdvancements = false;
-        bool replayRecording = false;
-        std::string replayStart, replayStop;
-        bool optionsEnabled = false;
-        bool showPanel = false;
-        std::string panelTitle, roleOperator, roleMember, roleVisitor;
-        struct PanelRow {
-            std::string name;
-            int perm = -1;
-        };
-        std::vector<PanelRow> panel;
-    };
-    inline constexpr const char* kPauseResumeId = "resume";
-    inline constexpr const char* kPauseOptionsId = "options";
-    inline constexpr const char* kPauseQuitId = "quit";
-    inline constexpr const char* kPauseReportId = "report";
-    inline constexpr const char* kPausePlayersId = "players";
-    inline constexpr const char* kPauseWorldId = "world";
-    inline constexpr const char* kPauseWardrobeId = "wardrobe";
-    inline constexpr const char* kPauseModsId = "mods";
-    inline constexpr const char* kPauseReplayStartId = "replaystart";
-    inline constexpr const char* kPauseReplayStopId = "replaystop";
     inline constexpr const char* kOptionsDoneId = "done";
 
     struct KeybindRow {
@@ -300,6 +276,7 @@ namespace perlin::screen {
         std::function<std::vector<std::pair<int, std::string>>()> updateChoices;
         std::function<void(int)> selectUpdate;
         std::function<bool(std::function<void()>)> runWardrobeTask = {};
+        std::function<void()> captureScreenshot = {};
     };
 
     struct PackMenuInput {
@@ -334,6 +311,8 @@ namespace perlin::screen {
         void UpdateSettingsPanel(OptionsModel&, PauseFrame&);
         void RestorePanelPage(settings::Page, const Options&, PauseFrame&);
         bool previewOpened = false, players = false;
+        screenshots::Gallery gallery;
+        void UpdateGallery(PauseFrame& f);
         int view = pause_view::kMenu;
         WardrobeState wardrobe;
 

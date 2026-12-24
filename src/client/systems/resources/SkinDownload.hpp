@@ -10,14 +10,15 @@ namespace perlin::platform {
     enum class SkinSave { Pending, Saved, Downloads, PrivateDownloads, Offered, Cancelled, Failed };
     using SkinResult = std::shared_ptr<std::atomic<SkinSave>>;
     SkinResult DownloadSkin(std::string name, std::string png);
+    SkinResult DownloadScreenshot(std::string name, std::string png);
 
     // Use exclusive creation for automatic downloads, including concurrent requests.
     inline bool SaveSkinCopy(const std::filesystem::path& downloads, const std::filesystem::path& name,
-                             const std::string& png) {
+                             const std::string& png, bool screenshot = false) {
         namespace fs = std::filesystem;
         if (name.empty() || name != name.filename() || png.empty() || downloads.empty())
             return false;
-        const auto dir = downloads / "skins";
+        const auto dir = downloads / (screenshot ? "screenshots" : "skins");
         std::error_code ec;
         fs::create_directories(dir, ec);
         if (ec)

@@ -7,6 +7,7 @@
 #include "util/FileIo.hpp"
 #include "util/Log.hpp"
 #include "util/Paths.hpp"
+#include "util/PackPath.hpp"
 #include "util/Strings.hpp"
 
 #include <filesystem>
@@ -23,8 +24,19 @@ namespace perlin {
                 continue;
             }
             std::error_code e;
-            const fsys::path src(dropped);
+            const bool galleryOpen =
+                ui::UiExperiments() && pause.IsOpen() && pause.view == pause_view::kScreenshots;
+            const auto src = galleryOpen ? paths::PackPath(dropped) : fsys::path(dropped);
             const std::string ext = str::Lower(src.extension().string());
+            if (galleryOpen && screen::screenshots::Catalog::Supported(src)) {
+                pause.gallery.dirty = true;
+                if (pause.gallery.Import(src)) {
+                    pause.gallery.refresh = true;
+                    pause.gallery.message = "Image imported";
+                } else
+                    pause.gallery.message = "Could not import image";
+                continue;
+            }
             if (replayStudio.ImportMedia(dropped))
                 continue;
             const bool onShaders = pause.IsOpen() && pause.view == pause_view::kOptions &&

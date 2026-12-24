@@ -88,6 +88,25 @@ namespace perlin::ui {
         }
         ExitVisualLifetime exitLifetime;
         std::unordered_map<std::string, draw::TexInfo> textures;
+        // Only the visible gallery tiles own decoded pixels and GPU textures.
+        std::unordered_set<std::string> galleryKeys;
+        void SyncGallery(const Scene* next) {
+            if (galleryKeys.empty())
+                return;
+            std::erase_if(galleryKeys, [&](const std::string& key) {
+                if (next && std::ranges::any_of(next->nodes, [&](const SceneNode& n) {
+                        return n.src == key;
+                    }))
+                    return false;
+                uiAssets.EraseHead(key.substr(7));
+                if (auto i = textures.find(key); i != textures.end()) {
+                    if (i->second.handle)
+                        renderer->UiDestroyTexture(i->second.handle);
+                    textures.erase(i);
+                }
+                return true;
+            });
+        }
         std::unordered_map<std::string, std::pair<float, float>> moves;
         float mx = 0, my = 0;
         bool mouse = false, primaryDown = false;
@@ -401,6 +420,9 @@ namespace perlin::ui {
             if (slot.current) {
                 DestroyMeshes(*slot.current);
                 slot.current.reset();
+                if (slotIndex == kSlotOverlay || slotIndex == kSlotExit)
+                    SyncGallery(slots[kSlotOverlay].current ? &slots[kSlotOverlay].current->document.scene
+                                                            : nullptr);
                 settled = false;
             }
         }
@@ -606,6 +628,8 @@ namespace perlin::ui {
             Doc& current = *slot.current;
             Invalidate(current);
             current.document.scene = std::forward<S>(scene);
+            if (slotIndex == kSlotOverlay)
+                SyncGallery(&current.document.scene);
             if (widgetRules && (slotIndex == kSlotDocument || slotIndex == kSlotOverlay)) {
                 current.unmodified = std::make_unique<Scene>(current.document.scene);
                 ApplyWidgetOverrides(current.document.scene, *widgetRules);
@@ -830,6 +854,16 @@ namespace perlin::ui {
     }
     bool UiBackend::SetServerLayer(const Scene& scene, std::string& error) {
         return impl && impl->Load(kSlotServer, scene, error);
+    }
+
+    std::string UiBackend::AddGalleryImage(Texture texture) {
+        static std::atomic<uint64_t> next{0};
+        if (!impl || texture.pixels.empty())
+            return {};
+        const auto key = "gallery:" + std::to_string(++next);
+        impl->uiAssets.SetHead(key, std::move(texture));
+        impl->galleryKeys.insert("mchead:" + key);
+        return "mchead:" + key;
     }
 
     void UiBackend::ClearOverlay() {

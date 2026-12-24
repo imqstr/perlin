@@ -212,6 +212,8 @@ namespace perlin::screen {
             if (ports.AccountsEmpty())
                 ports.AddPreviewAccounts();
             title.page = ui::TitlePage::Accounts;
+        } else if (ui::UiExperiments() && (page == "screenshots" || page == "report")) {
+            OpenTitleOptions(page == "screenshots" ? pause_view::kScreenshots : pause_view::kReport);
         } else if (page == "mods" || page == "wardrobe") {
             titleScreen.openView = page == "mods" ? pause_view::kMods : pause_view::kWardrobe;
             titleScreen.options = true;
@@ -777,6 +779,10 @@ namespace perlin::screen {
         } else if (hover == ui::kTitleMulti) {
             showPage(ui::TitlePage::Servers);
             OpenServerTab(ui::ServerTab::Lan);
+        } else if (ui::UiExperiments() && hover == ui::kTitleReport) {
+            OpenTitleOptions(pause_view::kReport);
+        } else if (ui::UiExperiments() && hover == ui::kTitleScreenshots) {
+            OpenTitleOptions(pause_view::kScreenshots);
         } else if (hover == ui::kTitleOptions) {
             OpenTitleOptions(pause_view::kOptions);
         } else if (hover == ui::kTitleMods) {

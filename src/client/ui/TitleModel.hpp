@@ -214,6 +214,8 @@ namespace perlin::ui {
     inline constexpr const char* kTitleQuit = "title_quit";
     inline constexpr const char* kTitleOptions = "title_options";
     inline constexpr const char* kTitleMods = "title_mods";
+    inline constexpr const char* kTitleReport = "title_report";
+    inline constexpr const char* kTitleScreenshots = "title_screenshots";
     inline constexpr const char* kTitleWardrobe = "title_wardrobe";
     inline constexpr const char* kTitleReplays = "title_replays";
     inline constexpr const char* kReplayPlay = "rp_play";

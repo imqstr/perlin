@@ -65,6 +65,8 @@ namespace perlin::ios {
         NSArray<UTType*>* TypesFor(const std::string& kind) {
             if (kind == "skin" || kind == "cape")
                 return @[ UTTypePNG ];
+            if (kind == "screenshot")
+                return @[ UTTypePNG, UTTypeJPEG, UTTypeBMP ];
             if (kind == "replay_media")
                 return @[ UTTypeImage, UTTypeMovie, UTTypeAudio ];
 
@@ -78,7 +80,10 @@ namespace perlin::ios {
         NSURL* file = [dir URLByAppendingPathComponent:[NSString stringWithUTF8String:name.c_str()]];
         NSData* data = [NSData dataWithBytes:png.data() length:png.size()];
         NSFileManager* manager = NSFileManager.defaultManager;
-        if (![manager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nullptr] ||
+        if (![manager createDirectoryAtURL:dir
+                withIntermediateDirectories:YES
+                                 attributes:nil
+                                      error:nullptr] ||
             ![data writeToURL:file atomically:YES]) {
             [manager removeItemAtURL:dir error:nullptr];
             done(-1);
@@ -91,7 +96,7 @@ namespace perlin::ios {
             return;
         }
         UIDocumentPickerViewController* picker =
-            [[UIDocumentPickerViewController alloc] initForExportingURLs:@[file] asCopy:YES];
+            [[UIDocumentPickerViewController alloc] initForExportingURLs:@[ file ] asCopy:YES];
         gDelegate = [PerlinDocumentPicker new];
         gDelegate->exported = [dir, done](int status) {
             [NSFileManager.defaultManager removeItemAtURL:dir error:nullptr];

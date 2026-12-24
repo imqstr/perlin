@@ -382,7 +382,10 @@ namespace perlin::screen::report_form {
         ui::SceneDoc doc;
         doc.scene.theme = ui::Theme::Options;
         ui::SceneBuilder scene(doc.scene.nodes);
-        kit::Dim(scene, static_cast<float>(guiW), static_cast<float>(guiH), panel ? 122 : 128);
+        if (panel)
+            kit::Rect(scene, 0, 0, guiW, guiH, "#24262b", "-10000");
+        else
+            kit::Dim(scene, static_cast<float>(guiW), static_cast<float>(guiH), 128);
         if (panel)
             Frame(scene, l.frame, "#08090b", "#191b20ee");
         kit::Heading(scene, static_cast<float>(guiW), l.headingTop,
@@ -405,6 +408,17 @@ namespace perlin::screen::report_form {
         }
 
         const auto choice = [&](const char* id, const Box& box, const std::string& label, bool chosen) {
+            if (panel) {
+                auto& node = Button(scene, id, box, label, locked);
+                if (chosen)
+                    node.cls += " latched";
+                const int iconX = std::max(4, int((box.w - Width(label)) / 2) - 16);
+                kit::Image(scene, box.x + iconX, box.y + 4, 12, 12,
+                           std::string_view(id) == "reportbug" ? "mcres:ui/menus/bug.png"
+                                                               : "mcres:ui/menus/idea.png",
+                           "6");
+                return;
+            }
             Button(scene, id, box, label, locked, chosen ? "#baff94" : "");
             if (chosen && !locked)
                 kit::Rect(scene, box.x + 2, box.y + 2, box.w - 4, 1, "#80c65a", "6");
