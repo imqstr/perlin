@@ -26,46 +26,50 @@ namespace perlin {
     }
 
     screen::HudScreen ClientApplication::CreateHudScreen() {
-        return screen::HudScreen{screen::HudScreen::Deps{uiAssets,
-                                                         view.headUnderwater,
-                                                         hudAnim,
-                                                         options,
-                                                         inputManager,
-                                                         hud,
-                                                         hudState,
-                                                         camera,
-                                                         loop,
-                                                         hudPartial,
-                                                         player,
-                                                         chat,
-                                                         form,
-                                                         inventory,
-                                                         pause,
-                                                         [this](ui::HudState& s) {
-                                                             modHost.ApplyModSlotOverlays(s);
-                                                         },
-                                                         [this](ui::HudState& s) {
-                                                             modHost.ApplyModHud(s);
-                                                         },
-                                                         [this] {
-                                                             return worldCovered();
-                                                         },
-                                                         [this] {
-                                                             return replayStudio.HidesHud();
-                                                         },
-                                                         renderer,
-                                                         levelRenderer,
-                                                         entityRenderer,
-                                                         dollSelf,
-                                                         screens,
-                                                         replayCtl,
-                                                         [this](int w, int h) {
-                                                             modHost.DrawModTint(w, h);
-                                                         },
-                                                         [this](int w, int h, bool under) {
-                                                             modHost.DrawModGfx(w, h, under);
-                                                         },
-                                                         &interaction.aimHit}};
+        return screen::HudScreen{
+            screen::HudScreen::Deps{uiAssets,
+                                    view.headUnderwater,
+                                    hudAnim,
+                                    options,
+                                    inputManager,
+                                    hud,
+                                    hudState,
+                                    camera,
+                                    loop,
+                                    hudPartial,
+                                    player,
+                                    chat,
+                                    form,
+                                    inventory,
+                                    pause,
+                                    [this](ui::HudState& s) {
+                                        modHost.ApplyModSlotOverlays(s);
+                                    },
+                                    [this](ui::HudState& s) {
+                                        modHost.ApplyModHud(s);
+                                    },
+                                    [this] {
+                                        return worldCovered();
+                                    },
+                                    [this] {
+                                        return replayStudio.HidesHud();
+                                    },
+                                    renderer,
+                                    levelRenderer,
+                                    entityRenderer,
+                                    dollSelf,
+                                    screens,
+                                    replayCtl,
+                                    [this](int w, int h) {
+                                        modHost.DrawModTint(w, h);
+                                    },
+                                    [this](int w, int h, bool under) {
+                                        modHost.DrawModGfx(w, h, under);
+                                    },
+                                    [this](const FrameContext& f, entity::EntityRenderer::FrameIn& in) {
+                                        entityPass.describeOwnPlayer(f, in);
+                                    },
+                                    &interaction.aimHit}};
     }
 
     worldview::PreviewScene ClientApplication::CreatePreviewScene() {

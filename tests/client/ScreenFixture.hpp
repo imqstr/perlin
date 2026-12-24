@@ -13,7 +13,7 @@
 
 namespace perlin::test {
     // Real scene layout and hit testing without a window or a graphics device.
-    struct UiRenderer final : RenderContext {
+    struct UiRenderer : RenderContext {
         uint32_t next = 1;
         bool Initialize(RenderSurface&, const Options&) override {
             return true;

@@ -54,6 +54,8 @@ namespace perlin::worldview {
         EntityPass& operator=(const EntityPass&) = delete;
 
         void RenderEntities(FrameContext& f, const Stage& stage);
+        // What the local player does this frame, for the world and for the dolls that show them.
+        void describeOwnPlayer(const FrameContext& f, entity::EntityRenderer::FrameIn& ein) const;
 
     private:
         struct EntityLightEntry {

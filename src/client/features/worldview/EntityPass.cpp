@@ -107,8 +107,6 @@ namespace perlin::worldview {
         ein.time = f.gameSeconds;
         ein.replay = replayCtl.Playing();
         ein.paused = f.localPaused && !ein.replay;
-        ein.playerModel = f.live ? f.live->Rules().playerModel : PlayerModel::Bedrock;
-        ein.bedrockOffhandParity = f.live && f.live->Carried().offhandParity;
         if (ein.replay) {
             ein.time = replayCtl.TimeMs() / 1000.0;
             ein.dt = replayStudio.ActorFrameDelta();
@@ -143,7 +141,6 @@ namespace perlin::worldview {
                 ein.javaPointedEntity = interaction.aimHit.entity;
         }
         ein.nametagDepth = f.params.frameGen > 1 && !ein.javaNameTag;
-        ein.ownParts = options.skinParts;
         ein.skins3d = options.skins3d;
         {
             std::lock_guard lock(modHost.modAdv.mutex);
@@ -155,26 +152,7 @@ namespace perlin::worldview {
         }
         modHost.PrepareModRender(ein);
         ein.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
-        if (options.bedrockAnimations && !anim::ClassicThirdPerson(options.bedrockAnimations)) {
-            const auto swing = handRenderer.BedrockSwing(f.handPartial);
-            // Native first- and third-person poses share the active hand's modified
-            // swing clock. The separate spear jab timer ignores Bedrock effects.
-            const bool javaJab =
-                f.fpSelf && f.fpSelf->javaEdition && !swing.offhand && f.fpSelf->mainHand.ends_with("_spear");
-            ein.ownAttackTime = javaJab ? handRenderer.SpearJabProgress(f.handPartial) : swing.progress;
-            ein.ownSwingDuration = swing.seconds;
-            ein.ownAttackOffhand = swing.offhand;
-        } else {
-            ein.ownAttackTime = f.fpSelf && f.fpSelf->mainHand.ends_with("_spear")
-                                    ? handRenderer.SpearJabProgress(f.handPartial)
-                                    : handRenderer.SwingProgress(f.handPartial);
-            ein.ownSwingDuration = handRenderer.SwingDuration();
-        }
-        ein.ownUseOffhand = handRenderer.UseOffhandAnim();
-        ein.ownRangedUseTicks = handRenderer.RangedUseTicks(f.handPartial);
-        ein.ownConsumeTicks = handRenderer.ConsumeTicks(f.handPartial);
-        ein.ownSpyglassScope = handRenderer.Scoping();
-        ein.ownUsedItem = handRenderer.UsedItem();
+        describeOwnPlayer(f, ein);
         ein.frustum = &frustum;
         ein.sectionReached = [&renderer = stage.renderer](int sx, int sy, int sz) {
             return renderer.SectionReached(sx, sy, sz);
@@ -234,6 +212,32 @@ namespace perlin::worldview {
             }
         }
         return ein;
+    }
+
+    void EntityPass::describeOwnPlayer(const FrameContext& f, entity::EntityRenderer::FrameIn& ein) const {
+        ein.playerModel = f.live ? f.live->Rules().playerModel : PlayerModel::Bedrock;
+        ein.bedrockOffhandParity = f.live && f.live->Carried().offhandParity;
+        ein.ownParts = options.skinParts;
+        if (options.bedrockAnimations && !anim::ClassicThirdPerson(options.bedrockAnimations)) {
+            const auto swing = handRenderer.BedrockSwing(f.handPartial);
+            // Native first- and third-person poses share the active hand's modified
+            // swing clock. The separate spear jab timer ignores Bedrock effects.
+            const bool javaJab =
+                f.fpSelf && f.fpSelf->javaEdition && !swing.offhand && f.fpSelf->mainHand.ends_with("_spear");
+            ein.ownAttackTime = javaJab ? handRenderer.SpearJabProgress(f.handPartial) : swing.progress;
+            ein.ownSwingDuration = swing.seconds;
+            ein.ownAttackOffhand = swing.offhand;
+        } else {
+            ein.ownAttackTime = f.fpSelf && f.fpSelf->mainHand.ends_with("_spear")
+                                    ? handRenderer.SpearJabProgress(f.handPartial)
+                                    : handRenderer.SwingProgress(f.handPartial);
+            ein.ownSwingDuration = handRenderer.SwingDuration();
+        }
+        ein.ownUseOffhand = handRenderer.UseOffhandAnim();
+        ein.ownRangedUseTicks = handRenderer.RangedUseTicks(f.handPartial);
+        ein.ownConsumeTicks = handRenderer.ConsumeTicks(f.handPartial);
+        ein.ownSpyglassScope = handRenderer.Scoping();
+        ein.ownUsedItem = handRenderer.UsedItem();
     }
 
     void EntityPass::AttachBlockCracks(FrameContext& f, const Stage& stage,

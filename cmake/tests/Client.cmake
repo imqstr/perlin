@@ -15,6 +15,7 @@ perlin_test_program(perlin_client_tests SOURCES
     tests/client/ContainerScreenTest.cpp
     tests/client/CreativeInventoryTest.cpp
     tests/client/DebugOverlayTest.cpp
+    tests/client/EntitySkinningTest.cpp
     tests/client/HandlerDispatchTest.cpp
     tests/client/HeldItemUseTest.cpp
     tests/client/HudScreenTest.cpp

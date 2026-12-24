@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <tuple>
 #include "client/screen/screens/HudScreen.hpp"
+#include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/ui/ItemTooltip.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
@@ -151,7 +152,8 @@ namespace perlin::screen {
           applyModHud(std::move(d.applyModHud)), worldCovered(std::move(d.worldCovered)),
           replayHidesHud(std::move(d.replayHidesHud)), renderer(d.renderer), levelRenderer(d.levelRenderer),
           entityRenderer(d.entityRenderer), dollSelf(d.dollSelf), screens(d.screens), replayCtl(d.replayCtl),
-          drawModTint(std::move(d.drawModTint)), drawModGfx(std::move(d.drawModGfx)), aimHit(d.aimHit) {}
+          drawModTint(std::move(d.drawModTint)), drawModGfx(std::move(d.drawModGfx)),
+          describeOwnPlayer(std::move(d.describeOwnPlayer)), aimHit(d.aimHit) {}
 
     void HudScreen::FillHudChat(ui::HudState& s) {
         ui::ChatLog::Layout layout = ui::ChatLayoutFor(options.chat);
@@ -622,6 +624,27 @@ namespace perlin::screen {
         return paperDollTimer.remaining > 0.0;
     }
 
+    entity::EntityRenderer::FrameIn HudScreen::dollFrame(const FrameContext& f,
+                                                         const glm::dvec3& camera) const {
+        entity::EntityRenderer::FrameIn in;
+        in.bedrockAnimations = options.bedrockAnimations;
+        in.damageTint = options.entityDamageTint;
+        in.time = std::chrono::duration<double>(f.frameStart - loop->startedAt).count();
+        in.dt = f.dt;
+        in.firstPerson = false;
+        in.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
+        in.ownLeftHanded = options.hand.leftHanded;
+        in.camera = camera;
+        if (!anim::ClassicThirdPerson(options.bedrockAnimations) && describeOwnPlayer)
+            describeOwnPlayer(f, in);
+        return in;
+    }
+
+    float HudScreen::dollLift(const entity::Entity& doll) const {
+        const bool lying = doll.Has(entity::flag::Swimming) && !doll.Has(entity::flag::Gliding);
+        return lying && !anim::ClassicThirdPerson(options.bedrockAnimations) ? 20.0f : 0.0f;
+    }
+
     void HudScreen::DrawPaperDoll(FrameContext& f, int fbW, int fbH) {
         if (!hudState.visible || !dollSelf || !hud || screens.AnyCoveringOpen() || pause.IsOpen() ||
             hudState.mode == ui::GameMode::Spectator)
@@ -633,15 +656,7 @@ namespace perlin::screen {
         const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
         const auto placement = ui::PlacePaperDoll(guiW, guiH, scale, options.paperDollScale);
         const entity::Entity& doll = *dollSelf;
-        entity::EntityRenderer::FrameIn din;
-        din.bedrockAnimations = options.bedrockAnimations;
-        din.damageTint = options.entityDamageTint;
-        din.time = std::chrono::duration<double>(f.frameStart - loop->startedAt).count();
-        din.dt = f.dt;
-        din.firstPerson = false;
-        din.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
-        din.ownLeftHanded = options.hand.leftHanded;
-        din.camera = doll.pos;
+        const auto din = dollFrame(f, doll.pos);
         const int clip[4] = {0, 0, fbW, fbH};
         entityRenderer.RenderDoll(doll, din, placement.centerX, placement.feetY, placement.pixelsPerBlock,
                                   clip, 22.5f, true);
@@ -699,22 +714,15 @@ namespace perlin::screen {
             doll.yaw = doll.headYaw = static_cast<float>(std::fmod(time * degreesPerSecond, 360.0));
             doll.pitch = 0.0f;
         }
-        entity::EntityRenderer::FrameIn din;
-        din.bedrockAnimations = options.bedrockAnimations;
-        din.damageTint = options.entityDamageTint;
-        din.time = time;
-        din.dt = f.dt;
-        din.firstPerson = false;
-        din.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
-        din.ownLeftHanded = options.hand.leftHanded;
-        din.camera = {0, 0, 0};
+        const auto din = dollFrame(f, {0, 0, 0});
         const auto pixels = [scale](float units) {
             return static_cast<int>(std::lround(units * static_cast<float>(scale)));
         };
         const int clip[4] = {pixels(preview->clipLeft), pixels(preview->clipTop),
                              pixels(preview->clipRight - preview->clipLeft),
                              pixels(preview->clipBottom - preview->clipTop)};
-        entityRenderer.RenderDoll(doll, din, centerX * scale, (centerY + eyesToFeet * unitsPerBlock) * scale,
+        entityRenderer.RenderDoll(doll, din, centerX * scale,
+                                  (centerY + eyesToFeet * unitsPerBlock - dollLift(doll)) * scale,
                                   unitsPerBlock * scale, clip);
     }
 
@@ -776,10 +784,7 @@ namespace perlin::screen {
     }
 
     void HudScreen::Present(FrameContext& f, int fbW, int fbH) {
-        auto& frameStart = f.frameStart;
-        auto& dt = f.dt;
         auto& live = f.live;
-        auto& startedAt = loop->startedAt;
         lastGuiW = ui::OverlayViewport(*hud, fbW, fbH).w;
         drawModTint(fbW, fbH);
         // This model belongs to the HUD player-renderer control. Render its
@@ -805,6 +810,7 @@ namespace perlin::screen {
                                                              : (guiH - ui::kInvPanelH) / 2);
             const float centerX = creativeDoll ? px + 89.0f : px + 51.0f,
                         centerY = creativeDoll ? py + 27.5f : py + 43.0f;
+            const auto din = dollFrame(f, {0, 0, 0});
             const float f = std::atan((centerX - inventory.mouseX) / 40.0f),
                         g = std::atan((centerY - inventory.mouseY) / 40.0f);
             entity::Entity doll = *dollSelf;
@@ -816,21 +822,13 @@ namespace perlin::screen {
             doll.moveSerial = 1;
             doll.isSelf = true;
             doll.flags &= ~entity::flag::Sneaking;
-            entity::EntityRenderer::FrameIn din;
-            din.bedrockAnimations = options.bedrockAnimations;
-            din.damageTint = options.entityDamageTint;
-            din.time = std::chrono::duration<double>(frameStart - startedAt).count();
-            din.dt = dt;
-            din.firstPerson = false;
-            din.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
-            din.ownLeftHanded = options.hand.leftHanded;
-            din.camera = {0, 0, 0};
             const float dollScale = creativeDoll ? 20.0f : 30.0f;
             const int clip[4] = {static_cast<int>((creativeDoll ? px + 73 : px + 26) * scale),
                                  static_cast<int>((creativeDoll ? py + 6 : py + 8) * scale),
                                  (creativeDoll ? 32 : 49) * scale, (creativeDoll ? 43 : 70) * scale};
             entityRenderer.RenderDoll(doll, din, (creativeDoll ? px + 89.0f : px + 50.5f) * scale,
-                                      (centerY + (1.8f / 2.0f + 0.0625f) * dollScale) * scale,
+                                      (centerY + (1.8f / 2.0f + 0.0625f) * dollScale - dollLift(doll)) *
+                                          scale,
                                       dollScale * scale, clip);
         }
         if (inventory.IsOpen() && inventory.ShowsMount() && live) {
@@ -846,23 +844,13 @@ namespace perlin::screen {
                 doll.pos = {0.0, 0.0, 0.0};
                 doll.vehicleUid = 0;
                 doll.flags &= ~(entity::flag::Riding | entity::flag::Sneaking);
+                const auto din = dollFrame(f, {0, 0, 0});
                 const float f = std::atan((px + 52.0f - inventory.mouseX) / 40.0f),
                             g = std::atan((py + 43.0f - inventory.mouseY) / 40.0f);
                 doll.yaw = 0.0f + f * 20.0f;
                 doll.headYaw = f * 40.0f;
                 doll.pitch = -g * 20.0f;
                 doll.moveSerial = 1;
-                entity::EntityRenderer::FrameIn din;
-                din.bedrockAnimations = options.bedrockAnimations;
-                din.damageTint = options.entityDamageTint;
-                din.time = std::chrono::duration<double>(frameStart - startedAt).count();
-                din.dt = dt;
-                din.firstPerson = false;
-                din.capePhysics = options.capePhysics == "shoulder" ? 2
-                                  : options.capePhysics == "off"    ? 0
-                                                                    : 1;
-                din.ownLeftHanded = options.hand.leftHanded;
-                din.camera = {0, 0, 0};
                 const int clip[4] = {static_cast<int>((px + 26) * scale), static_cast<int>((py + 17) * scale),
                                      52 * scale, 53 * scale};
                 entityRenderer.RenderDoll(doll, din, (px + 52.0f) * scale, (py + 65.0f) * scale,

@@ -725,6 +725,12 @@ namespace perlin::entity {
         v.lastSeen = in.time;
         ChooseAnimations(in);
         Track(e, v, in);
+        const bool bedrockPlayer = e.isPlayer && animations.thirdPerson == PlayerLook::Bedrock;
+        // A menu turns the body itself: it must not trail behind the head.
+        if (bedrockPlayer && !hudLayer)
+            v.yaw = v.bodyYaw = v.previousBodyYaw = e.yaw;
+        if (bedrockPlayer && hudLayer && (e.flags & flag::Swimming))
+            feetY -= 0.8f * pxPerBlock;
         auto& layers = previewLayers;
         layers.clear();
         float scale = 1.0f;

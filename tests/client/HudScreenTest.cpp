@@ -24,47 +24,51 @@ namespace {
         float hudPartial = 0.0f;
         LocalPlayer player;
         std::unique_ptr<GameSession> session = std::make_unique<bedrock::GameSession>();
-        int modSlotCalls = 0, modHudCalls = 0;
+        int modSlotCalls = 0, modHudCalls = 0, ownPlayerCalls = 0;
         bool covered = false, replayHides = false;
         std::unique_ptr<LevelRenderer> levelRenderer;
         entity::EntityRenderer entityRenderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
                                               test::G().serverPacks, test::G().materials};
         std::optional<entity::Entity> dollSelf;
-        screen::HudScreen hudScreen{screen::HudScreen::Deps{uiAssets,
-                                                            underwater,
-                                                            hudAnim,
-                                                            options,
-                                                            inputManager,
-                                                            hud,
-                                                            hudState,
-                                                            camera,
-                                                            loop,
-                                                            hudPartial,
-                                                            player,
-                                                            chat,
-                                                            form,
-                                                            inventory,
-                                                            pause,
-                                                            [this](ui::HudState&) {
-                                                                modSlotCalls++;
-                                                            },
-                                                            [this](ui::HudState&) {
-                                                                modHudCalls++;
-                                                            },
-                                                            [this] {
-                                                                return covered;
-                                                            },
-                                                            [this] {
-                                                                return replayHides;
-                                                            },
-                                                            renderer,
-                                                            levelRenderer,
-                                                            entityRenderer,
-                                                            dollSelf,
-                                                            screens,
-                                                            replayCtl,
-                                                            [](int, int) {},
-                                                            [](int, int, bool) {}}};
+        screen::HudScreen hudScreen{
+            screen::HudScreen::Deps{uiAssets,
+                                    underwater,
+                                    hudAnim,
+                                    options,
+                                    inputManager,
+                                    hud,
+                                    hudState,
+                                    camera,
+                                    loop,
+                                    hudPartial,
+                                    player,
+                                    chat,
+                                    form,
+                                    inventory,
+                                    pause,
+                                    [this](ui::HudState&) {
+                                        modSlotCalls++;
+                                    },
+                                    [this](ui::HudState&) {
+                                        modHudCalls++;
+                                    },
+                                    [this] {
+                                        return covered;
+                                    },
+                                    [this] {
+                                        return replayHides;
+                                    },
+                                    renderer,
+                                    levelRenderer,
+                                    entityRenderer,
+                                    dollSelf,
+                                    screens,
+                                    replayCtl,
+                                    [](int, int) {},
+                                    [](int, int, bool) {},
+                                    [this](const FrameContext&, entity::EntityRenderer::FrameIn&) {
+                                        ownPlayerCalls++;
+                                    }}};
 
         void Fill(bool live = true) {
             FrameContext f;
@@ -111,6 +115,23 @@ namespace perlin::test {
                 EXPECT_FALSE(end.visible.front());
             }
         }
+    }
+
+    TEST(HudScreen, PaperDollShowsWhatThePlayerDoes) {
+        Rig r;
+        test::UiRenderer renderer;
+        r.hud = std::make_unique<ui::Hud>();
+        r.hud->Initialize(renderer, "", testing::TempDir(), true);
+        r.hudState.visible = r.hudState.paperDoll = true;
+        r.dollSelf.emplace().isPlayer = true;
+        r.options.bedrockAnimations = false;
+        FrameContext f;
+        r.hudScreen.Present(f, 640, 480);
+        EXPECT_EQ(r.ownPlayerCalls, 0) << "the Java doll keeps its own clock";
+        r.options.bedrockAnimations = true;
+        r.hudScreen.Present(f, 640, 480);
+        EXPECT_EQ(r.ownPlayerCalls, 1);
+        r.hud.reset();
     }
 
     TEST(HudScreen, ScreensHideTheHud) {

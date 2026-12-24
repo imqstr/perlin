@@ -52,6 +52,7 @@ namespace perlin::screen {
             replay::ReplayController& replayCtl;
             std::function<void(int, int)> drawModTint;
             std::function<void(int, int, bool)> drawModGfx;
+            std::function<void(const FrameContext&, entity::EntityRenderer::FrameIn&)> describeOwnPlayer;
             const AimHit* aimHit = nullptr;
         };
 
@@ -106,6 +107,7 @@ namespace perlin::screen {
         replay::ReplayController& replayCtl;
         std::function<void(int, int)> drawModTint;
         std::function<void(int, int, bool)> drawModGfx;
+        std::function<void(const FrameContext&, entity::EntityRenderer::FrameIn&)> describeOwnPlayer;
         const AimHit* aimHit;
         double hudRetry = 0;
         bool hudBootstrap = false;
@@ -113,6 +115,9 @@ namespace perlin::screen {
         session::ScreenAnimation screenAnimation;
         GuiDataState::Notice pickNotice;
         int pickNoticeTicks = 0;
+        entity::EntityRenderer::FrameIn dollFrame(const FrameContext& f, const glm::dvec3& camera) const;
+        // A lying player is drawn higher in a menu, in GUI pixels.
+        float dollLift(const entity::Entity& doll) const;
         void DrawPaperDoll(FrameContext& f, int fbW, int fbH);
         // The player model of a pack screen's paper_doll_renderer or live_player_renderer.
         void DrawPackPlayer(FrameContext& f, int fbW, int fbH);
