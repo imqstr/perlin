@@ -1,13 +1,9 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/replay/PacketRecording.hpp"
 #include "client/systems/replay/JavaSessionCache.hpp"
 #include "network/java/JavaChunks.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
-#include <cassert>
-#include <cstdio>
 #include <numeric>
 
 using namespace perlin;
@@ -43,7 +39,7 @@ namespace {
             return version == Version::Release1201;
         }
         void Send(uint32_t id, const Writer& body) {
-            assert(cache.Keeps(Dir::ToClient, id));
+            EXPECT_TRUE(cache.Keeps(Dir::ToClient, id));
             cache.OnPacket(Dir::ToClient, id, body.bytes);
         }
         static std::string World(int dimension) {
@@ -212,221 +208,249 @@ namespace {
         replay::Record Find(uint32_t id) const {
             const auto records = cache.Snapshot();
             const auto found = std::ranges::find(records, id, &replay::Record::id);
-            assert(found != records.end());
+            EXPECT_NE(found, records.end());
             return *found;
         }
     };
-
-    void CheckWorld(Version version) {
-        Rig rig(version);
-        assert(rig.cache.Snapshot().front().id == rig.ids.join);
-        assert(!rig.cache.Keeps(Dir::ToClient, rig.ids.keepAlive));
-        rig.Block(1, 64, 1, 5);
-        assert(rig.Count(rig.ids.block) == 0); // no column to change yet
-        rig.Column(0, 0);
-        rig.Column(-1, 0);
-        rig.Block(1, 64, 1, 5);
-        rig.Block(1, 64, 1, 6);
-        rig.Block(2, 64, 1, 7);
-        rig.Block(-3, 64, 1, 8);
-        assert(rig.Count(rig.ids.column) == 2 && rig.Count(rig.ids.block) == 3);
-        assert(rig.At(rig.ids.column) < rig.At(rig.ids.block));
-
-        Writer boom;
-        for (int i = 0; i < 3; ++i) {
-            const double centre = i == 1 ? 64 : 1;
-            rig.Modern() ? boom.F64(centre) : boom.F32(static_cast<float>(centre));
-        }
-        boom.F32(4);
-        rig.Modern() ? boom.Var(1) : boom.U32(1);
-        boom.U8(1); // clears 2, 64, 1
-        boom.U8(0);
-        boom.U8(0);
-        for (int i = 0; i < 3; ++i)
-            boom.F32(0);
-        rig.Send(rig.ids.explosion, boom);
-        assert(rig.Count(rig.ids.block) == 3 && rig.Count(rig.ids.explosion) == 0);
-
-        // A new column replaces the changes made to the old one.
-        rig.Column(0, 0);
-        assert(rig.Count(rig.ids.column) == 2 && rig.Count(rig.ids.block) == 1);
-
-        rig.Respawn(0);
-        assert(rig.Count(rig.ids.column) == 2 && rig.At(rig.ids.respawn) == 1);
-        rig.Respawn(-1);
-        assert(rig.Count(rig.ids.column) == 0 && rig.Count(rig.ids.respawn) == 1);
-
-        assert(replay::IsJavaWorldPacket(version, rig.ids.column) &&
-               replay::IsJavaWorldPacket(version, rig.ids.block));
-        assert(!replay::IsJavaWorldPacket(version, rig.ids.join) &&
-               !replay::IsJavaWorldPacket(version, rig.ids.player));
-    }
-
-    void CheckActors(Version version) {
-        Rig rig(version);
-        rig.List(9, "Alex");
-        rig.SpawnPlayer(7, 9, 4, 65, -4);
-        for (int i = 0; i < 40; ++i)
-            rig.Move(7, 0.5);
-        const auto spawn = rig.Find(rig.ids.player);
-        java::Reader in{spawn.body};
-        assert(in.Var() == 7);
-        in.Raw(16);
-        const auto coordinate = [&] {
-            return version == Version::Release189 ? static_cast<int32_t>(in.U32()) / 32.0 : in.F64();
-        };
-        assert(coordinate() == 24 && coordinate() == 65 && coordinate() == -4);
-        assert(in.U8() == 10 && in.U8() == 20);
-        assert(rig.Count(rig.ids.move) == 0);
-
-        rig.Metadata(7, {0, 6});
-        rig.Metadata(7, {6});
-        rig.Metadata(7, {6});
-        assert(rig.Count(rig.ids.metadata) == 2);
-        rig.Metadata(7, {0, 6, 8});
-        assert(rig.Count(rig.ids.metadata) == 1 && rig.At(rig.ids.player) < rig.At(rig.ids.metadata));
-        rig.Metadata(1, {0}); // the recorded player
-        assert(rig.Count(rig.ids.metadata) == 2);
-
-        // A player that left the list keeps its name for as long as it stands in the world.
-        const bool sameId = rig.ids.list == rig.ids.listRemove;
-        rig.Unlist(9);
-        assert(rig.Count(rig.ids.list) == (sameId ? 2 : 1) && rig.At(rig.ids.list) < rig.At(rig.ids.player));
-        assert(sameId || rig.At(rig.ids.listRemove) > rig.At(rig.ids.player));
-        rig.Destroy(7);
-        assert(rig.Count(rig.ids.list) == 0 && rig.Count(rig.ids.player) == 0);
-        assert(rig.Count(rig.ids.metadata) == 1);
-    }
-
-    void CheckInterface(Version version) {
-        Rig rig(version);
-        const auto text = [](std::initializer_list<const char*> values) {
-            Writer p;
-            for (const char* value : values)
-                p.String(value);
-            return p;
-        };
-        Writer objective = text({"kills"});
-        objective.U8(0);
-        rig.Send(rig.ids.objective, objective);
-        const auto score = [&](const char* owner, uint8_t action) {
-            Writer p = text({owner});
-            p.Var(action);
-            p.String("kills");
-            if (action == 0)
-                p.Var(3);
-            rig.Send(rig.ids.score, p);
-        };
-        score("Alex", 0);
-        score("Alex", 0);
-        score("Steve", 0);
-        assert(rig.Count(rig.ids.score) == 2 && rig.At(rig.ids.objective) < rig.At(rig.ids.score));
-        score("Steve", 1);
-        assert(rig.Count(rig.ids.score) == 1);
-        Writer removed = text({"kills"});
-        removed.U8(1);
-        rig.Send(rig.ids.objective, removed);
-        assert(rig.Count(rig.ids.score) == 0 && rig.Count(rig.ids.objective) == 0);
-
-        const auto team = [&](uint8_t mode, const char* member) {
-            Writer p = text({"red"});
-            p.U8(mode);
-            p.Var(1);
-            p.String(member);
-            rig.Send(rig.ids.team, p);
-        };
-        team(3, "Alex"); // unknown team
-        assert(rig.Count(rig.ids.team) == 0);
-        team(0, "Alex");
-        for (int i = 0; i < 5; ++i) {
-            team(3, "Steve");
-            team(4, "Steve");
-        }
-        assert(rig.Count(rig.ids.team) == 2);
-        team(1, "");
-        assert(rig.Count(rig.ids.team) == 0);
-
-        for (int i = 0; i < 3; ++i) {
-            Writer time;
-            time.U64(100);
-            time.U64(200);
-            rig.Send(rig.ids.time, time);
-        }
-        assert(rig.Count(rig.ids.time) == 1);
-
-        const auto slot = [&](uint8_t window, uint16_t index) {
-            Writer p;
-            p.U8(window);
-            if (rig.Modern())
-                p.Var(0);
-            p.U16(index);
-            rig.Send(rig.ids.slot, p);
-        };
-        slot(0, 36);
-        slot(0, 36);
-        slot(0, 37);
-        slot(3, 1); // another window
-        assert(rig.Count(rig.ids.slot) == 2);
-        Writer items;
-        items.U8(0);
-        rig.Send(rig.ids.items, items);
-        assert(rig.Count(rig.ids.slot) == 0 && rig.Count(rig.ids.items) == 1);
-    }
-
-    void CheckPlacement(Version version) {
-        Rig rig(version);
-        assert(rig.Count(rig.ids.position) == 0);
-        const auto pose = recording::EncodePose(10, 71.62f, -5, 90, 30);
-        rig.cache.OnPacket(Dir::ToServer, recording::kPoseRecord, {pose.begin(), pose.end()});
-        assert(rig.cache.Snapshot().back().id == rig.ids.position);
-        const auto placed = rig.Find(rig.ids.position);
-        java::Reader in{placed.body};
-        assert(in.F64() == 10 && std::abs(in.F64() - 70) < 1e-4 && in.F64() == -5);
-        assert(in.F32() == 90 && in.F32() == 30 && in.U8() == 0);
-        assert(version == Version::Release189 ? !in.Remaining() : in.Var() == 0 && !in.Remaining());
-    }
-
-    void CheckColumnBatch() {
-        Rig rig(Version::Release189);
-        Writer batch;
-        batch.U8(1);
-        batch.Var(2);
-        for (const int x : {0, 1}) {
-            batch.U32(static_cast<uint32_t>(x));
-            batch.U32(0);
-            batch.U16(1);
-        }
-        const size_t bytes = java::ColumnBytes(1, true, true);
-        for (const uint8_t fill : {uint8_t{3}, uint8_t{4}})
-            for (size_t i = 0; i < bytes; ++i)
-                batch.U8(fill);
-        rig.Send(0x26, batch);
-        assert(rig.Count(0x26) == 0 && rig.Count(rig.ids.column) == 2);
-        const auto first = rig.Find(rig.ids.column);
-        java::Reader in{first.body};
-        assert(in.U32() == 0 && in.U32() == 0 && in.U8() == 1 && in.U16() == 1);
-        const auto data = in.Array();
-        assert(data.size() == bytes && data.front() == 3 && data.back() == 3 && !in.Remaining());
-
-        // An empty full column unloads.
-        Writer unload;
-        unload.U32(0);
-        unload.U32(0);
-        unload.U8(1);
-        unload.U16(0);
-        unload.Var(0);
-        rig.Send(rig.ids.column, unload);
-        assert(rig.Count(rig.ids.column) == 1);
-    }
 }
 
-int main() {
-    for (const Version version : {Version::Release189, Version::Release1122, Version::Release1201}) {
-        CheckWorld(version);
-        CheckActors(version);
-        CheckInterface(version);
-        CheckPlacement(version);
+class JavaSessionCacheVersions : public testing::TestWithParam<Version> {};
+
+INSTANTIATE_TEST_SUITE_P(Java, JavaSessionCacheVersions,
+                         testing::Values(Version::Release189, Version::Release1122, Version::Release1201),
+                         [](const testing::TestParamInfo<Version>& info) {
+                             return info.param == Version::Release189    ? "Release189"
+                                    : info.param == Version::Release1122 ? "Release1122"
+                                                                         : "Release1201";
+                         });
+
+TEST_P(JavaSessionCacheVersions, WorldFollowsTheLastPackets) {
+    const Version version = GetParam();
+    Rig rig(version);
+    EXPECT_EQ(rig.cache.Snapshot().front().id, rig.ids.join);
+    EXPECT_FALSE(rig.cache.Keeps(Dir::ToClient, rig.ids.keepAlive));
+    rig.Block(1, 64, 1, 5);
+    EXPECT_EQ(rig.Count(rig.ids.block), 0); // no column to change yet
+    rig.Column(0, 0);
+    rig.Column(-1, 0);
+    rig.Block(1, 64, 1, 5);
+    rig.Block(1, 64, 1, 6);
+    rig.Block(2, 64, 1, 7);
+    rig.Block(-3, 64, 1, 8);
+    EXPECT_EQ(rig.Count(rig.ids.column), 2);
+    EXPECT_EQ(rig.Count(rig.ids.block), 3);
+    EXPECT_LT(rig.At(rig.ids.column), rig.At(rig.ids.block));
+
+    Writer boom;
+    for (int i = 0; i < 3; ++i) {
+        const double centre = i == 1 ? 64 : 1;
+        rig.Modern() ? boom.F64(centre) : boom.F32(static_cast<float>(centre));
     }
-    CheckColumnBatch();
-    std::puts("java_session_cache_selftest ok");
+    boom.F32(4);
+    rig.Modern() ? boom.Var(1) : boom.U32(1);
+    boom.U8(1); // clears 2, 64, 1
+    boom.U8(0);
+    boom.U8(0);
+    for (int i = 0; i < 3; ++i)
+        boom.F32(0);
+    rig.Send(rig.ids.explosion, boom);
+    EXPECT_EQ(rig.Count(rig.ids.block), 3);
+    EXPECT_EQ(rig.Count(rig.ids.explosion), 0);
+
+    // A new column replaces the changes made to the old one.
+    rig.Column(0, 0);
+    EXPECT_EQ(rig.Count(rig.ids.column), 2);
+    EXPECT_EQ(rig.Count(rig.ids.block), 1);
+
+    rig.Respawn(0);
+    EXPECT_EQ(rig.Count(rig.ids.column), 2);
+    EXPECT_EQ(rig.At(rig.ids.respawn), 1);
+    rig.Respawn(-1);
+    EXPECT_EQ(rig.Count(rig.ids.column), 0);
+    EXPECT_EQ(rig.Count(rig.ids.respawn), 1);
+
+    EXPECT_TRUE(replay::IsJavaWorldPacket(version, rig.ids.column));
+    EXPECT_TRUE(replay::IsJavaWorldPacket(version, rig.ids.block));
+    EXPECT_FALSE(replay::IsJavaWorldPacket(version, rig.ids.join));
+    EXPECT_FALSE(replay::IsJavaWorldPacket(version, rig.ids.player));
+}
+
+TEST_P(JavaSessionCacheVersions, ActorsAreFoldedIntoTheirSpawn) {
+    const Version version = GetParam();
+    Rig rig(version);
+    rig.List(9, "Alex");
+    rig.SpawnPlayer(7, 9, 4, 65, -4);
+    for (int i = 0; i < 40; ++i)
+        rig.Move(7, 0.5);
+    const auto spawn = rig.Find(rig.ids.player);
+    java::Reader in{spawn.body};
+    EXPECT_EQ(in.Var(), 7);
+    in.Raw(16);
+    const auto coordinate = [&] {
+        return version == Version::Release189 ? static_cast<int32_t>(in.U32()) / 32.0 : in.F64();
+    };
+    EXPECT_EQ(coordinate(), 24);
+    EXPECT_EQ(coordinate(), 65);
+    EXPECT_EQ(coordinate(), -4);
+    EXPECT_EQ(in.U8(), 10);
+    EXPECT_EQ(in.U8(), 20);
+    EXPECT_EQ(rig.Count(rig.ids.move), 0);
+
+    rig.Metadata(7, {0, 6});
+    rig.Metadata(7, {6});
+    rig.Metadata(7, {6});
+    EXPECT_EQ(rig.Count(rig.ids.metadata), 2);
+    rig.Metadata(7, {0, 6, 8});
+    EXPECT_EQ(rig.Count(rig.ids.metadata), 1);
+    EXPECT_LT(rig.At(rig.ids.player), rig.At(rig.ids.metadata));
+    rig.Metadata(1, {0}); // the recorded player
+    EXPECT_EQ(rig.Count(rig.ids.metadata), 2);
+
+    // A player that left the list keeps its name for as long as it stands in the world.
+    const bool sameId = rig.ids.list == rig.ids.listRemove;
+    rig.Unlist(9);
+    EXPECT_EQ(rig.Count(rig.ids.list), (sameId ? 2 : 1));
+    EXPECT_LT(rig.At(rig.ids.list), rig.At(rig.ids.player));
+    EXPECT_TRUE(sameId || rig.At(rig.ids.listRemove) > rig.At(rig.ids.player));
+    rig.Destroy(7);
+    EXPECT_EQ(rig.Count(rig.ids.list), 0);
+    EXPECT_EQ(rig.Count(rig.ids.player), 0);
+    EXPECT_EQ(rig.Count(rig.ids.metadata), 1);
+}
+
+TEST_P(JavaSessionCacheVersions, InterfaceKeepsTheLastState) {
+    const Version version = GetParam();
+    Rig rig(version);
+    const auto text = [](std::initializer_list<const char*> values) {
+        Writer p;
+        for (const char* value : values)
+            p.String(value);
+        return p;
+    };
+    Writer objective = text({"kills"});
+    objective.U8(0);
+    rig.Send(rig.ids.objective, objective);
+    const auto score = [&](const char* owner, uint8_t action) {
+        Writer p = text({owner});
+        p.Var(action);
+        p.String("kills");
+        if (action == 0)
+            p.Var(3);
+        rig.Send(rig.ids.score, p);
+    };
+    score("Alex", 0);
+    score("Alex", 0);
+    score("Steve", 0);
+    EXPECT_EQ(rig.Count(rig.ids.score), 2);
+    EXPECT_LT(rig.At(rig.ids.objective), rig.At(rig.ids.score));
+    score("Steve", 1);
+    EXPECT_EQ(rig.Count(rig.ids.score), 1);
+    Writer removed = text({"kills"});
+    removed.U8(1);
+    rig.Send(rig.ids.objective, removed);
+    EXPECT_EQ(rig.Count(rig.ids.score), 0);
+    EXPECT_EQ(rig.Count(rig.ids.objective), 0);
+
+    const auto team = [&](uint8_t mode, const char* member) {
+        Writer p = text({"red"});
+        p.U8(mode);
+        p.Var(1);
+        p.String(member);
+        rig.Send(rig.ids.team, p);
+    };
+    team(3, "Alex"); // unknown team
+    EXPECT_EQ(rig.Count(rig.ids.team), 0);
+    team(0, "Alex");
+    for (int i = 0; i < 5; ++i) {
+        team(3, "Steve");
+        team(4, "Steve");
+    }
+    EXPECT_EQ(rig.Count(rig.ids.team), 2);
+    team(1, "");
+    EXPECT_EQ(rig.Count(rig.ids.team), 0);
+
+    for (int i = 0; i < 3; ++i) {
+        Writer time;
+        time.U64(100);
+        time.U64(200);
+        rig.Send(rig.ids.time, time);
+    }
+    EXPECT_EQ(rig.Count(rig.ids.time), 1);
+
+    const auto slot = [&](uint8_t window, uint16_t index) {
+        Writer p;
+        p.U8(window);
+        if (rig.Modern())
+            p.Var(0);
+        p.U16(index);
+        rig.Send(rig.ids.slot, p);
+    };
+    slot(0, 36);
+    slot(0, 36);
+    slot(0, 37);
+    slot(3, 1); // another window
+    EXPECT_EQ(rig.Count(rig.ids.slot), 2);
+    Writer items;
+    items.U8(0);
+    rig.Send(rig.ids.items, items);
+    EXPECT_EQ(rig.Count(rig.ids.slot), 0);
+    EXPECT_EQ(rig.Count(rig.ids.items), 1);
+}
+
+TEST_P(JavaSessionCacheVersions, PlayerPoseBecomesAPosition) {
+    const Version version = GetParam();
+    Rig rig(version);
+    EXPECT_EQ(rig.Count(rig.ids.position), 0);
+    const auto pose = recording::EncodePose(10, 71.62f, -5, 90, 30);
+    rig.cache.OnPacket(Dir::ToServer, recording::kPoseRecord, {pose.begin(), pose.end()});
+    EXPECT_EQ(rig.cache.Snapshot().back().id, rig.ids.position);
+    const auto placed = rig.Find(rig.ids.position);
+    java::Reader in{placed.body};
+    EXPECT_EQ(in.F64(), 10);
+    EXPECT_NEAR(in.F64(), 70, 1e-4);
+    EXPECT_EQ(in.F64(), -5);
+    EXPECT_EQ(in.F32(), 90);
+    EXPECT_EQ(in.F32(), 30);
+    EXPECT_EQ(in.U8(), 0);
+    EXPECT_TRUE(version == Version::Release189 ? !in.Remaining() : in.Var() == 0 && !in.Remaining());
+}
+
+TEST(JavaSessionCache, SplitsColumnBatches) {
+    Rig rig(Version::Release189);
+    Writer batch;
+    batch.U8(1);
+    batch.Var(2);
+    for (const int x : {0, 1}) {
+        batch.U32(static_cast<uint32_t>(x));
+        batch.U32(0);
+        batch.U16(1);
+    }
+    const size_t bytes = java::ColumnBytes(1, true, true);
+    for (const uint8_t fill : {uint8_t{3}, uint8_t{4}})
+        for (size_t i = 0; i < bytes; ++i)
+            batch.U8(fill);
+    rig.Send(0x26, batch);
+    EXPECT_EQ(rig.Count(0x26), 0);
+    EXPECT_EQ(rig.Count(rig.ids.column), 2);
+    const auto first = rig.Find(rig.ids.column);
+    java::Reader in{first.body};
+    EXPECT_EQ(in.U32(), 0);
+    EXPECT_EQ(in.U32(), 0);
+    EXPECT_EQ(in.U8(), 1);
+    EXPECT_EQ(in.U16(), 1);
+    const auto data = in.Array();
+    ASSERT_EQ(data.size(), bytes);
+    EXPECT_EQ(data.front(), 3);
+    EXPECT_EQ(data.back(), 3);
+    EXPECT_FALSE(in.Remaining());
+
+    // An empty full column unloads.
+    Writer unload;
+    unload.U32(0);
+    unload.U32(0);
+    unload.U8(1);
+    unload.U16(0);
+    unload.Var(0);
+    rig.Send(rig.ids.column, unload);
+    EXPECT_EQ(rig.Count(rig.ids.column), 1);
 }

@@ -1,7 +1,9 @@
 #include "client/systems/javashaders/TransformInternal.hpp"
-#include <cstdio>
+
+#include <gtest/gtest.h>
+
 using namespace perlin::jshader::transform;
-int main() {
+TEST(JavaSamplerParams, SplitsSamplerParameters) {
     auto t = Lex(R"(
 uniform sampler2D atlas;
 struct Sample { vec4 tex; };
@@ -17,10 +19,12 @@ void main() { vec4 c = readColor(atlas, vec2(0.0)) + readColor(vec2(0.0), atlas)
 )");
     SplitSamplerParams(t);
     const auto text = Join(t, 0, t.size());
-    for (const char* expected : {"Sample readSample(texture2D tex_iris_t, sampler tex_iris_s", "r.tex = texture2D(sampler2D(tex_iris_t, tex_iris_s), uv)",
-                                 "return readColor(tex_iris_t, tex_iris_s, uv)", "other(vec4 tex, vec2 uv) { return readColor(tex, uv); }",
-                                 "readColor(atlas_iris_t, atlas_iris_s, vec2(0.0))", "readColor(vec2(0.0), atlas_iris_t, atlas_iris_s)"}) {
-        if (!text.contains(expected)) { std::fprintf(stderr, "Missing %s\n%s\n", expected, text.c_str()); return 1; }
+    for (const char* expected : {"Sample readSample(texture2D tex_iris_t, sampler tex_iris_s",
+                                 "r.tex = texture2D(sampler2D(tex_iris_t, tex_iris_s), uv)",
+                                 "return readColor(tex_iris_t, tex_iris_s, uv)",
+                                 "other(vec4 tex, vec2 uv) { return readColor(tex, uv); }",
+                                 "readColor(atlas_iris_t, atlas_iris_s, vec2(0.0))",
+                                 "readColor(vec2(0.0), atlas_iris_t, atlas_iris_s)"}) {
+        ASSERT_TRUE(text.contains(expected)) << "Missing " << expected << "\n" << text;
     }
-    std::puts("sampler helper scope, overload, member access and struct return passed");
 }
