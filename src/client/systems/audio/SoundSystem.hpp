@@ -48,6 +48,7 @@ namespace perlin::audio {
         void DropSamples();
         void Reload() {
             const std::string r = root;
+            vanilla = {};
             configured = false;
             Configure(r, packRoots, localAssets);
         }
@@ -58,11 +59,9 @@ namespace perlin::audio {
             javaMode = value;
         }
         bool HasSounds() const {
-            return !definitions.empty() || !javaDefinitions.empty();
+            return !definitions.empty() || !vanilla.definitions.empty() || !javaDefinitions.empty();
         }
-        size_t DefinitionCount() const {
-            return definitions.size();
-        }
+        size_t DefinitionCount() const;
 
         using SubtitleHook = std::function<void(const std::string& sound, const glm::dvec3& position,
                                                 float volume, bool global)>;
@@ -136,11 +135,23 @@ namespace perlin::audio {
         std::vector<PendingVoice> pendingVoices;
         uint64_t nextPendingId = 1;
         bool configured = false;
-        std::unordered_map<std::string, SoundDefinition> definitions;
-        std::unordered_map<std::string, SoundDefinition> javaDefinitions;
-        SoundEvents events;
+        using Definitions = std::unordered_map<std::string, SoundDefinition>;
+        using BlockTypes = std::unordered_map<std::string, std::string>;
+        // The lists of the game itself, which the lists of the packs below go over.
+        struct Vanilla {
+            std::string root;
+            Definitions definitions;
+            std::shared_ptr<const SoundEvents> events = std::make_shared<SoundEvents>();
+            BlockTypes blockSoundType;
+        };
+        Vanilla vanilla;
+        const SoundDefinition* FindDefinition(const std::string& name) const;
+        const std::string* FindBlockType(const std::string& name) const;
+        Definitions definitions;
+        Definitions javaDefinitions;
+        std::shared_ptr<const SoundEvents> events = vanilla.events;
         bool javaMode = false;
-        std::unordered_map<std::string, std::string> blockSoundType;
+        BlockTypes blockSoundType;
         std::unordered_map<std::string, PcmPtr> cache;
         std::deque<std::string> cacheOrder;
         size_t cacheBytes = 0;

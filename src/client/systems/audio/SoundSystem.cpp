@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <utility>
 #include "util/Log.hpp"
 
 namespace perlin::audio {
@@ -28,6 +29,29 @@ namespace perlin::audio {
                 "lava", "flowing_lava", "bubble_column", "structure_void"};
             return std::ranges::contains(silent, name) || name.starts_with("light_block");
         }
+
+        template <class Map>
+        const Map::mapped_type* FindLayered(const Map& packs, const Map& vanilla, const std::string& name) {
+            if (const auto it = packs.find(name); it != packs.end())
+                return &it->second;
+            const auto it = vanilla.find(name);
+            return it == vanilla.end() ? nullptr : &it->second;
+        }
+    }
+
+    const SoundDefinition* SoundSystem::FindDefinition(const std::string& name) const {
+        return FindLayered(definitions, vanilla.definitions, name);
+    }
+
+    const std::string* SoundSystem::FindBlockType(const std::string& name) const {
+        return FindLayered(blockSoundType, vanilla.blockSoundType, name);
+    }
+
+    size_t SoundSystem::DefinitionCount() const {
+        const auto replaced = std::ranges::count_if(definitions, [this](const auto& entry) {
+            return vanilla.definitions.contains(entry.first);
+        });
+        return definitions.size() + vanilla.definitions.size() - static_cast<size_t>(replaced);
     }
 
     void SoundSystem::LoadDefinitionsText(const std::string& text) {
@@ -76,8 +100,11 @@ namespace perlin::audio {
     void SoundSystem::LoadSoundsText(const std::string& text) {
         Json doc;
         std::string error;
-        if (Json::Parse(text, doc, error))
-            events.Load(doc);
+        if (!Json::Parse(text, doc, error))
+            return;
+        auto merged = std::make_shared<SoundEvents>(*events);
+        merged->Load(doc);
+        events = std::move(merged);
     }
 
     void SoundSystem::LoadJavaSoundsText(const std::string& text) {
@@ -151,7 +178,7 @@ namespace perlin::audio {
         warned.clear();
         definitions.clear();
         javaDefinitions.clear();
-        events = {};
+        events = std::make_shared<SoundEvents>();
         blockSoundType.clear();
         DropSamples();
         const auto load = [&](const auto& read, bool java = false) {
@@ -173,8 +200,12 @@ namespace perlin::audio {
                 return file::Read(fs::path(directory) / path, text);
             });
         };
-        if (!root.empty())
-            loadDirectory(root);
+        if (vanilla.root != root || vanilla.definitions.empty()) {
+            if (!root.empty())
+                loadDirectory(root);
+            vanilla = {root, std::exchange(definitions, {}), events, std::exchange(blockSoundType, {})};
+        }
+        events = vanilla.events;
         if (localAssets.read)
             for (uint32_t i = localAssets.layerCount; i > 0; --i) {
                 load(
@@ -190,7 +221,7 @@ namespace perlin::audio {
         for (auto it = packRoots.rbegin(); it != packRoots.rend(); ++it)
             loadDirectory(*it);
         Log("audio", "{} sound definitions, {} block sound types, {} entities with sounds",
-            definitions.size() + javaDefinitions.size(), events.BlockCount(), events.EntityCount());
+            DefinitionCount() + javaDefinitions.size(), events->BlockCount(), events->EntityCount());
     }
 
     void SoundSystem::DropSamples() {
@@ -203,14 +234,13 @@ namespace perlin::audio {
     }
 
     std::string SoundSystem::BlockSoundType(const std::string& blockName) const {
-        if (const auto exact = blockSoundType.find(blockName); exact != blockSoundType.end())
-            return exact->second;
-        if (const auto bare = blockSoundType.find(ShortName(blockName)); bare != blockSoundType.end())
-            return bare->second;
+        if (const auto* exact = FindBlockType(blockName))
+            return *exact;
+        if (const auto* bare = FindBlockType(ShortName(blockName)))
+            return *bare;
         if (blockResourceKey) {
-            if (const auto legacy = blockSoundType.find(blockResourceKey(blockName));
-                legacy != blockSoundType.end())
-                return legacy->second;
+            if (const auto* legacy = FindBlockType(blockResourceKey(blockName)))
+                return *legacy;
         }
         // Many blocks, vanilla bricks included, declare no sound type and use this group.
         return SilentBlock(ShortName(blockName)) ? std::string() : "normal";
@@ -218,12 +248,12 @@ namespace perlin::audio {
 
     bool SoundSystem::FindBlockEvent(const std::string& soundType, const std::string& event,
                                      EventSound& out) const {
-        return events.FindBlock(soundType, event, out);
+        return events->FindBlock(soundType, event, out);
     }
 
     bool SoundSystem::FindEntityEvent(const std::string& entityType, const std::string& event,
                                       EventSound& out) const {
-        return events.FindEntity(entityType, event, out);
+        return events->FindEntity(entityType, event, out);
     }
 
     float SoundSystem::Roll(float lo, float hi) {
@@ -361,11 +391,10 @@ namespace perlin::audio {
             definition.starts_with("minecraft:") ? ShortName(definition) : definition;
         const auto java = javaDefinitions.find(javaName);
         const bool javaFile = javaMode && java != javaDefinitions.end();
-        const auto& catalog = javaFile ? javaDefinitions : definitions;
-        auto it = catalog.find(javaFile ? javaName : definition);
-        if (!javaFile && it == catalog.end() && definition.starts_with("minecraft:"))
-            it = catalog.find(javaName);
-        if (it == catalog.end() || it->second.entries.empty()) {
+        const SoundDefinition* found = javaFile ? &java->second : FindDefinition(definition);
+        if (!found && definition.starts_with("minecraft:"))
+            found = FindDefinition(javaName);
+        if (!found || found->entries.empty()) {
             if (!warned["def:" + definition]) {
                 warned["def:" + definition] = true;
                 if (PERLIN_ENV("PERLIN_AUDIO_DEBUG"))
@@ -373,7 +402,7 @@ namespace perlin::audio {
             }
             return 0;
         }
-        const SoundDefinition& def = it->second;
+        const SoundDefinition& def = *found;
         const SoundDefinition* current = &def;
         const SoundDefinition::Entry* chosen = nullptr;
         float entryVolume = 1.0f, entryPitch = 1.0f;
@@ -399,8 +428,8 @@ namespace perlin::audio {
             entryPitch *= Roll(chosen->pitchLo, chosen->pitchHi);
             if (!chosen->eventReference)
                 break;
-            const auto referenced = catalog.find(chosen->file);
-            if (referenced == catalog.end())
+            const auto referenced = javaDefinitions.find(chosen->file);
+            if (referenced == javaDefinitions.end())
                 return 0;
             current = &referenced->second;
         }
@@ -496,7 +525,7 @@ namespace perlin::audio {
         if (javaMode && javaDefinitions.contains(name.starts_with("minecraft:") ? ShortName(name) : name))
             return Play(name, volume, pitch, position, positional, nullptr, playback);
         if (!javaMode)
-            if (const auto* event = events.FindNamed(name))
+            if (const auto* event = events->FindNamed(name))
                 return event->Valid()
                            ? Play(event->sound, volume, pitch, position, positional, event, playback)
                            : 0;
@@ -517,7 +546,7 @@ namespace perlin::audio {
     bool SoundSystem::PlayEntityEvent(const std::string& entityType, const std::string& event,
                                       const glm::dvec3& position, bool baby) {
         EventSound e;
-        if (!events.FindEntity(entityType, event, e, baby))
+        if (!events->FindEntity(entityType, event, e, baby))
             return false;
         if (baby && !e.babyVariant && EventKey(event) != "step") {
             e.pitchLo *= 1.4f;
@@ -584,7 +613,7 @@ namespace perlin::audio {
                 EventSound own;
                 const std::string material =
                     extra != 0 && blockNamer ? BlockSoundType(blockNamer(extra)) : "";
-                if (events.FindEntity(entityType, "step", own, baby, material) && key == "step" &&
+                if (events->FindEntity(entityType, "step", own, baby, material) && key == "step" &&
                     entityType != "minecraft:player")
                     return !own.Valid() || own.volumeHi == 0.0f ||
                            Play(own.sound, 1.0f, baby && !own.babyVariant ? 1.3f : 1.0f, position, positional,
@@ -603,7 +632,7 @@ namespace perlin::audio {
             if (PlayBlockEvent(blockNamer(extra), key == "heavystep" ? "step" : key, position))
                 return true;
         }
-        if (const auto* mapped = events.FindIndividual(eventId))
+        if (const auto* mapped = events->FindIndividual(eventId))
             return !mapped->Valid() || mapped->volumeHi == 0.0f ||
                    Play(mapped->sound, 1.0f, 1.0f, position, positional, mapped) != 0;
         if (const auto it = kDirect.find(key); it != kDirect.end())

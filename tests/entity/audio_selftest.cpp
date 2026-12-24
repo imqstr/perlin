@@ -409,6 +409,15 @@ TEST_F(AudioTest, SoundSystem) {
     EXPECT_NEAR(RenderPeak(layeredEngine, 2400), (12000.0f / 32768.0f) * 0.5f * 0.25f * kMixHeadroom, 1e-5f);
     EXPECT_TRUE(layered.PlayBlockEvent("stone", "hit", {}));
     EXPECT_EQ(RenderPeak(layeredEngine, 2400), 0.0f);
+    // The lists of the game stay as they were without the pack.
+    layered.Configure(root.string());
+    EXPECT_TRUE(layered.FindBlockEvent("stone", "step", mapped));
+    EXPECT_EQ(mapped.volumeLo, 0.5f);
+    EXPECT_FALSE(layered.FindBlockEvent("stone", "hit", mapped));
+    EXPECT_EQ(layered.DefinitionCount(), 2);
+    Write(root / "blocks.json", R"({"stone":{"sound":"wood"}})");
+    layered.Reload();
+    EXPECT_EQ(layered.BlockSoundType("minecraft:stone"), "wood") << "a reload reads the files again";
     // Java format, event references and pack-local waveform selection.
     const std::string javaMapping =
         R"({"pack.tone":{"replace":true,"sounds":[{"name":"custom/tone","volume":0.5}]},"pack.alias":{"sounds":[{"name":"pack.tone","type":"event","volume":0.5}]}})";
@@ -584,15 +593,6 @@ TEST_F(AudioTest, ServerPlaybackControls) {
     }
 }
 
-TEST_F(AudioTest, PackJson) {
-    perlin::json::Value doc;
-    std::string error;
-    EXPECT_TRUE(perlin::json::Value::Parse(
-        "\xef\xbb\xbf"
-        R"({/* pack metadata */"url":"https://example.test/a/*b*/","items":[1,2,],})",
-        doc, error));
-    const auto* url = doc.Find("url");
-    ASSERT_TRUE(url);
 TEST_F(AudioTest, SilentVoicesKeepTheirPlace) {
     AudioEngine engine;
     auto pcm = std::make_shared<Pcm>();
@@ -614,6 +614,15 @@ TEST_F(AudioTest, SilentVoicesKeepTheirPlace) {
     EXPECT_NEAR(samples[0], 10 * 512 / 32768.0f * kMixHeadroom, 1e-6f);
 }
 
+TEST_F(AudioTest, PackJson) {
+    perlin::json::Value doc;
+    std::string error;
+    EXPECT_TRUE(perlin::json::Value::Parse(
+        "\xef\xbb\xbf"
+        R"({/* pack metadata */"url":"https://example.test/a/*b*/","items":[1,2,],})",
+        doc, error));
+    const auto* url = doc.Find("url");
+    ASSERT_TRUE(url);
     EXPECT_EQ(url->StringOrEmpty(), "https://example.test/a/*b*/");
     for (const char* invalid : {R"({"a":1 "b":2})", "[1 2]", "[,1]", "1+2", "true false", "{} /*", "["}) {
         EXPECT_FALSE(perlin::json::Value::Parse(invalid, doc, error));
