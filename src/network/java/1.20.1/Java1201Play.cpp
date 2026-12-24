@@ -584,6 +584,15 @@ namespace perlin::java::v763 {
             return in.ok;
         }
 
+        bool Offers(const std::vector<Slot>& choices, const Slot& stack) {
+            for (const auto& choice : choices) {
+                if (choice.id == stack.id && choice.damage == stack.damage)
+                    return true;
+            }
+
+            return false;
+        }
+
         bool MatchIngredient(const Recipe& recipe, int index, std::span<const Slot> stacks,
                              std::vector<std::vector<int>>& used, std::vector<bool>& visited) {
             const auto& choices = recipe.ingredients[index];
@@ -593,15 +602,7 @@ namespace perlin::java::v763 {
                 if (visited[slot] || Empty(stack))
                     continue;
 
-                bool match = false;
-                for (const auto& choice : choices) {
-                    if (choice.id == stack.id && choice.damage == stack.damage) {
-                        match = true;
-                        break;
-                    }
-                }
-
-                if (!match)
+                if (!Offers(choices, stack))
                     continue;
 
                 visited[slot] = true;
@@ -657,6 +658,18 @@ namespace perlin::java::v763 {
     }
 
     bool Recipe::Craftable(std::span<const Slot> stacks) const {
+        // Most recipes need an item that the player does not have at all.
+        for (const auto& choices : ingredients) {
+            if (choices.empty())
+                continue;
+
+            const bool carried = std::ranges::any_of(stacks, [&](const Slot& stack) {
+                return !Empty(stack) && Offers(choices, stack);
+            });
+            if (!carried)
+                return false;
+        }
+
         std::vector<std::vector<int>> used(stacks.size());
 
         for (size_t i = 0; i < ingredients.size(); ++i) {
@@ -676,12 +689,7 @@ namespace perlin::java::v763 {
             if (index < 0 || size_t(index) >= recipe.ingredients.size())
                 return false;
 
-            for (const auto& choice : recipe.ingredients[index]) {
-                if (choice.id == stack.id && choice.damage == stack.damage)
-                    return true;
-            }
-
-            return false;
+            return Offers(recipe.ingredients[index], stack);
         }
 
         void LoomChoices(MenuControls& controls, const Inventory& inventory, const Tags& tags) {

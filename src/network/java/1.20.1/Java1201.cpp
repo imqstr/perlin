@@ -7,6 +7,7 @@
 #include "network/java/JavaPlayState.hpp"
 
 #include <cmath>
+#include <tuple>
 
 namespace perlin::java::v763 {
     struct BlockRange {
@@ -761,14 +762,24 @@ namespace perlin::java::v763 {
         return static_cast<int>(item - std::begin(itemNames));
     }
 
+    // Which 1.8.9 item and damage every item stands for. Items of its own are numbered from kFirstOwnItem.
     static auto LegacyItems() {
-        std::unordered_map<std::string, std::pair<int, int>> items;
+        std::unordered_map<std::string, std::pair<int, int>> names;
         for (int id = 1; id <= 431; id++) {
             for (int variant = 0; variant < 16; variant++) {
                 auto name = java::ItemName(id, variant);
                 if (!name.empty())
-                    items.try_emplace(name, id, variant);
+                    names.try_emplace(std::move(name), id, variant);
             }
+        }
+
+        std::vector<std::pair<int, int>> items;
+        items.reserve(std::size(itemNames));
+        for (const auto name : itemNames) {
+            const auto known = names.find(std::string(name));
+            items.push_back(known != names.end()
+                                ? known->second
+                                : std::pair{kFirstOwnItem + static_cast<int>(items.size()), 0});
         }
 
         return items;
@@ -1074,15 +1085,10 @@ namespace perlin::java::v763 {
         if (id <= 0 || size_t(id) >= std::size(itemNames) || count < 0 || count > 127)
             return {};
 
+        static const auto items = LegacyItems();
         Slot item;
         item.count = count;
-        static const auto mapping = LegacyItems();
-        if (auto it = mapping.find(std::string(itemNames[id])); it != mapping.end()) {
-            item.id = it->second.first;
-            item.damage = it->second.second;
-        } else
-            item.id = 4096 + id;
-
+        std::tie(item.id, item.damage) = items[id];
         return item;
     }
 
@@ -1101,6 +1107,7 @@ namespace perlin::java::v763 {
         if (!ReadNbtRoot(in))
             return false;
         Writer buffer;
+        buffer.bytes.reserve(5 + in.at - start);
         buffer.U16(item.id);
         buffer.U8(item.count);
         buffer.U16(item.damage);
