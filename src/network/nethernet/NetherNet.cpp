@@ -97,10 +97,6 @@ namespace perlin {
                     break;
                 from = comma + 1;
             }
-            if (config.iceServers.empty()) {
-                config.iceServers.emplace_back("stun.l.google.com", uint16_t(19302));
-                config.iceServers.emplace_back("stun.cloudflare.com", uint16_t(3478));
-            }
             return config;
         }
     }
@@ -230,6 +226,8 @@ namespace perlin {
                         answer.substr(0, 300));
         if (answer.size() < 16 || !answer.starts_with("v="))
             return Fail("signaling refused the offer (session error " + answer.substr(0, 32) + ")");
+        if (!nethernet::PicksHandshakeRole(answer))
+            return Fail("the answer does not say who starts the handshake");
 
         try {
             impl->pc->setRemoteDescription(
@@ -431,7 +429,7 @@ namespace perlin {
             const auto description = impl->pc->localDescription();
             if (!description)
                 return std::unexpected("no local description after gathering");
-            offer = nethernet::CollapseDoubledCarriageReturns(std::string(*description));
+            offer = nethernet::GameOffer(std::string(*description), nethernet::RandomId() >> 1);
         } catch (const std::exception& e) {
             return std::unexpected(std::string("localDescription failed: ") + e.what());
         }
@@ -454,12 +452,15 @@ namespace perlin {
                                    true, sendError))
             return std::unexpected("could not reach the host: " + sendError);
         const std::vector<std::string> mine = candidates.Snapshot();
+        const auto description = impl->pc->localDescription();
+        const std::string ufrag = description ? description->iceUfrag().value_or("") : "";
         Log("nethernet", "sending {} local candidates", mine.size());
         for (const std::string& c : mine) {
             std::string ignored;
             lease.signaling->Send(lease.hostNetworkId,
-                                  nethernet::SignalText(nethernet::kCandidateAdd, connectionId, c), false,
-                                  ignored);
+                                  nethernet::SignalText(nethernet::kCandidateAdd, connectionId,
+                                                        nethernet::CandidateWithUfrag(c, ufrag)),
+                                  false, ignored);
         }
         return {};
     }

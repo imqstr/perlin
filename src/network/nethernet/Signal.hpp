@@ -24,7 +24,12 @@ namespace perlin::nethernet {
     };
 
     std::string StripIdentityLines(const std::string& sdp);
-    std::string CollapseDoubledCarriageReturns(std::string sdp);
+    // The offer of the peer library, written as the game writes it.
+    std::string GameOffer(std::string_view sdp, uint64_t session);
+    // An answer has to choose: a peer that leaves it open is refused.
+    bool PicksHandshakeRole(std::string_view answer);
+    // A candidate on its own names the credentials that it belongs to.
+    std::string CandidateWithUfrag(std::string candidate, std::string_view ufrag);
     std::optional<Signal> ParseSignal(std::string_view text);
     std::string SignalText(std::string_view command, std::string_view connection, std::string_view payload);
 

@@ -47,7 +47,7 @@ namespace perlin {
         NetherNet(const NetherNet&) = delete;
         NetherNet& operator=(const NetherNet&) = delete;
 
-        // Before the first connection.
+        // Before the first connection. Joins by address use no ICE server otherwise.
         static void SetIceServers(const std::string& servers);
 
         struct ProbeRequest {

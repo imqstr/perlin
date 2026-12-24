@@ -144,6 +144,47 @@ TEST(JoinWire, SendsOneProbeAndOneOffer) {
                "Content-Length: " + std::to_string(requests[1].body.size()), "Connection: Keep-Alive"}));
 }
 
+TEST(JoinWire, OfferReadsLikeTheGame) {
+    Host host;
+    NetherNet client;
+    ASSERT_TRUE(Join(client, host.Route())) << client.LastError();
+    Lines lines = Split(host.Requests().back().body);
+
+    Lines candidates;
+    std::erase_if(lines, [&](const std::string& line) {
+        if (!line.starts_with("a=candidate:"))
+            return false;
+        candidates.push_back(line);
+        return true;
+    });
+    ASSERT_FALSE(candidates.empty());
+    for (const auto& candidate : candidates)
+        EXPECT_NE(candidate.find(" typ host"), std::string::npos) << candidate;
+
+    const Lines expected{"v=0",
+                         "o=- \\d{1,19} 2 IN IP4 127\\.0\\.0\\.1",
+                         "s=-",
+                         "t=0 0",
+                         "a=group:BUNDLE 0",
+                         "a=extmap-allow-mixed",
+                         "a=msid-semantic: WMS",
+                         "a=identity:[A-Za-z0-9+/]+=*",
+                         "m=application \\d+ UDP/DTLS/SCTP webrtc-datachannel",
+                         "c=IN IP[46] [0-9a-f.:]+",
+                         "a=ice-ufrag:[A-Za-z0-9+/]+",
+                         "a=ice-pwd:[A-Za-z0-9+/]+",
+                         "a=ice-options:trickle",
+                         "a=fingerprint:sha-256 ([0-9A-F]{2}:){31}[0-9A-F]{2}",
+                         "a=setup:actpass",
+                         "a=mid:0",
+                         "a=sctp-port:5000",
+                         "a=max-message-size:262144"};
+    ASSERT_EQ(lines.size(), expected.size());
+    for (size_t i = 0; i < lines.size(); ++i)
+        EXPECT_TRUE(std::regex_match(lines[i], std::regex(expected[i]))) << lines[i].substr(0, 200);
+    EXPECT_LE(std::stoull(lines[1].substr(4)), uint64_t(INT64_MAX));
+}
+
 TEST(JoinWire, KnownServerGetsOnlyTheOffer) {
     Host host;
     const SignalingRoute asked{host.port, 0, true, true};
@@ -193,6 +234,12 @@ TEST(JoinWire, AnySuccessIsEnoughToJoin) {
     NetherNetServerInfo info;
     std::string error;
     EXPECT_FALSE(NetherNet::Ping("127.0.0.1", host.Route(), info, error, 2));
+}
+
+TEST(JoinWire, RefusesAnAnswerWithoutARole) {
+    Host host("a=setup:actpass");
+    NetherNet client;
+    EXPECT_FALSE(Join(client, host.Route()));
 }
 
 TEST(JoinWire, PingNamesTheClient) {

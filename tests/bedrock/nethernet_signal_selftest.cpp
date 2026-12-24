@@ -23,16 +23,6 @@ namespace {
         return out;
     }
 
-    std::string RefCollapse(const std::string& offer) {
-        std::string clean;
-        for (size_t i = 0; i < offer.size(); i++) {
-            if (offer[i] == '\r' && i + 1 < offer.size() && offer[i + 1] == '\r')
-                continue;
-            clean.push_back(offer[i]);
-        }
-        return clean;
-    }
-
     void RefHandler(const std::string& hostId, const std::string& idText, const std::string& from,
                     const std::string& text, std::optional<Signal>& out) {
         std::string lower = from;
@@ -63,12 +53,44 @@ TEST(NetherNetSignal, StripsIdentityLines) {
         if (rng() % 3 == 0)
             s += "\r\na=identity:x\r\n" + randStr(5);
         EXPECT_EQ(StripIdentityLines(s), RefStrip(s));
-        EXPECT_EQ(CollapseDoubledCarriageReturns(s), RefCollapse(s));
     }
 
     EXPECT_EQ(StripIdentityLines("v=0\r\na=identity:abc\r\nm=x\r\n"), "v=0\r\nm=x\r\n");
-    EXPECT_EQ(CollapseDoubledCarriageReturns("a\r\r\nb"), "a\r\nb");
-    EXPECT_EQ(CollapseDoubledCarriageReturns("a\r\r\rb"), "a\rb");
+}
+
+TEST(NetherNetSignal, WritesTheOfferOfTheGame) {
+    const auto offer = [](const std::string& candidates) {
+        return GameOffer("v=0\r\no=rtc 1 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=msid-semantic:WMS *\r\n"
+                         "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=mid:0\r\n"
+                         "a=sendrecv\r\na=sctp-port:5000\r\na=max-message-size:262144\r\na=setup:actpass\r\n"
+                         "a=ice-ufrag:abcd\r\na=ice-pwd:efgh\r\na=fingerprint:sha-256 AA:BB\r\n" +
+                             candidates + "a=end-of-candidates\r\n",
+                         77);
+    };
+    const std::string v6 = "a=candidate:1 1 udp 9 2001:db8::1 5001 typ host generation 0\r\n";
+    const std::string v4 = "a=candidate:2 1 udp 8 192.0.2.1 5002 typ host generation 0\r\n";
+    const std::string relay = "a=candidate:3 1 udp 1 192.0.2.9 5003 typ relay raddr 0.0.0.0 rport 0\r\n";
+    EXPECT_EQ(offer(v6 + "a=candidate:2 1 udp 8 192.0.2.1 5002 typ host generation 0\r\r\n"),
+              "v=0\r\no=- 77 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n"
+              "a=extmap-allow-mixed\r\na=msid-semantic: WMS\r\n"
+              "m=application 5002 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 192.0.2.1\r\n" +
+                  v6 + v4 +
+                  "a=ice-ufrag:abcd\r\na=ice-pwd:efgh\r\na=ice-options:trickle\r\n"
+                  "a=fingerprint:sha-256 AA:BB\r\na=setup:actpass\r\na=mid:0\r\na=sctp-port:5000\r\n"
+                  "a=max-message-size:262144\r\n");
+    EXPECT_TRUE(
+        offer("").contains("m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\n"));
+    EXPECT_TRUE(
+        offer(v6).contains("m=application 5001 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP6 2001:db8::1"));
+    EXPECT_TRUE(offer(v4 + v6 + relay).contains("m=application 5003 "));
+}
+
+TEST(NetherNetSignal, CandidateNamesItsCredentials) {
+    EXPECT_EQ(
+        CandidateWithUfrag("candidate:1 1 udp 9 192.0.2.1 5 typ host generation 0 network-id 1", "abcd"),
+        "candidate:1 1 udp 9 192.0.2.1 5 typ host generation 0 ufrag abcd network-id 1");
+    EXPECT_EQ(CandidateWithUfrag("candidate:1 1 UDP 9 192.0.2.1 5 typ host", "abcd"),
+              "candidate:1 1 UDP 9 192.0.2.1 5 typ host");
 }
 
 TEST(NetherNetSignal, ParsesLikeTheReference) {
