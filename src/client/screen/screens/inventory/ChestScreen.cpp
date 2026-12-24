@@ -485,15 +485,15 @@ namespace perlin::ui {
         state = 1;
         dumped.clear();
         DropLayouts();
-        std::vector<std::string> roots;
-        const std::string data = paths::DataDir();
-        std::ranges::copy(ExtractPackUi(data, "pack_ui_chest"), std::back_inserter(roots));
-        for (size_t i = packDirs.size(); i-- > 0;)
-            roots.push_back(packDirs[i] + "/ui");
-        roots.push_back(data + "/ui");
-        roots.push_back(data + "/ui_defaults");
-        roots.push_back(assets.VanillaRoot() + "/ui");
-        worker = std::thread([this, roots]() {
+        const std::string vanilla = assets.VanillaRoot();
+        worker = std::thread([this, packDirs, vanilla]() {
+            const std::string data = paths::DataDir();
+            std::vector<std::string> roots = ExtractPackUi(data, "pack_ui_chest");
+            for (size_t i = packDirs.size(); i-- > 0;)
+                roots.push_back(packDirs[i] + "/ui");
+            roots.push_back(data + "/ui");
+            roots.push_back(data + "/ui_defaults");
+            roots.push_back(vanilla + "/ui");
             library.SetRoots(roots);
             trees.clear();
             problem.clear();
