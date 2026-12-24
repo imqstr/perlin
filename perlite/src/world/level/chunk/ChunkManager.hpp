@@ -149,18 +149,16 @@ namespace perlin::server {
         bool TakeNearest(std::vector<ChunkPos>& batch, size_t take);
         std::vector<std::pair<ChunkPos, std::shared_ptr<ChunkEntry>>> done;
         bool stopping = false;
-        std::unordered_map<ChunkPos, std::shared_ptr<const ChunkColumn>, ChunkPosHash> raw;
         struct PendingColumn {
             std::shared_ptr<const ChunkColumn> result;
         };
         std::unordered_map<ChunkPos, std::shared_ptr<PendingColumn>, ChunkPosHash> rawPending;
-        std::deque<ChunkPos> rawOrder;
         std::condition_variable rawReady;
-        static constexpr size_t rawCap = 192;
-        // Packed copies of raw columns, kept much longer for players who see far.
+        // Undecorated columns, packed. Rings of chunks around the players need them again.
         std::unordered_map<ChunkPos, std::shared_ptr<const ChunkColumn>, ChunkPosHash> terrain;
         std::deque<ChunkPos> terrainOrder;
-        size_t terrainLimit = 0, terrainBytes = 0;
+        size_t terrainLimit = kLeastTerrain, terrainBytes = 0;
+        static constexpr size_t kLeastTerrain = 224;
         void TrimTerrain();
 
         ThreadPool& workers;

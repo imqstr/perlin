@@ -134,15 +134,11 @@ namespace perlin::server {
         std::vector<std::shared_ptr<const ChunkColumn>> out(wanted.size());
         std::vector<size_t> mine;
         std::vector<std::pair<size_t, std::shared_ptr<PendingColumn>>> waiting;
-        bool pack = false;
         {
             std::lock_guard lock(mutex);
-            pack = terrainLimit != 0;
             for (size_t i = 0; i < wanted.size(); ++i) {
                 const auto p = wanted[i];
-                if (const auto hit = raw.find(p); hit != raw.end())
-                    out[i] = hit->second;
-                else if (const auto saved = terrain.find(p); saved != terrain.end())
+                if (const auto saved = terrain.find(p); saved != terrain.end())
                     out[i] = saved->second;
                 else if (auto [it, inserted] = rawPending.try_emplace(p); inserted)
                     mine.push_back(i);
@@ -165,28 +161,16 @@ namespace perlin::server {
             for (size_t k = 0; k < n; ++k) {
                 const auto p = positions[k];
                 auto& column = out[mine[i + k]];
+                columns[k].Pack();
                 column = std::make_shared<const ChunkColumn>(std::move(columns[k]));
-                std::shared_ptr<ChunkColumn> saved;
-                if (pack) {
-                    saved = std::make_shared<ChunkColumn>(column->Clone());
-                    saved->Pack();
-                }
                 std::lock_guard lock(mutex);
-                raw.emplace(p, column);
-                rawOrder.push_back(p);
                 auto pending = rawPending.extract(p);
                 if (pending.mapped())
                     pending.mapped()->result = column;
-                if (saved && terrainLimit) {
-                    terrainBytes += saved->Bytes();
-                    terrain.emplace(p, std::move(saved));
-                    terrainOrder.push_back(p);
-                    TrimTerrain();
-                }
-                while (raw.size() > rawCap) {
-                    raw.erase(rawOrder.front());
-                    rawOrder.pop_front();
-                }
+                terrainBytes += column->Bytes();
+                terrain.emplace(p, column);
+                terrainOrder.push_back(p);
+                TrimTerrain();
             }
             rawReady.notify_all();
         }
@@ -250,12 +234,11 @@ namespace perlin::server {
     }
 
     void ChunkManager::SetViewers(std::vector<Viewer> v) {
-        size_t limit = 0;
+        size_t limit = kLeastTerrain;
         constexpr size_t columnsPerRadius = 8 * kDecorationSide;
         for (const auto& viewer : v)
-            if (viewer.radius > 8)
-                limit = std::max(limit, columnsPerRadius *
-                                            static_cast<size_t>(std::min(viewer.radius, kMaxViewDistance)));
+            limit = std::max(limit, columnsPerRadius *
+                                        static_cast<size_t>(std::min(viewer.radius, kMaxViewDistance)));
         std::lock_guard lock(mutex);
         viewers = std::move(v);
         terrainLimit = limit;
