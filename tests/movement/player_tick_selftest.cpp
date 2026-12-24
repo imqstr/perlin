@@ -107,6 +107,17 @@ TEST(PlayerTick, JumpsAndLands) {
     EXPECT_TRUE(player.state.onGround) << "landing ends the jump";
 }
 
+TEST(PlayerTick, TakingOffToFlyReportsTheJump) {
+    Player player;
+    player.actors.emplace<FlightToggleEnabled>(player.player);
+    player.actors.emplace<FlightTap>(player.player);
+    player.jump = true;
+    player.tick();
+    EXPECT_TRUE(player.is<Flying>());
+    EXPECT_FLOAT_EQ(static_cast<float>(player.state.y), 64.42f) << "the player jumps off the ground";
+    EXPECT_TRUE(player.is<JumpStarted>()) << "and the server hears of it";
+}
+
 TEST(PlayerTick, WaitsForMissingTerrain) {
     Player player;
     player.actors.remove<Simulated>(player.player);

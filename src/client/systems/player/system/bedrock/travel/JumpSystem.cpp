@@ -66,9 +66,7 @@ namespace perlin::movement {
                 state.vy *= scale->jump;
             }
             delays.put(actor, kDelay);
-            if (!actors.has<Flying>(actor)) {
-                started.put(actor);
-            }
+            started.put(actor);
         }
     }
 }
