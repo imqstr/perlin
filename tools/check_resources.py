@@ -68,7 +68,7 @@ def main():
     for f, text in texts.items():
         shown = f.relative_to(ROOT)
         for m in LITERAL.finditer(text):
-            if m.group(1) not in rels and (RES / m.group(1)).is_file() is False:
+            if m.group(1) not in rels and not (f.parent / m.group(1)).is_file():
                 line = text.count("\n", 0, m.start()) + 1
                 failures.append(f"{shown}:{line}: resource path {m.group(1)} does not exist")
         if f.suffix in (".cpp", ".hpp"):
