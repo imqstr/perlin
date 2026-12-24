@@ -233,6 +233,10 @@ namespace perlin::java::v763 {
         return in.ok && !in.Remaining();
     }
 
+    uint32_t BlockStates() {
+        return std::end(blocks)[-1].end;
+    }
+
     uint32_t BlockIdForState(uint32_t state) {
         const auto it = std::ranges::upper_bound(blocks, state, {}, &BlockRange::end);
         return it == std::end(blocks) ? UINT32_MAX : static_cast<uint32_t>(it - std::begin(blocks));
@@ -388,18 +392,18 @@ namespace perlin::java::v763 {
             }
         }
 
-        auto per = 64 / bits;
+        const size_t per = 64 / bits;
         if (in.Var() != (N + per - 1) / per)
             return false;
-        uint64_t word = 0;
-        for (size_t i = 0; i < N; i++) {
-            if (i % per == 0)
-                word = in.U64();
-            auto index = word & ((1u << bits) - 1);
-            if (count && index >= count)
-                return false;
-            out[i] = count ? entries[index] : uint16_t(index);
-            word >>= bits;
+        for (size_t i = 0; i < N;) {
+            auto word = in.U64();
+            for (const size_t end = std::min(i + per, N); i < end; ++i) {
+                const auto index = word & ((1u << bits) - 1);
+                if (count && index >= count)
+                    return false;
+                out[i] = count ? entries[index] : uint16_t(index);
+                word >>= bits;
+            }
         }
 
         return in.ok;
@@ -633,9 +637,7 @@ namespace perlin::java::v763 {
             data.U16();
             if (!Palette(data, section.cells) || !Palette(data, section.biomes))
                 return false;
-            if (std::ranges::any_of(section.cells, [](auto id) {
-                    return id >= std::end(blocks)[-1].end;
-                }))
+            if (std::ranges::max(section.cells) >= BlockStates())
                 return false;
         }
 

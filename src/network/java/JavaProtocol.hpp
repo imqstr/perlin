@@ -80,17 +80,26 @@ namespace perlin::java {
             auto x = Raw(1);
             return x.empty() ? 0 : x[0];
         }
+        template <class T> T BigEndian() {
+            T value = 0;
+            if (ok && Remaining() >= sizeof(T)) {
+                for (const uint8_t byte : data.subspan(at, sizeof(T)))
+                    value = static_cast<T>(value << 8 | byte);
+                at += sizeof(T);
+                return value;
+            }
+            for (size_t i = 0; i < sizeof(T); i++)
+                value = static_cast<T>(value << 8 | U8());
+            return value;
+        }
         uint16_t U16() {
-            uint16_t a = U8();
-            return (a << 8) | U8();
+            return BigEndian<uint16_t>();
         }
         uint32_t U32() {
-            uint32_t a = U16();
-            return (a << 16) | U16();
+            return BigEndian<uint32_t>();
         }
         uint64_t U64() {
-            uint64_t a = U32();
-            return (a << 32) | U32();
+            return BigEndian<uint64_t>();
         }
         float F32() {
             return std::bit_cast<float>(U32());

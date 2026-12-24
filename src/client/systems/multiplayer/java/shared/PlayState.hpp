@@ -53,7 +53,7 @@ namespace perlin::java {
         std::vector<uint8_t> biomeIds;
         java::v763::Dimension dimension;
         std::string worldKey;
-        std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> modernBlocks;
+        std::vector<std::optional<std::pair<uint16_t, uint16_t>>> modernBlocks;
         java::v763::BlockPredictions predictions;
         movement::MoveInput::JavaCollisionPose collisionPose;
         java::v763::ChatHistory chatHistory;

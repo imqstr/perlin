@@ -52,6 +52,7 @@ namespace perlin::java {
     private:
         friend class GameSession;
         explicit WorldActions(GameSession& game);
+        std::pair<uint16_t, uint16_t> FindBlock1201(uint32_t state);
         bool Predict1201(int x, int y, int z, java::v763::VerifiedBlock block);
         void PublishSkin(const std::string& uuid, const std::shared_ptr<const entity::SkinData>& skin);
         void RefreshAppearance(int x, int y, int z, JavaBlockSnapshotReader& reader);

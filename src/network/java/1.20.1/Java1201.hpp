@@ -79,6 +79,7 @@ namespace perlin::java::v763 {
     void WriteUseItem(Writer& out, bool offhand, uint32_t sequence);
     void WriteAction(Writer& out, uint8_t action, int x, int y, int z, uint8_t face, uint32_t sequence);
 
+    uint32_t BlockStates();
     uint32_t BlockIdForState(uint32_t state);
     std::string_view BlockName(uint32_t state);
     // Position of a state inside its block's range. Java numbers a block's states as

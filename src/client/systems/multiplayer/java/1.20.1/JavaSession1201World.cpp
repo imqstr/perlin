@@ -4,6 +4,8 @@
 #include "network/java/JavaPlayState.hpp"
 #include <chrono>
 #include <cmath>
+#include <cstring>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -391,12 +393,34 @@ namespace perlin {
             }
             return false;
         }
+
+        using LightCells = std::array<uint8_t, 4096>;
+
+        // Replaces one of the two light values of every cell. No data means darkness.
+        void SetNibbles(LightCells& cells, std::span<const uint8_t> nibbles, int shift) {
+            const uint8_t kept = 0xf0 >> shift;
+            for (size_t i = 0; i < cells.size() / 2; ++i) {
+                const uint8_t pair = nibbles.empty() ? 0 : nibbles[i];
+                cells[i * 2] = (cells[i * 2] & kept) | ((pair & 15) << shift);
+                cells[i * 2 + 1] = (cells[i * 2 + 1] & kept) | ((pair >> 4) << shift);
+            }
+        }
     }
 
     std::pair<uint16_t, uint16_t> java::WorldActions::ResolveBlock1201(uint32_t state) {
-        if (auto found = game.javaPlay.modernBlocks.find(state); found != game.javaPlay.modernBlocks.end())
-            return found->second;
+        auto& known = game.javaPlay.modernBlocks;
+        if (state < known.size() && known[state])
+            return *known[state];
 
+        const auto block = FindBlock1201(state);
+        if (state < java::v763::BlockStates()) {
+            known.resize(java::v763::BlockStates());
+            known[state] = block;
+        }
+        return block;
+    }
+
+    std::pair<uint16_t, uint16_t> java::WorldActions::FindBlock1201(uint32_t state) {
         static const auto legacy = LegacyStates();
         std::string name(java::v763::BlockName(state));
         auto it = legacy.find(name);
@@ -412,20 +436,20 @@ namespace perlin {
             if (name.ends_with("shulker_box") && slot.count == std::size(kFacing6)) {
                 const auto box =
                     game.Palette().ShulkerBox(std::string(BedrockName(name)), kFacing6[slot.offset]);
-                return game.javaPlay.modernBlocks.emplace(state, std::pair{box, raw}).first->second;
+                return {box, raw};
             }
             std::string bedrock;
             Props props;
             if (raw && slot.count && DecodeAppearance(name, slot.offset, slot.count, bedrock, props)) {
                 if (const auto id = game.Palette().Registry().FindMatching(bedrock, props))
-                    return game.javaPlay.modernBlocks.emplace(state, std::pair{id, raw}).first->second;
+                    return {id, raw};
             }
             if (raw && it == legacy.end() && name != "minecraft:snow") {
                 const std::string_view renamed = BedrockName(name);
                 if (renamed != name)
-                    if (const auto id = game.Palette().Registry().FindMatching(
-                            std::string(renamed), java::LegacyProperties(raw)))
-                        return game.javaPlay.modernBlocks.emplace(state, std::pair{id, raw}).first->second;
+                    if (const auto id = game.Palette().Registry().FindMatching(std::string(renamed),
+                                                                               java::LegacyProperties(raw)))
+                        return {id, raw};
             }
         }
 
@@ -436,7 +460,7 @@ namespace perlin {
             local = id ? id : ResolveBlock(raw);
         }
 
-        return game.javaPlay.modernBlocks.emplace(state, std::pair{local, raw}).first->second;
+        return {local, raw};
     }
 
     java::v763::Dimension java::WorldActions::Dimension1201() const {
@@ -836,22 +860,47 @@ namespace perlin {
             game.NetLevel().EnsureChunk(x, z, true);
             target = game.NetLevel().CaptureChunkWriteTarget(x, z);
             prepared.reserve(sections.size());
+            int uniform = -1;
             for (int i = 0; i < game.javaPlay.dimension.sections; i++) {
-                int y = game.javaPlay.dimension.bottom + i;
-                auto& cells = sections[i].cells;
-                std::array<uint16_t, 4096> mapped{};
-                auto raw = std::make_shared<JavaChunkStates::Section>();
-                for (int j = 0; j < 4096; j++) {
-                    auto [local, legacy] = game.javaWorld.ResolveBlock1201(cells[j]);
-                    (*raw)[j] = legacy;
-                    mapped[j] = local;
+                const int y = game.javaPlay.dimension.bottom + i;
+                const int index = y - states.bottom;
+                const auto& cells = sections[i].cells;
+                auto& section = prepared.emplace_back();
+                section.y = y;
+                if (i > 0 && sections[i].biomes == sections[i - 1].biomes)
+                    section.biomes = prepared[i - 1].biomes;
+                else
+                    section.biomes = std::make_shared<const std::array<uint8_t, 4096>>(
+                        ExpandBiomes1201(sections[i].biomes));
+
+                // Most sections of a column are air and can share their cells.
+                if (std::memcmp(&cells[0], &cells[1], sizeof(cells) - sizeof(cells[0])) == 0) {
+                    if (uniform >= 0 && sections[uniform].cells[0] == cells[0]) {
+                        const int same = index + uniform - i;
+                        states.sections[index] = states.sections[same];
+                        states.wireSections[index] = states.wireSections[same];
+                        section.blocks.uniform = prepared[uniform].blocks.uniform;
+                        continue;
+                    }
+                    uniform = i;
                 }
 
-                states.sections[y - states.bottom] = std::move(raw);
-                states.wireSections[y - states.bottom] = std::make_shared<JavaChunkStates::Section>(cells);
-                auto biomes =
-                    std::make_shared<const std::array<uint8_t, 4096>>(ExpandBiomes1201(sections[i].biomes));
-                prepared.push_back({y, SectionBlocks::FromCells(mapped.data()), std::move(biomes)});
+                std::array<uint16_t, 4096> mapped;
+                auto raw = std::make_shared<JavaChunkStates::Section>();
+                auto last = cells[0];
+                auto block = game.javaWorld.ResolveBlock1201(last);
+                for (int j = 0; j < 4096; j++) {
+                    if (cells[j] != last) {
+                        last = cells[j];
+                        block = game.javaWorld.ResolveBlock1201(last);
+                    }
+                    mapped[j] = block.first;
+                    (*raw)[j] = block.second;
+                }
+
+                states.sections[index] = std::move(raw);
+                states.wireSections[index] = std::make_shared<JavaChunkStates::Section>(cells);
+                section.blocks = SectionBlocks::FromCells(mapped.data());
             }
         }
         auto light = full ? JavaChunkLight{} : game.NetLevel().JavaLightSnapshot(x, z);
@@ -863,6 +912,7 @@ namespace perlin {
         const auto skyChanges = update.mask[0] | update.mask[2];
         const auto blockChanges = update.mask[1] | update.mask[3];
 
+        std::shared_ptr<const LightCells> dark;
         for (int section = 0; section < game.javaPlay.dimension.sections; ++section) {
             const int maskIndex = section + 1;
             const auto bit = 1ull << maskIndex;
@@ -871,26 +921,20 @@ namespace perlin {
 
             const int sectionY = game.javaPlay.dimension.bottom + section;
             auto& current = light.sections[sectionY - light.bottom];
-            auto cells = std::make_shared<std::array<uint8_t, 4096>>();
-            if (current)
-                *cells = *current;
-
             const auto sky = update.data[0][maskIndex];
             const auto block = update.data[1][maskIndex];
-
-            for (size_t j = 0; j < cells->size(); ++j) {
-                auto& cell = (*cells)[j];
-
-                if (skyChanges & bit) {
-                    const auto value = sky.empty() ? 0 : java::Nibble(sky, j);
-                    cell = (cell & 0x0f) | (value << 4);
-                }
-
-                if (blockChanges & bit) {
-                    const auto value = block.empty() ? 0 : java::Nibble(block, j);
-                    cell = (cell & 0xf0) | value;
-                }
+            if (!current && sky.empty() && block.empty()) {
+                if (!dark)
+                    dark = std::make_shared<const LightCells>();
+                current = dark;
+                continue;
             }
+
+            auto cells = current ? std::make_shared<LightCells>(*current) : std::make_shared<LightCells>();
+            if (skyChanges & bit)
+                SetNibbles(*cells, sky, 4);
+            if (blockChanges & bit)
+                SetNibbles(*cells, block, 0);
 
             current = std::move(cells);
         }
