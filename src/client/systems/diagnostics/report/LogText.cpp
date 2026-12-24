@@ -61,7 +61,7 @@ namespace perlin::report {
         }
 
         std::optional<Secret> TokenAfterName(std::string_view text) {
-            for (const std::string_view name : {"token", "ticket"}) {
+            for (const std::string_view name : {"token", "ticket", "deviceid", "selfsignedid"}) {
                 if (!StartsWithWord(text, name))
                     continue;
                 size_t at = name.size();
@@ -81,6 +81,37 @@ namespace perlin::report {
                     return Secret{at, length};
             }
             return std::nullopt;
+        }
+
+        // It is often the real name of the player.
+        std::optional<Secret> UserFolder(std::string_view text) {
+            for (const std::string_view parent : {"/users/", "/home/", "\\users\\"}) {
+                if (!StartsWithWord(text, parent))
+                    continue;
+                const size_t start = std::min(text.find_first_not_of("/\\", parent.size()), text.size());
+                const size_t end = std::min(text.find_first_of("/\\:\"'\n", start), text.size());
+                if (end > start)
+                    return Secret{start, end - start};
+            }
+            return std::nullopt;
+        }
+
+        // Servers without Microsoft accounts let players sign in with a command.
+        std::optional<Secret> PasswordInCommand(std::string_view text) {
+            constexpr std::string_view sent = "command> ";
+            if (!text.starts_with(sent))
+                return std::nullopt;
+            const std::string_view line = text.substr(0, text.find('\n'));
+            const size_t name = sent.size() + (line.substr(sent.size()).starts_with('/') ? 1 : 0);
+            const size_t space = line.find(' ', name);
+            if (space == std::string_view::npos || space + 1 == line.size())
+                return std::nullopt;
+            static constexpr std::array<std::string_view, 11> names{
+                "login",      "l",        "log",       "register",       "reg",          "unregister",
+                "changepass", "changepw", "changepwd", "changepassword", "resetpassword"};
+            if (!std::ranges::contains(names, str::Lower(std::string(line.substr(name, space - name)))))
+                return std::nullopt;
+            return Secret{space + 1, line.size() - space - 1};
         }
 
         std::string ReadBytes(std::istream& in, uint64_t from, size_t count) {
@@ -107,7 +138,7 @@ namespace perlin::report {
         }
     }
 
-    std::string MaskTokens(std::string_view text) {
+    std::string MaskPrivate(std::string_view text) {
         std::string out;
         out.reserve(text.size());
         size_t copied = 0;
@@ -119,6 +150,10 @@ namespace perlin::report {
                 secret = TokenAfterScheme(rest);
             if (!secret)
                 secret = TokenAfterName(rest);
+            if (!secret)
+                secret = UserFolder(rest);
+            if (!secret)
+                secret = PasswordInCommand(rest);
             if (!secret) {
                 ++at;
                 continue;
@@ -139,7 +174,7 @@ namespace perlin::report {
             return {};
         const auto size = static_cast<uint64_t>(end);
         if (size <= kLogLimit)
-            return MaskTokens(ReadBytes(in, 0, static_cast<size_t>(size)));
+            return MaskPrivate(ReadBytes(in, 0, static_cast<size_t>(size)));
 
         std::string head = ReadBytes(in, 0, kLogHead);
         DropPartialEnd(head);
@@ -147,8 +182,8 @@ namespace perlin::report {
         std::string tail = ReadBytes(in, size - tailBytes, tailBytes);
         DropPartialStart(tail);
         const uint64_t omitted = size - head.size() - tail.size();
-        return MaskTokens(head) + "[... " + std::to_string(omitted) + " bytes left out ...]\n" +
-               MaskTokens(tail);
+        return MaskPrivate(head) + "[... " + std::to_string(omitted) + " bytes left out ...]\n" +
+               MaskPrivate(tail);
     }
 
     std::string ReadLog(const std::filesystem::path& path) {

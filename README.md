@@ -54,6 +54,8 @@ Contributions are welcome. If you encounter a bug or have an idea for Perlin, fe
 
 Microsoft account authentication takes place through Microsoft's authentication services. Perlin does not ask for your Microsoft account password directly and may store authentication tokens locally to keep you signed in. Game resources are obtained separately and remain subject to their respective licenses and terms.
 
+Perlin has no analytics and no advertising. [Privacy](PRIVACY.md) lists what leaves your device and when.
+
 ## License
 
 Perlin's source code is available under the [MIT License](LICENSE). Third-party libraries and assets are subject to their respective licenses.

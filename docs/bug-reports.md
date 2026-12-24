@@ -1,12 +1,14 @@
 # Bug and crash reports
 
+What Perlin sends besides reports is in [Privacy](../PRIVACY.md).
+
 Players report bugs and ideas from the game. "Report Issues" is in the pause menu and in the Perlin settings, also on the title screen. Reports go to the [report server](../tools/bug-report/README.md), which passes them on to a private Discord channel. CMake sets its address in `PERLIN_BUG_REPORT_URL`.
 
 ## What a report contains
 
 - What the player wrote: a title, a description and, if they like, their Discord name.
 - The version and commit of Perlin, the system, the graphics card, the graphics API, the edition and version of the game, and whether it was on a server, in singleplayer or in the menu.
-- `perlin.log` of this session, and `perlin.prev.log` when the previous session crashed. A log longer than 1 MB keeps its first 64 KB and its end. Sign-in tokens are masked and nothing else is changed, so a log can contain server addresses and the player's name.
+- `perlin.log` of this session, and `perlin.prev.log` when the previous session crashed. A log longer than 1 MB keeps its first 64 KB and its end. Sign-in tokens, passwords in commands such as `/login`, device ids and the name of the user's folder are masked. Nothing else is changed, so a log contains the player's name, server addresses, the chat and the commands. The report form and the crash report setting say so.
 
 `src/client/systems/diagnostics/report/` decides what a report contains and when a crash is reported. It needs no screen, network or clock. `src/client/services/reports/` reads the files and sends.
 

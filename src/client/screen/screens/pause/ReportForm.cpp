@@ -79,11 +79,11 @@ namespace perlin::screen::report_form {
                 return i18n::TrOr(
                     "perlin.report.notice.crashed",
                     "Your system, perlin.log and, because of the last crash, perlin.prev.log go along. "
-                    "They can contain server addresses and your player name.");
+                    "They contain your player name, server addresses, chat and commands.");
             return i18n::TrOr(
                 "perlin.report.notice",
-                "Your system and perlin.log go along. The log can contain server addresses and your "
-                "player name.");
+                "Your system and perlin.log go along. The log contains your player name, server addresses, "
+                "chat and commands.");
         }
 
         std::vector<std::string> Lines(const std::string& text, float width) {
@@ -409,7 +409,7 @@ namespace perlin::screen::report_form {
             line(l.noticeTop + kLine + 4,
                  i18n::TrOr("perlin.report.number", "Its number is") + " " + status.id, "#ffffff", true);
             line(l.noticeTop + 2 * (kLine + 4),
-                 i18n::TrOr("perlin.report.later", "Perlin asks for our answer when it starts."), "#a0a0a0",
+                 i18n::TrOr("perlin.report.later", "Perlin looks for our answer when it starts."), "#a0a0a0",
                  true);
             Button(scene, "reportagain", l.close, i18n::TrOr("perlin.report.again", "Write Another"), false);
             Button(scene, "reportdone", l.send, i18n::TrOr("gui.done", "Done"), false);

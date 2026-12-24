@@ -40,7 +40,7 @@ namespace {
     }
 
     std::string Masked(const std::string& text) {
-        return MaskTokens(text);
+        return MaskPrivate(text);
     }
 
     TEST(ReportContent, HoldsWhatThePlayerWroteAndTheMachine) {
@@ -173,12 +173,33 @@ namespace {
         EXPECT_EQ(Masked(jwt + "\n" + jwt), "[masked]\n[masked]");
     }
 
-    TEST(ReportTokens, NothingElseChanges) {
+    TEST(ReportLog, MasksPasswordsInCommands) {
+        EXPECT_EQ(Masked("[bedrock] command> login hunter2\n[net] next"),
+                  "[bedrock] command> login [masked]\n[net] next");
+        EXPECT_EQ(Masked("[bedrock] command> /Register one one"), "[bedrock] command> /Register [masked]");
+        for (const std::string line :
+             {"[bedrock] command> gamemode creative", "[bedrock] command> login", "[bedrock] command> login ",
+              "[bedrock] chat> how do I login here", "[chat] <Alex> hi"})
+            EXPECT_EQ(Masked(line), line);
+    }
+
+    TEST(ReportLog, MasksTheUserAndTheDevice) {
+        EXPECT_EQ(Masked("[boot] exe dir /Users/Steve Smith/Applications"),
+                  "[boot] exe dir /Users/[masked]/Applications");
+        EXPECT_EQ(Masked("/home/steve: not found"), "/home/[masked]: not found");
+        EXPECT_EQ(Masked("C:\\Users\\steve\\a C:/Users/steve"), "C:\\Users\\[masked]\\a C:/Users/[masked]");
+        EXPECT_EQ(Masked("\"C:\\\\Users\\\\steve\""), "\"C:\\\\Users\\\\[masked]\"");
+        EXPECT_EQ(Masked("model='x' deviceId=0123456789abcdef0123456789abcdef "
+                         "selfSignedId=01234567-89ab-cdef-0123-456789abcdef end"),
+                  "model='x' deviceId=[masked] selfSignedId=[masked] end");
+    }
+
+    TEST(ReportLog, NothingElseChanges) {
         for (
             const std::string line :
-            {"[auth] multiplayer token ok", "[auth] token cache /Users/steve/Perlin/auth.json was unreadable",
+            {"[auth] multiplayer token ok", "[auth] token cache /data/Perlin/auth.json was unreadable",
              "[login] multiplayer token: iss=https://authorization.franchise.minecraft-services.net/ aud=api",
-             "[auth] could not save token: /Users/steve/Library/Perlin/auth.json",
+             "[auth] could not save token: /data/Library/Perlin/auth.json",
              "[net] joined play.example.net:19132 as Steve", "[auth] waiting for code ABCD1234 at link",
              "eyJ is short", "Bearer of bad news", "a\0b\x7f\xff"})
             EXPECT_EQ(Masked(line), line);

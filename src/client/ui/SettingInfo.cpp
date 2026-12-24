@@ -128,7 +128,8 @@ namespace perlin::ui {
             {"Send Crash Reports Automatically", "perlin.options.crashReports",
              "perlin.options.crashReports.description",
              "When Perlin crashes, the next start sends us perlin.log of the crashed session with your system, "
-             "graphics card and game version. The log can contain server addresses and your player name.",
+             "graphics card and game version. The log contains your player name, server addresses, "
+             "chat and commands.",
              0},
             {"Return to stable", "", "",
              "Switch to the latest stable release. Your system may block older installers.", 0},
