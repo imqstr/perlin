@@ -87,7 +87,7 @@ if(EMSCRIPTEN)
         target_link_libraries(perlin_gpu PRIVATE perlin_web_tint)
         target_compile_definitions(perlin_gpu PRIVATE PERLIN_HAS_TINT_TRANSLATOR=1)
         if(PERLIN_WEB_TINT_SELFTEST)
-            add_executable(perlin_tint_selftest tests/web_java_shader_translator_cli.cpp)
+            add_executable(perlin_tint_selftest tests/core/web_java_shader_translator_cli.cpp)
             set_target_properties(perlin_tint_selftest PROPERTIES SUFFIX ".js")
             target_link_libraries(perlin_tint_selftest PRIVATE perlin_web_tint)
             target_link_options(perlin_tint_selftest PRIVATE -sENVIRONMENT=node -sNODERAWFS=1

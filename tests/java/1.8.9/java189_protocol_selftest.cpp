@@ -2,29 +2,30 @@
 #include "network/java/JavaChunks.hpp"
 #include "network/java/JavaSlot.hpp"
 #include "network/java/JavaTarget.hpp"
-#include <cassert>
-#include <iostream>
+#include <gtest/gtest.h>
 #include <random>
 using namespace perlin::java;
-static void Check(bool value) {
-    if (!value) {
-        std::cerr << "java189 check failed\n";
-        std::abort();
-    }
-}
-int main() {
+
+TEST(JavaProtocol189, VariableIntegersAndPositions) {
     for (uint32_t n : {0u, 1u, 127u, 128u, 255u, 16383u, 16384u, 0x7fffffffu, 0xffffffffu}) {
         Writer w;
         w.Var(n);
         Reader r{w.bytes};
-        Check(r.Var() == n && r.ok && r.Remaining() == 0);
+        EXPECT_EQ(r.Var(), n);
+        EXPECT_TRUE(r.ok);
+        EXPECT_EQ(r.Remaining(), 0);
     }
     Writer w;
     w.Position(-12345, 255, 23456);
     Reader p{w.bytes};
     int x, y, z;
     p.Position(x, y, z);
-    Check(x == -12345 && y == 255 && z == 23456);
+    EXPECT_EQ(x, -12345);
+    EXPECT_EQ(y, 255);
+    EXPECT_EQ(z, 23456);
+}
+
+TEST(JavaProtocol189, FramesSurviveRandomCutsAndCompression) {
     std::mt19937 rng(47);
     for (int i = 0; i < 500; i++) {
         Bytes b(rng() % 4096);
@@ -33,38 +34,51 @@ int main() {
         int threshold = i % 3 == 0 ? -1 : i % 3 == 1 ? 256 : 0;
         Bytes wire = Frame(i % 128, b, threshold), incoming, decoded;
         size_t offset = 0;
-        Check(!wire.empty());
+        EXPECT_FALSE(wire.empty());
         for (size_t j = 0; j < wire.size();) {
             auto n = std::min<size_t>(wire.size() - j, 1 + rng() % 64);
             incoming.insert(incoming.end(), wire.begin() + j, wire.begin() + j + n);
             j += n;
             auto result = Extract(incoming, offset, decoded, threshold);
-            Check(result == (j == wire.size() ? Decode::Packet : Decode::NeedMore));
+            EXPECT_EQ(result, (j == wire.size() ? Decode::Packet : Decode::NeedMore));
         }
         Reader r{decoded};
-        Check(r.Var() == uint32_t(i % 128));
+        EXPECT_EQ(r.Var(), uint32_t(i % 128));
         auto data = r.Raw(r.Remaining());
-        Check(std::ranges::equal(data, b));
+        EXPECT_TRUE(std::ranges::equal(data, b));
     }
+}
+
+TEST(JavaProtocol189, RejectsBrokenFrames) {
     Bytes invalid{0x80, 0x80, 0x80};
     size_t offset = 0;
     Bytes out;
-    Check(Extract(invalid, offset, out, -1) == Decode::Invalid);
+    EXPECT_EQ(Extract(invalid, offset, out, -1), Decode::Invalid);
     Bytes truncated{1, 0};
     Reader tr{truncated};
     tr.Raw(3);
-    Check(!tr.ok);
-    Check(SignedSha1("Notch", {}, {}) == "4ed1f46bbe04bc756bcb17c0c7ce3e4632f06a48");
-    Check(SignedSha1("jeb_", {}, {}) == "-7c9d5b0044c130109a5d7b5fb5c317c02b4e28c1");
-    Check(SignedSha1("simon", {}, {}) == "88e16a1019277b15d58faf0541e11910eb756f6");
+    EXPECT_FALSE(tr.ok);
+    EXPECT_EQ(SignedSha1("Notch", {}, {}), "4ed1f46bbe04bc756bcb17c0c7ce3e4632f06a48");
+    EXPECT_EQ(SignedSha1("jeb_", {}, {}), "-7c9d5b0044c130109a5d7b5fb5c317c02b4e28c1");
+    EXPECT_EQ(SignedSha1("simon", {}, {}), "88e16a1019277b15d58faf0541e11910eb756f6");
+}
+
+TEST(JavaProtocol189, ParsesTargets) {
     std::string host;
     uint16_t port = 0;
-    Check(ParseTarget("java://localhost", host, port) && host == "localhost" && port == 25565);
-    Check(ParseTarget("java://[::1]:25566", host, port) && host == "::1" && port == 25566);
-    Check(!ParseTarget("java://host:0", host, port));
-    Check(!ParseTarget("java://host:25565abc", host, port));
-    Check(!ParseTarget("java://host/path", host, port));
-    Check(Target("example.com", true) == "java://example.com");
+    EXPECT_TRUE(ParseTarget("java://localhost", host, port));
+    EXPECT_EQ(host, "localhost");
+    EXPECT_EQ(port, 25565);
+    EXPECT_TRUE(ParseTarget("java://[::1]:25566", host, port));
+    EXPECT_EQ(host, "::1");
+    EXPECT_EQ(port, 25566);
+    EXPECT_FALSE(ParseTarget("java://host:0", host, port));
+    EXPECT_FALSE(ParseTarget("java://host:25565abc", host, port));
+    EXPECT_FALSE(ParseTarget("java://host/path", host, port));
+    EXPECT_EQ(Target("example.com", true), "java://example.com");
+}
+
+TEST(JavaProtocol189, DecodesColumns) {
     for (bool sky : {false, true}) {
         uint16_t mask = 5;
         Bytes col(ColumnBytes(mask, sky, true));
@@ -74,24 +88,32 @@ int main() {
         Reader r{col};
         int sections = 0;
         bool biome = false;
-        Check(DecodeColumn(
+        EXPECT_TRUE(DecodeColumn(
             r, mask, sky, true,
             [&](int y, const auto& cells) {
                 sections++;
-                Check(cells[0] == (y == 0 ? 0x12 : y == 2 ? 0x32 : 0));
+                EXPECT_EQ(cells[0], (y == 0 ? 0x12 : y == 2 ? 0x32 : 0));
             },
             [&](auto b) {
                 biome = b.size() == 256 && b.back() == 42;
             }));
-        Check(sections == 16 && biome && r.Remaining() == 0);
+        EXPECT_EQ(sections, 16);
+        EXPECT_TRUE(biome);
+        EXPECT_EQ(r.Remaining(), 0);
         col.pop_back();
         Reader bad{col};
-        Check(!DecodeColumn(bad, mask, sky, true, [](auto, auto) {}, [](auto) {}));
+        EXPECT_FALSE(DecodeColumn(bad, mask, sky, true, [](auto, auto) {}, [](auto) {}));
     }
-    Check(LegacyBlock(35 * 16 + 14) == "minecraft:red_wool");
-    Check(LegacyBlock(197 * 16) == "minecraft:dark_oak_door");
-    Check(ItemName(276, 0) == "minecraft:diamond_sword");
-    Check(ItemName(322, 1) == "minecraft:enchanted_golden_apple");
+}
+
+TEST(JavaProtocol189, LegacyBlockNames) {
+    EXPECT_EQ(LegacyBlock(35 * 16 + 14), "minecraft:red_wool");
+    EXPECT_EQ(LegacyBlock(197 * 16), "minecraft:dark_oak_door");
+    EXPECT_EQ(ItemName(276, 0), "minecraft:diamond_sword");
+    EXPECT_EQ(ItemName(322, 1), "minecraft:enchanted_golden_apple");
+}
+
+TEST(JavaProtocol189, ReadsItemSlots) {
     Writer item;
     item.U16(276);
     item.U8(1);
@@ -105,10 +127,13 @@ int main() {
     item.U8(0);
     Reader sr{item.bytes};
     Slot slot;
-    Check(ReadSlot(sr, slot) && slot.id == 276 && slot.count == 1 && slot.damage == 7 &&
-          slot.encoded == item.bytes && sr.Remaining() == 0);
+    EXPECT_TRUE(ReadSlot(sr, slot));
+    EXPECT_EQ(slot.id, 276);
+    EXPECT_EQ(slot.count, 1);
+    EXPECT_EQ(slot.damage, 7);
+    EXPECT_EQ(slot.encoded, item.bytes);
+    EXPECT_EQ(sr.Remaining(), 0);
     item.bytes.pop_back();
     Reader bad{item.bytes};
-    Check(!ReadSlot(bad, slot));
-    std::cout << "Java 1.8.9 framing, signed SHA-1, chunk layout, slot and target checks passed\n";
+    EXPECT_FALSE(ReadSlot(bad, slot));
 }

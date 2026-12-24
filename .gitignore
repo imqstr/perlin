@@ -1,6 +1,6 @@
 build/
 out/
-/tests/data/perlin_current_*.txt
+/tests/movement/data/perlin_current_*.txt
 .cache/
 .cpm-cache/
 dist/

@@ -41,7 +41,7 @@ directly from particle and emitter fields (including curves, evaluated as column
 in definition order) and evaluates appearance and motion expressions in batches.
 Definitions whose expressions write variables or use random numbers, and lanes
 whose inputs are not plain numbers, keep the per-particle scope path.
-`particle_batch_selftest` checks that both paths produce bit-identical quads.
+The `ParticleBatch` test checks that both paths produce bit-identical quads.
 
 The library selects SIMD, JIT and GPU execution itself; there are no Perlin
 settings for it. `MOLANG_SIMD=scalar|sse2|sse4.1|avx|avx512|neon` forces a kernel

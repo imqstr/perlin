@@ -23,7 +23,7 @@ LAYERS = [
                  "client/features/servers", "client/features/packs", "client/features/debug", "client/features/interaction",
                  "client/features/singleplayer"]),
     ("host", ["client/platform", "client/features/worldview"]),
-    ("application", ["client/application", "client/selftest", "."]),
+    ("application", ["client/application", "."]),
 ]
 LAYER_OF = {m: i for i, (_, ms) in enumerate(LAYERS) for m in ms}
 
