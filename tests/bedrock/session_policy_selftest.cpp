@@ -226,9 +226,10 @@ TEST(SessionPolicy, JoinAdvertisements) {
     EXPECT_EQ(empty.version, perlin::kBedrockVersion);
     EXPECT_EQ(SignalingHeaders("GET").at("User-Agent"), "libhttpclient/1.0.0.0");
     EXPECT_EQ(SignalingHeaders("POST").at("User-Agent"), "libhttpclient/1.0.0.0");
+    const std::string client =
+        "&platform=" + std::to_string(static_cast<int>(perlin::CurrentDeviceOs())) + "&id=42";
     EXPECT_EQ(JoinRegistrationPath(empty, 42), std::string("/v1/join?version=") + perlin::kBedrockVersion +
-                                                   "&protocol=" + std::to_string(latest) +
-                                                   "&platform=1&id=42");
+                                                   "&protocol=" + std::to_string(latest) + client);
     EXPECT_FALSE(SelectLoginRetry(empty, 0, OutdatedSide::Client, true));
     const auto rejected =
         DecidePlayStatus(PlayStatusKind::FailedSpawn, 2, Phase::WaitingNetworkSettings, false);
@@ -244,7 +245,7 @@ TEST(SessionPolicy, JoinAdvertisements) {
         EXPECT_TRUE(next.advertisedVersion.empty());
         EXPECT_EQ(JoinRegistrationPath(next, 42),
                   std::string("/v1/join?version=") + perlin::kPreviousBedrockVersion +
-                      "&protocol=" + std::to_string(perlin::kPreviousBedrockProtocol) + "&platform=1&id=42");
+                      "&protocol=" + std::to_string(perlin::kPreviousBedrockProtocol) + client);
         EXPECT_FALSE(SelectLoginRetry(next, 0, rejected.loginRejection, true));
     }
     EXPECT_FALSE(SelectLoginRetry(empty, latest, rejected.loginRejection, true));

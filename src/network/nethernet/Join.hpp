@@ -1,5 +1,6 @@
 #pragma once
 #include "network/Transport.hpp"
+#include "util/DeviceOs.hpp"
 #include <algorithm>
 #include <functional>
 #include <map>
@@ -91,7 +92,8 @@ namespace perlin::nethernet {
     inline std::string JoinRegistrationPath(const NetherNetServerInfo& info, uint64_t id) {
         const auto profile = SelectJoinProfile(info).value_or(JoinProfile{});
         return "/v1/join?version=" + profile.version + "&protocol=" + std::to_string(profile.protocol) +
-               "&platform=1&id=" + std::to_string(id);
+               "&platform=" + std::to_string(static_cast<int>(CurrentDeviceOs())) +
+               "&id=" + std::to_string(id);
     }
     // A public advertisement can be fetched while the account signs in. Resolve the
     // identity once, before any registration (including the 400/403 fallback).
@@ -132,10 +134,14 @@ namespace perlin::nethernet {
         if (protocol == path.npos || !ValidJoinVersion(path.substr(0, protocol)))
             return false;
         path.remove_prefix(protocol + std::string_view("&protocol=").size());
-        const auto platform = path.find("&platform=1&id=");
+        const auto platform = path.find("&platform=");
         if (platform == path.npos || !ValidDecimal(path.substr(0, platform), 10))
             return false;
-        path.remove_prefix(platform + std::string_view("&platform=1&id=").size());
+        path.remove_prefix(platform + std::string_view("&platform=").size());
+        const auto id = path.find("&id=");
+        if (id == path.npos || !ValidDecimal(path.substr(0, id), 2))
+            return false;
+        path.remove_prefix(id + std::string_view("&id=").size());
         return ValidDecimal(path, 20);
     }
 }

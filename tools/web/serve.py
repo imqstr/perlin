@@ -30,7 +30,7 @@ def relay_allowed(host):
 SIGNALING_PREFIX = "/__relay-nethernet/"
 SIGNALING_PATH = re.compile(r"(https|http)/([A-Za-z0-9.:-]{1,253})/([0-9]{1,5})(/v1/join(?:/[0-9]{1,20})?)\Z")
 PRIVATE_NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
-SIGNALING_REGISTRATION = re.compile(r"version=[0-9]+(?:\.[0-9]+){1,3}&protocol=[0-9]{1,10}&platform=1&id=[0-9]{1,20}\Z")
+SIGNALING_REGISTRATION = re.compile(r"version=[0-9]+(?:\.[0-9]+){1,3}&protocol=[0-9]{1,10}&platform=[0-9]{1,2}&id=[0-9]{1,20}\Z")
 MAX_OFFER = 128 * 1024
 MAX_ANSWER = 1024 * 1024
 

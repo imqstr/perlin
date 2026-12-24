@@ -5,6 +5,11 @@
 
 using perlin::http::web::SignalingRelayUrl;
 
+namespace {
+    const std::string kPlatform = std::to_string(static_cast<int>(perlin::CurrentDeviceOs()));
+    const std::string kClient = "&platform=" + kPlatform + "&id=42";
+}
+
 TEST(WebSignalingRoute, JoinGateRetriesOnce) {
     const std::string base = "http://localhost:8080/__relay-nethernet";
     EXPECT_EQ(SignalingRelayUrl(base, "mco.cubecraft.net", 19132, true, "GET", "/v1/join"),
@@ -69,13 +74,13 @@ TEST(WebSignalingRoute, JoinGateRetriesOnce) {
         EXPECT_EQ(requests, 2);
     }
     EXPECT_EQ(registration,
-              std::string("/v1/join?version=1.26.60&protocol=2225&platform=1&id=15699385870366490501"));
+              "/v1/join?version=1.26.60&protocol=2225&platform=" + kPlatform + "&id=15699385870366490501");
     EXPECT_EQ(SignalingRelayUrl(base, "swimgg.club", 19132, true, "GET", registration),
               base + "/https/swimgg.club/19132" + registration);
     info.protocol = 944;
     info.version = "1.26.14.1";
     EXPECT_EQ(perlin::nethernet::JoinRegistrationPath(info, 42),
-              std::string("/v1/join?version=1.26.14.1&protocol=944&platform=1&id=42"));
+              "/v1/join?version=1.26.14.1&protocol=944" + kClient);
 }
 
 TEST(WebSignalingRoute, JoinProfiles) {
@@ -94,8 +99,7 @@ TEST(WebSignalingRoute, JoinProfiles) {
     EXPECT_EQ(destination.version, std::string("1.26.14.1"));
     EXPECT_EQ(destination.advertisedProtocol, 121);
     EXPECT_EQ(destination.advertisedVersion, std::string("1.0"));
-    EXPECT_EQ(JoinRegistrationPath(destination, 42),
-              std::string("/v1/join?version=1.26.14.1&protocol=944&platform=1&id=42"));
+    EXPECT_EQ(JoinRegistrationPath(destination, 42), "/v1/join?version=1.26.14.1&protocol=944" + kClient);
     transfer.retryCurrent = true;
     destination.protocol = 121;
     destination.version = "1.0";
@@ -103,8 +107,7 @@ TEST(WebSignalingRoute, JoinProfiles) {
     EXPECT_EQ(destination.protocol, kBedrockProtocol);
     EXPECT_EQ(destination.version, std::string(kBedrockVersion));
     const std::string currentRegistration = std::string("/v1/join?version=") + kBedrockVersion +
-                                            "&protocol=" + std::to_string(kBedrockProtocol) +
-                                            "&platform=1&id=42";
+                                            "&protocol=" + std::to_string(kBedrockProtocol) + kClient;
     EXPECT_EQ(JoinRegistrationPath(destination, 42), currentRegistration);
     EXPECT_EQ(SignalingRelayUrl(base, "mco.cubecraft.net", 19132, true, "GET", currentRegistration),
               base + "/https/mco.cubecraft.net/19132" + currentRegistration);
@@ -129,8 +132,7 @@ TEST(WebSignalingRoute, JoinProfiles) {
     overrideProfile.overrideVersion = "1.26.14.1";
     EXPECT_TRUE(ApplyJoinProfile(info, overrideProfile));
     EXPECT_EQ(info.protocol, 944);
-    EXPECT_EQ(JoinRegistrationPath(info, 42),
-              std::string("/v1/join?version=1.26.14.1&protocol=944&platform=1&id=42"));
+    EXPECT_EQ(JoinRegistrationPath(info, 42), "/v1/join?version=1.26.14.1&protocol=944" + kClient);
     overrideProfile.overrideProtocol = 121;
     EXPECT_FALSE(ApplyJoinProfile(info, overrideProfile));
 }
@@ -145,7 +147,7 @@ TEST(WebSignalingRoute, RejectsBadRoutes) {
     using namespace perlin::nethernet;
     EXPECT_EQ(SignalingRelayUrl(base, "host", 443, true, "GET", registration + "&extra=1"), std::nullopt);
     EXPECT_EQ(SignalingRelayUrl(base, "host", 443, true, "GET",
-                                "/v1/join?version=1.26&protocol=2225&platform=2&id=1"),
+                                "/v1/join?version=1.26&protocol=2225&platform=x&id=1"),
               std::nullopt);
     EXPECT_EQ(
         SignalingRelayUrl(base, "nethernet.playhive.com", 443, true, "POST", "/v1/join/18446744073709551615"),

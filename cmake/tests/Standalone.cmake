@@ -86,7 +86,8 @@ perlin_discover_tests(perlin_standalone_tests FILTER "Notification.*" PREFIX "ex
 
 find_package(OpenSSL QUIET)
 if(TARGET OpenSSL::Crypto)
-    target_sources(perlin_standalone PRIVATE src/client/systems/multiplayer/DeviceProfile.cpp)
+    target_sources(perlin_standalone PRIVATE src/client/systems/multiplayer/DeviceProfile.cpp
+        src/util/DeviceOs.cpp)
     target_link_libraries(perlin_standalone PUBLIC OpenSSL::Crypto)
     target_sources(perlin_standalone_tests PRIVATE tests/core/device_profile_selftest.cpp)
 endif()

@@ -99,7 +99,7 @@ class RelayTests(unittest.TestCase):
             self.assertEqual(request(base + "/v1/join", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
             self.assertEqual(request(base + "/v1/join?x=1")[0], 400)
             self.assertEqual(request(base + registration + "&extra=1")[0], 400)
-            self.assertEqual(request(base + registration.replace("platform=1", "platform=2"))[0], 400)
+            self.assertEqual(request(base + registration.replace("platform=1", "platform=x"))[0], 400)
             self.assertEqual(request(base + registration, "POST", offer, {"Content-Type": "application/sdp"})[0], 400)
             self.assertEqual(request(base + "/unrelated")[0], 400)
             self.assertEqual(request(base + "/v1/join/123")[0], 400)

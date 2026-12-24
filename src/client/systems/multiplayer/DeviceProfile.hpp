@@ -1,25 +1,13 @@
 #pragma once
 #include "client/systems/input/InputDevice.hpp"
+#include "util/DeviceOs.hpp"
 
 #include <cstdint>
 #include <string>
 
 namespace perlin {
-    // Bedrock's number for each system, sent as DeviceOS.
-    enum class DeviceOs : int {
-        Android = 1,
-        Ios = 2,
-        MacOs = 3,
-        Win32 = 8,
-        TvOs = 10,
-        Xbox = 13,
-        Linux = 15
-    };
-
     // Bedrock's device class, sent as PlatformType.
     enum class DeviceClass : int { Desktop = 0, Mobile = 1, Console = 2 };
-
-    DeviceOs CurrentDeviceOs();
 
     constexpr DeviceClass ClassOf(DeviceOs os) {
         switch (os) {
