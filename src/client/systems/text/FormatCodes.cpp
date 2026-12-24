@@ -186,6 +186,13 @@ namespace perlin::ui {
             return static_cast<unsigned char>(text[offset]) == 0xC2 &&
                    static_cast<unsigned char>(text[offset + 1]) == 0xA7;
         }
+
+        size_t PlainEnd(const std::string& text, size_t offset) {
+            while (offset < text.size() && text[offset] != '\xC2' && text[offset] != '\n' &&
+                   text[offset] != '\r')
+                ++offset;
+            return offset;
+        }
     }
 
     bool IsFormatCode(const std::string& text, size_t offset) {
@@ -200,7 +207,9 @@ namespace perlin::ui {
                 i += 2 + CodepointBytes(text, i + 2);
                 continue;
             }
-            out += text[i++];
+            const size_t end = std::min(text.find('\xC2', i + 1), text.size());
+            out.append(text, i, end - i);
+            i = end;
         }
         return out;
     }
@@ -258,6 +267,11 @@ namespace perlin::ui {
             chunk.clear();
         };
         for (size_t i = 0; i < text.size();) {
+            if (const size_t end = PlainEnd(text, i); end != i) {
+                chunk.append(text, i, end - i);
+                i = end;
+                continue;
+            }
             if (IsFormatCode(text, i)) {
                 flush();
                 style.Apply(static_cast<unsigned char>(text[i + 2]));
