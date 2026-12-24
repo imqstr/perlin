@@ -36,11 +36,11 @@ namespace perlin {
     }
 
     uint32_t bedrock::InventoryState::CreativeEntryFor(const session::ItemStackInfo& info) const {
-        for (const session::CreativeItem& candidate : game.creative.items)
+        for (const session::CreativeItem& candidate : game.Carried().creative.items)
             if (candidate.info.name == info.name && candidate.info.aux == info.aux &&
                 candidate.info.blockRuntimeId == info.blockRuntimeId)
                 return candidate.entryId;
-        for (const session::CreativeItem& candidate : game.creative.items)
+        for (const session::CreativeItem& candidate : game.Carried().creative.items)
             if (candidate.info.name == info.name && candidate.info.aux == info.aux)
                 return candidate.entryId;
         return 0;
@@ -59,19 +59,19 @@ namespace perlin {
 
     void bedrock::InventoryState::CreativePlace(int addr) {
         session::ItemStackInfo info;
-        info = game.inventory.cursor;
+        info = game.Carried().inventory.cursor;
         if (info.Empty() || addr < 0 || addr >= inventory::kInventoryCount)
             return;
         const uint32_t entry = CreativeEntryFor(info);
         if (!entry)
             return;
         Enqueue([this, entry, addr](ItemStackRequest& request) {
-            const auto found =
-                std::ranges::find_if(game.creative.items, [&](const session::CreativeItem& candidate) {
-                    return candidate.entryId == entry;
-                });
+            const auto found = std::ranges::find_if(game.Carried().creative.items,
+                                                    [&](const session::CreativeItem& candidate) {
+                                                        return candidate.entryId == entry;
+                                                    });
             const auto rawIt = creativeRaw.find(entry);
-            if (found == game.creative.items.end() || rawIt == creativeRaw.end())
+            if (found == game.Carried().creative.items.end() || rawIt == creativeRaw.end())
                 return false;
             auto& dst = Info(addr);
             session::ItemStackInfo out = found->info;
@@ -92,12 +92,12 @@ namespace perlin {
 
     void bedrock::InventoryState::CreativeTake(uint32_t entryId, int mode) {
         Enqueue([this, entryId, mode](ItemStackRequest& request) {
-            const auto found =
-                std::ranges::find_if(game.creative.items, [&](const session::CreativeItem& candidate) {
-                    return candidate.entryId == entryId;
-                });
+            const auto found = std::ranges::find_if(game.Carried().creative.items,
+                                                    [&](const session::CreativeItem& candidate) {
+                                                        return candidate.entryId == entryId;
+                                                    });
             const auto rawIt = creativeRaw.find(entryId);
-            if (found == game.creative.items.end() || rawIt == creativeRaw.end())
+            if (found == game.Carried().creative.items.end() || rawIt == creativeRaw.end())
                 return false;
             session::ItemStackInfo out = found->info;
             out.count = mode == kTakeOne ? 1 : StackLimit(out.name);
@@ -168,7 +168,7 @@ namespace perlin {
     }
 
     namespace {
-        bool DroppableSlot(const GameSession::InventoryView& view, int slot, bool legacy) {
+        bool DroppableSlot(const session::InventoryView& view, int slot, bool legacy) {
             if (slot < 0 || slot >= inventory::kTotal || slot == inventory::kOutput ||
                 slot == inventory::kCursor)
                 return false;
@@ -178,13 +178,13 @@ namespace perlin {
 
     bool bedrock::InventoryState::SendDropRequest(int slot, int count) {
         uint64_t generation;
-        if (!DroppableSlot(game.inventory, slot, legacyInventory) || Info(slot).Empty() ||
+        if (!DroppableSlot(game.Carried().inventory, slot, legacyInventory) || Info(slot).Empty() ||
             LockedInSlot(Raw(slot)))
             return false;
         generation = containerGeneration;
         Enqueue([this, slot, count, generation](ItemStackRequest& request) {
             if ((slot >= inventory::kCraft0 && generation != containerGeneration) ||
-                !DroppableSlot(game.inventory, slot, legacyInventory))
+                !DroppableSlot(game.Carried().inventory, slot, legacyInventory))
                 return false;
             auto& shown = Info(slot);
             auto& raw = Raw(slot);
@@ -209,7 +209,7 @@ namespace perlin {
                 shown = {};
                 raw = {};
             }
-            if (game.IsCraftAddr(slot))
+            if (inventory::IsCraftAddr(slot))
                 RecomputeOutput();
             return true;
         });

@@ -521,7 +521,7 @@ namespace perlin::interaction {
         auto& live = f.live;
         const bool spear = !held.Empty() && held.name.ends_with("_spear");
         const bool offAttack =
-            offhand::AttackOffhand(held, player.Equipped().offhand, live && live->BedrockOffhandParity()) &&
+            offhand::AttackOffhand(held, player.Equipped().offhand, live && live->Carried().offhandParity) &&
             aimHit.kind != AimHit::Kind::Block;
         const auto swing = [&] {
             if (offAttack)
@@ -538,7 +538,7 @@ namespace perlin::interaction {
             swing();
         if (!live)
             return;
-        live->SetAttackOffhand(offAttack);
+        live->Carried().attackOffhand = offAttack;
         if (!spear)
             live->Actions().SendSwingArm(aimHit.kind != AimHit::Kind::Block ? "attack" : "mine");
         if (aimHit.kind == AimHit::Kind::None && !spear)
@@ -555,7 +555,7 @@ namespace perlin::interaction {
             const glm::vec3 direction(AimDirection(f));
             const float directionF[3] = {direction.x, direction.y, direction.z};
             // Cooldown is reported in the transaction. Only the swing is conditional.
-            const bool onCooldown = live->ItemAttackOnCooldown(held.name);
+            const bool onCooldown = live->Cooldowns().AttackOnCooldown(held.name);
             live->Actions().SendSpearAttack(eyeF, directionF);
             player.Actor().get<UseClock>().delayAirUse();
             if (!onCooldown) {
@@ -567,7 +567,7 @@ namespace perlin::interaction {
                                     static_cast<float>(aimHit.point.z)};
             live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
         }
-        live->SetAttackOffhand(false);
+        live->Carried().attackOffhand = false;
     }
 
     void Player::BreakCreative(GameSession* live, const ui::HudItem& held) {

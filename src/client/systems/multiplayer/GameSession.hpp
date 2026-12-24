@@ -4,7 +4,6 @@
 #include "client/systems/blocks/BlockEntities.hpp"
 #include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/multiplayer/DduiState.hpp"
-#include "client/systems/multiplayer/InventorySlots.hpp"
 #include "client/systems/multiplayer/InventorySnapshots.hpp"
 #include "client/systems/multiplayer/ItemCooldowns.hpp"
 #include "client/systems/multiplayer/ModChannelQueue.hpp"
@@ -12,6 +11,7 @@
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "client/systems/multiplayer/TitleTextState.hpp"
 #include "client/systems/multiplayer/session/BlockChanges.hpp"
+#include "client/systems/multiplayer/session/CarriedItems.hpp"
 #include "client/systems/multiplayer/session/ConnectionState.hpp"
 #include "client/systems/multiplayer/session/InventoryActions.hpp"
 #include "client/systems/multiplayer/session/LoadingProgress.hpp"
@@ -112,6 +112,18 @@ namespace perlin {
         session::BlockChanges& BlockChanges() {
             return blockChanges;
         }
+        const session::CarriedItems& Carried() const {
+            return carriedItems;
+        }
+        session::CarriedItems& Carried() {
+            return carriedItems;
+        }
+        const session::Cooldowns& Cooldowns() const {
+            return cooldowns;
+        }
+        session::Cooldowns& Cooldowns() {
+            return cooldowns;
+        }
         const session::ServerUiState& ServerUi() const {
             return serverUi;
         }
@@ -191,55 +203,18 @@ namespace perlin {
         }
 
         // Inventory and equipment
-        using ItemStackInfo = session::ItemStackInfo;
-        using InventoryView = session::InventoryView;
-        using CreativeGroup = session::CreativeGroup;
-        using CreativeItem = session::CreativeItem;
-        using CreativeCatalog = session::CreativeCatalog;
-        using RecipeEntry = session::RecipeEntry;
-
         void PumpInventory();
-        bool InventoryIsOpen() const;
-        InventoryView GetInventory() const;
-        EquipmentSnapshot<ItemStackInfo> GetEquipment() const;
-        void ReadEquipment(EquipmentSnapshot<ItemStackInfo>& out) const;
-        std::array<ItemStackInfo, 4> GetArmor() const;
-        ItemStackInfo GetArmorItem(unsigned slot) const;
         virtual std::vector<std::string> ItemNameList() const {
             return {};
         }
-        CreativeCatalog Creative() const;
-        uint32_t CreativeVersion() const;
-        virtual std::vector<RecipeEntry> GetRecipes(int side) const = 0;
-        static bool IsCraftAddr(int a);
-        bool DropInventorySlot(int slot, bool whole);
+        virtual std::vector<session::RecipeEntry> GetRecipes(int side) const = 0;
 
-        bool TakeWorkbenchOpened();
-        bool WorkbenchOpen() const;
         virtual bool TakeHorseOpened() {
             return false;
         }
-        bool HorseOpen() const;
-        int64_t InventoryHorseEntity() const;
-        bool TakeChestOpened();
-        bool ContainerJustOpened() const;
-        bool ChestOpen() const;
-
-        bool previewOffhand = false;
-        bool BedrockOffhandParity() const {
-            return gameEdition() == SessionEdition::Bedrock && previewOffhand;
-        }
         bool CanUseOffhand() const {
-            return Rules().offhand || BedrockOffhandParity();
+            return Rules().offhand || Carried().offhandParity;
         }
-        void SetUseOffhand(bool v);
-        bool UsingOffhand() const;
-        void SetAttackOffhand(bool v);
-        void TickItemCooldowns();
-        int32_t ItemCooldownTicks(std::string_view itemName) const;
-        float ItemCooldownProgress(std::string_view itemName) const;
-        bool ItemUseOnCooldown(std::string_view itemName) const;
-        bool ItemAttackOnCooldown(std::string_view itemName) const;
         virtual bool HeldItemUseOnCooldown() const = 0;
         virtual bool HeldItemIsChargedCrossbow() const {
             return false;
@@ -248,9 +223,6 @@ namespace perlin {
         // keeps attempted transactions independent from local use prediction.
         virtual bool CanStartUsingHeldItem(bool inWaterOrRain) const;
         virtual int HeldItemEnchantLevel(int id) const = 0;
-        int WaterWalkSpeedEnchant() const;
-        int SoulSpeedEnchant() const;
-        int SwiftSneakEnchant() const;
 
         // Messages and events
         // Script messages (ScriptMessagePacket): the carrier of the Perlin mod channel. The server
@@ -336,7 +308,6 @@ namespace perlin {
         virtual void ReplayEpoch(int64_t epoch);
         bool ReplayCanRewind(int64_t epoch) const;
         virtual bool ReplayRewindWorld(int64_t epoch);
-        void ReplaySelectSlot(int slot);
         virtual void InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) = 0;
         void TakeReplayClientEvents(std::vector<ReplayClientEvent>& out);
 
@@ -367,7 +338,6 @@ namespace perlin {
 
         session::EventInbox inbox;
         ModChannelQueue scriptMessages;
-        session::Cooldowns cooldowns;
         const session::VersionRules* rules = &session::bedrockRules;
 
         session::PacketObservers observers;
@@ -380,12 +350,6 @@ namespace perlin {
         };
         std::map<uint64_t, OwnedLocalActor> localActors;
 
-        session::InventoryWindow inventoryWindow;
-        bool useOffhand = false;
-        bool attackOffhand = false;
-        InventoryView inventory;
-        CreativeCatalog creative;
-
     private:
         session::ConnectionState connectionState;
         session::NetworkStats networkStats;
@@ -394,6 +358,8 @@ namespace perlin {
         session::WorldState worldState;
         session::LoadingProgress loadProgress;
         session::BlockChanges blockChanges;
+        session::CarriedItems carriedItems;
+        session::Cooldowns cooldowns;
         session::ServerUiState serverUi;
     };
 

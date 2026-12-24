@@ -108,7 +108,7 @@ namespace perlin::worldview {
         ein.replay = replayCtl.Playing();
         ein.paused = f.localPaused && !ein.replay;
         ein.playerModel = f.live ? f.live->Rules().playerModel : PlayerModel::Bedrock;
-        ein.bedrockOffhandParity = f.live && f.live->BedrockOffhandParity();
+        ein.bedrockOffhandParity = f.live && f.live->Carried().offhandParity;
         if (ein.replay) {
             ein.time = replayCtl.TimeMs() / 1000.0;
             ein.dt = replayStudio.ActorFrameDelta();

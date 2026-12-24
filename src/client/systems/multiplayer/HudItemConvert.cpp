@@ -4,13 +4,13 @@
 #include <algorithm>
 
 namespace perlin {
-    ui::HudItem ToHudItem(const GameSession::ItemStackInfo& info) {
+    ui::HudItem ToHudItem(const session::ItemStackInfo& info) {
         ui::HudItem item;
         UpdateHudItem(item, info);
         return item;
     }
 
-    void UpdateHudItem(ui::HudItem& item, const GameSession::ItemStackInfo& info) {
+    void UpdateHudItem(ui::HudItem& item, const session::ItemStackInfo& info) {
         if (info.Empty()) {
             item = {};
             return;

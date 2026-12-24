@@ -196,7 +196,7 @@ namespace perlin {
                 w.write(inv);
                 return Status::Ok;
             }
-            const GameSession::InventoryView view = modLive->GetInventory();
+            const session::InventoryView view = modLive->Carried().inventory;
             for (int i = 0; i < 9; i++)
                 inv.slots[static_cast<size_t>(i)] = mods::ToItem(view.hotbar[i]);
             for (int i = 0; i < 27; i++)
@@ -206,7 +206,7 @@ namespace perlin {
             inv.offhand = mods::ToItem(view.offhand);
             inv.cursor = mods::ToItem(view.cursor);
             inv.selected = view.selected;
-            inv.open = modLive->InventoryIsOpen();
+            inv.open = modLive->Carried().window.open;
             w.write(inv);
             return Status::Ok;
         });

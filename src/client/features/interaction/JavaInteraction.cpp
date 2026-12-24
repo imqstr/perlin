@@ -71,7 +71,7 @@ namespace perlin::interaction {
                                          ? std::optional(std::array<int, 3>{aim.bx, aim.by, aim.bz})
                                          : std::nullopt);
         queuePresses(live);
-        live.SetUseOffhand(hands.UsesOffhand());
+        live.Carried().useOffhand = hands.UsesOffhand();
     }
 
     void JavaInteraction::tick(java::GameSession& live) {
@@ -440,7 +440,7 @@ namespace perlin::interaction {
     }
 
     void JavaInteraction::beginUse(java::GameSession& live, bool offhand, int duration) {
-        live.SetUseOffhand(offhand);
+        live.Carried().useOffhand = offhand;
         hands.BeginItemUse(live, offhand ? Hand::Off : Hand::Main, duration);
         live.javaInventory.SetItemInUse(live.javaInventory.HeldStack().object);
     }

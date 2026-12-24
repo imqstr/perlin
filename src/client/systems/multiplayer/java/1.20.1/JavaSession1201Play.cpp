@@ -9,8 +9,8 @@ namespace perlin {
 
     void java::PlayerActions::SetItemCooldown(std::string_view name, int ticks) {
         const std::string item(name);
-        game.cooldowns.definitions[item] = {item, itemcooldown::Type::Use, ticks};
-        game.cooldowns.running.Start(item, std::max(ticks, 0));
+        game.Cooldowns().definitions[item] = {item, itemcooldown::Type::Use, ticks};
+        game.Cooldowns().running.Start(item, std::max(ticks, 0));
     }
 
     std::shared_ptr<const java::v763::AdvancementTree> java::Screens::AdvancementTree1201() {

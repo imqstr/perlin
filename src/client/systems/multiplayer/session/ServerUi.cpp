@@ -50,7 +50,7 @@ namespace perlin {
             return false;
         OpenBookState state;
         state.world = World().Serial();
-        state.slot = std::clamp(inventory.selected, 0, 8);
+        state.slot = std::clamp(Carried().inventory.selected, 0, 8);
         const auto held = ReadHeldBook(state);
         if (held != HeldBook::Readable)
             return held == HeldBook::Unreadable;
@@ -73,7 +73,7 @@ namespace perlin {
             !book::ValidEdit(ServerUi().openBook->original, document, sign))
             return false;
         const OpenBookState state = *ServerUi().openBook;
-        if (state.slot != inventory.selected)
+        if (state.slot != Carried().inventory.selected)
             return false;
         if (!HoldsBook(state))
             return false;

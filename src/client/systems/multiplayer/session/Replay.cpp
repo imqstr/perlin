@@ -13,10 +13,6 @@ namespace perlin {
         return observers.replayMode;
     }
 
-    void GameSession::ReplaySelectSlot(int slot) {
-        inventory.selected = std::clamp(slot, 0, inventory::kHotbarCount - 1);
-    }
-
     void GameSession::TakeReplayClientEvents(std::vector<ReplayClientEvent>& out) {
         out.insert(out.end(), observers.replayClientEvents.begin(), observers.replayClientEvents.end());
         observers.replayClientEvents.clear();

@@ -58,7 +58,7 @@ namespace perlin::bedrock {
         void NoteBrokenSupport(int x, int y, int z, std::vector<std::pair<int, uint16_t>> above) override;
 
         std::vector<std::string> ItemNameList() const override;
-        std::vector<RecipeEntry> GetRecipes(int side) const override;
+        std::vector<perlin::session::RecipeEntry> GetRecipes(int side) const override;
         bool TakeHorseOpened() override;
         bool HeldItemUseOnCooldown() const override;
         bool HeldItemIsChargedCrossbow() const override;

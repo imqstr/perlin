@@ -70,7 +70,7 @@ namespace perlin {
                    (session.GameType() == 5 && session.World().Settings().worldGameMode == gameMode);
         }
 
-        std::string_view ItemName(const GameSession::ItemStackInfo& item) {
+        std::string_view ItemName(const session::ItemStackInfo& item) {
             std::string_view name = item.Empty() ? std::string_view{} : item.name;
             if (name.starts_with("minecraft:"))
                 name.remove_prefix(10);
@@ -78,7 +78,7 @@ namespace perlin {
         }
 
         bool WearsLeather(GameSession& session) {
-            for (const auto& piece : session.GetArmor()) {
+            for (const auto& piece : session.Carried().inventory.armor) {
                 const std::string_view name = ItemName(piece);
                 if (name == "leather_helmet" || name == "leather_chestplate" || name == "leather_leggings" ||
                     name == "leather_boots")
@@ -90,8 +90,9 @@ namespace perlin {
         physics::Attributes ServerAttributes(GameSession& session) {
             physics::Attributes attributes;
             attributes.airDrag = session.Player().AirDragAttribute();
-            attributes.waterWalkSpeedEnchant = session.WaterWalkSpeedEnchant();
-            attributes.soulSpeed = session.SoulSpeedEnchant() > 0;
+            attributes.waterWalkSpeedEnchant =
+                session.Carried().WaterWalkSpeedEnchant(session.Rules().depthStrider);
+            attributes.soulSpeed = session.Carried().SoulSpeedEnchant() > 0;
             attributes.underwaterSpeed = session.Player().UnderwaterMovementSpeedAttribute();
             attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
             return attributes;
@@ -208,12 +209,13 @@ namespace perlin {
                                             vitals.known && vitals.hunger <= 6.0f && !abilities.MayFly());
         movement::setFlag<movement::Blind>(actors, self,
                                            std::ranges::contains(effects, 15, &session::EffectState::id));
-        movement::setFlag<movement::ArmorFlyEnabled>(actors, self, EnablesFlight(session.GetArmorItem(1)));
+        movement::setFlag<movement::ArmorFlyEnabled>(actors, self,
+                                                     EnablesFlight(session.Carried().inventory.armor[1]));
         movement::setFlag<movement::FlightToggleEnabled>(
             actors, self, abilities.MayFly() && !session.Spectator() && !Riding());
         movement::setFlag<movement::Instabuild>(actors, self, abilities.Instabuild());
         movement::setFlag<movement::FreezeImmune>(actors, self, WearsLeather(session) || PlaysAs(session, 6));
-        actors.get<movement::SneakSpeed>(self).swiftSneak = session.SwiftSneakEnchant();
+        actors.get<movement::SneakSpeed>(self).swiftSneak = session.Carried().SwiftSneakEnchant();
         movement::setFlag<movement::Immobile>(actors, self, abilities.IsImmobile());
         movement::setFlag<movement::WasFlying>(actors, self, Flying());
         movement::setFlag<movement::Creative>(actors, self, PlaysAs(session, 1));
@@ -226,7 +228,7 @@ namespace perlin {
             self, movement::ClimbAbility{
                       .ladders = (actorFlags[0] & Actor::CanClimb) != 0,
                       .walls = (actorFlags[0] & Actor::Wallclimbing) != 0,
-                      .powderSnow = ItemName(session.GetArmorItem(3)) == "leather_boots",
+                      .powderSnow = ItemName(session.Carried().inventory.armor[3]) == "leather_boots",
                   });
         actors.emplace_or_replace<movement::FlySpeed>(
             self, movement::FlySpeed{abilities.FlySpeed(), abilities.VFlySpeed()});
@@ -265,7 +267,7 @@ namespace perlin {
 
     void LocalPlayer::TickBedrock(GameSession& session, const InputManager& input, const Camera& cameraIn,
                                   const physics::World& world, const BeforeTick& beforeTick) {
-        session.TickItemCooldowns();
+        session.Cooldowns().running.Tick();
         const bool asleep = session.Player().Sleeping();
         const int dimension = session.World().DimensionId();
         const bool dimensionChanged = replayDimension && *replayDimension != dimension;

@@ -323,12 +323,12 @@ namespace {
             r.session->InjectIncoming(window.kId, net::Encode(window));
             r.OpenInventory();
             r.ports.CloseGameplayScreens();
-            t.Check(r.Playing() && r.session->InventoryIsOpen(),
+            t.Check(r.Playing() && r.session->Carried().window.open,
                     "a window that the next world just opened is not closed with the old screen");
-            r.session->TakeChestOpened();
+            r.session->Carried().TakeChestOpened();
             r.OpenInventory();
             r.ports.CloseGameplayScreens();
-            t.Check(r.Playing() && !r.session->InventoryIsOpen(),
+            t.Check(r.Playing() && !r.session->Carried().window.open,
                     "leaving an open container closes it for the server too");
         }
     }

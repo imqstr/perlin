@@ -78,7 +78,7 @@ namespace perlin::screen {
             else if (inventory.horseOpen)
                 view.window = &ui::horseWindow;
             else
-                view.window = live.WorkbenchOpen() ? &ui::workbenchWindow : &player;
+                view.window = live.Carried().window.workbenchOpen ? &ui::workbenchWindow : &player;
         }
 
         class BedrockInventory : public InventoryEdition {
@@ -87,7 +87,7 @@ namespace perlin::screen {
                 return screen.creative;
             }
             void Read(ui::InventoryView& view, GameSession* live, const Host&) const override {
-                const auto inventory = live->GetInventory();
+                const auto inventory = live->Carried().inventory;
                 ReadSession(view, inventory, *live, ui::playerWindow);
                 // Bedrock opens entity-owned containers in small_chest_screen whatever their size.
                 const bool smallScreen = inventory.chestFitRows || inventory.virtualContainer ||
@@ -128,7 +128,7 @@ namespace perlin::screen {
                 return screen.javaCreative;
             }
             void Read(ui::InventoryView& view, GameSession* live, const Host&) const override {
-                ReadSession(view, live->GetInventory(), *live, player);
+                ReadSession(view, live->Carried().inventory, *live, player);
                 view.javaTooltips = true;
                 auto state = java::Of(*live).javaScreens.Snapshot();
                 if (const auto* window = WindowOf(static_cast<java::WindowKind>(state.kind))) {

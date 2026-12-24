@@ -66,7 +66,7 @@ namespace perlin::selftest {
                 "pick-item updates the latest localized popup and its effect text");
         t.Check(!session.ServerUi().guiData.TakeNotice(notice), "pick-item popup is not queued or replayed");
         t.Equal(session.ServerUi().PickItemFlash().slot, 1, "pick-item records the requested flash slot");
-        t.Equal(session.GetInventory().selected, 3, "pick-item leaves hotbar selection alone");
+        t.Equal(session.Carried().inventory.selected, 3, "pick-item leaves hotbar selection alone");
         auto bytes = net::Encode(pick);
         bytes.pop_back();
         session.InjectIncoming(pick.kId, bytes);
@@ -213,11 +213,11 @@ namespace perlin::selftest {
                 closes.clear();
                 open.windowType = type;
                 deliver(open);
-                t.Check(containers.InventoryIsOpen(), "container open establishes the current manager");
+                t.Check(containers.Carried().window.open, "container open establishes the current manager");
                 close.server = false;
                 close.windowType = proto::WindowType::None;
                 deliver(close);
-                t.Check(containers.InventoryIsOpen() && !containers.Inventory().TakeServerClose() &&
+                t.Check(containers.Carried().window.open && !containers.Inventory().TakeServerClose() &&
                             warnings.size() == 1 && closes.empty(),
                         "unsolicited close response preserves the manager and sends only a warning");
                 if (!warnings.empty()) {
@@ -236,17 +236,18 @@ namespace perlin::selftest {
                 close.windowType = type == proto::WindowType::Container ? proto::WindowType::Workbench
                                                                         : proto::WindowType::Container;
                 deliver(close);
-                t.Check(containers.InventoryIsOpen() && !containers.Inventory().TakeServerClose() &&
+                t.Check(containers.Carried().window.open && !containers.Inventory().TakeServerClose() &&
                             closes.empty(),
                         "server close waits for a matching screen type and sends no early response");
                 close.windowType = type;
                 deliver(close);
-                t.Check(containers.InventoryIsOpen() && containers.Inventory().TakeServerClose() &&
+                t.Check(containers.Carried().window.open && containers.Inventory().TakeServerClose() &&
                             !containers.Inventory().TakeServerClose() && closes.empty(),
                         "matching server close is consumed once by the screen without an early response");
                 containers.Inventory().Close();
-                t.Check(!containers.InventoryIsOpen() && !containers.ChestOpen() && !containers.HorseOpen() &&
-                            !containers.WorkbenchOpen() && closes.size() == 1,
+                t.Check(!containers.Carried().window.open && !containers.Carried().ChestOpen() &&
+                            !containers.Carried().inventory.horseOpen &&
+                            !containers.Carried().window.workbenchOpen && closes.size() == 1,
                         "screen closure removes the manager and sends one close");
                 if (!closes.empty()) {
                     t.Check(closes[0].windowId == open.windowId &&
@@ -256,7 +257,7 @@ namespace perlin::selftest {
                 close.server = false;
                 deliver(close);
                 containers.Inventory().Close();
-                t.Check(warnings.size() == 1 && closes.size() == 1 && !containers.InventoryIsOpen(),
+                t.Check(warnings.size() == 1 && closes.size() == 1 && !containers.Carried().window.open,
                         "later response and repeated UI close do not send a second close or warning");
             }
 
@@ -272,7 +273,7 @@ namespace perlin::selftest {
             deliver(open);
             close.server = false;
             deliver(close);
-            t.Check(warnings.size() == 1 && containers.InventoryIsOpen(),
+            t.Check(warnings.size() == 1 && containers.Carried().window.open,
                     "a late response while a new manager exists warns without comparing window IDs");
             close.server = true;
             close.windowType = open.windowType;
@@ -284,8 +285,8 @@ namespace perlin::selftest {
                     "a truncated close cannot overwrite a pending valid close");
             deliver(close);
             containers.BeginReplayMode("new-container-session", 7, protocol);
-            t.Check(!containers.InventoryIsOpen() && !containers.Inventory().TakeServerClose() &&
-                        !containers.TakeWorkbenchOpened() && !containers.ChestOpen(),
+            t.Check(!containers.Carried().window.open && !containers.Inventory().TakeServerClose() &&
+                        !containers.Carried().TakeWorkbenchOpened() && !containers.Carried().ChestOpen(),
                     "session reset clears container lifecycle and pending UI-open/close signals");
             t.Check(decoded, "all container responses decode completely in the negotiated profile");
             containers.SetSentTap({});
@@ -297,7 +298,7 @@ namespace perlin::selftest {
             });
             absent.InjectIncoming(open.kId, net::Encode(open));
             absent.InjectIncoming(close.kId, net::Encode(close));
-            t.Check(!absent.InventoryIsOpen() && absentReplies == 0,
+            t.Check(!absent.Carried().window.open && absentReplies == 0,
                     "container packets before a local player exists do not establish state or reply");
             absent.SetSentTap({});
         }

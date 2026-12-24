@@ -55,9 +55,9 @@ namespace perlin {
         packet.hasSwingSource = true;
         packet.swingSource = source;
         const std::string_view kind(source);
-        packet.hand = (kind == "attack" || kind == "mine") ? (game.attackOffhand ? 1 : 0)
+        packet.hand = (kind == "attack" || kind == "mine") ? (game.Carried().attackOffhand ? 1 : 0)
                       : kind == "dropitem"                 ? 0
-                                                           : (game.useOffhand ? 1 : 0);
+                                                           : (game.Carried().useOffhand ? 1 : 0);
         return game.Send(packet);
     }
 
@@ -79,8 +79,8 @@ namespace perlin {
         uint64_t heldRevision = 0, stateRevision = 0;
         const auto generation = level.IngestGeneration();
         bool offhand = false, onCooldown = false;
-        selected = std::clamp(game.inventory.selected, 0, 8);
-        offhand = game.useOffhand;
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        offhand = game.Carried().useOffhand;
         heldAddress = offhand ? inventory::kOffhand : selected;
         u.heldItem = items.Raw(heldAddress);
         heldRevision = items.itemSlotRevisions[heldAddress];
@@ -229,8 +229,8 @@ namespace perlin {
         std::vector<SlotChange> changes;
         std::optional<itemcooldown::Definition> cooldown;
         std::string cooldownKey;
-        selected = std::clamp(game.inventory.selected, 0, 8);
-        offhand = game.useOffhand;
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        offhand = game.Carried().useOffhand;
         const int address = offhand ? inventory::kOffhand : selected;
         u.heldItem = items.Raw(address);
         onCooldown = items.ItemOnCooldown(u.heldItem, itemcooldown::Type::Use);
@@ -285,7 +285,7 @@ namespace perlin {
             // Native use starts cooldown after consumption and only if the
             // post-use item remains nonempty. Instabuild retains that item.
             if (after.networkId != 0 && after.count > 0) {
-                if (const auto* definition = game.cooldowns.find(name->second);
+                if (const auto* definition = game.Cooldowns().find(name->second);
                     definition && definition->type == itemcooldown::Type::Use) {
                     cooldown = *definition;
                     cooldownKey = itemcooldown::CategoryKey(cooldown->category);
@@ -361,7 +361,7 @@ namespace perlin {
                 const uint64_t currentRevision =
                     revision == items.itemCooldownRevisions.end() ? 0 : revision->second;
                 if (cooldown && cooldownRevision == currentRevision) {
-                    game.cooldowns.running.Start(cooldown->category, cooldown->durationTicks);
+                    game.Cooldowns().running.Start(cooldown->category, cooldown->durationTicks);
                     ++items.itemCooldownRevisions[cooldownKey];
                 }
             }
@@ -389,8 +389,8 @@ namespace perlin {
         const Vec3F clickPos{playerPos.x + aimDirection[0] * inverseLength,
                              playerPos.y + aimDirection[1] * inverseLength,
                              playerPos.z + aimDirection[2] * inverseLength};
-        const int selected = std::clamp(game.inventory.selected, 0, 8);
-        const bool offhand = game.attackOffhand;
+        const int selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        const bool offhand = game.Carried().attackOffhand;
         jab.heldItem = offhand ? game.inventoryState.Raw(inventory::kOffhand)
                                : game.inventoryState.inventoryRaw[selected];
         jab.hotbarSlot = offhand ? 0 : selected;
@@ -417,11 +417,11 @@ namespace perlin {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemRelease;
         TransactionTransactionDataCase2 r;
-        const int selected = std::clamp(game.inventory.selected, 0, 8);
-        r.hotbarSlot = game.useOffhand ? 0 : selected;
-        r.heldItem = game.useOffhand ? game.inventoryState.Raw(inventory::kOffhand)
-                                     : game.inventoryState.inventoryRaw[selected];
-        r.hand = game.useOffhand ? 1 : 0;
+        const int selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        r.hotbarSlot = game.Carried().useOffhand ? 0 : selected;
+        r.heldItem = game.Carried().useOffhand ? game.inventoryState.Raw(inventory::kOffhand)
+                                               : game.inventoryState.inventoryRaw[selected];
+        r.hand = game.Carried().useOffhand ? 1 : 0;
         // Match the held-item descriptor policy used by ClickAir in this profile.
         if (game.Connection().Protocol() == 2193) {
             r.heldItem.hasStackId = false;
@@ -438,12 +438,12 @@ namespace perlin {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemUseOnEntity;
         TransactionTransactionDataCase1 a;
-        a.hotbarSlot = std::clamp(game.inventory.selected, 0, 8);
-        a.heldItem = game.attackOffhand ? game.inventoryState.Raw(inventory::kOffhand)
-                                        : game.inventoryState.inventoryRaw[a.hotbarSlot];
-        if (game.attackOffhand)
+        a.hotbarSlot = std::clamp(game.Carried().inventory.selected, 0, 8);
+        a.heldItem = game.Carried().attackOffhand ? game.inventoryState.Raw(inventory::kOffhand)
+                                                  : game.inventoryState.inventoryRaw[a.hotbarSlot];
+        if (game.Carried().attackOffhand)
             a.hotbarSlot = 0;
-        a.hand = game.attackOffhand ? 1 : 0;
+        a.hand = game.Carried().attackOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Attack;
         // The position of the last movement tick, like every other action. The eye is drawn between two
@@ -459,12 +459,12 @@ namespace perlin {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemUseOnEntity;
         TransactionTransactionDataCase1 a;
-        a.hotbarSlot = std::clamp(game.inventory.selected, 0, 8);
-        a.heldItem = game.useOffhand ? game.inventoryState.Raw(inventory::kOffhand)
-                                     : game.inventoryState.inventoryRaw[a.hotbarSlot];
-        if (game.useOffhand)
+        a.hotbarSlot = std::clamp(game.Carried().inventory.selected, 0, 8);
+        a.heldItem = game.Carried().useOffhand ? game.inventoryState.Raw(inventory::kOffhand)
+                                               : game.inventoryState.inventoryRaw[a.hotbarSlot];
+        if (game.Carried().useOffhand)
             a.hotbarSlot = 0;
-        a.hand = game.useOffhand ? 1 : 0;
+        a.hand = game.Carried().useOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Interact;
         a.playerPos = game.Movement().HeadPos(eye);
@@ -495,7 +495,7 @@ namespace perlin {
         p.y = by;
         p.z = bz;
         p.addUserData = false;
-        p.selectedSlot = static_cast<uint8_t>(std::clamp(game.inventory.selected, 0, 8));
+        p.selectedSlot = static_cast<uint8_t>(std::clamp(game.Carried().inventory.selected, 0, 8));
         return game.Send(p);
     }
 
@@ -510,13 +510,13 @@ namespace perlin {
         EntityPickRequestPacket p;
         p.runtimeEntityId = runtimeId;
         p.withData = false;
-        p.selectedSlot = static_cast<uint8_t>(std::clamp(game.inventory.selected, 0, 8));
+        p.selectedSlot = static_cast<uint8_t>(std::clamp(game.Carried().inventory.selected, 0, 8));
         return game.Send(p);
     }
 
     bool bedrock::Interactions::DropSelected(int count) {
         int slot;
-        slot = std::clamp(game.inventory.selected, 0, 8);
+        slot = std::clamp(game.Carried().inventory.selected, 0, 8);
         return game.inventoryState.SendDropRequest(slot, count);
     }
 

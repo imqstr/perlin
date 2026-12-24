@@ -84,7 +84,7 @@ namespace perlin {
             return session.inventoryState.chestSlotType;
         }
         static bool InventoryOpen(bedrock::GameSession& session) {
-            return session.inventoryWindow.open;
+            return session.Carried().window.open;
         }
     };
 

@@ -83,11 +83,11 @@ namespace perlin {
         inventory = {};
         game.javaSession->Rules().prepareInventory(inventory);
         creativeTabs = {};
-        game.cooldowns.running.Clear();
+        game.Cooldowns().running.Clear();
         slotViewCache = {};
         game.javaInventory.ResetWindow();
         serverClosed = false;
-        game.cooldowns.running.Clear();
+        game.Cooldowns().running.Clear();
         slotViewCache = {};
         game.javaInventory.ResetWindow();
         serverClosed = false;

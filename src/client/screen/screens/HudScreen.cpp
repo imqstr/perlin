@@ -237,7 +237,7 @@ namespace perlin::screen {
         for (size_t i = 0; i < equipment.hotbar.size(); ++i) {
             const ui::HudItem& item = equipment.hotbar[i];
             s.hotbar[i] = item;
-            s.hotbarCooldown[i] = live && !item.Empty() ? live->ItemCooldownProgress(item.name) : 0.0f;
+            s.hotbarCooldown[i] = live && !item.Empty() ? live->Cooldowns().Progress(item.name) : 0.0f;
         }
         const bool showsOffhand = options.hand.showOffhand || (live && live->CanUseOffhand());
         s.offhand = showsOffhand ? equipment.offhand : ui::HudItem{};
@@ -834,7 +834,7 @@ namespace perlin::screen {
                                       dollScale * scale, clip);
         }
         if (inventory.IsOpen() && inventory.ShowsMount() && live) {
-            const int64_t mountRuntime = live->InventoryHorseEntity();
+            const int64_t mountRuntime = live->Carried().inventory.horseEntity;
             const int64_t riding = live->Movement().RidingUid();
             entity::Entity doll;
             if (live->Entities().Find(static_cast<uint64_t>(mountRuntime), doll) ||

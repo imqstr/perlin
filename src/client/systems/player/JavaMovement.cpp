@@ -206,17 +206,17 @@ namespace perlin {
         flag(movement::FlightToggleEnabled{}, mayFly && !spectator);
         flag(movement::Hungry{}, vitals.known && vitals.hunger <= 6 && !mayFly);
         flag(movement::ServerGliding{}, session.Player().ServerGliding());
-        flag(movement::ArmorFlyEnabled{}, EnablesFlight(session.GetArmorItem(1)));
+        flag(movement::ArmorFlyEnabled{}, EnablesFlight(session.Carried().inventory.armor[1]));
         // EntityPlayerSP.isSneaking: movementInput.sneak && !sleeping.
         flag(movement::Sneaking{}, actors.get<movement::SneakInput>(self).held && !asleep);
 
         actors.emplace_or_replace<java::MovementAttribute>(self, session.javaPlayer.SpeedAttribute());
         actors.emplace_or_replace<movement::ArmorPerks>(
             self, movement::ArmorPerks{
-                      .depthStrider = session.WaterWalkSpeedEnchant(),
-                      .swiftSneak = session.SwiftSneakEnchant(),
-                      .soulSpeed = session.SoulSpeedEnchant() > 0,
-                      .leatherBoots = session.GetArmorItem(3).name == "minecraft:leather_boots",
+                      .depthStrider = session.Carried().WaterWalkSpeedEnchant(session.Rules().depthStrider),
+                      .swiftSneak = session.Carried().SwiftSneakEnchant(),
+                      .soulSpeed = session.Carried().SoulSpeedEnchant() > 0,
+                      .leatherBoots = session.Carried().inventory.armor[3].name == "minecraft:leather_boots",
                   });
         actors.emplace_or_replace<movement::AttachedRockets>(self, session.javaPlayer.AttachedRocketCount());
         state.yaw = javaYaw;
@@ -401,7 +401,7 @@ namespace perlin {
     void LocalPlayer::TickJava(GameSession& joined, const InputManager& input, const Camera& camera,
                                const physics::World& world, const BeforeTick& beforeTick) {
         auto& session = java::Of(joined);
-        session.TickItemCooldowns();
+        session.Cooldowns().running.Tick();
         // Minecraft.runTick: the controller syncs the held item, received packets are applied
         // (the server's sprint flag), then key bindings, clicks and the held-block controller
         // run before the player entity's update sends its movement packets.

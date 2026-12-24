@@ -56,14 +56,14 @@ namespace perlin {
         game.On<ClientStartItemCooldownPacket>([&game](const ClientStartItemCooldownPacket& p) {
             if (game.Movement().runtimeId == 0)
                 return;
-            game.cooldowns.running.Start(p.category, p.duration);
+            game.Cooldowns().running.Start(p.category, p.duration);
             ++game.inventoryState.itemCooldownRevisions[itemcooldown::CategoryKey(p.category)];
         });
 
         game.On<PlayerHotbarPacket>([&game](const PlayerHotbarPacket& p) {
             if (game.Movement().runtimeId == 0 || !p.selectSlot || p.selectedSlot > 8)
                 return;
-            game.inventory.selected = static_cast<int>(p.selectedSlot);
+            game.Carried().inventory.selected = static_cast<int>(p.selectedSlot);
         });
 
         game.On<MobEquipmentPacket>([&game](const MobEquipmentPacket& p) {
@@ -73,7 +73,7 @@ namespace perlin {
             // The native local-player branch only selects the hotbar slot.
             // InventorySlot/Content own item replacement; equipment updates for
             // remote actors are handled separately by EntityStateHandlers.
-            game.inventory.selected = p.selectedSlot;
+            game.Carried().inventory.selected = p.selectedSlot;
         });
 
         game.On<MobArmorEquipmentPacket>([&game](const MobArmorEquipmentPacket& p) {
@@ -81,7 +81,7 @@ namespace perlin {
                 return;
             const ItemV4* items[]{&p.helmet, &p.chestplate, &p.leggings, &p.boots};
             for (int slot = 0; slot < 4; slot++) {
-                game.inventory.armor[slot] = game.inventoryState.ConvertItemStack(*items[slot]);
+                game.Carried().inventory.armor[slot] = game.inventoryState.ConvertItemStack(*items[slot]);
                 game.inventoryState.extraRaw[inventory::kArmor0 - 36 + slot] = *items[slot];
                 ++game.inventoryState.itemSlotRevisions[inventory::kArmor0 + slot];
             }
@@ -98,7 +98,7 @@ namespace perlin {
                     continue;
                 ItemV4& raw = items.extraRaw[inventory::kArmor0 - 36 + slot];
                 if (SetItemDamage(raw, entry.damage)) {
-                    game.inventory.armor[slot] = items.ConvertItemStack(raw);
+                    game.Carried().inventory.armor[slot] = items.ConvertItemStack(raw);
                     ++items.itemSlotRevisions[inventory::kArmor0 + slot];
                 }
             }

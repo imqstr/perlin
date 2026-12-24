@@ -197,9 +197,9 @@ namespace perlin {
                 if (!self) {
                     entities.SpearHit(p.runtimeEntityId);
                 } else {
-                    const auto equipment = game.GetEquipment();
+                    const auto& equipment = game.Carried().inventory;
                     const int slot = std::clamp(equipment.selected, 0, 8);
-                    if (game.UsingOffhand())
+                    if (game.Carried().useOffhand)
                         entities.LocalSpearHit(equipment.offhand.name, inventory::kOffhand);
                     else
                         entities.LocalSpearHit(equipment.hotbar[slot].name, slot);

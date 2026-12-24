@@ -45,7 +45,7 @@ namespace perlin::java {
         bool PlayerInWorld() const override;
         uint64_t WatchedActor() const override;
 
-        std::vector<RecipeEntry> GetRecipes(int side) const override;
+        std::vector<perlin::session::RecipeEntry> GetRecipes(int side) const override;
         bool HeldItemUseOnCooldown() const override;
         int HeldItemEnchantLevel(int id) const override;
 

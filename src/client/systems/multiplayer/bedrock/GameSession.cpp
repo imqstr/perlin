@@ -124,9 +124,9 @@ namespace perlin {
         Player().vitals = session::Vitals{};
         Player().ResetEffects();
         Movement().serverMotions.clear();
-        cooldowns.running.Clear();
-        cooldowns.definitions.clear();
-        inventory = InventoryView{};
+        Cooldowns().running.Clear();
+        Cooldowns().definitions.clear();
+        Carried().inventory = session::InventoryView{};
         inventoryState.ResetContainerState();
         for (proto::ItemV4& raw : inventoryState.inventoryRaw)
             raw = proto::ItemV4{};

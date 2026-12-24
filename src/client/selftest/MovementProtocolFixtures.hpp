@@ -83,8 +83,8 @@ namespace perlin {
             player.upcoming.attributes.clear();
         }
         static void Wear(GameSession& session, size_t armorSlot, std::string item) {
-            session.inventory.armor[armorSlot].name = std::move(item);
-            session.inventory.armor[armorSlot].count = 1;
+            session.Carried().inventory.armor[armorSlot].name = std::move(item);
+            session.Carried().inventory.armor[armorSlot].count = 1;
         }
         static void Attributes(LocalPlayer& player, GameSession& session) {
             player.ApplyAttributeUpdates(session);

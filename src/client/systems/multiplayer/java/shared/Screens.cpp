@@ -502,7 +502,7 @@ namespace perlin {
     }
 
     void java::Screens::MenuButton(uint8_t window, int button, std::string_view choice) {
-        if (!game.inventoryWindow.open || game.javaInventory.CloseRequested() ||
+        if (!game.Carried().window.open || game.javaInventory.CloseRequested() ||
             game.javaPlay.inventory.window != window)
             return;
 

@@ -337,7 +337,8 @@ namespace perlin::selftest {
             slot.runtimeEntityId = 7;
             slot.slot = slot.selectedSlot = 3;
             play(slot, true);
-            t.Equal(session.GetInventory().selected, 3, "the held slot follows the recording during a seek");
+            t.Equal(session.Carried().inventory.selected, 3,
+                    "the held slot follows the recording during a seek");
 
             const auto& crack = r.interactionPlayer.localCrack;
             act(proto::Action::StartBreak);
@@ -739,7 +740,7 @@ namespace perlin::selftest {
 
             sent.clear();
             const float eye[3] = {1, 2, 3};
-            session.SetUseOffhand(true);
+            session.Carried().useOffhand = true;
             session.Actions().SendUseItemInAir(eye, true);
             session.Actions().SendReleaseItem(eye);
             t.Check(use(0) && use(0)->hotbarSlot == 0 &&
@@ -793,8 +794,8 @@ namespace perlin::selftest {
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
             t.Equal(sent, 1, "releasing a cooldown-blocked use does not release an unstarted item action");
-            session.TickItemCooldowns();
-            session.TickItemCooldowns();
+            session.Cooldowns().running.Tick();
+            session.Cooldowns().running.Tick();
             r.Press(Action::Use);
             f = FrameContext{};
             f.frameStart += std::chrono::milliseconds(250);
@@ -949,18 +950,18 @@ namespace perlin::selftest {
             frame(2);
             t.Check(placements.size() == 1 &&
                         placements[0].triggerType == proto::TransactionUseItemTriggerType::PlayerInput &&
-                        session.GetInventory().hotbar[0].count == 63,
+                        session.Carried().inventory.hotbar[0].count == 63,
                     "one right-button press emits one placement and predicts one item decrement");
             r.input.OnMouseDown(Mouse::Right);
             frame(4);
-            t.Check(placements.size() == 1 && session.GetInventory().hotbar[0].count == 63,
+            t.Check(placements.size() == 1 && session.Carried().inventory.hotbar[0].count == 63,
                     "duplicate down notification while held cannot place a second block");
             r.input.OnMouseUp(Mouse::Right);
             frame(4);
             t.Equal(placements.size(), size_t{1}, "releasing the button never places a block");
             r.input.OnMouseDown(Mouse::Right);
             frame(6);
-            t.Check(placements.size() == 2 && session.GetInventory().hotbar[0].count == 62,
+            t.Check(placements.size() == 2 && session.Carried().inventory.hotbar[0].count == 62,
                     "a genuine second press remains responsive without a blanket click cooldown");
             r.input.OnMouseUp(Mouse::Right);
             frame(6);

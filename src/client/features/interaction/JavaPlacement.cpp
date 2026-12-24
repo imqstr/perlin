@@ -194,7 +194,7 @@ namespace perlin::interaction {
 
     bool JavaInteraction::useHeld(java::GameSession& live, const java::Slot& held, bool offhand) {
         const auto& stack = services.player.Equipped().inHand(offhand);
-        if (!live.javaPlayer.SendUseItem(offhand) || live.ItemUseOnCooldown(stack.name)) {
+        if (!live.javaPlayer.SendUseItem(offhand) || live.Cooldowns().UseOnCooldown(stack.name)) {
             return false;
         }
         const bool creative = SessionGameMode(live) == ui::GameMode::Creative;

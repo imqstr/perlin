@@ -58,12 +58,13 @@ namespace perlin {
 
     void bedrock::InventoryState::RecomputeOutput() {
         craftedRecipe = -1;
-        game.inventory.output = session::ItemStackInfo{};
+        game.Carried().inventory.output = session::ItemStackInfo{};
         extraRaw[inventory::kOutput - inventory::kInventoryCount] = ItemV4{};
-        const int side = game.inventoryWindow.workbenchOpen ? 3 : 2;
+        const int side = game.Carried().window.workbenchOpen ? 3 : 2;
         const int cells = side * side;
         const auto cell = [&](int i) -> const session::ItemStackInfo& {
-            return game.inventoryWindow.workbenchOpen ? game.inventory.work[i] : game.inventory.craft[i];
+            return game.Carried().window.workbenchOpen ? game.Carried().inventory.work[i]
+                                                       : game.Carried().inventory.craft[i];
         };
         int filled = 0;
         int left = side, top = side, right = -1, bottom = -1;
@@ -131,7 +132,7 @@ namespace perlin {
                 continue;
             }
             craftedRecipe = static_cast<int>(ri);
-            game.inventory.output = r.outInfo;
+            game.Carried().inventory.output = r.outInfo;
             extraRaw[inventory::kOutput - inventory::kInventoryCount] = r.out;
             return;
         }
@@ -166,7 +167,7 @@ namespace perlin {
         recipe = recipes[static_cast<size_t>(index)];
         if (filterLocked && !RecipeOutputUnlocked(recipe))
             return;
-        big = game.inventoryWindow.workbenchOpen;
+        big = game.Carried().window.workbenchOpen;
         const int side = big ? 3 : 2;
         for (int c = 0; c < side * side; c++) {
             const int addr = big ? inventory::kWork0 + c : inventory::kCraft0 + c;

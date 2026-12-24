@@ -137,7 +137,7 @@ namespace perlin::interaction {
         if (!live || f.localPaused)
             StopItemUse();
         if (live)
-            live->SetUseOffhand(false);
+            live->Carried().useOffhand = false;
         aimHit = AimHit{};
         StopHeldBuilding(live);
         if (live && replayPlaying())
@@ -415,7 +415,7 @@ namespace perlin::interaction {
         CustomItemDef custom;
         const bool throwable =
             RepeatsAirUse(held.name) || (serverBlocks.Item(held.name, custom) && custom.repeatsAirUse);
-        const auto inventory = live.GetEquipment();
+        const auto& inventory = live.Carried().inventory;
         const auto& remaining = player.Actor().get<HeldItem>().hand == Hand::Off
                                     ? inventory.offhand
                                     : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
@@ -436,7 +436,7 @@ namespace perlin::interaction {
     Hand Player::UseHand(GameSession* live) const {
         if (const auto* use = ItemInUse())
             return use->item.hand;
-        const bool parity = live && live->BedrockOffhandParity();
+        const bool parity = live && live->Carried().offhandParity;
         std::string targetName;
         if (parity && aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
@@ -458,7 +458,7 @@ namespace perlin::interaction {
 
     const ui::HudItem& Player::SettleHeldUse(GameSession* live, Hand hand) {
         if (live)
-            live->SetUseOffhand(hand == Hand::Off);
+            live->Carried().useOffhand = hand == Hand::Off;
         HoldItem(hand);
         Run(settleUse);
         EndUse(live);
@@ -508,7 +508,7 @@ namespace perlin::interaction {
         if (!live.CanStartUsingHeldItem(false) || live.HeldItemUseOnCooldown())
             return false;
         if (name == "minecraft:shield")
-            return live.BedrockOffhandParity();
+            return live.Carried().offhandParity;
         if (name == "minecraft:bow") {
             // Drawing at a player uses the bow just as aiming into empty space does.
             entity::Entity target;
@@ -554,12 +554,12 @@ namespace perlin::interaction {
                            name == "minecraft:ominous_bottle" || name == "minecraft:bow" ||
                            name == "minecraft:crossbow" || name == "minecraft:trident" ||
                            name == "minecraft:spyglass" || name == "minecraft:brush" ||
-                           (live->BedrockOffhandParity() && name == "minecraft:shield");
+                           (live->Carried().offhandParity && name == "minecraft:shield");
         player.SetItemSlow(slows, 0, false, customUse ? custom.useMovementModifier : 0.35f);
     }
 
     int Player::HeldUseDuration(const ui::HudItem& held, const GameSession& live) const {
-        if ((held.name == "minecraft:shield" && live.BedrockOffhandParity()) ||
+        if ((held.name == "minecraft:shield" && live.Carried().offhandParity) ||
             held.name == "minecraft:brush" || bedrock::FindSpear(held.name))
             return kUseUntilReleased;
         if (held.name == "minecraft:crossbow")

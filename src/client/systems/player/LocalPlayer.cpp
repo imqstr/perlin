@@ -247,7 +247,7 @@ namespace perlin {
     }
 
     void LocalPlayer::ReadEquipment(const GameSession& session) {
-        session.ReadEquipment(received);
+        CopyEquipmentInto(session.Carried().inventory, received);
         for (size_t i = 0; i < equipment.hotbar.size(); ++i) {
             UpdateHudItem(equipment.hotbar[i], received.hotbar[i]);
         }

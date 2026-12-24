@@ -244,19 +244,18 @@ namespace perlin {
     }
 
     bool java::GameSession::HeldItemUseOnCooldown() const {
-        const auto& item =
-            useOffhand ? inventory.offhand : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
-        return cooldowns.running.Active(item.name);
+        return Cooldowns().running.Active(Carried().Held().name);
     }
 
     int java::GameSession::HeldItemEnchantLevel(int id) const {
-        for (const auto& [enchant, level] : inventory.hotbar[std::clamp(inventory.selected, 0, 8)].enchants)
+        for (const auto& [enchant, level] :
+             Carried().inventory.hotbar[std::clamp(Carried().inventory.selected, 0, 8)].enchants)
             if (enchant == id)
                 return level;
         return 0;
     }
 
-    std::vector<GameSession::RecipeEntry> java::GameSession::GetRecipes(int side) const {
+    std::vector<session::RecipeEntry> java::GameSession::GetRecipes(int side) const {
         return javaInventory.Recipes(side);
     }
 }

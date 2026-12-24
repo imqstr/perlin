@@ -18,7 +18,7 @@ namespace perlin {
         int window = -1;
         int kind = -1;
         window = chestWindow;
-        kind = game.inventory.furnaceKind;
+        kind = game.Carried().inventory.furnaceKind;
         if (kind < 0 || window < 0)
             return out;
         const auto it = game.ServerUi().windowData.find(window);
@@ -71,13 +71,13 @@ namespace perlin {
     }
 
     void bedrock::InventoryState::ResetContainerState() {
-        auto& slots = game.inventory;
+        auto& slots = game.Carried().inventory;
 
         ++containerGeneration;
         virtualContainerSession.reset();
         virtualCloseRequested = false;
         queue.clear();
-        game.inventoryWindow = {};
+        game.Carried().window = {};
         serverClosedInventory = false;
         horseJustOpened = false;
         closeWanted = false;
@@ -106,7 +106,7 @@ namespace perlin {
         int window;
         std::optional<uint64_t> virtualSession;
         bool requested = false;
-        if (!game.inventoryWindow.open)
+        if (!game.Carried().window.open)
             return true;
         window = inventoryWindow;
         virtualSession = virtualContainerSession;
@@ -133,7 +133,7 @@ namespace perlin {
     }
 
     bool bedrock::InventoryState::TakeServerClose() {
-        if (!serverClosedInventory || !game.inventoryWindow.open ||
+        if (!serverClosedInventory || !game.Carried().window.open ||
             inventoryWindowType != serverCloseWindowType)
             return false;
         serverClosedInventory = false;

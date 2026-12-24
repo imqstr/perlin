@@ -357,7 +357,7 @@ namespace perlin {
         static const Version bedrockVersion;
         static Version javaVersion(java::Version version);
         Version version = bedrockVersion;
-        EquipmentSnapshot<GameSession::ItemStackInfo> received;
+        EquipmentSnapshot<session::ItemStackInfo> received;
         std::optional<uint64_t> worldSeen;
         double accumulator = 0.0;
         WalkBob walkBob;

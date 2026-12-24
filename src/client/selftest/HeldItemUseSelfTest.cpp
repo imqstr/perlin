@@ -651,13 +651,13 @@ namespace perlin::selftest {
             r.Frame();
             r.Frame();
             t.Check(r.player.Equipped().selected == 1 && r.attempts == 1 &&
-                        r.session.GetInventory().hotbar[0].count == 2,
+                        r.session.Carried().inventory.hotbar[0].count == 2,
                     "switching from a pearl to a wind charge respects the air-use delay");
             interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
             r.Frame();
-            t.Check(r.decoded && r.attempts == 2 && r.session.GetInventory().hotbar[1].count == 2 &&
-                        r.session.ItemCooldownTicks("minecraft:ender_pearl") > 0 &&
-                        r.session.ItemCooldownTicks("minecraft:wind_charge") == 10,
+            t.Check(r.decoded && r.attempts == 2 && r.session.Carried().inventory.hotbar[1].count == 2 &&
+                        r.session.Cooldowns().Ticks("minecraft:ender_pearl") > 0 &&
+                        r.session.Cooldowns().Ticks("minecraft:wind_charge") == 10,
                     "holding right click throws from the new slot while the pearl is cooling down");
             r.input.OnMouseWheel(1);
             r.Frame();
@@ -677,27 +677,28 @@ namespace perlin::selftest {
                 r.input.OnMouseDown(Mouse::Right);
                 r.Frame();
                 t.Check(r.attempts == 1 && !r.interactionPlayer.ItemInUse() && r.starts == 0 &&
-                            r.session.GetInventory().hotbar[0].count == 2 &&
-                            r.session.ItemCooldownTicks(name) == duration,
+                            r.session.Carried().inventory.hotbar[0].count == 2 &&
+                            r.session.Cooldowns().Ticks(name) == duration,
                         "a thrown item predicts consumption/cooldown without entering timed use");
                 for (int tick = 1; tick < duration; ++tick) {
                     interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
                     r.Frame();
                 }
                 t.Check(
-                    r.session.GetInventory().hotbar[0].count == 2 && r.session.ItemCooldownTicks(name) == 1 &&
-                        r.starts == 0,
+                    r.session.Carried().inventory.hotbar[0].count == 2 &&
+                        r.session.Cooldowns().Ticks(name) == 1 && r.starts == 0,
                     "retained held-throw attempts cannot consume another item while cooldown remains active");
                 interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
                 r.Frame();
-                t.Check(r.session.GetInventory().hotbar[0].count == 1 &&
-                            r.session.ItemCooldownTicks(name) == duration,
+                t.Check(r.session.Carried().inventory.hotbar[0].count == 1 &&
+                            r.session.Cooldowns().Ticks(name) == duration,
                         "continued held use throws again after the locally predicted cooldown expires");
                 for (int tick = 0; tick < duration; ++tick) {
                     interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
                     r.Frame();
                 }
-                t.Check(r.session.GetInventory().hotbar[0].Empty() && r.session.ItemCooldownTicks(name) == 0,
+                t.Check(r.session.Carried().inventory.hotbar[0].Empty() &&
+                            r.session.Cooldowns().Ticks(name) == 0,
                         "last-item throwing empties the stack and does not create a post-use cooldown");
                 const int attempts = r.attempts;
                 for (int tick = 0; tick < 5; ++tick) {

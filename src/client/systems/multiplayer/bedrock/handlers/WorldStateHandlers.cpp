@@ -78,7 +78,7 @@ namespace perlin {
                     return entry.second == "minecraft:shield";
                 });
             for (auto& [name, cooldown] : cooldowns)
-                game.cooldowns.definitions.insert_or_assign(name, std::move(cooldown));
+                game.Cooldowns().definitions.insert_or_assign(name, std::move(cooldown));
             for (const ItemstatesEntry& item : p.itemstates)
                 game.inventoryState.itemNames[item.runtimeId] = item.name;
             const auto rename = [&game](session::ItemStackInfo& info) {
@@ -88,7 +88,7 @@ namespace perlin {
                     it != game.inventoryState.itemNames.end())
                     info.name = it->second;
             };
-            session::InventoryView& v = game.inventory;
+            session::InventoryView& v = game.Carried().inventory;
             for (std::span<session::ItemStackInfo> group :
                  {std::span<session::ItemStackInfo>(v.hotbar), std::span<session::ItemStackInfo>(v.main),
                   std::span<session::ItemStackInfo>(v.armor), std::span<session::ItemStackInfo>(v.craft),

@@ -33,7 +33,7 @@ namespace perlin::interaction {
         live.TakeReplayClientEvents(events);
         for (const Event& event : events) {
             if (event.kind == Event::Kind::Hotbar)
-                live.ReplaySelectSlot(event.slot);
+                live.Carried().SelectSlot(event.slot);
             else if (event.kind == Event::Kind::BlockAction)
                 PlayRecordedBlockAction(live, event);
             else if (view.seeking)

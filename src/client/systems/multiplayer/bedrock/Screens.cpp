@@ -166,9 +166,9 @@ namespace perlin {
 
     GameSession::HeldBook bedrock::GameSession::ReadHeldBook(OpenBookState& book) const {
         book.original.edition = perlin::book::Edition::Bedrock;
-        if (useOffhand)
+        if (Carried().useOffhand)
             return HeldBook::None;
-        const auto& info = inventory.hotbar[book.slot];
+        const auto& info = Carried().inventory.hotbar[book.slot];
         if (info.Empty() || (info.name != "minecraft:writable_book" && info.name != "minecraft:written_book"))
             return HeldBook::None;
         book.original.editable = info.name == "minecraft:writable_book";
@@ -190,7 +190,7 @@ namespace perlin {
     bool bedrock::GameSession::HoldsBook(const OpenBookState& open) const {
         return open.epoch == inventoryState.itemStateRevision &&
                open.revision == inventoryState.itemSlotRevisions[open.slot] &&
-               inventory.hotbar[open.slot].name == "minecraft:writable_book";
+               Carried().inventory.hotbar[open.slot].name == "minecraft:writable_book";
     }
 
     bool bedrock::GameSession::SendBook(const OpenBookState& open, const book::Document& document,

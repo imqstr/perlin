@@ -182,7 +182,7 @@ namespace perlin::worldview {
                 fin.replay = replayCtl.Playing();
                 fin.paused = f.localPaused && !fin.replay;
                 fin.playerModel = f.live ? f.live->Rules().playerModel : PlayerModel::Bedrock;
-                fin.bedrockOffhandParity = f.live && f.live->BedrockOffhandParity();
+                fin.bedrockOffhandParity = f.live && f.live->Carried().offhandParity;
                 if (fin.replay)
                     fin.time = replayCtl.TimeMs() / 1000.0;
                 fin.dt = fin.replay ? replayStudio.ActorFrameDelta() : fin.paused ? 0.0f : dt;

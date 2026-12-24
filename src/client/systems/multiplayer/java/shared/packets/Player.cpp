@@ -169,7 +169,7 @@ namespace perlin {
             if (!in.ok)
                 return false;
             if (slot >= 0 && slot < 9) {
-                game.inventory.selected = slot;
+                game.Carried().inventory.selected = slot;
             }
             return true;
         }
@@ -269,16 +269,16 @@ namespace perlin {
         // hotbar slot 0, a new player container, default attributes and no vehicle. The
         // controller (and the hotbar slot it last reported) is kept.
         {
-            const bool wasOpen = game.inventoryWindow.open || play.inventory.window;
+            const bool wasOpen = game.Carried().window.open || play.inventory.window;
             game.javaInventory.ResetWindow();
             play.inventory.ResetPlayer();
             play.creativeSnapshot = {};
-            game.inventory.selected = 0;
+            game.Carried().inventory.selected = 0;
             play.slotViewCache = {};
             game.javaInventory.SyncInventory();
             play.serverClosed = wasOpen;
             game.Player().activeEffects.clear();
-            game.cooldowns.running.Clear();
+            game.Cooldowns().running.Clear();
             game.Player().vitals.maxHealth = 20;
         }
         game.Player().ownAttributes["minecraft:movement"] = 0.1f;

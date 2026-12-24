@@ -31,6 +31,10 @@ namespace perlin::inventory {
     inline constexpr int kWorkbenchGridSlot = 32;
     inline constexpr int kCreatedItemSlot = 50;
 
+    constexpr bool IsCraftAddr(int address) {
+        return (address >= kCraft0 && address < kOutput) || (address >= kWork0 && address < kPlayerSlots);
+    }
+
     constexpr int CraftingInputAddress(int slot) {
         constexpr int workbenchCells = kPlayerSlots - kWork0;
         if (slot >= kPersonalGridSlot && slot < kWorkbenchGridSlot)

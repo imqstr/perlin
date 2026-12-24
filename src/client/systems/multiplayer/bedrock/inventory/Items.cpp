@@ -171,9 +171,9 @@ namespace perlin {
         const auto name = itemNames.find(item.networkId);
         if (name == itemNames.end())
             return false;
-        const auto* cooldown = game.cooldowns.find(name->second);
+        const auto* cooldown = game.Cooldowns().find(name->second);
         return cooldown && (!action || cooldown->type == *action) &&
-               game.cooldowns.running.Active(cooldown->category);
+               game.Cooldowns().running.Active(cooldown->category);
     }
 
     void bedrock::InventoryState::ResetRevisions() {

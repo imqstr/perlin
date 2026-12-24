@@ -246,7 +246,7 @@ namespace perlin::selftest {
             rig.Inject(packet);
             t.Check(rig.encoded,
                     "the creative registry/catalog fixtures fully encode for the selected profile");
-            const auto catalog = rig.session.Creative();
+            const auto catalog = rig.session.Carried().creative;
             t.Check(catalog.items.size() == 8 && catalog.groups.size() == 5 &&
                         catalog.items[0].entryId == 5003 && catalog.items[4].entryId == 41,
                     "received creative catalog retains group order, entry order and original network IDs");
@@ -271,7 +271,7 @@ namespace perlin::selftest {
             const size_t before = rig.sends;
             rig.Click(0);
             t.Check(rig.inventory.creative.expandedGroups.contains(0) && rig.sends == before &&
-                        rig.session.GetInventory().cursor.Empty(),
+                        rig.session.Carried().inventory.cursor.Empty(),
                     "clicking a collapsed group expands the real inventory UI without an inventory request");
             rig.Click(0);
             t.Check(!rig.inventory.creative.expandedGroups.contains(0) && rig.sends == before,
@@ -283,8 +283,8 @@ namespace perlin::selftest {
                             proto::ItemStackRequestActionsEntryTypeId::CraftCreative &&
                         rig.requests[0].actions[0].itemId == 41,
                     "clicking a projected child sends its original noncontiguous creative entry ID");
-            t.Check(rig.session.GetInventory().cursor.customName == "Variant B" &&
-                        rig.session.GetInventory().cursor.count == 1,
+            t.Check(rig.session.Carried().inventory.cursor.customName == "Variant B" &&
+                        rig.session.Carried().inventory.cursor.count == 1,
                     "creative selection installs the chosen metadata variant on the cursor");
             rig.AckLatest();
             rig.session.Inventory().ClickSlot(0, false);
@@ -306,14 +306,15 @@ namespace perlin::selftest {
             }
             auto malformed = net::Encode(packet);
             malformed.pop_back();
-            const uint32_t version = rig.session.CreativeVersion();
+            const uint32_t version = rig.session.Carried().creative.version;
             rig.session.InjectIncoming(packet.kId, malformed);
-            t.Equal(rig.session.CreativeVersion(), version,
+            t.Equal(rig.session.Carried().creative.version, version,
                     "a truncated creative packet cannot replace the catalog snapshot");
             proto::CreativeContentPacket empty;
             rig.Inject(empty);
             rig.Update();
-            t.Check(rig.session.Creative().items.empty() && rig.inventory.creative.expandedGroups.empty(),
+            t.Check(rig.session.Carried().creative.items.empty() &&
+                        rig.inventory.creative.expandedGroups.empty(),
                     "catalog replacement drops obsolete entries and expansion indexes");
         }
         {

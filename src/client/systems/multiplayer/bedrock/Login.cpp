@@ -390,7 +390,7 @@ namespace perlin {
         game.ResetSessionItems();
         game.Player().ResetEffects();
         game.Movement().serverMotions.clear();
-        game.cooldowns.definitions.clear();
+        game.Cooldowns().definitions.clear();
         game.inventoryState.itemNames.clear();
         game.ResetCreativeCatalog();
 

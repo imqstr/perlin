@@ -30,7 +30,7 @@ namespace perlin {
         if (addr < 0 || addr >= inventory::kTotal || addr == inventory::kCursor)
             return;
         Enqueue([this, addr, right](ItemStackRequest& request) {
-            if (!ContainerSlotAvailable(game.inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
                 return false;
             InventoryMover mover{*this, request};
             auto& slotItem = Info(addr);
@@ -47,21 +47,21 @@ namespace perlin {
                 const session::ItemStackInfo outInfo = slotItem;
                 const ItemV4 outRaw = slotRaw;
                 mover.CraftPrelude(outInfo, outRaw, recipes[static_cast<size_t>(craftedRecipe)].netId,
-                                   game.inventoryWindow.workbenchOpen);
+                                   game.Carried().window.workbenchOpen);
                 mover.SetRequestOutput(outInfo, outRaw);
                 const bool moved = mover.Move(inventory::kOutput, inventory::kCursor, outInfo.count);
                 RecomputeOutput();
                 return moved;
             }
             const bool cursorEmpty = cursor.Empty(), slotEmpty = slotItem.Empty();
-            if (game.inventory.furnaceKind >= 0 && addr == kFurnaceOutput && !cursorEmpty &&
+            if (game.Carried().inventory.furnaceKind >= 0 && addr == kFurnaceOutput && !cursorEmpty &&
                 (slotEmpty || !SameStack(slotRaw, cursorRaw)))
                 return false;
             if (!cursorEmpty) {
                 if (addr >= inventory::kArmor0 && addr < inventory::kOffhand &&
                     ArmorSlotOf(cursor.name) != addr - inventory::kArmor0)
                     return false;
-                if (addr == inventory::kOffhand && !OffhandAllowed(cursor.name, game.BedrockOffhandParity()))
+                if (addr == inventory::kOffhand && !OffhandAllowed(cursor.name, game.Carried().offhandParity))
                     return false;
                 if (addr == inventory::kHorse0 && !cursor.name.contains("saddle"))
                     return false;
@@ -89,7 +89,7 @@ namespace perlin {
                     return false;
                 mover.Move(inventory::kCursor, addr, count);
             }
-            if (game.IsCraftAddr(addr))
+            if (inventory::IsCraftAddr(addr))
                 RecomputeOutput();
             return !request.actions.empty();
         });
@@ -99,9 +99,9 @@ namespace perlin {
         if (addr < 0 || addr >= inventory::kTotal || addr == inventory::kCursor)
             return;
         Enqueue([this, addr](ItemStackRequest& request) {
-            auto& slots = game.inventory;
+            auto& slots = game.Carried().inventory;
 
-            if (!ContainerSlotAvailable(game.inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
                 return false;
             InventoryMover mover{*this, request};
             auto& slotItem = Info(addr);
@@ -125,8 +125,8 @@ namespace perlin {
                 // Perlite accepts up to 64 recipe executions in one request. A
                 // normal crafting-grid stack also holds at most 64 ingredients.
                 int crafts = std::min(kMaxCraftsPerRequest, room / outInfo.count);
-                for (int i = 0; i < (game.inventoryWindow.workbenchOpen ? 9 : 4); ++i) {
-                    const int input = CraftGridAddress(game.inventoryWindow.workbenchOpen, i);
+                for (int i = 0; i < (game.Carried().window.workbenchOpen ? 9 : 4); ++i) {
+                    const int input = CraftGridAddress(game.Carried().window.workbenchOpen, i);
                     const auto& stack = Info(input);
                     if (!stack.Empty()) {
                         const auto& raw = Raw(input);
@@ -138,7 +138,7 @@ namespace perlin {
                 if (crafts == 0)
                     return false;
                 mover.CraftPrelude(outInfo, outRaw, recipes[static_cast<size_t>(craftedRecipe)].netId,
-                                   game.inventoryWindow.workbenchOpen, static_cast<uint8_t>(crafts));
+                                   game.Carried().window.workbenchOpen, static_cast<uint8_t>(crafts));
                 outInfo.count *= crafts;
                 outRaw.count = static_cast<uint16_t>(outInfo.count);
                 mover.SetRequestOutput(outInfo, outRaw);
@@ -187,7 +187,7 @@ namespace perlin {
             } else {
                 ok = mover.QuickMove(addr, mainThenHotbar);
             }
-            if (game.IsCraftAddr(addr))
+            if (inventory::IsCraftAddr(addr))
                 RecomputeOutput();
             return ok;
         });
@@ -197,7 +197,7 @@ namespace perlin {
         if (addr < inventory::kChest0 || addr >= inventory::kTotal)
             return;
         Enqueue([this, addr](ItemStackRequest& request) {
-            if (!ContainerSlotAvailable(game.inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
                 return false;
             InventoryMover mover{*this, request};
             return mover.QuickMove(addr, {kHotbarRange, kMainRange}, 1);
@@ -208,7 +208,7 @@ namespace perlin {
         if (slot < 0 || slot >= inventory::kHotbarCount)
             return false;
         MobEquipmentPacket packet;
-        game.inventory.selected = slot;
+        game.Carried().inventory.selected = slot;
         packet.item = inventoryRaw[slot];
         // The client builds this descriptor from the held stack without its net ID.
         packet.item.hasStackId = false;
@@ -225,7 +225,7 @@ namespace perlin {
             hotbar >= inventory::kHotbarCount || addr == hotbar)
             return;
         Enqueue([this, addr, hotbar](ItemStackRequest& request) {
-            if (!ContainerSlotAvailable(game.inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
                 return false;
             InventoryMover mover{*this, request};
             const session::ItemStackInfo addressItem = Info(addr), hotbarItem = Info(hotbar);
@@ -242,7 +242,7 @@ namespace perlin {
                 const session::ItemStackInfo outInfo = addressItem;
                 ItemV4 outRaw = Raw(addr);
                 mover.CraftPrelude(outInfo, outRaw, recipes[static_cast<size_t>(craftedRecipe)].netId,
-                                   game.inventoryWindow.workbenchOpen);
+                                   game.Carried().window.workbenchOpen);
                 mover.SetRequestOutput(outInfo, outRaw);
                 const bool ok = mover.QuickMove(inventory::kOutput, {{hotbar, hotbar}});
                 mover.ClearRequestOutput();
@@ -255,12 +255,12 @@ namespace perlin {
                 if (addr >= inventory::kArmor0 && addr < inventory::kOffhand)
                     return ArmorSlotOf(item.name) == addr - inventory::kArmor0;
                 if (addr == inventory::kOffhand)
-                    return OffhandAllowed(item.name, game.BedrockOffhandParity());
+                    return OffhandAllowed(item.name, game.Carried().offhandParity);
                 if (addr == inventory::kHorse0)
                     return item.name.contains("saddle");
                 if (addr == inventory::kHorse0 + 1)
                     return item.name.contains("horse_armor") || item.name.contains("carpet");
-                if (game.inventory.furnaceKind >= 0 && addr == kFurnaceOutput)
+                if (game.Carried().inventory.furnaceKind >= 0 && addr == kFurnaceOutput)
                     return false;
                 return true;
             };
@@ -272,7 +272,7 @@ namespace perlin {
                 mover.Move(hotbar, addr, hotbarItem.count);
             else
                 mover.Swap(hotbar, addr);
-            if (game.IsCraftAddr(addr))
+            if (inventory::IsCraftAddr(addr))
                 RecomputeOutput();
             return true;
         });
@@ -283,14 +283,14 @@ namespace perlin {
             addr == inventory::kCursor || addr == inventory::kOutput)
             return;
         Enqueue([this, addr](ItemStackRequest& request) {
-            if (!ContainerSlotAvailable(game.inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
                 return false;
             InventoryMover mover{*this, request};
             const auto& slotItem = Info(addr);
             const auto& offhandItem = Info(inventory::kOffhand);
             if (slotItem.Empty() && offhandItem.Empty())
                 return false;
-            if (!slotItem.Empty() && !OffhandAllowed(slotItem.name, game.BedrockOffhandParity()))
+            if (!slotItem.Empty() && !OffhandAllowed(slotItem.name, game.Carried().offhandParity))
                 return false;
             if (!offhandItem.Empty() && addr >= inventory::kArmor0 && addr < inventory::kOffhand &&
                 ArmorSlotOf(offhandItem.name) != addr - inventory::kArmor0)
@@ -299,11 +299,11 @@ namespace perlin {
                 ((addr == inventory::kHorse0 && !offhandItem.name.contains("saddle")) ||
                  (addr == inventory::kHorse0 + 1 && !offhandItem.name.contains("horse_armor") &&
                   !offhandItem.name.contains("carpet")) ||
-                 (game.inventory.furnaceKind >= 0 && addr == kFurnaceOutput)))
+                 (game.Carried().inventory.furnaceKind >= 0 && addr == kFurnaceOutput)))
                 return false;
             if (!mover.Swap(addr, inventory::kOffhand))
                 return false;
-            if (game.IsCraftAddr(addr))
+            if (inventory::IsCraftAddr(addr))
                 RecomputeOutput();
             return true;
         });
@@ -311,7 +311,7 @@ namespace perlin {
 
     void bedrock::InventoryState::SwapOffhand() {
         int slot = 0;
-        slot = std::clamp(game.inventory.selected, 0, inventory::kHotbarCount - 1);
+        slot = std::clamp(game.Carried().inventory.selected, 0, inventory::kHotbarCount - 1);
         SwapOffhand(slot);
     }
 
@@ -326,19 +326,19 @@ namespace perlin {
             if (address < 0 || (address >= inventory::kPlayerSlots && address < inventory::kChest0) ||
                 address >= inventory::kTotal || address == inventory::kCursor ||
                 address == inventory::kOutput ||
-                !ContainerSlotAvailable(game.inventory, address, legacyInventory))
+                !ContainerSlotAvailable(game.Carried().inventory, address, legacyInventory))
                 continue;
             if (address >= inventory::kArmor0 && address < inventory::kOffhand &&
                 ArmorSlotOf(cursor.name) != address - inventory::kArmor0)
                 continue;
-            if (address == inventory::kOffhand && !OffhandAllowed(cursor.name, game.BedrockOffhandParity()))
+            if (address == inventory::kOffhand && !OffhandAllowed(cursor.name, game.Carried().offhandParity))
                 continue;
             if (!Info(address).Empty() && !SameStack(Raw(address), cursorRaw))
                 continue;
             if (address >= inventory::kChest0 &&
-                (!(game.inventory.chestOpen || game.inventory.furnaceKind >= 0) ||
-                 address - inventory::kChest0 >= game.inventory.chestSlots ||
-                 (game.inventory.furnaceKind >= 0 && address == kFurnaceOutput)))
+                (!(game.Carried().inventory.chestOpen || game.Carried().inventory.furnaceKind >= 0) ||
+                 address - inventory::kChest0 >= game.Carried().inventory.chestSlots ||
+                 (game.Carried().inventory.furnaceKind >= 0 && address == kFurnaceOutput)))
                 continue;
             if (std::ranges::find(plan.targets, address) == plan.targets.end())
                 plan.targets.push_back(address);
@@ -361,7 +361,7 @@ namespace perlin {
         InventoryMover mover{*this, request};
         if (count <= 0 || !mover.Move(inventory::kCursor, address, count))
             return false;
-        if (game.IsCraftAddr(address))
+        if (inventory::IsCraftAddr(address))
             RecomputeOutput();
         return true;
     }

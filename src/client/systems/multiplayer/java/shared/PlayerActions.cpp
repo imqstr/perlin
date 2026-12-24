@@ -147,7 +147,7 @@ namespace perlin {
     // from the slot last reported, including after the server moved the selection with S09.
     void java::PlayerActions::SyncHeldItem() {
         int selected;
-        selected = std::clamp(game.inventory.selected, 0, 8);
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
         if (selected == game.javaPlay.sentHeldSlot)
             return;
         java::Writer p;

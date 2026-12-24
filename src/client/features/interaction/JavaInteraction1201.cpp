@@ -96,7 +96,8 @@ namespace perlin::interaction {
 
             Use useOn(java::GameSession& live, const java::Slot& held, const BlockUse& use,
                       bool offhand) override {
-                if (java::v763::SlotName(held) == brush && mayBuild(live) && !live.ItemUseOnCooldown(brush)) {
+                if (java::v763::SlotName(held) == brush && mayBuild(live) &&
+                    !live.Cooldowns().UseOnCooldown(brush)) {
                     beginTimedUse(live, offhand);
                     return Use::Held;
                 }
@@ -151,7 +152,7 @@ namespace perlin::interaction {
                 const int elapsed = hands.HeldItemUseTicks();
                 if (aim.kind != AimHit::Kind::Block || elapsed > use.duration) {
                     hands.StopItemUse();
-                    live.SetUseOffhand(false);
+                    live.Carried().useOffhand = false;
                     return;
                 }
                 const glm::ivec3 at(aim.bx, aim.by, aim.bz);
@@ -225,7 +226,7 @@ namespace perlin::interaction {
                     return false;
                 }
                 const auto name = java::v763::SlotName(held);
-                if (live.ItemUseOnCooldown(name)) {
+                if (live.Cooldowns().UseOnCooldown(name)) {
                     return false;
                 }
                 const auto context = useContext(live, name, offhand);

@@ -80,7 +80,7 @@ namespace perlin {
     }
 
     void bedrock::Session::ResetNegotiation() {
-        game.previewOffhand = false;
+        game.Carried().offhandParity = false;
         cacheStatusSent = false;
         packsCompletedSent = false;
         terrainProgressAt = {};
@@ -413,7 +413,7 @@ namespace perlin {
                     offhandParity |= offhand::IsParityExperiment(experiment.name);
                 }
             }
-            game.previewOffhand = offhandParity;
+            game.Carried().offhandParity = offhandParity;
             Log("bedrock", "offhand parity={}", offhandParity);
             Log("bedrock", "client_side_generation={} (requested chunk radius {}, max view distance {})",
                 (world.clientGen ? "true" : "false"), loading.chunkRadius, loading.maxViewDistance);

@@ -15,7 +15,7 @@ namespace perlin::worldview {
 
         const hand::Rules& HandRulesOf(const GameSession& session) {
             if (session.gameEdition() == SessionEdition::Bedrock)
-                return session.BedrockOffhandParity() ? hand::bedrockTwoHandsRules : hand::bedrockRules;
+                return session.Carried().offhandParity ? hand::bedrockTwoHandsRules : hand::bedrockRules;
             return session.Rules().offhand ? hand::javaTwoHandsRules : hand::java189Rules;
         }
     }
@@ -40,7 +40,7 @@ namespace perlin::worldview {
             handIn.rules = &HandRulesOf(*live);
             handIn.attackStrength =
                 live->Rules().attackCooldown ? java::Of(*live).javaPlayer.AttackStrength(1.0f) : 1.0f;
-            handIn.useOff = live->UsingOffhand();
+            handIn.useOff = live->Carried().useOffhand;
             handIn.useTicks = heldItemTicks ? heldItemTicks() : -1;
             for (const auto& fx : live->Player().EffectsAt(live->Movement().LastAuthTick())) {
                 if (fx.id == 3 || fx.id == 26)

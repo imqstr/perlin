@@ -249,7 +249,7 @@ namespace perlin {
         packet.transaction.transactionType = proto::TransactionTransactionType::ItemUse;
         proto::TransactionUseItem use;
         int selected = 0;
-        selected = std::clamp(game.inventory.selected, 0, 8);
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
         use.heldItem = game.inventoryState.inventoryRaw[selected];
         use.actionType = proto::TransactionUseItemActionType::BreakBlock;
         use.triggerType = proto::TransactionUseItemTriggerType::PlayerInput;
