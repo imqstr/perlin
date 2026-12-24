@@ -1,15 +1,15 @@
-#include "client/systems/renderer/gpu/DepthClearPolicy.hpp"
-#include "client/systems/renderer/gpu/DynamicLightBound.hpp"
-#include "client/systems/renderer/gpu/UiTexturePolicy.hpp"
-#include "client/systems/renderer/gpu/DirectDrawOffsets.hpp"
+#include "client/systems/renderer/gpu/passes/DepthClearPolicy.hpp"
+#include "client/systems/renderer/gpu/passes/DynamicLightBound.hpp"
+#include "client/systems/renderer/gpu/passes/UiTexturePolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/DirectDrawOffsets.hpp"
 #include <thread>
-#include "client/systems/renderer/gpu/InstanceCoalescing.hpp"
+#include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
 #include <chrono>
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
-#include "client/systems/renderer/gpu/QueueOverlapPolicy.hpp"
-#include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
+#include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 #include "util/GraphicsDebugger.hpp"
 
 #include "client/systems/config/Options.hpp"
@@ -154,7 +154,7 @@ namespace perlin {
     }
 
     bool RenderContext_rhi::CreateStaticResources() {
-        if (features.On(gpu::GpuFeatures::GpuCull) && !terrain.Ready()) {
+        if (UseMultiDraw() && features.On(gpu::GpuFeatures::GpuCull) && !terrain.Ready()) {
             if (terrain.Init(gpu, meshes)) {
                 Log("render", "terrain is gpu-driven (compute culling, indirect count draws)");
             } else {
@@ -165,7 +165,7 @@ namespace perlin {
         }
         // Prefer compact-count terrain. Only allocate the fixed-slot fallback when
         // counted terrain is unavailable; do not pay for both buffers on every GPU.
-        if (!terrain.Ready() && !PERLIN_ENV("PERLIN_NO_GPU_CULL") && !fixedCull.Ready() &&
+        if (UseMultiDraw() && !terrain.Ready() && !PERLIN_ENV("PERLIN_NO_GPU_CULL") && !fixedCull.Ready() &&
             gpu::SafeModeLevel().load() == 0 && gpu.Caps().adapter.type != conduit::adapter_type::cpu) {
             if (!fixedCull.Init(gpu))
                 fixedCull.Shutdown();
@@ -246,7 +246,16 @@ namespace perlin {
             return false;
         const std::vector<uint8_t> blank(kLightmapBytes, 0);
         gpu.WriteTexture(lightmap.handle, 0, 0, 0, kLightmapSize, kLightmapSize, blank.data());
-        return CreateScreenTargets();
+        if (!CreateScreenTargets())
+            return false;
+        // Both native compute pipelines can compile synchronously on first use.
+        // Keep that cost out of the first player draw and its end-frame submission.
+        if (!offscreen &&
+            (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan ||
+             gpu.Api() == conduit::api::metal) &&
+            EnsureSkinning())
+            EnsureSkinBatch();
+        return true;
     }
 
     void RenderContext_rhi::DestroyStaticResources() {

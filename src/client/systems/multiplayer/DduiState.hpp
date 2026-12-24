@@ -22,7 +22,6 @@ namespace perlin::ui {
         std::string StoreName() const;
     };
     // A data store property is versioned separately from each scalar path.
-    // The caller serializes network and render-thread accesses.
     class DduiState {
     public:
         struct Version {

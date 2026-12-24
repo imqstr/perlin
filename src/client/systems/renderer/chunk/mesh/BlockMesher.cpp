@@ -92,6 +92,7 @@ namespace perlin::mesh_detail {
         facts.known = true;
         facts.redstone = TexHas(tex, "redstone_dust");
         facts.bamboo = tex.contains("bamboo_leaf") || tex.contains("bamboo_small_leaf");
+        facts.grass = IsGrassTintTexture(tex);
         facts.hash = std::hash<std::string>()(tex);
     }
 
@@ -104,6 +105,39 @@ namespace perlin::mesh_detail {
             Learn(textures[index], f);
         return f;
     }
+
+    const BlockMesher::TexFacts& BlockMesher::NameFacts(const std::string& tex) {
+        TexFacts& facts = nameFacts[&tex];
+        if (!facts.known)
+            Learn(tex, facts);
+        return facts;
+    }
+
+    const BlockMesher::TileFacts& BlockMesher::FactsOfTile(int tile) {
+        TileFacts& facts = tileFacts[tile];
+        if (!facts.known) {
+            facts.path = library->TilePathOf(tile);
+            Learn(facts.path, facts);
+        }
+        return facts;
+    }
+
+    bool BlockMesher::GrassTinted(const BlockCtx& blk, const TexFacts& facts, int tile) {
+        return blk.gi->grassPlant || facts.grass || (library && FactsOfTile(tile).grass);
+    }
+
+    bool BlockMesher::OneBiomeInRow(int y) {
+        constexpr size_t kRow = static_cast<size_t>(kBiomeWidth) * kBiomeWidth;
+        if (oneBiomeRows.empty())
+            oneBiomeRows.resize(static_cast<size_t>(cache.yRows), -1);
+        int8_t& known = oneBiomeRows[static_cast<size_t>(y - cache.yBase)];
+        if (known < 0) {
+            const uint8_t* row = &cache.biome[static_cast<size_t>(y - cache.yBase) * kRow];
+            known = std::memcmp(row, row + 1, kRow - 1) == 0;
+        }
+        return known != 0;
+    }
+
     const std::string kPlainsName = "minecraft:plains";
 
     std::array<int, 2> BlockMesher::Sample(int lx, int ly, int lz) const {
@@ -130,16 +164,17 @@ namespace perlin::mesh_detail {
     std::array<float, 4> BlockMesher::BiomeTintForRaw(const BlockCtx& blk, const std::string& biomeName,
                                                       const std::string& tex, int tile, bool isTop) {
         const BlockAppearance* app = blk.app;
+        const bool bedrock = UsesBedrockStyle(terrainLighting);
         (void)isTop;
         if (app && (blk.gi->grassPlant || IsGrassTintTexture(tex) ||
                     (library && IsGrassTintTexture(library->TilePathOf(tile)))))
-            return GrassTint(haveTints ? tints->Grass(biomeName) : BiomeTints::kDefaultGrass);
+            return GrassTint(haveTints ? tints->Grass(biomeName, 0, 0, bedrock) : BiomeTints::kDefaultGrass);
         if (app && (TexHas(tex, "leaf") || TexHas(tex, "leaves") || TexHas(tex, "vine") ||
                     TexHas(app->texTop, "leaves") || TexHas(app->texTop, "leaf"))) {
             const auto kind = blk.gi->foliage;
             if (kind != FoliageTintKind::Other) {
-                const auto c =
-                    haveTints ? tints->FoliageFor(kind, biomeName) : JavaFoliageFallback(kind, biomeName);
+                const auto c = haveTints ? tints->FoliageFor(kind, biomeName, bedrock)
+                                         : JavaFoliageFallback(kind, biomeName);
                 return {c[0], c[1], c[2], 1};
             }
         }
@@ -152,30 +187,30 @@ namespace perlin::mesh_detail {
         if (IsLavaTex(tex))
             return {1, 1, 1, 1};
         if (TexHas(tex, "leaf_litter")) {
-            const auto c = tints->DryFoliage(biomeName);
+            const auto c = tints->DryFoliage(biomeName, bedrock);
             return {c[0], c[1], c[2], 1};
         }
         if (library && library->SaturationOf(tile) > 0.25f)
             return {1, 1, 1, 1};
         if (TexHas(tex, "vine") && !TexHas(tex, "cave_vines") && !TexHas(tex, "twisting") &&
             !TexHas(tex, "weeping")) {
-            auto c = tints->Foliage(biomeName);
+            auto c = tints->Foliage(biomeName, bedrock);
             return {c[0], c[1], c[2], 1};
         }
         if (TexHas(tex, "leaves") || TexHas(tex, "leaf")) {
             if (TexHas(tex, "birch")) {
-                const auto c = TintRgb(kJavaBirch);
+                const auto c = tints->FoliageFor(FoliageTintKind::Birch, biomeName, bedrock);
                 return {c[0], c[1], c[2], 1};
             }
             if (TexHas(tex, "spruce") || TexHas(tex, "evergreen")) {
-                const auto c = TintRgb(kJavaEvergreen);
+                const auto c = tints->FoliageFor(FoliageTintKind::Evergreen, biomeName, bedrock);
                 return {c[0], c[1], c[2], 1};
             }
-            auto c = tints->Foliage(biomeName);
+            auto c = tints->Foliage(biomeName, bedrock);
             return {c[0], c[1], c[2], 1};
         }
         if (app->useCarriedColor) {
-            auto c = tints->Foliage(biomeName);
+            auto c = tints->Foliage(biomeName, bedrock);
             return {c[0], c[1], c[2], 1};
         }
         return {app->tintR, app->tintG, app->tintB, 0};
@@ -240,7 +275,7 @@ namespace perlin::mesh_detail {
             std::string& name = biomeNames[biome->id];
             if (name.empty())
                 name = tints->NameForId(biome->id);
-            const auto tint = tints->Grass(name, baseX + x, baseZ + z);
+            const auto tint = tints->Grass(name, baseX + x, baseZ + z, UsesBedrockStyle(terrainLighting));
             const float weight = static_cast<float>(biome->count) / 27.0f;
             for (int c = 0; c < 3; ++c)
                 color[c] += tint[c] * weight;
@@ -249,16 +284,50 @@ namespace perlin::mesh_detail {
         return color;
     }
 
+    bool BlockMesher::LevelGrass(int gy) {
+        GrassLevel& level = grassLevels[cache.GrassBiomeIndex(kGrassBiomeMin, gy, kGrassBiomeMin) /
+                                        static_cast<size_t>(kGrassBiomeRow)];
+        if (level.even < 0) {
+            level.even = 1;
+            for (int y = gy - 2 * kGrassBiomeStep; y <= gy + 2 * kGrassBiomeStep; y += kGrassBiomeStep) {
+                const uint8_t* row =
+                    &cache.grassBiomes[cache.GrassBiomeIndex(kGrassBiomeMin, y, kGrassBiomeMin)];
+                if (std::memcmp(row, row + 1, kGrassBiomeRow - 1) != 0 ||
+                    tints->GrassVariesWithPosition(tints->NameForId(*row), UsesBedrockStyle(terrainLighting)))
+                    level.even = 0;
+            }
+        }
+        return level.even == 1;
+    }
+
     std::array<float, 4> BlockMesher::BlendGrassTint(int x, int y, int z) {
-        if (grassAnchorTints.empty())
+        if (grassAnchorTints.empty()) {
             grassAnchorTints.resize(cache.grassBiomes.size());
+            grassLevels.resize(cache.grassBiomes.size() / kGrassBiomeRow + 1);
+        }
         // Bedrock truncates the signed offset from the subchunk center when snapping to the grid.
         const auto snap = [](int coord) {
             const int center = (coord & ~15) + 8;
             return center + (coord - center) / kGrassBiomeStep * kGrassBiomeStep;
         };
         const int gx = snap(x), gy = snap(y), gz = snap(z);
-        const auto& samples = GrassBlendSamples(x - gx, y - gy, z - gz);
+        if (!LevelGrass(gy))
+            return SumGrassTint(gx, gy, gz, x - gx, y - gy, z - gz);
+        auto& known = grassLevels[cache.GrassBiomeIndex(kGrassBiomeMin, gy, kGrassBiomeMin) /
+                                  static_cast<size_t>(kGrassBiomeRow)]
+                          .tints;
+        if (!known)
+            known = std::make_unique<GrassOffsets>();
+        const int offset = ((x - gx + kGrassReach) * kGrassOffsets + y - gy + kGrassReach) * kGrassOffsets +
+                           z - gz + kGrassReach;
+        auto& tint = (*known)[static_cast<size_t>(offset)];
+        if (!tint)
+            tint = SumGrassTint(gx, gy, gz, x - gx, y - gy, z - gz);
+        return *tint;
+    }
+
+    std::array<float, 4> BlockMesher::SumGrassTint(int gx, int gy, int gz, int dx, int dy, int dz) {
+        const auto& samples = GrassBlendSamples(dx, dy, dz);
         std::array<float, 3> color{};
         float weightSum = 0.0f;
         for (const auto& sample : samples) {
@@ -272,30 +341,40 @@ namespace perlin::mesh_detail {
         return GrassTint(color);
     }
 
+    BlockMesher::KnownBlock& BlockMesher::Known(uint16_t id) {
+        KnownBlock& known = knownBlocks[id % knownBlocks.size()];
+        if (!known.ready || known.id != id)
+            known = {.id = id,
+                     .ready = true,
+                     .door = IsDoorId(id),
+                     .geometry = &GeomFor(id),
+                     .app = textured ? LookupApp(library, id) : nullptr,
+                     .model = textured ? ModelFor(library, id) : nullptr};
+        return known;
+    }
+
     std::array<float, 4> BlockMesher::BiomeTintFor(BlockCtx& blk, const std::string& tex, int tile,
-                                                   bool isTop, const TexFacts* facts) {
+                                                   bool isTop) {
+        return BiomeTintFor(blk, tex, tile, isTop, NameFacts(tex));
+    }
+
+    std::array<float, 4> BlockMesher::BiomeTintFor(BlockCtx& blk, const std::string& tex, int tile,
+                                                   bool isTop, const TexFacts& facts) {
         const int x = blk.x, y = blk.y, z = blk.z;
         const uint16_t id = blk.id;
         const BlockAppearance* app = blk.app;
-        TexFacts learned;
-        if (!facts) {
-            Learn(tex, learned);
-            facts = &learned;
-        }
-        if (facts->redstone) {
+        if (facts.redstone) {
             const float f =
-                static_cast<float>(BlockPalette::Instance().StateInt(id, "redstone_signal", 0)) / 15.0f;
+                static_cast<float>(BlockRegistry::Instance().StateInt(id, "redstone_signal", 0)) / 15.0f;
             return {f * 0.6f + (f > 0.0f ? 0.4f : 0.3f), std::clamp(f * f * 0.7f - 0.5f, 0.0f, 1.0f),
                     std::clamp(f * f * 0.6f - 0.7f, 0.0f, 1.0f), 1.0f};
         }
-        if (!cache.grassBiomes.empty() && app && blk.gi->grass &&
-            (blk.gi->grassPlant || IsGrassTintTexture(tex) ||
-             (library && IsGrassTintTexture(library->TilePathOf(tile))))) {
+        if (!cache.grassBiomes.empty() && app && blk.gi->grass && GrassTinted(blk, facts, tile)) {
             if (!blk.grassTint)
                 blk.grassTint = BlendGrassTint(x, y, z);
             return *blk.grassTint;
         }
-        const size_t texHash = facts->hash;
+        const size_t texHash = facts.hash;
         std::optional<bool> grassTexture;
         const auto grassAt = [&](int biome, int sx, int sz) -> const std::array<float, 4>* {
             if (!haveTints || !app)
@@ -305,19 +384,19 @@ namespace perlin::mesh_detail {
             if (!varies) {
                 if (name.empty())
                     name = tints->NameForId(biome);
-                varies = tints->GrassVariesWithPosition(name) ? 1 : -1;
+                varies = tints->GrassVariesWithPosition(name, UsesBedrockStyle(terrainLighting)) ? 1 : -1;
             }
             if (varies < 0)
                 return nullptr;
             if (!grassTexture.has_value())
-                grassTexture = blk.gi->grassPlant || IsGrassTintTexture(tex) ||
-                               (library && IsGrassTintTexture(library->TilePathOf(tile)));
+                grassTexture = GrassTinted(blk, facts, tile);
             if (!*grassTexture)
                 return nullptr;
             // Every biome selecting the swamp map shares the same position-only sample.
             auto& tint = swampGrass[BlockCache::BiomeColumn(sx, sz)];
             if (!tint)
-                tint = GrassTint(tints->Grass(name, baseX + sx, baseZ + sz));
+                tint =
+                    GrassTint(tints->Grass(name, baseX + sx, baseZ + sz, UsesBedrockStyle(terrainLighting)));
             return &*tint;
         };
         std::array<float, 4> sum{0, 0, 0, 0};
@@ -326,8 +405,9 @@ namespace perlin::mesh_detail {
         if (blk.blockUniform < 0) {
             blk.blockCentre = cache.Biome(x, y, z);
             blk.blockUniform = 1;
-            for (int dz = -kBiomeBlendRadius; dz <= kBiomeBlendRadius && blk.blockUniform; dz++)
-                for (int dx = -kBiomeBlendRadius; dx <= kBiomeBlendRadius; dx++)
+            const int reach = OneBiomeInRow(y) ? 0 : kBiomeBlendRadius;
+            for (int dz = -reach; dz <= reach && blk.blockUniform; dz++)
+                for (int dx = -reach; dx <= reach; dx++)
                     if (cache.Biome(x + dx, y, z + dz) != blk.blockCentre) {
                         blk.blockUniform = 0;
                         break;
@@ -391,7 +471,7 @@ namespace perlin::mesh_detail {
                 return;
         }
         if (pass == 0) {
-            const uint16_t here = cache.Get(x, y, z);
+            const uint16_t here = id;
             const bool column = here != 0 && SpecialKind(here) == 4;
             id = cache.Liquid(x, y, z);
             if (column && library && (id == 0 || !IsLiquidId(library, id)))
@@ -402,30 +482,34 @@ namespace perlin::mesh_detail {
         if (id == 0)
             return;
         if (pass == 1 && textured) {
-            if (SpecialKind(id) == 4)
+            const int special = SpecialKind(id);
+            if (special == 4)
                 return;
-            if (const int special = SpecialKind(id); special && special != 4) {
+            if (special) {
                 tess.AddSpecial(baseX + x, y, baseZ + z, id);
                 if (special == 1 || special == 3 || special == 5)
                     return;
             }
         }
-        if (pass == 1 && textured && !cache.legacyJava && IsDoorId(id)) {
-            const bool upperHalf = BlockPalette::Instance().StateInt(id, "upper_block_bit", 0) != 0;
-            const int oy = upperHalf ? y - 1 : y + 1;
-            if (oy >= cache.yBase && oy < cache.yBase + cache.yRows)
-                id = ResolveDoor(id, cache.Get(x, oy, z), upperHalf);
+        if (!cache.legacyJava) {
+            BlockRegistry& palette = BlockRegistry::Instance();
+            if (pass == 1 && textured && Known(id).door) {
+                const bool upperHalf = palette.StateInt(id, "upper_block_bit", 0) != 0;
+                const int oy = upperHalf ? y - 1 : y + 1;
+                if (oy >= cache.yBase && oy < cache.yBase + cache.yRows)
+                    id = ResolveDoor(id, cache.Get(x, oy, z), upperHalf);
+            }
+            if (Known(id).geometry->wall)
+                id = ResolveWall(id, palette);
         }
         tess.SetLayer(RenderLayer::Cutout);
-        const CellLight cellLight = OwnLight(x, y, z, id);
-        const BlockAppearance* app = nullptr;
-        if (textured)
-            app = LookupApp(library, id);
-        const ModelEntry* modelEntry = textured ? ModelFor(library, id) : nullptr;
+        KnownBlock& block = Known(id);
+        const BlockAppearance* app = block.app;
+        const ModelEntry* modelEntry = block.model;
         if (app && !modelEntry && (app->top | app->side | app->bottom) == 0) {
 
             if (askedFor.insert(id).second) {
-                const std::string& wantName = BlockPalette::Instance().Name(id);
+                const std::string& wantName = BlockRegistry::Instance().Name(id);
                 if (!wantName.empty() && !wantName.starts_with("minecraft:"))
                     ServerBlocks::Instance().Want(wantName, pos.x, pos.z);
             }
@@ -434,13 +518,29 @@ namespace perlin::mesh_detail {
             std::lock_guard<std::mutex> lk(logMutex);
             if (logged.insert(id).second)
                 printf("[blocks] hidden untextured block id=%u name='%s' at (%d,%d,%d)\n",
-                       static_cast<unsigned>(id), BlockPalette::Instance().Name(id).c_str(), baseX + x, y,
+                       static_cast<unsigned>(id), BlockRegistry::Instance().Name(id).c_str(), baseX + x, y,
                        baseZ + z);
             return;
         }
         float bx = static_cast<float>(baseX + x), by = static_cast<float>(y),
               bz = static_cast<float>(baseZ + z);
         tess.SetBlock(id, bx, by, bz);
+
+        const GeomInfo& gi = *block.geometry;
+        // Model faces sample their own corner lighting and biome tints. Skip the
+        // fallback block light, biome name and tile hash on this path.
+        // Use the pack's crossed planes and cell light for Bedrock plants. Keep
+        // custom geometry and the sunflower's additional head faces.
+        const bool plantCross = gi.plant != PlantPlacement::None && gi.plant != PlantPlacement::Sunflower &&
+                                UsesBedrockStyle(terrainLighting) && app && (app->side || app->top) &&
+                                (!modelEntry || !modelEntry->direct);
+        const bool scaffolding = gi.scaffolding && UsesBedrockStyle(terrainLighting) && app &&
+                                 (!modelEntry || !modelEntry->direct);
+        if (modelEntry && !plantCross && !scaffolding && !(gi.fire && app) && !gi.endPortal) {
+            BlockCtx model{x, y, z, pass, id, &block, app, modelEntry, bx, by, bz, &kPlainsName, &gi, 0};
+            EmitModel(model);
+            return;
+        }
 
         const std::string* biomeName = &kPlainsName;
         if (haveTints) {
@@ -450,10 +550,13 @@ namespace perlin::mesh_detail {
                 name = tints->NameForId(biome);
             biomeName = &name;
         }
-        const GeomInfo& gi = GeomFor(id);
         uint32_t bhash = PosHash(baseX + x, y, baseZ + z);
 
-        BlockCtx blk{x, y, z, pass, id, app, modelEntry, cellLight, bx, by, bz, biomeName, &gi, bhash};
+        BlockCtx blk{x, y, z, pass, id, &block, app, modelEntry, bx, by, bz, biomeName, &gi, bhash};
+        if (scaffolding) {
+            EmitScaffolding(blk);
+            return;
+        }
         if (gi.fire && app) {
             EmitFire(blk);
             return;
@@ -475,12 +578,16 @@ namespace perlin::mesh_detail {
             tess.AddQuad(quad, col, uv, false, 15, 15);
             return;
         }
-        if (app && !modelEntry && (gi.stair || gi.fence || gi.wall || gi.cakeBites >= 0)) {
-            EmitStairLike(blk);
+        if (gi.endGateway && app) {
+            EmitEndGateway(blk);
             return;
         }
-        if (modelEntry) {
-            EmitModel(blk);
+        if (app && gi.chorusArms) {
+            EmitChorusPlant(blk);
+            return;
+        }
+        if (app && (gi.stair || gi.fence || gi.wall || gi.cakeBites >= 0)) {
+            EmitStairLike(blk);
             return;
         }
         if (app && app->shape == BlockAppearance::Shape::Flat) {
@@ -491,7 +598,7 @@ namespace perlin::mesh_detail {
             EmitWall(blk);
             return;
         }
-        if (app && app->shape == BlockAppearance::Shape::Cross) {
+        if (plantCross || (app && app->shape == BlockAppearance::Shape::Cross)) {
             EmitCross(blk);
             return;
         }

@@ -1,37 +1,26 @@
-#include "client/features/mods/ModViews.hpp"
-#include "client/systems/config/AntiAliasing.hpp"
-#include "client/features/mods/ModsInternal.hpp"
-#include "client/systems/renderer/chunk/BlockColours.hpp"
-#include "client/systems/renderer/LevelRenderer.hpp"
-#include "client/systems/resources/ServerPacks.hpp"
-#include <filesystem>
-#include <thread>
+#include "client/screen/PauseNavigation.hpp"
 #include "client/features/mods/ModHost.hpp"
-#if PERLIN_API_REVISION >= 8
-#include <perlin/peer_api.hpp>
-#endif
-
+#include "client/features/mods/ModViews.hpp"
+#include "client/systems/bindings/KeyMapping.hpp"
+#include "client/systems/config/AntiAliasing.hpp"
 #include "client/systems/i18n/Lang.hpp"
-#include "client/systems/bindings/Keys.hpp"
 #include "client/systems/mods/ModManager.hpp"
-#include "client/systems/player/BlockDestroy.hpp"
-#include "client/systems/blocks/BlockUse.hpp"
-#include "client/systems/model/BlockEntities.hpp"
-#include "client/systems/sprites/UiAssets.hpp"
-#include "client/systems/player/Interaction.hpp"
+#include "client/systems/multiplayer/InventorySlots.hpp"
+#include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
-#include "client/systems/text/FormatCodes.hpp"
-#include "util/JsonValue.hpp"
-#include "client/systems/text/McFont.hpp"
 #include "network/Transport.hpp"
-#include "world/level/block/BlockPalette.hpp"
-#include "util/Paths.hpp"
+#include "util/JsonValue.hpp"
+#include "util/Platform.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <functional>
-#include <unordered_map>
-#include "util/Platform.hpp"
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace perlin {
     using abi::Status;
@@ -56,11 +45,11 @@ namespace perlin {
             return s.workbench ? abi::Screen::Workbench : abi::Screen::Inventory;
         if (s.pause) {
             switch (s.pauseView) {
-            case 1:
+            case pause_view::kOptions:
                 return abi::Screen::Options;
-            case 4:
+            case pause_view::kMods:
                 return abi::Screen::Mods;
-            case 5:
+            case pause_view::kWardrobe:
                 return abi::Screen::Wardrobe;
             default:
                 return abi::Screen::Pause;
@@ -109,20 +98,21 @@ namespace perlin {
             p.sneaking = deps.player.Sneaking();
             p.swimming = deps.player.Swimming();
             p.gliding = deps.player.Gliding();
-            p.eyeHeight = p.sneaking ? 1.27f : 1.62f;
-            p.selectedSlot = deps.hudState.selectedSlot;
+            p.eyeHeight = modLive ? deps.player.EyeHeight(*modLive) : 1.62f;
+            p.selectedSlot = deps.player.Equipped().selected;
             if (modLive) {
-                const GameSession::Vitals v = modLive->GetVitals();
+                const session::Vitals& v = modLive->Player().vitals;
                 p.runtimeId = modLive->Movement().RuntimeId();
-                p.name = modLive->PlayerName();
+                p.name = modLive->Connection().playerName;
                 p.flying = modLive->Player().IsFlying();
                 p.mayFly = modLive->Player().MayFly();
                 p.spectator = modLive->Spectator();
                 p.riding = modLive->Movement().RidingUid() != 0;
-                p.connected = modLive->GetState() == GameSession::State::InGame;
+                p.connected = modLive->Connection().InGame();
                 p.gameMode = static_cast<abi::GameMode>(modLive->GameType());
                 p.dimension = static_cast<abi::Dimension>(modLive->World().DimensionId());
-                p.permission = static_cast<abi::PermissionLevel>(modLive->OwnPermission());
+                p.permission = static_cast<abi::PermissionLevel>(
+                    modLive->ServerUi().Permission(modLive->Movement().SelfUid()));
                 p.walkSpeed = modLive->Player().WalkSpeed();
                 p.health = v.health;
                 p.maxHealth = v.maxHealth;
@@ -136,7 +126,7 @@ namespace perlin {
                 p.onFire = v.onFire;
             } else {
                 p.name = deps.options.playerName;
-                p.health = deps.hudState.health;
+                p.health = session::Vitals{}.health;
             }
             w.write(p);
             return Status::Ok;
@@ -145,7 +135,7 @@ namespace perlin {
         scope.Register(Op::PlayerEffects, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             if (!modLive)
                 return Status::Unavailable;
-            const auto list = modLive->GetEffects();
+            const auto list = modLive->Player().EffectsAt(modLive->Movement().LastAuthTick());
             w.put<uint32_t>(static_cast<uint32_t>(list.size()));
             for (const auto& e : list) {
                 abi::Effect out;
@@ -200,13 +190,13 @@ namespace perlin {
             abi::Inventory inv;
             if (!modLive) {
                 for (int i = 0; i < 9; i++)
-                    inv.slots[static_cast<size_t>(i)] = mods::ToItem(deps.hudState.hotbar[i]);
-                inv.offhand = mods::ToItem(deps.hudState.offhand);
-                inv.selected = deps.hudState.selectedSlot;
+                    inv.slots[static_cast<size_t>(i)] = mods::ToItem(deps.player.Equipped().hotbar[i]);
+                inv.offhand = mods::ToItem(deps.player.Equipped().offhand);
+                inv.selected = deps.player.Equipped().selected;
                 w.write(inv);
                 return Status::Ok;
             }
-            const GameSession::InventoryView view = modLive->GetInventory();
+            const session::InventoryView view = modLive->Carried().inventory;
             for (int i = 0; i < 9; i++)
                 inv.slots[static_cast<size_t>(i)] = mods::ToItem(view.hotbar[i]);
             for (int i = 0; i < 27; i++)
@@ -216,7 +206,7 @@ namespace perlin {
             inv.offhand = mods::ToItem(view.offhand);
             inv.cursor = mods::ToItem(view.cursor);
             inv.selected = view.selected;
-            inv.open = modLive->InventoryIsOpen();
+            inv.open = modLive->Carried().window.open;
             w.write(inv);
             return Status::Ok;
         });
@@ -227,7 +217,7 @@ namespace perlin {
                 return Status::BadArguments;
             if (!modLive)
                 return Status::Unavailable;
-            deps.hudState.selectedSlot = slot;
+            deps.player.Equipped().selected = slot;
             modLive->Inventory().SelectHotbarSlot(slot);
             return Status::Ok;
         });
@@ -344,7 +334,7 @@ namespace perlin {
                                  return true;
                              }});
             };
-            integer("maxFps", deps.options.maxFps, 0, 260);
+            integer("maxFps", deps.options.maxFps, 0, platform::kOs == platform::Os::Android ? 300 : 260);
             boolean("vsync", deps.options.vsync);
             integer("renderDistance", deps.options.renderDistance, 2, platform::RenderDistanceLimit(256));
             real("fov", deps.options.fov, 30.0f, 110.0f);
@@ -358,11 +348,11 @@ namespace perlin {
             boolean("fovEffects", deps.options.fovEffects);
             real("motionBlur", deps.options.motionBlur, 0.0f, 1.0f);
             integer("damageTilt", deps.options.damageTilt, 0, 100);
-            boolean("damageTint", deps.options.damageTint);
+            boolean("entityDamageTint", deps.options.entityDamageTint);
             boolean("thirdPersonCrosshair", deps.options.thirdPersonCrosshair);
             boolean("thirdPersonNametag", deps.options.thirdPersonNametag);
             integer("menuBlur", deps.options.menuBlur, 0, 10);
-            boolean("betterGrass", deps.options.betterGrass);
+            boolean("betterGrass", deps.options.ActiveBetterGrass());
             boolean("showHud", deps.options.showHud);
             choice("glass", deps.options.glass, {"normal", "connected", "connectedClear", "clear"});
             choice("dynamicLights", deps.options.dynamicLights, {"off", "fast", "fancy"});
@@ -490,7 +480,7 @@ namespace perlin {
                 deps.frameStats().fps > 0 ? 1000.0f / static_cast<float>(deps.frameStats().fps) : 0.0f;
             s.screen = CurrentScreen();
             s.paused = deps.screenFlags().pause;
-            s.connected = modLive && modLive->GetState() == GameSession::State::InGame;
+            s.connected = modLive && modLive->Connection().InGame();
             s.hudHidden = !deps.options.showHud;
             s.debug = deps.frameStats().debugOn;
             s.server = deps.options.server;

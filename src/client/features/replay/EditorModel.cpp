@@ -1,5 +1,6 @@
 #include "client/features/replay/EditorFrame.hpp"
 #include "client/ui/GuiViewport.hpp"
+#include "client/features/replay/PlaybackControls.hpp"
 #include "client/features/replay/Studio.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/replay/Timeline.hpp"
@@ -159,27 +160,27 @@ namespace perlin::replay {
             m.markerMs.push_back(static_cast<double>(mk.timeMs));
         m.selTrack = e.sel.track;
         m.selIndex = e.sel.index;
-        m.dragKind = e.drag;
+        m.dragKind = static_cast<int>(e.drag);
 
         SideRows rows(m.rows);
-        m.inspectorTab = e.inspectorTab;
+        m.inspectorTab = static_cast<int>(e.inspectorTab);
         m.mediaSelection = e.mediaSelection;
         for (const auto& c : timeline.media)
             m.clips.push_back({static_cast<int>(c.kind), c.startMs, c.endMs, c.label});
-        if (e.inspectorTab == 0) {
+        if (e.inspectorTab == ui::ReplayInspector::Keys) {
             AddKeyframeRows(rows, timeline, keys);
             rows.Header("Camera & time");
             rows.Button("g_free", "Free camera");
             rows.Button("g_path", "Play camera path", timeline.camera.size() >= 2);
             rows.Button("g_follow", "Follow recorded player");
-            rows.Cycle("s_newtime", "Day ticks", Fmt(kfUi.timeTicks));
+            rows.Cycle("s_newtime", "Day ticks", Fmt(keyframeDefaults.timeTicks));
             rows.Button("s_addtime", "Set time at playhead");
             rows.Toggle("s_freeze", "Freeze time of day", timeline.freezeTimeOfDay);
-            rows.Cycle("s_newfov", "Camera FOV", Fmt(kfUi.fov));
-            rows.Cycle("s_newroll", "Camera roll", Fmt(kfUi.roll));
+            rows.Cycle("s_newfov", "Camera FOV", Fmt(keyframeDefaults.fov));
+            rows.Cycle("s_newroll", "Camera roll", Fmt(keyframeDefaults.roll));
             rows.Button("s_addcam", "Add camera key");
             AddShortcutRows(rows);
-        } else if (e.inspectorTab == 1) {
+        } else if (e.inspectorTab == ui::ReplayInspector::Scene) {
             AddVisualRows(rows, {replayUi.hideHud, replayUi.showPlayers, replayUi.showEntities,
                                  replayUi.showNametags, replayUi.speedIdx});
             static const char* fog[] = {"Recorded", "Off", "Custom"};
@@ -190,10 +191,10 @@ namespace perlin::replay {
             rows.Cycle("v_fogdist", "Distance", Fmt(timeline.scene.fogDistance));
             rows.Cycle("v_fogcolor", "Fog color", color[timeline.scene.fogColor]);
             rows.Cycle("v_weather", "Weather", weather[timeline.scene.weather]);
-            rows.Cycle("s_newtime", "Day ticks", Fmt(kfUi.timeTicks));
+            rows.Cycle("s_newtime", "Day ticks", Fmt(keyframeDefaults.timeTicks));
             rows.Button("s_addtime", "Set time at playhead");
             rows.Toggle("s_freeze", "Freeze time of day", timeline.freezeTimeOfDay);
-        } else if (e.inspectorTab == 2) {
+        } else if (e.inspectorTab == ui::ReplayInspector::Media) {
             rows.Header("Media library");
             rows.Button("g_import", "Import media...");
             rows.Info("Drop images, audio or video");

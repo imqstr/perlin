@@ -2,8 +2,9 @@
 
 #include "util/JsonValue.hpp"
 
-#include <cstdint>
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <optional>
@@ -25,8 +26,7 @@ namespace perlin::itemcooldown {
         return "minecraft:" + std::string(category);
     }
 
-    // These four items override Item::getCooldownCategory in the matched client.
-    // Definition-shaped registry data can supply further categories.
+    // The registry can supply additional cooldowns beyond the built-in overrides.
     inline std::optional<Definition> BuiltinDefinition(std::string_view name) {
         if (name == "minecraft:ender_pearl")
             return Definition{"ender_pearl", Type::Use, 20};
@@ -57,10 +57,10 @@ namespace perlin::itemcooldown {
                 return std::nullopt;
         }
         if (const json::Value* duration = component->Find("duration"); duration && duration->IsNumber()) {
-            // The native getter multiplies its float seconds by20, then
-            // truncates toward zero. Malformed/out-of-range values retain the
-            // default rather than invoking an undefined C++ conversion.
-            const float ticks = static_cast<float>(duration->NumberOr(0)) * 20.0f;
+            // Match the client by rounding to float seconds before scaling and
+            // truncating. Out-of-range durations keep the default.
+            constexpr float kTicksPerSecond = 20.0f;
+            const float ticks = static_cast<float>(duration->NumberOr(0)) * kTicksPerSecond;
             if (std::isfinite(ticks) && static_cast<double>(ticks) >= std::numeric_limits<int32_t>::min() &&
                 static_cast<double>(ticks) <= std::numeric_limits<int32_t>::max())
                 out.durationTicks = static_cast<int32_t>(ticks);
@@ -71,12 +71,24 @@ namespace perlin::itemcooldown {
     class State {
     public:
         void Start(std::string_view category, int32_t ticks) {
-            remaining[CategoryKey(category)] = ticks;
+            const std::string key = CategoryKey(category);
+            remaining[key] = ticks;
+            total[key] = std::max(ticks, 0);
         }
 
         int32_t Remaining(std::string_view category) const {
             const auto it = remaining.find(CategoryKey(category));
             return it == remaining.end() ? 0 : it->second;
+        }
+
+        float Progress(std::string_view category) const {
+            const std::string key = CategoryKey(category);
+            const auto left = remaining.find(key);
+            const auto full = total.find(key);
+            if (left == remaining.end() || full == total.end() || full->second <= 0 || left->second <= 0)
+                return 0.0f;
+            return std::clamp(static_cast<float>(left->second) / static_cast<float>(full->second), 0.0f,
+                              1.0f);
         }
 
         bool Active(std::string_view category) const {
@@ -91,9 +103,47 @@ namespace perlin::itemcooldown {
 
         void Clear() {
             remaining.clear();
+            total.clear();
         }
 
     private:
         std::map<std::string, int32_t, std::less<>> remaining;
+        std::map<std::string, int32_t, std::less<>> total;
+    };
+}
+
+namespace perlin::session {
+    struct Cooldowns {
+        std::map<std::string, itemcooldown::Definition, std::less<>> definitions;
+        itemcooldown::State running;
+
+        const itemcooldown::Definition* find(std::string_view item) const {
+            const auto it = definitions.find(item);
+            return it == definitions.end() ? nullptr : &it->second;
+        }
+
+        int32_t Ticks(std::string_view item) const {
+            const auto* cooldown = find(item);
+            return cooldown ? running.Remaining(cooldown->category) : 0;
+        }
+
+        float Progress(std::string_view item) const {
+            const auto* cooldown = find(item);
+            return cooldown ? running.Progress(cooldown->category) : 0.0f;
+        }
+
+        bool UseOnCooldown(std::string_view item) const {
+            return OnCooldown(item, itemcooldown::Type::Use);
+        }
+
+        bool AttackOnCooldown(std::string_view item) const {
+            return OnCooldown(item, itemcooldown::Type::Attack);
+        }
+
+    private:
+        bool OnCooldown(std::string_view item, itemcooldown::Type type) const {
+            const auto* cooldown = find(item);
+            return cooldown && cooldown->type == type && running.Active(cooldown->category);
+        }
     };
 }

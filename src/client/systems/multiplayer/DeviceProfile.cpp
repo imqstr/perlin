@@ -2,6 +2,7 @@
 
 #include "util/Paths.hpp"
 #include "util/FileIo.hpp"
+#include "util/Strings.hpp"
 
 #include <openssl/evp.h>
 
@@ -12,11 +13,6 @@
 
 namespace perlin {
     namespace {
-        const char* const kAndroidModels[] = {"GOOGLE Pixel 9 Pro", "GOOGLE Pixel 9",   "GOOGLE Pixel 8 Pro",
-                                              "GOOGLE Pixel 8",     "SAMSUNG SM-S928B", "SAMSUNG SM-S926B",
-                                              "SAMSUNG SM-S921B",   "SAMSUNG SM-S918B", "SAMSUNG SM-S916B",
-                                              "SAMSUNG SM-S911B"};
-
         bool ValidId(const std::string& id) {
             if (id.size() != 32)
                 return false;
@@ -41,29 +37,41 @@ namespace perlin {
         }
     }
 
-    DeviceProfile LoadDeviceProfile() {
+    DeviceIds LoadDeviceIds(const std::string& machineId) {
         const std::string path = paths::DataDir() + "/device.json";
-        DeviceProfile profile;
-        {
-            const std::string contents = file::Read(path);
-            profile.id = Field(contents, "id");
-            profile.model = Field(contents, "model");
-        }
-        bool known = false;
-        for (const char* m : kAndroidModels)
-            known = known || profile.model == m;
-        if (ValidId(profile.id) && known)
-            return profile;
+        const std::string saved = file::Read(path);
+        DeviceIds ids{machineId.empty() ? Field(saved, "id") : HashMachineId(machineId)};
+        str::Parse(Field(saved, "clientRandomId"), ids.clientRandom);
+        const bool knownDevice = !machineId.empty() || ValidId(ids.device);
+        if (knownDevice && ids.clientRandom != 0)
+            return ids;
         std::random_device rd;
-        char buf[33];
-        std::snprintf(buf, sizeof(buf), "%08x%04x4%03x%04x%08x%04x", rd(), rd() & 0xFFFF, rd() & 0xFFF,
-                      0x8000 | (rd() & 0x3FFF), rd(), rd() & 0xFFFF);
-        profile.id = buf;
-        profile.model = kAndroidModels[rd() % (sizeof(kAndroidModels) / sizeof(kAndroidModels[0]))];
+        if (!knownDevice) {
+            char buf[33];
+            std::snprintf(buf, sizeof(buf), "%08x%04x4%03x%04x%08x%04x", rd(), rd() & 0xFFFF, rd() & 0xFFF,
+                          0x8000 | (rd() & 0x3FFF), rd(), rd() & 0xFFFF);
+            ids.device = buf;
+        }
+        while (ids.clientRandom == 0)
+            ids.clientRandom = static_cast<int64_t>((static_cast<uint64_t>(rd()) << 32) | rd());
         paths::EnsureDir(paths::DataDir());
-        std::ofstream out(path, std::ios::trunc);
-        out << "{\"id\":\"" << profile.id << "\",\"model\":\"" << profile.model << "\"}\n";
-        return profile;
+        std::ofstream(path, std::ios::trunc)
+            << "{\"id\":\"" << ids.device << "\",\"clientRandomId\":\"" << ids.clientRandom << "\"}\n";
+        return ids;
+    }
+
+    std::string HashMachineId(const std::string& machineId) {
+        const std::string salted = machineId + "MinecraftBedrockSalt";
+        std::array<unsigned char, 32> digest{};
+        EVP_Digest(salted.data(), salted.size(), digest.data(), nullptr, EVP_sha256(), nullptr);
+        constexpr size_t sentBytes = 16;
+        std::string id;
+        for (size_t i = 0; i < sentBytes; i++) {
+            constexpr const char* hex = "0123456789abcdef";
+            id += hex[digest[i] >> 4];
+            id += hex[digest[i] & 15];
+        }
+        return id;
     }
 
     std::string DeriveSelfSignedId(int64_t clientRandomId, const std::string& deviceId) {

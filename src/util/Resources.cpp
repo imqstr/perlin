@@ -5,18 +5,39 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <iterator>
+#include <optional>
 
 namespace perlin::resources {
     namespace {
+        // Installed at startup before resource readers run on other threads.
         Provider gProvider = nullptr;
 
         bool ReadDisk(const std::string& path, std::string& out) {
-            std::ifstream f(path, std::ios::binary);
-            if (!f)
+            std::ifstream input(path, std::ios::binary);
+            if (!input)
                 return false;
-            file::ReadRest(f, out);
+            file::ReadRest(input, out);
             return true;
+        }
+
+        std::optional<std::string_view> Embedded(const std::string& name) {
+            const uint8_t* data = nullptr;
+            size_t size = 0;
+            if (!gProvider || !gProvider(name.c_str(), &data, &size))
+                return std::nullopt;
+            return std::string_view(reinterpret_cast<const char*>(data), size);
+        }
+
+        bool ReadReplacement(const std::string& name, std::string& out) {
+            if (const char* dir = std::getenv("PERLIN_RESOURCES");
+                dir && *dir && ReadDisk(std::string(dir) + "/" + name, out))
+                return true;
+            return ReadDisk(paths::DataDir() + "/assets/" + name, out);
+        }
+
+        bool ReadInstalled(const std::string& name, std::string& out) {
+            return ReadDisk(paths::ExeDir() + "/resources/" + name, out) ||
+                   ReadDisk("resources/" + name, out);
         }
     }
 
@@ -25,18 +46,26 @@ namespace perlin::resources {
     }
 
     bool Read(const std::string& name, std::string& out) {
-        if (const char* dir = std::getenv("PERLIN_RESOURCES");
-            dir && *dir && ReadDisk(std::string(dir) + "/" + name, out))
+        if (ReadReplacement(name, out))
             return true;
-        if (ReadDisk(paths::DataDir() + "/assets/" + name, out))
-            return true;
-        const uint8_t* data = nullptr;
-        size_t size = 0;
-        if (gProvider && gProvider(name.c_str(), &data, &size)) {
-            out.assign(reinterpret_cast<const char*>(data), size);
+        if (const auto embedded = Embedded(name)) {
+            out = *embedded;
             return true;
         }
-        return ReadDisk(paths::ExeDir() + "/resources/" + name, out) || ReadDisk("resources/" + name, out);
+        return ReadInstalled(name, out);
+    }
+
+    bool Use(const std::string& name, const std::function<void(std::string_view)>& use) {
+        std::string text;
+        const bool replaced = ReadReplacement(name, text);
+        if (const auto embedded = replaced ? std::nullopt : Embedded(name)) {
+            use(*embedded);
+            return true;
+        }
+        if (!replaced && !ReadInstalled(name, text))
+            return false;
+        use(text);
+        return true;
     }
 
     std::string ReadText(const std::string& name) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "client/systems/renderer/chunk/SectionFaces.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -10,10 +12,12 @@
 namespace perlin::sectionvis {
     inline constexpr int kSide = 16;
     inline constexpr int kCells = kSide * kSide * kSide;
-    inline constexpr uint16_t kAllConnections = 0x7FFF;
     using Mask = std::array<uint8_t, kCells>;
 
     namespace detail {
+        inline constexpr int kSides = FaceBit(North) | FaceBit(South) | FaceBit(West) | FaceBit(East);
+        inline constexpr int kAllFaces = kSides | FaceBit(Down) | FaceBit(Up);
+
         struct LookupTables {
             std::array<uint8_t, kCells> faces{};
             std::array<uint16_t, kCells - 14 * 14 * 14> boundary{};
@@ -22,8 +26,9 @@ namespace perlin::sectionvis {
                 for (int i = 0; i < kCells; i++) {
                     const int x = i & 15, z = (i >> 4) & 15, y = i >> 8;
                     faces[i] =
-                        static_cast<uint8_t>((y == 0 ? 1 : 0) | (y == 15 ? 2 : 0) | (z == 0 ? 4 : 0) |
-                                             (z == 15 ? 8 : 0) | (x == 0 ? 16 : 0) | (x == 15 ? 32 : 0));
+                        static_cast<uint8_t>((y == 0 ? FaceBit(Down) : 0) | (y == 15 ? FaceBit(Up) : 0) |
+                                             (z == 0 ? FaceBit(North) : 0) | (z == 15 ? FaceBit(South) : 0) |
+                                             (x == 0 ? FaceBit(West) : 0) | (x == 15 ? FaceBit(East) : 0));
                     if (faces[i])
                         boundary[count++] = static_cast<uint16_t>(i);
                 }
@@ -38,20 +43,38 @@ namespace perlin::sectionvis {
         }
 
         inline constexpr auto kConnections = [] {
-            std::array<uint16_t, 64> connections{};
-            for (int mask = 0; mask < 64; mask++)
-                for (int a = 0; a < 6; a++)
+            std::array<uint16_t, 1 << kFaceCount> connections{};
+            for (int mask = 0; mask < (1 << kFaceCount); mask++)
+                for (int a = 0; a < kFaceCount; a++)
                     if (mask & (1 << a))
-                        for (int b = a + 1; b < 6; b++)
+                        for (int b = a + 1; b < kFaceCount; b++)
                             if (mask & (1 << b))
-                                connections[mask] |=
-                                    static_cast<uint16_t>(1u << (a * (11 - a) / 2 + (b - a - 1)));
+                                connections[mask] |= static_cast<uint16_t>(1u << PairIndex(a, b));
             return connections;
         }();
 
         // Nonzero cells are opaque or already visited. No interior-only component can connect two
         // section faces, so only boundary cells need to start a flood fill.
         inline uint16_t Consume(Mask& seen) {
+            // A complete air layer joins all four sides. Only air at the ends
+            // reaches the bottom or top, and any solid layer separates those two.
+            bool anyAir = false;
+            bool anySolid = false;
+            for (int y = 0; y < kSide; ++y) {
+                const auto* layer = seen.data() + y * 256;
+                if (std::memcmp(layer, layer + 1, 255) != 0)
+                    break;
+                anyAir |= *layer == 0;
+                anySolid |= *layer != 0;
+                if (y == kSide - 1) {
+                    if (!anyAir)
+                        return 0;
+                    if (!anySolid)
+                        return kAllConnections;
+                    return kConnections[kSides | (seen.front() == 0 ? FaceBit(Down) : 0)] |
+                           kConnections[kSides | (seen.back() == 0 ? FaceBit(Up) : 0)];
+                }
+            }
             const auto open = std::count(seen.begin(), seen.end(), uint8_t{0});
             // Adjacent faces share 16 edge cells; opposite faces have 256 disjoint
             // straight columns. Fewer than 16 blocked cells cannot disconnect any pair.
@@ -93,7 +116,7 @@ namespace perlin::sectionvis {
                     const uint16_t i = stack[--count];
                     const uint8_t faces = tables.faces[i];
                     mask |= faces;
-                    if (mask == 63)
+                    if (mask == kAllFaces)
                         return kAllConnections;
                     const auto push = [&](int next) {
                         if (!seen[next]) {
@@ -101,17 +124,17 @@ namespace perlin::sectionvis {
                             stack[count++] = static_cast<uint16_t>(next);
                         }
                     };
-                    if (!(faces & 16))
+                    if (!(faces & FaceBit(West)))
                         push(i - 1);
-                    if (!(faces & 32))
+                    if (!(faces & FaceBit(East)))
                         push(i + 1);
-                    if (!(faces & 4))
+                    if (!(faces & FaceBit(North)))
                         push(i - 16);
-                    if (!(faces & 8))
+                    if (!(faces & FaceBit(South)))
                         push(i + 16);
-                    if (!(faces & 1))
+                    if (!(faces & FaceBit(Down)))
                         push(i - 256);
-                    if (!(faces & 2))
+                    if (!(faces & FaceBit(Up)))
                         push(i + 256);
                 }
                 connections |= kConnections[mask];

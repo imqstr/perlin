@@ -1,8 +1,0 @@
-GL_RENDERER=llvmpipe (LLVM 19.1.7, 256 bits) GL_VERSION=4.5 (Compatibility Profile) Mesa 25.0.7-2 window=2097154
-bitmap_font=Perlin_builtin_fallback
-exit_duration=0.23 remaining=0.14
-build_ms=14.9993 eval_ms=13.3198 evaluated_nodes=130 visible_nodes=87
-scroll_content=0 scroll_viewport=0
-nodes=262 batches=16 vertices=672 missing_controls=0 unresolved_vars=0 missing_textures=2 custom_renderers=0
-missing texture: textures/ui/chevron_right
-missing texture: textures/ui/chevron_left

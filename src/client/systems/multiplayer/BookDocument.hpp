@@ -10,7 +10,7 @@ namespace perlin::book {
     enum class Edition { Java, Bedrock };
     struct Action {
         size_t begin = 0, end = 0;
-        std::string value;
+        std::string value, hover;
         bool operator==(const Action&) const = default;
     };
     struct Page {

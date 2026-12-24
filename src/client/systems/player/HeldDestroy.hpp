@@ -41,14 +41,17 @@ namespace perlin::helddestroy {
         }
 
         template <class Break> bool Tick(uint64_t tick, Break&& breakBlock) {
+            constexpr uint64_t kStationaryDelayTicks = 5;
+            constexpr double kMovingIntervalBlocks = 1.0;
             bool broke = false;
             const auto attempt = [&](const Hit& hit) {
-                if (lastBreakTick &&
-                    (hit.moving ? hit.distance - breakDistance < 1.0 : tick - *lastBreakTick < 5))
+                if (lastBreakTick && (hit.moving ? hit.distance - breakDistance < kMovingIntervalBlocks
+                                                 : tick - *lastBreakTick < kStationaryDelayTicks))
                     return;
                 if (!breakBlock(hit.target))
                     return;
-                breakDistance = lastBreakTick && hit.moving ? breakDistance + 1.0 : hit.distance;
+                breakDistance =
+                    lastBreakTick && hit.moving ? breakDistance + kMovingIntervalBlocks : hit.distance;
                 lastBreakTick = tick;
                 if (latest && latest->target.cell == hit.target.cell)
                     latest.reset();

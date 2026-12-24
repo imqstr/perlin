@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <string_view>
 
 #if defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
@@ -166,12 +167,14 @@ namespace perlin::paths {
         if (!old.starts_with("/var/mobile/Containers/Data/Application/") &&
             !old.starts_with("/private/var/mobile/Containers/Data/Application/"))
             return old;
-        const auto container = old.find("/Application/") + sizeof("/Application/") - 1;
+        constexpr std::string_view application = "/Application/";
+        constexpr std::string_view documentsPrefix = "/Documents/";
+        const auto container = old.find(application) + application.size();
         const auto documents = old.find('/', container);
         if (documents == std::string::npos || documents == container ||
-            old.compare(documents, 11, "/Documents/") != 0)
+            old.compare(documents, documentsPrefix.size(), documentsPrefix) != 0)
             return old;
-        const fs::path relative(old.substr(documents + 11));
+        const fs::path relative(old.substr(documents + documentsPrefix.size()));
         if (relative.empty() || relative.is_absolute())
             return old;
         for (const auto& part : relative)

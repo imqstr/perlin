@@ -12,6 +12,7 @@ namespace perlin {
         float thunder = 0.0f;
         std::optional<glm::vec3> biomeSkyColor;
         std::optional<glm::vec3> biomeFogColor;
+        bool operator==(const EnvironmentInput&) const = default;
     };
 
     struct Environment {
@@ -34,6 +35,16 @@ namespace perlin {
         float fogEnd = 1024.0f;
         float skyFogEnd = 512.0f;
         float cloudFogEnd = 2048.0f;
+    };
+
+    // Keeps the two ticks around the time it sampled last.
+    class EnvironmentSampler {
+    public:
+        Environment Sample(const EnvironmentInput& input);
+
+    private:
+        std::optional<EnvironmentInput> sampled;
+        Environment last, now;
     };
 
     Environment SampleEnvironment(const EnvironmentInput& input);

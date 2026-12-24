@@ -4,6 +4,14 @@
 
 namespace perlin::ui {
     namespace {
+        constexpr int kMaxAnimationPasses = 8;
+
+        void DiscardPreviewNotifications(const jsonui::engine::UiServices& host) {
+            // Perlin does not consume the standalone previewer's notification queue.
+            if (host.anim)
+                host.anim->notifications = {};
+        }
+
         jsonui::engine::UiServices HostServices(const UiData& data, const UiServices& services) {
             auto host = static_cast<const jsonui::engine::UiServices&>(services);
             host.hostWidgetPresentation = true;
@@ -47,11 +55,9 @@ namespace perlin::ui {
                                         float guiW, float guiH) {
         const auto host = HostServices(data, services);
         auto result = jsonui::engine::EvaluateTree(root, data, host, guiW, guiH);
-        for (int pass = 1; pass < 8 && host.anim && host.anim->replayNeeded; ++pass)
+        for (int pass = 1; pass < kMaxAnimationPasses && host.anim && host.anim->replayNeeded; ++pass)
             result = jsonui::engine::EvaluateTree(root, data, host, guiW, guiH);
-        // Perlin does not consume the standalone previewer's notification queue.
-        if (host.anim)
-            host.anim->notifications = {};
+        DiscardPreviewNotifications(host);
         return result;
     }
 
@@ -59,10 +65,9 @@ namespace perlin::ui {
                               EvaluationCache& cache, float guiW, float guiH) {
         const auto host = HostServices(data, services);
         const LNode* result = jsonui::engine::EvaluateTree(root, data, host, cache, guiW, guiH);
-        for (int pass = 1; pass < 8 && host.anim && host.anim->replayNeeded; ++pass)
+        for (int pass = 1; pass < kMaxAnimationPasses && host.anim && host.anim->replayNeeded; ++pass)
             result = jsonui::engine::EvaluateTree(root, data, host, cache, guiW, guiH);
-        if (host.anim)
-            host.anim->notifications = {};
+        DiscardPreviewNotifications(host);
         return result;
     }
 }

@@ -1,7 +1,8 @@
 #pragma once
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/bindings/TouchState.hpp"
-#include "client/systems/text/FontTexture.hpp"
+#include "client/systems/input/TouchLayout.hpp"
+#include "client/systems/input/TouchAtlas.hpp"
 
 #include <array>
 #include <chrono>
@@ -11,9 +12,14 @@
 #include <string>
 #include <vector>
 
+namespace perlin::ui {
+    class McFont;
+}
+
 namespace perlin {
     class Input;
     class RenderContext;
+    struct UiVertex;
 
     class TouchControls {
     public:
@@ -48,6 +54,12 @@ namespace perlin {
         bool TouchInteraction() const;
 
     private:
+        static constexpr int kCrosshairInteraction = 1;
+        static constexpr float kHotbarHeight = 22.0f;
+
+        enum StickKey { KeyForward, KeyBack, KeyLeft, KeyRight, KeySprint, StickKeyCount };
+        enum DpadDirection { DpadForward = 1, DpadBack = 2, DpadLeft = 4, DpadRight = 8 };
+
         enum class Role { None, Stick, Button, Look, Pointer, Scroll, Drag, EditorButton };
 
         struct Finger {
@@ -81,15 +93,17 @@ namespace perlin {
         struct Sprite {
             uint32_t id = 0;
             int w = 0, h = 0;
+            touchlayout::TouchAtlas::Region region;
             int nextTry = 0;
             int tries = 0;
         };
 
         void BuildLayout();
+        void LoadSprites(RenderContext& renderer);
+        void SyncLabels(RenderContext& renderer, const ui::McFont& font, std::vector<UiVertex>& text);
         TouchPlace Place(const char* name) const;
-        float BaseScale(const char* name) const;
-        int EditorHit(float x, float y) const;
-        void EditorPress(int which);
+        touchlayout::EditorTool EditorHit(float x, float y) const;
+        void EditorPress(touchlayout::EditorTool tool);
         const char* SelectedName() const;
         void FlushReleases(Input& input, bool all);
         int HitButton(float x, float y) const;
@@ -98,7 +112,10 @@ namespace perlin {
         Binding PressAction(Input& input, Action action);
         static void ReleaseBinding(Input& input, const Binding& binding);
         void Tap(Input& input, Action action);
+        bool InStickArea(float x, float y) const;
+        void MoveStick(Input& input, float x, float y);
         void ApplyStick(Input& input);
+        void SyncMode(Input& input);
         void ReleaseAll(Input& input);
         bool InHotbar(float x, float y, int& slot) const;
         Finger* Find(int64_t id);
@@ -116,8 +133,8 @@ namespace perlin {
 
         bool stickActive = false;
         float stickX = 0, stickY = 0, knobX = 0, knobY = 0;
-        bool stickHeld[5] = {false, false, false, false, false};
-        Binding stickBinding[5];
+        bool stickHeld[StickKeyCount]{};
+        Binding stickBinding[StickKeyCount];
         bool sneakLatched = false, sneakMomentary = false;
         bool sprintLatched = false;
         bool wasGameplay = false;
@@ -137,7 +154,7 @@ namespace perlin {
         std::array<Binding, ButtonCount> pressedBinding{};
 
         std::vector<Sprite> sprites;
-        uint32_t discTexture = 0, fontTexture = 0, topTexture = 0, guiTexture = 0, guiSheetFull = 0;
+        uint32_t discTexture = 0, topTexture = 0, guiTexture = 0, guiSheetFull = 0;
         int guiSheetW = 256, guiSheetH = 256;
         int topW = 18, topH = 18;
         float dpadCell = 0, dpadPitch = 0;
@@ -152,6 +169,27 @@ namespace perlin {
         bool dpadSprint = false;
         bool stickSprint = false;
         void UpdateDpad(Input& input, float x, float y);
-        ui::FontTexture fontSync;
+        // The corner of the font atlas that holds the labels.
+        struct LabelTexture {
+            uint32_t handle = 0, version = 0, revision = 0;
+            int width = 0, height = 0;
+        };
+        LabelTexture labels;
+
+        struct ButtonVisuals {
+            std::array<bool, ButtonCount> pressed;
+            int direction;
+            bool stick, flying, inWater, riding, themed, javaFont;
+            float opacity;
+            uint32_t disc, fontVersion, fontRevision;
+            bool operator==(const ButtonVisuals&) const = default;
+        };
+        struct ButtonDraw {
+            uint32_t mesh, texture;
+        };
+        ButtonVisuals renderedButtons{};
+        bool buttonsValid = false;
+        RenderContext* buttonOwner = nullptr;
+        std::vector<ButtonDraw> buttonDraws;
     };
 }

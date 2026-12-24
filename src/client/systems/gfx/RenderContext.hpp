@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include "render/UiPrimitives.hpp"
+#include "client/systems/gfx/AtlasGrid.hpp"
 #include "client/systems/gfx/QuadIndices.hpp"
 #include "client/systems/gfx/RenderStates.hpp"
 #include "client/systems/gfx/RenderSurface.hpp"
@@ -19,6 +20,9 @@
 #include <vector>
 
 namespace perlin {
+    namespace ui {
+        struct CursorLayers;
+    }
     namespace rayvolume {
         struct Changes;
     }
@@ -58,11 +62,17 @@ namespace perlin {
         float color[4] = {};
         float height = 192.33f;
         double gameTicks = 0.0;
+        bool bedrock = false;
     };
 
     struct NativeHandleInfo {
         std::string api, adapter;
         uint64_t window = 0, display = 0, device = 0;
+    };
+
+    struct MeshSphere {
+        float centre[3] = {};
+        float radius = -1.0f;
     };
 
     enum class DrawMaterial : uint8_t { Auto, Entity, Particle, Weather, Cracks, Nametag };
@@ -89,6 +99,7 @@ namespace perlin {
         bool alphaWrite = true;
         bool alphaToCoverage = false;
         float overlay[4] = {0, 0, 0, 0};
+        float overlayLight[4] = {0, 0, 0, 0};
         uint8_t emissive = 0;
         uint32_t glintTexture = 0;
         float glintMatrix[4] = {1, 0, 0, 1};
@@ -102,9 +113,19 @@ namespace perlin {
         const char* blockEntity = nullptr;
         int8_t blockLight = -1, skyLight = -1;
         const int8_t* vertexLight = nullptr;
-        enum class PackKind : uint8_t { Auto, Clouds, Lightning, BeaconBeam, Line, Glowing, BlockText };
+        enum class PackKind : uint8_t {
+            Auto,
+            Clouds,
+            Lightning,
+            BeaconBeam,
+            Line,
+            Glowing,
+            BlockText,
+            ModMesh
+        };
         PackKind packKind = PackKind::Auto;
         uint32_t firstIndex = 0, indexCount = 0; // GUI/Top: zero count means entire mesh
+        float nametagOpacity = 1.0f;
     };
 
     struct FrameParams {
@@ -148,6 +169,8 @@ namespace perlin {
         int frameGen = 1;
         bool frameGenRequested = false;
         bool teleported = false;
+        // Prepare this frame without presenting it: the window keeps its last picture.
+        bool holdPicture = false;
         float upscaleSharpness = 0.0f;
         bool crosshair = false;
         int guiScale = 0;
@@ -195,9 +218,6 @@ namespace perlin {
         std::vector<std::string> values;
     };
 
-    constexpr int kAtlasPageLayers = 2048;
-    constexpr int kAtlasMaxPages = 4;
-
     class RenderContext {
     public:
         virtual ~RenderContext() = default;
@@ -234,6 +254,10 @@ namespace perlin {
             return true;
         }
         virtual void EndShaderSwitch() {}
+        // Whether some draws are skipped because their pipelines are still compiling.
+        virtual bool PipelinesPending() const {
+            return false;
+        }
         virtual bool JavaShaderPackActive() const {
             return false;
         }
@@ -290,7 +314,9 @@ namespace perlin {
         virtual std::string RendererName() const {
             return {};
         }
-        virtual std::string ShaderStatus() const { return {}; }
+        virtual std::string ShaderStatus() const {
+            return {};
+        }
         virtual std::string GpuVendor() const {
             return {};
         }
@@ -350,19 +376,22 @@ namespace perlin {
         virtual void RequestFrameCapture(CaptureSink) {}
 
         virtual void UploadCrosshair(const Texture& image) = 0;
-        virtual void DrawHudCursor(float x, float y, float w, float h, int attack, float attackX, float attackY) = 0;
+        virtual void DrawHudCursor(const ui::CursorLayers& layers) = 0;
         virtual void UploadSkyTextures(const Texture& sun, const Texture& moon, const Texture& clouds) = 0;
         virtual void UploadEndSkyTexture(const Texture&) {}
         virtual void UploadCustomSkyTextures(const std::vector<Texture>&) {}
 
         virtual void UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) = 0;
 
+        virtual void UploadAtlasPrefix(const uint8_t* rgba, int tilePx, int count, int) {
+            UploadAtlas(rgba, tilePx, count);
+        }
         virtual bool AppendAtlasTiles(const uint8_t*, int, int, int) {
             return false;
         }
         virtual void UploadTileFlags(const std::vector<uint8_t>&) {}
-        virtual int MaxAtlasLayers(int) const {
-            return kAtlasPageLayers;
+        virtual int MaxAtlasTiles(int) const {
+            return kAtlasPageTiles;
         }
         virtual void UpdateAtlasRegion(int tile, const uint8_t* rgba) = 0;
 
@@ -383,12 +412,16 @@ namespace perlin {
             return UiCreateMesh(vertices, vertexCount, indices, indexCount);
         }
         // Vertices are consecutive four-vertex quads with canonical single-sided winding.
-        virtual uint32_t UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount) {
-            if (!vertices || !vertexCount || vertexCount % 4 || vertexCount / 4 > UINT32_MAX / 6)
+        // The sphere is measured once for a model whose positions stay the same.
+        virtual uint32_t UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount,
+                                               MeshSphere* sphere = nullptr) {
+            (void)sphere;
+            if (!vertices || !vertexCount || vertexCount % kVerticesPerQuad ||
+                vertexCount / kVerticesPerQuad > UINT32_MAX / kIndicesPerQuad)
                 return 0;
-            const uint32_t count = vertexCount / 4 * 6;
+            const uint32_t count = vertexCount / kVerticesPerQuad * kIndicesPerQuad;
             std::vector<uint32_t> indices(count);
-            WriteQuadIndices(indices.data(), 0, vertexCount / 4);
+            WriteQuadIndices(indices.data(), 0, vertexCount / kVerticesPerQuad);
             return UiCreateFrameMesh(vertices, vertexCount, indices.data(), count);
         }
         virtual bool UiUpdateMesh(uint32_t, const UiVertex*, uint32_t, const uint32_t*, uint32_t) {

@@ -1,67 +1,17 @@
 #include "network/bedrock/ClientIdentity.hpp"
 
-#include <openssl/ec.h>
-#include <openssl/ecdsa.h>
-#include <openssl/evp.h>
-#include <openssl/obj_mac.h>
-#include <openssl/x509.h>
 #include <openssl/rand.h>
 #include "network/Uuid.hpp"
 
 #include "network/bedrock/LoginClaims.hpp"
 #include "util/Json.hpp"
 
+#include <array>
 #include <cstring>
-#include <cstdio>
 #include <ctime>
 #include <random>
 
 namespace perlin {
-
-    std::string B64Standard(const uint8_t* data, size_t len) {
-        if (len == 0)
-            return {};
-        std::string out(4 * ((len + 2) / 3), '\0');
-        int n = EVP_EncodeBlock(reinterpret_cast<unsigned char*>(out.data()), data, static_cast<int>(len));
-        out.resize(n < 0 ? 0 : n);
-        return out;
-    }
-
-    std::string B64Url(const uint8_t* data, size_t len) {
-        std::string s = B64Standard(data, len);
-        for (char& c : s) {
-            if (c == '+')
-                c = '-';
-            else if (c == '/')
-                c = '_';
-        }
-        while (!s.empty() && s.back() == '=')
-            s.pop_back();
-        return s;
-    }
-
-    std::string B64UrlDecode(const std::string& in) {
-        std::string s = in;
-        for (char& c : s) {
-            if (c == '-')
-                c = '+';
-            else if (c == '_')
-                c = '/';
-        }
-        while (s.size() % 4)
-            s += '=';
-        std::string out(s.size() / 4 * 3, '\0');
-        const int n =
-            EVP_DecodeBlock(reinterpret_cast<unsigned char*>(out.data()),
-                            reinterpret_cast<const unsigned char*>(s.data()), static_cast<int>(s.size()));
-        if (n < 0)
-            return {};
-        size_t pad = 0;
-        while (pad < s.size() && s[s.size() - 1 - pad] == '=')
-            pad++;
-        out.resize(static_cast<size_t>(n) - pad);
-        return out;
-    }
 
     std::string RandomUuid() {
         std::array<uint8_t, 16> bytes{};
@@ -73,66 +23,12 @@ namespace perlin {
         return net::FormatUuidV4(bytes);
     }
 
-    ClientIdentity::ClientIdentity() {
-        key = EC_KEY_new_by_curve_name(NID_secp384r1);
-        if (key && !EC_KEY_generate_key(key)) {
-            EC_KEY_free(key);
-            key = nullptr;
-        }
-    }
+    ClientIdentity::ClientIdentity() : key(es384::Generate()) {}
 
-    ClientIdentity::ClientIdentity(EC_KEY* shared) : key(shared) {
-        if (key)
-            EC_KEY_up_ref(key);
-    }
-
-    ClientIdentity::~ClientIdentity() {
-        if (key)
-            EC_KEY_free(key);
-    }
+    ClientIdentity::ClientIdentity(es384::Key shared) : key(std::move(shared)) {}
 
     std::string ClientIdentity::PublicKeyB64() const {
-        if (!key)
-            return {};
-        EVP_PKEY* pkey = EVP_PKEY_new();
-        if (!pkey)
-            return {};
-        EVP_PKEY_set1_EC_KEY(pkey, key);
-        unsigned char* der = nullptr;
-        int len = i2d_PUBKEY(pkey, &der);
-        EVP_PKEY_free(pkey);
-        std::string out = len > 0 ? B64Standard(der, len) : "";
-        OPENSSL_free(der);
-        return out;
-    }
-
-    bool ClientIdentity::Sign(const std::string& signingInput, std::vector<uint8_t>& rawSig) const {
-        if (!key)
-            return false;
-        unsigned char digest[48];
-        if (!EVP_Digest(signingInput.data(), signingInput.size(), digest, nullptr, EVP_sha384(), nullptr))
-            return false;
-        ECDSA_SIG* sig = ECDSA_do_sign(digest, sizeof(digest), key);
-        if (!sig)
-            return false;
-        const BIGNUM* r = nullptr;
-        const BIGNUM* s = nullptr;
-        ECDSA_SIG_get0(sig, &r, &s);
-        rawSig.assign(96, 0);
-        BN_bn2binpad(r, rawSig.data(), 48);
-        BN_bn2binpad(s, rawSig.data() + 48, 48);
-        ECDSA_SIG_free(sig);
-        return true;
-    }
-
-    template <class Header, class Claims>
-    static std::string BuildJwt(const ClientIdentity& id, const Header& header, const Claims& claims) {
-        std::string h = B64Url(json::Write(header));
-        std::string p = B64Url(json::Write(claims));
-        std::vector<uint8_t> raw;
-        if (!id.Sign(h + "." + p, raw))
-            return {};
-        return h + "." + p + "." + B64Url(raw.data(), raw.size());
+        return B64Standard(es384::PublicDer(key.get()));
     }
 
     std::string ClientIdentity::BuildMultiplayerToken(const std::string& playerName,
@@ -154,9 +50,7 @@ namespace perlin {
         payload.iat = now;
         payload.nbf = now;
         payload.exp = now + 3600;
-        mpToken = BuildJwt(*this, header, payload);
-        if (mpToken.empty())
-            return mpToken;
+        mpToken = es384::SignToken(key.get(), json::Write(header), json::Write(payload));
         return mpToken;
     }
 
@@ -178,25 +72,18 @@ namespace perlin {
         }
         if (entries.fingerprint.empty())
             return {};
-        std::string payloadB64 = B64Url(json::Write(entries));
-        std::string headerB64 = B64Url(json::Write(claims::Algorithm{}));
-        std::vector<uint8_t> raw;
-        if (!Sign(headerB64 + "." + payloadB64, raw))
+        const std::string fps = es384::SignDetached(key.get(), json::Write(entries));
+        if (fps.empty())
             return {};
-        std::string fps = headerB64 + ".." + B64Url(raw.data(), raw.size());
 
         const std::string assertion = json::Write(claims::Assertion{fps, mpToken});
         // Like the game, name the token's own issuer: its "iss" claim, kept
         // exactly as signed (with its trailing slash).
         std::string provider = identityProvider;
-        if (provider.empty()) {
-            const size_t a = mpToken.find('.');
-            const size_t b = a == std::string::npos ? a : mpToken.find('.', a + 1);
-            if (b != std::string::npos)
-                if (const auto claims = json::Document::Parse(B64UrlDecode(mpToken.substr(a + 1, b - a - 1))))
-                    if (claims->root()["iss"].isString())
-                        provider = claims->root()["iss"].str();
-        }
+        if (provider.empty())
+            if (const auto claims = json::Document::Parse(es384::TokenPayload(mpToken));
+                claims && claims->root()["iss"].isString())
+                provider = claims->root()["iss"].str();
         if (provider.empty())
             provider = mpIssuer;
         const std::string outer = json::Write(claims::Envelope{assertion, {provider, "default"}});

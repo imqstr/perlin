@@ -1,4 +1,5 @@
 #include "client/systems/input/InputManager.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "util/Utf8.hpp"
 
 #include <algorithm>
@@ -31,173 +32,205 @@ namespace perlin {
             }
     }
 
-    void InputManager::Poll(const MouseButtonFilter& mouseFilter) {
-        pressed.reset();
-        ctrlPressed.reset();
-        InputEvent ev;
-        typed.clear();
-        guiButtons.clear();
-        pluginEvents.clear();
-        while (input.events.try_dequeue(ev)) {
-            if (ev.type == InputEvent::MouseDown || ev.type == InputEvent::MouseUp) {
-                if (ev.key < 0 || ev.key >= 8)
-                    continue;
-                const bool down = ev.type == InputEvent::MouseDown;
-                if (!down)
-                    polledButtons.reset(ev.key);
-                // Observation/cancellation before gameplay dispatch. A rejected press cannot
-                // become a held repeat, even across frames. Releases always clear state.
-                const bool cancel = mouseFilter && ev.physicalMouse && !grabMouse && !input.TextMode() &&
-                                    !blocked && !rebinding && input.Captured() &&
-                                    mouseFilter(ev.key, down, ev.x, ev.y);
-                if (down && cancel) {
-                    polledButtons.reset(ev.key);
-                    continue;
-                }
-                if (down)
-                    polledButtons.set(ev.key);
-            }
-            if (grabMouse || grabKeyboard) {
-                PluginInput p;
-                p.ctrl = input.IsKeyDown(Key::Control);
-                p.shift = input.IsKeyDown(Key::Shift);
-                p.alt = input.IsKeyDown(Key::Alt);
-                if (ev.type == InputEvent::MouseMove && grabMouse) {
-                    p.type = PluginInput::Type::Move;
-                    p.x = ev.x;
-                    p.y = ev.y;
-                    if (!pluginEvents.empty() && pluginEvents.back().type == PluginInput::Type::Move)
-                        pluginEvents.back() = p;
-                    else
-                        pluginEvents.push_back(p);
-                    continue;
-                }
-                if ((ev.type == InputEvent::MouseDown || ev.type == InputEvent::MouseUp) && grabMouse) {
-                    p.type = PluginInput::Type::Button;
-                    p.code = ev.key;
-                    p.down = ev.type == InputEvent::MouseDown;
-                    p.x = ev.x;
-                    p.y = ev.y;
-                    pluginEvents.push_back(p);
-                    continue;
-                }
-                if (grabKeyboard && (ev.type == InputEvent::KeyDown || ev.type == InputEvent::KeyUp ||
-                                     ev.type == InputEvent::KeyRepeat)) {
-                    p.type = PluginInput::Type::Key;
-                    p.code = ev.key;
-                    p.down = ev.type != InputEvent::KeyUp;
-                    p.repeat = ev.type == InputEvent::KeyRepeat;
-                    pluginEvents.push_back(p);
-                    if (ev.type == InputEvent::KeyDown && ev.key == Key::Escape) {
-                        const auto now = std::chrono::steady_clock::now();
-                        escapes = {escapes[1], escapes[2], now};
-                        if (escapes[0].time_since_epoch().count() != 0 &&
-                            now - escapes[0] < std::chrono::milliseconds(1500))
-                            failsafe = true;
-                    }
-                    continue;
-                }
-                if (grabKeyboard && ev.type == InputEvent::Char) {
-                    p.type = PluginInput::Type::Text;
-                    p.code = ev.key;
-                    const int cp = ev.key;
-                    if (cp > 0 && cp < 0x110000 && !(cp >= 0xD800 && cp < 0xE000)) {
-                        AppendUtf8(p.text, static_cast<char32_t>(cp));
-                        pluginEvents.push_back(p);
-                    }
-                    continue;
-                }
-            }
-            if (input.TextMode()) {
-                if ((ev.type == InputEvent::MouseDown || ev.type == InputEvent::MouseUp) &&
-                    (ev.key == Mouse::Left || ev.key == Mouse::Right))
-                    guiButtons.push_back(ev);
-                else if (ev.type == InputEvent::MouseMove &&
-                         (polledButtons.test(Mouse::Left) || polledButtons.test(Mouse::Right))) {
-                    // Preserve the path across distinct slots, but suppress
-                    // duplicate pointer positions emitted by some backends.
-                    if (guiButtons.empty() || guiButtons.back().type != InputEvent::MouseMove ||
-                        guiButtons.back().x != ev.x || guiButtons.back().y != ev.y)
-                        guiButtons.push_back(ev);
-                }
-                if (ev.type == InputEvent::Char)
-                    typed.push_back({true, ev.key, false});
-                else if (ev.type == InputEvent::KeyDown || ev.type == InputEvent::KeyRepeat)
-                    typed.push_back({false, ev.key, ev.ctrl, ev.shift, -1, ev.type == InputEvent::KeyRepeat});
-                if (ev.type == InputEvent::MouseDown && ev.key >= Mouse::Middle) {
-                    if (ev.key != Mouse::Middle)
-                        typed.push_back(
-                            {false, 0, ev.ctrl, ev.shift, ev.key});
-                    if (options.GetKey(Action::MenuBack) == Binding::MouseButton(ev.key))
-                        typed.push_back({false, Key::Escape, false, false, ev.key});
-                } else if (ev.type == InputEvent::KeyDown && ev.key != Key::Escape &&
-                           options.GetKey(Action::MenuBack) == Binding::KeyboardKey(ev.key)) {
-                    typed.push_back({false, Key::Escape, false, false});
-                }
-                continue;
-            }
-            if (ev.type == InputEvent::KeyDown) {
-                if (ev.key != Key::F3 && input.IsKeyDown(Key::F3))
-                    continue;
-                Dispatch(Binding::KeyboardKey(ev.key), ev.ctrl);
-            } else if (ev.type == InputEvent::MouseDown)
-                Dispatch(Binding::MouseButton(ev.key), ev.ctrl);
-            else if (ev.type == InputEvent::PadDown)
-                Dispatch(Binding::PadButton(ev.key));
-        }
+    void InputManager::RecordGrabEscape() {
+        // Three Esc presses within this real-time window release a plugin's input grab.
+        constexpr auto escapeWindow = std::chrono::milliseconds(1500);
+        const auto now = std::chrono::steady_clock::now();
+        escapes = {escapes[1], escapes[2], now};
+        if (escapes[0].time_since_epoch().count() != 0 && now - escapes[0] < escapeWindow)
+            failsafe = true;
+    }
 
-        for (int button = 0; button < 8; button++)
-            if (!input.IsMouseDown(button))
-                polledButtons.reset(button);
-
-        const float mx = input.MouseX();
-        const float my = input.MouseY();
+    void InputManager::PollLookAndScroll() {
+        const float mouseX = input.MouseX();
+        const float mouseY = input.MouseY();
         look = {};
         const auto wheel = input.TakeWheelSources();
         scroll = wheel.Total();
         nonMouseScroll = wheel.other;
         if (grabMouse && scroll != 0.0f) {
-            PluginInput p;
-            p.type = PluginInput::Type::Wheel;
-            p.y = scroll;
-            pluginEvents.push_back(p);
+            PluginInput wheelEvent;
+            wheelEvent.type = PluginInput::Type::Wheel;
+            wheelEvent.y = scroll;
+            pluginEvents.push_back(wheelEvent);
             scroll = 0.0f;
         }
         if (grabMouse)
             nonMouseScroll = 0.0f;
-        float dx = 0, dy = 0;
-        input.TakeMouseDelta(dx, dy);
+        float deltaX = 0, deltaY = 0;
+        input.TakeMouseDelta(deltaX, deltaY);
         if (blocked) {
             look = {};
             pressed.reset();
         } else if (grabMouse) {
             look = {};
         } else if (input.Captured()) {
-            const float sens = options.mouseSensitivity;
-            look.yaw = dx * sens;
-            look.pitch = dy * sens * (options.invertMouse ? 1.0f : -1.0f);
+            const float sensitivity = options.mouseSensitivity;
+            look.yaw = deltaX * sensitivity;
+            look.pitch = deltaY * sensitivity * (options.invertMouse ? 1.0f : -1.0f);
+            constexpr float maxPollSeconds = 0.1f;
+            constexpr float degreesPerSecond = 170.0f;
             const auto now = std::chrono::steady_clock::now();
-            const float dt = lastPoll.time_since_epoch().count() == 0
-                                 ? 0.0f
-                                 : std::min(0.1f, std::chrono::duration<float>(now - lastPoll).count());
+            const float elapsedSeconds =
+                lastPoll.time_since_epoch().count() == 0
+                    ? 0.0f
+                    : std::min(maxPollSeconds, std::chrono::duration<float>(now - lastPoll).count());
             lastPoll = now;
-            const float sx = input.PadLookX(), sy = input.PadLookY();
-            if (dt > 0.0f && (sx != 0.0f || sy != 0.0f)) {
-                const float speed = 170.0f * options.padSensitivity;
+            const float stickX = input.PadLookX(), stickY = input.PadLookY();
+            if (elapsedSeconds > 0.0f && (stickX != 0.0f || stickY != 0.0f)) {
+                const float speed = degreesPerSecond * options.padSensitivity;
                 const auto curve = [](float v) {
                     return v * std::fabs(v);
                 };
-                look.yaw += curve(sx) * speed * dt;
-                look.pitch += curve(sy) * speed * dt * (options.padInvertY ? 1.0f : -1.0f);
+                look.yaw += curve(stickX) * speed * elapsedSeconds;
+                look.pitch += curve(stickY) * speed * elapsedSeconds * (options.padInvertY ? 1.0f : -1.0f);
             }
         } else if (haveMouse && IsDown(Action::Look)) {
-            const float sens = options.mouseSensitivity;
-            look.yaw = (mx - lastMouseX) * sens;
-            look.pitch = (my - lastMouseY) * sens * (options.invertMouse ? 1.0f : -1.0f);
+            const float sensitivity = options.mouseSensitivity;
+            look.yaw = (mouseX - lastMouseX) * sensitivity;
+            look.pitch = (mouseY - lastMouseY) * sensitivity * (options.invertMouse ? 1.0f : -1.0f);
         }
-        lastMouseX = mx;
-        lastMouseY = my;
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
         haveMouse = true;
+    }
+
+    void InputManager::Poll(const MouseButtonFilter& mouseFilter, const PrimaryFilter& primaryFilter) {
+        bool menuPress = false;
+        pressed.reset();
+        ctrlPressed.reset();
+        InputEvent event;
+        typed.clear();
+        guiButtons.clear();
+        pluginEvents.clear();
+        while (input.events.try_dequeue(event)) {
+            if (event.type == InputEvent::MouseDown || event.type == InputEvent::MouseUp) {
+                if (event.key < 0 || event.key >= Input::kMouseButtonCount)
+                    continue;
+                const bool down = event.type == InputEvent::MouseDown;
+                if (!down)
+                    polledButtons.reset(event.key);
+                // A top-layer control owns the whole click, including held-state polling.
+                if (event.key == Mouse::Left) {
+                    if (!down && input.consumedPrimary.exchange(false))
+                        continue;
+                    if (down && primaryFilter && primaryFilter(event.x, event.y)) {
+                        input.consumedPrimary = true;
+                        polledButtons.reset(Mouse::Left);
+                        continue;
+                    }
+                }
+                // Observation/cancellation before gameplay dispatch. A rejected press cannot
+                // become a held repeat, even across frames. Releases always clear state.
+                const bool cancel = mouseFilter && event.physicalMouse && !grabMouse && !input.TextMode() &&
+                                    !blocked && !rebinding && input.Captured() &&
+                                    mouseFilter(event.key, down, event.x, event.y);
+                if (down && cancel) {
+                    polledButtons.reset(event.key);
+                    continue;
+                }
+                if (down)
+                    polledButtons.set(event.key);
+            }
+            if (grabMouse || grabKeyboard) {
+                PluginInput pluginEvent;
+                pluginEvent.ctrl = input.IsKeyDown(Key::Control);
+                pluginEvent.shift = input.IsKeyDown(Key::Shift);
+                pluginEvent.alt = input.IsKeyDown(Key::Alt);
+                if (event.type == InputEvent::MouseMove && grabMouse) {
+                    pluginEvent.type = PluginInput::Type::Move;
+                    pluginEvent.x = event.x;
+                    pluginEvent.y = event.y;
+                    if (!pluginEvents.empty() && pluginEvents.back().type == PluginInput::Type::Move)
+                        pluginEvents.back() = pluginEvent;
+                    else
+                        pluginEvents.push_back(pluginEvent);
+                    continue;
+                }
+                if ((event.type == InputEvent::MouseDown || event.type == InputEvent::MouseUp) && grabMouse) {
+                    pluginEvent.type = PluginInput::Type::Button;
+                    pluginEvent.code = event.key;
+                    pluginEvent.down = event.type == InputEvent::MouseDown;
+                    pluginEvent.x = event.x;
+                    pluginEvent.y = event.y;
+                    pluginEvents.push_back(pluginEvent);
+                    continue;
+                }
+                if (grabKeyboard && (event.type == InputEvent::KeyDown || event.type == InputEvent::KeyUp ||
+                                     event.type == InputEvent::KeyRepeat)) {
+                    pluginEvent.type = PluginInput::Type::Key;
+                    pluginEvent.code = event.key;
+                    pluginEvent.down = event.type != InputEvent::KeyUp;
+                    pluginEvent.repeat = event.type == InputEvent::KeyRepeat;
+                    pluginEvents.push_back(pluginEvent);
+                    if (event.type == InputEvent::KeyDown && event.key == Key::Escape)
+                        RecordGrabEscape();
+                    continue;
+                }
+                if (grabKeyboard && event.type == InputEvent::Char) {
+                    pluginEvent.type = PluginInput::Type::Text;
+                    pluginEvent.code = event.key;
+                    const int codepoint = event.key;
+                    if (codepoint > 0 && codepoint <= 0x10FFFF &&
+                        !(codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
+                        AppendUtf8(pluginEvent.text, static_cast<char32_t>(codepoint));
+                        pluginEvents.push_back(pluginEvent);
+                    }
+                    continue;
+                }
+            }
+            if (event.type == InputEvent::MouseDown && event.key == Mouse::Left &&
+                (input.TextMode() || input.FreeCursor() || !input.Captured()))
+                menuPress = true;
+            if (input.TextMode()) {
+                if ((event.type == InputEvent::MouseDown || event.type == InputEvent::MouseUp) &&
+                    (event.key == Mouse::Left || event.key == Mouse::Right))
+                    guiButtons.push_back(event);
+                else if (event.type == InputEvent::MouseMove &&
+                         (polledButtons.test(Mouse::Left) || polledButtons.test(Mouse::Right))) {
+                    // Preserve the path across distinct slots, but suppress
+                    // duplicate pointer positions emitted by some backends.
+                    if (guiButtons.empty() || guiButtons.back().type != InputEvent::MouseMove ||
+                        guiButtons.back().x != event.x || guiButtons.back().y != event.y)
+                        guiButtons.push_back(event);
+                }
+                if (event.type == InputEvent::Char)
+                    typed.push_back({true, event.key, false});
+                else if (event.type == InputEvent::KeyDown || event.type == InputEvent::KeyRepeat)
+                    typed.push_back({false, event.key, event.ctrl || event.command, event.shift, -1,
+                                     event.type == InputEvent::KeyRepeat});
+                if (event.type == InputEvent::MouseDown && event.key >= Mouse::Middle) {
+                    if (event.key != Mouse::Middle)
+                        typed.push_back({false, 0, event.ctrl, event.shift, event.key});
+                    if (options.GetKey(Action::MenuBack) == Binding::MouseButton(event.key))
+                        typed.push_back({false, Key::Escape, false, false, event.key});
+                } else if (event.type == InputEvent::KeyDown && event.key != Key::Escape &&
+                           options.GetKey(Action::MenuBack) == Binding::KeyboardKey(event.key)) {
+                    typed.push_back({false, Key::Escape, false, false});
+                }
+                // Fullscreen toggles from menus too; text never types this key.
+                if (event.type == InputEvent::KeyDown && !rebinding &&
+                    options.GetKey(Action::Fullscreen) == Binding::KeyboardKey(event.key))
+                    pressed.set(static_cast<size_t>(Action::Fullscreen));
+                continue;
+            }
+            if (event.type == InputEvent::KeyDown) {
+                if (event.key != Key::F3 && input.IsKeyDown(Key::F3))
+                    continue;
+                Dispatch(Binding::KeyboardKey(event.key), event.ctrl);
+            } else if (event.type == InputEvent::MouseDown)
+                Dispatch(Binding::MouseButton(event.key), event.ctrl);
+            else if (event.type == InputEvent::PadDown)
+                Dispatch(Binding::PadButton(event.key));
+        }
+
+        if (ui::UiExperiments())
+            input.menuTap.store(menuPress, std::memory_order_relaxed);
+        for (int button = 0; button < Input::kMouseButtonCount; button++)
+            if (!input.IsMouseDown(button))
+                polledButtons.reset(button);
+
+        PollLookAndScroll();
         if (!blocked && !input.TextMode())
             pressed |= controlPressed;
         controlPressed.reset();
@@ -226,38 +259,25 @@ namespace perlin {
             return false;
         if (input.TextMode())
             return false;
-        if (applyServerLocks && locks) {
-            const bool all = (locks & 4u) != 0;
-            switch (action) {
-            case Action::Forward:
-                if (all || (locks & 512u))
-                    return false;
-                break;
-            case Action::Back:
-                if (all || (locks & 1024u))
-                    return false;
-                break;
-            case Action::Left:
-                if (all || (locks & 2048u) || (locks & 16u))
-                    return false;
-                break;
-            case Action::Right:
-                if (all || (locks & 4096u) || (locks & 16u))
-                    return false;
-                break;
-            case Action::Jump:
-                if (all || (locks & 64u))
-                    return false;
-                break;
-            case Action::Sneak:
-                if (locks & 32u)
-                    return false;
-                break;
-            default:
-                break;
-            }
+        if (!applyServerLocks || !locks)
+            return true;
+        const bool movementLocked = (locks & LockMovement) != 0;
+        switch (action) {
+        case Action::Forward:
+            return !movementLocked && !(locks & LockForward);
+        case Action::Back:
+            return !movementLocked && !(locks & LockBack);
+        case Action::Left:
+            return !movementLocked && !(locks & LockLeft) && !(locks & LockStrafe);
+        case Action::Right:
+            return !movementLocked && !(locks & LockRight) && !(locks & LockStrafe);
+        case Action::Jump:
+            return !movementLocked && !(locks & LockJump);
+        case Action::Sneak:
+            return !(locks & LockSneak);
+        default:
+            return true;
         }
-        return true;
     }
 
     namespace {
@@ -305,22 +325,23 @@ namespace perlin {
             return controlTick < controlUntil && controlActions.test(static_cast<size_t>(action));
         if (holds[static_cast<size_t>(action)] > std::chrono::steady_clock::now())
             return true;
-        const Binding& pb = options.GetPadKey(action);
-        if (MovementAction(action) && AnalogBinding(pb)) {
+        const Binding& padBinding = options.GetPadKey(action);
+        if (MovementAction(action) && AnalogBinding(padBinding)) {
             if (includeAnalog && Device() == InputDevice::Gamepad && PadMovementValue(action) > 0)
                 return true;
-        } else if (pb.device == Binding::Device::Gamepad && input.IsPadDown(pb.code)) {
+        } else if (padBinding.device == Binding::Device::Gamepad && input.IsPadDown(padBinding.code)) {
             return true;
         }
-        const Binding& b = options.GetKey(action);
-        if ((grabMouse && b.device == Binding::Device::Mouse) ||
-            (grabKeyboard && b.device == Binding::Device::Keyboard))
+        const Binding& binding = options.GetKey(action);
+        if ((grabMouse && binding.device == Binding::Device::Mouse) ||
+            (grabKeyboard && binding.device == Binding::Device::Keyboard))
             return false;
-        switch (b.device) {
+        switch (binding.device) {
         case Binding::Device::Keyboard:
-            return input.IsKeyDown(b.code);
+            return input.IsKeyDown(binding.code);
         case Binding::Device::Mouse:
-            return input.IsMouseDown(b.code) && polledButtons.test(b.code & 7);
+            return input.IsMouseDown(binding.code) &&
+                   polledButtons.test(binding.code & Input::kMouseButtonMask);
         default:
             return false;
         }

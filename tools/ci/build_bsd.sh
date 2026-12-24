@@ -82,7 +82,7 @@ fi
 # Exercise the same runtime search path as the installed client before the
 # expensive dependency build. Keep the native compiler's exact error output.
 probe_rpath=$(printf '%s' "$rpath" | tr ';' ':')
-"$CXX" -std=c++23 -O2 -pthread "-Wl,-rpath,$probe_rpath" -Isrc tests/bsd_platform_selftest.cpp \
+"$CXX" -std=c++23 -O2 -pthread "-Wl,-rpath,$probe_rpath" -Isrc tests/core/bsd_platform_selftest.cpp \
     src/util/Paths.cpp src/util/SystemInfo.cpp src/util/GamePerformance.cpp -o bsd_platform_selftest
 if ./bsd_platform_selftest > bsd-platform.log 2>&1; then
     cat bsd-platform.log
@@ -93,9 +93,9 @@ else
     echo "Native C++ runtime/platform probe failed (exit $status)" >&2
     exit "$status"
 fi
-"$python" tests/android_abi_selftest.py
-"$python" tests/bsd_config_selftest.py
-"$python" tests/bsd_smoke_selftest.py
+"$python" tests/core/android_abi_selftest.py
+"$python" tests/core/bsd_config_selftest.py
+"$python" tests/core/bsd_smoke_selftest.py
 # No GNU-only linker arguments, no downloaded Linux Slang executable, no JIT.
 # OpenBSD/NetBSD stay experimental until the VM compiles and runs the client.
 # shellcheck disable=SC2086
@@ -120,7 +120,7 @@ PY_CHECK_SDL
 # source. The executable is run in the VM, not a synthetic Linux replacement.
 wasm3_src=$(sed -n 's/^CPM_PACKAGE_wasm3_SOURCE_DIR:INTERNAL=//p' build/CMakeCache.txt)
 test -f "$wasm3_src/source/m3_core.c"
-"$python" tests/bsd_wasm_selftest.py "$wasm3_src" --cc "$CC"
+"$python" tests/core/bsd_wasm_selftest.py "$wasm3_src" --cc "$CC"
 # Keep jobs bounded so the 12GiB VM can link and compile without swapping heavily.
 cmake --build build --parallel "${PERLIN_BSD_JOBS:-3}"
 ccache --show-stats
@@ -140,7 +140,7 @@ if [ "$os" = netbsd ]; then
         cat bsd-elf.log >&2
         exit 2
     }
-    "$python" tests/netbsd_elf_selftest.py
+    "$python" tests/core/netbsd_elf_selftest.py
 fi
 # Keep the real smoke check mandatory, including when collecting diagnostics.
 sh tools/ci/bsd_smoke.sh "$root/dist" "$root/bsd-smoke-data" "$os" "${runtime_libs:-}"

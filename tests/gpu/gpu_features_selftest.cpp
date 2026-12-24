@@ -1,0 +1,128 @@
+#include "../support/TempDirectory.hpp"
+#include "client/systems/renderer/gpu/device/GpuFeatures.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+
+#include <gtest/gtest.h>
+
+using perlin::gpu::GpuFeatures;
+
+namespace {
+
+    GpuFeatures::Profile Desktop() {
+        GpuFeatures::Profile p;
+        p.type = conduit::adapter_type::discrete;
+        p.api = conduit::api::vulkan;
+        p.vendor = 0x10DE;
+        p.name = "NVIDIA GeForce RTX 4070";
+        p.gpuDriven = p.multiDraw = p.firstInstance = true;
+        return p;
+    }
+}
+
+TEST(GpuFeatures, FollowTheAdapter) {
+    using conduit::api;
+    using perlin::gpu::RendererLabel;
+    conduit::device_caps caps;
+    EXPECT_EQ(RendererLabel(api::vulkan, caps), "Vulkan (version unavailable)") << "unknown version";
+    caps.adapter.api_version = (1u << 22) | (3u << 12) | 296;
+    EXPECT_EQ(RendererLabel(api::vulkan, caps), "Vulkan 1.3.296") << "Vulkan patch";
+    caps.adapter.api_version = (4u << 22) | (6u << 12);
+    EXPECT_EQ(RendererLabel(api::opengl, caps), "OpenGL 4.6.0") << "desktop GL";
+    caps.adapter.api_version = 0xc200;
+    EXPECT_EQ(RendererLabel(api::d3d12, caps), "Direct3D 12 (FL 12_2)") << "D3D12 feature level";
+    caps.adapter.api_version = 0xb100;
+    EXPECT_EQ(RendererLabel(api::d3d11, caps), "Direct3D 11 (FL 11_1)") << "D3D11 feature level";
+    caps.adapter.api_version = 1008;
+    EXPECT_EQ(RendererLabel(api::metal, caps), "Metal (Apple8)") << "Metal GPU family";
+#ifndef __EMSCRIPTEN__
+    caps.adapter.api_version = 0x19000202;
+    EXPECT_EQ(RendererLabel(api::webgpu, caps), "WebGPU (wgpu-native 25.0.2.2)") << "WebGPU native version";
+#endif
+    caps.adapter.api_version = 0;
+    caps.limits.max_texture2d = 8192;
+    EXPECT_EQ(RendererLabel(api::webgpu, caps), "WebGPU (max 2D 8192)") << "WebGPU device limit";
+    std::array<bool, GpuFeatures::kFeatureCount> on{};
+    GpuFeatures::Profile p = Desktop();
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::GpuDrivenOcclusion)
+        << "discrete gpu gets every feature";
+    EXPECT_TRUE(on[GpuFeatures::GpuCull]) << "discrete gpu features on";
+    EXPECT_TRUE(on[GpuFeatures::Occlusion]);
+    EXPECT_TRUE(on[GpuFeatures::EntityCull]);
+    EXPECT_TRUE(on[GpuFeatures::GpuUi]);
+
+    p = Desktop();
+    p.type = conduit::adapter_type::integrated;
+    p.vendor = 0x8086;
+    p.name = "Intel(R) UHD Graphics 620";
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::GpuDriven)
+        << "intel integrated avoids the depth pyramid by default";
+    EXPECT_TRUE(on[GpuFeatures::GpuCull]) << "other culling remains available";
+    EXPECT_FALSE(on[GpuFeatures::Occlusion]);
+    EXPECT_TRUE(on[GpuFeatures::FaceCull]);
+    EXPECT_TRUE(on[GpuFeatures::EntityCull]);
+    EXPECT_TRUE(on[GpuFeatures::GpuUi]);
+    p.type = conduit::adapter_type::discrete;
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::GpuDrivenOcclusion)
+        << "Intel discrete remains eligible for occlusion";
+
+    p = Desktop();
+    p.type = conduit::adapter_type::integrated;
+    p.vendor = 0x5143;
+    p.api = conduit::api::vulkan;
+    p.name = "Adreno (TM) 740";
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::Basic)
+        << "tile-based mobile gpu draws directly";
+    EXPECT_FALSE(on[GpuFeatures::GpuCull]) << "tile-based mobile gpu skips gpu-driven work";
+    EXPECT_FALSE(on[GpuFeatures::Occlusion]);
+    EXPECT_FALSE(on[GpuFeatures::GpuUi]);
+
+    p = Desktop();
+    p.type = conduit::adapter_type::cpu;
+    p.name = "llvmpipe (LLVM 20.1.2, 256 bits)";
+    GpuFeatures::Choose(p, on);
+    EXPECT_TRUE(GpuFeatures::Software(p)) << "llvmpipe is software";
+    EXPECT_TRUE(on[GpuFeatures::GpuCull]) << "software renderer keeps cheap culling only";
+    EXPECT_FALSE(on[GpuFeatures::Occlusion]);
+    EXPECT_FALSE(on[GpuFeatures::EntityCull]);
+
+    p = Desktop();
+    p.gpuDriven = false;
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::MultiDraw)
+        << "no indirect count falls back to multi-draw";
+    EXPECT_FALSE(on[GpuFeatures::GpuCull]) << "multi-draw features";
+    EXPECT_FALSE(on[GpuFeatures::Occlusion]);
+    EXPECT_TRUE(on[GpuFeatures::GpuUi]);
+
+    p = Desktop();
+    p.multiDraw = false;
+    p.gpuDriven = false;
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::Basic) << "no multi-draw is basic";
+    EXPECT_FALSE(on[GpuFeatures::GpuUi]) << "basic has no batched ui";
+
+    p = Desktop();
+    p.safeMode = 1;
+    GpuFeatures::Choose(p, on);
+    EXPECT_FALSE(on[GpuFeatures::GpuCull]) << "safe mode 1 drops gpu-driven terrain";
+    EXPECT_TRUE(on[GpuFeatures::GpuUi]);
+    p.safeMode = 2;
+    GpuFeatures::Choose(p, on);
+    EXPECT_FALSE(on[GpuFeatures::GpuUi]) << "safe mode 2 drops batched ui";
+}
+
+TEST(SafeMode, ForgetsAResetAfterThreeDays) {
+    using namespace std::chrono_literals;
+    perlin::test::TempDirectory directory;
+    const auto& data = directory.Path();
+    const auto now = std::filesystem::file_time_type::clock::now();
+    const auto after = [&](std::chrono::hours passed) {
+        return perlin::gpu::CountedResets(data, now + passed);
+    };
+    EXPECT_EQ(after(0h), 0) << "nothing happened yet";
+    perlin::gpu::RecordReset(data);
+    EXPECT_EQ(after(1h), 1);
+    EXPECT_EQ(after(80h), 0) << "one reset does not slow the game down for good";
+    perlin::gpu::RecordReset(data);
+    EXPECT_EQ(after(1h), 2);
+    EXPECT_EQ(after(80h), 1) << "several resets count longer";
+    EXPECT_EQ(after(1000h), 0);
+}

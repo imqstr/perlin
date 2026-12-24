@@ -1,15 +1,15 @@
 #include "client/systems/renderer/gpu/transfer/UploadRegions.hpp"
-#include "client/systems/renderer/gpu/UiTexturePolicy.hpp"
+#include "client/systems/renderer/gpu/passes/UiTexturePolicy.hpp"
 #include "render/UiPrimitives.hpp"
-#include "client/systems/renderer/gpu/GpuCore.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
 #include "util/GraphicsDebugger.hpp"
 #include "util/FrameIdSet.hpp"
-#include "client/systems/renderer/gpu/SubmissionPlanning.hpp"
-#include "client/systems/renderer/gpu/StagingCopyRuns.hpp"
+#include "client/systems/renderer/gpu/device/SubmissionPlanning.hpp"
+#include "client/systems/renderer/gpu/transfer/StagingCopyRuns.hpp"
 #include <filesystem>
 
 #include "util/Log.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
 #include <algorithm>
 #include <unordered_set>
 #include <cstdio>
@@ -114,9 +114,10 @@ namespace perlin::gpu {
         const ScatterWrite w{texture.value, mip, layer, x, y, width, height, scatterTexels.size()};
         if (eligible) {
             // Stores of one dispatch are unordered; overlapping writes keep their order as copies.
-            const bool overlaps = std::ranges::any_of(scatterWrites, [&](const ScatterWrite& other) {
-                return ScatterWritesOverlap(w, other);
-            });
+            const bool overlaps = scatterCoverage.MayOverlap(w, scatterWrites.empty()) &&
+                                  std::ranges::any_of(scatterWrites, [&](const ScatterWrite& other) {
+                                      return ScatterWritesOverlap(w, other);
+                                  });
             if (overlaps) {
                 DemoteScatter(texture.value);
                 eligible = false;

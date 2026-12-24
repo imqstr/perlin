@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = ROOT / "tests" / "fixtures" / "java189_client_packets.json"
+MANIFEST = ROOT / "tests" / "java" / "data" / "java189_client_packets.json"
 
 
 def javap(jar, names):

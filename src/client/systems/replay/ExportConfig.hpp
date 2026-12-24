@@ -42,6 +42,13 @@ namespace perlin::replay {
         static ExportConfig FromJson(const std::string& text);
     };
 
+    struct ExportRange {
+        double startMs;
+        double endMs;
+    };
+
+    ExportRange ResolveExportRange(const ExportConfig& config, double durationMs, double inMs, double outMs);
+
     std::string ExpandNameTemplate(const std::string& tpl, const std::string& replayName, int w, int h,
                                    double fps, const std::string& container);
     std::string ExportDirectory(const ExportConfig& c);

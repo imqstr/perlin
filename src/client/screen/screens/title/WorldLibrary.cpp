@@ -3,25 +3,40 @@
 
 #include "client/systems/bindings/Keys.hpp"
 #include "client/ui/TextEdit.hpp"
-#include "util/NbtLE.hpp"
+#include "util/FileTime.hpp"
+#include "util/LevelDat.hpp"
+#include "util/JsonValue.hpp"
 #include "util/Platform.hpp"
+#include "util/Paths.hpp"
 
 #include <miniz.h>
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
+#include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string_view>
+#include <utility>
 
 namespace perlin::screen {
     namespace fs = std::filesystem;
+    namespace creation = ui::world_creation;
     using Clock = std::chrono::steady_clock;
 
     namespace {
-        constexpr size_t kNameBytes = 32; // as long as the game lets a world name be
+        constexpr auto kWorldScanInterval = std::chrono::seconds(2);
+        constexpr auto kDoubleClickWindow = std::chrono::milliseconds(400);
+        constexpr size_t kNameBytes = 32;
+        constexpr size_t kSearchBytes = 64;
+        constexpr size_t kFlatPresetBytes = 2000;
         constexpr size_t kSeedBytes = 32;
+        constexpr int kFlatGenerator = 2;
+        constexpr int kFlatWorldHeight = 384;
         constexpr const char* kIcon = "world_icon.jpeg"; // Bedrock's preview file, beside level.dat
 
         std::string Lower(std::string s) {
@@ -30,23 +45,81 @@ namespace perlin::screen {
             return s;
         }
 
+        bool ValidLayerBlock(std::string_view block) {
+            return !block.empty() && std::ranges::all_of(block, [](unsigned char c) {
+                return std::isalnum(c) || c == ':' || c == '_' || c == '-' || c == '.' || c == '/';
+            });
+        }
+
+        // Perlite stores bottom-up block/count pairs, whereas the preset editor accepts count*block.
+        std::string SavedLayers(const std::string& text) {
+            json::Value layers;
+            std::string error;
+            if (!json::Value::Parse(text, layers, error))
+                return {};
+            const auto* blocks = layers.Find("block_layers");
+            if (!blocks)
+                return {};
+            std::string result;
+            int remaining = kFlatWorldHeight;
+            for (const auto& layer : blocks->ArrayOrEmpty()) {
+                const auto* block = layer.Find("block_name");
+                const auto* count = layer.Find("count");
+                const double amount = count ? count->NumberOr() : 0;
+                if (!block || !ValidLayerBlock(block->StringOrEmpty()) || amount < 1 || amount > remaining ||
+                    std::floor(amount) != amount)
+                    return {};
+                const int height = static_cast<int>(amount);
+                remaining -= height;
+                if (!result.empty())
+                    result += ',';
+                if (height > 1)
+                    result += std::to_string(height) + "*";
+                result += block->StringOrEmpty();
+            }
+            return result;
+        }
+
+        enum class SavedGameType {
+            Survival = 0,
+            Creative = 1,
+            Adventure = 2,
+            SpectatorAlias = 3,
+            Spectator = 6
+        };
+
+        int InitialCreationMode(const ui::WorldEntry* source) {
+            if (!source)
+                return creation::kSurvival;
+            if (source->hardcore)
+                return creation::kHardcore;
+            switch (static_cast<SavedGameType>(source->gameType)) {
+            case SavedGameType::Creative:
+                return creation::kCreative;
+            case SavedGameType::Adventure:
+                return creation::kAdventure;
+            default:
+                return creation::kSurvival;
+            }
+        }
+
+        void SelectCreationTab(ui::TitleModel& model, int tab) {
+            model.createTab = tab;
+            model.createFocus = tab == creation::kWorldTab ? creation::kSeedField : creation::kNameField;
+        }
+
         std::string ModeName(int gameType) {
-            switch (gameType) {
-            case 1:
+            switch (static_cast<SavedGameType>(gameType)) {
+            case SavedGameType::Creative:
                 return "Creative Mode";
-            case 2:
+            case SavedGameType::Adventure:
                 return "Adventure Mode";
-            case 3:
-            case 6:
+            case SavedGameType::SpectatorAlias:
+            case SavedGameType::Spectator:
                 return "Spectator Mode";
             default:
                 return "Survival Mode";
             }
-        }
-
-        std::string FileUrl(std::string p) {
-            std::replace(p.begin(), p.end(), '\\', '/');
-            return "file:///" + (!p.empty() && p[0] == '/' ? p.substr(1) : p);
         }
 
         long long FileSeconds(const fs::path& p) {
@@ -54,12 +127,8 @@ namespace perlin::screen {
             const auto t = fs::last_write_time(p, ec);
             if (ec)
                 return 0;
-            // The file clock's epoch differs by platform and libc++ has no clock_cast, so convert
-            // through the present moment on both clocks.
-            const auto sys = std::chrono::system_clock::now() +
-                             std::chrono::duration_cast<std::chrono::system_clock::duration>(
-                                 t - fs::file_time_type::clock::now());
-            return std::chrono::duration_cast<std::chrono::seconds>(sys.time_since_epoch()).count();
+            return std::chrono::duration_cast<std::chrono::seconds>(ToSystemTime(t).time_since_epoch())
+                .count();
         }
 
         bool ZipFolder(const fs::path& folder, const fs::path& zipPath, const std::string& top) {
@@ -112,16 +181,14 @@ namespace perlin::screen {
         }
         while (!base.empty() && (base.back() == ' ' || base.back() == '.'))
             base.pop_back();
-        while (!base.empty() && base.front() == ' ')
-            base.erase(base.begin());
+        base.erase(0, base.find_first_not_of(' '));
         if (base.empty())
             base = "World";
         static const char* const kReserved[] = {
             "con",  "prn",  "aux",  "nul",  "com1", "com2", "com3", "com4", "com5", "com6", "com7",
             "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
-        for (const char* r : kReserved)
-            if (Lower(base) == r)
-                base = "_" + base + "_";
+        if (std::ranges::find(kReserved, Lower(base)) != std::end(kReserved))
+            base = "_" + base + "_";
         std::error_code ec;
         std::string folder = base;
         for (int n = 1; fs::exists(fs::path(worldsDir) / folder, ec); n++)
@@ -136,6 +203,7 @@ namespace perlin::screen {
         t.worldSearchFocus = !platform::kMobile;
         t.worldSelected = -1;
         t.worldScroll = 0;
+        deps.opened();
         Refresh();
         if (all.empty()) {
             OpenCreate(nullptr);
@@ -159,26 +227,28 @@ namespace perlin::screen {
             ui::WorldEntry w;
             w.folder = dir.path().filename().string();
             w.legacyExternalSave = IsLegacyExternalWorld(dir.path());
-            nbtle::Tag tag;
+            nbt::Value tag;
             uint32_t storage = 0;
             std::string version;
-            if (nbtle::ReadLevelDat(levelDat.string(), tag, storage)) {
-                w.name = tag.Str("LevelName");
+            if (ReadLevelDat(levelDat, tag, storage)) {
+                w.name = tag.String("LevelName");
                 w.lastPlayed = tag.Int("LastPlayed", 0);
                 w.gameType = static_cast<int>(tag.Int("GameType", 0));
                 w.difficulty = static_cast<int>(tag.Int("Difficulty", 2));
                 w.generator = static_cast<int>(tag.Int("Generator", 1));
+                if (w.generator == kFlatGenerator)
+                    w.flatWorldLayers = tag.String("FlatWorldLayers");
                 w.seed = tag.Int("RandomSeed", 0);
                 w.cheats = tag.Int("commandsEnabled", 0) != 0;
                 w.hardcore = tag.Int("IsHardcore", 0) != 0;
                 w.structures = tag.Int("GenerateStructures", 1) != 0;
-                if (const nbtle::Tag* v = tag.Find("lastOpenedWithVersion"); v && v->type == nbtle::List) {
+                if (const nbt::Value* v = tag.Find("lastOpenedWithVersion"); v && v->type == nbt::List) {
                     // trailing zeros of the five-part version are not shown: 1.21.60
-                    size_t parts = v->items.size();
-                    while (parts > 3 && v->items[parts - 1].integer == 0)
+                    size_t parts = v->list.size();
+                    while (parts > 3 && v->list[parts - 1].integer == 0)
                         parts--;
                     for (size_t i = 0; i < parts; i++)
-                        version += (i ? "." : "") + std::to_string(v->items[i].integer);
+                        version += (i ? "." : "") + std::to_string(v->list[i].integer);
                 }
             }
             if (w.name.empty()) {
@@ -209,15 +279,15 @@ namespace perlin::screen {
     }
 
     void WorldLibrary::Poll() {
-        if (deps.title.page == ui::TitlePage::Worlds && Clock::now() - lastScan > std::chrono::seconds(2))
+        if (deps.title.page == ui::TitlePage::Worlds && Clock::now() - lastScan > kWorldScanInterval)
             Refresh();
     }
 
     void WorldLibrary::ApplySearch() {
         ui::TitleModel& t = deps.title;
         std::string selected;
-        if (t.worldSelected >= 0 && t.worldSelected < static_cast<int>(t.worlds.size()))
-            selected = t.worlds[static_cast<size_t>(t.worldSelected)].folder;
+        if (const auto* world = Selected())
+            selected = world->folder;
         const std::string query = Lower(t.worldSearch);
         t.worlds.clear();
         for (const ui::WorldEntry& w : all)
@@ -240,67 +310,67 @@ namespace perlin::screen {
     }
 
     std::vector<FlatLayerRow> ParseFlatLayers(const std::string& raw) {
-        std::vector<FlatLayerRow> out;
-        const std::string text = raw.substr(0, raw.find(';'));
-        int total = 0;
-        size_t start = 0;
-        while (start <= text.size()) {
-            const size_t comma = text.find(',', start);
-            std::string item =
-                text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        std::vector<FlatLayerRow> layers;
+        std::string_view remaining = std::string_view(raw).substr(0, raw.find(';'));
+        int availableHeight = kFlatWorldHeight;
+        while (!remaining.empty()) {
+            const size_t comma = remaining.find(',');
+            auto item = remaining.substr(0, comma);
+            remaining.remove_prefix(comma == std::string_view::npos ? remaining.size() : comma + 1);
+
             while (!item.empty() && std::isspace(static_cast<unsigned char>(item.front())))
-                item.erase(item.begin());
+                item.remove_prefix(1);
             while (!item.empty() && std::isspace(static_cast<unsigned char>(item.back())))
-                item.pop_back();
-            if (!item.empty()) {
-                FlatLayerRow row;
-                if (const size_t star = item.find('*'); star != std::string::npos) {
-                    const std::string n = item.substr(0, star);
-                    if (n.empty() || !std::all_of(n.begin(), n.end(), [](char c) {
-                            return std::isdigit(static_cast<unsigned char>(c));
-                        }))
-                        return {};
-                    row.count = std::atoi(n.c_str());
-                    row.block = item.substr(star + 1);
-                } else {
-                    row.block = item;
-                }
-                if (row.block.empty() || row.count < 1)
+                item.remove_suffix(1);
+            if (item.empty())
+                continue;
+
+            FlatLayerRow layer;
+            if (const auto star = item.find('*'); star != std::string_view::npos) {
+                const char* end = item.data() + star;
+                const auto parsed = std::from_chars(item.data(), end, layer.count);
+                if (parsed.ec != std::errc{} || parsed.ptr != end)
                     return {};
-                if (!row.block.contains(':'))
-                    row.block = "minecraft:" + row.block;
-                total += row.count;
-                if (total > 384)
-                    return {};
-                out.push_back(std::move(row));
+                item.remove_prefix(star + 1);
             }
-            if (comma == std::string::npos)
-                break;
-            start = comma + 1;
+            if (!ValidLayerBlock(item) || layer.count < 1 || layer.count > availableHeight)
+                return {};
+            if (!item.contains(':'))
+                layer.block = "minecraft:";
+            layer.block += item;
+            availableHeight -= layer.count;
+            layers.push_back(std::move(layer));
         }
-        return out;
+        return layers;
     }
 
     std::string ServerFlatLayers(const std::vector<FlatLayerRow>& layers) {
-        std::string out;
-        for (const FlatLayerRow& l : layers)
-            out += (out.empty() ? "" : ",") + l.block + "*" + std::to_string(l.count);
-        return out;
+        std::string result;
+        for (const auto& layer : layers) {
+            if (!result.empty())
+                result += ',';
+            result += layer.block;
+            result += '*';
+            result += std::to_string(layer.count);
+        }
+        return result;
     }
 
     void WorldLibrary::OpenCreate(const ui::WorldEntry* from) {
         ui::TitleModel& t = deps.title;
         t.page = ui::TitlePage::CreateWorld;
-        t.createTab = 0;
-        t.createFocus = 0;
+        SelectCreationTab(t, creation::kGameTab);
         t.createName = from ? from->name : "New World";
         t.createSeed = from ? std::to_string(from->seed) : std::string();
-        t.createMode = from && from->hardcore                                 ? 3
-                       : from && (from->gameType == 1 || from->gameType == 2) ? from->gameType
-                                                                              : 0;
-        t.createDifficulty = from ? std::clamp(from->difficulty, 0, 3) : 2;
-        t.createCheats = from ? from->cheats : false;
-        t.createType = from && from->generator == 2 ? 1 : 0;
+        t.createMode = InitialCreationMode(from);
+        t.createDifficulty =
+            from ? std::clamp(from->difficulty, creation::kPeaceful, creation::kHard) : creation::kNormal;
+        t.createCheats = from && from->cheats;
+        t.createType = from && from->generator == kFlatGenerator ? creation::kSuperflat : creation::kDefault;
+        t.createFlatLayers =
+            t.createType == creation::kSuperflat ? SavedLayers(from->flatWorldLayers) : std::string();
+        if (t.createFlatLayers.empty())
+            t.createFlatLayers = kFlatPresets[0].layers;
         t.createStructures = from ? from->structures : true;
         t.createBonus = false;
         t.createFolder = FolderFor(deps.worldsDir(), t.createName);
@@ -314,11 +384,11 @@ namespace perlin::screen {
         w.folder = FolderFor(deps.worldsDir(), w.name);
         w.fresh = true;
         w.seedText = t.createSeed;
-        w.hardcore = t.createMode == 3;
-        w.gameMode = w.hardcore ? 0 : t.createMode;
-        w.difficulty = w.hardcore ? 3 : t.createDifficulty;
-        w.cheats = w.hardcore ? false : t.createCheats;
-        w.flat = t.createType == 1;
+        w.hardcore = t.createMode == creation::kHardcore;
+        w.gameMode = w.hardcore ? creation::kSurvival : t.createMode;
+        w.difficulty = w.hardcore ? creation::kHard : t.createDifficulty;
+        w.cheats = !w.hardcore && t.createCheats;
+        w.flat = t.createType == creation::kSuperflat;
         w.structures = t.createStructures;
         w.bonusChest = t.createBonus;
         if (w.flat) {
@@ -378,11 +448,11 @@ namespace perlin::screen {
         if (name.empty() || name == e.name)
             return;
         const fs::path dir = fs::path(deps.worldsDir()) / e.folder;
-        nbtle::Tag tag;
+        nbt::Value tag;
         uint32_t storage = 0;
-        if (nbtle::ReadLevelDat((dir / "level.dat").string(), tag, storage)) {
+        if (ReadLevelDat(dir / "level.dat", tag, storage)) {
             tag.SetString("LevelName", name);
-            nbtle::WriteLevelDat((dir / "level.dat").string(), tag, storage);
+            WriteLevelDat(dir / "level.dat", tag, storage);
         }
         std::ofstream(dir / "levelname.txt", std::ios::trunc) << name;
     }
@@ -403,7 +473,7 @@ namespace perlin::screen {
                 m.page = ui::TitlePage::DeleteWorld;
             } else if (m.worldSearchFocus) {
                 const std::string before = m.worldSearch;
-                ui::TextEdit::Focused().Apply(t, m.worldSearch, ui::TextLimits{.maxBytes = 64});
+                ui::TextEdit::Focused().Apply(t, m.worldSearch, ui::TextLimits{.maxBytes = kSearchBytes});
                 if (m.worldSearch != before)
                     ApplySearch();
             }
@@ -413,13 +483,12 @@ namespace perlin::screen {
             if (special && t.key == Key::Enter) {
                 Create();
             } else if (special && t.key == Key::Tab) {
-                m.createTab = (m.createTab + 1) % 3;
-                m.createFocus = m.createTab == 1 ? 1 : 0;
-            } else if (m.createTab == 0 && m.createFocus == 0) {
+                SelectCreationTab(m, (m.createTab + 1) % (creation::kMoreTab + 1));
+            } else if (m.createTab == creation::kGameTab && m.createFocus == creation::kNameField) {
                 ui::TextEdit::Focused().Apply(t, m.createName, ui::TextLimits{.maxBytes = kNameBytes});
                 m.createFolder =
                     FolderFor(deps.worldsDir(), m.createName.empty() ? "New World" : m.createName);
-            } else if (m.createTab == 1 && m.createFocus == 1) {
+            } else if (m.createTab == creation::kWorldTab && m.createFocus == creation::kSeedField) {
                 ui::TextEdit::Focused().Apply(t, m.createSeed, ui::TextLimits{.maxBytes = kSeedBytes});
             }
             return true;
@@ -437,7 +506,7 @@ namespace perlin::screen {
             if (special && t.key == Key::Enter)
                 Click(ui::kFlatDone);
             else
-                ui::TextEdit::Focused().Apply(t, m.flatEdit, ui::TextLimits{.maxBytes = 2000});
+                ui::TextEdit::Focused().Apply(t, m.flatEdit, ui::TextLimits{.maxBytes = kFlatPresetBytes});
             return true;
         default:
             return false;
@@ -455,9 +524,8 @@ namespace perlin::screen {
             m.page != ui::TitlePage::EditWorld && m.page != ui::TitlePage::DeleteWorld &&
             m.page != ui::TitlePage::SuperflatWorld)
             return false;
-        const auto rowOf = [&](const char* prefix) {
-            const std::string p = prefix;
-            return hover.starts_with(p) ? std::atoi(hover.c_str() + p.size()) : -1;
+        const auto rowOf = [&](std::string_view prefix) {
+            return hover.starts_with(prefix) ? std::atoi(hover.c_str() + prefix.size()) : -1;
         };
 
         if (m.page == ui::TitlePage::Worlds) {
@@ -466,8 +534,7 @@ namespace perlin::screen {
                 m.worldSelected = play;
                 Play(play);
             } else if (const int row = rowOf(ui::kWorldRowPrefix); row >= 0) {
-                if (row == clickRow && row == m.worldSelected &&
-                    now - clickAt < std::chrono::milliseconds(400))
+                if (row == clickRow && row == m.worldSelected && now - clickAt < kDoubleClickWindow)
                     Play(row);
                 m.worldSelected = row;
                 clickRow = row;
@@ -496,26 +563,26 @@ namespace perlin::screen {
         }
 
         if (m.page == ui::TitlePage::CreateWorld) {
-            // Survival, Hardcore, Creative, Adventure (Hardcore is mode 3 here: survival with one life).
-            static const int kModes[] = {0, 3, 1, 2};
+            static constexpr int kModes[] = {creation::kSurvival, creation::kHardcore, creation::kCreative,
+                                             creation::kAdventure};
             if (const int tab = rowOf(ui::kCreateTabPrefix); tab >= 0) {
-                m.createTab = std::clamp(tab, 0, 2);
-                m.createFocus = m.createTab == 1 ? 1 : 0;
+                SelectCreationTab(m, std::clamp(tab, creation::kGameTab, creation::kMoreTab));
             } else if (hover == ui::kCreateName) {
-                m.createFocus = 0;
+                m.createFocus = creation::kNameField;
             } else if (hover == ui::kCreateSeed) {
-                m.createFocus = 1;
+                m.createFocus = creation::kSeedField;
             } else if (hover == ui::kCreateMode) {
                 const auto at = std::ranges::find(kModes, m.createMode);
-                m.createMode = kModes[(at == std::end(kModes) ? 0 : (at - std::begin(kModes) + 1)) % 4];
-                m.createCheats = m.createMode == 1;
-            } else if (hover == ui::kCreateDifficulty && m.createMode != 3) {
-                m.createDifficulty = (m.createDifficulty + 1) % 4;
-            } else if (hover == ui::kCreateCheats && m.createMode != 3) {
+                const auto next = at == std::end(kModes) ? 0 : at - std::begin(kModes) + 1;
+                m.createMode = kModes[next % std::size(kModes)];
+                m.createCheats = m.createMode == creation::kCreative;
+            } else if (hover == ui::kCreateDifficulty && m.createMode != creation::kHardcore) {
+                m.createDifficulty = (m.createDifficulty + 1) % (creation::kHard + 1);
+            } else if (hover == ui::kCreateCheats && m.createMode != creation::kHardcore) {
                 m.createCheats = !m.createCheats;
             } else if (hover == ui::kCreateType) {
-                m.createType = (m.createType + 1) % 2;
-            } else if (hover == ui::kCreateCustomize && m.createType == 1) {
+                m.createType = (m.createType + 1) % (creation::kSuperflat + 1);
+            } else if (hover == ui::kCreateCustomize && m.createType == creation::kSuperflat) {
                 m.flatEdit = m.createFlatLayers;
                 m.page = ui::TitlePage::SuperflatWorld;
             } else if (hover == ui::kCreateStructures) {
@@ -535,8 +602,7 @@ namespace perlin::screen {
         if (m.page == ui::TitlePage::SuperflatWorld) {
             constexpr int presets = static_cast<int>(std::size(kFlatPresets));
             if (hover == ui::kFlatPreset) {
-                m.flatPreset = (m.flatPreset + 1) % presets;
-                m.flatEdit = kFlatPresets[m.flatPreset].layers;
+                m.flatEdit = kFlatPresets[(FlatPresetIndex(m.flatEdit) + 1) % presets].layers;
             } else if (hover == ui::kFlatDone) {
                 if (!ParseFlatLayers(m.flatEdit).empty()) {
                     m.createFlatLayers = m.flatEdit;
@@ -558,13 +624,13 @@ namespace perlin::screen {
                 fs::remove(fs::path(deps.worldsDir()) / e->folder / kIcon, ec);
                 Refresh();
             } else if (hover == ui::kEditWorldFolder) {
-                deps.openUrl(FileUrl((fs::path(deps.worldsDir()) / e->folder).string()));
+                deps.openUrl(paths::FileUrl((fs::path(deps.worldsDir()) / e->folder).string()));
             } else if (hover == ui::kEditWorldBackup) {
                 Backup(*e);
             } else if (hover == ui::kEditWorldBackupFolder) {
                 std::error_code ec;
                 fs::create_directories(deps.backupsDir(), ec);
-                deps.openUrl(FileUrl(deps.backupsDir()));
+                deps.openUrl(paths::FileUrl(deps.backupsDir()));
             } else if (hover == ui::kEditWorldSave) {
                 SaveEdit(*e);
                 m.page = ui::TitlePage::Worlds;
@@ -605,6 +671,8 @@ namespace perlin::screen {
         s << "|c" << m.createTab << m.createFocus << m.createName << '|' << m.createSeed << '|'
           << m.createFolder << '|' << m.createMode << m.createDifficulty << m.createCheats << m.createType
           << m.createStructures << m.createBonus;
+        if (m.page == ui::TitlePage::SuperflatWorld)
+            s << "|flat" << m.flatEdit;
         s << "|e" << m.editWorldName << '|' << m.editWorldMessage;
         return s.str();
     }

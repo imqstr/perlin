@@ -1,5 +1,6 @@
 #pragma once
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
+#include "client/systems/multiplayer/session/VersionRules.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/player/Targeting.hpp"
 
@@ -33,6 +34,7 @@ namespace perlin {
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                    const glm::dvec3& direction, double reach, double entityReach = -1.0,
-                   FluidAim fluids = FluidAim::None, bool javaEdition = false, double actorPartialTick = 1.0,
-                   double javaPickRadius = 0.1);
+                   FluidAim fluids = FluidAim::None,
+                   const session::PickRules& rules = session::bedrockRules.pick,
+                   double actorPartialTick = 1.0);
 }

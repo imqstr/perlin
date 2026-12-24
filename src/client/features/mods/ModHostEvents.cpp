@@ -1,24 +1,29 @@
-#include "client/features/mods/ModViews.hpp"
-#include "client/features/mods/ModsInternal.hpp"
-#include <filesystem>
-#include <fstream>
 #include "client/features/mods/ModHost.hpp"
-#if PERLIN_API_REVISION >= 8
-#include <perlin/peer_api.hpp>
-#endif
-#include <filesystem>
-#include <fstream>
-#include "network/Http.hpp"
-
+#include "client/features/mods/ModViews.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
+#include "client/systems/bindings/Keys.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/ui/PluginLayer.hpp"
+#include "network/http/Http.hpp"
+#include "util/JsonValue.hpp"
+#include "util/Log.hpp"
+#include <perlin/peer_api.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
-#include "util/Log.hpp"
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 #ifndef __EMSCRIPTEN__
 #include <httplib.h>
@@ -288,16 +293,14 @@ namespace perlin {
     // ContentAnnounced; a mod's own channel raises ModChannel. "perlin:" channels other than the
     // content list are the server's own and stay here.
     void ModHost::PumpModChannel(GameSession* live, mods::ModManager& mm) {
-        for (GameSession::ScriptMessage& m : live->TakeScriptMessages()) {
+        for (ModChannelQueue::Message& m : live->Events().scriptMessages.Take()) {
             if (!m.id.starts_with("perlin:"))
                 continue;
             const std::string channel = m.id.substr(7);
-#if PERLIN_API_REVISION >= 8
             if (channel == "perlin:api") {
                 remoteApiRevision = ::perlin::peer_api::ParseRevision(m.data);
                 continue;
             }
-#endif
             if (channel == "perlin:content") {
                 json::Value list;
                 std::string error;
@@ -382,19 +385,18 @@ namespace perlin {
 
     void ModHost::MergePluginCommands(GameSession* live) {
         auto& mm = deps.manager;
-        if (!live && modCommandsVersion == 0 && mm.CommandVersion() == 0)
-            return;
         const uint32_t serverVersion = live ? live->ServerUi().CommandsVersion() : 0;
         const uint64_t pluginVersion = mm.CommandVersion();
-        const std::string signature =
-            std::to_string(serverVersion) + ":" + std::to_string(pluginVersion) + ":" + (live ? "1" : "0");
-        if (signature == modCommandSig)
+        if (commandsPublished && commandSession == live && modCommandsVersion == serverVersion &&
+            pluginCommandsVersion == pluginVersion)
             return;
-        modCommandSig = signature;
-        modCommandsVersion = serverVersion;
         std::vector<ui::CommandInfo> list;
         if (live)
             list = live->ServerUi().Commands();
+        commandSession = live;
+        commandsPublished = true;
+        modCommandsVersion = serverVersion;
+        pluginCommandsVersion = pluginVersion;
         for (const mods::PluginCommand& cmd : mm.Commands()) {
             ui::CommandInfo info;
             info.name = cmd.name;
@@ -541,7 +543,7 @@ namespace perlin {
             for (const auto& info : mm.List())
                 if (info.state == "running" || info.state == "loading")
                     running.insert(info.name);
-            live->SweepLocalActors(running);
+            live->LocalActors().Sweep(running);
         }
         modDt = dt;
         deps.inputManager.SetPluginGrab(mm.GrabsMouse(), mm.GrabsKeyboard());
@@ -557,23 +559,19 @@ namespace perlin {
                 modEntitySeeded = false;
                 modContent.clear();
             }
-#if PERLIN_API_REVISION >= 8
             remoteApiRevision = 0;
-#endif
             return;
         }
 
-        const bool connected = live && live->GetState() == GameSession::State::InGame;
+        const bool connected = live && live->Connection().InGame();
         if (connected != modWasConnected || (connected && modChannelSession != live)) {
             modChannelSession = connected ? live : nullptr;
-#if PERLIN_API_REVISION >= 8
             remoteApiRevision = 0;
-#endif
             modWasConnected = connected;
             abi::EventConnection e;
             e.server = deps.options.server;
             if (!connected && deps.session) {
-                const auto info = deps.session->GetDisconnectInfo();
+                const auto info = deps.session->Connection().report.Disconnect();
                 e.message = info.message;
                 e.reason = static_cast<abi::DisconnectReason>(info.reason);
             }
@@ -585,13 +583,7 @@ namespace perlin {
             // Tells a Perlin server that this client has mods: it answers with its content list
             // and the type of each content entity it shows. Other servers ignore the message.
             if (connected && live)
-                live->SendScriptMessage("perlin:perlin:hello",
-#if PERLIN_API_REVISION >= 8
-                                        std::to_string(abi::kApiRevision)
-#else
-                                        ""
-#endif
-                );
+                live->SendScriptMessage("perlin:perlin:hello", std::to_string(abi::kApiRevision));
         }
         if (connected && live)
             PumpModChannel(live, mm);
@@ -650,16 +642,16 @@ namespace perlin {
             mm.Dispatch(abi::Event::ScreenChanged, w);
         }
 
-        if (deps.hudState.selectedSlot != modLastSlot) {
+        if (deps.player.Equipped().selected != modLastSlot) {
             if (modLastSlot >= 0 && mm.WantsEvent(abi::Event::SlotChanged)) {
                 abi::EventSlot e;
-                e.slot = deps.hudState.selectedSlot;
-                e.item = mods::ToItem(deps.hudState.hotbar[std::clamp(deps.hudState.selectedSlot, 0, 8)]);
+                e.slot = deps.player.Equipped().selected;
+                e.item = mods::ToItem(deps.player.Equipped().held());
                 abi::Writer w;
                 w.write(e);
                 mm.Dispatch(abi::Event::SlotChanged, w);
             }
-            modLastSlot = deps.hudState.selectedSlot;
+            modLastSlot = deps.player.Equipped().selected;
         }
 
         if (live && connected) {
@@ -681,7 +673,7 @@ namespace perlin {
                 e.known = source.known;
                 e.dx = source.dx;
                 e.dz = source.dz;
-                e.health = deps.hudState.health;
+                e.health = live->Player().vitals.health;
                 abi::Writer w;
                 w.write(e);
                 mm.Dispatch(abi::Event::Damage, w);
@@ -699,7 +691,7 @@ namespace perlin {
                     mm.Dispatch(abi::Event::Respawned, w);
                 }
             }
-            const auto title = live->GetTitleText();
+            const auto title = live->ServerUi().CurrentTitle();
             if (title.serial != modTitleSerial) {
                 modTitleSerial = title.serial;
                 if (mm.WantsEvent(abi::Event::Title)) {
@@ -777,7 +769,7 @@ namespace perlin {
         PumpModExtra(live);
         PumpModRev2();
 
-        if (mm.WantsEvent(abi::Event::Frame)) {
+        if (mm.WantsEvent(abi::Event::Frame) || mm.WantsEvent(abi::Event::AsyncTask)) {
             abi::EventFrame f;
             f.dt = dt;
             f.fps = static_cast<float>(deps.frameStats().fps);

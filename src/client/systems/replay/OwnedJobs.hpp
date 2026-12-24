@@ -1,17 +1,22 @@
 #pragma once
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <string>
-#include <vector>
-#include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace perlin::replay {
     // Main-thread jobs, submitted from plugin workers. Tickets are never reused.
     template <class Request, class Result> class OwnedJobs {
+        static constexpr std::size_t kMaxQueued = 64;
+        static constexpr std::ptrdiff_t kMaxActivePerOwner = 32;
+        static constexpr std::size_t kMaxRetainedEntries = 512;
+
         enum class Phase { Queued, Running, Done };
         struct Entry {
             std::string owner;
@@ -27,12 +32,12 @@ namespace perlin::replay {
         enum class CancelResult { Cancelled, NotFound, RunningOrDone };
         uint64_t Submit(const std::string& owner, const Request& request) {
             std::lock_guard lock(mutex);
-            if (queue.size() >= 64 || !next)
+            if (queue.size() >= kMaxQueued || !next)
                 return 0;
-            const auto active = std::count_if(entries.begin(), entries.end(), [&](const auto& e) {
-                return e.second.owner == owner && e.second.phase != Phase::Done;
+            const auto active = std::count_if(entries.begin(), entries.end(), [&](const auto& entry) {
+                return entry.second.owner == owner && entry.second.phase != Phase::Done;
             });
-            if (active >= 32)
+            if (active >= kMaxActivePerOwner)
                 return 0;
             const auto ticket = next++;
             entries.emplace(ticket, Entry{owner, Phase::Queued, Result{ticket, false, false, {}, {}}});
@@ -72,9 +77,9 @@ namespace perlin::replay {
         std::vector<Result> List(const std::string& owner) const {
             std::lock_guard lock(mutex);
             std::vector<Result> out;
-            for (const auto& [_, e] : entries)
-                if (e.owner == owner)
-                    out.push_back(e.result);
+            for (const auto& [_, entry] : entries)
+                if (entry.owner == owner)
+                    out.push_back(entry.result);
             return out;
         }
         CancelResult Cancel(const std::string& owner, uint64_t ticket) {
@@ -84,8 +89,8 @@ namespace perlin::replay {
                 return CancelResult::NotFound;
             if (it->second.phase != Phase::Queued)
                 return CancelResult::RunningOrDone;
-            std::erase_if(queue, [&](const auto& q) {
-                return q.first == ticket;
+            std::erase_if(queue, [&](const auto& queued) {
+                return queued.first == ticket;
             });
             it->second.phase = Phase::Done;
             it->second.result = Result{ticket, true, false, "Cancelled before execution", {}};
@@ -94,19 +99,19 @@ namespace perlin::replay {
         }
         void Drop(const std::string& owner) {
             std::lock_guard lock(mutex);
-            std::erase_if(queue, [&](const auto& q) {
-                return entries.at(q.first).owner == owner;
+            std::erase_if(queue, [&](const auto& queued) {
+                return entries.at(queued.first).owner == owner;
             });
-            std::erase_if(entries, [&](const auto& e) {
-                return e.second.owner == owner;
+            std::erase_if(entries, [&](const auto& entry) {
+                return entry.second.owner == owner;
             });
         }
 
     private:
         void Trim() {
-            while (entries.size() > 512) {
-                auto it = std::find_if(entries.begin(), entries.end(), [](const auto& e) {
-                    return e.second.phase == Phase::Done;
+            while (entries.size() > kMaxRetainedEntries) {
+                auto it = std::find_if(entries.begin(), entries.end(), [](const auto& entry) {
+                    return entry.second.phase == Phase::Done;
                 });
                 if (it == entries.end())
                     break;

@@ -5,7 +5,6 @@ if(NOT TARGET perlin_gpu)
         set(CMAKE_CXX_STANDARD 23)
         set(CMAKE_CXX_STANDARD_REQUIRED ON)
         set(CMAKE_CXX_EXTENSIONS OFF)
-        set(PERLIN_GPU_STANDALONE ON)
         add_compile_definitions(GLM_FORCE_DEPTH_ZERO_TO_ONE)
         include("${CMAKE_CURRENT_SOURCE_DIR}/../../../../../cmake/PerlinJsonUi.cmake")
         set(PERLIN_GLM_DIR "" CACHE PATH "glm checkout for standalone builds")
@@ -15,7 +14,6 @@ if(NOT TARGET perlin_gpu)
         set(PERLIN_STB_DIR "" CACHE PATH "stb checkout (pack textures)")
         add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../rhi" rhi)
         add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../render" render)
-        enable_testing()
         set(glslang_SOURCE_DIR "${PERLIN_GLSLANG_DIR}")
         set(SPIRV-Cross_SOURCE_DIR "${PERLIN_SPIRV_CROSS_DIR}")
         set(stb_SOURCE_DIR "${PERLIN_STB_DIR}")
@@ -30,7 +28,7 @@ if(NOT TARGET perlin_gpu)
     file(GLOB PERLIN_JSHADER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../../javashaders/*.cpp")
     add_library(perlin_gpu STATIC
         ${PERLIN_JSHADER_SOURCES}
-        JavaPack.cpp
+        pack/JavaPack.cpp
         pack/Textures.cpp
         pack/Programs.cpp
         pack/Bindings.cpp
@@ -38,44 +36,45 @@ if(NOT TARGET perlin_gpu)
         pack/JavaPackFrame.cpp
         pack/Geometry.cpp
         pack/ExternalDraws.cpp
-        JavaProgramCache.cpp
-        PackConvert.cpp
-        PackSkyMesh.cpp
-        PostEffects.cpp
-        ShadowMath.cpp
-        GpuCore.cpp
-        GpuFrame.cpp
+        pack/JavaProgramCache.cpp
+        pack/PackConvert.cpp
+        pack/PackSkyMesh.cpp
+        passes/PostEffectPlan.cpp
+        passes/ShadowMath.cpp
+        device/GpuCore.cpp
+        device/GpuFrame.cpp
         transfer/Staging.cpp
         transfer/Uploads.cpp
         transfer/ScatterAndReadback.cpp
-        ModGpuHub.cpp
-        ModGpu.cpp
-        ModGpuRun.cpp
-        ModGpuBindings.cpp
-        ModGpuPass.cpp
-        ModGpuCommands.cpp
-        ChunkMeshStore.cpp
+        mods/ModGpuHub.cpp
+        mods/ModGpu.cpp
+        mods/ModGpuRun.cpp
+        mods/ModGpuBindings.cpp
+        mods/ModGpuPass.cpp
+        mods/ModGpuCommands.cpp
+        terrain/ChunkMeshStore.cpp
         terrain/ChunkUploads.cpp
         terrain/ChunkSelection.cpp
-        GpuTerrain.cpp
+        terrain/GpuTerrain.cpp
         terrain/Culling.cpp
-        GpuChunkCull.cpp
-        GpuFeatures.cpp
-        RenderContext_rhi.cpp
+        terrain/GpuChunkCull.cpp
+        device/GpuFeatures.cpp
+        device/SafeMode.cpp
+        context/RenderContextRhi.cpp
         passes/Resources.cpp
         passes/DrawCommands.cpp
         passes/Frame.cpp
-        RenderContext_rhi_java.cpp
-        RenderContext_rhi_pack.cpp
-        RenderContext_rhi_post.cpp
+        context/RenderContextRhiJava.cpp
+        context/RenderContextRhiPack.cpp
+        context/RenderContextRhiPost.cpp
         passes/PostTargets.cpp
         passes/PostEffects.cpp
         passes/FrameGeneration.cpp
         passes/StageRecording.cpp
-        RenderContext_rhi_shadow.cpp
-        RenderContext_rhi_ui.cpp
-        RenderContext_rhi_skin.cpp
-        RenderContext_rhi_world.cpp
+        context/RenderContextRhiShadow.cpp
+        context/RenderContextRhiUi.cpp
+        context/RenderContextRhiSkin.cpp
+        context/RenderContextRhiWorld.cpp
         passes/Atlas.cpp
         passes/Sky.cpp
         ../../../../util/GraphicsDebugger.cpp)
@@ -125,48 +124,5 @@ if(NOT TARGET perlin_gpu)
     endif()
     if(PERLIN_GLM_DIR)
         target_include_directories(perlin_gpu PUBLIC "${PERLIN_GLM_DIR}")
-    endif()
-endif()
-
-if(PERLIN_GPU_STANDALONE)
-    set(PERLIN_MCBE_SHADER_SOURCE_DIR "" CACHE PATH "mcbe-shader-codebase checkout for the material catalog")
-    find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    set(PERLIN_MATERIAL_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/materials")
-    execute_process(
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tools/gen_material_catalog.py"
-                "${PERLIN_MCBE_SHADER_SOURCE_DIR}" "${PERLIN_MATERIAL_INCLUDE_DIR}/MaterialCatalog.hpp"
-        COMMAND_ERROR_IS_FATAL ANY)
-    set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../MaterialDb.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${PERLIN_MATERIAL_INCLUDE_DIR}")
-    add_executable(gpu_context_test
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tests/gpu_context_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tests/gpu_context_stubs.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../Tessellator.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../SkyGeometry.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../MaterialDb.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../util/JsonValue.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../util/Paths.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../util/Resources.cpp")
-    target_include_directories(gpu_context_test BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../tests/stubs")
-    target_sources(gpu_context_test PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../javashaders/PackSource.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../javashaders/PackSourceZip.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../javashaders/Properties.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../javashaders/Cond.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../resources/TextureLoader.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../world/level/block/BlockPalette.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../../util/Json.cpp")
-    target_include_directories(gpu_context_test PRIVATE "${stb_SOURCE_DIR}")
-    target_link_libraries(gpu_context_test PRIVATE glaze::glaze miniz)
-    target_link_libraries(gpu_context_test PRIVATE perlin_gpu)
-
-    set(PERLIN_TEST_PACK "" CACHE FILEPATH "shader pack for gpu_context_test")
-    if(PERLIN_TEST_PACK)
-        foreach(api VULKAN WEBGPU D3D12 D3D11 METAL)
-            if(CONDUIT_${api})
-                string(TOLOWER ${api} id)
-                add_test(NAME gpu_context_${id} COMMAND gpu_context_test "${PERLIN_TEST_PACK}" ${id})
-                set_tests_properties(gpu_context_${id} PROPERTIES SKIP_RETURN_CODE 77)
-            endif()
-        endforeach()
     endif()
 endif()

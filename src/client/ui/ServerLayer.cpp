@@ -98,7 +98,7 @@ namespace perlin::ui {
         doc.scene.theme = Theme::Server;
         SceneBuilder out(doc.scene.nodes);
         float y = 12.0f;
-        if (data.java && !data.bars.empty()) {
+        if (data.style == HudStyle::Java && !data.bars.empty()) {
             // GuiIngame.renderBossHealth: one bar at (w/2 - 91, 12), filled to (int)(health * 183)
             // pixels, and the name centred above it at y = 2 in white with a shadow.
             const auto& bar = data.bars.front();
@@ -113,7 +113,7 @@ namespace perlin::ui {
                        kit::Formatted(bar.title, "#ffffff"), "3");
         }
         for (const auto& bar : data.bars) {
-            if (data.java)
+            if (data.style == HudStyle::Java)
                 break;
             const float w = 182.0f, x = (guiW - w) / 2.0f;
             Text(out, bar.title, x - 100, y - 10, w + 200, "c");
@@ -166,7 +166,8 @@ namespace perlin::ui {
     }
 
     std::string ServerLayerSignature(const ServerLayerData& data, int guiW, int guiH) {
-        std::string s = std::to_string(guiW) + "x" + std::to_string(guiH) + (data.java ? "|j|" : "|");
+        std::string s =
+            std::to_string(guiW) + "x" + std::to_string(guiH) + (data.style == HudStyle::Java ? "|j|" : "|");
         for (const auto& b : data.bars)
             s += b.title + "," + std::to_string(static_cast<int>(b.progress * 183.0f)) + "," +
                  std::to_string(b.color) + "," + std::to_string(b.overlay) + ";";

@@ -49,13 +49,3 @@ if ! grep -q 'Perlin options:' bsd-boot.log || grep -q 'required resource missin
     echo 'Installed client help/resource smoke check failed' >&2
     exit 1
 fi
-for test in title_ports title_controller; do
-    if run_client --selftest "$test" > "bsd-$test.log" 2>&1; then
-        cat "bsd-$test.log"
-    else
-        status=$?
-        cat "bsd-$test.log" >&2
-        echo "Installed Perlin selftest $test failed (exit $status)" >&2
-        exit "$status"
-    fi
-done

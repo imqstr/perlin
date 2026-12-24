@@ -5,6 +5,7 @@
 #include "client/systems/resources/TexturePack.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/text/McFont.hpp"
+#include "client/ui/ItemTooltip.hpp"
 #include "client/ui/SceneKit.hpp"
 #include "util/Resources.hpp"
 #include <charconv>
@@ -124,6 +125,21 @@ namespace perlin::ui {
         if (handled && multiline)
             autoScroll = true;
         return handled;
+    }
+
+    std::optional<BookScreenModel::ActionRef> BookScreenModel::FindAction(std::string_view id) const {
+        constexpr std::string_view prefix = "book:action:";
+        if (!id.starts_with(prefix) || document.editable)
+            return std::nullopt;
+        id.remove_prefix(prefix.size());
+        const size_t colon = id.find(':');
+        if (colon == std::string_view::npos)
+            return std::nullopt;
+        const auto onPage = Index(id.substr(0, colon)), index = Index(id.substr(colon + 1));
+        if (!onPage || !index || *onPage >= document.pages.size() ||
+            *index >= document.pages[*onPage].actions.size())
+            return std::nullopt;
+        return ActionRef{*onPage, *index};
     }
 
     bool BookScreenModel::Click(std::string_view id, float x, float y) {
@@ -452,6 +468,8 @@ namespace perlin::ui {
             button("book:done", w / 2.f - bw / 2, buttonsY, bw, "Done");
         if (!error.empty())
             Label(b, 4, 2, w - 8, 1, error, "center", "#ff5555");
+        if (!tooltip.empty())
+            AddTooltip(b, {{tooltip}}, static_cast<int>(tooltipX), static_cast<int>(tooltipY), w, h);
         return doc;
     }
 }

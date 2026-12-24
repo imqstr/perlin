@@ -1,8 +1,8 @@
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
-#include "client/systems/renderer/gpu/ChunkMeshStore.hpp"
-#include "client/systems/renderer/gpu/GpuCore.hpp"
-#include "client/systems/renderer/gpu/JavaPack.hpp"
+#include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
+#include "client/systems/renderer/gpu/pack/JavaPack.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -209,9 +209,13 @@ int main(int argc, char** argv) {
             }
         pack.SetAtlas(atlas.data(), 16, tiles);
     }
-    meshes.SetExtension(gpu::kPackVertexBytes, [&](const Tessellator& t, std::vector<uint8_t>& out) {
-        pack.Convert(t, out);
-    });
+    const bool halfLight =
+        conduit::has(gpu.Caps().format_support(conduit::format::rg16_float), conduit::format_use::vertex);
+    meshes.SetExtension(halfLight ? gpu::kCompactPackBytes : gpu::kPackVertexBytes,
+                        [&](const Tessellator& t, std::vector<uint8_t>& out) {
+                            pack.Convert(t, out);
+                            return std::span<const uint8_t>(out);
+                        });
     Tessellator::SetCaptureQuadInfo(true);
     const int radius = std::getenv("BENCH_RADIUS") ? std::atoi(std::getenv("BENCH_RADIUS")) : 6;
     size_t verts = 0;

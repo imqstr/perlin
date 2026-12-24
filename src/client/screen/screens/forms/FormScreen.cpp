@@ -40,7 +40,7 @@
 #include <map>
 #include <mutex>
 #include <set>
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/Log.hpp"
 #include "util/TaskGroup.hpp"
 
@@ -59,10 +59,48 @@ namespace perlin::screen {
         }
     }
 
+    std::string FormScreen::TypedShortcut(const std::vector<InputManager::Typed>& typed) const {
+        constexpr int hotbarKeys = 9;
+        for (const auto& event : typed) {
+            if (event.repeat)
+                continue;
+            for (int key = 0; key < hotbarKeys; ++key)
+                if (MatchesBinding(host.options, event,
+                                   static_cast<Action>(static_cast<int>(Action::Hotbar1) + key)))
+                    if (std::string command = ui.HotbarShortcut(key + 1); !command.empty())
+                        return command;
+        }
+        return {};
+    }
+
     Claim FormScreen::Update(Frame& frame) {
         if (!UpdateBook(frame.hud, frame.live, frame.fbW, frame.fbH))
             UpdateForm(frame.hud, frame.live, frame.fbW, frame.fbH);
         return Claim::None;
+    }
+
+    void FormScreen::Respond(GameSession* live, const std::string* response) {
+        if (live && ddui) {
+            live->CloseDduiScreen(ddui->formId, "ClientCanceled");
+            ddui.reset();
+        } else if (live)
+            live->SendFormResponse(model.id, response, false);
+        else
+            Log("form", "preview answer: {}", (response ? *response : std::string("closed")));
+    }
+
+    void FormScreen::Leave(GameSession* live) {
+        OverlayScreen::Leave(live);
+        if (live && book)
+            live->ServerUi().CancelBook(book->document.token);
+        else if (live && (!live->ServerUi().TakeFormClosed() || ddui) && !answeredUntil)
+            Respond(live, nullptr);
+        answeredUntil.reset();
+        book.reset();
+        ddui.reset();
+        closing = false;
+        dragSlider = -1;
+        scrollDrag = {};
     }
 
     void FormScreen::UpdateForm(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
@@ -77,16 +115,8 @@ namespace perlin::screen {
             closing = false;
             return;
         }
-        const auto respond = [&](const std::string* response) {
-            if (live && ddui) {
-                live->CloseDduiScreen(ddui->formId, "ClientCanceled");
-                ddui.reset();
-            } else if (live)
-                live->SendFormResponse(model.id, response, false);
-            else
-                Log("form", "preview answer: {}", (response ? *response : std::string("closed")));
-        };
         const auto beginClose = [&] {
+            answeredUntil.reset();
             if (closing)
                 return;
             // Evaluate the actual exit event before moving the document. Never keep
@@ -112,14 +142,23 @@ namespace perlin::screen {
             CloseOverlay(host, hud, *this);
         };
         const auto respondAndClose = [&](const std::string* response) {
-            respond(response);
-            beginClose();
+            const bool canLead = live && response && !ddui;
+            Respond(live, response);
+            if (!canLead)
+                return beginClose();
+            // Time for the answer to arrive, for a tick or two of the server and for the next form.
+            const float ping = live->Stats().transportPingMs.load(std::memory_order_relaxed);
+            answeredUntil =
+                now + std::chrono::milliseconds(100 + static_cast<int>(std::clamp(ping, 0.0f, 200.0f)));
+            model.focus = -1;
+            dragSlider = -1;
+            scrollDrag = {};
         };
         if (now - lastWarm > std::chrono::seconds(2)) {
             lastWarm = now;
-            ui.Warm(host.serverPackDirectories());
+            ui.Warm(host.serverPackDirectories(), hud.OverlayScale());
         }
-        if (live && live->TakeFormClosed() && IsOpen() && !ddui)
+        if (live && live->ServerUi().TakeFormClosed() && IsOpen() && !ddui)
             beginClose();
         if (closing) {
             // No modal registration, hit tests, or input handling for an outgoing form.
@@ -148,9 +187,9 @@ namespace perlin::screen {
                 CloseOverlay(host, hud, *this);
             ddui.reset();
         }
-        if (live && IsOpen()) {
+        if (live && IsOpen() && !answeredUntil) {
             ui::DduiScreen extra;
-            while (live->TakeDduiScreen(extra))
+            while (live->ServerUi().TakeDduiScreen(extra))
                 live->CloseDduiScreen(extra.formId, "UserBusy");
         }
         if (uiRevision != ui.Revision()) {
@@ -168,20 +207,35 @@ namespace perlin::screen {
         if (IsOpen() && !ddui && !engine && ui.Ready() && !engineFailed)
             engine = true;
 
-        if (!IsOpen()) {
-            if (host.screens.IsOpen(Id::Death) || host.screens.IsOpen(Id::Inventory) ||
-                host.screens.IsOpen(Id::Pause) || host.chat.IsOpen()) {
+        const bool covered = host.screens.IsOpen(Id::Death) || host.screens.IsOpen(Id::Inventory) ||
+                             host.screens.IsOpen(Id::Pause) || host.chat.IsOpen();
+        if (IsOpen() && answeredUntil) {
+            const auto typed = host.inputManager.TakeTyped();
+            if (covered) {
+                // The other screen has the overlay and the pointer already.
+                answeredUntil.reset();
+                host.screens.Close(*this);
+                signature.clear();
+            } else if (now >= *answeredUntil || EscapeTyped(typed)) {
+                beginClose();
+            }
+        }
+        bool opening = false;
+        auto parsedAt = now;
+        if (!IsOpen() || answeredUntil) {
+            const bool replaces = IsOpen();
+            if (covered) {
                 if (live) {
                     ui::DduiScreen extra;
-                    while (live->TakeDduiScreen(extra))
+                    while (live->ServerUi().TakeDduiScreen(extra))
                         live->CloseDduiScreen(extra.formId, "UserBusy");
                 }
                 return;
             }
-            GameSession::ServerForm sf;
+            session::ServerForm sf;
             ddui.reset();
             ui::DduiScreen incoming;
-            if (live && live->TakeDduiScreen(incoming)) {
+            if (live && live->ServerUi().TakeDduiScreen(incoming)) {
                 json::Value root;
                 dduiRevision = UINT64_MAX;
                 model = {};
@@ -192,8 +246,11 @@ namespace perlin::screen {
                 }
                 ddui = incoming;
                 sf.id = incoming.formId;
-            } else if (live && !live->TakeServerForm(sf))
+            } else if (live && !live->ServerUi().TakeServerForm(sf)) {
+                if (replaces)
+                    hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
                 return;
+            }
             if (!live) {
                 if (previewOpened)
                     return;
@@ -208,6 +265,9 @@ namespace perlin::screen {
                 return;
             }
 
+            opening = true;
+            answeredUntil.reset();
+            parsedAt = std::chrono::steady_clock::now();
             // A replacement form never waits for the old form's exit animation.
             closing = false;
             hud.Overlay().ClearExitOverlay();
@@ -227,17 +287,18 @@ namespace perlin::screen {
                     if (const std::string name = FormDumpName(model.title); !name.empty())
                         DumpGenerated("forms/" + name + ".json", sf.json);
                 }
-                ui.Warm(host.serverPackDirectories());
+                ui.Warm(host.serverPackDirectories(), hud.OverlayScale());
                 // Warm is asynchronous; never block the game thread on pack compilation.
             }
             closing = false;
-            ui.BeginForm();
+            ui.BeginForm(replaces);
             animDelay = std::chrono::milliseconds(33);
             lastAnim = now;
             engineFailed = false;
             uiRevision = ui.Revision();
             engine = !ddui && ui.Ready();
-            host.screens.Open(*this);
+            if (!replaces)
+                host.screens.Open(*this);
             scroll = 0.0f;
             contentH = viewH = 0.0f;
             dragSlider = -1;
@@ -246,7 +307,8 @@ namespace perlin::screen {
             openedAt = now;
             leftDown = true;
             host.input.SetTextMode(true);
-            CenterCursorForGui(host);
+            if (!replaces)
+                CenterCursorForGui(host);
         }
 
         if (live && ddui) {
@@ -267,7 +329,7 @@ namespace perlin::screen {
             }
         }
         const auto typed = host.inputManager.TakeTyped();
-        const bool down = host.input.IsMouseDown(0);
+        const bool down = host.input.MenuPrimaryDown();
         std::vector<json::Value> prior;
         if (ddui && (down || leftDown || !typed.empty()))
             for (const auto& e : model.elements)
@@ -297,6 +359,15 @@ namespace perlin::screen {
         scroll = std::max(0.0f, scroll - host.inputManager.Scroll() * (engine ? ui.ScrollSpeed() : 20.f));
         if (cancel && model.showClose)
             return respondAndClose(nullptr);
+        const bool acceptsInput = now - openedAt > std::chrono::milliseconds(200);
+        if (engine && acceptsInput && model.focus < 0) {
+            const std::string shortcut = TypedShortcut(typed);
+            std::string response;
+            if (shortcut == ui::kFormCloseId)
+                return respondAndClose(nullptr);
+            if (ui::FormClick(model, shortcut, response))
+                return respondAndClose(&response);
+        }
         flush();
 
         const ui::GuiViewport gui = ui::OverlayViewport(hud, fbW, fbH);
@@ -324,7 +395,7 @@ namespace perlin::screen {
         // Rebuild on hover entry/exit as well as while an authored track is running.
         if (engine && ui.HasAnimatedWidgets() && hud.Overlay().HasOverlay()) {
             hud.Overlay().MouseMove(gui.ToGui(host.input.MouseX()), gui.ToGui(host.input.MouseY()));
-            if (ui.SetWidgetInput(hud.Overlay().OverlayHoveredAnimatedWidget(), host.input.IsMouseDown(0)))
+            if (ui.SetWidgetInput(hud.Overlay().OverlayHoveredAnimatedWidget(), host.input.MenuPrimaryDown()))
                 this->signature.clear();
         } else {
             ui.SetWidgetInput({}, false);
@@ -333,6 +404,7 @@ namespace perlin::screen {
             this->signature.clear();
             lastAnim = now;
         }
+        const auto layoutAt = opening ? std::chrono::steady_clock::now() : now;
         const bool same = !signature.empty() && stamp == lastFormStamp && hud.Overlay().HasOverlay();
         if (!same || scroll != presentedScroll) {
             presentedScroll = scroll;
@@ -379,8 +451,22 @@ namespace perlin::screen {
                 return;
             }
         }
-        hud.Overlay().MouseMove(gui.ToGui(host.input.MouseX()), gui.ToGui(host.input.MouseY()));
+        const auto uploadAt = opening ? std::chrono::steady_clock::now() : now;
+        mouseX = gui.ToGui(host.input.MouseX());
+        mouseY = gui.ToGui(host.input.MouseY());
+        hud.Overlay().MouseMove(mouseX, mouseY);
         hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
+        if (opening) {
+            const auto end = std::chrono::steady_clock::now();
+            if (end - now > std::chrono::milliseconds(16)) {
+                const auto ms = [](auto duration) {
+                    return std::chrono::duration<double, std::milli>(duration).count();
+                };
+                Log("form", "slow open {}: receive/parse {} ms, setup {} ms, layout {} ms, overlay {} ms",
+                    model.id, ms(parsedAt - now), ms(layoutAt - parsedAt), ms(uploadAt - layoutAt),
+                    ms(end - uploadAt));
+            }
+        }
 
         if (!down) {
             dragSlider = -1;
@@ -391,7 +477,7 @@ namespace perlin::screen {
             if (dragSlider >= 0 && ui::FormDrag(model, dragSlider, gui.ToGui(host.input.MouseX())))
                 this->signature.clear();
         }
-        if (!consumedScroll && !down && leftDown && now - openedAt > std::chrono::milliseconds(200)) {
+        if (!consumedScroll && !down && leftDown && acceptsInput) {
             const std::string hover = hud.Overlay().OverlayHover();
             if (hover == ui::kFormCloseId)
                 return respondAndClose(nullptr);
@@ -411,7 +497,8 @@ namespace perlin::screen {
             }
             if (!hover.empty()) {
                 this->signature.clear();
-                if (ui::FormClick(model, hover, response))
+                const bool localSelection = engine && (ui.SelectTab(hover) || ui.TurnPages(hover));
+                if (!localSelection && ui::FormClick(model, hover, response))
                     return respondAndClose(&response);
             }
 

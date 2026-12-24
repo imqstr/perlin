@@ -11,6 +11,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 
 namespace perlin {
     void Tessellator::Begin() {
@@ -29,6 +30,7 @@ namespace perlin {
             for (auto& g : groups)
                 g.clear();
         curBlock = 0;
+        SetMaterial(1.0f, false);
         layer = RenderLayer::Solid;
         building = true;
         backSealed = false;
@@ -361,31 +363,8 @@ namespace perlin {
         indices[static_cast<size_t>(RenderLayer::TranslucentCull)].reserve(quads / 2);
     }
 
-    void Tessellator::AddQuad(const float v[4][3], const float c[4][3], const float uv[4][2], bool flip,
-                              const float light[4][2], const float* ao, float shade, float alpha) {
-        if (!building)
-            return;
-        if (PERLIN_ENV("PERLIN_JAVA_DBG")) {
-            static int q = 0;
-            if (q++ == 0) {
-                std::fprintf(stderr,
-                             "[javadbg] quad0 v0=(%.2f,%.2f,%.2f) uv0=(%.4f,%.4f) light0=(%.1f,%.1f) "
-                             "block=%u flip=%d\n",
-                             v[0][0], v[0][1], v[0][2], uv[0][0], uv[0][1], light[0][0], light[0][1],
-                             static_cast<unsigned>(curBlock), flip ? 1 : 0);
-            }
-        }
-        const uint32_t base = static_cast<uint32_t>(vertices.size());
-        constexpr float kTiles = static_cast<float>(BlockLibrary::kAtlasTiles);
-        const float kInset = 1.0f / (2.0f * BlockLibrary::TilePx());
-        const float kSpan = 1.0f - 2.0f * kInset;
-        const float centerU = (uv[0][0] + uv[1][0] + uv[2][0] + uv[3][0]) * 0.25f * kTiles;
-        const float centerV = (uv[0][1] + uv[1][1] + uv[2][1] + uv[3][1]) * 0.25f * kTiles;
-        const float column = std::floor(centerU), row = std::floor(centerV);
-        const uint32_t tile = static_cast<uint32_t>(row * kTiles + column) << 16;
-
-        float e0[3] = {v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]};
-        float e1[3] = {v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]};
+    Tessellator::QuadFrame Tessellator::FrameOf(const QuadEdges& edges) {
+        const auto& [e0, e1, d0u, d0v, d1u, d1v] = edges;
         float nx = e0[1] * e1[2] - e0[2] * e1[1];
         float ny = e0[2] * e1[0] - e0[0] * e1[2];
         float nz = e0[0] * e1[1] - e0[1] * e1[0];
@@ -409,8 +388,6 @@ namespace perlin {
         ny = -ny;
         nz = -nz;
 
-        float d0u = uv[1][0] - uv[0][0], d0v = uv[1][1] - uv[0][1];
-        float d1u = uv[2][0] - uv[0][0], d1v = uv[2][1] - uv[0][1];
         float det = d0u * d1v - d1u * d0v;
         float tx = 1.0f, ty = 0.0f, tz = 0.0f, hand = 1.0f;
         if (std::fabs(det) > 1e-12f) {
@@ -454,25 +431,84 @@ namespace perlin {
         }
         if (along < 0.0f)
             axis++;
-        const float tangent = static_cast<float>(axis * 2 + (hand < 0.0f ? 0 : 1));
+        return {nx, ny, nz, static_cast<float>(axis * 2 + (hand < 0.0f ? 0 : 1))};
+    }
+
+    void Tessellator::AddQuad(const float v[4][3], const float c[4][3], const float uv[4][2], bool flip,
+                              const float light[4][2], const float* ao, float shade, float alpha) {
+        if (!building)
+            return;
+        if (PERLIN_ENV("PERLIN_JAVA_DBG")) {
+            static int q = 0;
+            if (q++ == 0) {
+                std::fprintf(stderr,
+                             "[javadbg] quad0 v0=(%.2f,%.2f,%.2f) uv0=(%.4f,%.4f) light0=(%.1f,%.1f) "
+                             "block=%u flip=%d\n",
+                             v[0][0], v[0][1], v[0][2], uv[0][0], uv[0][1], light[0][0], light[0][1],
+                             static_cast<unsigned>(curBlock), flip ? 1 : 0);
+            }
+        }
+        const uint32_t base = static_cast<uint32_t>(vertices.size());
+        constexpr float kTiles = static_cast<float>(BlockLibrary::kAtlasTiles);
+        const float kInset = 1.0f / (2.0f * BlockLibrary::TilePx());
+        const float kSpan = 1.0f - 2.0f * kInset;
+        const float centerU = (uv[0][0] + uv[1][0] + uv[2][0] + uv[3][0]) * 0.25f * kTiles;
+        const float centerV = (uv[0][1] + uv[1][1] + uv[2][1] + uv[3][1]) * 0.25f * kTiles;
+        const float column = std::floor(centerU), row = std::floor(centerV);
+        const uint32_t tile = static_cast<uint32_t>(row * kTiles + column) << 16;
+
+        const QuadEdges edges{
+            {v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]},
+            {v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]},
+            uv[1][0] - uv[0][0],
+            uv[1][1] - uv[0][1],
+            uv[2][0] - uv[0][0],
+            uv[2][1] - uv[0][1],
+        };
+        // Most faces have the shape of the one before.
+        if (!lastFrameKnown || std::memcmp(&edges, &lastEdges, sizeof(edges)) != 0) {
+            lastEdges = edges;
+            lastFrame = FrameOf(edges);
+            lastFrameKnown = true;
+        }
+        const auto [nx, ny, nz, tangent] = lastFrame;
 
         const uint32_t packedNormal = PackColor(nx * 0.5f + 0.5f, ny * 0.5f + 0.5f, nz * 0.5f + 0.5f, shade);
         const float entity = static_cast<float>(curBlock);
+        alpha *= materialOpacity;
+        const RenderLayer drawLayer = materialOpacity >= 1.0f
+                                          ? layer
+                                          : (layer == RenderLayer::Cutout || layer == RenderLayer::Translucent
+                                                 ? RenderLayer::Translucent
+                                                 : RenderLayer::TranslucentCull);
 
         const float midU = (centerU - column - kInset) / kSpan, midV = (centerV - row - kInset) / kSpan;
+        Vertex quad[4];
         for (int i = 0; i < 4; i++) {
-            const float u = (uv[i][0] * kTiles - column - kInset) / kSpan;
-            const float w = (uv[i][1] * kTiles - row - kInset) / kSpan;
-            vertices.push_back({v[i][0], v[i][1], v[i][2], PackColor(c[i][0], c[i][1], c[i][2], alpha), u, w,
-                                PackLight(light[i][0], light[i][1]) | tile, packedNormal, entity, midU, midV,
-                                tangent + std::clamp(ao ? ao[i] : 1.0f, 0.0f, 1.0f) / 16.0f});
+            const bool sameColor = i && std::memcmp(c[i], c[i - 1], sizeof(c[i])) == 0;
+            const bool sameLight = i && std::memcmp(light[i], light[i - 1], sizeof(light[i])) == 0;
+            quad[i] = {v[i][0],
+                       v[i][1],
+                       v[i][2],
+                       sameColor ? quad[i - 1].rgba : PackColor(c[i][0], c[i][1], c[i][2], alpha),
+                       (uv[i][0] * kTiles - column - kInset) / kSpan,
+                       (uv[i][1] * kTiles - row - kInset) / kSpan,
+                       sameLight            ? quad[i - 1].light
+                       : materialFullbright ? PackLight(15, 15) | tile
+                                            : PackLight(light[i][0], light[i][1]) | tile,
+                       packedNormal,
+                       entity,
+                       midU,
+                       midV,
+                       tangent + std::clamp(ao ? ao[i] : 1.0f, 0.0f, 1.0f) / 16.0f};
         }
+        vertices.insert(vertices.end(), std::begin(quad), std::end(quad));
 
         if (CaptureQuadInfo())
-            quads.push_back({curX, curY, curZ, curBlock, static_cast<uint8_t>(layer)});
+            quads.push_back({curX, curY, curZ, curBlock, static_cast<uint8_t>(drawLayer)});
 
-        std::vector<uint32_t>* target = &indices[static_cast<size_t>(layer)];
-        const int split = SplitSlot(layer);
+        std::vector<uint32_t>* target = &indices[static_cast<size_t>(drawLayer)];
+        const int split = SplitSlot(drawLayer);
         if (split >= 0 && !sections.empty()) {
             constexpr float kAxis = 0.99f;
             int group = 3;
@@ -495,8 +531,10 @@ namespace perlin {
         static constexpr uint32_t kFlipped[6] = {1, 2, 3, 1, 3, 0};
         static const bool noFlip = std::getenv("PERLIN_NOFLIP") != nullptr;
         const uint32_t* pattern = flip && !noFlip ? kFlipped : kForward;
+        uint32_t corners[6];
         for (int i = 0; i < 6; i++)
-            out.push_back(base + pattern[i]);
+            corners[i] = base + pattern[i];
+        out.insert(out.end(), std::begin(corners), std::end(corners));
     }
 
     void Tessellator::AddQuad(const float v[4][3], const float c[4][3], const float uv[4][2], bool flip,

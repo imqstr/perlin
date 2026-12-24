@@ -31,13 +31,16 @@ namespace perlin::screen {
         LoadingController& operator=(const LoadingController&) = delete;
 
         bool Update(ui::Hud& hud, int fbW, int fbH);
+        void WorldChanged(TimePoint now);
 
     private:
         bool PollLeaseJoin(ui::Hud& hud);
         void ComposePackProgressText(ui::LoadingScreenText& t, const PackDownloader::Progress& progress,
                                      TimePoint now);
         bool EvaluateWorldLoad(ui::LoadingScreenText& t, TimePoint now);
+        bool SpawnTerrainReady(GameSession& session, Clock::duration waited, TimePoint now);
         void Hide(ui::Hud& hud);
+        TimePoint LoadStartedAt() const;
         bool Present(ui::Hud& hud, int fbW, int fbH, ui::LoadingScreenText& t, TimePoint now, bool preview);
 
         LoadingScreen& loading;

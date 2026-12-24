@@ -1,3 +1,5 @@
+#include "client/systems/resources/PackPriority.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/config/RenderResolution.hpp"
 #include "client/systems/config/AntiAliasing.hpp"
@@ -16,6 +18,7 @@
 #include "util/FileIo.hpp"
 
 #include <map>
+#include <mutex>
 
 namespace perlin {
     namespace {
@@ -64,6 +67,16 @@ namespace perlin {
         constexpr int kOptionsVersion = 6;
     }
     namespace stored {
+        // Keep wardrobe additions below Glaze's aggregate member limit.
+        struct LegacyWardrobe {
+            std::vector<std::string> wardrobeFavorites;
+            std::map<std::string, bool> wardrobeAuto;
+        };
+        struct WardrobePreferences {
+            std::map<std::string, std::string> names;
+            std::vector<std::string> favorites;
+            std::map<std::string, bool> autoModels;
+        };
         struct Stored {
             int maxFps = Options::kDefaultFpsCap;
             bool vsync = Options::kDefaultVsync;
@@ -87,7 +100,6 @@ namespace perlin {
             std::string glass = "normal";
             bool thirdPersonNametag = false;
             int damageTilt = 100;
-            bool damageTint = true;
             bool entityDamageTint = true;
             std::string texturePack;
             bool shadows = true;
@@ -100,7 +112,6 @@ namespace perlin {
             std::string cape;
             bool slimArms = false;
             bool onlineLogin = false;
-            std::string transport = "nethernet";
             HandSettings hand;
             int guiScale = 0;
             SoundSettings sound;
@@ -112,6 +123,7 @@ namespace perlin {
             std::vector<std::string> texturePacks;
             std::vector<std::string> disabledMods;
             std::vector<std::string> approvedMods;
+            std::vector<std::string> favoriteMods;
             bool hotReload = true;
             bool betterGrass = false;
             bool cullInnerLeaves = false;
@@ -142,6 +154,8 @@ namespace perlin {
             float touchScale = 1.0f;
             float touchOpacity = 0.85f;
             bool touchDpad = true;
+            bool touchAutoSprint = true;
+            bool touchFloatingStick = false;
             int touchInteraction = 0;
             float touchCircleSize = 1.0f;
             float touchHoldDelay = 0.3f;
@@ -156,36 +170,51 @@ namespace perlin {
             bool centerCursor = false;
             bool autoUpdate = true;
             bool versionMismatchNoAsk = false;
+            bool sendCrashReports = false;
             bool discordPresence = true;
             bool discordShowServer = true;
             bool discordJoin = true;
             bool nametagBackground = true;
             bool nametagShadow = false;
             bool customSkies = true;
+            std::string renderingStyle = "java";
             std::string lightingStyle = "java";
+            std::string bedrockLightingStyle = "bedrock";
+            bool bedrockBetterGrass = false;
             bool clouds = true;
             bool perlinBadges = true;
+            bool showPerlinBadge = true;
             int backgroundFps = 30;
             ChatSettings chat{};
             float paperDollScale = 1.0f;
             float glintSpeed = 1.0f, glintStrength = 1.0f;
-            int transportPolicyVersion = 0;
             bool mouseWheelHotbar = true;
             bool upscalerUserSelected = false;
             int antiAliasing = -1; // absent in older options files
             bool joinOlderServers = true;
+            bool androidAdaptive = true;
             int renderResolution = -1; // migrate the old upscaler-only scale
             bool jumpTilt = false;
+            unsigned hiddenParticleKinds = 0;
+            HudPreferences hudPreferences{};
+            bool forceUnicode = false;
+            int particleAmount = 100;
+            particle::Rates particleRates = particle::NormalRates();
+            bool packParticles = true;
             display::FullscreenMode fullscreenMode{};
             bool bedrockAnimations = false;
             std::string attackIndicator = "crosshair";
             std::vector<std::string> emoteSlots{"wave"};
+            std::map<std::string, std::map<std::string, double>> inactiveShaderSettings{};
+            WardrobePreferences wardrobe{};
         };
     }
 
     using stored::Stored;
 
     namespace {
+        std::mutex settingsMutex;
+
         std::string SettingsPath() {
             return paths::DataDir() + "/options.json";
         }
@@ -238,15 +267,7 @@ namespace perlin {
         o.resourcePackDir = dir + "/resourcepacks";
         o.bedrockSamplesDir = dir + "/bedrock-samples";
 
-        std::ifstream file(SettingsPath());
-        if (!file.good()) {
-            o.language = SystemLanguage();
-            return o;
-        }
-        std::string text;
-        file::ReadRest(file, text);
         o.language.clear(); // a settings file without a language takes the system's
-
         Stored stored{o.maxFps,
                       o.vsync,
                       o.eulaAccepted,
@@ -269,7 +290,6 @@ namespace perlin {
                       o.glass,
                       o.thirdPersonNametag,
                       o.damageTilt,
-                      o.damageTint,
                       o.entityDamageTint,
                       o.texturePack,
                       o.shadows,
@@ -282,7 +302,6 @@ namespace perlin {
                       o.cape,
                       o.slimArms,
                       o.onlineLogin,
-                      o.transport,
                       o.hand,
                       o.guiScale,
                       o.sound,
@@ -294,6 +313,7 @@ namespace perlin {
                       o.texturePacks,
                       o.disabledMods,
                       o.approvedMods,
+                      o.favoriteMods,
                       o.hotReload,
                       o.betterGrass,
                       o.cullInnerLeaves,
@@ -314,10 +334,33 @@ namespace perlin {
                       o.bloom,
                       o.renderer,
                       o.capePhysics};
-        auto parsed = json::Read<Stored>(text);
-        if (!parsed)
-            return o;
-        stored = std::move(*parsed);
+        {
+            std::lock_guard lock(settingsMutex);
+            const auto load = [&](const std::string& path) {
+                std::string text;
+                if (!file::Read(path, text) || text.empty())
+                    return false;
+                // Start each attempt from platform defaults. Failed reads may modify a prefix.
+                auto candidate = stored;
+                if (glz::read<glz::opts{.error_on_unknown_keys = false}>(candidate, text))
+                    return false;
+                if (text.find("\"wardrobeFavorites\"") != std::string::npos ||
+                    text.find("\"wardrobeAuto\"") != std::string::npos) {
+                    stored::LegacyWardrobe legacy;
+                    if (!glz::read<glz::opts{.error_on_unknown_keys = false}>(legacy, text)) {
+                        candidate.wardrobe.favorites = std::move(legacy.wardrobeFavorites);
+                        candidate.wardrobe.autoModels = std::move(legacy.wardrobeAuto);
+                    }
+                }
+                stored = std::move(candidate);
+                return true;
+            };
+            const auto path = SettingsPath();
+            if (!load(path) && !load(path + ".tmp")) {
+                o.language = SystemLanguage();
+                return o;
+            }
+        }
 
         o.maxFps = stored.maxFps;
         o.vsync = stored.vsync;
@@ -335,8 +378,6 @@ namespace perlin {
         o.cape = stored.cape;
         o.slimArms = stored.slimArms;
         o.onlineLogin = stored.onlineLogin;
-        // Migrate every legacy transport preference to the only supported transport.
-        o.transport = "nethernet";
 #ifndef PERLIN_MOBILE
         o.resourcePackDir = stored.resourcePackDir;
         o.bedrockSamplesDir = stored.bedrockSamplesDir;
@@ -353,14 +394,16 @@ namespace perlin {
                       : std::string("normal");
         o.thirdPersonNametag = stored.thirdPersonNametag;
         o.damageTilt = std::clamp(stored.damageTilt, 0, 100);
-        o.damageTint = stored.damageTint;
         o.entityDamageTint = stored.entityDamageTint;
         o.texturePack = stored.texturePack;
         o.texturePacks = stored.texturePacks;
         if (o.texturePacks.empty() && !stored.texturePack.empty())
             o.texturePacks.push_back(stored.texturePack);
+        if (ui::UiExperiments())
+            programmerart::PinLast(o.texturePacks);
         o.disabledMods = stored.disabledMods;
         o.approvedMods = stored.approvedMods;
+        o.favoriteMods = stored.favoriteMods;
         o.hotReload = stored.hotReload;
         o.betterGrass = stored.betterGrass;
         o.cullInnerLeaves = stored.cullInnerLeaves;
@@ -368,6 +411,7 @@ namespace perlin {
         o.emotePages = emotes::LoadPages(stored.emoteSlots);
         o.paperDoll = stored.paperDoll;
         o.paperDollAlways = stored.paperDollAlways;
+        o.androidAdaptive = stored.androidAdaptive;
         o.upscalerUserSelected = stored.upscalerUserSelected;
         o.upscaler = o.upscalerUserSelected ? stored.upscaler : "off";
         o.upscaleQuality = stored.upscaleQuality;
@@ -375,6 +419,16 @@ namespace perlin {
         o.renderResolution =
             resolution::FromStored(stored.renderResolution, stored.upscaleCustom, o.upscaler != "off");
         o.jumpTilt = stored.jumpTilt;
+        o.hudPreferences = stored.hudPreferences;
+        o.hudPreferences.notificationSeconds = std::clamp(o.hudPreferences.notificationSeconds, 2, 15);
+        o.hudPreferences.opacity = std::clamp(o.hudPreferences.opacity, 0, 100);
+        o.hudPreferences.backgroundOpacity = std::clamp(o.hudPreferences.backgroundOpacity, 0, 100);
+        o.forceUnicode = stored.forceUnicode;
+        o.particleAmount = std::clamp(stored.particleAmount, 0, 200);
+        for (size_t i = 0; i < o.particleRates.size(); ++i)
+            o.particleRates[i] =
+                (stored.hiddenParticleKinds & (1u << i)) ? 0 : std::clamp(stored.particleRates[i], 0, 200);
+        o.packParticles = stored.packParticles;
         o.upscaleTargetFps = std::clamp(stored.upscaleTargetFps, 0, 360);
         if (o.upscaler == "taa") {
             o.upscaler = "temporal";
@@ -404,6 +458,10 @@ namespace perlin {
             o.skinSlim[relocate(path, dir)] = slim;
 #endif
         o.shaderSettings = stored.shaderSettings;
+        o.inactiveShaderSettings = stored.inactiveShaderSettings;
+        o.wardrobeNames = stored.wardrobe.names;
+        o.wardrobeFavorites = stored.wardrobe.favorites;
+        o.wardrobeAuto = stored.wardrobe.autoModels;
         o.shadowQuality = std::clamp(stored.shadowQuality, 0, 4);
         o.shadowEntities = stored.shadowEntities;
         o.bloom = std::clamp(stored.bloom, 0.0f, 1.0f);
@@ -454,7 +512,6 @@ namespace perlin {
         o.zoom.scrollStep = std::clamp(o.zoom.scrollStep, 0.0f, 0.9f);
         o.zoom.smoothing = std::clamp(o.zoom.smoothing, 0.0f, 100.0f);
         if (stored.version < kOptionsVersion) {
-            o.damageTint = Options().damageTint;
             o.betterGrass = Options().betterGrass;
             o.skins3d = Options().skins3d;
             o.capePhysics = Options().capePhysics;
@@ -466,7 +523,7 @@ namespace perlin {
             if (it == stored.keys.end())
                 continue;
             const Binding binding = Binding::Parse(it->second);
-            if (binding.device != Binding::Device::None)
+            if (binding.device != Binding::Device::None || it->second.empty())
                 o.keys[i] = binding;
         }
         for (size_t i = 0; i < kActionCount; i++) {
@@ -502,6 +559,8 @@ namespace perlin {
         o.touchScale = std::clamp(stored.touchScale, 0.5f, 1.8f);
         o.touchOpacity = std::clamp(stored.touchOpacity, 0.2f, 1.0f);
         o.touchDpad = stored.touchDpad;
+        o.touchAutoSprint = stored.touchAutoSprint;
+        o.touchFloatingStick = stored.touchFloatingStick;
         o.touchInteraction = stored.touchInteraction == 1 ? 1 : 0;
         if (stored.touchInteraction == 2)
             o.touchDpad = true;
@@ -531,19 +590,24 @@ namespace perlin {
         o.centerCursor = stored.centerCursor;
         o.autoUpdate = stored.autoUpdate;
         o.versionMismatchNoAsk = stored.versionMismatchNoAsk;
+        o.sendCrashReports = stored.sendCrashReports;
         o.discordPresence = stored.discordPresence;
         o.discordShowServer = stored.discordShowServer;
         o.discordJoin = stored.discordJoin;
         o.nametagBackground = stored.nametagBackground;
         o.nametagShadow = stored.nametagShadow;
         o.customSkies = stored.customSkies;
+        o.renderingStyle = stored.renderingStyle == "bedrock" ? "bedrock" : "java";
         o.lightingStyle = stored.lightingStyle == "bedrock" ? "bedrock" : "java";
+        o.bedrockLightingStyle = stored.bedrockLightingStyle == "java" ? "java" : "bedrock";
+        o.bedrockBetterGrass = stored.bedrockBetterGrass;
         o.bedrockAnimations = stored.bedrockAnimations;
         o.attackIndicator = stored.attackIndicator == "off" || stored.attackIndicator == "hotbar"
                                 ? stored.attackIndicator
                                 : std::string("crosshair");
         o.clouds = stored.clouds;
         o.perlinBadges = stored.perlinBadges;
+        o.showPerlinBadge = stored.showPerlinBadge;
         o.joinOlderServers = stored.joinOlderServers;
         o.backgroundFps = std::clamp(stored.backgroundFps, 0, 240);
         o.paperDollScale = std::clamp(stored.paperDollScale, 0.5f, 2.5f);
@@ -559,7 +623,7 @@ namespace perlin {
                       savedSceneDistance ? savedSceneDistance : renderDistance,
                       fov,
                       gamma,
-                      shaderPack,
+                      savedShaderPack.value_or(shaderPack),
                       mouseSensitivity,
                       invertMouse,
                       server,
@@ -575,7 +639,6 @@ namespace perlin {
                       glass,
                       thirdPersonNametag,
                       damageTilt,
-                      damageTint,
                       entityDamageTint,
                       texturePack,
                       shadows,
@@ -588,7 +651,6 @@ namespace perlin {
                       cape,
                       slimArms,
                       onlineLogin,
-                      std::string("nethernet"),
                       hand,
                       guiScale,
                       sound,
@@ -600,6 +662,7 @@ namespace perlin {
                       texturePacks,
                       disabledMods,
                       approvedMods,
+                      favoriteMods,
                       hotReload,
                       betterGrass,
                       cullInnerLeaves,
@@ -633,6 +696,8 @@ namespace perlin {
         stored.touchScale = touchScale;
         stored.touchOpacity = touchOpacity;
         stored.touchDpad = touchDpad;
+        stored.touchAutoSprint = touchAutoSprint;
+        stored.touchFloatingStick = touchFloatingStick;
         stored.touchInteraction = touchInteraction;
         stored.touchCircleSize = touchCircleSize;
         stored.touchHoldDelay = touchHoldDelay;
@@ -649,48 +714,63 @@ namespace perlin {
         stored.chat = chat;
         stored.autoUpdate = autoUpdate;
         stored.versionMismatchNoAsk = versionMismatchNoAsk;
+        stored.sendCrashReports = sendCrashReports;
         stored.discordPresence = discordPresence;
         stored.discordShowServer = discordShowServer;
         stored.discordJoin = discordJoin;
         stored.nametagBackground = nametagBackground;
         stored.nametagShadow = nametagShadow;
         stored.customSkies = customSkies;
+        stored.renderingStyle = renderingStyle;
         stored.lightingStyle = lightingStyle;
+        stored.bedrockLightingStyle = bedrockLightingStyle;
+        stored.bedrockBetterGrass = bedrockBetterGrass;
         stored.bedrockAnimations = bedrockAnimations;
         stored.attackIndicator = attackIndicator;
         stored.clouds = clouds;
         stored.perlinBadges = perlinBadges;
+        stored.showPerlinBadge = showPerlinBadge;
         stored.joinOlderServers = joinOlderServers;
         stored.backgroundFps = backgroundFps;
         stored.emoteSlots = emotes::SavePages(emotePages);
         stored.paperDollScale = paperDollScale;
         stored.glintSpeed = glintSpeed;
         stored.glintStrength = glintStrength;
-        stored.transportPolicyVersion = 2;
         stored.mouseWheelHotbar = mouseWheelHotbar;
         stored.antiAliasing = antialiasing::Clamp(antiAliasing);
         stored.upscalerUserSelected = upscalerUserSelected;
+        stored.androidAdaptive = androidAdaptive;
         stored.renderResolution = renderResolution;
         stored.jumpTilt = jumpTilt;
+        stored.hudPreferences = hudPreferences;
+        stored.forceUnicode = forceUnicode;
+        stored.particleAmount = particleAmount;
+        stored.inactiveShaderSettings = inactiveShaderSettings;
+        stored.wardrobe.names = wardrobeNames;
+        stored.wardrobe.favorites = wardrobeFavorites;
+        stored.wardrobe.autoModels = wardrobeAuto;
+        stored.particleRates = particleRates;
+        stored.packParticles = packParticles;
 
         std::string out;
         if (glz::write<glz::opts{.prettify = true}>(stored, out))
             return;
         paths::EnsureDir(paths::DataDir());
+        std::lock_guard lock(settingsMutex);
         const std::string path = SettingsPath();
         const std::string tmp = path + ".tmp";
-        {
-            std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
-            file << out;
-            file.flush();
-            if (!file)
+        std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
+        if (!file)
+            return;
+        file << out;
+        file.close();
+        std::error_code ec;
+        if (file) {
+            std::filesystem::rename(tmp, path, ec);
+            if (!ec)
                 return;
         }
-        std::error_code ec;
-        std::filesystem::rename(tmp, path, ec);
-        if (ec) {
-            std::filesystem::remove(path, ec);
-            std::filesystem::rename(tmp, path, ec);
-        }
+        // Never unlink the committed settings to retry a failed replacement.
+        std::filesystem::remove(tmp, ec);
     }
 }

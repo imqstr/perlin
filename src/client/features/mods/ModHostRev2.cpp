@@ -1,58 +1,87 @@
-#include "client/features/mods/ModsInternal.hpp"
+#include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
+#include "util/Strings.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <string_view>
 #include <unordered_map>
 
 namespace perlin {
     namespace {
-        using Clock = std::chrono::steady_clock;
 
-        Clock::time_point After(int32_t ticks) {
-            return Clock::now() + std::chrono::milliseconds(std::clamp(ticks, 1, 200) * 50);
+        constexpr float kPitchLimitDegrees = 89.9f;
+        constexpr float kModYawOffsetDegrees = 90.0f;
+        constexpr float kMaxCameraDistance = 64.0f;
+        constexpr float kMaxFlySpeed = 200.0f;
+        constexpr float kMaxFlyStepSeconds = 0.25f;
+
+        void AdvanceFreeCamera(glm::dvec3& position, const InputManager& input, const glm::dvec3& forward,
+                               float yawRadians, const abi::CameraDetachState& settings, float deltaSeconds) {
+            const glm::dvec3 flat =
+                glm::normalize(glm::dvec3(std::cos(yawRadians), 0.0, std::sin(yawRadians)));
+            const glm::dvec3 right(-flat.z, 0.0, flat.x);
+            glm::dvec3 move(0.0);
+            if (input.IsDownUnfrozen(Action::Forward))
+                move += forward;
+            if (input.IsDownUnfrozen(Action::Back))
+                move -= forward;
+            if (input.IsDownUnfrozen(Action::Right))
+                move += right;
+            if (input.IsDownUnfrozen(Action::Left))
+                move -= right;
+            if (input.IsDownUnfrozen(Action::Jump))
+                move.y += 1.0;
+            if (input.IsDownUnfrozen(Action::Sneak))
+                move.y -= 1.0;
+            if (glm::dot(move, move) > 1e-9) {
+                const double speed =
+                    std::clamp(static_cast<double>(settings.speed), 0.0, static_cast<double>(kMaxFlySpeed)) *
+                    (input.IsDownUnfrozen(Action::Sprint) ? 3.0 : 1.0);
+                position += glm::normalize(move) * speed *
+                            static_cast<double>(std::clamp(deltaSeconds, 0.0f, kMaxFlyStepSeconds));
+            }
         }
 
         bool Finite(double v) {
             return std::isfinite(v);
         }
 
-        std::string_view Short(std::string_view name) {
-            if (name.starts_with("minecraft:"))
-                name.remove_prefix(10);
-            return name;
-        }
-
-        struct Pattern {
+        struct BlockPattern {
             enum class Kind { Exact, Suffix, Prefix, Contains } kind = Kind::Exact;
             std::string text;
             bool namespaced = false;
 
-            static Pattern From(std::string_view raw) {
-                Pattern p;
-                const bool lead = raw.starts_with('*');
-                const bool tail = raw.size() > 1 && raw.ends_with('*');
-                if (lead)
+            static BlockPattern From(std::string_view raw) {
+                BlockPattern pattern;
+                const bool leadingWildcard = raw.starts_with('*');
+                const bool trailingWildcard = raw.size() > 1 && raw.ends_with('*');
+                if (leadingWildcard)
                     raw.remove_prefix(1);
-                if (tail)
+                if (trailingWildcard)
                     raw.remove_suffix(1);
-                p.kind = lead && tail ? Kind::Contains
-                         : lead       ? Kind::Suffix
-                         : tail       ? Kind::Prefix
-                                      : Kind::Exact;
-                p.namespaced = raw.contains(':') && !raw.starts_with("minecraft:");
-                p.text = std::string(p.namespaced ? raw : Short(raw));
-                return p;
+
+                if (leadingWildcard && trailingWildcard)
+                    pattern.kind = Kind::Contains;
+                else if (leadingWildcard)
+                    pattern.kind = Kind::Suffix;
+                else if (trailingWildcard)
+                    pattern.kind = Kind::Prefix;
+
+                pattern.namespaced = raw.contains(':') && !raw.starts_with("minecraft:");
+                pattern.text = std::string(pattern.namespaced ? raw : str::StripNamespace(raw));
+                return pattern;
             }
 
             bool Matches(std::string_view full) const {
-                const std::string_view name = namespaced ? full : Short(full);
+                const std::string_view name = namespaced ? full : str::StripNamespace(full);
                 switch (kind) {
                 case Kind::Exact:
                     return name == text;
@@ -68,32 +97,24 @@ namespace perlin {
         };
 
         bool IsLiquidName(std::string_view full) {
-            const std::string_view n = Short(full);
+            const std::string_view n = str::StripNamespace(full);
             return n == "water" || n == "flowing_water" || n == "lava" || n == "flowing_lava";
-        }
-
-        std::string StateText(const BlockPalette::StateValue& v) {
-            if (v.kind == BlockPalette::StateValue::String)
-                return v.s;
-            if (v.kind == BlockPalette::StateValue::Bool)
-                return v.i ? "true" : "false";
-            return std::to_string(v.i);
         }
     }
 
     void ModHost::RebuildBlockRemap() {
         modRev2.remapState = {};
-        if (modRev2.remaps.empty()) {
+        if (modRev2.remaps.empty() && modRev2.materials.empty()) {
             MesherSetBlockRemap(nullptr);
             modRev2.remapPaletteCount = 0;
             return;
         }
-        BlockPalette& palette = ModPalette();
-        const size_t count = palette.Count();
+        const auto& registry = BlockRegistry::Instance();
+        const size_t count = registry.Size();
         modRev2.remapPaletteCount = count;
 
         struct Rule {
-            Pattern match;
+            BlockPattern match;
             std::string to;
         };
         std::vector<Rule> rules;
@@ -101,7 +122,7 @@ namespace perlin {
         for (const auto& [key, set] : modRev2.remaps) {
             for (const abi::BlockRemapRule& r : set.rules)
                 if (!r.match.empty())
-                    rules.push_back({Pattern::From(r.match), r.to});
+                    rules.push_back({BlockPattern::From(r.match), r.to});
             if (set.onlyListed) {
                 onlyListed = true;
                 keepLiquids = keepLiquids && set.keepLiquids;
@@ -112,24 +133,27 @@ namespace perlin {
         std::vector<std::string> names(count);
         std::unordered_map<std::string, std::vector<uint16_t>> byName;
         for (size_t local = 1; local < count; local++) {
-            names[local] = palette.Name(static_cast<uint16_t>(local));
-            byName[std::string(Short(names[local]))].push_back(static_cast<uint16_t>(local));
+            names[local] = registry.Name(static_cast<uint16_t>(local));
+            byName[std::string(str::StripNamespace(names[local]))].push_back(static_cast<uint16_t>(local));
         }
         const auto resolve = [&](const std::string& to, uint16_t from) -> uint16_t {
-            const auto it = byName.find(std::string(Short(to)));
+            const auto it = byName.find(std::string(str::StripNamespace(to)));
             if (it == byName.end() || it->second.empty())
                 return from;
             if (it->second.size() == 1)
                 return it->second.front();
-            const auto source = palette.States(from);
+            const auto& source = registry.States(from);
             uint16_t best = it->second.front();
             int bestScore = -1;
             for (const uint16_t candidate : it->second) {
                 int score = 0;
-                for (const auto& [k, v] : palette.States(candidate))
-                    for (const auto& [sk, sv] : source)
-                        if (sk == k && StateText(sv) == StateText(v))
-                            score++;
+                for (const auto& [key, value] : registry.States(candidate)) {
+                    for (const auto& [sourceKey, sourceValue] : source) {
+                        if (sourceKey == key && StateText(sourceValue) == StateText(value))
+                            ++score;
+                    }
+                }
+                // Equal scores keep the first candidate in palette order.
                 if (score > bestScore) {
                     bestScore = score;
                     best = candidate;
@@ -145,7 +169,7 @@ namespace perlin {
             table->map[local] = static_cast<uint16_t>(local);
         for (size_t local = 1; local < count; local++) {
             const std::string& name = names[local];
-            if (name.empty() || Short(name) == "air")
+            if (name.empty() || str::StripNamespace(name) == "air")
                 continue;
             const Rule* hit = nullptr;
             for (const Rule& r : rules)
@@ -169,6 +193,25 @@ namespace perlin {
                 table->map[local] = 0;
                 modRev2.remapState.hidden++;
             }
+        }
+        if (!modRev2.materials.empty()) {
+            std::vector<std::pair<BlockPattern, BlockMaterial>> materials;
+            for (const auto& [plugin, entries] : modRev2.materials)
+                for (const auto& entry : entries)
+                    materials.emplace_back(BlockPattern::From(entry.match),
+                                           BlockMaterial{entry.opacity, entry.fullbright});
+            table->materials.resize(count);
+            for (size_t i = 1; i < count; ++i)
+                for (const auto& [pattern, material] : materials)
+                    if (pattern.Matches(names[i])) {
+                        table->materials[i] = material;
+                        break;
+                    }
+            for (auto& id : table->map)
+                if (id && table->Material(id).opacity == 0) {
+                    id = 0;
+                    ++modRev2.remapState.hidden;
+                }
         }
         modRev2.remapState.active = true;
         modRev2.remapState.fullbright = fullbright;
@@ -198,7 +241,8 @@ namespace perlin {
     void ModHost::DetachLook(float dyaw, float dpitch) {
         std::lock_guard lock(modRev2.mutex);
         modRev2.detachYaw += dyaw;
-        modRev2.detachPitch = std::clamp(modRev2.detachPitch + dpitch, -89.9f, 89.9f);
+        modRev2.detachPitch =
+            std::clamp(modRev2.detachPitch + dpitch, -kPitchLimitDegrees, kPitchLimitDegrees);
     }
 
     bool ModHost::DetachCamera(float dt, glm::vec3 eye, PerspectiveMode& mode, bool& showSelf) {
@@ -223,44 +267,26 @@ namespace perlin {
             modRev2.detachPos = free && given ? glm::dvec3(d.x, d.y, d.z) : glm::dvec3(eye);
         }
         if (!d.mouseLook) {
-            modRev2.detachYaw = d.yaw + 90.0f;
-            modRev2.detachPitch = std::clamp(-d.pitch, -89.9f, 89.9f);
+            modRev2.detachYaw = d.yaw + kModYawOffsetDegrees;
+            modRev2.detachPitch = std::clamp(-d.pitch, -kPitchLimitDegrees, kPitchLimitDegrees);
         }
         deps.inputManager.SetModFreeze(d.freezeMovement || (free && d.keyFly));
 
-        const float yr = glm::radians(modRev2.detachYaw), pr = glm::radians(modRev2.detachPitch);
-        const glm::dvec3 forward(std::cos(yr) * std::cos(pr), std::sin(pr), std::sin(yr) * std::cos(pr));
+        const float yawRadians = glm::radians(modRev2.detachYaw),
+                    pitchRadians = glm::radians(modRev2.detachPitch);
+        const glm::dvec3 forward(std::cos(yawRadians) * std::cos(pitchRadians), std::sin(pitchRadians),
+                                 std::sin(yawRadians) * std::cos(pitchRadians));
         glm::dvec3 position = eye;
         if (free) {
             if (d.keyFly) {
-                const InputManager& im = deps.inputManager;
-                const glm::dvec3 flat = glm::normalize(glm::dvec3(std::cos(yr), 0.0, std::sin(yr)));
-                const glm::dvec3 right(-flat.z, 0.0, flat.x);
-                glm::dvec3 move(0.0);
-                if (im.IsDownUnfrozen(Action::Forward))
-                    move += forward;
-                if (im.IsDownUnfrozen(Action::Back))
-                    move -= forward;
-                if (im.IsDownUnfrozen(Action::Right))
-                    move += right;
-                if (im.IsDownUnfrozen(Action::Left))
-                    move -= right;
-                if (im.IsDownUnfrozen(Action::Jump))
-                    move.y += 1.0;
-                if (im.IsDownUnfrozen(Action::Sneak))
-                    move.y -= 1.0;
-                if (glm::dot(move, move) > 1e-9) {
-                    const double speed = std::clamp(static_cast<double>(d.speed), 0.0, 200.0) *
-                                         (im.IsDownUnfrozen(Action::Sprint) ? 3.0 : 1.0);
-                    modRev2.detachPos +=
-                        glm::normalize(move) * speed * static_cast<double>(std::clamp(dt, 0.0f, 0.25f));
-                }
+                AdvanceFreeCamera(modRev2.detachPos, deps.inputManager, forward, yawRadians, d, dt);
             } else {
                 modRev2.detachPos = glm::dvec3(d.x, d.y, d.z);
             }
             position = modRev2.detachPos;
         } else if (d.distance > 0.0f) {
-            double distance = std::clamp(static_cast<double>(d.distance), 0.0, 64.0);
+            double distance =
+                std::clamp(static_cast<double>(d.distance), 0.0, static_cast<double>(kMaxCameraDistance));
             if (d.collide && modLevel && deps.levelRenderer) {
                 const AimHit hit = Raycast(
                     *modLevel, &deps.levelRenderer->Blocks(), {},
@@ -273,7 +299,8 @@ namespace perlin {
             }
             position = glm::dvec3(eye) - forward * distance;
         }
-        modRev2.detachPos = free ? modRev2.detachPos : position;
+        if (!free)
+            modRev2.detachPos = position;
 
         deps.camera.x = static_cast<float>(position.x);
         deps.camera.y = static_cast<float>(position.y);
@@ -323,11 +350,14 @@ namespace perlin {
         }
         anim::gFirstPersonStyle.store(first, std::memory_order_relaxed);
         anim::gThirdPersonStyle.store(third, std::memory_order_relaxed);
-        if (!modRev2.remaps.empty() && ModPalette().Count() != modRev2.remapPaletteCount)
+        if ((!modRev2.remaps.empty() || !modRev2.materials.empty()) &&
+            BlockRegistry::Instance().Size() != modRev2.remapPaletteCount)
             RebuildBlockRemap();
     }
 
     void ModHost::DropModRev2(const std::string& plugin) {
+        mods::PresentationOverrides::Get().SetWidgets(plugin, {});
+        mods::PresentationOverrides::Get().SetMovement(plugin, {}, false);
         std::lock_guard lock(modRev2.mutex);
         if (modRev2.detachPlugin == plugin) {
             modRev2.detachPlugin.clear();
@@ -337,12 +367,20 @@ namespace perlin {
         const size_t removed = std::erase_if(modRev2.remaps, [&](const auto& p) {
             return p.first.starts_with(prefix);
         });
-        if (removed)
+        if (modRev2.materials.erase(plugin) || removed)
             RebuildBlockRemap();
         std::erase_if(modRev2.bones, [&](const auto& p) {
             return p.first.first == plugin;
         });
         modRev2.styles.erase(plugin);
+    }
+
+    void ModHost::HandTickHook(abi::Event event) {
+        if (!deps.manager.WantsEvent(event))
+            return;
+        abi::Writer w;
+        w.write(abi::EventTick{0.05f, deps.hudTicks()});
+        deps.manager.Dispatch(event, w);
     }
 
     void ModHost::SetupModRev2() {
@@ -358,15 +396,16 @@ namespace perlin {
                 return Status::BadArguments;
             if (std::abs(s.x) > 3.0e7 || std::abs(s.z) > 3.0e7 || std::abs(s.y) > 1.0e5)
                 return Status::BadArguments;
-            s.distance = std::clamp(s.distance, 0.0f, 64.0f);
+            s.distance = std::clamp(s.distance, 0.0f, kMaxCameraDistance);
             s.fov = s.fov <= 0.0f ? 0.0f : std::clamp(s.fov, 1.0f, 170.0f);
-            s.speed = std::clamp(s.speed, 0.0f, 200.0f);
+            s.speed = std::clamp(s.speed, 0.0f, kMaxFlySpeed);
             std::lock_guard lock(modRev2.mutex);
             if (modRev2.detachActive && modRev2.detach.mode != s.mode)
                 modRev2.detachActive = false;
             modRev2.detachPlugin = ctx.plugin;
             modRev2.detach = s;
-            modRev2.detachUntil = s.mode == abi::CameraMode::Attached ? Clock::time_point{} : After(s.ticks);
+            modRev2.detachUntil =
+                s.mode == abi::CameraMode::Attached ? Clock::time_point{} : mods::OverrideExpiry(s.ticks);
             return Status::Ok;
         });
 
@@ -378,10 +417,64 @@ namespace perlin {
                 out.x = modRev2.detachPos.x;
                 out.y = modRev2.detachPos.y;
                 out.z = modRev2.detachPos.z;
-                out.yaw = modRev2.detachYaw - 90.0f;
+                out.yaw = modRev2.detachYaw - kModYawOffsetDegrees;
                 out.pitch = -modRev2.detachPitch;
             }
             w.write(out);
+            return Status::Ok;
+        });
+
+        scope.Register(Op::ClientMovementTune, [](CallContext& ctx, abi::Reader& r, abi::Writer&) {
+            const auto d = r.read<abi::MovementTuning>();
+            if (!r.Ok())
+                return Status::BadArguments;
+            for (float v : {d.gravity, d.jump, d.speed})
+                if (!Finite(v) || v < 0 || v > 4)
+                    return Status::BadArguments;
+            mods::PresentationOverrides::Get().SetMovement(ctx.plugin, {d.gravity, d.jump, d.speed, d.noClip},
+                                                           d.enabled);
+            return Status::Ok;
+        });
+        scope.Register(Op::WidgetPatchesSet, [](CallContext& ctx, abi::Reader& r, abi::Writer&) {
+            auto d = r.read<abi::WidgetPatchesSetRequest>();
+            if (!r.Ok() || d.patches.size() > 128)
+                return Status::BadArguments;
+            mods::WidgetOverrides::Rules rules;
+            for (auto& p : d.patches) {
+                if (p.id.empty() || p.id.size() > 256 || p.text.size() > 1024 || !Finite(p.dx) ||
+                    !Finite(p.dy) || std::abs(p.dx) > 8192 || std::abs(p.dy) > 8192 ||
+                    (p.theme != "*" && !std::ranges::contains(mods::kSceneThemes, p.theme)))
+                    return Status::BadArguments;
+                rules.push_back(
+                    {std::move(p.theme), std::move(p.id), p.hidden, p.dx, p.dy, std::move(p.text)});
+            }
+            mods::PresentationOverrides::Get().SetWidgets(ctx.plugin, std::move(rules));
+            return Status::Ok;
+        });
+
+        scope.Register(Op::TerrainMaterialsSet, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
+            auto d = r.read<abi::TerrainMaterialsSetRequest>();
+            if (!r.Ok() || d.rules.size() > 128)
+                return Status::BadArguments;
+            for (const auto& rule : d.rules)
+                if (rule.match.empty() || rule.match.size() > 128 || !Finite(rule.opacity) ||
+                    rule.opacity < 0 || rule.opacity > 1)
+                    return Status::BadArguments;
+            std::lock_guard lock(modRev2.mutex);
+            auto it = modRev2.materials.find(ctx.plugin);
+            if (d.rules.empty()) {
+                if (it == modRev2.materials.end())
+                    return Status::Ok;
+                modRev2.materials.erase(it);
+            } else {
+                if (it != modRev2.materials.end() &&
+                    std::ranges::equal(it->second, d.rules, [](auto& a, auto& b) {
+                        return a.match == b.match && a.opacity == b.opacity && a.fullbright == b.fullbright;
+                    }))
+                    return Status::Ok;
+                modRev2.materials[ctx.plugin] = std::move(d.rules);
+            }
+            RebuildBlockRemap();
             return Status::Ok;
         });
 
@@ -428,7 +521,7 @@ namespace perlin {
             if (!r.Ok() || d.bones.size() > 128)
                 return Status::BadArguments;
             ModRev2::BoneSet set;
-            set.until = After(d.ticks);
+            set.until = mods::OverrideExpiry(d.ticks);
             set.bones.reserve(d.bones.size());
             for (const abi::BonePoseEntry& b : d.bones) {
                 for (const float v : {b.rx, b.ry, b.rz, b.px, b.py, b.pz, b.sx, b.sy, b.sz})
@@ -484,7 +577,8 @@ namespace perlin {
                     d.thirdPerson == abi::AnimationStyle::Default)
                     modRev2.styles.erase(ctx.plugin);
                 else
-                    modRev2.styles[ctx.plugin] = {d.ticks > 0 ? After(d.ticks) : Clock::time_point::max(), d};
+                    modRev2.styles[ctx.plugin] = {
+                        d.ticks > 0 ? mods::OverrideExpiry(d.ticks) : Clock::time_point::max(), d};
             }
             PumpModRev2();
             return Status::Ok;

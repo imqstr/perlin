@@ -1,6 +1,6 @@
 #pragma once
 
-#include "client/systems/renderer/gpu/JavaPack.hpp"
+#include "client/systems/renderer/gpu/pack/JavaPack.hpp"
 #include "client/systems/javashaders/Include.hpp"
 #include <algorithm>
 

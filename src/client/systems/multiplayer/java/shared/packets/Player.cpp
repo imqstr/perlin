@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "network/java/JavaChunks.hpp"
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
@@ -15,11 +15,9 @@
 #include "world/level/block/BlockPalette.hpp"
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <random>
 #include <span>
@@ -35,11 +33,12 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodePlayer(uint32_t id, java::Reader& in) {
-        auto& loading = game.loadProgress;
+        auto& loading = game.Loading();
         auto& protocol = game.javaSession;
-        auto& world = game.worldState;
+        auto& world = game.World();
         auto& play = game.javaPlay;
-        auto& entities = game.entities;
+        auto& entities = game.Entities();
+        const auto& rules = protocol->Rules();
 
         switch (id) {
         case 0x00: {
@@ -50,7 +49,7 @@ namespace perlin {
         case 0x01: { // Join Game
             const auto eid = in.U32();
             auto mode = in.U8();
-            int dim = game.IsJava1122() ? std::bit_cast<int32_t>(in.U32()) : static_cast<int8_t>(in.U8());
+            const int dim = rules.legacy->dimension(in);
             int difficulty = in.U8();
             in.U8();
             auto type = in.String(64);
@@ -64,19 +63,18 @@ namespace perlin {
             uint8_t where = in.U8();
             if (in.ok) {
                 if (where == 2) {
-                    std::lock_guard lock(game.statusMutex);
-                    game.serverUi.titleText.SetAction(text.text, TitleTextState::Clock::now());
+                    game.ServerUi().titleText.SetAction(text.text, TitleTextState::Clock::now());
                 } else
-                    game.PushRichChat(std::move(text));
+                    game.Events().PushRichChat(std::move(text));
             }
             return in.ok;
         }
         case 0x03: {
-            game.motionState.serverTick = in.U64();
+            game.Movement().serverTick = in.U64();
             auto ticks = static_cast<int64_t>(in.U64());
             if (in.ok) {
-                game.NoteTime(ticks == INT64_MIN ? 0 : std::abs(ticks));
-                game.SetDayCycle(ticks >= 0);
+                game.World().NoteTime(ticks == INT64_MIN ? 0 : std::abs(ticks));
+                game.World().SetDayCycle(ticks >= 0);
             }
             return in.ok;
         }
@@ -101,17 +99,13 @@ namespace perlin {
                 health = 0;
             if (!std::isfinite(saturation))
                 saturation = 0;
-            {
-                std::lock_guard lock(game.statusMutex);
-                game.playerState.vitals.health = health;
-                game.playerState.vitals.hunger = float(hunger);
-                game.playerState.vitals.saturation = saturation;
-                game.playerState.vitals.known = true;
-            }
+            game.Player().vitals.health = health;
+            game.Player().vitals.hunger = float(hunger);
+            game.Player().vitals.saturation = saturation;
+            game.Player().vitals.known = true;
             if (health <= 0) {
-                std::lock_guard lock(game.playerState.deathMutex);
-                game.playerState.deathCause = "";
-                game.playerState.deathPending = true;
+                game.Player().deathCause = "";
+                game.Player().deathPending = true;
             }
             return true;
         }
@@ -125,20 +119,22 @@ namespace perlin {
             return RespawnWorld(mode, dim, difficulty, type == "flat", play.wireDimension != dim);
         }
         case 0x08: { // NetHandlerPlayClient.handlePlayerPosLook (relative to the current client pose).
-            java::PositionLook previous{play.position, game.motionState.pose.yaw, game.motionState.pose.pitch,
+            java::PositionLook previous{play.position, game.Movement().pose.yaw, game.Movement().pose.pitch,
                                         0};
             java::session::Correction correction;
             if (!play.joined || !protocol->ReadCorrection(in, previous, correction))
                 return false;
             const auto& next = correction.pose;
             const auto [x, y, z] = next.position;
-            // Protocol 763 applies rotation directly, including accumulated full turns.
-            const float yaw = play.modern ? next.yaw : std::fmod(next.yaw, 360.0f);
-            const float pitch = play.modern ? next.pitch : std::fmod(next.pitch, 360.0f);
-            const bool initial = !game.motionState.pose.known;
+            const float yaw = next.yaw;
+            const float pitch = next.pitch;
+            const bool initial = !game.Movement().pose.known || play.awaitingSpawn;
+            play.awaitingSpawn = false;
+            if (std::exchange(play.terrainScreen, false))
+                play.terrainClosed = true;
             play.position = next.position;
-            game.motionState.pose = {
-                float(x), float(y), float(z), yaw, pitch, yaw, game.motionState.pose.onGround, true};
+            game.Movement().pose = {
+                float(x), float(y), float(z), yaw, pitch, yaw, game.Movement().pose.onGround, true};
             if (initial) {
                 loading.startPos[0] = float(x);
                 loading.startPos[1] = float(y);
@@ -155,16 +151,14 @@ namespace perlin {
             motion.yaw = yaw;
             motion.pitch = pitch;
             motion.javaRelativeAxes = next.relative & 7;
-            game.QueueServerMotion(motion);
+            game.Movement().QueueServerMotion(motion);
             // The reply is sent immediately and does not update the reported position used by
             // onUpdateWalkingPlayer, so the next tick still compares against the old values.
-            correction.pose.yaw = yaw;
-            correction.pose.pitch = pitch;
             if (!protocol->SendCorrection(correction))
                 return false;
             loading.gotSpawn = true;
             loading.initializedSent = true;
-            game.state = GameSession::State::InGame;
+            game.Connection().stage = perlin::session::ConnectionStage::InGame;
             if (initial)
                 Log("java", "initial position acknowledged in dimension {} ({} columns received)",
                     play.wireDimension, loading.chunksReceived.load());
@@ -175,28 +169,24 @@ namespace perlin {
             if (!in.ok)
                 return false;
             if (slot >= 0 && slot < 9) {
-                std::lock_guard lock(game.statusMutex);
-                game.inventory.selected = slot;
+                game.Carried().inventory.selected = slot;
             }
             return true;
         }
         case 0x04: {
             auto eid = in.Var();
-            int slot = game.IsJava1122() ? static_cast<int>(in.Var()) : static_cast<int16_t>(in.U16());
+            const int slot = rules.legacy->equipmentSlot(in);
             java::Slot item;
             if (!java::ReadSlot(in, item))
                 return false;
-            auto name = game.IsJava1122() ? java::v1122::ItemName(item.id, item.damage)
-                                          : java::ItemName(item.id, item.damage);
+            const auto name = rules.itemName(item);
             const auto details = java::DescribeSlot(item);
             if (slot == 0)
                 entities.SetHeld(eid, name, item.damage, details.headTexture);
-            else if (game.IsJava1122() && slot == 1) {
+            else if (slot == 1)
                 entities.SetOffHand(eid, name, item.damage, details.headTexture);
-            } else if (slot >= (game.IsJava1122() ? 2 : 1) && slot <= (game.IsJava1122() ? 5 : 4)) {
-                entities.SetArmor(eid, (game.IsJava1122() ? 5 : 4) - slot, name, details.color,
-                                  !details.enchants.empty());
-            }
+            else if (slot >= 2 && slot <= 5)
+                entities.SetArmor(eid, 5 - slot, name, details.color, !details.enchants.empty());
             return true;
         }
         default:
@@ -206,55 +196,43 @@ namespace perlin {
 
     bool java::PlayPackets::JoinWorld(uint32_t eid, uint8_t mode, int dim, int difficulty, bool flat) {
         auto& play = game.javaPlay;
-        auto& world = game.worldState;
+        auto& world = game.World();
 
         // GameType.getByID(mode & ~8): unknown ids are Survival.
         const int baseMode = mode & ~8;
         const int joinType = baseMode == 3 ? 6 : (baseMode >= 0 && baseMode <= 2 ? baseMode : 0);
-        game.motionState.runtimeId = eid;
-        game.motionState.uniqueId = eid;
+        game.Movement().runtimeId = eid;
+        game.Movement().uniqueId = eid;
         world.hardcore = (mode & 8) != 0;
-        game.playerState.isFlying = false;
+        game.Player().isFlying = false;
         game.javaPlayer.ApplyGameType(joinType);
         play.skyLight = dim == 0;
         play.wireDimension = dim;
         world.dimensionId = Dimension(dim);
         world.flatWorld = flat;
-        game.motionState.DismountJava();
+        game.Movement().DismountJava();
         play.passengers.clear();
         play.eyeHeight = 1.62f;
         play.cameraEntity = 0;
-        {
-            std::lock_guard lock(world.settingsMutex);
-            world.settings.known = true;
-            world.settings.difficulty = difficulty;
-            world.settings.worldGameMode = game.playerState.gameType;
-        }
-        game.playerName = play.Transport()->Username();
-        game.connectionState.playerUuid = java::CanonicalUuid(play.Transport()->UUID());
-        game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
-        {
-            std::lock_guard lock(game.serverUi.tabMutex);
-            auto textures = play.ownTextures.value_or(java::Textures{});
-            if (!play.ownTextures)
-                textures.slim = java::DefaultSlim(game.connectionState.playerUuid);
-            game.javaWorld.QueueSkin(game.connectionState.playerUuid, textures);
-        }
+        play.terrainScreen = true;
+        play.presence.Spawn(8.5, 65.0, 8.5, false);
+        world.settings.known = true;
+        world.settings.difficulty = difficulty;
+        world.settings.worldGameMode = game.Player().gameType;
+        game.Connection().playerName = play.Transport()->Username();
+        game.Connection().playerUuid = java::CanonicalUuid(play.Transport()->UUID());
+        game.Entities().SetSelf(game.Movement().runtimeId, game.Connection().playerUuid);
+        auto textures = play.ownTextures.value_or(java::Textures{});
+        if (!play.ownTextures)
+            textures.slim = java::DefaultSlim(game.Connection().playerUuid);
+        game.javaWorld.QueueSkin(game.Connection().playerUuid, textures);
         world.serial = NextJavaWorld();
         play.joined = true;
         game.javaPlayer.SendClientSettings();
         java::Writer brand;
-        brand.String(play.modern ? "minecraft:brand" : "MC|Brand");
+        brand.String(game.javaSession->Rules().brandChannel);
         brand.String("vanilla");
         Send(0x17, brand);
-
-        if (play.modern) {
-            const auto now = std::chrono::system_clock::now().time_since_epoch();
-            const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-            java::Writer session;
-            if (play.chatSigner.Announce(game.connectionState.playerUuid, millis, session))
-                return play.Transport()->Send(0x06, session.bytes);
-        }
 
         return true;
     }
@@ -262,80 +240,79 @@ namespace perlin {
     bool java::PlayPackets::RespawnWorld(uint8_t mode, int dim, int difficulty, bool flat,
                                          bool dimensionChanged) {
         auto& play = game.javaPlay;
-        auto& world = game.worldState;
+        auto& world = game.World();
 
         Log("java", "respawn dimension {} -> {} (reload={})", play.wireDimension, dim, dimensionChanged);
-        game.loadProgress.initializedSent = false;
-        game.loadProgress.gotSpawn = false;
-        game.loadProgress.haveStartPos = false;
-        {
-            std::lock_guard lock(game.blockChanges.crackMutex);
-            game.blockChanges.crackStates.clear();
-        }
-        game.DropFormsForWorldChange();
+        game.Loading().initializedSent = false;
+        game.Loading().gotSpawn = false;
+        game.Loading().haveStartPos = false;
+        game.BlockChanges().crackStates.clear();
+        game.javaScreens.DropForms();
         play.ResetPlayExtras(false);
         // Compare the wire IDs, not the three render dimensions: proxy IDs can map to the same render dimension.
         // A normal same-dimension death keeps the existing WorldClient, just as vanilla does.
         if (dimensionChanged) {
-            game.netLevel.Clear();
-            game.blockEntities.Clear();
-            game.entities.Clear();
-            game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
+            if (!game.Observers().worldRetained) {
+                game.NetLevel().Clear();
+                game.BlockEntities().Clear();
+            }
+            game.Entities().Clear();
+            game.Entities().SetSelf(game.Movement().runtimeId, game.Connection().playerUuid);
             world.haveWorldSpawn = false;
             for (const auto& [uuid, texture] : play.skinRequests) {
                 if (auto cached = play.skinCache.find(SkinCacheKey(texture)); cached != play.skinCache.end())
-                    game.entities.SetSkin(uuid, cached->second);
+                    game.Entities().SetSkin(uuid, cached->second);
             }
         }
-        game.motionState.serverMotions.clear();
+        game.Movement().serverMotions.clear();
         // Minecraft.setDimensionAndSpawnPlayer creates a new EntityPlayerSP: empty inventory,
         // hotbar slot 0, a new player container, default attributes and no vehicle. The
         // controller (and the hotbar slot it last reported) is kept.
         {
-            std::lock_guard lock(game.statusMutex);
-            const bool wasOpen = game.inventoryWindow.open || play.inventory.window;
-            game.javaInventory.ResetWindowLocked();
+            const bool wasOpen = game.Carried().window.open || play.inventory.window;
+            game.javaInventory.ResetWindow();
             play.inventory.ResetPlayer();
             play.creativeSnapshot = {};
-            game.inventory.selected = 0;
+            game.Carried().inventory.selected = 0;
             play.slotViewCache = {};
-            game.javaInventory.SyncInventoryLocked();
+            game.javaInventory.SyncInventory();
             play.serverClosed = wasOpen;
-            game.playerState.activeEffects.clear();
-            play.cooldowns1122.clear();
-            game.playerState.vitals.maxHealth = 20;
+            game.Player().activeEffects.clear();
+            game.Cooldowns().running.Clear();
+            game.Player().vitals.maxHealth = 20;
         }
-        {
-            std::lock_guard lock(game.playerState.attrMutex);
-            game.playerState.ownAttributes["minecraft:movement"] = 0.1f;
-            game.javaPlayer.ResetAttributesLocked();
-        }
-        play.sprintState = -1;
-        game.motionState.DismountJava();
+        game.Player().ownAttributes["minecraft:movement"] = 0.1f;
+        game.javaPlayer.ResetAttributes();
+        play.sprintState.reset();
+        game.Movement().DismountJava();
         play.passengers.clear();
         play.eyeHeight = 1.62f;
         play.cameraEntity = 0;
-        game.javaWorld.SetSleeping(game.motionState.runtimeId, false);
-        game.motionState.pose = {};
+        game.javaWorld.SetSleeping(game.Movement().runtimeId, false);
+        game.Movement().pose = {};
         game.javaSession->ResetMovement();
         play.position = {};
         play.sentSprint = play.sentSneak = false;
+        play.itemInUse = 0;
+        if (game.javaSession->Rules().respawnsBeforePosition) {
+            // The player starts at WorldClient's initial spawn point (8, 64, 8), turned by
+            // PlayerControllerMP.flipPlayer, and ticks there until S08 arrives.
+            play.position = {8.5, 65.0, 8.5};
+            game.Movement().pose = {8.5f, 65.0f, 8.5f, -180.0f, 0.0f, -180.0f, false, true};
+            play.awaitingSpawn = true;
+            play.presence.Spawn(8.5, 65.0, 8.5, game.NetLevel().JavaStatesSnapshot(0, 0) != nullptr);
+            play.terrainScreen = dimensionChanged;
+        }
         play.skyLight = dim == 0;
         play.wireDimension = dim;
         world.dimensionId = Dimension(dim);
         world.flatWorld = flat;
-        game.playerState.isFlying = false;
+        game.Player().isFlying = false;
         game.javaPlayer.ApplyGameType(mode == 3 ? 6 : (mode <= 2 ? static_cast<int>(mode) : 0));
         world.serial = NextJavaWorld();
-        {
-            std::lock_guard lock(world.settingsMutex);
-            world.settings.difficulty = difficulty;
-            world.settings.worldGameMode = game.playerState.gameType;
-        }
-        {
-            std::lock_guard lock(game.playerState.deathMutex);
-            game.playerState.deathPending = false;
-        }
+        world.settings.difficulty = difficulty;
+        world.settings.worldGameMode = game.Player().gameType;
+        game.Player().deathPending = false;
         return true;
     }
 }

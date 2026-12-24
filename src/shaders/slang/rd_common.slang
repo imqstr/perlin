@@ -3,6 +3,9 @@
 
 float dynamicLevel(vec3 rel)
 {
+    // Camera-relative sphere covers the entire active light set.
+    [branch] if (u_camera.w > 0.0 && dot(rel, rel) > u_camera.w)
+        return 0.0;
     float best = 0.0;
     // The count is uniform across the draw: do not evaluate inactive lights.
     int count = clamp(int(floor(u_dynParams.y + 0.5)), 0, 8);

@@ -465,18 +465,6 @@ namespace perlin::net {
         return present;
     }
 
-    template <class T> bool PresentIfRemaining(ReadStream& s, std::optional<T>& slot) {
-        if (s.more()) {
-            slot.emplace();
-            return true;
-        }
-        slot.reset();
-        return false;
-    }
-    template <class T> bool PresentIfRemaining(WriteStream&, std::optional<T>& slot) {
-        return slot.has_value();
-    }
-
     template <class P> std::vector<uint8_t> Encode(const P& packet) {
         std::vector<uint8_t> out;
         WriteStream stream(out);

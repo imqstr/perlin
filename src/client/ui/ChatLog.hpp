@@ -2,14 +2,18 @@
 #include "client/systems/input/InputManager.hpp"
 #include "network/java/JavaChat.hpp"
 #include "client/ui/Scrollbar.hpp"
-#include "client/systems/model/CommandInfo.hpp"
-#include "client/systems/model/HudState.hpp"
+#include "client/ui/JsonUi.hpp"
+#include "client/systems/hud/CommandInfo.hpp"
+#include "client/systems/hud/HudState.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace perlin::ui {
@@ -26,7 +30,7 @@ namespace perlin::ui {
         static constexpr int kMaxInput = 256;
 
         struct Layout {
-            int width = 320;
+            int width = kWidth;
             float scale = 1.0f;
             int lineHeight = 9;
             int focusedLines = 20;
@@ -35,7 +39,8 @@ namespace perlin::ui {
             float backgroundAlpha = 0.5f;
         };
         void SetLayout(const Layout& next);
-        void SetVisibilityExpressions(const std::vector<std::string>& expressions);
+        void SetChatPresentation(const std::vector<std::string>& expressions,
+                                 std::shared_ptr<const Node> rows = {});
 
         void AddMessage(const std::string& text, uint64_t tick);
         void AddRichMessage(java::RichChat message, uint64_t tick);
@@ -91,11 +96,14 @@ namespace perlin::ui {
         };
         Result Type(const std::vector<InputManager::Typed>& typed, float wheel);
         bool DragHistory(float guiH, float x, float y, bool pressed, bool down);
+        // The clickable text under the pointer while the chat is open.
+        const java::ChatAction* HoveredAction() const;
+        void Insert(const std::string& text);
         void CancelHistoryDrag() {
             historyDrag.Reset();
         }
 
-        void Fill(HudState& s, uint64_t tick, uint64_t nowMs, bool preview = false) const;
+        void Fill(HudState& hud, uint64_t tick, uint64_t nowMs, bool preview = false) const;
 
         std::vector<std::string> Wrap(const std::string& text, int width) const;
 
@@ -112,6 +120,8 @@ namespace perlin::ui {
             mutable uint32_t fontVersion = 0;
             mutable bool coordinateClicksReady = false;
             mutable std::vector<HudState::ChatLine::Click> urlClicks, coordinateClicks;
+            ChatImage image;
+            bool centered = false;
         };
         int WrapWidth() const {
             return std::max(1, static_cast<int>(layout.width / layout.scale));
@@ -120,11 +130,12 @@ namespace perlin::ui {
             return std::max(1, layout.focusedLines);
         }
         void AppendWrapped(const std::string& text, uint64_t tick,
-                           const std::vector<java::ChatAction>& actions = {});
+                           const std::vector<java::ChatAction>& actions = {}, bool centered = false);
         void Rewrap();
-        void Insert(uint32_t codepoint);
-        void Erase(bool forward, bool word);
-        void MoveCaret(int delta, bool word);
+        void FillRawHistory(HudState& hud, uint64_t tick) const;
+        void FillSuggestions(HudState& hud) const;
+        void RebuildClickTargets(const Line& line) const;
+        float TextOffset(const Line& line) const;
         void Recall(int direction);
         void Recompute();
         void UpdateColors() const;
@@ -149,6 +160,9 @@ namespace perlin::ui {
             std::vector<java::ChatAction> actions;
             std::vector<uint8_t> signature;
         };
+        void OnMessageAdded();
+        void AppendMessage(const Message& message);
+        std::shared_ptr<const Node> chatRows;
         uint64_t messageId = 0;
         std::vector<std::string> visibilityExpressions;
         std::deque<Message> messages;
@@ -160,7 +174,8 @@ namespace perlin::ui {
         size_t caret = 0;
         int scroll = 0;
         ScrollbarDrag historyDrag;
+        float pointerX = -1, pointerY = -1, pointerGuiH = 0;
         bool open = false;
-        uint64_t openedAt = 0;
+        uint64_t openedAtMs = 0;
     };
 }

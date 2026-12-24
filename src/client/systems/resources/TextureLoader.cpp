@@ -1,3 +1,4 @@
+#include "util/PackPath.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -8,12 +9,40 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
+#include <memory>
 
 namespace perlin {
     namespace {
+        bool ReadTextureSet(const std::string& path, std::string& contents) {
+            try {
+                return file::Read(paths::PackPath(path), contents);
+            } catch (const std::system_error&) {
+                return false;
+            }
+        }
+
+#ifdef _WIN32
+        using ImageFile = std::unique_ptr<FILE, decltype(&std::fclose)>;
+
+        ImageFile OpenImage(const std::string& path) {
+            // Folder packs may use a filename outside the system code page.
+            try {
+                return ImageFile(_wfopen(paths::PackPath(path).c_str(), L"rb"), &std::fclose);
+            } catch (const std::system_error&) {
+                return ImageFile(nullptr, &std::fclose);
+            }
+        }
+#endif
+
         bool LoadImageFile(const std::string& path, Texture& out) {
             int w = 0, h = 0, channels = 0;
+#ifdef _WIN32
+            const auto file = OpenImage(path);
+            stbi_uc* data = file ? stbi_load_from_file(file.get(), &w, &h, &channels, 4) : nullptr;
+#else
             stbi_uc* data = stbi_load(path.c_str(), &w, &h, &channels, 4);
+#endif
             if (!data)
                 return false;
             out.width = w;
@@ -25,7 +54,12 @@ namespace perlin {
 
         bool ProbeImageFile(const std::string& path, int& w, int& h) {
             int channels = 0;
+#ifdef _WIN32
+            const auto file = OpenImage(path);
+            return file && stbi_info_from_file(file.get(), &w, &h, &channels) != 0 && w > 0 && h > 0;
+#else
             return stbi_info(path.c_str(), &w, &h, &channels) != 0 && w > 0 && h > 0;
+#endif
         }
     }
 
@@ -42,7 +76,7 @@ namespace perlin {
         if (ext != ".png" && ext != ".tga")
             return false;
         std::string contents;
-        if (!file::Read(path.substr(0, dot) + ".texture_set.json", contents))
+        if (!ReadTextureSet(path.substr(0, dot) + ".texture_set.json", contents))
             return false;
         std::string image;
         unsigned char rgba[4] = {255, 255, 255, 255};
@@ -98,7 +132,7 @@ namespace perlin {
         if (ext != ".png" && ext != ".tga")
             return false;
         std::string contents;
-        if (!file::Read(path.substr(0, dot) + ".texture_set.json", contents))
+        if (!ReadTextureSet(path.substr(0, dot) + ".texture_set.json", contents))
             return false;
         std::string image;
         unsigned char rgba[4] = {255, 255, 255, 255};

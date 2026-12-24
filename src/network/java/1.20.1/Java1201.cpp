@@ -715,7 +715,7 @@ namespace perlin::java::v763 {
             return Menu{"minecraft:chest", static_cast<uint8_t>((name.back() - '0') * 9)};
 
         if (name == "minecraft:shulker_box")
-            return Menu{"minecraft:chest", 27};
+            return Menu{name, 27};
 
         if (name == "minecraft:generic_3x3")
             return Menu{"minecraft:dispenser", 9};
@@ -956,10 +956,7 @@ namespace perlin::java::v763 {
         return true;
     }
 
-    bool MetadataFields(Reader& in, std::vector<Metadata>& fields, std::string_view entity) {
-        const bool player = entity == "minecraft:player";
-        const bool boat = entity == "minecraft:boat" || entity == "minecraft:chest_boat";
-        const bool frame = entity == "minecraft:item_frame" || entity == "minecraft:glow_item_frame";
+    bool ReadMetadata(Reader& in, std::vector<Metadata>& fields) {
         while (in.ok) {
             const auto index = in.U8();
             if (index == 255)
@@ -968,42 +965,25 @@ namespace perlin::java::v763 {
             const auto type = in.Var();
             Metadata field;
             field.index = index;
+            field.type = static_cast<uint8_t>(type);
 
             switch (type) {
             case 0:
             case 8:
                 field.integer = in.U8();
-                if (index == 0 || index == 3 || (player && index == 8)) {
-                    fields.push_back(field);
-                } else if (index == 17 && player) {
-                    field.index = 10;
-                    fields.push_back(field);
-                } else if (index == 15 && entity == "minecraft:armor_stand") {
-                    field.index = 10;
-                    fields.push_back(field);
-                } else if (index == 17 && entity == "minecraft:sheep") {
-                    field.index = 16;
-                    fields.push_back(field);
-                } else if (index == 16 && type == 8) {
-                    field.index = 12;
-                    field.integer = field.integer ? -1 : 0;
-                    fields.push_back(field);
-                } else if (boat && type == 8 && (index == 5 || index == 12 || index == 13)) {
-                    field.type = 8;
-                    fields.push_back(field);
-                }
                 break;
 
             case 1:
+            case 12:
+            case 14:
+            case 15:
+            case 19:
+            case 20:
+            case 21:
+            case 22:
+            case 24:
+            case 25:
                 field.integer = int32_t(in.Var());
-                field.type = 1;
-                if (index == 1 || (boat && index == 11)) {
-                    fields.push_back(field);
-                } else if ((index == 9 && frame) || (index == 16 && (entity == "minecraft:slime" ||
-                                                                     entity == "minecraft:magma_cube"))) {
-                    field.type = 0;
-                    fields.push_back(field);
-                }
                 break;
 
             case 2:
@@ -1012,11 +992,6 @@ namespace perlin::java::v763 {
 
             case 3:
                 field.real = in.F32();
-                if (index == 9) {
-                    field.index = 6;
-                    field.type = 3;
-                    fields.push_back(field);
-                }
                 break;
 
             case 4:
@@ -1027,22 +1002,11 @@ namespace perlin::java::v763 {
             case 6:
                 if (in.U8())
                     field.text = ChatText(in.String());
-
-                if (index == 2) {
-                    field.type = 4;
-                    fields.push_back(std::move(field));
-                }
                 break;
 
             case 7:
                 if (!ReadItem(in, field.item))
                     return false;
-
-                if (index == 8) {
-                    field.type = 5;
-                    field.index = frame ? 8 : 10;
-                    fields.push_back(std::move(field));
-                }
                 break;
 
             case 9:
@@ -1084,36 +1048,6 @@ namespace perlin::java::v763 {
                 in.Var();
                 break;
 
-            case 19: {
-                const auto encoded = in.Var();
-                if (index == 9 && entity == "minecraft:firework_rocket") {
-                    field.type = 19;
-                    field.integer = encoded ? static_cast<int32_t>(encoded - 1) : -1;
-                    fields.push_back(field);
-                }
-
-                break;
-            }
-
-            case 20:
-                field.integer = static_cast<int32_t>(in.Var());
-                if (player && index == 6) {
-                    field.type = 20;
-                    fields.push_back(field);
-                }
-
-                break;
-
-            case 12:
-            case 14:
-            case 15:
-            case 21:
-            case 22:
-            case 24:
-            case 25:
-                in.Var();
-                break;
-
             case 23:
                 if (in.U8()) {
                     in.String();
@@ -1128,6 +1062,7 @@ namespace perlin::java::v763 {
             default:
                 return false;
             }
+            fields.push_back(std::move(field));
         }
 
         return false;

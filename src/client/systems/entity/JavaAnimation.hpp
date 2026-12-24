@@ -3,22 +3,26 @@
 #include "util/Angles.hpp"
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace perlin::entity::java {
     inline float Turn(float a, float b, float t) {
         return a + math::WrapDegrees(b - a) * t;
     }
+    // How far a corpse has tipped over, from 0 to 1.
+    inline float Fallen(float seconds) {
+        return std::min(1.0f, std::sqrt(std::max(0.0f, (seconds * 20.0f - 1.0f) / 20.0f * 1.6f)));
+    }
+
     inline float PlayerBodyPitch(bool sleeping, float glideTime, float pitch) {
         const float glideProgress = std::clamp(glideTime * 2.0f, 0.0f, 1.0f);
         return (sleeping ? -90.0f : 0.0f) - glideProgress * glideProgress * (90.0f + pitch);
     }
 
     struct BodyRotation {
-        float previous = 0, current = 0, stableHead = 0;
-        int stableTicks = 0;
+        float previous = 0, current = 0;
         void Reset(float yaw) {
-            previous = current = stableHead = yaw;
-            stableTicks = 0;
+            previous = current = yaw;
         }
         void PlayerTick(double dx, double dz, float facing, bool swinging) {
             previous = current;
@@ -52,34 +56,41 @@ namespace perlin::entity::java {
                 current += difference * 0.2f;
             previous = current - math::WrapDegrees(current - previous);
         }
-        void MobTick(double dx, double dz, float facing, float head, float limit = 75.0f) {
-            previous = current;
-            if (dx * dx + dz * dz > 2.500000277905201e-7) {
-                current = facing;
-                stableHead = head;
-                stableTicks = 0;
-            } else {
-                if (std::abs(math::WrapDegrees(head - stableHead)) > 15.0f) {
-                    stableTicks = 0;
-                    stableHead = head;
-                } else if ((stableTicks = std::min(stableTicks + 1, 20)) > 10) {
-                    limit *= 1.0f - std::clamp((stableTicks - 10) / 10.0f, 0.0f, 1.0f);
-                }
-                current = head - std::clamp(math::WrapDegrees(head - current), -limit, limit);
-            }
-            previous = current - math::WrapDegrees(current - previous);
-        }
         float Sample(float partial) const {
             return Turn(previous, current, partial);
         }
     };
+
+    // The head turns in ticks and is drawn between the last two.
+    struct HeadTicks {
+        float previous = 0, current = 0;
+        double clock = 0;
+
+        float Advance(float yaw, float dt) {
+            clock += dt;
+            for (int guard = 0; clock >= 0.05 && guard < 8; ++guard) {
+                clock -= 0.05;
+                previous = current;
+                current = yaw;
+            }
+            clock = std::min(clock, 0.05);
+            return previous + math::WrapDegrees(current - previous) * static_cast<float>(clock / 0.05);
+        }
+    };
+
+    // How far the body turns after the head, and how far it may stay behind.
+    struct BodyModel {
+        void (BodyRotation::*tick)(double dx, double dz, float facing, bool swinging);
+        float limit;
+    };
+    inline constexpr BodyModel kPlayerBody{&BodyRotation::PlayerTick, 50.0f};
+    inline constexpr BodyModel kClassicPlayerBody{&BodyRotation::ClassicPlayerTick, 75.0f};
 
     struct PlayerBodyClock {
         BodyRotation rotation;
         double remainder = 0, lastX = 0, lastZ = 0, tickX = 0, tickZ = 0;
         float lastHead = 0;
         bool init = false;
-        bool classic = false;
         void Reset(double x, double z, float head) {
             rotation.Reset(head);
             remainder = 0;
@@ -88,8 +99,8 @@ namespace perlin::entity::java {
             lastHead = head;
             init = true;
         }
-        float Frame(double x, double z, float head, double dt, bool swinging, bool riding, float facing) {
-
+        float Frame(const BodyModel& model, double x, double z, float head, double dt, bool swinging,
+                    bool riding, float facing) {
             if (!init || (x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ) > 64.0)
                 Reset(x, z, head);
             remainder += dt;
@@ -101,12 +112,9 @@ namespace perlin::entity::java {
                 if (riding) {
                     rotation.previous = rotation.current;
                     rotation.current = Turn(rotation.current, facing, 0.3f);
-                } else if (classic)
-                    rotation.ClassicPlayerTick(tx - tickX, tz - tickZ,
-                                               Turn(lastHead, head, static_cast<float>(f)), swinging);
-                else
-                    rotation.PlayerTick(tx - tickX, tz - tickZ, Turn(lastHead, head, static_cast<float>(f)),
-                                        swinging);
+                } else
+                    (rotation.*model.tick)(tx - tickX, tz - tickZ,
+                                           Turn(lastHead, head, static_cast<float>(f)), swinging);
                 tickX = tx;
                 tickZ = tz;
                 ++ticks;
@@ -128,48 +136,6 @@ namespace perlin::entity::java {
             return riderBody;
         }
     };
-    struct WalkAnimation {
-        float previousSpeed = 0, speed = 0, position = 0;
-        void Reset() {
-            previousSpeed = speed = position = 0;
-        }
-        void Tick(float distance, bool stopped) {
-            if (stopped) {
-                Reset();
-                return;
-            }
-            previousSpeed = speed;
-            speed += (std::min(distance * 4.0f, 1.0f) - speed) * 0.4f;
-            position += speed;
-        }
-        float Speed(float p) const {
-            return previousSpeed + (speed - previousSpeed) * p;
-        }
-        float Position(float p, bool baby = false) const {
-            return (position - speed * (1.0f - p)) * (baby ? 3.0f : 1.0f);
-        }
-    };
-    inline double TickFraction(double remainder, double dt) {
-        return std::clamp(1.0 - remainder / dt, 0.0, 1.0);
-    }
-    struct PoseBlend {
-        float previous = 0, current = 0;
-        void Tick(bool active, float step = 0.09f) {
-            previous = current;
-            current = std::clamp(current + (active ? step : -step), 0.0f, 1.0f);
-        }
-        float Sample(float partial) const {
-            return previous + (current - previous) * partial;
-        }
-    };
-    inline float AdvanceAttack(float progress, float dt, float duration, bool started) {
-        if (started)
-            return 0.0001f;
-        if (progress <= 0)
-            return 0;
-        progress += dt / std::max(duration, 0.05f);
-        return progress >= 1 ? 0 : progress;
-    }
     struct Part {
         glm::vec3 rotation{0}, offset{0};
     };
@@ -186,28 +152,20 @@ namespace perlin::entity::java {
         CrossbowHold,
         Spyglass,
         Horn,
-        Brush
+        Brush,
+        Spear
     };
     struct PlayerState {
         float headYaw = 0, pitch = 0, walk = 0, speed = 0, age = 0, attack = 0, swim = 0, speedScale = 1;
         float useTicks = 0, chargeTicks = 25;
         bool crouching = false, riding = false, gliding = false, usingItem = false;
         bool useLeft = false, mainLeft = false, attackLeft = false, swinging = false;
+        bool spearAttack = false;
+        std::string_view spearItem = "minecraft:iron_spear";
         ArmPose right = ArmPose::Empty, left = ArmPose::Empty;
     };
-    enum class PlayerModelVersion { Java1201, Java263 };
-    PlayerPose AnimatePlayer(const PlayerState& state,
-                             PlayerModelVersion version = PlayerModelVersion::Java1201);
+    PlayerPose AnimatePlayer(const PlayerState& state);
     PlayerPose AnimatePlayerClassic(const PlayerState& state);
-    struct RootState {
-        float bodyYaw = 0, pitch = 0, age = 0, deathTicks = 0, swim = 0, glideTicks = 0, flightYaw = 0,
-              height = 1.8f;
-        bool gliding = false, spin = false, sleeping = false, inWater = false, visuallySwimming = false;
-        bool flyingYaw = false, upsideDown = false, shaking = false;
-        int bedDirection = -1;
-    };
-    glm::mat4 PlayerRootTransform(const RootState& state, float modelScale);
-    float FlightYaw(float yaw, float pitch, const glm::vec3& velocityPerTick);
     bool ApplyPlayerPose(const PlayerPose& player, const attachable::Geometry* geometry,
                          attachable::Pose& pose);
 }

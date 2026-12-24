@@ -1,0 +1,274 @@
+{
+  "server_version": "1.26.65.1",
+  "source": "observed using a local BDS Script API behavior pack on a flat seed-42 world",
+  "observations": {
+    "AUTO_CRAFTER_INITIAL": [
+      {
+        "disabled": false,
+        "states": {
+          "orientation": "east_up",
+          "crafting": false,
+          "triggered_bit": false
+        }
+      }
+    ],
+    "AUTO_CRAFTER_PULSE": [
+      {
+        "machines": [
+          {
+            "states": {
+              "orientation": "east_up",
+              "crafting": true,
+              "triggered_bit": true
+            }
+          },
+          {
+            "states": {
+              "orientation": "east_up",
+              "crafting": true,
+              "triggered_bit": true
+            }
+          }
+        ],
+        "outputs": [
+          [
+            [
+              "minecraft:oak_planks",
+              4
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            [
+              "minecraft:stick",
+              4
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        ]
+      }
+    ],
+    "AUTO_CRAFTER_HELD": [
+      {
+        "machines": [
+          {
+            "states": {
+              "orientation": "east_up",
+              "crafting": false,
+              "triggered_bit": true
+            }
+          },
+          {
+            "states": {
+              "orientation": "east_up",
+              "crafting": false,
+              "triggered_bit": true
+            }
+          }
+        ],
+        "outputs": [
+          [
+            [
+              "minecraft:oak_planks",
+              4
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            [
+              "minecraft:stick",
+              4
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        ]
+      }
+    ],
+    "AUTO_CRAFTER_SECOND": [
+      {
+        "machines": [
+          {
+            "states": {
+              "orientation": "east_up",
+              "crafting": false,
+              "triggered_bit": true
+            }
+          },
+          {
+            "states": {
+              "orientation": "east_up",
+              "crafting": false,
+              "triggered_bit": true
+            }
+          }
+        ],
+        "outputs": [
+          [
+            [
+              "minecraft:oak_planks",
+              8
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          [
+            [
+              "minecraft:stick",
+              8
+            ],
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        ]
+      }
+    ]
+  }
+}

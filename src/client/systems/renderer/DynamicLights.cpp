@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <string_view>
 
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 
 namespace perlin::dynlight {
     int ItemLevel(const std::string& full) {

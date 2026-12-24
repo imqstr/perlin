@@ -101,9 +101,15 @@ namespace perlin::attachable {
 
     using BoneWorlds = std::unordered_map<std::string, glm::mat4>;
 
+    // How the faces of a box are cut out of its texture.
+    enum class BoxLayout { Java, Bedrock };
+    // The Bedrock client keeps box faces this far inside their pixels.
+    inline constexpr float kBoxInset = 1.0f / 32.0f;
+
     void BuildMesh(const Geometry& geometry, const Pose& pose, const TextureLookup& textures, BuiltMesh& out,
                    const BoneFilter& visible = nullptr, const glm::mat4* rootParent = nullptr,
-                   bool mirrorTextures = false, const BoneWorlds* attach = nullptr);
+                   bool mirrorTextures = false, const BoneWorlds* attach = nullptr,
+                   BoxLayout layout = BoxLayout::Java);
     void ComputeBoneWorlds(const Geometry& geometry, const Pose& pose, BoneWorlds& out);
 
     struct SkinBox {
@@ -111,7 +117,7 @@ namespace perlin::attachable {
         bool used = false;
     };
     void BuildSkin(const Geometry& geometry, bool mirrorTextures, std::vector<SkinVertex>& out,
-                   std::vector<SkinBox>& boxes);
+                   std::vector<SkinBox>& boxes, BoxLayout layout = BoxLayout::Java);
     struct BoneMatrixMemo {
         struct Entry {
             std::array<float, 15> key{};
@@ -133,14 +139,24 @@ namespace perlin::attachable {
             return root < worlds.size() ? &worlds[root] : nullptr;
         }
         const glm::mat4* Find(const std::string& name) const;
-        size_t Skin(const Geometry& layer, const Pose& pose, bool elytra, std::vector<glm::mat4>& out) const;
+        // How a layer takes the bones of the body that have the same names.
+        enum class Fit {
+            None,
+            Bones,
+            // The layer's joint sits on the body's joint, even when their pivots differ.
+            Joints
+        };
+        // root replaces the rig root as the layer's parent when set.
+        size_t Skin(const Geometry& layer, const Pose& pose, Fit fit, std::vector<glm::mat4>& out,
+                    const glm::mat4* root = nullptr) const;
 
     private:
+        std::optional<size_t> IndexOf(const std::string& name) const;
         void Index(const Geometry& body);
         const Geometry* source = nullptr;
         size_t root = 0;
         std::vector<glm::mat4> worlds;
-        std::optional<BoneWorlds> largeRig;
+        std::optional<std::unordered_map<std::string, size_t>> largeRig;
     };
     void ComputeBoneMatrices(const Geometry& geometry, const Pose& pose, const glm::mat4* rootParent,
                              const BoneWorlds* attach, std::vector<glm::mat4>& out,
@@ -156,6 +172,7 @@ namespace perlin::attachable {
                                     float width, float height, float depth);
 
     glm::mat4 EulerZYX(const glm::vec3& degrees);
+    glm::vec3 AnglesZYX(const glm::mat3& rotation);
 
     bool BoneWorld(const Geometry& geometry, const Pose& pose, const std::string& lowerName, glm::mat4& world,
                    glm::vec3& pivot);

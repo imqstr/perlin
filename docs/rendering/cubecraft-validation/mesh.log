@@ -1,2 +1,0 @@
-100 shifted batches: only one new mesh uploaded; removal reused all 100 meshes
-10,000 scene replacements: max 31 active meshes, 0 after close, 10030 uploads (vs 310,000)

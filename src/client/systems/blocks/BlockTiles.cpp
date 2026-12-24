@@ -48,7 +48,8 @@ namespace perlin {
     }
 
     void BlockLibrary::SetTexturePack(bool active) {
-        int widest = 16;
+        // A block shows half of a flowing liquid's frame, and those of the original are 32 pixels wide.
+        int widest = active ? 16 : 32;
         if (active) {
             static const char* const kProbe[] = {
                 "stone",   "dirt",   "cobblestone", "planks_oak",         "sand",     "grass_side", "log_oak",
@@ -69,7 +70,6 @@ namespace perlin {
         tilePx = size;
         Log("textures", "pack={} tile={}px", (active ? texturePack.Description() : "<vanilla>"), size);
     }
-
 
     int BlockLibrary::GlassTile(int baseTile, int mode, int) const {
         if (mode != 2 && mode != 3)
@@ -625,27 +625,22 @@ namespace perlin {
         std::ranges::fill(localLook, nullptr);
     }
 
-    namespace {
-        BlockPalette& AppearancePalette() {
-            return BlockPalette::Instance();
-        }
-    }
     std::string BlockLibrary::RuntimeBlockName(int32_t runtimeId) const {
-        auto& palette = AppearancePalette();
-        return palette.RuntimeName(runtimeId);
+        return BlockPalette::Instance().RuntimeName(runtimeId);
     }
 
     const BlockAppearance& BlockLibrary::Look(int32_t localId) const {
         static BlockAppearance fallback;
-        if (localId <= 0 || localId >= static_cast<int32_t>(BlockPalette::kMaxLocal))
+        if (localId <= 0 || localId >= static_cast<int32_t>(BlockRegistry::kCapacity))
             return fallback;
         std::lock_guard<std::mutex> lookLock(lookMutex);
         if (localLook.empty())
-            localLook.assign(BlockPalette::kMaxLocal, nullptr);
+            localLook.assign(BlockRegistry::kCapacity, nullptr);
         const BlockAppearance*& cached = localLook[static_cast<size_t>(localId)];
         if (cached)
             return *cached;
-        std::string name = AppearancePalette().Name(static_cast<uint16_t>(localId));
+        const auto& registry = BlockRegistry::Instance();
+        std::string name = registry.Name(static_cast<uint16_t>(localId));
         if (name.empty()) {
             if (!unknownLogged[localId]) {
                 unknownLogged[localId] = true;
@@ -653,7 +648,7 @@ namespace perlin {
                     fprintf(f,
                             "unknown network block id %d (no vanilla definition produces this hash; "
                             "custom block or newer game data than mojang-blocks.json)\n",
-                            AppearancePalette().NetworkId(static_cast<uint16_t>(localId)));
+                            registry.Hash(static_cast<uint16_t>(localId)));
                     fclose(f);
                 }
             }

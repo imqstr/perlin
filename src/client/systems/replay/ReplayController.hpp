@@ -1,6 +1,8 @@
 #pragma once
+#include "client/systems/replay/PacketRecording.hpp"
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -14,12 +16,14 @@ namespace perlin::replay {
 
     class ReplayController {
     public:
-        using Tap = std::function<void(int dir, uint32_t id, const std::vector<uint8_t>& body)>;
-        Tap NewSessionTap();
+        using Tap = recording::Tap;
+        // A Java session brings its own cache; Bedrock uses the built-in one.
+        Tap NewSessionTap(std::unique_ptr<SessionCache> sessionCache = nullptr);
         void DetachSession();
         struct LiveInfo {
-            std::string server, gameVersion, playerName;
+            std::string server, gameVersion, playerName, playerUuid;
             int protocol = 0;
+            bool java = false;
             uint64_t runtimeId = 0;
             Pose pose;
             struct Pack {
@@ -30,6 +34,8 @@ namespace perlin::replay {
         };
         bool StartRecording(const LiveInfo& info, const std::string& perlinVersion, std::string& error);
         bool StopRecording(std::string& outPath, std::string& error);
+        // Where the running recording collects its terrain blobs. Close the file before stopping.
+        static std::string RecordingBlobPath();
         bool Recording() const {
             return recorder.Active();
         }
@@ -41,6 +47,10 @@ namespace perlin::replay {
         }
         void AddMarker(const std::string& name) {
             recorder.AddMarker(name);
+        }
+        // For a pack the server sent after the recording started.
+        void AddRecordingPack(LiveInfo::Pack pack) {
+            recordingPacks.push_back(std::move(pack));
         }
         static bool RecoverInterrupted(std::string& recoveredPath);
 
@@ -127,7 +137,9 @@ namespace perlin::replay {
         void RestoreRecordedPose(size_t index);
         Recorder recorder;
         std::vector<LiveInfo::Pack> recordingPacks;
+        std::vector<Record> SessionSnapshot() const;
         StateCache cache;
+        std::unique_ptr<SessionCache> javaCache;
         std::mutex
             tapGate; // Snapshot and recording start must be atomic relative to inbound/injected packets.
         std::atomic<uint64_t> generation{0};

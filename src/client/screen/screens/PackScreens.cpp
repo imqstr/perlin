@@ -119,7 +119,8 @@ namespace perlin::ui {
                 if (y + l.rowH < 0.0f || y > h)
                     continue;
                 const PackEntry& e = items[static_cast<size_t>(i)];
-                const float textW = l.panelW - 44.0f - (maxScroll > 0 ? 8.0f : 0.0f);
+                const float textW = (e.adjustable ? l.GearX() - x - 42.0f : l.panelW - 44.0f) -
+                                    (!e.adjustable && maxScroll > 0 ? 8.0f : 0.0f);
                 kit::Box(b, 2, y, l.panelW - 4.0f - (maxScroll > 0 ? 6.0f : 0.0f), 34, "prow",
                          std::string(1, prefix) + "p" + std::to_string(i));
                 Img(b, e.icon, 4, y + 1, 32);
@@ -127,6 +128,9 @@ namespace perlin::ui {
                 SceneNode& wrap = kit::Label(b, 40, y + 13, textW, "wrap", kit::Formatted(e.desc), "2");
                 wrap.h = 18;
                 const std::string id = std::string(1, prefix) + std::to_string(i);
+                if (e.adjustable)
+                    kit::Image(b, l.GearX() - x, y + PackScreenLayout::kGearY, PackScreenLayout::kGear,
+                               PackScreenLayout::kGear, "textures/ui/settings_glyph_color_2x");
                 const auto zone = [&](const std::string& zid, float zx, float zy, float zw, float zh,
                                       char dir, float cx, float cy) {
                     kit::Begin(b, zx, zy, zw, zh, "zone", zid);

@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/gfx/FaceLight.hpp"
 #include <cstdint>
 
 namespace perlin {
@@ -18,7 +19,7 @@ namespace perlin {
         float tint[4] = {1, 1, 1, 1};
         float uvScale[2] = {1, 1};
         float uvOffset[2] = {0, 0};
-        bool shade = true;
+        FaceShading shading = FaceShading::Java;
         bool flat = false;
         float bounds[4] = {0, 0, 0, -1};
     };

@@ -1,26 +1,13 @@
+#include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/passes/PostTargets.hpp"
-#include "client/systems/renderer/gpu/DepthClearPolicy.hpp"
-#include "client/systems/renderer/gpu/DrawPartition.hpp"
-#include "client/systems/renderer/gpu/PassFusionSearch.hpp"
-#include "client/systems/renderer/gpu/FrameGenQuality.hpp"
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
-#include "client/systems/renderer/gpu/PostEffects.hpp"
-#include "client/systems/renderer/gpu/MenuBlurKernel.hpp"
-#include "client/systems/renderer/gpu/SubmissionPlanning.hpp"
-
-#include "client/systems/resources/ShaderPack.hpp"
+#include "client/systems/renderer/gpu/passes/DepthClearPolicy.hpp"
 #include "util/Env.hpp"
-#include "client/systems/diagnostics/ProfileSettings.hpp"
-
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/quaternion.hpp>
-#include <glm/gtc/type_ptr.hpp>
+#include "util/Log.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <cstring>
-#include <iostream>
-#include "util/Log.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <vector>
 
 namespace perlin {
     using namespace post;
@@ -63,8 +50,7 @@ namespace perlin {
     }
 
     bool RenderContext_rhi::EnsureJavaChainTargets(uint32_t w, uint32_t h) {
-        const conduit::format kPostColor =
-            javaActive ? conduit::format::rgba16_float : conduit::format::rgba8_unorm;
+        const conduit::format colorFormat = WorldColorFormat(javaActive);
         const bool aliasScene = post.sceneColor && post.worldW == w && post.worldH == h &&
                                 !PERLIN_ENV("PERLIN_NO_BAKED_JAVA_TARGET_REUSE");
         if (aliasScene && post.javaTempC)
@@ -81,7 +67,7 @@ namespace perlin {
             ReleasePostTexture(*t);
         }
         const auto make = [&](const char* name) {
-            conduit::texture_handle t = MakeTarget(gpu, w, h, kPostColor, kColorRt, name);
+            conduit::texture_handle t = MakeTarget(gpu, w, h, colorFormat, kColorRt, name);
             if (t)
                 postTextures.push_back(t);
             return t;
@@ -108,8 +94,7 @@ namespace perlin {
     }
 
     void RenderContext_rhi::BuildJavaChainStages() {
-        const conduit::format kPostColor =
-            javaActive ? conduit::format::rgba16_float : conduit::format::rgba8_unorm;
+        const conduit::format colorFormat = WorldColorFormat(javaActive);
         const uint32_t w = static_cast<uint32_t>(plan.w), h = static_cast<uint32_t>(plan.h);
         if (post.javaChainClear) {
             for (auto texture : {post.javaC1, post.javaC2, post.javaC3, post.javaC5, post.javaC7}) {
@@ -117,7 +102,7 @@ namespace perlin {
                 clear.target.color = texture;
                 clear.target.w = w;
                 clear.target.h = h;
-                clear.target.colorFormat = kPostColor;
+                clear.target.colorFormat = colorFormat;
                 clear.clearColor = true;
                 stages.push_back(clear);
             }
@@ -144,7 +129,7 @@ namespace perlin {
             t.color2 = tempC;
             t.w = w;
             t.h = h;
-            t.colorFormat = kPostColor;
+            t.colorFormat = colorFormat;
             Stage s;
             s.target = t;
             s.views = {View::JavaDeferred};
@@ -160,7 +145,7 @@ namespace perlin {
         clearWater.target.color = post.javaC3;
         clearWater.target.w = w;
         clearWater.target.h = h;
-        clearWater.target.colorFormat = kPostColor;
+        clearWater.target.colorFormat = colorFormat;
         clearWater.clearColor = true;
         stages.push_back(clearWater);
         Stage water;
@@ -169,7 +154,7 @@ namespace perlin {
         water.target.depth = post.worldDepth;
         water.target.w = w;
         water.target.h = h;
-        water.target.colorFormat = kPostColor;
+        water.target.colorFormat = colorFormat;
         water.views = {View::Late};
         stages.push_back(water);
         const struct {
@@ -194,7 +179,7 @@ namespace perlin {
             t.color = direct ? r.d0 : post.javaTempA;
             t.w = w;
             t.h = h;
-            t.colorFormat = kPostColor;
+            t.colorFormat = colorFormat;
             if (r.d1)
                 t.color1 = post.javaTempB;
             Stage s;
@@ -290,8 +275,7 @@ namespace perlin {
     }
 
     bool RenderContext_rhi::EnsureWorldTargets(uint32_t w, uint32_t h, bool, bool history) {
-        const conduit::format format =
-            javaActive ? conduit::format::rgba16_float : conduit::format::rgba8_unorm;
+        const conduit::format format = WorldColorFormat(javaActive);
         if (!post.worldColor || !post.worldDepth || post.worldW != w || post.worldH != h ||
             post.worldFormat != format) {
             // A real size/format change may temporarily require two complete
@@ -364,13 +348,8 @@ namespace perlin {
         if (post.upW != w || post.upH != h) {
             if ((post.up[0] || post.up[1] || post.up[2]) && gpu.Api() != conduit::api::webgpu)
                 gpu.Dev().wait_idle();
-            for (auto& t : post.up) {
-                if (t) {
-                    std::erase(postTextures, t);
-                    gpu.DestroyTexture(t);
-                    t = {};
-                }
-            }
+            for (auto& texture : post.up)
+                ReleasePostTexture(texture);
             post.upHistoryValid = false;
             post.upW = w;
             post.upH = h;
@@ -393,14 +372,13 @@ namespace perlin {
     }
 
     bool RenderContext_rhi::EnsureSceneTargets() {
-        const conduit::format kPostColor =
-            javaActive ? conduit::format::rgba16_float : conduit::format::rgba8_unorm;
+        const conduit::format colorFormat = WorldColorFormat(javaActive);
         if (post.sceneColor && post.sceneDepth && post.worldW)
             return true;
         ReleasePostTexture(post.sceneColor);
         ReleasePostTexture(post.sceneDepth);
         post.sceneColor =
-            MakeTarget(gpu, post.worldW, post.worldH, kPostColor,
+            MakeTarget(gpu, post.worldW, post.worldH, colorFormat,
                        javaActive ? kColorRt
                                   : (conduit::texture_usage::sampled | conduit::texture_usage::copy_dst |
                                      conduit::texture_usage::copy_src),

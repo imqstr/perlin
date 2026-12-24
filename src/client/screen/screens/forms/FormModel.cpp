@@ -40,7 +40,7 @@
 #include <map>
 #include <mutex>
 #include <set>
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/Log.hpp"
 #include "util/TaskGroup.hpp"
 
@@ -156,8 +156,7 @@ namespace perlin::ui {
                 return path;
             }
             if (b.imageType == "url") {
-                std::string bytes;
-                if (FormImageBytes(b.imageData, bytes))
+                if (FormImageReady(b.imageData))
                     return "mcurl:" + b.imageData;
             }
             return {};

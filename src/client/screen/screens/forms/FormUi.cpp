@@ -1,7 +1,8 @@
+#include "client/screen/screens/forms/FormImages.hpp"
 #include "client/screen/screens/forms/FormValues.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/screen/screens/forms/FormScreen.hpp"
-#include "client/screen/screens/forms/FormRoutes.hpp"
+#include "client/ui/FormRoutes.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/config/Options.hpp"
@@ -44,7 +45,7 @@
 #include <map>
 #include <mutex>
 #include <set>
-#include "network/Http.hpp"
+#include "network/http/Http.hpp"
 #include "util/Log.hpp"
 #include "util/TaskGroup.hpp"
 
@@ -52,21 +53,20 @@ namespace perlin::ui {
     namespace {
         std::mutex gImageMutex;
         std::map<std::string, std::string> gImages;
+        PreparedFormImages gPreparedImages;
         std::set<std::string> gImagePending;
         std::atomic<uint32_t> gImageVersion{0};
         uint64_t gImageEpoch = 0;
     }
     namespace {
         enum class ImageState { Pending, Ready, Failed };
-        ImageState EnsureFormImage(const std::string& url, std::string* out = nullptr) {
+        ImageState EnsureFormImage(const std::string& url) {
             uint64_t epoch;
             {
                 std::lock_guard lock(gImageMutex);
                 if (const auto it = gImages.find(url); it != gImages.end()) {
                     if (it->second.empty())
                         return ImageState::Failed;
-                    if (out)
-                        *out = it->second;
                     return ImageState::Ready;
                 }
                 if (!url.starts_with("http://") && !url.starts_with("https://"))
@@ -109,18 +109,37 @@ namespace perlin::ui {
                     if (body.empty())
                         body = std::move(stale); // an old icon beats none while offline
                 }
+                auto prepared = PrepareFormImage(body);
                 std::lock_guard lock(gImageMutex);
                 if (epoch != gImageEpoch)
                     return;
                 gImagePending.erase(url);
+                gPreparedImages.Store(url, std::move(prepared));
                 gImages[url] = std::move(body);
                 gImageVersion++;
             });
             return ImageState::Pending;
         }
     }
-    bool FormImageBytes(const std::string& url, std::string& out) {
-        return EnsureFormImage(url, &out) == ImageState::Ready;
+    bool FormImageReady(const std::string& url) {
+        return EnsureFormImage(url) == ImageState::Ready;
+    }
+
+    bool LoadFormImage(const std::string& url, Texture& out) {
+        if (!FormImageReady(url))
+            return false;
+        std::string bytes;
+        {
+            std::lock_guard lock(gImageMutex);
+            if (gPreparedImages.Take(url, out))
+                return true;
+            const auto it = gImages.find(url);
+            if (it == gImages.end() || it->second.empty())
+                return false;
+            bytes = it->second;
+        }
+        // Reloads and alternate sampling modes may request the same image again.
+        return LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), out);
     }
 
     uint32_t FormImageVersion() {
@@ -406,6 +425,7 @@ namespace perlin::ui {
         BindAssetServices(services);
         services.anim = &anim;
         services.hostWidgetAnimationState = true;
+        services.cyclerPages = &cyclerPages;
         services.controlProperties = [this](std::string_view path) -> const Vars* {
             return !hoveredWidget.empty() && path == hoveredWidget ? &widgetInput : nullptr;
         };
@@ -431,6 +451,7 @@ namespace perlin::ui {
             animCache[full] = props;
             return props;
         };
+        RegisterPlayerPreviews(emitter);
     }
 
     FormUi::~FormUi() {
@@ -439,6 +460,8 @@ namespace perlin::ui {
     }
 
     void FormUi::Reset() {
+        radioSelection.clear();
+        cyclerPages.clear();
         SetWidgetInput({}, false);
         if (worker.joinable())
             worker.join();
@@ -460,11 +483,12 @@ namespace perlin::ui {
         std::lock_guard lock(gImageMutex);
         ++gImageEpoch;
         gImages.clear();
+        gPreparedImages.Clear();
         gImagePending.clear();
         gImageVersion++;
     }
 
-    void FormUi::Warm(const std::vector<std::string>& packDirs) {
+    void FormUi::Warm(const std::vector<std::string>& packDirs, int scale) {
         if (ServerPacks::Instance().Mounting())
             return;
         const std::string wanted = WarmKey(packDirs);
@@ -488,17 +512,8 @@ namespace perlin::ui {
         for (size_t i = packDirs.size(); i-- > 0;)
             roots.push_back(packDirs[i] + "/ui");
         const std::string data = paths::DataDir();
-        if (const std::string packUi = ExtractPackUi(data, "pack_ui_form"); !packUi.empty())
-            roots.push_back(packUi + "/ui");
-        roots.push_back(data + "/ui");
-        roots.push_back(data + "/ui_defaults");
-        roots.push_back(UiAssets::Instance().VanillaRoot() + "/ui");
-        {
-
-            std::error_code ec;
-            std::filesystem::remove(data + "/ui_defaults/perlin_form.json", ec);
-        }
-        worker = std::thread([this, roots]() {
+        const auto vanilla = UiAssets::Instance().VanillaRoot();
+        worker = std::thread([this, roots = std::move(roots), data, vanilla, scale]() mutable {
             const auto warmStart = std::chrono::steady_clock::now();
             const auto elapsed = [&] {
                 return std::round(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
@@ -507,6 +522,14 @@ namespace perlin::ui {
                                   10.0) /
                        10.0;
             };
+            // Keep pack traversal, extraction and first-use font rasterization off the render thread.
+            std::ranges::copy(ExtractPackUi(data, "pack_ui_form"), std::back_inserter(roots));
+            roots.push_back(data + "/ui");
+            roots.push_back(data + "/ui_defaults");
+            roots.push_back(vanilla + "/ui");
+            std::error_code ec;
+            std::filesystem::remove(data + "/ui_defaults/perlin_form.json", ec);
+            TenFont::PreparePage(std::clamp(scale, 1, 16));
             library.SetRoots(roots);
             tree.reset();
             modalTree.reset();
@@ -583,6 +606,7 @@ namespace perlin::ui {
             return false; // Built-in modal preserves both response buttons.
         }
         const Node& screen = wantModal ? *modalTree : *tree;
+        services.radioSelection = form.type == FormModel::Type::Simple ? &radioSelection : nullptr;
         services.scrollOffset = scroll;
         services.contentGeneration = (i18n::Lang::Get().Version() << 32) ^ UiAssets::Instance().Generation() ^
                                      (uint64_t(McFont::Instance().Version()) + TenFont::Revision()) << 8;
@@ -590,8 +614,18 @@ namespace perlin::ui {
         const LNode* root;
         {
             frame::ProfileScope profile(frame::Profiler::FormLayout);
-            root = EvaluateTree(screen, data, services, evalCache, static_cast<float>(guiW),
-                                static_cast<float>(guiH));
+            const auto evaluate = [&] {
+                return EvaluateTree(screen, data, services, evalCache, static_cast<float>(guiW),
+                                    static_cast<float>(guiH));
+            };
+            root = evaluate();
+            if (std::exchange(skipEntrance, false))
+                if (const double rest = anim.TransitionRemaining("screen.entrance_push"); rest > 0) {
+                    animStart -= std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                        std::chrono::duration<double>(rest));
+                    anim.now += rest;
+                    root = evaluate();
+                }
         }
         if (!root) {
             Log("form", "evaluate failed for '{}'", form.title);

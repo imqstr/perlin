@@ -1,577 +1,634 @@
-#include "network/java/1.20.1/Java1201Play.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "client/systems/model/SpearTiming.hpp"
-#include "client/systems/player/BlockDestroy.hpp"
-#include "world/movement/java/1.8.9/Mining.hpp"
-#include "world/movement/java/1.8.9/Physics.hpp"
-#include "client/systems/renderer/chunk/ChunkMesher.hpp"
-#include "client/systems/sprites/ItemData.hpp"
+#include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/player/AmmoRules.hpp"
 #include "client/systems/player/OffhandRules.hpp"
 #include "client/systems/player/InteractionRules.hpp"
+#include "client/systems/player/component/bedrock/interaction/AttackInput.hpp"
+#include "client/systems/player/component/bedrock/interaction/BreakClock.hpp"
+#include "client/systems/player/component/bedrock/interaction/CrossbowCharged.hpp"
+#include "client/systems/player/component/bedrock/interaction/EndUseRequest.hpp"
+#include "client/systems/player/component/bedrock/interaction/PressAnswered.hpp"
+#include "client/systems/player/component/bedrock/interaction/RepeatingUse.hpp"
+#include "client/systems/player/component/bedrock/interaction/ServerStoppedUse.hpp"
+#include "client/systems/player/component/bedrock/interaction/StartUseRequest.hpp"
+#include "client/systems/player/component/bedrock/interaction/StartsOnPress.hpp"
+#include "client/systems/player/component/bedrock/interaction/UseClock.hpp"
+#include "client/systems/player/component/bedrock/interaction/UseInput.hpp"
+#include "client/systems/player/system/bedrock/interaction/ItemUseTick.hpp"
+#include "client/systems/renderer/chunk/ChunkMesher.hpp"
+#include "client/systems/sprites/ItemData.hpp"
 #include "util/Clock.hpp"
-#include "util/Env.hpp"
 #include "util/Log.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <limits>
 
 namespace perlin::interaction {
-    void Player::UpdateBlockUse(FrameContext& f, const ui::HudItem& held, bool creative) {
-        auto& live = f.live;
-        auto& earlyItemUse = f.earlyItemUse;
-        auto& blockedFoodUse = f.blockedFoodUse;
-        auto& previewLevel = *view.previewLevel;
-        ReconcileHeldItemUse(held, live);
-        const float eyeF[3] = {camera.x, camera.y, camera.z};
-        const auto clickOf = [](const AimHit& aim, float out[3]) {
-            out[0] = static_cast<float>(aim.point.x - aim.bx);
-            out[1] = static_cast<float>(aim.point.y - aim.by);
-            out[2] = static_cast<float>(aim.point.z - aim.bz);
-        };
-        double& useClock = mining.useClock;
-        AimHit useAim = aimHit;
-        const bool java = live && live->IsJava();
-        const bool bedrockBuild = !java && !held.Empty() && held.blockRuntimeId != 0;
-        const glm::vec3 buildEye(camera.x, camera.y, camera.z);
-        const int64_t buildNow =
-            std::chrono::duration_cast<std::chrono::nanoseconds>(detail::Clock::now().time_since_epoch())
+    namespace {
+        std::array<float, 3> EyeOf(const Camera& camera) {
+            return {camera.x, camera.y, camera.z};
+        }
+
+        std::array<float, 3> PointInBlock(const AimHit& aim) {
+            return {static_cast<float>(aim.point.x - aim.bx), static_cast<float>(aim.point.y - aim.by),
+                    static_cast<float>(aim.point.z - aim.bz)};
+        }
+
+        int64_t BuildTime() {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                       detail::Clock::now().time_since_epoch())
                 .count();
-        const auto aimAt = [&](glm::ivec3 support, int face, glm::dvec3 point) {
-            useAim.kind = AimHit::Kind::Block;
-            useAim.bx = support.x;
-            useAim.by = support.y;
-            useAim.bz = support.z;
-            useAim.face = face;
-            useAim.point = point;
-        };
-        if (bedrockBuild && inputManager.Pressed(Action::Use))
-            heldBuild.Start(player.TickCount(), useAim.kind == AimHit::Kind::Block);
-        bool heldRepeat = false;
-        if (bedrockBuild && inputManager.IsDown(Action::Use) && !inputManager.Pressed(Action::Use)) {
-            heldbuild::Hit hit;
-            hit.block = aimHit.kind == AimHit::Kind::Block;
-            hit.assist = aimHit.buildAssist;
-            hit.target = {{aimHit.bx, aimHit.by, aimHit.bz}, aimHit.face};
-            hit.point = aimHit.kind != AimHit::Kind::None && !aimHit.buildAssist
-                            ? glm::vec3(aimHit.point)
-                            : buildEye + glm::normalize(camera.Direction()) *
-                                             static_cast<float>(
-                                                 PickRange(creative, static_cast<int>(input.ActiveDevice())));
-            const glm::vec3 velocity(static_cast<float>(player.State().vx),
-                                     static_cast<float>(player.State().vy),
-                                     static_cast<float>(player.State().vz));
-            const auto chosen =
-                heldBuild.Next(hit, buildEye, velocity, player.TickDisplacement(), player.Sneaking(),
-                               buildNow, player.TickCount(), [&](glm::ivec3 p) {
-                                   if (!live)
-                                       return false;
-                                   bool loaded = false;
-                                   const uint16_t id = live->NetLevel().GetBlock(p.x, p.y, p.z, loaded);
-                                   return blockuse::IsReplaceableCell(loaded, id, blockPalette.Name(id));
-                               });
-            if (!chosen) {
-                useAim.kind = AimHit::Kind::None;
-            } else {
-                heldRepeat = true;
-                if (!hit.block || chosen->support != hit.target.support || chosen->face != hit.target.face)
-                    aimAt(chosen->support, chosen->face,
-                          hit.block ? glm::dvec3(aimHit.point) : glm::dvec3(chosen->support));
-            }
         }
-        const bool ammoBlocked = !detail::HasAmmo(hudState, live, held.name);
-        // A block or entity handles interaction before the held item's use
-        // method. Missing ammunition must not prevent opening a chest.
-        const bool useHeld = inputManager.IsDown(Action::Use);
-        const bool usePressed = inputManager.Pressed(Action::Use);
-        const bool holdsItem = !held.Empty();
-        const bool holdsBlock = holdsItem && held.blockRuntimeId != 0;
-        const bool brush = live && !java && held.name == "minecraft:brush";
-        const int32_t placeRuntime =
-            !holdsBlock ? 0
-            : java ? static_cast<int32_t>(held.blockRuntimeId)
-                   : blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId));
-        blockuse::Use use = blockuse::Use::Nothing;
-        int dest[3] = {0, 0, 0};
-        if (useAim.kind == AimHit::Kind::Block && (live || previewLevel)) {
-            Level& lv = live ? live->NetLevel() : *previewLevel;
-            const auto nameAt = [&](int x, int y, int z) {
-                bool loaded = false;
-                const uint16_t id = lv.GetBlock(x, y, z, loaded);
-                return loaded ? blockPalette.Name(id) : std::string();
-            };
-            int clicked[3] = {useAim.bx, useAim.by, useAim.bz};
-            static const int kOff[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
-                                           {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
-            const int f = std::clamp(useAim.face, 0, 5);
-            const blockuse::Result r = blockuse::Classify(
-                nameAt(clicked[0], clicked[1], clicked[2]),
-                nameAt(clicked[0] + kOff[f][0], clicked[1] + kOff[f][1], clicked[2] + kOff[f][2]), clicked,
-                useAim.face, holdsItem, holdsBlock, player.Sneaking(),
-                brush && !live->HeldItemUseOnCooldown());
-            use = r.use;
-            if (use == blockuse::Use::Place && live && live->World().Adventure().immutableWorld)
-                use = blockuse::Use::Nothing;
-            std::copy(r.dest, r.dest + 3, dest);
-        }
-        if (!inputManager.IsDown(Action::Use))
-            heldBuild.Stop();
-        const glm::ivec3 destination{dest[0], dest[1], dest[2]};
-        if (brushingBlock && (!useHeld || use != blockuse::Use::Brush || destination != *brushingBlock))
-            ReleaseHeldItem(live, held, eyeF);
-        const uint64_t useTime = detail::MsNow();
-        const bool tooSoon = detail::Clock::now() - lastUseSent < std::chrono::milliseconds(60);
-        // Java's rightClickDelayTimer is four game ticks, independent of render FPS.
-        const bool repeatReady = java ? player.TickCount() >= javaNextUseTick
-                                 : bedrockBuild && use == blockuse::Use::Place ? heldRepeat
-                                                                               : useClock >= 0.2 && !tooSoon;
-        const bool sameCell =
-            !java && !bedrockBuild && destination == lastBuildCell && useTime - lastBuildAt < 200;
-        if (use == blockuse::Use::Place && holdsBlock && sameCell && useHeld && !usePressed)
-            use = blockuse::Use::Nothing;
-        bool intoBody = false;
-        if (!java && use == blockuse::Use::Place && holdsBlock) {
-            uint16_t placedId = placeRuntime != 0 ? blockPalette.InternRuntime(placeRuntime) : 0;
-            if (held.name == "minecraft:ladder")
-                if (const uint16_t oriented = blockPalette.LadderFacing(useAim.face))
-                    placedId = oriented;
-            const auto& placed = LevelCollision::ShapeOf(placedId);
+
+        std::vector<physics::Box> ShapeInCell(uint16_t block, glm::ivec3 cell) {
+            if (block == 0)
+                return {physics::Box{0, 0, 0, 1, 1, 1}};
+            const auto& placed = LevelCollision::ShapeOf(block);
             std::vector<physics::Box> shape(placed.boxes.begin(), placed.boxes.end());
             if (placed.randomOffset) {
-                const auto offset = placed.OffsetAt(destination.x, destination.y, destination.z);
+                const auto offset = placed.OffsetAt(cell.x, cell.y, cell.z);
                 for (auto& box : shape)
                     box = box.Offset(offset.x, offset.y, offset.z);
             }
-            if (placedId == 0)
-                shape = {physics::Box{0, 0, 0, 1, 1, 1}};
-            if (heldbuild::OverlapsBody(destination, shape,
-                                        physics::BoundingBox(player.State(), player.Sneaking()))) {
-                use = blockuse::Use::Nothing;
-                intoBody = true;
-            }
-        }
-        if (!usingItem && (usePressed || (useHeld && repeatReady))) {
-            if (java)
-                javaNextUseTick = player.TickCount() + 4;
-            lastUseSent = detail::Clock::now();
-            useClock = 0;
-            bool interactedEntity = false;
-            if (!earlyItemUse && (usePressed || java) && live && useAim.kind == AimHit::Kind::Entity) {
-                entity::Entity target;
-                if (live->Entities().Find(useAim.entity, target) &&
-                    (java ? !target.spectator : frame::IsInteractable(target.type)) &&
-                    !(live->Player().InputLocks() & 128u) &&
-                    !dispatchModInteract(abi::InteractKind::InteractEntity, 0, 0, 0, 0, useAim.entity)) {
-
-                    const float click[3] = {static_cast<float>(useAim.point.x),
-                                            static_cast<float>(useAim.point.y),
-                                            static_cast<float>(useAim.point.z)};
-                    if (!java) {
-                        SwingHand();
-                        live->Actions().SendSwingArm("interact");
-                    }
-                    live->Actions().SendInteractEntity(useAim.entity, eyeF, click);
-                    interactedEntity = java || frame::InteractionTakesUse(target.type, ui::IsFood(held.name));
-                }
-            }
-            const bool allowed =
-                java || usePressed || use == blockuse::Use::Place || use == blockuse::Use::Brush;
-            const bool consumableInAir =
-                holdsItem && !holdsBlock && use == blockuse::Use::Nothing && ui::IsFood(held.name);
-            if (!earlyItemUse && !interactedEntity && useAim.kind == AimHit::Kind::Block && allowed &&
-                !consumableInAir && !intoBody &&
-                !dispatchModInteract(abi::InteractKind::UseOnBlock, useAim.bx, useAim.by, useAim.bz,
-                                     useAim.face, 0)) {
-                bool sent = !live;
-                if (live) {
-                    float click[3];
-                    clickOf(useAim, click);
-                    sent = live->Actions().SendUseItemOnBlock(useAim.bx, useAim.by, useAim.bz, useAim.face,
-                                                              click, eyeF, static_cast<int>(use), dest,
-                                                              !usePressed);
-                }
-                if (sent && use == blockuse::Use::Brush) {
-                    BeginHeldItemUse(held, *live);
-                    brushingBlock = destination;
-                }
-                if (use == blockuse::Use::Place && holdsBlock) {
-                    lastBuildAt = useTime;
-                    lastBuildCell = destination;
-                    if (sent && bedrockBuild) {
-                        const auto& placedShape = LevelCollision::ShapeOf(
-                            placeRuntime != 0 ? blockPalette.InternRuntime(placeRuntime) : 0);
-                        heldBuild.Built({{useAim.bx, useAim.by, useAim.bz}, useAim.face}, destination,
-                                        heldbuild::IsSnappable(
-                                            held.name, std::vector<physics::Box>(placedShape.boxes.begin(),
-                                                                                 placedShape.boxes.end())),
-                                        false, buildNow, !usePressed);
-                    }
-                }
-                bool overlapsPadded = false;
-                if (sent && live && !java && use == blockuse::Use::Place && holdsBlock && !bedrockBuild &&
-                    !player.Flying()) {
-                    const physics::State& pst = player.State();
-                    const double pad = pst.onGround ? 0.0 : 0.6;
-                    const double lo = pst.y - pad + std::min(0.0, pst.vy * 2.0);
-                    const double hi = pst.y + 1.85 + pad + std::max(0.0, pst.vy * 2.0);
-                    overlapsPadded =
-                        pst.x + 0.35 + pad * 0.3 > dest[0] && pst.x - 0.35 - pad * 0.3 < dest[0] + 1 &&
-                        pst.z + 0.35 + pad * 0.3 > dest[2] && pst.z - 0.35 - pad * 0.3 < dest[2] + 1 &&
-                        hi > dest[1] && lo < dest[1] + 1;
-                }
-                if (sent && !overlapsPadded && use != blockuse::Use::Nothing && use != blockuse::Use::Brush &&
-                    (usePressed || use == blockuse::Use::Place)) {
-                    if (offhandUse)
-                        handRenderer.SwingOffhand();
-                    else
-                        handRenderer.Swing(options.hand);
-                    selfSwing++;
-                    if (live)
-                        live->Actions().SendSwingArm(use == blockuse::Use::Place ? "build" : "interact");
-                }
-                if (sent && !overlapsPadded && use == blockuse::Use::Place && holdsBlock) {
-                    if (placeRuntime == 0) {
-                        // No block state can be predicted; the server's update places it.
-                    } else if (live && bedrockBuild) {
-                        float click[3];
-                        clickOf(useAim, click);
-                        live->bedrockPlayer.PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime,
-                                                               useAim.face, click);
-                    } else if (live && !java) {
-                        live->bedrockPlayer.PredictPlace(dest[0], dest[1], dest[2], placeRuntime);
-                    }
-                    sounds.PlayBlockEvent(held.name, "place",
-                                          glm::dvec3(dest[0] + 0.5, dest[1] + 0.5, dest[2] + 0.5));
-                    audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
-                }
-            }
-            const bool continueAirUse = useHeld && repeatReady && (java || useConsumed || repeatAirUse);
-            if ((usePressed || continueAirUse) && !useRestartBlocked && !earlyItemUse && !blockedFoodUse &&
-                live && holdsItem && use == blockuse::Use::Nothing && !interactedEntity && !intoBody &&
-                !dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0)) {
-                const bool wet =
-                    held.name == "minecraft:trident" && (player.State().inWater || RainingOnPlayer(*live));
-                const bool heldUse = !brush && !ammoBlocked && live->CanStartUsingHeldItem(wet) &&
-                                     (held.name == "minecraft:crossbow" || HeldUseDuration(held, *live) != 0);
-                const bool onCooldown = live->HeldItemUseOnCooldown();
-                const bool sent = live->Actions().SendUseItemInAir(eyeF, heldUse);
-                if (sent && !onCooldown && held.name == "minecraft:firework_rocket")
-                    player.UseFirework();
-                usingItem = sent && heldUse && !onCooldown;
-                if (usingItem)
-                    BeginHeldItemUse(held, *live);
-                if (sent && (held.name == "minecraft:ender_pearl" || held.name == "minecraft:wind_charge")) {
-                    const auto inventory = live->GetEquipment();
-                    const auto& remaining = offhandUse
-                                                ? inventory.offhand
-                                                : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
-                    repeatAirUse = !remaining.Empty() && remaining.name == held.name;
-                    useItemName = held.name;
-                    useItemSlot = hudState.selectedSlot;
-                    useItemOffhand = offhandUse;
-                }
-            }
-        }
-        if (!useHeld && live)
-            live->bedrockPlayer.EndItemUseOn();
-        if (usingItem && !useHeld)
-            ReleaseHeldItem(live, held, eyeF);
-
-        if (live && inputManager.Pressed(Action::PickBlock)) {
-            entity::Entity picked;
-            if (aimHit.kind == AimHit::Kind::Block)
-                live->Actions().SendPickBlock(aimHit.bx, aimHit.by, aimHit.bz);
-            else if (aimHit.kind == AimHit::Kind::Entity && live->Entities().Find(aimHit.entity, picked))
-                live->Actions().SendPickEntity(picked.runtimeId);
+            return shape;
         }
 
-        if (live && inputManager.Pressed(Action::SwapOffhand))
-            live->Inventory().SwapOffhand();
+        template <class Component> std::optional<Component> Take(entt::handle actor) {
+            const auto* component = actor.try_get<Component>();
+            if (!component)
+                return std::nullopt;
+            std::optional<Component> taken(*component);
+            actor.remove<Component>();
+            return taken;
+        }
+    }
 
-        if (live && inputManager.Pressed(Action::Drop))
-            DropSelected(*live, inputManager.PressedWithControl(Action::Drop));
+    void Player::ReadButtons(const FrameContext& f) {
+        const auto actor = player.Actor();
+        const bool listening = input.Captured() && !input.TextMode();
+        actor.emplace_or_replace<UseInput>(listening && inputManager.IsDown(Action::Use),
+                                           inputManager.Pressed(Action::Use));
+        actor.emplace_or_replace<AttackInput>(inputManager.IsDown(Action::Attack),
+                                              inputManager.Pressed(Action::Attack));
+        auto& clock = actor.get_or_emplace<UseClock>();
+        clock.tick = player.TickCount();
+        clock.frame = f.frameStart;
+    }
+
+    void Player::PassTime(double seconds) {
+        const auto actor = player.Actor();
+        actor.get_or_emplace<UseClock>().sinceUse += seconds;
+        actor.get_or_emplace<BreakClock>().elapsed += seconds;
+    }
+
+    void Player::Run(std::span<const ecs::System> systems) {
+        ecs::run(systems, *player.Actor().registry());
     }
 
     void Player::UpdateGameInput(FrameContext& f, const View& frameView) {
         view = frameView;
-        auto& dt = f.dt;
         auto& live = f.live;
-        const bool preview = view.preview;
         if (inputManager.Pressed(Action::ToggleHud))
             options.showHud = !options.showHud;
-        if (f.localPaused || !(live || preview) || !input.Captured() || input.TextMode() || replayPlaying()) {
-            if (!live || f.localPaused)
-                StopHeldItemUse();
-            if (live)
-                live->SetUseOffhand(false);
-            aimHit = AimHit{};
-            heldDestroy.Reset();
-            heldBuild.Stop();
-            if (live)
-                live->bedrockPlayer.EndItemUseOn();
-            StopBreaking(live);
+        if (f.localPaused || !(live || view.preview) || !input.Captured() || input.TextMode() ||
+            replayPlaying()) {
+            LoseInput(f);
             return;
         }
-        UpdateHotbar(f);
-        const bool spectator = hudState.mode == ui::GameMode::Spectator;
-        const bool creative = live ? live->GameType() == 1 : hudState.mode == ui::GameMode::Creative;
-        const ui::HudItem& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const bool java = live && live->gameEdition() == SessionEdition::Java;
+        if (!java)
+            UpdateHotbar(f);
+        const auto mode = SessionGameMode(live);
+        const bool spectator = mode == ui::GameMode::Spectator;
+        const bool creative = mode == ui::GameMode::Creative;
+        const ui::HudItem& held = player.Equipped().held();
         if (levelRenderer)
             UpdateTechnicalBlocks(held, creative, live);
         UpdateAim(f, spectator, creative);
         ApplyTouchActions();
-        if (live && live->TakeBlockNamesLearned()) {
+        if (live && live->BlockChanges().TakeNamesLearned()) {
             MesherInvalidateCaches();
             live->NetLevel().MarkAllDirty();
         }
-        mining.breakClock += dt;
-        mining.useClock += dt;
-        mining.swingClock += dt;
-        if (live && live->IsJava()) {
-            UpdateJavaInput(*live);
-            return;
-        }
-        if (spectator) {
+        if (java) {
             heldDestroy.Reset();
             heldBuild.Stop();
-            if (live)
-                live->bedrockPlayer.EndItemUseOn();
-            StopBreaking(live);
+            Java(*live).finishFrame(java::Of(*live));
+            return;
+        }
+        ReadButtons(f);
+        PassTime(f.dt);
+        if (spectator) {
+            StopHeldBuilding(live);
             return;
         }
         UpdateBlockBreaking(f, held, creative);
+        UpdateBlockUse(f, creative);
+    }
+
+    void Player::LoseInput(FrameContext& f) {
+        auto& live = f.live;
+        if (!live || f.localPaused)
+            StopItemUse();
+        if (live)
+            live->Carried().useOffhand = false;
+        aimHit = AimHit{};
+        StopHeldBuilding(live);
+        if (live && replayPlaying())
+            PlayRecordedActions(*live);
+    }
+
+    void Player::StopHeldBuilding(GameSession* live) {
+        heldDestroy.Reset();
+        heldBuild.Stop();
+        if (live)
+            live->Actions().EndItemUseOn();
+        StopBreaking(live);
+    }
+
+    // Food, bows, shields and spears start here so that the first movement packet reports the use.
+    void Player::UpdateEatingAndDrinking(FrameContext& f, GameSession& live) {
+        if (live.gameEdition() == SessionEdition::Java) {
+            // Minecraft.runTick handles clicks and slot keys in the same tick as movement keys, so
+            // this frame's presses are queued before its ticks run.
+            auto& clicks = Java(live);
+            clicks.presses.beginFrame();
+            if (input.Captured() && !input.TextMode() && !replayPlaying()) {
+                UpdateHotbar(f);
+                clicks.queuePresses(java::Of(live));
+            }
+            clicks.settleItemUse(java::Of(live));
+            return;
+        }
+        ReadButtons(f);
+        const auto& held = SettleHeldUse(&live, UseHand(&live));
+        DescribeHeldItem(live, held);
+        Run(bedrockItemUse.beforeMovement);
+        if (Take<UseRequest>(player.Actor()) &&
+            !dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0) && UseInAir(live, held, true))
+            player.Actor().emplace_or_replace<PressAnswered>();
+        EndUse(&live);
+        SlowForItemUse(&live);
+    }
+
+    void Player::UpdateBlockUse(FrameContext& f, bool creative) {
+        auto& live = f.live;
+        const auto actor = player.Actor();
+        const auto& held = SettleHeldUse(live, UseHand(live));
+        const Click click = ChooseClick(f, held, creative);
+        actor.emplace_or_replace<UseTarget>(click.target);
+        Run(bedrockItemUse.afterAim);
+        EndUse(live);
+        Run(bedrockItemUse.click);
+        if (const auto request = Take<UseRequest>(actor))
+            AnswerUse(live, held, click, *request);
+        if (live && !actor.get<UseInput>().held)
+            live->Actions().EndItemUseOn();
+        Run(bedrockItemUse.release);
+        EndUse(live);
+        SlowForItemUse(live);
+        if (live)
+            PressItemKeys(*live);
+    }
+
+    void Player::PressItemKeys(GameSession& live) {
+        if (inputManager.Pressed(Action::PickBlock)) {
+            entity::Entity picked;
+            if (aimHit.kind == AimHit::Kind::Block)
+                live.Actions().SendPickBlock(aimHit.bx, aimHit.by, aimHit.bz);
+            else if (aimHit.kind == AimHit::Kind::Entity && live.Entities().Find(aimHit.entity, picked))
+                live.Actions().SendPickEntity(picked.runtimeId);
+        }
+        if (inputManager.Pressed(Action::SwapOffhand))
+            live.Inventory().SwapOffhand();
+        if (inputManager.Pressed(Action::Drop))
+            DropSelected(live, inputManager.PressedWithControl(Action::Drop));
+    }
+
+    AimHit Player::AimToBuild(FrameContext& f, bool creative, bool& due) {
+        const auto& live = f.live;
+        const auto button = player.Actor().get<UseInput>();
+        if (button.pressed)
+            heldBuild.Start(player.TickCount(), aimHit.kind == AimHit::Kind::Block);
+        if (!button.held || button.pressed)
+            return aimHit;
+        const glm::vec3 eye = live ? glm::vec3(player.AimEye()) : glm::vec3(camera.x, camera.y, camera.z);
+        heldbuild::Hit hit;
+        hit.block = aimHit.kind == AimHit::Kind::Block;
+        hit.assist = aimHit.buildAssist;
+        hit.target = {{aimHit.bx, aimHit.by, aimHit.bz}, aimHit.face};
+        hit.point =
+            aimHit.kind != AimHit::Kind::None
+                ? glm::vec3(aimHit.point)
+                : eye + glm::vec3(AimDirection(f)) *
+                            static_cast<float>(PickRange(creative, static_cast<int>(input.ActiveDevice())));
+        const auto& state = player.State();
+        const glm::vec3 velocity(static_cast<float>(state.vx), static_cast<float>(state.vy),
+                                 static_cast<float>(state.vz));
+        const auto chosen = heldBuild.Next(
+            hit, eye, velocity, player.TickDisplacement(), player.Sneaking(), BuildTime(), player.TickCount(),
+            [&](glm::ivec3 p) {
+                if (!live)
+                    return false;
+                bool loaded = false;
+                const uint16_t id = live->NetLevel().GetBlock(p.x, p.y, p.z, loaded);
+                return blockuse::IsReplaceableCell(loaded, id, blockPalette.Registry().Name(id));
+            },
+            creative);
+        AimHit aim = aimHit;
+        due = chosen.has_value();
+        if (!chosen) {
+            aim.kind = AimHit::Kind::None;
+        } else if (!hit.block || chosen->support != hit.target.support || chosen->face != hit.target.face) {
+            aim.kind = AimHit::Kind::Block;
+            aim.bx = chosen->support.x;
+            aim.by = chosen->support.y;
+            aim.bz = chosen->support.z;
+            aim.face = chosen->face;
+            aim.point = heldbuild::FaceCenter(*chosen);
+        }
+        return aim;
+    }
+
+    Player::Click Player::ChooseClick(FrameContext& f, const ui::HudItem& held, bool creative) {
+        auto& live = f.live;
+        const bool holdsItem = !held.Empty();
+        const bool holdsBlock = holdsItem && held.blockRuntimeId != 0;
+        bool buildDue = false;
+        Click click;
+        click.aim = holdsBlock ? AimToBuild(f, creative, buildDue) : aimHit;
+        if (holdsBlock)
+            click.placeRuntime =
+                blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId));
+        if (!player.Actor().get<UseInput>().held)
+            heldBuild.Stop();
+        if (click.aim.kind != AimHit::Kind::Block || !(live || *view.previewLevel))
+            return click;
+
+        Level& level = live ? live->NetLevel() : **view.previewLevel;
+        const auto nameAt = [&](glm::ivec3 cell) {
+            bool loaded = false;
+            const uint16_t id = level.GetBlock(cell.x, cell.y, cell.z, loaded);
+            return loaded ? blockPalette.Registry().Name(id) : std::string();
+        };
+        static constexpr glm::ivec3 kBeside[6] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
+                                                  {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
+        int clicked[3] = {click.aim.bx, click.aim.by, click.aim.bz};
+        const glm::ivec3 cell{clicked[0], clicked[1], clicked[2]};
+        const std::string clickedName = nameAt(cell);
+        const bool again = !player.Actor().get<UseInput>().pressed;
+        // A block or entity answers before the held item's own use. Missing ammunition must not
+        // prevent opening a chest.
+        const bool usable =
+            blockuse::TakesUse(clickedName,
+                               blockPalette.Registry().StateInt(level.GetBlock(cell.x, cell.y, cell.z),
+                                                                "respawn_anchor_charge", 0),
+                               held.name) &&
+            !(again && holdsBlock && heldBuild.BuildsOnUsableBlocks());
+        const blockuse::Result result =
+            blockuse::Classify(clickedName, usable, nameAt(cell + kBeside[std::clamp(click.aim.face, 0, 5)]),
+                               clicked, click.aim.face, holdsItem, holdsBlock, player.SneakHeld(),
+                               live && held.name == "minecraft:brush" && !live->HeldItemUseOnCooldown());
+        click.target.use = result.use;
+        click.target.cell = {result.dest[0], result.dest[1], result.dest[2]};
+        if (holdsBlock && result.use == blockuse::Use::Interact)
+            click.target.buildDue = buildDue;
+        if (result.use != blockuse::Use::Place)
+            return click;
+        if (again && holdsBlock && !heldBuild.MayBuild()) {
+            click.target.use = blockuse::Use::Nothing;
+            return click;
+        }
+        if (live && live->World().Adventure().immutableWorld) {
+            click.target.use = blockuse::Use::Nothing;
+            return click;
+        }
+        if (holdsBlock) {
+            click.target.buildDue = buildDue;
+            if (BuildsIntoPlayer(live, click)) {
+                click.target.use = blockuse::Use::Nothing;
+                click.target.insidePlayer = true;
+            }
+        }
+        return click;
+    }
+
+    bool Player::BuildsIntoPlayer(GameSession* live, const Click& click) const {
+        uint16_t block = click.placeRuntime != 0 ? blockPalette.InternRuntime(click.placeRuntime) : 0;
+        if (live && block != 0)
+            if (const uint16_t turned = bedrock::Of(*live).bedrockPlayer.PlacedState(
+                    click.placeRuntime, click.aim.face, PointInBlock(click.aim).data()))
+                block = turned;
+        return heldbuild::OverlapsBody(click.target.cell, ShapeInCell(block, click.target.cell),
+                                       physics::BoundingBox(player.State(), player.Sneaking()));
+    }
+
+    void Player::AnswerUse(GameSession* live, const ui::HudItem& held, const Click& click,
+                           UseRequest request) {
+        const bool entityAnswered = live && player.Actor().get<UseInput>().pressed &&
+                                    click.aim.kind == AimHit::Kind::Entity &&
+                                    InteractWithEntity(*live, held, click.aim);
+        if (request.click && !entityAnswered)
+            UseOnBlock(live, held, click);
+        if (request.inAir && !entityAnswered && live && !held.Empty() &&
+            (!ui::IsFood(held.name) || CanEat(*live, held.name)))
+            UseHeldInAir(*live, held);
+    }
+
+    bool Player::InteractWithEntity(GameSession& live, const ui::HudItem& held, const AimHit& aim) {
+        entity::Entity target;
+        if (!live.Entities().Find(aim.entity, target) || !frame::IsInteractable(target.type) ||
+            (live.Player().InputLocks() & 128u) ||
+            dispatchModInteract(abi::InteractKind::InteractEntity, 0, 0, 0, 0, aim.entity))
+            return false;
+        const float click[3] = {static_cast<float>(aim.point.x), static_cast<float>(aim.point.y),
+                                static_cast<float>(aim.point.z)};
+        SwingHand();
+        live.Actions().SendSwingArm("interact");
+        live.Actions().SendInteractEntity(aim.entity, EyeOf(camera).data(), click);
+        return frame::InteractionTakesUse(target.type, ui::IsFood(held.name));
+    }
+
+    void Player::UseOnBlock(GameSession* live, const ui::HudItem& held, const Click& click) {
+        const auto& [aim, target, placeRuntime] = click;
+        const auto use = target.use;
+        const bool pressed = player.Actor().get<UseInput>().pressed;
+        const bool holdsBlock = !held.Empty() && held.blockRuntimeId != 0;
+        const bool eatsInstead =
+            !holdsBlock && use == blockuse::Use::Nothing && !held.Empty() && ui::IsFood(held.name);
+        if (aim.kind != AimHit::Kind::Block || target.insidePlayer || eatsInstead ||
+            dispatchModInteract(abi::InteractKind::UseOnBlock, aim.bx, aim.by, aim.bz, aim.face, 0))
+            return;
+        const auto point = PointInBlock(aim);
+        const int dest[3] = {target.cell.x, target.cell.y, target.cell.z};
+        if (live &&
+            !live->Actions().SendUseItemOnBlock(aim.bx, aim.by, aim.bz, aim.face, point.data(),
+                                                EyeOf(camera).data(), static_cast<int>(use), dest, !pressed))
+            return;
+        if (use == blockuse::Use::Brush)
+            BeginItemUse(*live, player.Actor().get<HeldItem>().hand, HeldUseDuration(held, *live),
+                         target.cell);
+        if (live && use == blockuse::Use::Interact && held.name == "minecraft:glowstone")
+            bedrock::Of(*live).bedrockPlayer.PredictAnchorCharge(aim.bx, aim.by, aim.bz);
+        if (live && use == blockuse::Use::Interact)
+            bedrock::Of(*live).bedrockPlayer.PredictSwing(aim.bx, aim.by, aim.bz);
+        if (holdsBlock && use == blockuse::Use::Interact)
+            heldBuild.Used(BuildTime(), !pressed);
+        const bool places = use == blockuse::Use::Place;
+        if (places && holdsBlock) {
+            const auto& shape =
+                LevelCollision::ShapeOf(placeRuntime != 0 ? blockPalette.InternRuntime(placeRuntime) : 0);
+            heldBuild.Built(target.cell,
+                            heldbuild::IsSnappable(
+                                held.name, std::vector<physics::Box>(shape.boxes.begin(), shape.boxes.end())),
+                            BuildTime(), !pressed);
+        }
+        if (places || use == blockuse::Use::Interact) {
+            if (player.Actor().get<HeldItem>().hand == Hand::Off)
+                handRenderer.SwingOffhand();
+            else
+                handRenderer.Swing(options.hand);
+            selfSwing++;
+            if (live)
+                live->Actions().SendSwingArm(places ? "build" : "interact");
+        }
+        if (!places || !holdsBlock)
+            return;
+        // Without a block state there is nothing to predict; the server's update places it.
+        if (live && placeRuntime != 0)
+            bedrock::Of(*live).bedrockPlayer.PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime,
+                                                                aim.face, point.data());
+        sounds.PlayBlockEvent(held.name, "place", glm::dvec3(target.cell) + 0.5);
+        audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
+    }
+
+    void Player::UseHeldInAir(GameSession& live, const ui::HudItem& held) {
+        if (dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0))
+            return;
+        player.Actor().remove<RepeatingUse>();
+        const bool wet =
+            held.name == "minecraft:trident" && (player.State().inWater || RainingOnPlayer(live));
+        const bool starts = held.name != "minecraft:brush" &&
+                            detail::HasAmmo(player.Equipped(), &live, held.name) &&
+                            live.CanStartUsingHeldItem(wet) &&
+                            (held.name == "minecraft:crossbow" || HeldUseDuration(held, live) != 0);
+        const bool onCooldown = live.HeldItemUseOnCooldown();
+        if (!UseInAir(live, held, starts))
+            return;
+        if (!onCooldown && held.name == "minecraft:firework_rocket")
+            player.UseFirework();
+        if (ItemInUse())
+            return;
+        CustomItemDef custom;
+        const bool throwable =
+            RepeatsAirUse(held.name) || (serverBlocks.Item(held.name, custom) && custom.repeatsAirUse);
+        const auto& inventory = live.Carried().inventory;
+        const auto& remaining = player.Actor().get<HeldItem>().hand == Hand::Off
+                                    ? inventory.offhand
+                                    : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
+        movement::setFlag<RepeatingUse>(*player.Actor().registry(), player.Actor(),
+                                        throwable && !remaining.Empty() && remaining.name == held.name);
+    }
+
+    bool Player::UseInAir(GameSession& live, const ui::HudItem& held, bool starts) {
+        player.Actor().get<UseClock>().delayAirUse();
+        const bool onCooldown = live.HeldItemUseOnCooldown();
+        if (!live.Actions().SendUseItemInAir(EyeOf(camera).data(), starts))
+            return false;
+        if (starts && !onCooldown)
+            BeginItemUse(live, player.Actor().get<HeldItem>().hand, HeldUseDuration(held, live));
+        return true;
+    }
+
+    Hand Player::UseHand(GameSession* live) const {
+        if (const auto* use = ItemInUse())
+            return use->item.hand;
+        const bool parity = live && live->Carried().offhandParity;
         std::string targetName;
-        if (live && live->BedrockOffhandParity() && !usingItem && aimHit.kind == AimHit::Kind::Block) {
+        if (parity && aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
             const auto id = live->NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
             if (loaded)
-                targetName = blockPalette.Name(id);
+                targetName = blockPalette.Registry().Name(id);
         }
-        offhandUse = usingItem ? useItemOffhand
-                              : offhand::UseOffhand(held, hudState.offhand,
-                                                    live && live->BedrockOffhandParity(), targetName);
-        if (live)
-            live->SetUseOffhand(offhandUse);
-        UpdateBlockUse(f, offhandUse ? hudState.offhand : held, creative);
+        return offhand::UseOffhand(player.Equipped().held(), player.Equipped().offhand, parity, targetName)
+                   ? Hand::Off
+                   : Hand::Main;
     }
 
-    void Player::UpdateEatingAndDrinking(FrameContext& f, GameSession& live) {
-        if (live.IsJava()) {
-            UpdateJavaItemUse(live);
-            return;
-        }
-        auto& earlyItemUse = f.earlyItemUse;
-        auto& blockedFoodUse = f.blockedFoodUse;
-        const auto& mainHeld = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-        std::string targetName;
-        if (live.BedrockOffhandParity() && !usingItem && aimHit.kind == AimHit::Kind::Block) {
-            bool loaded = false;
-            const auto id = live.NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
-            if (loaded)
-                targetName = blockPalette.Name(id);
-        }
-        offhandUse = usingItem ? useItemOffhand
-                              : offhand::UseOffhand(mainHeld, hudState.offhand,
-                                                    live.BedrockOffhandParity(), targetName);
-        live.SetUseOffhand(offhandUse);
-        const auto& held = offhandUse ? hudState.offhand : mainHeld;
-        ReconcileHeldItemUse(held, &live);
-        const bool serverStopped = live.TakeServerStoppedUsingItem();
-        const auto& name = held.name;
-        const bool use = input.Captured() && !input.TextMode() && inputManager.IsDown(Action::Use);
-        if (!use) {
-            useRestartBlocked = false;
-            repeatAirUse = false;
-        }
-        // FinishedChargingItem can precede the chargedItem inventory update.
-        // The native callback retains its reset flag until the held stack is
-        // charged, then clears the retained use intention. It does not release
-        // the weapon or stop an independently active item-use timer.
-        if (live.HeldItemIsChargedCrossbow() && live.TakeChargedItemUseReset())
-            useRestartBlocked = use;
-        const bool drinkInCreative = hudState.mode == ui::GameMode::Creative && name == "minecraft:potion";
-        const bool eating = (hudState.Survival() || drinkInCreative) && ui::CanEatNow(name, hudState.food);
-        blockedFoodUse = ui::IsFood(name) && !eating;
-        bool aimInteracts = false;
-        bool bowCanDrawHere = aimHit.kind == AimHit::Kind::None;
+    void Player::HoldItem(Hand hand) {
+        const auto& equipment = player.Equipped();
+        const auto& item = equipment.inHand(hand == Hand::Off);
+        player.Actor().emplace_or_replace<HeldItem>(item.Empty() ? std::string() : item.name,
+                                                    equipment.selected, hand);
+    }
+
+    const ui::HudItem& Player::SettleHeldUse(GameSession* live, Hand hand) {
+        if (live)
+            live->Carried().useOffhand = hand == Hand::Off;
+        HoldItem(hand);
+        Run(settleUse);
+        EndUse(live);
+        return player.Equipped().inHand(hand == Hand::Off);
+    }
+
+    void Player::DescribeHeldItem(GameSession& live, const ui::HudItem& held) {
+        const auto set = [&]<class Flag>(Flag, bool on) {
+            movement::setFlag<Flag>(*player.Actor().registry(), player.Actor(), on);
+        };
+        set(StartsOnPress{}, StartsBeforeMovement(live, held.name));
+        set(ServerStoppedUse{}, live.Player().TakeServerStoppedUsingItem());
+        // The event can precede the inventory update that loads the crossbow.
+        set(CrossbowCharged{}, live.HeldItemIsChargedCrossbow() && live.Player().TakeChargedItemUseReset());
+    }
+
+    bool Player::CanEat(const GameSession& live, const std::string& name) const {
+        const auto mode = SessionGameMode(live);
+        const bool may =
+            mode == ui::GameMode::Creative ? name == "minecraft:potion" : mode != ui::GameMode::Spectator;
+        return may && ui::CanEatNow(name, static_cast<int>(std::lround(live.Player().vitals.hunger)));
+    }
+
+    bool Player::AimTakesUse(GameSession& live, const std::string& name) const {
         if (aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
             const uint16_t id = live.NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
-            aimInteracts = !loaded || (blockuse::IsInteractive(blockPalette.Name(id)) && !player.Sneaking());
-        } else if (aimHit.kind == AimHit::Kind::Entity) {
+            return !loaded || (!player.Sneaking() &&
+                               blockuse::TakesUse(
+                                   blockPalette.Registry().Name(id),
+                                   blockPalette.Registry().StateInt(id, "respawn_anchor_charge", 0), name));
+        }
+        if (aimHit.kind == AimHit::Kind::Entity) {
             entity::Entity target;
-            const bool found = live.Entities().Find(aimHit.entity, target);
-            aimInteracts = !found || (frame::IsInteractable(target.type) &&
-                                      frame::InteractionTakesUse(target.type, ui::IsFood(name)));
-            bowCanDrawHere = found && target.isPlayer;
+            return !live.Entities().Find(aimHit.entity, target) ||
+                   (frame::IsInteractable(target.type) &&
+                    frame::InteractionTakesUse(target.type, ui::IsFood(name)));
         }
-        // Drawing at a player uses the bow just as aiming into empty space does.
-        // Start before movement so the first input reports both use and slowdown.
-        const bool bowDraw = use && !usingItem && inputManager.Pressed(Action::Use) &&
-                             name == "minecraft:bow" && bowCanDrawHere && !useRestartBlocked &&
-                             detail::HasAmmo(hudState, &live, name) && live.CanStartUsingHeldItem(false) &&
-                             !live.HeldItemUseOnCooldown();
-        const bool shieldUse = live.BedrockOffhandParity() && name == "minecraft:shield" &&
-                               live.CanStartUsingHeldItem(false) && !live.HeldItemUseOnCooldown();
-        const bool spearUse = bedrock::FindSpear(name) && !useRestartBlocked &&
-                              live.CanStartUsingHeldItem(false) && !live.HeldItemUseOnCooldown();
-        if (use && !usingItem && (eating || bowDraw || shieldUse || spearUse) && !aimInteracts &&
-            inputManager.Pressed(Action::Use) &&
-            !dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0)) {
-            const float eye[3] = {static_cast<float>(camera.x), static_cast<float>(camera.y),
-                                  static_cast<float>(camera.z)};
-            earlyItemUse = live.Actions().SendUseItemInAir(eye, true);
-            usingItem = earlyItemUse && !live.HeldItemUseOnCooldown();
-            if (usingItem)
-                BeginHeldItemUse(held, live);
+        return false;
+    }
+
+    bool Player::StartsBeforeMovement(GameSession& live, const std::string& name) const {
+        if (AimTakesUse(live, name))
+            return false;
+        if (CanEat(live, name))
+            return true;
+        if (!live.CanStartUsingHeldItem(false) || live.HeldItemUseOnCooldown())
+            return false;
+        if (name == "minecraft:shield")
+            return live.Carried().offhandParity;
+        if (name == "minecraft:bow") {
+            // Drawing at a player uses the bow just as aiming into empty space does.
+            entity::Entity target;
+            const bool clear = aimHit.kind == AimHit::Kind::None ||
+                               (aimHit.kind == AimHit::Kind::Entity &&
+                                live.Entities().Find(aimHit.entity, target) && target.isPlayer);
+            return clear && detail::HasAmmo(player.Equipped(), &live, name);
         }
-        if (!use && usingItem) {
-            const float eye[3] = {static_cast<float>(camera.x), static_cast<float>(camera.y),
-                                  static_cast<float>(camera.z)};
-            ReleaseHeldItem(&live, held, eye);
-        }
-        // A server that ends the use clears the local player's UsingItem flag,
-        // for example one that completes eating on the next air use. Like the
-        // game, stop the use without a release and let the held button start
-        // the next one. A clear taken in the frame of a fresh press predates it.
-        if (serverStopped && usingItem && !earlyItemUse) {
-            if (brushingBlock) {
-                live.bedrockPlayer.EndItemUseOn();
-                brushingBlock.reset();
-            }
-            usingItem = false;
-            useConsumed = true;
-        }
-        {
-            const uint64_t now = player.TickCount();
-            const bool held_ = use && usingItem;
-            if (held_ && !useWasHeld) {
-                Log("item", "started using {}", name);
-                useStartTick = now;
-                useConsumed = false;
-            }
-            if (held_ && !useConsumed) {
-                const int need = useDuration;
-                // Native positive durations count down; zero completes and a
-                // negative duration is retained. Quick Charge can produce all
-                // three, so do not cast a negative duration to unsigned ticks.
-                const bool finite = need > 0 || (need == 0 && name == "minecraft:crossbow");
-                if (finite && now >= useStartTick && now - useStartTick >= static_cast<uint64_t>(need)) {
-                    Log("item", "finished using {} after {} ticks", name, now - useStartTick);
-                    useConsumed = true;
-                    usingItem = false;
-                }
-            }
-            useWasHeld = held_ || (use && useConsumed);
-            if (!use) {
-                useWasHeld = false;
-                useConsumed = false;
-            }
-        }
-        UpdateHeldItemMovement(use && usingItem, name, live);
+        return bedrock::FindSpear(name) != nullptr;
+    }
+
+    const UsingItem* Player::ItemInUse() const {
+        return player.Actor().try_get<UsingItem>();
+    }
+
+    bool Player::UsesOffhand() const {
+        const auto* use = ItemInUse();
+        return use && use->item.hand == Hand::Off;
     }
 
     int Player::HeldItemUseTicks() const {
-        if (!usingItem)
-            return -1;
-        const uint64_t now = player.TickCount();
-        const uint64_t elapsed = now - std::min(now, useStartTick);
-        return static_cast<int>(std::min(elapsed, uint64_t{std::numeric_limits<int>::max()}));
+        const auto* use = ItemInUse();
+        return use ? use->ticks(player.TickCount()) : -1;
     }
 
-    void Player::UpdateHeldItemMovement(bool active, const std::string& name, GameSession& live) {
-        if (live.IsJava() && live.ServerProtocol() == 763) {
-            player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
-            player.SetItemSlow(active);
+    void Player::SlowForItemUse(const GameSession* live) {
+        const auto* use = ItemInUse();
+        if (!use || !live) {
+            player.SetFovItemUse(false, false);
+            player.SetItemSlow(false);
             return;
         }
-        const bool shieldSlow =
-            (live.IsJava1122() || live.BedrockOffhandParity()) && name == "minecraft:shield";
+        const std::string& name = use->item.name;
+        player.SetFovItemUse(name == "minecraft:bow", name == "minecraft:spyglass");
+        if (live->Rules().everyUseSlows) {
+            player.SetItemSlow(true);
+            return;
+        }
         CustomItemDef custom;
         const bool customUse = serverBlocks.Item(name, custom) && custom.useTicks > 0;
-        player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
-        player.SetItemSlow(active &&
-                               (customUse || ui::IsFood(name) || name == "minecraft:potion" ||
-                                name == "minecraft:milk_bucket" || name == "minecraft:honey_bottle" ||
-                                name == "minecraft:ominous_bottle" || name == "minecraft:bow" ||
-                                name == "minecraft:crossbow" || name == "minecraft:trident" ||
-                                name == "minecraft:spyglass" || name == "minecraft:brush" || shieldSlow ||
-                                (live.IsJava() && !live.IsJava1122() && name.ends_with("_sword"))),
-                           0, false, customUse ? custom.useMovementModifier : 0.35f);
+        const bool slows = customUse || ui::IsFood(name) || name == "minecraft:potion" ||
+                           name == "minecraft:milk_bucket" || name == "minecraft:honey_bottle" ||
+                           name == "minecraft:ominous_bottle" || name == "minecraft:bow" ||
+                           name == "minecraft:crossbow" || name == "minecraft:trident" ||
+                           name == "minecraft:spyglass" || name == "minecraft:brush" ||
+                           (live->Carried().offhandParity && name == "minecraft:shield");
+        player.SetItemSlow(slows, 0, false, customUse ? custom.useMovementModifier : 0.35f);
     }
 
-    int Player::HeldUseDuration(const ui::HudItem& held, GameSession& live) const {
-        if (live.IsJava()) {
-            if (live.ServerProtocol() == 763)
-                return java::v763::UseDuration(held.name, held.enchants);
-
-            if ((!live.IsJava1122() && held.name.ends_with("_sword")) || held.name == "minecraft:bow" ||
-                (live.IsJava1122() && held.name == "minecraft:shield"))
-                return 72000;
-            if (held.name == "minecraft:splash_potion")
-                return 0;
-            return (ui::IsFood(held.name) || held.name == "minecraft:milk_bucket" ||
-                    held.name == "minecraft:potion" ||
-                    (live.IsJava1122() && held.name == "minecraft:chorus_fruit"))
-                       ? 32
-                       : 0;
-        }
-        if ((held.name == "minecraft:shield" && live.BedrockOffhandParity()) ||
+    int Player::HeldUseDuration(const ui::HudItem& held, const GameSession& live) const {
+        if ((held.name == "minecraft:shield" && live.Carried().offhandParity) ||
             held.name == "minecraft:brush" || bedrock::FindSpear(held.name))
-            return -1; // Retain use until the button is released.
+            return kUseUntilReleased;
         if (held.name == "minecraft:crossbow")
-            return blockuse::VanillaUseTicks(held.name, false, live.HeldItemEnchantLevel(35));
+            return items::useTicks(items::find(held.name), live.HeldItemEnchantLevel(35));
         CustomItemDef custom;
         if (serverBlocks.Item(held.name, custom) && custom.useTicks > 0)
             return custom.useTicks;
-        return blockuse::VanillaUseTicks(held.name, ui::IsFood(held.name));
+        return items::find(held.name).useTicks;
     }
 
-    void Player::BeginHeldItemUse(const ui::HudItem& held, GameSession& live) {
-        usingItem = true;
-        useConsumed = false;
-        useWasHeld = true;
-        useStartTick = player.TickCount();
-        Log("item", "started using {}", held.name);
-        useRestartBlocked = false;
-        repeatAirUse = false;
-        useDuration = HeldUseDuration(held, live);
-        useItemName = held.name;
-        useItemSlot = hudState.selectedSlot;
-        useItemOffhand = offhandUse;
+    void Player::BeginItemUse(GameSession& live, Hand hand, int duration,
+                              std::optional<glm::ivec3> brushedBlock) {
+        HoldItem(hand);
+        const auto actor = player.Actor();
+        const auto& item = actor.get<HeldItem>();
+        const bool spear = item.name.ends_with("_spear");
+        actor.emplace_or_replace<StartUseRequest>(
+            UsingItem{item, player.TickCount(), duration, spear, brushedBlock});
+        Run(startUse);
+        Log("item", "started using {}", item.name);
         player.BeginItemUse();
-        UpdateHeldItemMovement(true, held.name, live);
-    }
-
-    void Player::StopHeldItemUse() {
-        usingItem = false;
-        useConsumed = false;
-        useWasHeld = false;
-        useRestartBlocked = false;
-        repeatAirUse = false;
-        useStartTick = 0;
-        useDuration = 0;
-        useItemName.clear();
-        brushingBlock.reset();
-        player.SetItemSlow(false);
-        player.SetFovItemUse(false, false);
-    }
-
-    void Player::ReconcileHeldItemUse(const ui::HudItem& held, GameSession* live) {
-        // For the ordinary supported use-item classes, the matched client's
-        // relevant-user-data comparison returns true and its continuity check
-        // explicitly excludes aux/durability. Count changes refresh the copied
-        // stack; only an empty stack cancels it.
-        if ((usingItem || useConsumed || repeatAirUse) &&
-            (held.Empty() || held.name != useItemName ||
-             (!useItemOffhand && hudState.selectedSlot != useItemSlot) || offhandUse != useItemOffhand)) {
-            if (live && brushingBlock)
-                live->bedrockPlayer.EndItemUseOn();
-            StopHeldItemUse();
+        if (spear) {
+            const auto& state = player.State();
+            sounds.PlayNamed("item.spear.use", {state.x, state.y, state.z}, 1.0f, 1.0f);
         }
+        SlowForItemUse(&live);
+    }
+
+    void Player::StopItemUse() {
+        player.Actor().emplace_or_replace<EndUseRequest>(EndUseRequest::Cancel);
+        Run(endUse);
+        SlowForItemUse(nullptr);
+    }
+
+    void Player::ReleaseItemUse(GameSession& live) {
+        player.Actor().emplace_or_replace<EndUseRequest>(EndUseRequest::Release);
+        EndUse(&live);
+        SlowForItemUse(&live);
+    }
+
+    void Player::EndUse(GameSession* live) {
+        const auto* request = player.Actor().try_get<EndUseRequest>();
+        if (!request)
+            return;
+        const auto* use = ItemInUse();
+        if (use && live) {
+            if (use->brushedBlock)
+                live->Actions().EndItemUseOn();
+            if (*request == EndUseRequest::Release) {
+                live->Actions().SendReleaseItem(EyeOf(camera).data());
+                if (use->item.name == "minecraft:trident")
+                    player.ReleaseTrident(live->HeldItemEnchantLevel(30), RainingOnPlayer(*live));
+            }
+            if (*request == EndUseRequest::Complete)
+                Log("item", "finished using {} after {} ticks", use->item.name, HeldItemUseTicks());
+        }
+        Run(endUse);
     }
 
     bool Player::RainingOnPlayer(GameSession& live) const {
@@ -597,16 +654,5 @@ namespace perlin::interaction {
         if (!tints.Ready() || !tints.Climate(tints.NameForId(level.GetBiome(x, y, z)), temperature, downfall))
             return false;
         return downfall > 0.0f && temperature > 0.15f;
-    }
-
-    void Player::ReleaseHeldItem(GameSession* live, const ui::HudItem& held, const float eye[3]) {
-        if (live && brushingBlock)
-            live->bedrockPlayer.EndItemUseOn();
-        StopHeldItemUse();
-        if (!live)
-            return;
-        live->Actions().SendReleaseItem(eye);
-        if (held.name == "minecraft:trident")
-            player.ReleaseTrident(live->HeldItemEnchantLevel(30), RainingOnPlayer(*live));
     }
 }

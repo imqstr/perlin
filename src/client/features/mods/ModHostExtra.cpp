@@ -1,10 +1,10 @@
-#include "client/features/mods/ModsInternal.hpp"
+#include "client/systems/resources/ServerBlocks.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 
 #include "client/features/mods/ModHostGpu.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/ui/HudRenderers.hpp"
-#include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/Strings.hpp"
 
@@ -39,50 +39,13 @@ namespace perlin {
                     return false;
             return true;
         }
-        int GuessMaxStack(const std::string& id, int durability) {
-            if (durability > 0)
-                return 1;
-            const std::string n = std::string(str::StripNamespace(id));
-            static const std::set<std::string> sixteen = {"ender_pearl", "snowball",     "egg",
-                                                          "bucket",      "honey_bottle", "armor_stand",
-                                                          "banner",      "oak_sign"};
-            static const std::set<std::string> single = {"potion",
-                                                         "splash_potion",
-                                                         "lingering_potion",
-                                                         "saddle",
-                                                         "cake",
-                                                         "minecart",
-                                                         "chest_minecart",
-                                                         "hopper_minecart",
-                                                         "tnt_minecart",
-                                                         "furnace_minecart",
-                                                         "totem_of_undying",
-                                                         "writable_book",
-                                                         "bed",
-                                                         "water_bucket",
-                                                         "lava_bucket",
-                                                         "milk_bucket",
-                                                         "powder_snow_bucket",
-                                                         "mushroom_stew",
-                                                         "rabbit_stew",
-                                                         "beetroot_soup",
-                                                         "suspicious_stew"};
-            if (sixteen.contains(n) || n.ends_with("_sign") || n.ends_with("_banner") ||
-                n.ends_with("_hanging_sign"))
-                return 16;
-            if (single.contains(n) || n.ends_with("_boat") || n.ends_with("_bed") || n.ends_with("_bucket") ||
-                n.starts_with("music_disc"))
-                return 1;
-            return 64;
-        }
-
     }
 
     void ModHost::SetupModExtra() {
         using abi::Op;
         RegisterModGpuOps(deps.gpuHub, scope);
 
-        scope.Register(Op::ItemInfo, [](CallContext&, abi::Reader& r, abi::Writer& w) {
+        scope.Register(Op::ItemInfo, [this](CallContext&, abi::Reader& r, abi::Writer& w) {
             const std::string name = r.str();
             if (!r.Ok() || name.empty() || name.size() > 128)
                 return Status::BadArguments;
@@ -91,8 +54,10 @@ namespace perlin {
             info.found = true;
             info.name = id;
             info.displayName = ui::UiAssets::Instance().ItemName(id, 0);
-            info.maxDurability = ui::MaxDurability(id);
-            info.maxStack = GuessMaxStack(id, info.maxDurability);
+            const auto rules = ServerBlocks::Instance().ItemRules(id);
+            const auto& version = modLive ? modLive->Rules() : session::bedrockRules;
+            info.maxDurability = version.maxDurability(rules);
+            info.maxStack = rules.maxStack;
             w.write(info);
             return Status::Ok;
         });
@@ -124,7 +89,7 @@ namespace perlin {
                 }
                 ModExtra::Overlay o;
                 o.forever = d.ticks == 0;
-                o.until = Clock::now() + std::chrono::milliseconds(std::clamp(d.ticks, 0, 72000) * 50);
+                o.until = Clock::now() + mods::kHostTick * std::clamp(d.ticks, 0, mods::kMaxOverlayTicks);
                 o.data = std::move(d);
                 modExtra.overlays[key] = std::move(o);
             }
@@ -189,11 +154,11 @@ namespace perlin {
         scope.Register(Op::ConnectionStats, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             abi::ConnectionStatsData d;
             if (modLive) {
-                d.connected = modLive->GetState() == GameSession::State::InGame;
-                d.packetsIn = modLive->PacketsReceived();
-                d.packetsOut = modLive->PacketsSent();
-                d.bytesIn = modLive->BytesReceived();
-                d.bytesOut = modLive->BytesSent();
+                d.connected = modLive->Connection().InGame();
+                d.packetsIn = modLive->Stats().ReceiveTotals().packets;
+                d.packetsOut = modLive->Stats().txPackets;
+                d.bytesIn = modLive->Stats().ReceiveTotals().bytes;
+                d.bytesOut = modLive->Stats().txBytes;
             }
             d.address = d.connected ? deps.options.server : std::string();
             d.pingMs = modExtra.pingMs.load();
@@ -523,15 +488,16 @@ namespace perlin {
         if (!join.empty())
             deps.joinServer(join);
 
-        const bool connected = live && live->GetState() == GameSession::State::InGame;
+        const bool connected = live && live->Connection().InGame();
         // Measure the active session, not a second probe to an address
         // which might actually be a NetherNet server, Realm or transfer target.
-        modExtra.pingMs.store(connected ? live->TransportPingMs() : -1.0f);
+        modExtra.pingMs.store(connected ? live->Stats().transportPingMs.load(std::memory_order_relaxed)
+                                        : -1.0f);
 
         if (live && now - modExtra.rateAt >= std::chrono::seconds(1)) {
             const double seconds = std::chrono::duration<double>(now - modExtra.rateAt).count();
-            const uint64_t in = live->PacketsReceived(), out = live->PacketsSent(),
-                           bin = live->BytesReceived(), bout = live->BytesSent();
+            const uint64_t in = live->Stats().ReceiveTotals().packets, out = live->Stats().txPackets,
+                           bin = live->Stats().ReceiveTotals().bytes, bout = live->Stats().txBytes;
             if (modExtra.rateAt.time_since_epoch().count() != 0 && seconds < 5.0) {
                 modExtra.perSecond[0] =
                     static_cast<float>(static_cast<double>(in - modExtra.rateIn) / seconds);

@@ -13,5 +13,5 @@ namespace perlin::ui {
         uint32_t revision = 0;
     };
 
-    void SyncFontTexture(RenderContext& renderer, const McFont& font, FontTexture& texture, bool premultiply);
+    void SyncFontTexture(RenderContext& renderer, const McFont& font, FontTexture& texture);
 }

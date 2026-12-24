@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,9 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ("block_states.json", "block_versions.json")
 RELEASE_FILES = ("manifest.json", "protocol.json", *ASSETS)
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?"
-CMAKE = Path("cmake/PerlinProtocol.cmake")
-TRANSPORT = Path("src/network/Transport.hpp")
 SPECS = Path("tools/protogen/specs")
+VERSIONS = SPECS / "versions.json"
 BLOCKS = Path("resources/data/blocks")
 
 
@@ -83,23 +83,26 @@ def download(tag, folder):
 
 
 def configuration(root):
-    cmake = (root / CMAKE).read_text()
-    transport = (root / TRANSPORT).read_text()
-    version = re.search(r'kBedrockVersion = "(' + VERSION + r')"', transport)[1]
-    protocol = int(re.search(r"kBedrockProtocol = (\d+);", transport)[1])
-    legacy = [
-        (int(number), game) for number, game in
-        (entry.split("=", 1) for entry in re.search(r"set\(PERLIN_PROTOCOL_LEGACY ([^)]+)\)", cmake)[1].split())
-    ]
-    if f"set(PERLIN_PROTOCOL_VERSION {protocol})" not in cmake:
-        raise ValueError("CMake and Transport.hpp disagree on the current Bedrock protocol")
-    if f"bedrock-{version}.json" not in cmake:
-        raise ValueError("CMake and Transport.hpp disagree on the current Bedrock schema")
-    previous_protocol = int(re.search(r"kPreviousBedrockProtocol = (\d+);", transport)[1])
-    previous_version = re.search(r'kPreviousBedrockVersion = "(' + VERSION + r')"', transport)[1]
-    if max(legacy) != (previous_protocol, previous_version):
-        raise ValueError("CMake and Transport.hpp disagree on the previous Bedrock protocol")
-    return version, protocol, legacy
+    versions = json.loads((root / VERSIONS).read_text())
+    return versions["version"], versions["protocol"], [(old["protocol"], old["version"]) for old in versions["legacy"]]
+
+
+def write_specs(root, folder, release, current, newer):
+    """Lay out the specs that the release leaves behind in an empty folder."""
+    version, protocol, legacy = configuration(root)
+    (folder / "legacy").mkdir(parents=True)
+    for _, game in legacy:
+        name = f"bedrock-{game}.json"
+        (folder / "legacy" / name).write_bytes((root / SPECS / "legacy" / name).read_bytes())
+    if newer:
+        name = f"bedrock-{version}.json"
+        (folder / "legacy" / name).write_bytes((root / SPECS / name).read_bytes())
+        legacy = [*legacy, (protocol, version)]
+    (folder / f"bedrock-{release.version}.json").write_bytes(current.read_bytes())
+    entries = ",\n".join(f'    {json.dumps({"protocol": number, "version": game})}' for number, game in legacy)
+    (folder / VERSIONS.name).write_text(
+        f'{{\n  "protocol": {release.protocol},\n  "version": "{release.version}",\n  "legacy": [\n{entries}\n  ]\n}}\n')
+    return [number for number, _ in legacy]
 
 
 def changed(before, after):
@@ -148,8 +151,7 @@ def handler_report(root, spec, packets, before, after):
     if not packets:
         return ["No packet was flagged by the schema comparison."]
     generator = load_generator(root)
-    overrides = json.loads((root / SPECS / "overrides.json").read_bytes())
-    registry = generator.generate(json.loads(spec.read_bytes()), overrides).registry
+    registry = generator.generate(json.loads(spec.read_bytes())).registry
     classes = {packet_id: cpp_class for packet_id, _, cpp_class, _, _ in registry}
     candidates = {}
     for name in packets:
@@ -171,21 +173,12 @@ def handler_report(root, spec, packets, before, after):
     return lines
 
 
-def generate(root, output, current, version, protocol, legacy):
-    cmake = (root / CMAKE).read_text()
-    parts = re.search(r"set\(PERLIN_PROTOCOL_CODEC_COUNT (\d+)\)", cmake)[1]
-    legacy_parts = re.search(r"set\(PERLIN_PROTOCOL_LEGACY_PARTS (\d+)\)", cmake)[1]
-    args = [
-        sys.executable, "-B", str(root / "tools/protogen/protogen.py"),
-        "--spec", str(current), "--overrides", str(root / SPECS / "overrides.json"),
-        "--out", str(output), "--parts", parts, "--legacy-parts", legacy_parts,
-        "--version", str(protocol), "--namespace", f"proto{protocol}",
-    ]
-    for number, schema in legacy:
-        args.extend(("--legacy", f"{number}={schema}"))
-    result = subprocess.run(args, cwd=root, text=True, capture_output=True)
+def generate(root, specs, output):
+    result = subprocess.run(
+        [sys.executable, "-B", str(root / "tools/protogen/protogen.py"), "--specs", str(specs), "--out", str(output)],
+        cwd=root, text=True, capture_output=True)
     if result.returncode:
-        raise ValueError(f"codec generation for Bedrock {version} failed:\n{result.stderr}")
+        raise ValueError(f"codec generation failed:\n{result.stderr}")
     return result.stdout.strip()
 
 
@@ -275,43 +268,17 @@ def prepare(root, release, baseline, spec=None, write=False, output=None):
     current = spec or old
     if (newer and not version_changed) or (version_changed and (root / SPECS / f"bedrock-{release.version}.json").exists()):
         raise ValueError("new protocol must have a distinct version and schema path")
-    legacy_inputs = [(num, root / SPECS / "legacy" / f"bedrock-{ver}.json") for num, ver in legacy]
-    if newer:
-        legacy_inputs.append((protocol, old))
-    validate_palettes(release, (num for num, _ in legacy_inputs))
-
     with tempfile.TemporaryDirectory(prefix="perlin-codecs-") as temp:
-        result = generate(root, output or Path(temp), current, release.version, release.protocol, legacy_inputs)
+        specs = Path(temp) / "specs"
+        validate_palettes(release, write_specs(root, specs, release, current, newer))
+        result = generate(root, specs, output or Path(temp) / "codecs")
+        if write and version_changed:
+            shutil.rmtree(root / SPECS)
+            shutil.copytree(specs, root / SPECS)
     report += ["## Codec generation", "", "```text", result, "```", ""]
     report.append("Run the protocol and BDS smoke tests before claiming compatibility.")
 
     if write:
-        if version_changed:
-            if newer:
-                (root / SPECS / "legacy" / old.name).write_bytes(old.read_bytes())
-            (root / SPECS / f"bedrock-{release.version}.json").write_bytes(current.read_bytes())
-            cmake_path = root / CMAKE
-            cmake = cmake_path.read_text()
-            cmake = cmake.replace(f"bedrock-{version}.json", f"bedrock-{release.version}.json")
-            cmake = cmake.replace(f"set(PERLIN_PROTOCOL_VERSION {protocol})",
-                                  f"set(PERLIN_PROTOCOL_VERSION {release.protocol})", 1)
-            if newer:
-                cmake = re.sub(r"(set\(PERLIN_PROTOCOL_LEGACY [^)]+)\)", rf"\g<1> {protocol}={version})", cmake, count=1)
-            cmake_path.write_text(cmake)
-            transport_path = root / TRANSPORT
-            transport = transport_path.read_text()
-            transport = transport.replace(f"kBedrockProtocol = {protocol};",
-                                          f"kBedrockProtocol = {release.protocol};", 1)
-            transport = transport.replace(f'kBedrockVersion = "{version}";',
-                                          f'kBedrockVersion = "{release.version}";', 1)
-            if newer:
-                previous_protocol, previous_version = max(legacy)
-                transport = transport.replace(f"kPreviousBedrockProtocol = {previous_protocol};",
-                                              f"kPreviousBedrockProtocol = {protocol};", 1)
-                transport = transport.replace(f'kPreviousBedrockVersion = "{previous_version}";',
-                                              f'kPreviousBedrockVersion = "{version}";', 1)
-            transport_path.write_text(transport)
-            old.unlink()
         for name in asset_changes:
             (root / BLOCKS / name).write_bytes(release.assets[name])
     return ("ready" if version_changed or asset_changes else "unchanged"), "\n".join(report) + "\n"

@@ -1,12 +1,63 @@
 #pragma once
 #include "protocol/Types.hpp"
+#include <string_view>
 
 namespace perlin::inventory {
 
-    inline constexpr int kArmor0 = 36, kOffhand = 40, kCraft0 = 41, kOutput = 45, kCursor = 46, kWork0 = 47,
-                         kPlayerSlots = 56, kHorse0 = 56, kHorseCount = 17, kChest0 = 73, kChestCount = 54,
-                         kMaxContainerSlots = 1024, kStackRequestSlots = 256,
-                         kTotal = kChest0 + kMaxContainerSlots;
+    inline constexpr int kHotbarCount = 9;
+    inline constexpr int kMainCount = 27;
+    inline constexpr int kInventoryCount = kHotbarCount + kMainCount;
+    inline constexpr int kArmor0 = kInventoryCount;
+    inline constexpr int kOffhand = 40;
+    inline constexpr int kCraft0 = 41;
+    inline constexpr int kOutput = 45;
+    inline constexpr int kCursor = 46;
+    inline constexpr int kWork0 = 47;
+    inline constexpr int kPlayerSlots = 56;
+    inline constexpr int kExtraCount = kPlayerSlots - kInventoryCount;
+
+    inline constexpr int kHorse0 = kPlayerSlots;
+    inline constexpr int kHorseCount = 17;
+    inline constexpr int kHorseEquipmentCount = 2;
+    inline constexpr int kChest0 = kHorse0 + kHorseCount;
+    inline constexpr int kChestCount = 54;
+    inline constexpr int kMaxContainerSlots = 1024;
+    inline constexpr int kStackRequestSlots = 256;
+    inline constexpr int kTotal = kChest0 + kMaxContainerSlots;
+
+    // Bedrock numbers both crafting grids in the UI container. Stack
+    // requests and legacy transactions use the same offsets.
+    inline constexpr int kPersonalGridSlot = 28;
+    inline constexpr int kWorkbenchGridSlot = 32;
+    inline constexpr int kCreatedItemSlot = 50;
+
+    constexpr bool IsCraftAddr(int address) {
+        return (address >= kCraft0 && address < kOutput) || (address >= kWork0 && address < kPlayerSlots);
+    }
+
+    constexpr int CraftingInputAddress(int slot) {
+        constexpr int workbenchCells = kPlayerSlots - kWork0;
+        if (slot >= kPersonalGridSlot && slot < kWorkbenchGridSlot)
+            return kCraft0 + slot - kPersonalGridSlot;
+        if (slot >= kWorkbenchGridSlot && slot < kWorkbenchGridSlot + workbenchCells)
+            return kWork0 + slot - kWorkbenchGridSlot;
+        return -1;
+    }
+
+    inline proto::StackRequestSlotInfo OutputSource(const proto::ItemStackRequest& request,
+                                                    std::string_view serverBrand) {
+        using C = proto::ContainerSlotType;
+        using A = proto::ItemStackRequestActionsEntryTypeId;
+        // Perlite validates slot 50 against the action that produced it. Other Bedrock
+        // servers use the shared created-item container for both kinds of output.
+        const bool recipe = !request.actions.empty() && request.actions.front().typeId == A::CraftRecipe;
+        proto::StackRequestSlotInfo source;
+        source.slotType.containerId =
+            recipe && serverBrand == "Perlite" ? C::CraftingOutput : C::CreativeOutput;
+        source.slot = kCreatedItemSlot;
+        source.stackId = request.requestId;
+        return source;
+    }
 
     struct ContainerState {
         bool chestOpen = false;
@@ -15,25 +66,32 @@ namespace perlin::inventory {
         int chestSlots = kChestCount;
     };
 
+    // A single slot update establishes a lower bound, not the size of the whole window.
+    constexpr int PendingSlotCount(int current, int received, bool whole, bool furnace) {
+        if (furnace || received <= 0)
+            return current;
+        return whole || received > current ? received : current;
+    }
+
     constexpr int ResponseAddress(proto::ContainerSlotType type, int slot, const ContainerState& state) {
         using C = proto::ContainerSlotType;
-        if (slot < 0 || slot > 255)
+        if (slot < 0 || slot >= kStackRequestSlots)
             return -1;
         switch (type) {
         case C::HotbarAndInventory:
-            return slot < 36 ? slot : -1;
+            return slot < kInventoryCount ? slot : -1;
         case C::Hotbar:
-            return slot < 9 ? slot : -1;
+            return slot < kHotbarCount ? slot : -1;
         case C::Inventory:
-            return slot < 27 ? slot + 9 : (slot < 36 ? slot : -1);
+            if (slot < kMainCount)
+                return slot + kHotbarCount;
+            return slot < kInventoryCount ? slot : -1;
         case C::Armor:
             return slot < 4 ? kArmor0 + slot : -1;
         case C::Offhand:
             return slot <= 1 ? kOffhand : -1;
         case C::CraftingInput:
-            if (slot >= 28 && slot <= 31)
-                return kCraft0 + slot - 28;
-            return slot >= 32 && slot <= 40 ? kWork0 + slot - 32 : -1;
+            return CraftingInputAddress(slot);
         case C::CraftingOutput:
         case C::CreativeOutput:
             return kOutput;
@@ -48,10 +106,10 @@ namespace perlin::inventory {
         case C::FurnaceOutput:
             return state.furnaceKind >= 0 && slot == 2 ? kChest0 + 2 : -1;
         case C::HorseEquip:
-            return state.horseOpen && slot < 2 ? kHorse0 + slot : -1;
+            return state.horseOpen && slot < kHorseEquipmentCount ? kHorse0 + slot : -1;
         case C::Container:
             if (state.horseOpen)
-                return slot < kHorseCount - 2 ? kHorse0 + 2 + slot : -1;
+                return slot < kHorseCount - kHorseEquipmentCount ? kHorse0 + kHorseEquipmentCount + slot : -1;
             [[fallthrough]];
         case C::Shulker:
         case C::Barrel:

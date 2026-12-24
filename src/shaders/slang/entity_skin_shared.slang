@@ -93,9 +93,17 @@ void skinVertex(uint i, PushData push)
             {
                 n = n * rsqrt(len);
                 float3 r = push.rot0.xyz * n.x + push.rot1.xyz * n.y + push.rot2.xyz * n.z;
-                float3 l0 = normalize(float3(0.2f, 1.0f, -0.7f));
-                float3 l1 = normalize(float3(-0.2f, 1.0f, 0.7f));
-                lit = min(1.0f, (max(0.0f, dot(r, l0)) + max(0.0f, dot(r, l1))) * 0.6f + 0.4f);
+                if (push.light.w > 1.5f)
+                {
+                    r = normalize(r);
+                    lit = 0.45f + 0.275f * (1.0f + r.y) - 0.1f * r.x * r.x + 0.1f * r.z * r.z;
+                }
+                else
+                {
+                    float3 l0 = normalize(float3(0.2f, 1.0f, -0.7f));
+                    float3 l1 = normalize(float3(-0.2f, 1.0f, 0.7f));
+                    lit = min(1.0f, (max(0.0f, dot(r, l0)) + max(0.0f, dot(r, l1))) * 0.6f + 0.4f);
+                }
             }
         }
         color = push.light.rgb * lit * push.tint.rgb;

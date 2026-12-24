@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -11,8 +12,8 @@ namespace perlin::jshader::glsl {
 
     bool IsIdStart(char c);
     bool IsIdChar(char c);
-    std::vector<Tok> Lex(const std::string& s);
-    std::string Join(const std::vector<Tok>& t, size_t a, size_t b);
+    std::vector<Tok> Lex(const std::string& source);
+    std::string Join(const std::vector<Tok>& tokens, size_t first, size_t end);
     bool IsOpaqueType(const std::string& t);
     bool IsType(const std::string& t);
     bool IsQualifier(const std::string& t);

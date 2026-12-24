@@ -1,12 +1,17 @@
 #include "client/systems/mods/ModInternal.hpp"
 #include <algorithm>
 #include <array>
-#include <span>
+#include <utility>
+#include <vector>
 
 namespace perlin::mods {
     namespace {
         using abi::Op;
         using abi::Status;
+        constexpr size_t kMaxReadRequestBytes = 1u << 20;
+        constexpr size_t kMaxReadReplyBytes = 4u << 20;
+        constexpr size_t kReadResultHeaderBytes = sizeof(Status) + sizeof(uint32_t);
+
         constexpr std::array reads{Op::ApiInfo,
                                    Op::Capabilities,
                                    Op::Meta,
@@ -129,7 +134,7 @@ namespace perlin::mods {
             if (r.Remaining() > limit)
                 return false;
             const uint32_t count = r.get<uint32_t>();
-            if (!r.Ok() || count > 64)
+            if (!r.Ok() || count > kMaxBatchCalls)
                 return false;
             calls.reserve(count);
             for (uint32_t i = 0; i < count; ++i) {
@@ -147,10 +152,10 @@ namespace perlin::mods {
     void ModManager::RegisterBatchOps() {
         Register(Op::BatchRead, [this](CallContext& ctx, abi::Reader& r, abi::Writer& w) {
             std::vector<abi::HostBatchCall> calls;
-            if (!ReadEnvelope(r, calls, 1u << 20))
+            if (!ReadEnvelope(r, calls, kMaxReadRequestBytes))
                 return Status::BadArguments;
             // Account for the status and byte-array length of every result first.
-            size_t remaining = (4u << 20) - 4 - 8 * calls.size();
+            size_t remaining = kMaxReadReplyBytes - sizeof(uint32_t) - kReadResultHeaderBytes * calls.size();
             w.put<uint32_t>(static_cast<uint32_t>(calls.size()));
             for (auto& call : calls) {
                 const auto op = static_cast<Op>(call.operation);

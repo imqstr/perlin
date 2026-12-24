@@ -10,6 +10,7 @@ UNIFORMS_BEGIN
     vec4 u_fogSky;
     vec4 u_modulator;
     vec4 u_textureInfo;
+    vec4 u_atlasGrid; // tiles per side of a layer, its reciprocal, tiles per layer
     vec4 u_chunk;
     vec4 u_cloudOffset;
     vec4 u_cloudColor;

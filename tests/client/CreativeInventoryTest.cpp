@@ -1,0 +1,386 @@
+#include "ScreenFixture.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "SelfTestGlobals.hpp"
+#include "ScreenFixture.hpp"
+#include "client/screen/screens/inventory/CreativeScreen.hpp"
+#include "client/screen/screens/inventory/InventoryScreen.hpp"
+#include "client/systems/input/InputManager.hpp"
+#include "client/systems/multiplayer/HudItemConvert.hpp"
+#include "client/systems/multiplayer/ItemNbtInfo.hpp"
+#include "client/ui/ChatLog.hpp"
+#include "client/ui/Hud.hpp"
+
+#include <gtest/gtest.h>
+#include <algorithm>
+#include <chrono>
+#include <set>
+#include <string_view>
+
+namespace {
+    using namespace perlin;
+
+    proto::ItemLegacy Item(int32_t id, std::string_view label = {}, uint8_t damage = 0) {
+        proto::ItemLegacy item;
+        item.networkId = id;
+        item.count = id == 0 ? 0 : 1;
+        proto::ItemExtraDataWithoutBlockingTick extra;
+        if (!label.empty()) {
+            extra.hasNbt = proto::ItemExtraDataWithoutBlockingTickHasNbt::True;
+            extra.nbt.emplace();
+            extra.nbt->version = 1;
+            auto& bytes = extra.nbt->nbt.bytes;
+            bytes = {10,     0,
+                     0,      3,
+                     6,      0,
+                     'D',    'a',
+                     'm',    'a',
+                     'g',    'e',
+                     damage, 0,
+                     0,      0,
+                     10,     7,
+                     0,      'd',
+                     'i',    's',
+                     'p',    'l',
+                     'a',    'y',
+                     8,      4,
+                     0,      'N',
+                     'a',    'm',
+                     'e',    static_cast<uint8_t>(label.size()),
+                     0};
+            bytes.insert(bytes.end(), label.begin(), label.end());
+            bytes.insert(bytes.end(), {0, 0});
+            extra.canPlaceOn = {"minecraft:stone"};
+            extra.canDestroy = {"minecraft:dirt"};
+        }
+        item.extra = std::move(extra);
+        return item;
+    }
+
+    proto::CreativeContentPacket Catalog() {
+        proto::CreativeContentPacket packet;
+        const auto group = [&](int category, std::string name, proto::ItemLegacy icon = Item(0)) {
+            proto::CreativeContentPacketGroupsEntry value;
+            value.category = static_cast<decltype(value.category)>(category);
+            value.name = std::move(name);
+            value.iconItem = std::move(icon);
+            packet.groups.push_back(std::move(value));
+        };
+        group(1, "test.blocks", Item(10, "Header icon", 7));
+        group(2, "");
+        group(1, "");
+        group(1, "test.colors", Item(12));
+        group(3, "test.equipment", Item(14));
+        const auto entry = [&](uint32_t id, uint32_t groupIndex, proto::ItemLegacy item) {
+            packet.items.push_back({id, std::move(item), groupIndex});
+        };
+        entry(5003, 3, Item(12));
+        entry(7001, 0, Item(10, "Variant A", 4));
+        entry(91, 2, Item(14)); // Deliberately assigned by the server to Construction.
+        entry(990, 1, Item(11));
+        entry(41, 0, Item(10, "Variant B", 12));
+        entry(703, 3, Item(13));
+        entry(8000, 4, Item(14));
+        entry(42, 0xffffffffu, Item(11));
+        return packet;
+    }
+
+    struct Rig {
+        Options options;
+        Input input;
+        InputManager inputManager{input, options};
+        screen::Manager screens;
+        ui::ChatLog chat;
+        ui::HudState hudState;
+        bool advanced = false;
+        screen::Host host{screens,
+                          input,
+                          inputManager,
+                          options,
+                          [](bool) {},
+                          [] {
+                              return std::vector<std::string>{};
+                          },
+                          chat,
+                          hudState,
+                          [](int, bool, bool) {
+                              return false;
+                          },
+                          advanced};
+        screen::InventoryScreen& inventory = screens.Emplace<screen::InventoryScreen>(
+            screen::Id::Inventory, screen::Traits{true}, host, test::G().uiAssets);
+        test::UiRenderer renderer;
+        ui::Hud hud;
+        bedrock::GameSession session;
+        std::vector<proto::ItemStackRequest> requests;
+        std::vector<proto::TransactionUseItem> uses;
+        size_t sends = 0;
+        bool encoded = true;
+        bool decoded = true;
+
+        explicit Rig(int protocol) {
+            options.guiScale = 1;
+            hudState.mode = ui::GameMode::Creative;
+            session.BeginReplayMode("creative-inventory", 7, protocol);
+            session.Observers().SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
+                ++sends;
+                net::ReadStream stream(body.data(), body.size());
+                if (id == proto::ItemStackRequestPacket::kId) {
+                    proto::ItemStackRequestPacket packet;
+                    decoded &= proto::Read(stream, packet) && stream.remaining() == 0;
+                    requests.insert(requests.end(), packet.requests.begin(), packet.requests.end());
+                } else if (id == proto::InventoryTransactionPacket::kId) {
+                    proto::InventoryTransactionPacket packet;
+                    decoded &= proto::Read(stream, packet) && stream.remaining() == 0;
+                    if (const auto* use =
+                            std::get_if<proto::TransactionUseItem>(&packet.transaction.transactionData))
+                        uses.push_back(*use);
+                }
+            });
+            proto::ItemRegistryPacket registry;
+            int16_t id = 10;
+            for (const char* name : {"minecraft:stone", "minecraft:oak_planks", "minecraft:red_wool",
+                                     "minecraft:blue_wool", "minecraft:diamond_sword"}) {
+                proto::ItemstatesEntry entry;
+                entry.name = name;
+                entry.runtimeId = id++;
+                registry.itemstates.push_back(std::move(entry));
+            }
+            Inject(registry);
+            hud.Overlay().Initialize(renderer);
+            screens.Open(inventory);
+            inventory.openedAt = screen::InventoryScreen::Clock::now() - std::chrono::seconds(1);
+        }
+
+        ~Rig() {
+            session.Observers().SetSentTap({});
+            hud.Overlay().Shutdown();
+        }
+
+        template <class Packet> void Inject(const Packet& packet) {
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
+            std::vector<uint8_t> body;
+            const bool ok = net::EncodeChecked(packet, body);
+            encoded &= ok;
+            if (ok)
+                session.InjectIncoming(Packet::kId, body);
+        }
+
+        void AckLatest() {
+            if (requests.empty())
+                return;
+            proto::ItemStackResponsePacket p;
+            proto::ItemStackResponsesEntry response;
+            response.status = proto::ItemStackResponsesEntryStatus::Ok;
+            response.requestId = requests.back().requestId;
+            response.containers.emplace();
+            p.responses.push_back(response);
+            Inject(p);
+        }
+
+        void Update() {
+            screen::Frame frame{hud, &session, 640, 480};
+            inventory.Update(frame);
+        }
+
+        void Click(int slot, int button = Mouse::Left) {
+            constexpr int px = (640 - ui::kCreativeW) / 2, py = (480 - ui::kCreativeH) / 2;
+            input.OnMouseMove(static_cast<float>(px + 8 + (slot % 9) * 18 + 9),
+                              static_cast<float>(py + 17 + (slot / 9) * 18 + 9));
+            Update();
+            input.OnMouseDown(button);
+            Update();
+            input.OnMouseUp(button);
+            Update();
+            Update();
+        }
+    };
+
+    void FindImages(const std::vector<ui::SceneNode>& nodes, std::vector<std::string>& tabs,
+                    std::vector<std::string>& images) {
+        for (const auto& node : nodes) {
+            if (node.kind == ui::SceneNode::Image) {
+                images.push_back(node.src);
+                if (node.cls == "ticon")
+                    tabs.push_back(node.src);
+            }
+            FindImages(node.children, tabs, images);
+        }
+    }
+}
+
+namespace perlin::test {
+    TEST(CreativeInventory, OffhandSlotFollowsTheVersion) {
+        ui::JavaCreativeView view;
+        view.tab = 11;
+        view.offhand.name = "minecraft:shield";
+        view.offhand.count = 1;
+        const ui::SceneTarget offhand = ui::SlotRef{ui::SlotPart::Offhand};
+        const auto legacy = ui::BuildJavaCreativeScreen(view, {}, 640, 480);
+        EXPECT_EQ(std::ranges::find(legacy.scene.nodes, offhand, &ui::SceneNode::target),
+                  legacy.scene.nodes.end())
+            << "1.8.9 has no creative offhand";
+
+        view.hasOffhand = true;
+        const auto modern = ui::BuildJavaCreativeScreen(view, {}, 640, 480);
+        const auto slot = std::ranges::find(modern.scene.nodes, offhand, &ui::SceneNode::target);
+        EXPECT_NE(slot, modern.scene.nodes.end()) << "creative inventory draws the equipped shield";
+        EXPECT_NE(std::ranges::find(slot->children, view.offhand.Key(), &ui::SceneNode::key),
+                  slot->children.end());
+
+        view.tab = 0;
+        view.slots[0] = view.offhand;
+        view.hovered = {"scroll", {}};
+        EXPECT_FALSE(ui::SceneHasId(ui::BuildJavaCreativeScreen(view, {}, 640, 480), "tip"))
+            << "the scroll bar does not show the first hotbar item";
+        view.hovered = {{}, ui::SlotRef{ui::SlotPart::Inventory, 0}};
+        EXPECT_TRUE(ui::SceneHasId(ui::BuildJavaCreativeScreen(view, {}, 640, 480), "tip"))
+            << "the first hotbar slot shows its item";
+    }
+
+    TEST(CreativeInventory, CatalogKeepsGroupsAndMetadata) {
+        for (int protocol : {944, 2193, kBedrockProtocol}) {
+            Rig rig(protocol);
+            const auto packet = Catalog();
+            rig.Inject(packet);
+            EXPECT_TRUE(rig.encoded)
+                << "the creative registry/catalog fixtures fully encode for the selected profile";
+            const auto catalog = rig.session.Carried().creative;
+            ASSERT_EQ(catalog.items.size(), 8)
+                << "received creative catalog retains group order, entry order and original network IDs";
+            ASSERT_EQ(catalog.groups.size(), 5);
+            EXPECT_EQ(catalog.items[0].entryId, 5003);
+            EXPECT_EQ(catalog.items[4].entryId, 41);
+            // Do not turn a decoder regression into an unchecked fixture
+            // access. Later profiles must still run and report their result.
+            if (catalog.items.size() != 8 || catalog.groups.size() != 5)
+                continue;
+            EXPECT_EQ(catalog.groups[0].icon.customName, "Header icon")
+                << "group icons and selectable entries retain their own NBT metadata";
+            EXPECT_EQ(catalog.groups[0].icon.damage, 7);
+            EXPECT_EQ(catalog.items[4].info.customName, "Variant B");
+            EXPECT_EQ(catalog.items[4].info.damage, 12);
+            EXPECT_EQ(catalog.items.back().group, -1)
+                << "the ungrouped wire sentinel does not alias a category or a group index";
+            const std::set<size_t> collapsed;
+            const auto cells = creative::Category(catalog, 1, collapsed);
+            EXPECT_EQ(cells, (std::vector<creative::Cell>{{0, creative::CellKind::CollapsedGroup},
+                                                          {2, creative::CellKind::Item},
+                                                          {3, creative::CellKind::CollapsedGroup}}))
+                << "the live catalog projects named and anonymous groups in server order";
+            rig.Update();
+            const size_t before = rig.sends;
+            rig.Click(0);
+            EXPECT_TRUE(rig.inventory.creative.expandedGroups.contains(0))
+                << "clicking a collapsed group expands the real inventory UI without an inventory request";
+            EXPECT_EQ(rig.sends, before);
+            EXPECT_TRUE(rig.session.Carried().inventory.cursor.Empty());
+            rig.Click(0);
+            EXPECT_FALSE(rig.inventory.creative.expandedGroups.contains(0))
+                << "clicking an expanded group collapses it without crafting its icon";
+            EXPECT_EQ(rig.sends, before);
+            rig.Click(0);
+            rig.Click(2, Mouse::Right);
+            EXPECT_TRUE(rig.decoded)
+                << "clicking a projected child sends its original noncontiguous creative entry ID";
+            ASSERT_EQ(rig.requests.size(), 1);
+            ASSERT_FALSE(rig.requests[0].actions.empty());
+            EXPECT_EQ(rig.requests[0].actions[0].typeId,
+                      proto::ItemStackRequestActionsEntryTypeId::CraftCreative);
+            EXPECT_EQ(rig.requests[0].actions[0].itemId, 41);
+            EXPECT_EQ(rig.session.Carried().inventory.cursor.customName, "Variant B")
+                << "creative selection installs the chosen metadata variant on the cursor";
+            EXPECT_EQ(rig.session.Carried().inventory.cursor.count, 1);
+            rig.AckLatest();
+            rig.session.Inventory().ClickSlot(0, false);
+            rig.AckLatest();
+            const float eye[]{0, 65, 0};
+            rig.session.Actions().SendUseItemInAir(eye, false);
+            EXPECT_TRUE(rig.decoded) << "the selected creative stack reaches a real use transaction";
+            EXPECT_EQ(rig.uses.size(), 1);
+            if (!rig.uses.empty()) {
+                const auto* raw =
+                    std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&rig.uses.back().heldItem.extra);
+                const auto* expected =
+                    std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&packet.items[4].item.extra);
+                ASSERT_TRUE(raw)
+                    << "creative selection preserves raw NBT and placement/destruction metadata into outgoing wire data";
+                ASSERT_TRUE(expected);
+                EXPECT_TRUE(raw->nbt);
+                EXPECT_TRUE(expected->nbt);
+                EXPECT_EQ(raw->nbt->nbt.bytes, expected->nbt->nbt.bytes);
+                EXPECT_EQ(raw->canPlaceOn, expected->canPlaceOn);
+                EXPECT_EQ(raw->canDestroy, expected->canDestroy);
+            }
+            auto malformed = net::Encode(packet);
+            malformed.pop_back();
+            const uint32_t version = rig.session.Carried().creative.version;
+            rig.session.InjectIncoming(packet.kId, malformed);
+            EXPECT_EQ(rig.session.Carried().creative.version, version)
+                << "a truncated creative packet cannot replace the catalog snapshot";
+            proto::CreativeContentPacket empty;
+            rig.Inject(empty);
+            rig.Update();
+            EXPECT_TRUE(rig.session.Carried().creative.items.empty())
+                << "catalog replacement drops obsolete entries and expansion indexes";
+            EXPECT_TRUE(rig.inventory.creative.expandedGroups.empty());
+        }
+    }
+
+    TEST(CreativeInventory, GroupsDrawTheirIndicators) {
+        const int previousProtocol = net::context::ProtocolSlot().load(std::memory_order_relaxed);
+        {
+            ui::CreativeView view;
+            view.tabPresent.fill(true);
+            view.grid[0].name = "minecraft:stone";
+            view.grid[0].count = 1;
+            view.gridKinds[0] = creative::CellKind::CollapsedGroup;
+            view.grid[1] = view.grid[0];
+            view.gridKinds[1] = creative::CellKind::ExpandedGroup;
+            view.grid[2] = view.grid[0];
+            view.gridKinds[2] = creative::CellKind::GroupItem;
+            const auto doc = ui::BuildCreativeScreen(view, {}, 640, 480);
+            std::vector<std::string> tabs, images;
+            FindImages(doc.scene.nodes, tabs, images);
+            EXPECT_EQ(tabs, (std::vector<std::string>{
+                                "textures/ui/icon_recipe_construction", "textures/ui/icon_recipe_equipment",
+                                "textures/ui/icon_recipe_item", "textures/ui/icon_recipe_nature",
+                                "textures/ui/magnifyingGlass", "textures/ui/inventory_icon"}))
+                << "actual tab scene uses fixed Bedrock composite textures in UI order";
+            for (const char* path :
+                 {"textures/ui/recipe_book_expand_icon", "textures/ui/recipe_book_collapse_icon"})
+                EXPECT_NE(std::ranges::find(images, path), images.end())
+                    << "actual group scene exposes the native expand/collapse indicator textures";
+            SCOPED_TRACE("creative group cells keep the uniform slot chrome without Bedrock bevels");
+
+            bool expandedTintOk = false;
+            bool childTintOk = false;
+            bool searchIconNativeSize = false;
+            const auto checkGeometry = [&](const auto& self,
+                                           const std::vector<ui::SceneNode>& nodes) -> void {
+                for (const auto& node : nodes) {
+                    if (node.kind == ui::SceneNode::Image) {
+                        EXPECT_NE(node.src, "textures/ui/recipe_book_light_button");
+                        EXPECT_NE(node.src, "textures/ui/recipe_book_dark_button_pressed");
+                        EXPECT_NE(node.src, "textures/ui/recipe_book_dark_button");
+                        if (node.src == "textures/ui/magnifyingGlass")
+                            searchIconNativeSize = node.w == 16.0f && node.h == 16.0f;
+                    } else if (node.kind == ui::SceneNode::Box) {
+                        if (node.cls == "ghdr" && node.x == 1.0f && node.y == 1.0f && node.w == 16.0f &&
+                            node.h == 16.0f)
+                            expandedTintOk = true;
+                        if (node.cls == "gbg" && node.x == 1.0f && node.y == 1.0f && node.w == 16.0f &&
+                            node.h == 16.0f)
+                            childTintOk = true;
+                    }
+                    self(self, node.children);
+                }
+            };
+            checkGeometry(checkGeometry, doc.scene.nodes);
+
+            EXPECT_TRUE(expandedTintOk) << "expanded group headers and children use flat inset slot tints";
+            EXPECT_TRUE(childTintOk);
+            EXPECT_TRUE(searchIconNativeSize) << "search tab icon renders at its native 16x16 size";
+        }
+        net::context::SetProtocol(previousProtocol);
+    }
+}

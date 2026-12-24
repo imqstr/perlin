@@ -1,10 +1,10 @@
 #include "client/features/mods/ModViews.hpp"
-#include "client/features/mods/ModsInternal.hpp"
-#include "network/NetherNet.hpp"
+#include "network/nethernet/NetherNet.hpp"
+#include "client/systems/bindings/Keys.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
-#include "client/systems/resources/SkinLoader.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/ui/ItemTooltip.hpp"
@@ -12,16 +12,12 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <thread>
+#include <set>
+#include <string_view>
 
 namespace perlin {
     namespace {
-        using Clock = std::chrono::steady_clock;
         namespace fs = std::filesystem;
-
-        Clock::time_point After(int32_t ticks) {
-            return Clock::now() + std::chrono::milliseconds(std::clamp(ticks, 1, 200) * 50);
-        }
 
         constexpr size_t kMaxMeshVertices = 60000;
         constexpr size_t kMaxEntityRules = 512;
@@ -150,7 +146,7 @@ namespace perlin {
             if (!r.Ok() || !std::isfinite(f.start) || !std::isfinite(f.end))
                 return Status::BadArguments;
             std::lock_guard lock(modHooks.mutex);
-            modHooks.fog = {After(f.ticks), f};
+            modHooks.fog = {mods::OverrideExpiry(f.ticks), f};
             return Status::Ok;
         });
 
@@ -160,7 +156,7 @@ namespace perlin {
                 return Status::BadArguments;
             t.vignette = std::clamp(t.vignette, 0.0f, 1.0f);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.tint = {After(t.ticks), t};
+            modHooks.tint = {mods::OverrideExpiry(t.ticks), t};
             return Status::Ok;
         });
 
@@ -181,7 +177,7 @@ namespace perlin {
             auto& mine = modHooks.entities[ctx.plugin];
             if (!mine.contains(key) && mine.size() >= kMaxEntityRules)
                 return Status::Failed;
-            mine[key] = {After(o.ticks), std::move(o)};
+            mine[key] = {mods::OverrideExpiry(o.ticks), std::move(o)};
             return Status::Ok;
         });
 
@@ -193,8 +189,9 @@ namespace perlin {
             for (const abi::MeshVertex& v : m.triangles)
                 if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z))
                     return Status::BadArguments;
+            const std::string key = ctx.plugin + "/" + m.id;
             std::lock_guard lock(modHooks.mutex);
-            modHooks.meshes[ctx.plugin + "/" + m.id] = {After(m.ticks), std::move(m)};
+            modHooks.meshes[key] = {mods::OverrideExpiry(m.ticks), std::move(m)};
             return Status::Ok;
         });
 
@@ -213,7 +210,7 @@ namespace perlin {
                 return Status::BadArguments;
             d.timeOfDay = std::clamp(d.timeOfDay, 0, 23999);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.time = {d.enabled ? After(d.ticks) : Clock::time_point{}, d};
+            modHooks.time = {d.enabled ? mods::OverrideExpiry(d.ticks) : Clock::time_point{}, d};
             return Status::Ok;
         });
 
@@ -224,7 +221,7 @@ namespace perlin {
             d.rain = std::clamp(d.rain, 0.0f, 1.0f);
             d.thunder = std::clamp(d.thunder, 0.0f, 1.0f);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.weather = {d.enabled ? After(d.ticks) : Clock::time_point{}, d};
+            modHooks.weather = {d.enabled ? mods::OverrideExpiry(d.ticks) : Clock::time_point{}, d};
             return Status::Ok;
         });
 
@@ -233,7 +230,7 @@ namespace perlin {
             if (!r.Ok())
                 return Status::BadArguments;
             std::lock_guard lock(modHooks.mutex);
-            modHooks.outline = {After(d.ticks), d};
+            modHooks.outline = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
 
@@ -255,7 +252,7 @@ namespace perlin {
                              &d.itemY, &d.itemZ, &d.itemRotX, &d.itemRotY, &d.itemRotZ})
                 *v = std::clamp(*v, -360.0f, 360.0f);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.viewModel = {After(d.ticks), d};
+            modHooks.viewModel = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
 
@@ -272,7 +269,7 @@ namespace perlin {
             if (!modHooks.attachedMeshes.contains(key) &&
                 modHooks.attachedMeshes.size() >= kMaxAttachedMeshes)
                 return Status::Failed;
-            modHooks.attachedMeshes[key] = {After(m.ticks), std::move(m)};
+            modHooks.attachedMeshes[key] = {mods::OverrideExpiry(m.ticks), std::move(m)};
             return Status::Ok;
         });
 
@@ -318,7 +315,6 @@ namespace perlin {
             return Status::Ok;
         });
 
-#if PERLIN_API_REVISION >= 8
         scope.Handle<Op::CustomScreenGet>([this](CallContext& ctx) {
             std::lock_guard lock(modHooks.mutex);
             abi::CustomScreenState out;
@@ -360,7 +356,6 @@ namespace perlin {
                 modHooks.buttons.swap(next);
                 return Status::Ok;
             });
-#endif
         scope.Register(Op::ScreenButtonAdd, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::ScreenButtonDef def = r.read<abi::ScreenButtonDef>();
             if (!r.Ok() || def.id.empty() || def.id.size() > 64 || def.label.size() > 128 || def.width <= 0 ||
@@ -486,11 +481,10 @@ namespace perlin {
                 std::string error;
                 NetherNetServerInfo info;
                 const bool https = q.host != "localhost" && q.host != "127.0.0.1" && q.host != "::1";
-                SignalingRoute route{q.port, static_cast<uint16_t>(https && q.port == 19132 ? 443 : 0),
-                                     https};
+                const SignalingRoute route = https ? AnyScheme(q.port) : SignalingRoute{q.port, 0, false};
                 abi::EventServerPing e;
                 e.id = id;
-                e.ok = NetherNet::Probe(q.host, route, info, error, 3);
+                e.ok = NetherNet::Ping(q.host, route, info, error, 3);
                 e.latencyMs = std::chrono::duration<float, std::milli>(Clock::now() - start).count();
                 if (e.ok) {
                     e.motd = info.name;

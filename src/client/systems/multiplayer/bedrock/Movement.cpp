@@ -1,21 +1,24 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <mutex>
 #include <optional>
+#include <utility>
 
 namespace perlin {
     using proto::PlayerAuthInputPacket;
 
     bool bedrock::Interactions::SendMove(const movement::MoveInput& input) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
 
         const net::context::ScopedSettings codecScope(game.PacketCodecSettings());
-        if (!game.loadProgress.Initialized() || !movement::ValidMoveInput(input))
+        if (!game.PlayerInWorld() || !movement::ValidMoveInput(input))
             return false;
+        game.Connection().inputDevice = input.device;
+        ReportPointedEntity();
+        ReportEquipment();
 
         std::vector<uint32_t> inputFlags;
         inputFlags.reserve(input.flags.size() + 3);
@@ -30,27 +33,18 @@ namespace perlin {
         std::vector<movement::BlockActionData> actions;
         if (input.hasBlockAction)
             actions.push_back(input.blockAction);
-        size_t pendingFlagCount = 0, pendingActionCount = 0;
-        uint64_t inputEpoch = 0, teleportSerial = 0;
-        bool acknowledgeTeleport = false;
-        {
-            std::lock_guard lock(motion.pendingInputMutex);
-            inputEpoch = motion.movementInputEpoch;
-            pendingFlagCount = motion.pendingInputFlags.size();
-            for (uint32_t id : motion.pendingInputFlags)
-                add(id);
-            acknowledgeTeleport = motion.pendingTeleportAck;
-            teleportSerial = motion.pendingTeleportSerial;
-            if (acknowledgeTeleport)
-                add(InputFlag::HandledTeleport);
-            if (!motion.pendingBlockActions.empty()) {
-                const uint32_t group = motion.pendingBlockActions.front().group;
-                for (const auto& action : motion.pendingBlockActions) {
-                    if (action.group != group)
-                        break;
-                    actions.push_back(action);
-                    ++pendingActionCount;
-                }
+        for (uint32_t id : motion.pendingInputFlags)
+            add(id);
+        if (motion.pendingTeleportAck)
+            add(InputFlag::HandledTeleport);
+        size_t pendingActionCount = 0;
+        if (!motion.pendingBlockActions.empty()) {
+            const uint32_t group = motion.pendingBlockActions.front().group;
+            for (const auto& action : motion.pendingBlockActions) {
+                if (action.group != group)
+                    break;
+                actions.push_back(action);
+                ++pendingActionCount;
             }
         }
         const bool hasAction = !actions.empty();
@@ -82,7 +76,9 @@ namespace perlin {
         for (uint32_t id : inputFlags)
             packet.inputData.push_back(static_cast<proto::InputData>(id));
         packet.inputMode = static_cast<proto::PlayerAuthInputPacketInputMode>(input.device);
-        packet.playMode = proto::PlayerAuthInputPacketPlayMode::Normal;
+        // The HUD turns the screen mode on, after the loading screen.
+        packet.playMode = game.Loading().Initialized() ? proto::PlayerAuthInputPacketPlayMode::Screen
+                                                       : proto::PlayerAuthInputPacketPlayMode::Normal;
         packet.interactionModel =
             static_cast<proto::PlayerAuthInputPacketInteractionModel>(input.interaction);
         packet.interactRotation = {input.pitch, input.yaw};
@@ -129,24 +125,23 @@ namespace perlin {
         // Ticks identify simulated frames, including frames whose transport
         // fails. Pending acknowledgments/actions belong to accepted sends.
         motion.authTick = packet.tick;
-        if (!game.bedrockSession.Transmit(PlayerAuthInputPacket::kId, body, true))
+        motion.armSwing.tick(SwingTicks());
+        // A mod may queue more input while it looks at this packet.
+        const size_t sentFlags = motion.pendingInputFlags.size();
+        const bool sentTeleport = std::exchange(motion.pendingTeleportAck, false);
+        if (!game.bedrockSession.Transmit(PlayerAuthInputPacket::kId, body)) {
+            motion.pendingTeleportAck |= sentTeleport;
             return false;
-        {
-            std::lock_guard lock(motion.pendingInputMutex);
-            if (inputEpoch != motion.movementInputEpoch)
-                return false;
-            motion.pendingInputFlags.erase(motion.pendingInputFlags.begin(),
-                                           motion.pendingInputFlags.begin() + pendingFlagCount);
-            for (size_t i = 0; i < pendingActionCount; ++i)
-                motion.pendingBlockActions.pop_front();
-            if (acknowledgeTeleport && teleportSerial == motion.pendingTeleportSerial)
-                motion.pendingTeleportAck = false;
-            std::copy(std::begin(input.position), std::end(input.position), std::begin(motion.lastAuthPos));
-            motion.lastAuthHead[0] = packet.position.x;
-            motion.lastAuthHead[1] = packet.position.y;
-            motion.lastAuthHead[2] = packet.position.z;
-            motion.haveLastAuthPos = true;
         }
+        motion.pendingInputFlags.erase(motion.pendingInputFlags.begin(),
+                                       motion.pendingInputFlags.begin() + sentFlags);
+        for (size_t i = 0; i < pendingActionCount; ++i)
+            motion.pendingBlockActions.pop_front();
+        std::copy(std::begin(input.position), std::end(input.position), std::begin(motion.lastAuthPos));
+        motion.lastAuthHead[0] = packet.position.x;
+        motion.lastAuthHead[1] = packet.position.y;
+        motion.lastAuthHead[2] = packet.position.z;
+        motion.haveLastAuthPos = true;
         if (motion.movePacketsSent < 3 || motion.movePacketsSent % 200 == 0)
             Log("move", "input #{} tick={} eye=({},{},{}) move=({},{}) flags={}", motion.movePacketsSent,
                 packet.tick, packet.position.x, packet.position.y, packet.position.z, packet.moveVector.x,
@@ -157,7 +152,7 @@ namespace perlin {
     }
 
     void bedrock::Interactions::TickPredictionSync() {
-        auto& remaining = game.playerState.predictionSyncCountdown;
+        auto& remaining = game.Movement().predictionSyncCountdown;
         if (remaining < 0)
             return;
         if (remaining > 0)
@@ -171,8 +166,7 @@ namespace perlin {
     bool bedrock::Interactions::SendPredictionSync() {
         proto::ClientMovementPredictionSyncPacket packet;
         {
-            const auto& player = game.playerState;
-            std::lock_guard lock(player.attrMutex);
+            const auto& player = game.Player();
             const auto attribute = [&](const char* name) -> std::optional<float> {
                 const auto found = player.ownAttributes.find(name);
                 if (found == player.ownAttributes.end() || !std::isfinite(found->second))
@@ -202,7 +196,7 @@ namespace perlin {
             packet.boundingBox.width = player.ownWidth;
             packet.boundingBox.height = player.ownHeight;
         }
-        packet.entityUniqueId = game.motionState.uniqueId;
+        packet.entityUniqueId = game.Movement().uniqueId;
         // Prediction sync has always sent this bit clear, independently of flight permissions.
         packet.isFlying = false;
         Log("move", "prediction sync");
@@ -210,9 +204,11 @@ namespace perlin {
     }
 
     bool bedrock::Interactions::SendBreakAction(uint32_t action, int bx, int by, int bz, int face) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
 
-        if (!game.ServerAuthoritativeBlockBreaking()) {
+        // Creative destroy is a standalone PlayerAction even with server-authoritative breaking.
+        if (action == static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock) ||
+            !game.ServerAuthoritativeBlockBreaking()) {
             if (action == 26 || action == 27)
                 return true;
             proto::PlayerActionPacket actionPacket;
@@ -226,11 +222,8 @@ namespace perlin {
                 SendBreakTransaction(bx, by, bz, face);
             return ok;
         }
-        {
-            std::lock_guard lock(motion.pendingInputMutex);
-            if (motion.pendingBlockActions.size() < 64)
-                motion.pendingBlockActions.push_back({action, bx, by, bz, face, motion.blockActionGroup});
-        }
+        if (motion.pendingBlockActions.size() < 64)
+            motion.pendingBlockActions.push_back({action, bx, by, bz, face, motion.blockActionGroup});
         return true;
     }
 
@@ -238,14 +231,14 @@ namespace perlin {
         proto::RespawnPacket respawn;
         respawn.position = {0, 0, 0};
         respawn.state = 2;
-        respawn.runtimeEntityId = game.motionState.runtimeId;
-        Log("bedrock", "respawn requested (client ready, runtime {})", game.motionState.runtimeId);
+        respawn.runtimeEntityId = game.Movement().runtimeId;
+        Log("bedrock", "respawn requested (client ready, runtime {})", game.Movement().runtimeId);
         return game.Send(respawn);
     }
 
     bool bedrock::Interactions::SendPlayerAction(uint32_t action, int bx, int by, int bz, int face) {
         proto::PlayerActionPacket packet;
-        packet.runtimeEntityId = game.motionState.runtimeId;
+        packet.runtimeEntityId = game.Movement().runtimeId;
         packet.action = static_cast<proto::Action>(action);
         packet.position = {bx, by, bz};
         packet.resultPosition = packet.position;
@@ -255,17 +248,14 @@ namespace perlin {
     }
 
     void bedrock::Interactions::SendBreakTransaction(int bx, int by, int bz, int face) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
 
         proto::InventoryTransactionPacket packet;
         packet.transaction.transactionType = proto::TransactionTransactionType::ItemUse;
         proto::TransactionUseItem use;
         int selected = 0;
-        {
-            std::lock_guard lock(game.statusMutex);
-            selected = std::clamp(game.inventory.selected, 0, 8);
-            use.heldItem = game.inventoryState.inventoryRaw[selected];
-        }
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        use.heldItem = game.inventoryState.inventoryRaw[selected];
         use.actionType = proto::TransactionUseItemActionType::BreakBlock;
         use.triggerType = proto::TransactionUseItemTriggerType::PlayerInput;
         use.blockPosition = {bx, by, bz};
@@ -275,8 +265,8 @@ namespace perlin {
         use.playerPos = {motion.lastAuthPos[0], motion.lastAuthPos[1] + 1.62f, motion.lastAuthPos[2]};
         use.clickPos = {0.5f, 0.5f, 0.5f};
         bool loaded = false;
-        const uint16_t id = game.netLevel.GetBlock(bx, by, bz, loaded);
-        use.blockRuntimeId = loaded ? static_cast<uint32_t>(game.blockPalette.RuntimeId(id)) : 0;
+        const uint16_t id = game.NetLevel().GetBlock(bx, by, bz, loaded);
+        use.blockRuntimeId = loaded ? static_cast<uint32_t>(game.Palette().RuntimeId(id)) : 0;
         use.clientPrediction = proto::TransactionUseItemClientPrediction::Success;
         packet.transaction.transactionData = use;
         game.Send(packet);
@@ -288,11 +278,11 @@ namespace perlin {
 
     void bedrock::Interactions::QueueMotion(perlin::session::ServerMotion motion) {
         if (motion.poseChanged) {
-            motion.pos[0] = game.motionState.pose.x;
-            motion.pos[1] = game.motionState.pose.y;
-            motion.pos[2] = game.motionState.pose.z;
+            motion.pos[0] = game.Movement().pose.x;
+            motion.pos[1] = game.Movement().pose.y;
+            motion.pos[2] = game.Movement().pose.z;
         }
-        game.QueueServerMotion(motion);
+        game.Movement().QueueServerMotion(motion);
     }
 
 }

@@ -38,6 +38,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 public class PerlinActivity extends SDLActivity {
+    private final CapturedMouse capturedMouse = new CapturedMouse();
     static volatile boolean alive = false;
 
     @Override
@@ -57,6 +58,8 @@ public class PerlinActivity extends SDLActivity {
         try { new File(data, ".nomedia").createNewFile(); }
         catch (java.io.IOException e) { Log.w("Perlin", "could not create media exclusion marker", e); }
         super.onCreate(savedInstanceState);
+        if (mSurface != null)
+            mSurface.setOnCapturedPointerListener((view, event) -> capturedMouse.forward(event));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -125,6 +128,13 @@ public class PerlinActivity extends SDLActivity {
                 }
             }
         });
+    }
+
+    @Override
+    public void onPointerCaptureChanged(boolean hasCapture) {
+        if (!hasCapture)
+            capturedMouse.release();
+        super.onPointerCaptureChanged(hasCapture);
     }
 
     @Override
@@ -286,6 +296,23 @@ public class PerlinActivity extends SDLActivity {
 
     private static final String ACTION_INSTALLED = "io.perlin.client.UPDATE_STATUS";
 
+    // Called on title actions only. Android owns the session after commit,
+    // including across Activity recreation and while confirmation is pending.
+    public boolean updatePending() {
+        try {
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            for (PackageInstaller.SessionInfo info : installer.getMySessions()) {
+                if (info.isSealed() && getPackageName().equals(info.getAppPackageName())) {
+                    Log.i("Perlin", "Waiting for APK installation session " + info.getSessionId());
+                    return true;
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w("Perlin", "Cannot query APK installation sessions", e);
+        }
+        return false;
+    }
+
     public boolean installApk(String path) {
         try {
             File apk = new File(path);
@@ -307,6 +334,7 @@ public class PerlinActivity extends SDLActivity {
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT
                         | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                 PendingIntent pending = PendingIntent.getActivity(this, id, status, flags);
+                Log.i("Perlin", "Submitting APK installation session " + id);
                 session.commit(pending.getIntentSender());
             } catch (Exception failure) {
                 try {
@@ -333,14 +361,25 @@ public class PerlinActivity extends SDLActivity {
         if (intent == null || !ACTION_INSTALLED.equals(intent.getAction()))
             return;
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        int id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+        Log.i("Perlin", "APK installation session " + id + " status " + status);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try {
                     startActivity(confirm);
+                    return;
                 } catch (RuntimeException e) {
                     Log.w("Perlin", "cannot open install confirmation", e);
+                }
+            }
+            // Without a confirmation UI the pending session cannot make progress.
+            if (id >= 0) {
+                try {
+                    getPackageManager().getPackageInstaller().abandonSession(id);
+                } catch (RuntimeException e) {
+                    Log.w("Perlin", "cannot abandon unconfirmed APK session", e);
                 }
             }
         } else if (status != PackageInstaller.STATUS_SUCCESS) {

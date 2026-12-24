@@ -22,7 +22,7 @@
 namespace {
     using namespace perlin;
     using Clock = std::chrono::steady_clock;
-    using Cells = std::array<uint16_t, ChunkCodec::kCells>;
+    using Cells = std::array<uint16_t, kCells>;
 
     struct Options {
         std::string workload = "all";
@@ -137,7 +137,8 @@ namespace {
                 }
             }
         }
-        ChunkCodec::WriteSubChunk(fixture.wire, -4, ids);
+        fixture.wire = {9, 1, static_cast<uint8_t>(-4)};
+        ChunkCodec::WriteStorage(fixture.wire, ids);
         if (fixture.hasLiquid) {
             fixture.wire[1] = 2;
             ChunkCodec::WriteStorage(fixture.wire, liquidIds);

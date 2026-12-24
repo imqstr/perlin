@@ -13,9 +13,9 @@ namespace perlin::mods {
         bool mouse = false, keyboard = false;
         for (const auto& mod : mods)
             if (mod->loaded && !mod->revoked && !mod->stuck) {
-                const uint8_t g = mod->reg.grab.load();
-                mouse = mouse || (g & 1);
-                keyboard = keyboard || (g & 2);
+                const uint8_t grabs = mod->reg.grab.load();
+                mouse = mouse || (grabs & kGrabMouse);
+                keyboard = keyboard || (grabs & kGrabKeyboard);
             }
         grabMouse = mouse;
         grabKeyboard = keyboard;
@@ -41,26 +41,54 @@ namespace perlin::mods {
         std::lock_guard gateLock(mod.gate);
         if (mod.revoked)
             return INT32_MIN;
-        CallContext ctx{mod.name, mod.permissions, mod.storage, &mod, mod.apiRevision};
-        if (op == static_cast<uint32_t>(abi::Op::AudioVoiceStart) && outCap < sizeof(uint64_t))
+        CallContext ctx{mod.name, mod.job.snapshot ? 0u : mod.permissions, mod.storage, &mod,
+                        mod.apiRevision};
+        const auto opId = static_cast<abi::Op>(op);
+        // Background guests must never enter live game services or a batch that can bypass this filter.
+        if (const auto& snapshot = mod.job.snapshot) {
+            const auto read = snapshot->reads.find(opId);
+            if (read != snapshot->reads.end()) {
+                if (inLen != 0)
+                    return static_cast<int32_t>(abi::Status::BadArguments);
+                return Reply(read->second.status, read->second.data, out, outCap);
+            }
+            switch (opId) {
+            case abi::Op::Clock:
+            case abi::Op::Log:
+            case abi::Op::ApiInfo:
+            case abi::Op::GfxSubmit:
+            case abi::Op::GfxClear:
+            case abi::Op::UiSubmit:
+            case abi::Op::UiClear:
+            case abi::Op::AsyncFramesSet:
+            case abi::Op::AsyncTaskSubmit:
+            case abi::Op::AsyncTaskCancel:
+                break;
+            default:
+                return static_cast<int32_t>(abi::Status::Unavailable);
+            }
+        }
+        constexpr size_t taskHeaderBytes = sizeof(abi::AsyncWork::id) + sizeof(uint32_t);
+        if (opId == abi::Op::AsyncTaskSubmit && inLen > kMaxTaskInputBytes + taskHeaderBytes)
+            return static_cast<int32_t>(abi::Status::BadArguments);
+        if (opId == abi::Op::AudioVoiceStart && outCap < sizeof(uint64_t))
             return -(abi::kNeedMoreBase + static_cast<int32_t>(sizeof(uint64_t)));
         // The apply batch has a fixed-size reply; reject undersized buffers before
         // invoking any operation so the SDK's resize/retry cannot repeat mutations.
-        if (op == static_cast<uint32_t>(abi::Op::BatchApply)) {
-            if (inLen < 4 || inLen > abi::kGfxMaxBytes)
+        if (opId == abi::Op::BatchApply) {
+            if (inLen < sizeof(uint32_t) || inLen > abi::kGfxMaxBytes)
                 return static_cast<int32_t>(abi::Status::BadArguments);
             uint32_t count = 0;
             std::memcpy(&count, in, sizeof(count));
-            if (count > 64)
+            if (count > kMaxBatchCalls)
                 return static_cast<int32_t>(abi::Status::BadArguments);
-            const uint32_t needed = 4 + count * 4;
+            const uint32_t needed = sizeof(count) + count * sizeof(abi::Status);
             if (outCap < needed)
                 return -(abi::kNeedMoreBase + static_cast<int32_t>(needed));
         }
         abi::Reader reader(in, inLen);
         abi::Writer writer;
         static const bool wireCheck = std::getenv("PERLIN_MOD_WIRE_CHECK") != nullptr;
-        const auto opId = static_cast<abi::Op>(op);
         if (wireCheck && !abi::host::RequestMatchesSchema(opId, {in, inLen}))
             Log("mods", "wire check: {} sent {} bytes to {} that do not match the schema", mod.name, inLen,
                 abi::NameOf(opId));
@@ -68,7 +96,7 @@ namespace perlin::mods {
                              opId != abi::Op::PluginProfileGet && opId != abi::Op::PluginProfileReset &&
                              opId != abi::Op::PluginProfileEnable;
         const auto started = profile ? Clock::now() : Clock::time_point{};
-        const abi::Status status = InvokeOp(static_cast<abi::Op>(op), ctx, reader, writer);
+        const abi::Status status = InvokeOp(opId, ctx, reader, writer);
         if (profile) {
             mod.hostCalls.fetch_add(1, std::memory_order_relaxed);
             mod.hostNanos.fetch_add(

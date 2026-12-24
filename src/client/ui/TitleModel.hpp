@@ -62,6 +62,7 @@ namespace perlin::ui {
         int gameType = 0, difficulty = 2, generator = 1;
         bool cheats = false, structures = true, hardcore = false;
         bool legacyExternalSave = false;
+        std::string flatWorldLayers;
     };
 
     enum class TitlePage {
@@ -81,6 +82,31 @@ namespace perlin::ui {
         EditWorld,
         DeleteWorld,
         SuperflatWorld
+    };
+
+    // These are form indices. In particular, Hardcore is not a saved GameType.
+    namespace world_creation {
+        inline constexpr int kGameTab = 0, kWorldTab = 1, kMoreTab = 2;
+        inline constexpr int kNameField = 0, kSeedField = 1;
+        inline constexpr int kSurvival = 0, kCreative = 1, kAdventure = 2, kHardcore = 3;
+        inline constexpr int kPeaceful = 0, kEasy = 1, kNormal = 2, kHard = 3;
+        inline constexpr int kDefault = 0, kSuperflat = 1;
+    }
+
+    enum class AccountDialog { None, Editions, Link, Unlink, Remove };
+    struct AccountPanelState {
+        std::string search;
+        bool focused = false;
+        AccountDialog dialog = AccountDialog::None;
+        int edition = 0;
+        std::string target, partner;
+        std::vector<int> saved;
+        int active = -1;
+        void Dismiss() {
+            dialog = AccountDialog::None;
+            target.clear();
+            partner.clear();
+        }
     };
 
     struct TitleModel {
@@ -151,18 +177,17 @@ namespace perlin::ui {
         std::string worldMessage;
         int worldTotal = 0;
         // Create New World (also Re-Create)
-        int createTab = 0;   // Game, World, More
-        int createFocus = 0; // 0 world name, 1 seed
+        int createTab = world_creation::kGameTab;
+        int createFocus = world_creation::kNameField;
         std::string createName = "New World", createSeed, createFolder;
-        int createMode = 0;       // 0 Survival, 1 Creative, 2 Adventure, 3 Hardcore
-        int createDifficulty = 2; // Peaceful, Easy, Normal, Hard
+        int createMode = world_creation::kSurvival;
+        int createDifficulty = world_creation::kNormal;
         bool createCheats = false;
-        int createType = 0; // 0 Default, 1 Superflat
+        int createType = world_creation::kDefault;
         bool createStructures = true, createBonus = false;
         // Superflat layers in the game's preset text form, top layer last: "minecraft:bedrock,2*minecraft:dirt,..."
         std::string createFlatLayers = "minecraft:bedrock,2*minecraft:dirt,minecraft:grass_block";
         std::string flatEdit; // the text being edited on the Customize page
-        int flatPreset = 0;
         // Edit World
         std::string editWorldName, editWorldMessage;
 
@@ -173,6 +198,7 @@ namespace perlin::ui {
         std::string dollSrc;
         std::string playerName;
         std::vector<AccountRow> accounts;
+        AccountPanelState accountPanel;
         int accountScroll = 0;
         std::string accountName;
         std::string signInUrl, signInCode, signInStatus;
@@ -188,6 +214,8 @@ namespace perlin::ui {
     inline constexpr const char* kTitleQuit = "title_quit";
     inline constexpr const char* kTitleOptions = "title_options";
     inline constexpr const char* kTitleMods = "title_mods";
+    inline constexpr const char* kTitleReport = "title_report";
+    inline constexpr const char* kTitleScreenshots = "title_screenshots";
     inline constexpr const char* kTitleWardrobe = "title_wardrobe";
     inline constexpr const char* kTitleReplays = "title_replays";
     inline constexpr const char* kReplayPlay = "rp_play";

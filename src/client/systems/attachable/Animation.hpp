@@ -1,5 +1,6 @@
 #pragma once
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/actor/Molang.hpp"
+#include "client/systems/attachable/Pose.hpp"
 #include "util/JsonValue.hpp"
 
 #include <glm/glm.hpp>
@@ -7,23 +8,13 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace perlin::attachable {
-    inline thread_local bool gFirstPersonPose = false;
     using Json = json::Value;
-
-    struct BoneXform {
-        glm::vec3 position{0.0f};
-        glm::vec3 rotation{0.0f};
-        glm::vec3 scale{1.0f};
-        bool entityRelativeRotation = false;
-    };
-    // Looked up by bone name for every channel of every animation, per entity per frame; no code
-    // depends on bone order (ResolveMatrices walks the geometry's bones).
-    using Pose = std::unordered_map<std::string, BoneXform>;
 
     struct Vec3Expr {
         std::shared_ptr<molang::Expr> e[3];
@@ -42,11 +33,21 @@ namespace perlin::attachable {
         Vec3Expr constant;
         std::vector<Keyframe> keys;
         bool orderedFiniteKeys = false;
-        glm::vec3 Eval(molang::Scope& scope, float time) const;
+        // "this" of the next key already holds the share of the key before it.
+        glm::vec3 Eval(molang::Scope& scope, float time, float weight = 0.0f) const;
+    };
+
+    struct AxisTurn {
+        int axis = 0;
+        std::shared_ptr<molang::Expr> degrees;
     };
 
     struct BoneAnimation {
         Channel rotation, position, scale;
+        // "rotation": [{"y": ...}, {"x": ...}] turns around one axis after the other.
+        std::vector<AxisTurn> turns;
+        // "relative_to": {"rotation": "entity"} turns the bone apart from its parents.
+        bool entityRelativeRotation = false;
     };
 
     struct ParticleCue {
@@ -59,18 +60,21 @@ namespace perlin::attachable {
         bool overridePrevious = false;
         std::shared_ptr<molang::Expr> animTimeUpdate;
         std::shared_ptr<molang::Expr> blendWeight;
+        std::shared_ptr<molang::Expr> startDelay;
         std::map<std::string, BoneAnimation> bones;
 
         std::vector<std::pair<float, ParticleCue>> particles;
     };
 
-    struct AnimationClock {
-        double start = 0;
-        double sample = 0;
-        double evaluatedAt = -1;
+    struct ClipPlayback {
+        double time = 0;
+        std::optional<double> delay;
+        // Played through at least once, also when it loops.
+        bool finished = false;
 
-        double Update(const Animation& animation, molang::Scope& scope, double now, double& animTime);
-        bool Finished(const Animation& animation, double now) const;
+        // The time to show. Nothing while the clip waits and after a clip without loop has ended.
+        std::optional<double> Advance(const Animation& animation, molang::Scope& scope, double delta,
+                                      double& animTime);
     };
 
     class AnimationLibrary {
@@ -92,6 +96,8 @@ namespace perlin::attachable {
         struct Controller {
             std::string initial = "default";
             std::map<std::string, State> states;
+            // Changes with the states.
+            uint32_t revision = 0;
         };
         void LoadControllers(const std::string& text);
         const Controller* FindController(const std::string& id) const;
@@ -101,38 +107,84 @@ namespace perlin::attachable {
         std::unordered_map<std::string, Controller> controllers;
     };
 
-    struct ControllerPlayback {
-        std::string state;
-        double entered = 0;
-        bool started = false;
-
-        void Advance(const AnimationLibrary::Controller& controller, molang::Scope& scope, double now);
-        void BeginPose(const AnimationLibrary::State& current, const Pose& pose);
-        void FinishPose(const AnimationLibrary::State& current, Pose& pose);
-
-    private:
-        double evaluatedAt = -1;
-        std::string previous;
-        float outgoingWeight = 0;
-        bool shortestPath = false;
-        Pose base, last, outgoing;
-    };
-
-    // Nested controllers borrow the same expression scope.
     struct StateTimeGuard {
         molang::Scope& scope;
         double previous = scope.stateTime;
         ~StateTimeGuard();
     };
 
-    void StartController(const AnimationLibrary::Controller& controller, molang::Scope& scope,
-                         std::string& state, double& entered, bool& started, double now);
-    bool AdvanceController(const AnimationLibrary::Controller& controller, molang::Scope& scope,
-                           std::string& state, double& entered, double now);
+    // What a short name of an actor stands for.
+    struct Playable {
+        const Animation* animation = nullptr;
+        const AnimationLibrary::Controller* controller = nullptr;
+    };
 
-    using BindLookup = std::function<glm::vec3(const std::string& bone)>;
-    void Apply(const Animation& animation, molang::Scope& scope, float time, float weight, Pose& pose,
-               const BindLookup& bindRotation = nullptr, const BindLookup& bindTranslation = nullptr);
-    BindLookup RestRotationLookup(const struct Geometry* geometry);
-    BindLookup DefaultTranslationLookup(const struct Geometry* geometry);
+    // Shared by all animations of one actor in one frame. A frame that is evaluated again has no delta.
+    struct PlaybackFrame {
+        molang::Scope& scope;
+        double delta;
+        double& animTime;
+        bool &allFinished, &anyFinished;
+        std::function<Playable(const std::string& shortName)> find;
+        std::function<void(const ParticleCue& cue)> fire;
+        // Another number when the names or their library changed. Zero asks for every name in every frame.
+        uint64_t source = 0;
+    };
+
+    // One animation or controller as it plays on one actor. Every state keeps its own playbacks.
+    class Playback {
+    public:
+        void Play(const Playable& playable, PlaybackFrame& frame, float weight, Pose& pose, int depth = 0);
+        void Restart();
+        // Goes to a state of the controller, or starts it again.
+        void Enter(const AnimationLibrary::Controller& controller, const std::string& next,
+                   PlaybackFrame& frame);
+        bool Finished() const {
+            return finished;
+        }
+        const std::string& State() const {
+            return state;
+        }
+        // Whether the state before still shows.
+        bool Fades() const {
+            return !previous.empty();
+        }
+
+    private:
+        struct StatePlayback {
+            std::string name;
+            double time = 0;
+            bool finished = false;
+            std::vector<Playback> children;
+            void Restart();
+        };
+
+        void PlayClip(const Animation& animation, PlaybackFrame& frame, float weight, Pose& pose);
+        void PlayController(const AnimationLibrary::Controller& controller, PlaybackFrame& frame,
+                            float weight, Pose& pose, int depth);
+        static void PlayState(const AnimationLibrary::State& definition, StatePlayback& running,
+                              PlaybackFrame& frame, float weight, Pose& pose, int depth);
+        void AdvanceState(const AnimationLibrary::Controller& controller, PlaybackFrame& frame);
+        size_t IndexOf(const std::string& name);
+        // Looks both states and their clips up again after one of them or the controller changed.
+        void Locate(const AnimationLibrary::Controller& controller, const PlaybackFrame& frame);
+
+        // What the name in the state above stands for.
+        Playable playable;
+        bool finished = false;
+        ClipPlayback clip;
+        double fired = -1;
+        std::string state, previous;
+        double fade = 0;
+        std::vector<StatePlayback> states;
+        struct {
+            const AnimationLibrary::Controller* controller = nullptr;
+            uint32_t revision = 0;
+            uint64_t source = 0;
+            const AnimationLibrary::State *state = nullptr, *previous = nullptr;
+            size_t playing = 0, leaving = 0;
+        } located;
+    };
+
+    void Apply(const Animation& animation, molang::Scope& scope, float time, float weight, Pose& pose);
 }

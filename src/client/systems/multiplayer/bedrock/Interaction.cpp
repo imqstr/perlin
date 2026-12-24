@@ -1,8 +1,10 @@
 #include <utility>
+#include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/multiplayer/bedrock/Emote.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -13,7 +15,10 @@
 #include <vector>
 #include <string_view>
 #include "world/level/block/BlockPalette.hpp"
+#include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
+#include "world/level/block/BlockDefinition.hpp"
+#include "world/level/block/PlacementState.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
 
@@ -30,49 +35,114 @@ namespace perlin {
         int32_t NextLegacyItemUseId() {
             // The matched client's legacy IDs share a process-wide counter;
             // the first allocation is -4, separate from odd stack requests.
-            static std::atomic<int32_t> counter{0};
-            int32_t previous = counter.load(std::memory_order_relaxed);
-            for (;;) {
-                const int32_t base = std::min(previous, int32_t{-2});
-                const int32_t next = std::bit_cast<int32_t>(static_cast<uint32_t>(base) - 2u);
-                if (counter.compare_exchange_weak(previous, next, std::memory_order_relaxed))
-                    return next;
+            static int32_t last = 0;
+            last = std::bit_cast<int32_t>(static_cast<uint32_t>(std::min(last, int32_t{-2})) - 2u);
+            return last;
+        }
+
+        std::string_view bareKey(std::string_view key) {
+            constexpr std::string_view prefix = "minecraft:";
+            return key.starts_with(prefix) ? key.substr(prefix.size()) : key;
+        }
+
+        bool isWaterSource(uint16_t block) {
+            const auto& shape = LevelCollision::ShapeOf(block);
+            return shape.fluid == 1 && shape.fluidDepth == 0;
+        }
+
+        bool fillsItsCell(uint16_t block) {
+            const auto& boxes = LevelCollision::ShapeOf(block).boxes;
+            return std::ranges::any_of(boxes, [](const physics::Box& box) {
+                return box.x0 <= 0 && box.y0 <= 0 && box.z0 <= 0 && box.x1 >= 1 && box.y1 >= 1 && box.z1 >= 1;
+            });
+        }
+
+        // The quarter turn that a player faces: south, west, north, east.
+        bool holdsAPlate(uint16_t block) {
+            return std::ranges::any_of(LevelCollision::ShapeOf(block).boxes, [](const physics::Box& box) {
+                return box.x0 <= 0 && box.z0 <= 0 && box.x1 >= 1 && box.y1 == 1 && box.z1 >= 1;
+            });
+        }
+
+        // Blocks that hang on their neighbours, or join them, wait for the server.
+        bool turnsWhenPlaced(std::string_view name, const StateList& states) {
+            static constexpr std::string_view kWait[] = {
+                "sign",        "banner",       "skull",      "_head",       "button",     "tripwire",
+                "melon_stem",  "pumpkin_stem", "amethyst",   "cocoa",       "comparator", "repeater",
+                "leaf_litter", "petals",       "mushroom",   "wildflowers", "dripleaf",   "straw_bed",
+                "bell",        "grindstone",   "item_frame", "glow_frame",  "double_slab"};
+            if (name.ends_with(":frame") || std::ranges::any_of(kWait, [&](std::string_view part) {
+                    return name.contains(part);
+                }))
+                return false;
+            static constexpr std::string_view kTurned[] = {
+                "pillar_axis",   "cardinal_direction", "direction",  "weirdo_direction", "upside_down_bit",
+                "vertical_half", "facing_direction",   "block_face", "orientation"};
+            return std::ranges::any_of(states, [](const auto& state) {
+                return std::ranges::contains(kTurned, bareKey(state.first));
+            });
+        }
+
+        int quarterTurn(float yaw) {
+            return static_cast<int>(std::floor(yaw / 90.0f + 0.5f)) & 3;
+        }
+
+        // A gate that opens towards the player turns around.
+        void turnGateAway(StateList& states, int facing) {
+            static constexpr std::array<std::string_view, 4> kTurns{"south", "west", "north", "east"};
+            for (auto& [key, value] : states) {
+                const auto bare = bareKey(key);
+                if (auto* text = std::get_if<std::string>(&value); text && bare == "cardinal_direction") {
+                    if (*text == kTurns[facing ^ 2])
+                        *text = kTurns[facing];
+                } else if (!text && bare == "direction" && StateNumber(value) == (facing ^ 2)) {
+                    value = NumberLike(value, facing);
+                }
             }
         }
     }
 
     void bedrock::Interactions::SendEmote(emotes::Id id) {
-        const uint64_t runtimeId = game.motionState.runtimeId;
+        const uint64_t runtimeId = game.Movement().runtimeId;
         if (const auto* clip = emotes::Find(id); runtimeId && clip)
             game.Send(EmotePacketFor(runtimeId, *clip));
     }
 
-    bool bedrock::Interactions::SendSwingArm(const char* source) {
-        const auto now = std::chrono::steady_clock::now();
-        auto& motion = game.motionState;
-        if (now - motion.lastSwingAt < std::chrono::milliseconds(150))
-            return false;
-        motion.lastSwingAt = now;
+    int bedrock::Interactions::SwingTicks() const {
+        const auto& items = game.Carried();
+        int fast = -1, slow = -1;
+        for (const auto& effect : game.Player().EffectsAt(game.Movement().LastAuthTick())) {
+            if (effect.id == 3 || effect.id == 26)
+                fast = std::max(fast, effect.amplifier);
+            else if (effect.id == 4)
+                slow = std::max(slow, effect.amplifier);
+        }
+        const auto& swung = game.Movement().armSwing.offhand ? items.inventory.offhand : items.Held();
+        return hand::ModifiedSwingTicks(bedrock::BaseSwingTicks(swung.name), fast, slow);
+    }
 
+    // The server hears of a swing when the arm starts one, not of every click.
+    bool bedrock::Interactions::SendSwingArm(const char* source) {
+        auto& motion = game.Movement();
         AnimatePacket packet;
         packet.actionId = AnimatePacketActionId::SwingArm;
         packet.runtimeEntityId = motion.runtimeId;
         packet.hasSwingSource = true;
         packet.swingSource = source;
         const std::string_view kind(source);
-        packet.hand = (kind == "attack" || kind == "mine") ? (game.attackOffhand ? 1 : 0)
+        packet.hand = (kind == "attack" || kind == "mine") ? (game.Carried().attackOffhand ? 1 : 0)
                       : kind == "dropitem"                 ? 0
-                                                           : (game.useOffhand ? 1 : 0);
-        return game.Send(packet);
+                                                           : (game.Carried().useOffhand ? 1 : 0);
+        return motion.armSwing.begin(SwingTicks(), packet.hand != 0) && game.Send(packet);
     }
 
     bool bedrock::Interactions::SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3],
                                                    const float eye[3], int use, const int dest[3],
                                                    bool repeat) {
-        auto& level = game.netLevel;
+        auto& level = game.NetLevel();
         auto& items = game.inventoryState;
-        auto& motion = game.motionState;
-        auto& changes = game.blockChanges;
+        auto& motion = game.Movement();
+        auto& changes = game.BlockChanges();
 
         if (face < 0 || face > 5)
             return false;
@@ -84,16 +154,13 @@ namespace perlin {
         uint64_t heldRevision = 0, stateRevision = 0;
         const auto generation = level.IngestGeneration();
         bool offhand = false, onCooldown = false;
-        {
-            std::lock_guard lock(game.statusMutex);
-            selected = std::clamp(game.inventory.selected, 0, 8);
-            offhand = game.useOffhand;
-            heldAddress = offhand ? inventory::kOffhand : selected;
-            u.heldItem = items.RawLocked(heldAddress);
-            heldRevision = items.itemSlotRevisions[heldAddress];
-            stateRevision = items.itemStateRevision;
-            onCooldown = items.ItemOnCooldownLocked(u.heldItem);
-        }
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        offhand = game.Carried().useOffhand;
+        heldAddress = offhand ? inventory::kOffhand : selected;
+        u.heldItem = items.Raw(heldAddress);
+        heldRevision = items.itemSlotRevisions[heldAddress];
+        stateRevision = items.itemStateRevision;
+        onCooldown = items.ItemOnCooldown(u.heldItem);
         if (brushing && (u.heldItem.count == 0 || onCooldown))
             return false;
         if (use == 2 && (u.heldItem.count == 0 || u.heldItem.blockRuntimeId == 0))
@@ -108,7 +175,7 @@ namespace perlin {
                 return false;
             bool loaded = false;
             const auto id = level.GetBlock(dest[0], dest[1], dest[2], loaded);
-            if (!blockuse::IsReplaceableCell(loaded, id, BlockPalette::Instance().Name(id)))
+            if (!blockuse::IsReplaceableCell(loaded, id, game.Palette().Registry().Name(id)))
                 return false;
         }
         u.actionType = TransactionUseItemActionType::ClickBlock;
@@ -128,12 +195,11 @@ namespace perlin {
             const uint16_t clicked = level.GetBlock(bx, by, bz, loaded);
             if ((use == 2 || brushing) && !loaded)
                 return false;
-            u.blockRuntimeId =
-                loaded ? static_cast<uint32_t>(BlockPalette::Instance().RuntimeId(clicked)) : 0;
+            u.blockRuntimeId = loaded ? static_cast<uint32_t>(game.Palette().RuntimeId(clicked)) : 0;
         }
-        static std::atomic<unsigned> useLogCount{0};
-        if (PERLIN_ENV("PERLIN_BLOCK_DEBUG") || useLogCount.load(std::memory_order_relaxed) < 24) {
-            useLogCount.fetch_add(1, std::memory_order_relaxed);
+        static unsigned useLogCount = 0;
+        if (PERLIN_ENV("PERLIN_BLOCK_DEBUG") || useLogCount < 24) {
+            ++useLogCount;
             Log("place",
                 "use item on ({},{},{}) face {} clicked id {} held {} x{} block {} use {} dest ({},{},{}) trigger={} afterAuthTick={}",
                 bx, by, bz, face, u.blockRuntimeId, u.heldItem.networkId, static_cast<int>(u.heldItem.count),
@@ -142,12 +208,12 @@ namespace perlin {
                  : use == 2 ? "place"
                  : use == 1 ? "interact"
                             : "nothing"),
-                dest[0], dest[1], dest[2], repeat ? "held-repeat" : "press", game.motionState.LastAuthTick());
+                dest[0], dest[1], dest[2], repeat ? "held-repeat" : "press", game.Movement().LastAuthTick());
         }
         // A block's own interaction runs before ItemStack::useOn. Cooldown
         // prevents using the held block, but does not prevent opening a chest.
         const bool predictSuccess = use != 0 && !(use == 2 && onCooldown);
-        if (predictSuccess && !changes.itemUseOnActive.exchange(true)) {
+        if (predictSuccess && !std::exchange(changes.itemUseOnActive, true)) {
             PlayerActionPacket start;
             start.runtimeEntityId = motion.runtimeId;
             start.action = proto::Action::StartItemUseOn;
@@ -164,7 +230,7 @@ namespace perlin {
                                             : TransactionUseItemClientPrediction::Failure;
         p.transaction.transactionData = u;
         if (use == 2 && !onCooldown) {
-            std::lock_guard lock(changes.placeMutex);
+            std::lock_guard commitLock(game.chunkPipeline.commitMutex);
             changes.pendingPlace = {dest[0], dest[1],
                                     dest[2], std::chrono::steady_clock::now(),
                                     true,    static_cast<int32_t>(u.heldItem.blockRuntimeId),
@@ -174,7 +240,7 @@ namespace perlin {
             if (brushing)
                 EndItemUseOn();
             if (use == 2 && !onCooldown) {
-                std::lock_guard lock(changes.placeMutex);
+                std::lock_guard commitLock(game.chunkPipeline.commitMutex);
                 changes.pendingPlace.active = false;
                 changes.pendingPlace.answered = true;
             }
@@ -183,29 +249,27 @@ namespace perlin {
         if (use == 2 && onCooldown)
             return false;
         if (brushing)
-            game.QueueInputFlag(InputFlag::StartUsingItem);
+            game.Movement().QueueInputFlag(InputFlag::StartUsingItem);
         if (use != 0) {
             changes.itemUseDest[0] = dest[0];
             changes.itemUseDest[1] = dest[1];
             changes.itemUseDest[2] = dest[2];
         }
         if (use == 2) {
-            const int mode =
-                game.GameType() == 5 ? game.worldState.Settings().worldGameMode : game.GameType();
+            const int mode = game.GameType() == 5 ? game.World().Settings().worldGameMode : game.GameType();
             const bool creative = mode == 1 || mode == 6;
             if (!creative) {
-                std::lock_guard lock(game.statusMutex);
                 const int held = heldAddress;
                 if (stateRevision == items.itemStateRevision &&
                     heldRevision == items.itemSlotRevisions[held] && generation == level.IngestGeneration() &&
-                    items.InfoLocked(held).count > 0) {
+                    items.Info(held).count > 0) {
                     ++items.itemSlotRevisions[held];
-                    items.InfoLocked(held).count--;
-                    if (items.RawLocked(held).count > 0)
-                        items.RawLocked(held).count = static_cast<uint16_t>(items.RawLocked(held).count - 1);
-                    if (items.InfoLocked(held).count <= 0) {
-                        items.InfoLocked(held) = session::ItemStackInfo{};
-                        items.RawLocked(held) = ItemV4{};
+                    items.Info(held).count--;
+                    if (items.Raw(held).count > 0)
+                        items.Raw(held).count = static_cast<uint16_t>(items.Raw(held).count - 1);
+                    if (items.Info(held).count <= 0) {
+                        items.Info(held) = session::ItemStackInfo{};
+                        items.Raw(held) = ItemV4{};
                     }
                 }
             }
@@ -223,9 +287,9 @@ namespace perlin {
         p.transaction.transactionType = TransactionTransactionType::ItemUse;
         TransactionUseItem u;
         const int32_t legacyId = NextLegacyItemUseId();
-        const uint64_t worldAtUse = game.worldState.Serial();
+        const uint64_t worldAtUse = game.World().Serial();
         const int mode = game.GameType();
-        const bool creative = mode == 1 || (mode == 5 && game.worldState.Settings().worldGameMode == 1);
+        const bool creative = mode == 1 || (mode == 5 && game.World().Settings().worldGameMode == 1);
         int selected = 0;
         bool offhand = false, immediate = false, onCooldown = false;
         int armorSlot = -1;
@@ -239,91 +303,87 @@ namespace perlin {
         std::vector<SlotChange> changes;
         std::optional<itemcooldown::Definition> cooldown;
         std::string cooldownKey;
-        {
-            std::lock_guard lock(game.statusMutex);
-            selected = std::clamp(game.inventory.selected, 0, 8);
-            offhand = game.useOffhand;
-            const int address = offhand ? inventory::kOffhand : selected;
-            u.heldItem = items.RawLocked(address);
-            onCooldown = items.ItemOnCooldownLocked(u.heldItem, itemcooldown::Type::Use);
-            const auto name = items.itemNames.find(u.heldItem.networkId);
-            immediate = !onCooldown && u.heldItem.count > 0 && u.heldItem.networkId != 0 &&
-                        name != items.itemNames.end() &&
-                        (name->second == "minecraft:ender_pearl" || name->second == "minecraft:wind_charge");
+        selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        offhand = game.Carried().useOffhand;
+        const int address = offhand ? inventory::kOffhand : selected;
+        u.heldItem = items.Raw(address);
+        onCooldown = items.ItemOnCooldown(u.heldItem, itemcooldown::Type::Use);
+        const auto name = items.itemNames.find(u.heldItem.networkId);
+        immediate = !onCooldown && u.heldItem.count > 0 && u.heldItem.networkId != 0 &&
+                    name != items.itemNames.end() &&
+                    (name->second == "minecraft:ender_pearl" || name->second == "minecraft:wind_charge");
 
-            const auto recordChange = [&](int addr, WindowID window, ContainerSlotType container, int slot,
-                                          ItemV4 after, bool tagLegacy) {
-                const auto& before = game.inventoryState.RawLocked(addr);
-                std::vector<uint8_t> beforeBytes;
-                if (!net::EncodeChecked(before, beforeBytes))
-                    return false;
-                if (after.count != 0 && tagLegacy) {
-                    after.hasStackId = true;
-                    after.stackId = legacyId;
-                    p.transaction.legacy.legacyRequestId = legacyId;
-                    if (!p.transaction.legacy.legacyTransactions)
-                        p.transaction.legacy.legacyTransactions.emplace();
-                    TransactionLegacyLegacyTransactionsEntry changed;
-                    changed.containerId = static_cast<uint8_t>(container);
-                    changed.changedSlots.push_back({static_cast<uint8_t>(slot)});
-                    p.transaction.legacy.legacyTransactions->push_back(std::move(changed));
-                }
-                TransactionActionsEntry action;
-                action.sourceType = TransactionActionsEntrySourceType::Container;
-                action.windowId = static_cast<int8_t>(window);
-                action.slot = static_cast<uint32_t>(slot);
-                action.oldItem = before;
-                action.newItem = after;
-                p.transaction.actions.push_back(std::move(action));
-                changes.push_back({addr, game.inventoryState.itemSlotRevisions[addr], std::move(after),
-                                   std::move(beforeBytes)});
-                return true;
-            };
-            const auto recordHandChange = [&](ItemV4 after, bool tagLegacy) {
-                return recordChange(address, offhand ? WindowID::Offhand : WindowID::Inventory,
-                                    offhand ? ContainerSlotType::Offhand : ContainerSlotType::Inventory,
-                                    offhand ? 0 : selected, std::move(after), tagLegacy);
-            };
-            epoch = items.itemStateRevision;
-            if (immediate) {
-                auto after = u.heldItem;
-                if (!game.playerState.Instabuild()) {
-                    --after.count;
-                    if (after.count == 0)
-                        after = {};
-                    if (!recordHandChange(after, true))
-                        return false;
-                }
-                // Native use starts cooldown after consumption and only if the
-                // post-use item remains nonempty. Instabuild retains that item.
-                if (after.networkId != 0 && after.count > 0) {
-                    if (const auto def = items.itemCooldownDefinitions.find(name->second);
-                        def != items.itemCooldownDefinitions.end() &&
-                        def->second.type == itemcooldown::Type::Use) {
-                        cooldown = def->second;
-                        cooldownKey = itemcooldown::CategoryKey(cooldown->category);
-                        if (const auto revision = items.itemCooldownRevisions.find(cooldownKey);
-                            revision != items.itemCooldownRevisions.end())
-                            cooldownRevision = revision->second;
-                    }
-                }
-            } else if (!onCooldown && (armorSlot = items.WearableSwapSlotLocked(address, creative)) >= 0) {
-                const int armorAddress = inventory::kArmor0 + armorSlot;
-                // The native wearable use writes the armor slot first, then
-                // returns the previous equipment to the selected hand.
-                const bool tagLegacy = !items.legacyInventory;
-                ItemV4 equipped = u.heldItem;
-                equipped.count = 1;
-                ItemV4 remainder = items.RawLocked(armorAddress);
-                if (u.heldItem.count > 1) {
-                    remainder = u.heldItem;
-                    --remainder.count;
-                }
-                if (!recordChange(armorAddress, WindowID::Armor, ContainerSlotType::Armor, armorSlot,
-                                  equipped, tagLegacy) ||
-                    !recordHandChange(std::move(remainder), tagLegacy))
+        const auto recordChange = [&](int addr, WindowID window, ContainerSlotType container, int slot,
+                                      ItemV4 after, bool tagLegacy) {
+            const auto& before = game.inventoryState.Raw(addr);
+            std::vector<uint8_t> beforeBytes;
+            if (!net::EncodeChecked(before, beforeBytes))
+                return false;
+            if (after.count != 0 && tagLegacy) {
+                after.hasStackId = true;
+                after.stackId = legacyId;
+                p.transaction.legacy.legacyRequestId = legacyId;
+                if (!p.transaction.legacy.legacyTransactions)
+                    p.transaction.legacy.legacyTransactions.emplace();
+                TransactionLegacyLegacyTransactionsEntry changed;
+                changed.containerId = static_cast<uint8_t>(container);
+                changed.changedSlots.push_back({static_cast<uint8_t>(slot)});
+                p.transaction.legacy.legacyTransactions->push_back(std::move(changed));
+            }
+            TransactionActionsEntry action;
+            action.sourceType = TransactionActionsEntrySourceType::Container;
+            action.windowId = static_cast<int8_t>(window);
+            action.slot = static_cast<uint32_t>(slot);
+            action.oldItem = before;
+            action.newItem = after;
+            p.transaction.actions.push_back(std::move(action));
+            changes.push_back({addr, game.inventoryState.itemSlotRevisions[addr], std::move(after),
+                               std::move(beforeBytes)});
+            return true;
+        };
+        const auto recordHandChange = [&](ItemV4 after, bool tagLegacy) {
+            return recordChange(address, offhand ? WindowID::Offhand : WindowID::Inventory,
+                                offhand ? ContainerSlotType::Offhand : ContainerSlotType::Inventory,
+                                offhand ? 0 : selected, std::move(after), tagLegacy);
+        };
+        epoch = items.itemStateRevision;
+        if (immediate) {
+            auto after = u.heldItem;
+            if (!game.Player().Instabuild()) {
+                --after.count;
+                if (after.count == 0)
+                    after = {};
+                if (!recordHandChange(after, true))
                     return false;
             }
+            // Native use starts cooldown after consumption and only if the
+            // post-use item remains nonempty. Instabuild retains that item.
+            if (after.networkId != 0 && after.count > 0) {
+                if (const auto* definition = game.Cooldowns().find(name->second);
+                    definition && definition->type == itemcooldown::Type::Use) {
+                    cooldown = *definition;
+                    cooldownKey = itemcooldown::CategoryKey(cooldown->category);
+                    if (const auto revision = items.itemCooldownRevisions.find(cooldownKey);
+                        revision != items.itemCooldownRevisions.end())
+                        cooldownRevision = revision->second;
+                }
+            }
+        } else if (!onCooldown && (armorSlot = items.WearableSwapSlot(address, creative)) >= 0) {
+            const int armorAddress = inventory::kArmor0 + armorSlot;
+            // The native wearable use writes the armor slot first, then
+            // returns the previous equipment to the selected hand.
+            const bool tagLegacy = !items.legacyInventory;
+            ItemV4 equipped = u.heldItem;
+            equipped.count = 1;
+            ItemV4 remainder = items.Raw(armorAddress);
+            if (u.heldItem.count > 1) {
+                remainder = u.heldItem;
+                --remainder.count;
+            }
+            if (!recordChange(armorAddress, WindowID::Armor, ContainerSlotType::Armor, armorSlot, equipped,
+                              tagLegacy) ||
+                !recordHandChange(std::move(remainder), tagLegacy))
+                return false;
         }
         u.actionType = TransactionUseItemActionType::ClickAir;
         u.triggerType = TransactionUseItemTriggerType::Unknown;
@@ -334,10 +394,10 @@ namespace perlin {
         u.face = 255;
         u.hotbarSlot = offhand ? 0 : selected;
         u.hand = offhand ? TransactionUseItemHand::OffHand : TransactionUseItemHand::MainHand;
-        u.playerPos = game.HeadPos(eye);
+        u.playerPos = game.Movement().HeadPos(eye);
         u.clickPos = {0, 0, 0};
         u.blockRuntimeId = 0;
-        if (game.ServerProtocol() == 2193) {
+        if (game.Connection().Protocol() == 2193) {
             // The matched client transaction serializer leaves descriptor
             // includeNetIds false. The local predicted stack keeps its even
             // legacy ID for subsequent ItemStackRequests; only these outgoing
@@ -357,18 +417,17 @@ namespace perlin {
         if (!game.Send(p))
             return false;
         if (immediate || !changes.empty()) {
-            std::lock_guard lock(game.statusMutex);
-            if (epoch == items.itemStateRevision && worldAtUse == game.worldState.Serial()) {
+            if (epoch == items.itemStateRevision && worldAtUse == game.World().Serial()) {
                 const bool unchanged = std::ranges::all_of(changes, [&](const SlotChange& change) {
                     std::vector<uint8_t> bytes;
                     return change.revision == game.inventoryState.itemSlotRevisions[change.address] &&
-                           net::EncodeChecked(game.inventoryState.RawLocked(change.address), bytes) &&
+                           net::EncodeChecked(game.inventoryState.Raw(change.address), bytes) &&
                            bytes == change.beforeBytes;
                 });
                 if (unchanged) {
                     for (auto& change : changes) {
-                        items.InfoLocked(change.address) = items.ConvertItemStack(change.after);
-                        items.RawLocked(change.address) = std::move(change.after);
+                        items.Info(change.address) = items.ConvertItemStack(change.after);
+                        items.Raw(change.address) = std::move(change.after);
                         ++items.itemSlotRevisions[change.address];
                     }
                 }
@@ -376,35 +435,74 @@ namespace perlin {
                 const uint64_t currentRevision =
                     revision == items.itemCooldownRevisions.end() ? 0 : revision->second;
                 if (cooldown && cooldownRevision == currentRevision) {
-                    items.itemCooldowns.Start(cooldown->category, cooldown->durationTicks);
+                    game.Cooldowns().running.Start(cooldown->category, cooldown->durationTicks);
                     ++items.itemCooldownRevisions[cooldownKey];
                 }
             }
         }
         if (held && !onCooldown && !immediate && armorSlot < 0)
-            game.QueueInputFlag(InputFlag::StartUsingItem);
+            game.Movement().QueueInputFlag(InputFlag::StartUsingItem);
         return true;
     }
 
+    bool bedrock::Interactions::SendSpearAttack(const float eye[3], const float aimDirection[3]) {
+        const net::context::ScopedSettings codecScope(game.PacketCodecSettings());
+        InventoryTransactionPacket packet;
+        packet.transaction.transactionType = TransactionTransactionType::ItemUse;
+
+        TransactionUseItem jab;
+        const auto& motion = game.Movement();
+        const Vec3F playerPos = motion.haveLastAuthPos ? Vec3F{motion.lastAuthPos[0], motion.lastAuthPos[1],
+                                                               motion.lastAuthPos[2]}
+                                                       : Vec3F{eye[0], eye[1] - kPlayerEyeHeight, eye[2]};
+        const float lengthSquared = aimDirection[0] * aimDirection[0] + aimDirection[1] * aimDirection[1] +
+                                    aimDirection[2] * aimDirection[2];
+        if (!std::isfinite(lengthSquared) || lengthSquared < 1.0e-6f)
+            return false;
+        const float inverseLength = 1.0f / std::sqrt(lengthSquared);
+        const Vec3F clickPos{playerPos.x + aimDirection[0] * inverseLength,
+                             playerPos.y + aimDirection[1] * inverseLength,
+                             playerPos.z + aimDirection[2] * inverseLength};
+        const int selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        const bool offhand = game.Carried().attackOffhand;
+        jab.heldItem = offhand ? game.inventoryState.Raw(inventory::kOffhand)
+                               : game.inventoryState.inventoryRaw[selected];
+        jab.hotbarSlot = offhand ? 0 : selected;
+        jab.hand = offhand ? TransactionUseItemHand::OffHand : TransactionUseItemHand::MainHand;
+        jab.clientCooldownState = game.inventoryState.ItemOnCooldown(jab.heldItem, itemcooldown::Type::Attack)
+                                      ? TransactionUseItemClientCooldownState::On
+                                      : TransactionUseItemClientCooldownState::Off;
+        jab.actionType = TransactionUseItemActionType::Attack;
+        jab.triggerType = TransactionUseItemTriggerType::Unknown;
+        jab.blockPosition = {0, 0, 0};
+        jab.face = 0;
+        jab.playerPos = playerPos;
+        jab.clickPos = clickPos;
+        jab.blockRuntimeId = 0;
+        jab.clientPrediction = TransactionUseItemClientPrediction::Failure;
+        if (game.Connection().Protocol() == 2193) {
+            jab.heldItem.hasStackId = false;
+            jab.heldItem.stackId.reset();
+        }
+        packet.transaction.transactionData = std::move(jab);
+        return game.Send(packet);
+    }
     bool bedrock::Interactions::SendReleaseItem(const float eye[3]) {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemRelease;
         TransactionTransactionDataCase2 r;
-        {
-            std::lock_guard lock(game.statusMutex);
-            const int selected = std::clamp(game.inventory.selected, 0, 8);
-            r.hotbarSlot = game.useOffhand ? 0 : selected;
-            r.heldItem = game.useOffhand ? game.inventoryState.RawLocked(inventory::kOffhand)
-                                         : game.inventoryState.inventoryRaw[selected];
-            r.hand = game.useOffhand ? 1 : 0;
-        }
+        const int selected = std::clamp(game.Carried().inventory.selected, 0, 8);
+        r.hotbarSlot = game.Carried().useOffhand ? 0 : selected;
+        r.heldItem = game.Carried().useOffhand ? game.inventoryState.Raw(inventory::kOffhand)
+                                               : game.inventoryState.inventoryRaw[selected];
+        r.hand = game.Carried().useOffhand ? 1 : 0;
         // Match the held-item descriptor policy used by ClickAir in this profile.
-        if (game.ServerProtocol() == 2193) {
+        if (game.Connection().Protocol() == 2193) {
             r.heldItem.hasStackId = false;
             r.heldItem.stackId.reset();
         }
         r.actionType = TransactionTransactionDataCase2ActionType::Release;
-        r.headPos = game.HeadPos(eye);
+        r.headPos = game.Movement().HeadPos(eye);
         p.transaction.transactionData = r;
         return game.Send(p);
     }
@@ -414,18 +512,17 @@ namespace perlin {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemUseOnEntity;
         TransactionTransactionDataCase1 a;
-        {
-            std::lock_guard lock(game.statusMutex);
-            a.hotbarSlot = std::clamp(game.inventory.selected, 0, 8);
-            a.heldItem = game.attackOffhand ? game.inventoryState.RawLocked(inventory::kOffhand)
-                                            : game.inventoryState.inventoryRaw[a.hotbarSlot];
-            if (game.attackOffhand)
-                a.hotbarSlot = 0;
-        }
-        a.hand = game.attackOffhand ? 1 : 0;
+        a.hotbarSlot = std::clamp(game.Carried().inventory.selected, 0, 8);
+        a.heldItem = game.Carried().attackOffhand ? game.inventoryState.Raw(inventory::kOffhand)
+                                                  : game.inventoryState.inventoryRaw[a.hotbarSlot];
+        if (game.Carried().attackOffhand)
+            a.hotbarSlot = 0;
+        a.hand = game.Carried().attackOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Attack;
-        a.playerPos = V(eye);
+        // The position of the last movement tick, like every other action. The eye is drawn between two
+        // ticks, a place the server never saw a moving player at, and it can refuse the hit for that.
+        a.playerPos = game.Movement().HeadPos(eye);
         a.clickPos = V(click);
         p.transaction.transactionData = a;
         return game.Send(p);
@@ -436,30 +533,84 @@ namespace perlin {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemUseOnEntity;
         TransactionTransactionDataCase1 a;
-        {
-            std::lock_guard lock(game.statusMutex);
-            a.hotbarSlot = std::clamp(game.inventory.selected, 0, 8);
-            a.heldItem = game.useOffhand ? game.inventoryState.RawLocked(inventory::kOffhand)
-                                         : game.inventoryState.inventoryRaw[a.hotbarSlot];
-            if (game.useOffhand)
-                a.hotbarSlot = 0;
-        }
-        a.hand = game.useOffhand ? 1 : 0;
+        a.hotbarSlot = std::clamp(game.Carried().inventory.selected, 0, 8);
+        a.heldItem = game.Carried().useOffhand ? game.inventoryState.Raw(inventory::kOffhand)
+                                               : game.inventoryState.inventoryRaw[a.hotbarSlot];
+        if (game.Carried().useOffhand)
+            a.hotbarSlot = 0;
+        a.hand = game.Carried().useOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Interact;
-        a.playerPos = V(eye);
+        a.playerPos = game.Movement().HeadPos(eye);
         a.clickPos = V(click);
         p.transaction.transactionData = a;
         Log("interact", "entity {}", targetRuntimeId);
         return game.Send(p);
     }
 
+    void bedrock::Interactions::PointAt(uint64_t runtimeId, const std::array<float, 3>& point) {
+        pointed = {runtimeId, point};
+    }
+
+    void bedrock::Interactions::ReportPointedEntity() {
+        const auto& held = game.inventoryState.inventoryRaw[game.Carried().inventory.selected];
+        const std::pair item{held.networkId, held.metadata};
+        if (pointed.entity == reported.entity && item == reported.item)
+            return;
+        InteractPacket packet;
+        packet.actionId = InteractPacketActionId::MouseOverEntity;
+        packet.targetEntityId = pointed.entity;
+        packet.hasPosition = pointed.entity != 0;
+        if (packet.hasPosition)
+            packet.position = V(pointed.point.data());
+        if (game.Send(packet)) {
+            reported.entity = pointed.entity;
+            reported.item = item;
+        }
+    }
+
+    bool bedrock::Interactions::SendEquipment(const ItemV4& item, uint8_t slot, uint8_t selected,
+                                              WindowID window) {
+        MobEquipmentPacket packet;
+        packet.runtimeEntityId = game.Movement().runtimeId;
+        packet.item = item;
+        // The client builds this descriptor from the held stack without its net ID.
+        packet.item.hasStackId = false;
+        packet.item.stackId.reset();
+        packet.slot = slot;
+        packet.selectedSlot = selected;
+        packet.windowId = window;
+        return game.Send(packet);
+    }
+
+    bool bedrock::Interactions::ReportEquipment() {
+        const auto same = [](const ItemV4& a, const ItemV4& b) {
+            return a.count == b.count && inventory::SameStack(a, b);
+        };
+        const int slot = game.Carried().inventory.selected;
+        const ItemV4& held = game.inventoryState.inventoryRaw[slot];
+        bool ok = true;
+        if (slot != reported.slot || !same(held, reported.held)) {
+            ok = SendEquipment(held, static_cast<uint8_t>(slot), static_cast<uint8_t>(slot),
+                               WindowID::Inventory);
+            if (ok) {
+                reported.slot = slot;
+                reported.held = held;
+            }
+        }
+        const ItemV4& offhand =
+            game.inventoryState.extraRaw[inventory::kOffhand - inventory::kInventoryCount];
+        if (!same(offhand, reported.offhand) && SendEquipment(offhand, 1, 0, WindowID::Offhand))
+            reported.offhand = offhand;
+        return ok;
+    }
+
     bool bedrock::Interactions::SendLeaveVehicle() {
-        const int64_t uid = game.motionState.ridingUid.load();
+        const int64_t uid = game.Movement().ridingUid;
         if (uid == 0)
             return false;
         entity::Entity vehicle;
-        if (!game.entities.FindUnique(uid, vehicle))
+        if (!game.Entities().FindUnique(uid, vehicle))
             return false;
         InteractPacket p;
         p.actionId = InteractPacketActionId::LeaveVehicle;
@@ -475,16 +626,13 @@ namespace perlin {
         p.y = by;
         p.z = bz;
         p.addUserData = false;
-        {
-            std::lock_guard lock(game.statusMutex);
-            p.selectedSlot = static_cast<uint8_t>(std::clamp(game.inventory.selected, 0, 8));
-        }
+        p.selectedSlot = static_cast<uint8_t>(std::clamp(game.Carried().inventory.selected, 0, 8));
         return game.Send(p);
     }
 
     bool bedrock::Interactions::SendCreditsFinished() {
         ShowCreditsPacket p;
-        p.runtimeEntityId = game.motionState.runtimeId;
+        p.runtimeEntityId = game.Movement().runtimeId;
         p.status = 1;
         return game.Send(p);
     }
@@ -493,19 +641,13 @@ namespace perlin {
         EntityPickRequestPacket p;
         p.runtimeEntityId = runtimeId;
         p.withData = false;
-        {
-            std::lock_guard lock(game.statusMutex);
-            p.selectedSlot = static_cast<uint8_t>(std::clamp(game.inventory.selected, 0, 8));
-        }
+        p.selectedSlot = static_cast<uint8_t>(std::clamp(game.Carried().inventory.selected, 0, 8));
         return game.Send(p);
     }
 
     bool bedrock::Interactions::DropSelected(int count) {
         int slot;
-        {
-            std::lock_guard lock(game.statusMutex);
-            slot = std::clamp(game.inventory.selected, 0, 8);
-        }
+        slot = std::clamp(game.Carried().inventory.selected, 0, 8);
         return game.inventoryState.SendDropRequest(slot, count);
     }
 
@@ -515,72 +657,51 @@ namespace perlin {
 
     bool bedrock::Interactions::PredictBridgePlace(int x, int y, int z, int32_t heldRuntimeId, int face,
                                                    const float click[3]) {
-        auto& palette = BlockPalette::Instance();
+        auto& palette = game.Palette();
         const uint16_t held = palette.InternRuntime(heldRuntimeId);
-        const std::string name = palette.Name(held);
-        if (name == "minecraft:ladder") {
-            const uint16_t placed = palette.LadderFacing(face);
-            if (placed == 0)
-                return false;
-            const int32_t runtime = palette.RuntimeId(placed);
-            return palette.InternRuntime(runtime) == placed && PredictPlaceState(x, y, z, runtime, true);
-        }
-        auto states = palette.States(held);
-        const auto bareKey = [](const std::string& key) {
-            return key.starts_with("minecraft:") ? key.substr(10) : key;
-        };
-        const bool slab = name.ends_with("_slab") && !name.contains("double");
-        const bool stairs = name.ends_with("_stairs");
-        const bool pillar =
-            !slab && !stairs && states.size() == 1 && bareKey(states[0].first) == "pillar_axis";
-        if (!name.starts_with("minecraft:") || !(slab || stairs || pillar))
+        const uint16_t placed = PlacedState(heldRuntimeId, face, click);
+        if (placed == 0)
             return PredictPlace(x, y, z, heldRuntimeId);
-        if (face < 0 || face > 5 || !std::isfinite(click[1]))
-            return false;
-        const bool upper = blockuse::IsUpperSlabPlacement(face, click[1]);
-        static const char* const kAxis[3] = {"y", "x", "z"};
-        int resolved = 0;
-        for (auto& [key, value] : states) {
-            const auto bare = bareKey(key);
-            const bool text = value.kind == BlockPalette::StateValue::String;
-            if (slab && bare == "top_slot_bit" && !text) {
-                value.i = upper ? 1 : 0;
-                resolved++;
-            } else if (slab && bare == "vertical_half" && text) {
-                value.s = upper ? "top" : "bottom";
-                resolved++;
-            } else if (stairs && bare == "upside_down_bit" && !text) {
-                value.i = blockuse::IsUpsideDownStairPlacement(face, click[1], value.i != 0) ? 1 : 0;
-                resolved++;
-            } else if (stairs && bare == "weirdo_direction" && !text) {
-                value.i = blockuse::StairDirection(game.motionState.pose.yaw);
-                resolved++;
-            } else if (pillar && text) {
-                value.s = kAxis[blockuse::PillarAxis(face)];
-                resolved++;
-            }
-        }
-        if (resolved == 0 || resolved != static_cast<int>(states.size()))
-            return false;
-        std::ranges::sort(states, [](const auto& a, const auto& b) {
-            return a.first < b.first;
-        });
-        const uint16_t placed = palette.Intern(BlockPalette::HashState(name, states));
         const int32_t runtime = palette.RuntimeId(placed);
-        if (palette.Name(placed) != name || palette.InternRuntime(runtime) != placed)
+        if (palette.Registry().Name(placed) != palette.Registry().Name(held) ||
+            palette.InternRuntime(runtime) != placed)
             return false;
-        return PredictPlaceState(x, y, z, runtime, true);
+        const auto other = OtherHalfOf(palette.Registry(), placed);
+        if (!other)
+            return PredictPlaceState(x, y, z, runtime, true);
+        const auto [dx, dy, dz] = other->offset;
+        bool loaded = false;
+        const uint16_t beside = game.NetLevel().GetBlock(x + dx, y + dy, z + dz, loaded);
+        return blockuse::IsReplaceableCell(loaded, beside, palette.Registry().Name(beside)) &&
+               holdsAPlate(game.NetLevel().GetBlock(x, y - 1, z)) &&
+               PredictPlaceState(x, y, z, runtime, true) &&
+               PredictPlaceState(x + dx, y + dy, z + dz, palette.RuntimeId(other->block), true);
+    }
+
+    uint16_t bedrock::Interactions::PlacedState(int32_t heldRuntimeId, int face, const float click[3]) const {
+        auto& palette = game.Palette();
+        auto& registry = palette.Registry();
+        const uint16_t held = palette.InternRuntime(heldRuntimeId);
+        const std::string name = registry.Name(held);
+        if (!name.starts_with("minecraft:") || face < 0 || face > 5 || !std::isfinite(click[1]))
+            return 0;
+        if (name == "minecraft:ladder")
+            return palette.LadderFacing(face);
+        if (!turnsWhenPlaced(name, registry.States(held)))
+            return 0;
+        const auto& pose = game.Movement().pose;
+        return OrientedState(registry, held, {face, click[1], pose.yaw, pose.pitch});
     }
 
     bool bedrock::Interactions::PredictPlaceState(int x, int y, int z, int32_t heldRuntimeId, bool resolved) {
-        auto& level = game.netLevel;
-        auto& changes = game.blockChanges;
+        auto& level = game.NetLevel();
+        auto& changes = game.BlockChanges();
 
         if (heldRuntimeId == 0)
             return false;
-        BlockPalette& pal = BlockPalette::Instance();
+        BlockPalette& pal = game.Palette();
         const uint16_t local = pal.InternRuntime(heldRuntimeId);
-        const std::string name = pal.Name(local);
+        const std::string name = game.Palette().Registry().Name(local);
         if (local == 0 || name.empty() || name == "minecraft:air")
             return false;
         static const char* const kSkipNames[] = {"slab",
@@ -660,7 +781,7 @@ namespace perlin {
             for (const char* skip : kSkipNames)
                 if (name.contains(skip))
                     return false;
-            for (const auto& [key, value] : pal.States(local)) {
+            for (const auto& [key, value] : game.Palette().Registry().States(local)) {
                 (void)value;
                 for (const char* skip : kSkipStates)
                     if (key.contains(skip))
@@ -669,106 +790,186 @@ namespace perlin {
         }
         std::lock_guard commitLock(game.chunkPipeline.commitMutex);
         const auto generation = level.IngestGeneration();
-        {
-            std::lock_guard lock(changes.placeMutex);
-            if (changes.pendingPlace.at.time_since_epoch().count() != 0 && changes.pendingPlace.x == x &&
-                changes.pendingPlace.y == y && changes.pendingPlace.z == z &&
-                (changes.pendingPlace.generation != generation || changes.pendingPlace.answered))
+        if (changes.pendingPlace.at.time_since_epoch().count() != 0 && changes.pendingPlace.x == x &&
+            changes.pendingPlace.y == y && changes.pendingPlace.z == z &&
+            (changes.pendingPlace.generation != generation || changes.pendingPlace.answered))
+            return false;
+        bool loaded = false;
+        const uint16_t previous = level.GetBlock(x, y, z, loaded);
+        if (!blockuse::IsReplaceableCell(loaded, previous, game.Palette().Registry().Name(previous)))
+            return false;
+        return ShowPrediction(x, y, z, local, previous, generation);
+    }
+
+    bool bedrock::Interactions::PredictAnchorCharge(int x, int y, int z) {
+        std::lock_guard commitLock(game.chunkPipeline.commitMutex);
+        bool loaded = false;
+        const uint16_t anchor = game.NetLevel().GetBlock(x, y, z, loaded);
+        const std::string name = game.Palette().Registry().Name(anchor);
+        const int charge = game.Palette().Registry().StateInt(anchor, "respawn_anchor_charge", -1);
+        if (!loaded || name != "minecraft:respawn_anchor" || charge < 0 ||
+            charge >= blockuse::kMaxAnchorCharge)
+            return false;
+        auto states = game.Palette().Registry().States(anchor);
+        for (auto& [key, value] : states)
+            if (key == "respawn_anchor_charge")
+                value = NumberLike(value, charge + 1);
+        const uint16_t charged = game.Palette().Registry().Intern(BlockNetworkHash(name, states));
+        if (game.Palette().Registry().Name(charged) != name)
+            return false;
+        return ShowPrediction(x, y, z, charged, anchor, game.NetLevel().IngestGeneration());
+    }
+
+    bool bedrock::Interactions::PredictSwing(int x, int y, int z) {
+        std::lock_guard commitLock(game.chunkPipeline.commitMutex);
+        const auto& level = game.NetLevel();
+        auto& registry = game.Palette().Registry();
+        bool loaded = false;
+        uint16_t block = level.GetBlock(x, y, z, loaded);
+        const std::string name = registry.Name(block);
+        if (!loaded || !blocks::find(name).swings)
+            return false;
+        if (registry.StateInt(block, "upper_block_bit", 0) != 0) {
+            block = level.GetBlock(x, --y, z, loaded);
+            if (!loaded || registry.Name(block) != name)
                 return false;
         }
-        std::lock_guard lock(changes.predictMutex);
+        const bool opens = registry.StateInt(block, "open_bit", 0) == 0;
+        auto states = registry.States(block);
+        for (auto& [key, value] : states)
+            if (key == "open_bit")
+                value = NumberLike(value, opens ? 1 : 0);
+        const bool gate = registry.StateInt(block, "in_wall_bit", -1) >= 0;
+        if (opens && gate)
+            turnGateAway(states, quarterTurn(game.Movement().pose.yaw));
+        return ShowPrediction(x, y, z, registry.Intern(name, std::move(states)), block,
+                              level.IngestGeneration());
+    }
+
+    // The caller holds the chunk commit lock.
+    bool bedrock::Interactions::ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous,
+                                               uint64_t generation) {
+        auto& changes = game.BlockChanges();
         std::erase_if(changes.predictedPlaces, [generation](const session::BlockChanges::PredictedPlace& p) {
             return p.generation != generation;
         });
         if (changes.predictedPlaces.size() >= 64)
             return false;
-        bool loaded = false;
-        const uint16_t previous = level.GetBlock(x, y, z, loaded);
-        const std::string& previousName = pal.Name(previous);
-        if (!blockuse::IsReplaceableCell(loaded, previous, previousName))
-            return false;
-        level.SetBlock(x, y, z, local);
+        auto& level = game.NetLevel();
+        const uint16_t liquid = level.GetLiquid(x, y, z);
+        level.SetBlock(x, y, z, id);
+        // Bedrock keeps a source of water around a block that does not fill its cell.
+        if (liquid == 0 && isWaterSource(previous) && !fillsItsCell(id))
+            level.SetLiquid(x, y, z, previous);
+        Log("place", "showing {} at ({},{},{}) in place of {}, afterAuthTick={}",
+            game.Palette().Registry().Name(id), x, y, z, game.Palette().Registry().Name(previous),
+            game.Movement().LastAuthTick());
         changes.predictedPlaces.push_back(
-            {x, y, z, local, previous, std::chrono::steady_clock::now(), generation});
+            {x, y, z, id, previous, liquid, std::chrono::steady_clock::now(), generation});
         return true;
     }
 
+    void bedrock::Interactions::ReceiveLiquid(int x, int y, int z, uint16_t id) {
+        for (auto& place : game.BlockChanges().predictedPlaces)
+            if (place.x == x && place.y == y && place.z == z)
+                place.liquid = id;
+        game.NetLevel().SetLiquid(x, y, z, id);
+    }
+
     void bedrock::Interactions::ExpirePredictions() {
-        auto& level = game.netLevel;
-        auto& changes = game.blockChanges;
+        auto& level = game.NetLevel();
+        auto& changes = game.BlockChanges();
 
         std::lock_guard commitLock(game.chunkPipeline.commitMutex);
         const auto generation = level.IngestGeneration();
         std::vector<session::BlockChanges::PredictedPlace> expired;
-        {
-            std::lock_guard lock(changes.predictMutex);
-            if (changes.predictedPlaces.empty())
-                return;
-            const auto now = std::chrono::steady_clock::now();
-            for (auto it = changes.predictedPlaces.begin(); it != changes.predictedPlaces.end();) {
-                if (it->generation != generation) {
-                    it = changes.predictedPlaces.erase(it);
-                } else if (now - it->at > std::chrono::milliseconds(1500)) {
+        if (changes.predictedPlaces.empty())
+            return;
+        const auto now = std::chrono::steady_clock::now();
+        for (auto it = changes.predictedPlaces.begin(); it != changes.predictedPlaces.end();) {
+            if (it->generation != generation) {
+                it = changes.predictedPlaces.erase(it);
+            } else if (now - it->at > std::chrono::milliseconds(1500)) {
+                const auto newer = std::find_if(it + 1, changes.predictedPlaces.end(), [&](const auto& p) {
+                    return p.x == it->x && p.y == it->y && p.z == it->z;
+                });
+                if (newer != changes.predictedPlaces.end()) {
+                    newer->previous = it->previous;
+                    newer->liquid = it->liquid;
+                } else
                     expired.push_back(*it);
-                    it = changes.predictedPlaces.erase(it);
-                } else {
-                    ++it;
-                }
+                it = changes.predictedPlaces.erase(it);
+            } else {
+                ++it;
             }
         }
         for (const session::BlockChanges::PredictedPlace& p : expired) {
             bool loaded = false;
             if (level.GetBlock(p.x, p.y, p.z, loaded) == p.id && loaded) {
                 level.SetBlock(p.x, p.y, p.z, p.previous);
+                level.SetLiquid(p.x, p.y, p.z, p.liquid);
                 Log("place", "the server never confirmed the block at ({},{},{}); reverted", p.x, p.y, p.z);
             }
         }
     }
 
-    void bedrock::Interactions::ConfirmPlace(int x, int y, int z, int32_t runtimeId) {
-        auto& changes = game.blockChanges;
+    bool bedrock::Interactions::ConfirmPlace(int x, int y, int z, int32_t runtimeId) {
+        auto& changes = game.BlockChanges();
 
         {
-            std::lock_guard lock(changes.predictMutex);
-            for (auto it = changes.predictedPlaces.begin(); it != changes.predictedPlaces.end(); ++it)
-                if (it->x == x && it->y == y && it->z == z) {
-                    changes.predictedPlaces.erase(it);
-                    break;
+            const uint16_t id = game.Palette().InternRuntime(runtimeId);
+            const auto here = [&](const session::BlockChanges::PredictedPlace& p) {
+                return p.x == x && p.y == y && p.z == z;
+            };
+            auto& places = changes.predictedPlaces;
+            const auto newest = std::ranges::find_if(places.rbegin(), places.rend(), here);
+            // An answer needs a round trip; the margin allows for a ping that just dropped. Until then,
+            // a state that a prediction replaced is old news: placing an anchor and charging it at once
+            // must not show it empty again in between.
+            const std::chrono::duration<float, std::milli> soonestAnswer(
+                game.Stats().transportPingMs.load(std::memory_order_relaxed) * 0.75f);
+            if (newest != places.rend() && id != newest->id &&
+                std::chrono::steady_clock::now() - newest->at < soonestAnswer) {
+                const auto replaced = std::ranges::find_if(places, [&](const auto& p) {
+                    return here(p) && p.previous == id;
+                });
+                if (replaced != places.end()) {
+                    replaced->liquid = std::ranges::find_if(places, here)->liquid;
+                    places.erase(std::remove_if(places.begin(), replaced, here), replaced);
+                    return false;
                 }
-        }
-        int32_t held = 0;
-        {
-            std::lock_guard lock(changes.placeMutex);
-            if (!changes.pendingPlace.active)
-                return;
-            if (std::chrono::steady_clock::now() - changes.pendingPlace.at > std::chrono::seconds(2)) {
-                changes.pendingPlace.active = false;
-                return;
             }
-            if (changes.pendingPlace.x != x || changes.pendingPlace.y != y || changes.pendingPlace.z != z)
-                return;
+            if (newest != places.rend() && id != newest->id)
+                game.NetLevel().SetLiquid(x, y, z, std::ranges::find_if(places, here)->liquid);
+            std::erase_if(places, here);
+        }
+        if (!changes.pendingPlace.active)
+            return true;
+        if (std::chrono::steady_clock::now() - changes.pendingPlace.at > std::chrono::seconds(2)) {
             changes.pendingPlace.active = false;
-            changes.pendingPlace.answered = true;
-            held = changes.pendingPlace.held;
+            return true;
         }
-        static std::atomic<unsigned> confirmationLogs{0};
-        if (runtimeId != held || PERLIN_ENV("PERLIN_BLOCK_DEBUG") ||
-            confirmationLogs.load(std::memory_order_relaxed) < 24) {
-            confirmationLogs.fetch_add(1, std::memory_order_relaxed);
-            auto& pal = BlockPalette::Instance();
+        if (changes.pendingPlace.x != x || changes.pendingPlace.y != y || changes.pendingPlace.z != z)
+            return true;
+        changes.pendingPlace.active = false;
+        changes.pendingPlace.answered = true;
+        const int32_t held = changes.pendingPlace.held;
+        if (runtimeId != held || PERLIN_ENV("PERLIN_BLOCK_DEBUG") || changes.confirmationLogs < 24) {
+            ++changes.confirmationLogs;
+            auto& pal = game.Palette();
             Log("place", "server put block {} ({}) at ({},{},{}), we placed with block id {} ({}){}",
-                runtimeId, pal.Name(pal.InternRuntime(runtimeId)), x, y, z, held,
-                pal.Name(pal.InternRuntime(held)), (runtimeId != held ? "  <-- different" : ""));
+                runtimeId, game.Palette().Registry().Name(pal.InternRuntime(runtimeId)), x, y, z, held,
+                game.Palette().Registry().Name(pal.InternRuntime(held)),
+                (runtimeId != held ? "  <-- different" : ""));
         }
+        return true;
     }
 
     void bedrock::Interactions::NoteUnknownBlock(int32_t networkId) {
-        static std::mutex m;
-        static std::vector<int32_t> seen;
-        auto& pal = BlockPalette::Instance();
-        if (!pal.Name(pal.InternRuntime(networkId)).empty())
+        auto& seen = game.BlockChanges().unknownBlocks;
+        auto& pal = game.Palette();
+        if (!game.Palette().Registry().Name(pal.InternRuntime(networkId)).empty())
             return;
-        std::lock_guard lock(m);
         if (std::ranges::find(seen, networkId) != seen.end() || seen.size() > 200)
             return;
         seen.push_back(networkId);
@@ -776,13 +977,13 @@ namespace perlin {
     }
 
     void bedrock::Interactions::EndItemUseOn() {
-        if (!game.blockChanges.itemUseOnActive.exchange(false))
+        if (!std::exchange(game.BlockChanges().itemUseOnActive, false))
             return;
         PlayerActionPacket stop;
-        stop.runtimeEntityId = game.motionState.runtimeId;
+        stop.runtimeEntityId = game.Movement().runtimeId;
         stop.action = proto::Action::StopItemUseOn;
-        stop.position = {game.blockChanges.itemUseDest[0], game.blockChanges.itemUseDest[1],
-                         game.blockChanges.itemUseDest[2]};
+        stop.position = {game.BlockChanges().itemUseDest[0], game.BlockChanges().itemUseDest[1],
+                         game.BlockChanges().itemUseDest[2]};
         stop.resultPosition = {0, 0u, 0};
         stop.face = 0;
         game.Send(stop);

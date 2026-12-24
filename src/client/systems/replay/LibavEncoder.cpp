@@ -89,6 +89,10 @@ namespace perlin::replay::ffmpeg {
         int64_t pts = 0;
         bool headerWritten = false, ioOpen = false;
 
+        bool WriteHeader(const std::string& path, std::string& error);
+        bool PrepareFrames(const Settings& s, const EncodePlan& plan, AVPixelFormat pix, bool yuv,
+                           bool fullRange, std::string& error);
+
         void Free() {
             if (sws)
                 sws_freeContext(sws);
@@ -130,6 +134,55 @@ namespace perlin::replay::ffmpeg {
         }
     };
 
+    bool LibavEncoder::Impl::WriteHeader(const std::string& path, std::string& error) {
+        if (!(fmt->oformat->flags & AVFMT_NOFILE)) {
+            const int r = avio_open(&fmt->pb, path.c_str(), AVIO_FLAG_WRITE);
+            if (r < 0) {
+                error = "cannot create " + path + ": " + Err(r);
+                return false;
+            }
+            ioOpen = true;
+        }
+        const int r = avformat_write_header(fmt, nullptr);
+        if (r < 0) {
+            error = "cannot write the file header: " + Err(r);
+            return false;
+        }
+        headerWritten = true;
+        return true;
+    }
+
+    bool LibavEncoder::Impl::PrepareFrames(const Settings& s, const EncodePlan& plan, AVPixelFormat pix,
+                                           bool yuv, bool fullRange, std::string& error) {
+        sws = sws_getContext(inW, inH, AV_PIX_FMT_BGRA, s.width, s.height, pix, SWS_AREA, nullptr, nullptr,
+                             nullptr);
+        if (!sws) {
+            error = "cannot convert frames to " + plan.pixFmt;
+            return false;
+        }
+        if (yuv) {
+            const int* coeffs = sws_getCoefficients(SWS_CS_ITU709);
+            constexpr int unityFixed16 = 1 << 16;
+            sws_setColorspaceDetails(sws, coeffs, 1, coeffs, fullRange ? 1 : 0, 0, unityFixed16,
+                                     unityFixed16);
+        }
+        frame = av_frame_alloc();
+        packet = av_packet_alloc();
+        if (!frame || !packet) {
+            error = "out of memory";
+            return false;
+        }
+        frame->format = pix;
+        frame->width = s.width;
+        frame->height = s.height;
+        const int r = av_frame_get_buffer(frame, 0);
+        if (r < 0) {
+            error = "cannot allocate a frame: " + Err(r);
+            return false;
+        }
+        return true;
+    }
+
     LibavEncoder::LibavEncoder() : impl(std::make_unique<Impl>()) {}
     LibavEncoder::~LibavEncoder() {
         Abort();
@@ -143,7 +196,7 @@ namespace perlin::replay::ffmpeg {
     bool LibavEncoder::Start(const Settings& s, const Catalog& cat, std::string& error) {
         Impl& m = *impl;
         m.Free();
-        static bool logSet = [] {
+        static const bool logSet = [] {
             av_log_set_level(AV_LOG_WARNING);
             return true;
         }();
@@ -186,7 +239,9 @@ namespace perlin::replay::ffmpeg {
         }
         m.inW = s.inputWidth > 0 ? s.inputWidth : s.width;
         m.inH = s.inputHeight > 0 ? s.inputHeight : s.height;
-        const AVRational framerate = av_d2q(s.fps, 1001000);
+        constexpr int maxRationalComponent = 1'001'000;
+        constexpr double keyframeIntervalSeconds = 2.0;
+        const AVRational framerate = av_d2q(s.fps, maxRationalComponent);
         m.ctx->width = s.width;
         m.ctx->height = s.height;
         m.ctx->pix_fmt = pix;
@@ -194,7 +249,7 @@ namespace perlin::replay::ffmpeg {
         m.ctx->framerate = framerate;
         m.ctx->sample_aspect_ratio = AVRational{1, 1};
         m.ctx->thread_count = 0;
-        m.ctx->gop_size = std::max(1, static_cast<int>(s.fps * 2.0));
+        m.ctx->gop_size = std::max(1, static_cast<int>(s.fps * keyframeIntervalSeconds));
         if (plan.qscale >= 0) {
             m.ctx->flags |= AV_CODEC_FLAG_QSCALE;
             m.ctx->global_quality = FF_QP2LAMBDA * plan.qscale;
@@ -229,46 +284,7 @@ namespace perlin::replay::ffmpeg {
         avcodec_parameters_from_context(m.stream->codecpar, m.ctx);
         m.stream->time_base = m.ctx->time_base;
         m.stream->avg_frame_rate = framerate;
-        if (!(m.fmt->oformat->flags & AVFMT_NOFILE)) {
-            r = avio_open(&m.fmt->pb, s.outputPath.c_str(), AVIO_FLAG_WRITE);
-            if (r < 0) {
-                error = "cannot create " + s.outputPath + ": " + Err(r);
-                m.Free();
-                return false;
-            }
-            m.ioOpen = true;
-        }
-        r = avformat_write_header(m.fmt, nullptr);
-        if (r < 0) {
-            error = "cannot write the file header: " + Err(r);
-            m.Free();
-            return false;
-        }
-        m.headerWritten = true;
-        m.sws = sws_getContext(m.inW, m.inH, AV_PIX_FMT_BGRA, s.width, s.height, pix, SWS_AREA, nullptr,
-                               nullptr, nullptr);
-        if (!m.sws) {
-            error = "cannot convert frames to " + plan.pixFmt;
-            m.Free();
-            return false;
-        }
-        if (yuv) {
-            const int* coeffs = sws_getCoefficients(SWS_CS_ITU709);
-            sws_setColorspaceDetails(m.sws, coeffs, 1, coeffs, fullRange ? 1 : 0, 0, 1 << 16, 1 << 16);
-        }
-        m.frame = av_frame_alloc();
-        m.packet = av_packet_alloc();
-        if (!m.frame || !m.packet) {
-            error = "out of memory";
-            m.Free();
-            return false;
-        }
-        m.frame->format = pix;
-        m.frame->width = s.width;
-        m.frame->height = s.height;
-        r = av_frame_get_buffer(m.frame, 0);
-        if (r < 0) {
-            error = "cannot allocate a frame: " + Err(r);
+        if (!m.WriteHeader(s.outputPath, error) || !m.PrepareFrames(s, plan, pix, yuv, fullRange, error)) {
             m.Free();
             return false;
         }

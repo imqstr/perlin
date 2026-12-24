@@ -35,7 +35,15 @@ namespace perlin {
 
         void SetStack(const std::vector<proto::ResourcePackIdVersionsEntry>& stack);
         void MountAll();
-        bool HasStack() const { return stackReceived; }
+        bool HasStack() const {
+            return stackReceived;
+        }
+        void RequestValidation() {
+            validationRequested = true;
+        }
+        bool ReadyToMount() const {
+            return AllReceived() && (stackReceived || validationRequested);
+        }
         struct PackFile {
             std::string path, fileName, uuid, key;
         };
@@ -69,7 +77,7 @@ namespace perlin {
             // Large Realm chunks otherwise overwhelm a single SCTP stream.
             uint32_t window = 100;
             uint64_t size = 0;
-            uint64_t offeredSize = 0;
+            uint64_t received = 0;
             std::vector<uint8_t> hash;
             std::vector<uint8_t> data;
 
@@ -81,6 +89,7 @@ namespace perlin {
         };
         std::vector<Offered> offeredPacks, orderedPacks;
         bool stackReceived = false;
+        bool validationRequested = false;
         const std::vector<Offered>& EffectivePacks() const {
             return stackReceived ? orderedPacks : offeredPacks;
         }

@@ -1,11 +1,12 @@
 #pragma once
 #include "client/systems/config/Options.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/renderer/DynamicLights.hpp"
 #include "client/systems/renderer/Environment.hpp"
+#include "client/systems/renderer/FogDefs.hpp"
 #include "world/level/BiomeWeather.hpp"
 
 #include <glm/glm.hpp>
@@ -42,13 +43,20 @@ namespace perlin {
         // animation, capes, hurt flashes and texture animation use this clock so
         // they freeze in the pause menu like the reference clients.
         double gameSeconds = 0.0;
-        bool earlyItemUse = false, blockedFoodUse = false;
         double worldTicks = frame::kNoonTick;
-        bool underwater = false, eyeInLava = false;
+        bool underwater = false, eyeInLava = false, eyeInPowderSnow = false;
+        FogType fogType = FogType::Air;
+        FogMedium biomeFog;
         std::string eyeBiome = "minecraft:plains";
         std::optional<BiomeWeather> eyeClimate;
         int eyePrecipitation = -1;
+        // Ticks of the view clock in this frame, and the part of the next one.
+        int viewTicks = 0;
         float partial = 0.0f, rain = 0.0f, thunder = 0.0f;
+        // Set during a replay: the ticks it played this frame. The hand follows them instead of real time,
+        // so slow motion, pauses and faster playback apply to it.
+        std::optional<int> replayTicks;
+        float handPartial = 0.0f;
         Dimension dimension = Dimension::Overworld;
         Environment env;
         glm::mat4 handViewEffect{1.0f};
@@ -59,6 +67,13 @@ namespace perlin {
         std::vector<dynlight::Light> dyn;
         int dynMode = 0;
         FrameParams params{};
-        std::optional<entity::Entity> fpSelf;
+        std::optional<entity::Entity> self, fpSelf;
+        std::optional<float> bedrockSleepTime;
+        std::optional<CameraPose> playerViewBeforeOverride;
+        bool cameraDetached = false;
+        // Only the preview scene sets these.
+        struct {
+            bool showSelf = false, showOutline = false, burning = false;
+        } preview;
     };
 }

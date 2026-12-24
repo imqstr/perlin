@@ -263,7 +263,7 @@ namespace perlin::java::v763 {
 
             if (signedText) {
                 line.text = "<";
-                AppendChat(sender, {}, written, line.text);
+                AppendChat(sender, {}, written, line.text, 0, &line.actions);
                 line.text += "> ";
             }
 

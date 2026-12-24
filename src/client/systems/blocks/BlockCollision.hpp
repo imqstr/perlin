@@ -50,6 +50,7 @@ namespace perlin {
         };
 
         physics::BlockShape QueryMain(int x, int y, int z) const;
+        bool BlockSelection(int x, int y, int z, std::vector<physics::Box>& out) const;
         static const Info& Lookup(uint16_t id, const BlockLibrary* blocks);
         static Info Classify(uint16_t id, const BlockLibrary* blocks);
         static Info ClassifyVanilla(uint16_t id, const BlockLibrary* blocks);

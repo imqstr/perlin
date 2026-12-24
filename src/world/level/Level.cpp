@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <iterator>
 
 namespace perlin {
     void Level::Clear() {
@@ -16,6 +17,8 @@ namespace perlin {
         ingestGeneration.fetch_add(1, std::memory_order_release);
         changeCounter++;
         clearCounter++;
+        // Nothing can bring the old world back, not even at an earlier moment of the current epoch.
+        const bool lostWorld = undoOn && !chunks.empty();
         chunks.clear();
         activePistons.clear();
         javaStateEnabled.store(false, std::memory_order_release);
@@ -26,7 +29,7 @@ namespace perlin {
         undo.clear();
         loggedEpoch.clear();
         undoBytes = 0;
-        undoFloor = currentEpoch.load();
+        undoFloor = currentEpoch.load() + (lostWorld ? 1 : 0);
     }
 
     void Level::EnableUndo(size_t capBytes) {
@@ -87,9 +90,11 @@ namespace perlin {
             const auto cur = chunks.find(e.pos);
             if (e.existed) {
                 uint64_t version = e.data.version, border = e.data.borderVersion;
+                uint64_t borderLight = e.data.borderLightVersion;
                 if (cur != chunks.end()) {
                     version = std::max(version, cur->second.version);
                     border = std::max(border, cur->second.borderVersion);
+                    borderLight = std::max(borderLight, cur->second.borderLightVersion);
                     if (cur->second.lodOnly)
                         lodOnlyCount--;
                     chunks.erase(cur);
@@ -99,6 +104,7 @@ namespace perlin {
                 loadedBounds.Include(e.pos.x, e.pos.z);
                 it->second.version = version + 1;
                 it->second.borderVersion = border + 1;
+                it->second.borderLightVersion = borderLight;
                 it->second.queued = false;
                 if (it->second.lodOnly)
                     lodOnlyCount++;
@@ -120,6 +126,7 @@ namespace perlin {
         ingestGeneration.fetch_add(1, std::memory_order_release);
         other.ingestGeneration.fetch_add(1, std::memory_order_release);
         chunks = std::move(other.chunks);
+        sharedSections = std::exchange(other.sharedSections, {});
         biomeWeather = std::move(other.biomeWeather);
         other.biomeWeather = {};
         ++biomeWeatherRevision;
@@ -134,6 +141,7 @@ namespace perlin {
         other.loadedBounds = {};
         lightCache.reset();
         other.lightCache.reset();
+        // Columns that a rewind just restored are still waiting here to be drawn again.
         dirty = std::move(other.dirty);
         other.dirty.clear();
         undo = std::move(other.undo);
@@ -149,9 +157,6 @@ namespace perlin {
         lodOnlyCount = other.lodOnlyCount.load();
         other.lodOnlyCount = 0;
         changeCounter++;
-        for (auto& [pos, chunk] : chunks)
-            chunk.queued = false;
-        dirty.clear();
     }
 
     std::vector<Level::SnapshotCell> Level::SnapshotRegion(int x, int y, int z, uint32_t w, uint32_t h,
@@ -217,13 +222,32 @@ namespace perlin {
     uint8_t Level::GetBiome(int x, int y, int z) const {
         std::shared_lock lock(mutex);
         const auto it = chunks.find({x >> 4, z >> 4});
-        return it == chunks.end() ? Chunk::DEFAULT_BIOME : it->second.GetBiome(x & 15, y, z & 15);
+        return it == chunks.end() ? kDefaultBiome : it->second.GetBiome(x & 15, y, z & 15);
+    }
+
+    std::array<uint8_t, 25> Level::BiomeNeighborhood(int x, int y, int z) const {
+        std::array<uint8_t, 25> result;
+        std::shared_lock lock(mutex);
+        size_t i = 0;
+        for (int dz = -2; dz <= 2; ++dz) {
+            const int bz = z + dz;
+            for (int dx = -2; dx <= 2;) {
+                const int bx = x + dx;
+                const auto it = chunks.find({bx >> 4, bz >> 4});
+                const int count = std::min(3 - dx, 16 - (bx & 15));
+                for (int n = 0; n < count; ++n)
+                    result[i++] =
+                        it == chunks.end() ? kDefaultBiome : it->second.GetBiome((bx & 15) + n, y, bz & 15);
+                dx += count;
+            }
+        }
+        return result;
     }
 
     uint8_t Level::GetBiomeWithWeather(int x, int y, int z, std::optional<BiomeWeather>& climate) const {
         std::shared_lock lock(mutex);
         const auto it = chunks.find({x >> 4, z >> 4});
-        const uint8_t id = it == chunks.end() ? Chunk::DEFAULT_BIOME : it->second.GetBiome(x & 15, y, z & 15);
+        const uint8_t id = it == chunks.end() ? kDefaultBiome : it->second.GetBiome(x & 15, y, z & 15);
         climate = biomeWeather[id];
         return id;
     }
@@ -569,7 +593,7 @@ namespace perlin {
         Retirer().Retire(chunks.extract(found));
         if (chunks.empty())
             loadedBounds = {};
-        dirty.push_back({cx, cz});
+        dirty.push_back({{cx, cz}});
         changeCounter++;
         return true;
     }
@@ -589,27 +613,61 @@ namespace perlin {
             }
     }
 
+    void Level::PrioritizeBreak(int x, int z) {
+        std::lock_guard lock(mutex);
+        const ChunkPos pos{x >> 4, z >> 4};
+        // A fresh edit is normally at the tail. Promote the existing notification
+        // even when an earlier edit already queued this column.
+        const auto entry = std::find_if(dirty.rbegin(), dirty.rend(), [&](const DirtyEntry& d) {
+            return d.pos == pos;
+        });
+        if (entry == dirty.rend() || entry->localBreak)
+            return;
+        dirty.erase(std::prev(entry.base()));
+        dirty.push_front({pos, true});
+    }
+
     void Level::MarkAllDirty() {
         std::lock_guard lock(mutex);
         for (auto& [pos, chunk] : chunks)
             Touch(pos, chunk);
     }
 
-    bool Level::DrainDirty(std::vector<DirtyChunk>& out, bool wait) {
-        std::unique_lock lock(mutex, std::defer_lock);
-        if (wait)
+    void Level::MarkBorderLight(const std::vector<ChunkPos>& changed) {
+        if (changed.empty())
+            return;
+        std::lock_guard lock(mutex);
+        for (const ChunkPos& pos : changed) {
+            const auto it = chunks.find(pos);
+            if (it == chunks.end())
+                continue;
+            ++it->second.borderLightVersion;
+            Touch(it->first, it->second);
+        }
+    }
+
+    bool Level::DrainDirty(std::vector<DirtyChunk>& out, bool wait, size_t limit) {
+        std::shared_lock lock(mutex, std::defer_lock);
+        std::unique_lock consumer(drainMutex, std::defer_lock);
+        if (wait) {
             lock.lock();
-        else if (!lock.try_lock())
+            consumer.lock();
+        } else if (!lock.try_lock() || !consumer.try_lock())
             return false;
-        for (const ChunkPos& pos : dirty) {
+        const size_t count = std::min(limit, dirty.size());
+        out.reserve(out.size() + count);
+        for (size_t i = 0; i < count; ++i) {
+            const auto [pos, localBreak] = dirty.front();
+            dirty.pop_front();
             const auto it = chunks.find(pos);
             DirtyChunk d;
             d.pos = pos;
+            d.localBreak = localBreak;
             if (it != chunks.end()) {
                 it->second.queued = false;
                 d.exists = true;
                 d.version = it->second.version;
-                d.borderVersion = it->second.borderVersion;
+                d.borderVersion = it->second.borderVersion + it->second.borderLightVersion;
                 d.streaming = it->second.streaming;
                 d.firstSeen = it->second.firstSeen;
                 d.readyAt = it->second.readyAt;
@@ -617,7 +675,6 @@ namespace perlin {
             }
             out.push_back(d);
         }
-        dirty.clear();
         return true;
     }
 
@@ -648,7 +705,7 @@ namespace perlin {
         if (chunks.empty())
             loadedBounds = {};
         lodOnlyCount--;
-        dirty.push_back({cx, cz});
+        dirty.push_back({{cx, cz}});
         changeCounter++;
         return true;
     }
@@ -678,7 +735,10 @@ namespace perlin {
     void Level::MarkComplete(int cx, int cz) {
         std::lock_guard lock(mutex);
         const auto it = chunks.find({cx, cz});
-        if (it == chunks.end() || !it->second.streaming)
+        if (it == chunks.end())
+            return;
+        it->second.ShareSections(sharedSections);
+        if (!it->second.streaming)
             return;
         it->second.streaming = false;
         it->second.readyAt = NowMs();
@@ -694,6 +754,10 @@ namespace perlin {
 
     uint64_t Level::AreaVersion(int cx, int cz) const {
         std::shared_lock lock(mutex);
+        return AreaVersionHeld(cx, cz);
+    }
+
+    uint64_t Level::AreaVersionHeld(int cx, int cz) const {
         uint64_t h = 1469598103934665603ull;
         for (int dz = -1; dz <= 1; dz++)
             for (int dx = -1; dx <= 1; dx++) {
@@ -715,13 +779,21 @@ namespace perlin {
         return it != chunks.end() && !it->second.streaming && !it->second.lodOnly;
     }
 
+    bool Level::HasBlocks() const {
+        std::shared_lock lock(mutex);
+        return std::ranges::any_of(chunks, [](const auto& entry) {
+            int lowest = 0, highest = 0;
+            return entry.second.YRange(lowest, highest);
+        });
+    }
+
     void Level::SetSubChunk(int cx, int cz, int absSubY, const uint16_t* cells, const uint16_t* liquidCells) {
         if (absSubY < Chunk::MIN_Y / 16 || absSubY >= (Chunk::MIN_Y + Chunk::HEIGHT) / 16)
             return;
         const ChunkWriteTarget target = CaptureChunkWriteTarget(cx, cz);
         if (!target.incarnation)
             return;
-        auto prepared = Chunk::PrepareSection(cells, liquidCells);
+        auto prepared = SectionBlocks::FromWire(cells, liquidCells);
         SetPreparedSubChunk(cx, cz, absSubY, std::move(prepared), target);
     }
 
@@ -731,7 +803,7 @@ namespace perlin {
         return {IngestGeneration(), found == chunks.end() ? 0 : found->second.incarnation};
     }
 
-    bool Level::SetPreparedSubChunk(int cx, int cz, int absSubY, Chunk::PreparedSection&& prepared,
+    bool Level::SetPreparedSubChunk(int cx, int cz, int absSubY, SectionBlocks&& prepared,
                                     ChunkWriteTarget target) {
         if (absSubY < Chunk::MIN_Y / 16 || absSubY >= (Chunk::MIN_Y + Chunk::HEIGHT) / 16)
             return false;
@@ -754,9 +826,8 @@ namespace perlin {
         return true;
     }
 
-    bool Level::SetJavaColumn(int cx, int cz, std::span<JavaColumnSection> sections,
-                              JavaChunkStates states, JavaChunkLight light, uint32_t mask, bool full,
-                              ChunkWriteTarget target) {
+    bool Level::SetJavaColumn(int cx, int cz, std::span<JavaColumnSection> sections, JavaChunkStates states,
+                              JavaChunkLight light, uint32_t mask, bool full, ChunkWriteTarget target) {
         uint32_t seen = 0;
         for (const auto& section : sections) {
             if (section.y < Chunk::MIN_Y / 16 || section.y >= (Chunk::MIN_Y + Chunk::HEIGHT) / 16)

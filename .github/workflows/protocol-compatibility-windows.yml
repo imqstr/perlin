@@ -71,22 +71,22 @@ jobs:
       - name: Build client and compatibility tests
         run: >-
           cmake --build build/compatibility-windows --parallel 4 --target
-          Perlin packet_selftest wire_selftest move_input_selftest inventory_slots_selftest item_cooldown_selftest item_use_wire_selftest chunk_wire_selftest
-          session_policy_selftest client_control_selftest actor_lerp_selftest physics_selftest status_effect_selftest heldbuild_selftest
-          gui_data_selftest armor_damage_selftest item_nbt_selftest creative_catalog_selftest recipe_unlocks_selftest bridge2193_selftest
-          sound_packets_wire_selftest camera_wire_selftest camera_effects_selftest audio_selftest hud_feed_selftest
-          chunk_selftest chunk_ingest_selftest perlin_chunkbench cells16_selftest level_undo_selftest
-          section_connectivity_selftest chunk_visibility_selftest perlin_meshbench
+          Perlin perlin_core_tests perlin_movement_tests perlin_bedrock_tests perlin_world_tests perlin_entity_tests
+          perlin_interface_tests perlin_gpu_tests perlin_client_tests perlin_chunkbench perlin_meshbench
           common_cpu_selftest null_selftest render_profile_test vendor_test
       - name: Test
         run: >-
-          ctest --test-dir build/compatibility-windows --output-on-failure --timeout 120
-          -R "^(packet_selftest|wire_selftest|move_input_selftest|inventory_slots_selftest|item_cooldown_selftest|item_use_wire_selftest|chunk_wire_selftest|session_policy_selftest|client_control_selftest|actor_lerp_selftest|physics_selftest|protocol_audit_selftest|handler_dispatch_selftest|title_controller_selftest|player_interaction_selftest|executable_boot_resources|gui_data_selftest|armor_damage_selftest|item_nbt_selftest|ranged_item_selftest|item_use_packets_selftest|creative_catalog_selftest|creative_inventory_selftest|recipe_unlocks_selftest|bridge2193_selftest|sound_packets_wire_selftest|camera_wire_selftest|camera_effects_selftest|camera_effects_packets_selftest|audio_selftest|hud_feed_selftest|armor_packets_selftest|recipe_packets_selftest|server_ui_packets_selftest|audio_packets_selftest|input_reporting_selftest|movement_protocol_selftest|movement_effects_selftest|attribute_replay_selftest|status_effect_selftest|status_effect_replay_selftest|heldbuild_selftest|session_codec_context_selftest|audio_director_selftest|hud_screen_selftest|chunk_selftest|chunk_ingest_selftest|chunk_bench_correctness|cells16_selftest|level_undo_selftest|section_connectivity_selftest|chunk_visibility_selftest|mesh_exactness|common_cpu_selftest|null_selftest|render_profile_test|vendor_test|chunk_pipeline_selftest)$"
+          ctest --test-dir build/compatibility-windows --output-on-failure --timeout 120 --no-tests=error
+          -L "^perlin_(core|movement|bedrock|world|entity|interface|gpu|client)_tests$"
+      - name: Test the remaining programs
+        run: >-
+          ctest --test-dir build/compatibility-windows --output-on-failure --timeout 120 --no-tests=error
+          -R "^(protocol_audit_selftest|executable_boot_resources|chunk_bench_correctness|mesh_exactness|common_cpu_selftest|null_selftest|render_profile_test|vendor_test)$"
       - name: Test handler behavior with tracing and experimental offhand enabled
         env:
           PERLIN_TRACE: "1"
           PERLIN_OFFHAND_EXPERIMENT: "1"
-        run: ctest --test-dir build/compatibility-windows --output-on-failure --timeout 120 -R "^handler_dispatch_selftest$"
+        run: ctest --test-dir build/compatibility-windows --output-on-failure --timeout 120 --no-tests=error -R "^HandlerDispatch[.]"
       - name: Package
         shell: pwsh
         run: |

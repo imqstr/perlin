@@ -33,6 +33,29 @@ namespace perlin::packroots {
         return path;
     }
 
+    inline bool IsNative(std::string_view path) {
+        static constexpr std::string_view kFolders[] = {"textures/",
+                                                        "sounds/",
+                                                        "biomes/",
+                                                        "ui/",
+                                                        "entity/",
+                                                        "models/",
+                                                        "animations/",
+                                                        "animation_controllers/",
+                                                        "render_controllers/",
+                                                        "attachables/",
+                                                        "particles/",
+                                                        "materials/",
+                                                        "fogs/",
+                                                        "subpacks/"};
+        static constexpr std::string_view kFiles[] = {"biomes_client.json", "biome_client.json",
+                                                      "sounds.json", "blocks.json"};
+        return std::ranges::contains(kFiles, path) ||
+               std::ranges::any_of(kFolders, [&](std::string_view folder) {
+                   return path.starts_with(folder);
+               });
+    }
+
     // A native pack may also ship Java UI sheets. Keep the native root first
     // and mount the Java namespaces as subordinate layers of the same pack.
     // Use exactly the same root policy for archives and directories.
@@ -70,9 +93,7 @@ namespace perlin::packroots {
                 }
                 if (rest.starts_with("assets/"))
                     break; // not a Bedrock wrapper
-                if (rest.starts_with("textures/") || rest.starts_with("sounds/") ||
-                    rest.starts_with("biomes/") || rest.starts_with("ui/") || rest == "biomes_client.json" ||
-                    rest == "biome_client.json" || rest == "sounds.json" || rest == "blocks.json") {
+                if (IsNative(rest)) {
                     candidate(path.substr(0, at)).native = true;
                     break;
                 }

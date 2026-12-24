@@ -1,7 +1,10 @@
 #include "client/systems/entity/BlockEntityMeshes.hpp"
 
+#include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/entity/EntityColor.hpp"
+#include "client/systems/gfx/FaceLight.hpp"
 #include "client/systems/gfx/Frustum.hpp"
+#include "client/systems/sprites/SpecialItemModels.hpp"
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/systems/text/McFont.hpp"
 
@@ -14,6 +17,16 @@ namespace perlin::entity {
         const char* const kDyeNames[] = {"white", "orange", "magenta", "light_blue", "yellow", "lime",
                                          "pink",  "gray",   "silver",  "cyan",       "purple", "blue",
                                          "brown", "green",  "red",     "black"};
+
+        const char* const kShulkerBoxes[] = {
+            "minecraft:white_shulker_box",      "minecraft:orange_shulker_box",
+            "minecraft:magenta_shulker_box",    "minecraft:light_blue_shulker_box",
+            "minecraft:yellow_shulker_box",     "minecraft:lime_shulker_box",
+            "minecraft:pink_shulker_box",       "minecraft:gray_shulker_box",
+            "minecraft:light_gray_shulker_box", "minecraft:cyan_shulker_box",
+            "minecraft:purple_shulker_box",     "minecraft:blue_shulker_box",
+            "minecraft:brown_shulker_box",      "minecraft:green_shulker_box",
+            "minecraft:red_shulker_box",        "minecraft:black_shulker_box"};
 
         std::vector<std::string> WrapSignText(const ui::McFont& font, const std::string& text, float maxWidth,
                                               int maxLines) {
@@ -60,26 +73,30 @@ namespace perlin::entity {
             std::vector<SkullBox> boxes;
             int flagPart = -1;
             int lidPart = -1;
+            bool screwLid = false;
+            const char* block = "minecraft:player_head";
         };
 
-        const SkullModelDef& SkullModelFor(int kind) {
+        const SkullModelDef& SkullModelFor(BlockEntityModel model) {
             static const std::vector<SkullModelDef> models = [] {
                 std::vector<SkullModelDef> m(7);
-                const auto plain = [](const char* tex, float tw, float th, bool hat) {
+                const auto plain = [](const char* block, const char* tex, float tw, float th, bool hat) {
                     SkullModelDef d{tex,
                                     tw,
                                     th,
                                     {{-1, glm::vec3(0.0f), glm::vec3(0.0f), 1.0f}},
                                     {{0, -4, -8, -4, 8, 8, 8, 0, 0, 0, false}}};
+                    d.block = block;
                     if (hat)
                         d.boxes.push_back({0, -4, -8, -4, 8, 8, 8, 32, 0, 0.25f, false});
                     return d;
                 };
-                m[0] = plain("textures/entity/skeleton/skeleton", 64, 32, false);
-                m[1] = plain("textures/entity/skeleton/wither_skeleton", 64, 32, false);
-                m[2] = plain("textures/entity/zombie/zombie", 64, 32, true);
-                m[3] = plain("textures/entity/steve", 64, 64, true);
-                m[4] = plain("textures/entity/creeper/creeper", 64, 32, false);
+                m[0] = plain("minecraft:skeleton_skull", "textures/entity/skeleton/skeleton", 64, 32, false);
+                m[1] = plain("minecraft:wither_skeleton_skull", "textures/entity/skeleton/wither_skeleton",
+                             64, 32, false);
+                m[2] = plain("minecraft:zombie_head", "textures/entity/zombie/zombie", 64, 32, true);
+                m[3] = plain("minecraft:player_head", "textures/entity/steve", 64, 64, true);
+                m[4] = plain("minecraft:creeper_head", "textures/entity/creeper/creeper", 64, 32, false);
                 m[5] = SkullModelDef{"textures/entity/dragon/dragon",
                                      256,
                                      256,
@@ -92,6 +109,7 @@ namespace perlin::entity {
                                       {0, 3, -12, -4, 2, 4, 6, 0, 0, 0, false},
                                       {0, 3, -3, -22, 2, 2, 4, 112, 0, 0, false},
                                       {1, -6, 0, -16, 12, 4, 16, 176, 65, 0, false}}};
+                m[5].block = "minecraft:dragon_head";
                 m[6] = SkullModelDef{"textures/entity/piglin/piglin",
                                      64,
                                      64,
@@ -104,6 +122,7 @@ namespace perlin::entity {
                                       {0, -3, -2, -5, 1, 2, 1, 2, 0, 0, false},
                                       {1, 0, 0, -2, 1, 5, 4, 51, 6, 0, false},
                                       {2, -1, 0, -2, 1, 5, 4, 39, 6, 0, false}}};
+                m[6].block = "minecraft:piglin_head";
                 static const char* const kCopper[] = {"textures/entity/copper_golem/copper_golem",
                                                       "textures/entity/copper_golem/copper_golem_exposed",
                                                       "textures/entity/copper_golem/copper_golem_weathered",
@@ -149,6 +168,8 @@ namespace perlin::entity {
                                           {{0, -10, -20.5f, 9.5f, 20, 2, 2, 0, 42, 0, false},
                                            {1, -10, 0, -2, 20, 40, 1, 0, 0, 0, false}},
                                           1});
+                for (const auto banner : {BlockEntityModel::StandingBanner, BlockEntityModel::WallBanner})
+                    m[static_cast<size_t>(banner)].block = "minecraft:white_banner";
                 const auto chest = [](const char* tex, bool large) {
                     const float w = large ? 30.0f : 14.0f;
                     SkullModelDef d{tex,
@@ -160,6 +181,7 @@ namespace perlin::entity {
                                      {1, 0, -5, -14, w, 5, 14, 0, 0, 0, false},
                                      {1, large ? 14.0f : 6.0f, -2, -15, 2, 4, 1, 0, 0, 0, false}}};
                     d.lidPart = 1;
+                    d.block = "minecraft:chest";
                     return d;
                 };
                 for (const char* tex :
@@ -175,21 +197,42 @@ namespace perlin::entity {
                       "textures/entity/chest/copper_weathered_double",
                       "textures/entity/chest/copper_oxidized_double"})
                     m.push_back(chest(tex, true));
+                m[static_cast<size_t>(BlockEntityModel::EnderChest)].block = "minecraft:ender_chest";
+                for (const auto trapped :
+                     {BlockEntityModel::TrappedChest, BlockEntityModel::DoubleTrappedChest})
+                    m[static_cast<size_t>(trapped)].block = "minecraft:trapped_chest";
+                SkullModelDef shulker{"textures/entity/shulker/shulker_undyed",
+                                      64,
+                                      64,
+                                      {{-1, glm::vec3(0.0f), glm::vec3(0.0f), 1.0f},
+                                       {0, glm::vec3(0.0f), glm::vec3(0.0f), 1.0f}},
+                                      {{0, -8, -8, -8, 16, 8, 16, 0, 28, 0, false},
+                                       {1, -8, -16, -8, 16, 12, 16, 0, 0, 0, false}}};
+                shulker.lidPart = 1;
+                shulker.screwLid = true;
+                shulker.block = "minecraft:undyed_shulker_box";
+                m.push_back(std::move(shulker));
                 return m;
             }();
-            return models[static_cast<size_t>(std::clamp(kind, 0, static_cast<int>(models.size()) - 1))];
+            return models[static_cast<size_t>(model)];
         }
 
-        glm::mat4 SkullPartMatrix(const SkullModelDef& def, int part, float flagXRot = 0.0f) {
+        // How far the flag or the lid is from its rest pose.
+        struct PartMotion {
+            glm::vec3 shift{0.0f}, turn{0.0f};
+        };
+
+        glm::mat4 SkullPartMatrix(const SkullModelDef& def, int part, const PartMotion& motion = {}) {
             if (part < 0)
                 return glm::mat4(1.0f);
             const SkullPart& p = def.parts[static_cast<size_t>(part)];
-            glm::mat4 m = SkullPartMatrix(def, p.parent, flagXRot);
-            m = glm::translate(m, p.offset);
-            m = glm::rotate(m, p.rotation.z, glm::vec3(0, 0, 1));
-            m = glm::rotate(m, p.rotation.y, glm::vec3(0, 1, 0));
-            m = glm::rotate(m, p.rotation.x + (part == def.flagPart || part == def.lidPart ? flagXRot : 0.0f),
-                            glm::vec3(1, 0, 0));
+            const PartMotion own = part == def.flagPart || part == def.lidPart ? motion : PartMotion{};
+            const glm::vec3 turn = p.rotation + own.turn;
+            glm::mat4 m = SkullPartMatrix(def, p.parent, motion);
+            m = glm::translate(m, p.offset + own.shift);
+            m = glm::rotate(m, turn.z, glm::vec3(0, 0, 1));
+            m = glm::rotate(m, turn.y, glm::vec3(0, 1, 0));
+            m = glm::rotate(m, turn.x, glm::vec3(1, 0, 0));
             return glm::scale(m, glm::vec3(p.scale));
         }
 
@@ -204,8 +247,49 @@ namespace perlin::entity {
             }
         };
 
-        void EmitBed(MeshBatch& batch, const BlockEntityDraw& d, const Placement& at, const glm::vec3& light,
-                     bool packLit) {
+        // The Java light of a face, or the Bedrock light for the way it points now.
+        float ModelFaceLight(bool bedrock, float java, const glm::vec3& corner, const glm::vec3& right,
+                             const glm::vec3& below, const glm::vec3& centre) {
+            if (!bedrock)
+                return java;
+            glm::vec3 normal = glm::cross(right - corner, below - corner);
+            const float length = glm::length(normal);
+            if (length <= 0.0f)
+                return 1.0f;
+            if (glm::dot(normal, corner - centre) < 0.0f)
+                normal = -normal;
+            return FaceLight(FaceShading::Bedrock, normal / length);
+        }
+
+        void AddQuad(BlockEntityPiece& piece, const glm::vec3& tl, const glm::vec3& tr, const glm::vec3& br,
+                     const glm::vec3& bl, float u0, float v0, float u1, float v1,
+                     const BlockEntityPiece::Shade& shade) {
+            piece.vertices.push_back({tl.x, tl.y, tl.z, 0, u0, v0});
+            piece.vertices.push_back({tr.x, tr.y, tr.z, 0, u1, v0});
+            piece.vertices.push_back({br.x, br.y, br.z, 0, u1, v1});
+            piece.vertices.push_back({bl.x, bl.y, bl.z, 0, u0, v1});
+            piece.shades.push_back(shade);
+        }
+
+        void Append(MeshBatch& batch, const BlockEntityPiece& piece, const glm::vec3& light) {
+            const size_t first = batch.vertices.size(), quads = piece.shades.size();
+            batch.vertices.insert(batch.vertices.end(), piece.vertices.begin(), piece.vertices.end());
+            UiVertex* vertex = batch.vertices.data() + first;
+            const BlockEntityPiece::Shade* last = nullptr;
+            uint32_t color = 0;
+            for (const BlockEntityPiece::Shade& shade : piece.shades) {
+                if (!last || shade != *last)
+                    color = PackColor(shade.lit ? light * shade.face * shade.tint : shade.tint);
+                last = &shade;
+                for (int i = 0; i < 4; ++i)
+                    vertex++->abgr = color;
+            }
+            batch.indices.resize(batch.indices.size() + quads * kIndicesPerQuad);
+            const auto firstQuad = static_cast<uint32_t>(first / kVerticesPerQuad);
+            WriteQuadIndices(batch.indices.data(), firstQuad, firstQuad + static_cast<uint32_t>(quads));
+        }
+
+        void EmitBed(BlockEntityPiece& piece, const Placement& at, bool packLit, bool bedrock) {
             const glm::vec3& base = at.base;
             const auto rotate = [&](float lx, float lz, float& ox, float& oz) {
                 at.Rotate(lx, lz, ox, oz);
@@ -320,14 +404,10 @@ namespace perlin::entity {
                                     tv = static_cast<float>((f.tile / 4) * 16);
                         const float uu0 = (tu + f.u0) / 64.0f, vv0 = (tv + f.v0) / 48.0f,
                                     uu1 = (tu + f.u1) / 64.0f, vv1 = (tv + f.v1) / 48.0f;
-                        const uint32_t color = PackColor(light * (packLit ? 1.0f : kShade[f.dir]));
-                        const uint32_t i0 = static_cast<uint32_t>(batch.vertices.size());
-                        batch.vertices.push_back({tl.x, tl.y, tl.z, color, uu0, vv0});
-                        batch.vertices.push_back({tr.x, tr.y, tr.z, color, uu1, vv0});
-                        batch.vertices.push_back({br.x, br.y, br.z, color, uu1, vv1});
-                        batch.vertices.push_back({bl.x, bl.y, bl.z, color, uu0, vv1});
-                        for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u})
-                            batch.indices.push_back(i0 + k);
+                        const float shade =
+                            ModelFaceLight(bedrock, kShade[f.dir], tl, tr, bl,
+                                           P((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f));
+                        AddQuad(piece, tl, tr, br, bl, uu0, vv0, uu1, vv1, {.face = packLit ? 1.0f : shade});
                     }
                 }
             };
@@ -335,29 +415,52 @@ namespace perlin::entity {
             emitPiece(kHead, 3, -1.0f);
         }
 
-        void EmitSkull(std::map<std::string, OverlayMeshBatch>& skulls, const BlockEntityDraw& d,
-                       const Placement& at, const glm::vec3& light, bool packLit, double worldTicks) {
-            const glm::vec3& base = at.base;
-            const SkullModelDef& def = SkullModelFor(d.skull);
-            const bool banner = def.flagPart >= 0;
+        PartMotion LidMotion(const SkullModelDef& def, const BlockEntityDraw& d) {
+            if (def.screwLid)
+                return {.shift = {0.0f, -8.0f * d.lid, 0.0f}, .turn = {0.0f, 270.0f * kDeg * d.lid, 0.0f}};
+            return {.turn = {-d.lid * 1.5707963f, 0.0f, 0.0f}};
+        }
+
+        // Turns a block that stands on the ground so that its top points at the face.
+        glm::mat4 FaceTurn(int face, glm::vec3 centre) {
+            constexpr float tilt[] = {180, 0, 90, 90, 90, 90}, spin[] = {0, 0, 180, 0, 90, -90};
+            // Just inside the block, so it never fights with a neighbour for the same pixels.
+            constexpr float inset = 0.9995f;
+            glm::mat4 m = glm::translate(glm::mat4(1.0f), centre);
+            m = glm::rotate(m, tilt[face] * kDeg, glm::vec3(1, 0, 0));
+            m = glm::rotate(m, spin[face] * kDeg, glm::vec3(0, 0, 1));
+            m = glm::scale(m, glm::vec3(inset));
+            return glm::translate(m, -centre);
+        }
+
+        glm::mat4 SkullPlacement(const BlockEntityDraw& d, glm::vec3 base) {
             glm::mat4 place =
                 glm::translate(glm::mat4(1.0f), base + glm::vec3(0.5f, d.onWall ? 0.25f : 0.0f, 0.5f));
             place = glm::rotate(place, -(d.yaw + 180.0f) * kDeg, glm::vec3(0, 1, 0));
             if (d.onWall)
                 place = glm::translate(place, glm::vec3(0.0f, 0.0f, 0.25f));
             place = glm::scale(place, glm::vec3(-1.0f / 16.0f, -1.0f / 16.0f, 1.0f / 16.0f));
-            float flagXRot = 0.0f;
+            return d.model == BlockEntityModel::ShulkerBox ? FaceTurn(d.face, base + 0.5f) * place : place;
+        }
+
+        void EmitModel(std::vector<BlockEntityPiece>& pieces, const BlockEntityDraw& d, const Placement& at,
+                       bool packLit, bool bedrock, double worldTicks) {
+            const glm::vec3& base = at.base;
+            const SkullModelDef& def = SkullModelFor(d.model);
+            const bool banner = def.flagPart >= 0;
+            const glm::mat4 place = SkullPlacement(d, base);
+            PartMotion motion;
             if (banner) {
                 const double t =
                     worldTicks + static_cast<double>(d.origin.x * 7.0 + d.origin.y * 9.0 + d.origin.z * 13.0);
                 const float phase = static_cast<float>(t - std::floor(t / 100.0) * 100.0) / 100.0f;
-                flagXRot = (-0.0125f + 0.01f * std::cos(6.2831853f * phase)) * 3.14159265f;
+                motion.turn.x = (-0.0125f + 0.01f * std::cos(6.2831853f * phase)) * 3.14159265f;
             }
             if (def.lidPart >= 0)
-                flagXRot = -d.lid * 1.5707963f;
-            const auto emitBox = [&](OverlayMeshBatch& batch, const SkullBox& b, float extraGrow,
+                motion = LidMotion(def, d);
+            const auto emitBox = [&](BlockEntityPiece& piece, const SkullBox& b, float extraGrow,
                                      const glm::vec3& tint) {
-                const glm::mat4 m = place * SkullPartMatrix(def, b.part, flagXRot);
+                const glm::mat4 m = place * SkullPartMatrix(def, b.part, motion);
                 const float g = b.grow + extraGrow;
                 float x0 = b.x - g, x1 = b.x + b.w + g;
                 const float y0 = b.y - g, y1 = b.y + b.h + g, z0 = b.z - g, z1 = b.z + b.d + g;
@@ -366,19 +469,23 @@ namespace perlin::entity {
                 const auto P = [&](float x, float y, float z) {
                     return glm::vec3(m * glm::vec4(x, y, z, 1.0f));
                 };
+                const glm::vec3 centre = P((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
                 const float u = b.u, v = b.v, w = b.w, h = b.h, dd = b.d;
                 const auto face = [&](glm::vec3 tl, glm::vec3 tr, glm::vec3 br, glm::vec3 bl, float fu,
                                       float fv, float fw, float fh, float shade) {
-                    const uint32_t color = PackColor(light * (packLit ? 1.0f : shade) * tint);
-                    const uint32_t i0 = static_cast<uint32_t>(batch.vertices.size());
+                    shade = ModelFaceLight(bedrock, shade, tl, tr, bl, centre);
+                    if (bedrock) {
+                        const float du = std::copysign(attachable::kBoxInset, fw),
+                                    dv = std::copysign(attachable::kBoxInset, fh);
+                        fu += du;
+                        fw -= 2 * du;
+                        fv += dv;
+                        fh -= 2 * dv;
+                    }
                     const float uu0 = fu / def.texW, vv0 = fv / def.texH, uu1 = (fu + fw) / def.texW,
                                 vv1 = (fv + fh) / def.texH;
-                    batch.vertices.push_back({tl.x, tl.y, tl.z, color, uu0, vv0});
-                    batch.vertices.push_back({tr.x, tr.y, tr.z, color, uu1, vv0});
-                    batch.vertices.push_back({br.x, br.y, br.z, color, uu1, vv1});
-                    batch.vertices.push_back({bl.x, bl.y, bl.z, color, uu0, vv1});
-                    for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u})
-                        batch.indices.push_back(i0 + k);
+                    AddQuad(piece, tl, tr, br, bl, uu0, vv0, uu1, vv1,
+                            {.tint = tint, .face = packLit ? 1.0f : shade});
                 };
                 face(P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0), u + dd, v + dd, w, h, 0.8f);
                 face(P(x0, y0, z1), P(x0, y0, z0), P(x0, y1, z0), P(x0, y1, z1), u, v + dd, dd, h, 0.6f);
@@ -387,7 +494,8 @@ namespace perlin::entity {
                 face(P(x1, y0, z1), P(x0, y0, z1), P(x0, y1, z1), P(x1, y1, z1), u + 2 * dd + w, v + dd, w, h,
                      0.8f);
                 face(P(x0, y0, z1), P(x1, y0, z1), P(x1, y0, z0), P(x0, y0, z0), u + dd, v, w, dd, 1.0f);
-                face(P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1), u + dd + w, v, w, dd, 0.5f);
+                face(P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1), u + dd + w,
+                     bedrock ? v + dd : v, w, bedrock ? -dd : dd, 0.5f);
             };
             const auto dyeTint = [](int dye) {
                 const uint32_t rgb = DyeColorRgb(dye);
@@ -395,18 +503,23 @@ namespace perlin::entity {
                                  static_cast<float>((rgb >> 8) & 0xFF), static_cast<float>(rgb & 0xFF)) /
                        255.0f;
             };
-            const std::string texture = d.skull == 3 && !d.headTexture.empty()
-                                            ? "profile-head:" + d.headTexture : def.texture;
-            OverlayMeshBatch& batch = skulls[texture];
+            const bool dyed = d.model == BlockEntityModel::ShulkerBox && d.color >= 0;
+            BlockEntityPiece& body = pieces.emplace_back();
+            body.texture = dyed ? std::string("textures/entity/shulker/shulker_") + kDyeNames[d.color]
+                           : d.model == BlockEntityModel::PlayerHead && !d.headTexture.empty()
+                               ? "profile-head:" + d.headTexture
+                               : def.texture;
+            body.block = dyed ? kShulkerBoxes[d.color] : def.block;
             for (const SkullBox& b : def.boxes)
-                emitBox(batch, b, 0.0f,
-                        banner && b.part == def.flagPart ? dyeTint(d.color) : glm::vec3(1.0f));
+                emitBox(body, b, 0.0f, banner && b.part == def.flagPart ? dyeTint(d.color) : glm::vec3(1.0f));
             if (banner) {
                 int layer = 0;
                 for (const auto& [texture, dye] : d.patterns) {
                     layer++;
-                    OverlayMeshBatch& over = skulls[texture];
+                    BlockEntityPiece& over = pieces.emplace_back();
+                    over.texture = texture;
                     over.overlay = true;
+                    over.block = def.block;
                     for (const SkullBox& b : def.boxes)
                         if (b.part == def.flagPart)
                             emitBox(over, b, 0.004f * static_cast<float>(layer), dyeTint(dye));
@@ -414,8 +527,29 @@ namespace perlin::entity {
             }
         }
 
-        void EmitSignText(MeshBatch& text, const BlockEntityDraw& d, const Placement& at,
-                          const glm::vec3& light, ui::McFont& font) {
+        void EmitDecoratedPot(std::vector<BlockEntityPiece>& pieces, const BlockEntityDraw& d,
+                              const glm::vec3& base, bool packLit, bool bedrock) {
+            glm::mat4 pose = glm::translate(glm::mat4(1.0f), base + 0.5f);
+            pose = glm::rotate(pose, d.yaw * kDeg, glm::vec3(0, 1, 0));
+            pose = glm::translate(pose, glm::vec3(-0.5f));
+            pose = glm::scale(pose, glm::vec3(1.0f / 16.0f));
+            std::vector<ui::special::Part> parts;
+            ui::special::AddDecoratedPot(parts, pose, d.sherds);
+            const FaceShading shading = bedrock ? FaceShading::Bedrock : FaceShading::Java;
+            for (ui::special::Part& part : parts) {
+                BlockEntityPiece& piece = pieces.emplace_back();
+                piece.texture = std::move(part.texture);
+                piece.block = "minecraft:decorated_pot";
+                for (const attachable::Quad& q : part.quads)
+                    AddQuad(piece, q.p[1], q.p[0], q.p[3], q.p[2], q.uv[1].x, q.uv[1].y, q.uv[3].x, q.uv[3].y,
+                            {.face = packLit ? 1.0f : FaceLight(shading, q.n)});
+            }
+        }
+
+        // False when the letters change by themselves.
+        bool EmitSignText(BlockEntityPiece& piece, const BlockEntityDraw& d, const Placement& at,
+                          ui::McFont& font) {
+            bool still = true;
             const glm::vec3& base = at.base;
             const auto rotate = [&](float lx, float lz, float& ox, float& oz) {
                 at.Rotate(lx, lz, ox, oz);
@@ -457,7 +591,6 @@ namespace perlin::entity {
                             baseG = static_cast<float>((argb >> 8) & 0xFF) / 255.0f,
                             baseB = static_cast<float>((argb >> 16) & 0xFF) / 255.0f;
                 const glm::vec3 ink(baseB, baseG, baseR);
-                const glm::vec3 lit = glow ? glm::vec3(1.0f) : light;
                 const float top = -static_cast<float>(lines.size()) * lineHeight * 0.5f;
 
                 ui::FormatState style;
@@ -485,9 +618,11 @@ namespace perlin::entity {
                                                         255.0f
                                                   : ink;
                         const bool bold = style.bold;
+                        still &= !style.obfuscated;
                         const ui::McFont::Glyph& g = font.Get(style.obfuscated ? font.Obfuscated(cp) : cp);
                         if (g.width > 0) {
-                            const uint32_t color = PackColor(g.colored ? glm::vec3(1.0f) : col * lit);
+                            const BlockEntityPiece::Shade shade{.tint = g.colored ? glm::vec3(1.0f) : col,
+                                                                .lit = !g.colored && !glow};
                             for (int pass = 0; pass < (bold ? 2 : 1); pass++) {
                                 const float gx0 = pen + g.left + static_cast<float>(pass),
                                             gx1 = gx0 + static_cast<float>(g.width);
@@ -497,16 +632,10 @@ namespace perlin::entity {
                                     rotate(lx, lz, ox, oz);
                                     return base + glm::vec3(ox, centerY - gy * scale, oz);
                                 };
-                                const uint32_t i0 = static_cast<uint32_t>(text.vertices.size());
                                 const glm::vec3 p0 = corner(gx0, y0 + g.top + g.height),
                                                 p1 = corner(gx1, y0 + g.top + g.height),
                                                 p2 = corner(gx1, y0 + g.top), p3 = corner(gx0, y0 + g.top);
-                                text.vertices.push_back({p0.x, p0.y, p0.z, color, g.u0, g.v1});
-                                text.vertices.push_back({p1.x, p1.y, p1.z, color, g.u1, g.v1});
-                                text.vertices.push_back({p2.x, p2.y, p2.z, color, g.u1, g.v0});
-                                text.vertices.push_back({p3.x, p3.y, p3.z, color, g.u0, g.v0});
-                                for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u})
-                                    text.indices.push_back(i0 + k);
+                                AddQuad(piece, p0, p1, p2, p3, g.u0, g.v1, g.u1, g.v0, shade);
                             }
                         }
                         pen += static_cast<float>(g.advance) + (bold ? 1.0f : 0.0f);
@@ -515,29 +644,98 @@ namespace perlin::entity {
             };
             emit(d.front, d.frontColor, d.frontGlow, true, frontZ);
             emit(d.back, d.backColor, d.backGlow, false, backZ);
+            return still;
+        }
+
+        // Whether the pieces stay the same until the block entity or the style changes.
+        bool BuildPieces(std::vector<BlockEntityPiece>& pieces, const BlockEntityDraw& d,
+                         const BlockEntityScene& scene) {
+            const float ryRad = d.yaw * kDeg;
+            const Placement at{glm::vec3(static_cast<float>(d.origin.x), static_cast<float>(d.origin.y),
+                                         static_cast<float>(d.origin.z)),
+                               std::cos(ryRad), std::sin(ryRad)};
+            switch (d.kind) {
+            case BlockEntityDraw::Kind::Bed:
+                EmitBed(pieces.emplace_back(), at, scene.packLit, scene.bedrockStyle);
+                return true;
+            case BlockEntityDraw::Kind::Model:
+                EmitModel(pieces, d, at, scene.packLit, scene.bedrockStyle, scene.worldTicks);
+                return SkullModelFor(d.model).flagPart < 0;
+            case BlockEntityDraw::Kind::DecoratedPot:
+                EmitDecoratedPot(pieces, d, at.base, scene.packLit, scene.bedrockStyle);
+                return true;
+            case BlockEntityDraw::Kind::Sign:
+                return EmitSignText(pieces.emplace_back(), d, at, *scene.font);
+            }
+            return true;
         }
     }
 
-    const char* SkullBlockName(const std::string& texture) {
-        if (texture.contains("banner"))
-            return "minecraft:white_banner";
-        if (texture.contains("wither"))
-            return "minecraft:wither_skeleton_skull";
-        if (texture.contains("skeleton"))
-            return "minecraft:skeleton_skull";
-        if (texture.contains("zombie"))
-            return "minecraft:zombie_head";
-        if (texture.contains("creeper"))
-            return "minecraft:creeper_head";
-        if (texture.contains("dragon"))
-            return "minecraft:dragon_head";
-        if (texture.contains("piglin"))
-            return "minecraft:piglin_head";
-        if (texture.contains("chest"))
-            return texture.contains("ender")
-                       ? "minecraft:ender_chest"
-                       : (texture.contains("trapped") ? "minecraft:trapped_chest" : "minecraft:chest");
-        return "minecraft:player_head";
+    bool BuildChestCrackMesh(const std::vector<BlockEntityDraw>& draws, glm::ivec3 target, MeshBatch& mesh) {
+        for (const auto& d : draws) {
+            if (d.kind != BlockEntityDraw::Kind::Model || d.origin.y != target.y)
+                continue;
+            const auto delta = d.origin - glm::dvec3(target);
+            if (std::abs(delta.x) + std::abs(delta.z) > 1)
+                continue;
+            const auto& def = SkullModelFor(d.model);
+            if (def.lidPart < 0)
+                continue;
+
+            // Both halves share one model. Work in block-local coordinates so the
+            // small depth offset survives even far from the world origin.
+            const auto place = SkullPlacement(d, glm::vec3(delta));
+            const bool second = delta.x != 0 || delta.z != 0;
+            if (second) {
+                const glm::vec3 centre(place * glm::vec4(16, 0, 0, 1));
+                if (def.boxes.front().w <= 16 || std::abs(centre.x - 0.5f) > 0.01f ||
+                    std::abs(centre.z - 0.5f) > 0.01f)
+                    continue;
+            }
+            for (const auto& box : def.boxes) {
+                const auto posed = place * SkullPartMatrix(def, box.part, LidMotion(def, d));
+                const auto rest = SkullPartMatrix(def, box.part);
+                const auto closed = place * rest;
+                glm::vec3 lo(box.x, box.y, box.z), hi = lo + glm::vec3(box.w, box.h, box.d);
+                // The seam is not an exposed face. Clip the latch as well as the lid.
+                const float seam = 8.0f - rest[3].x;
+                const bool cutLeft = second && lo.x < seam, cutRight = !second && hi.x > seam;
+                if (cutLeft)
+                    lo.x = seam;
+                if (cutRight)
+                    hi.x = seam;
+                if (hi.x <= lo.x)
+                    continue;
+                for (int axis = 0; axis < 3; ++axis) {
+                    const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+                    const glm::vec3 normal = glm::abs(glm::vec3(closed[axis]));
+                    const bool flat = normal.y > normal.x && normal.y > normal.z;
+                    for (int side : {0, 1}) {
+                        if (axis == 0 && (side ? cutRight : cutLeft))
+                            continue;
+                        const auto start = static_cast<uint32_t>(mesh.vertices.size());
+                        for (int corner : {0, 1, 3, 2}) {
+                            glm::vec3 p = lo;
+                            p[axis] = side ? hi[axis] : lo[axis];
+                            p[u] = (corner & 1) ? hi[u] : lo[u];
+                            p[v] = (corner & 2) ? hi[v] : lo[v];
+                            // Project once in the closed pose so the pattern follows the lid.
+                            const glm::vec3 q(closed * glm::vec4(p, 1));
+                            const float a = !flat && normal.x > normal.z ? q.z : q.x;
+                            const float b = flat ? q.z : 1 - q.y;
+                            constexpr float offset = 0.002f * 16; // model pixels
+                            p[axis] += side ? offset : -offset;
+                            const glm::vec3 pos(posed * glm::vec4(p, 1));
+                            mesh.vertices.push_back({pos.x, pos.y, pos.z, 0xffffffffu, a, b});
+                        }
+                        for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+                            mesh.indices.push_back(start + (side ? (4 - i) % 4 : i));
+                    }
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     const char* BedBlockName(int color) {
@@ -556,7 +754,7 @@ namespace perlin::entity {
     }
 
     BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
-                                               const BlockEntityScene& scene) {
+                                               const BlockEntityScene& scene, BlockEntityPieces& pieces) {
         BlockEntityBatches out;
         glm::ivec2 curLevels(-1, -1);
         const auto sync = [&](MeshBatch& batch) {
@@ -567,12 +765,26 @@ namespace perlin::entity {
                 batch.light.push_back(static_cast<int8_t>(curLevels.y));
             }
         };
-        const double maxDist = 64.0;
-        for (const BlockEntityDraw& d : draws) {
+        BlockEntityPieces::Style style{.packLit = scene.packLit, .bedrock = scene.bedrockStyle};
+        if (scene.font) {
+            style.javaMetrics = scene.font->JavaMetrics();
+            style.fontVersion = scene.font->Version();
+            style.fontRevision = scene.font->Revision();
+        }
+        pieces.entries.resize(draws.size());
+        for (size_t i = 0; i < draws.size(); ++i) {
+            const BlockEntityDraw& d = draws[i];
+            BlockEntityPieces::Entry& entry = pieces.entries[i];
+            const bool sign = d.kind == BlockEntityDraw::Kind::Sign;
             const glm::dvec3 centre = d.origin + glm::dvec3(0.5, 0.5, 0.5);
             const glm::dvec3 delta = centre - scene.camera;
-            const double dist2 = glm::dot(delta, delta);
-            if (dist2 > maxDist * maxDist)
+            const double dist2 = glm::dot(delta, delta), maxDist = sign ? 32.0 : 64.0;
+            if (dist2 > maxDist * maxDist) {
+                if (!entry.pieces.empty())
+                    entry = {};
+                continue;
+            }
+            if (sign && ((d.front.empty() && d.back.empty()) || !scene.signTextAvailable || !scene.font))
                 continue;
             if (scene.frustum &&
                 !scene.frustum->Visible(
@@ -590,28 +802,27 @@ namespace perlin::entity {
             } else if (scene.light) {
                 light = scene.light(centre);
             }
-            const float ryRad = d.yaw * kDeg;
-            const Placement at{glm::vec3(static_cast<float>(d.origin.x), static_cast<float>(d.origin.y),
-                                         static_cast<float>(d.origin.z)),
-                               std::cos(ryRad), std::sin(ryRad)};
-            if (d.kind == BlockEntityDraw::Kind::Bed) {
-                MeshBatch& batch = out.beds[std::clamp(d.color, 0, 15)];
-                EmitBed(batch, d, at, light, scene.packLit);
-                sync(batch);
-                continue;
+            if (!entry.ready || entry.style != style || entry.draw != d) {
+                entry.pieces.clear();
+                entry.ready = BuildPieces(entry.pieces, d, scene);
+                if (entry.ready) {
+                    entry.draw = d;
+                    entry.style = style;
+                }
             }
-            if (d.kind == BlockEntityDraw::Kind::Skull) {
-                EmitSkull(out.skulls, d, at, light, scene.packLit, scene.worldTicks);
-                for (auto& [texture, batch] : out.skulls)
+            for (const BlockEntityPiece& piece : entry.pieces) {
+                if (sign || d.kind == BlockEntityDraw::Kind::Bed) {
+                    MeshBatch& batch = sign ? out.text : out.beds[std::clamp(d.color, 0, 15)];
+                    Append(batch, piece, light);
                     sync(batch);
-                continue;
+                    continue;
+                }
+                OverlayMeshBatch& batch = out.models[piece.texture];
+                batch.block = piece.block;
+                batch.overlay |= piece.overlay;
+                Append(batch, piece, light);
+                sync(batch);
             }
-            if (d.front.empty() && d.back.empty())
-                continue;
-            if (dist2 > 32.0 * 32.0 || !scene.signTextAvailable || !scene.font)
-                continue;
-            EmitSignText(out.text, d, at, light, *scene.font);
-            sync(out.text);
         }
         return out;
     }

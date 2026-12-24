@@ -7,7 +7,7 @@
 ; who want it for every user can pick that on the first page.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "dev"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\dist"

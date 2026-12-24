@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/config/ParticleDensity.hpp"
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -10,7 +11,12 @@
 #include "network/java/JavaWorldEvents.hpp"
 
 namespace perlin {
+    class Level;
     struct Frustum;
+}
+
+namespace perlin::blocks {
+    enum class AmbientParticles : uint8_t;
 }
 
 namespace perlin::particle {
@@ -48,12 +54,13 @@ namespace perlin::particle {
         float roll = 0;
         int8_t shriekFace = 0;
         bool additive = false;
+        bool lookAtCamera = false;
         int8_t blockLight = -1, skyLight = -1;
     };
 
     struct WorldAccess {
         std::function<bool(int, int, int)> solid;
-        std::function<uint16_t(int, int, int)> block;
+        const Level* level = nullptr;
         std::function<glm::vec3(const glm::dvec3&)> light;
         std::function<std::string(uint16_t)> blockName;
 
@@ -65,6 +72,8 @@ namespace perlin::particle {
     struct TileChoice {
         int tile = 0;
         glm::vec3 tint{1.0f};
+        bool bedrock = false;
+        glm::dvec3 lo{0.0}, hi{1.0};
     };
 
     class ParticleSystem {
@@ -72,6 +81,16 @@ namespace perlin::particle {
         std::function<bool(uint16_t, int, int, int, int, TileChoice&)> tileFor;
 
         void Destroy(int x, int y, int z, uint16_t id);
+        unsigned SetDensity(int master, const Rates& rates) {
+            static_assert(static_cast<size_t>(Kind::Totem) + 1 == Rates{}.size());
+            unsigned hidden = 0;
+            for (size_t i = 0; i < rates.size(); ++i) {
+                density[i].percent = (master * rates[i] + 50) / 100;
+                if (!density[i].percent)
+                    hidden |= 1u << i;
+            }
+            return hidden;
+        }
         void Crack(int x, int y, int z, int face, uint16_t id);
         void Spawn(Kind kind, const glm::dvec3& at, const glm::dvec3& velocity = glm::dvec3(0.0),
                    float scale = 1.0f, const glm::vec3& colour = glm::vec3(-1.0f));
@@ -82,15 +101,26 @@ namespace perlin::particle {
 
         void AddJavaCrit(uint32_t entity, const glm::dvec3& feet, float width, float height, bool enchanted);
         void AddTotemEmitter(const glm::dvec3& at);
+        void UpdateDebris(float dt, const WorldAccess& world);
         void Tick(const WorldAccess& world, const glm::dvec3& around);
-        void Collect(float partial, const WorldAccess& world, std::vector<Quad>& out) const;
+        void Collect(float partial, const WorldAccess& world, std::vector<Quad>& out,
+                     unsigned hiddenKinds = 0) const;
 
         size_t Count() const {
-            return particles.size();
+            return particles.size() + debris.size();
         }
         void Clear();
 
     private:
+        struct Fragment {
+            Quad quad;
+            glm::dvec3 velocity;
+            glm::vec3 tint;
+            float remaining;
+        };
+        std::vector<Fragment> debris;
+        void EmitDebris(const TileChoice& choice, const glm::dvec3& origin, bool hit);
+
         struct Particle {
             Kind kind = Kind::Poof;
             glm::dvec3 pos{0.0}, prev{0.0}, vel{0.0};
@@ -114,6 +144,8 @@ namespace perlin::particle {
             float roll = 0;
             int delay = 0;
         };
+        std::array<Density, Rates{}.size()> density{};
+        void Enqueue(const Particle& particle);
         std::vector<Particle> particles;
         struct Emitter {
             glm::dvec3 at;
@@ -146,7 +178,7 @@ namespace perlin::particle {
         void Step(Particle& p, const WorldAccess& world);
         void Ambient(const WorldAccess& world, const glm::dvec3& around);
         std::vector<std::pair<glm::dvec3, glm::dvec3>> pendingSmoke;
-        std::vector<int8_t> ambientKind;
+        std::vector<std::optional<blocks::AmbientParticles>> ambientBlocks;
     };
 
 }

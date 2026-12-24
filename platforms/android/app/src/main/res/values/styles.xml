@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="PerlinGame" parent="android:Theme.NoTitleBar.Fullscreen" />
+    <style name="PerlinGame" parent="android:Theme.NoTitleBar.Fullscreen">
+        <!-- Android outlines the focused view in green while a keyboard or mouse is in use. -->
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
 </resources>

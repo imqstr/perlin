@@ -6,7 +6,6 @@
 #include "client/ui/GuiViewport.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
-#include "util/Version.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -31,6 +30,31 @@ namespace perlin::screen {
             }
             return s;
         }
+
+        struct ConnectingLine {
+            const char* key;
+            const char* fallback;
+
+            std::string Text() const {
+                return LoadingTr(key, fallback);
+            }
+        };
+
+        struct ConnectingLines {
+            ConnectingLine title, starting, locating, joining;
+        };
+
+        constexpr ConnectingLine external{"progressScreen.title.connectingExternal",
+                                          "Connecting to external server"};
+        constexpr ConnectingLine connecting{"connect.connecting", "Connecting to the server..."};
+        constexpr ConnectingLine loggingIn{"connect.authorizing", "Logging in..."};
+        constexpr ConnectingLine locating{"progressScreen.message.locating", "Locating server"};
+        constexpr ConnectingLine joining{"perlin.loading.joining", "Joining the world"};
+
+        constexpr ConnectingLines offlineLines{external, connecting, locating, connecting};
+        constexpr ConnectingLines onlineLines{external, loggingIn, loggingIn, connecting};
+        constexpr ConnectingLines singleplayerLines{
+            {"perlin.loading.singleplayer", "Loading world"}, joining, joining, joining};
     }
 
     bool LoadingController::PollLeaseJoin(ui::Hud& hud) {
@@ -95,7 +119,6 @@ namespace perlin::screen {
         };
         GameSession* session = ports.Session();
         LevelRenderer* levelRenderer = ports.Level();
-        bool show = true;
         if (!loading.startAt.time_since_epoch().count())
             loading.startAt = now;
         const int chunks = session->Loading().ChunksReceived();
@@ -110,44 +133,14 @@ namespace perlin::screen {
             !levelRenderer->AssetsBusy() &&
             (levelRenderer->ServerBlocksSettled() || now - loading.startAt > std::chrono::seconds(90));
         const bool placed = session->Loading().Initialized();
-        if (session->IsJava() && session::JavaWorldReady(assets, placed, session->Movement().Pose().known)) {
+        const bool waitsForTerrain = session->Rules().waitsForSpawnTerrain;
+        const auto waited = now - loading.startAt;
+        if (waitsForTerrain ? assets && placed && freshChunks > 0 && SpawnTerrainReady(*session, waited, now)
+                            : session::JavaWorldReady(assets, placed, session->Movement().Pose().known)) {
             loading.done = true;
             return false;
         }
-        if (ports.InSingleplayer() && assets && placed && freshChunks > 0) {
-            const auto pose = session->Movement().Pose();
-            if (pose.known && perlin::session::TerrainFootprintReady(pose.x, pose.z, 0.5, [&](int x, int z) {
-                    return levelRenderer->HasUploadedChunk(session->NetLevel(), ChunkPos{x, z});
-                })) {
-                const auto started = loading.IsOpen() ? loading.openedAt : loading.startAt;
-                Log("startup", "Singleplayer spawn terrain ready after {} ms",
-                    std::chrono::duration_cast<std::chrono::milliseconds>(now - started).count());
-                loading.done = true;
-                return false;
-            }
-        }
-        const size_t meshed = levelRenderer
-                                  ? levelRenderer->MeshedChunks() - std::min(levelRenderer->MeshedChunks(),
-                                                                             levelRenderer->MeshesInFlight())
-                                  : 0;
-
-        const auto pose = session->Movement().Pose();
-        const bool spawnUploaded = levelRenderer && pose.known &&
-            perlin::session::TerrainFootprintReady(pose.x, pose.z, 0.5, [&](int x, int z) {
-                return levelRenderer->HasUploadedChunk(session->NetLevel(), ChunkPos{x, z});
-            });
-        const bool enough = !session->IsJava() && freshChunks > 0 && assets && placed && spawnUploaded;
-        const auto waited = now - loading.startAt;
-        const bool settled = !session->IsJava() && assets && placed && freshChunks > 0 && levelRenderer &&
-                             levelRenderer->PendingMeshes() == 0 && levelRenderer->MeshesInFlight() == 0 &&
-                             waited > std::chrono::seconds(8);
-        if (enough || settled) {
-            const auto started = loading.IsOpen() ? loading.openedAt : loading.startAt;
-            Log("startup", "Bedrock world ready after {} ms (spawn terrain uploaded: {})",
-                std::chrono::duration_cast<std::chrono::milliseconds>(now - started).count(), spawnUploaded);
-            loading.done = true;
-            show = false;
-        } else if (!assets) {
+        if (!assets) {
             t.message = tr("perlin.loading.textures", "Loading block textures");
             if (levelRenderer) {
                 const LevelRenderer::LoadStatus status = levelRenderer->AssetStatus();
@@ -156,27 +149,68 @@ namespace perlin::screen {
                 t.detail = status.detail;
                 t.progress = status.progress;
             }
-        } else if (!placed || (session->IsJava() && !session->Movement().Pose().known) || freshChunks == 0) {
+        } else if (!placed || !waitsForTerrain || freshChunks == 0) {
             t.message = tr("perlin.loading.world", "Waiting for the world");
             if (waited > std::chrono::seconds(20)) {
-                const auto elapsed = std::to_string(static_cast<int>(
-                    std::chrono::duration_cast<std::chrono::seconds>(waited).count()));
+                const auto elapsed = std::to_string(
+                    static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(waited).count()));
                 if (freshChunks == 0)
-                    t.detail = tr("perlin.loading.worldSlow", "The server has not sent any terrain yet (%1 s)",
-                                  {elapsed});
+                    t.detail = tr("perlin.loading.worldSlow",
+                                  "The server has not sent any terrain yet (%1 s)", {elapsed});
                 else
                     t.detail = "Waiting for spawn terrain (" + elapsed + " s; " +
                                std::to_string(freshChunks) + " columns received)";
             }
         } else {
             t.message = tr("progressScreen.message.building", "Building terrain");
+            const size_t meshes = levelRenderer->MeshedChunks();
+            const size_t meshed = meshes - std::min(meshes, levelRenderer->MeshesInFlight());
             const float fraction = std::min(1.0f, static_cast<float>(std::min<size_t>(meshed, 49)) / 49.0f);
             t.progress = std::min(0.98f, fraction);
         }
-        return show;
+        return true;
+    }
+
+    bool LoadingController::SpawnTerrainReady(GameSession& session, Clock::duration waited, TimePoint now) {
+        const LevelRenderer& level = *ports.Level();
+        const auto pose = session.Movement().Pose();
+        const bool uploaded =
+            pose.known && session::TerrainFootprintReady(pose.x, pose.z, 0.5, [&](int x, int z) {
+                return level.HasUploadedChunk(session.NetLevel(), ChunkPos{x, z});
+            });
+        const bool shown = uploaded && (ports.InSingleplayer() ||
+                                        loading.transition.MayShow(session.NetLevel().HasBlocks(), now));
+        const bool settled =
+            level.PendingMeshes() == 0 && level.MeshesInFlight() == 0 && waited > std::chrono::seconds(8);
+        if (!shown && !settled)
+            return false;
+        Log("startup", "Bedrock world ready after {} ms (spawn terrain uploaded: {})",
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - LoadStartedAt()).count(), uploaded);
+        return true;
+    }
+
+    LoadingController::TimePoint LoadingController::LoadStartedAt() const {
+        if (loading.transition.Active())
+            return loading.transition.StartedAt();
+        return loading.IsOpen() ? loading.openedAt : loading.startAt;
+    }
+
+    void LoadingController::WorldChanged(TimePoint now) {
+        const GameSession& session = *ports.Session();
+        // Loading stops the clock of a replay, and with it the packets the loading waits for.
+        if (session.Observers().replayMode)
+            return;
+        ports.CloseGameplayScreens();
+        // Only a world the player was looking at leaves a picture to keep.
+        if (loading.done && session.Rules().keepsPictureBetweenWorlds)
+            loading.transition.Begin(now);
+        loading.done = false;
+        loading.startAt = {};
+        loading.chunkBase = session.Loading().ChunksReceived();
     }
 
     void LoadingController::Hide(ui::Hud& hud) {
+        loading.transition.End();
         if (LevelRenderer* levelRenderer = ports.Level())
             levelRenderer->SetFastBuild(false);
         if (loading.IsOpen()) {
@@ -201,15 +235,15 @@ namespace perlin::screen {
         t.cancel = tr("gui.cancel", "Cancel");
         if (t.progress >= 0.0f && t.detail.empty())
             t.detail = std::to_string(static_cast<int>(std::clamp(t.progress, 0.0f, 1.0f) * 100.0f)) + "%";
-        if (!input.TextMode())
-            input.SetTextMode(true);
-        loading.textMode = true;
         if (!loading.IsOpen()) {
+            ports.CloseGameplayScreens();
             loading.openedAt = now;
             loading.leftDown = true;
             screens.Open(loading);
-            ports.CloseGameplayScreens();
         }
+        if (!input.TextMode())
+            input.SetTextMode(true);
+        loading.textMode = true;
         const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
         const bool modHidden = ports.ModHidesLoading();
         loading.modHidden = modHidden;
@@ -232,7 +266,7 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(mx / static_cast<float>(scale), my / static_cast<float>(scale));
         hud.UpdateOverlay(fbW, fbH, options.guiScale);
 
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.MenuPrimaryDown();
         if (!down && loading.leftDown && !preview &&
             now - loading.openedAt > std::chrono::milliseconds(300) &&
             hud.Overlay().OverlayHover() == ui::kLoadingCancelId) {
@@ -255,17 +289,18 @@ namespace perlin::screen {
             return LoadingTr(key, fallback, args);
         };
         ui::LoadingScreenText t;
-        t.title = tr("progressScreen.title.connectingExternal", "Connecting to external server");
         const bool singleplayer = ports.InSingleplayer();
-        if (singleplayer)
-            t.title = tr("perlin.loading.singleplayer", "Loading world");
+        const ConnectingLines& lines = singleplayer            ? singleplayerLines
+                                       : ports.OnlineThisRun() ? onlineLines
+                                                               : offlineLines;
+        t.title = lines.title.Text();
         if (!ports.ReplayPlaying() && !singleplayer)
             t.warning = "Perlin is not yet stable, and may get you kicked/banned by server anticheats, due "
                         "to movement and other inaccuracies";
         bool show = false;
         GameSession* session = ports.Session();
         const bool sessionReady = ports.SessionReady();
-        const bool transferring = session && session->Transferring();
+        const bool transferring = session && session->Connection().transferring;
         if (preview) {
             show = true;
             t.message = tr("progressScreen.title.downloading", "Downloading packs %1", {"3/25"});
@@ -273,16 +308,18 @@ namespace perlin::screen {
             t.detail = "40%  -  8.7 / 21.7 MB  -  262 KB/s";
         } else if (PERLIN_ENV("PERLIN_PREVIEW") && !session) {
             show = false;
-        } else if (!session || (!sessionReady && session->GetState() != GameSession::State::Failed) ||
-                   transferring) {
+        } else if (!session || (!sessionReady && !session->Connection().Failed()) || transferring) {
             show = true;
-            if (session && !session->IsJava()) {
+            if (session && session->Rules().waitsForSpawnTerrain) {
                 if (LevelRenderer* levelRenderer = ports.Level())
                     levelRenderer->SetFastBuild(true);
             }
             if (transferring)
                 loading.done = false;
-            const GameSession::State st = session ? session->GetState() : GameSession::State::Disconnected;
+            // A new connection has its own loading steps to show.
+            loading.transition.End();
+            const session::ConnectionStage st =
+                session ? session->Connection().stage.load() : session::ConnectionStage::Disconnected;
             const auto progress = session ? session->PackProgress() : PackDownloader::Progress{};
             const std::string hint = ports.StatusHint();
             const screen::ConnectionPorts::SingleplayerSetup setup =
@@ -292,22 +329,16 @@ namespace perlin::screen {
                 t.detail = setup.text;
                 t.progress = setup.progress;
             } else if (!hint.empty()) {
-                t.message = singleplayer            ? tr("perlin.loading.joining", "Joining the world")
-                            : ports.OnlineThisRun() ? tr("connect.authorizing", "Logging in...")
-                                                    : tr("connect.connecting", "Connecting to the server...");
+                t.message = lines.starting.Text();
                 t.detail = hint;
-            } else if (!session || st == GameSession::State::Disconnected) {
+            } else if (!session || st == session::ConnectionStage::Disconnected) {
                 t.message = tr("progressScreen.message.resourceLoading", "Loading Resources");
-            } else if (st == GameSession::State::Connecting && singleplayer) {
-                t.message = tr("perlin.loading.joining", "Joining the world");
-            } else if (st == GameSession::State::Connecting) {
-                t.message = ports.OnlineThisRun() ? tr("connect.authorizing", "Logging in...")
-                                                  : tr("progressScreen.message.locating", "Locating server");
-            } else if (st == GameSession::State::ResourcePacks) {
+            } else if (st == session::ConnectionStage::Connecting) {
+                t.message = lines.locating.Text();
+            } else if (st == session::ConnectionStage::ResourcePacks) {
                 ComposePackProgressText(t, progress, now);
             } else {
-                t.message = singleplayer ? tr("perlin.loading.joining", "Joining the world")
-                                         : tr("connect.connecting", "Connecting to the server...");
+                t.message = lines.joining.Text();
             }
         } else if (sessionReady && !loading.done) {
             show = EvaluateWorldLoad(t, now);
@@ -316,6 +347,9 @@ namespace perlin::screen {
             Hide(hud);
             return false;
         }
+        // The renderer keeps the old world's picture up. Other screens go on working behind it.
+        if (loading.transition.HoldsPicture(now))
+            return false;
         return Present(hud, fbW, fbH, t, now, preview);
     }
 }

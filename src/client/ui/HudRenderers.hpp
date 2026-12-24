@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <string_view>
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/SceneEmit.hpp"
 
 namespace perlin::ui {

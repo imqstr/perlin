@@ -2335,6 +2335,12 @@ float GetDistantLightBokehMix(float lViewPos) {
     }
 
 void stageMain() {
+    // Evaluate derivatives before discarding cutout pixels.
+    dcdx = dFdx(texCoord.xy);
+    dcdy = dFdy(texCoord.xy);
+    vec4 color = perlinAtlas(float3(texCoord, jLayer));
+    if (color.a <= 0.5) discard;
+
     tAmin = fract(sunAngle - 0.033333333);
     tAlin = tAmin < 0.433333333 ? tAmin * 1.15384615385 : tAmin * 0.882352941176 + 0.117647058824;
     hA = tAlin > 0.5 ? 1.0 : 0.0;
@@ -2454,18 +2460,12 @@ void stageMain() {
     vec2( 0.875, 0.875)
 );
     midCoordPos = absMidCoordPos * signMidCoordPos;
-    dcdx = dFdx(texCoord.xy);
-    dcdy = dFdy(texCoord.xy);
     mipx = dcdx / absMidCoordPos * 8.0;
     mipy = dcdy / absMidCoordPos * 8.0;
     mipDelta = max(dot(mipx, mipx), dot(mipy, mipy));
     miplevel = max(0.5 * log2(mipDelta), 0.0);
     atlasSizeM = atlasSize;
-        vec4 color = perlinAtlas(float3(texCoord, jLayer));
-
     float smoothnessD = 0.0, materialMask = 0.0;
-
-        if (color.a <= 0.5) discard;
 
     vec3 colorP = color.rgb;
 

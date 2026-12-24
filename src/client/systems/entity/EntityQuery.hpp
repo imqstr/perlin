@@ -1,6 +1,7 @@
 #pragma once
-#include "client/systems/attachable/Molang.hpp"
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/actor/Molang.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
+#include "client/systems/resources/PackSettings.hpp"
 
 #include <functional>
 #include <string>
@@ -14,6 +15,7 @@ namespace perlin::entity {
         const Entity* e = nullptr;
         float dt = 0, partial = 0;
         double now = 0, animTime = 0;
+        float glidingSpeed = 1;
         float limbSwing = 0, limbAmount = 0, groundSpeed = 0, verticalSpeed = 0, capeFlap = 0;
         float bodyYaw = 0, headYaw = 0, pitch = 0, life = 0, yawSpeed = 0;
         float dx = 0, dy = 0, dz = 0;
@@ -22,23 +24,26 @@ namespace perlin::entity {
         float cameraYaw = 0, cameraPitch = 0;
         bool firstPerson = false;
         bool classic = false;
+        // A Bedrock server and the Bedrock look.
+        bool bedrock = false;
+        // The actor follows the animation rules of a Java server.
+        bool java = false;
         bool onScreen = true;
+        // A model in a menu.
+        bool inUi = false;
+        const ActivePackSettings* packSettings = nullptr;
         double timeOfDay = 0.0;
         double day = 0.0;
-        bool inWater = false, inRain = false;
         bool allFinished = false, anyFinished = false;
         float usedTicks = 0, maxUseTicks = 1;
         bool using_ = false, useOffhand = false, blocking = false;
         bool offhandParity = false;
         float offArmHeight = 1;
         float deathTicks = 0;
+        float attackTime = 0;
         std::function<bool(const std::string&, int, double&)> bonePivot;
     };
 
     bool EvalEntityQuery(const QueryContext& c, const std::string& name, const molang::Args& args,
                          molang::Value& out);
-    // Same results as EvalEntityQuery for the common queries in
-    // molang::QueryCode, without string comparisons; other codes fall back.
-    bool EvalEntityQueryFast(const QueryContext& c, molang::QueryCode code, const std::string& name,
-                             const molang::Args& args, molang::Value& out);
 }

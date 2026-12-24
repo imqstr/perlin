@@ -2,8 +2,6 @@
 #include "client/systems/config/Options.hpp"
 #include "client/platform/LaunchArgs.hpp"
 
-#include <string>
-
 namespace perlin {
 
     struct LaunchEffects {
