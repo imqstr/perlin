@@ -2,6 +2,7 @@
 #include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/text/McFont.hpp"
 
+#include <algorithm>
 #include <cstddef>
 
 namespace perlin::ui {
@@ -10,17 +11,17 @@ namespace perlin::ui {
         if (current && texture.revision == font.Revision())
             return;
         const int stride = font.AtlasWidth() * 4;
-        const auto update = [&](int x, int y, int width, int height) {
+        const auto update = [&](const McFont::Area& area) {
             const uint8_t* pixels = font.Atlas().data() +
-                                    static_cast<size_t>(y) * static_cast<size_t>(stride) +
-                                    static_cast<size_t>(x) * 4;
-            return renderer.UiUpdateTexture(texture.handle, x, y, width, height, pixels, stride);
+                                    static_cast<size_t>(area.y) * static_cast<size_t>(stride) +
+                                    static_cast<size_t>(area.x) * 4;
+            return area.w == 0 ||
+                   renderer.UiUpdateTexture(texture.handle, area.x, area.y, area.w, area.h, pixels, stride);
         };
-        int x = 0, y = 0, width = 0, height = 0;
         // Expired dirty history and failed partial uploads both require the whole atlas.
-        const bool updated = current && ((font.DirtySince(texture.revision, x, y, width, height) &&
-                                          (width == 0 || height == 0 || update(x, y, width, height))) ||
-                                         update(0, 0, font.AtlasWidth(), font.AtlasHeight()));
+        const auto areas = current ? font.DirtyAreas(texture.revision) : std::nullopt;
+        const bool updated = current && ((areas && std::ranges::all_of(*areas, update)) ||
+                                         update({0, 0, font.AtlasWidth(), font.AtlasHeight()}));
         if (!updated) {
             if (texture.handle)
                 renderer.UiDestroyTexture(texture.handle);

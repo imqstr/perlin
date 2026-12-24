@@ -43,6 +43,34 @@ namespace {
         EXPECT_EQ(width, 8);
         EXPECT_EQ(height, 8);
     }
+
+    TEST(FontCache, UpdatesLeaveOutTheSpaceBetweenCellsAndPages) {
+        const perlin::test::TempDirectory sandbox;
+        const auto file = sandbox.Path() / "glyphs.hex";
+        std::ofstream(file) << "4E00:" << std::string(32, 'F') << "\n4E01:" << std::string(32, 'F') << '\n';
+        perlin::ui::McFont font;
+        ASSERT_TRUE(font.LoadUnihexFile(file.string()));
+        font.AddGlyphPage(0xe0, std::vector<uint8_t>(128 * 128 * 4, 255), 128, 128);
+        const auto synced = font.Revision();
+        font.Get(0xe000);
+        font.Get(0x4e00);
+        font.Get(0x4e01);
+
+        const auto areas = font.DirtyAreas(synced);
+        ASSERT_TRUE(areas);
+        const auto& [cells, page] = *areas;
+        EXPECT_EQ(cells.y, 128);
+        EXPECT_EQ(cells.w, 32);
+        EXPECT_EQ(cells.h, 16);
+        EXPECT_EQ(page.y, font.AtlasHeight() - 8);
+        EXPECT_EQ(page.w, 8);
+        EXPECT_EQ(page.h, 8);
+        int x, y, width, height;
+        EXPECT_TRUE(font.DirtySince(synced, x, y, width, height));
+        EXPECT_EQ(y, 128);
+        EXPECT_EQ(height, font.AtlasHeight() - 128);
+        EXPECT_EQ(width, 32);
+    }
 }
 
 class FontCacheTest : public testing::Test {

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -85,6 +86,12 @@ namespace perlin::ui {
             return revision;
         }
         bool DirtySince(uint32_t seen, int& x, int& y, int& w, int& h) const;
+        struct Area {
+            int x = 0, y = 0, w = 0, h = 0;
+            void Add(const Area& part);
+        };
+        // The pixels that changed among the fixed cells and among the glyph pages, unless that is forgotten.
+        std::optional<std::array<Area, 2>> DirtyAreas(uint32_t seen) const;
         bool Builtin() const {
             return builtin;
         }
@@ -138,7 +145,7 @@ namespace perlin::ui {
         mutable uint32_t version = 1;
         struct DirtyRect {
             uint32_t revision;
-            int x, y, w, h;
+            Area area;
         };
         bool preferUnicode = false;
         mutable uint32_t revision = 0;

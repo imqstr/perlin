@@ -613,34 +613,46 @@ namespace perlin::ui {
         constexpr size_t discardCount = 128;
         if (dirty.size() >= historyLimit)
             dirty.erase(dirty.begin(), dirty.begin() + discardCount);
-        dirty.push_back({revision, x, y, w, h});
+        dirty.push_back({revision, {x, y, w, h}});
+    }
+
+    void McFont::Area::Add(const Area& part) {
+        if (w == 0 || part.w == 0) {
+            if (w == 0)
+                *this = part;
+            return;
+        }
+        const int right = std::max(x + w, part.x + part.w);
+        const int bottom = std::max(y + h, part.y + part.h);
+        x = std::min(x, part.x);
+        y = std::min(y, part.y);
+        w = right - x;
+        h = bottom - y;
+    }
+
+    std::optional<std::array<McFont::Area, 2>> McFont::DirtyAreas(uint32_t seen) const {
+        std::array<Area, 2> areas;
+        if (seen == revision)
+            return areas;
+        if (dirty.empty() || dirty.front().revision > seen + 1)
+            return std::nullopt;
+        for (const DirtyRect& r : dirty)
+            if (r.revision > seen)
+                areas[r.area.y >= dynLimitY ? 1 : 0].Add(r.area);
+        return areas;
     }
 
     bool McFont::DirtySince(uint32_t seen, int& x, int& y, int& w, int& h) const {
-        x = y = w = h = 0;
-        if (seen == revision)
-            return true;
-        if (dirty.empty() || dirty.front().revision > seen + 1)
-            return false;
-        int x0 = atlasWidth, y0 = atlasHeight, x1 = 0, y1 = 0;
-        for (const DirtyRect& r : dirty)
-            if (r.revision > seen) {
-                x0 = std::min(x0, r.x);
-                y0 = std::min(y0, r.y);
-                x1 = std::max(x1, r.x + r.w);
-                y1 = std::max(y1, r.y + r.h);
-            }
-        x0 = std::max(0, x0);
-        y0 = std::max(0, y0);
-        x1 = std::min(atlasWidth, x1);
-        y1 = std::min(atlasHeight, y1);
-        if (x1 <= x0 || y1 <= y0)
-            return true;
-        x = x0;
-        y = y0;
-        w = x1 - x0;
-        h = y1 - y0;
-        return true;
+        const auto areas = DirtyAreas(seen);
+        Area all;
+        if (areas)
+            for (const Area& area : *areas)
+                all.Add(area);
+        x = all.x;
+        y = all.y;
+        w = all.w;
+        h = all.h;
+        return areas.has_value();
     }
 
     const McFont::Glyph& McFont::Get(uint32_t cp) const {
