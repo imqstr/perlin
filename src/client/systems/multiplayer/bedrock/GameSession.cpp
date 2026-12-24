@@ -182,7 +182,7 @@ namespace perlin {
     }
 
     void bedrock::GameSession::ResetWorldForDimension() {
-        ClearLocalActors();
+        LocalActors().Clear();
         Loading().viewRadiusChunks = 0;
         std::lock_guard commitLock(chunkPipeline.commitMutex);
         ServerUi().DropForms();

@@ -543,7 +543,7 @@ namespace perlin {
             for (const auto& info : mm.List())
                 if (info.state == "running" || info.state == "loading")
                     running.insert(info.name);
-            live->SweepLocalActors(running);
+            live->LocalActors().Sweep(running);
         }
         modDt = dt;
         deps.inputManager.SetPluginGrab(mm.GrabsMouse(), mm.GrabsKeyboard());

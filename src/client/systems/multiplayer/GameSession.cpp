@@ -7,4 +7,11 @@ namespace perlin {
         Connection().Cancel();
         Disconnect();
     }
+
+    void GameSession::InjectIncoming(uint32_t id, const std::vector<uint8_t>& body) {
+        if (id != entity::kLocalActorRecord)
+            HandleInjected(id, body);
+        else if (Observers().replayMode)
+            LocalActors().Replay(body);
+    }
 }

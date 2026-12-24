@@ -15,6 +15,7 @@
 #include "client/systems/multiplayer/session/EventInbox.hpp"
 #include "client/systems/multiplayer/session/InventoryActions.hpp"
 #include "client/systems/multiplayer/session/LoadingProgress.hpp"
+#include "client/systems/multiplayer/session/LocalActors.hpp"
 #include "client/systems/multiplayer/session/LocalPlayerState.hpp"
 #include "client/systems/multiplayer/session/MovementState.hpp"
 #include "client/systems/multiplayer/session/NetworkStats.hpp"
@@ -135,6 +136,9 @@ namespace perlin {
         }
         session::PacketObservers& Observers() {
             return observers;
+        }
+        session::LocalActors& LocalActors() {
+            return localActors;
         }
         const session::ServerUiState& ServerUi() const {
             return serverUi;
@@ -274,15 +278,6 @@ namespace perlin {
         std::shared_ptr<const session::ScoreboardView> ScoreboardSnapshot() const;
         virtual void RequestMapIfMissing(int64_t) {}
 
-        // Local actors
-        uint64_t SpawnLocalActor(const std::string& owner, const entity::LocalActor& actor);
-        bool UpdateLocalActor(const std::string& owner, uint64_t id, const entity::LocalActor& actor);
-        bool RemoveLocalActor(const std::string& owner, uint64_t id);
-        std::optional<entity::LocalActor> FindLocalActor(const std::string& owner, uint64_t id) const;
-        std::vector<std::pair<uint64_t, entity::LocalActor>> LocalActors(const std::string& owner) const;
-        void SweepLocalActors(const std::set<std::string>& running);
-        void ClearLocalActors();
-
         // Packet observers and replay
         virtual bool SendRaw(uint32_t, const std::vector<uint8_t>&) {
             return false;
@@ -309,8 +304,6 @@ namespace perlin {
         virtual session::ScoreboardView ReadScoreboard() const = 0;
         virtual void HandleInjected(uint32_t id, const std::vector<uint8_t>& body) = 0;
 
-        void RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor = {});
-
         BlockPalette& blockPalette;
         BlockEntityStore blockEntities;
         CameraEffects cameraEffects;
@@ -320,11 +313,6 @@ namespace perlin {
         Level netLevel;
 
         entity::EntityTracker entities;
-        struct OwnedLocalActor {
-            std::string owner;
-            entity::LocalActor actor;
-        };
-        std::map<uint64_t, OwnedLocalActor> localActors;
 
     private:
         session::ConnectionState connectionState;
@@ -338,6 +326,7 @@ namespace perlin {
         session::Cooldowns cooldowns;
         session::EventInbox inbox;
         session::PacketObservers observers;
+        session::LocalActors localActors{entities, observers};
         session::ServerUiState serverUi;
     };
 
