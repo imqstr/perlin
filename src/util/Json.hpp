@@ -218,6 +218,14 @@ namespace perlin::json {
         return out;
     }
 
+    // Bedrock ends every document of its login with a line feed.
+    template <class T> std::string WriteLine(const T& value) {
+        std::string out = Write(value);
+        if (!out.empty())
+            out += '\n';
+        return out;
+    }
+
     template <class T> std::optional<T> Read(std::string_view text, bool comments = false) {
         T out{};
         const auto error =

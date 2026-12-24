@@ -10,6 +10,11 @@ namespace perlin {
         return protocol < 2193;
     }
 
+    // The client data names the PlayFab account until protocol 2225 (1.26.60).
+    constexpr bool SendsPlayFabId(int protocol) {
+        return protocol < 2225;
+    }
+
     std::string BuildIdentityJson(int protocol, ClientIdentity& identity, const std::string* onlineChainJson,
                                   std::string& error, const std::string& displayName = {},
                                   const std::string& playerUuid = {});

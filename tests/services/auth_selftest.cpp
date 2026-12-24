@@ -324,9 +324,9 @@ TEST(Auth, Identity) {
 
     // The current client sends the token alone, signed in or not.
     EXPECT_EQ(BuildIdentityJson(kBedrockProtocol, id, &chainJson, err),
-              R"({"AuthenticationType":0,"Token":"oidc.token.value"})");
+              "{\"AuthenticationType\":0,\"Token\":\"oidc.token.value\"}\n");
     EXPECT_EQ(BuildIdentityJson(kBedrockProtocol, id, nullptr, err, "Tester", uuid),
-              R"({"AuthenticationType":2,"Token":"oidc.token.value"})");
+              "{\"AuthenticationType\":2,\"Token\":\"oidc.token.value\"}\n");
 
     const std::string noDots = "{\"chain\":[\"nodots\"]}";
     EXPECT_TRUE(BuildIdentityJson(kOldestBedrockProtocol, id, &noDots, err).empty());

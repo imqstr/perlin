@@ -36,6 +36,7 @@ perlin_test_program(perlin_bedrock_tests SOURCES
     tests/bedrock/network_latency_selftest.cpp
     tests/bedrock/offhand_parity_selftest.cpp
     tests/bedrock/bedrock_identity_uuid_selftest.cpp
+    tests/bedrock/login_packet_selftest.cpp
     tests/bedrock/world_transition_selftest.cpp
     ${PERLIN_PROTOCOL_ROUNDTRIP})
 

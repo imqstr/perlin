@@ -26,7 +26,7 @@ namespace perlin {
             return {};
         }
         if (!SendsCertificateChain(protocol))
-            return json::Write(claims::TokenIdentity{onlineChainJson ? 0 : 2, mpToken});
+            return json::WriteLine(claims::TokenIdentity{onlineChainJson ? 0 : 2, mpToken});
         if (!onlineChainJson) {
             claims::Chain self;
             self.chain.clear();

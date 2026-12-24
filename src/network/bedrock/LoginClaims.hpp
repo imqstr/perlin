@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -85,12 +86,12 @@ namespace perlin::claims {
     };
 
     struct SkinAnimation {
+        int AnimationExpression = 0;
         double Frames = 0;
         std::string Image;
         int ImageHeight = 0;
         int ImageWidth = 0;
         int Type = 0;
-        int AnimationExpression = 0;
     };
 
     struct PersonaPiece {
@@ -106,14 +107,15 @@ namespace perlin::claims {
         std::string PieceType;
     };
 
+    // The client writes its keys sorted, and leaves out the optional ones it has no value for.
     struct ClientData {
         std::vector<SkinAnimation> AnimatedImageData;
         std::string ArmSize = "wide";
         std::string CapeData;
         std::string CapeId;
-        bool CapeOnClassicSkin = false;
         int CapeImageHeight = 0;
         int CapeImageWidth = 0;
+        bool CapeOnClassicSkin = false;
         int ClientEditorConnectionIntent = 0;
         bool ClientIsEditorCapable = false;
         int64_t ClientRandomId = 0;
@@ -121,8 +123,8 @@ namespace perlin::claims {
         int CurrentInputMode = 1;
         int DefaultInputMode = 1;
         std::string DeviceId;
-        std::string DeviceModel = "Windows";
-        int DeviceOS = 12;
+        std::string DeviceModel;
+        int DeviceOS = 0;
         bool FilterProfanity = false;
         std::string GameVersion;
         int GraphicsMode = 1;
@@ -130,6 +132,7 @@ namespace perlin::claims {
         std::string LanguageCode = "en_US";
         int MaxViewDistance = 32;
         int MemoryTier = 4;
+        std::optional<std::string> Nonce;
         bool OverrideSkin = false;
         std::vector<PersonaPiece> PersonaPieces;
         bool PersonaSkin = false;
@@ -137,27 +140,24 @@ namespace perlin::claims {
         std::string PlatformOfflineId;
         std::string PlatformOnlineId;
         int PlatformType = 0;
-        std::string PlayFabId;
+        std::optional<std::string> PlayFabId;
         bool PremiumSkin = false;
+        std::string ProfileHash;
         std::string SelfSignedId;
         std::string ServerAddress;
         std::string SkinAnimationData;
-        std::string SkinColor = "#b37b62";
+        std::string SkinColor = "#0";
         std::string SkinData;
         std::string SkinGeometryData;
         std::string SkinGeometryDataEngineVersion;
-        std::string SkinId = "Standard_Steve";
+        std::string SkinId;
         int SkinImageHeight = 64;
         int SkinImageWidth = 64;
-        std::string SkinResourcePatch = "{}";
+        std::string SkinResourcePatch;
         std::string ThirdPartyName;
-        bool ThirdPartyNameOnly = false;
+        std::optional<bool> ThirdPartyNameOnly;
         bool TrustedSkin = false;
         int UIProfile = 0;
-        std::string PartyId;
-        bool IsPartyLeader = false;
-        std::string ProfileHash;
-        std::string Nonce;
     };
 
 }

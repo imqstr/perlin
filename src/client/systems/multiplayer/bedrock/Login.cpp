@@ -2,6 +2,8 @@
 #include "util/Paths.hpp"
 #include "util/Env.hpp"
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/Login.hpp"
+#include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
@@ -85,7 +87,7 @@ namespace perlin {
         }
     }
 
-    namespace {
+    namespace bedrock {
 
         std::optional<proto::LoginPacket>
         BuildOfflineLogin(int protocol, const std::string& playerName, const std::string& gameVersion,
@@ -104,7 +106,8 @@ namespace perlin {
             }
 
             auto signJwt = [&](const auto& header, const auto& payload) -> std::string {
-                return es384::SignToken(identity.Key().get(), json::Write(header), json::Write(payload));
+                return es384::SignToken(identity.Key().get(), json::WriteLine(header),
+                                        json::WriteLine(payload));
             };
 
             const std::string identityJson = BuildIdentityJson(
@@ -123,22 +126,23 @@ namespace perlin {
             skin.GameVersion = gameVersion;
             skin.SelfSignedId = DeriveSelfSignedId(ids.clientRandom, ids.device);
             skin.SkinId = brand::SentSkinId(loadedSkin);
-            skin.SkinColor = "#b37b62";
             skin.ServerAddress = serverAddress;
-            skin.Nonce = nonce;
+            skin.LanguageCode = i18n::Lang::Get().Language();
+            if (!nonce.empty())
+                skin.Nonce = nonce;
+            if (SendsPlayFabId(protocol))
+                skin.PlayFabId.emplace();
+            if (SendsCertificateChain(protocol))
+                skin.ThirdPartyNameOnly = false;
             skin.SkinData = B64Standard(skinData);
             skin.ThirdPartyName = playerName;
             if (loadedSkin.hasSkin()) {
                 skin.SkinImageWidth = loadedSkin.skinWidth;
                 skin.SkinImageHeight = loadedSkin.skinHeight;
             }
-            const char* geometry =
-                loadedSkin.slimArms ? "geometry.humanoid.customSlim" : "geometry.humanoid.custom";
-            skin.ArmSize = loadedSkin.slimArms ? "slim" : "wide";
             skin.SkinGeometryData = kDefaultSkinGeometryB64;
             skin.SkinGeometryDataEngineVersion = B64Standard("0.0.0");
-            skin.SkinResourcePatch =
-                B64Standard(std::string("{\"geometry\":{\"default\":\"") + geometry + "\"}}");
+            skin.SkinResourcePatch = B64Standard(SkinResourcePatch(loadedSkin.slimArms));
             if (loadedSkin.hasCape()) {
                 skin.CapeData =
                     B64Standard(std::string(loadedSkin.capeRgba.begin(), loadedSkin.capeRgba.end()));
@@ -189,11 +193,11 @@ namespace perlin {
                 Log("login", "certificate chain: {}",
                     SendsCertificateChain(protocol) ? chainInfo : "not sent");
                 Log("login",
-                    "client data: DeviceOS={} model='{}' deviceId={} playFabId={} selfSignedId={} "
+                    "client data: DeviceOS={} model='{}' deviceId={} selfSignedId={} "
                     "thirdPartyName={} serverAddress={} gameVersion={} inputMode={}/{} platformType={}",
-                    skin.DeviceOS, skin.DeviceModel, skin.DeviceId, skin.PlayFabId, skin.SelfSignedId,
-                    skin.ThirdPartyName, skin.ServerAddress, skin.GameVersion, skin.CurrentInputMode,
-                    skin.DefaultInputMode, skin.PlatformType);
+                    skin.DeviceOS, skin.DeviceModel, skin.DeviceId, skin.SelfSignedId, skin.ThirdPartyName,
+                    skin.ServerAddress, skin.GameVersion, skin.CurrentInputMode, skin.DefaultInputMode,
+                    skin.PlatformType);
             }
             proto::LoginPacket login;
             login.protocolVersion = protocol;

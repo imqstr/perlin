@@ -84,13 +84,12 @@ namespace perlin {
             p.skin.capeId = skin.capeId;
             p.skin.capeOnClassic = true;
         }
-        const char* geometry = skin.slimArms ? "geometry.humanoid.customSlim" : "geometry.humanoid.custom";
-        p.skin.skinResourcePack = std::string("{\"geometry\":{\"default\":\"") + geometry + "\"}}";
-        p.skin.armSize = skin.slimArms ? proto::SkinArmSize::Slim : proto::SkinArmSize::Wide;
+        p.skin.skinResourcePack = SkinResourcePatch(skin.slimArms);
+        p.skin.armSize = proto::SkinArmSize::Wide;
         p.skin.geometryData = B64UrlDecode(kDefaultSkinGeometryB64);
         p.skin.geometryDataVersion = "0.0.0";
         p.skin.animationData = std::string();
-        p.skin.skinColor = static_cast<int32_t>(0xffb37b62u);
+        p.skin.skinColor = 0;
         p.skin.premium = false;
         p.skin.persona = false;
         p.skin.primaryUser = true;
