@@ -9,6 +9,7 @@
 #include "client/systems/player/component/bedrock/SpinAttack.hpp"
 #include "client/systems/player/component/bedrock/SwimBlocked.hpp"
 #include "client/systems/player/component/shared/Swimming.hpp"
+#include "client/systems/player/component/bedrock/TouchesWater.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
@@ -87,11 +88,11 @@ TEST(Crawling, StuckPlayerKeepsCrawling) {
 
 TEST(Crawling, FloodedGapSwimsInstead) {
     Tunnel tunnel;
-    tunnel.state.inWater = true;
+    tunnel.actors.emplace<TouchesWater>(tunnel.player);
     tunnel.tick(Headroom::Crawling);
     EXPECT_FALSE(tunnel.crawling()) << "a flooded gap makes the player swim, not crawl";
     EXPECT_TRUE(tunnel.actors.all_of<Swimming>(tunnel.player));
-    tunnel.state.inWater = false;
+    tunnel.actors.remove<TouchesWater>(tunnel.player);
     tunnel.tick(Headroom::Crawling);
     EXPECT_TRUE(tunnel.crawling()) << "a swimmer who runs out of water in a low gap crawls on";
     EXPECT_FALSE(tunnel.actors.all_of<Swimming>(tunnel.player));

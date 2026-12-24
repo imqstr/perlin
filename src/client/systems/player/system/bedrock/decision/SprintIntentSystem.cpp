@@ -26,9 +26,10 @@ namespace perlin::movement {
                                       Sprinting, SprintsByKey, Swimming, TouchInput, TouchesWater>>
                               actors,
                           Change<SprintTap> taps, Change<SprintsByKey> byKey, Change<SprintWish> wishes,
-                          Change<SprintRequest> requests) {
+                          Change<SprintReleased> releases, Change<SprintRequest> requests) {
         requests.clear();
         wishes.clear();
+        releases.clear();
         for (const auto [actor, state, move, push, sneak, key] : actors.each()) {
             const bool sprints = actors.has<Sprinting>(actor);
             if (actors.has<ItemUseSlowdown>(actor)) {
@@ -56,6 +57,9 @@ namespace perlin::movement {
             // On touch, releasing the sprint button ends the sprint it started.
             const bool released = !key.held && actors.has<SprintsByKey, TouchInput>(actor);
             const auto* attempt = actors.find<MoveAttempt>(actor);
+            if (released) {
+                releases.put(actor);
+            }
             const bool blocked = released || !runsForward(move) || (attempt && isStuck(state, *attempt));
             if (!blocked) {
                 wishes.put(actor);

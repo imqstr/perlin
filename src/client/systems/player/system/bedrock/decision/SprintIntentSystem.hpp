@@ -8,6 +8,7 @@
 #include "client/systems/player/component/shared/SneakInput.hpp"
 #include "client/systems/player/component/shared/SprintInput.hpp"
 #include "client/systems/player/component/bedrock/MoveAttempt.hpp"
+#include "client/systems/player/component/bedrock/SprintReleased.hpp"
 #include "client/systems/player/component/bedrock/SprintRequest.hpp"
 #include "client/systems/player/component/shared/SprintTap.hpp"
 #include "client/systems/player/component/bedrock/SprintWish.hpp"
@@ -28,5 +29,5 @@ namespace perlin::movement {
                                       Sprinting, SprintsByKey, Swimming, TouchInput, TouchesWater>>
                               actors,
                           Change<SprintTap> taps, Change<SprintsByKey> byKey, Change<SprintWish> wishes,
-                          Change<SprintRequest> requests);
+                          Change<SprintReleased> releases, Change<SprintRequest> requests);
 }

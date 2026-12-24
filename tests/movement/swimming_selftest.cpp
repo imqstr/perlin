@@ -1,3 +1,4 @@
+#include "client/systems/player/component/bedrock/BreathBlock.hpp"
 #include "client/systems/player/component/shared/Flying.hpp"
 #include "client/systems/player/component/bedrock/ForcedSneak.hpp"
 #include "client/systems/player/component/bedrock/HeadInWater.hpp"
@@ -9,7 +10,9 @@
 #include "client/systems/player/component/bedrock/SwimBlocked.hpp"
 #include "client/systems/player/component/bedrock/SwimRequest.hpp"
 #include "client/systems/player/component/shared/Swimming.hpp"
+#include "client/systems/player/component/bedrock/TouchInput.hpp"
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"
+#include "client/systems/player/component/bedrock/WasFlying.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
@@ -41,8 +44,8 @@ namespace {
         void holdSprint(bool held) {
             actors.get<SprintInput>(player).update(held);
         }
-        void lookUp() {
-            actors.get<Look>(player).pitch = 60.0f;
+        void lookUp(float degrees = 60.0f) {
+            actors.get<Look>(player).pitch = degrees;
         }
         void tick() {
             ecs::run(bedrockMovement.tick, actors);
@@ -134,9 +137,40 @@ TEST(Swimming, EndsWithMovementWaterOrFood) {
         "a hungry swimmer stands up");
 }
 
+TEST(Swimming, LookingUpOutOfTheWaterEndsIt) {
+    checkEnds(
+        [](Diver& diver) {
+            diver.actors.emplace<BreathBlock>(diver.player, BreathBlock::Air);
+            diver.lookUp(34.0f);
+        },
+        "a swimmer who looks up steeply above the surface stands up");
+    Diver diver;
+    diver.tick();
+    diver.lookUp();
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "under water they keep swimming";
+    diver.actors.emplace<BreathBlock>(diver.player, BreathBlock::Air);
+    diver.lookUp(32.0f);
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "a flatter look keeps swimming along the surface";
+    diver.lookUp(-60.0f);
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "looking down keeps swimming";
+}
+
+TEST(Swimming, ReleasingTheTouchSprintButtonEndsIt) {
+    checkEnds(
+        [](Diver& diver) {
+            diver.actors.emplace<TouchInput>(diver.player);
+            diver.holdSprint(false);
+        },
+        "a swimmer on touch who releases the sprint button stands up");
+}
+
 TEST(Swimming, FlyingPlayersDoNotSwim) {
     Diver diver;
     diver.actors.emplace<Flying>(diver.player);
+    diver.actors.emplace<WasFlying>(diver.player);
     diver.tick();
     EXPECT_FALSE(diver.swimming()) << "a flying player does not start to swim";
 }

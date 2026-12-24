@@ -9,6 +9,7 @@ namespace perlin::movement {
             const float pitch = bds::InterpolateAngle(last.rotation.pitch, -look.pitch, 1.0f);
             const float angle = bds::detail::Round(bds::detail::Round(pitch * -0.017453292f) * 10430.378f);
             height.y = bds::CurrentSineEntry(bds::SineIndex(angle));
+            height.ahead = bds::CurrentSineEntry(bds::SineIndex(bds::detail::Round(angle + 16384.0f)));
         }
     }
 }
