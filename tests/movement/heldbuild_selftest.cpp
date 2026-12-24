@@ -22,7 +22,7 @@ TEST(HeldBuild, RepeatsAlongALine) {
     };
     const glm::vec3 eye{0.5f, 2, 0.5f}, movement{0.2f, 0, 0};
     build.Start(20, true);
-    build.Built({1, 0, 0}, true, false, 1000 * ms, false);
+    build.Built({1, 0, 0}, true, 1000 * ms, false);
 
     // Without a line the delay is 300 ms. An early poll must not consume the tick.
     EXPECT_FALSE(build.Next(hit, eye, movement, movement, false, 1300 * ms - 1, 26, solid));
@@ -31,7 +31,7 @@ TEST(HeldBuild, RepeatsAlongALine) {
     ASSERT_TRUE(repeat);
     EXPECT_EQ(repeat->support, glm::ivec3(1, 0, 0));
     EXPECT_EQ(repeat->face, 5);
-    build.Built({2, 0, 0}, true, false, 1300 * ms + 1, true);
+    build.Built({2, 0, 0}, true, 1300 * ms + 1, true);
 
     EXPECT_FALSE(build.Next(hit, eye, movement, movement, false, 1310 * ms, 26, solid));
 
@@ -41,7 +41,7 @@ TEST(HeldBuild, RepeatsAlongALine) {
     ASSERT_TRUE(line);
     EXPECT_EQ(line->support, glm::ivec3(2, 0, 0));
     EXPECT_EQ(line->face, 5);
-    build.Built({3, 0, 0}, true, false, 1481 * ms, true);
+    build.Built({3, 0, 0}, true, 1481 * ms, true);
     hit.point = {1, 0.5f, 0.5f};
     EXPECT_FALSE(build.Next(hit, eye, movement, movement, false, 2050 * ms, 30, solid));
     build.Stop();
@@ -54,7 +54,7 @@ TEST(HeldBuild, RepeatsAlongALine) {
     ASSERT_TRUE(retry);
     EXPECT_EQ(retry->support, hit.target.support);
     EXPECT_EQ(retry->face, 1);
-    build.Built({10, 1, 0}, true, false, 2000 * ms, true);
+    build.Built({10, 1, 0}, true, 2000 * ms, true);
 
     hit.target = {{20, 0, 0}, 1};
     EXPECT_FALSE(build.Next(hit, eye, {}, {}, false, 2300 * ms, 42, solid));
@@ -62,7 +62,7 @@ TEST(HeldBuild, RepeatsAlongALine) {
     ASSERT_TRUE(apart);
     EXPECT_EQ(apart->support, glm::ivec3(20, 0, 0));
     EXPECT_EQ(apart->face, 1);
-    build.Built({20, 1, 0}, false, false, 2300 * ms + 1, true);
+    build.Built({20, 1, 0}, false, 2300 * ms + 1, true);
 
     const auto grass = [](glm::ivec3 p) {
         return p == glm::ivec3(30, 0, 0);
@@ -73,7 +73,7 @@ TEST(HeldBuild, RepeatsAlongALine) {
     ASSERT_TRUE(over);
     EXPECT_EQ(over->support, glm::ivec3(30, 0, 0));
     EXPECT_EQ(over->face, 1);
-    build.Built({30, 0, 0}, true, false, 2500 * ms + 2, true);
+    build.Built({30, 0, 0}, true, 2500 * ms + 2, true);
 
     hit.target = {{40, 0, 0}, 1};
     EXPECT_FALSE(build.Next(hit, eye, {0, 0, 0.2f}, {}, true, 2800 * ms + 2, 46, solid));
@@ -112,7 +112,7 @@ TEST(HeldBuild, BridgesOverTheEdge) {
     };
     const glm::vec3 step{0.25f, 0, 0};
     bridge.Start(20, true);
-    bridge.Built({1, 0, 0}, true, false, 1000 * ms, false);
+    bridge.Built({1, 0, 0}, true, 1000 * ms, false);
     const auto advance = [&](int tick) {
         return bridge.Next(edge, {1.5f, 2.62f, 0.5f}, step, step, false, tick * 50 * ms, tick, solid);
     };
@@ -126,7 +126,7 @@ TEST(HeldBuild, BridgesOverTheEdge) {
     ASSERT_TRUE(second);
     EXPECT_EQ(second->support, edge.target.support);
     EXPECT_EQ(second->face, 5);
-    bridge.Built({2, 0, 0}, true, false, 1350 * ms, true);
+    bridge.Built({2, 0, 0}, true, 1350 * ms, true);
     EXPECT_FALSE(advance(27));
 
     // An assisted hit must neither redirect nor clear a locked line.
@@ -161,7 +161,7 @@ TEST(HeldBuild, ReplacedPlantBecomesTheSupport) {
     const auto replacement = build.Next(hit, eye, {}, {}, false, 500 * ms, 10, grass);
     ASSERT_TRUE(replacement);
     EXPECT_EQ(replacement->face, 1);
-    build.Built({1, 0, 0}, true, false, 500 * ms, true);
+    build.Built({1, 0, 0}, true, 500 * ms, true);
 
     // A replaced plant is the new support. The cell above it is still air.
     const auto solid = [](glm::ivec3) {
@@ -182,6 +182,33 @@ TEST(HeldBuild, ReplacedPlantBecomesTheSupport) {
     EXPECT_EQ(retry->face, hit.target.face);
 }
 
+TEST(HeldBuild, TheFirstClickDecidesWhatTheHeldButtonDoes) {
+    constexpr int64_t ms = 1000000;
+    heldbuild::HeldBuild build;
+    const heldbuild::Hit door{true, {{1, 0, 0}, 5}, {2, 0.5f, 0.5f}};
+    const auto solid = [](glm::ivec3) {
+        return false;
+    };
+    const auto poll = [&](int64_t now, uint64_t tick) {
+        return build.Next(door, {1.5f, 2, 0.5f}, {}, {}, false, now, tick, solid, true);
+    };
+    build.Start(20, true);
+    EXPECT_TRUE(build.MayBuild());
+    build.Used(1000 * ms, false);
+    EXPECT_FALSE(build.MayBuild()) << "a click that opened a door places nothing until the button is up";
+    EXPECT_FALSE(poll(1050 * ms, 21)) << "an opened door is not clicked again at once";
+    EXPECT_FALSE(poll(1300 * ms, 26));
+    EXPECT_TRUE(poll(1300 * ms + 1, 26));
+    build.Used(1300 * ms + 1, true);
+
+    build.Start(40, true);
+    build.Built({1, 0, 0}, true, 3000 * ms, false);
+    EXPECT_TRUE(build.MayBuild());
+    EXPECT_TRUE(build.BuildsOnUsableBlocks()) << "a line of blocks goes on over a door";
+    build.Used(3400 * ms, true);
+    EXPECT_TRUE(build.MayBuild()) << "only the first click counts";
+}
+
 TEST(HeldBuild, FastPlayersBuildFaster) {
     for (bool creative : {false, true}) {
         constexpr int64_t ms = 1000000;
@@ -192,7 +219,7 @@ TEST(HeldBuild, FastPlayersBuildFaster) {
             return false;
         };
         build.Start(20, true);
-        build.Built({1, 0, 0}, false, false, 1000 * ms, false);
+        build.Built({1, 0, 0}, false, 1000 * ms, false);
         const auto poll = [&](int64_t now) {
             return build.Next(hit, {1.5f, 2, 0.5f}, step, step, false, now, 22, solid, creative);
         };

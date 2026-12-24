@@ -19,8 +19,10 @@ namespace perlin::interaction {
                 continue;
             }
             const bool again = throws || (due && ready.has<UseFinished>(actor));
-            requests.put(actor, {.click = input.pressed || target.use == blockuse::Use::Place ||
-                                          target.use == blockuse::Use::Brush,
+            const bool clicksAgain = target.use == blockuse::Use::Place ||
+                                     target.use == blockuse::Use::Brush ||
+                                     (target.use == blockuse::Use::Interact && target.buildDue);
+            requests.put(actor, {.click = input.pressed || clicksAgain,
                                  .inAir = (input.pressed || again) && aimsAtAir && !target.insidePlayer &&
                                           clock.airUseReady() && !ready.has<UseNeedsRelease>(actor)});
         }

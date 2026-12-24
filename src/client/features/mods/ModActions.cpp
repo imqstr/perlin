@@ -231,7 +231,7 @@ namespace perlin {
                 blockuse::TakesUse(clickedName, palette.StateInt(clickedId, "respawn_anchor_charge", 0),
                                    held.name),
                 nameAt(x + kOff[face][0], y + kOff[face][1], z + kOff[face][2]), clicked, face, !held.Empty(),
-                !held.Empty() && held.blockRuntimeId != 0, deps.player.Sneaking());
+                !held.Empty() && held.blockRuntimeId != 0, deps.player.SneakHeld());
             const float click[3] = {0.5f, 0.5f, 0.5f};
             const float eye[3] = {deps.camera.x, deps.camera.y, deps.camera.z};
             int dest[3];

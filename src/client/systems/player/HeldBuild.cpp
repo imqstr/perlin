@@ -93,6 +93,7 @@ namespace perlin::heldbuild {
     void HeldBuild::Start(uint64_t simulationTick, bool reachedBlock) {
         lastAttemptTick = simulationTick;
         pendingLine = false;
+        purpose = Purpose::None;
         if (!reachedBlock)
             return;
         lastInteractive = lastSnappable = false;
@@ -161,11 +162,11 @@ namespace perlin::heldbuild {
         return click;
     }
 
-    void HeldBuild::Built(glm::ivec3 cell, bool snappable, bool interactive, int64_t nowNs, bool fromRepeat) {
+    void HeldBuild::Built(glm::ivec3 cell, bool snappable, int64_t nowNs, bool fromRepeat) {
         // Only a sent placement establishes a line. Next() can still be rejected by
         // collision or interaction checks, and replacing a plant places into its own cell.
         hasDirection = false;
-        if (fromRepeat && pendingLine && snappable && !interactive) {
+        if (fromRepeat && pendingLine && snappable) {
             const glm::ivec3 d = cell - lastBuilt;
             if (std::abs(d.x) + std::abs(d.y) + std::abs(d.z) == 1) {
                 hasDirection = true;
@@ -173,12 +174,22 @@ namespace perlin::heldbuild {
                 continueFacing = FacingFromVec(glm::vec3(d));
             }
         }
-        lastInteractive = interactive;
-        lastSnappable = !interactive && snappable;
+        lastInteractive = false;
+        lastSnappable = snappable;
+        if (purpose == Purpose::None)
+            purpose = Purpose::Build;
 
         lastBuilt = cell;
         hasLastBuilt = true;
         lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
         pendingLine = false;
+    }
+
+    void HeldBuild::Used(int64_t nowNs, bool fromRepeat) {
+        lastInteractive = true;
+        lastSnappable = hasDirection = pendingLine = false;
+        if (purpose == Purpose::None)
+            purpose = Purpose::Use;
+        lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
     }
 }

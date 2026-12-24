@@ -281,21 +281,29 @@ namespace perlin::interaction {
         int clicked[3] = {click.aim.bx, click.aim.by, click.aim.bz};
         const glm::ivec3 cell{clicked[0], clicked[1], clicked[2]};
         const std::string clickedName = nameAt(cell);
+        const bool again = !player.Actor().get<UseInput>().pressed;
         // A block or entity answers before the held item's own use. Missing ammunition must not
         // prevent opening a chest.
-        const blockuse::Result result = blockuse::Classify(
-            clickedName,
+        const bool usable =
             blockuse::TakesUse(clickedName,
                                blockPalette.Registry().StateInt(level.GetBlock(cell.x, cell.y, cell.z),
                                                                 "respawn_anchor_charge", 0),
-                               held.name),
-            nameAt(cell + kBeside[std::clamp(click.aim.face, 0, 5)]), clicked, click.aim.face, holdsItem,
-            holdsBlock, player.Sneaking(),
-            live && held.name == "minecraft:brush" && !live->HeldItemUseOnCooldown());
+                               held.name) &&
+            !(again && holdsBlock && heldBuild.BuildsOnUsableBlocks());
+        const blockuse::Result result =
+            blockuse::Classify(clickedName, usable, nameAt(cell + kBeside[std::clamp(click.aim.face, 0, 5)]),
+                               clicked, click.aim.face, holdsItem, holdsBlock, player.SneakHeld(),
+                               live && held.name == "minecraft:brush" && !live->HeldItemUseOnCooldown());
         click.target.use = result.use;
         click.target.cell = {result.dest[0], result.dest[1], result.dest[2]};
+        if (holdsBlock && result.use == blockuse::Use::Interact)
+            click.target.buildDue = buildDue;
         if (result.use != blockuse::Use::Place)
             return click;
+        if (again && holdsBlock && !heldBuild.MayBuild()) {
+            click.target.use = blockuse::Use::Nothing;
+            return click;
+        }
         if (live && live->World().Adventure().immutableWorld) {
             click.target.use = blockuse::Use::Nothing;
             return click;
@@ -369,6 +377,8 @@ namespace perlin::interaction {
             bedrock::Of(*live).bedrockPlayer.PredictAnchorCharge(aim.bx, aim.by, aim.bz);
         if (live && use == blockuse::Use::Interact)
             bedrock::Of(*live).bedrockPlayer.PredictSwing(aim.bx, aim.by, aim.bz);
+        if (holdsBlock && use == blockuse::Use::Interact)
+            heldBuild.Used(BuildTime(), !pressed);
         const bool places = use == blockuse::Use::Place;
         if (places && holdsBlock) {
             const auto& shape =
@@ -376,9 +386,9 @@ namespace perlin::interaction {
             heldBuild.Built(target.cell,
                             heldbuild::IsSnappable(
                                 held.name, std::vector<physics::Box>(shape.boxes.begin(), shape.boxes.end())),
-                            false, BuildTime(), !pressed);
+                            BuildTime(), !pressed);
         }
-        if (places || (use == blockuse::Use::Interact && pressed)) {
+        if (places || use == blockuse::Use::Interact) {
             if (player.Actor().get<HeldItem>().hand == Hand::Off)
                 handRenderer.SwingOffhand();
             else

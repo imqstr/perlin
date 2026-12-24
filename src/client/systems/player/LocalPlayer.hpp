@@ -126,6 +126,10 @@ namespace perlin {
         bool Sneaking() const {
             return actors.all_of<movement::Sneaking>(self);
         }
+        // The key is down, whatever the pose is.
+        bool SneakHeld() const {
+            return actors.get<movement::SneakInput>(self).held;
+        }
         bool Sprinting() const {
             return actors.all_of<movement::Sprinting>(self);
         }
