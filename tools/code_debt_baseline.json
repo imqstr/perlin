@@ -13,6 +13,6 @@
     "item_name_checks": 497,
     "environment_reads": 4,
     "locks_and_atomics": 78,
-    "singletons": 472
+    "singletons": 473
   }
 }
