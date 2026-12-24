@@ -139,7 +139,7 @@ namespace perlin {
             {
                 std::lock_guard<std::mutex> lk(requestMutex);
                 seenColumns.insert({p.x, p.z});
-                ColumnInfo& c = columns[p];
+                ColumnInfo& c = AddColumn(p);
                 c.dim = world.dimensionId;
                 c.firstSubY = dim.MinSubChunk();
                 c.slots = dim.SectionCount();

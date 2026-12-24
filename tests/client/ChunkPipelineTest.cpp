@@ -288,6 +288,32 @@ namespace {
         return bytes;
     }
 
+    TEST_F(ChunkPipelineTest, RequestsLeaveWithTheView) {
+        Rig rig(kBedrockProtocol);
+        const auto announce = [&](int x) {
+            auto column = Column(x, 0);
+            column.highestSubchunkCount = 3;
+            rig.Send(column);
+        };
+        const auto look = [&](int x) {
+            proto::NetworkChunkPublisherUpdatePacket view;
+            view.coordinates = {x * 16, 64, 0};
+            view.radius = 32;
+            rig.Send(view);
+            return rig.session.chunkPipeline.PendingSubChunkRequests();
+        };
+        announce(0);
+        announce(3);
+        EXPECT_EQ(look(0), 8);
+        EXPECT_EQ(look(1), 8) << "a step inside the view keeps every request";
+        EXPECT_EQ(look(6), 4) << "the requests of a column behind the view are gone";
+        announce(2);
+        EXPECT_EQ(look(6), 8);
+        announce(0);
+        EXPECT_EQ(look(6), 8) << "a column announced outside the view leaves at the next update";
+        EXPECT_EQ(look(40), 0);
+    }
+
     TEST_F(ChunkPipelineTest, BlocksBesideThePlayerSettleBeforeTheTick) {
         Rig rig(2193);
         rig.session.Movement().SetPose(4, 66, 4, 0, 0);

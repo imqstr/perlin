@@ -115,13 +115,23 @@ namespace perlin {
             game.World().NoteModChunk(false, p.x, p.z);
         }
         std::lock_guard<std::mutex> lk(requestMutex);
-        // A publisher radius reduction can remove tens of thousands of
-        // columns. Sweep each request container once, not once per column.
-        std::erase_if(columns, [&](const auto& entry) {
-            return outside(entry.first);
-        });
         seenColumns.EraseOutside(centerX, centerZ, radius);
         loadOrder.ForgetOutside(centerX, centerZ, radius);
+        std::erase_if(changes, [&](const auto& entry) {
+            return outside(entry.first);
+        });
+        // Only the known columns have requests.
+        if (columnBounds.Within(centerX, centerZ, radius))
+            return;
+        // A publisher radius reduction can remove tens of thousands of
+        // columns. Sweep each request container once, not once per column.
+        columnBounds = {};
+        std::erase_if(columns, [&](const auto& entry) {
+            if (outside(entry.first))
+                return true;
+            columnBounds.Include(entry.first.x, entry.first.z);
+            return false;
+        });
         ForgetColumnRequestsIf(outside, false);
     }
 

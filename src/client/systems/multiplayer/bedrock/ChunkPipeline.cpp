@@ -136,6 +136,11 @@ namespace perlin::bedrock {
         cacheStalled = false;
     }
 
+    ChunkPipeline::ColumnInfo& ChunkPipeline::AddColumn(ChunkPos position) {
+        columnBounds.Include(position.x, position.z);
+        return columns[position];
+    }
+
     void ChunkPipeline::ClearRequests() {
         requestedSlots.clear();
         colPending.clear();
@@ -148,6 +153,7 @@ namespace perlin::bedrock {
     void ChunkPipeline::ClearColumns() {
         ClearRequests();
         columns.clear();
+        columnBounds = {};
         std::fill_n(lodScanCentre, 2, INT32_MIN);
     }
 

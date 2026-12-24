@@ -162,7 +162,7 @@ namespace perlin {
                     return;
                 {
                     std::lock_guard lock(requestMutex);
-                    ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
+                    ColumnInfo& c = AddColumn({pkt.x, pkt.z});
                     c.dim = pkt.dimension;
                     c.firstSubY = dim.MinSubChunk();
                     c.slots = dim.SectionCount();
@@ -243,7 +243,7 @@ namespace perlin {
             const int slots = RequestSlots(pkt, dim.SectionCount());
             {
                 std::lock_guard lock(requestMutex);
-                ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
+                ColumnInfo& c = AddColumn({pkt.x, pkt.z});
                 c.dim = pkt.dimension;
                 c.firstSubY = dim.MinSubChunk();
                 c.slots = slots;

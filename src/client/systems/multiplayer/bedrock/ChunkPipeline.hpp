@@ -134,6 +134,8 @@ namespace perlin::bedrock {
             std::vector<uint8_t> biomes;
         };
         std::unordered_map<ChunkPos, ColumnInfo, ChunkPosHash> columns;
+        ChunkBounds columnBounds;
+        ColumnInfo& AddColumn(ChunkPos position);
         std::map<bedrock::SubChunkQueue::Key, std::chrono::steady_clock::time_point> inflight;
         std::map<bedrock::SubChunkQueue::Key, int> retries;
         static constexpr int kMaxSubChunkRetries = 3;
