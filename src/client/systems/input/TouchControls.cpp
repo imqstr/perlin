@@ -602,17 +602,28 @@ namespace perlin {
             stickActive = true;
             UpdateDpad(input, x, y);
         } else if (!state.dpad && !stickActive &&
-                   (x - stickCX) * (x - stickCX) + (y - stickCY) * (y - stickCY) <= stickR * stickR * 2.56f) {
+                   (state.joystickMode == 1
+                        ? (state.leftHanded ? x >= static_cast<float>(width) * 0.5f
+                                            : x < static_cast<float>(width) * 0.5f)
+                        : (x - stickCX) * (x - stickCX) + (y - stickCY) * (y - stickCY) <=
+                              stickR * stickR * 2.56f)) {
             f.role = Role::Stick;
             stickActive = true;
-            stickX = stickCX;
-            stickY = stickCY;
-            knobX = x - stickCX;
-            knobY = y - stickCY;
-            const float len = std::sqrt(knobX * knobX + knobY * knobY);
-            if (len > stickR) {
-                knobX *= stickR / len;
-                knobY *= stickR / len;
+            if (state.joystickMode == 1) {
+                stickX = x;
+                stickY = y;
+                knobX = 0.0f;
+                knobY = 0.0f;
+            } else {
+                stickX = stickCX;
+                stickY = stickCY;
+                knobX = x - stickCX;
+                knobY = y - stickCY;
+                const float len = std::sqrt(knobX * knobX + knobY * knobY);
+                if (len > stickR) {
+                    knobX *= stickR / len;
+                    knobY *= stickR / len;
+                }
             }
             ApplyStick(input);
         } else {
@@ -688,7 +699,9 @@ namespace perlin {
                 break;
             }
             const float radius = std::max(1.0f, stickR);
-            float ox = x - stickCX, oy = y - stickCY;
+            const float ox0 = state.joystickMode == 1 ? stickX : stickCX;
+            const float oy0 = state.joystickMode == 1 ? stickY : stickCY;
+            float ox = x - ox0, oy = y - oy0;
             const float len = std::sqrt(ox * ox + oy * oy);
             if (len > radius) {
                 ox *= radius / len;
@@ -752,6 +765,8 @@ namespace perlin {
             break;
         case Role::Stick:
             stickActive = false;
+            stickX = stickCX;
+            stickY = stickCY;
             knobX = knobY = 0.0f;
             if (state.dpad && (dpadDir & 1))
                 lastForwardTap = Clock::now();

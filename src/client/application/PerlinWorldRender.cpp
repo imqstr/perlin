@@ -124,6 +124,7 @@ namespace perlin {
         touchState.scale = options.touchScale;
         touchState.opacity = options.touchOpacity;
         touchState.dpad = PERLIN_ENV("PERLIN_PREVIEW_JOYSTICK") ? false : options.touchDpad;
+        touchState.joystickMode = options.touchJoystickMode;
         touchState.interaction = options.touchInteraction;
         if (const char* m = PERLIN_ENV("PERLIN_PREVIEW_INTERACTION"))
             touchState.interaction = std::clamp(std::atoi(m), 0, 1);

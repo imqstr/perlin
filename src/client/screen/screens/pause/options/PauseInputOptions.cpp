@@ -122,6 +122,14 @@ namespace perlin::screen {
                                           dpad = !dpad;
                                   }});
             }
+            {
+                int& jm = services.options.touchJoystickMode;
+                m.rows.push_back(
+                    {"Floating Joystick", jm == 1 ? "ON" : "OFF", -1.0f, [&jm](float, bool click) {
+                         if (click)
+                             jm = jm == 1 ? 0 : 1;
+                     }});
+            }
             if (services.options.touchInteraction != 1) {
                 m.Toggle("Touch Circle", services.options.touchCircle);
                 m.Slider("Touch Circle Size", Percent(services.options.touchCircleSize),

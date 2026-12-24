@@ -142,6 +142,7 @@ namespace perlin {
             float touchScale = 1.0f;
             float touchOpacity = 0.85f;
             bool touchDpad = true;
+            int touchJoystickMode = 0;
             int touchInteraction = 0;
             float touchCircleSize = 1.0f;
             float touchHoldDelay = 0.3f;
@@ -502,6 +503,7 @@ namespace perlin {
         o.touchScale = std::clamp(stored.touchScale, 0.5f, 1.8f);
         o.touchOpacity = std::clamp(stored.touchOpacity, 0.2f, 1.0f);
         o.touchDpad = stored.touchDpad;
+        o.touchJoystickMode = stored.touchJoystickMode == 1 ? 1 : 0;
         o.touchInteraction = stored.touchInteraction == 1 ? 1 : 0;
         if (stored.touchInteraction == 2)
             o.touchDpad = true;
@@ -633,6 +635,7 @@ namespace perlin {
         stored.touchScale = touchScale;
         stored.touchOpacity = touchOpacity;
         stored.touchDpad = touchDpad;
+        stored.touchJoystickMode = touchJoystickMode;
         stored.touchInteraction = touchInteraction;
         stored.touchCircleSize = touchCircleSize;
         stored.touchHoldDelay = touchHoldDelay;
