@@ -1,8 +1,8 @@
 #include "client/ui/TitlePanorama.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 
 using namespace perlin::ui;
@@ -39,16 +39,9 @@ namespace {
         return img.rgba[(static_cast<size_t>(y) * img.width + x) * 4];
     }
 
-    int failures = 0;
-    void Check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL: %s\n", what);
-            failures++;
-        }
-    }
 }
 
-int main() {
+TEST(PanoramaBlur, BlurHasNoSeams) {
     constexpr int kSrc = 128, kOut = 64;
     PanoramaImage in[6], out[6];
     for (int f = 0; f < 6; f++) {
@@ -62,8 +55,9 @@ int main() {
                 p[3] = 255;
             }
     }
-    Check(BlurPanorama(in, kOut, 3, out), "blur ran");
-    Check(out[0].width == kOut && out[5].height == kOut, "output size");
+    EXPECT_TRUE(BlurPanorama(in, kOut, 3, out)) << "blur ran";
+    EXPECT_EQ(out[0].width, kOut) << "output size";
+    EXPECT_EQ(out[5].height, kOut);
 
     float seam = 0.0f, inner = 0.0f;
     int seamN = 0, innerN = 0;
@@ -104,12 +98,14 @@ int main() {
             }
     seam /= static_cast<float>(seamN ? seamN : 1);
     inner /= static_cast<float>(innerN ? innerN : 1);
-    std::printf("mean edge step %.2f, mean inner step %.2f\n", seam, inner);
-    Check(seamN > 0, "found neighbour faces");
-    Check(seam <= inner * 1.5f + 1.0f, "no seam at face edges");
 
-    Check(PanoramaBlurRadius(0, 512, 1080) == 0, "blur off");
-    Check(PanoramaBlurRadius(5, 512, 1080) == 2, "default blur at 1080p");
-    Check(PanoramaBlurRadius(10, 512, 720) > PanoramaBlurRadius(5, 512, 720), "radius grows with option");
-    return failures ? EXIT_FAILURE : EXIT_SUCCESS;
+    EXPECT_GT(seamN, 0) << "found neighbour faces";
+    EXPECT_LE(seam, inner * 1.5f + 1.0f) << "no seam at face edges";
+}
+
+TEST(PanoramaBlur, BlurDependsOnTheResolution) {
+    EXPECT_EQ(PanoramaBlurRadius(0, 512, 1080), 0) << "blur off";
+    EXPECT_EQ(PanoramaBlurRadius(5, 512, 1080), 2) << "default blur at 1080p";
+    EXPECT_GT(PanoramaBlurRadius(10, 512, 720), PanoramaBlurRadius(5, 512, 720))
+        << "radius grows with option";
 }

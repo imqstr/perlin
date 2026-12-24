@@ -2,7 +2,7 @@
 #include "network/http/Http.hpp"
 #include "util/FileIo.hpp"
 #include "TempDirectory.hpp"
-#include <iostream>
+#include <gtest/gtest.h>
 #include <map>
 #include <vector>
 
@@ -53,32 +53,32 @@ namespace {
 }
 namespace perlin::http {
     Response GetUrl(const std::string& url, const std::map<std::string, std::string>&, int timeout) {
-        if (timeout != 10)
-            std::abort();
+        EXPECT_EQ(timeout, 10);
         requested.push_back(url);
         return replies[url];
     }
 }
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::cerr << "failed line " << __LINE__ << ": " #x "\n";                                         \
-            return 1;                                                                                        \
-        }                                                                                                    \
-    } while (false)
-int main() {
-    CHECK(ParseFontKind("MinecraftTen") == FontKind::Ten);
-    CHECK(ParseFontKind("minecraft_seven") == FontKind::Seven);
-    CHECK(ParseFontKind("MinecraftFive-Regular") == FontKind::Five);
-    CHECK(ParseFontKind("default") == FontKind::Bitmap);
-    CHECK(ParseFontKind("MinecraftTenInvalid") == FontKind::Bitmap);
+
+TEST(ThemeFontCache, FontNames) {
+    EXPECT_EQ(ParseFontKind("MinecraftTen"), FontKind::Ten);
+    EXPECT_EQ(ParseFontKind("minecraft_seven"), FontKind::Seven);
+    EXPECT_EQ(ParseFontKind("MinecraftFive-Regular"), FontKind::Five);
+    EXPECT_EQ(ParseFontKind("default"), FontKind::Bitmap);
+    EXPECT_EQ(ParseFontKind("MinecraftTenInvalid"), FontKind::Bitmap);
+}
+
+TEST(ThemeFontCache, RejectsBrokenFonts) {
     const auto valid = Fixture();
-    CHECK(themefonts::ValidTrueType(valid));
-    CHECK(!themefonts::ValidTrueType("<html>error</html>"));
-    CHECK(!themefonts::ValidTrueType(valid.substr(0, valid.size() - 1)));
+    EXPECT_TRUE(themefonts::ValidTrueType(valid));
+    EXPECT_FALSE(themefonts::ValidTrueType("<html>error</html>"));
+    EXPECT_FALSE(themefonts::ValidTrueType(valid.substr(0, valid.size() - 1)));
     auto corrupt = valid;
     U32(corrupt, 12 + 8, 0xffffffff);
-    CHECK(!themefonts::ValidTrueType(corrupt));
+    EXPECT_FALSE(themefonts::ValidTrueType(corrupt));
+}
+
+TEST(ThemeFontCache, DownloadsOnlyWhatIsMissing) {
+    const auto valid = Fixture();
     const test::TempDirectory sandbox;
     const auto& root = sandbox.Path();
     const auto ten = themefonts::CachePath(root, FontKind::Ten);
@@ -87,30 +87,38 @@ int main() {
     const auto url = [](FontKind kind) {
         return std::string(themefonts::kSource) + ThemeFontFile(kind);
     };
-    CHECK(file::Write(ten, "partial"));
-    CHECK(file::Write(seven, valid));
-    CHECK(file::Write(root / "font" / "minecraft-ten.ttf", "manual override"));
+    EXPECT_TRUE(file::Write(ten, "partial"));
+    EXPECT_TRUE(file::Write(seven, valid));
+    EXPECT_TRUE(file::Write(root / "font" / "minecraft-ten.ttf", "manual override"));
     replies[url(FontKind::Ten)] = {200, valid};
     replies[url(FontKind::Five)] = {200, "not a font"};
     int changed = 0;
     themefonts::Ensure(root, [&] {
         ++changed;
     });
-    CHECK(requested.size() == 2 && requested[0] == url(FontKind::Ten) && requested[1] == url(FontKind::Five));
-    CHECK(changed == 1 && themefonts::Cached(ten) && themefonts::Cached(seven) && !themefonts::Cached(five));
-    CHECK(!fs::exists(ten.string() + ".part") && !fs::exists(five.string() + ".part"));
-    CHECK(file::Read(root / "font" / "minecraft-ten.ttf") == "manual override");
+    ASSERT_EQ(requested.size(), 2);
+    EXPECT_EQ(requested[0], url(FontKind::Ten));
+    EXPECT_EQ(requested[1], url(FontKind::Five));
+    EXPECT_EQ(changed, 1);
+    EXPECT_TRUE(themefonts::Cached(ten));
+    EXPECT_TRUE(themefonts::Cached(seven));
+    EXPECT_FALSE(themefonts::Cached(five));
+    EXPECT_FALSE(fs::exists(ten.string() + ".part"));
+    EXPECT_FALSE(fs::exists(five.string() + ".part"));
+    EXPECT_EQ(file::Read(root / "font" / "minecraft-ten.ttf"), "manual override");
     requested.clear();
     replies[url(FontKind::Five)] = {200, valid};
     themefonts::Ensure(root, [&] {
         ++changed;
     });
-    CHECK(requested.size() == 1 && requested[0] == url(FontKind::Five) && changed == 2 &&
-          themefonts::Cached(five));
+    ASSERT_EQ(requested.size(), 1);
+    EXPECT_EQ(requested[0], url(FontKind::Five));
+    EXPECT_EQ(changed, 2);
+    EXPECT_TRUE(themefonts::Cached(five));
     requested.clear();
     themefonts::Ensure(root, [&] {
         ++changed;
     });
-    CHECK(requested.empty() && changed == 2);
-    std::cout << "Theme font cache, retry, validation and naming passed\n";
+    EXPECT_TRUE(requested.empty());
+    EXPECT_EQ(changed, 2);
 }

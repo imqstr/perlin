@@ -1,7 +1,7 @@
 #include "client/ui/JsonUi.hpp"
 #include "TempDirectory.hpp"
+#include <gtest/gtest.h>
 #include <future>
-#include <cstdlib>
 #include "client/systems/text/FormatColors.hpp"
 #include <filesystem>
 #include <fstream>
@@ -11,11 +11,18 @@
 
 using namespace perlin::ui;
 namespace fs = std::filesystem;
-int main() {
+class UiLibraryTest : public testing::Test {
+protected:
+    UiLibraryTest() {
+        fs::create_directories(dir / "base");
+        fs::create_directories(dir / "pack");
+    }
+
     const perlin::test::TempDirectory sandbox;
-    const auto& dir = sandbox.Path();
-    fs::create_directories(dir / "base");
-    fs::create_directories(dir / "pack");
+    const fs::path& dir = sandbox.Path();
+};
+
+TEST_F(UiLibraryTest, MaterialsPublishTheirFormatColors) {
     // Background building must not publish global color overrides before commit.
     std::ofstream(dir / "base/_global_variables.json") << R"({
         "$a_color_format":[1,0,0],
@@ -27,7 +34,7 @@ int main() {
         "$material_iron_color":[12,34,56]
     })";
     SetFormatColorOverrides({{'a', 0x112233u}});
-    auto candidate = std::async(std::launch::async, [dir] {
+    auto candidate = std::async(std::launch::async, [dir = dir] {
         auto lib = std::make_unique<UiLibrary>();
         lib->DeferFormatColors();
         lib->SetRoots({(dir / "base").string()});
@@ -37,17 +44,22 @@ int main() {
     });
     auto prepared = candidate.get();
     uint32_t rgb = 0;
-    if (!FormatColorOverride('a', rgb) || rgb != 0x112233u)
-        std::abort();
+    EXPECT_TRUE(FormatColorOverride('a', rgb));
+    EXPECT_EQ(rgb, 0x112233u);
     prepared->PublishFormatColors();
-    if (!FormatColorOverride('a', rgb) || rgb != 0xff0000u)
-        std::abort();
-    if (!FormatColorOverride('B', rgb) || rgb != 0x0080ffu || !FormatColorOverride('c', rgb) ||
-        rgb != 0x0012ffu || FormatColorOverride('d', rgb) || FormatColorOverride('e', rgb) ||
-        !FormatColorOverride('i', rgb) || rgb != 0x0c2238u) {
-        std::cerr << "format color conversion or material precedence regression\n";
-        return 1;
-    }
+    EXPECT_TRUE(FormatColorOverride('a', rgb));
+    EXPECT_EQ(rgb, 0xff0000u);
+    EXPECT_TRUE(FormatColorOverride('B', rgb)) << "format color conversion or material precedence regression";
+    EXPECT_EQ(rgb, 0x0080ffu);
+    EXPECT_TRUE(FormatColorOverride('c', rgb));
+    EXPECT_EQ(rgb, 0x0012ffu);
+    EXPECT_FALSE(FormatColorOverride('d', rgb));
+    EXPECT_FALSE(FormatColorOverride('e', rgb));
+    EXPECT_TRUE(FormatColorOverride('i', rgb));
+    EXPECT_EQ(rgb, 0x0c2238u);
+}
+
+TEST_F(UiLibraryTest, PacksMergeIntoTheLibrary) {
     std::ofstream(dir / "base/hud_screen.json")
         << R"({"namespace":"hud","hud_screen":{"type":"panel","size":[100,100],"controls":[{"sidebar":{"type":"label","text":"original"}}]}})";
 
@@ -59,14 +71,23 @@ int main() {
     UiLibrary library;
     library.SetRoots({(dir / "pack").string(), (dir / "base").string()});
     BuildReport report;
-    const bool scanned = library.Scan();
+    EXPECT_TRUE(library.Scan());
     auto tree = BuildTree(library, "hud.hud_screen", {}, report);
-    const perlin::json::Value* marker = tree ? tree->props.Find("marker") : nullptr;
+    ASSERT_TRUE(tree);
+    EXPECT_EQ(tree->type, "panel");
+    EXPECT_EQ(tree->children.size(), 1);
+    const perlin::json::Value* marker = tree->props.Find("marker");
+    ASSERT_TRUE(marker);
+    EXPECT_EQ(marker->StringOr(""), "pack-loaded");
     const auto* nested = library.Nested("hud");
-    const bool ok = scanned && tree && marker && marker->StringOr("") == "pack-loaded" &&
-                    tree->type == "panel" && tree->children.size() == 1 && nested &&
-                    nested->count("root_panel") && library.Has("late") && library.DefinedBefore("hud", 1) &&
-                    report.missingControls.empty();
+    ASSERT_TRUE(nested);
+    EXPECT_TRUE(nested->count("root_panel"));
+    EXPECT_TRUE(library.Has("late"));
+    EXPECT_TRUE(library.DefinedBefore("hud", 1));
+    EXPECT_TRUE(report.missingControls.empty());
+}
+
+TEST_F(UiLibraryTest, PackHudReplacesTheJavaDefaults) {
     fs::create_directories(dir / "defaults");
     std::ofstream(dir / "base/title.json")
         << R"({"namespace":"hud","hud_title_text":{"type":"panel","marker":"native"}})";
@@ -74,19 +95,20 @@ int main() {
         << R"({"namespace":"hud","hud_title_text":{"marker":"java"}})";
     UiLibrary packHud;
     packHud.SetRoots({(dir / "pack").string(), (dir / "defaults").string(), (dir / "base").string()});
-    if (!packHud.Scan())
-        std::abort();
+    EXPECT_TRUE(packHud.Scan());
     packHud.PreservePackHud(true);
     const auto* native = packHud.Find("hud", "hud_title_text");
-    if (!native || native->json->Find("marker")->StringOr("") != "native")
-        std::abort();
+    ASSERT_TRUE(native);
+    EXPECT_EQ(native->json->Find("marker")->StringOr(""), "native");
     UiLibrary javaHud;
     javaHud.SetRoots({(dir / "defaults").string(), (dir / "base").string()});
-    if (!javaHud.Scan())
-        std::abort();
+    EXPECT_TRUE(javaHud.Scan());
     const auto* java = javaHud.Find("hud", "hud_title_text");
-    if (!java || java->json->Find("marker")->StringOr("") != "java")
-        std::abort();
+    ASSERT_TRUE(java);
+    EXPECT_EQ(java->json->Find("marker")->StringOr(""), "java");
+}
+
+TEST_F(UiLibraryTest, FactoriesCompileOnFirstUse) {
     // Factory controls see request variables and the owner's factory_variables, not its other variables.
     std::ofstream(dir / "pack/factory.json")
         << R"({"namespace":"factory","screen":{"type":"panel","$local":"scoped","factory":{"name":"rows","factory_variables":["$local"],"control_ids":{"a":"cell@factory.cell","b":"cell@factory.cell","unused":"factory.unused"}}},"cell":{"type":"label","text":"$local"},"unused":{"type":"panel","controls":[{"missing@factory.missing":{}}]}})";
@@ -95,43 +117,58 @@ int main() {
     lib2.Scan();
     BuildReport lazyReport;
     auto lazy = BuildTree(lib2, "factory.screen", {}, lazyReport, true);
-    bool deferredOk = lazy && lazyReport.nodes == 1 && lazy->factoryControls.size() == 3;
-    if (deferredOk) {
-        auto& a = lazy->factoryControls[0];
-        auto& b = lazy->factoryControls[1];
-        auto& unused = lazy->factoryControls[2];
-        deferredOk = a.deferred && a.deferred == b.deferred && unused.deferred && !unused.deferred->attempted;
-        if (deferredOk) {
-            auto first = CompileFactory(lib2, *a.deferred, lazyReport);
-            auto again = CompileFactory(lib2, *b.deferred, lazyReport);
-            deferredOk = first && first == again && first->props.Find("text") &&
-                         first->props.Find("text")->StringOr("") == "scoped" && lazyReport.nodes == 2 &&
-                         lazyReport.missingControls.empty() && !unused.deferred->attempted;
-        }
-    }
-    const bool stackOk = perlin::CanAppendOverlayStack({}, {"a", "b"}) &&
-                         perlin::CanAppendOverlayStack({"a", "b"}, {"a", "b", "c"}) &&
-                         !perlin::CanAppendOverlayStack({"a", "b"}, {"x", "y"}) &&
-                         !perlin::CanAppendOverlayStack({"a", "b"}, {"b", "a"}) &&
-                         !perlin::CanAppendOverlayStack({"a", "b"}, {"a"});
-    const auto images = UiImageCandidates("textures/ui/icon");
+    ASSERT_TRUE(lazy);
+    EXPECT_EQ(lazyReport.nodes, 1);
+    ASSERT_EQ(lazy->factoryControls.size(), 3);
+    auto& a = lazy->factoryControls[0];
+    auto& b = lazy->factoryControls[1];
+    auto& unused = lazy->factoryControls[2];
+    ASSERT_TRUE(a.deferred);
+    EXPECT_EQ(a.deferred, b.deferred);
+    ASSERT_TRUE(unused.deferred);
+    EXPECT_FALSE(unused.deferred->attempted);
+    auto first = CompileFactory(lib2, *a.deferred, lazyReport);
+    auto again = CompileFactory(lib2, *b.deferred, lazyReport);
+    ASSERT_TRUE(first);
+    EXPECT_EQ(first, again);
+    ASSERT_TRUE(first->props.Find("text"));
+    EXPECT_EQ(first->props.Find("text")->StringOr(""), "scoped");
+    EXPECT_EQ(lazyReport.nodes, 2);
+    EXPECT_TRUE(lazyReport.missingControls.empty());
+    EXPECT_FALSE(unused.deferred->attempted);
+}
+
+TEST(UiLibrary, OverlayStacksOnlyGrow) {
+    using perlin::CanAppendOverlayStack;
+    EXPECT_TRUE(CanAppendOverlayStack({}, {"a", "b"}));
+    EXPECT_TRUE(CanAppendOverlayStack({"a", "b"}, {"a", "b", "c"}));
+    EXPECT_FALSE(CanAppendOverlayStack({"a", "b"}, {"x", "y"}));
+    EXPECT_FALSE(CanAppendOverlayStack({"a", "b"}, {"b", "a"}));
+    EXPECT_FALSE(CanAppendOverlayStack({"a", "b"}, {"a"}));
+}
+
+TEST(UiLibrary, ImageCandidates) {
     const auto flatTexture = [](std::string_view name) {
         const char* path = FlatBlockItemTexture(name);
         return std::string_view(path ? path : "");
     };
-    const bool imageOk =
-        images == std::vector<std::string>{"textures/ui/icon.png", "textures/ui/icon.tga",
-                                           "textures/ui/icon.jpg", "textures/ui/icon.jpeg"} &&
-        UiImageCandidates("textures/ui/Icon.JPG") ==
-            std::vector<std::string>{"textures/ui/Icon.JPG", "textures/ui/icon.jpg"} &&
-        UiImageCandidates("../outside").empty() &&
-        SpawnEggTextureKey("zombie_pigman_spawn_egg") == "spawn_egg_zombified_piglin" &&
-        SpawnEggTextureKey("zombified_piglin_spawn_egg") == "spawn_egg_zombified_piglin" &&
-        SpawnEggTextureKey("tropical_fish_spawn_egg") == "spawn_egg_tropicalfish" &&
-        SpawnEggTextureKey("zombie_spawn_egg") == "spawn_egg_zombie" &&
-        SpawnEggTextureKey("spyglass").empty() && flatTexture("glass_pane") == "textures/blocks/glass" &&
-        flatTexture("light_gray_stained_glass_pane") == "textures/blocks/glass_silver" &&
-        flatTexture("red_stained_glass_pane") == "textures/blocks/glass_red";
+    EXPECT_EQ(UiImageCandidates("textures/ui/icon"),
+              (std::vector<std::string>{"textures/ui/icon.png", "textures/ui/icon.tga",
+                                        "textures/ui/icon.jpg", "textures/ui/icon.jpeg"}));
+    EXPECT_EQ(UiImageCandidates("textures/ui/Icon.JPG"),
+              (std::vector<std::string>{"textures/ui/Icon.JPG", "textures/ui/icon.jpg"}));
+    EXPECT_TRUE(UiImageCandidates("../outside").empty());
+    EXPECT_EQ(SpawnEggTextureKey("zombie_pigman_spawn_egg"), "spawn_egg_zombified_piglin");
+    EXPECT_EQ(SpawnEggTextureKey("zombified_piglin_spawn_egg"), "spawn_egg_zombified_piglin");
+    EXPECT_EQ(SpawnEggTextureKey("tropical_fish_spawn_egg"), "spawn_egg_tropicalfish");
+    EXPECT_EQ(SpawnEggTextureKey("zombie_spawn_egg"), "spawn_egg_zombie");
+    EXPECT_TRUE(SpawnEggTextureKey("spyglass").empty());
+    EXPECT_EQ(flatTexture("glass_pane"), "textures/blocks/glass");
+    EXPECT_EQ(flatTexture("light_gray_stained_glass_pane"), "textures/blocks/glass_silver");
+    EXPECT_EQ(flatTexture("red_stained_glass_pane"), "textures/blocks/glass_red");
+}
+
+TEST_F(UiLibraryTest, DynamicControlsInheritTheirTemplate) {
     std::ofstream(dir / "pack/dynamic.json")
         << R"({"namespace":"dynamic","screen":{"type":"panel","$control":"button@dynamic.template","controls":[{"$control":{"size":[21,22]}}]},"template":{"type":"button","marker":"inherited","controls":[{"label":{"type":"label","text":"Play"}}]}})";
     UiLibrary lib3;
@@ -139,11 +176,18 @@ int main() {
     lib3.Scan();
     BuildReport dynamicReport;
     auto dynamic = BuildTree(lib3, "dynamic.screen", {}, dynamicReport, true);
-    const bool dynamicOk =
-        dynamic && dynamic->children.size() == 1 && dynamic->children[0]->name == "button" &&
-        dynamic->children[0]->type == "button" && dynamic->children[0]->props.Find("marker") &&
-        dynamic->children[0]->props.Find("marker")->StringOr("") == "inherited" &&
-        dynamic->children[0]->children.size() == 1 && dynamicReport.missingControls.empty();
+    ASSERT_TRUE(dynamic);
+    ASSERT_EQ(dynamic->children.size(), 1);
+    const auto& button = *dynamic->children[0];
+    EXPECT_EQ(button.name, "button");
+    EXPECT_EQ(button.type, "button");
+    ASSERT_TRUE(button.props.Find("marker"));
+    EXPECT_EQ(button.props.Find("marker")->StringOr(""), "inherited");
+    EXPECT_EQ(button.children.size(), 1);
+    EXPECT_TRUE(dynamicReport.missingControls.empty());
+}
+
+TEST_F(UiLibraryTest, BindingsReplaceTheInheritedOnes) {
     std::ofstream(dir / "pack/bindings.json")
         << R"({"namespace":"binding_override","base":{"type":"label","bindings":[{"binding_name":"#old"}]},"clear@binding_override.base":{"bindings":[]},"replace@binding_override.base":{"bindings":[{"binding_name":"#new"}]},"keep@binding_override.base":{}})";
     UiLibrary lib4;
@@ -153,17 +197,11 @@ int main() {
     auto clear = BuildTree(lib4, "binding_override.clear", {}, bindingReport);
     auto replace = BuildTree(lib4, "binding_override.replace", {}, bindingReport);
     auto keep = BuildTree(lib4, "binding_override.keep", {}, bindingReport);
-    const bool bindingOk = clear && clear->bindings.empty() && replace && replace->bindings.size() == 1 &&
-                           replace->bindings[0].Find("binding_name")->StringOr("") == "#new" && keep &&
-                           keep->bindings.size() == 1;
-    if (!bindingOk)
-        std::cerr << "whole-property binding inheritance regression\n";
-    if (!dynamicOk)
-        std::cerr << "dynamic control inheritance regression\n";
-    if (!deferredOk || !stackOk || !imageOk)
-        std::cerr << "deferred factory / overlay stack / image candidate regression: " << deferredOk << " "
-                  << stackOk << " " << imageOk << "\n";
-    if (!ok)
-        std::cerr << "namespace overlay/late namespace regression\n";
-    return ok && deferredOk && stackOk && imageOk && dynamicOk && bindingOk ? 0 : 1;
+    ASSERT_TRUE(clear);
+    EXPECT_TRUE(clear->bindings.empty());
+    ASSERT_TRUE(replace);
+    ASSERT_EQ(replace->bindings.size(), 1);
+    EXPECT_EQ(replace->bindings[0].Find("binding_name")->StringOr(""), "#new");
+    ASSERT_TRUE(keep);
+    EXPECT_EQ(keep->bindings.size(), 1);
 }

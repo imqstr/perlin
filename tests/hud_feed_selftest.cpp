@@ -1,8 +1,8 @@
 #include "client/ui/HudFeed.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <random>
 #include <limits>
@@ -11,15 +11,6 @@ using namespace perlin;
 using namespace perlin::ui;
 
 namespace {
-    int failures = 0;
-#define CHECK(c)                                                                                             \
-    do {                                                                                                     \
-        if (!(c)) {                                                                                          \
-            std::printf("FAIL line %d: %s\n", __LINE__, #c);                                                 \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
-
     bool RefLocator(double eyeX, double eyeY, double eyeZ, float yaw, float pitchF, float fovF, double tx,
                     double ty, double tz, LocatorMarker& out) {
         const double lookElevation = static_cast<double>(pitchF);
@@ -110,7 +101,7 @@ namespace {
     }
 }
 
-int main() {
+TEST(HudFeed, LocatorMatchesTheReference) {
     std::mt19937 rng(5);
     const auto real = [&](double lo, double hi) {
         return std::uniform_real_distribution<double>(lo, hi)(rng);
@@ -127,11 +118,14 @@ int main() {
         LocatorMarker ref;
         const bool visible = RefLocator(v.eyeX, v.eyeY, v.eyeZ, v.yaw, v.pitch, v.fov, tx, ty, tz, ref);
         const auto got = ProjectLocator(v, tx, ty, tz);
-        CHECK(visible == got.has_value());
-        if (visible && got)
-            CHECK(ref.angle == got->angle && ref.distance == got->distance && ref.pitch == got->pitch);
+        EXPECT_EQ(visible, got.has_value());
+        if (visible && got) {
+            EXPECT_EQ(ref.angle, got->angle);
+            EXPECT_EQ(ref.distance, got->distance);
+            EXPECT_EQ(ref.pitch, got->pitch);
+        }
     }
-    CHECK(ProjectLocator({0, 0, 0, 0, 0, 70}, 0, 0, 0).has_value() == [&] {
+    EXPECT_EQ(ProjectLocator({0, 0, 0, 0, 0, 70}, 0, 0, 0).has_value(), [&] {
         LocatorMarker m;
         return RefLocator(0, 0, 0, 0, 0, 70, 0, 0, 0, m);
     }());
@@ -140,26 +134,36 @@ int main() {
         const LocatorView v{0, 0, 0, yaw, 0, 70};
         LocatorMarker m;
         const bool visible = RefLocator(0, 0, 0, yaw, 0, 70, 10, 0, 0, m);
-        CHECK(ProjectLocator(v, 10, 0, 0).has_value() == visible);
+        EXPECT_EQ(ProjectLocator(v, 10, 0, 0).has_value(), visible);
     }
-    CHECK(ProjectLocator({0, 0, 0, -60.0f, 0, 70}, 10, 0, 0).has_value());
-    CHECK(!ProjectLocator({0, 0, 0, 60.0f, 0, 70}, 10, 0, 0).has_value());
-    CHECK(!ProjectLocator({0, 0, 0, 0, 0, 70}, 10, std::numeric_limits<double>::quiet_NaN(), 0));
-    CHECK(!ProjectLocator({0, 0, 0, 0, 0, 70}, std::numeric_limits<double>::infinity(), 0, 0));
+    EXPECT_TRUE(ProjectLocator({0, 0, 0, -60.0f, 0, 70}, 10, 0, 0).has_value());
+    EXPECT_FALSE(ProjectLocator({0, 0, 0, 60.0f, 0, 70}, 10, 0, 0).has_value());
+    EXPECT_FALSE(ProjectLocator({0, 0, 0, 0, 0, 70}, 10, std::numeric_limits<double>::quiet_NaN(), 0));
+    EXPECT_FALSE(ProjectLocator({0, 0, 0, 0, 0, 70}, std::numeric_limits<double>::infinity(), 0, 0));
     const auto farMarker = ProjectLocator({0, 0, 0, 0, 0, 70}, std::numeric_limits<float>::max(),
                                           std::numeric_limits<float>::max(), 0);
-    CHECK(farMarker && std::isfinite(farMarker->distance));
+    ASSERT_TRUE(farMarker);
+    EXPECT_TRUE(std::isfinite(farMarker->distance));
+}
+
+TEST(HudFeed, TitleFadesMatchTheReference) {
+    std::mt19937 rng(5);
+    const auto real = [&](double lo, double hi) {
+        return std::uniform_real_distribution<double>(lo, hi)(rng);
+    };
 
     for (int time = -5; time <= 400; time++)
         for (int k = 0; k < 40; k++) {
             const float partial = static_cast<float>(real(0, 1));
-            CHECK(std::fabs(RefActionBar(time, partial) - ActionBarAlpha(time, partial)) < 1e-4f);
+            EXPECT_NEAR(RefActionBar(time, partial), ActionBarAlpha(time, partial), 1e-4f);
             const int fadeIn = static_cast<int>(rng() % 30), stay = static_cast<int>(rng() % 100),
                       fadeOut = static_cast<int>(rng() % 30);
-            CHECK(std::fabs(RefTitle(time, fadeIn, stay, fadeOut, partial) -
-                            TitleAlpha({time, fadeIn, stay, fadeOut}, partial)) < 1e-4f);
+            EXPECT_NEAR(RefTitle(time, fadeIn, stay, fadeOut, partial),
+                        TitleAlpha({time, fadeIn, stay, fadeOut}, partial), 1e-4f);
         }
+}
 
+TEST(HudFeed, RarityMatchesTheReference) {
     const char* const names[] = {"diamond",          "experience_bottle",
                                  "nether_star",      "totem_of_undying",
                                  "golden_apple",     "beacon",
@@ -170,41 +174,55 @@ int main() {
                                  "heart_of_the_sea", "structure_block"};
     for (const char* n : names)
         for (bool ench : {false, true})
-            CHECK(RefRarity(n, ench) == ItemRarity(n, ench));
-    CHECK(RarityItemName(2, true, "Sword") == "\xC2\xA7"
-                                              "b\xC2\xA7"
-                                              "oSword");
-    CHECK(RarityItemName(0, false, "Dirt") == "\xC2\xA7"
-                                              "fDirt");
+            EXPECT_EQ(RefRarity(n, ench), ItemRarity(n, ench));
+    EXPECT_EQ(RarityItemName(2, true, "Sword"), "\xC2\xA7"
+                                                "b\xC2\xA7"
+                                                "oSword");
+    EXPECT_EQ(RarityItemName(0, false, "Dirt"), "\xC2\xA7"
+                                                "fDirt");
 
     for (int t = 0; t <= 40; t++)
-        CHECK(ItemNameAlpha(t) == std::min(255.0f, static_cast<float>(t) * 256.0f / 10.0f) / 255.0f);
+        EXPECT_EQ(ItemNameAlpha(t), std::min(255.0f, static_cast<float>(t) * 256.0f / 10.0f) / 255.0f);
+}
+
+TEST(HudFeed, HeadsMatchTheReference) {
+    std::mt19937 rng(5);
 
     for (int skinW : {64, 128, 256, 100}) {
         std::vector<uint8_t> rgba(static_cast<size_t>(skinW) * skinW * 4);
         for (auto& b : rgba)
             b = static_cast<uint8_t>(rng());
-        CHECK(RefHead(rgba, skinW).pixels == SkinHeadTexture(rgba, skinW).pixels);
+        EXPECT_EQ(RefHead(rgba, skinW).pixels, SkinHeadTexture(rgba, skinW).pixels);
         rgba.resize(rgba.size() / 3);
-        CHECK(RefHead(rgba, skinW).pixels == SkinHeadTexture(rgba, skinW).pixels);
+        EXPECT_EQ(RefHead(rgba, skinW).pixels, SkinHeadTexture(rgba, skinW).pixels);
     }
     const Texture def = DefaultHeadTexture();
-    CHECK(def.width == 8 && def.pixels[0] == 170 && def.pixels[1] == 120 && def.pixels[2] == 90 &&
-          def.pixels[3] == 255);
-    CHECK(SkinHasHead(64, 16) && !SkinHasHead(63, 64) && !SkinHasHead(64, 15));
+    EXPECT_EQ(def.width, 8);
+    EXPECT_EQ(def.pixels[0], 170);
+    EXPECT_EQ(def.pixels[1], 120);
+    EXPECT_EQ(def.pixels[2], 90);
+    EXPECT_EQ(def.pixels[3], 255);
+    EXPECT_TRUE(SkinHasHead(64, 16));
+    EXPECT_FALSE(SkinHasHead(63, 64));
+    EXPECT_FALSE(SkinHasHead(64, 15));
 
-    CHECK(GameModeFromProtocol(0) == GameMode::Survival && GameModeFromProtocol(1) == GameMode::Creative &&
-          GameModeFromProtocol(2) == GameMode::Adventure && GameModeFromProtocol(3) == GameMode::Spectator &&
-          GameModeFromProtocol(4) == GameMode::Spectator && GameModeFromProtocol(6) == GameMode::Spectator &&
-          GameModeFromProtocol(5) == GameMode::Survival);
+    EXPECT_EQ(GameModeFromProtocol(0), GameMode::Survival);
+    EXPECT_EQ(GameModeFromProtocol(1), GameMode::Creative);
+    EXPECT_EQ(GameModeFromProtocol(2), GameMode::Adventure);
+    EXPECT_EQ(GameModeFromProtocol(3), GameMode::Spectator);
+    EXPECT_EQ(GameModeFromProtocol(4), GameMode::Spectator);
+    EXPECT_EQ(GameModeFromProtocol(6), GameMode::Spectator);
+    EXPECT_EQ(GameModeFromProtocol(5), GameMode::Survival);
+}
 
+TEST(HudFeed, ChatLayout) {
     ChatSettings cs;
     cs.width = 0.5f;
     cs.scale = 0.0f;
     cs.lineSpacing = 0.5f;
     const ChatLog::Layout lay = ChatLayoutFor(cs);
-    CHECK(lay.width == 180 && lay.scale == 0.1f && lay.lineHeight == 13 && lay.focusedLines == 180 / 13);
-
-    std::printf(failures ? "hud_feed_selftest FAILED\n" : "hud_feed_selftest passed\n");
-    return failures ? 1 : 0;
+    EXPECT_EQ(lay.width, 180);
+    EXPECT_EQ(lay.scale, 0.1f);
+    EXPECT_EQ(lay.lineHeight, 13);
+    EXPECT_EQ(lay.focusedLines, 180 / 13);
 }

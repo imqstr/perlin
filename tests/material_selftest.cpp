@@ -1,19 +1,11 @@
 #include "client/systems/entity/Materials.hpp"
 #include "client/systems/gfx/MaterialDb.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <filesystem>
 #include <fstream>
 
 namespace {
-    int failures = 0;
-
-    void Expect(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            failures++;
-        }
-    }
 
     const char* kSample = R"MAT({
   "materials": {
@@ -49,7 +41,7 @@ namespace {
 })MAT";
 }
 
-int main() {
+TEST(Material, ParsesInheritanceAndVariants) {
     using namespace perlin;
     material::Db db;
     db.AddText(kSample, {});
@@ -57,152 +49,216 @@ int main() {
     db.Resolve();
 
     const material::Def* base = db.Find("base");
-    Expect(base && base->Define("A") && base->Define("B") && base->Blending() && !base->DepthWrite() &&
-               base->depthFunc == DepthFunc::Always && base->samplers.size() == 1,
-           "base");
+    ASSERT_TRUE(base);
+    EXPECT_TRUE(base->Define("A"));
+    EXPECT_TRUE(base->Define("B"));
+    EXPECT_TRUE(base->Blending());
+    EXPECT_FALSE(base->DepthWrite());
+    EXPECT_EQ(base->depthFunc, DepthFunc::Always);
+    EXPECT_EQ(base->samplers.size(), 1);
     const material::Def* child = db.Find("child");
-    Expect(child && !child->Define("A") && child->Define("B") && child->DepthWrite() &&
-               child->blendDst == BlendFactor::One && child->blendSrc == BlendFactor::SrcAlpha &&
-               child->stencil.enabled && child->stencil.ref == 2 &&
-               child->stencil.func == StencilFunc::Equal && child->stencil.passOp == StencilOp::Replace,
-           "child overrides");
+    ASSERT_TRUE(child) << "child overrides";
+    EXPECT_FALSE(child->Define("A"));
+    EXPECT_TRUE(child->Define("B"));
+    EXPECT_TRUE(child->DepthWrite());
+    EXPECT_EQ(child->blendDst, BlendFactor::One);
+    EXPECT_EQ(child->blendSrc, BlendFactor::SrcAlpha);
+    EXPECT_TRUE(child->stencil.enabled);
+    EXPECT_EQ(child->stencil.ref, 2);
+    EXPECT_EQ(child->stencil.func, StencilFunc::Equal);
+    EXPECT_EQ(child->stencil.passOp, StencilOp::Replace);
     const material::Def* grand = db.Find("grand");
-    Expect(grand && grand->Define("C") && grand->Define("B") && grand->primitive == "Line" &&
-               grand->vertexShader == "shaders/x.vertex",
-           "grandchild");
+    ASSERT_TRUE(grand);
+    EXPECT_TRUE(grand->Define("C"));
+    EXPECT_TRUE(grand->Define("B"));
+    EXPECT_EQ(grand->primitive, "Line");
+    EXPECT_EQ(grand->vertexShader, "shaders/x.vertex");
     const material::Def* skinned = db.Variant("child", "skinning");
-    Expect(skinned && skinned->Define("USE_SKINNING") && skinned->NoCull() &&
-               skinned->vertexFields.size() == 3,
-           "variant");
+    ASSERT_TRUE(skinned);
+    EXPECT_TRUE(skinned->Define("USE_SKINNING"));
+    EXPECT_TRUE(skinned->NoCull());
+    EXPECT_EQ(skinned->vertexFields.size(), 3);
     const material::Def* baseVariant = db.Variant("base", "skinning");
-    Expect(baseVariant && baseVariant->Define("USE_SKINNING") && baseVariant->NoCull(), "base variant");
+    ASSERT_TRUE(baseVariant);
+    EXPECT_TRUE(baseVariant->Define("USE_SKINNING"));
+    EXPECT_TRUE(baseVariant->NoCull());
     const material::Def* unwrapped = db.Find("sun_like");
-    Expect(unwrapped && unwrapped->Define("FANCY") && unwrapped->blendDst == BlendFactor::One,
-           "unwrapped file and list defines");
-    Expect(db.Find("late") && db.Find("late")->Define("Z"), "unknown parent tolerated");
+    ASSERT_TRUE(unwrapped) << "unwrapped file and list defines";
+    EXPECT_TRUE(unwrapped->Define("FANCY"));
+    EXPECT_EQ(unwrapped->blendDst, BlendFactor::One);
+    EXPECT_TRUE(db.Find("late")) << "unknown parent tolerated";
+    EXPECT_TRUE(db.Find("late")->Define("Z"));
+}
+
+TEST(Material, BuiltinMaterials) {
+    using namespace perlin;
 
     material::Db empty;
     empty.Load(material::Mode::Fancy, "");
     empty.Resolve();
     empty.InstallBuiltins();
     const material::Def* clouds = empty.Find("clouds");
-    Expect(clouds && clouds->Blending() && !clouds->AlphaWrite(), "builtin fancy clouds");
+    ASSERT_TRUE(clouds) << "builtin fancy clouds";
+    EXPECT_TRUE(clouds->Blending());
+    EXPECT_FALSE(clouds->AlphaWrite());
     material::Db sad;
     sad.Load(material::Mode::Sad, "");
     sad.Resolve();
     sad.InstallBuiltins();
-    Expect(sad.Find("clouds") && !sad.Find("clouds")->Blending(), "builtin fast clouds");
+    EXPECT_TRUE(sad.Find("clouds")) << "builtin fast clouds";
+    EXPECT_FALSE(sad.Find("clouds")->Blending());
     const material::Def* crack = empty.Find("cracks_overlay");
-    Expect(crack && crack->blendSrc == BlendFactor::DstColor && crack->blendDst == BlendFactor::Zero,
-           "builtin cracks");
+    ASSERT_TRUE(crack) << "builtin cracks";
+    EXPECT_EQ(crack->blendSrc, BlendFactor::DstColor);
+    EXPECT_EQ(crack->blendDst, BlendFactor::Zero);
     const material::Def* stars = empty.Find("stars");
-    Expect(stars && stars->blendSrc == BlendFactor::InvDstColor, "builtin stars");
+    ASSERT_TRUE(stars) << "builtin stars";
+    EXPECT_EQ(stars->blendSrc, BlendFactor::InvDstColor);
     const material::Def* add = empty.Find("particles_add");
-    Expect(add && add->blendDst == BlendFactor::One && !add->DepthWrite(), "builtin particles add");
+    ASSERT_TRUE(add) << "builtin particles add";
+    EXPECT_EQ(add->blendDst, BlendFactor::One);
+    EXPECT_FALSE(add->DepthWrite());
 
     const material::Def* terrain = empty.Find("terrain_opaque");
-    Expect(terrain && terrain->sourceFamily == "RenderChunk" && terrain->sourcePass == "Opaque" &&
-               terrain->vertexShader == "materials/RenderChunk/Opaque.Vertex.glsl",
-           "terrain references upstream shader pass");
+    ASSERT_TRUE(terrain) << "terrain references upstream shader pass";
+    EXPECT_EQ(terrain->sourceFamily, "RenderChunk");
+    EXPECT_EQ(terrain->sourcePass, "Opaque");
+    EXPECT_EQ(terrain->vertexShader, "materials/RenderChunk/Opaque.Vertex.glsl");
     const material::Def* cutout = empty.Find("RenderChunk.AlphaTest");
-    Expect(cutout && cutout->Define("ALPHA_TEST"), "upstream pass lookup is case insensitive");
+    ASSERT_TRUE(cutout) << "upstream pass lookup is case insensitive";
+    EXPECT_TRUE(cutout->Define("ALPHA_TEST"));
     const material::Def* depthOnly = empty.Find("RenderChunk.DepthOnlyOpaque");
-    Expect(depthOnly && !depthOnly->ColorWrite() && !depthOnly->AlphaWrite() && depthOnly->DepthWrite(),
-           "upstream depth-only pass");
+    ASSERT_TRUE(depthOnly) << "upstream depth-only pass";
+    EXPECT_FALSE(depthOnly->ColorWrite());
+    EXPECT_FALSE(depthOnly->AlphaWrite());
+    EXPECT_TRUE(depthOnly->DepthWrite());
     const material::Def* sheep = empty.Find("sheep");
-    Expect(sheep && sheep->sourceFamily == "Entity" && entity::InfoFromDef(*sheep).colorMask,
-           "upstream color mask pass");
-    Expect(entity::MaterialLibrary::Builtin("entity_glint").glint, "fallback uses source glint pass");
-    Expect(entity::MaterialLibrary::Builtin("creeper").resolved,
-           "legacy entity alias resolves through upstream");
+    ASSERT_TRUE(sheep) << "upstream color mask pass";
+    EXPECT_EQ(sheep->sourceFamily, "Entity");
+    EXPECT_TRUE(entity::InfoFromDef(*sheep).colorMask);
+    EXPECT_TRUE(entity::MaterialLibrary::Builtin("entity_glint").glint) << "fallback uses source glint pass";
+    EXPECT_TRUE(entity::MaterialLibrary::Builtin("creeper").resolved)
+        << "legacy entity alias resolves through upstream";
+}
+
+TEST(Material, MobMaterials) {
+    using namespace perlin;
     using Info = entity::MaterialInfo;
     for (const char* mob :
          {"spider", "enderman", "phantom", "ghast", "magma_cube", "drowned", "blaze_head"}) {
         const Info m = entity::MaterialLibrary::Builtin(mob);
-        Expect(m.blend == Info::Blend::AlphaTest && m.emissive == 1 && m.noCull && m.depthWrite,
-               "vanilla emissive_alpha mobs are lit cutouts with glowing eyes");
+        EXPECT_EQ(m.blend, Info::Blend::AlphaTest)
+            << "vanilla emissive_alpha mobs are lit cutouts with glowing eyes";
+        EXPECT_EQ(m.emissive, 1);
+        EXPECT_TRUE(m.noCull);
+        EXPECT_TRUE(m.depthWrite);
     }
     for (const char* mob : {"spider_invisible", "enderman_invisible", "phantom_invisible"})
-        Expect(entity::MaterialLibrary::Builtin(mob).emissive == 3,
-               "invisible variants draw only emissive texels");
-    Expect(entity::MaterialLibrary::Builtin("blaze_body").emissive == 1 &&
-               entity::MaterialLibrary::Builtin("blaze_body").blend == Info::Blend::Opaque,
-           "entity_emissive stays opaque");
-    Expect(entity::MaterialLibrary::Builtin("cow").blend == Info::Blend::Opaque &&
-               entity::MaterialLibrary::Builtin("cow").emissive == 0,
-           "plain entity is opaque");
-    Expect(entity::MaterialLibrary::Builtin("zombie").blend == Info::Blend::AlphaTest &&
-               entity::MaterialLibrary::Builtin("zombie").noCull,
-           "entity_alphatest is a double sided cutout");
-    Expect(entity::MaterialLibrary::Builtin("creaking_eyes").emissive == 2 &&
-               entity::MaterialLibrary::Builtin("creaking_eyes").depthFunc == DepthFunc::Equal &&
-               !entity::MaterialLibrary::Builtin("creaking_eyes").colorMask,
-           "emissive layers are fullbright overlays");
-    Expect(entity::MaterialLibrary::Builtin("warden_bioluminescent_layer").blend == Info::Blend::Alpha &&
-               entity::MaterialLibrary::Builtin("warden_bioluminescent_layer").emissive == 2,
-           "warden glow layer blends");
-    Expect(entity::MaterialLibrary::Builtin("charged_creeper").blend == Info::Blend::Additive,
-           "charged creeper is additive");
-    Expect(entity::MaterialLibrary::Builtin("cat").colorMask &&
-               entity::MaterialLibrary::Builtin("wolf").colorMask,
-           "change_color mobs use the color mask");
-    {
-        material::Db vanilla;
-        vanilla.Load(material::Mode::Fancy, "");
-        vanilla.Resolve();
-        vanilla.InstallBuiltins();
-        const material::Def* spider = vanilla.Find("spider");
-        Expect(spider && spider->sourceFamily == "Entity" && spider->sourcePass == "AlphaTestEmissive" &&
-                   !spider->Blending(),
-               "spider maps to Entity.AlphaTestEmissive");
-        const material::Def* invisible = vanilla.Find("enderman_invisible");
-        Expect(invisible && invisible->sourcePass == "AlphaTestEmissiveOnly",
-               "invisible maps to EmissiveOnly");
-        vanilla.AddText(R"MAT({"materials":{"my_glow:spider":{"+states":["Blending"]}}})MAT", {});
-        vanilla.Resolve();
-        vanilla.InstallBuiltins();
-        const material::Def* glow = vanilla.Find("my_glow");
-        Expect(glow && glow->sourcePass == "AlphaTestEmissive" && glow->Blending() &&
-                   entity::InfoFromDef(*glow).emissive == 1,
-               "pack materials inherit builtin entity semantics");
-    }
+        EXPECT_EQ(entity::MaterialLibrary::Builtin(mob).emissive, 3)
+            << "invisible variants draw only emissive texels";
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("blaze_body").emissive, 1) << "entity_emissive stays opaque";
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("blaze_body").blend, Info::Blend::Opaque);
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("cow").blend, Info::Blend::Opaque) << "plain entity is opaque";
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("cow").emissive, 0);
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("zombie").blend, Info::Blend::AlphaTest)
+        << "entity_alphatest is a double sided cutout";
+    EXPECT_TRUE(entity::MaterialLibrary::Builtin("zombie").noCull);
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("creaking_eyes").emissive, 2)
+        << "emissive layers are fullbright overlays";
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("creaking_eyes").depthFunc, DepthFunc::Equal);
+    EXPECT_FALSE(entity::MaterialLibrary::Builtin("creaking_eyes").colorMask);
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("warden_bioluminescent_layer").blend, Info::Blend::Alpha)
+        << "warden glow layer blends";
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("warden_bioluminescent_layer").emissive, 2);
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("charged_creeper").blend, Info::Blend::Additive);
+    EXPECT_TRUE(entity::MaterialLibrary::Builtin("cat").colorMask) << "change_color mobs use the color mask";
+    EXPECT_TRUE(entity::MaterialLibrary::Builtin("wolf").colorMask);
+}
+
+TEST(Material, VanillaEntityMaterials) {
+    using namespace perlin;
+    material::Db vanilla;
+    vanilla.Load(material::Mode::Fancy, "");
+    vanilla.Resolve();
+    vanilla.InstallBuiltins();
+    const material::Def* spider = vanilla.Find("spider");
+    ASSERT_TRUE(spider) << "spider maps to Entity.AlphaTestEmissive";
+    EXPECT_EQ(spider->sourceFamily, "Entity");
+    EXPECT_EQ(spider->sourcePass, "AlphaTestEmissive");
+    EXPECT_FALSE(spider->Blending());
+    const material::Def* invisible = vanilla.Find("enderman_invisible");
+    ASSERT_TRUE(invisible) << "invisible maps to EmissiveOnly";
+    EXPECT_EQ(invisible->sourcePass, "AlphaTestEmissiveOnly");
+    vanilla.AddText(R"MAT({"materials":{"my_glow:spider":{"+states":["Blending"]}}})MAT", {});
+    vanilla.Resolve();
+    vanilla.InstallBuiltins();
+    const material::Def* glow = vanilla.Find("my_glow");
+    ASSERT_TRUE(glow) << "pack materials inherit builtin entity semantics";
+    EXPECT_EQ(glow->sourcePass, "AlphaTestEmissive");
+    EXPECT_TRUE(glow->Blending());
+    EXPECT_EQ(entity::InfoFromDef(*glow).emissive, 1);
+}
+
+TEST(Material, AlphaCutoffs) {
+    using namespace perlin;
+    using Info = entity::MaterialInfo;
     {
         // Pack armor can leave a faint colour where the skin should show through.
         const Info armor = entity::MaterialLibrary::Builtin("entity_alphatest");
         const float faint = 127.0f / 255.0f, solid = 128.0f / 255.0f;
-        Expect(armor.AlphaCutoff(false, false, 1.0f) >= faint &&
-                   armor.AlphaCutoff(false, false, 1.0f) < solid,
-               "Bedrock cuts texels below half alpha");
-        Expect(armor.AlphaCutoff(false, false, 0.3f) >= faint * 0.3f &&
-                   armor.AlphaCutoff(false, false, 0.3f) < solid * 0.3f &&
-                   armor.AlphaCutoff(false, false, 0.0f) > 0.0f,
-               "a tint does not move the cutout, and a fully faded layer stays hidden");
-        Expect(armor.AlphaCutoff(true, false, 1.0f) == 0.1f, "Java keeps its lower cutout");
-        Expect(entity::MaterialLibrary::Builtin("armor_leather").AlphaCutoff(false, false, 1.0f) == 0.1f,
-               "dyed textures use alpha as the dye mask");
+        EXPECT_GE(armor.AlphaCutoff(false, false, 1.0f), faint) << "Bedrock cuts texels below half alpha";
+        EXPECT_LT(armor.AlphaCutoff(false, false, 1.0f), solid);
+        EXPECT_GE(armor.AlphaCutoff(false, false, 0.3f), faint * 0.3f)
+            << "a tint does not move the cutout, and a fully faded layer stays hidden";
+        EXPECT_LT(armor.AlphaCutoff(false, false, 0.3f), solid * 0.3f);
+        EXPECT_GT(armor.AlphaCutoff(false, false, 0.0f), 0.0f);
+        EXPECT_EQ(armor.AlphaCutoff(true, false, 1.0f), 0.1f) << "Java keeps its lower cutout";
+        EXPECT_EQ(entity::MaterialLibrary::Builtin("armor_leather").AlphaCutoff(false, false, 1.0f), 0.1f)
+            << "dyed textures use alpha as the dye mask";
         const Info spider = entity::MaterialLibrary::Builtin("spider");
-        Expect(spider.AlphaCutoff(false, false, 1.0f) < 1.0f / 255.0f &&
-                   spider.AlphaCutoff(false, true, 1.0f) == 0.1f,
-               "glowing textures use alpha as the glow");
-        Expect(entity::MaterialLibrary::Builtin("cow").AlphaCutoff(false, false, 1.0f) == 0.0f &&
-                   entity::MaterialLibrary::Builtin("slime_outer").AlphaCutoff(false, false, 1.0f) == 0.01f,
-               "opaque and blended materials are not cutouts");
+        EXPECT_LT(spider.AlphaCutoff(false, false, 1.0f), 1.0f / 255.0f)
+            << "glowing textures use alpha as the glow";
+        EXPECT_EQ(spider.AlphaCutoff(false, true, 1.0f), 0.1f);
+        EXPECT_EQ(entity::MaterialLibrary::Builtin("cow").AlphaCutoff(false, false, 1.0f), 0.0f)
+            << "opaque and blended materials are not cutouts";
+        EXPECT_EQ(entity::MaterialLibrary::Builtin("slime_outer").AlphaCutoff(false, false, 1.0f), 0.01f);
     }
-    Expect(entity::MaterialLibrary::Builtin("unknown_pack_material").blend ==
-               entity::MaterialInfo::Blend::AlphaTest,
-           "unknown entities have a source-backed cutout fallback");
+    EXPECT_EQ(entity::MaterialLibrary::Builtin("unknown_pack_material").blend,
+              entity::MaterialInfo::Blend::AlphaTest)
+        << "unknown entities have a source-backed cutout fallback";
+}
+
+TEST(Material, PacksExtendTheBuiltins) {
+    using namespace perlin;
+
+    material::Db empty;
+    empty.Load(material::Mode::Fancy, "");
+    empty.Resolve();
+    empty.InstallBuiltins();
+    const material::Def* add = empty.Find("particles_add");
     empty.AddText(R"MAT({"materials":{"pack_terrain:RenderChunk.Opaque":{"+states":["DisableCulling"]}}})MAT",
                   {});
     empty.Resolve();
     empty.InstallBuiltins();
     const material::Def* packTerrain = empty.Find("pack_terrain");
-    Expect(packTerrain && packTerrain->sourceFamily == "RenderChunk" && packTerrain->NoCull(),
-           "pack inherits upstream pass");
+    ASSERT_TRUE(packTerrain) << "pack inherits upstream pass";
+    EXPECT_EQ(packTerrain->sourceFamily, "RenderChunk");
+    EXPECT_TRUE(packTerrain->NoCull());
     empty.AddText(R"MAT({"materials":{"terrain_opaque":{"+defines":["PACK_OVERRIDE"]}}})MAT", {});
     empty.Resolve();
     empty.InstallBuiltins();
-    Expect(empty.Find("terrain_opaque")->Define("PACK_OVERRIDE"), "pack overrides source alias");
+    EXPECT_TRUE(empty.Find("terrain_opaque")->Define("PACK_OVERRIDE")) << "pack overrides source alias";
     add = empty.Find("particles_add");
+}
+
+TEST(Material, LoadsFromDisk) {
+    using namespace perlin;
+
+    material::Db empty;
+    empty.Load(material::Mode::Fancy, "");
+    empty.Resolve();
+    empty.InstallBuiltins();
+    const material::Def* add = empty.Find("particles_add");
 
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "perlin_material_selftest";
@@ -218,37 +274,36 @@ int main() {
     fromDisk.Resolve();
     fromDisk.InstallBuiltins();
     const material::Def* entity = fromDisk.Find("entity");
-    Expect(entity && entity->Define("X") && entity->Define("USE_OVERLAY") && entity->Define("FANCY"),
-           "directory load with fancy define");
-    Expect(!fromDisk.Find("ST_Standard"), "gameface skipped");
-    Expect(fromDisk.Find("clouds") != nullptr, "builtins fill gaps");
+    ASSERT_TRUE(entity) << "directory load with fancy define";
+    EXPECT_TRUE(entity->Define("X"));
+    EXPECT_TRUE(entity->Define("USE_OVERLAY"));
+    EXPECT_TRUE(entity->Define("FANCY"));
+    EXPECT_FALSE(fromDisk.Find("ST_Standard")) << "gameface skipped";
+    EXPECT_NE(fromDisk.Find("clouds"), nullptr) << "builtins fill gaps";
     {
         perlin::entity::MaterialLibrary library;
         library.Load(dir.string(), material::Registry::Instance());
         using Blend = perlin::entity::MaterialInfo::Blend;
-        Expect(library.Find("perlin_test_material").blend == Blend::AlphaTest,
-               "cache stores unknown material fallback");
+        EXPECT_EQ(library.Find("perlin_test_material").blend, Blend::AlphaTest)
+            << "cache stores unknown material fallback";
         fs::create_directories(dir / "overlay" / "materials");
         {
             std::ofstream f(dir / "overlay" / "materials" / "entity.material");
             f << R"MAT({"materials":{"perlin_test_material:entity_alphatest":{"+states":["Blending"],"blendSrc":"SourceAlpha","blendDst":"One"}}})MAT";
         }
         library.AddDirectory((dir / "overlay").string());
-        Expect(library.Find("perlin_test_material").blend == Blend::Additive,
-               "pack override invalidates material cache");
-        Expect(library.Find("perlin_test_material").blend == Blend::Additive,
-               "repeated material lookup preserves blend");
+        EXPECT_EQ(library.Find("perlin_test_material").blend, Blend::Additive)
+            << "pack override invalidates material cache";
+        EXPECT_EQ(library.Find("perlin_test_material").blend, Blend::Additive)
+            << "repeated material lookup preserves blend";
         library.Load(dir.string(), material::Registry::Instance());
-        Expect(library.Find("perlin_test_material").blend == Blend::AlphaTest,
-               "material reload invalidates cache");
+        EXPECT_EQ(library.Find("perlin_test_material").blend, Blend::AlphaTest)
+            << "material reload invalidates cache";
     }
     fs::remove_all(dir);
 
     const entity::MaterialInfo info = entity::InfoFromDef(*add);
-    Expect(info.blend == entity::MaterialInfo::Blend::Additive && info.emissive == 2 && !info.depthWrite,
-           "info from def");
-
-    if (failures == 0)
-        std::printf("material_selftest OK\n");
-    return failures == 0 ? 0 : 1;
+    EXPECT_EQ(info.blend, entity::MaterialInfo::Blend::Additive) << "info from def";
+    EXPECT_EQ(info.emissive, 2);
+    EXPECT_FALSE(info.depthWrite);
 }

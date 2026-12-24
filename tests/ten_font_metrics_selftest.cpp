@@ -1,16 +1,16 @@
 #include "client/ui/TenFont.hpp"
 #include "client/systems/text/McFont.hpp"
+#include <gtest/gtest.h>
 #include <bit>
 #include <cmath>
 #include <fstream>
-#include <iostream>
 #include <iterator>
 
-int main() {
+TEST(TenFontMetrics, MatchTheInstalledFont) {
     auto& font = perlin::ui::TenFont::Instance();
     font.EnsureLoaded();
     if (!font.Available())
-        return 77;
+        GTEST_SKIP();
     std::ifstream input(font.Path(), std::ios::binary);
     const std::vector<unsigned char> bytes{std::istreambuf_iterator<char>(input), {}};
     const auto u16 = [&](size_t at) {
@@ -28,21 +28,19 @@ int main() {
         if (tag == "hhea")
             hhea = u32(record + 8);
     }
-    if (!head || !hhea || !u16(head + 18))
-        return 1;
+    EXPECT_TRUE(head);
+    EXPECT_TRUE(hhea);
+    EXPECT_TRUE(u16(head + 18));
     const float units = u16(head + 18);
     const float ascent = std::bit_cast<int16_t>(u16(hhea + 4));
     const float descent = -std::bit_cast<int16_t>(u16(hhea + 6));
     for (float scale : {0.5f, 0.75f, 1.0f, 1.5f, 2.0f}) {
         const float em = font.Em(scale);
         const float fallbackAdvance = perlin::ui::McFont::Instance().Get(0xe000).advance * em / 8.0f;
-        if (std::fabs(font.Advance(0xe000, scale) - fallbackAdvance) > 1e-5f)
-            return 1;
-        if (std::fabs(font.Ascent(scale) - ascent * em / units) > 1e-5f ||
-            std::fabs(font.Descent(scale) - descent * em / units) > 1e-5f || font.XHeight(scale) <= 0) {
-            std::cerr << "font metrics differ from the installed font tables\n";
-            return 1;
-        }
+        ASSERT_NEAR(font.Advance(0xe000, scale), fallbackAdvance, 1e-5f);
+        ASSERT_NEAR(font.Ascent(scale), ascent * em / units, 1e-5f)
+            << "font metrics differ from the installed font tables";
+        ASSERT_NEAR(font.Descent(scale), descent * em / units, 1e-5f);
+        ASSERT_GT(font.XHeight(scale), 0);
     }
-    return 0;
 }

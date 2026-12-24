@@ -4,8 +4,8 @@
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/draw/Text.hpp"
 
+#include <gtest/gtest.h>
 #include <cstdint>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -40,56 +40,50 @@ namespace {
     }
 }
 
-int main() {
-    using namespace perlin::ui;
-    auto& font = McFont::Instance();
-    font.UseBuiltin();
-    std::vector<uint8_t> page(256 * 256 * 4, 0);
+using namespace perlin::ui;
+
+class GlyphPageShadowTest : public testing::Test {
+protected:
+    GlyphPageShadowTest() {
+        font.UseBuiltin();
+        page[pixel] = page[pixel + 1] = page[pixel + 2] = page[pixel + 3] = 255;
+        font.AddGlyphPage(0xf8, page, 256, 256);
+    }
+    McFont& font = McFont::Instance();
+    std::vector<uint8_t> page = std::vector<uint8_t>(256 * 256 * 4, 0);
     const size_t pixel = (static_cast<size_t>(8) * 256 + 8) * 4;
-    page[pixel] = page[pixel + 1] = page[pixel + 2] = page[pixel + 3] = 255;
-    font.AddGlyphPage(0xf8, page, 256, 256);
     const std::string icon = "\xef\xa0\x80"; // U+F800
+};
+
+TEST_F(GlyphPageShadowTest, ShadowIsAQuarterAsBright) {
+    using namespace perlin::ui;
 
     draw::Face face;
     face.shadow = true;
     Capture shadowed;
     draw::EmitText(face, icon, 0, 7, draw::Color{255, 255, 255, 255}, shadowed);
-    if (shadowed.quads.size() != 2) {
-        std::cerr << "expected a shadow quad and a main quad, got " << shadowed.quads.size() << "\n";
-        return 1;
-    }
+    ASSERT_EQ(shadowed.quads.size(), 2) << "expected a shadow quad and a main quad";
     const auto& shadow = shadowed.quads[0];
     const auto& main = shadowed.quads[1];
-    if (!Gray(main.color, 255) || Channel(main.color, 24) != 255) {
-        std::cerr << "the icon itself is not drawn in its own colours\n";
-        return 1;
-    }
-    if (!Gray(shadow.color, 255 / 4) || Channel(shadow.color, 24) != 255) {
-        std::cerr << "the icon's shadow is not a quarter as bright as the icon\n";
-        return 1;
-    }
-    if (!(shadow.x > main.x && shadow.y > main.y)) {
-        std::cerr << "the shadow is not below and to the right of the icon\n";
-        return 1;
-    }
+    EXPECT_TRUE(Gray(main.color, 255)) << "the icon itself is not drawn in its own colours";
+    EXPECT_EQ(Channel(main.color, 24), 255);
+    EXPECT_TRUE(Gray(shadow.color, 255 / 4)) << "the icon's shadow is not a quarter as bright as the icon";
+    EXPECT_EQ(Channel(shadow.color, 24), 255);
+    EXPECT_GT(shadow.x, main.x) << "the shadow is not below and to the right of the icon";
+    EXPECT_GT(shadow.y, main.y);
+}
+
+TEST_F(GlyphPageShadowTest, OutlineIsBlack) {
+    using namespace perlin::ui;
+
+    draw::Face face;
 
     face.shadow = false;
     face.outline = true;
     Capture outlined;
     draw::EmitText(face, icon, 0, 7, draw::Color{255, 0, 0, 255}, outlined);
-    if (outlined.quads.size() != 5) {
-        std::cerr << "expected four outline quads and a main quad, got " << outlined.quads.size() << "\n";
-        return 1;
-    }
+    ASSERT_EQ(outlined.quads.size(), 5) << "expected four outline quads and a main quad";
     for (size_t i = 0; i < 4; i++)
-        if (!Gray(outlined.quads[i].color, 0)) {
-            std::cerr << "an outline pass of the icon is not black\n";
-            return 1;
-        }
-    if (!Gray(outlined.quads[4].color, 255)) {
-        std::cerr << "a red text colour tinted the icon\n";
-        return 1;
-    }
-    std::cout << "glyph page shadow ok\n";
-    return 0;
+        ASSERT_TRUE(Gray(outlined.quads[i].color, 0)) << "an outline pass of the icon is not black";
+    EXPECT_TRUE(Gray(outlined.quads[4].color, 255)) << "a red text colour tinted the icon";
 }

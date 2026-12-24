@@ -80,7 +80,8 @@ namespace {
         bool CollectionValue(const std::string& c, int index, const std::string& binding,
                              json::Value& out) const override {
             const json::Value* rows = collections.Find(c);
-            if (!rows || !rows->IsArray() || index < 0 || index >= static_cast<int>(rows->ArrayOrEmpty().size()))
+            if (!rows || !rows->IsArray() || index < 0 ||
+                index >= static_cast<int>(rows->ArrayOrEmpty().size()))
                 return false;
             const json::Value* v = rows->ArrayOrEmpty()[static_cast<size_t>(index)].Find(binding);
             if (!v)

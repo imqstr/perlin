@@ -2,8 +2,9 @@
 #include "client/ui/SceneKit.hpp"
 #include "client/ui/draw/SceneView.hpp"
 #include "client/systems/text/McFont.hpp"
-#include <cstdlib>
-#include <iostream>
+
+#include <gtest/gtest.h>
+
 using namespace perlin::ui;
 using namespace perlin::ui::draw;
 // Only the input caret adapter is stubbed; BuildModScreen and SceneView are production code.
@@ -12,22 +13,19 @@ namespace perlin::ui {
         return kit::Plain(v + (caret ? "_" : ""));
     }
 }
-struct TestTextures : TextureSource {
-    int scale = 1;
-    TexInfo Get(const std::string& k) override {
-        return {k.starts_with("mcfont:") ? 2u : 1u, 256, 256};
-    }
-    int Device() const override {
-        return scale;
-    }
-};
-static void Check(bool ok, const char* msg) {
-    if (!ok) {
-        std::cerr << msg << '\n';
-        std::exit(1);
-    }
+namespace {
+    struct TestTextures : TextureSource {
+        int scale = 1;
+        TexInfo Get(const std::string& k) override {
+            return {k.starts_with("mcfont:") ? 2u : 1u, 256, 256};
+        }
+        int Device() const override {
+            return scale;
+        }
+    };
 }
-int main() {
+
+TEST(ModMenuScene, TextStaysInsideTheViewport) {
     McFont::Instance().UseBuiltin();
     TestTextures tex;
     std::vector<ModEntry> rows(20);
@@ -66,22 +64,21 @@ int main() {
                 for (const auto& b : out.batches)
                     if (b.texture == 2) {
                         ++fontBatches;
-                        Check(b.scissor, "unclipped font batch in mod menu");
-                        Check(b.rect[0] >= 0 && b.rect[1] >= 0 && b.rect[0] + b.rect[2] <= w * scale &&
-                                  b.rect[1] + b.rect[3] <= h * scale,
-                              "text scissor outside viewport");
+                        EXPECT_TRUE(b.scissor) << "unclipped font batch in mod menu";
+                        EXPECT_GE(b.rect[0], 0) << "text scissor outside viewport";
+                        EXPECT_GE(b.rect[1], 0);
+                        EXPECT_LE(b.rect[0] + b.rect[2], w * scale);
+                        EXPECT_LE(b.rect[1] + b.rect[3], h * scale);
                     }
-                Check(fontBatches > 5, "missing rendered labels");
+                EXPECT_GT(fontBatches, 5) << "missing rendered labels";
                 for (const auto& hit : out.hits)
                     if (hit.node && hit.node->id.starts_with("md") && hit.node->id.size() > 2 &&
                         std::isdigit(static_cast<unsigned char>(hit.node->id[2]))) {
-                        Check(hit.x0 >= l.leftX && hit.x1 <= l.leftX + l.leftW && hit.cy0 >= l.listTop &&
-                                  hit.cy1 <= l.listBottom,
-                              "mod card hit escaped list");
+                        EXPECT_GE(hit.x0, l.leftX) << "mod card hit escaped list";
+                        EXPECT_LE(hit.x1, l.leftX + l.leftW);
+                        EXPECT_GE(hit.cy0, l.listTop);
+                        EXPECT_LE(hit.cy1, l.listBottom);
                     }
                 ++count;
             }
-    std::cout
-        << count
-        << " production mod menu renders at 4 GUI scales with adversarially long text: all font batches clipped\n";
 }

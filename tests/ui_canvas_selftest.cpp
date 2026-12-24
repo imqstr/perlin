@@ -4,7 +4,7 @@
 #include "client/ui/Scrollbar.hpp"
 #include "client/ui/GuiScale.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <cstdlib>
 
 using namespace perlin;
@@ -23,12 +23,7 @@ namespace {
         }
     };
     int measurements = 0;
-    void Check(bool ok, const char* message) {
-        if (!ok) {
-            std::fprintf(stderr, "%s\n", message);
-            std::abort();
-        }
-    }
+
 }
 
 // Deterministic text metrics keep the scene test independent of installed resource packs.
@@ -51,16 +46,19 @@ namespace perlin::ui::draw {
     }
 }
 
-int main() {
+TEST(UiCanvas, PopupsScale) {
     for (int scale : {1, 2, 3, 4, 6}) {
         const auto doll = PlacePaperDoll(320, 180, scale, 1.f);
         const float baseline = 16.5f * .9f * scale;
-        Check(std::abs(doll.pixelsPerBlock - baseline) < .0001f, "100% equals previous 90%");
-        Check(std::abs(doll.centerX - .55f * baseline - 3.f * scale - 22.5f) < .0001f,
-              "pose independent horizontal anchor");
-        Check(std::abs(doll.feetY - 2.05f * baseline - 3.f * scale - 22.5f) < .0001f,
-              "constant vertical inset");
+        EXPECT_NEAR(doll.pixelsPerBlock, baseline, .0001f) << "100% equals previous 90%";
+        EXPECT_LT(std::abs(doll.centerX - .55f * baseline - 3.f * scale - 22.5f), .0001f)
+            << "pose independent horizontal anchor";
+        EXPECT_LT(std::abs(doll.feetY - 2.05f * baseline - 3.f * scale - 22.5f), .0001f)
+            << "constant vertical inset";
     }
+}
+
+TEST(UiCanvas, ScrollbarsDrag) {
     for (bool horizontal : {false, true}) {
         JsonScrollDrag drag;
         float offset = 40;
@@ -69,15 +67,25 @@ int main() {
             return drag.Update(bar, horizontal, 100, horizontal ? pos : 95, horizontal ? 95 : pos, press,
                                down, offset);
         };
-        Check(update(80, true, true) && offset == 140, "rail pages one viewport");
-        Check(update(88, false, false) && offset == 140, "rail release consumed");
-        Check(update(60, true, true) && offset == 140, "preserve grab");
-        Check(update(44, false, true) && offset == 100, "drag uses thumb travel");
-        Check(update(-100, false, true) && offset == 0, "start clamp");
-        Check(update(60, false, true) && offset == 140, "return after overshoot");
-        Check(update(145, false, false) && offset == 200, "release outside");
-        Check(!update(90, false, false), "no second release");
+        EXPECT_TRUE(update(80, true, true)) << "rail pages one viewport";
+        EXPECT_EQ(offset, 140);
+        EXPECT_TRUE(update(88, false, false)) << "rail release consumed";
+        EXPECT_EQ(offset, 140);
+        EXPECT_TRUE(update(60, true, true)) << "preserve grab";
+        EXPECT_EQ(offset, 140);
+        EXPECT_TRUE(update(44, false, true)) << "drag uses thumb travel";
+        EXPECT_EQ(offset, 100);
+        EXPECT_TRUE(update(-100, false, true)) << "start clamp";
+        EXPECT_EQ(offset, 0);
+        EXPECT_TRUE(update(60, false, true)) << "return after overshoot";
+        EXPECT_EQ(offset, 140);
+        EXPECT_TRUE(update(145, false, false)) << "release outside";
+        EXPECT_EQ(offset, 200);
+        EXPECT_FALSE(update(90, false, false)) << "no second release";
     }
+}
+
+TEST(UiCanvas, RecycledBatchesKeepNoState) {
     Source source;
     std::vector<Batch> batches;
     {
@@ -91,17 +99,27 @@ int main() {
         Canvas reused(source, batches, &pool);
         reused.Quad(2, 0, 0, 10, 10, 0, 0, 1, 1, 0xffffffff);
         const auto& batch = batches.at(0);
-        Check(batch.vertices.data() == v && batch.indices.data() == i && batch.vertices.size() == 4 &&
-                  batch.indices.size() == 6 && !batch.glint && batch.texture == 2,
-              "Recycled CPU storage without stale geometry or draw state");
+        EXPECT_EQ(batch.vertices.data(), v) << "Recycled CPU storage without stale geometry or draw state";
+        EXPECT_EQ(batch.indices.data(), i);
+        EXPECT_EQ(batch.vertices.size(), 4);
+        EXPECT_EQ(batch.indices.size(), 6);
+        EXPECT_FALSE(batch.glint);
+        EXPECT_EQ(batch.texture, 2);
         batches.clear();
     }
+}
+
+TEST(UiCanvas, ClipsAndBatches) {
+    Source source;
+    std::vector<Batch> batches;
     Canvas c(source, batches);
     c.PushClip(0, 0, 220, 240);
     c.Item("hidden", 5, -100, 16, 16, 1, false);
-    Check(source.reads == 0 && batches.empty(), "Clipped icon fetched a texture");
+    EXPECT_EQ(source.reads, 0) << "Clipped icon fetched a texture";
+    EXPECT_TRUE(batches.empty());
     c.Item("overlap", 5, -18, 16, 16, 1, false);
-    Check(source.reads == 1 && batches.empty(), "Potentially visible oversized icon was skipped");
+    EXPECT_EQ(source.reads, 1) << "Potentially visible oversized icon was skipped";
+    EXPECT_TRUE(batches.empty());
     source.reads = 0;
     for (int i = 0; i < 150; ++i) {
         const float y = static_cast<float>(i * 20 - 600);
@@ -109,12 +127,14 @@ int main() {
         for (int k = 0; k < 16; ++k)
             c.Quad(2, static_cast<float>(k * 7 + 8), y + 4, 6, 8, 0, 0, 1, 1, 0xffffffff);
     }
-    Check(batches.size() == 2 && batches[0].vertices.size() == 48 && batches[1].vertices.size() == 768 &&
-              source.reads == 1,
-          "Clipped list emitted hidden rows");
+    ASSERT_EQ(batches.size(), 2) << "Clipped list emitted hidden rows";
+    EXPECT_EQ(batches[0].vertices.size(), 48);
+    EXPECT_EQ(batches[1].vertices.size(), 768);
+    EXPECT_EQ(source.reads, 1);
     c.PushClip(400, 400, 420, 420);
     c.Quad(1, 0, 0, 500, 500, 0, 0, 1, 1, 0xffffffff);
-    Check(c.ClipEmpty() && batches.size() == 2, "Empty nested clip");
+    EXPECT_TRUE(c.ClipEmpty()) << "Empty nested clip";
+    ASSERT_EQ(batches.size(), 2);
     c.PopClip();
     batches.clear();
     auto quad = [&](uint32_t texture, float x) {
@@ -123,25 +143,33 @@ int main() {
     quad(1, 0);
     quad(2, 9);
     quad(1, 18);
-    Check(batches.size() == 3 && batches[1].texture == 2, "Overlapping alpha layers reordered");
+    ASSERT_EQ(batches.size(), 3) << "Overlapping alpha layers reordered";
+    EXPECT_EQ(batches[1].texture, 2);
     quad(1, 220);
     quad(1, -10);
     c.Quad(2, 1, 1, 2, 2, 0, 0, 1, 1, 0);
-    Check(batches.back().vertices.size() == 4 && batches.size() == 3, "Invisible quad");
+    EXPECT_EQ(batches.back().vertices.size(), 4) << "Invisible quad";
+    ASSERT_EQ(batches.size(), 3);
     quad(1, 219.75f);
-    Check(batches.back().vertices.size() == 8, "Partially visible geometry culled");
+    EXPECT_EQ(batches.back().vertices.size(), 8) << "Partially visible geometry culled";
     c.SetShift(0);
     quad(1, 500);
-    Check(batches.size() == 4 && batches.back().shift == 0, "Movable geometry culled");
+    ASSERT_EQ(batches.size(), 4) << "Movable geometry culled";
+    EXPECT_EQ(batches.back().shift, 0);
     c.SetShift(-1);
     c.SetLayer(UiLayer::Top);
     quad(1, 25);
     c.PopClip();
     quad(1, 50);
-    Check(batches.size() == 6 && !batches.back().scissor, "Layer or clip barrier lost");
+    ASSERT_EQ(batches.size(), 6) << "Layer or clip barrier lost";
+    EXPECT_FALSE(batches.back().scissor);
     c.SetLayer(UiLayer::Gui);
     quad(1, 70);
-    Check(batches.size() == 7, "Layer boundary lost");
+    EXPECT_EQ(batches.size(), 7) << "Layer boundary lost";
+}
+
+TEST(UiCanvas, LabelsAreMeasuredOnce) {
+    Source source;
 
     Scene scene;
     auto& label = scene.nodes.emplace_back();
@@ -150,98 +178,110 @@ int main() {
     label.runs.emplace_back().text = "Sample";
     Rendered out;
     RenderScene(scene, {}, source, 320, 240, out);
-    Check(measurements == 1 && HitTest(out, 1, 1) == 0, "Label measured twice or lost its hit box");
+    EXPECT_EQ(measurements, 1) << "Label measured twice or lost its hit box";
+    EXPECT_EQ(HitTest(out, 1, 1), 0);
     label.x = 50;
     RenderScene(scene, {}, source, 320, 240, out);
-    Check(measurements == 2 && HitTest(out, 1, 1) < 0 && HitTest(out, 51, 1) == 0,
-          "Stale label geometry after a scene change");
+    EXPECT_EQ(measurements, 2) << "Stale label geometry after a scene change";
+    EXPECT_LT(HitTest(out, 1, 1), 0);
+    EXPECT_EQ(HitTest(out, 51, 1), 0);
 
     scene.theme = Theme::Title;
     label.cls = "txt footer";
     RenderScene(scene, {}, source, 320, 240, out);
-    Check(out.batches.empty(), "Footer should draw only text");
-    {
-        // Hover artwork drawn beyond a JSON UI button must not extend the area that reacts.
-        Scene form;
-        form.theme = Theme::Hud;
-        const auto add = [&](const char* id, float x) {
-            auto& button = form.nodes.emplace_back();
-            button.cls = "bt";
-            button.id = id;
-            button.x = x;
-            button.w = button.h = 20;
+    EXPECT_TRUE(out.batches.empty()) << "Footer should draw only text";
+}
+
+TEST(UiCanvas, HitsStayInsideTheButton) {
+    Source source;
+    Rendered out;
+    // Hover artwork drawn beyond a JSON UI button must not extend the area that reacts.
+    Scene form;
+    form.theme = Theme::Hud;
+    const auto add = [&](const char* id, float x) {
+        auto& button = form.nodes.emplace_back();
+        button.cls = "bt";
+        button.id = id;
+        button.x = x;
+        button.w = button.h = 20;
+        auto& art = button.children.emplace_back();
+        art.kind = SceneNode::Image;
+        art.src = "textures/frame";
+        art.z = "5";
+        art.x = art.y = -3;
+        art.w = art.h = 80;
+    };
+    form.nodes.reserve(2);
+    add("left", 10);
+    add("right", 40);
+    RenderScene(form, {}, source, 320, 240, out);
+    const auto hit = [&](float x, float y, int below = INT_MAX) {
+        for (int i = HitTest(out, x, y, below); i >= 0; i = out.hits[static_cast<size_t>(i)].parent)
+            if (!out.hits[static_cast<size_t>(i)].node->id.empty())
+                return out.hits[static_cast<size_t>(i)].node->id;
+        return std::string();
+    };
+    EXPECT_EQ(hit(15, 5), "left") << "Buttons react inside their rectangle";
+    EXPECT_EQ(hit(45, 5), "right");
+    EXPECT_TRUE(hit(8, 5).empty()) << "Overflowing hover artwork must not hold the pointer";
+    EXPECT_TRUE(hit(35, 5).empty());
+    EXPECT_TRUE(hit(45, 30).empty());
+    EXPECT_EQ(HitTest(out, 15, 5, 0), -1) << "Nothing is painted below the first hit";
+}
+
+TEST(UiCanvas, ExperimentalButtons) {
+    Source source;
+    Rendered out;
+    if (!UiExperiments())
+        GTEST_SKIP() << "set PERLIN_UI_EXPERIMENTS=1";
+    for (auto theme : {Theme::Title, Theme::Options, Theme::Form, Theme::Inventory, Theme::Hud}) {
+        Scene buttons;
+        buttons.theme = theme;
+        auto& button = buttons.nodes.emplace_back();
+        button.cls = "btn";
+        button.w = 200;
+        button.h = 20;
+        if (theme == Theme::Options)
+            button.kind = SceneNode::Button;
+        else {
             auto& art = button.children.emplace_back();
-            art.kind = SceneNode::Image;
-            art.src = "textures/frame";
-            art.z = "5";
-            art.x = art.y = -3;
-            art.w = art.h = 80;
-        };
-        form.nodes.reserve(2);
-        add("left", 10);
-        add("right", 40);
-        RenderScene(form, {}, source, 320, 240, out);
-        const auto hit = [&](float x, float y, int below = INT_MAX) {
-            for (int i = HitTest(out, x, y, below); i >= 0; i = out.hits[static_cast<size_t>(i)].parent)
-                if (!out.hits[static_cast<size_t>(i)].node->id.empty())
-                    return out.hits[static_cast<size_t>(i)].node->id;
-            return std::string();
-        };
-        Check(hit(15, 5) == "left" && hit(45, 5) == "right", "Buttons react inside their rectangle");
-        Check(hit(8, 5).empty() && hit(35, 5).empty() && hit(45, 30).empty(),
-              "Overflowing hover artwork must not hold the pointer");
-        Check(HitTest(out, 15, 5, 0) == -1, "Nothing is painted below the first hit");
-    }
-    if (UiExperiments()) {
-        for (auto theme : {Theme::Title, Theme::Options, Theme::Form, Theme::Inventory, Theme::Hud}) {
-            Scene buttons;
-            buttons.theme = theme;
-            auto& button = buttons.nodes.emplace_back();
-            button.cls = "btn";
-            button.w = 200;
-            button.h = 20;
-            if (theme == Theme::Options)
-                button.kind = SceneNode::Button;
-            else {
-                auto& art = button.children.emplace_back();
-                if (theme == Theme::Title) {
-                    art.kind = SceneNode::Image;
-                    art.src = "mcres:ui_menu_btn.png";
-                } else if (theme == Theme::Inventory) {
-                    button.cls = "rbtn bevel";
-                    button.h = 18;
-                } else if (theme == Theme::Hud) {
-                    button.cls = "bt";
-                    art.kind = SceneNode::Image;
-                    art.src = "textures/ui/button_default";
-                    art.w = 200;
-                    art.h = 20;
-                } else
-                    art.cls = "rim";
-            }
-            for (int state = 0; state < 3; ++state) {
-                HoverSet hover;
-                if (state)
-                    hover.insert(&button);
-                out.primaryDown = state == 2;
-                RenderScene(buttons, hover, source, 320, 240, out);
-                Check(out.batches.size() == 1 && out.usesHover, "Button must batch and respond to hover");
-                const auto& v = out.batches.front().vertices;
-                Check(v.size() == (state == 2 ? 12 : 16), "Incorrect bevel layer count");
-                Check(v.front().y == (state == 2 ? 2 : 0), "Pressed edge offset");
-                Check(v.front().abgr == PackPremultiplied(Rgb(0x08090b)), "Button outline");
-                if (state != 2)
-                    Check(v[4].abgr == PackPremultiplied(Rgb(state == 1 ? 0x202226 : 0x121316)),
-                          "Button bottom shadow");
-                Check(v[v.size() - 8].abgr == PackPremultiplied(Rgb(state == 0   ? button::rim
-                                                                    : state == 1 ? button::hoverRim
-                                                                                 : button::pressedRim)),
-                      "Button rim");
-                Check(v.back().abgr == PackPremultiplied(Rgb(state == 0   ? button::face
-                                                             : state == 1 ? button::hoverFace
-                                                                          : button::pressedFace)),
-                      "Button face colour");
-            }
+            if (theme == Theme::Title) {
+                art.kind = SceneNode::Image;
+                art.src = "mcres:ui_menu_btn.png";
+            } else if (theme == Theme::Inventory) {
+                button.cls = "rbtn bevel";
+                button.h = 18;
+            } else if (theme == Theme::Hud) {
+                button.cls = "bt";
+                art.kind = SceneNode::Image;
+                art.src = "textures/ui/button_default";
+                art.w = 200;
+                art.h = 20;
+            } else
+                art.cls = "rim";
+        }
+        for (int state = 0; state < 3; ++state) {
+            HoverSet hover;
+            if (state)
+                hover.insert(&button);
+            out.primaryDown = state == 2;
+            RenderScene(buttons, hover, source, 320, 240, out);
+            ASSERT_EQ(out.batches.size(), 1) << "Button must batch and respond to hover";
+            EXPECT_TRUE(out.usesHover);
+            const auto& v = out.batches.front().vertices;
+            ASSERT_EQ(v.size(), (state == 2 ? 12 : 16)) << "Incorrect bevel layer count";
+            EXPECT_EQ(v.front().y, (state == 2 ? 2 : 0)) << "Pressed edge offset";
+            EXPECT_EQ(v.front().abgr, PackPremultiplied(Rgb(0x08090b))) << "Button outline";
+            if (state != 2)
+                EXPECT_EQ(v[4].abgr, PackPremultiplied(Rgb(state == 1 ? 0x202226 : 0x121316)))
+                    << "Button bottom shadow";
+            EXPECT_EQ(v[v.size() - 8].abgr, PackPremultiplied(Rgb(state == 0   ? button::rim
+                                                                  : state == 1 ? button::hoverRim
+                                                                               : button::pressedRim)));
+            EXPECT_EQ(v.back().abgr, PackPremultiplied(Rgb(state == 0   ? button::face
+                                                           : state == 1 ? button::hoverFace
+                                                                        : button::pressedFace)))
+                << "Button face colour";
         }
     }
 }

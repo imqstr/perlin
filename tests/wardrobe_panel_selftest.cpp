@@ -1,64 +1,77 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/screen/screens/title/WardrobePanel.hpp"
 #include "client/systems/resources/SkinDownload.hpp"
 #include "util/FileIo.hpp"
-#include <cassert>
 
-int main() {
+#include <gtest/gtest.h>
+
+TEST(WardrobePanel, SavesSkinsOnlyInsideTheFolder) {
     using namespace perlin::screen::wardrobe_ui;
-    {
-        namespace fs = std::filesystem;
-        const auto root = fs::temp_directory_path() /
-                          ("perlin-skin-test-" +
-                           std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-        assert(fs::create_directory(root));
-        using perlin::platform::SaveSkinCopy;
-        assert(!SaveSkinCopy(root, "../bad.png", "x"));
-        assert(!SaveSkinCopy(root, "empty.png", ""));
-        assert(SaveSkinCopy(root, "skin.png", "first"));
-        assert(SaveSkinCopy(root, "skin.png", "second"));
-        assert(perlin::file::Read(root / "skins/skin.png") == "first");
-        assert(perlin::file::Read(root / "skins/skin_2.png") == "second");
-        fs::remove_all(root);
-    }
-    assert(ValidName("jeb_") && ValidName("1234567890123456"));
-    assert(!ValidName("") && !ValidName("abc/def") && !ValidName("12345678901234567"));
+    namespace fs = std::filesystem;
+    const auto root =
+        fs::temp_directory_path() /
+        ("perlin-skin-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    EXPECT_TRUE(fs::create_directory(root));
+    using perlin::platform::SaveSkinCopy;
+    EXPECT_FALSE(SaveSkinCopy(root, "../bad.png", "x"));
+    EXPECT_FALSE(SaveSkinCopy(root, "empty.png", ""));
+    EXPECT_TRUE(SaveSkinCopy(root, "skin.png", "first"));
+    EXPECT_TRUE(SaveSkinCopy(root, "skin.png", "second"));
+    EXPECT_EQ(perlin::file::Read(root / "skins/skin.png"), "first");
+    EXPECT_EQ(perlin::file::Read(root / "skins/skin_2.png"), "second");
+    fs::remove_all(root);
+}
+
+TEST(WardrobePanel, NamesAndLayout) {
+    using namespace perlin::screen::wardrobe_ui;
+    EXPECT_TRUE(ValidName("jeb_"));
+    EXPECT_TRUE(ValidName("1234567890123456"));
+    EXPECT_FALSE(ValidName(""));
+    EXPECT_FALSE(ValidName("abc/def"));
+    EXPECT_FALSE(ValidName("12345678901234567"));
     for (int w : {320, 426, 640, 960}) {
         int h = w * 9 / 16;
         Layout l(w, h);
         Panel panel;
         for (auto tool : l.tools) {
-            assert(!l.Click(panel, tool.x + 3, tool.y + 3, true, true));
-            assert(!l.Click(panel, tool.x + 3, tool.y + 3, false, true));
-            assert(l.Click(panel, tool.x + 3, tool.y + 3, false, false));
-            assert(!l.Click(panel, tool.x + 3, tool.y + 3, true, true));
-            assert(!l.Click(panel, 0, 0, false, false));
+            EXPECT_FALSE(l.Click(panel, tool.x + 3, tool.y + 3, true, true));
+            EXPECT_FALSE(l.Click(panel, tool.x + 3, tool.y + 3, false, true));
+            EXPECT_TRUE(l.Click(panel, tool.x + 3, tool.y + 3, false, false));
+            EXPECT_FALSE(l.Click(panel, tool.x + 3, tool.y + 3, true, true));
+            EXPECT_FALSE(l.Click(panel, 0, 0, false, false));
         }
-        assert(l.list.h > l.rowHeight && l.list.x + l.list.w < l.stage.x);
-        assert(l.preview.w > 0 && l.preview.y + l.preview.h < l.arms.y);
-        assert(l.tabs[2].w >= 58);
+        EXPECT_GT(l.list.h, l.rowHeight);
+        EXPECT_LT(l.list.x + l.list.w, l.stage.x);
+        EXPECT_GT(l.preview.w, 0);
+        EXPECT_LT(l.preview.y + l.preview.h, l.arms.y);
+        EXPECT_GE(l.tabs[2].w, 58);
         Panel edit;
         edit.menu = Menu::Edit;
         Layout cape(w, h, &edit);
-        assert(cape.actions[0].y == cape.editStar.y + cape.editStar.h + 7);
+        EXPECT_EQ(cape.actions[0].y, cape.editStar.y + cape.editStar.h + 7);
         const int divider = (l.rowHeight - 3) / 2;
-        assert(l.IconY(0) + 6 == divider - 8);
-        assert(l.StarRect(0).Contains(l.list.x + l.list.w - 18, divider - 8));
-        assert(l.EditRect(0).Contains(l.list.x + l.list.w - 35, divider - 8));
-        assert(l.tools[3].x + l.tools[3].w == l.list.x + l.list.w);
-        assert(l.tools[2].x + l.tools[2].w < l.tools[3].x);
-        assert(l.star.y + l.star.h < l.actions[2].y);
+        EXPECT_EQ(l.IconY(0) + 6, divider - 8);
+        EXPECT_TRUE(l.StarRect(0).Contains(l.list.x + l.list.w - 18, divider - 8));
+        EXPECT_TRUE(l.EditRect(0).Contains(l.list.x + l.list.w - 35, divider - 8));
+        EXPECT_EQ(l.tools[3].x + l.tools[3].w, l.list.x + l.list.w);
+        EXPECT_LT(l.tools[2].x + l.tools[2].w, l.tools[3].x);
+        EXPECT_LT(l.star.y + l.star.h, l.actions[2].y);
         for (auto menu : {Menu::SortBy, Menu::Arms}) {
             auto count = menu == Menu::SortBy ? 4 : 3;
             for (int i = 0; i < count; ++i) {
                 Rect r = l.Choice(menu, i);
-                assert(r.y >= 0 && r.y + r.h <= h && r.x >= 0 && r.x + r.w <= w);
-                assert(r.Contains(r.x, r.y) && !r.Contains(r.x, r.y + r.h));
+                EXPECT_GE(r.y, 0);
+                EXPECT_LE(r.y + r.h, h);
+                EXPECT_GE(r.x, 0);
+                EXPECT_LE(r.x + r.w, w);
+                EXPECT_TRUE(r.Contains(r.x, r.y));
+                EXPECT_FALSE(r.Contains(r.x, r.y + r.h));
             }
         }
     }
+}
+
+TEST(WardrobePanel, RowsAreSorted) {
+    using namespace perlin::screen::wardrobe_ui;
     Row a, b;
     a.path = a.label = "a";
     b.path = b.label = "b";
@@ -68,34 +81,78 @@ int main() {
     b.width = 64;
     b.modified = 10;
     b.favorite = true;
-    assert(Before(a, b, Sort::Name) && Before(a, b, Sort::Resolution));
-    assert(Before(b, a, Sort::Recent) && Before(b, a, Sort::Favorites));
+    EXPECT_TRUE(Before(a, b, Sort::Name));
+    EXPECT_TRUE(Before(a, b, Sort::Resolution));
+    EXPECT_TRUE(Before(b, a, Sort::Recent));
+    EXPECT_TRUE(Before(b, a, Sort::Favorites));
     a.path.clear();
-    assert(Before(a, b, Sort::Recent));
-    assert(JavaSize(64, 32) && JavaSize(64, 64) && !JavaSize(128, 128));
+    EXPECT_TRUE(Before(a, b, Sort::Recent));
+    EXPECT_TRUE(JavaSize(64, 32));
+    EXPECT_TRUE(JavaSize(64, 64));
+    EXPECT_FALSE(JavaSize(128, 128));
     Row hd = b;
     hd.width = hd.height = 128;
     Row owned = b, custom = b, none;
     owned.cape = custom.cape = none.cape = true;
     custom.local = true;
-    assert(!owned.BedrockOnly() && custom.BedrockOnly() && hd.BedrockOnly());
+    EXPECT_FALSE(owned.BedrockOnly());
+    EXPECT_TRUE(custom.BedrockOnly());
+    EXPECT_TRUE(hd.BedrockOnly());
     for (auto sort : {Sort::Name, Sort::Resolution, Sort::Favorites, Sort::Recent}) {
-        assert(Before(b, hd, sort) && Before(custom, owned, sort) && Before(none, owned, sort));
+        EXPECT_TRUE(Before(b, hd, sort));
+        EXPECT_TRUE(Before(custom, owned, sort));
+        EXPECT_TRUE(Before(none, owned, sort));
     }
+}
+
+TEST(WardrobePanel, RowsAreArrangedUnderHeadings) {
+    using namespace perlin::screen::wardrobe_ui;
+    Row a, b;
+    a.path = a.label = "a";
+    b.path = b.label = "b";
+    a.width = 64;
+    a.height = 64;
+    b.height = 32;
+    b.width = 64;
+    b.modified = 10;
+    b.favorite = true;
+    Row hd = b;
+    hd.width = hd.height = 128;
+    Row owned = b, custom = b, none;
+    owned.cape = custom.cape = none.cape = true;
+    custom.local = true;
     View view;
     view.rows = {none, custom, owned};
     view.Arrange(40, false);
-    assert(view.total == 3 && view.rows[0].heading.empty());
-    assert(view.rows[1].heading == "Bedrock Only" && view.rows[2].heading == "Default");
+    EXPECT_EQ(view.total, 3);
+    EXPECT_TRUE(view.rows[0].heading.empty());
+    EXPECT_EQ(view.rows[1].heading, "Bedrock Only");
+    EXPECT_EQ(view.rows[2].heading, "Default");
     for (int i = 0; i < view.total; ++i) {
         const auto& r = view.rows[i];
-        assert(view.HitRow(r.y) == i);
-        assert(view.HitRow(r.y - 1) == -1);
-        assert(view.HitRow(r.y + r.extent - 1) == -1);
+        EXPECT_EQ(view.HitRow(r.y), i);
+        EXPECT_EQ(view.HitRow(r.y - 1), -1);
+        EXPECT_EQ(view.HitRow(r.y + r.extent - 1), -1);
     }
     view.rows = {b, hd, custom, owned};
     view.Arrange(44, true);
-    assert(view.rows[0].heading == "Skins - ALL" && view.rows[3].heading == "Capes - Default");
+    EXPECT_EQ(view.rows[0].heading, "Skins - ALL");
+    EXPECT_EQ(view.rows[3].heading, "Capes - Default");
+}
+
+TEST(WardrobePanel, DefaultSkinsComeFirst) {
+    using namespace perlin::screen::wardrobe_ui;
+    Row a, b;
+    a.path = a.label = "a";
+    b.path = b.label = "b";
+    a.width = 64;
+    a.height = 64;
+    b.height = 32;
+    b.width = 64;
+    b.modified = 10;
+    b.favorite = true;
+    Row hd = b;
+    Row owned = b, custom = b, none;
     Row steve, alex;
     steve.defaultRank = 1;
     alex.defaultRank = 2;
@@ -107,44 +164,71 @@ int main() {
         std::stable_sort(skins.begin(), skins.end(), [&](const Row& l, const Row& r) {
             return Before(l, r, order);
         });
-        assert(!skins[0].Builtin() && skins[1].BedrockOnly() && skins[2].defaultRank == 1 &&
-               skins[3].defaultRank == 2 && skins[4].defaultRank == 7);
+        EXPECT_FALSE(skins[0].Builtin());
+        EXPECT_TRUE(skins[1].BedrockOnly());
+        EXPECT_EQ(skins[2].defaultRank, 1);
+        EXPECT_EQ(skins[3].defaultRank, 2);
+        EXPECT_EQ(skins[4].defaultRank, 7);
     }
-    assert(!steve.Editable() && !none.Editable() && owned.Editable() && hd.Editable());
+    EXPECT_FALSE(steve.Editable());
+    EXPECT_FALSE(none.Editable());
+    EXPECT_TRUE(owned.Editable());
+    EXPECT_TRUE(hd.Editable());
+}
+
+TEST(WardrobePanel, RenamesAndDialogs) {
+    using namespace perlin::screen::wardrobe_ui;
     Panel p;
     p.editKey = "cape:java/id";
     p.editName = "  New Name  ";
     p.Rename("Migrator");
-    assert(p.names.at(p.editKey) == "New Name");
+    EXPECT_EQ(p.names.at(p.editKey), "New Name");
     p.editName = "Migrator";
     p.Rename("Migrator");
-    assert(p.names.empty());
+    EXPECT_TRUE(p.names.empty());
     p.menu = Menu::Player;
     Layout compact(320, 180, &p);
-    assert(compact.actions[0].y - compact.input.y == 26);
+    EXPECT_EQ(compact.actions[0].y - compact.input.y, 26);
     p.lookupMessage = "Loading...";
-    assert(Layout(320, 180, &p).dialog.h > compact.dialog.h);
+    EXPECT_GT(Layout(320, 180, &p).dialog.h, compact.dialog.h);
     p.ready = true;
-    assert(Layout(320, 180, &p).dialog.h == 143);
+    EXPECT_EQ(Layout(320, 180, &p).dialog.h, 143);
     p.ClearResult();
     p.search = "red";
     p.focused = true;
     p.menu = Menu::Player;
     p.scroll = 30;
     p.Open(Tab::Capes);
-    assert(p.search.empty() && !p.focused && p.capeTarget && p.scroll == 0 && p.menu == Menu::Closed);
+    EXPECT_TRUE(p.search.empty());
+    EXPECT_FALSE(p.focused);
+    EXPECT_TRUE(p.capeTarget);
+    EXPECT_EQ(p.scroll, 0);
+    EXPECT_EQ(p.menu, Menu::Closed);
+}
+
+TEST(WardrobePanel, LookupsBelongToOneRequest) {
+    using namespace perlin::screen::wardrobe_ui;
+    Panel p;
     p.lookup = std::make_shared<Lookup>();
     auto first = p.lookup;
     p.pin = true;
     p.ready = true;
     p.ClearResult();
-    assert(!p.lookup && !p.ready && !p.pin);
+    EXPECT_FALSE(p.lookup);
+    EXPECT_FALSE(p.ready);
+    EXPECT_FALSE(p.pin);
     p.lookup = std::make_shared<Lookup>();
     first->finished.store(true);
-    assert(!p.lookup->finished.load());
+    EXPECT_FALSE(p.lookup->finished.load());
+}
+
+TEST(WardrobePanel, CapeThumbnail) {
+    using namespace perlin::screen::wardrobe_ui;
     std::vector<unsigned char> rgba(64 * 32 * 4);
     rgba[4 * 65] = 42;
     auto crop = CapeThumbnail(rgba, 64, 32);
-    assert(crop.width == 10 && crop.height == 16 && crop.pixels[0] == 42);
-    assert(CapeThumbnail({}, 64, 32).pixels.empty());
+    EXPECT_EQ(crop.width, 10);
+    EXPECT_EQ(crop.height, 16);
+    EXPECT_EQ(crop.pixels[0], 42);
+    EXPECT_TRUE(CapeThumbnail({}, 64, 32).pixels.empty());
 }

@@ -1,34 +1,33 @@
 #include "client/ui/draw/SceneView.hpp"
 #include "client/systems/text/McFont.hpp"
+#include <gtest/gtest.h>
 #include <cmath>
-#include <iostream>
 #include <vector>
 using namespace perlin::ui;
 using namespace perlin::ui::draw;
-struct Textures : TextureSource {
-    int scale = 1;
-    TexInfo Get(const std::string&) override {
-        return {1, 256, 256};
+namespace {
+    struct Textures : TextureSource {
+        int scale = 1;
+        TexInfo Get(const std::string&) override {
+            return {1, 256, 256};
+        }
+        int Device() const override {
+            return scale;
+        }
+    };
+    std::vector<perlin::UiVertex> geometry(SceneNode label, Textures& tex) {
+        Scene scene;
+        scene.theme = Theme::Hud;
+        scene.nodes.push_back(std::move(label));
+        Rendered render;
+        RenderScene(scene, {}, tex, 400, 200, render);
+        std::vector<perlin::UiVertex> out;
+        for (const auto& batch : render.batches)
+            out.insert(out.end(), batch.vertices.begin(), batch.vertices.end());
+        return out;
     }
-    int Device() const override {
-        return scale;
-    }
-};
-static bool approxEqual(float a, float b) {
-    return std::abs(a - b) < .0002f;
 }
-static std::vector<perlin::UiVertex> geometry(SceneNode label, Textures& tex) {
-    Scene scene;
-    scene.theme = Theme::Hud;
-    scene.nodes.push_back(std::move(label));
-    Rendered render;
-    RenderScene(scene, {}, tex, 400, 200, render);
-    std::vector<perlin::UiVertex> out;
-    for (const auto& batch : render.batches)
-        out.insert(out.end(), batch.vertices.begin(), batch.vertices.end());
-    return out;
-}
-int main() {
+TEST(UiFractionalText, GlyphsDoNotDependOnColorCodes) {
     McFont::Instance().UseBuiltin();
     Textures tex;
     for (int device = 1; device <= 4; ++device)
@@ -58,18 +57,15 @@ int main() {
                     n.runs.push_back(part);
                 }
                 auto split = geometry(n, tex);
-                if (joined.empty() || joined.size() != split.size()) {
-                    std::cerr << "glyph count mismatch\n";
-                    return 1;
+                ASSERT_FALSE(joined.empty()) << "glyph count mismatch";
+                ASSERT_EQ(joined.size(), split.size());
+                for (size_t i = 0; i < joined.size(); ++i) {
+                    ASSERT_NEAR(joined[i].x, split[i].x, .0002f)
+                        << "geometry depends on color segmentation: " << device << " " << size << " "
+                        << alignment << " vertex " << i;
+                    ASSERT_NEAR(joined[i].y, split[i].y, .0002f);
+                    ASSERT_NEAR(joined[i].u, split[i].u, .0002f);
+                    ASSERT_NEAR(joined[i].v, split[i].v, .0002f);
                 }
-                for (size_t i = 0; i < joined.size(); ++i)
-                    if (!approxEqual(joined[i].x, split[i].x) || !approxEqual(joined[i].y, split[i].y) ||
-                        !approxEqual(joined[i].u, split[i].u) || !approxEqual(joined[i].v, split[i].v)) {
-                        std::cerr << "geometry depends on color segmentation: " << device << " " << size
-                                  << " " << alignment << " vertex " << i << "\n";
-                        return 1;
-                    }
             }
-    std::cout
-        << "48 fractional text geometry comparisons passed (4 GUI scales x 4 font sizes x 3 alignments)\n";
 }
