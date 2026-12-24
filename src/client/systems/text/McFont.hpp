@@ -45,7 +45,7 @@ namespace perlin::ui {
         }
         bool AddTtf(const std::string& path);
 
-        void AddGlyphPage(uint32_t page, const std::vector<uint8_t>& rgba, int width, int height);
+        void AddGlyphPage(uint32_t page, std::vector<uint8_t> rgba, int width, int height);
         void ClearGlyphPages();
         void UnloadLevelResources();
         size_t TtfCount() const {

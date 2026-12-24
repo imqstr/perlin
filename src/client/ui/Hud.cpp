@@ -402,7 +402,7 @@ namespace perlin::ui {
         auto& font = McFont::Instance();
         font.ClearGlyphPages();
         for (auto& [page, t] : ready->glyphs)
-            font.AddGlyphPage(page, t.pixels, t.width, t.height);
+            font.AddGlyphPage(page, std::move(t.pixels), t.width, t.height);
         if (!ready->glyphs.empty())
             Log("ui", "glyph pages: {} loaded", ready->glyphs.size());
         cursorEmitter.Register("cursor_renderer", [this](const LNode& n, SceneWriter&) {

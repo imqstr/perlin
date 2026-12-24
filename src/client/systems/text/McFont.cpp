@@ -451,11 +451,11 @@ namespace perlin::ui {
     }
 #endif
 
-    void McFont::AddGlyphPage(uint32_t page, const std::vector<uint8_t>& rgba, int width, int height) {
+    void McFont::AddGlyphPage(uint32_t page, std::vector<uint8_t> rgba, int width, int height) {
         if (width < 16 || height < 16 ||
             rgba.size() < static_cast<size_t>(width) * static_cast<size_t>(height) * 4)
             return;
-        glyphPages[page] = {rgba, width, height};
+        glyphPages[page] = {std::move(rgba), width, height};
         for (uint32_t cp = page << 8; cp < ((page + 1) << 8); cp++)
             dyn.erase(cp);
         version++;
