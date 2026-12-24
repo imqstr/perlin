@@ -3,7 +3,7 @@
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/hand/HandMotion.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
-#include "support/TestData.hpp"
+#include "../support/TestData.hpp"
 #include "util/FileIo.hpp"
 #include "world/item/Items.hpp"
 

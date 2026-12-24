@@ -79,7 +79,7 @@ int main() {
             Digest(digest, visible);
             for (const auto& layer : armor) {
                 std::vector<glm::mat4> bones;
-                if (!worn.Skin(layer, pose, false, bones))
+                if (!worn.Skin(layer, pose, WornPose::Fit::Joints, bones))
                     return 3;
                 Digest(digest, bones);
             }

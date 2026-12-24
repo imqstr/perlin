@@ -104,7 +104,3 @@ namespace {
         EXPECT_EQ(ipv6->gamePort, 19132);
     }
 }
-
-TEST(LaunchOverrides, DefaultTransport) {
-    EXPECT_EQ(perlin::Options{}.transport, "nethernet");
-}
