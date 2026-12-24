@@ -34,3 +34,11 @@ foreach(source IN LISTS perlin_all_sources)
         set_source_files_properties("${source}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
     endif()
 endforeach()
+
+# These two replace parts of the client with stubs. lld may take a standard library function from any client
+# file, which brings the replaced parts back in as duplicates. The system linker searches in the given order.
+foreach(target IN ITEMS perlin_gpu_context_tests render_bench)
+    if(TARGET ${target})
+        set_target_properties(${target} PROPERTIES LINKER_TYPE SYSTEM)
+    endif()
+endforeach()
