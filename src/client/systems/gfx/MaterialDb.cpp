@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 #include "util/Log.hpp"
 
 namespace perlin::material {
@@ -294,10 +295,14 @@ namespace perlin::material {
             raws.push_back(std::move(raw));
         }
         docs.push_back(std::move(doc));
+        current = false;
     }
 
     void Db::Load(Mode newMode, const std::string& root) {
+        if (mode != newMode)
+            builtins.clear();
         mode = newMode;
+        current = false;
         docs.clear();
         raws.clear();
         rawIndex.clear();
@@ -407,9 +412,12 @@ namespace perlin::material {
     }
 
     void Db::Resolve() {
+        if (std::exchange(current, true))
+            return;
         resolved.clear();
         resolving.clear();
-        FillBuiltins();
+        if (builtins.empty())
+            FillBuiltins();
         for (const Raw& r : raws)
             ResolveOne(r.name);
     }
@@ -455,7 +463,6 @@ namespace perlin::material {
     }
 
     void Db::FillBuiltins() {
-        builtins.clear();
         for (const SourcePass& source : kSourcePasses) {
             Def d;
             d.name = std::string(source.family) + "." + source.pass;
@@ -897,7 +904,7 @@ namespace perlin::material {
         if (builtins.empty())
             FillBuiltins();
         for (const auto& [k, v] : builtins)
-            resolved.emplace(k, v);
+            resolved.try_emplace(k, v);
     }
 
     const Def* Db::Find(const std::string& name) const {

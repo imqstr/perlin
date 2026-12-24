@@ -122,6 +122,8 @@ namespace perlin::material {
         std::unordered_map<std::string, Def> resolved;
         std::unordered_map<std::string, Def> builtins;
         std::unordered_map<std::string, int> resolving;
+        // Nothing was added since the last Resolve.
+        bool current = false;
 
         void FillBuiltins();
         const Def* ResolveOne(const std::string& name);
