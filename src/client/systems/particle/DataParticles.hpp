@@ -134,7 +134,8 @@ namespace perlin::particle {
             bool lit = true;
             bool valid = false;
             float fixedRadius = -1.0f;
-            bool constantEmitter = false, constantMotion = false, constantAppearance = false;
+            bool constantEmitter = false, constantMotion = false, constantAppearance = false,
+                 constantSpawn = false;
         };
 
         struct Emitter {
@@ -208,5 +209,6 @@ namespace perlin::particle {
         std::vector<Particle> particles;
         uint64_t nextEmitter = 1;
         std::vector<size_t> ownerRemap;
+        molang::Scope spawnScope;
     };
 }

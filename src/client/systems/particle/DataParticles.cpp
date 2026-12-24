@@ -434,6 +434,10 @@ namespace perlin::particle {
         d.constantEmitter = d.curves.empty() && d.perUpdate.empty() && constant(d.activeTime) &&
                             constant(d.sleepTime) && constant(d.activation) && constant(d.expiration) &&
                             constant(d.instantCount) && constant(d.steadyRate) && constant(d.steadyMax);
+        d.constantSpawn = d.curves.empty() && allConstant(d.offset) && allConstant(d.halfDim) &&
+                          allConstant(d.normal) && constant(d.radius) && allConstant(d.dir) &&
+                          allConstant(d.speed) && constant(d.particleLife) && constant(d.spin) &&
+                          constant(d.spinRate);
         d.valid = true;
         defs[d.identifier] = std::move(d);
     }
@@ -842,8 +846,9 @@ namespace perlin::particle {
         p.origin = e.origin;
         for (float& i : p.random)
             i = static_cast<float>(Rand());
-        molang::Scope scope;
-        Prepare(scope, e, &p);
+        molang::Scope& scope = spawnScope;
+        if (!d.constantSpawn)
+            Prepare(scope, e, &p);
         glm::dvec3 offset(Num(d.offset[0], scope, 0), Num(d.offset[1], scope, 0), Num(d.offset[2], scope, 0));
         glm::dvec3 local(0.0);
         const auto unit = [&]() {
