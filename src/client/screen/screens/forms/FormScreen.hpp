@@ -149,7 +149,9 @@ namespace perlin::ui {
             return evalCache.Tree() ? ShortcutCommand(*evalCache.Tree(), "button.slot" + std::to_string(slot))
                                     : std::string();
         }
-        void BeginForm() {
+        // A form that takes the place of another one is there at once, without its entrance animation.
+        void BeginForm(bool replaces = false) {
+            skipEntrance = replaces;
             radioSelection.clear();
             cyclerPages.clear();
             lastBuildDigest = 0;
@@ -186,7 +188,7 @@ namespace perlin::ui {
         CyclerPages cyclerPages;
         std::string hoveredWidget;
         Vars widgetInput;
-        bool widgetPressed = false;
+        bool widgetPressed = false, skipEntrance = false;
         AnimHost anim;
         std::unordered_map<std::string, json::Value> animCache;
         std::chrono::steady_clock::time_point animStart = std::chrono::steady_clock::now();
@@ -242,6 +244,8 @@ namespace perlin::screen {
         std::chrono::steady_clock::time_point lastWarm, lastAnim;
         std::chrono::milliseconds animDelay{33};
         bool previewOpened = false, closing = false;
+        // A button often leads to another form. The answered one stays in view until then.
+        std::optional<std::chrono::steady_clock::time_point> answeredUntil;
 
         std::optional<ui::DduiScreen> ddui;
         uint64_t dduiRevision = UINT64_MAX;

@@ -614,8 +614,18 @@ namespace perlin::ui {
         const LNode* root;
         {
             frame::ProfileScope profile(frame::Profiler::FormLayout);
-            root = EvaluateTree(screen, data, services, evalCache, static_cast<float>(guiW),
-                                static_cast<float>(guiH));
+            const auto evaluate = [&] {
+                return EvaluateTree(screen, data, services, evalCache, static_cast<float>(guiW),
+                                    static_cast<float>(guiH));
+            };
+            root = evaluate();
+            if (std::exchange(skipEntrance, false))
+                if (const double rest = anim.TransitionRemaining("screen.entrance_push"); rest > 0) {
+                    animStart -= std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                        std::chrono::duration<double>(rest));
+                    anim.now += rest;
+                    root = evaluate();
+                }
         }
         if (!root) {
             Log("form", "evaluate failed for '{}'", form.title);

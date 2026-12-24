@@ -10,6 +10,7 @@
 #include "client/screen/screens/connection/LoadingController.hpp"
 #include "client/screen/screens/forms/FormScreen.hpp"
 #include "client/ui/TenFont.hpp"
+#include "HandlerChecks.hpp"
 #include "SelfTestGlobals.hpp"
 #include "TestEnvironment.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <fstream>
 #include <memory>
+#include <thread>
 
 namespace {
     using namespace perlin;
@@ -307,6 +309,62 @@ namespace perlin::test {
             << "custom form factory passes title and submit text to the pack's labels";
         EXPECT_TRUE(ui::SceneHasText(scene, "Server title"));
         EXPECT_TRUE(ui::SceneHasText(scene, "Send report"));
+    }
+
+    TEST(ConnectionControllers, AnsweredFormStaysInViewUntilTheNextOne) {
+        auto bedrock = std::make_unique<bedrock::GameSession>();
+        bedrock->BeginReplayMode("forms", 7, kBedrockProtocol);
+        WorldRig r(std::move(bedrock));
+        const auto update = [&] {
+            screen::Frame frame{r.hud, r.session.get(), 640, 480};
+            r.form.Update(frame);
+        };
+        const auto ask = [&](uint32_t id, const std::string& title) {
+            proto::ModalFormRequestPacket packet;
+            packet.formId = id;
+            packet.data =
+                R"({"type":"form","title":")" + title + R"(","content":"","buttons":[{"text":"Go"}]})";
+            handler::Inject(*r.session, packet);
+            update();
+        };
+        const auto wait = [](int ms) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        };
+        const auto answer = [&] {
+            wait(210); // a form ignores the click that opened it
+            for (int y = 0; y < 480; y += 4) {
+                r.input.OnMouseMove(320, static_cast<float>(y));
+                update();
+                if (r.hud.Overlay().OverlayHover().starts_with("b:"))
+                    break;
+            }
+            r.input.OnMouseDown(Mouse::Left);
+            update();
+            r.input.OnMouseUp(Mouse::Left);
+            update();
+        };
+
+        ask(1, "One");
+        ASSERT_TRUE(r.form.IsOpen());
+        answer();
+        EXPECT_TRUE(r.ShowsAScreen()) << "no frame of the game between two forms";
+        ask(2, "Two");
+        EXPECT_TRUE(r.ShowsAScreen());
+        EXPECT_EQ(r.form.model.title, "Two");
+
+        answer();
+        EXPECT_TRUE(r.form.IsOpen());
+        wait(120);
+        update();
+        EXPECT_FALSE(r.form.IsOpen()) << "the server had nothing more to ask";
+        EXPECT_FALSE(r.input.TextMode());
+
+        ask(3, "Three");
+        answer();
+        r.OpenInventory();
+        update();
+        EXPECT_FALSE(r.form.IsOpen());
+        EXPECT_TRUE(r.ShowsAScreen()) << "a container that follows a form keeps the screen and the pointer";
     }
 
     TEST(ConnectionControllers, InstalledUpdatesStayInTheBackground) {
