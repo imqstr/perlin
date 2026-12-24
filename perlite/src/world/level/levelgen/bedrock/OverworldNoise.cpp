@@ -1,5 +1,6 @@
 #include "world/level/levelgen/bedrock/OverworldNoise.hpp"
 
+#include <limits>
 #include <string>
 
 namespace perlin::server::bedrock {
@@ -48,6 +49,27 @@ namespace perlin::server::bedrock {
         const float x4 = Lerp(u, Gradient(P(ab + 1), x, y - 1.0f, z - 1.0f),
                               Gradient(P(bb + 1), x - 1.0f, y - 1.0f, z - 1.0f));
         return Lerp(w, Lerp(v, x1, x2), Lerp(v, x3, x4));
+    }
+
+    ImprovedNoise::Cell ImprovedNoise::CellAt(float x, float z, int cellX, int cellY, int cellZ) const {
+        const int a = P(cellX) + cellY;
+        const int b = P(cellX + 1) + cellY;
+        const int aa = P(a) + cellZ;
+        const int ab = P(a + 1) + cellZ;
+        const int ba = P(b) + cellZ;
+        const int bb = P(b + 1) + cellZ;
+        const auto side = [&](const int (&hashes)[4], float fromSide) {
+            Cell::Side out;
+            for (int i = 0; i < 4; i++) {
+                const float* d = kGradients[hashes[i] & 15];
+                out.along[i] = d[0] * fromSide;
+                out.slope[i] = d[1];
+                out.across[i] = d[2] * (i & 1 ? z - 1.0f : z);
+            }
+            return out;
+        };
+        return {side({P(aa), P(aa + 1), P(ab), P(ab + 1)}, x),
+                side({P(ba), P(ba + 1), P(bb), P(bb + 1)}, x - 1.0f)};
     }
 
     MultiOctaveNoise::MultiOctaveNoise(Xoroshiro& random, int firstOctave,
@@ -100,8 +122,69 @@ namespace perlin::server::bedrock {
           valueFactor(NormalValueFactor(amplitudes)) {}
 
     float NormalNoise::Value(float x, float y, float z) const {
-        constexpr float k = 1.0181268f;
+        constexpr float k = kSecondScale;
         return (first.Sample(x, y, z) + second.Sample(x * k, y * k, z * k)) * valueFactor;
+    }
+
+    NoiseColumn::NoiseColumn(const NormalNoise& noise)
+        : firstCount(noise.first.octaves.size()), valueFactor(noise.valueFactor) {
+        octaves.reserve(firstCount + noise.second.octaves.size());
+        for (const MultiOctaveNoise* half : {&noise.first, &noise.second})
+            for (const MultiOctaveNoise::Octave& source : half->octaves)
+                octaves.emplace_back().source = &source;
+    }
+
+    void NoiseColumn::Move(std::span<Octave> octaves, float x, float z) {
+        for (Octave& o : octaves) {
+            const ImprovedNoise& noise = o.source->noise;
+            const float fx = x * o.source->inputFactor + noise.origin[0];
+            const float fz = z * o.source->inputFactor + noise.origin[2];
+            const float floorX = std::floor(fx), floorZ = std::floor(fz);
+            o.x = fx - floorX;
+            o.z = fz - floorZ;
+            o.fadeX = Fade(o.x);
+            o.fadeZ = Fade(o.z);
+            o.cellX = SatCast(floorX);
+            o.cellZ = SatCast(floorZ);
+            o.floorY = std::numeric_limits<float>::quiet_NaN();
+        }
+    }
+
+    void NoiseColumn::MoveTo(float x, float z) {
+        constexpr float k = NormalNoise::kSecondScale;
+        const std::span<Octave> all(octaves);
+        Move(all.first(firstCount), x, z);
+        Move(all.subspan(firstCount), x * k, z * k);
+    }
+
+    float NoiseColumn::Sum(std::span<Octave> octaves, float y) {
+        float sum = 0.0f;
+        for (Octave& o : octaves) {
+            const ImprovedNoise& noise = o.source->noise;
+            const float fy = y * o.source->inputFactor + noise.origin[1];
+            const float floorY = std::floor(fy);
+            if (floorY != o.floorY) {
+                o.cell = noise.CellAt(o.x, o.z, o.cellX, SatCast(floorY), o.cellZ);
+                o.floorY = floorY;
+            }
+            const float low = fy - floorY, high = low - 1.0f;
+            const float heights[4] = {low, low, high, high};
+            const auto& [west, east] = o.cell;
+            float edges[4];
+            for (int i = 0; i < 4; i++)
+                edges[i] = Lerp(o.fadeX, west.along[i] + west.slope[i] * heights[i] + west.across[i],
+                                east.along[i] + east.slope[i] * heights[i] + east.across[i]);
+            const float fadeY = Fade(low);
+            sum += Lerp(o.fadeZ, Lerp(fadeY, edges[0], edges[2]), Lerp(fadeY, edges[1], edges[3])) *
+                   o.source->valueFactor;
+        }
+        return sum;
+    }
+
+    float NoiseColumn::Value(float y) {
+        constexpr float k = NormalNoise::kSecondScale;
+        const std::span<Octave> all(octaves);
+        return (Sum(all.first(firstCount), y) + Sum(all.subspan(firstCount), y * k)) * valueFactor;
     }
 
     LegacyBlendedNoise::Level::Level(Xoroshiro& random) {

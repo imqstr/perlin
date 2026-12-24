@@ -25,8 +25,17 @@ namespace perlin::server::bedrock {
 
     class ImprovedNoise {
     public:
+        // The corners of one cell for all heights in it, on its west and its east side: north and south at the
+        // bottom, then at the top. One adds up to along + slope * y + across.
+        struct Cell {
+            struct Side {
+                float along[4], slope[4], across[4];
+            };
+            Side west, east;
+        };
         explicit ImprovedNoise(Xoroshiro& random);
         float SampleCell(float x, float y, float z, int cellX, int cellY, int cellZ) const;
+        Cell CellAt(float x, float z, int cellX, int cellY, int cellZ) const;
         std::array<float, 3> origin;
 
     private:
@@ -42,6 +51,7 @@ namespace perlin::server::bedrock {
         float Sample(float x, float y, float z) const;
 
     private:
+        friend class NoiseColumn;
         struct Octave {
             ImprovedNoise noise;
             float inputFactor;
@@ -58,7 +68,31 @@ namespace perlin::server::bedrock {
         float Value(float x, float y, float z) const;
 
     private:
+        friend class NoiseColumn;
+        static constexpr float kSecondScale = 1.0181268f;
         MultiOctaveNoise first, second;
+        float valueFactor;
+    };
+
+    // A normal noise at one x and z after the other. Heights that share a noise cell share its corners.
+    class NoiseColumn {
+    public:
+        explicit NoiseColumn(const NormalNoise& noise);
+        void MoveTo(float x, float z);
+        float Value(float y);
+
+    private:
+        struct Octave {
+            const MultiOctaveNoise::Octave* source;
+            float x, z, fadeX, fadeZ;
+            int cellX, cellZ;
+            float floorY; // of the corners, NaN when there are none yet
+            ImprovedNoise::Cell cell;
+        };
+        static void Move(std::span<Octave> octaves, float x, float z);
+        static float Sum(std::span<Octave> octaves, float y);
+        std::vector<Octave> octaves;
+        size_t firstCount;
         float valueFactor;
     };
 

@@ -78,13 +78,20 @@ namespace perlin::server::bedrock {
         std::array<const Corner*, 25> columns;
     };
 
-    class BufferNoises {
-    public:
+    struct BufferNoises {
         explicit BufferNoises(const PositionalFactory& factory);
-        Corner At(float density, float x, float y, float z) const;
+        NormalNoise noodle, noodleThickness, noodleRidgeA, noodleRidgeB, veininess, veinA, veinB;
+    };
+
+    // The corners at one x and z after the other.
+    class BufferColumn {
+    public:
+        explicit BufferColumn(const BufferNoises& noises);
+        void MoveTo(float x, float z);
+        Corner At(float density, float y);
 
     private:
-        NormalNoise noodle, noodleThickness, noodleRidgeA, noodleRidgeB, veininess, veinA, veinB;
+        NoiseColumn noodle, noodleThickness, noodleRidgeA, noodleRidgeB, veininess, veinA, veinB;
     };
 
     CornerColumns MakeCornerColumns(const BedrockTerrain& terrain, const BufferNoises& noises, int chunkX,

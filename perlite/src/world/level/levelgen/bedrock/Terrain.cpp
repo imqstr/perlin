@@ -70,70 +70,108 @@ namespace perlin::server::bedrock {
           caveLayer(Make(f, "cave_layer", -8, {1.0})),
           caveCheese(Make(f, "cave_cheese", -8, {0.5, 1.0, 2.0, 1.0, 2.0, 1.0, 0.0, 2.0, 0.0})) {}
 
-    float CaveNoises::Density(float x, float y, float z, float density) const {
+    CaveColumn::CaveColumn(const CaveNoises& n)
+        : pillar(n.pillar), pillarRareness(n.pillarRareness), pillarThickness(n.pillarThickness),
+          spaghetti2dElevation(n.spaghetti2dElevation), spaghetti2dModulator(n.spaghetti2dModulator),
+          spaghetti2dThickness(n.spaghetti2dThickness), spaghetti3dRarity(n.spaghetti3dRarity),
+          spaghetti3dThickness(n.spaghetti3dThickness), spaghettiRoughness(n.spaghettiRoughness),
+          spaghettiRoughnessModulator(n.spaghettiRoughnessModulator), caveEntrance(n.caveEntrance),
+          caveLayer(n.caveLayer), caveCheese(n.caveCheese), spaghetti2d(n.spaghetti2d),
+          spaghetti3d1(n.spaghetti3d1), spaghetti3d2(n.spaghetti3d2) {}
+
+    void CaveColumn::MoveTo(float x, float z) {
+        for (NoiseColumn* noise :
+             {&pillarRareness, &pillarThickness, &spaghetti2dElevation, &spaghetti3dThickness,
+              &spaghettiRoughness, &spaghettiRoughnessModulator, &caveLayer, &caveCheese})
+            noise->MoveTo(x, z);
+        for (NoiseColumn* noise : {&spaghetti2dModulator, &spaghetti2dThickness, &spaghetti3dRarity})
+            noise->MoveTo(x + x, z + z);
+        for (Stretched* noise : {&spaghetti2d, &spaghetti3d1, &spaghetti3d2})
+            noise->MoveTo(x, z);
+        caveEntrance.MoveTo(x * 0.75f, z * 0.75f);
+        pillar.MoveTo(x * 25.0f, z * 25.0f);
+        elevation.reset();
+    }
+
+    void CaveColumn::Stretched::MoveTo(float toX, float toZ) {
+        x = toX;
+        z = toZ;
+        stretch.reset();
+    }
+
+    float CaveColumn::Stretched::Value(float inverse, float y) {
+        if (stretch != inverse) {
+            column.MoveTo(x * inverse, z * inverse);
+            stretch = inverse;
+        }
+        return column.Value(y * inverse);
+    }
+
+    float CaveColumn::Density(float y, float density) {
         if (density < -150.0f)
             return density;
-        const float roughness = Roughness(x, y, z);
-        const float tunnels = Min(Spaghetti3d(x, y, z) + roughness, Entrance(x, y, z));
+        const float roughness = Roughness(y);
+        const float tunnels = Min(Spaghetti3d(y) + roughness, Entrance(y));
         if (density < 200.0f)
             return Min(tunnels * kCaveBoost * 5.0f, density);
-        const float cheese = Cheese(x, y, z, density);
-        const float caves = Min(cheese, Min(tunnels, roughness + Spaghetti2d(x, y, z)));
-        return Max(caves, Pillar(x, y, z)) * kCaveBoost;
+        const float cheese = Cheese(y, density);
+        const float caves = Min(cheese, Min(tunnels, roughness + Spaghetti2d(y)));
+        return Max(caves, Pillar(y)) * kCaveBoost;
     }
 
-    float CaveNoises::Roughness(float x, float y, float z) const {
-        const float modulator = HalfShift(spaghettiRoughnessModulator.Value(x, y, z)) * 0.1f + 0.0f;
-        return (0.4f - std::fabs(spaghettiRoughness.Value(x, y, z))) * modulator;
+    float CaveColumn::Roughness(float y) {
+        const float modulator = HalfShift(spaghettiRoughnessModulator.Value(y)) * 0.1f + 0.0f;
+        return (0.4f - std::fabs(spaghettiRoughness.Value(y))) * modulator;
     }
 
-    float CaveNoises::Spaghetti3d(float x, float y, float z) const {
-        const float rarity = spaghetti3dRarity.Value(x + x, y, z + z);
+    float CaveColumn::Spaghetti3d(float y) {
+        const float rarity = spaghetti3dRarity.Value(y);
         const float scale = rarity < -0.5f ? 0.75f : rarity < 0.0f ? 1.0f : rarity < 0.5f ? 1.5f : 2.0f;
-        const float thickness = HalfShift(spaghetti3dThickness.Value(x, y, z)) * 0.023000002f + 0.065f;
+        const float thickness = HalfShift(spaghetti3dThickness.Value(y)) * 0.023000002f + 0.065f;
         const float inverse = 1.0f / scale;
-        const float first = spaghetti3d1.Value(x * inverse, y * inverse, z * inverse);
-        const float second = spaghetti3d2.Value(x * inverse, y * inverse, z * inverse);
+        const float first = spaghetti3d1.Value(inverse, y);
+        const float second = spaghetti3d2.Value(inverse, y);
         return ClampUnit(Max(std::fabs(first * scale) - thickness, std::fabs(second * scale) - thickness));
     }
 
-    float CaveNoises::Entrance(float x, float y, float z) const {
-        const float noise = caveEntrance.Value(x * 0.75f, y * 0.5f, z * 0.75f) + 0.37f;
+    float CaveColumn::Entrance(float y) {
+        const float noise = caveEntrance.Value(y * 0.5f) + 0.37f;
         const float height = (10.0f + y) / 40.0f;
         return noise + FadeOut(height, 0.3f);
     }
 
-    float CaveNoises::Cheese(float x, float y, float z, float density) const {
-        const float noise = ClampUnit(caveCheese.Value(x, 0.6666667f * y, z) + 0.27f);
+    float CaveColumn::Cheese(float y, float density) {
+        const float noise = ClampUnit(caveCheese.Value(0.6666667f * y) + 0.27f);
         const float fade = (density + -200.0f) * 1.28f;
-        const float layer = caveLayer.Value(x, 8.0f * y, z);
+        const float layer = caveLayer.Value(8.0f * y);
         return noise + FadeOut(fade, 0.5f) + layer * layer * 4.0f;
     }
 
-    float CaveNoises::Spaghetti2d(float x, float y, float z) const {
-        const float rarity = spaghetti2dModulator.Value(x + x, y, z + z);
+    float CaveColumn::Spaghetti2d(float y) {
+        const float rarity = spaghetti2dModulator.Value(y);
         const float scale = rarity < -0.75f  ? 0.5f
                             : rarity < -0.5f ? 0.75f
                             : rarity < 0.5f  ? 1.0f
                             : rarity < 0.75f ? 2.0f
                                              : 3.0f;
-        const float thicknessNoise = spaghetti2dThickness.Value(x + x, y, z + z);
+        const float thicknessNoise = spaghetti2dThickness.Value(y);
         const float inverse = 1.0f / scale;
-        const float sheet = spaghetti2d.Value(x * inverse, y * inverse, z * inverse);
-        const float elevationNoise = spaghetti2dElevation.Value(x, 0.0f, z);
-        const float elevation = std::fabs(kMinCellY + -kElevationMax) > 1.1920929e-07f
-                                    ? kMinCellY + (kElevationMax - kMinCellY) * HalfShift(elevationNoise)
-                                    : kMinCellY;
+        const float sheet = spaghetti2d.Value(inverse, y);
+        if (!elevation)
+            elevation =
+                std::fabs(kMinCellY + -kElevationMax) > 1.1920929e-07f
+                    ? kMinCellY + (kElevationMax - kMinCellY) * HalfShift(spaghetti2dElevation.Value(0.0f))
+                    : kMinCellY;
         const float thickness = HalfShift(thicknessNoise) * 0.6999999f + 0.6f;
         const float ridge = std::fabs(scale * sheet) + -0.083f * thickness;
-        const float offset = std::fabs(-0.125f * y + elevation) - thickness;
+        const float offset = std::fabs(-0.125f * y + *elevation) - thickness;
         return ClampUnit(Max(offset * offset * offset, ridge));
     }
 
-    float CaveNoises::Pillar(float x, float y, float z) const {
-        const float rareness = HalfShift(pillarRareness.Value(x, y, z)) * 2.0f + 0.0f;
-        const float thickness = std::pow(HalfShift(pillarThickness.Value(x, y, z)) * 1.1f + 0.0f, 3.0f);
-        const float value = (pillar.Value(x * 25.0f, y * 0.3f, z * 25.0f) * 2.0f - rareness) * thickness;
+    float CaveColumn::Pillar(float y) {
+        const float rareness = HalfShift(pillarRareness.Value(y)) * 2.0f + 0.0f;
+        const float thickness = std::pow(HalfShift(pillarThickness.Value(y)) * 1.1f + 0.0f, 3.0f);
+        const float value = (pillar.Value(y * 0.3f) * 2.0f - rareness) * thickness;
         return value > 0.03f ? value : std::numeric_limits<float>::lowest();
     }
 
@@ -227,6 +265,7 @@ namespace perlin::server::bedrock {
         const std::array<float, 3> position{static_cast<float>(chunkX * kCellWidth), static_cast<float>(divY),
                                             static_cast<float>(chunkZ * kCellWidth)};
         blended.Fill(buffers, position, levels);
+        CaveColumn caveColumn(caves);
         out.clear();
         out.reserve(static_cast<size_t>(kGridColumns * kGridColumns * levels));
         size_t index = 0;
@@ -235,6 +274,7 @@ namespace perlin::server::bedrock {
                 const int quartX = chunkX * kCellWidth + cx;
                 const int quartZ = chunkZ * kCellWidth + cz;
                 const Shape shape = ColumnShape(quartX, quartZ);
+                caveColumn.MoveTo(static_cast<float>(quartX * 4), static_cast<float>(quartZ * 4));
                 for (int cy = 0; cy < levels; cy++) {
                     const int y = minY + kCellHeight * cy;
                     const float minimum = buffers.minLimit[index] * 0.001953125f;
@@ -251,8 +291,7 @@ namespace perlin::server::bedrock {
                         shape.factor;
                     base *= base > 0.0f ? 4.0f : 1.0f;
                     float density = base + blendedValue;
-                    density = caves.Density(static_cast<float>(quartX * 4), static_cast<float>(y),
-                                            static_cast<float>(quartZ * 4), density);
+                    density = caveColumn.Density(static_cast<float>(y), density);
                     const float top = static_cast<float>(CellsY() - 8 - cy) * 0.5f;
                     density = 0.0f > top   ? kSlideTopFloor
                               : top > 1.0f ? density

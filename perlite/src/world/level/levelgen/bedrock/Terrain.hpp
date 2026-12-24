@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace perlin::server::bedrock {
@@ -29,22 +30,45 @@ namespace perlin::server::bedrock {
         ClimatePoint Point(int y) const;
     };
 
-    class CaveNoises {
-    public:
+    struct CaveNoises {
         explicit CaveNoises(const PositionalFactory& factory);
-        float Density(float x, float y, float z, float density) const;
-
-    private:
-        float Roughness(float x, float y, float z) const;
-        float Spaghetti3d(float x, float y, float z) const;
-        float Entrance(float x, float y, float z) const;
-        float Cheese(float x, float y, float z, float density) const;
-        float Spaghetti2d(float x, float y, float z) const;
-        float Pillar(float x, float y, float z) const;
         NormalNoise pillar, pillarRareness, pillarThickness, spaghetti2d, spaghetti2dElevation,
             spaghetti2dModulator, spaghetti2dThickness, spaghetti3d1, spaghetti3d2, spaghetti3dRarity,
             spaghetti3dThickness, spaghettiRoughness, spaghettiRoughnessModulator, caveEntrance, caveLayer,
             caveCheese;
+    };
+
+    // The caves at one x and z after the other.
+    class CaveColumn {
+    public:
+        explicit CaveColumn(const CaveNoises& noises);
+        void MoveTo(float x, float z);
+        float Density(float y, float density);
+
+    private:
+        // A noise that is stretched by a factor that depends on the height.
+        class Stretched {
+        public:
+            explicit Stretched(const NormalNoise& noise) : column(noise) {}
+            void MoveTo(float x, float z);
+            float Value(float inverse, float y);
+
+        private:
+            NoiseColumn column;
+            float x = 0, z = 0;
+            std::optional<float> stretch;
+        };
+        float Roughness(float y);
+        float Spaghetti3d(float y);
+        float Entrance(float y);
+        float Cheese(float y, float density);
+        float Spaghetti2d(float y);
+        float Pillar(float y);
+        NoiseColumn pillar, pillarRareness, pillarThickness, spaghetti2dElevation, spaghetti2dModulator,
+            spaghetti2dThickness, spaghetti3dRarity, spaghetti3dThickness, spaghettiRoughness,
+            spaghettiRoughnessModulator, caveEntrance, caveLayer, caveCheese;
+        Stretched spaghetti2d, spaghetti3d1, spaghetti3d2;
+        std::optional<float> elevation; // of the flat tunnels, the same at every height
     };
 
     inline constexpr int kSurfaceNotFound = 0x7fff;

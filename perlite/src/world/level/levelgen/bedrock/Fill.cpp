@@ -66,19 +66,36 @@ namespace perlin::server::bedrock {
           veininess(Make(f, "ore_veininess", -8)), veinA(Make(f, "ore_vein_a", -7)),
           veinB(Make(f, "ore_vein_b", -7)) {}
 
-    Corner BufferNoises::At(float density, float x, float y, float z) const {
+    BufferColumn::BufferColumn(const BufferNoises& n)
+        : noodle(n.noodle), noodleThickness(n.noodleThickness), noodleRidgeA(n.noodleRidgeA),
+          noodleRidgeB(n.noodleRidgeB), veininess(n.veininess), veinA(n.veinA), veinB(n.veinB) {}
+
+    namespace {
+        constexpr float kRidgeScale = 2.6666667f, kVeinScale = 4.0f, kVeininessScale = 1.5f;
+    }
+
+    void BufferColumn::MoveTo(float x, float z) {
+        noodle.MoveTo(x, z);
+        noodleThickness.MoveTo(x, z);
+        noodleRidgeA.MoveTo(x * kRidgeScale, z * kRidgeScale);
+        noodleRidgeB.MoveTo(x * kRidgeScale, z * kRidgeScale);
+        veininess.MoveTo(x * kVeininessScale, z * kVeininessScale);
+        veinA.MoveTo(x * kVeinScale, z * kVeinScale);
+        veinB.MoveTo(x * kVeinScale, z * kVeinScale);
+    }
+
+    Corner BufferColumn::At(float density, float y) {
         Corner c;
         c.main = density;
         if (density < -150.0f)
             return c;
-        constexpr float ridge = 2.6666667f, vein = 4.0f, veininessScale = 1.5f;
-        c.noodle = ClampUnit(noodle.Value(x, y, z));
-        c.noodleThickness = ClampUnit(noodleThickness.Value(x, y, z));
-        c.noodleRidgeA = ClampUnit(noodleRidgeA.Value(x * ridge, y * ridge, z * ridge));
-        c.noodleRidgeB = ClampUnit(noodleRidgeB.Value(x * ridge, y * ridge, z * ridge));
-        c.veinToggle = ClampUnit(veininess.Value(x * veininessScale, y * veininessScale, z * veininessScale));
-        c.veinA = ClampUnit(veinA.Value(x * vein, y * vein, z * vein));
-        c.veinB = ClampUnit(veinB.Value(x * vein, y * vein, z * vein));
+        c.noodle = ClampUnit(noodle.Value(y));
+        c.noodleThickness = ClampUnit(noodleThickness.Value(y));
+        c.noodleRidgeA = ClampUnit(noodleRidgeA.Value(y * kRidgeScale));
+        c.noodleRidgeB = ClampUnit(noodleRidgeB.Value(y * kRidgeScale));
+        c.veinToggle = ClampUnit(veininess.Value(y * kVeininessScale));
+        c.veinA = ClampUnit(veinA.Value(y * kVeinScale));
+        c.veinB = ClampUnit(veinB.Value(y * kVeinScale));
         return c;
     }
 
@@ -95,15 +112,16 @@ namespace perlin::server::bedrock {
         unsampled.main = -10.0f;
         out.corners.assign(static_cast<size_t>(16 * levels), unsampled);
         terrain.DensityCorners(chunkX, chunkZ, buffers, densities);
+        BufferColumn noiseColumn(noises);
         for (int cz = 0; cz < 4; cz++)
             for (int cx = 0; cx < 4; cx++) {
                 Corner* column = out.corners.data() + static_cast<size_t>((cz * 4 + cx) * levels);
                 const size_t source = static_cast<size_t>((cx * kGridColumns + cz) * noiseLevels);
-                const float x = static_cast<float>(chunkX * 16 + cx * kCellWidth);
-                const float z = static_cast<float>(chunkZ * 16 + cz * kCellWidth);
+                noiseColumn.MoveTo(static_cast<float>(chunkX * 16 + cx * kCellWidth),
+                                   static_cast<float>(chunkZ * 16 + cz * kCellWidth));
                 for (int cy = 0; cy < noiseLevels; cy++) {
                     const float y = static_cast<float>(minY + cy * kCellHeight);
-                    column[cy] = noises.At(densities[source + static_cast<size_t>(cy)], x, y, z);
+                    column[cy] = noiseColumn.At(densities[source + static_cast<size_t>(cy)], y);
                 }
             }
         return out;
