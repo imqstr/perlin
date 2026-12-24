@@ -458,7 +458,7 @@ namespace perlin::entity {
     void EntityRenderer::DrawNametags(const FrameIn& in) {
         if (tags.empty() || !renderer)
             return;
-        ui::SyncFontTexture(*renderer, font, fontSync, false);
+        ui::SyncFontTexture(*renderer, font, fontSync);
         fontTexture = fontSync.handle;
         if (!fontTexture)
             return;

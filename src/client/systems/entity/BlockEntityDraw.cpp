@@ -383,7 +383,7 @@ namespace perlin::entity {
             return;
         if (uiAssets.VanillaRoot().empty())
             return;
-        ui::SyncFontTexture(*renderer, font, fontSync, false);
+        ui::SyncFontTexture(*renderer, font, fontSync);
         fontTexture = fontSync.handle;
         const bool packLit = renderer->JavaPackDrawing();
         BlockEntityScene scene;

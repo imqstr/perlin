@@ -1,7 +1,6 @@
 #include "client/systems/input/TouchControls.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/hud/ButtonPalette.hpp"
-#include "client/systems/text/FontTexture.hpp"
 #include "client/systems/input/TouchLayout.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/text/McFont.hpp"
@@ -334,6 +333,22 @@ namespace perlin {
             m.Quad(cx - r, cy - r, cx + r, cy + r, u0, 0.0f, u1, 1.0f, color);
         }
 
+        std::vector<uint8_t> LabelPixels(const ui::McFont& font, int width, int height) {
+            std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+            for (int y = 0; y < height; y++) {
+                const uint8_t* src =
+                    font.Atlas().data() + static_cast<size_t>(y) * static_cast<size_t>(font.AtlasWidth()) * 4;
+                uint8_t* dst = pixels.data() + static_cast<size_t>(y) * width * 4;
+                for (int i = 0; i < width * 4; i += 4) {
+                    const unsigned alpha = src[i + 3];
+                    for (int channel = 0; channel < 3; channel++)
+                        dst[i + channel] = static_cast<uint8_t>((src[i + channel] * alpha + 127) / 255);
+                    dst[i + 3] = static_cast<uint8_t>(alpha);
+                }
+            }
+            return pixels;
+        }
+
         std::vector<uint8_t> DiscPixels() {
             std::vector<uint8_t> pixels(static_cast<size_t>(kDiscTile) * 2 * kDiscTile * 4, 0);
             for (int y = 0; y < kDiscTile; y++) {
@@ -433,6 +448,43 @@ namespace perlin {
         }
     }
 
+    void TouchControls::SyncLabels(RenderContext& renderer, const ui::McFont& font,
+                                   std::vector<UiVertex>& text) {
+        if (text.empty())
+            return;
+        float right = 0.0f, bottom = 0.0f;
+        for (const UiVertex& vertex : text) {
+            right = std::max(right, vertex.u);
+            bottom = std::max(bottom, vertex.v);
+        }
+        // Halving the atlas keeps the scaled texture coordinates exact.
+        const auto corner = [](int size, float used) {
+            const float texels = used * static_cast<float>(size);
+            while (size % 2 == 0 && texels < static_cast<float>(size / 2))
+                size /= 2;
+            return size;
+        };
+        const int w = corner(font.AtlasWidth(), right), h = corner(font.AtlasHeight(), bottom);
+        if (!labels.handle || labels.version != font.Version() || labels.width != w || labels.height != h) {
+            if (labels.handle)
+                renderer.UiDestroyTexture(labels.handle);
+            labels = {renderer.UiCreateTexture(w, h, LabelPixels(font, w, h).data(), false), font.Version(),
+                      font.Revision(), w, h};
+        } else if (labels.revision != font.Revision()) {
+            int x = 0, y = 0, dirtyWidth = 0, dirtyHeight = 0;
+            if (!font.DirtySince(labels.revision, x, y, dirtyWidth, dirtyHeight) ||
+                (dirtyWidth > 0 && x < w && y < h))
+                renderer.UiUpdateTexture(labels.handle, 0, 0, w, h, LabelPixels(font, w, h).data(), w * 4);
+            labels.revision = font.Revision();
+        }
+        const float scaleU = static_cast<float>(font.AtlasWidth() / w);
+        const float scaleV = static_cast<float>(font.AtlasHeight() / h);
+        for (UiVertex& vertex : text) {
+            vertex.u *= scaleU;
+            vertex.v *= scaleV;
+        }
+    }
+
     void TouchControls::Draw(RenderContext& renderer, bool visible) {
         std::unique_lock lock(mutex);
         if ((!visible && !editing) || width <= 0 || height <= 0)
@@ -443,8 +495,6 @@ namespace perlin {
             discTexture = renderer.UiCreateTexture(kDiscTile * 2, kDiscTile, pixels.data(), true);
         }
         const ui::McFont& font = ui::McFont::Instance();
-        ui::SyncFontTexture(renderer, font, fontSync, true);
-        fontTexture = fontSync.handle;
 
         LoadSprites(renderer);
 
@@ -480,19 +530,9 @@ namespace perlin {
             }
         };
         const bool cacheable = !editing && (state.dpad || !stickActive);
-        const ButtonVisuals visuals{down,
-                                    dpadDir,
-                                    stickActive,
-                                    state.flying,
-                                    state.inWater,
-                                    state.riding,
-                                    themed,
-                                    ui::McFont::JavaMetrics(),
-                                    state.opacity,
-                                    discTexture,
-                                    fontTexture,
-                                    fontSync.version,
-                                    fontSync.revision};
+        const ButtonVisuals visuals{down,          dpadDir,      stickActive,    state.flying,
+                                    state.inWater, state.riding, themed,         ui::McFont::JavaMetrics(),
+                                    state.opacity, discTexture,  font.Version(), font.Revision()};
         if (cacheable && buttonsValid && buttonOwner == &renderer && visuals == renderedButtons) {
             lock.unlock();
             submitButtons();
@@ -882,7 +922,8 @@ namespace perlin {
                 batch.indices.push_back(first + index);
         }
         flush();
-        button(text, fontTexture);
+        SyncLabels(renderer, font, text.vertices);
+        button(text, labels.handle);
         const bool pending = buttonsValid;
         lock.unlock();
         if (pending)

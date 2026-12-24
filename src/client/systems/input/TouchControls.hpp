@@ -1,7 +1,6 @@
 #pragma once
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/bindings/TouchState.hpp"
-#include "client/systems/text/FontTexture.hpp"
 #include "client/systems/input/TouchLayout.hpp"
 #include "client/systems/input/TouchAtlas.hpp"
 
@@ -13,9 +12,14 @@
 #include <string>
 #include <vector>
 
+namespace perlin::ui {
+    class McFont;
+}
+
 namespace perlin {
     class Input;
     class RenderContext;
+    struct UiVertex;
 
     class TouchControls {
     public:
@@ -96,6 +100,7 @@ namespace perlin {
 
         void BuildLayout();
         void LoadSprites(RenderContext& renderer);
+        void SyncLabels(RenderContext& renderer, const ui::McFont& font, std::vector<UiVertex>& text);
         TouchPlace Place(const char* name) const;
         touchlayout::EditorTool EditorHit(float x, float y) const;
         void EditorPress(touchlayout::EditorTool tool);
@@ -147,7 +152,7 @@ namespace perlin {
         std::array<Binding, ButtonCount> pressedBinding{};
 
         std::vector<Sprite> sprites;
-        uint32_t discTexture = 0, fontTexture = 0, topTexture = 0, guiTexture = 0, guiSheetFull = 0;
+        uint32_t discTexture = 0, topTexture = 0, guiTexture = 0, guiSheetFull = 0;
         int guiSheetW = 256, guiSheetH = 256;
         int topW = 18, topH = 18;
         float dpadCell = 0, dpadPitch = 0;
@@ -162,14 +167,19 @@ namespace perlin {
         bool dpadSprint = false;
         bool stickSprint = false;
         void UpdateDpad(Input& input, float x, float y);
-        ui::FontTexture fontSync;
+        // The corner of the font atlas that holds the labels.
+        struct LabelTexture {
+            uint32_t handle = 0, version = 0, revision = 0;
+            int width = 0, height = 0;
+        };
+        LabelTexture labels;
 
         struct ButtonVisuals {
             std::array<bool, ButtonCount> pressed;
             int direction;
             bool stick, flying, inWater, riding, themed, javaFont;
             float opacity;
-            uint32_t disc, font, fontVersion, fontRevision;
+            uint32_t disc, fontVersion, fontRevision;
             bool operator==(const ButtonVisuals&) const = default;
         };
         struct ButtonDraw {
