@@ -343,6 +343,10 @@ namespace perlin {
             auto& motion = game.Movement();
             auto& loading = game.Loading();
 
+            if (loading.startGameSeen) {
+                loading.ResetSpawn();
+                loading.ResetPlacement();
+            }
             game.ServerUi().DropForms();
             palette.UseProtocol(game.Connection().Protocol());
             world.name = p.worldName;

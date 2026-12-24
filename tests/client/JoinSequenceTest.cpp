@@ -157,6 +157,11 @@ namespace {
                 }
         }
     };
+
+    constexpr auto kInput = proto::PlayerAuthInputPacket::kId;
+    constexpr auto kInitialized = proto::SetLocalPlayerAsInitializedPacket::kId;
+    constexpr auto kLoadingScreen = proto::ServerboundLoadingScreenPacket::kId;
+    constexpr auto kRadius = proto::RequestChunkRadiusPacket::kId;
 }
 
 namespace perlin::test {
@@ -197,9 +202,35 @@ namespace perlin::test {
         EXPECT_EQ(second.position.y, first.position.y) << "nobody falls before the world is there";
         EXPECT_EQ(second.playMode, proto::PlayerAuthInputPacketPlayMode::Normal);
 
+        join.wire.sent.clear();
         join.LoadTerrain();
         join.Tick();
-        EXPECT_EQ(join.wire.sent.back().As<proto::PlayerAuthInputPacket>().playMode,
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(3));
+        EXPECT_EQ(join.wire.sent[0].As<proto::SetLocalPlayerAsInitializedPacket>().runtimeEntityId, 7u);
+        EXPECT_EQ(join.wire.sent[1].As<proto::ServerboundLoadingScreenPacket>().type, 2);
+        EXPECT_EQ(join.wire.sent[2].As<proto::PlayerAuthInputPacket>().playMode,
                   proto::PlayerAuthInputPacketPlayMode::Screen);
+    }
+
+    TEST(JoinSequence, AnotherSpawnAndAnotherWorld) {
+        Join join;
+        join.wire.PlayerSpawn();
+        join.Tick();
+        join.LoadTerrain();
+        join.Tick();
+        join.wire.sent.clear();
+
+        join.wire.PlayerSpawn();
+        join.Tick(2);
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kInput, kInput))
+            << "a world is acknowledged once, however often the player spawns in it";
+
+        join.wire.StartGame();
+        join.Tick();
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kRadius, kLoadingScreen));
+        join.LoadTerrain();
+        join.wire.PlayerSpawn();
+        join.Tick(2);
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kInput, kInitialized, kLoadingScreen, kInput));
     }
 }

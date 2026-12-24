@@ -28,17 +28,16 @@ namespace perlin {
         // Some older proxies omit PlayerSpawn; tolerate that only after terrain actually exists.
         if (!game.Loading().spawnSeen && now - game.Loading().startGameAt <= std::chrono::seconds(8))
             return;
-        // The initial StartGame starts a loading screen. A subsequent
-        // PlayerSpawn on the same connection does not necessarily do so.
-        if (!game.Loading().repeatSpawn)
-            SendLoadingScreen(false);
         const bool publisher = ready == session::SpawnTerrain::Publisher;
         // The ACK carries only the runtime ID. A publisher fallback also needs
         // authoritative placement before the collision footprint can be checked.
         game.Loading().spawnPlacementNeedsPose = publisher;
         game.Loading().spawnPlacementPending = publisher || waitingForTerrain;
-        if (AcknowledgeSpawn()) {
-            game.Loading().repeatSpawn = false;
+        // Only the first PlayerSpawn after a StartGame is answered.
+        if (std::exchange(game.Loading().repeatSpawn, false)) {
+            game.Loading().initializedSent = true;
+        } else if (AcknowledgeSpawn()) {
+            SendLoadingScreen(false);
             if (publisher)
                 Log("bedrock",
                     "initialization ACK at streamed publisher column ({},{}); waiting for authoritative player placement",
