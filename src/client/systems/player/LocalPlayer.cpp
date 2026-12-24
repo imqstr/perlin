@@ -89,7 +89,6 @@ namespace perlin {
         tickTravelDistance = 0.0;
         correctionOffset = {};
         fov.Reset();
-        actors.remove<movement::JumpGait>(self);
         movement::resetBody(actors, self);
         state.x = pose.x;
         state.y = pose.y;

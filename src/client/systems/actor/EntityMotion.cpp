@@ -39,22 +39,9 @@ namespace perlin::entity {
         static void receive(entt::registry& world, entt::entity actor, const ActorPose& next,
                             EntityTracker::MoveKind kind, uint64_t ticks, bool forceCompletion,
                             bool onGround) {
-            Actor& e = world.get<Actor>(actor);
             auto& transform = world.get<Transform>(actor);
             auto& previous = world.get<PreviousTransform>(actor);
             auto& velocity = world.get<Velocity>(actor);
-            if (e.isPlayer && !world.all_of<JavaMotion>(actor)) {
-                // Some servers send only movement for sprint jumps. Compare wire positions
-                // before interpolation, so a delayed render frame cannot hide a landing.
-                if (onGround || kind != EntityTracker::MoveKind::Lerp || e.vehicleUid ||
-                    e.Has(flag::Riding | flag::Swimming | flag::Gliding | flag::SpinAttack))
-                    e.jumpGait = false;
-                else if (world.all_of<OnGround>(actor)) {
-                    const auto* server = world.try_get<ServerPose>(actor);
-                    const double rise = next.pos.y - (server ? server->pos.y : transform.pos.y);
-                    e.jumpGait = e.Has(flag::Sprinting) && rise > 0.025 && rise <= 1.5;
-                }
-            }
             world.emplace_or_replace<ServerPose>(actor, next);
             const bool ticked = world.all_of<Ticked>(actor);
             const glm::dvec3 jump = next.pos - transform.pos;

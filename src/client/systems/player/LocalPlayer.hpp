@@ -10,12 +10,12 @@
 #include "client/systems/player/component/shared/Flying.hpp"
 #include "client/systems/player/component/bedrock/GlideBoostRequest.hpp"
 #include "client/systems/player/component/shared/Gliding.hpp"
-#include "client/systems/player/component/bedrock/JumpGait.hpp"
 #include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/bedrock/RiptideRequest.hpp"
 #include "client/systems/player/component/bedrock/ScaffoldingContact.hpp"
 #include "client/systems/player/component/bedrock/SpinAttack.hpp"
 #include "client/systems/player/component/bedrock/SwimAmount.hpp"
+#include "client/systems/player/component/shared/JumpInput.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
 #include "client/systems/player/component/bedrock/PredictedTick.hpp"
 #include "client/systems/player/component/bedrock/vehicle/RiderInput.hpp"
@@ -89,7 +89,7 @@ namespace perlin {
             return teleportSerial;
         }
         bool JumpGait() const {
-            return actors.all_of<movement::JumpGait>(self) && !state.onGround && !Flying();
+            return actors.get<movement::JumpInput>(self).held && !Flying();
         }
         uint32_t JumpSerial() const {
             return jumpSerial;

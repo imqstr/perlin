@@ -235,44 +235,11 @@ namespace {
         jump.eventId = EntityEventPacketEventId::Jump;
         Inject(session, jump);
         entity::Entity actor;
-        EXPECT_TRUE(session.Entities().Find(8, actor))
-            << "a Bedrock jump event reaches the remote player gait";
+        EXPECT_TRUE(session.Entities().Find(8, actor)) << "a Bedrock jump event reaches the remote player";
         EXPECT_EQ(actor.jumpSerial, 1);
         Inject(session, jump);
         EXPECT_TRUE(session.Entities().Find(8, actor)) << "successive Bedrock jumps remain distinguishable";
         EXPECT_EQ(actor.jumpSerial, 2);
-
-        session.Entities().SetFlags(8, entity::flag::Sprinting);
-        MovePlayerPacket move;
-        move.runtimeId = 8;
-        move.mode = MovePlayerPacketMode::Normal;
-        for (int i = 0; i < 3; ++i) {
-            move.position = {float(i), 65.62f, 0};
-            move.onGround = true;
-            Inject(session, move);
-            EXPECT_TRUE(session.Entities().Find(8, actor)) << "landing ends the jump gait";
-            EXPECT_FALSE(actor.jumpGait);
-            move.position.y += 0.42f;
-            move.onGround = false;
-            Inject(session, move);
-            EXPECT_TRUE(session.Entities().Find(8, actor))
-                << "sprint takeoff is visible without a new jump event";
-            EXPECT_TRUE(actor.jumpGait);
-            EXPECT_EQ(actor.jumpSerial, 2);
-        }
-        move.onGround = true;
-        Inject(session, move);
-        move.onGround = false;
-        move.position.y -= 0.3f;
-        Inject(session, move);
-        EXPECT_TRUE(session.Entities().Find(8, actor)) << "running off a ledge is not a jump";
-        EXPECT_FALSE(actor.jumpGait);
-        move.mode = MovePlayerPacketMode::Teleport;
-        move.teleport.emplace();
-        move.position.y += 4;
-        Inject(session, move);
-        EXPECT_TRUE(session.Entities().Find(8, actor)) << "teleport clears inferred jump gait";
-        EXPECT_FALSE(actor.jumpGait);
     }
 
     TEST(HandlerDispatch, MobStatePackets) {

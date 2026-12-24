@@ -112,7 +112,7 @@ namespace perlin::entity {
 
     // Isolated to one view. Effects, input callbacks and draws stay in actor order.
     bool EntityRenderer::AdvanceView(const Entity& e, View& v, const FrameIn& in) const {
-        const float dt = std::clamp(in.dt, in.replay ? 0.0f : 0.001f, 0.25f);
+        const float dt = std::clamp(in.dt, in.replay || in.paused ? 0.0f : 0.001f, 0.25f);
         v.dt = dt;
         if (v.init && (in.time < v.now || in.time - v.now > 0.25)) {
             v.init = false;
@@ -240,9 +240,8 @@ namespace perlin::entity {
             if (fresh) {
                 v.tickPos = v.tickPosPrev = v.pos;
                 v.cloak = v.cloakPrev = v.pos;
-                v.bedrockWalk.Reset(e.jumpSerial);
-                v.walkSamplePos = v.pos;
-                v.lastFacing = v.bodyYaw = v.previousBodyYaw = facing;
+                v.gait.Reset(v.pos, facing);
+                v.lastFacing = facing;
             }
             v.limbAcc += dt;
             int ticks = 0;
@@ -258,23 +257,10 @@ namespace perlin::entity {
                 if (bedrockPlayer && dt > 0) {
                     const double fraction = std::clamp(1.0 - v.limbAcc / dt, 0.0, 1.0);
                     const auto position = glm::mix(v.lastPos, v.pos, fraction);
-                    const auto step =
-                        glm::vec2(position.x - v.walkSamplePos.x, position.z - v.walkSamplePos.z);
-                    const float horizontal = glm::length(step);
                     const float tickFacing = java::Turn(v.lastFacing, facing, static_cast<float>(fraction));
-                    v.previousBodyYaw = v.bodyYaw;
-                    if (horizontal <= 8.0f) {
-                        const bool swinging = e.isSelf ? in.ownAttackTime > 0 : v.remotePlayerSwing.anim > 0;
-                        v.bodyYaw = rider ? tickFacing
-                                          : bedrock::PlayerBodyYaw(v.bodyYaw, tickFacing, step, swinging);
-                        const float turn = math::WrapDegrees(v.bodyYaw - v.previousBodyYaw);
-                        v.bedrockWalk.Tick(e, horizontal, turn,
-                                           v.hurtTimer > 0 || e.hurtSerial != v.hurtSerial);
-                    } else {
-                        v.bedrockWalk.Reset(e.jumpSerial);
-                        v.bodyYaw = v.previousBodyYaw = tickFacing;
-                    }
-                    v.walkSamplePos = position;
+                    const bool swinging = e.isSelf ? in.ownAttackTime > 0 : v.remotePlayerSwing.anim > 0;
+                    v.gait.Tick(e, position, tickFacing, swinging,
+                                v.hurtTimer > 0 || e.hurtSerial != v.hurtSerial);
                 }
                 const glm::dvec3 moved = v.tickPos - v.tickPosPrev;
                 const float dist = static_cast<float>(std::sqrt(moved.x * moved.x + moved.z * moved.z));
@@ -304,7 +290,7 @@ namespace perlin::entity {
                     CapeTick ct;
                     ct.cloakX = static_cast<float>(v.cloak.x - v.tickPos.x);
                     ct.cloakZ = static_cast<float>(v.cloak.z - v.tickPos.z);
-                    ct.bodyYaw = nativeBody ? v.bodyYaw : v.yaw;
+                    ct.bodyYaw = nativeBody ? v.gait.BodyYaw(1) : v.yaw;
                     ct.yaw = v.headYaw;
                     ct.moveX = static_cast<float>(moved.x);
                     ct.moveY = static_cast<float>(moved.y);
@@ -325,7 +311,7 @@ namespace perlin::entity {
             const float p = static_cast<float>(v.limbAcc / 0.05);
             v.lastFacing = facing;
             if (nativeBody && !v.fp) {
-                v.yaw = java::Turn(v.previousBodyYaw, v.bodyYaw, p);
+                v.yaw = v.gait.BodyYaw(p);
                 if (dt > 0)
                     v.yawSpeed = math::WrapDegrees(v.yaw - prevYaw) / dt;
             }

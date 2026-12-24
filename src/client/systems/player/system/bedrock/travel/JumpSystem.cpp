@@ -23,7 +23,7 @@ namespace perlin::movement {
     }
 
     void climbScaffolding(
-        Query<ReadWrite<physics::State>, Read<JumpRequest>, Maybe<HeldByTeleport, JumpDelay>> actors,
+        Query<ReadWrite<physics::State>, Read<JumpRequest>, Maybe<Flying, HeldByTeleport, JumpDelay>> actors,
         Change<JumpDelay> delays, Change<JumpStarted> started) {
         started.clear();
         for (const auto [actor, state, request] : actors.each()) {
@@ -31,7 +31,7 @@ namespace perlin::movement {
                 continue;
             }
             state.vy = 0.15f;
-            if (!actors.hasAny<HeldByTeleport, JumpDelay>(actor)) {
+            if (!actors.hasAny<Flying, HeldByTeleport, JumpDelay>(actor)) {
                 started.put(actor);
             }
             delays.put(actor, kDelay);
@@ -66,7 +66,9 @@ namespace perlin::movement {
                 state.vy *= scale->jump;
             }
             delays.put(actor, kDelay);
-            started.put(actor);
+            if (!actors.has<Flying>(actor)) {
+                started.put(actor);
+            }
         }
     }
 }

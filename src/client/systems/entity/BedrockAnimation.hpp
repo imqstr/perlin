@@ -83,11 +83,12 @@ namespace perlin::entity::bedrock {
         float speed = 0;
     };
 
+    // Where the head points relative to the torso.
+    float LookYaw(const QueryContext& context);
     float PlayerBodyYaw(float body, float facing, glm::vec2 movement, bool swinging);
 
     class WalkCycle {
     public:
-        void Reset(uint32_t lastJump);
         void Tick(const Entity& entity, float horizontal, float bodyTurn, bool hurt);
         WalkSample Sample(float partialTick) const;
 
@@ -95,8 +96,26 @@ namespace perlin::entity::bedrock {
         float distance = 0;
         float speed = 0;
         float previousSpeed = 0;
-        uint32_t jumpSerial = 0;
-        int jumpWait = 0;
-        bool jumping = false;
+    };
+
+    // The torso and the stride of a player, which advance with the ticks of the game.
+    class PlayerGait {
+    public:
+        void Reset(glm::dvec3 at, float facing);
+        void Tick(const Entity& entity, glm::dvec3 at, float facing, bool swinging, bool hurt);
+        // Turns the torso at once.
+        void Face(float yaw) {
+            bodyYaw = previousBodyYaw = yaw;
+        }
+        float BodyYaw(float partialTick) const;
+        WalkSample Walk(float partialTick) const {
+            return walk.Sample(partialTick);
+        }
+
+    private:
+        WalkCycle walk;
+        glm::dvec3 position{0.0};
+        float bodyYaw = 0;
+        float previousBodyYaw = 0;
     };
 }

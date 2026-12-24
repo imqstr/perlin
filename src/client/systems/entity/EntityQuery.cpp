@@ -559,9 +559,13 @@ namespace perlin::entity {
                 return num(c.classic || e.javaEdition ? 0 : e.arrowShakeTicks);
             [[fallthrough]];
         case 6:
-            if (name == "target_x_rotation"sv)
-                return num(!e.javaEdition && e.type == "minecraft:arrow" ? -c.pitch : c.pitch);
-            if (name == "head_x_rotation"sv || name == "body_x_rotation"sv)
+            if (!e.javaEdition) {
+                if (name == "target_x_rotation"sv && e.type == "minecraft:arrow")
+                    return num(-c.pitch);
+                if (name == "target_y_rotation"sv)
+                    return num(std::clamp(math::WrapDegrees(c.headYaw - c.bodyYaw), -85.0f, 85.0f));
+            }
+            if (name == "target_x_rotation"sv || name == "head_x_rotation"sv || name == "body_x_rotation"sv)
                 return num(c.pitch);
             if (name == "eye_target_x_rotation"sv)
                 return num(WatchingEye(c).x);

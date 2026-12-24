@@ -29,7 +29,6 @@
 #include "client/systems/player/system/bedrock/travel/InsideBlockSystem.hpp"
 #include "client/systems/player/system/bedrock/decision/ItemUseSlowdownSystem.hpp"
 #include "client/systems/player/system/bedrock/travel/JumpDelaySystem.hpp"
-#include "client/systems/player/system/bedrock/travel/JumpGaitSystem.hpp"
 #include "client/systems/player/system/bedrock/travel/JumpSystem.hpp"
 #include "client/systems/player/system/bedrock/travel/JumpTriggerSystem.hpp"
 #include "client/systems/player/system/bedrock/travel/LandingSystem.hpp"
@@ -164,7 +163,6 @@ namespace perlin::movement {
 
             system<waitForTerrain>,
             system<seatPassengers>,
-            system<updateJumpGait>,
             system<freezeInPowderSnow>,
         };
 

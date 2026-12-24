@@ -322,7 +322,7 @@ TEST_F(BedrockAnimationTest, WalkCycleSpeed) {
     gait.Tick(walker, 0, bedrock::PlayerBodyYaw(0, 55, {0, 0}, false), false);
     EXPECT_NEAR(gait.Sample(1).speed, 0.075f, 0.0001f)
         << "turning in place uses the Bedrock torso's actual turn";
-    gait.Reset(0);
+    gait = {};
     gait.Tick(walker, 0.1f, 90, false);
     EXPECT_NEAR(gait.Sample(0).distance, 0, 0.0001f)
         << "walk speed and phase interpolate between Bedrock ticks and ignore turn while moving";
@@ -343,40 +343,20 @@ TEST_F(BedrockAnimationTest, WalkCycleSpeed) {
 TEST_F(BedrockAnimationTest, WalkCycleWhileJumpingAndRiding) {
     Entity walker;
     bedrock::WalkCycle gait;
-
-    gait.Reset(0);
-    walker.onGround = false;
     walker.jumpGait = true;
-    walker.jumpSerial = 1;
-    gait.Reset(walker.jumpSerial);
     gait.Tick(walker, 0.3f, 0, false);
-    EXPECT_NEAR(gait.Sample(1).speed, 0.14f, 0.0001f)
-        << "reopening the view mid-jump preserves the airborne gait";
-    for (int jump = 0; jump < 3; ++jump) {
-        walker.onGround = true;
-        gait.Tick(walker, 0.3f, 0, false);
-        const auto landing = gait.Sample(1);
-        walker.onGround = false;
-        gait.Tick(walker, 0.3f, 0, false);
-        EXPECT_NEAR(gait.Sample(0).speed, landing.speed, 0.0001f)
-            << "chained sprint jumps interpolate from landing without restarting the stride";
-        EXPECT_NEAR(gait.Sample(0).distance, landing.distance, 0.0001f);
-        EXPECT_NEAR(gait.Sample(1).speed, landing.speed * 0.6f + 0.14f, 0.0001f);
-    }
+    EXPECT_NEAR(gait.Sample(1).speed, 0.14f, 0.0001f) << "holding jump shortens the stride";
     walker.jumpGait = false;
-    walker.onGround = true;
-    gait.Reset(0);
-    gait.Tick(walker, 0.1f, 0, false);
     walker.onGround = false;
-    gait.Tick(walker, 0.2f, 0, false);
-    EXPECT_NEAR(gait.Sample(1).speed, 0.208f, 0.0001f)
-        << "a pending jump reduces the gait input once airborne";
+    gait.Tick(walker, 0.3f, 0, false);
+    EXPECT_NEAR(gait.Sample(1).speed, 0.484f, 0.0001f) << "in the air the stride is as long as on the ground";
     walker.onGround = true;
+    gait = {};
     gait.Tick(walker, 0.2f, 0, false);
-    EXPECT_NEAR(gait.Sample(1).speed, 0.4448f, 0.0001f) << "landing restores the grounded gait input";
+    EXPECT_NEAR(gait.Sample(1).speed, 0.32f, 0.0001f);
     walker.SetFlag(flag::Onfire);
     gait.Tick(walker, 0.2f, 0, true);
-    EXPECT_NEAR(gait.Sample(1).speed, 0.74688f, 0.0001f) << "fire and damage share the same gait boost";
+    EXPECT_NEAR(gait.Sample(1).speed, 0.672f, 0.0001f) << "fire and damage share the same gait boost";
     const float finalStep = gait.Sample(1).distance;
     walker.vehicleUid = 12;
     gait.Tick(walker, 0.2f, 90, false);

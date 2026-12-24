@@ -382,8 +382,7 @@ namespace perlin::test {
                 rig.input.OnKeyUp(key);
             const auto& packet = rig.Step();
             takeoffs += Has(packet, proto::InputData::StartJumping);
-            EXPECT_EQ(rig.player.JumpGait(), !rig.player.State().onGround)
-                << "sprint jump gait follows flight through repeated jump presses";
+            EXPECT_EQ(rig.player.JumpGait(), tick % 2 == 0) << "the stride shortens while the key is held";
         }
         EXPECT_GE(takeoffs, 2) << "only real takeoffs advance the jump animation serial";
         EXPECT_EQ(takeoffs, rig.player.JumpSerial());

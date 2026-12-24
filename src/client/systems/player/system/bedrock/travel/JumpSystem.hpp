@@ -18,7 +18,7 @@ namespace perlin::movement {
 
     void swimUp(Query<ReadWrite<physics::State>, Read<JumpRequest>> actors);
     void climbScaffolding(
-        Query<ReadWrite<physics::State>, Read<JumpRequest>, Maybe<HeldByTeleport, JumpDelay>> actors,
+        Query<ReadWrite<physics::State>, Read<JumpRequest>, Maybe<Flying, HeldByTeleport, JumpDelay>> actors,
         Change<JumpDelay> delays, Change<JumpStarted> started);
     void jumpFromGround(
         Query<ReadWrite<physics::State>, Read<JumpRequest>, Read<physics::Attributes>, Read<StatusEffects>,

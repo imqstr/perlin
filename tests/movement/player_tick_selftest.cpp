@@ -2,7 +2,6 @@
 #include "client/systems/player/component/bedrock/ForcedSneak.hpp"
 #include "client/systems/player/component/bedrock/GlideBoostRequest.hpp"
 #include "client/systems/player/component/bedrock/HeadInWater.hpp"
-#include "client/systems/player/component/bedrock/JumpGait.hpp"
 #include "client/systems/player/component/bedrock/JumpStarted.hpp"
 #include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
@@ -84,7 +83,6 @@ TEST(PlayerTick, JumpsAndLands) {
     player.tick();
     EXPECT_TRUE(player.state.onGround) << "a player at rest stays on the ground";
     EXPECT_EQ(player.state.y, 64);
-    EXPECT_FALSE(player.is<JumpGait>());
     player.jump = true;
     player.tick();
     EXPECT_TRUE(player.is<JumpStarted>()) << "the jump key takes off";
@@ -96,7 +94,6 @@ TEST(PlayerTick, JumpsAndLands) {
         player.tick();
     }
     EXPECT_TRUE(player.state.onGround) << "landing ends the jump";
-    EXPECT_FALSE(player.is<JumpGait>());
 }
 
 TEST(PlayerTick, WaitsForMissingTerrain) {

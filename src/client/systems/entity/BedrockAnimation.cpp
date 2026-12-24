@@ -420,6 +420,10 @@ namespace perlin::entity::bedrock {
         return quads;
     }
 
+    float LookYaw(const QueryContext& c) {
+        return std::clamp(math::WrapDegrees(c.headYaw - c.bodyYaw), -85.0f, 85.0f);
+    }
+
     void HoldCrossbow(attachable::Pose& pose, const QueryContext& c, bool leftHanded) {
         const auto& e = *c.e;
         const bool mainLoaded = e.mainHand == "minecraft:crossbow" &&
@@ -432,7 +436,7 @@ namespace perlin::entity::bedrock {
 
         const bool left = leftHanded != offhand;
         const float side = left ? -1.0f : 1.0f;
-        const float yaw = side * math::WrapDegrees(c.headYaw - c.bodyYaw);
+        const float yaw = side * LookYaw(c);
         const bool sneaking = e.Has(flag::Sneaking);
         auto& lead = pose[left ? "leftarm" : "rightarm"].rotation;
         auto& support = pose[left ? "rightarm" : "leftarm"].rotation;
@@ -491,7 +495,7 @@ namespace perlin::entity::bedrock {
         const bool attackLeft = leftHanded != offhandSwing;
         const HeldUse use = c.using_ ? HeldUseOf(UsedItem(c)) : HeldUse::None;
         const bool crouch = e.Has(flag::Sneaking) && !e.sleeping;
-        const float yaw = math::WrapDegrees(c.headYaw - c.bodyYaw);
+        const float yaw = LookYaw(c);
         const auto aimTool = [&](attachable::Pose& pose) {
             pose[activeLeft ? "leftarm" : "rightarm"].rotation +=
                 ToolAim(use, c, activeLeft ? -1.0f : 1.0f, yaw);
@@ -635,35 +639,14 @@ namespace perlin::entity::bedrock {
         return math::WrapDegrees(facing - gap + std::copysign(excess * 0.75f, gap));
     }
 
-    void WalkCycle::Reset(uint32_t lastJump) {
-        *this = {};
-        jumpSerial = lastJump;
-    }
-
     void WalkCycle::Tick(const Entity& e, float horizontal, float bodyTurn, bool hurt) {
         if (e.Has(flag::Riding) || e.vehicleUid != 0) {
             previousSpeed = speed = 0;
-            jumpSerial = e.jumpSerial;
-            jumpWait = 0;
-            jumping = false;
             return;
-        }
-        if (e.jumpSerial != jumpSerial) {
-            jumpSerial = e.jumpSerial;
-            // A server can send the jump event before the position leaves the ground.
-            jumpWait = 5;
-        }
-        if (e.onGround) {
-            jumping = false;
-            jumpWait = std::max(0, jumpWait - 1);
-        } else if (jumpWait > 0) {
-            jumping = true;
-            jumpWait = 0;
         }
         const float input =
             horizontal > 0 ? std::min(0.4f, horizontal * 1.6f) : std::min(0.2f, std::abs(bodyTurn) * 0.02f);
-        const bool airborneJump = jumping || (!e.onGround && e.jumpGait);
-        const float modifier = (hurt || e.Has(flag::Onfire) ? 1.5f : 1.0f) * (airborneJump ? 0.35f : 1.0f);
+        const float modifier = (hurt || e.Has(flag::Onfire) ? 1.5f : 1.0f) * (e.jumpGait ? 0.35f : 1.0f);
         previousSpeed = speed;
         speed = speed * 0.6f + modifier * input;
         distance += speed;
@@ -671,6 +654,32 @@ namespace perlin::entity::bedrock {
 
     WalkSample WalkCycle::Sample(float partialTick) const {
         return {distance - speed * (1.0f - partialTick), std::lerp(previousSpeed, speed, partialTick)};
+    }
+
+    void PlayerGait::Reset(glm::dvec3 at, float facing) {
+        *this = {};
+        position = at;
+        Face(facing);
+    }
+
+    void PlayerGait::Tick(const Entity& e, glm::dvec3 at, float facing, bool swinging, bool hurt) {
+        const glm::vec2 step(at.x - position.x, at.z - position.z);
+        const float horizontal = glm::length(step);
+        if (horizontal > 8.0f) {
+            Reset(at, facing);
+            return;
+        }
+        const bool rider = e.Has(flag::Riding) || e.vehicleUid != 0;
+        position = at;
+        previousBodyYaw = bodyYaw;
+        bodyYaw = rider ? facing : PlayerBodyYaw(bodyYaw, facing, step, swinging);
+        // Interpolated positions of a player at rest differ by rounding.
+        walk.Tick(e, horizontal > 1e-5f ? horizontal : 0.0f, math::WrapDegrees(bodyYaw - previousBodyYaw),
+                  hurt);
+    }
+
+    float PlayerGait::BodyYaw(float partialTick) const {
+        return previousBodyYaw + math::WrapDegrees(bodyYaw - previousBodyYaw) * partialTick;
     }
 
     bool RemoteUseOffhand(const Entity& player) {

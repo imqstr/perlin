@@ -207,7 +207,7 @@ namespace perlin::entity {
         host.limbSwing = v.limbSwing;
         host.limbAmount = v.limbAmount;
         if (nativePlayerActor) {
-            const auto walk = v.bedrockWalk.Sample(static_cast<float>(v.limbAcc / 0.05));
+            const auto walk = v.gait.Walk(static_cast<float>(v.limbAcc / 0.05));
             host.limbSwing = walk.distance;
             host.limbAmount = walk.speed;
             if (e.Has(flag::Gliding))
