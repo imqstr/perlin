@@ -558,6 +558,8 @@ namespace perlin {
                 modChannelSession = nullptr;
                 modEntitySeeded = false;
                 modContent.clear();
+                modEntities.clear();
+                modQueryEntities.clear();
             }
             remoteApiRevision = 0;
             return;
@@ -579,6 +581,7 @@ namespace perlin {
             w.write(e);
             mm.Dispatch(connected ? abi::Event::Connected : abi::Event::Disconnected, w);
             modEntitySeeded = false;
+            modQueryEntities.clear();
             modContent.clear();
             // Tells a Perlin server that this client has mods: it answers with its content list
             // and the type of each content entity it shows. Other servers ignore the message.
@@ -707,34 +710,41 @@ namespace perlin {
         }
 
         if (mm.WantsEvent(abi::Event::EntityAdded) || mm.WantsEvent(abi::Event::EntityRemoved)) {
-            const std::vector<entity::Entity> list =
-                live ? live->Entities().Snapshot() : deps.previewEntities.Snapshot();
-            std::unordered_set<uint64_t> current;
-            current.reserve(list.size());
-            for (const entity::Entity& e : list)
-                current.insert(e.runtimeId);
-            if (modEntitySeeded) {
+            const std::vector<entity::Entity>& list = modEntities;
+            (live ? live->Entities() : deps.previewEntities).Snapshot(modEntities);
+            if (!modEntitySeeded ||
+                !std::ranges::equal(list, modEntityOrder, {}, &entity::Entity::runtimeId)) {
+                std::unordered_set<uint64_t> current;
+                current.reserve(list.size());
                 for (const entity::Entity& e : list)
-                    if (!modEntityIds.contains(e.runtimeId)) {
-                        abi::EventEntity ev;
-                        ev.entity = mods::EntitySummary(e);
-                        abi::Writer w;
-                        w.write(ev);
-                        mm.Dispatch(abi::Event::EntityAdded, w);
-                    }
-                for (const uint64_t id : modEntityIds)
-                    if (!current.contains(id)) {
-                        abi::EventEntity ev;
-                        ev.entity.runtimeId = id;
-                        abi::Writer w;
-                        w.write(ev);
-                        mm.Dispatch(abi::Event::EntityRemoved, w);
-                    }
+                    current.insert(e.runtimeId);
+                if (modEntitySeeded) {
+                    for (const entity::Entity& e : list)
+                        if (!modEntityIds.contains(e.runtimeId)) {
+                            abi::EventEntity ev;
+                            ev.entity = mods::EntitySummary(e);
+                            abi::Writer w;
+                            w.write(ev);
+                            mm.Dispatch(abi::Event::EntityAdded, w);
+                        }
+                    for (const uint64_t id : modEntityIds)
+                        if (!current.contains(id)) {
+                            abi::EventEntity ev;
+                            ev.entity.runtimeId = id;
+                            abi::Writer w;
+                            w.write(ev);
+                            mm.Dispatch(abi::Event::EntityRemoved, w);
+                        }
+                }
+                modEntityIds = std::move(current);
+                modEntityOrder.clear();
+                for (const entity::Entity& e : list)
+                    modEntityOrder.push_back(e.runtimeId);
+                modEntitySeeded = true;
             }
-            modEntityIds = std::move(current);
-            modEntitySeeded = true;
         } else {
             modEntitySeeded = false;
+            modEntities.clear();
         }
 
         if (!modSounds.empty()) {

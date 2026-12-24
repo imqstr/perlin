@@ -405,6 +405,9 @@ namespace perlin {
         uint32_t modLastHurt = 0, modTitleSerial = 0;
         abi::Screen modLastScreen = abi::Screen::None;
         std::unordered_set<uint64_t> modEntityIds;
+        std::vector<uint64_t> modEntityOrder;
+        // Reused, because mods read all entities in every frame.
+        std::vector<entity::Entity> modEntities, modQueryEntities;
         bool modEntitySeeded = false;
         std::string modToastText, modTitleText, modSubtitleText;
         TimePoint modToastUntil, modTitleStart;

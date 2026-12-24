@@ -579,8 +579,8 @@ namespace perlin {
         scope.Register(Op::Aim, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             abi::AimState a;
             if (modLevel && deps.levelRenderer) {
-                const std::vector<entity::Entity> entities =
-                    modLive ? modLive->Entities().Snapshot() : deps.previewEntities.Snapshot();
+                const std::vector<entity::Entity>& entities = modQueryEntities;
+                (modLive ? modLive->Entities() : deps.previewEntities).Snapshot(modQueryEntities);
                 const bool creative =
                     modLive && modLive->GameType() == static_cast<int>(session::GameMode::Creative);
                 const AimHit hit = Raycast(
@@ -685,8 +685,8 @@ namespace perlin {
             const bool includeItems = r.boolean();
             if (!r.Ok())
                 return Status::BadArguments;
-            const std::vector<entity::Entity> list =
-                modLive ? modLive->Entities().Snapshot() : deps.previewEntities.Snapshot();
+            const std::vector<entity::Entity>& list = modQueryEntities;
+            (modLive ? modLive->Entities() : deps.previewEntities).Snapshot(modQueryEntities);
             const physics::State& st = deps.player.State();
             const double rx = modLive ? st.x : deps.camera.x, ry = modLive ? st.y : deps.camera.y - 1.62,
                          rz = modLive ? st.z : deps.camera.z;
