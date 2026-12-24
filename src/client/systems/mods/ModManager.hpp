@@ -220,6 +220,7 @@ namespace perlin::mods {
         void Load(Plugin& mod);
         void Unload(Plugin& mod);
         void ReadMeta(Plugin& mod);
+        std::string FindIcon(const Plugin& mod) const;
         void ApplyApproval(Plugin& mod);
         std::map<std::string, uint32_t> approved;
         bool Call(Plugin& mod, abi::Event event, const abi::Writer& payload, double budgetMs,

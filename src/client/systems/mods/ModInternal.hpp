@@ -29,6 +29,19 @@ namespace perlin::mods {
     inline thread_local const void* tlsPlugin = nullptr;
     inline constexpr const char* kRevoked = "plugin revoked";
 
+    // Where a manifest says the plugin is, kept until the file changes.
+    struct ManifestFile {
+        fs::path path;
+        fs::file_time_type stamp = fs::file_time_type::min();
+        uintmax_t size = 0;
+        bool settled = false; // a later change gets another time
+        std::vector<fs::path> mains;
+
+        bool Is(const ManifestFile& other) const {
+            return settled && path == other.path && stamp == other.stamp && size == other.size;
+        }
+    };
+
     struct ModManager::FrameSnapshot {
         struct Read {
             abi::Status status = abi::Status::Unavailable;
@@ -40,7 +53,8 @@ namespace perlin::mods {
     struct ModManager::Plugin {
         ModManager* owner = nullptr;
 
-        std::string name, path, storage, root, manifest, manifestText;
+        std::string name, path, storage, root, manifest, manifestText, manifestIcon, archive;
+        ManifestFile manifestFile;
         PluginDescriptor descriptor;
         fs::file_time_type stamp = fs::file_time_type::min();
         uintmax_t size = 0;

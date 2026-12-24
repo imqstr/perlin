@@ -38,6 +38,34 @@ namespace perlin::mods {
         }
     }
 
+    TEST(ModManager, NoticesChangesToAModThatIsOff) {
+        const perlin::test::TempDirectory temporary;
+        const fs::path folder = temporary.Path() / "quiet";
+        fs::create_directories(folder);
+        const auto write = [&](const char* name, const char* text, int hoursAgo) {
+            std::ofstream(folder / name, std::ios::binary) << text;
+            fs::last_write_time(folder / name,
+                                fs::file_time_type::clock::now() - std::chrono::hours(hoursAgo));
+        };
+        ModManager manager;
+        manager.Start(temporary.Path().string());
+        const auto scan = [&] {
+            manager.SetDisabled({"quiet"}); // asks for a scan at once
+            manager.Update();
+            const auto list = manager.List();
+            return list.empty() ? ModInfo{} : list.front();
+        };
+        write("quiet.wasm", "never loaded", 1);
+        write("manifest.json", R"({"name":"First"})", 2);
+        EXPECT_EQ(scan().displayName, "First");
+        EXPECT_EQ(scan().state, "disabled");
+        write("manifest.json", R"({"name":"Other"})", 3);
+        EXPECT_EQ(scan().displayName, "Other");
+        EXPECT_EQ(scan().iconPath, "");
+        write("icon.png", "pixels", 4);
+        EXPECT_EQ(scan().iconPath, (folder / "icon.png").string());
+    }
+
     TEST(ModManager, LoadsReloadsAndStopsPlugins) {
         const perlin::test::TempDirectory temporary;
         const fs::path& dir = temporary.Path();
