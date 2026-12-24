@@ -234,7 +234,7 @@ namespace perlin::screen {
         doll.moveSerial = 1;
         entity::EntityRenderer::FrameIn in;
         in.bedrockAnimations = host.options.bedrockAnimations;
-        in.bedrockShading = host.options.BedrockRendering();
+        in.bedrockStyle = host.options.BedrockRendering();
         in.firstPerson = false;
         in.time = time;
         in.dt = dt;

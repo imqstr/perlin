@@ -104,7 +104,7 @@ namespace perlin::worldview {
         entity::EntityRenderer::FrameIn ein;
         ein.frameWorkers = f.frameWorkers;
         ein.bedrockAnimations = options.bedrockAnimations;
-        ein.bedrockShading = options.BedrockRendering();
+        ein.bedrockStyle = options.BedrockRendering();
         ein.damageTint = options.entityDamageTint;
         ein.time = f.gameSeconds;
         ein.replay = replayCtl.Playing();

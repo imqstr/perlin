@@ -851,7 +851,7 @@ TEST(BlockEntityMeshes, OpenShulkerBoxesReachTowardsTheirFace) {
 
 TEST(BlockEntityMeshes, BedrockStyleLightsFacesByDirection) {
     pe::BlockEntityScene scene;
-    scene.bedrockShading = true;
+    scene.bedrockStyle = true;
     std::vector<pe::BlockEntityDraw> draws(2);
     draws[0].kind = pe::BlockEntityDraw::Kind::Model;
     draws[0].model = pe::BlockEntityModel::Chest;

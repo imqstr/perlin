@@ -237,7 +237,7 @@ namespace perlin {
         for (const bool bedrock : {false, true})
             for (const uint64_t flags :
                  std::initializer_list<uint64_t>{0, Sneaking, Swimming, Gliding, Riding, SpinAttack, Baby}) {
-                in.bedrockShading = bedrock;
+                in.bedrockStyle = bedrock;
                 e.flags = flags;
                 for (int i = 0; i < 120; ++i) {
                     e.pos.x += 0.02;
@@ -251,7 +251,7 @@ namespace perlin {
     }
 
     TEST_F(EntitySkinning, BedrockStyleLightsFacesAsTheClient) {
-        in.bedrockShading = recorder.clientLight = true;
+        in.bedrockStyle = recorder.clientLight = true;
         for (const char* type :
              {"minecraft:cow", "minecraft:zombie", "minecraft:creeper", "minecraft:chicken"}) {
             entity::Entity e;
@@ -280,7 +280,7 @@ namespace perlin {
         e.runtimeId = 7;
         e.type = "minecraft:cow";
         for (const bool bedrock : {false, true}) {
-            in.bedrockShading = bedrock;
+            in.bedrockStyle = bedrock;
             for (int i = 0; i < 20; ++i)
                 draw({e});
             ++e.hurtSerial;

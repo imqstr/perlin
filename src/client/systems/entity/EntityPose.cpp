@@ -851,7 +851,7 @@ namespace perlin::entity {
                 std::vector<glm::mat4> bones = single ? std::move(layerWorlds) : layerWorlds;
                 if (!attachable::MaskSkinBones(*geometry, groupFilter, bones))
                     continue;
-                std::shared_ptr<SkinCache> skin = SkinFor(*geometry, true);
+                std::shared_ptr<SkinCache> skin = SkinFor(*geometry, in.bedrockStyle);
                 if (skin->vertices.empty())
                     continue;
                 Layer copy = single ? std::move(layer) : layer;
@@ -889,7 +889,7 @@ namespace perlin::entity {
                     return !e.spectator || bone == "head" || bone == "hat";
                 };
                 if (attachable::MaskSkinBones(*geometry, visible, layer.bones)) {
-                    layer.skin = SkinFor(*geometry, true);
+                    layer.skin = SkinFor(*geometry, in.bedrockStyle);
                     if (face.frames > 1) {
                         layer.uvAnim = true;
                         layer.uvOffset[1] = v.personaAnimation.Offset(face, e.runtimeId, host.life);
@@ -1070,7 +1070,7 @@ namespace perlin::entity {
                 }
                 std::vector<glm::mat4> bones;
                 const size_t shownBones = armorPose.Skin(*geometry, *meshPose, fit, bones, elytraRoot);
-                std::shared_ptr<SkinCache> skin = SkinFor(*geometry, true);
+                std::shared_ptr<SkinCache> skin = SkinFor(*geometry, in.bedrockStyle);
                 if (!shownBones || skin->vertices.empty())
                     continue;
                 Layer layer;

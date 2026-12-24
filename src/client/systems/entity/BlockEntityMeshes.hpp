@@ -94,7 +94,7 @@ namespace perlin::entity {
         std::function<glm::ivec2(const glm::dvec3&)> lightLevels;
         double worldTicks = 0;
         bool packLit = false;
-        bool bedrockShading = false;
+        bool bedrockStyle = false;
         ui::McFont* font = nullptr;
         bool signTextAvailable = false;
     };

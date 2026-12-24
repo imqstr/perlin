@@ -472,7 +472,7 @@ namespace perlin {
             [&](const std::string& name) -> const Texture* {
                 return name == "default" ? &texture : nullptr;
             },
-            mesh, {}, &bind, mirrorTextures);
+            mesh, {}, &bind, mirrorTextures, nullptr, attachable::BoxLayout::Bedrock);
         if (spear && mesh.extras.empty())
             return model;
         auto& quads = spear ? mesh.extras.front().quads : mesh.body;

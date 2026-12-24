@@ -101,9 +101,15 @@ namespace perlin::attachable {
 
     using BoneWorlds = std::unordered_map<std::string, glm::mat4>;
 
+    // How the faces of a box are cut out of its texture.
+    enum class BoxLayout { Java, Bedrock };
+    // The Bedrock client keeps box faces this far inside their pixels.
+    inline constexpr float kBoxInset = 1.0f / 32.0f;
+
     void BuildMesh(const Geometry& geometry, const Pose& pose, const TextureLookup& textures, BuiltMesh& out,
                    const BoneFilter& visible = nullptr, const glm::mat4* rootParent = nullptr,
-                   bool mirrorTextures = false, const BoneWorlds* attach = nullptr);
+                   bool mirrorTextures = false, const BoneWorlds* attach = nullptr,
+                   BoxLayout layout = BoxLayout::Java);
     void ComputeBoneWorlds(const Geometry& geometry, const Pose& pose, BoneWorlds& out);
 
     struct SkinBox {
@@ -111,7 +117,7 @@ namespace perlin::attachable {
         bool used = false;
     };
     void BuildSkin(const Geometry& geometry, bool mirrorTextures, std::vector<SkinVertex>& out,
-                   std::vector<SkinBox>& boxes);
+                   std::vector<SkinBox>& boxes, BoxLayout layout = BoxLayout::Java);
     struct BoneMatrixMemo {
         struct Entry {
             std::array<float, 15> key{};

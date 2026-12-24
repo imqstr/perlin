@@ -480,7 +480,8 @@ namespace perlin::attachable {
 
     namespace {
         void AddCube(const Cube& c, const Geometry& g, const glm::mat4& m, std::vector<Quad>& out,
-                     bool mirrorTextures) {
+                     bool mirrorTextures, BoxLayout layout) {
+            const bool client = c.boxUv && layout == BoxLayout::Bedrock;
             const float inf = c.inflate;
             const glm::vec3 lo = c.origin - glm::vec3(inf), hi = c.origin + c.size + glm::vec3(inf);
             const float x0 = lo.x, y0 = lo.y, z0 = lo.z, x1 = hi.x, y1 = hi.y, z1 = hi.z;
@@ -528,6 +529,9 @@ namespace perlin::attachable {
                 }
             }
             for (int i = 0; i < 6; i++) {
+                // A box less than one pixel high only has a top and a bottom.
+                if (client && i < 4 && h < 1.0f)
+                    continue;
                 int fi = i;
                 const bool mirrored = c.mirror != mirrorTextures;
                 bool flip = mirrored;
@@ -537,7 +541,17 @@ namespace perlin::attachable {
                 if (!c.boxUv && !c.faces[fi].present)
                     continue;
                 const FaceDef& f = faces[i];
-                const glm::vec2 o = uvOrigin[fi], s = uvSize[fi];
+                glm::vec2 o = uvOrigin[fi], s = uvSize[fi];
+                if (client) {
+                    const glm::vec2 edge = glm::sign(s) * kBoxInset;
+                    o += edge;
+                    s -= 2.0f * edge;
+                    // The bottom continues the front face, like the top does.
+                    if (i == 5) {
+                        o.y += s.y;
+                        s.y = -s.y;
+                    }
+                }
                 glm::vec2 a = o, b = o + glm::vec2(s.x, 0), cc = o + s, dd = o + glm::vec2(0, s.y);
                 if (flip) {
                     std::swap(a, b);
@@ -852,7 +866,7 @@ namespace perlin::attachable {
 
     void BuildMesh(const Geometry& g, const Pose& pose, const TextureLookup& textures, BuiltMesh& out,
                    const BoneFilter& visible, const glm::mat4* rootParent, bool mirrorTextures,
-                   const BoneWorlds* attach) {
+                   const BoneWorlds* attach, BoxLayout layout) {
         std::vector<glm::mat4> world(g.bones.size(), glm::mat4(1.0f));
         for (size_t i = 0; i < g.bones.size(); i++) {
             const Bone& b = g.bones[i];
@@ -871,7 +885,7 @@ namespace perlin::attachable {
             if (b.neverRender || (visible && !visible(b.name)))
                 continue;
             for (const Cube& c : b.cubes)
-                AddCube(c, g, world[i], out.body, mirrorTextures);
+                AddCube(c, g, world[i], out.body, mirrorTextures, layout);
             for (const Quad& pq : b.polys) {
                 Quad q = pq;
                 for (int k = 0; k < 4; k++) {
@@ -903,7 +917,7 @@ namespace perlin::attachable {
     }
 
     void BuildSkin(const Geometry& g, bool mirrorTextures, std::vector<SkinVertex>& out,
-                   std::vector<SkinBox>& boxes) {
+                   std::vector<SkinBox>& boxes, BoxLayout layout) {
         out.clear();
         boxes.assign(g.bones.size(), SkinBox{});
         std::vector<Quad> quads;
@@ -914,7 +928,7 @@ namespace perlin::attachable {
                 continue;
             quads.clear();
             for (const Cube& c : b.cubes)
-                AddCube(c, g, identity, quads, mirrorTextures);
+                AddCube(c, g, identity, quads, mirrorTextures, layout);
             for (const Quad& pq : b.polys) {
                 Quad q = pq;
                 for (int k = 0; k < 4; k++) {

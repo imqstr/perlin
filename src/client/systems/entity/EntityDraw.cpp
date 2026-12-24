@@ -214,7 +214,7 @@ namespace perlin::entity {
             light = glm::vec3(1.0f);
         }
 
-        if (in.bedrockShading) {
+        if (in.bedrockStyle) {
             rot = glm::mat3(model);
             // The screen counts downwards.
             if (dollModel)
@@ -334,12 +334,12 @@ namespace perlin::entity {
             const glm::vec3 tint(layerTint[0], layerTint[1], layerTint[2]);
             const glm::vec3 layerLight = layer.ignoreLighting ? glm::vec3(layer.lightMultiplier) : light;
             const FaceShading shading = !layer.material.faceShading ? FaceShading::None
-                                        : in.bedrockShading         ? FaceShading::Bedrock
+                                        : in.bedrockStyle           ? FaceShading::Bedrock
                                                                     : FaceShading::Java;
             const auto colorFor = [&](const glm::vec3& normal) {
                 const glm::vec3 n = rot * normal;
                 const float lit =
-                    FaceLight(shading, in.bedrockShading ? n / std::max(glm::length(n), 1e-20f) : n);
+                    FaceLight(shading, in.bedrockStyle ? n / std::max(glm::length(n), 1e-20f) : n);
                 return fullbright || packLit ? PackColor(tint, layerTint[3])
                                              : PackColor(layerLight * lit * tint, layerTint[3]);
             };
@@ -531,7 +531,7 @@ namespace perlin::entity {
                                                                                  : nullptr;
             if (overlay) {
                 std::copy_n(overlay, 4, draw.overlay);
-                if (in.bedrockShading && !fullbright && !packLit)
+                if (in.bedrockStyle && !fullbright && !packLit)
                     for (int i = 0; i < 3; ++i)
                         draw.overlayLight[i] = layerLight[i] * tint[i] * kOverlayLight * overlay[3];
             }

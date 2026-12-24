@@ -1,5 +1,6 @@
 #include "client/systems/entity/BlockEntityMeshes.hpp"
 
+#include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/entity/EntityColor.hpp"
 #include "client/systems/gfx/FaceLight.hpp"
 #include "client/systems/gfx/Frustum.hpp"
@@ -453,6 +454,14 @@ namespace perlin::entity {
                 const auto face = [&](glm::vec3 tl, glm::vec3 tr, glm::vec3 br, glm::vec3 bl, float fu,
                                       float fv, float fw, float fh, float shade) {
                     shade = ModelFaceLight(bedrock, shade, tl, tr, bl, centre);
+                    if (bedrock) {
+                        const float du = std::copysign(attachable::kBoxInset, fw),
+                                    dv = std::copysign(attachable::kBoxInset, fh);
+                        fu += du;
+                        fw -= 2 * du;
+                        fv += dv;
+                        fh -= 2 * dv;
+                    }
                     const uint32_t color = PackColor(light * (packLit ? 1.0f : shade) * tint);
                     const uint32_t i0 = static_cast<uint32_t>(batch.vertices.size());
                     const float uu0 = fu / def.texW, vv0 = fv / def.texH, uu1 = (fu + fw) / def.texW,
@@ -471,7 +480,8 @@ namespace perlin::entity {
                 face(P(x1, y0, z1), P(x0, y0, z1), P(x0, y1, z1), P(x1, y1, z1), u + 2 * dd + w, v + dd, w, h,
                      0.8f);
                 face(P(x0, y0, z1), P(x1, y0, z1), P(x1, y0, z0), P(x0, y0, z0), u + dd, v, w, dd, 1.0f);
-                face(P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1), u + dd + w, v, w, dd, 0.5f);
+                face(P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1), u + dd + w,
+                     bedrock ? v + dd : v, w, bedrock ? -dd : dd, 0.5f);
             };
             const auto dyeTint = [](int dye) {
                 const uint32_t rgb = DyeColorRgb(dye);
@@ -731,12 +741,12 @@ namespace perlin::entity {
                                std::cos(ryRad), std::sin(ryRad)};
             if (d.kind == BlockEntityDraw::Kind::Bed) {
                 MeshBatch& batch = out.beds[std::clamp(d.color, 0, 15)];
-                EmitBed(batch, d, at, light, scene.packLit, scene.bedrockShading);
+                EmitBed(batch, d, at, light, scene.packLit, scene.bedrockStyle);
                 sync(batch);
                 continue;
             }
             if (d.kind == BlockEntityDraw::Kind::Model) {
-                EmitModel(out.models, d, at, light, scene.packLit, scene.bedrockShading, scene.worldTicks);
+                EmitModel(out.models, d, at, light, scene.packLit, scene.bedrockStyle, scene.worldTicks);
                 for (auto& [texture, batch] : out.models)
                     sync(batch);
                 continue;

@@ -208,11 +208,11 @@ namespace perlin::entity {
     }
 
     std::shared_ptr<EntityRenderer::SkinCache> EntityRenderer::SkinFor(const attachable::Geometry& geometry,
-                                                                       bool mirror) {
+                                                                       bool bedrockStyle) {
         // Called from frame workers while poses are built in parallel. GPU
         // resources are released on the render thread in BeginFrame.
         std::lock_guard lock(sharedMutex);
-        auto& slot = skinCache[mirror ? 1 : 0][&geometry];
+        auto& slot = skinCache[bedrockStyle][&geometry];
         if (slot && (slot->bones != geometry.bones.size() || slot->textureWidth != geometry.textureWidth ||
                      slot->textureHeight != geometry.textureHeight)) {
             if (slot->gpu)
@@ -222,7 +222,9 @@ namespace perlin::entity {
         }
         if (!slot) {
             slot = std::make_shared<SkinCache>();
-            attachable::BuildSkin(geometry, mirror, slot->vertices, slot->boxes);
+            attachable::BuildSkin(geometry, true, slot->vertices, slot->boxes,
+                                  bedrockStyle ? attachable::BoxLayout::Bedrock
+                                               : attachable::BoxLayout::Java);
             slot->bones = geometry.bones.size();
             slot->textureWidth = geometry.textureWidth;
             slot->textureHeight = geometry.textureHeight;

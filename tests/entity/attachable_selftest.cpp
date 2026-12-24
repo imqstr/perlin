@@ -8,6 +8,7 @@
 
 #include "../support/TestData.hpp"
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <chrono>
@@ -720,4 +721,61 @@ TEST_F(AttachableTest, VanillaAnimationsAndGeometry) {
         ASSERT_EQ(mesh.extras.size(), 1);
         EXPECT_GT(mesh.extras[0].quads.size(), 2);
     }
+}
+
+// Corners and texture pixels of a 4x6x3 box at 10, 20, as the Bedrock client lays it out.
+TEST(BedrockBoxLayout, MatchesTheClient) {
+    attachable::Geometry rig;
+    rig.textureWidth = 64;
+    rig.textureHeight = 32;
+    auto& bone = rig.bones.emplace_back();
+    auto& box = bone.cubes.emplace_back();
+    box.size = {4, 6, 3};
+    box.uv = {10, 20};
+    struct Corner {
+        glm::vec3 normal, at;
+        glm::vec2 pixel;
+    };
+    constexpr float e = 1.0f / 32;
+    const Corner corners[] = {
+        // front, back
+        {{0, 0, -1}, {4, 6, 0}, {17 - e, 23 + e}},
+        {{0, 0, -1}, {0, 0, 0}, {13 + e, 29 - e}},
+        {{0, 0, 1}, {0, 6, 3}, {24 - e, 23 + e}},
+        {{0, 0, 1}, {4, 0, 3}, {20 + e, 29 - e}},
+        // sides
+        {{1, 0, 0}, {4, 6, 3}, {20 - e, 23 + e}},
+        {{1, 0, 0}, {4, 0, 0}, {17 + e, 29 - e}},
+        {{-1, 0, 0}, {0, 6, 0}, {13 - e, 23 + e}},
+        {{-1, 0, 0}, {0, 0, 3}, {10 + e, 29 - e}},
+        // top and bottom, which both continue the front
+        {{0, 1, 0}, {4, 6, 3}, {17 - e, 20 + e}},
+        {{0, 1, 0}, {0, 6, 0}, {13 + e, 23 - e}},
+        {{0, -1, 0}, {4, 0, 0}, {21 - e, 23 - e}},
+        {{0, -1, 0}, {0, 0, 3}, {17 + e, 20 + e}},
+    };
+    std::vector<SkinVertex> vertices;
+    std::vector<attachable::SkinBox> bounds;
+    attachable::BuildSkin(rig, true, vertices, bounds, attachable::BoxLayout::Bedrock);
+    ASSERT_EQ(vertices.size(), 24u);
+    for (const Corner& c : corners) {
+        const auto found = std::ranges::find_if(vertices, [&](const SkinVertex& v) {
+            return glm::vec3(v.nx, v.ny, v.nz) == c.normal && glm::vec3(v.x, v.y, v.z) == c.at;
+        });
+        ASSERT_NE(found, vertices.end());
+        EXPECT_NEAR(found->u * 64, c.pixel.x, 1e-4f) << c.normal.x << c.normal.y << c.normal.z;
+        EXPECT_NEAR(found->v * 32, c.pixel.y, 1e-4f) << c.normal.x << c.normal.y << c.normal.z;
+    }
+
+    // A mirrored box swaps left and right, and a flat one has no sides.
+    box.mirror = true;
+    attachable::BuildSkin(rig, true, vertices, bounds, attachable::BoxLayout::Bedrock);
+    const auto front = std::ranges::find_if(vertices, [](const SkinVertex& v) {
+        return v.nz == -1 && glm::vec3(v.x, v.y, v.z) == glm::vec3(0, 6, 0);
+    });
+    ASSERT_NE(front, vertices.end());
+    EXPECT_NEAR(front->u * 64, 17 - e, 1e-4f);
+    box.size.y = 0.5f;
+    attachable::BuildSkin(rig, true, vertices, bounds, attachable::BoxLayout::Bedrock);
+    EXPECT_EQ(vertices.size(), 8u);
 }
