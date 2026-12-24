@@ -17,6 +17,7 @@
 
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/resources/TexturePack.hpp"
+#include "client/systems/resources/TextureStems.hpp"
 #include "util/JsonValue.hpp"
 
 #include <algorithm>
@@ -53,6 +54,7 @@ namespace perlin::ui {
         const auto dirs = serverPacks.Directories();
         for (auto layer = dirs.rbegin(); layer != dirs.rend(); ++layer) {
             const auto& dir = *layer;
+            const size_t inside = texture_stems::InsideStart(dir);
             // Scan textures/items before textures/ so flat item icons win over block UV sheets
             // sharing the same stem (e.g. candles).
             const fs::path roots[2] = {fs::path(dir) / "textures" / "items", fs::path(dir) / "textures"};
@@ -64,28 +66,17 @@ namespace perlin::ui {
                      !ec && it != end; it.increment(ec)) {
                     if (!it->is_regular_file(ec))
                         continue;
-                    const std::string name = it->path().filename().string();
-                    constexpr std::string_view kSet = ".texture_set.json";
-                    std::string stem;
-                    size_t extSize = 0;
-                    if (name.size() > kSet.size() &&
-                        name.compare(name.size() - kSet.size(), kSet.size(), kSet) == 0) {
-                        stem = name.substr(0, name.size() - kSet.size());
-                        extSize = kSet.size();
-                    } else {
-                        const std::string ext = it->path().extension().string();
-                        if (ext != ".png" && ext != ".tga")
-                            continue;
-                        stem = it->path().stem().string();
-                        extSize = ext.size();
-                    }
-                    const auto relative = it->is_symlink(ec) ? fs::relative(it->path(), dir, ec)
-                                                             : it->path().lexically_relative(dir);
-                    std::string rel = relative.generic_string();
-                    if (ec || rel.size() < extSize)
+                    const std::string path = it->path().generic_string();
+                    const std::string_view name = std::string_view(path).substr(path.rfind('/') + 1);
+                    const size_t ending = texture_stems::EndingLength(name);
+                    if (!ending)
                         continue;
-                    rel.resize(rel.size() - extSize);
-                    stemIndex.emplace(std::move(stem), std::move(rel));
+                    std::string rel = it->is_symlink(ec) ? fs::relative(it->path(), dir, ec).generic_string()
+                                                         : path.substr(inside);
+                    if (ec || rel.size() < ending)
+                        continue;
+                    rel.resize(rel.size() - ending);
+                    stemIndex.emplace(name.substr(0, name.size() - ending), std::move(rel));
                 }
             }
         }

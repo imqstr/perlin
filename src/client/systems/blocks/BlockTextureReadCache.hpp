@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/resources/TextureLoader.hpp"
 #include <filesystem>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <algorithm>
@@ -12,6 +13,11 @@ namespace perlin {
     class BlockTextureReadCache {
     public:
         static std::string Key(const std::string& path) {
+            // Most paths are normal already, and taking one apart is slow.
+            const std::string_view text = path;
+            if (!text.empty() && text.front() != '.' && text.back() != '/' && !text.contains("//") &&
+                !text.contains("/.") && !text.contains('\\'))
+                return path;
             return std::filesystem::path(path).lexically_normal().generic_string();
         }
         template <class Load> const Texture* Read(const std::string& path, Texture& scratch, Load&& load) {
@@ -51,20 +57,23 @@ namespace perlin {
     public:
         bool MaybeContains(const std::string& path) {
             namespace fs = std::filesystem;
-            const fs::path file(path);
-            const auto name = Fold(file.filename().string());
+#ifdef _WIN32
+            const size_t end = path.find_last_of("/\\") + 1;
+#else
+            const size_t end = path.rfind('/') + 1;
+#endif
+            const auto name = Fold(path.substr(end));
             if (name.empty())
                 return true;
-            const auto parent = file.parent_path();
-            const auto key = parent.lexically_normal().generic_string();
-            auto it = directories.find(key);
+            const std::string parent = path.substr(0, end);
+            auto it = directories.find(parent);
             if (it == directories.end()) {
                 if (directories.size() >= 4096 || entries >= 262144)
                     return true;
                 Directory dir;
                 std::error_code ec;
-                fs::directory_iterator iter(parent, ec), end;
-                for (; !ec && iter != end; iter.increment(ec)) {
+                for (fs::directory_iterator iter(parent, ec); !ec && iter != fs::directory_iterator();
+                     iter.increment(ec)) {
                     auto entry = Fold(iter->path().filename().string());
                     if (entry.empty() || dir.names.size() >= 32768 || entries + dir.names.size() >= 262144) {
                         dir.uncertain = true;
@@ -77,7 +86,7 @@ namespace perlin {
                 if (dir.uncertain)
                     dir.names.clear();
                 entries += dir.names.size();
-                it = directories.emplace(key, std::move(dir)).first;
+                it = directories.emplace(parent, std::move(dir)).first;
             }
             const auto& dir = it->second;
             if (dir.uncertain || dir.names.contains(name))
@@ -87,8 +96,9 @@ namespace perlin {
         }
         // All candidates and pack directories belong to this immutable generation.
         // Cache both successful resolutions and complete misses for atlas subrects.
-        template <class Load> const Texture* Resolve(const std::string& key,
-                const std::vector<std::string>& dirs, const std::vector<std::string>& candidates, Load&& load) {
+        template <class Load>
+        const Texture* Resolve(const std::string& key, const std::vector<std::string>& dirs,
+                               const std::vector<std::string>& candidates, Load&& load) {
             if (auto it = resolved.find(key); it != resolved.end()) {
                 if (it->second.empty())
                     return nullptr;
@@ -116,6 +126,7 @@ namespace perlin {
             directories.clear();
             entries = 0;
         }
+
     private:
         // Case-fold even on case-sensitive filesystems: false positives are safe.
         // Ambiguous Windows aliases, Unicode and trailing dots/spaces use normal IO.

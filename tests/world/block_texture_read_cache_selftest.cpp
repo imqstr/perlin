@@ -1,4 +1,5 @@
 #include "client/systems/blocks/BlockTextureReadCache.hpp"
+#include "client/systems/resources/TextureStems.hpp"
 #include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
 #include <fstream>
@@ -95,4 +96,16 @@ TEST(BlockTextureReadCache, ResolvesThroughThePackStack) {
     EXPECT_FALSE(index.Resolve("missing", dirs, missing, newRead));
     index.Clear();
     EXPECT_EQ(index.Resolve("missing", dirs, missing, newRead), &scratch);
+}
+
+TEST(TextureStems, TakesImagesAndTextureSets) {
+    EXPECT_EQ(texture_stems::EndingLength("stone.png"), 4);
+    EXPECT_EQ(texture_stems::EndingLength("a.b.tga"), 4);
+    EXPECT_EQ(texture_stems::EndingLength("stone.texture_set.json"), 17);
+    for (const char* other : {"stone", "stone.json", "stone.PNG", ".png", ".texture_set.json"})
+        EXPECT_EQ(texture_stems::EndingLength(other), 0) << other;
+    const std::string dir = "packs/one";
+    const std::string found = (fs::path(dir) / "textures" / "a.png").generic_string();
+    EXPECT_EQ(found.substr(texture_stems::InsideStart(dir)), "textures/a.png");
+    EXPECT_EQ(texture_stems::InsideStart(dir + "/"), texture_stems::InsideStart(dir));
 }

@@ -13,6 +13,7 @@
 #include "util/Resources.hpp"
 #include "util/ResourcePaths.hpp"
 #include "client/systems/resources/TexturePack.hpp"
+#include "client/systems/resources/TextureStems.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -124,6 +125,7 @@ namespace perlin {
 
         void ScanTextureStems(const std::vector<std::string>& serverDirs, PathMap& stems) {
             for (const std::string& dir : serverDirs) {
+                const size_t inside = texture_stems::InsideStart(dir);
                 std::error_code ec;
                 for (std::filesystem::recursive_directory_iterator
                          it(std::filesystem::path(dir) / "textures",
@@ -132,27 +134,13 @@ namespace perlin {
                      !ec && it != end; it.increment(ec)) {
                     if (!it->is_regular_file(ec))
                         continue;
-                    std::string name = it->path().filename().string();
-                    constexpr std::string_view kSet = ".texture_set.json";
-                    std::string stem;
-                    size_t extSize = 0;
-                    if (name.size() > kSet.size() &&
-                        name.compare(name.size() - kSet.size(), kSet.size(), kSet) == 0) {
-                        stem = name.substr(0, name.size() - kSet.size());
-                        extSize = kSet.size();
-                    } else {
-                        const std::string ext = it->path().extension().string();
-                        if (ext != ".png" && ext != ".tga")
-                            continue;
-                        stem = it->path().stem().string();
-                        extSize = ext.size();
-                    }
-                    std::string rel =
-                        it->path().lexically_relative(std::filesystem::path(dir)).generic_string();
-                    if (rel.size() <= extSize || rel.starts_with("../"))
+                    std::string path = it->path().generic_string();
+                    const size_t name = path.rfind('/') + 1;
+                    const size_t ending = texture_stems::EndingLength(std::string_view(path).substr(name));
+                    if (!ending)
                         continue;
-                    rel.resize(rel.size() - extSize);
-                    stems.emplace(std::move(stem), std::move(rel));
+                    path.resize(path.size() - ending);
+                    stems.try_emplace(path.substr(name), path, inside);
                 }
             }
         }
