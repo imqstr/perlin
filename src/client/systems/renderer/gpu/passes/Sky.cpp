@@ -83,19 +83,24 @@ namespace perlin {
             out.width = std::max(1, in.width / 2);
             out.height = std::max(1, in.height / 2);
             out.pixels.resize(static_cast<size_t>(out.width) * out.height * 4);
-            for (int y = 0; y < out.height; y++)
-                for (int x = 0; x < out.width; x++)
-                    for (int c = 0; c < 4; c++) {
-                        int sum = 0;
-                        for (int dy = 0; dy < 2; dy++)
-                            for (int dx = 0; dx < 2; dx++) {
-                                const int sx = std::min(in.width - 1, x * 2 + dx),
-                                          sy = std::min(in.height - 1, y * 2 + dy);
-                                sum += in.pixels[(static_cast<size_t>(sy) * in.width + sx) * 4 + c];
-                            }
-                        out.pixels[(static_cast<size_t>(y) * out.width + x) * 4 + c] =
-                            static_cast<uint8_t>((sum + 2) / 4);
+            const size_t stride = static_cast<size_t>(in.width) * 4;
+            const size_t right = in.width > 1 ? 4 : 0, below = in.height > 1 ? stride : 0;
+            constexpr uint32_t everySecond = 0x00FF00FFu, half = 0x00020002u;
+            for (int y = 0; y < out.height; y++) {
+                const unsigned char* from = in.pixels.data() + static_cast<size_t>(y) * 2 * stride;
+                unsigned char* to = out.pixels.data() + static_cast<size_t>(y) * out.width * 4;
+                for (int x = 0; x < out.width; x++) {
+                    uint32_t low = half, high = half;
+                    for (const size_t at : {size_t{0}, right, below, below + right}) {
+                        uint32_t pixel;
+                        std::memcpy(&pixel, from + static_cast<size_t>(x) * 8 + at, 4);
+                        low += pixel & everySecond;
+                        high += (pixel >> 8) & everySecond;
                     }
+                    const uint32_t mean = ((low >> 2) & everySecond) | (((high >> 2) & everySecond) << 8);
+                    std::memcpy(to + static_cast<size_t>(x) * 4, &mean, 4);
+                }
+            }
             return out;
         }
 
@@ -135,27 +140,28 @@ namespace perlin {
             if (t.width <= 0 || t.height <= 0 ||
                 t.pixels.size() < static_cast<size_t>(t.width) * t.height * 4)
                 continue;
-            std::vector<Texture> chain;
-            chain.push_back(t);
-            while (chain.back().width > 1 || chain.back().height > 1) {
-                const Texture& last = chain.back();
-                const bool sheetSafe = (last.width / 3) % 2 == 0 && (last.height / 2) % 2 == 0;
-                if (!sheetSafe || chain.size() >= 12)
-                    break;
-                chain.push_back(HalfSize(last));
-            }
+            constexpr size_t maxLevels = 12;
+            std::vector<Texture> smaller;
+            for (const Texture* last = &t;
+                 (last->width > 1 || last->height > 1) && (last->width / 3) % 2 == 0 &&
+                 (last->height / 2) % 2 == 0 && smaller.size() + 1 < maxLevels;
+                 last = &smaller.back())
+                smaller.push_back(HalfSize(*last));
+            const size_t levels = smaller.size() + 1;
             if (!MakeTexture(customSkyTex[i], static_cast<uint32_t>(t.width), static_cast<uint32_t>(t.height),
-                             1, static_cast<uint32_t>(chain.size()), conduit::format::rgba8_unorm,
+                             1, static_cast<uint32_t>(levels), conduit::format::rgba8_unorm,
                              gpu::SamplerKind::LinearMipClamp, "custom sky")) {
                 Log("sky", "texture {}: {}x{} with {} mip(s) could not be created", i, t.width, t.height,
-                    chain.size());
+                    levels);
                 continue;
             }
-            Log("sky", "texture {}: {}x{}, {} mip(s) uploaded", i, t.width, t.height, chain.size());
-            for (size_t l = 0; l < chain.size(); l++)
-                gpu.WriteTexture(customSkyTex[i].handle, 0, 0, 0, static_cast<uint32_t>(chain[l].width),
-                                 static_cast<uint32_t>(chain[l].height), chain[l].pixels.data(), 0,
+            Log("sky", "texture {}: {}x{}, {} mip(s) uploaded", i, t.width, t.height, levels);
+            for (size_t l = 0; l < levels; l++) {
+                const Texture& level = l ? smaller[l - 1] : t;
+                gpu.WriteTexture(customSkyTex[i].handle, 0, 0, 0, static_cast<uint32_t>(level.width),
+                                 static_cast<uint32_t>(level.height), level.pixels.data(), 0,
                                  static_cast<uint32_t>(l));
+            }
             const std::vector<TextureVertex> verts = InsetSkyVertices(t.width, t.height);
             customSkyVb[i] = gpu.CreateStatic(verts.data(), verts.size() * sizeof(TextureVertex),
                                               conduit::buffer_usage::vertex, "custom sky vertices");
