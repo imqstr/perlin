@@ -3,6 +3,7 @@
 
 #include "client/systems/bindings/Keys.hpp"
 #include "client/ui/TextEdit.hpp"
+#include "util/FileTime.hpp"
 #include "util/LevelDat.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Platform.hpp"
@@ -126,12 +127,8 @@ namespace perlin::screen {
             const auto t = fs::last_write_time(p, ec);
             if (ec)
                 return 0;
-            // The file clock's epoch differs by platform and libc++ has no clock_cast, so convert
-            // through the present moment on both clocks.
-            const auto sys = std::chrono::system_clock::now() +
-                             std::chrono::duration_cast<std::chrono::system_clock::duration>(
-                                 t - fs::file_time_type::clock::now());
-            return std::chrono::duration_cast<std::chrono::seconds>(sys.time_since_epoch()).count();
+            return std::chrono::duration_cast<std::chrono::seconds>(ToSystemTime(t).time_since_epoch())
+                .count();
         }
 
         bool ZipFolder(const fs::path& folder, const fs::path& zipPath, const std::string& top) {

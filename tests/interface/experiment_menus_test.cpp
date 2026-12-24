@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
 
 namespace {
@@ -95,6 +96,10 @@ namespace {
         ASSERT_TRUE(file::Write(root / "screenshots" / "ignore.txt", "ignore"));
         c.Scan(root / "screenshots");
         ASSERT_EQ(c.filtered.size(), 2u);
+        const auto now = std::time(nullptr);
+        char today[16]{};
+        std::strftime(today, sizeof(today), "%Y-%m-%d", std::localtime(&now));
+        EXPECT_EQ(c.shots[0].day, today);
         c.Toggle(0);
         c.Scan(root / "screenshots");
         c.onlyFavorites = true;

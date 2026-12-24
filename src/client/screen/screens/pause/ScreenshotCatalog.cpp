@@ -2,6 +2,7 @@
 #include "util/PackPath.hpp"
 #include "util/Strings.hpp"
 #include "util/FileIo.hpp"
+#include "util/FileTime.hpp"
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -10,7 +11,7 @@
 namespace perlin::screen::screenshots {
     namespace {
         std::string Day(fs::file_time_type time) {
-            const auto stamp = std::chrono::system_clock::to_time_t(fs::file_time_type::clock::to_sys(time));
+            const auto stamp = std::chrono::system_clock::to_time_t(ToSystemTime(time));
             std::tm local{};
 #ifdef _WIN32
             localtime_s(&local, &stamp);
