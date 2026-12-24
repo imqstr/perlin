@@ -139,8 +139,14 @@ namespace {
         options.SetKey(Action::Jump, {});
         options.SetKey(Action::Attack, {});
         options.SetPadKey(Action::Jump, {});
+        options.touchScale = 1.5f;
+        options.touchAutoSprint = false;
+        options.touchLayout["jump"].hidden = true;
         options.Save();
         const auto loaded = Options::Load();
+        EXPECT_EQ(loaded.touchScale, 1.5f);
+        EXPECT_FALSE(loaded.touchAutoSprint);
+        EXPECT_TRUE(loaded.touchLayout.at("jump").hidden);
         EXPECT_FALSE(loaded.BedrockRendering());
         EXPECT_FALSE(loaded.BedrockLighting());
         EXPECT_EQ(loaded.GetKey(Action::Jump).device, Binding::Device::None);
@@ -163,9 +169,10 @@ namespace {
         EXPECT_TRUE(legacy.BedrockLighting());
         EXPECT_TRUE(file::Write(mainFile, R"({"renderingStyle":"unknown"})"));
         EXPECT_EQ(Options::Load().renderingStyle, "java");
-        EXPECT_TRUE(file::Write(mainFile, R"({"language":"fr_FR","unknownOption":1})"));
+        EXPECT_TRUE(file::Write(mainFile, R"({"language":"fr_FR","touchDpad":false,"unknownOption":1})"));
         const auto partial = Options::Load();
         EXPECT_EQ(partial.language, "fr_FR");
+        EXPECT_FALSE(partial.touchDpad) << "the touch options stay at the top of the file";
         EXPECT_EQ(partial.fov, defaults.fov);
         EXPECT_EQ(partial.mouseSensitivity, defaults.mouseSensitivity);
 #ifndef PERLIN_MOBILE
