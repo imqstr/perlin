@@ -10,6 +10,7 @@
 #include "client/systems/player/component/bedrock/interaction/StopBreakRequest.hpp"
 #include "client/systems/player/system/bedrock/interaction/BlockBreakTick.hpp"
 
+#include <gtest/gtest.h>
 #include <cstdio>
 #include <entt/entity/handle.hpp>
 #include <entt/entity/registry.hpp>
@@ -20,14 +21,6 @@ using namespace perlin;
 using namespace perlin::interaction;
 
 namespace {
-    int failures = 0;
-
-    void check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            ++failures;
-        }
-    }
 
     // A player in front of a row of equal blocks.
     struct Miner {
@@ -85,93 +78,89 @@ namespace {
         }
     };
 
-    void holding() {
+    TEST(BlockBreaking, HoldingMinesBlockAfterBlock) {
         Miner miner(0.1f);
         miner.frame(false);
-        check(!miner.breaking() && miner.starts == 0, "an idle button breaks nothing");
+        EXPECT_FALSE(miner.breaking()) << "an idle button breaks nothing";
+        EXPECT_EQ(miner.starts, 0);
         miner.frame(true, 2.0);
-        check(miner.breaking() && miner.steps == 0, "the time before the click does not mine");
+        EXPECT_TRUE(miner.breaking()) << "the time before the click does not mine";
+        EXPECT_EQ(miner.steps, 0);
         miner.hold(9);
-        check(miner.breaking() && miner.player.get<BreakingBlock>().hits == 9, "one hit per tick");
+        EXPECT_TRUE(miner.breaking()) << "one hit per tick";
+        EXPECT_EQ(miner.player.get<BreakingBlock>().hits, 9);
         miner.hold(1);
-        check(miner.broken == 1 && !miner.breaking(), "ten tenths break the block");
+        EXPECT_EQ(miner.broken, 1) << "ten tenths break the block";
+        EXPECT_FALSE(miner.breaking());
         miner.hold(4);
-        check(miner.starts == 1, "the next block waits five ticks");
+        EXPECT_EQ(miner.starts, 1) << "the next block waits five ticks";
         miner.hold(1);
-        check(miner.starts == 2, "the held button starts on the next block");
+        EXPECT_EQ(miner.starts, 2) << "the held button starts on the next block";
     }
 
-    void clientCountedBreaks() {
+    TEST(BlockBreaking, FirstTickCountsWithoutServerCounting) {
         Miner miner(0.1f);
         miner.serverCounts = false;
         miner.frame(true, 2.0);
-        check(miner.steps == 1, "the first tick counts when the server does not count");
+        EXPECT_EQ(miner.steps, 1) << "the first tick counts when the server does not count";
     }
 
-    void chaining() {
+    TEST(BlockBreaking, FastAndInstantBlocksChain) {
         Miner fast(1.0f);
         fast.frame(true, 2.0);
         fast.hold(5);
-        check(fast.broken == 6, "blocks that take one tick chain");
+        EXPECT_EQ(fast.broken, 6) << "blocks that take one tick chain";
         fast.frame(true, 0.01);
-        check(fast.broken == 6, "a short frame does not break another block");
+        EXPECT_EQ(fast.broken, 6) << "a short frame does not break another block";
 
         Miner instant(1.0f, true);
         instant.frame(true, 0.0);
-        check(instant.broken == 1, "a block without hardness breaks on the click");
+        EXPECT_EQ(instant.broken, 1) << "a block without hardness breaks on the click";
         instant.hold(4);
-        check(instant.broken == 1, "the next one waits");
+        EXPECT_EQ(instant.broken, 1) << "the next one waits";
         instant.hold(1);
-        check(instant.broken == 2, "and then breaks");
+        EXPECT_EQ(instant.broken, 2) << "and then breaks";
     }
 
-    void stopping() {
+    TEST(BlockBreaking, ReleasingOrTurningAborts) {
         Miner released(0.1f);
         released.hold(4);
         released.frame(false);
-        check(!released.breaking() && released.stops == std::vector{StopBreakRequest::Abort},
-              "letting go aborts the break");
+        EXPECT_FALSE(released.breaking()) << "letting go aborts the break";
+        EXPECT_EQ(released.stops, std::vector{StopBreakRequest::Abort});
         released.frame(false);
-        check(released.stops.size() == 1, "a break is aborted once");
+        EXPECT_EQ(released.stops.size(), 1) << "a break is aborted once";
         released.frame(true);
-        check(released.player.get<BreakingBlock>().progress == 0.0f, "a new break starts from zero");
+        EXPECT_EQ(released.player.get<BreakingBlock>().progress, 0.0f) << "a new break starts from zero";
 
         Miner turned(0.1f);
         turned.hold(4);
         turned.aim(0, 3);
         turned.hold(1);
-        check(turned.stops.empty(), "another face of the block continues the break");
+        EXPECT_TRUE(turned.stops.empty()) << "another face of the block continues the break";
         turned.aim(5);
         turned.hold(1);
-        check(turned.stops.size() == 1 && turned.player.get<BreakingBlock>().cell.x == 5,
-              "another block aborts the old break and starts in the same frame");
+        EXPECT_EQ(turned.stops.size(), 1)
+            << "another block aborts the old break and starts in the same frame";
+        EXPECT_EQ(turned.player.get<BreakingBlock>().cell.x, 5);
         turned.player.remove<AimedBlock>();
         turned.hold(1);
-        check(!turned.breaking() && turned.stops.size() == 2, "looking away aborts the break");
+        EXPECT_FALSE(turned.breaking()) << "looking away aborts the break";
+        EXPECT_EQ(turned.stops.size(), 2);
     }
 
-    void replacedByServer() {
+    TEST(BlockBreaking, ReplacedBlockEndsTheBreak) {
         Miner miner(0.1f);
         miner.hold(4);
         miner.player.emplace<BlockReplaced>();
         miner.aim(1);
         miner.hold(1);
-        check(!miner.breaking() && miner.stops == std::vector{StopBreakRequest::Replaced},
-              "a replaced block ends the break");
+        EXPECT_FALSE(miner.breaking()) << "a replaced block ends the break";
+        EXPECT_EQ(miner.stops, std::vector{StopBreakRequest::Replaced});
         miner.hold(4);
-        check(miner.starts == 1, "the block behind it is not mined at once");
+        EXPECT_EQ(miner.starts, 1) << "the block behind it is not mined at once";
         miner.frame(false);
         miner.frame(true);
-        check(miner.starts == 2, "a new click does not wait");
+        EXPECT_EQ(miner.starts, 2) << "a new click does not wait";
     }
-}
-
-int main() {
-    holding();
-    clientCountedBreaks();
-    chaining();
-    stopping();
-    replacedByServer();
-    std::printf(failures ? "%d checks failed\n" : "block breaking: ok\n", failures);
-    return failures != 0;
 }

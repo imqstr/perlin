@@ -1,28 +1,21 @@
 #include "world/movement/PhysicsNumerics.hpp"
 #include "world/movement/SineTable.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::fprintf(stderr, "Usage: bds_numeric_selftest <BDS fixture> <BDS sine table>\n");
-        return 1;
-    }
-    std::ifstream input(argv[1]);
-    if (!input) {
-        std::fprintf(stderr, "Cannot read BDS fixture: %s\n", argv[1]);
-        return 1;
-    }
-    int cases = 0, failures = 0, intentCases = 0, frictionCases = 0, delayCases = 0, jumpCases = 0,
-        accelerationCases = 0;
+TEST(BedrockNumerics, MatchesTheServer) {
+    std::ifstream input(perlin::test::testData("bds_numeric.txt"));
+    ASSERT_TRUE(input) << "Cannot read BDS fixture: " << perlin::test::testData("bds_numeric.txt");
+    int cases = 0, intentCases = 0, frictionCases = 0, delayCases = 0, jumpCases = 0, accelerationCases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
@@ -36,32 +29,18 @@ int main(int argc, char** argv) {
                            : kind == 'D'                  ? 2
                            : (kind == 'J' || kind == 'A') ? 7
                                                           : 0;
-        if (!fields) {
-            std::fprintf(stderr, "Unknown fixture record: %s\n", line.c_str());
-            return 1;
-        }
+        ASSERT_TRUE(fields) << "Unknown fixture record: " << line;
         for (int i = 0; i < fields; ++i) {
-            if (!(row >> words[i])) {
-                std::fprintf(stderr, "Malformed fixture record: %s\n", line.c_str());
-                return 1;
-            }
+            ASSERT_TRUE(row >> words[i]) << "Malformed fixture record: " << line;
         }
         std::string extra;
-        if (row >> extra) {
-            std::fprintf(stderr, "Unexpected trailing fixture field\n");
-            return 1;
-        }
+        ASSERT_FALSE(row >> extra) << "Unexpected trailing fixture field";
         const auto f = [&](int index) {
             return std::bit_cast<float>(words[index]);
         };
         const auto check = [&](float actual, int expected) {
             const uint32_t got = std::bit_cast<uint32_t>(actual);
-            if (got != words[expected]) {
-                if (failures < 20)
-                    std::fprintf(stderr, "Case %d (%c) field %d: %08x != BDS %08x\n", cases, kind, expected,
-                                 got, words[expected]);
-                ++failures;
-            }
+            EXPECT_EQ(got, words[expected]) << "Case " << cases << " (" << kind << ") field " << expected;
         };
         if (kind == 'I') {
             const auto result = AttenuateTravelIntent({f(0), f(1), f(2)}, f(3));
@@ -89,49 +68,39 @@ int main(int argc, char** argv) {
             ++accelerationCases;
         } else if (kind == 'J') {
             const auto result = ApplySprintJump({f(1), 0.0f, f(2)}, f(0));
-            if (JumpSinIndex(f(0)) != words[3] || JumpCosIndex(f(0)) != words[4])
-                ++failures;
+            EXPECT_EQ(JumpSinIndex(f(0)), words[3]);
+            EXPECT_EQ(JumpCosIndex(f(0)), words[4]);
             check(result.x, 5);
             check(result.z, 6);
             ++jumpCases;
         } else {
             static_assert(sizeof(int) == sizeof(uint32_t));
             const auto actual = static_cast<uint32_t>(TickJumpDelay(std::bit_cast<int>(words[0])));
-            if (actual != words[1])
-                ++failures;
+            EXPECT_EQ(actual, words[1]);
             ++delayCases;
         }
         ++cases;
     }
-    if (!input.eof() || intentCases != 109 || frictionCases != 3052 || delayCases != 8 || jumpCases != 277 ||
-        accelerationCases != 336) {
-        std::fprintf(stderr, "Incomplete fixture: intent=%d friction=%d delay=%d jump=%d acceleration=%d\n",
-                     intentCases, frictionCases, delayCases, jumpCases, accelerationCases);
-        return 1;
-    }
+    EXPECT_TRUE(input.eof()) << "Incomplete fixture: intent=" << intentCases << " friction=" << frictionCases
+                             << " delay=" << delayCases << " jump=" << jumpCases
+                             << " acceleration=" << accelerationCases;
+    EXPECT_EQ(intentCases, 109);
+    EXPECT_EQ(frictionCases, 3052);
+    EXPECT_EQ(delayCases, 8);
+    EXPECT_EQ(jumpCases, 277);
+    EXPECT_EQ(accelerationCases, 336);
     const int numericCases = cases;
-    std::ifstream sine(argv[2], std::ios::binary);
+    std::ifstream sine(perlin::test::testData("bds_sine.bin"), std::ios::binary);
     for (const float actual : SineTable()) {
         std::array<unsigned char, 4> bytes{};
-        if (!sine.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) {
-            std::fprintf(stderr, "Missing or truncated BDS sine table\n");
-            return 1;
-        }
+        ASSERT_TRUE(sine.read(reinterpret_cast<char*>(bytes.data()), bytes.size()))
+            << "Missing or truncated BDS sine table";
         const uint32_t expected = uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
                                   (uint32_t(bytes[2]) << 16) | (uint32_t(bytes[3]) << 24);
-        if (std::bit_cast<uint32_t>(actual) != expected) {
-            if (failures < 20)
-                std::fprintf(stderr, "Sine entry %d: %08x != BDS %08x\n", cases - numericCases,
-                             std::bit_cast<uint32_t>(actual), expected);
-            ++failures;
-        }
+        EXPECT_EQ(std::bit_cast<uint32_t>(actual), expected) << "Sine entry " << cases - numericCases;
         ++cases;
     }
     char extra;
-    if (sine.get(extra) || !sine.eof()) {
-        std::fprintf(stderr, "Invalid BDS sine table length\n");
-        return 1;
-    }
-    std::printf("BDS numeric conformance: %d cases, %d mismatching fields (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_FALSE(sine.get(extra)) << "Invalid BDS sine table length";
+    EXPECT_TRUE(sine.eof());
 }

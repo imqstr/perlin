@@ -1,26 +1,23 @@
 #include "client/systems/resources/BlockOffsetDefinition.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
+#include "support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
 #include <cmath>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 
 using namespace perlin;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
+TEST(BlockOffsetDefinition, MatchesTheServerThroughTheRegistry) {
+    std::ifstream input(perlin::test::testData("bds_block_offset.txt"));
+    ASSERT_TRUE(input);
     int cases = 0;
     auto& registry = ServerBlocks::Instance();
     const auto before = registry.CollisionRevision();
     registry.Reset();
-    if (registry.CollisionRevision() == before)
-        return 1;
+    EXPECT_NE(registry.CollisionRevision(), before);
     std::string line;
     while (std::getline(input, line)) {
         if (!line.starts_with("O "))
@@ -29,8 +26,7 @@ int main(int argc, char** argv) {
         std::array<uint32_t, 15> words{};
         row >> std::hex;
         for (auto& word : words)
-            if (!(row >> word))
-                return 1;
+            ASSERT_TRUE(row >> word);
         json::Value definition = json::Value::MakeObject();
         constexpr const char* names[] = {"x", "y", "z"};
         bool representable = true;
@@ -53,40 +49,45 @@ int main(int argc, char** argv) {
             continue;
         CustomBlockCollision collision;
         collision.randomOffset = ParseBlockOffsetDefinition(&definition);
-        if (!collision.randomOffset)
-            return 1;
+        ASSERT_TRUE(collision.randomOffset);
         const auto revision = registry.CollisionRevision();
         registry.SetCollision("test:random_offset", std::move(collision));
         CustomBlockCollision stored;
-        if (registry.CollisionRevision() == revision || !registry.Collision("test:random_offset", stored) ||
-            !stored.randomOffset)
-            return 1;
+        ASSERT_NE(registry.CollisionRevision(), revision);
+        ASSERT_TRUE(registry.Collision("test:random_offset", stored));
+        ASSERT_TRUE(stored.randomOffset);
         const physics::bds::BlockPosition position{std::bit_cast<int32_t>(words[0]),
                                                    std::bit_cast<int32_t>(words[1]),
                                                    std::bit_cast<int32_t>(words[2])};
         const auto result = physics::bds::GenerateBlockOffset(*stored.randomOffset, position);
-        if (std::bit_cast<uint32_t>(result.x) != words[12] ||
-            std::bit_cast<uint32_t>(result.y) != words[13] || std::bit_cast<uint32_t>(result.z) != words[14])
-            return 1;
+        ASSERT_EQ(std::bit_cast<uint32_t>(result.x), words[12]);
+        ASSERT_EQ(std::bit_cast<uint32_t>(result.y), words[13]);
+        ASSERT_EQ(std::bit_cast<uint32_t>(result.z), words[14]);
         ++cases;
     }
-    if (!input.eof() || cases != 959)
-        return 1;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 959);
+}
+
+TEST(BlockOffsetDefinition, RejectsBadDefinitions) {
     for (const char* text : {"false", "{\"x\":3}", "{\"x\":{\"steps\":-1}}", "{\"x\":{\"steps\":0.5}}",
                              "{\"x\":{\"steps\":4294967296}}", "{\"z\":{\"range\":{\"min\":2,\"max\":1}}}",
                              "{\"x\":{\"range\":{\"min\":-1e99,\"max\":0}}}"}) {
         json::Value value;
         std::string error;
-        if (!json::Value::Parse(text, value, error) || ParseBlockOffsetDefinition(&value))
-            return 1;
+        ASSERT_TRUE(json::Value::Parse(text, value, error));
+        ASSERT_FALSE(ParseBlockOffsetDefinition(&value));
     }
+}
+
+TEST(BlockOffsetDefinition, AcceptsAnEmptyDefinition) {
     json::Value defaults = json::Value::MakeObject();
-    if (!ParseBlockOffsetDefinition(&defaults))
-        return 1;
+    EXPECT_TRUE(ParseBlockOffsetDefinition(&defaults));
+}
+
+TEST(BlockOffsetDefinition, ResetRemovesTheCollision) {
+    auto& registry = ServerBlocks::Instance();
     registry.Reset();
     CustomBlockCollision removed;
-    if (registry.Collision("test:random_offset", removed))
-        return 1;
-    std::printf("Canonical block offset loading: %d BDS-derived offset outputs match\n", cases);
-    return 0;
+    EXPECT_FALSE(registry.Collision("test:random_offset", removed));
 }

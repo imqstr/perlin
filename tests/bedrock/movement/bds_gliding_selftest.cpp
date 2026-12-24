@@ -1,23 +1,21 @@
 #include "world/movement/Gliding.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 3)
-        return 1;
-    int rotations = 0, glides = 0, indices = 0, failures = 0;
-    for (int fixture = 1; fixture < argc; ++fixture) {
-        std::ifstream input(argv[fixture]);
-        if (!input)
-            return 1;
+TEST(BedrockGliding, MatchesTheServer) {
+    int rotations = 0, glides = 0, indices = 0;
+    for (const std::string_view fixture : {"bds_rotation.txt", "bds_gliding.txt"}) {
+        std::ifstream input(perlin::test::testData(fixture));
+        ASSERT_TRUE(input);
         std::string line;
         while (std::getline(input, line)) {
             if (line.empty() || line[0] == '#')
@@ -25,27 +23,20 @@ int main(int argc, char** argv) {
             std::istringstream row(line);
             char kind;
             row >> kind >> std::hex;
-            if (fixture == 1 ? kind != 'R' && kind != 'J' : kind != 'G')
-                return 1;
+            ASSERT_TRUE(fixture == "bds_rotation.txt" ? kind == 'R' || kind == 'J' : kind == 'G');
             const int count = kind == 'R' ? 8 : kind == 'J' ? 5 : 14;
             std::array<uint32_t, 14> words{};
             for (int i = 0; i < count; ++i)
-                if (!(row >> words[i]))
-                    return 1;
+                ASSERT_TRUE(row >> words[i]);
             std::string extra;
-            if (row >> extra)
-                return 1;
+            ASSERT_FALSE(row >> extra);
             const auto f = [&](int index) {
                 return std::bit_cast<float>(words[index]);
             };
             const auto check = [&](float actual, int expected) {
                 const auto got = std::bit_cast<uint32_t>(actual);
-                if (got != words[expected]) {
-                    if (failures < 20)
-                        std::fprintf(stderr, "Case %d (%c), field %d: %08x != BDS %08x\n", rotations + glides,
-                                     kind, expected, got, words[expected]);
-                    ++failures;
-                }
+                EXPECT_EQ(got, words[expected])
+                    << "Case " << rotations + glides << " (" << kind << "), field " << expected;
             };
             if (kind == 'R') {
                 const auto result = DirectionFromRotation({f(0), f(1)}, {f(2), f(3)}, f(4));
@@ -54,8 +45,8 @@ int main(int argc, char** argv) {
                 check(result.z, 7);
                 ++rotations;
             } else if (kind == 'J') {
-                if (JumpSinIndex(f(0)) != words[1] || JumpCosIndex(f(0)) != words[2])
-                    ++failures;
+                EXPECT_EQ(JumpSinIndex(f(0)), words[1]);
+                EXPECT_EQ(JumpCosIndex(f(0)), words[2]);
                 const auto velocity = ApplySprintJump({0, 0, 0}, f(0));
                 check(velocity.x, 3);
                 check(velocity.z, 4);
@@ -71,12 +62,9 @@ int main(int argc, char** argv) {
                 ++glides;
             }
         }
-        if (!input.eof())
-            return 1;
+        ASSERT_TRUE(input.eof());
     }
-    if (rotations != 836 || glides != 704 || indices != 10)
-        return 1;
-    std::printf("BDS direction/gliding: %d cases, %d mismatching fields (bit-exact)\n",
-                rotations + glides + indices, failures);
-    return failures ? 1 : 0;
+    EXPECT_EQ(rotations, 836);
+    EXPECT_EQ(glides, 704);
+    EXPECT_EQ(indices, 10);
 }

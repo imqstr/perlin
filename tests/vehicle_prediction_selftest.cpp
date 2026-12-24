@@ -3,9 +3,9 @@
 #include "client/systems/player/DrivenVehicle.hpp"
 #include "client/systems/player/VehiclePose.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <entt/entity/registry.hpp>
 #include <vector>
 
@@ -14,14 +14,6 @@ using namespace perlin::movement;
 using namespace perlin::movement::vehicle;
 
 namespace {
-    int failures = 0;
-
-    void check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            ++failures;
-        }
-    }
 
     struct Floor final : physics::World {
         physics::BlockShape Query(int, int y, int) const override {
@@ -75,13 +67,13 @@ namespace {
             ride.tick();
         }
         const auto before = ride.pose();
-        check(!ride.answer(ride.confirm(3)), "a confirmed tick leaves the vehicle alone");
-        check(ride.pose().position == before.position && ride.pose().velocity == before.velocity,
-              "a confirmed tick keeps the present");
-        check(ride.history.ticks.front().tick == 3, "ticks before the answer are forgotten");
-        check(!ride.answer({.tick = 1}), "an answer to a forgotten tick is ignored");
-        check(!ride.answer({.tick = 50}) && ride.history.ticks.empty(),
-              "an answer to an unknown tick leaves the vehicle alone");
+        EXPECT_FALSE(ride.answer(ride.confirm(3))) << "a confirmed tick leaves the vehicle alone";
+        EXPECT_EQ(ride.pose().position, before.position) << "a confirmed tick keeps the present";
+        EXPECT_EQ(ride.pose().velocity, before.velocity);
+        EXPECT_EQ(ride.history.ticks.front().tick, 3) << "ticks before the answer are forgotten";
+        EXPECT_FALSE(ride.answer({.tick = 1})) << "an answer to a forgotten tick is ignored";
+        EXPECT_FALSE(ride.answer({.tick = 50})) << "an answer to an unknown tick leaves the vehicle alone";
+        EXPECT_TRUE(ride.history.ticks.empty());
 
         for (int i = 0; i < 5; ++i) {
             ride.tick();
@@ -89,32 +81,32 @@ namespace {
         auto moved = ride.confirm(12);
         moved.pos[0] += 3;
         const auto expected = ride.pose().position.x + 3;
-        check(ride.answer(moved), "a wrong tick moves the vehicle");
+        EXPECT_TRUE(ride.answer(moved)) << "a wrong tick moves the vehicle";
         const auto now = ride.pose();
-        check(std::abs(now.position.x - expected) < 1e-3, "the later ticks are driven again");
+        EXPECT_NEAR(now.position.x, expected, 1e-3) << "the later ticks are driven again";
         ride.history.ticks.back().after.restore(ride.vehicles, ride.vehicle);
-        check(ride.pose().position == now.position, "the history ends at the vehicle");
-        check(before.position != now.position, "the vehicle travels");
+        EXPECT_EQ(ride.pose().position, now.position) << "the history ends at the vehicle";
+        EXPECT_NE(before.position, now.position) << "the vehicle travels";
     }
 
-    void testLimit() {
+    TEST(VehiclePrediction, HistoryHasALimit) {
         BoatRide ride;
         for (int i = 0; i < 250; ++i) {
             ride.tick();
         }
-        check(ride.history.ticks.size() == 200, "the history has a limit");
+        EXPECT_EQ(ride.history.ticks.size(), 200) << "the history has a limit";
     }
 
-    void testUnsent() {
+    TEST(VehiclePrediction, UnsentTickDoesNotHideLaterOnes) {
         BoatRide ride;
         ride.tick();
         stamp(ride.vehicles, 0);
         ride.tick();
-        check(ride.answer({.tick = 2, .pos = {5, 64, 5}}),
-              "a tick that was not sent does not hide the later ones");
+        EXPECT_TRUE(ride.answer({.tick = 2, .pos = {5, 64, 5}}))
+            << "a tick that was not sent does not hide the later ones";
     }
 
-    void testLeash() {
+    TEST(VehiclePrediction, ReplaysWithoutTheOldLeash) {
         BoatRide ride;
         ride.vehicles.get<Position>(ride.vehicle).y = 90;
         ride.vehicles.get<Velocity>(ride.vehicle).x = 0.5f;
@@ -128,12 +120,12 @@ namespace {
         auto moved = ride.confirm(1);
         moved.pos[0] += 3;
         const double expected = ride.pose().position.x + 3;
-        check(ride.answer(moved), "a wrong tick moves the leashed boat");
-        check(std::abs(ride.pose().position.x - expected) < 1e-3,
-              "a boat freed from its leash is driven again without it");
+        EXPECT_TRUE(ride.answer(moved)) << "a wrong tick moves the leashed boat";
+        EXPECT_NEAR(ride.pose().position.x, expected, 1e-3)
+            << "a boat freed from its leash is driven again without it";
     }
 
-    void testHorseJump() {
+    TEST(VehiclePrediction, ReplaysAChargedJump) {
         HorseRide ride;
         auto& body = ride.vehicles.get<physics::State>(ride.vehicle);
         body.y = 64;
@@ -145,25 +137,27 @@ namespace {
         for (int i = 0; i < 6; ++i) {
             ride.tick();
         }
-        check(ride.pose().position.y == 64, "a horse waits while the jump is charged");
+        EXPECT_EQ(ride.pose().position.y, 64) << "a horse waits while the jump is charged";
         rider.jump = false;
         ride.tick();
         const auto leap = ride.pose();
-        check(leap.position.y > 64.3, "a horse jumps when the key is released");
+        EXPECT_GT(leap.position.y, 64.3) << "a horse jumps when the key is released";
 
         auto moved = ride.confirm(2);
         moved.pos[0] += 3;
-        check(ride.answer(moved), "a wrong tick moves the horse");
-        check(ride.pose().position.y == leap.position.y, "the charged jump is driven again");
+        EXPECT_TRUE(ride.answer(moved)) << "a wrong tick moves the horse";
+        EXPECT_EQ(ride.pose().position.y, leap.position.y) << "the charged jump is driven again";
     }
 }
 
-int main() {
+TEST(VehiclePrediction, CorrectsABoat) {
     BoatRide boat;
     boat.vehicles.get<Position>(boat.vehicle).y = 64;
     boat.vehicles.get<RiderInput>(boat.vehicle) = {.forward = 1, .strafe = -0.2f};
     testCorrections(boat);
+}
 
+TEST(VehiclePrediction, CorrectsAHorse) {
     HorseRide horse;
     auto& body = horse.vehicles.get<physics::State>(horse.vehicle);
     body.y = 64;
@@ -172,12 +166,4 @@ int main() {
     horse.vehicles.get<RiderInput>(horse.vehicle).forward = 1;
     horse.vehicles.get<HorseTraits>(horse.vehicle).speed = 0.2f;
     testCorrections(horse);
-
-    testLimit();
-    testUnsent();
-    testLeash();
-    testHorseJump();
-
-    std::puts(failures ? "vehicle prediction selftest FAILED" : "vehicle prediction selftest ok");
-    return failures ? 1 : 0;
 }

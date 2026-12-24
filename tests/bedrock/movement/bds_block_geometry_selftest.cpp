@@ -1,7 +1,8 @@
 #include "world/movement/BlockGeometry.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -9,13 +10,10 @@
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int cases = 0, failures = 0;
+TEST(BedrockBlockGeometry, CollectsTheSameShapes) {
+    std::ifstream input(perlin::test::testData("bds_block_geometry.txt"));
+    ASSERT_TRUE(input);
+    int cases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
@@ -23,13 +21,14 @@ int main(int argc, char** argv) {
         std::istringstream row(line);
         char kind;
         uint32_t mode, count, hasQuery;
-        if (!(row >> kind >> std::hex >> mode >> count >> hasQuery) || kind != 'G' || mode > 2 ||
-            count > 32 || hasQuery > 1)
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex >> mode >> count >> hasQuery);
+        ASSERT_EQ(kind, 'G');
+        ASSERT_LE(mode, 2);
+        ASSERT_LE(count, 32);
+        ASSERT_LE(hasQuery, 1);
         std::array<uint32_t, 18> words{};
         for (auto& word : words)
-            if (!(row >> word))
-                return 1;
+            ASSERT_TRUE(row >> word);
         const auto f = [&](int i) {
             return std::bit_cast<float>(words[i]);
         };
@@ -49,18 +48,16 @@ int main(int argc, char** argv) {
         };
         std::vector<CollisionBox> shapes(count), actual;
         for (auto& box : shapes)
-            if (!readBox(box))
-                return 1;
+            ASSERT_TRUE(readBox(box));
         uint32_t expectedReturn;
-        if (!(row >> expectedReturn >> count) || expectedReturn > 1 || count > 32)
-            return 1;
+        ASSERT_TRUE(row >> expectedReturn >> count);
+        ASSERT_LE(expectedReturn, 1);
+        ASSERT_LE(count, 32);
         std::vector<CollisionBox> expected(count);
         for (auto& box : expected)
-            if (!readBox(box))
-                return 1;
+            ASSERT_TRUE(readBox(box));
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         const auto emit = [&](const CollisionBox& box) {
             actual.push_back(box);
         };
@@ -68,20 +65,16 @@ int main(int argc, char** argv) {
         const bool returned =
             mode ? CollectBlockComponentShapes(mode == 2, offset, position, shapes, filter, emit)
                  : CollectFallbackBlockShape(fallback, filter, emit);
-        bool equal = actual.size() == expected.size() && returned == bool(expectedReturn);
+        SCOPED_TRACE(testing::Message() << "Block geometry case " << cases);
+        ASSERT_EQ(actual.size(), expected.size());
+        EXPECT_EQ(returned, bool(expectedReturn));
         for (size_t i = 0; i < actual.size() && i < expected.size(); ++i)
             for (int axis = 0; axis < 6; ++axis)
-                equal &=
-                    std::bit_cast<uint32_t>(actual[i][axis]) == std::bit_cast<uint32_t>(expected[i][axis]);
-        if (!equal) {
-            if (failures < 20)
-                std::fprintf(stderr, "Block geometry case %d differs from BDS\n", cases);
-            ++failures;
-        }
+                EXPECT_EQ(std::bit_cast<uint32_t>(actual[i][axis]),
+                          std::bit_cast<uint32_t>(expected[i][axis]));
+
         ++cases;
     }
-    if (!input.eof() || cases != 310)
-        return 1;
-    std::printf("BDS block geometry: %d cases, %d mismatches (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 310);
 }

@@ -1,10 +1,11 @@
 #include "../../physics/Walker.hpp"
 #include "world/movement/PlayerPhysics.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -15,22 +16,21 @@ using walk::Step;
 using walk::Traits;
 using walk::Walker;
 
-struct EmptyWorld : World {
-    BlockShape Query(int, int, int) const override {
-        return {};
-    }
-};
+namespace {
+    struct EmptyWorld : World {
+        BlockShape Query(int, int, int) const override {
+            return {};
+        }
+    };
+}
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
+TEST(BedrockGlidingTrace, MatchesTheServerTickByTick) {
+    std::ifstream input(perlin::test::testData("bds_gliding_sequence.txt"));
+    ASSERT_TRUE(input);
     EmptyWorld world;
     Walker state;
     float referenceGlideFall = 0, expectedIntegratedFall = 0;
-    int scenarios = 0, ticks = 0, failures = 0;
+    int scenarios = 0, ticks = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
@@ -39,21 +39,18 @@ int main(int argc, char** argv) {
         char kind;
         row >> kind >> std::hex;
         const int fields = kind == 'B' ? 7 : kind == 'C' ? 15 : 0;
-        if (!fields)
-            return 1;
+        ASSERT_TRUE(fields);
         std::array<uint32_t, 15> words{};
         for (int i = 0; i < fields; ++i)
-            if (!(row >> words[i]))
-                return 1;
+            ASSERT_TRUE(row >> words[i]);
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         const auto f = [&](int index) {
             return std::bit_cast<float>(words[index]);
         };
         if (kind == 'B') {
-            if (words[0] != static_cast<uint32_t>(scenarios) || ticks != scenarios * 96)
-                return 1;
+            ASSERT_EQ(words[0], static_cast<uint32_t>(scenarios));
+            ASSERT_EQ(ticks, scenarios * 96);
             state = {};
             state.y = 1000;
             state.vx = f(1);
@@ -65,15 +62,9 @@ int main(int argc, char** argv) {
             ++scenarios;
             continue;
         }
-        if (!scenarios)
-            return 1;
+        ASSERT_TRUE(scenarios);
         const auto check = [&](uint32_t actual, int expected) {
-            if (actual != words[expected]) {
-                if (failures < 20)
-                    std::fprintf(stderr, "Tick %d, field %d: %08x != BDS %08x\n", ticks, expected, actual,
-                                 words[expected]);
-                ++failures;
-            }
+            EXPECT_EQ(actual, words[expected]) << "Tick " << ticks << ", field " << expected;
         };
         Controls controls;
         controls.gliding = true;
@@ -92,11 +83,9 @@ int main(int argc, char** argv) {
         check(std::bit_cast<uint32_t>(static_cast<float>(state.vx)), 7);
         check(std::bit_cast<uint32_t>(static_cast<float>(state.vy)), 8);
         check(std::bit_cast<uint32_t>(static_cast<float>(state.vz)), 9);
-        if (std::bit_cast<uint32_t>(state.fallDistance) != std::bit_cast<uint32_t>(expectedIntegratedFall)) {
-            if (failures < 20)
-                std::fprintf(stderr, "Tick %d: integrated fall-distance mismatch\n", ticks);
-            ++failures;
-        }
+        EXPECT_EQ(std::bit_cast<uint32_t>(state.fallDistance),
+                  std::bit_cast<uint32_t>(expectedIntegratedFall))
+            << "Tick " << ticks << ": integrated fall-distance mismatch";
         const auto& effect = state.movementEffects[0];
         check(static_cast<uint32_t>(effect.tick), 11);
         check(static_cast<uint32_t>(effect.tick >> 32), 12);
@@ -104,8 +93,7 @@ int main(int argc, char** argv) {
         check(std::bit_cast<uint32_t>(effect.type), 14);
         ++ticks;
     }
-    if (!input.eof() || scenarios != 3 || ticks != 288)
-        return 1;
-    std::printf("BDS chained glide integration: %d ticks, %d mismatching fields (exact)\n", ticks, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(scenarios, 3);
+    EXPECT_EQ(ticks, 288);
 }

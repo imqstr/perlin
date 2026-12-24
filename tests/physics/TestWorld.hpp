@@ -8,7 +8,6 @@
 
 #include <cmath>
 #include <bit>
-#include <cstdio>
 #include <functional>
 
 using namespace perlin::physics;
@@ -16,15 +15,6 @@ using walk::Controls;
 using walk::Step;
 using walk::Traits;
 using walk::Walker;
-
-extern int failures;
-#define CHECK(c)                                                                                             \
-    do {                                                                                                     \
-        if (!(c)) {                                                                                          \
-            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);                                         \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
 
 struct TestWorld : World {
     std::function<BlockShape(int, int, int)> fn;
@@ -35,8 +25,5 @@ struct TestWorld : World {
     bds::TerrainHeightLimits CollisionHeightLimits() const override;
 };
 
-bool Near(double a, double b, double eps);
 BlockShape Full();
 BlockShape Slab(double h);
-void CheckFluidAndFlight();
-void CheckWorldMovement();

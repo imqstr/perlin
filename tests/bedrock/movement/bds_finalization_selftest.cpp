@@ -1,37 +1,37 @@
 #include "world/movement/MoveFinalization.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int cases = 0, failures = 0;
+TEST(BedrockMoveFinalization, MatchesTheServer) {
+    std::ifstream input(perlin::test::testData("bds_finalization.txt"));
+    ASSERT_TRUE(input);
+    int cases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
             continue;
         std::istringstream row(line);
         char kind;
-        if (!(row >> kind >> std::hex) || kind != 'F')
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex);
+        ASSERT_EQ(kind, 'F');
         std::array<uint32_t, 26> words{};
         for (auto& word : words)
-            if (!(row >> word))
-                return 1;
+            ASSERT_TRUE(row >> word);
         std::string extra;
-        if (row >> extra || words[0] > 2 || words[1] > 1 || words[2] > 31 || words[25] > 31)
-            return 1;
+        ASSERT_FALSE(row >> extra);
+        ASSERT_LE(words[0], 2);
+        ASSERT_LE(words[1], 1);
+        ASSERT_LE(words[2], 31);
+        ASSERT_LE(words[25], 31);
         const auto f = [&](int i) {
             return std::bit_cast<float>(words[i]);
         };
@@ -49,25 +49,14 @@ int main(int argc, char** argv) {
                                           result.velocity.x, result.velocity.y, result.velocity.z};
         for (int field = 0; field < 6; ++field) {
             const auto got = std::bit_cast<uint32_t>(actual[field]);
-            if (got != words[19 + field]) {
-                if (failures < 20)
-                    std::fprintf(stderr, "Case %d, field %d: %08x != BDS %08x\n", cases, field, got,
-                                 words[19 + field]);
-                ++failures;
-            }
+            EXPECT_EQ(got, words[19 + field]) << "Case " << cases << ", field " << field;
         }
         const auto& flags = result.flags;
         const uint32_t got = flags.horizontalCollision | (flags.verticalCollision << 1) |
                              (flags.onGround << 2) | (flags.collision << 3) | (flags.collidableMobNear << 4);
-        if (got != words[25]) {
-            if (failures < 20)
-                std::fprintf(stderr, "Case %d, flags: %02x != BDS %02x\n", cases, got, words[25]);
-            ++failures;
-        }
+        EXPECT_EQ(got, words[25]) << "Case " << cases;
         ++cases;
     }
-    if (!input.eof() || cases != 1792)
-        return 1;
-    std::printf("BDS move finalization: %d cases, %d mismatching fields (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 1792);
 }

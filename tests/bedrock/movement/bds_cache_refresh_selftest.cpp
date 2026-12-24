@@ -1,42 +1,38 @@
 #include "world/movement/CollisionCache.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int cases = 0, failures = 0;
+TEST(BedrockCacheRefresh, ClearsAndQueriesLikeTheServer) {
+    std::ifstream input(perlin::test::testData("bds_cache_refresh.txt"));
+    ASSERT_TRUE(input);
+    int cases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
             continue;
         std::istringstream row(line);
         char kind;
-        if (!(row >> kind >> std::hex) || kind != 'Q')
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex);
+        ASSERT_EQ(kind, 'Q');
         std::array<uint32_t, 28> words{};
         for (auto& word : words)
-            if (!(row >> word))
-                return 1;
-        if (words[16] > 1 || words[26] > 1 || words[27] > 32)
-            return 1;
+            ASSERT_TRUE(row >> word);
+        ASSERT_LE(words[16], 1);
+        ASSERT_LE(words[26], 1);
+        ASSERT_LE(words[27], 32);
         std::vector<std::array<uint32_t, 6>> expected(words[27]), visited;
         for (auto& box : expected)
             for (auto& word : box)
-                if (!(row >> word))
-                    return 1;
+                ASSERT_TRUE(row >> word);
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         const auto f = [&](int i) {
             return std::bit_cast<float>(words[i]);
         };
@@ -54,22 +50,20 @@ int main(int argc, char** argv) {
             visited.push_back(bits);
             return std::vector<CollisionRecord>{};
         });
-        bool equal = visited == expected && cache.preserveHorizontalMotion == bool(words[26]) &&
-                     cache.shapes == oldShapes && cache.blocks.size() == 2 &&
-                     cache.blocks[0].block == 0x123456789ULL && cache.blocks[1].block == 0x987654321ULL;
+        SCOPED_TRACE(testing::Message() << "Cache refresh case " << cases);
+        EXPECT_EQ(visited, expected);
+        EXPECT_EQ(cache.preserveHorizontalMotion, bool(words[26]));
+        EXPECT_EQ(cache.shapes, oldShapes);
+        ASSERT_EQ(cache.blocks.size(), 2);
+        EXPECT_EQ(cache.blocks[0].block, 0x123456789ULL);
+        EXPECT_EQ(cache.blocks[1].block, 0x987654321ULL);
         for (int axis = 0; axis < 3; ++axis)
-            equal &= std::bit_cast<uint32_t>(search.movement[axis]) == words[17 + axis];
+            EXPECT_EQ(std::bit_cast<uint32_t>(search.movement[axis]), words[17 + axis]);
         for (int axis = 0; axis < 6; ++axis)
-            equal &= std::bit_cast<uint32_t>(cache.region[axis]) == words[20 + axis];
-        if (!equal) {
-            if (failures < 20)
-                std::fprintf(stderr, "Cache refresh case %d differs from BDS\n", cases);
-            ++failures;
-        }
+            EXPECT_EQ(std::bit_cast<uint32_t>(cache.region[axis]), words[20 + axis]);
+
         ++cases;
     }
-    if (!input.eof() || cases != 512)
-        return 1;
-    std::printf("BDS cache refresh: %d cases, %d mismatches (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 512);
 }

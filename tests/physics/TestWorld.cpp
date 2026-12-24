@@ -10,10 +10,6 @@ bool TestWorld::CollisionChunkReady(int x, int z) const {
 bds::TerrainHeightLimits TestWorld::CollisionHeightLimits() const {
     return limits;
 }
-bool Near(double a, double b, double eps) {
-    return std::fabs(a - b) <= eps;
-}
-
 BlockShape Full() {
     BlockShape s;
     s.boxes.push_back({0, 0, 0, 1, 1, 1});

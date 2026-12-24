@@ -12,6 +12,7 @@
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
+#include <gtest/gtest.h>
 #include <cstdio>
 #include <entt/entity/registry.hpp>
 
@@ -19,14 +20,6 @@ using namespace perlin;
 using namespace perlin::movement;
 
 namespace {
-    int failures = 0;
-
-    void check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            ++failures;
-        }
-    }
 
     // A player on dry ground under a ceiling.
     struct Tunnel {
@@ -54,62 +47,66 @@ namespace {
         Tunnel tunnel;
         tunnel.actors.emplace<Flag>(tunnel.player);
         tunnel.tick(Headroom::Crawling);
-        check(!tunnel.crawling(), what);
+        EXPECT_FALSE(tunnel.crawling()) << what;
         tunnel.actors.remove<Flag>(tunnel.player);
         tunnel.tick(Headroom::Crawling);
         tunnel.actors.emplace<Flag>(tunnel.player);
         tunnel.tick(Headroom::Crawling);
-        check(!tunnel.crawling(), what);
+        EXPECT_FALSE(tunnel.crawling()) << what;
     }
 }
 
-int main() {
-    {
-        Tunnel tunnel;
-        tunnel.tick(Headroom::Standing);
-        check(!tunnel.crawling() && !tunnel.sneaking(), "a player in the open stands");
-        tunnel.tick(Headroom::Sneaking);
-        check(!tunnel.crawling() && tunnel.sneaking(), "a sneaking gap forces the player to sneak");
-        tunnel.tick(Headroom::Crawling);
-        check(tunnel.crawling() && !tunnel.sneaking(), "a low gap forces the player to crawl");
-        check(tunnel.requested(CrawlRequest::Start), "the start is reported to the server");
-        tunnel.tick(Headroom::Crawling);
-        check(tunnel.crawling() && !tunnel.actors.all_of<CrawlRequest>(tunnel.player),
-              "the start is reported once");
-        tunnel.tick(Headroom::Standing);
-        check(!tunnel.crawling(), "the player stands up in the open");
-        check(tunnel.requested(CrawlRequest::Stop), "the stop is reported to the server");
-    }
-    {
-        Tunnel tunnel;
-        tunnel.tick(Headroom::None);
-        check(!tunnel.crawling(), "a player inside a block does not start to crawl");
-        tunnel.tick(Headroom::Crawling);
-        tunnel.tick(Headroom::None);
-        check(tunnel.crawling(), "a crawling player who gets stuck keeps crawling");
-    }
-    {
-        Tunnel tunnel;
-        tunnel.state.inWater = true;
-        tunnel.tick(Headroom::Crawling);
-        check(!tunnel.crawling() && tunnel.actors.all_of<Swimming>(tunnel.player),
-              "a flooded gap makes the player swim, not crawl");
-        tunnel.state.inWater = false;
-        tunnel.tick(Headroom::Crawling);
-        check(tunnel.crawling() && !tunnel.actors.all_of<Swimming>(tunnel.player),
-              "a swimmer who runs out of water in a low gap crawls on");
-        check(tunnel.actors.all_of<SwimBlocked>(tunnel.player), "the gap ends the swim");
-    }
-    {
-        Tunnel tunnel;
-        tunnel.actors.emplace<SpinAttack>(tunnel.player);
-        tunnel.tick(Headroom::Crawling);
-        check(!tunnel.crawling(), "a spin attack does not crawl");
-    }
+TEST(Crawling, LowGapsForceThePlayerDown) {
+    Tunnel tunnel;
+    tunnel.tick(Headroom::Standing);
+    EXPECT_FALSE(tunnel.crawling()) << "a player in the open stands";
+    EXPECT_FALSE(tunnel.sneaking());
+    tunnel.tick(Headroom::Sneaking);
+    EXPECT_FALSE(tunnel.crawling()) << "a sneaking gap forces the player to sneak";
+    EXPECT_TRUE(tunnel.sneaking());
+    tunnel.tick(Headroom::Crawling);
+    EXPECT_TRUE(tunnel.crawling()) << "a low gap forces the player to crawl";
+    EXPECT_FALSE(tunnel.sneaking());
+    EXPECT_TRUE(tunnel.requested(CrawlRequest::Start)) << "the start is reported to the server";
+    tunnel.tick(Headroom::Crawling);
+    EXPECT_TRUE(tunnel.crawling()) << "the start is reported once";
+    EXPECT_FALSE(tunnel.actors.all_of<CrawlRequest>(tunnel.player));
+    tunnel.tick(Headroom::Standing);
+    EXPECT_FALSE(tunnel.crawling()) << "the player stands up in the open";
+    EXPECT_TRUE(tunnel.requested(CrawlRequest::Stop)) << "the stop is reported to the server";
+}
+
+TEST(Crawling, StuckPlayerKeepsCrawling) {
+    Tunnel tunnel;
+    tunnel.tick(Headroom::None);
+    EXPECT_FALSE(tunnel.crawling()) << "a player inside a block does not start to crawl";
+    tunnel.tick(Headroom::Crawling);
+    tunnel.tick(Headroom::None);
+    EXPECT_TRUE(tunnel.crawling()) << "a crawling player who gets stuck keeps crawling";
+}
+
+TEST(Crawling, FloodedGapSwimsInstead) {
+    Tunnel tunnel;
+    tunnel.state.inWater = true;
+    tunnel.tick(Headroom::Crawling);
+    EXPECT_FALSE(tunnel.crawling()) << "a flooded gap makes the player swim, not crawl";
+    EXPECT_TRUE(tunnel.actors.all_of<Swimming>(tunnel.player));
+    tunnel.state.inWater = false;
+    tunnel.tick(Headroom::Crawling);
+    EXPECT_TRUE(tunnel.crawling()) << "a swimmer who runs out of water in a low gap crawls on";
+    EXPECT_FALSE(tunnel.actors.all_of<Swimming>(tunnel.player));
+    EXPECT_TRUE(tunnel.actors.all_of<SwimBlocked>(tunnel.player)) << "the gap ends the swim";
+}
+
+TEST(Crawling, SpinAttackDoesNotCrawl) {
+    Tunnel tunnel;
+    tunnel.actors.emplace<SpinAttack>(tunnel.player);
+    tunnel.tick(Headroom::Crawling);
+    EXPECT_FALSE(tunnel.crawling()) << "a spin attack does not crawl";
+}
+
+TEST(Crawling, FlyingRidingAndGlidingPreventIt) {
     checkFlagPrevents<Flying>("a flying player does not crawl");
     checkFlagPrevents<Passenger>("a passenger does not crawl");
     checkFlagPrevents<Gliding>("a gliding player does not crawl");
-
-    std::puts(failures ? "crawling selftest FAILED" : "crawling selftest ok");
-    return failures ? 1 : 0;
 }

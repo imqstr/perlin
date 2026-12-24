@@ -1,27 +1,20 @@
 #include "world/movement/BambooShape.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
+#include <gtest/gtest.h>
 #include <cmath>
-#include <cstdio>
 
 using namespace perlin::physics;
 
-int main() {
-    unsigned cases = 0;
-    const auto close = [](double a, double b) {
-        return std::abs(a - b) < 1e-7;
-    };
+TEST(BambooShape, CollisionAndModelShareTheOffset) {
     // The embedded Bedrock selection table records a stalk sampled at the origin.
     const auto origin = bds::GenerateBlockOffset(kBambooOffset, {0, 0, 0});
-    if (!close(kBambooMin + origin.x, 0.3166666626930237) ||
-        !close(kBambooMin + origin.z, 0.38333332538604736)) {
-        std::fprintf(stderr, "Bamboo offset differs from origin selection reference\n");
-        return 1;
-    }
+    EXPECT_NEAR(kBambooMin + origin.x, 0.3166666626930237, 1e-7)
+        << "Bamboo offset differs from origin selection reference";
+    EXPECT_NEAR(kBambooMin + origin.z, 0.38333332538604736, 1e-7);
     for (bool thick : {false, true}) {
         const double width = BambooWidth(thick);
-        if (width != (thick ? 3.0 / 16.0 : 2.0 / 16.0))
-            return 1;
+        ASSERT_EQ(width, (thick ? 3.0 / 16.0 : 2.0 / 16.0));
         BlockShape shape;
         shape.randomOffset = kBambooOffset;
         shape.boxes.push_back({kBambooMin, 0, kBambooMin, kBambooMin + width, 1, kBambooMin + width});
@@ -35,21 +28,19 @@ int main() {
                     // Java's centered baked stalk is [7,9]/16 or [6.5,9.5]/16.
                     const double javaMin = 0.5 - width * 0.5;
                     const double javaMax = 0.5 + width * 0.5;
-                    if (!close(worldLocal.x0, javaMin + modelOffset.x) ||
-                        !close(worldLocal.z0, javaMin + modelOffset.z) ||
-                        !close(worldLocal.x1, javaMax + modelOffset.x) ||
-                        !close(worldLocal.z1, javaMax + modelOffset.z) || worldLocal.y0 != 0 ||
-                        worldLocal.y1 != 1 || modelOffset.y != 0 ||
-                        !close(collisionOffset.x, shape.OffsetAt(x, y + 1, z).x) ||
-                        !close(collisionOffset.z, shape.OffsetAt(x, y + 1, z).z)) {
-                        std::fprintf(stderr, "Bamboo shape mismatch at %d %d %d (%s)\n", x, y, z,
-                                     thick ? "thick" : "thin");
-                        return 1;
-                    }
-                    ++cases;
+                    ASSERT_NEAR(worldLocal.x0, javaMin + modelOffset.x, 1e-7)
+                        << "Bamboo shape mismatch at " << x << y << z << " (" << (thick ? "thick" : "thin")
+                        << ")";
+                    ASSERT_NEAR(worldLocal.z0, javaMin + modelOffset.z, 1e-7);
+                    ASSERT_NEAR(worldLocal.x1, javaMax + modelOffset.x, 1e-7);
+                    ASSERT_NEAR(worldLocal.z1, javaMax + modelOffset.z, 1e-7);
+                    ASSERT_EQ(worldLocal.y0, 0);
+                    ASSERT_EQ(worldLocal.y1, 1);
+                    ASSERT_EQ(modelOffset.y, 0);
+                    ASSERT_NEAR(collisionOffset.x, shape.OffsetAt(x, y + 1, z).x, 1e-7);
+                    ASSERT_NEAR(collisionOffset.z, shape.OffsetAt(x, y + 1, z).z, 1e-7);
                 }
             }
         }
     }
-    std::printf("Bamboo collision/model alignment: %u cases passed\n", cases);
 }

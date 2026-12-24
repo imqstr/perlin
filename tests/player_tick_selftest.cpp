@@ -17,6 +17,7 @@
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
 
+#include <gtest/gtest.h>
 #include <cstdio>
 #include <entt/entity/registry.hpp>
 
@@ -24,14 +25,6 @@ using namespace perlin;
 using namespace perlin::movement;
 
 namespace {
-    int failures = 0;
-
-    void check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            ++failures;
-        }
-    }
 
     // Stone below y = 64, and one material above it.
     struct Plain : physics::World {
@@ -86,87 +79,101 @@ namespace {
     };
 }
 
-int main() {
-    {
-        Player player;
+TEST(PlayerTick, JumpsAndLands) {
+    Player player;
+    player.tick();
+    EXPECT_TRUE(player.state.onGround) << "a player at rest stays on the ground";
+    EXPECT_EQ(player.state.y, 64);
+    EXPECT_FALSE(player.is<JumpGait>());
+    player.jump = true;
+    player.tick();
+    EXPECT_TRUE(player.is<JumpStarted>()) << "the jump key takes off";
+    EXPECT_GT(player.state.y, 64);
+    player.jump = false;
+    player.tick();
+    EXPECT_FALSE(player.is<JumpStarted>()) << "a jump starts once";
+    for (int i = 0; i < 20; ++i) {
         player.tick();
-        check(player.state.onGround && player.state.y == 64 && !player.is<JumpGait>(),
-              "a player at rest stays on the ground");
-        player.jump = true;
-        player.tick();
-        check(player.is<JumpStarted>() && player.state.y > 64, "the jump key takes off");
-        player.jump = false;
-        player.tick();
-        check(!player.is<JumpStarted>(), "a jump starts once");
-        for (int i = 0; i < 20; ++i) {
-            player.tick();
-        }
-        check(player.state.onGround && !player.is<JumpGait>(), "landing ends the jump");
     }
-    {
-        Player player;
-        player.actors.remove<Simulated>(player.player);
-        player.state.vy = 1;
-        player.tick();
-        check(player.state.y == 64 && player.state.vy == 0, "a player waits for missing terrain");
-    }
-    {
-        Player player;
-        player.actors.emplace<Passenger>(player.player).seat = {3, 80, 4};
-        player.tick();
-        check(player.state.x == 3 && player.state.y == 80 && player.state.z == 4 && player.state.onGround,
-              "a passenger sits in the seat");
-    }
-    {
-        Player player;
-        player.plain.ceiling = 0.7;
-        player.tick();
-        check(player.is<Sneaking>() && player.is<ForcedSneak>(), "a low ceiling makes the player sneak");
-    }
-    {
-        Player player;
-        player.plain.above = Plain::Above::Water;
-        player.tick();
-        check(player.is<TouchesWater>() && player.is<HeadInWater>(), "deep water covers the head");
-    }
-    {
-        Player player;
-        player.plain.above = Plain::Above::PowderSnow;
-        player.tick();
-        const auto& freezing = player.actors.get<Freezing>(player.player);
-        check(freezing.rising && freezing.strength > 0, "powder snow freezes the player");
-        player.actors.emplace<FreezeImmune>(player.player);
-        player.tick();
-        check(!freezing.rising && freezing.strength == 0, "leather keeps the player warm");
-    }
-    {
-        Player player;
-        player.actors.get<NearbyMobs>(player.player).boxes.resize(2);
-        player.actors.emplace<RiptideRequest>(player.player, 3);
-        player.tick();
-        check(player.is<SpinStarted>() && player.actors.get<SpinTargets>(player.player).boxes.size() == 2,
-              "a riptide trident launches the player");
-        check(player.is<SpinAttack>() && !player.is<RiptideRequest>(), "the launch happens once");
-    }
-    {
-        Player player;
-        player.immobile = true;
-        player.actors.emplace<RiptideRequest>(player.player, 3);
-        player.tick();
-        check(!player.is<SpinStarted>() && !player.is<SpinAttack>(),
-              "an immobile player is not launched and does not report it");
-    }
-    {
-        Player player;
-        player.actors.emplace<GlideBoostRequest>(player.player);
-        player.actors.get<InputTick>(player.player).value = 7;
-        player.tick();
-        check(player.actors.get<StartingEffects>(player.player).effects.size() == 1,
-              "a rocket boosts the glide");
-        player.tick();
-        check(!player.is<StartingEffects>(), "the boost is predicted once");
-    }
+    EXPECT_TRUE(player.state.onGround) << "landing ends the jump";
+    EXPECT_FALSE(player.is<JumpGait>());
+}
 
-    std::puts(failures ? "player tick selftest FAILED" : "player tick selftest ok");
-    return failures ? 1 : 0;
+TEST(PlayerTick, WaitsForMissingTerrain) {
+    Player player;
+    player.actors.remove<Simulated>(player.player);
+    player.state.vy = 1;
+    player.tick();
+    EXPECT_EQ(player.state.y, 64) << "a player waits for missing terrain";
+    EXPECT_EQ(player.state.vy, 0);
+}
+
+TEST(PlayerTick, PassengerSitsInTheSeat) {
+    Player player;
+    player.actors.emplace<Passenger>(player.player).seat = {3, 80, 4};
+    player.tick();
+    EXPECT_EQ(player.state.x, 3) << "a passenger sits in the seat";
+    EXPECT_EQ(player.state.y, 80);
+    EXPECT_EQ(player.state.z, 4);
+    EXPECT_TRUE(player.state.onGround);
+}
+
+TEST(PlayerTick, LowCeilingForcesSneaking) {
+    Player player;
+    player.plain.ceiling = 0.7;
+    player.tick();
+    EXPECT_TRUE(player.is<Sneaking>()) << "a low ceiling makes the player sneak";
+    EXPECT_TRUE(player.is<ForcedSneak>());
+}
+
+TEST(PlayerTick, DeepWaterCoversTheHead) {
+    Player player;
+    player.plain.above = Plain::Above::Water;
+    player.tick();
+    EXPECT_TRUE(player.is<TouchesWater>()) << "deep water covers the head";
+    EXPECT_TRUE(player.is<HeadInWater>());
+}
+
+TEST(PlayerTick, PowderSnowFreezes) {
+    Player player;
+    player.plain.above = Plain::Above::PowderSnow;
+    player.tick();
+    const auto& freezing = player.actors.get<Freezing>(player.player);
+    EXPECT_TRUE(freezing.rising) << "powder snow freezes the player";
+    EXPECT_GT(freezing.strength, 0);
+    player.actors.emplace<FreezeImmune>(player.player);
+    player.tick();
+    EXPECT_FALSE(freezing.rising) << "leather keeps the player warm";
+    EXPECT_EQ(freezing.strength, 0);
+}
+
+TEST(PlayerTick, RiptideLaunchesOnce) {
+    Player player;
+    player.actors.get<NearbyMobs>(player.player).boxes.resize(2);
+    player.actors.emplace<RiptideRequest>(player.player, 3);
+    player.tick();
+    EXPECT_TRUE(player.is<SpinStarted>()) << "a riptide trident launches the player";
+    EXPECT_EQ(player.actors.get<SpinTargets>(player.player).boxes.size(), 2);
+    EXPECT_TRUE(player.is<SpinAttack>()) << "the launch happens once";
+    EXPECT_FALSE(player.is<RiptideRequest>());
+}
+
+TEST(PlayerTick, ImmobilePlayersAreNotLaunched) {
+    Player player;
+    player.immobile = true;
+    player.actors.emplace<RiptideRequest>(player.player, 3);
+    player.tick();
+    EXPECT_FALSE(player.is<SpinStarted>()) << "the launch is not reported either";
+    EXPECT_FALSE(player.is<SpinAttack>());
+}
+
+TEST(PlayerTick, RocketBoostsOnce) {
+    Player player;
+    player.actors.emplace<GlideBoostRequest>(player.player);
+    player.actors.get<InputTick>(player.player).value = 7;
+    player.tick();
+    EXPECT_EQ(player.actors.get<StartingEffects>(player.player).effects.size(), 1)
+        << "a rocket boosts the glide";
+    player.tick();
+    EXPECT_FALSE(player.is<StartingEffects>()) << "the boost is predicted once";
 }

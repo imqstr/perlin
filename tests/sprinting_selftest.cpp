@@ -11,6 +11,7 @@
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
 
+#include <gtest/gtest.h>
 #include <cstdio>
 #include <entt/entity/registry.hpp>
 
@@ -18,14 +19,6 @@ using namespace perlin;
 using namespace perlin::movement;
 
 namespace {
-    int failures = 0;
-
-    void check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            ++failures;
-        }
-    }
 
     // A player who stands on the ground in the open.
     struct Runner {
@@ -77,102 +70,108 @@ namespace {
         Runner runner;
         runner.actors.emplace<Flag>(runner.player);
         runner.sprint();
-        check(!runner.sprinting(), what);
+        EXPECT_FALSE(runner.sprinting()) << what;
     }
 }
 
-int main() {
-    {
-        Runner runner;
-        runner.key = true;
-        runner.tick();
-        check(!runner.sprinting(), "the key alone does not start a sprint");
-        runner.push(1.0f);
-        check(runner.sprinting(), "running with the key held sprints");
-        check(runner.requested(SprintRequest::Start), "the start is reported to the server");
-        runner.key = false;
-        runner.tick();
-        check(runner.sprinting() && !runner.actors.all_of<SprintRequest>(runner.player),
-              "the sprint goes on without the key and is reported once");
-        runner.push(0.0f);
-        check(!runner.sprinting() && runner.requested(SprintRequest::Stop), "stopping ends the sprint");
-    }
-    {
-        Runner runner;
-        runner.doublePush(3);
-        check(runner.sprinting(), "a double push forward sprints");
-        Runner slow;
-        slow.doublePush(10);
-        check(!slow.sprinting(), "two pushes far apart do not sprint");
-        Runner airborne;
-        airborne.state.onGround = false;
-        airborne.doublePush(3);
-        check(!airborne.sprinting(), "a double push in the air does not sprint");
-    }
+TEST(Sprinting, KeyStartsItWhileRunning) {
+    Runner runner;
+    runner.key = true;
+    runner.tick();
+    EXPECT_FALSE(runner.sprinting()) << "the key alone does not start a sprint";
+    runner.push(1.0f);
+    EXPECT_TRUE(runner.sprinting()) << "running with the key held sprints";
+    EXPECT_TRUE(runner.requested(SprintRequest::Start)) << "the start is reported to the server";
+    runner.key = false;
+    runner.tick();
+    EXPECT_TRUE(runner.sprinting()) << "the sprint goes on without the key and is reported once";
+    EXPECT_FALSE(runner.actors.all_of<SprintRequest>(runner.player));
+    runner.push(0.0f);
+    EXPECT_FALSE(runner.sprinting()) << "stopping ends the sprint";
+    EXPECT_TRUE(runner.requested(SprintRequest::Stop));
+}
+
+TEST(Sprinting, DoublePushStartsIt) {
+    Runner runner;
+    runner.doublePush(3);
+    EXPECT_TRUE(runner.sprinting()) << "a double push forward sprints";
+    Runner slow;
+    slow.doublePush(10);
+    EXPECT_FALSE(slow.sprinting()) << "two pushes far apart do not sprint";
+    Runner airborne;
+    airborne.state.onGround = false;
+    airborne.doublePush(3);
+    EXPECT_FALSE(airborne.sprinting()) << "a double push in the air does not sprint";
+}
+
+TEST(Sprinting, HungerBlindnessAndItemUsePreventIt) {
     checkFlagPrevents<Hungry>("a hungry player does not sprint");
     checkFlagPrevents<Blind>("a blind player does not start to sprint");
     checkFlagPrevents<ItemUseSlowdown>("a player who uses an item does not sprint");
-    {
-        Runner runner;
-        runner.sprint();
-        runner.actors.emplace<ItemUseSlowdown>(runner.player);
-        runner.tick();
-        check(!runner.sprinting(), "using an item ends the sprint");
-        runner.actors.remove<ItemUseSlowdown>(runner.player);
-        runner.tick();
-        check(runner.sprinting(), "the held key starts it again afterwards");
-    }
-    {
-        Runner runner;
-        runner.sprint();
-        runner.actors.emplace<MoveAttempt>(
-            runner.player, MoveAttempt{.x = 0.2f, .fromX = static_cast<float>(runner.state.x)});
-        runner.tick();
-        check(!runner.sprinting(), "running into a wall ends the sprint");
-    }
-    {
-        Runner runner;
-        runner.actors.emplace<TouchesWater>(runner.player);
-        runner.sprint();
-        runner.jump = true;
-        runner.tick();
-        check(runner.sprinting(), "the jump key counts from the next tick on");
-        runner.tick();
-        check(!runner.sprinting(), "swimming up ends the sprint");
-    }
-    {
-        Runner runner;
-        runner.sprint();
-        runner.headroom = Headroom::Crawling;
-        runner.tick();
-        check(runner.actors.all_of<Crawling>(runner.player) && !runner.sprinting(),
-              "a crawling player does not sprint");
-        check(runner.requested(SprintRequest::Stop), "the end is reported to the server");
-        runner.tick();
-        check(!runner.actors.all_of<SprintRequest>(runner.player), "a refused start is not reported");
-    }
-    {
-        Runner runner;
-        runner.actors.emplace<TouchInput>(runner.player);
-        runner.sprint();
-        runner.key = false;
-        runner.tick();
-        check(!runner.sprinting(), "on touch, releasing the button ends the sprint it started");
-        runner.forward = 0.0f;
-        runner.tick(10);
-        runner.doublePush(3);
-        runner.tick();
-        check(runner.sprinting(), "on touch, a double push sprints without the button");
-    }
-    {
-        Runner runner;
-        runner.sprint();
-        runner.actors.remove<Sprinting>(runner.player);
-        runner.push(0.0f);
-        check(!runner.actors.all_of<SprintRequest>(runner.player),
-              "a stop from the server is not reported back");
-    }
+}
 
-    std::puts(failures ? "sprinting selftest FAILED" : "sprinting selftest ok");
-    return failures ? 1 : 0;
+TEST(Sprinting, ItemUseInterruptsIt) {
+    Runner runner;
+    runner.sprint();
+    runner.actors.emplace<ItemUseSlowdown>(runner.player);
+    runner.tick();
+    EXPECT_FALSE(runner.sprinting()) << "using an item ends the sprint";
+    runner.actors.remove<ItemUseSlowdown>(runner.player);
+    runner.tick();
+    EXPECT_TRUE(runner.sprinting()) << "the held key starts it again afterwards";
+}
+
+TEST(Sprinting, WallsEndIt) {
+    Runner runner;
+    runner.sprint();
+    runner.actors.emplace<MoveAttempt>(runner.player,
+                                       MoveAttempt{.x = 0.2f, .fromX = static_cast<float>(runner.state.x)});
+    runner.tick();
+    EXPECT_FALSE(runner.sprinting()) << "running into a wall ends the sprint";
+}
+
+TEST(Sprinting, SwimmingUpEndsIt) {
+    Runner runner;
+    runner.actors.emplace<TouchesWater>(runner.player);
+    runner.sprint();
+    runner.jump = true;
+    runner.tick();
+    EXPECT_TRUE(runner.sprinting()) << "the jump key counts from the next tick on";
+    runner.tick();
+    EXPECT_FALSE(runner.sprinting()) << "swimming up ends the sprint";
+}
+
+TEST(Sprinting, CrawlingEndsIt) {
+    Runner runner;
+    runner.sprint();
+    runner.headroom = Headroom::Crawling;
+    runner.tick();
+    EXPECT_TRUE(runner.actors.all_of<Crawling>(runner.player)) << "a crawling player does not sprint";
+    EXPECT_FALSE(runner.sprinting());
+    EXPECT_TRUE(runner.requested(SprintRequest::Stop)) << "the end is reported to the server";
+    runner.tick();
+    EXPECT_FALSE(runner.actors.all_of<SprintRequest>(runner.player)) << "a refused start is not reported";
+}
+
+TEST(Sprinting, TouchButtonEndsItsOwnSprint) {
+    Runner runner;
+    runner.actors.emplace<TouchInput>(runner.player);
+    runner.sprint();
+    runner.key = false;
+    runner.tick();
+    EXPECT_FALSE(runner.sprinting()) << "on touch, releasing the button ends the sprint it started";
+    runner.forward = 0.0f;
+    runner.tick(10);
+    runner.doublePush(3);
+    runner.tick();
+    EXPECT_TRUE(runner.sprinting()) << "on touch, a double push sprints without the button";
+}
+
+TEST(Sprinting, ServerStopIsNotReportedBack) {
+    Runner runner;
+    runner.sprint();
+    runner.actors.remove<Sprinting>(runner.player);
+    runner.push(0.0f);
+    EXPECT_FALSE(runner.actors.all_of<SprintRequest>(runner.player))
+        << "a stop from the server is not reported back";
 }

@@ -1,20 +1,18 @@
 #include "world/movement/CollisionCache.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int cases = 0, failures = 0;
+TEST(BedrockCollisionCache, AppendsTheSameRecords) {
+    std::ifstream input(perlin::test::testData("bds_collision_cache.txt"));
+    ASSERT_TRUE(input);
+    int cases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
@@ -22,9 +20,11 @@ int main(int argc, char** argv) {
         std::istringstream row(line);
         char kind;
         uint32_t oldCount, newCount, oldPreserve;
-        if (!(row >> kind >> std::hex >> oldCount >> newCount >> oldPreserve) || kind != 'K' ||
-            oldCount > 16 || newCount > 16 || oldPreserve > 1)
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex >> oldCount >> newCount >> oldPreserve);
+        ASSERT_EQ(kind, 'K');
+        ASSERT_LE(oldCount, 16);
+        ASSERT_LE(newCount, 16);
+        ASSERT_LE(oldPreserve, 1);
         auto readBox = [&](CollisionBox& box) {
             for (float& value : box) {
                 uint32_t word;
@@ -46,16 +46,17 @@ int main(int argc, char** argv) {
             return true;
         };
         CollisionBox region;
-        if (!readBox(region))
-            return 1;
+        ASSERT_TRUE(readBox(region));
         CollisionCache cache;
         cache.preserveHorizontalMotion = oldPreserve != 0;
         std::vector<CollisionRecord> records;
         for (uint32_t i = 0; i < oldCount + newCount; ++i) {
             CollisionRecord record;
             uint32_t preserve;
-            if (!readBox(record.box) || !readMetadata(record.metadata) || !(row >> preserve) || preserve > 1)
-                return 1;
+            ASSERT_TRUE(readBox(record.box));
+            ASSERT_TRUE(readMetadata(record.metadata));
+            ASSERT_TRUE(row >> preserve);
+            ASSERT_LE(preserve, 1);
             record.preserveHorizontalMotion = preserve != 0;
             if (i < oldCount) {
                 cache.shapes.push_back(record.box);
@@ -65,35 +66,29 @@ int main(int argc, char** argv) {
             }
         }
         uint32_t expectedPreserve;
-        if (!(row >> expectedPreserve) || expectedPreserve > 1)
-            return 1;
+        ASSERT_TRUE(row >> expectedPreserve);
+        ASSERT_LE(expectedPreserve, 1);
         AppendCollisionRecords(cache, region, records);
-        bool equal = cache.preserveHorizontalMotion == bool(expectedPreserve);
+        SCOPED_TRACE(testing::Message() << "Collision cache case " << cases);
+        EXPECT_EQ(cache.preserveHorizontalMotion, bool(expectedPreserve));
         for (int axis = 0; axis < 6; ++axis)
-            equal &= std::bit_cast<uint32_t>(cache.region[axis]) == std::bit_cast<uint32_t>(region[axis]);
+            EXPECT_EQ(std::bit_cast<uint32_t>(cache.region[axis]), std::bit_cast<uint32_t>(region[axis]));
         for (uint32_t i = 0; i < oldCount + newCount; ++i) {
             CollisionBox expectedBox;
             CachedBlockMetadata expectedMetadata;
-            if (!readBox(expectedBox) || !readMetadata(expectedMetadata))
-                return 1;
+            ASSERT_TRUE(readBox(expectedBox));
+            ASSERT_TRUE(readMetadata(expectedMetadata));
             for (int axis = 0; axis < 6; ++axis)
-                equal &= std::bit_cast<uint32_t>(cache.shapes[i][axis]) ==
-                         std::bit_cast<uint32_t>(expectedBox[axis]);
-            equal &= cache.blocks[i].block == expectedMetadata.block &&
-                     cache.blocks[i].position == expectedMetadata.position;
+                EXPECT_EQ(std::bit_cast<uint32_t>(cache.shapes[i][axis]),
+                          std::bit_cast<uint32_t>(expectedBox[axis]));
+            EXPECT_EQ(cache.blocks[i].block, expectedMetadata.block);
+            EXPECT_EQ(cache.blocks[i].position, expectedMetadata.position);
         }
         std::string extra;
-        if (row >> extra)
-            return 1;
-        if (!equal) {
-            if (failures < 20)
-                std::fprintf(stderr, "Collision cache case %d differs from BDS\n", cases);
-            ++failures;
-        }
+        ASSERT_FALSE(row >> extra);
+
         ++cases;
     }
-    if (!input.eof() || cases != 512)
-        return 1;
-    std::printf("BDS collision cache: %d cases, %d mismatches (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 512);
 }

@@ -8,6 +8,7 @@
 #include "client/systems/player/system/java/MovementTick.hpp"
 #include "world/movement/LidWorld.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -23,18 +24,6 @@ namespace {
     constexpr int down = 0, up = 1;
     constexpr int sides[]{2, 3, 4, 5};
     constexpr Version laterVersions[]{Version::Release1122, Version::Release1201};
-
-    int failures = 0;
-
-    void check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            ++failures;
-        }
-    }
-    bool nearly(double a, double b, double tolerance = 1e-4) {
-        return std::abs(a - b) < tolerance;
-    }
 
     // Stone below y = 64 and one shulker box.
     struct Room : physics::World {
@@ -115,38 +104,42 @@ namespace {
     void checkJavaOn(Version version) {
         JavaBox box(version, up);
         box.tick(false, 3);
-        check(box.state.y == 65 && box.state.onGround, "a player stands on a closed box");
+        EXPECT_EQ(box.state.y, 65) << "a player stands on a closed box";
+        EXPECT_TRUE(box.state.onGround);
         box.tick(true);
-        check(nearly(box.state.y, version == Version::Release1122 ? 65.06 : 65.11, 1e-6) &&
-                  !box.state.onGround,
-              "an opening lid throws the player up a little");
+        EXPECT_NEAR(box.state.y, version == Version::Release1122 ? 65.06 : 65.11, 1e-6)
+            << "an opening lid throws the player up a little";
+        EXPECT_FALSE(box.state.onGround);
         for (int i = 0; i < 9; ++i) {
             box.tick(true);
-            check(box.state.y > 65 + box.lids().front().reach, "the player stays above the lid");
+            EXPECT_GT(box.state.y, 65 + box.lids().front().reach) << "the player stays above the lid";
         }
         box.tick(true, 3);
-        check(nearly(box.state.y, 65.5, 1e-6) && box.state.onGround, "a player stands on an open lid");
+        EXPECT_NEAR(box.state.y, 65.5, 1e-6) << "a player stands on an open lid";
+        EXPECT_TRUE(box.state.onGround);
         for (int i = 0; i < 10; ++i) {
             const float before = box.lids().front().reach;
             box.tick(false);
-            check(nearly(box.state.y, 65 + before, 1e-6) && box.state.onGround,
-                  "a player goes down with the lid");
+            EXPECT_NEAR(box.state.y, 65 + before, 1e-6) << "a player goes down with the lid";
+            EXPECT_TRUE(box.state.onGround);
         }
         box.tick(false, 2);
-        check(box.state.y == 65 && box.state.onGround, "a player ends on the closed box");
+        EXPECT_EQ(box.state.y, 65) << "a player ends on the closed box";
+        EXPECT_TRUE(box.state.onGround);
     }
 
     void checkJavaBeside(Version version, int face) {
         JavaBox box(version, face);
         box.tick(false, 3);
-        check(nearly(box.room.distance(box.state), 0), "a closed box pushes nobody");
+        EXPECT_NEAR(box.room.distance(box.state), 0, 1e-4) << "a closed box pushes nobody";
         box.tick(true, 12);
         // 1.20.1 sweeps the whole way instead of half of it.
         const double pushed = version == Version::Release1122 ? 0.51 : 1.1;
-        check(nearly(box.room.distance(box.state), pushed), "an opening lid pushes the player away");
+        EXPECT_NEAR(box.room.distance(box.state), pushed, 1e-4) << "an opening lid pushes the player away";
         box.tick(false, 12);
-        check(nearly(box.room.distance(box.state), pushed), "a closing lid leaves the player there");
-        check(box.state.y == 64 && box.state.onGround, "a push to the side keeps the player on the ground");
+        EXPECT_NEAR(box.room.distance(box.state), pushed, 1e-4) << "a closing lid leaves the player there";
+        EXPECT_EQ(box.state.y, 64) << "a push to the side keeps the player on the ground";
+        EXPECT_TRUE(box.state.onGround);
     }
 
     void checkJavaUnder(Version version) {
@@ -155,11 +148,12 @@ namespace {
         for (const bool open : {true, false}) {
             for (int i = 0; i < 12; ++i) {
                 box.tick(open);
-                check(box.state.y == 64 && box.state.onGround,
-                      "a lid does not push the player through the floor");
+                EXPECT_EQ(box.state.y, 64) << "a lid does not push the player through the floor";
+                EXPECT_TRUE(box.state.onGround);
             }
         }
-        check(box.state.x == 0.5 && box.state.z == 0.5, "a lid pushes only where it opens");
+        EXPECT_EQ(box.state.x, 0.5) << "a lid pushes only where it opens";
+        EXPECT_EQ(box.state.z, 0.5);
     }
 
     void checkJavaWall(Version version, int face) {
@@ -172,7 +166,7 @@ namespace {
             (axis == 0 ? box.state.vx : box.state.vz) = -0.2 * step;
             box.tick(true);
         }
-        check(nearly(box.room.distance(box.state), 0.5), "an open lid stops a player in the next cell");
+        EXPECT_NEAR(box.room.distance(box.state), 0.5, 1e-4) << "an open lid stops a player in the next cell";
     }
 
     void checkJavaSpectator(Version version) {
@@ -181,7 +175,7 @@ namespace {
         const double y = box.state.y;
         const std::vector lids{box.room.open({.open = true, .progress = 0.1f}, {})};
         pushByLids(box.actors, box.self, box.systems, lids);
-        check(box.state.y == y, "a lid does not push a spectator");
+        EXPECT_EQ(box.state.y, y) << "a lid does not push a spectator";
     }
 
     // A Bedrock player next to a box. Only the server pushes; the client keeps the lid solid.
@@ -221,22 +215,22 @@ namespace {
         }
     };
 
-    void checkBedrockLid() {
+    TEST(ShulkerLid, BedrockLidsTakeASecond) {
         physics::Lid lid{.open = true};
         for (int i = 0; i < 19; ++i) {
             lid.tick(physics::bedrockShulkerLid.step);
         }
-        check(lid.progress < 0.99f, "a Bedrock lid takes a second");
+        EXPECT_LT(lid.progress, 0.99f) << "a Bedrock lid takes a second";
         lid.tick(physics::bedrockShulkerLid.step);
         lid.tick(physics::bedrockShulkerLid.step);
-        check(lid.progress == 1, "a Bedrock lid is open after a second");
+        EXPECT_EQ(lid.progress, 1) << "a Bedrock lid is open after a second";
 
         const auto half =
             Room{}.open({.open = true, .before = 0.5f, .progress = 0.55f}, physics::bedrockShulkerLid);
-        check(nearly(half.reach, 0.4375), "a Bedrock box follows one tick behind its slowing lid");
+        EXPECT_NEAR(half.reach, 0.4375, 1e-4) << "a Bedrock box follows one tick behind its slowing lid";
     }
 
-    void checkBedrockOn() {
+    TEST(ShulkerLid, BedrockPlayersRideTheLid) {
         BedrockBox box(up);
         for (int i = 0; i < 24; ++i) {
             // The server puts the player on the lid.
@@ -244,16 +238,17 @@ namespace {
             box.state().y = top;
             box.state().hasBox = false;
             box.tick(true);
-            check(nearly(box.state().y, top) && box.state().onGround, "a carried player stays on the lid");
+            EXPECT_NEAR(box.state().y, top, 1e-4) << "a carried player stays on the lid";
+            EXPECT_TRUE(box.state().onGround);
         }
-        check(nearly(box.state().y, 65.5), "a Bedrock player stands on an open lid");
+        EXPECT_NEAR(box.state().y, 65.5, 1e-4) << "a Bedrock player stands on an open lid";
         for (int i = 0; i < 24; ++i) {
             const float top = box.top();
             box.tick(false);
-            check(nearly(box.state().y, top) && box.state().onGround,
-                  "a Bedrock player goes down with the lid");
+            EXPECT_NEAR(box.state().y, top, 1e-4) << "a Bedrock player goes down with the lid";
+            EXPECT_TRUE(box.state().onGround);
         }
-        check(nearly(box.state().y, 65), "a Bedrock player ends on the closed box");
+        EXPECT_NEAR(box.state().y, 65, 1e-4) << "a Bedrock player ends on the closed box";
     }
 
     void checkBedrockBeside(int face) {
@@ -268,26 +263,28 @@ namespace {
         for (int i = 0; i < 20; ++i) {
             walk(true);
         }
-        check(nearly(box.room.distance(box.state()), 0.5), "an open lid stops a Bedrock player");
+        EXPECT_NEAR(box.room.distance(box.state()), 0.5, 1e-4) << "an open lid stops a Bedrock player";
         for (int i = 0; i < 24; ++i) {
             walk(false);
         }
-        check(nearly(box.room.distance(box.state()), 0), "a Bedrock player follows a closing lid");
-        check(nearly(box.state().y, 64) && box.state().onGround, "a lid at the side is no step");
+        EXPECT_NEAR(box.room.distance(box.state()), 0, 1e-4) << "a Bedrock player follows a closing lid";
+        EXPECT_NEAR(box.state().y, 64, 1e-4) << "a lid at the side is no step";
+        EXPECT_TRUE(box.state().onGround);
     }
 
-    void checkBedrockUnder() {
+    TEST(ShulkerLid, BedrockLidsKeepPlayersOutOfTheFloor) {
         BedrockBox box(down);
         for (const bool open : {true, false}) {
             for (int i = 0; i < 24; ++i) {
                 box.tick(open);
-                check(nearly(box.state().y, 64) && box.state().onGround,
-                      "a Bedrock lid does not push the player through the floor");
+                EXPECT_NEAR(box.state().y, 64, 1e-4)
+                    << "a Bedrock lid does not push the player through the floor";
+                EXPECT_TRUE(box.state().onGround);
             }
         }
     }
 
-    void checkBedrockReplay() {
+    TEST(ShulkerLid, ReplayedTicksSeeTheirOwnLid) {
         BedrockBox box(up, true);
         box.state().y = 65.5;
         for (int i = 0; i < 16; ++i) {
@@ -296,8 +293,9 @@ namespace {
         auto& ticks = box.history.ticks;
         const auto live = box.state();
         const auto again = replay(box.history, 4, ticks[4].before, box.room).get<physics::State>();
-        check(again.y == live.y && again.vy == live.vy && again.onGround == live.onGround,
-              "a replayed tick sees the lid of its own time");
+        EXPECT_EQ(again.y, live.y) << "a replayed tick sees the lid of its own time";
+        EXPECT_EQ(again.vy, live.vy);
+        EXPECT_EQ(again.onGround, live.onGround);
 
         auto& corrected = ticks[4].after;
         corrected.edit<physics::State>().y += 0.2;
@@ -306,32 +304,61 @@ namespace {
         replay(box.history, 5, corrected, box.room);
         for (size_t i = 12; i < ticks.size(); ++i) {
             const auto& after = ticks[i].after.get<physics::State>();
-            check(nearly(after.y, 65 + ticks[i].lids.front().reach) && after.onGround,
-                  "a corrected player lands on the lid as it was in each tick");
+            EXPECT_NEAR(after.y, 65 + ticks[i].lids.front().reach, 1e-4)
+                << "a corrected player lands on the lid as it was in each tick";
+            EXPECT_TRUE(after.onGround);
         }
     }
 }
 
-int main() {
+TEST(ShulkerLid, JavaPlayersRideTheLid) {
     for (const Version version : laterVersions) {
+        SCOPED_TRACE(static_cast<int>(version));
         checkJavaOn(version);
+    }
+}
+
+TEST(ShulkerLid, JavaLidsKeepPlayersOutOfTheFloor) {
+    for (const Version version : laterVersions) {
+        SCOPED_TRACE(static_cast<int>(version));
         checkJavaUnder(version);
+    }
+}
+
+TEST(ShulkerLid, SpectatorsAreNotPushed) {
+    for (const Version version : laterVersions) {
+        SCOPED_TRACE(static_cast<int>(version));
         checkJavaSpectator(version);
+    }
+}
+
+TEST(ShulkerLid, OpeningLidsPushJavaPlayersAway) {
+    for (const Version version : laterVersions) {
+        SCOPED_TRACE(static_cast<int>(version));
         for (const int side : sides) {
+            SCOPED_TRACE(side);
             checkJavaBeside(version, side);
+        }
+    }
+}
+
+TEST(ShulkerLid, OpenLidsStopJavaPlayers) {
+    for (const Version version : laterVersions) {
+        SCOPED_TRACE(static_cast<int>(version));
+        for (const int side : sides) {
+            SCOPED_TRACE(side);
             checkJavaWall(version, side);
         }
     }
-    check(!javaMovement(Version::Release189).lidPush, "1.8.9 has no shulker boxes");
+}
 
-    checkBedrockLid();
-    checkBedrockOn();
-    checkBedrockUnder();
+TEST(ShulkerLid, OldVersionsHaveNoLids) {
+    EXPECT_FALSE(javaMovement(Version::Release189).lidPush) << "1.8.9 has no shulker boxes";
+}
+
+TEST(ShulkerLid, OpenLidsStopBedrockPlayers) {
     for (const int side : sides) {
+        SCOPED_TRACE(side);
         checkBedrockBeside(side);
     }
-    checkBedrockReplay();
-
-    std::puts(failures ? "shulker lid selftest FAILED" : "shulker lid selftest ok");
-    return failures ? 1 : 0;
 }

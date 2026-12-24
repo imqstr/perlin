@@ -1,8 +1,9 @@
 #include "world/movement/FluidState.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -10,46 +11,40 @@
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
+TEST(BedrockLiquidCells, MatchTheServer) {
+    std::ifstream input(perlin::test::testData("bds_liquid_cells.txt"));
+    ASSERT_TRUE(input);
     std::string line;
-    int cases = 0, failures = 0;
+    int cases = 0;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
             continue;
         std::istringstream row(line);
         char kind;
         std::array<uint32_t, 11> words;
-        if (!(row >> kind >> std::hex) || kind != 'Q')
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex);
+        ASSERT_EQ(kind, 'Q');
         for (auto& word : words)
-            if (!(row >> word))
-                return 1;
-        if (words[7] > 1 || words[9] > 1 || words[10] > 256)
-            return 1;
+            ASSERT_TRUE(row >> word);
+        ASSERT_LE(words[7], 1);
+        ASSERT_LE(words[9], 1);
+        ASSERT_LE(words[10], 256);
         std::vector<BlockPosition> expectedQueries(words[10]);
         for (auto& position : expectedQueries)
             for (auto& coordinate : position) {
                 uint32_t word;
-                if (!(row >> word))
-                    return 1;
+                ASSERT_TRUE(row >> word);
                 coordinate = std::bit_cast<int32_t>(word);
             }
         uint32_t recordCount;
-        if (!(row >> recordCount) || recordCount > 256)
-            return 1;
+        ASSERT_TRUE(row >> recordCount);
+        ASSERT_LE(recordCount, 256);
         std::vector<std::array<uint32_t, 4>> expectedRecords(recordCount);
         for (auto& record : expectedRecords)
             for (auto& word : record)
-                if (!(row >> word))
-                    return 1;
+                ASSERT_TRUE(row >> word);
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         CollisionBox bounds;
         for (int i = 0; i < 6; ++i)
             bounds[i] = std::bit_cast<float>(words[i]);
@@ -68,14 +63,11 @@ int main(int argc, char** argv) {
                 records.push_back({static_cast<uint32_t>(position[0]), static_cast<uint32_t>(position[1]),
                                    static_cast<uint32_t>(position[2]), faces});
             });
-        if ((found != bool(words[9]) || queries != expectedQueries || records != expectedRecords) &&
-            failures++ < 10)
-            std::fprintf(stderr, "BDS liquid collector case %d differs\n", cases);
+        EXPECT_EQ(found, bool(words[9])) << "BDS liquid collector case " << cases;
+        EXPECT_EQ(queries, expectedQueries) << "BDS liquid collector case " << cases;
+        EXPECT_EQ(records, expectedRecords) << "BDS liquid collector case " << cases;
         ++cases;
     }
-    if (!input.eof() || cases != 512)
-        return 1;
-    std::printf("BDS liquid collector: %d cases, %d mismatches (exact outputs and query order)\n", cases,
-                failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 512);
 }

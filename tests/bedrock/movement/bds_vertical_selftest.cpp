@@ -1,29 +1,30 @@
 #include "world/movement/VerticalMotion.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-// Levitation replaces gravity.
-static float Rise(float velocity, float& fallDistance, int levitation, std::optional<Gravity> gravity) {
-    if (levitation > 0)
-        return LevitateVelocity(velocity, levitation);
-    return gravity ? ApplyGravity(velocity, fallDistance, *gravity) : velocity;
+namespace {
+    // Levitation replaces gravity.
+    float Rise(float velocity, float& fallDistance, int levitation, std::optional<Gravity> gravity) {
+        if (levitation > 0) {
+            return LevitateVelocity(velocity, levitation);
+        }
+        return gravity ? ApplyGravity(velocity, fallDistance, *gravity) : velocity;
+    }
 }
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int gravityCases = 0, pipelineCases = 0, failures = 0;
+TEST(BedrockVerticalMotion, MatchesTheServer) {
+    std::ifstream input(perlin::test::testData("bds_vertical.txt"));
+    ASSERT_TRUE(input);
+    int gravityCases = 0, pipelineCases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
@@ -32,25 +33,18 @@ int main(int argc, char** argv) {
         char kind;
         row >> kind >> std::hex;
         const int fields = kind == 'G' ? 7 : kind == 'V' ? 9 : 0;
-        if (!fields)
-            return 1;
+        ASSERT_TRUE(fields);
         std::array<uint32_t, 9> words{};
         for (int i = 0; i < fields; ++i)
-            if (!(row >> words[i]))
-                return 1;
+            ASSERT_TRUE(row >> words[i]);
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         const auto f = [&](int i) {
             return std::bit_cast<float>(words[i]);
         };
         const auto check = [&](uint32_t actual, int expected) {
-            if (actual != words[expected]) {
-                if (failures < 20)
-                    std::fprintf(stderr, "Case %d (%c), field %d: %08x != BDS %08x\n",
-                                 gravityCases + pipelineCases, kind, expected, actual, words[expected]);
-                ++failures;
-            }
+            EXPECT_EQ(actual, words[expected])
+                << "Case " << gravityCases + pipelineCases << " (" << kind << "), field " << expected;
         };
         if (kind == 'G') {
             const GravityFlags flags{words[0] != 0, (words[1] & 1) != 0, (words[1] & 2) != 0,
@@ -80,16 +74,14 @@ int main(int argc, char** argv) {
                 velocity = FlyingVerticalDrag(f(6), fallDistance);
                 break;
             default:
-                return 1;
+                FAIL();
             }
             check(std::bit_cast<uint32_t>(velocity), 7);
             check(std::bit_cast<uint32_t>(fallDistance), 8);
             ++pipelineCases;
         }
     }
-    if (!input.eof() || gravityCases != 288 || pipelineCases != 3456)
-        return 1;
-    std::printf("BDS vertical conformance: %d cases, %d mismatching fields (bit-exact)\n",
-                gravityCases + pipelineCases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(gravityCases, 288);
+    EXPECT_EQ(pipelineCases, 3456);
 }

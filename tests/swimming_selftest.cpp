@@ -13,6 +13,7 @@
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
+#include <gtest/gtest.h>
 #include <cstdio>
 #include <entt/entity/registry.hpp>
 
@@ -20,14 +21,6 @@ using namespace perlin;
 using namespace perlin::movement;
 
 namespace {
-    int failures = 0;
-
-    void check(bool ok, const char* what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what);
-            ++failures;
-        }
-    }
 
     // A player under water who sprints forward.
     struct Diver {
@@ -70,7 +63,7 @@ namespace {
         Diver diver;
         without(diver);
         diver.tick();
-        check(!diver.swimming(), what);
+        EXPECT_FALSE(diver.swimming()) << what;
     }
 
     template <class Event> void checkEnds(Event event, const char* what) {
@@ -78,24 +71,26 @@ namespace {
         diver.tick();
         event(diver);
         diver.tick();
-        check(!diver.swimming() && diver.requested(SwimRequest::Stop), what);
+        EXPECT_FALSE(diver.swimming()) << what;
+        EXPECT_TRUE(diver.requested(SwimRequest::Stop)) << what;
     }
 }
 
-int main() {
-    {
-        Diver diver;
-        diver.tick();
-        check(diver.swimming(), "sprinting under water starts to swim");
-        check(diver.requested(SwimRequest::Start), "the start is reported to the server");
-        diver.tick();
-        check(diver.swimming() && !diver.actors.all_of<SwimRequest>(diver.player),
-              "the start is reported once");
-        diver.holdSprint(false);
-        diver.actors.remove<HeadInWater>(diver.player);
-        diver.tick();
-        check(diver.swimming(), "a swimmer who surfaces keeps swimming while they move");
-    }
+TEST(Swimming, SprintingUnderWaterStartsIt) {
+    Diver diver;
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "sprinting under water starts to swim";
+    EXPECT_TRUE(diver.requested(SwimRequest::Start)) << "the start is reported to the server";
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "the start is reported once";
+    EXPECT_FALSE(diver.actors.all_of<SwimRequest>(diver.player));
+    diver.holdSprint(false);
+    diver.actors.remove<HeadInWater>(diver.player);
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "a swimmer who surfaces keeps swimming while they move";
+}
+
+TEST(Swimming, NeedsDepthAndASprint) {
     checkNeeds(
         [](Diver& diver) {
             diver.actors.remove<HeadInWater>(diver.player);
@@ -112,12 +107,16 @@ int main() {
             diver.actors.emplace<OpenAbove>(diver.player);
         },
         "looking up at the surface does not start to swim");
-    {
-        Diver diver;
-        diver.lookUp();
-        diver.tick();
-        check(diver.swimming(), "looking up in deep water starts to swim");
-    }
+}
+
+TEST(Swimming, LookingUpInDeepWaterStartsIt) {
+    Diver diver;
+    diver.lookUp();
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "looking up in deep water starts to swim";
+}
+
+TEST(Swimming, EndsWithMovementWaterOrFood) {
     checkEnds(
         [](Diver& diver) {
             diver.stick.forward = 0.0f;
@@ -133,54 +132,60 @@ int main() {
             diver.actors.emplace<Hungry>(diver.player);
         },
         "a hungry swimmer stands up");
-    {
-        Diver diver;
-        diver.actors.emplace<Flying>(diver.player);
-        diver.tick();
-        check(!diver.swimming(), "a flying player does not start to swim");
-    }
-    {
-        Diver diver;
-        diver.tick();
-        diver.actors.emplace<Passenger>(diver.player);
-        diver.tick();
-        check(!diver.swimming(), "mounting ends the swim");
-    }
-    {
-        Diver diver;
-        diver.tick();
-        diver.actors.remove<Swimming>(diver.player);
-        diver.actors.remove<HeadInWater>(diver.player);
-        diver.tick();
-        check(!diver.actors.all_of<SwimRequest>(diver.player), "a stop from the server is not reported back");
-    }
-    {
-        Diver diver;
-        diver.actors.remove<HeadInWater>(diver.player);
-        diver.stick.forward = 0.0f;
-        diver.headroom = Headroom::Crawling;
-        diver.tick();
-        check(diver.swimming(), "a low flooded gap forces the player to swim");
-        diver.tick();
-        check(diver.swimming(), "a swimmer in a low gap does not stand up when they stop moving");
-    }
-    {
-        Diver diver;
-        diver.tick();
-        diver.headroom = Headroom::Sneaking;
-        diver.tick();
-        check(diver.swimming() && !diver.blocked(), "a swimmer who pushes on passes a sneaking gap");
-        diver.stick.forward = 0.0f;
-        diver.tick();
-        check(!diver.swimming() && diver.blocked(), "a swimmer who lets go in a sneaking gap stops");
-        check(diver.actors.all_of<ForcedSneak>(diver.player), "they sneak instead");
-        diver.stick.forward = 1.0f;
-        diver.headroom = Headroom::Standing;
-        diver.tick();
-        check(diver.swimming() && !diver.blocked() && !diver.actors.all_of<ForcedSneak>(diver.player),
-              "they swim again in the open");
-    }
+}
 
-    std::puts(failures ? "swimming selftest FAILED" : "swimming selftest ok");
-    return failures ? 1 : 0;
+TEST(Swimming, FlyingPlayersDoNotSwim) {
+    Diver diver;
+    diver.actors.emplace<Flying>(diver.player);
+    diver.tick();
+    EXPECT_FALSE(diver.swimming()) << "a flying player does not start to swim";
+}
+
+TEST(Swimming, MountingEndsIt) {
+    Diver diver;
+    diver.tick();
+    diver.actors.emplace<Passenger>(diver.player);
+    diver.tick();
+    EXPECT_FALSE(diver.swimming()) << "mounting ends the swim";
+}
+
+TEST(Swimming, ServerStopIsNotReportedBack) {
+    Diver diver;
+    diver.tick();
+    diver.actors.remove<Swimming>(diver.player);
+    diver.actors.remove<HeadInWater>(diver.player);
+    diver.tick();
+    EXPECT_FALSE(diver.actors.all_of<SwimRequest>(diver.player))
+        << "a stop from the server is not reported back";
+}
+
+TEST(Swimming, LowFloodedGapForcesIt) {
+    Diver diver;
+    diver.actors.remove<HeadInWater>(diver.player);
+    diver.stick.forward = 0.0f;
+    diver.headroom = Headroom::Crawling;
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "a low flooded gap forces the player to swim";
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "a swimmer in a low gap does not stand up when they stop moving";
+}
+
+TEST(Swimming, SneakingGapNeedsForwardMotion) {
+    Diver diver;
+    diver.tick();
+    diver.headroom = Headroom::Sneaking;
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "a swimmer who pushes on passes a sneaking gap";
+    EXPECT_FALSE(diver.blocked());
+    diver.stick.forward = 0.0f;
+    diver.tick();
+    EXPECT_FALSE(diver.swimming()) << "a swimmer who lets go in a sneaking gap stops";
+    EXPECT_TRUE(diver.blocked());
+    EXPECT_TRUE(diver.actors.all_of<ForcedSneak>(diver.player)) << "they sneak instead";
+    diver.stick.forward = 1.0f;
+    diver.headroom = Headroom::Standing;
+    diver.tick();
+    EXPECT_TRUE(diver.swimming()) << "they swim again in the open";
+    EXPECT_FALSE(diver.blocked());
+    EXPECT_FALSE(diver.actors.all_of<ForcedSneak>(diver.player));
 }

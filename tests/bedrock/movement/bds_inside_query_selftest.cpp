@@ -1,20 +1,18 @@
 #include "world/movement/InsideQuery.hpp"
+#include "../../support/TestData.hpp"
+#include <gtest/gtest.h>
 #include <bit>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
+TEST(BedrockInsideQuery, VisitsTheSameCells) {
+    std::ifstream input(perlin::test::testData("bds_inside_query.txt"));
+    ASSERT_TRUE(input);
     std::string line;
-    int traversal = 0, readiness = 0, failures = 0;
+    int traversal = 0, readiness = 0;
     const auto position = [](std::istringstream& row, BlockPosition& out) {
         for (auto& value : out) {
             uint32_t word;
@@ -29,38 +27,35 @@ int main(int argc, char** argv) {
             continue;
         std::istringstream row(line);
         char kind;
-        if (!(row >> kind >> std::hex))
-            return 1;
-        bool equal = true;
+        ASSERT_TRUE(row >> kind >> std::hex);
         if (kind == 'T') {
             std::array<uint32_t, 11> words{};
             for (auto& word : words)
-                if (!(row >> word))
-                    return 1;
-            if (words[0] > 1 || words[1] > 1 || words[9] > 1 || words[10] > 1)
-                return 1;
+                ASSERT_TRUE(row >> word);
+            ASSERT_LE(words[0], 1);
+            ASSERT_LE(words[1], 1);
+            ASSERT_LE(words[9], 1);
+            ASSERT_LE(words[10], 1);
             std::vector<std::array<uint32_t, 6>> expectedRegions(words[10]), regions;
             for (auto& region : expectedRegions)
                 for (auto& word : region)
-                    if (!(row >> word))
-                        return 1;
+                    ASSERT_TRUE(row >> word);
             uint32_t count;
-            if (!(row >> count) || count > 4096)
-                return 1;
+            ASSERT_TRUE(row >> count);
+            ASSERT_LE(count, 4096);
             std::vector<BlockPosition> expectedCells(count), cells;
             for (auto& cell : expectedCells)
-                if (!position(row, cell))
-                    return 1;
+                ASSERT_TRUE(position(row, cell));
             uint32_t visits;
-            if (!(row >> visits) || visits != count)
-                return 1;
+            ASSERT_TRUE(row >> visits);
+            ASSERT_EQ(visits, count);
             for (uint32_t i = 0; i < visits; ++i) {
                 uint64_t block;
                 BlockPosition cell;
-                if (!(row >> block) || !position(row, cell))
-                    return 1;
-                if (block != 0x10000000ULL + 0x5000 + ((i + 1) % 8) * 8 || cell != expectedCells[i])
-                    return 1;
+                ASSERT_TRUE(row >> block);
+                ASSERT_TRUE(position(row, cell));
+                ASSERT_EQ(block, 0x10000000ULL + 0x5000 + ((i + 1) % 8) * 8);
+                ASSERT_EQ(cell, expectedCells[i]);
             }
             const auto f = [&](int i) {
                 return std::bit_cast<float>(words[i]);
@@ -77,21 +72,24 @@ int main(int argc, char** argv) {
                 [&](int32_t x, int32_t y, int32_t z) {
                     cells.push_back({x, y, z});
                 });
-            equal = result == bool(words[9]) && regions == expectedRegions && cells == expectedCells;
+            SCOPED_TRACE(testing::Message() << "Traversal case " << traversal);
+            EXPECT_EQ(result, bool(words[9]));
+            EXPECT_EQ(regions, expectedRegions);
+            EXPECT_EQ(cells, expectedCells);
             ++traversal;
         } else if (kind == 'R') {
             std::array<uint32_t, 10> words{};
             for (auto& word : words)
-                if (!(row >> word))
-                    return 1;
-            if (words[0] > 4 || words[1] > 1 || words[8] > 1 || words[9] > 4096)
-                return 1;
+                ASSERT_TRUE(row >> word);
+            ASSERT_LE(words[0], 4);
+            ASSERT_LE(words[1], 1);
+            ASSERT_LE(words[8], 1);
+            ASSERT_LE(words[9], 4096);
             std::vector<std::array<int32_t, 2>> expected(words[9]), visited;
             for (auto& cell : expected)
                 for (auto& value : cell) {
                     uint32_t word;
-                    if (!(row >> word))
-                        return 1;
+                    ASSERT_TRUE(row >> word);
                     value = std::bit_cast<int32_t>(word);
                 }
             const auto f = [&](int i) {
@@ -106,23 +104,16 @@ int main(int argc, char** argv) {
                     chunk.field5352 = words[0] == 3;
                     return chunk;
                 });
-            equal = result == bool(words[8]) && expected == visited;
+            SCOPED_TRACE(testing::Message() << "Readiness case " << readiness);
+            EXPECT_EQ(result, bool(words[8]));
+            EXPECT_EQ(visited, expected);
             ++readiness;
         } else
-            return 1;
+            FAIL();
         std::string extra;
-        if (row >> extra)
-            return 1;
-        if (!equal) {
-            if (failures < 20)
-                std::fprintf(stderr, "Inside query %c case %d differs\n", kind,
-                             kind == 'T' ? traversal - 1 : readiness - 1);
-            ++failures;
-        }
+        ASSERT_FALSE(row >> extra);
     }
-    if (!input.eof() || traversal != 804 || readiness != 512)
-        return 1;
-    std::printf("BDS inside query: %d traversals, %d readiness cases, %d mismatches (bit-exact)\n", traversal,
-                readiness, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(traversal, 804);
+    EXPECT_EQ(readiness, 512);
 }

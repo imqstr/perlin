@@ -1,23 +1,21 @@
 #include "world/movement/RelativeMovement.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 3)
-        return 1;
-    int sineCases = 0, cosineCases = 0, movementCases = 0, failures = 0;
-    for (int fixture = 1; fixture < argc; ++fixture) {
-        std::ifstream input(argv[fixture]);
-        if (!input)
-            return 1;
+TEST(BedrockTrigonometry, MatchesTheServer) {
+    int sineCases = 0, cosineCases = 0, movementCases = 0;
+    for (const std::string_view fixture : {"bds_trig.txt", "bds_relative_movement.txt"}) {
+        std::ifstream input(perlin::test::testData(fixture));
+        ASSERT_TRUE(input);
         std::string line;
         while (std::getline(input, line)) {
             if (line.empty() || line[0] == '#')
@@ -25,24 +23,20 @@ int main(int argc, char** argv) {
             std::istringstream row(line);
             char kind;
             row >> kind >> std::hex;
-            const int count = fixture == 1 ? (kind == 'S' ? 3 : kind == 'C' ? 5 : 0) : (kind == 'M' ? 12 : 0);
-            if (!count)
-                return 1;
+            const int count = fixture == "bds_trig.txt" ? (kind == 'S'   ? 3
+                                                           : kind == 'C' ? 5
+                                                                         : 0)
+                                                        : (kind == 'M' ? 12 : 0);
+            ASSERT_TRUE(count);
             std::array<uint32_t, 12> words{};
             for (int i = 0; i < count; ++i)
-                if (!(row >> words[i]))
-                    return 1;
+                ASSERT_TRUE(row >> words[i]);
             std::string extra;
-            if (row >> extra)
-                return 1;
+            ASSERT_FALSE(row >> extra);
             const auto check = [&](float actual, int expected) {
                 const auto got = std::bit_cast<uint32_t>(actual);
-                if (got != words[expected]) {
-                    if (failures < 30)
-                        std::fprintf(stderr, "%c input %08x, field %d: %08x != BDS %08x\n", kind,
-                                     words[kind == 'M' ? 1 : 0], expected, got, words[expected]);
-                    ++failures;
-                }
+                EXPECT_EQ(got, words[expected])
+                    << kind << " input " << (words[kind == 'M' ? 1 : 0]) << ", field " << expected;
             };
             const auto f = [&](int index) {
                 return std::bit_cast<float>(words[index]);
@@ -68,12 +62,9 @@ int main(int argc, char** argv) {
                 ++movementCases;
             }
         }
-        if (!input.eof())
-            return 1;
+        ASSERT_TRUE(input.eof());
     }
-    if (sineCases != 3624 || cosineCases != 3624 || movementCases != 3584)
-        return 1;
-    std::printf("BDS trig/relative movement: %d cases, %d mismatching fields (bit-exact)\n",
-                sineCases + cosineCases + movementCases, failures);
-    return failures ? 1 : 0;
+    EXPECT_EQ(sineCases, 3624);
+    EXPECT_EQ(cosineCases, 3624);
+    EXPECT_EQ(movementCases, 3584);
 }

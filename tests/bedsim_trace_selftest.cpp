@@ -1,6 +1,8 @@
 #include "physics/Walker.hpp"
 #include "world/movement/PlayerPhysics.hpp"
+#include "support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -60,36 +62,26 @@ namespace {
     }
 }
 
-int main(int argc, char** argv) {
-    std::ifstream file(argc > 1 ? argv[1] : "tests/data/bedsim_traces.txt");
-    if (!file) {
-        std::printf("cannot open trace file\n");
-        return 2;
-    }
-    const bool verbose = argc > 2;
+TEST(BedrockTrace, ReplaysTheRecordedMovement) {
+    std::ifstream file(perlin::test::testData("bedsim_traces.txt"));
+    ASSERT_TRUE(file) << "cannot open trace file";
     std::string line;
-    int checked = 0, failed = 0, scenariosFailed = 0;
+    int checked = 0;
     Walker state;
     std::string scenario;
     int steps = 0;
     TraceWorld world;
     Controls input;
-    bool scenarioBad = false;
     Traits attr;
     attr.currentMovementMath = false;
     int stepIndex = 0;
-    bool reported = false;
     std::string lastInput;
     while (std::getline(file, line)) {
         std::istringstream in(line);
         std::string tag;
         in >> tag;
         if (tag == "S") {
-            if (scenarioBad)
-                scenariosFailed++;
-            scenarioBad = false;
             stepIndex = 0;
-            reported = false;
             int onGround;
             state = Walker{};
             int cx0 = 0, cy0 = 0, cz0 = 0;
@@ -137,23 +129,8 @@ int main(int argc, char** argv) {
         } else if (tag == "E") {
             double px, py, pz, vx, vy, vz;
             int og, cx, cy, cz;
-            if (!(in >> px >> py >> pz >> vx >> vy >> vz >> og >> cx >> cy >> cz)) {
-                std::fprintf(stderr, "Malformed trace expectation in %s step %d\n", scenario.c_str(),
-                             stepIndex);
-                return 1;
-            }
-            auto bad = [&](const char* what, double got, double want, double eps) {
-                checked++;
-                if (!std::isfinite(got) || !std::isfinite(want) || std::fabs(got - want) > eps) {
-                    failed++;
-                    scenarioBad = true;
-                    if (!reported || verbose) {
-                        reported = true;
-                        std::printf("FAIL %s step %d (%s): %s got %.9f want %.9f\n", scenario.c_str(),
-                                    stepIndex, lastInput.c_str(), what, got, want);
-                    }
-                }
-            };
+            ASSERT_TRUE(in >> px >> py >> pz >> vx >> vy >> vz >> og >> cx >> cy >> cz)
+                << "Malformed trace expectation in " << scenario << " step " << stepIndex;
             static const char* const kSkip[] = {"bed_bounce",  "soul_sand",           "slime_walk",
                                                 "sneak_north", "sneak_south",         "sneak_east",
                                                 "sneak_west",  "consumable_slowdown", "water_ledge_exit"};
@@ -162,26 +139,20 @@ int main(int argc, char** argv) {
                 skip = skip || scenario.contains(k);
             if (skip)
                 continue;
-            bad("x", state.x, px, 1e-5);
-            bad("y", state.y, py, 1e-5);
-            bad("z", state.z, pz, 1e-5);
-            bad("vx", state.vx, vx, 1e-5);
-            bad("vy", state.vy, vy, 1e-5);
-            bad("vz", state.vz, vz, 1e-5);
-            bad("onGround", state.onGround, og, 0.5);
-            bad("collideY", state.verticalCollision, cy, 0.5);
-            bad("collideH", state.horizontalCollision, (cx || cz) ? 1 : 0, 0.5);
+            checked += 9;
+            SCOPED_TRACE(testing::Message() << scenario << " step " << stepIndex << " (" << lastInput << ")");
+            EXPECT_NEAR(state.x, px, 1e-5);
+            EXPECT_NEAR(state.y, py, 1e-5);
+            EXPECT_NEAR(state.z, pz, 1e-5);
+            EXPECT_NEAR(state.vx, vx, 1e-5);
+            EXPECT_NEAR(state.vy, vy, 1e-5);
+            EXPECT_NEAR(state.vz, vz, 1e-5);
+            EXPECT_NEAR(state.onGround, og, 0.5);
+            EXPECT_NEAR(state.verticalCollision, cy, 0.5);
+            EXPECT_NEAR(state.horizontalCollision, (cx || cz) ? 1 : 0, 0.5);
             stepIndex++;
         }
     }
-    if (scenarioBad)
-        scenariosFailed++;
-    if (!file.eof() || checked != 5400) {
-        std::fprintf(stderr, "Invalid or incomplete legacy trace fixture: %d checks (expected 5400)\n",
-                     checked);
-        return 1;
-    }
-    std::printf("bedsim traces: %d checks, %d failed, %d scenarios with failures\n", checked, failed,
-                scenariosFailed);
-    return failed == 0 ? 0 : 1;
+    EXPECT_TRUE(file.eof());
+    EXPECT_EQ(checked, 5400);
 }

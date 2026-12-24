@@ -1,7 +1,8 @@
 #include "world/movement/WorldCollision.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -9,13 +10,10 @@
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int cases = 0, failures = 0;
+TEST(BedrockTerrainQuery, VisitsTheSameCells) {
+    std::ifstream input(perlin::test::testData("bds_terrain_query.txt"));
+    ASSERT_TRUE(input);
+    int cases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
@@ -23,41 +21,39 @@ int main(int argc, char** argv) {
         std::istringstream row(line);
         char kind;
         uint32_t low, high, mode;
-        if (!(row >> kind >> std::hex >> low >> high >> mode) || kind != 'T' || mode > 2)
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex >> low >> high >> mode);
+        ASSERT_EQ(kind, 'T');
+        ASSERT_LE(mode, 2);
         CollisionBox bounds;
         for (auto& value : bounds) {
             uint32_t word;
-            if (!(row >> word))
-                return 1;
+            ASSERT_TRUE(row >> word);
             value = std::bit_cast<float>(word);
         }
         uint32_t count;
-        if (!(row >> count) || count > 1024)
-            return 1;
+        ASSERT_TRUE(row >> count);
+        ASSERT_LE(count, 1024);
         std::vector<std::array<uint32_t, 2>> expectedColumns(count), columns;
         for (auto& pos : expectedColumns)
-            if (!(row >> pos[0] >> pos[1]))
-                return 1;
-        if (!(row >> count) || count > 8192)
-            return 1;
+            ASSERT_TRUE(row >> pos[0] >> pos[1]);
+        ASSERT_TRUE(row >> count);
+        ASSERT_LE(count, 8192);
         std::vector<std::array<uint32_t, 3>> expectedCells(count), cells;
         for (auto& pos : expectedCells)
-            if (!(row >> pos[0] >> pos[1] >> pos[2]))
-                return 1;
-        if (!(row >> count) || count > 1)
-            return 1;
+            ASSERT_TRUE(row >> pos[0] >> pos[1] >> pos[2]);
+        ASSERT_TRUE(row >> count);
+        ASSERT_LE(count, 1);
         std::vector<std::array<uint32_t, 6>> expectedBoundaries(count), boundaries;
         for (auto& box : expectedBoundaries)
             for (auto& word : box)
-                if (!(row >> word))
-                    return 1;
+                ASSERT_TRUE(row >> word);
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         const auto minimum = std::bit_cast<int32_t>(low), maximum = std::bit_cast<int32_t>(high);
-        if (minimum < INT16_MIN || minimum > INT16_MAX || maximum < INT16_MIN || maximum > INT16_MAX)
-            return 1;
+        ASSERT_GE(minimum, INT16_MIN);
+        ASSERT_LE(minimum, INT16_MAX);
+        ASSERT_GE(maximum, INT16_MIN);
+        ASSERT_LE(maximum, INT16_MAX);
         CollectTerrainCells(
             bounds, {static_cast<int16_t>(minimum), static_cast<int16_t>(maximum)},
             [&](int32_t x, int32_t z) {
@@ -74,15 +70,11 @@ int main(int argc, char** argv) {
                     words[i] = std::bit_cast<uint32_t>(box[i]);
                 boundaries.push_back(words);
             });
-        if (columns != expectedColumns || cells != expectedCells || boundaries != expectedBoundaries) {
-            if (failures < 20)
-                std::fprintf(stderr, "Terrain-query case %d differs from BDS\n", cases);
-            ++failures;
-        }
+        EXPECT_EQ(columns, expectedColumns) << "Terrain-query case " << cases;
+        EXPECT_EQ(cells, expectedCells) << "Terrain-query case " << cases;
+        EXPECT_EQ(boundaries, expectedBoundaries) << "Terrain-query case " << cases;
         ++cases;
     }
-    if (!input.eof() || cases != 382)
-        return 1;
-    std::printf("BDS terrain query: %d cases, %d mismatches (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 382);
 }

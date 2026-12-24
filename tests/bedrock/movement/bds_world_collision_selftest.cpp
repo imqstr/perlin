@@ -1,7 +1,8 @@
 #include "world/movement/WorldCollision.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -9,13 +10,10 @@
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int cases = 0, failures = 0;
+TEST(BedrockUnavailableChunks, BlockTheSameCells) {
+    std::ifstream input(perlin::test::testData("bds_unavailable_chunks.txt"));
+    ASSERT_TRUE(input);
+    int cases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
@@ -23,32 +21,29 @@ int main(int argc, char** argv) {
         std::istringstream row(line);
         char kind;
         uint32_t mode;
-        if (!(row >> kind >> std::hex >> mode) || kind != 'U' || mode > 6)
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex >> mode);
+        ASSERT_EQ(kind, 'U');
+        ASSERT_LE(mode, 6);
         CollisionBox bounds;
         for (auto& value : bounds) {
             uint32_t word;
-            if (!(row >> word))
-                return 1;
+            ASSERT_TRUE(row >> word);
             value = std::bit_cast<float>(word);
         }
         uint32_t count;
-        if (!(row >> count) || count > 512)
-            return 1;
+        ASSERT_TRUE(row >> count);
+        ASSERT_LE(count, 512);
         std::vector<std::array<uint32_t, 2>> expectedVisits(count), visited;
         for (auto& pair : expectedVisits)
-            if (!(row >> pair[0] >> pair[1]))
-                return 1;
-        if (!(row >> count) || count > 512)
-            return 1;
+            ASSERT_TRUE(row >> pair[0] >> pair[1]);
+        ASSERT_TRUE(row >> count);
+        ASSERT_LE(count, 512);
         std::vector<std::array<uint32_t, 7>> expectedBarriers(count), barriers;
         for (auto& box : expectedBarriers)
             for (auto& word : box)
-                if (!(row >> word))
-                    return 1;
+                ASSERT_TRUE(row >> word);
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         CollectUnavailableChunkBarriers(
             bounds,
             [&](int32_t x, int32_t z) {
@@ -68,15 +63,10 @@ int main(int argc, char** argv) {
                 words[6] = 1;
                 barriers.push_back(words);
             });
-        if (visited != expectedVisits || barriers != expectedBarriers) {
-            if (failures < 20)
-                std::fprintf(stderr, "Unavailable-chunk case %d differs from BDS\n", cases);
-            ++failures;
-        }
+        EXPECT_EQ(visited, expectedVisits) << "Unavailable-chunk case " << cases;
+        EXPECT_EQ(barriers, expectedBarriers) << "Unavailable-chunk case " << cases;
         ++cases;
     }
-    if (!input.eof() || cases != 564)
-        return 1;
-    std::printf("BDS unavailable-chunk conformance: %d cases, %d mismatches (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 564);
 }

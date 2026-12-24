@@ -1,7 +1,8 @@
 #include "world/movement/Support.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -9,13 +10,10 @@
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int cases = 0, failures = 0;
+TEST(BedrockSupportingBlock, MatchesTheServer) {
+    std::ifstream input(perlin::test::testData("bds_support.txt"));
+    ASSERT_TRUE(input);
+    int cases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
@@ -23,8 +21,9 @@ int main(int argc, char** argv) {
         std::istringstream row(line);
         char kind;
         size_t count;
-        if (!(row >> kind >> std::hex >> count) || kind != 'S' || count > 16)
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex >> count);
+        ASSERT_EQ(kind, 'S');
+        ASSERT_LE(count, 16);
         auto readBox = [&](CollisionBox& box) {
             for (float& value : box) {
                 uint32_t word;
@@ -35,20 +34,19 @@ int main(int argc, char** argv) {
             return true;
         };
         CollisionBox body;
-        if (!readBox(body))
-            return 1;
+        ASSERT_TRUE(readBox(body));
         std::vector<CollisionBox> boxes(count);
         std::vector<uint32_t> blocks(count);
-        for (size_t i = 0; i < count; ++i)
-            if (!readBox(boxes[i]) || !(row >> blocks[i]) || blocks[i] > count)
-                return 1;
+        for (size_t i = 0; i < count; ++i) {
+            ASSERT_TRUE(readBox(boxes[i]));
+            ASSERT_TRUE(row >> blocks[i]);
+            ASSERT_LE(blocks[i], count);
+        }
         std::array<uint32_t, 10> expected{};
         for (auto& word : expected)
-            if (!(row >> word))
-                return 1;
+            ASSERT_TRUE(row >> word);
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         const auto result = SelectSupportingShape(body, boxes);
         std::array<uint32_t, 10> actual{};
         for (int i = 0; i < 3; ++i)
@@ -57,17 +55,9 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 6; ++i)
             actual[i + 4] = std::bit_cast<uint32_t>(result.query[i]);
         for (int i = 0; i < 10; ++i)
-            if (actual[i] != expected[i]) {
-                if (failures < 20)
-                    std::fprintf(stderr, "Case %d field %d: %08x != BDS %08x\n", cases, i, actual[i],
-                                 expected[i]);
-                ++failures;
-            }
+            EXPECT_EQ(actual[i], expected[i]) << "Case " << cases << " field " << i;
         ++cases;
     }
-    if (!input.eof() || cases != 1280)
-        return 1;
-    std::printf("BDS supporting-shape conformance: %d cases, %d mismatching fields (bit-exact)\n", cases,
-                failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 1280);
 }

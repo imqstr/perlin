@@ -1,6 +1,7 @@
 #include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -10,19 +11,6 @@ namespace {
     using Modifier = perlin::proto::PlayerAttributesEntryModifiersEntry;
     using perlin::physics::bds::kEffectSpeedModifiers;
     using perlin::MovementSpeedEffect;
-
-    int failures = 0;
-
-    void Check(bool condition, const char* message) {
-        if (!condition) {
-            std::fprintf(stderr, "FAIL: %s\n", message);
-            ++failures;
-        }
-    }
-
-    bool Near(float a, float b) {
-        return std::fabs(a - b) < 1e-6f;
-    }
 
     Modifier Sprint() {
         Modifier m;
@@ -44,53 +32,61 @@ namespace {
 
     // A server that sends only the final movement value (PocketMine and most custom cores):
     // the modifier list is empty, so the effect's modifier exists only on the client.
-    void ServerWithoutModifiers() {
+    TEST(MovementSpeedEffect, AddsTheModifierTheServerLeavesOut) {
         const auto& speed = kEffectSpeedModifiers[0];
         std::vector<Modifier> modifiers;
         MovementSpeedEffect state;
-        Check(state.Sync(modifiers, speed, 2) && state.owned && modifiers.size() == 1,
-              "speed II adds its modifier when the server sent none");
-        Check(modifiers[0].operation == 2 && modifiers[0].operand == 2 && Near(modifiers[0].amount, 0.4f),
-              "speed II multiplies the total by 1.4");
-        Check(Near(Speed(modifiers), 0.14f), "speed II walks 40% faster");
+        EXPECT_TRUE(state.Sync(modifiers, speed, 2))
+            << "speed II adds its modifier when the server sent none";
+        EXPECT_TRUE(state.owned);
+        ASSERT_EQ(modifiers.size(), 1);
+        EXPECT_EQ(modifiers[0].operation, 2) << "speed II multiplies the total by 1.4";
+        EXPECT_EQ(modifiers[0].operand, 2);
+        EXPECT_NEAR(modifiers[0].amount, 0.4f, 1e-6f);
+        EXPECT_NEAR(Speed(modifiers), 0.14f, 1e-6f) << "speed II walks 40% faster";
         modifiers.push_back(Sprint());
-        Check(Near(Speed(modifiers), 0.1f * 1.4f * 1.3f), "speed II survives sprinting");
+        EXPECT_NEAR(Speed(modifiers), 0.1f * 1.4f * 1.3f, 1e-6f) << "speed II survives sprinting";
 
-        Check(!state.Sync(modifiers, speed, 2), "an unchanged level changes nothing");
-        Check(state.Sync(modifiers, speed, 1) && Near(modifiers[0].amount, 0.2f),
-              "a new level updates the added modifier");
-        Check(state.Sync(modifiers, speed, 0) && !state.owned && modifiers.size() == 1 &&
-                  Near(Speed(modifiers), 0.13f),
-              "removing the effect removes only its modifier");
+        EXPECT_FALSE(state.Sync(modifiers, speed, 2)) << "an unchanged level changes nothing";
+        EXPECT_TRUE(state.Sync(modifiers, speed, 1)) << "a new level updates the added modifier";
+        EXPECT_NEAR(modifiers[0].amount, 0.2f, 1e-6f);
+        EXPECT_TRUE(state.Sync(modifiers, speed, 0)) << "removing the effect removes only its modifier";
+        EXPECT_FALSE(state.owned);
+        EXPECT_EQ(modifiers.size(), 1);
+        EXPECT_NEAR(Speed(modifiers), 0.13f, 1e-6f);
 
         const auto& slowness = kEffectSpeedModifiers[1];
         modifiers.clear();
-        Check(state.Sync(modifiers, slowness, 1) && Near(Speed(modifiers), 0.085f),
-              "slowness I takes 15% off");
+        EXPECT_TRUE(state.Sync(modifiers, slowness, 1)) << "slowness I takes 15% off";
+        EXPECT_NEAR(Speed(modifiers), 0.085f, 1e-6f);
     }
 
-    void SnapshotDuringEffect() {
+    TEST(MovementSpeedEffect, SnapshotReplacesTheModifier) {
         for (const auto& effect : kEffectSpeedModifiers) {
             MovementSpeedEffect state;
             std::vector<Modifier> modifiers;
-            Check(state.Sync(modifiers, effect, 1), "effect starts before the movement update");
+            EXPECT_TRUE(state.Sync(modifiers, effect, 1)) << "effect starts before the movement update";
             const float adjusted = Speed(modifiers);
             modifiers.clear();
             state.owned = false;
-            Check(!state.Sync(modifiers, effect, 1) && modifiers.empty(),
-                  "an unchanged effect cannot recreate a modifier removed by the server");
+            EXPECT_FALSE(state.Sync(modifiers, effect, 1))
+                << "an unchanged effect cannot recreate a modifier removed by the server";
+            EXPECT_TRUE(modifiers.empty());
             modifiers.push_back(Sprint());
-            Check(!state.Sync(modifiers, effect, 1) && Near(Speed(modifiers, adjusted), adjusted * 1.3f),
-                  "sprinting applies only its own multiplier to the adjusted base");
-            Check(!state.Sync(modifiers, effect, 0) && modifiers.size() == 1,
-                  "expiration leaves the replacement snapshot alone");
-            Check(state.Sync(modifiers, effect, 1) && modifiers.size() == 2,
-                  "a new application of the same effect adds its modifier again");
+            EXPECT_FALSE(state.Sync(modifiers, effect, 1))
+                << "sprinting applies only its own multiplier to the adjusted base";
+            EXPECT_NEAR(Speed(modifiers, adjusted), adjusted * 1.3f, 1e-6f);
+            EXPECT_FALSE(state.Sync(modifiers, effect, 0))
+                << "expiration leaves the replacement snapshot alone";
+            EXPECT_EQ(modifiers.size(), 1);
+            EXPECT_TRUE(state.Sync(modifiers, effect, 1))
+                << "a new application of the same effect adds its modifier again";
+            EXPECT_EQ(modifiers.size(), 2);
         }
     }
 
     // BDS sends the effect's modifier itself: it is used as sent and never removed here.
-    void ServerWithModifier() {
+    TEST(MovementSpeedEffect, KeepsTheModifierOfTheServer) {
         const auto& speed = kEffectSpeedModifiers[0];
         Modifier sent;
         sent.id = "91AEAA56-376B-4498-935B-2F7F68070635";
@@ -101,20 +97,14 @@ namespace {
         sent.serializable = true;
         std::vector<Modifier> modifiers{sent};
         MovementSpeedEffect state;
-        Check(!state.Sync(modifiers, speed, 1) && !state.owned && modifiers.size() == 1,
-              "a server-sent modifier is not duplicated, whatever the case of its id");
-        Check(!state.Sync(modifiers, speed, 2) && Near(modifiers[0].amount, 0.2f),
-              "a server-sent modifier keeps the server's amount");
-        Check(!state.Sync(modifiers, speed, 0) && modifiers.size() == 1,
-              "a server-sent modifier is left for the server to remove");
+        EXPECT_FALSE(state.Sync(modifiers, speed, 1))
+            << "a server-sent modifier is not duplicated, whatever the case of its id";
+        EXPECT_FALSE(state.owned);
+        ASSERT_EQ(modifiers.size(), 1);
+        EXPECT_FALSE(state.Sync(modifiers, speed, 2)) << "a server-sent modifier keeps the server's amount";
+        EXPECT_NEAR(modifiers[0].amount, 0.2f, 1e-6f);
+        EXPECT_FALSE(state.Sync(modifiers, speed, 0))
+            << "a server-sent modifier is left for the server to remove";
+        EXPECT_EQ(modifiers.size(), 1);
     }
-}
-
-int main() {
-    ServerWithoutModifiers();
-    SnapshotDuringEffect();
-    ServerWithModifier();
-    if (failures == 0)
-        std::puts("movement_speed_effect_selftest: ok");
-    return failures == 0 ? 0 : 1;
 }

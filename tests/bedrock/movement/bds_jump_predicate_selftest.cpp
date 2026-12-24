@@ -1,7 +1,8 @@
 #include "world/movement/JumpRequests.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -9,34 +10,34 @@
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
+TEST(BedrockJumpPermission, MatchesTheServer) {
+    std::ifstream input(perlin::test::testData("bds_jump_predicate.txt"));
+    ASSERT_TRUE(input);
     std::string line;
-    int cases = 0, failures = 0;
+    int cases = 0;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
             continue;
         std::istringstream row(line);
         char kind;
         std::array<uint32_t, 6> words;
-        if (!(row >> kind >> std::hex) || kind != 'P')
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex);
+        ASSERT_EQ(kind, 'P');
         for (auto& word : words)
-            if (!(row >> word))
-                return 1;
-        if (words[0] > 255 || words[1] > 1 || words[2] > 1 || words[3] > 1 || words[4] > 1 || words[5] > 2)
-            return 1;
+            ASSERT_TRUE(row >> word);
+        ASSERT_LE(words[0], 255);
+        ASSERT_LE(words[1], 1);
+        ASSERT_LE(words[2], 1);
+        ASSERT_LE(words[3], 1);
+        ASSERT_LE(words[4], 1);
+        ASSERT_LE(words[5], 2);
         std::vector<uint32_t> expected(words[5]), queries;
-        for (auto& query : expected)
-            if (!(row >> query) || query > 1)
-                return 1;
+        for (auto& query : expected) {
+            ASSERT_TRUE(row >> query);
+            ASSERT_LE(query, 1);
+        }
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         const bool allowed = GroundJumpAllowed(
             words[0], words[1],
             [&] {
@@ -47,12 +48,10 @@ int main(int argc, char** argv) {
                 queries.push_back(1);
                 return words[3] != 0;
             });
-        if ((allowed != bool(words[4]) || queries != expected) && failures++ < 10)
-            std::fprintf(stderr, "BDS jump permission case %d differs\n", cases);
+        EXPECT_EQ(allowed, bool(words[4])) << "BDS jump permission case " << cases;
+        EXPECT_EQ(queries, expected) << "BDS jump permission case " << cases;
         ++cases;
     }
-    if (!input.eof() || cases != 2048)
-        return 1;
-    std::printf("BDS jump permission: %d cases, %d mismatches\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 2048);
 }

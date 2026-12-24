@@ -1,8 +1,9 @@
 #include "world/movement/Collision.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -10,15 +11,12 @@
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 4)
-        return 1;
+TEST(BedrockCollision, MatchesTheServer) {
     int contactCases = 0, moveCases = 0, recoveryCases = 0, updateCases = 0, stepCases = 0, broadCases = 0,
-        filterCases = 0, failures = 0;
-    for (int file = 1; file < argc; ++file) {
-        std::ifstream input(argv[file]);
-        if (!input)
-            return 1;
+        filterCases = 0;
+    for (const std::string_view file : {"bds_collision.txt", "bds_step.txt", "bds_broadphase.txt"}) {
+        std::ifstream input(perlin::test::testData(file));
+        ASSERT_TRUE(input);
         std::string line;
         while (std::getline(input, line)) {
             if (line.empty() || line[0] == '#')
@@ -30,8 +28,7 @@ int main(int argc, char** argv) {
             uint32_t word;
             while (stream >> word)
                 words.push_back(word);
-            if (!stream.eof())
-                return 1;
+            ASSERT_TRUE(stream.eof());
             const auto f = [&](size_t index) {
                 return std::bit_cast<float>(words.at(index));
             };
@@ -42,32 +39,27 @@ int main(int argc, char** argv) {
                 return {f(index), f(index + 1), f(index + 2)};
             };
             const auto check = [&](float actual, size_t expected) {
-                if (std::bit_cast<uint32_t>(actual) != words.at(expected)) {
-                    if (failures < 20)
-                        std::fprintf(stderr, "%c case %d/%d step %d field %zu: %08x != BDS %08x\n", kind,
-                                     contactCases, moveCases, stepCases, expected,
-                                     std::bit_cast<uint32_t>(actual), words[expected]);
-                    ++failures;
-                }
+                EXPECT_EQ(std::bit_cast<uint32_t>(actual), words.at(expected))
+                    << kind << " case " << contactCases << "/" << moveCases << " step " << stepCases
+                    << " field " << expected << ": " << std::bit_cast<uint32_t>(actual) << " != BDS "
+                    << words[expected];
             };
             if (kind == 'C') {
-                if (words.size() != 23)
-                    return 1;
+                ASSERT_EQ(words.size(), 23);
                 const auto result = Collide(box(0), box(6), vector(12));
                 check(result.penetration, 15);
                 for (size_t axis = 0; axis < 3; ++axis) {
                     check(result.clipped[axis], 16 + axis);
                     check(result.recovered[axis], 19 + axis);
                 }
-                if (static_cast<uint32_t>(result.axis) != words[22])
-                    ++failures;
+                EXPECT_EQ(static_cast<uint32_t>(result.axis), words[22]);
                 ++contactCases;
             } else if (kind == 'M') {
-                if (words.size() < 21 || words[0] > 3 || words[1] > 6)
-                    return 1;
+                ASSERT_GE(words.size(), 21);
+                ASSERT_LE(words[0], 3);
+                ASSERT_LE(words[1], 6);
                 const size_t end = 11 + words[0] * 3 + words[1] * 6;
-                if (words.size() != end + 10)
-                    return 1;
+                ASSERT_EQ(words.size(), end + 10);
                 std::vector<CollisionVector> moves;
                 std::vector<CollisionBox> colliders;
                 size_t cursor = 11;
@@ -83,8 +75,7 @@ int main(int argc, char** argv) {
                     check(result.box[axis], end + 4 + axis);
                 ++moveCases;
             } else if (kind == 'R') {
-                if (words.size() != 12)
-                    return 1;
+                ASSERT_EQ(words.size(), 12);
                 RecoveryState state;
                 state.flags = words[0];
                 state.hasHistory = words[1] != 0;
@@ -96,27 +87,24 @@ int main(int argc, char** argv) {
                     check(result[axis], 9 + axis);
                 ++recoveryCases;
             } else if (kind == 'U') {
-                if (words.size() != 5)
-                    return 1;
+                ASSERT_EQ(words.size(), 5);
                 RecoveryState state;
                 state.flags = words[0];
                 state.customMinimum = CollisionVector{1, 2, 3};
                 UpdateRecovery(state, words[1] != 0, words[2] != 0);
-                if (state.flags != words[3] || state.customMinimum.has_value() != (words[4] != 0))
-                    ++failures;
+                EXPECT_EQ(state.flags, words[3]);
+                EXPECT_EQ(state.customMinimum.has_value(), (words[4] != 0));
                 ++updateCases;
             } else if (kind == 'T') {
-                if (words.size() != 12)
-                    return 1;
+                ASSERT_EQ(words.size(), 12);
                 bool oneShot = words[9] != 0;
                 const bool selected =
                     ShouldAutoStep(f(0), vector(1), vector(4), words[7] != 0, words[8] != 0, oneShot);
-                if (selected != (words[10] != 0) || oneShot != (words[11] != 0))
-                    ++failures;
+                EXPECT_EQ(selected, (words[10] != 0));
+                EXPECT_EQ(oneShot, (words[11] != 0));
                 ++filterCases;
             } else if (kind == 'B') {
-                if (words.size() != 19)
-                    return 1;
+                ASSERT_EQ(words.size(), 19);
                 const auto result = SearchMovement(box(1), vector(7), f(0));
                 for (size_t axis = 0; axis < 3; ++axis)
                     check(result.movement[axis], 10 + axis);
@@ -124,8 +112,9 @@ int main(int argc, char** argv) {
                     check(result.region[index], 13 + index);
                 ++broadCases;
             } else if (kind == 'S') {
-                if (words.size() < 23 || words[1] > 8 || words.size() != 23 + words[1] * 6)
-                    return 1;
+                ASSERT_GE(words.size(), 23);
+                ASSERT_LE(words[1], 8);
+                ASSERT_EQ(words.size(), 23 + words[1] * 6);
                 const auto start = box(2);
                 const auto velocity = vector(8);
                 const auto limits = vector(11);
@@ -143,19 +132,17 @@ int main(int argc, char** argv) {
                     check(result.box[index], end + 3 + index);
                 ++stepCases;
             } else {
-                return 1;
+                FAIL();
             }
         }
-        if (!input.eof())
-            return 1;
+        ASSERT_TRUE(input.eof());
     }
-    std::printf(
-        "BDS collision conformance: contacts=%d moves=%d recovery=%d updates=%d steps=%d broad=%d filters=%d "
-        "mismatching "
-        "fields=%d\n",
-        contactCases, moveCases, recoveryCases, updateCases, stepCases, broadCases, filterCases, failures);
-    return contactCases != 2404 || moveCases != 512 || recoveryCases != 384 || updateCases != 128 ||
-                   stepCases != 512 || broadCases != 512 || filterCases != 256 || failures
-               ? 1
-               : 0;
+
+    EXPECT_EQ(contactCases, 2404);
+    EXPECT_EQ(moveCases, 512);
+    EXPECT_EQ(recoveryCases, 384);
+    EXPECT_EQ(updateCases, 128);
+    EXPECT_EQ(stepCases, 512);
+    EXPECT_EQ(broadCases, 512);
+    EXPECT_EQ(filterCases, 256);
 }

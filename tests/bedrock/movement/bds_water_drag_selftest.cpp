@@ -1,23 +1,21 @@
 #include "world/movement/WaterDrag.hpp"
+#include "../../support/TestData.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 using namespace perlin::physics::bds;
 
-int main(int argc, char** argv) {
-    if (argc != 3)
-        return 1;
-    int cases = 0, failures = 0, dragCases = 0, accelerationCases = 0;
-    for (int fixture = 1; fixture < argc; ++fixture) {
-        std::ifstream input(argv[fixture]);
-        if (!input)
-            return 1;
+TEST(BedrockWater, DragAndAccelerationMatchTheServer) {
+    int cases = 0, dragCases = 0, accelerationCases = 0;
+    for (const std::string_view fixture : {"bds_water_drag.txt", "bds_water_acceleration.txt"}) {
+        std::ifstream input(perlin::test::testData(fixture));
+        ASSERT_TRUE(input);
         std::string line;
         while (std::getline(input, line)) {
             if (line.empty() || line[0] == '#')
@@ -25,16 +23,13 @@ int main(int argc, char** argv) {
             std::istringstream row(line);
             char kind;
             row >> kind >> std::hex;
-            if (kind != (fixture == 1 ? 'W' : 'A'))
-                return 1;
+            ASSERT_EQ(kind, (fixture == "bds_water_drag.txt" ? 'W' : 'A'));
             std::array<uint32_t, 12> words{};
             const int fields = kind == 'W' ? 12 : 10;
             for (int i = 0; i < fields; ++i)
-                if (!(row >> words[i]))
-                    return 1;
+                ASSERT_TRUE(row >> words[i]);
             std::string extra;
-            if (row >> extra)
-                return 1;
+            ASSERT_FALSE(row >> extra);
             const auto f = [&](int i) {
                 return std::bit_cast<float>(words[i]);
             };
@@ -44,12 +39,7 @@ int main(int argc, char** argv) {
                     words[0] & 2 ? std::optional<float>(f(7)) : std::nullopt, f(8), f(4),
                     std::bit_cast<int32_t>(words[5]), words[2] != 0, words[3] != 0, words[1] == 2);
                 const auto got = std::bit_cast<uint32_t>(result);
-                if (got != words[9]) {
-                    if (failures < 20)
-                        std::fprintf(stderr, "Acceleration case %d: %08x != BDS %08x\n", accelerationCases,
-                                     got, words[9]);
-                    ++failures;
-                }
+                EXPECT_EQ(got, words[9]) << "Acceleration case " << accelerationCases;
                 ++accelerationCases;
             } else {
                 const auto result = WaterDrag({f(6), f(7), f(8)}, words[0] != 0, words[1] != 0, f(4),
@@ -58,22 +48,14 @@ int main(int argc, char** argv) {
                 const std::array<float, 3> actual{result.x, result.y, result.z};
                 for (int axis = 0; axis < 3; ++axis) {
                     const auto got = std::bit_cast<uint32_t>(actual[axis]);
-                    if (got != words[axis + 9]) {
-                        if (failures < 20)
-                            std::fprintf(stderr, "Case %d, axis %d: %08x != BDS %08x\n", cases, axis, got,
-                                         words[axis + 9]);
-                        ++failures;
-                    }
+                    EXPECT_EQ(got, words[axis + 9]) << "Case " << cases << ", axis " << axis;
                 }
                 ++dragCases;
             }
             ++cases;
         }
-        if (!input.eof())
-            return 1;
+        ASSERT_TRUE(input.eof());
     }
-    if (dragCases != 4320 || accelerationCases != 6912)
-        return 1;
-    std::printf("BDS water conformance: %d cases, %d mismatching fields (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_EQ(dragCases, 4320);
+    EXPECT_EQ(accelerationCases, 6912);
 }

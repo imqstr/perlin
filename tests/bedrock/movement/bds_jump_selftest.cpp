@@ -1,42 +1,43 @@
 #include "world/movement/Jump.hpp"
-#include <cstdio>
+#include "../../support/TestData.hpp"
+#include <gtest/gtest.h>
 #include <fstream>
 #include <sstream>
 #include <string>
 using namespace perlin::physics::bds;
-int main(int argc, char** argv) {
-    if (argc != 2)
-        return 1;
-    std::ifstream input(argv[1]);
-    if (!input)
-        return 1;
-    int cases = 0, failures = 0;
+TEST(BedrockJump, MatchesTheServer) {
+    std::ifstream input(perlin::test::testData("bds_jump.txt"));
+    ASSERT_TRUE(input);
+    int cases = 0;
     std::string line;
     while (std::getline(input, line)) {
         if (line.empty() || line[0] == '#')
             continue;
         std::istringstream row(line);
         char kind;
-        if (!(row >> kind >> std::hex) || kind != 'J')
-            return 1;
+        ASSERT_TRUE(row >> kind >> std::hex);
+        ASSERT_EQ(kind, 'J');
         std::array<uint64_t, 31> words{};
         for (auto& word : words)
-            if (!(row >> word))
-                return 1;
-        if (words[0] > 1 || words[1] > 255 || words[2] > 1 || words[3] > 2 || words[5] > 3 || words[7] > 1 ||
-            words[18] > 2 || words[26] > 1 || words[30] > 2)
-            return 1;
+            ASSERT_TRUE(row >> word);
+        ASSERT_LE(words[0], 1);
+        ASSERT_LE(words[1], 255);
+        ASSERT_LE(words[2], 1);
+        ASSERT_LE(words[3], 2);
+        ASSERT_LE(words[5], 3);
+        ASSERT_LE(words[7], 1);
+        ASSERT_LE(words[18], 2);
+        ASSERT_LE(words[26], 1);
+        ASSERT_LE(words[30], 2);
         std::vector<BlockPosition> expected(words[30]), queries;
         for (auto& position : expected)
             for (auto& value : position) {
                 uint32_t word;
-                if (!(row >> word))
-                    return 1;
+                ASSERT_TRUE(row >> word);
                 value = std::bit_cast<int32_t>(word);
             }
         std::string extra;
-        if (row >> extra)
-            return 1;
+        ASSERT_FALSE(row >> extra);
         auto f = [&](int i) {
             return std::bit_cast<float>(static_cast<uint32_t>(words[i]));
         };
@@ -67,20 +68,16 @@ int main(int argc, char** argv) {
                                           result.velocity.x,
                                           result.velocity.y,
                                           result.velocity.z};
-        bool equal = expected == queries && result.trigger.reducedSurface == bool(words[26]);
+        SCOPED_TRACE(testing::Message() << "BDS jump case " << cases);
+        EXPECT_EQ(expected, queries);
+        EXPECT_EQ(result.trigger.reducedSurface, bool(words[26]));
         for (int axis = 0; axis < 6; ++axis)
-            equal &= std::bit_cast<uint32_t>(actual[axis]) == words[axis + 20];
+            EXPECT_EQ(std::bit_cast<uint32_t>(actual[axis]), words[axis + 20]);
         for (int axis = 0; axis < 3; ++axis)
-            equal &= static_cast<uint32_t>(result.trigger.position[axis]) == words[axis + 27];
-        if (!equal) {
-            if (failures < 20)
-                std::fprintf(stderr, "BDS jump case %d differs\n", cases);
-            ++failures;
-        }
+            EXPECT_EQ(static_cast<uint32_t>(result.trigger.position[axis]), words[axis + 27]);
+
         ++cases;
     }
-    if (!input.eof() || cases != 1536)
-        return 1;
-    std::printf("BDS complete jumps: %d cases, %d mismatches (bit-exact)\n", cases, failures);
-    return failures ? 1 : 0;
+    EXPECT_TRUE(input.eof());
+    EXPECT_EQ(cases, 1536);
 }
