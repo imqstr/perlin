@@ -1,6 +1,7 @@
 #pragma once
-#include "world/actor/system/System.hpp"
+#include "world/actor/combat/Blasts.hpp"
 #include "world/actor/misc/SmallBodyMotion.hpp"
+#include "world/actor/system/System.hpp"
 
 namespace perlin::server::actor {
     inline void moveTnt(Self<ReadWrite<Position>, ReadWrite<Velocity>, Has<PrimedTnt>> self,
@@ -16,5 +17,19 @@ namespace perlin::server::actor {
             velocity.x *= 0.7;
             velocity.z *= 0.7;
         }
+    }
+
+    inline void burnTntFuse(Self<ReadWrite<Fuse>, Read<Position>, Read<ActorId>, Has<PrimedTnt>> self,
+                            Shared<Level> level, Blasts blasts, Spawner spawner) {
+        const auto [fuse, position, id] = *self;
+        if (--fuse.ticks > 0) {
+            return;
+        }
+        blasts.queue(position.x, position.y + 0.0625, position.z, 4.0f, id.value, level->rule("tntexplodes"));
+        spawner.remove(self);
+    }
+
+    inline void setOffBlasts(Blasts blasts) {
+        blasts.run();
     }
 }

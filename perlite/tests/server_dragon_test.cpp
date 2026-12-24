@@ -110,7 +110,7 @@ int main() {
                     const auto& at = d.get<actor::Position>();
                     const auto& state = d.get<actor::Dragon>();
                     std::printf("dragon %.1f %.1f %.1f phase %d node %d age %d ticks %d sitting %d\n", at.x,
-                                at.y, at.z, static_cast<int>(state.phase), d.get<actor::Orbit>().node,
+                                at.y, at.z, static_cast<int>(state.phase), state.node,
                                 d.get<actor::Age>().ticks, state.ticks, d.all_of<actor::Sitting>());
                 }
         }

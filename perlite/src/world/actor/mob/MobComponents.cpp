@@ -40,7 +40,6 @@ namespace perlin::server::actor {
         mob.emplace<Creature>();
         if (is(mobflag::Dragon)) {
             mob.emplace<Dragon>();
-            mob.emplace<Orbit>();
             return;
         }
         const bool hostile = is(mobflag::Hostile), roams = is(mobflag::Fly | mobflag::Aquatic);

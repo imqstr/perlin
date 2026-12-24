@@ -18,4 +18,12 @@ namespace perlin::server::actor {
             spawner.remove(self);
         }
     }
+
+    inline void leaveInPeaceful(Self<Has<Hostile>, Without<Persistent>> self, Shared<Level> level,
+                                Combat combat, EndTurn endTurn) {
+        if (level->difficulty() == 0) {
+            combat.die(self, nullptr);
+            endTurn();
+        }
+    }
 }

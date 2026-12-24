@@ -15,7 +15,6 @@ namespace perlin::server::actor {
 
         struct Flying {
             Dragon& dragon;
-            Orbit& orbit;
             Position& position;
             Velocity& velocity;
             Rotation& rotation;
@@ -31,7 +30,7 @@ namespace perlin::server::actor {
             }
             void circle() const {
                 enter(DragonPhase::Holding);
-                orbit.node = -1;
+                dragon.node = -1;
             }
             double distanceSquared(double x, double y, double z) const {
                 return (x - position.x) * (x - position.x) + (y - position.y) * (y - position.y) +
@@ -68,13 +67,13 @@ namespace perlin::server::actor {
 
         // The outer ring while crystals stand, the middle one after; now and then it turns round.
         void chooseNode(const Flying& self, bool outer) {
-            auto& orbit = self.orbit;
+            auto& dragon = self.dragon;
             const int first = outer ? 0 : 12, count = outer ? 12 : 8;
             if (self.random.oneIn(8)) {
-                orbit.clockwise = !orbit.clockwise;
+                dragon.clockwise = !dragon.clockwise;
             }
-            if (orbit.node >= first && orbit.node < first + count) {
-                orbit.node = first + (orbit.node - first + (orbit.clockwise ? count - 1 : 1)) % count;
+            if (dragon.node >= first && dragon.node < first + count) {
+                dragon.node = first + (dragon.node - first + (dragon.clockwise ? count - 1 : 1)) % count;
                 return;
             }
             double nearest = std::numeric_limits<double>::max();
@@ -83,7 +82,7 @@ namespace perlin::server::actor {
                 if (const double distance = self.distanceSquared(at[0], self.position.y, at[2]);
                     distance < nearest) {
                     nearest = distance;
-                    orbit.node = node;
+                    dragon.node = node;
                 }
             }
         }
@@ -111,13 +110,13 @@ namespace perlin::server::actor {
         }
 
         void hold(const Flying& self, Change<Target>& targets, entt::entity actor) {
-            if (self.orbit.node < 0) {
+            if (self.dragon.node < 0) {
                 chooseNext(self, targets, actor);
             }
             if (self.dragon.phase != DragonPhase::Holding) {
                 return;
             }
-            const auto node = self.fight.Node(self.orbit.node);
+            const auto node = self.fight.Node(self.dragon.node);
             self.towards(node[0], node[1], node[2], kCruise);
             const double distance = self.distanceSquared(node[0], node[1], node[2]);
             if (distance < 100.0 || distance > 22500.0 || self.dragon.ticks > 600) {
@@ -253,17 +252,16 @@ namespace perlin::server::actor {
         }
     }
 
-    void flyDragon(Self<ReadWrite<Dragon>, ReadWrite<Orbit>, ReadWrite<Position>, ReadWrite<Velocity>,
-                        ReadWrite<Rotation>, Read<ActorId>, Maybe<Target>>
+    void flyDragon(Self<ReadWrite<Dragon>, ReadWrite<Position>, ReadWrite<Velocity>, ReadWrite<Rotation>,
+                        Read<ActorId>, Maybe<Target>>
                        self,
                    Change<Target> targets, Change<Sitting> sitting, Shared<Level> level,
                    SharedWrite<Random> random, SharedWrite<Clouds> clouds, SharedWrite<Outbox> outbox,
                    Spawner spawner) {
-        const auto [dragon, orbit, position, velocity, rotation, id] = *self;
+        const auto [dragon, position, velocity, rotation, id] = *self;
         auto& fight = level->server.Fight();
         const double podium = fight.PortalY() > 0 ? fight.PortalY() : 64.0;
-        const Flying flying{dragon,   orbit,  position, velocity, rotation,
-                            id.value, podium, *level,   *random,  fight};
+        const Flying flying{dragon, position, velocity, rotation, id.value, podium, *level, *random, fight};
         sitting.set(self, dragon.phase == DragonPhase::Scanning || dragon.phase == DragonPhase::Roaring ||
                               dragon.phase == DragonPhase::Flaming);
         switch (dragon.phase) {

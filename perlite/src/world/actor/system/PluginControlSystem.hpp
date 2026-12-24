@@ -4,6 +4,14 @@
 #include <cmath>
 
 namespace perlin::server::actor {
+    // Without its own decisions a mob still falls, swims, burns and gets pushed.
+    inline void standStill(Self<Has<NoAi>> self, Change<Goal> goals, Change<Target> targets,
+                           Change<Fuse> fuses) {
+        goals.remove(self);
+        targets.remove(self);
+        fuses.remove(self);
+    }
+
     // A plugin leads the mob somewhere; until it is there, the mob has no wishes of its own.
     inline void followOrder(Self<Read<MoveOrder>, ReadWrite<Pace>, Without<NoAi>> self, Change<Goal> goals,
                             Change<Target> targets, Change<Fuse> fuses) {

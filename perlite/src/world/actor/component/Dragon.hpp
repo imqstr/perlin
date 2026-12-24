@@ -8,6 +8,8 @@ namespace perlin::server::actor {
         int flames = 0;
         int flinchTicks = 0;
         float damageWhileSitting = 0;
+        int node = -1; // on the ring it circles
+        bool clockwise = false;
         double goalX = 0, goalY = 0, goalZ = 0;
     };
 }

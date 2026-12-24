@@ -5,9 +5,9 @@
 #include "world/actor/component/Components.hpp"
 #include "world/actor/mob/MobComponents.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
+#include "world/actor/system/BreedingSystem.hpp"
+#include "world/actor/system/EffectSystem.hpp"
 #include "world/actor/system/GrowthSystem.hpp"
-#include "world/actor/system/HurtRecoverySystem.hpp"
-#include "world/actor/system/LoveSystem.hpp"
 #include "world/actor/system/MobMotionSystem.hpp"
 
 #include <cstdio>
@@ -37,7 +37,7 @@ namespace {
         CHECK(!creeper.all_of<Fuse>()); // only while it swells
         CHECK((sheep.all_of<Woolly, Breeds, Grows, Timid>()) && !(sheep.any_of<Hunts, Explodes>()));
         CHECK(enderman.all_of<Hostile>() && !enderman.all_of<Hunts>());
-        CHECK((dragon.all_of<Dragon, Orbit>()) && !(dragon.any_of<Pace, Bow>()));
+        CHECK(dragon.all_of<Dragon>() && !(dragon.any_of<Pace, Bow>()));
         CHECK((make(world, "minecraft:parched").all_of<Undead, ResistsPoison>()));
         CHECK(!make(world, "minecraft:spider").all_of<Undead>());
     }

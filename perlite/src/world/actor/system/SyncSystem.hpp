@@ -33,13 +33,14 @@ namespace perlin::server::actor {
 
     // Clients fly ballistic actors themselves, so those are only corrected every few ticks and when
     // they come to rest.
-    inline void sendMoves(
-        Query<ReadWrite<Shown>, Read<ActorId>, Read<Age>, Without<Dying>, Maybe<Ballistic, Resting>> actors,
-        ActorPackets packets, Shared<Level> level) {
+    inline void
+    sendMoves(Query<ReadWrite<Shown>, Read<ActorId>, Read<Age>, Without<Dying>, Maybe<Ballistic>> actors,
+              ActorPackets packets, Shared<Level> level) {
         constexpr int kCorrectEveryTicks = 5;
         const auto players = level->players();
         for (const auto [actor, shown, id, age] : actors.each()) {
-            const bool due = !actors.has<Ballistic>(actor) || actors.has<Resting>(actor) ||
+            const auto* flight = actors.find<Ballistic>(actor);
+            const bool due = !flight || flight->resting ||
                              (age.ticks + static_cast<int>(id.value)) % kCorrectEveryTicks == 0;
             if (!due || !packets.moved(actor, shown)) {
                 continue;

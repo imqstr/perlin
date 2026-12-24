@@ -16,9 +16,10 @@ namespace perlin::server::actor {
         }
     }
 
-    inline void moveItems(Self<ReadWrite<Position>, ReadWrite<Velocity>, Read<DroppedItem>> self,
-                          Change<OnGround> ground, Change<Resting> resting, Shared<Level> level) {
-        const auto [position, velocity, item] = *self;
+    inline void
+    moveItems(Self<ReadWrite<Position>, ReadWrite<Velocity>, ReadWrite<Ballistic>, Read<DroppedItem>> self,
+              Change<OnGround> ground, Shared<Level> level) {
+        const auto [position, velocity, flight, item] = *self;
         const int bottom = RangeOf(level->dimension).minY;
         const auto solid = [&](double x, double y, double z) {
             return blockAt(x, y, z).y >= bottom && (!level->loaded(x, z) || level->solidBlock(x, y, z));
@@ -53,7 +54,7 @@ namespace perlin::server::actor {
         ground.set(self, landed);
         const double moved =
             std::abs(position.x - from.x) + std::abs(position.y - from.y) + std::abs(position.z - from.z);
-        resting.set(self, moved <= 0.001);
+        flight.resting = moved <= 0.001;
     }
 
     inline void expireItems(Self<Read<Age>, Read<Position>, Read<DroppedItem>> self, Shared<Level> level,

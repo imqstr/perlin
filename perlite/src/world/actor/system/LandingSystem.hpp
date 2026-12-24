@@ -1,5 +1,4 @@
 #pragma once
-#include "world/actor/system/System.hpp"
 #include "world/actor/combat/Potions.hpp"
 #include "world/actor/mob/MobItems.hpp"
 #include "world/actor/projectile/Clouds.hpp"
@@ -8,12 +7,20 @@
 #include "world/actor/projectile/ProjectileRules.hpp"
 #include "world/actor/projectile/Shooters.hpp"
 #include "world/actor/projectile/WindBurst.hpp"
+#include "world/actor/system/System.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <string>
 
 namespace perlin::server::actor {
+    inline void burstOnTime(Self<Read<Firework>, Read<Age>, Read<Position>> self, Change<Landed> landed) {
+        const auto [firework, age, position] = *self;
+        if (age.ticks >= std::max(1, firework.lifetime)) {
+            landed.put(self, {position.x, position.y, position.z});
+        }
+    }
+
     inline void splashEgg(Self<Read<Landed>, Has<HatchesChicks>> self, Shared<Level> level,
                           SharedWrite<Random> random, Spawner spawner) {
         constexpr int kCrackedEgg = 16398;
