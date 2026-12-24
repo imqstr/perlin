@@ -144,7 +144,8 @@ namespace perlin::session {
     }
 
     bool LocalPlayerState::IsImmobile() const {
-        return immobile;
+        const bool dead = vitals.known && vitals.health <= 0.0f;
+        return immobile || dead;
     }
 
     std::string LocalPlayerState::NameTag() const {

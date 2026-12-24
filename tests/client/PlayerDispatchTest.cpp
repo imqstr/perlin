@@ -799,6 +799,16 @@ namespace perlin::test::handler {
                 EXPECT_FALSE(session.Player().IsImmobile())
                     << "clearing immobility leaves explicit input locks active";
                 EXPECT_EQ(session.Player().InputLocks(), 512u);
+                UpdateAttributesPacket vitals;
+                vitals.runtimeEntityId = 7;
+                vitals.attributes.emplace_back();
+                vitals.attributes[0].name = "minecraft:health";
+                vitals.attributes[0].max = 20;
+                Inject(session, vitals);
+                EXPECT_TRUE(session.Player().IsImmobile()) << "a dead player stays where they died";
+                vitals.attributes[0].current = 20;
+                Inject(session, vitals);
+                EXPECT_FALSE(session.Player().IsImmobile());
                 Inject(session, metadata);
                 attributes.runtimeEntityId = 7;
                 Inject(session, attributes);
