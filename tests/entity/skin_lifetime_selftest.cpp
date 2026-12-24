@@ -47,6 +47,8 @@ TEST(SkinLifetime, ReaddedActorsStartFresh) {
     EntityTracker tracker;
     const auto one = std::make_shared<SkinData>(), two = std::make_shared<SkinData>();
     EXPECT_NE(one->serial, 0) << "skin cache serial collision";
+    tracker.SetSkin("same", one);
+    tracker.AddPlayer(100, 200, "same", "one", {}, 0, 0, 0, 0, "minecraft:sword");
     tracker.SetNameTag(100, "old name");
     Entity a;
     EXPECT_TRUE(tracker.Find(100, a)) << "spawn skin missing";
