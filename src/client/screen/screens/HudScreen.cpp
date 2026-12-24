@@ -728,14 +728,24 @@ namespace perlin::screen {
                                   unitsPerBlock * scale, clip);
     }
 
+    bool HudScreen::HeldMap::Shows(const session::MapView& map, float x, float y, float scale) const {
+        const auto same = [](const java::MapIcon& a, const java::MapIcon& b) {
+            return a.type == b.type && a.rotation == b.rotation && a.x == b.x && a.z == b.z;
+        };
+        return !vertices.empty() && left == x && top == y && pixel == scale && pixels == map.pixels &&
+               std::ranges::equal(icons, map.javaIcons, same);
+    }
+
     void HudScreen::DrawJavaMap(GameSession& live, int fbW, int fbH) {
         if (!renderer || !PartsOf(hudState.style).showsHeldMap ||
             camera.mode != PerspectiveMode::FirstPerson || screens.AnyCoveringOpen() || worldCovered() ||
             replayHidesHud())
             return;
         const auto& held = hudState.hotbar[hudState.selectedSlot];
-        if (held.name != "minecraft:filled_map" || held.Empty())
+        if (held.name != "minecraft:filled_map" || held.Empty()) {
+            heldMap = {};
             return;
+        }
         auto map = live.ServerUi().Map(held.aux);
         if (!map || map->pixels.size() != 16384)
             return;
@@ -744,8 +754,7 @@ namespace perlin::screen {
         if (size < 16)
             return;
         const float left = (fbW - size) * .5f, top = fbH - size - std::max(42.f, fbH * .09f);
-        std::vector<UiVertex> vertices;
-        vertices.reserve(4096);
+        auto& vertices = heldMap.vertices;
         auto quad = [&](float x0, float y0, float x1, float y1, uint32_t argb) {
             const uint32_t color =
                 (argb & 0xff00ff00u) | ((argb & 0x00ff0000u) >> 16) | ((argb & 0x000000ffu) << 16);
@@ -754,28 +763,38 @@ namespace perlin::screen {
             vertices.push_back({x1, y1, 0, color, 0, 0});
             vertices.push_back({x0, y1, 0, color, 0, 0});
         };
-        quad(left - 4, top - 4, left + size + 4, top + size + 4, 0xffd9c19cu);
-        for (int y = 0; y < 128; y++)
-            for (int x = 0; x < 128;) {
-                const uint32_t c = map->pixels[y * 128 + x];
-                int end = x + 1;
-                while (end < 128 && map->pixels[y * 128 + end] == c)
-                    ++end;
-                if (c >> 24)
-                    quad(left + x * pixel, top + y * pixel, left + end * pixel, top + (y + 1) * pixel, c);
-                x = end;
+        if (!heldMap.Shows(*map, left, top, pixel)) {
+            heldMap.left = left;
+            heldMap.top = top;
+            heldMap.pixel = pixel;
+            heldMap.pixels = map->pixels;
+            heldMap.icons = map->javaIcons;
+            heldMap.sphere = {};
+            vertices.clear();
+            quad(left - 4, top - 4, left + size + 4, top + size + 4, 0xffd9c19cu);
+            for (int y = 0; y < 128; y++)
+                for (int x = 0; x < 128;) {
+                    const uint32_t c = map->pixels[y * 128 + x];
+                    int end = x + 1;
+                    while (end < 128 && map->pixels[y * 128 + end] == c)
+                        ++end;
+                    if (c >> 24)
+                        quad(left + x * pixel, top + y * pixel, left + end * pixel, top + (y + 1) * pixel, c);
+                    x = end;
+                }
+            // Vanilla map icons have signed half-pixel coordinates around the map centre.
+            for (const auto& icon : map->javaIcons) {
+                const float x = left + (64.f + icon.x * .5f) * pixel, y = top + (64.f + icon.z * .5f) * pixel;
+                const float angle = icon.rotation * 6.28318530718f / 16.f;
+                const float dx = std::sin(angle) * 3 * pixel, dy = -std::cos(angle) * 3 * pixel;
+                const uint32_t c = icon.type == 0 ? 0xfff6f6f6u : icon.type == 1 ? 0xff5599ffu : 0xffe64a3bu;
+                quad(x - pixel, y - pixel, x + pixel, y + pixel, c);
+                quad(x + dx - pixel * .65f, y + dy - pixel * .65f, x + dx + pixel * .65f,
+                     y + dy + pixel * .65f, c);
             }
-        // Vanilla map icons have signed half-pixel coordinates around the map centre.
-        for (const auto& icon : map->javaIcons) {
-            const float x = left + (64.f + icon.x * .5f) * pixel, y = top + (64.f + icon.z * .5f) * pixel;
-            const float angle = icon.rotation * 6.28318530718f / 16.f;
-            const float dx = std::sin(angle) * 3 * pixel, dy = -std::cos(angle) * 3 * pixel;
-            const uint32_t c = icon.type == 0 ? 0xfff6f6f6u : icon.type == 1 ? 0xff5599ffu : 0xffe64a3bu;
-            quad(x - pixel, y - pixel, x + pixel, y + pixel, c);
-            quad(x + dx - pixel * .65f, y + dy - pixel * .65f, x + dx + pixel * .65f, y + dy + pixel * .65f,
-                 c);
         }
-        auto mesh = renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
+        auto mesh = renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()),
+                                                    &heldMap.sphere);
         if (mesh) {
             UiDraw draw;
             draw.mesh = mesh;

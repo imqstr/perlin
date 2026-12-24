@@ -127,6 +127,15 @@ namespace perlin::screen {
             bool held = false, turning = false;
         } previewTurn;
         void DrawJavaMap(GameSession& live, int fbW, int fbH);
+        // The map in the hand and what it was built from.
+        struct HeldMap {
+            float left = 0, top = 0, pixel = 0;
+            std::vector<uint32_t> pixels;
+            std::vector<java::MapIcon> icons;
+            std::vector<UiVertex> vertices;
+            MeshSphere sphere;
+            bool Shows(const session::MapView& map, float x, float y, float scale) const;
+        } heldMap;
         bool PaperDollActive(GameSession& live);
         struct {
             std::chrono::steady_clock::time_point last;
