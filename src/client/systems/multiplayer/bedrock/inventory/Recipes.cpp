@@ -8,6 +8,7 @@
 #include <iterator>
 #include <array>
 #include <iostream>
+#include <string_view>
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/inventory/Actions.hpp"
 
@@ -17,9 +18,9 @@ namespace perlin {
     using inventory::SameRaw;
     using inventory::SameStack;
     namespace {
-        bool TagMatches(const std::string& tag, const std::string& full) {
-            const std::string t = tag.starts_with("minecraft:") ? tag.substr(10) : tag;
-            const std::string n = full.starts_with("minecraft:") ? full.substr(10) : full;
+        bool TagMatches(std::string_view tag, std::string_view full) {
+            const std::string_view t = tag.starts_with("minecraft:") ? tag.substr(10) : tag;
+            const std::string_view n = full.starts_with("minecraft:") ? full.substr(10) : full;
             if (t == "planks")
                 return n.ends_with("_planks");
             if (t == "logs" || t == "logs_that_burn" || t.contains("_logs"))
@@ -36,10 +37,8 @@ namespace perlin {
             if (t == "wooden_slabs")
                 return n.ends_with("_slab") && !n.contains("planks") && !n.contains("stone") &&
                        !n.contains("brick");
-            std::string base = t;
-            if (!base.empty() && base.back() == 's')
-                base.pop_back();
-            return !base.empty() && n.contains(base.c_str());
+            const std::string_view base = t.ends_with('s') ? t.substr(0, t.size() - 1) : t;
+            return !base.empty() && n.contains(base);
         }
 
     }

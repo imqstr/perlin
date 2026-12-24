@@ -4,8 +4,13 @@
 #include "world/item/Items.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
+#include <map>
+#include <string_view>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 namespace perlin {
     using proto::ItemV4;
@@ -28,49 +33,49 @@ namespace perlin {
         const bool filterLocked = inventoryState.RecipeBookUsesUnlocks();
         std::vector<session::RecipeEntry> out;
         std::vector<bool> unlocked;
-        std::map<std::string, size_t> byKey;
+        std::map<std::tuple<std::string_view, int, uint32_t, int>, size_t> byOutput;
+        std::vector<const session::ItemStackInfo*> stacks;
+        std::array<int, inventory::kInventoryCount> stackCounts{};
+        const auto carry = [&](const session::ItemStackInfo& item) {
+            if (item.Empty())
+                return;
+            stackCounts[stacks.size()] = item.count;
+            stacks.push_back(&item);
+        };
+        std::ranges::for_each(Carried().inventory.hotbar, carry);
+        std::ranges::for_each(Carried().inventory.main, carry);
+        const auto craftable = [&](const InventoryState::RecipeInfo& recipe) {
+            auto counts = stackCounts;
+            return std::ranges::all_of(recipe.in, [&](const auto& ingredient) {
+                if (ingredient.empty)
+                    return true;
+                for (size_t i = 0; i < stacks.size(); ++i)
+                    if (counts[i] > 0 && ingredient.Matches(*stacks[i])) {
+                        --counts[i];
+                        return true;
+                    }
+                return false;
+            });
+        };
         for (size_t ri = 0; ri < inventoryState.recipes.size(); ri++) {
             const auto& r = inventoryState.recipes[ri];
             if (r.shaped ? (r.w > side || r.h > side) : (static_cast<int>(r.in.size()) > side * side))
                 continue;
-            int counts[36];
-            for (int i = 0; i < 36; i++)
-                counts[i] = (i < 9 ? Carried().inventory.hotbar[i] : Carried().inventory.main[i - 9]).count;
-            bool craftable = true;
-            for (const auto& src : r.in) {
-                if (src.empty)
-                    continue;
-                bool found = false;
-                for (int i = 0; i < 36 && !found; i++) {
-                    const session::ItemStackInfo& it =
-                        i < 9 ? Carried().inventory.hotbar[i] : Carried().inventory.main[i - 9];
-                    if (counts[i] > 0 && !it.Empty() && src.Matches(it)) {
-                        counts[i]--;
-                        found = true;
-                    }
-                }
-                if (!found) {
-                    craftable = false;
-                    break;
-                }
-            }
-            const std::string key = r.outInfo.name + ";" + std::to_string(r.outInfo.aux) + ";" +
-                                    std::to_string(r.outInfo.blockRuntimeId) + ";" +
-                                    std::to_string(r.outInfo.count);
-            if (const auto seen = byKey.find(key); seen != byKey.end()) {
+            const auto [seen, first] = byOutput.try_emplace(
+                {r.outInfo.name, r.outInfo.aux, r.outInfo.blockRuntimeId, r.outInfo.count}, out.size());
+            if (!first) {
                 unlocked[seen->second] =
                     unlocked[seen->second] || inventoryState.recipeUnlocks.Allows(r.id, r.alwaysUnlocked);
                 session::RecipeEntry& prev = out[seen->second];
-                if (craftable && !prev.craftable) {
+                if (!prev.craftable && craftable(r)) {
                     prev.craftable = true;
                     prev.index = static_cast<int>(ri);
                 }
                 continue;
             }
-            byKey[key] = out.size();
             session::RecipeEntry e;
             e.index = static_cast<int>(ri);
-            e.craftable = craftable;
+            e.craftable = craftable(r);
             e.out = r.outInfo;
             out.push_back(std::move(e));
             unlocked.push_back(inventoryState.recipeUnlocks.Allows(r.id, r.alwaysUnlocked));
