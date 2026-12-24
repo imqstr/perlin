@@ -5,6 +5,7 @@
 #include "server/level/Weather.hpp"
 #include "server/level/WorldClock.hpp"
 #include "server/player/PlayerList.hpp"
+#include "server/player/component/Sleeping.hpp"
 
 #include <algorithm>
 
@@ -36,6 +37,38 @@ namespace perlin::server {
         if (weather.Raining())
             weather.Set(Weather::Kind::Clear, 0);
         for (Session* s : sleepers)
-            s->WakeUp();
+            WakeUp(*s);
+    }
+
+    void SleepCycle::LieDown(Session& who, int x, int y, int z) {
+        if (who.Sleeping() || who.Dead() || who.Spectator() || who.DimensionId() != kOverworld)
+            return;
+        const int64_t time = clock.TimeOfDay();
+        if ((time < 12542 || time > 23459) && !weather.Thundering()) {
+            who.SendActionBar("You can only sleep at night or during thunderstorms");
+            who.SetSpawnPoint(x, y + 1, z);
+            return;
+        }
+        const double dx = who.X() - (x + 0.5), dz = who.Z() - (z + 0.5);
+        if (dx * dx + dz * dz > 9.0) {
+            who.SendActionBar("You may not rest now; the bed is too far away");
+            return;
+        }
+        who.Put(player::Sleeping{{who.DimensionId(), x, y, z}});
+        who.SetSpawnPoint(x, y + 1, z);
+        who.ShowLook();
+        players.Say(who.Name() + " is sleeping in a bed");
+    }
+
+    void SleepCycle::WakeUp(Session& who) {
+        if (!who.Sleeping())
+            return;
+        who.Drop<player::Sleeping>();
+        who.ShowLook();
+        proto::AnimatePacket wake;
+        wake.actionId = proto::AnimatePacketActionId::WakeUp;
+        wake.runtimeEntityId = who.Id();
+        for (Session* s : players.In(who.DimensionId()))
+            s->Send(wake);
     }
 }

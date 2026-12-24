@@ -1,7 +1,7 @@
 #include "server/blocks/BlockUpdates.hpp"
 
 #include "util/ThreadPool.hpp"
-#include "network/session/SessionInternal.hpp"
+#include "network/session/Session.hpp"
 #include "server/level/Dimensions.hpp"
 #include "server/player/PlayerList.hpp"
 #include "world/container/Containers.hpp"

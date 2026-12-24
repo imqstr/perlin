@@ -1,5 +1,14 @@
-#include "network/session/SessionInternal.hpp"
+#include "network/session/Session.hpp"
 #include "network/auth/Handshake.hpp"
+#include "network/auth/LoginVerifier.hpp"
+#include "network/session/Decode.hpp"
+#include "network/session/Skins.hpp"
+#include "protocol/Version.hpp"
+#include "server/Server.hpp"
+#include "server/player/component/Permissions.hpp"
+#include "util/Log.hpp"
+#include "world/crafting/Recipes.hpp"
+#include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/VoxelShapes.hpp"
 #include "server/ServerData.hpp"
 #include "server/JoinTerrain.hpp"
@@ -93,7 +102,7 @@ namespace perlin::server {
         if (name.size() > 32)
             name.resize(32);
         uuid = ParseUuid(uuidText, runtimeId);
-        *skin = SkinFromClientData(haveClient ? clientData : json::View(), name);
+        skin = SkinFromClientData(haveClient ? clientData : json::View());
         {
             // Mojang's BuildPlatform: Google 1, iOS 2, OSX 3, Amazon 4, Win32 8, Dedicated 9,
             // Sony 11, Nintendo 12, Xbox 13, Linux 15, Unknown -1. Anything else is rejected.
@@ -104,11 +113,11 @@ namespace perlin::server {
                 if (os == v)
                     buildPlatform = v;
         }
-        isOperator = server.access.IsOperator(name, xuid);
-        isVisitor =
-            !server.config.loopbackOnly && !isOperator && server.access.PermissionOf(name, xuid) == "visitor";
-        gameMode = server.config.gameMode;
-        creative = gameMode == 1;
+        const bool isOperator = server.access.IsOperator(name, xuid);
+        Get<player::Permissions>() = {.isOperator = isOperator,
+                                      .isVisitor = !server.config.loopbackOnly && !isOperator &&
+                                                   server.access.PermissionOf(name, xuid) == "visitor"};
+        Get<player::GameMode>().id = server.config.gameMode;
 
         if (server.config.whitelist && !server.config.loopbackOnly &&
             !server.access.allowed.Contains(name, xuid)) {
@@ -275,7 +284,7 @@ namespace perlin::server {
         proto::StartGamePacket g;
         g.entityId = static_cast<int64_t>(runtimeId);
         g.runtimeEntityId = runtimeId;
-        g.playerGamemode = static_cast<proto::GameMode>(gameMode);
+        g.playerGamemode = static_cast<proto::GameMode>(GameMode());
         g.playerPosition = {static_cast<float>(posX), static_cast<float>(posY), static_cast<float>(posZ)};
         g.rotation = {0.0f, 0.0f};
         g.seed = cfg.seed;
@@ -295,8 +304,8 @@ namespace perlin::server {
         g.isMultiplayer = true;
         g.broadcastToLan = false;
         g.enableCommands = true;
-        g.permissionLevel = isOperator  ? proto::PermissionLevel::Operator
-                            : isVisitor ? proto::PermissionLevel::Visitor
+        g.permissionLevel = Operator()  ? proto::PermissionLevel::Operator
+                            : Visitor() ? proto::PermissionLevel::Visitor
                                         : proto::PermissionLevel::Member;
         g.serverChunkTickRange = static_cast<int32_t>(cfg.tickDistance);
         g.chatRestrictionLevel =
@@ -346,9 +355,7 @@ namespace perlin::server {
         SendAttributes();
         SendAbilities();
         {
-            proto::SetDifficultyPacket difficulty;
-            difficulty.difficulty = static_cast<uint32_t>(server.config.difficulty);
-            Send(difficulty);
+            SendDifficulty(server.config.difficulty);
             proto::SetCommandsEnabledPacket commandsOn;
             commandsOn.enabled = true;
             Send(commandsOn);
@@ -366,18 +373,12 @@ namespace perlin::server {
             rec.username = name;
             rec.xboxUserId = xuid;
             rec.buildPlatform = buildPlatform;
-            rec.skinData = *skin;
+            rec.skinData = skin;
             rec.playerColor = -1;
             rec.isHost = false;
             self.records.push_back(std::move(rec));
             Send(self);
         }
         SendCommands();
-    }
-
-    void Session::SendCommands() {
-        proto::AvailableCommandsPacket commands;
-        FillAvailableCommands(commands, server.commands.All(), isOperator);
-        Send(commands);
     }
 }

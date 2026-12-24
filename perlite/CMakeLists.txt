@@ -49,6 +49,7 @@ if(PERLITE_TOP_LEVEL)
     include(PerlinSharedDependencies)
 endif()
 include(PerliteDependencies)
+include(EnTT)
 include(PerlinCommon)
 set(PERLIN_PROTOCOL_CURRENT_ONLY ${PERLITE_TOP_LEVEL})
 include(PerlinProtocol)
@@ -62,19 +63,26 @@ set(PERLITE_SOURCES
     src/network/auth/LoginVerifier.cpp
     src/network/loopback/LocalChannel.cpp
     src/network/loopback/LoopbackListener.cpp
-    src/network/session/ChatHandler.cpp
     src/network/session/ChunkStreamer.cpp
     src/network/session/EntityView.cpp
-    src/network/session/Health.cpp
-    src/network/session/InteractionHandler.cpp
-    src/network/session/InventoryHandler.cpp
     src/network/session/LoginHandler.cpp
-    src/network/session/MovementHandler.cpp
-    src/network/session/BlockBreaking.cpp
     src/network/session/PlayerData.cpp
     src/network/session/PlayerState.cpp
+    src/network/session/ClientLink.cpp
+    src/network/session/InventoryPackets.cpp
+    src/network/session/Messages.cpp
+    src/network/session/PlayerView.cpp
+    src/network/session/Position.cpp
+    src/network/session/Skins.cpp
+    src/network/session/handler/Actions.cpp
+    src/network/session/handler/Chat.cpp
+    src/network/session/handler/Connection.cpp
+    src/network/session/handler/Inventory.cpp
+    src/network/session/handler/Items.cpp
+    src/network/session/handler/Movement.cpp
+    src/network/session/handler/Routes.cpp
+    src/network/session/handler/Social.cpp
     src/network/session/Session.cpp
-    src/network/session/SocialHandler.cpp
     src/network/session/WorldSync.cpp
     src/plugin/api/ActorOps.cpp
     src/plugin/api/BlockOps.cpp
@@ -130,8 +138,22 @@ set(PERLITE_SOURCES
     src/server/level/WorldClock.cpp
     src/server/level/WorldSaver.cpp
     src/server/level/WorldSpawn.cpp
+    src/server/player/BlockDigging.cpp
+    src/server/player/BlockTouch.cpp
+    src/server/player/Equipment.cpp
+    src/server/player/Foods.cpp
+    src/server/player/HeldItemUse.cpp
+    src/server/player/ItemClick.cpp
+    src/server/player/PlayerAttack.cpp
+    src/server/player/PlayerBody.cpp
+    src/server/player/PlayerDamage.cpp
+    src/server/player/PlayerDeath.cpp
+    src/server/player/PlayerEffects.cpp
     src/server/player/PlayerList.cpp
+    src/server/player/PlayerTick.cpp
     src/server/player/Presence.cpp
+    src/server/player/RangedUse.cpp
+    src/server/player/StackRequests.cpp
     src/server/TickRate.cpp
     src/server/ServerData.cpp
     src/server/vanilla/BedrockData.cpp
@@ -242,6 +264,7 @@ foreach(t perlite_objects ${PERLITE_LIB})
     set_target_properties(${t} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
     target_compile_definitions(${t} PRIVATE PERLITE_BUILD_SHARED "PERLITE_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"" "PERLITE_BEDROCK_DIR=\"${PERLITE_BEDROCK_DIR}\"")
     target_link_libraries(${t} PRIVATE perlin_common perlin_protocol miniz)
+    target_link_libraries(${t} PUBLIC EnTT::EnTT)
     if(PERLITE_NETHERNET)
         target_link_libraries(${t} PRIVATE datachannel-static)
         target_compile_definitions(${t} PRIVATE PERLITE_HAS_NETHERNET=1)

@@ -1,6 +1,6 @@
 #include "world/container/Containers.hpp"
 
-#include "network/session/SessionInternal.hpp"
+#include "network/session/Session.hpp"
 #include "server/blocks/BlockRules.hpp"
 #include "server/blocks/BlockUpdates.hpp"
 #include "server/blocks/Redstone.hpp"

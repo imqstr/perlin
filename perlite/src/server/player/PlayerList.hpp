@@ -1,4 +1,6 @@
 #pragma once
+#include <entt/entity/registry.hpp>
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -14,6 +16,10 @@ namespace perlin::server {
         explicit PlayerList(Console& console);
         ~PlayerList();
 
+        // The players as entities.
+        entt::registry& Bodies() {
+            return bodies;
+        }
         void Add(std::unique_ptr<Session> session);
         void ForgetClosed();
         void KickAll(const std::string& reason);
@@ -38,6 +44,7 @@ namespace perlin::server {
 
     private:
         Console& console;
+        entt::registry bodies; // before the sessions, which take their entity out of it
         std::unordered_map<uint64_t, std::unique_ptr<Session>> sessions;
     };
 }

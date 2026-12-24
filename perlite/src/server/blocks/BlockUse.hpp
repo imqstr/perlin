@@ -8,12 +8,14 @@ namespace perlin::server {
     class PlayerList;
     class Redstone;
     class Session;
+    class SleepCycle;
 
     // What a click on a block does before the held item is used: beds, levers, doors and windows.
     class BlockUse {
     public:
         BlockUse(LevelBlocks& blocks, const BlockRuleTable& table, Redstone& redstone,
-                 ContainerWindows& windows, Containers& containers, const PlayerList& players);
+                 ContainerWindows& windows, Containers& containers, const PlayerList& players,
+                 SleepCycle& sleep);
 
         bool Use(Session& by, const BlockPos& at);
         // Wooden doors, trapdoors and gates open by hand, iron ones only by power.
@@ -28,5 +30,6 @@ namespace perlin::server {
         ContainerWindows& windows;
         Containers& containers;
         const PlayerList& players;
+        SleepCycle& sleep;
     };
 }

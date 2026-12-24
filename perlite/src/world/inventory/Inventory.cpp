@@ -355,6 +355,11 @@ namespace perlin::server {
         return out;
     }
 
+    std::string ItemNameOf(int16_t networkId) {
+        const CatalogItem* item = BlockCatalog::Instance().ItemById(networkId);
+        return item ? item->name : std::string();
+    }
+
     int EnchantId(const std::string& name) {
         static const char* const kNames[] = {"protection",
                                              "fire_protection",

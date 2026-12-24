@@ -5,6 +5,7 @@
 #include "server/access/AccessControl.hpp"
 #include "server/level/Dimensions.hpp"
 #include "server/player/PlayerList.hpp"
+#include "server/player/component/Effects.hpp"
 #include "server/player/Presence.hpp"
 
 #include <algorithm>
@@ -72,9 +73,9 @@ namespace perlin::server::api {
                 d.sprinting = s->Sprinting();
                 d.dead = s->Dead();
                 d.isOperator = s->Operator();
-                for (const Session::EffectState& e : s->Effects())
+                for (const auto& [id, e] : s->Get<player::Effects>().active)
                     d.effects.push_back(
-                        {static_cast<abi::EffectId>(e.id), e.amplifier, e.ticks, e.ambient, e.particles});
+                        {static_cast<abi::EffectId>(id), e.amplifier, e.ticks, e.ambient, e.particles});
                 return d;
             });
         ops.Handle<Op::PlayerByName>([&](PluginCall&, const abi::PlayerByNameRequest& r) -> Result<uint64_t> {

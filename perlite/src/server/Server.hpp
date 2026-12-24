@@ -45,8 +45,19 @@
 #include "server/level/WorldSaver.hpp"
 #include "server/level/WorldSpawn.hpp"
 #include "server/packs/ResourcePackManager.hpp"
+#include "server/player/BlockDigging.hpp"
+#include "server/player/BlockTouch.hpp"
+#include "server/player/Equipment.hpp"
+#include "server/player/HeldItemUse.hpp"
+#include "server/player/ItemClick.hpp"
+#include "server/player/PlayerAttack.hpp"
+#include "server/player/PlayerDamage.hpp"
+#include "server/player/PlayerDeath.hpp"
+#include "server/player/PlayerEffects.hpp"
 #include "server/player/PlayerList.hpp"
 #include "server/player/Presence.hpp"
+#include "server/player/RangedUse.hpp"
+#include "server/player/StackRequests.hpp"
 #include "world/container/ContainerWindows.hpp"
 #include "world/container/Containers.hpp"
 #include "world/level/end/DragonFight.hpp"
@@ -146,8 +157,22 @@ namespace perlin::server {
         BlockPlacement placement{blocks,      blockRules, support, rails,
                                  itemOnBlock, containers, players, events};
         BlockBreaking breaking{blocks,  blockRules, drops,   containers, support,
-                               portals, rules,      players, events};
-        BlockUse blockUse{blocks, blockRules, redstone, windows, containers, players};
+                               portals, rules,      players, events,     equipment};
+        BlockUse blockUse{blocks, blockRules, redstone, windows, containers, players, sleep};
+
+        // What players do and what happens to them.
+        BlockTouches touches;
+        BlockDigging digging{blocks, touches, players, breaking};
+        Equipment equipment{players, digging};
+        PlayerEffects effects{clock, damage};
+        PlayerDeath death{config, rules, players, events,  windows, items,
+                          actors, spawn, effects, digging, presence};
+        PlayerDamage damage{config, rules, players, events, effects, equipment, death};
+        PlayerAttack attack{rules, weather, players, actors, redstone, events, damage, equipment};
+        RangedUse ranged{clock, weather, players, actors, surroundings, equipment};
+        HeldItemUse itemUse{blocks, players, items, events, effects, ranged};
+        ItemClick clicks{blocks, blockUse, placement, buckets, digging, equipment, itemUse, ranged, events};
+        StackRequests requests{rate, players, windows, items, events};
 
         ContentRegistry content{config, dimensions, players, actors};
         WorldSaver saver{

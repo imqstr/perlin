@@ -1,7 +1,9 @@
-#include "network/session/SessionInternal.hpp"
+#include "network/session/ClientView.hpp"
+
+#include <algorithm>
 
 namespace perlin::server {
-    void Session::SendTitle(int type, const std::string& text, int fadeIn, int stay, int fadeOut) {
+    void ClientView::SendTitle(int type, const std::string& text, int fadeIn, int stay, int fadeOut) {
         proto::SetTitlePacket p;
         static const proto::SetTitlePacketType kinds[] = {proto::SetTitlePacketType::Clear,
                                                           proto::SetTitlePacketType::Reset,
@@ -19,11 +21,11 @@ namespace perlin::server {
     }
 
     // The action bar line, as /title @s actionbar sends it.
-    void Session::SendActionBar(const std::string& text) {
+    void ClientView::SendActionBar(const std::string& text) {
         SendTitle(4, text, 0, 40, 10);
     }
 
-    void Session::SendRaw(const std::string& message) {
+    void ClientView::SendRaw(const std::string& message) {
         size_t from = 0;
         while (from <= message.size()) {
             const size_t nl = message.find('\n', from);
@@ -36,43 +38,7 @@ namespace perlin::server {
         }
     }
 
-    void Session::OnText(std::span<const uint8_t> body) {
-        proto::TextPacket t;
-        if (!Decode(body, t) || state != State::InGame)
-            return;
-        if (t.type != proto::TextPacketType::Chat || t.message.empty())
-            return;
-        std::string message = t.message;
-        if (message.size() > 512)
-            message.resize(512);
-        lastActive = std::chrono::steady_clock::now();
-        if (message.starts_with('/')) {
-            RunCommand(message);
-            return;
-        }
-        if (server.events.Chat(*this, message))
-            return;
-        Log("perlite", "<{}> {}", name, message);
-        for (Session* s : server.players.InGame())
-            s->SendText(1, name, message);
-    }
-
-    void Session::OnCommand(std::span<const uint8_t> body) {
-        proto::CommandRequestPacket c;
-        if (!Decode(body, c) || state != State::InGame)
-            return;
-        lastActive = std::chrono::steady_clock::now();
-        RunCommand(c.command);
-    }
-
-    void Session::RunCommand(const std::string& line) {
-        const std::string trimmed = str::Trim(line);
-        Log("perlite", "{} issued server command: {}{}", name, (trimmed.starts_with("/") ? "" : "/"),
-            trimmed);
-        server.commands.Run(this, line);
-    }
-
-    void Session::SendText(uint8_t type, const std::string& source, const std::string& message) {
+    void ClientView::SendText(uint8_t type, const std::string& source, const std::string& message) {
         proto::TextPacket t;
         t.needsTranslation = false;
         // The body variant must agree with the message type (MessageOnly / AuthorAndMessage / MessageAndParams).
@@ -97,7 +63,7 @@ namespace perlin::server {
         Send(t);
     }
 
-    void Session::Transfer(const std::string& host, uint16_t port) {
+    void ClientView::Transfer(const std::string& host, uint16_t port) {
         proto::TransferPacket p;
         p.serverAddress = host;
         p.port = port;
@@ -106,7 +72,7 @@ namespace perlin::server {
         Flush();
     }
 
-    uint32_t Session::ShowForm(const std::string& json) {
+    uint32_t ClientView::ShowForm(const std::string& json) {
         const uint32_t id = nextFormId++;
         if (openForms.size() > 64)
             openForms.clear();
@@ -116,12 +82,5 @@ namespace perlin::server {
         p.data = json;
         Send(p);
         return id;
-    }
-
-    void Session::OnFormResponse(std::span<const uint8_t> body) {
-        proto::ModalFormResponsePacket p;
-        if (!Decode(body, p) || state != State::InGame || !openForms.erase(p.formId))
-            return;
-        server.events.FormResponse(*this, p.formId, p.data ? *p.data : std::string());
     }
 }

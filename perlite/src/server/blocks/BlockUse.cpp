@@ -3,6 +3,7 @@
 #include "network/session/Session.hpp"
 #include "server/blocks/PlacementState.hpp"
 #include "server/blocks/Redstone.hpp"
+#include "server/level/SleepCycle.hpp"
 #include "server/player/PlayerList.hpp"
 #include "world/container/Containers.hpp"
 #include "world/container/ContainerWindows.hpp"
@@ -14,9 +15,10 @@
 
 namespace perlin::server {
     BlockUse::BlockUse(LevelBlocks& blocks, const BlockRuleTable& table, Redstone& redstone,
-                       ContainerWindows& windows, Containers& containers, const PlayerList& players)
+                       ContainerWindows& windows, Containers& containers, const PlayerList& players,
+                       SleepCycle& sleep)
         : blocks(blocks), table(table), redstone(redstone), windows(windows), containers(containers),
-          players(players) {}
+          players(players), sleep(sleep) {}
 
     bool BlockUse::Use(Session& by, const BlockPos& at) {
         const auto block = blocks.Read(at);
@@ -28,7 +30,7 @@ namespace perlin::server {
         }
         const std::string& name = bedrock::Blocks::Get().NameOf(*block);
         if (name == "minecraft:bed" || name.ends_with("_bed")) {
-            by.StartSleeping(at.x, at.y, at.z);
+            sleep.LieDown(by, at.x, at.y, at.z);
             return true;
         }
         return redstone.Use(at) || Flip(by, at, *block) || windows.Open(by, at, *block);

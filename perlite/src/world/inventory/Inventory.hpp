@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include "protocol/Packets.hpp"
+#include "world/inventory/Enchants.hpp"
 
 #include <array>
 #include <cstdint>
@@ -47,6 +48,8 @@ namespace perlin::server {
 
     int EnchantId(const std::string& name);
 
+    // Empty for an unknown item.
+    std::string ItemNameOf(int16_t networkId);
     int MaxStack(int16_t networkId);
     int ArmorSlotFor(int16_t networkId);
     int MaxDurability(int16_t networkId);

@@ -1,4 +1,5 @@
 #include "test_util.hpp"
+#include "server/player/component/Effects.hpp"
 #include "support/LoopbackClient.hpp"
 #include <filesystem>
 
@@ -46,10 +47,8 @@ int main() {
     session.SetFood(10, 0);
     session.SetHealth(10);
     const auto effectTicks = [&]() {
-        for (auto e : session.Effects())
-            if (e.id == 1)
-                return e.ticks;
-        return 0;
+        const auto& active = session.Get<player::Effects>().active;
+        return active.contains(1) ? active.at(1).ticks : 0;
     };
     const int effect = effectTicks();
     const auto tick = server.clock.tick;

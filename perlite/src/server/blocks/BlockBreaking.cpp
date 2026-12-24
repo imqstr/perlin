@@ -6,6 +6,7 @@
 #include "server/blocks/Support.hpp"
 #include "server/level/GameRules.hpp"
 #include "server/level/Portals.hpp"
+#include "server/player/Equipment.hpp"
 #include "server/player/PlayerList.hpp"
 #include "world/container/Containers.hpp"
 #include "world/level/block/BlockCatalog.hpp"
@@ -15,9 +16,10 @@
 namespace perlin::server {
     BlockBreaking::BlockBreaking(LevelBlocks& blocks, const BlockRuleTable& table, BlockDrops& drops,
                                  Containers& containers, Support& support, Portals& portals,
-                                 const GameRules& rules, const PlayerList& players, PluginEvents& events)
+                                 const GameRules& rules, const PlayerList& players, PluginEvents& events,
+                                 Equipment& equipment)
         : blocks(blocks), table(table), drops(drops), containers(containers), support(support),
-          portals(portals), rules(rules), players(players), events(events) {}
+          portals(portals), rules(rules), players(players), events(events), equipment(equipment) {}
 
     bool BlockBreaking::MayBreak(const Session& by, uint16_t block, const std::string& name) const {
         if (by.Dead() || by.Visitor() || by.GameMode() == 2 || by.Spectator() ||
@@ -62,7 +64,7 @@ namespace perlin::server {
         support.BreakOtherHalf(at, *block);
         portals.OnBroken(at, *block);
         if (!by.Creative())
-            by.OnBlockMined(LootTables::Hardness(name));
+            equipment.AfterMining(by, LootTables::Hardness(name));
         return true;
     }
 }

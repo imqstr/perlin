@@ -10,6 +10,8 @@
 #include "server/TickTimer.hpp"
 #include "server/blocks/BlockReading.hpp"
 #include "server/commands/builtin/Builtins.hpp"
+#include "server/player/PlayerTick.hpp"
+#include "server/player/system/PlayerSystem.hpp"
 #include "util/Log.hpp"
 #include "util/ThreadPool.hpp"
 #include "world/container/kind/BrewingStand.hpp"
@@ -80,6 +82,8 @@ namespace perlin::server {
         blocks.OnChange([this](const BlockChange& c) {
             events.BlockChanged(c);
         });
+        player::prepare(players.Bodies(), {config, rules, clock, weather, blocks, touches},
+                        {damage, effects, itemUse});
         AddContainerKinds();
         AddPluginOps();
     }
@@ -594,6 +598,9 @@ namespace perlin::server {
         timer.Mark("movement");
         updates.Send(containers);
         timer.Mark("block updates");
+        if (!rate.Paused())
+            player::tick(players.Bodies());
+        timer.Mark("players");
         TickSessions();
         timer.Mark("sessions");
         players.ForgetClosed();

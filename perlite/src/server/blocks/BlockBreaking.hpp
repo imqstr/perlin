@@ -5,6 +5,7 @@
 namespace perlin::server {
     class BlockDrops;
     class Containers;
+    class Equipment;
     class GameRules;
     class PlayerList;
     class PluginEvents;
@@ -17,7 +18,7 @@ namespace perlin::server {
     public:
         BlockBreaking(LevelBlocks& blocks, const BlockRuleTable& table, BlockDrops& drops,
                       Containers& containers, Support& support, Portals& portals, const GameRules& rules,
-                      const PlayerList& players, PluginEvents& events);
+                      const PlayerList& players, PluginEvents& events, Equipment& equipment);
 
         // False when the block stays.
         bool Break(Session& by, const BlockPos& at);
@@ -34,5 +35,6 @@ namespace perlin::server {
         const GameRules& rules;
         const PlayerList& players;
         PluginEvents& events;
+        Equipment& equipment;
     };
 }

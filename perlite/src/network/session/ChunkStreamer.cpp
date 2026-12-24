@@ -1,4 +1,7 @@
-#include "network/session/SessionInternal.hpp"
+#include "network/session/Decode.hpp"
+#include "network/session/Session.hpp"
+#include "server/Server.hpp"
+#include "server/player/component/Stride.hpp"
 #include "server/ViewDistance.hpp"
 
 #include <chrono>
@@ -7,6 +10,10 @@
 #include <utility>
 
 namespace perlin::server {
+    namespace {
+        constexpr int kChunksPerTick = 6;
+    }
+
     void Session::OnChunkRadius(std::span<const uint8_t> body) {
         proto::RequestChunkRadiusPacket req;
         if (!Decode(body, req) || state == State::AwaitSettings || state == State::AwaitLogin)
@@ -25,14 +32,10 @@ namespace perlin::server {
     }
 
     void Session::SwitchDimension(int to, double x, double y, double z) {
-        StopBreaking();
-        StopUsing();
-        crossbowAwaitRelease = false;
-        windFallProtected = false;
-        fallDistance = 0;
+        LetGo();
+        StopFalling();
         SetSprinting(false);
-        lastMoveX = x;
-        lastMoveZ = z;
+        Get<player::Stride>() = {.x = x, .z = z};
         streamMotionX = streamMotionZ = 0;
         CloseWindowFromServer();
         server.windows.Close(*this);
@@ -255,12 +258,5 @@ namespace perlin::server {
         // The rest goes out before the next tick.
         if (late && direct)
             server.Wake();
-    }
-
-    void Session::OnInitialized() {
-        if (state != State::Loading)
-            return;
-        state = State::InGame;
-        server.presence.Join(*this);
     }
 }
