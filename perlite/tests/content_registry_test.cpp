@@ -55,7 +55,10 @@ int main(int argc, char** argv) {
     sword.icon = "ruby_sword";
     sword.durability = 3000;
     sword.attack = 15;
-    CHECK(!server.OpContentItemRegister(ctx, sword));
+    // Mods that run fix the items that every player knows.
+    if (argc > 1) {
+        CHECK(!server.OpContentItemRegister(ctx, sword));
+    }
     catalog.ClearContentAliases();
     abi::ContentDimension realm{"test:realm", {{"stone", 5}}};
     CHECK(server.OpContentDimensionRegister(ctx, realm));
