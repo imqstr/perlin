@@ -121,7 +121,7 @@ namespace perlin {
         receipt << offeredSize << ' ' << actualSize << '\n';
     }
 
-    bool PackDownloader::Store(const std::string& fileName, const std::vector<uint8_t>& bytes) {
+    bool PackDownloader::Store(const std::string& fileName, std::span<const uint8_t> bytes) {
         std::error_code ec;
         std::filesystem::create_directories(directory, ec);
         const auto path = std::filesystem::path(directory) / fileName;
@@ -164,11 +164,11 @@ namespace perlin {
                     Log("packs", "{} from {}", uuid, pack.cdnUrl);
                     auto resp = http::Request(host, port, tls, "GET", path, {}, {}, {}, 60);
                     if (resp.status >= 200 && resp.status < 300 && !resp.body.empty()) {
-                        std::vector<uint8_t> bytes(resp.body.begin(), resp.body.end());
-                        if (Store(fileName, bytes)) {
+                        if (Store(fileName,
+                                  {reinterpret_cast<const uint8_t*>(resp.body.data()), resp.body.size()})) {
                             downloaded++;
                             donePacks++;
-                            Log("packs", "{} downloaded ({} bytes)", uuid, bytes.size());
+                            Log("packs", "{} downloaded ({} bytes)", uuid, resp.body.size());
                             continue;
                         }
                     }

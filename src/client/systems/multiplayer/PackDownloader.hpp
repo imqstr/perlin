@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -108,7 +109,7 @@ namespace perlin {
         std::map<std::string, Active> active;
         size_t downloaded = 0, cached = 0;
 
-        bool Store(const std::string& fileName, const std::vector<uint8_t>& bytes);
+        bool Store(const std::string& fileName, std::span<const uint8_t> bytes);
         bool Have(const std::string& fileName, uint64_t size) const;
         void RecordCompleted(const std::string& fileName, uint64_t offeredSize, uint64_t actualSize);
     };
