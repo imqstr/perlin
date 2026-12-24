@@ -582,6 +582,10 @@ namespace perlin::mesh_detail {
             EmitEndGateway(blk);
             return;
         }
+        if (app && gi.chorusArms) {
+            EmitChorusPlant(blk);
+            return;
+        }
         if (app && (gi.stair || gi.fence || gi.wall || gi.cakeBites >= 0)) {
             EmitStairLike(blk);
             return;

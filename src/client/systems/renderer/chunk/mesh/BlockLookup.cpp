@@ -99,7 +99,13 @@ namespace perlin::mesh_detail {
                                 : (c == "outer_right") ? 4
                                                        : 0;
             }
-            if (pal.HasState(id, "minecraft:connection_north")) {
+            if (pal.Name(id) == "minecraft:chorus_plant") {
+                static constexpr const char* kSides[6] = {"east", "west", "south", "north", "up", "down"};
+                g.chorusArms.emplace();
+                for (size_t side = 0; side < 6; ++side)
+                    (*g.chorusArms)[side] =
+                        pal.StateInt(id, std::string("minecraft:connection_") + kSides[side], 0) != 0;
+            } else if (pal.HasState(id, "minecraft:connection_north")) {
                 g.fence = true;
                 g.fenceArm[0] = pal.StateInt(id, "minecraft:connection_east", 0) != 0;
                 g.fenceArm[1] = pal.StateInt(id, "minecraft:connection_west", 0) != 0;
@@ -573,7 +579,7 @@ namespace perlin::mesh_detail {
         if (a.shape != BlockAppearance::Shape::Cube)
             return false;
         const GeomInfo& g = GeomFor(id);
-        if (g.stair || g.fence || g.wall || g.cakeBites >= 0)
+        if (g.stair || g.fence || g.chorusArms || g.wall || g.cakeBites >= 0)
             return false;
         BlockLibrary::TileAlpha at = library->AlphaOf(a.top);
         BlockLibrary::TileAlpha as = library->AlphaOf(a.side);
@@ -654,7 +660,7 @@ namespace perlin {
             }
             return kMaxLight;
         }
-        if (g.fence || g.wall || g.cakeBites >= 0)
+        if (g.fence || g.chorusArms || g.wall || g.cakeBites >= 0)
             return 0;
         if (IsWaterTex(a.texTop) || IsWaterTex(a.texSide) || IsLavaName(id))
             return 1;

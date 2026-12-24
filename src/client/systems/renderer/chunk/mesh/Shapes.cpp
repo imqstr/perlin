@@ -202,8 +202,8 @@ namespace perlin::mesh_detail {
                 EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 0, armY0, 6 / 16.0f, 6 / 16.0f, armY1,
                         10 / 16.0f, ct, cs, cb);
             if (gi.fenceArm[2])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 6 / 16.0f, armY0, 10 / 16.0f, 1, armY1,
-                        10 / 16.0f, ct, cs, cb);
+                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 6 / 16.0f, armY0, 10 / 16.0f,
+                        10 / 16.0f, armY1, 1, ct, cs, cb);
             if (gi.fenceArm[3])
                 EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 6 / 16.0f, armY0, 0, 10 / 16.0f, armY1,
                         6 / 16.0f, ct, cs, cb);
@@ -242,6 +242,36 @@ namespace perlin::mesh_detail {
                 x0 = 15 / 16.0f;
             EmitBox(tess, cellLight, terrainLighting, bx, by, bz, x0, 0, 1 / 16.0f, 15 / 16.0f, 8 / 16.0f,
                     15 / 16.0f, ct, cs, cb);
+        }
+    }
+
+    // A core with an arm to every neighbour. A side without one has a knob of 0, 1 or 2 pixels, chosen by
+    // the position.
+    void BlockMesher::EmitChorusPlant(BlockCtx& blk) {
+        const BlockAppearance& app = *blk.app;
+        const CellLight light = OwnLight(blk.x, blk.y, blk.z, blk.id);
+        const auto box = [&](const std::array<int, 3>& lo, const std::array<int, 3>& hi) {
+            EmitBox(tess, light, terrainLighting, blk.bx, blk.by, blk.bz, lo[0] / 16.0f, lo[1] / 16.0f,
+                    lo[2] / 16.0f, hi[0] / 16.0f, hi[1] / 16.0f, hi[2] / 16.0f, app.top, app.side, app.bottom,
+                    0.0f, true);
+        };
+        box({4, 4, 4}, {12, 12, 12});
+        static constexpr int kKnobs[4][6] = {
+            {1, 1, 2, 0, 0, 1}, {2, 0, 1, 1, 1, 2}, {1, 1, 0, 2, 1, 1}, {0, 2, 1, 1, 2, 0}};
+        const auto& knobs = kKnobs[std::abs(baseX + blk.x + blk.y + baseZ + blk.z) % 4];
+        static constexpr int kAxis[6] = {0, 0, 2, 2, 1, 1};
+        for (int side = 0; side < 6; ++side) {
+            const bool arm = (*blk.gi->chorusArms)[side];
+            const int length = arm ? 4 : knobs[side];
+            if (length == 0)
+                continue;
+            const int edge = !arm && length == 2 ? 5 : 4;
+            std::array<int, 3> lo{edge, edge, edge}, hi{16 - edge, 16 - edge, 16 - edge};
+            const int axis = kAxis[side];
+            const bool positive = side == 0 || side == 2 || side == 4;
+            lo[axis] = positive ? 12 : 4 - length;
+            hi[axis] = positive ? 12 + length : 4;
+            box(lo, hi);
         }
     }
 

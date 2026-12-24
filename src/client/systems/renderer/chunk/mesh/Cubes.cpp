@@ -412,7 +412,8 @@ namespace perlin::mesh_detail {
             if (id == 0 || !m.textured || SpecialKind(id) != 0 || IsLiquidId(library(), id))
                 return false;
             const GeomInfo& shape = GeomFor(id);
-            if (shape.slab || shape.stair || shape.fence || shape.wall || shape.cakeBites >= 0)
+            if (shape.slab || shape.stair || shape.fence || shape.chorusArms || shape.wall ||
+                shape.cakeBites >= 0)
                 return false;
             if (const ModelEntry* model = ModelFor(library(), id))
                 return model->cube;

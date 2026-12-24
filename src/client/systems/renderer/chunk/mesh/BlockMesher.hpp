@@ -71,6 +71,8 @@ namespace perlin::mesh_detail {
         int stairDir = 0;
         bool stairTop = false;
         int stairCorner = 0;
+        // East, west, south, north, up, down.
+        std::optional<std::array<bool, 6>> chorusArms;
         bool fence = false;
         bool fenceArm[4] = {false, false, false, false};
         bool wall = false;
@@ -308,6 +310,7 @@ namespace perlin::mesh_detail {
         class ModelEmitter;
         class CubeEmitter;
         void EmitModel(BlockCtx& blk);
+        void EmitChorusPlant(BlockCtx& blk);
         void EmitFlat(BlockCtx& blk);
         void EmitWall(BlockCtx& blk);
         void EmitFire(BlockCtx& blk);
