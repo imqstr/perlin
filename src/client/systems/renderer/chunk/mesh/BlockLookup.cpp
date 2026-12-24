@@ -421,11 +421,11 @@ namespace perlin::mesh_detail {
             slot = BlockRegistry::Instance().Name(id).contains("leaves") ? 1 : 0;
         return slot == 1;
     }
-    float AoShadeUncached(const BlockCache& cache, BlockLibrary* library, int x, int y, int z) {
-        const uint16_t id = cache.Get(x, y, z);
+    float AoShadeUncached(const BlockCache& cache, BlockLibrary* library, size_t cell) {
+        const uint16_t id = cache.cells[cell];
         if (id == 0)
             return 1.0f;
-        if (cache.Occ(x, y, z))
+        if (cache.solid[cell])
             return 0.2f;
         int8_t& slot = Memo(id).ao;
         if (slot < 0) {

@@ -51,44 +51,19 @@ namespace perlin::mesh_detail {
         return PackedLight{l[0] * 16, l[1] * 16};
     }
 
-    bool BlockMesher::EvenLight(const int center[3], const int normal[3], int axis1, int axis2) const {
-        constexpr ptrdiff_t kStride[3] = {1, 18 * 18, 18};
-        const int cx = center[0], cy = center[1], cz = center[2];
-        const int rx = normal[0] ? 0 : 1, ry = normal[1] ? 0 : 1, rz = normal[2] ? 0 : 1;
-        if (tFullbright || cx - rx < -1 || cx + rx > 16 || cz - rz < -1 || cz + rz > 16 ||
-            cy - ry < std::max(cache.yBase, lighting.yBase) ||
-            cy + ry >= std::min(cache.yBase + cache.yRows, lighting.yBase + lighting.rows))
-            return false;
-        const auto cell = static_cast<ptrdiff_t>(cache.Idx(cx, cy, cz));
-        const uint8_t* dimmed = cache.aoCell.data() + cell;
-        const uint8_t* light = lighting.packed.data() + cell + (cache.yBase - lighting.yBase) * kStride[1];
-        const ptrdiff_t s1 = kStride[axis1], s2 = kStride[axis2];
-        for (const ptrdiff_t a : {-s1, ptrdiff_t{0}, s1})
-            for (const ptrdiff_t b : {a - s2, a, a + s2})
-                if (dimmed[b] != 0 || light[b] != light[0])
-                    return false;
-        return true;
-    }
+    static constexpr ptrdiff_t kCellStride[3] = {1, 18 * 18, 18};
 
     void BlockMesher::ShadeFace(const int center[3], const int normal[3], int axis1, int axis2,
                                 const int first[3], float shadeCenter, PackedLight lightCenter,
                                 CornerShade out[2][2]) const {
-        if (EvenLight(center, normal, axis1, axis2)) {
-            out[0][0] = out[0][1] = out[1][0] = out[1][1] =
-                CornerShade{1.0f, static_cast<float>(lightCenter.block) / 16.0f,
-                            static_cast<float>(lightCenter.sky) / 16.0f};
+        const int cx = center[0], cy = center[1], cz = center[2];
+        const int rx = normal[0] ? 0 : 1, ry = normal[1] ? 0 : 1, rz = normal[2] ? 0 : 1;
+        // The nine cells in front of the face are read by index where the cache and the light hold them.
+        if (!tFullbright && cx - rx >= -1 && cx + rx <= 16 && cz - rz >= -1 && cz + rz <= 16 &&
+            cy - ry >= std::max(cache.yBase, lighting.yBase) &&
+            cy + ry < std::min(cache.yBase + cache.yRows, lighting.yBase + lighting.rows)) {
+            ShadeFaceInside(center, normal, axis1, axis2, first, shadeCenter, out);
             return;
-        }
-        // Every tap is within one block of the centre: when that whole 3x3x3 box is inside the cache
-        // and the light grid, read them by index instead of checking each one's bounds.
-        {
-            const int cx = center[0], cy = center[1], cz = center[2];
-            if (!tFullbright && cx >= 0 && cx <= 15 && cz >= 0 && cz <= 15 && cy - 1 >= cache.yBase &&
-                cy + 1 < cache.yBase + cache.yRows && cy - 1 >= lighting.yBase &&
-                cy + 1 < lighting.yBase + lighting.rows) {
-                ShadeFaceInside(center, normal, axis1, axis2, first, shadeCenter, lightCenter, out);
-                return;
-            }
         }
         struct Tap {
             float ao;
@@ -137,74 +112,69 @@ namespace perlin::mesh_detail {
     }
 
     void BlockMesher::ShadeFaceInside(const int center[3], const int normal[3], int axis1, int axis2,
-                                      const int first[3], float shadeCenter, PackedLight lightCenter,
-                                      CornerShade out[2][2]) const {
-        constexpr ptrdiff_t kStride[3] = {1, 18 * 18, 18};
-        const ptrdiff_t s1 = kStride[axis1], s2 = kStride[axis2];
-        const ptrdiff_t sn = normal[0] * kStride[0] + normal[1] * kStride[1] + normal[2] * kStride[2];
-        const ptrdiff_t ci = static_cast<ptrdiff_t>(cache.Idx(center[0], center[1], center[2]));
-        const ptrdiff_t li =
-            (static_cast<ptrdiff_t>(center[1] - lighting.yBase) * 18 + (center[2] + 1)) * 18 +
-            (center[0] + 1);
-        const uint8_t* solid = cache.solid.data();
-        const uint8_t* light = lighting.packed.data();
-        uint8_t* aoCell = cache.aoCell.data();
-        struct Tap {
-            float ao;
-            PackedLight light;
-        };
-        // d: offset from the centre, in cells; (x, y, z) only for the rare first look at a cell's AO.
-        const auto tap = [&](ptrdiff_t d, int dx, int dy, int dz) {
-            uint8_t& known = aoCell[ci + d];
-            if (known == 0xFF)
-                known =
-                    AoShadeUncached(cache, library, center[0] + dx, center[1] + dy, center[2] + dz) == 1.0f
-                        ? 0
-                        : 1;
-            const uint8_t packed = light[li + d];
-            return Tap{known ? 0.2f : 1.0f, PackedLight{ChunkLighting::Result::Block(packed) * 16,
-                                                        ChunkLighting::Result::Sky(packed) * 16}};
-        };
-        const auto offset = [&](int axis, int d, int (&v)[3]) {
-            v[0] = v[1] = v[2] = 0;
-            v[axis] = d;
-        };
-        bool open1[2], open2[2];
-        Tap t1[2], t2[2];
-        for (int s = 0; s < 2; s++) {
-            const int d = s ? 1 : -1;
-            open1[s] = !solid[ci + d * s1 + sn];
-            open2[s] = !solid[ci + d * s2 + sn];
-            int v1[3], v2[3];
-            offset(axis1, d, v1);
-            offset(axis2, d, v2);
-            t1[s] = tap(d * s1, v1[0], v1[1], v1[2]);
-            t2[s] = tap(d * s2, v2[0], v2[1], v2[2]);
+                                      const int first[3], float shadeCenter, CornerShade out[2][2]) const {
+        const ptrdiff_t s1 = kCellStride[axis1], s2 = kCellStride[axis2];
+        const auto cell = static_cast<ptrdiff_t>(cache.Idx(center[0], center[1], center[2]));
+        uint8_t* dimmed = cache.aoCell.data() + cell;
+        const uint8_t* light =
+            lighting.packed.data() + (cell + (cache.yBase - lighting.yBase) * kCellStride[1]);
+        const uint8_t own = light[0];
+        unsigned uneven = 0;
+        for (const ptrdiff_t a : {-s1, ptrdiff_t{0}, s1})
+            for (const ptrdiff_t b : {a - s2, a, a + s2})
+                uneven |= dimmed[b] | (light[b] ^ own);
+        if (!uneven) {
+            out[0][0] = out[0][1] = out[1][0] = out[1][1] =
+                CornerShade{1.0f, static_cast<float>(ChunkLighting::Result::Block(own)),
+                            static_cast<float>(ChunkLighting::Result::Sky(own))};
+            return;
         }
-        bool haveFallback = false;
-        Tap fallback{};
+
+        // By which of the four cells at a corner are dimmed: along both axes, across and in the centre.
+        static constexpr auto kOcclusion = [] {
+            std::array<float, 16> result{};
+            for (int i = 0; i < 16; ++i) {
+                const auto shade = [i](int bit) {
+                    return i & bit ? 0.2f : 1.0f;
+                };
+                result[static_cast<size_t>(i)] = (shade(1) + shade(2) + shade(4) + shade(8)) * 0.25f;
+            }
+            return result;
+        }();
+        struct Tap {
+            unsigned dim, light;
+        };
+        const bool bright = own >= 0x20 || (own & 15) >= 2;
+        // Dark cells take the light of a bright centre. The channels are spread to add four of them at once.
+        const auto tap = [&](ptrdiff_t offset) {
+            uint8_t& known = dimmed[offset];
+            if (known == 0xFF)
+                known = AoShadeUncached(cache, library, static_cast<size_t>(cell + offset)) == 1.0f ? 0 : 1;
+            unsigned packed = light[offset];
+            if (bright && packed < 0x10)
+                packed = packed ? packed | (own & 0xF0u) : own;
+            return Tap{known, (packed & 0x0F) | (packed & 0xF0) << 4};
+        };
+        const int behind = axis1 == 0 ? (axis2 == 1 ? 2 : 1) : 0;
+        const int past = center[behind] + normal[behind];
+        const bool covered =
+            behind == 1 ? past >= cache.yBase && past < cache.yBase + cache.yRows : past >= -1 && past <= 16;
+        const ptrdiff_t front = cell + normal[behind] * kCellStride[behind];
+        const auto open = [&](ptrdiff_t offset) {
+            return !covered || !cache.solid[static_cast<size_t>(front + offset)];
+        };
+        const bool open1[2] = {open(-s1), open(s1)}, open2[2] = {open(-s2), open(s2)};
+        const Tap t1[2] = {tap(-s1), tap(s1)}, t2[2] = {tap(-s2), tap(s2)};
+        const Tap centre{shadeCenter != 1.0f, (own & 0x0Fu) | (own & 0xF0u) << 4};
+        const ptrdiff_t fallback =
+            first[0] * kCellStride[0] + first[1] * kCellStride[1] + first[2] * kCellStride[2];
         for (int a = 0; a < 2; a++)
             for (int b = 0; b < 2; b++) {
-                Tap diagonal;
-                if (!open1[a] && !open2[b]) {
-                    if (!haveFallback) {
-                        fallback = tap(first[0] * kStride[0] + first[1] * kStride[1] + first[2] * kStride[2],
-                                       first[0], first[1], first[2]);
-                        haveFallback = true;
-                    }
-                    diagonal = fallback;
-                } else {
-                    const int da = a ? 1 : -1, db = b ? 1 : -1;
-                    int v[3] = {0, 0, 0};
-                    v[axis1] += da;
-                    v[axis2] += db;
-                    diagonal = tap(da * s1 + db * s2, v[0], v[1], v[2]);
-                }
-                const PackedLight blended =
-                    BlendCorner(t1[a].light, t2[b].light, diagonal.light, lightCenter);
-                out[a][b] = CornerShade{(t1[a].ao + t2[b].ao + diagonal.ao + shadeCenter) * 0.25f,
-                                        static_cast<float>(blended.block) / 16.0f,
-                                        static_cast<float>(blended.sky) / 16.0f};
+                const Tap diagonal = tap(!open1[a] && !open2[b] ? fallback : (a ? s1 : -s1) + (b ? s2 : -s2));
+                const unsigned sum = t1[a].light + t2[b].light + diagonal.light + centre.light;
+                out[a][b] =
+                    CornerShade{kOcclusion[t1[a].dim | t2[b].dim << 1 | diagonal.dim << 2 | centre.dim << 3],
+                                static_cast<float>(sum & 0xFF) * 0.25f, static_cast<float>(sum >> 8) * 0.25f};
             }
     }
 

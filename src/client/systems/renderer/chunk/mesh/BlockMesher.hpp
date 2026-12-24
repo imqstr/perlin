@@ -222,13 +222,14 @@ namespace perlin::mesh_detail {
     extern thread_local bool tFullbright;
     extern std::atomic<uint32_t> gMemoGlobal;
     void ResetBlockMemo(BlockLibrary* library);
-    float AoShadeUncached(const BlockCache& cache, BlockLibrary* library, int x, int y, int z);
+    float AoShadeUncached(const BlockCache& cache, BlockLibrary* library, size_t cell);
     PERLIN_HOT static float AoShade(const BlockCache& cache, BlockLibrary* library, int x, int y, int z) {
         if (!cache.InRange(x, y, z))
             return 1.0f;
-        uint8_t& known = cache.aoCell[cache.Idx(x, y, z)];
+        const size_t cell = cache.Idx(x, y, z);
+        uint8_t& known = cache.aoCell[cell];
         if (known == 0xFF)
-            known = AoShadeUncached(cache, library, x, y, z) == 1.0f ? 0 : 1;
+            known = AoShadeUncached(cache, library, cell) == 1.0f ? 0 : 1;
         return known ? 0.2f : 1.0f;
     }
 
@@ -241,7 +242,7 @@ namespace perlin::mesh_detail {
                                                         : 1.0f;
         if (exponent == 0.0f)
             return 1.0f;
-        return exponent == 1.0f ? ao : std::pow(ao, exponent);
+        return exponent == 1.0f || ao == 1.0f ? ao : std::pow(ao, exponent);
     }
 
     class BlockMesher {
@@ -300,13 +301,10 @@ namespace perlin::mesh_detail {
 
         std::array<int, 2> Sample(int lx, int ly, int lz) const;
         PackedLight LightAt(const int p[3]) const;
-        // Whether nothing around an open face shades it and one light falls on all of it.
-        bool EvenLight(const int center[3], const int normal[3], int axis1, int axis2) const;
         void ShadeFace(const int center[3], const int normal[3], int axis1, int axis2, const int first[3],
                        float shadeCenter, PackedLight lightCenter, CornerShade out[2][2]) const;
         void ShadeFaceInside(const int center[3], const int normal[3], int axis1, int axis2,
-                             const int first[3], float shadeCenter, PackedLight lightCenter,
-                             CornerShade out[2][2]) const;
+                             const int first[3], float shadeCenter, CornerShade out[2][2]) const;
         CellLight OwnLight(int lx, int ly, int lz, uint16_t cellId) const;
         std::array<float, 4> BiomeTintForRaw(const BlockCtx& blk, const std::string& biomeName,
                                              const std::string& tex, int tile, bool isTop);
