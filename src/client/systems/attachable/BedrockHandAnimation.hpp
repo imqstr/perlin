@@ -27,6 +27,8 @@ namespace perlin::entity::bedrock {
     glm::mat4 FirstPersonGoatHornTransform(float equip, bool left);
     glm::mat4 GoatHornAttachmentTransform(bool left);
     glm::mat4 HeavyCoreAttachmentTransform(bool left);
+    // Places a sprite of one block in the hand of an arm that hangs along Y, in blocks from the shoulder.
+    glm::mat4 HeldSpriteTransform(bool tool, bool left);
     attachable::BoneXform BrushGrip(float usedTicks, bool left);
     glm::mat4 FirstPersonBrushTransform(float usedTicks, float attack, float equip, bool left);
     glm::mat4 BrushSpriteTransform(bool left);

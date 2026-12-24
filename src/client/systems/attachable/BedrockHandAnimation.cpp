@@ -211,6 +211,25 @@ namespace perlin::entity::bedrock {
         return glm::scale(glm::translate(glm::mat4(1), glm::vec3(left ? 1 : -1, 0, -2)), glm::vec3(0.7f));
     }
 
+    glm::mat4 HeldSpriteTransform(bool tool, bool left) {
+        const auto turn = [](const glm::mat4& m, float degrees, glm::vec3 axis) {
+            return glm::rotate(m, glm::radians(degrees), axis);
+        };
+        const glm::vec3 x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
+        glm::mat4 m = glm::translate(glm::mat4(1), glm::vec3(-1, 7, 1) / 16.0f);
+        if (tool) {
+            m = glm::translate(turn(m, 180, y), glm::vec3(left ? 0.0f : 0.1f, 0.265f, 0));
+            m = turn(turn(glm::scale(m, glm::vec3(0.625f)), 80, x), 45, y);
+        } else {
+            m = glm::scale(glm::translate(m, glm::vec3(0.3125f, 0.1875f, -0.1875f)), glm::vec3(0.375f));
+            m = turn(turn(turn(m, 60, z), -90, x), 20, z);
+        }
+        m = turn(turn(glm::scale(m, glm::vec3(1.5f)), 50, y), 335, z);
+        // The game's sprite runs from its right edge backwards and lies behind its origin.
+        m = glm::translate(m, glm::vec3(0.075f, -0.245f, -0.1f - 1.0f / 32));
+        return glm::translate(turn(m, 180, y), glm::vec3(0, 0, -0.5f));
+    }
+
     namespace {
         float BrushStroke(float usedTicks) {
             if (usedTicks < 0)

@@ -1244,6 +1244,28 @@ TEST_F(BedrockAnimationTest, ItemUseMovesTheArmsWithoutJumps) {
     }
 }
 
+TEST(HeldSprite, SitsInTheHandLikeTheGame) {
+    struct Case {
+        bool tool, left;
+        glm::vec3 bottomLeft, bottomRight, topLeft;
+    };
+    // Pixels from the shoulder with Y down, computed from the game's own chain of moves.
+    for (const auto& [tool, left, bottomLeft, bottomRight, topLeft] :
+         {Case{false, false, {4.314f, 9.516f, 0.526f}, {-4.211f, 7.246f, -1.255f}, {6.591f, 7.632f, -7.975f}},
+          {true, false, {-0.685f, 9.887f, 4.626f}, {-1.87f, -2.35f, -3.968f}, {-0.133f, 18.467f, -7.665f}},
+          {false, true, {4.314f, 9.516f, 0.526f}, {-4.211f, 7.246f, -1.255f}, {6.591f, 7.632f, -7.975f}},
+          {true, true, {0.915f, 9.887f, 4.626f}, {-0.27f, -2.35f, -3.968f}, {1.467f, 18.467f, -7.665f}}}) {
+        const auto sprite = bedrock::HeldSpriteTransform(tool, left);
+        const auto corner = [&](float x, float y) {
+            return 16.0f * glm::vec3(sprite * glm::vec4(x, y, 0.5f, 1));
+        };
+        EXPECT_LT(glm::distance(corner(0, 0), bottomLeft), 0.002f);
+        EXPECT_LT(glm::distance(corner(1, 0), bottomRight), 0.002f);
+        EXPECT_LT(glm::distance(corner(0, 1), topLeft), 0.002f);
+        EXPECT_GT(glm::determinant(glm::mat3(sprite)), 0) << "the faces of the sprite keep their winding";
+    }
+}
+
 TEST_F(BedrockAnimationTest, SwimBlend) {
     using namespace std::chrono_literals;
     Entity swimmer;

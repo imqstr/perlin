@@ -372,6 +372,15 @@ namespace perlin {
             DrawHeld189(item, look, model, arm, left, light);
             return;
         }
+        const bool plain =
+            look.kind == ItemKind::Plain || look.kind == ItemKind::Food || look.kind == ItemKind::Map;
+        if (nativePose && plain && !look.rod && !model.block && !model.special) {
+            worldPass = true;
+            DrawItemModel(model, arm * entity::bedrock::HeldSpriteTransform(look.tool, left), light,
+                          item.enchanted);
+            worldPass = false;
+            return;
+        }
         const float side = left ? -1.0f : 1.0f;
         const glm::mat4 grip = arm * Rx(-90.0f) * Ry(180.0f) * T(side / 16.0f, 2.0f / 16.0f, -10.0f / 16.0f);
         const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
