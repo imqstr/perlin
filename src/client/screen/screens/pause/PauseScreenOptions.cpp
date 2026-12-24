@@ -698,6 +698,14 @@ namespace perlin::screen {
                           }});
         m.rows.back().wide = true;
 #endif
+        head(i18n::TrOr("perlin.options.header.reports", "Reports"));
+        m.Nav(i18n::TrOr("perlin.report.title", "Report Issues"), options_page::kReport);
+        m.rows.back().wide = true;
+        if (services.reportSetup.detectsCrashes) {
+            m.Toggle(i18n::TrOr("perlin.options.crashReports", "Send Crash Reports Automatically"),
+                     services.options.sendCrashReports);
+            m.rows.back().wide = true;
+        }
     }
 
 }

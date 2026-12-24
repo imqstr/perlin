@@ -43,6 +43,7 @@ namespace perlin {
     }
 
     void ClientApplication::createSession(const ConnectionTarget& target) {
+        playedEdition = target.javaVersion ? "Java" : "Bedrock";
         if (target.javaVersion) {
             const auto version = *target.javaVersion;
             auto joined = std::make_unique<java::GameSession>(version);

@@ -1,4 +1,5 @@
 #include "client/application/ClientApplication.hpp"
+#include "client/platform/crash/CrashHandler.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
@@ -64,6 +65,9 @@ namespace perlin {
             frames / seconds, frameMs, cpuMs, gpuMs, bound, slowest > 0 ? 1000.0 / slowest : 0.0, f.width,
             f.height, static_cast<double>(f.params.renderScale) * 100.0);
         Log("perf", "{} renderer {}", line, renderer->RendererName());
+#if defined(__ANDROID__)
+        platform::ForgetSurvivedCrash();
+#endif
         w.frameMs.clear();
         w.gpuSum = 0;
         w.gpuFrames = 0;

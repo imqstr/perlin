@@ -1,6 +1,7 @@
 #include "client/application/ClientApplication.hpp"
 #include "client/application/SceneActors.hpp"
 #include "client/platform/AppPlatform.hpp"
+#include "client/platform/crash/CrashHandler.hpp"
 #include "client/services/update/Updater.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
@@ -28,6 +29,8 @@ namespace perlin {
             return;
         Log("benchmark", "starting: {} s recorded after {} s of warmup, seed {}", settings.seconds,
             settings.warmupSeconds, settings.seed);
+        if constexpr (platform::kDetectsCrashes)
+            platform::DisarmCrashMarker();
 
         if (session && hud)
             leaveToServerList(*hud);

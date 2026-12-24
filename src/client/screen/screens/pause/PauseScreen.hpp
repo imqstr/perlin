@@ -1,6 +1,7 @@
 #pragma once
 #include "ModPanel.hpp"
 #include "client/screen/PauseNavigation.hpp"
+#include "ReportForm.hpp"
 #include "options/SettingsPanel.hpp"
 #include "client/screen/OverlayScreen.hpp"
 #include "client/ui/Scene.hpp"
@@ -36,8 +37,7 @@
 namespace perlin::ui {
     class UiAssets;
     struct PauseScreenText {
-        std::string title, back, options, quit, advancements, stats, feedback, bugs, lan, players, world,
-            mods;
+        std::string title, back, options, quit, advancements, stats, report, lan, players, world, mods;
         bool showReplay = false;
         bool showJavaStats = false;
         bool showAdvancements = false;
@@ -55,12 +55,11 @@ namespace perlin::ui {
     inline constexpr const char* kPauseResumeId = "resume";
     inline constexpr const char* kPauseOptionsId = "options";
     inline constexpr const char* kPauseQuitId = "quit";
-    inline constexpr const char* kPauseFeedbackId = "feedback";
+    inline constexpr const char* kPauseReportId = "report";
     inline constexpr const char* kPausePlayersId = "players";
     inline constexpr const char* kPauseWorldId = "world";
     inline constexpr const char* kPauseWardrobeId = "wardrobe";
     inline constexpr const char* kPauseModsId = "mods";
-    inline constexpr const char* kPauseBugsId = "bugs";
     inline constexpr const char* kPauseReplayStartId = "replaystart";
     inline constexpr const char* kPauseReplayStopId = "replaystop";
     inline constexpr const char* kOptionsDoneId = "done";
@@ -283,6 +282,8 @@ namespace perlin::screen {
         ShaderPackCache& packCache;
         std::function<std::string()> activeAccountId;
         std::function<void(const std::string&, const std::string&, const std::string&)> setAccountSkin;
+        report::Sender& reports;
+        const report::Setup& reportSetup;
         // in a singleplayer world, where leaving saves it ("Save and Quit to Title")
         std::function<bool()> inSingleplayer = [] {
             return false;
@@ -320,6 +321,11 @@ namespace perlin::screen {
             return view == pause_view::kOptions && (optionsUi.page == options_page::kChat ||
                                                     (panelSaved && optionsUi.page == options_page::kMain &&
                                                      panel.page == settings::Page::Chat));
+        }
+
+        // A text field of the report has the keyboard.
+        bool WritesReport() const {
+            return OnReport() && reportForm.Focused() != report_form::Field::None;
         }
 
         settings::State panel;
@@ -410,6 +416,10 @@ namespace perlin::screen {
         } logUi;
 
     private:
+        bool OnReport() const;
+        void CloseReport(ui::Hud& hud);
+        void SendReport();
+        void UpdateReportPage(PauseFrame& f);
         void UpdateLogsPage(PauseFrame& f);
         void UpdateStoragePage(PauseFrame& f, const PackMenuInput& in, OptionsModel* panelModel = nullptr);
         void BuildChatOptions(OptionsModel& m, PauseFrame& f);
@@ -472,6 +482,10 @@ namespace perlin::screen {
                 services.options.SetKey(a, b);
         }
         void UpdateWardrobe(PauseFrame& f);
+
+        report_form::Form reportForm;
+        report::Draft reportTried;
+        ui::Scene reportScene;
 
         const Host& host;
         const PauseHost& services;

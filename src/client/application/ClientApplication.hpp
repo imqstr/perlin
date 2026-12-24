@@ -54,6 +54,7 @@
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/diagnostics/BenchmarkDriver.hpp"
+#include "client/systems/diagnostics/report/Sender.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/gfx/Lightmap.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
@@ -149,6 +150,9 @@ namespace perlin {
         void platformFramebufferSize(int& w, int& h);
         void platformSetClipboard(const std::string& text);
         void loadConfiguration();
+        void startReports();
+        report::System reportSystem() const;
+        void logReportSystem();
         void startMods();
         void loadAccounts();
         void loadJavaWardrobe(std::shared_ptr<screen::JavaWardrobe> wardrobe, std::string path,
@@ -414,6 +418,12 @@ namespace perlin {
         AppServices appServices;
 
         replay::ReplayController replayCtl;
+        report::Setup reportSetup;
+        report::System loggedSystem;
+        TimePoint nextSystemCheck{};
+        std::string playedEdition;
+        report::Sender CreateReportSender();
+        report::Sender reportSender = CreateReportSender();
         screen::PauseHost CreatePauseHost();
         screen::PauseHost pauseHost = CreatePauseHost();
         screen::PauseScreen& pause = screens.Emplace<screen::PauseScreen>(

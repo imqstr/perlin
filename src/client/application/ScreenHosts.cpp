@@ -99,6 +99,8 @@ namespace perlin {
             [this](const std::string& id, const std::string& skin, const std::string& cape) {
                 Accounts().SetSkin(id, skin, cape);
             },
+            reportSender,
+            reportSetup,
             [this] {
                 return inSingleplayer;
             },

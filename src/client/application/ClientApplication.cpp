@@ -226,6 +226,7 @@ namespace perlin {
 #endif
         platform->StartupProgress(ui::StartupStage::Storage);
         loadConfiguration();
+        startReports();
         applyRenderSettings();
         platform->StartupProgress(ui::StartupStage::Configuration);
         BedrockSamples::PrepareStartup(options.bedrockSamplesDir);

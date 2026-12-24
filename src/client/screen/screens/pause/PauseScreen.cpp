@@ -504,11 +504,11 @@ namespace perlin::ui {
         kit::Button(b,
                     t.showAdvancements ? "advancements"
                     : t.showJavaStats  ? "javastats"
-                                       : "feedback",
+                                       : kPauseReportId,
                     xs1, static_cast<float>(top + 78), 100,
                     kit::Plain(t.showAdvancements ? t.advancements
                                : t.showJavaStats  ? t.stats
-                                                  : t.feedback));
+                                                  : t.report));
         kit::Button(b, "players", xs2, static_cast<float>(top + 78), 100, kit::Plain(t.players));
         kit::Button(b, "options", xs1, static_cast<float>(top + 102), 100, kit::Plain(t.options));
         {

@@ -19,7 +19,7 @@ Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src
 
 [main.cpp](../src/main.cpp) handles help and self-tests before opening the log. It registers resources before running standalone benchmarks. For a normal launch, follow these files in [client/platform](../src/client/platform/).
 
-- `Startup.cpp` prepares the process and data directory. `StartupLog.cpp` captures the previous log, redirects output and installs the SDL log callback. Native crash handlers live in `crash/` for Android, glibc and desktop Windows.
+- `Startup.cpp` prepares the process and data directory. `StartupLog.cpp` captures the previous log, redirects output and installs the SDL log callback. Native crash handlers live in `crash/`, see [bug and crash reports](bug-reports.md).
 - `LaunchArgs.cpp` parses the command line and validates replay and headless options. [ProfileSettings.cpp](../src/client/systems/diagnostics/ProfileSettings.cpp) combines profiling arguments with the environment.
 - `Startup.cpp` starts services after argument validation. `sdl/RunApplication.cpp` owns the native event loop and shutdown sequence. On the Web, browser callbacks keep the SDL platform alive after the entry point returns.
 

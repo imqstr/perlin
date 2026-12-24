@@ -41,6 +41,7 @@ namespace perlin::screen {
         }
         CloseModEditor();
         CloseAdvancements(live);
+        reportForm.Focus(report_form::Field::None);
         packUi.browser.focused = false;
         packUi.shaderPendingInit = packUi.closeWhenLoaded = false;
         optionsUi.bindCapture = optionsUi.typingRow = optionsUi.drag = -1;
@@ -147,6 +148,11 @@ namespace perlin::screen {
             host.screens.IsOpen(Id::Death) || host.screens.IsOpen(Id::Inventory) || host.chat.IsOpen();
         if (optionsUi.bindCapture < 0)
             for (const auto& t : host.inputManager.TakeTyped()) {
+                if (OnReport()) {
+                    if (!reportForm.Type(t))
+                        CloseReport(hud);
+                    continue;
+                }
                 if (ui::UiExperiments() && view == pause_view::kWardrobe) {
                     auto& browser = wardrobe.panel;
                     using wardrobe_ui::Menu;
@@ -387,6 +393,8 @@ namespace perlin::screen {
             return UpdateLogsPage(f);
         if (logUi.initialized)
             logUi = {};
+        if (OnReport())
+            return UpdateReportPage(f);
         if (this->view == pause_view::kOptions && optionsUi.page == options_page::kKeyBindings)
             return UpdateKeybindPage(f);
         if (this->view == pause_view::kWardrobe)
@@ -439,8 +447,7 @@ namespace perlin::screen {
         t.stats = i18n::TrOr("gui.stats", "Statistics");
         t.showJavaStats = !preview && live && live->Rules().statistics;
         t.showAdvancements = live && live->Rules().advancements == AdvancementsScreen::List;
-        t.feedback = i18n::TrOr("menu.sendFeedback", "Give Feedback");
-        t.bugs = i18n::TrOr("menu.reportBugs", "Report Bugs");
+        t.report = i18n::TrOr("perlin.report.title", "Report Issues");
         t.lan = i18n::TrOr("menu.shareToLan", "Open to LAN");
         t.players = i18n::TrOr("gui.playerList", "Player List");
         t.showReplay = live != nullptr && !preview && !live->Observers().replayMode;
@@ -471,8 +478,8 @@ namespace perlin::screen {
              : t.showJavaStats  ? "J"
                                 : "B") +
             std::string(t.showReplay ? (t.replayRecording ? "R" : "r") : "") + t.replayStart + t.replayStop +
-            t.title + t.back + t.options + t.quit + t.advancements + t.stats + t.feedback + t.bugs + t.lan +
-            t.players + t.world + t.mods;
+            t.title + t.back + t.options + t.quit + t.advancements + t.stats + t.report + t.lan + t.players +
+            t.world + t.mods;
         if (signature != this->signature || !hud.Overlay().HasOverlay()) {
             this->signature = signature;
             std::string error;
@@ -515,12 +522,11 @@ namespace perlin::screen {
 
                 this->signature.clear();
                 hud.Overlay().ClearOverlay();
-            } else if (hover == ui::kPauseFeedbackId) {
-                services.openUrl("https://github.com/theselauraproject/perlin/issues");
+            } else if (hover == ui::kPauseReportId) {
+                this->view = pause_view::kReport;
+                hud.Overlay().ClearOverlay();
             } else if (hover == ui::kPausePlayersId) {
                 this->players = !this->players;
-            } else if (hover == ui::kPauseBugsId) {
-                services.openUrl("https://github.com/theselauraproject/perlin/issues/new?labels=bug");
             } else if (hover == ui::kPauseWardrobeId) {
                 this->view = pause_view::kWardrobe;
                 optionsUi.signature.clear();

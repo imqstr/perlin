@@ -83,6 +83,18 @@ namespace perlin::test {
         mods::UiRequest modUi;
         ShaderPackCache packCache;
         int texturePackCommits = 0;
+        std::vector<report::Draft> sentReports;
+        report::Sender reports{[this](const report::Draft& draft) -> report::Sender::Job {
+                                   return [this, draft]() -> report::Outcome {
+                                       sentReports.push_back(draft);
+                                       return {"7K3QF2"};
+                                   };
+                               },
+                               [](std::function<void()> job) {
+                                   job();
+                                   return true;
+                               }};
+        report::Setup reportSetup{.hasLog = true};
         screen::PauseHost pauseHost{options,
                                     renderer,
                                     runningRenderer,
@@ -119,7 +131,9 @@ namespace perlin::test {
                                     [] {
                                         return std::string();
                                     },
-                                    [](const std::string&, const std::string&, const std::string&) {}};
+                                    [](const std::string&, const std::string&, const std::string&) {},
+                                    reports,
+                                    reportSetup};
         screen::PauseScreen& pause =
             screens.Emplace<screen::PauseScreen>(screen::Id::Pause, screen::Traits{true}, host, pauseHost);
     };

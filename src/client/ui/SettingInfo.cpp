@@ -119,6 +119,13 @@ namespace perlin::ui {
              2},
             {"Auto Update", "perlin.options.autoUpdate", "",
              "Download new Perlin builds in the background and install them on the next launch.", 0},
+            {"Report Issues", "perlin.report.title", "",
+             "Tell us about a bug or an idea without leaving the game.", 0},
+            {"Send Crash Reports Automatically", "perlin.options.crashReports",
+             "perlin.options.crashReports.description",
+             "When Perlin crashes, the next start sends us perlin.log of the crashed session with your system, "
+             "graphics card and game version. The log can contain server addresses and your player name.",
+             0},
             {"Return to stable", "", "",
              "Switch to the latest stable release. Your system may block older installers.", 0},
             {"Nightly history", "", "",

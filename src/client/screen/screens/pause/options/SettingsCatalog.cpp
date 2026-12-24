@@ -851,6 +851,7 @@ namespace perlin::screen {
             o.discordShowServer = saved.discordShowServer;
             o.discordJoin = saved.discordJoin;
             o.autoUpdate = saved.autoUpdate;
+            o.sendCrashReports = saved.sendCrashReports;
 
             services.setVersionMismatchNoAsk(o.versionMismatchNoAsk);
             if (frame.live)

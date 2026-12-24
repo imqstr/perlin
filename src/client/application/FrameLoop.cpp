@@ -375,6 +375,7 @@ namespace perlin {
         }
         recordFrameStats(submitted);
         recordPerfLine(f, submitted);
+        logReportSystem();
         const auto paceStart = measure ? Clock::now() : Clock::time_point{};
         paceFrame(f);
         if (measure)
