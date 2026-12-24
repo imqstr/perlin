@@ -250,7 +250,7 @@ namespace perlin {
         const auto id = level.GetBlock(x, y, z, loaded);
         if (!loaded || id == 0)
             return Cell::Air;
-        const auto name = BlockRegistry::Instance().Name(id);
+        const auto& name = BlockRegistry::Instance().Name(id);
         if (name == "minecraft:scaffolding" || name == "scaffolding")
             return Cell::Scaffold;
         if (name == "minecraft:powder_snow" || name == "powder_snow")
@@ -330,7 +330,8 @@ namespace perlin {
             return false;
         // Water and lava are never targeted like blocks (they cannot be mined or placed against), whatever
         // selection shape a server or table gives them; aiming at fluids is the caller's FluidAim.
-        if (QueryMain(x, y, z).fluid != 0)
+        const physics::BlockShape shape = QueryMain(x, y, z);
+        if (shape.fluid != 0)
             return false;
         const Info& info = Lookup(id, blocks);
         // Unresolved runtime IDs behave as air even when their local ID is nonzero.
@@ -353,7 +354,6 @@ namespace perlin {
                 return true;
             }
         }
-        const physics::BlockShape shape = QueryMain(x, y, z);
         if (shape.Empty()) {
             out.push_back({0, 0, 0, 1, 1, 1});
             return true;

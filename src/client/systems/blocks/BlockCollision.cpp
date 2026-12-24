@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <shared_mutex>
 #include <unordered_map>
 #include <string>
 
@@ -40,28 +41,33 @@ namespace perlin {
             s.boxes.push_back({x0, y0, z0, x1, y1, z1});
         }
 
-        int State(uint16_t id, const char* key, int fallback) {
-            const BlockRegistry& palette = BlockRegistry::Instance();
-            const std::string prefixed = std::string("minecraft:") + key;
-            if (palette.HasState(id, key))
-                return palette.StateInt(id, key, fallback);
-            return palette.StateInt(id, prefixed, fallback);
+        // The state with this name, or else with the prefix of the game.
+        const StateValue* FindState(uint16_t id, std::string_view key) {
+            const StateValue* prefixed = nullptr;
+            for (const auto& [name, value] : BlockRegistry::Instance().States(id)) {
+                if (name == key)
+                    return &value;
+                if (!prefixed && name.size() == key.size() + 10 && name.starts_with("minecraft:") &&
+                    name.ends_with(key))
+                    prefixed = &value;
+            }
+            return prefixed;
         }
 
-        std::string StateText(uint16_t id, const char* key, const char* fallback) {
-            const BlockRegistry& palette = BlockRegistry::Instance();
-            if (palette.HasState(id, key))
-                return palette.StateString(id, key, fallback);
-            return palette.StateString(id, std::string("minecraft:") + key, fallback);
+        int State(uint16_t id, std::string_view key, int fallback) {
+            const StateValue* value = FindState(id, key);
+            return value ? StateNumber(*value).value_or(fallback) : fallback;
         }
 
-        bool HasAnyState(uint16_t id, const char* key) {
-            const BlockRegistry& palette = BlockRegistry::Instance();
-            return palette.HasState(id, key) || palette.HasState(id, std::string("minecraft:") + key);
+        // The registry keeps every text it ever had.
+        std::string_view StateText(uint16_t id, std::string_view key, std::string_view fallback) {
+            const StateValue* value = FindState(id, key);
+            const std::string* text = value ? std::get_if<std::string>(value) : nullptr;
+            return text ? *text : fallback;
         }
 
         int DoorDirection(uint16_t id) {
-            const std::string card = StateText(id, "cardinal_direction", "");
+            const std::string_view card = StateText(id, "cardinal_direction", "");
             if (card.empty())
                 return State(id, "direction", 0);
             return card == "south" ? 0 : card == "west" ? 1 : card == "north" ? 2 : 3;
@@ -103,7 +109,7 @@ namespace perlin {
         }
 
         void AddDripstone(physics::BlockShape& s, uint16_t id) {
-            const std::string thickness = StateText(id, "dripstone_thickness", "tip");
+            const std::string_view thickness = StateText(id, "dripstone_thickness", "tip");
             if (thickness == "frustum")
                 Add(s, 0.25, 0, 0.25, 0.75, 1, 0.75);
             else if (thickness == "middle")
@@ -187,7 +193,7 @@ namespace perlin {
 
             if (n == "ice_crystal") {
                 constexpr double h = 7 / 16.0, i = 3 / 16.0;
-                const std::string face = StateText(id, "block_face", "up");
+                const std::string_view face = StateText(id, "block_face", "up");
                 if (face == "down")
                     Add(s, i, 1 - h, i, 1 - i, 1, 1 - i);
                 else if (face == "north")
@@ -388,7 +394,7 @@ namespace perlin {
         void AddStairShape(BlockShape& s, uint16_t id) {
             const int dir = State(id, "weirdo_direction", 0) & 3;
             const bool flip = State(id, "upside_down_bit", 0) != 0;
-            const std::string corner = StateText(id, "corner", "none");
+            const std::string_view corner = StateText(id, "corner", "none");
             const double base0 = flip ? 0.5 : 0.0, base1 = flip ? 1.0 : 0.5;
             const double step0 = flip ? 0.0 : 0.5, step1 = flip ? 0.5 : 1.0;
             Add(s, 0, base0, 0, 1, base1, 1);
@@ -420,7 +426,7 @@ namespace perlin {
         void AddFenceGateShape(BlockShape& s, uint16_t id) {
             if (State(id, "open_bit", 0))
                 return;
-            const std::string card = StateText(id, "cardinal_direction", "");
+            const std::string_view card = StateText(id, "cardinal_direction", "");
             const bool alongX =
                 card.empty() ? (State(id, "direction", 0) & 1) == 0 : card == "south" || card == "north";
             alongX ? Add(s, 0, 0, 0.375, 1, 1.5, 0.625) : Add(s, 0.375, 0, 0, 0.625, 1.5, 1);
@@ -775,59 +781,77 @@ namespace perlin {
     }
 
     physics::BlockShape LevelCollision::QueryTerrain(int x, int y, int z) const {
-        BlockShape s = QueryMain(x, y, z);
+        const bool java = level.HasJavaStates();
+        std::shared_ptr<const JavaChunkStates> states;
+        bool loaded = false;
+        uint16_t id = 0, liquid = 0;
+        {
+            std::shared_lock lock(level.mutex);
+            if (const auto found = level.chunks.find({x >> 4, z >> 4}); found != level.chunks.end()) {
+                const Chunk& chunk = found->second;
+                loaded = true;
+                if (java)
+                    states = chunk.javaStates;
+                else
+                    id = chunk.Get(x & 15, y, z & 15);
+                liquid = chunk.GetLiquid(x & 15, y, z & 15);
+            }
+        }
+        BlockShape s = java ? JavaShape(states.get(), x, y, z) : BedrockShape(loaded, id, x, y, z);
         // The states of Java already hold the water of the block.
-        const bool layered = s.fluid == 0 || !level.HasJavaStates();
-        if (layered && y >= Chunk::MIN_Y && y < Chunk::MIN_Y + Chunk::HEIGHT) {
-            const uint16_t liquid = level.GetLiquid(x, y, z);
-            if (liquid != 0) {
-                const Info& li = Lookup(liquid, blocks);
-                if (li.shape.fluid != 0) {
-                    s.fluid = li.shape.fluid;
-                    s.fluidLevel = li.shape.fluidLevel;
-                    s.fluidDepth = li.shape.fluidDepth;
-                }
+        if (liquid != 0 && (s.fluid == 0 || !java)) {
+            const Info& li = Lookup(liquid, blocks);
+            if (li.shape.fluid != 0) {
+                s.fluid = li.shape.fluid;
+                s.fluidLevel = li.shape.fluidLevel;
+                s.fluidDepth = li.shape.fluidDepth;
             }
         }
         return s;
     }
 
     physics::BlockShape LevelCollision::QueryMain(int x, int y, int z) const {
-        if (level.HasJavaStates()) {
-            const auto states = level.JavaStatesSnapshot(x >> 4, z >> 4);
-            if (!states)
-                return {};
-
-            const auto raw = states->Get(x, y, z);
-            const auto get = [&](int bx, int by, int bz) {
-                return level.GetJavaBlock(bx, by, bz).value_or(0);
-            };
-
-            const auto version = static_cast<java::Version>(level.JavaProtocol());
-            if (version == java::Version::Release1122)
-                return physics::java1122::Collision(raw, x, y, z, get);
-
-            if (version == java::Version::Release1201) {
-                if (const auto* piston = states->PistonAt(x, y, z))
-                    return physics::java1201::PistonCollision(piston->block);
-
-                const auto state = states->WireState(x, y, z);
-                if (state != UINT16_MAX)
-                    return physics::java1201::Collision(state, x, z);
-            }
-
-            auto shape = physics::java189::LegacyCollision(raw, x, y, z, get);
-            if (const auto aimed = level.JavaAimedBounds().of(raw >> 4)) {
-                shape.boxes = {*aimed};
-            }
-            return shape;
-        }
-        if (y < Chunk::MIN_Y)
-            return {};
-        if (y >= Chunk::MIN_Y + Chunk::HEIGHT)
-            return {};
+        if (level.HasJavaStates())
+            return JavaShape(level.JavaStatesSnapshot(x >> 4, z >> 4).get(), x, y, z);
         bool loaded = false;
         const uint16_t id = level.GetBlock(x, y, z, loaded);
+        return BedrockShape(loaded, id, x, y, z);
+    }
+
+    physics::BlockShape LevelCollision::JavaShape(const JavaChunkStates* states, int x, int y, int z) const {
+        if (!states)
+            return {};
+
+        const auto raw = states->Get(x, y, z);
+        const auto get = [&](int bx, int by, int bz) -> uint16_t {
+            if (bx >> 4 == x >> 4 && bz >> 4 == z >> 4)
+                return states->Get(bx, by, bz);
+            return level.GetJavaBlock(bx, by, bz).value_or(0);
+        };
+
+        const auto version = static_cast<java::Version>(level.JavaProtocol());
+        if (version == java::Version::Release1122)
+            return physics::java1122::Collision(raw, x, y, z, get);
+
+        if (version == java::Version::Release1201) {
+            if (const auto* piston = states->PistonAt(x, y, z))
+                return physics::java1201::PistonCollision(piston->block);
+
+            const auto state = states->WireState(x, y, z);
+            if (state != UINT16_MAX)
+                return physics::java1201::Collision(state, x, z);
+        }
+
+        auto shape = physics::java189::LegacyCollision(raw, x, y, z, get);
+        if (const auto aimed = level.JavaAimedBounds().of(raw >> 4)) {
+            shape.boxes = {*aimed};
+        }
+        return shape;
+    }
+
+    physics::BlockShape LevelCollision::BedrockShape(bool loaded, uint16_t id, int x, int y, int z) const {
+        if (y < Chunk::MIN_Y || y >= Chunk::MIN_Y + Chunk::HEIGHT)
+            return {};
         if (!loaded) {
             BlockShape solid;
             Add(solid, 0, 0, 0, 1, 1, 1);
@@ -866,20 +890,20 @@ namespace perlin {
             if (n.kind == info.kind || n.full)
                 return true;
             if (info.kind == Kind::Fence) {
-                std::string name = BlockRegistry::Instance().Name(other);
+                const std::string& name = BlockRegistry::Instance().Name(other);
                 return name.ends_with("_fence_gate") || name == "minecraft:fence_gate";
             }
             return false;
         };
 
         bool north, south, west, east, post = true;
-        if (info.kind == Kind::Wall && HasAnyState(id, "wall_connection_type_north")) {
+        if (info.kind == Kind::Wall && FindState(id, "wall_connection_type_north")) {
             north = StateText(id, "wall_connection_type_north", "none") != "none";
             east = StateText(id, "wall_connection_type_east", "none") != "none";
             south = StateText(id, "wall_connection_type_south", "none") != "none";
             west = StateText(id, "wall_connection_type_west", "none") != "none";
             post = State(id, "wall_post_bit", 0) != 0;
-        } else if (info.kind != Kind::Wall && HasAnyState(id, "connection_north")) {
+        } else if (info.kind != Kind::Wall && FindState(id, "connection_north")) {
             north = State(id, "connection_north", 0) != 0;
             east = State(id, "connection_east", 0) != 0;
             south = State(id, "connection_south", 0) != 0;

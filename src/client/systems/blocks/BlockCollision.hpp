@@ -49,6 +49,8 @@ namespace perlin {
             std::vector<physics::Box> selection;
         };
 
+        physics::BlockShape JavaShape(const JavaChunkStates* states, int x, int y, int z) const;
+        physics::BlockShape BedrockShape(bool loaded, uint16_t id, int x, int y, int z) const;
         physics::BlockShape QueryMain(int x, int y, int z) const;
         bool BlockSelection(int x, int y, int z, std::vector<physics::Box>& out) const;
         static const Info& Lookup(uint16_t id, const BlockLibrary* blocks);
