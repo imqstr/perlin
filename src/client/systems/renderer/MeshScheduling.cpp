@@ -16,8 +16,7 @@ namespace perlin {
         const auto t0 = std::chrono::steady_clock::now();
         queue.clear();
         queueHead = 0;
-        const int meshRadius = EffectiveDistance();
-        queueRadius = meshRadius;
+        queueRadius = EffectiveDistance();
         const int camChunkX = static_cast<int>(std::floor(camX / 16.0f)),
                   camChunkZ = static_cast<int>(std::floor(camZ / 16.0f));
         queueCamX = camChunkX;
@@ -25,9 +24,6 @@ namespace perlin {
         queueWakeMs = std::numeric_limits<uint64_t>::max();
         bool hasInFlight = false;
         for (const auto& [pos, request] : wantKey) {
-            // Keep the same one-column prefetch ring Java uses for tracking.
-            if (!InJavaViewDistance(camChunkX, camChunkZ, pos.x, pos.z, meshRadius, 2))
-                continue;
             if (!request.Ready(now)) {
                 queueWakeMs = std::min(queueWakeMs, request.earliest);
                 continue;
