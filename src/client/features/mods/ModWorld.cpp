@@ -471,12 +471,19 @@ namespace perlin {
             index[std::string()] = 0;
             region.cells.reserve(static_cast<size_t>(region.sx) * static_cast<size_t>(region.sy) *
                                  static_cast<size_t>(region.sz));
+            // Neighbours are mostly the same block.
+            int lastId = -1;
+            uint16_t lastIndex = 0;
             for (int y = 0; y < region.sy; y++)
                 for (int z = 0; z < region.sz; z++)
                     for (int x = 0; x < region.sx; x++) {
                         bool loaded = false;
                         const uint16_t id =
                             modLevel->GetBlock(region.x0 + x, region.y0 + y, region.z0 + z, loaded);
+                        if (loaded && id == lastId) {
+                            region.cells.push_back(lastIndex);
+                            continue;
+                        }
                         const std::string& name = loaded ? names.Get(id) : region.palette[0];
                         auto it = index.find(name);
                         if (it == index.end()) {
@@ -486,6 +493,8 @@ namespace perlin {
                             region.palette.push_back(name);
                         }
                         region.cells.push_back(it->second);
+                        lastId = loaded ? id : -1;
+                        lastIndex = it->second;
                     }
             w.write(region);
             return Status::Ok;
