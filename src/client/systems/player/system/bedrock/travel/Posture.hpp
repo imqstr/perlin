@@ -20,8 +20,7 @@ namespace perlin::movement {
 
     // The body is low because the player sneaks or because nothing else fits.
     template <class Actors> bool crouches(const Actors& actors, entt::entity actor) {
-        return (holdsSneak(actors, actor) || actors.template has<ForcedSneak>(actor)) &&
-               !actors.template has<Flying>(actor);
+        return sneaks(actors, actor) || actors.template has<ForcedSneak>(actor);
     }
 
     template <class Actors> bool swims(const Actors& actors, entt::entity actor) {

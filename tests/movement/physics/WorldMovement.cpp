@@ -217,6 +217,30 @@ TEST(WorldPhysics, SneakingFlyersStopAtTheEdge) {
     EXPECT_LT(flyer.z, 1994.7) << "a flyer who does not sneak leaves the block";
 }
 
+TEST(WorldPhysics, FlyersStayLowUnderASlab) {
+    TestWorld slabs;
+    slabs.fn = [](int, int y, int) {
+        BlockShape shape;
+        if (y == 41)
+            shape.boxes.push_back({0, 0.5, 0, 1, 1, 1});
+        return y == 39 ? Full() : shape;
+    };
+    Walker flyer;
+    flyer.x = -6031.11376953125;
+    flyer.y = 40;
+    flyer.z = 4966.3017578125;
+    flyer.onGround = true;
+    Controls in;
+    in.flying = in.creativeFlight = in.forceCrouch = in.flyUp = true;
+    in.flyToggled = true;
+    for (int tick = 0; tick < 4; ++tick) {
+        Step(flyer, in, Traits{}, slabs);
+        in.flyToggled = false;
+        EXPECT_EQ(flyer.x, -6031.11376953125) << "the slab must not push the player away";
+        EXPECT_NEAR(flyer.y, 40.01, 1e-4) << "the head rests against the slab";
+    }
+}
+
 TEST(WorldPhysics, YawTurnsTheMovement) {
     Traits attr;
     TestWorld flat;

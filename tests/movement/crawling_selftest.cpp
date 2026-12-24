@@ -106,8 +106,19 @@ TEST(Crawling, SpinAttackDoesNotCrawl) {
     EXPECT_FALSE(tunnel.crawling()) << "a spin attack does not crawl";
 }
 
-TEST(Crawling, FlyingRidingAndGlidingPreventIt) {
-    checkFlagPrevents<Flying>("a flying player does not crawl");
+TEST(Crawling, LowGapsHoldFlyersDownToo) {
+    Tunnel tunnel;
+    tunnel.actors.emplace<Flying>(tunnel.player);
+    tunnel.tick(Headroom::Sneaking);
+    EXPECT_TRUE(tunnel.sneaking()) << "taking off under a slab does not stand up into it";
+    tunnel.tick(Headroom::Crawling);
+    EXPECT_TRUE(tunnel.crawling());
+    tunnel.tick(Headroom::Standing);
+    EXPECT_FALSE(tunnel.crawling());
+    EXPECT_FALSE(tunnel.sneaking());
+}
+
+TEST(Crawling, RidingAndGlidingPreventIt) {
     checkFlagPrevents<Passenger>("a passenger does not crawl");
     checkFlagPrevents<Gliding>("a gliding player does not crawl");
 }

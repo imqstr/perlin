@@ -242,6 +242,41 @@ TEST(FluidPhysics, StuckAndRestitutionLastOneTick) {
     EXPECT_EQ(state.stuckZ, 0);
 }
 
+TEST(FluidPhysics, TheWebHoldsAFlyerOnTheFirstTickOfTheFlight) {
+    TestWorld web;
+    web.fn = [](int, int, int) {
+        BlockShape shape;
+        shape.web = true;
+        return shape;
+    };
+    Walker state;
+    state.y = 44.520999908447266;
+    state.vy = -0.0784000009298324585;
+    Controls input;
+    input.flying = input.flyToggled = input.creativeFlight = input.flyUp = true;
+    Step(state, input, Traits{}, web);
+    EXPECT_EQ(state.stuckY, 0.05f) << "the web still caught the player who took off";
+    input.flyToggled = false;
+    const double before = state.y, wanted = state.vy + 0.15f;
+    Step(state, input, Traits{}, web);
+    EXPECT_NEAR(state.y - before, wanted * 0.05, 1e-5);
+    EXPECT_EQ(state.vy, 0);
+    EXPECT_EQ(state.stuckY, 0) << "from now on the web lets the flyer go";
+}
+
+TEST(FluidPhysics, ScaffoldingPullsASneakingFlyerDown) {
+    TestWorld empty;
+    empty.fn = [](int, int, int) {
+        return BlockShape{};
+    };
+    Walker state;
+    Controls input;
+    input.flying = input.creativeFlight = true;
+    input.sneak = input.overDescendableBlock = true;
+    Step(state, input, Traits{}, empty);
+    EXPECT_FLOAT_EQ(static_cast<float>(state.y), -0.15f);
+}
+
 TEST(FluidPhysics, LevitationGravityAndSlowFalling) {
     Traits attr;
     TestWorld empty;

@@ -33,9 +33,8 @@ namespace perlin::movement {
         }
     }
 
-    void descendScaffolding(
-        Query<ReadWrite<physics::State>, Read<ScaffoldingContact>, Has<Travelling>, Without<WasFlying>>
-            actors) {
+    void
+    descendScaffolding(Query<ReadWrite<physics::State>, Read<ScaffoldingContact>, Has<Travelling>> actors) {
         for (const auto [actor, state, contact] : actors.each()) {
             if (contact.descending && contact.descendable) {
                 state.vy = -0.15f;

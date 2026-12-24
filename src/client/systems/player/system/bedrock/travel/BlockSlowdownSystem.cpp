@@ -8,7 +8,7 @@ namespace perlin::movement {
     namespace bds = physics::bds;
 
     void getStuckInBlocks(Query<ReadWrite<physics::State>, Read<InsideBlocks>,
-                                Maybe<Creative, Flying, StatusEffects, StuckInBlock>>
+                                Maybe<Creative, StatusEffects, StuckInBlock, WasFlying>>
                               actors,
                           Change<StuckInBlock> stuck) {
         for (const auto [actor, state, inside] : actors.each()) {
@@ -27,7 +27,7 @@ namespace perlin::movement {
             if (inside.berryBush) {
                 bds::AccumulateBlockSlowdown(multiplier, {0.8f, 0.75f, 0.8f}, first);
             }
-            bds::ApplyPlayerSlowdownImmunity(multiplier, first, actors.has<Flying>(actor),
+            bds::ApplyPlayerSlowdownImmunity(multiplier, first, actors.has<WasFlying>(actor),
                                              actors.has<Creative>(actor));
             if (!first) {
                 stuck.remove(actor);

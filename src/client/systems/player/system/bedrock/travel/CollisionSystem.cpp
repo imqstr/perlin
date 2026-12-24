@@ -19,7 +19,8 @@ namespace perlin::movement {
             actors,
         Shared<Terrain> terrain, Change<MoveSweep> sweeps, Change<SeenObstacles> seen) {
         for (const auto [actor, state, request, attributes, ability] : actors.each()) {
-            const bool crouched = crouches(actors, actor) && !actors.has<FlightTravel>(actor);
+            const bool crouched =
+                actors.has<ForcedSneak>(actor) || (sneaks(actors, actor) && !actors.has<FlightTravel>(actor));
             const auto body = physics::BoundingBox(state, crouched);
             const auto* scaffolding = actors.find<ScaffoldingContact>(actor);
             const auto from = physics::PositionOf(state);
