@@ -1002,11 +1002,14 @@ namespace perlin::ui {
     }
 
     void ClearHudElementRects() {
-        DrawnElements().clear();
+        for (auto& [renderer, drawn] : DrawnElements())
+            drawn = {};
     }
 
     void RecordHudElementRect(std::string_view renderer, const SceneBounds& drawn) {
-        DrawnElements()[std::string(renderer)].Add(drawn);
+        auto& elements = DrawnElements();
+        const auto found = elements.find(renderer);
+        (found != elements.end() ? found->second : elements[std::string(renderer)]).Add(drawn);
     }
 
     HudControlRect HudElementRect(std::string_view renderer) {
