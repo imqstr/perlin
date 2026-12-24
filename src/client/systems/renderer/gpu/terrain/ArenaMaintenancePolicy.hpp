@@ -24,7 +24,10 @@ namespace perlin::gpu {
         // Reserve space for a typical shared page once. Only stage the occupied prefix.
         constexpr uint64_t eightMiB = (8ull << 20) / (6 * sizeof(uint32_t));
         const uint64_t spare = pressure ? 0 : std::min<uint64_t>(want, 344064);
-        const uint64_t normal = std::min(reserved, want + spare);
+        uint64_t normal = std::min(reserved, want + spare);
+        // Another growth would write everything again for the last eighth.
+        if (!pressure && reserved - normal <= reserved / 8)
+            normal = reserved;
         return sharedD3D && !pressure ? std::max(normal, std::min(reserved, eightMiB)) : normal;
     }
 

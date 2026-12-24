@@ -167,18 +167,21 @@ namespace perlin::gpu {
              !next.Create(dev, want * 6, sizeof(uint32_t), usage, "terrain quad indices")))
             return false;
         gpu->MarkFreshBuffer(next.Buffer());
+        // Only the occupied part is needed now. The rest follows in small steps.
+        const uint32_t occupied =
+            static_cast<uint32_t>(std::min(uint64_t{want}, std::max(rounded, uint64_t{16384})));
         auto* data = static_cast<uint8_t*>(
-            gpu->StageBuffer(next, 0, static_cast<uint64_t>(want) * 6 * sizeof(uint32_t)));
+            gpu->StageBuffer(next, 0, static_cast<uint64_t>(occupied) * 6 * sizeof(uint32_t)));
         if (!data) {
             gpu->ForgetBuffer(next.Buffer());
             next.Destroy(dev);
             return false;
         }
-        WriteQuadIndices(data, 0, want);
+        WriteQuadIndices(data, 0, occupied);
         if (pattern.Buffer())
             retiredPatterns.push_back({std::move(pattern), 0});
         pattern = std::move(next);
-        patternQuads = want;
+        patternQuads = occupied;
         meshEpoch++;
         return true;
     }

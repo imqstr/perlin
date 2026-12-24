@@ -49,6 +49,9 @@ TEST(StreamingWork, AlignmentAndBatches) {
     static_assert(PatternCapacity(16384, 262144, true, true) == 16384);
     static_assert(PatternCapacity(16384, 262144, false, false) == 32768);
     static_assert(PatternCapacity(400000, 500000, false, true) == 500000);
+    static_assert(PatternCapacity(400000, 800000, false, false) == 800000);
+    static_assert(PatternCapacity(400000, 800000, true, false) == 400000);
+    static_assert(PatternCapacity(262144, 699392, false, false) == 524288);
     static_assert(PatternCapacity(16384, 1000000, false, true) * 24 <= (8ull << 20));
 }
 
