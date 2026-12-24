@@ -202,6 +202,7 @@ namespace perlin::entity {
         host.now = in.time;
         host.partial = in.partialTick;
         host.classic = javaLook;
+        host.bedrock = !rules.java && animations.thirdPerson == PlayerLook::Bedrock;
         host.walkDistance = v.walkDistance;
         if (e.isSelf)
             host.swingDuration = in.ownSwingDuration;

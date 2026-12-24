@@ -17,5 +17,7 @@ namespace perlin::entity {
                            Without<Collected, DroppedItem, Falling, LocalOnly, Self>, Maybe<Projectile>>
                          moving,
                      Change<Interpolation> interpolations);
-    void interpolateTo(entt::registry& world, entt::entity actor, const Interpolation::Target& target);
+    void interpolateTo(entt::registry& world, entt::entity actor, const ActorPose& pose, int steps,
+                       bool turnsAtOnce, bool forceCompletion);
+    void turnTo(entt::registry& world, entt::entity actor, const ActorPose& pose);
 }

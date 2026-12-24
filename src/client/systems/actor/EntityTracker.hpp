@@ -4,6 +4,7 @@
 #include "client/systems/actor/BedrockRiderRotation.hpp"
 #include "client/systems/actor/component/bedrock/Emoting.hpp"
 #include "client/systems/actor/component/shared/AttackAnimation.hpp"
+#include "client/systems/actor/component/bedrock/MobMotion.hpp"
 #include "client/systems/actor/component/shared/CollisionBox.hpp"
 #include "client/systems/actor/component/shared/FlightHistory.hpp"
 #include "client/systems/actor/component/shared/Fuse.hpp"
@@ -212,6 +213,9 @@ namespace perlin::entity {
         inline constexpr Extended Timer1{1ull << 51};
         inline constexpr Extended Timer2{1ull << 52};
         inline constexpr Extended Timer3{1ull << 53};
+        inline constexpr Extended BodyRotationBlocked{1ull << 54};
+        inline constexpr Extended BodyRotationAxisAligned{1ull << 56};
+        inline constexpr Extended BodyRotationFollowsHead{1ull << 60};
     }
 
     struct JavaPassengerSeat {
@@ -303,6 +307,9 @@ namespace perlin::entity {
         bool Has(flag::Extended f) const {
             return (flagsExtended & f.bit) != 0;
         }
+        bool Rides() const {
+            return vehicleUid != 0 || Has(flag::Riding);
+        }
     };
 
     template <class... Components> struct ActorView : Components... {};
@@ -312,7 +319,7 @@ namespace perlin::entity {
         ActorView<CollisionBox, JavaMotion, ProjectileView, Fuse, SquishView, Rowing, Properties, LocalOnly,
                   Emoting, AttackAnimation, FlightHistory, OfferFlower, ShulkerShell, WardenSenses,
                   WitherState, RailRide, BoatStroke, FishSwim, Grazing, HorseTail, Immersion, LieDown,
-                  PandaPose, RaisedArms, SquidSwim, StandUp, VehicleHit, WingFlap, WolfPose>;
+                  PandaPose, RaisedArms, SquidSwim, StandUp, VehicleHit, WingFlap, WolfPose, MobMotion>;
 
     // One actor as rendering and gameplay read it.
     struct Entity : ActorCore, ActorExtras {
@@ -325,10 +332,18 @@ namespace perlin::entity {
         bool javaEdition = false;
         bool ridden = false, riddenByPlayer = false;
         uint64_t tick = 0;
+        bool hasMobMotion = false;
 
         glm::dvec3 InterpolatedPosition(double partialTick) const {
             const glm::dvec3 step = pos - prevPos;
             return glm::dot(step, step) > 144.0 ? pos : prevPos + step * std::clamp(partialTick, 0.0, 1.0);
+        }
+        // The heading of the model in the Bedrock look.
+        float BodyYaw() const {
+            return hasMobMotion ? bodyYaw : yaw;
+        }
+        float PrevBodyYaw() const {
+            return hasMobMotion ? prevBodyYaw : prevYaw;
         }
         bool HiddenByMetadata() const {
             return entity::HiddenByMetadata(flags, scale);
@@ -443,6 +458,8 @@ namespace perlin::entity {
                        const float* yaw, const float* headYaw, bool onGround, bool teleport = false,
                        uint64_t ticks = 0, bool forceCompletion = false);
         void RotateHead(uint64_t rid, float pitch, float headYaw, bool onGround);
+        // The mount the local player steers, once per tick after TickInterpolation.
+        void Drive(uint64_t rid, glm::dvec3 pos, float pitch, float yaw, bool onGround);
         void MoveJava(uint64_t rid, glm::dvec3 position, bool relative, bool hasPosition,
                       std::optional<float> yaw, std::optional<float> pitch, bool onGround);
         void CorrectJavaVehicle(uint64_t rid, glm::dvec3 pos, float yaw, float pitch);

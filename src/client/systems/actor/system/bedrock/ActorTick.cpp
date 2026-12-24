@@ -1,5 +1,6 @@
 #include "client/systems/actor/system/bedrock/ActorTick.hpp"
 
+#include "client/systems/actor/system/bedrock/BodySystem.hpp"
 #include "client/systems/actor/system/bedrock/EmoteSystem.hpp"
 #include "client/systems/actor/system/bedrock/FallingSystem.hpp"
 #include "client/systems/actor/system/bedrock/ProjectileSystem.hpp"
@@ -18,6 +19,8 @@ namespace perlin::entity {
             system<squish>,
             system<tickMobStates>,
             system<interpolate>,
+            system<countHurt>,
+            system<moveBodies>,
             system<stopEmotesOnMovement>,
             system<recordFlight>,
             system<moveDroppedItems>,

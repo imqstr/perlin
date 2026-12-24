@@ -26,6 +26,18 @@ namespace perlin::entity {
             return std::min(c.limbAmount, 1.0f) * (e.Has(flag::Baby) ? 1.5f : 1.0f);
         }
 
+        // Java servers do not say that an actor moves.
+        bool Moving(const QueryContext& c, const Entity& e) {
+            return e.Has(flag::Moving) || (!c.bedrock && c.groundSpeed > 0.1f);
+        }
+
+        // Horses pass how far the neck may turn. Small numbers are the heads of a wither.
+        float HeadYaw(const QueryContext& c, const molang::Args& args) {
+            const float turn = math::WrapDegrees(c.headYaw - c.bodyYaw);
+            const float limit = args.empty() ? 0.0f : static_cast<float>(args[0].n);
+            return limit > 2.0f && c.bedrock ? std::clamp(turn, -limit, limit) : turn;
+        }
+
         int Axis(const molang::Args& a, size_t i = 0) {
             return a.size() > i ? static_cast<int>(a[i].n) : 0;
         }
@@ -106,13 +118,13 @@ namespace perlin::entity {
         case Q::IsAlive:
             return yes(e.health != 0);
         case Q::IsMoving:
-            return yes(e.Has(flag::Moving) || c.groundSpeed > 0.1f);
+            return yes(Moving(c, e));
         case Q::IsFirstPerson:
             return yes(false);
         case Q::HeadXRotation:
             return num(c.pitch);
         case Q::HeadYRotation:
-            return num(math::WrapDegrees(c.headYaw - c.bodyYaw));
+            return num(HeadYaw(c, args));
         case Q::BodyYRotation:
             return num(math::WrapDegrees(c.bodyYaw));
         default:
@@ -421,7 +433,7 @@ namespace perlin::entity {
             if (name == "is_jumping"sv)
                 return yes(!e.onGround && c.verticalSpeed > 0.5f && (c.classic || e.isPlayer));
             if (name == "is_moving"sv)
-                return yes(e.Has(flag::Moving) || c.groundSpeed > 0.1f);
+                return yes(Moving(c, e));
             if (name == "is_first_person"sv)
                 return yes(
                     false); // Deprecated. Packs use variable.is_first_person or context.is_first_person.
@@ -549,7 +561,9 @@ namespace perlin::entity {
                 return num(WatchingEye(c).x);
             if (name == "eye_target_y_rotation"sv)
                 return num(WatchingEye(c).y);
-            if (name == "head_y_rotation"sv || name == "target_y_rotation"sv)
+            if (name == "head_y_rotation"sv)
+                return num(HeadYaw(c, args));
+            if (name == "target_y_rotation"sv)
                 return num(math::WrapDegrees(c.headYaw - c.bodyYaw));
             if (name == "body_y_rotation"sv)
                 return num(math::WrapDegrees(c.bodyYaw));
@@ -569,7 +583,8 @@ namespace perlin::entity {
             if (name == "lie_amount"sv)
                 return num(c.classic ? c.lieAmount : std::lerp(e.prevLying, e.lying, c.partial));
             if (name == "swell_amount"sv)
-                return num(c.swellAmount * 30.0 / 28.0);
+                // A creeper reaches its full size two ticks before it has counted to 30.
+                return num(c.bedrock ? c.swellAmount * 30.0 / 28.0 : c.swellAmount);
             if (name == "standing_scale"sv)
                 return num(c.classic ? 90.0 / 63.0 - (90.0 / 63.0 - 1.0) * c.standAmount
                                      : std::pow(std::lerp(e.prevStanding, e.standing, c.partial) / 6.0, 2.0));

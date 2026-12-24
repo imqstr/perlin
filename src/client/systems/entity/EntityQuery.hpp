@@ -23,6 +23,8 @@ namespace perlin::entity {
         float cameraYaw = 0, cameraPitch = 0;
         bool firstPerson = false;
         bool classic = false;
+        // A Bedrock server and the Bedrock look.
+        bool bedrock = false;
         bool onScreen = true;
         double timeOfDay = 0.0;
         double day = 0.0;

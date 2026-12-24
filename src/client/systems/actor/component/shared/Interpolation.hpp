@@ -6,7 +6,7 @@
 namespace perlin::entity {
     struct Interpolation {
         struct Target : ActorPose {
-            int steps = 0;
+            int steps = 0, turnSteps = 0;
             bool forceCompletion = false;
         };
         Target target;

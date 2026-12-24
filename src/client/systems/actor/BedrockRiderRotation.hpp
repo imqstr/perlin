@@ -1,6 +1,6 @@
 #pragma once
 
-#include "util/Angles.hpp"
+#include "client/systems/actor/BodyYaw.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -19,8 +19,10 @@ namespace perlin::entity {
                 seatYawOffset = update.seatYawOffset;
         }
 
-        float BodyYaw(float mountYaw, float headYaw) const {
-            return locked.value_or(false) ? math::WrapDegrees(mountYaw + seatYawOffset.value_or(0)) : headYaw;
+        float BodyYaw(float mountYaw, float headYaw, bool mob = false) const {
+            if (locked.value_or(false))
+                return math::WrapDegrees(mountYaw + seatYawOffset.value_or(0));
+            return mob ? BodyWithinReach(mountYaw, headYaw, 85.0f) : headYaw;
         }
 
         float ViewYaw(float mountYaw, float viewYaw, float mountTurn) const {

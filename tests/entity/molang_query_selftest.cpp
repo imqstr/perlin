@@ -124,6 +124,63 @@ TEST(MolangQuery, ReadsTheEntityState) {
     EXPECT_EQ(eval("q.item_remaining_use_duration(10)"), 0) << "clamp exhausted item use";
 }
 
+TEST(MolangQuery, HorsesLimitTheTurnOfTheNeck) {
+    Entity e;
+    FastHost host;
+    host.e = &e;
+    host.bedrock = true;
+    host.bodyYaw = 170;
+    host.headYaw = -130;
+    molang::Scope scope;
+    scope.host = &host;
+    scope.cacheQueries = true;
+    const auto eval = [&](const char* text) {
+        return molang::Expr::Parse(text)->Number(scope);
+    };
+    EXPECT_EQ(eval("q.head_y_rotation"), 60);
+    EXPECT_EQ(eval("q.head_y_rotation(20)"), 20);
+    EXPECT_EQ(eval("q.head_y_rotation(0)"), 60);
+    EXPECT_EQ(eval("q.target_y_rotation"), 60);
+    host.headYaw = 110;
+    scope.queryCache.clear();
+    EXPECT_EQ(eval("q.head_y_rotation(20)"), -20);
+}
+
+TEST(MolangQuery, TheServerSaysWhoMoves) {
+    Entity e;
+    SlowHost host;
+    host.e = &e;
+    host.groundSpeed = 3;
+    host.bedrock = true;
+    Value value;
+    ASSERT_TRUE(host.Query("is_moving", {}, value));
+    EXPECT_EQ(value.n, 0) << "a falling mob does not walk";
+    e.flags = entity::flag::Moving;
+    ASSERT_TRUE(host.Query("is_moving", {}, value));
+    EXPECT_EQ(value.n, 1);
+    e.flags = 0;
+    host.bedrock = false;
+    ASSERT_TRUE(host.Query("is_moving", {}, value));
+    EXPECT_EQ(value.n, 1);
+}
+
+TEST(MolangQuery, CreepersSwellInTwentyEightTicks) {
+    Entity e;
+    SlowHost host;
+    host.e = &e;
+    host.bedrock = true;
+    Value value;
+    for (int tick = 0; tick <= 30; ++tick) {
+        host.swellAmount = static_cast<float>(tick) / 30.0f;
+        ASSERT_TRUE(host.Query("swell_amount", {}, value));
+        EXPECT_NEAR(value.n, tick / 28.0, 1e-6);
+    }
+    host.bedrock = false;
+    host.swellAmount = 1.0f;
+    ASSERT_TRUE(host.Query("swell_amount", {}, value));
+    EXPECT_EQ(value.n, 1.0);
+}
+
 TEST(MolangQuery, FastPathMatchesTheStringPath) {
     std::mt19937 rng(42);
     const char* names[] = {"anim_time",       "life_time",           "modified_distance_moved",

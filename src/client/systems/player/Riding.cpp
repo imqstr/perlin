@@ -116,8 +116,7 @@ namespace perlin {
     void LocalPlayer::ShowVehicle(GameSession& session) {
         if (const auto driven = Vehicle()) {
             const auto& pose = driven->pose;
-            session.Entities().Move(driven->runtimeId, pose.position, pose.pitch, pose.yaw, pose.yaw,
-                                    pose.onGround);
+            session.Entities().Drive(driven->runtimeId, pose.position, pose.pitch, pose.yaw, pose.onGround);
         }
     }
 
@@ -157,7 +156,9 @@ namespace perlin {
             const LevelCollision world(session.NetLevel(), blocksPtr);
             const physics::LidWorld lidded(world, session.NetLevel().ShulkerLids());
             if (vehicle::correct(vehicles, correction, lidded)) {
-                ShowVehicle(session);
+                const Driven driven = *Vehicle();
+                session.Entities().Move(driven.runtimeId, driven.pose.position, driven.pose.pitch,
+                                        driven.pose.yaw, driven.pose.yaw, driven.pose.onGround);
             }
         }
     }

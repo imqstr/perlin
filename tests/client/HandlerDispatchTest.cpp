@@ -1,5 +1,6 @@
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/actor/EntityMotion.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
 #include "client/systems/multiplayer/InventorySlots.hpp"
@@ -142,6 +143,30 @@ namespace {
         actors = {boat, actor};
         renderer.ResolveSeats(actors, false);
         EXPECT_EQ(actors[1].yaw, boat.yaw) << "the classic boat pose uses the existing heading";
+
+        entity::EntityTracker stable;
+        stable.AddEntity(3, 3, "minecraft:horse", {4, 64, 4}, 0, 30, 30, 0, 1, 0, 0, 0);
+        entity::Entity horse, jockey;
+        EXPECT_TRUE(stable.Find(3, horse));
+        horse.bodyYaw = 30;
+        horse.prevBodyYaw = 10;
+        horse.yaw = horse.prevYaw = 90;
+        jockey.type = "minecraft:player";
+        jockey.isPlayer = true;
+        jockey.vehicleUid = 3;
+        jockey.headYaw = jockey.prevHeadYaw = 40;
+        jockey.riderSeatOffset = std::array{0.0f, 2.0f, 1.0f};
+        actors = {horse, jockey};
+        renderer.ResolveSeats(actors, true);
+        EXPECT_FLOAT_EQ(actors[1].yaw, 30) << "a rider sits the way the horse walks and only turns the head";
+        EXPECT_FLOAT_EQ(actors[1].prevYaw, 10);
+        EXPECT_LT(glm::distance(actors[1].pos,
+                                entity::motion::BedrockPlayerSeat(horse.pos, 30, *jockey.riderSeatOffset)),
+                  1e-6)
+            << "the seat turns with the drawn horse";
+        actors = {horse, jockey};
+        renderer.ResolveSeats(actors, false);
+        EXPECT_EQ(actors[1].pos, renderer.SeatPosition(horse)) << "the classic look keeps its seat";
 
         SetEntityLinkPacket dismount;
         dismount.link = link;
@@ -1271,6 +1296,8 @@ namespace perlin::test {
         head.yaw = 150;
         head.headYaw = 65;
         Inject(session, head);
+        for (int tick = 0; tick < 3; ++tick)
+            session.Entities().TickInterpolation();
         perlin::entity::Entity remote;
         EXPECT_TRUE(session.Entities().Find(8, remote))
             << "OnlyHeadRot does not move a remote player or replace its body yaw";

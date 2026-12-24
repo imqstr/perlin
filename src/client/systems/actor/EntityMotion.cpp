@@ -8,6 +8,7 @@
 #include "client/systems/actor/component/shared/Interpolation.hpp"
 #include "client/systems/actor/component/shared/Projectile.hpp"
 #include "client/systems/actor/component/shared/ServerPose.hpp"
+#include "client/systems/actor/system/bedrock/BodySystem.hpp"
 #include "client/systems/actor/system/shared/DroppedItemSystem.hpp"
 #include "client/systems/actor/system/shared/FallingMotion.hpp"
 #include "client/systems/actor/system/shared/InterpolationSystem.hpp"
@@ -70,7 +71,8 @@ namespace perlin::entity {
                 previous.set(next);
             } else {
                 const int steps = ticks >= 4 ? static_cast<int>(std::min<uint64_t>(ticks, 1000)) : 3;
-                interpolateTo(world, actor, {next, steps, forceCompletion});
+                const bool mob = world.get<Actor>(actor).isPlayer || world.all_of<MobMotion>(actor);
+                interpolateTo(world, actor, next, steps, mob, forceCompletion);
             }
         }
     }
@@ -301,17 +303,31 @@ namespace perlin::entity {
         const auto actor = actors->find(rid);
         if (actor == entt::null)
             return;
-        auto& transform = actors->world.get<Transform>(actor);
-        auto& previous = actors->world.get<PreviousTransform>(actor);
-        previous.prevPitch = transform.pitch;
-        previous.prevHeadYaw = transform.headYaw;
-        transform.pitch = motion::SignedPitch(pitch);
-        actors->eachPose(actor, [&](ActorPose& pose) {
-            pose.pitch = transform.pitch;
-        });
-        actors->turnHead(actor, headYaw);
+        auto& world = actors->world;
+        auto& server = world.get_or_emplace<ServerPose>(actor, world.get<Transform>(actor));
+        server.pitch = motion::SignedPitch(pitch);
+        server.headYaw = headYaw;
+        turnTo(world, actor, server);
         actors->set<OnGround>(actor, onGround);
-        ++actors->world.get<MoveSerial>(actor).moveSerial;
+        ++world.get<MoveSerial>(actor).moveSerial;
+    }
+
+    void EntityTracker::Drive(uint64_t rid, glm::dvec3 pos, float pitch, float yaw, bool onGround) {
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
+            return;
+        auto& world = actors->world;
+        const ActorPose pose{pos, motion::SignedPitch(pitch), yaw, yaw};
+        world.get<Transform>(actor) = {pose};
+        world.emplace_or_replace<ServerPose>(actor, pose);
+        world.remove<Interpolation>(actor);
+        world.emplace_or_replace<Driven>(actor);
+        actors->set<OnGround>(actor, onGround);
+        if (world.all_of<MobMotion>(actor))
+            moveBody(world.get<Actor>(actor), pose, world.get<PreviousTransform>(actor),
+                     world.all_of<HurtTime>(actor), world.get<MobMotion>(actor),
+                     world.get<BodyControl>(actor));
+        ++world.get<MoveSerial>(actor).moveSerial;
     }
 
     std::optional<glm::dvec3> EntityTracker::ServerPosition(uint64_t rid) const {

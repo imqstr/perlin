@@ -120,6 +120,8 @@ namespace perlin::entity {
             const ActorLook& look = LookOf(e);
             const ActorLook& vehicle = LookOf(v);
             const bool nativeRider = nativePlayers && e.isPlayer && look.nativeActions;
+            const float mountYaw = nativePlayers ? v.BodyYaw() : v.yaw;
+            const float prevMountYaw = nativePlayers ? v.PrevBodyYaw() : v.prevYaw;
 
             float turn = 0;
             if (e.javaSeat && (vehicle.mount == Mount::Boat || vehicle.mount == Mount::ChestBoat)) {
@@ -154,15 +156,19 @@ namespace perlin::entity {
                 e.prevPos = v.prevPos + offset;
             } else if (nativeRider) {
                 e.riderRootYOffset = bedrock::RiderRootYOffset(v.type);
-                e.yaw = e.riderRotation.BodyYaw(v.yaw, e.headYaw);
-                e.prevYaw = e.riderRotation.BodyYaw(v.prevYaw, e.prevHeadYaw);
+                e.yaw = e.riderRotation.BodyYaw(mountYaw, e.headYaw, v.hasMobMotion);
+                e.prevYaw = e.riderRotation.BodyYaw(prevMountYaw, e.prevHeadYaw, v.hasMobMotion);
                 if (e.riderSeatOffset) {
-                    e.pos = motion::BedrockPlayerSeat(v.pos, v.yaw, *e.riderSeatOffset);
-                    e.prevPos = motion::BedrockPlayerSeat(v.prevPos, v.prevYaw, *e.riderSeatOffset);
+                    e.pos = motion::BedrockPlayerSeat(v.pos, mountYaw, *e.riderSeatOffset);
+                    e.prevPos = motion::BedrockPlayerSeat(v.prevPos, prevMountYaw, *e.riderSeatOffset);
                 }
             } else {
-                e.pos = SeatPosition(v, e.isPlayer, v.pos, v.yaw);
-                e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, v.prevYaw);
+                e.pos = SeatPosition(v, e.isPlayer, v.pos, mountYaw);
+                e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, prevMountYaw);
+                if (e.hasMobMotion && v.hasMobMotion) {
+                    e.bodyYaw = BodyWithinReach(v.bodyYaw, e.headYaw, 85.0f);
+                    e.prevBodyYaw = BodyWithinReach(v.prevBodyYaw, e.prevHeadYaw, 85.0f);
+                }
             }
 
             e.flags |= flag::Riding;

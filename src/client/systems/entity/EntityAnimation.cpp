@@ -142,6 +142,7 @@ namespace perlin::entity {
         const AnimationRules& rules = animations.For(e);
         const PlayerLook look = animations.thirdPerson;
         const bool buffered = !e.isSelf;
+        const bool bedrockMob = e.hasMobMotion && look == PlayerLook::Bedrock;
         const double follow = e.isSelf ? 1.0 : 1.0 - std::exp(-static_cast<double>(dt) / 0.06);
         v.lastPos = v.pos;
         const float prevYaw = v.yaw;
@@ -157,8 +158,12 @@ namespace perlin::entity {
             v.yaw = railed ? mix(e.prevRailYaw, e.railYaw) : mix(e.prevYaw, e.yaw);
             v.headYaw = mix(e.prevHeadYaw, e.headYaw);
             v.pitch = mix(e.prevPitch, e.pitch);
-            if (dt > 0.0f)
+            if (bedrockMob) {
+                v.yaw = e.BodyYawAt(in.partialTick);
+                v.yawSpeed = e.BodyTurn() * 20.0f;
+            } else if (dt > 0.0f) {
                 v.yawSpeed = math::WrapDegrees(v.yaw - prevYaw) / dt;
+            }
         } else {
             v.pos = glm::length(d) > 24.0 ? e.pos : v.pos + d * follow;
             const auto turn = [&](float cur, float target) {
@@ -318,6 +323,10 @@ namespace perlin::entity {
             }
             v.limbAmount = v.limbSpdPrev + (v.limbSpd - v.limbSpdPrev) * p;
             v.limbSwing = v.limbPosPrev + (v.limbPos - v.limbPosPrev) * p;
+            if (bedrockMob) {
+                v.limbAmount = e.WalkSpeedAt(in.partialTick);
+                v.limbSwing = e.WalkDistanceAt(in.partialTick);
+            }
             const double pd = static_cast<double>(p);
             const glm::dvec3 cl = v.cloakPrev + (v.cloak - v.cloakPrev) * pd;
             const glm::dvec3 ps = v.tickPosPrev + (v.tickPos - v.tickPosPrev) * pd;

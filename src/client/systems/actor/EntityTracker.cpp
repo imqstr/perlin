@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cmath>
 #include "client/systems/actor/ActorRegistry.hpp"
+#include "client/systems/actor/MobTypes.hpp"
+#include "client/systems/actor/system/bedrock/BodySystem.hpp"
 #include "client/systems/actor/component/shared/Projectile.hpp"
 #include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/actor/SpearTiming.hpp"
@@ -209,8 +211,13 @@ namespace perlin::entity {
         e.variant = variant;
         e.markVariant = markVariant;
         e.color = color;
-        if (!javaEdition)
+        if (!javaEdition) {
             actors->settleTnt(actor);
+            if (TurnsItsBody(type)) {
+                world.emplace_or_replace<MobMotion>(actor, MobMotion{.bodyYaw = yaw, .prevBodyYaw = yaw});
+                world.emplace_or_replace<BodyControl>(actor, HurriesWhile(type));
+            }
+        }
         ++world.get<MoveSerial>(actor).moveSerial;
         actors->revive(actor);
         actors->byUnique[uid] = rid;
@@ -576,8 +583,12 @@ namespace perlin::entity {
     }
 
     void EntityTracker::Hurt(uint64_t rid) {
-        if (auto* entity = FindActor(rid))
-            entity->hurtSerial++;
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
+            return;
+        actors->world.get<Actor>(actor).hurtSerial++;
+        if (actors->world.all_of<MobMotion>(actor))
+            actors->world.emplace_or_replace<HurtTime>(actor);
     }
 
     void EntityTracker::Swing(uint64_t rid, std::optional<bool> offhand) {

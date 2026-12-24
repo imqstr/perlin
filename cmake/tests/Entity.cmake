@@ -5,6 +5,7 @@ perlin_test_program(perlin_entity_tests SOURCES
     tests/entity/actor_lerp_selftest.cpp
     tests/entity/actor_lifecycle_selftest.cpp
     tests/entity/actor_look_selftest.cpp
+    tests/entity/actor_motion_selftest.cpp
     tests/entity/parallel_snapshot_selftest.cpp
     tests/entity/projectile_motion_selftest.cpp
     tests/entity/entity_visibility_selftest.cpp

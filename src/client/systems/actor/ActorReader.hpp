@@ -34,6 +34,7 @@ namespace perlin::entity {
             out.javaEdition = column<JavaMotion>().contains(actor);
             out.ridden = out.riddenByPlayer = false;
             out.tick = clock.ticks;
+            out.hasMobMotion = column<MobMotion>().contains(actor);
             out.localOnly = column<LocalOnly>().contains(actor);
         }
 

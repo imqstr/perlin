@@ -167,16 +167,20 @@ TEST(ActorLerp, HeadTurnsDoNotMoveTheBody) {
     EXPECT_EQ(head.pos, before.pos);
     EXPECT_EQ(head.prevPos, before.prevPos);
     EXPECT_EQ(head.yaw, before.yaw);
-    EXPECT_EQ(head.pitch, 10);
-    EXPECT_EQ(head.headYaw, 135);
+    EXPECT_EQ(head.headYaw, before.headYaw) << "the head turns there in three ticks";
     EXPECT_FALSE(head.onGround);
+    float turned = before.headYaw;
     for (int tick = 0; tick < 9; ++tick) {
         t.TickInterpolation();
         const Entity rotated = Get(t, 1), control = Get(t, 2);
         EXPECT_EQ(rotated.pos, control.pos);
         EXPECT_EQ(rotated.yaw, control.yaw);
-        EXPECT_EQ(rotated.pitch, 10);
-        EXPECT_EQ(rotated.headYaw, 135);
+        EXPECT_GE(rotated.headYaw, turned);
+        turned = rotated.headYaw;
+        if (tick >= 2) {
+            EXPECT_EQ(rotated.pitch, 10);
+            EXPECT_EQ(rotated.headYaw, 135);
+        }
     }
 }
 
