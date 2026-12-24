@@ -26,9 +26,10 @@ namespace perlin::server::stackrequest {
                 return station->kind == openKind ? std::optional(station->result) : std::nullopt;
             if (recipe.block != "crafting_table" || openKind == container::Workbench)
                 return Slot::CraftingOutput;
-            const bool small =
+            const bool fitsPlayerGrid =
                 recipe.shaped ? recipe.width <= 2 && recipe.height <= 2 : recipe.input.size() <= 4;
-            return openKind == container::None && small ? std::optional(Slot::CraftingOutput) : std::nullopt;
+            return openKind == container::None && fitsPlayerGrid ? std::optional(Slot::CraftingOutput)
+                                                                 : std::nullopt;
         }
     }
 
