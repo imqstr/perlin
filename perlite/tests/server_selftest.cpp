@@ -121,19 +121,6 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     CHECK(used <= payload.size());
 }
 
-static void TestFragments() {
-    const std::vector<uint8_t> data(kFragmentSize * 2 + 10, 0xAB);
-    const auto parts = SplitFragments(data.data(), data.size());
-    CHECK(parts.size() == 3 && parts[0][0] == 2 && parts[1][0] == 1 && parts[2][0] == 0);
-    FragmentAssembler asm_;
-    std::vector<uint8_t> out;
-    CHECK(!asm_.Push(parts[0].data(), parts[0].size(), out));
-    CHECK(!asm_.Push(parts[1].data(), parts[1].size(), out));
-    CHECK(asm_.Push(parts[2].data(), parts[2].size(), out));
-    CHECK(out == data);
-    CHECK(SplitFragments(data.data(), 0).empty());
-}
-
 static void TestConfig() {
     const std::string path = (std::filesystem::temp_directory_path() / "perlite_server_cfg.json").string();
     ServerConfig c;
@@ -756,7 +743,6 @@ int main(int argc, char** argv) {
     TestLoot();
     TestFlatGeneration();
     TestChunkEncodingDecodesWithClientCodec();
-    TestFragments();
     TestConfig();
     TestProperties();
     TestAccessFiles();

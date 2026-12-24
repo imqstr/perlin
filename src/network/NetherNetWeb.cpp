@@ -313,7 +313,7 @@ namespace perlin {
             Disconnect();
             return false;
         }
-        impl->fragmentSize = std::min(kFragmentSize, static_cast<size_t>(maxMessage - 1));
+        impl->fragmentSize = nethernet::FragmentSizeFor(static_cast<size_t>(maxMessage));
         connected = true;
         if (perlin_nn_js_state(generation) != kOpen) {
             lastError = "WebRTC channel closed during startup: " + JsError(generation);
@@ -343,25 +343,19 @@ namespace perlin {
 
     static bool SendFramed(uint32_t generation, size_t fragmentSize, bool reliable,
                            const std::vector<uint8_t>& data) {
-        if (data.empty())
-            return true;
-        const size_t fragments = (data.size() - 1) / fragmentSize + 1;
-        if (fragments > 256 || (!reliable && fragments != 1))
+        if (!reliable && data.size() > fragmentSize)
             return false;
         std::vector<uint8_t> message;
         message.reserve(std::min(data.size(), fragmentSize) + 1);
-        for (size_t i = 0; i < fragments; ++i) {
-            const size_t offset = i * fragmentSize;
-            const size_t len = std::min(fragmentSize, data.size() - offset);
-            message.resize(len + 1);
-            message[0] = static_cast<uint8_t>(fragments - 1 - i);
-            std::memcpy(message.data() + 1, data.data() + offset, len);
+        bool sent = true;
+        const auto send = [&](uint8_t remaining, std::span<const uint8_t> payload) {
+            message.assign(1, remaining);
+            message.insert(message.end(), payload.begin(), payload.end());
             // The synchronous JS proxy consumes the buffer before it returns.
-            if (!perlin_nn_js_send(generation, message.data(), static_cast<int>(message.size()),
-                                   reliable ? 1 : 0))
-                return false;
-        }
-        return true;
+            sent = sent && perlin_nn_js_send(generation, message.data(), static_cast<int>(message.size()),
+                                             reliable ? 1 : 0);
+        };
+        return nethernet::SendFragments(data, fragmentSize, send) && sent;
     }
 
     bool NetherNet::SendReliable(const std::vector<uint8_t>& data) {

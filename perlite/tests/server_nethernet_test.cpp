@@ -6,9 +6,12 @@
 #include "network/bedrock/BatchCodec.hpp"
 
 #include "protocol/Packets.hpp"
+#include "protocol/Version.hpp"
 
 #include "support/MiniHttp.hpp"
-#include "network/nethernet/LanDiscovery.hpp"
+#include "network/LanDiscoveryWire.hpp"
+#include "network/NetherNetFraming.hpp"
+#include "network/PeerChannel.hpp"
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -29,6 +32,7 @@
 
 #include <atomic>
 #include <set>
+#include <span>
 #include <sstream>
 #include <chrono>
 #include <mutex>
@@ -184,7 +188,7 @@ namespace {
 }
 
 namespace {
-    namespace lan = perlin::server::nethernet::lan;
+    namespace lan = perlin::lan::wire;
 
     // A stand-in for a Bedrock client on the LAN: broadcasts discovery and signals over UDP 7551.
     struct LanClient {
@@ -213,7 +217,7 @@ namespace {
         std::set<std::string> seen;
         uint64_t id = 0x1122334455667788ull;
         uint64_t server = 0;
-        std::string serverData;
+        lan::ServerData serverData;
         sockaddr_in replyTo{};
         bool haveReplyTo = false;
         // sharePort: bind port 7551 as well, like a game running on the server's machine.
@@ -244,71 +248,66 @@ namespace {
         ~LanClient() {
             CloseSocket(sock);
         }
-        void Send(uint16_t type, const std::string& body) {
-            const std::string d = lan::Encode(type, id, body);
+        void Send(lan::Packet packet) {
+            packet.sender = id;
+            const auto d = lan::Encode(packet);
             sockaddr_in to{};
             to.sin_family = AF_INET;
             to.sin_port = htons(lan::kPort);
             to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-            if (type == lan::kMessage && haveReplyTo)
+            if (packet.kind == lan::Message && haveReplyTo)
                 to = replyTo; // signals go back to where the server's response came from
-            ::sendto(sock, d.data(), static_cast<int>(d.size()), 0, reinterpret_cast<sockaddr*>(&to),
-                     sizeof(to));
+            ::sendto(sock, reinterpret_cast<const char*>(d.data()), static_cast<int>(d.size()), 0,
+                     reinterpret_cast<sockaddr*>(&to), sizeof(to));
         }
         void Signal(const std::string& text) {
-            Send(lan::kMessage, lan::MessageBody(server, text));
+            Send({.kind = lan::Message, .recipient = server, .text = text});
         }
         // Next packet from the server, or false after timeoutMs.
-        bool Receive(uint16_t& type, std::string& body, int timeoutMs) {
-            std::string buf(65536, '\0');
+        bool Receive(lan::Packet& packet, int timeoutMs) {
+            std::vector<uint8_t> buf(65536);
             const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
             while (std::chrono::steady_clock::now() < end) {
                 if (Poll(sock, 50) <= 0)
                     continue;
                 sockaddr_in from{};
                 socklen_t fromLen = sizeof(from);
-                const int n = static_cast<int>(::recvfrom(sock, buf.data(), static_cast<int>(buf.size()), 0,
+                const int n = static_cast<int>(::recvfrom(sock, reinterpret_cast<char*>(buf.data()),
+                                                          static_cast<int>(buf.size()), 0,
                                                           reinterpret_cast<sockaddr*>(&from), &fromLen));
-                uint64_t sender = 0;
-                if (n > 0 && lan::Decode(buf.substr(0, static_cast<size_t>(n)), type, sender, body) &&
-                    sender != id) {
-                    if (type == lan::kMessage) {
-                        uint64_t recipient = 0;
-                        std::string text;
-                        if (!lan::ParseMessageBody(body, recipient, text) || recipient != id)
-                            continue;
-                        // The server may send a message twice (unicast and broadcast); take it once.
-                        if (!seen.insert(text).second)
-                            continue;
-                    }
-                    if (type == lan::kResponse) {
+                if (n > 0 && lan::Decode(std::span(buf).first(static_cast<size_t>(n)), packet) &&
+                    packet.sender != id) {
+                    // The server may send a message twice (unicast and broadcast); take it once.
+                    if (packet.kind == lan::Message &&
+                        (packet.recipient != id || !seen.insert(packet.text).second))
+                        continue;
+                    if (packet.kind == lan::Response) {
                         replyTo = from;
                         haveReplyTo = true;
                     }
-                    server = sender;
+                    server = packet.sender;
                     return true;
                 }
             }
             return false;
         }
         bool Discover() {
-            Send(lan::kRequest, {});
+            Send({.kind = lan::Request});
             if (shared) {
                 // The game broadcasts its search. On a shared port a unicast copy may even come
                 // back to our own socket (Linux spreads unicast over SO_REUSEPORT sockets).
-                const std::string d = lan::Encode(lan::kRequest, id, {});
+                const auto d = lan::Encode({.kind = lan::Request, .sender = id});
                 sockaddr_in to{};
                 to.sin_family = AF_INET;
                 to.sin_port = htons(lan::kPort);
                 to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-                ::sendto(sock, d.data(), static_cast<int>(d.size()), 0, reinterpret_cast<sockaddr*>(&to),
-                         sizeof(to));
+                ::sendto(sock, reinterpret_cast<const char*>(d.data()), static_cast<int>(d.size()), 0,
+                         reinterpret_cast<sockaddr*>(&to), sizeof(to));
             }
-            uint16_t type = 0;
-            std::string body;
-            while (Receive(type, body, 2000))
-                if (type == lan::kResponse)
-                    return lan::ParseResponseBody(body, serverData);
+            lan::Packet packet;
+            while (Receive(packet, 2000))
+                if (packet.kind == lan::Response)
+                    return lan::ParseServerData(packet.advertisement, serverData);
             return false;
         }
     };
@@ -432,15 +431,11 @@ namespace {
             for (const auto& c : lines)
                 client.Signal("CANDIDATEADD " + conn + " " + c);
             bool answered = false;
-            uint16_t type = 0;
-            std::string body;
+            lan::Packet packet;
             for (int i = 0; i < 100 && !open; i++) {
-                if (!client.Receive(type, body, 100) || type != lan::kMessage)
+                if (!client.Receive(packet, 100) || packet.kind != lan::Message)
                     continue;
-                uint64_t to = 0;
-                std::string text;
-                if (!lan::ParseMessageBody(body, to, text) || to != client.id)
-                    continue;
+                const std::string& text = packet.text;
                 if (text.starts_with("CONNECTRESPONSE " + conn + " ")) {
                     const std::string sdp = text.substr(17 + conn.size());
                     // LAN answers carry no identity line, like the offers.
@@ -489,9 +484,11 @@ namespace {
         }
 
         const auto send = [&](const std::vector<uint8_t>& wire) {
-            for (const auto& p : SplitFragments(wire.data(), wire.size()))
-                reliable->send(rtc::binary(reinterpret_cast<const std::byte*>(p.data()),
-                                           reinterpret_cast<const std::byte*>(p.data()) + p.size()));
+            perlin::nethernet::SendFragments(wire, perlin::nethernet::kFragmentSize,
+                                             [&](uint8_t remaining, std::span<const uint8_t> payload) {
+                                                 reliable->send(
+                                                     perlin::nethernet::PeerMessage(remaining, payload));
+                                             });
         };
 
         std::vector<std::pair<uint32_t, std::vector<uint8_t>>> packets;
@@ -499,7 +496,7 @@ namespace {
             for (int i = 0; i < tries; i++) {
                 {
                     std::lock_guard lock(mutex);
-                    for (const auto& wire : messages) {
+                    for (auto& wire : messages) {
                         const auto offset = codec.Open(wire, nullptr);
                         if (!offset)
                             continue;
@@ -596,41 +593,6 @@ int main() {
         sctp.sendBufferSize = 64 * 1024;
         rtc::SetSctpSettings(sctp);
     }
-    {
-        // Byte-for-byte the ServerData df-mc/go-nethernet expects (server_data_test.go).
-        lan::ServerData d;
-        d.serverName = "server";
-        d.protocol = 2181;
-        d.version = "1.26.50";
-        d.levelName = "world";
-        d.gameType = 2;
-        d.playerCount = 1;
-        d.maxPlayerCount = 8;
-        d.hardcore = true;
-        d.acceptsOnlineAuth = true;
-        d.acceptsSelfSignedAuth = true;
-        d.nonce = "nonce";
-        d.connectionType = 4;
-        static const char kWant[] = "\x07\x06server\x8a\x22\x07"
-                                    "1.26.50\x05world\x02\x10\x04\x00\x01\x01\x01\x05nonce\x08";
-        const std::string want(kWant, sizeof(kWant) - 1);
-        CHECK(want.size() == 38);
-        CHECK(lan::EncodeServerData(d) == want);
-        lan::ServerData back;
-        CHECK(lan::DecodeServerData(want, back) && back.serverName == "server" && back.protocol == 2181 &&
-              back.gameType == 2 && back.maxPlayerCount == 8 && back.nonce == "nonce");
-        uint16_t type = 0;
-        uint64_t sender = 0;
-        std::string body;
-        const std::string wire = lan::Encode(lan::kMessage, 77, lan::MessageBody(5, std::string(3000, 'x')));
-        CHECK(lan::Decode(wire, type, sender, body) && type == lan::kMessage && sender == 77);
-        uint64_t to = 0;
-        std::string text;
-        CHECK(lan::ParseMessageBody(body, to, text) && to == 5 && text.size() == 3000);
-        std::string tampered = wire;
-        tampered[40] ^= 1;
-        CHECK(!lan::Decode(tampered, type, sender, body));
-    }
     constexpr uint16_t kPort = 19333;
     ServerConfig config;
     config.port = kPort;
@@ -672,10 +634,10 @@ int main() {
         // LAN: the world is advertised on 7551 and joinable through UDP signalling alone.
         LanClient finder;
         CHECK(finder.Discover());
-        lan::ServerData d;
-        CHECK(lan::DecodeServerData(finder.serverData, d));
-        CHECK(d.serverName == config.name && d.protocol == 2259 && d.version == "1.26.70");
-        CHECK(d.connectionType == 4 && d.maxPlayerCount == config.maxPlayers && d.acceptsSelfSignedAuth);
+        const lan::ServerData& d = finder.serverData;
+        CHECK(d.name == config.name && d.protocol == perlin::kBedrockProtocol &&
+              d.version == perlin::kBedrockVersion);
+        CHECK(d.maxPlayers == config.maxPlayers && d.selfSignedAuth);
         const Outcome viaLan =
             JoinOver(kPort, guest.Identity(guest.Chain(false), 2), guest.ClientToken(), nullptr, true, true);
         CHECK(viaLan.connected && viaLan.loginSuccess && viaLan.spawned);

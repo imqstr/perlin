@@ -30,12 +30,19 @@ namespace perlin::nethernet {
         return clean;
     }
 
-    std::optional<Signal> ParseSignal(std::string_view text, std::string_view connectionId) {
+    std::optional<Signal> ParseSignal(std::string_view text) {
         const size_t a = text.find(' ');
         const size_t b = a == std::string_view::npos ? a : text.find(' ', a + 1);
-        if (b == std::string_view::npos || text.substr(a + 1, b - a - 1) != connectionId)
+        if (b == std::string_view::npos)
             return std::nullopt;
-        return Signal{std::string(text.substr(0, a)), std::string(text.substr(b + 1))};
+        return Signal{std::string(text.substr(0, a)), std::string(text.substr(b + 1)),
+                      std::string(text.substr(a + 1, b - a - 1))};
+    }
+
+    std::string SignalText(std::string_view command, std::string_view connection, std::string_view payload) {
+        std::string text(command);
+        text.append(1, ' ').append(connection).append(1, ' ').append(payload);
+        return text;
     }
 
     void CandidateLog::Add(std::string candidate) {
@@ -54,8 +61,8 @@ namespace perlin::nethernet {
     void SignalInbox::Receive(const std::string& from, const std::string& text) {
         if (str::Lower(from) != host)
             return;
-        auto signal = ParseSignal(text, connection);
-        if (!signal)
+        auto signal = ParseSignal(text);
+        if (!signal || signal->connection != connection)
             return;
         std::unique_lock lock(m);
         items.push_back(std::move(*signal));

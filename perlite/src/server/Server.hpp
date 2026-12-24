@@ -679,7 +679,4 @@ namespace perlin::server {
         std::map<std::pair<uint64_t, uint32_t>, abi::FormKind> formKinds;
         bool started = false;
     };
-
-    std::unique_ptr<Listener> CreateNetherNetListener(const ServerConfig& config,
-                                                      std::function<std::string()> infoJson);
 }

@@ -233,13 +233,13 @@ namespace perlin::server {
         const bool wantNetherNet = config.nethernet && !config.loopbackOnly;
         if (wantNetherNet) {
             nethernet = CreateNetherNetListener(config, [this] {
-                std::ostringstream o;
-                o << "{\"name\":\"" << perlin::json::Escape(config.name)
-                  << "\",\"protocol\":" << kBedrockProtocol << ",\"version\":\"" << kBedrockVersion
-                  << "\",\"level\":\"" << perlin::json::Escape(config.levelName)
-                  << "\",\"players\":" << onlineCount.load() << ",\"maxPlayers\":" << config.maxPlayers
-                  << ",\"gameType\":" << config.gameMode << "}";
-                return o.str();
+                return NetherNetServerInfo{.name = config.name,
+                                           .protocol = kBedrockProtocol,
+                                           .version = kBedrockVersion,
+                                           .level = config.levelName,
+                                           .players = onlineCount.load(),
+                                           .maxPlayers = static_cast<int>(config.maxPlayers),
+                                           .gameType = config.gameMode};
             });
             if (!nethernet) {
                 error = "this build has no NetherNet support (rebuild with PERLITE_NETHERNET=ON), or "

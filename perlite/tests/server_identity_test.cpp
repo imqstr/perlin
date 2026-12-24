@@ -7,7 +7,7 @@
 #include <iostream>
 #include <thread>
 
-using perlin::server::nethernet::ServerIdentity;
+using perlin::server::ServerIdentity;
 namespace fs = std::filesystem;
 static int failures = 0;
 #define CHECK(c)                                                                                             \

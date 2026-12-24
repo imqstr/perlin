@@ -1,4 +1,4 @@
-#include "network/PeerTiming.hpp"
+#include "network/PeerChannel.hpp"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>

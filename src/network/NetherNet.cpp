@@ -3,7 +3,7 @@
 #include "network/NetherNet.hpp"
 #include "network/NetherNetSignal.hpp"
 #include "network/NetherNetJoin.hpp"
-#include "network/PeerTiming.hpp"
+#include "network/PeerChannel.hpp"
 
 #include "network/FriendWorld.hpp"
 #include "network/HttpSession.hpp"
@@ -398,10 +398,7 @@ namespace perlin {
     }
 
     std::expected<void, std::string> NetherNet::BuildPeer(const rtc::Configuration& config) {
-        static std::once_flag timing;
-        std::call_once(timing, [] {
-            rtc::SetSctpSettings(nethernet::PeerSctpSettings());
-        });
+        nethernet::ApplyPeerTiming();
         impl = std::make_unique<Impl>();
         Log("nethernet", "{} ICE servers", config.iceServers.size());
         try {
@@ -511,14 +508,16 @@ namespace perlin {
                                                           const nethernet::CandidateLog& candidates) {
         Log("nethernet", "sending the offer to {} (connection {})", lease.hostNetworkId, connectionId);
         std::string sendError;
-        if (!lease.signaling->Send(lease.hostNetworkId, "CONNECTREQUEST " + connectionId + " " + offer, true,
-                                   sendError))
+        if (!lease.signaling->Send(lease.hostNetworkId,
+                                   nethernet::SignalText(nethernet::kConnectRequest, connectionId, offer),
+                                   true, sendError))
             return std::unexpected("could not reach the host: " + sendError);
         const std::vector<std::string> mine = candidates.Snapshot();
         Log("nethernet", "sending {} local candidates", mine.size());
         for (const std::string& c : mine) {
             std::string ignored;
-            lease.signaling->Send(lease.hostNetworkId, "CANDIDATEADD " + connectionId + " " + c, false,
+            lease.signaling->Send(lease.hostNetworkId,
+                                  nethernet::SignalText(nethernet::kCandidateAdd, connectionId, c), false,
                                   ignored);
         }
         return {};
@@ -553,7 +552,7 @@ namespace perlin {
             const auto signal = inbox.Next(std::chrono::milliseconds(50));
             if (!signal)
                 continue;
-            if (signal->command == "CONNECTRESPONSE" && !haveAnswer) {
+            if (signal->command == nethernet::kConnectResponse && !haveAnswer) {
                 try {
                     impl->pc->setRemoteDescription(rtc::Description(
                         nethernet::StripIdentityLines(signal->payload), rtc::Description::Type::Answer));
@@ -565,12 +564,12 @@ namespace perlin {
                 } catch (const std::exception& e) {
                     return std::unexpected(std::string("setRemoteDescription failed: ") + e.what());
                 }
-            } else if (signal->command == "CANDIDATEADD") {
+            } else if (signal->command == nethernet::kCandidateAdd) {
                 if (haveAnswer)
                     AddRemoteCandidate(signal->payload);
                 else
                     pendingCandidates.push_back(signal->payload);
-            } else if (signal->command == "CONNECTERROR") {
+            } else if (signal->command == nethernet::kConnectError) {
                 return std::unexpected("the host refused the connection (error " + signal->payload + ")");
             }
         }
@@ -647,7 +646,7 @@ namespace perlin {
             const auto pc = weakPc.lock();
             if (!pc)
                 return;
-            if (signal.command == "CANDIDATEADD") {
+            if (signal.command == nethernet::kCandidateAdd) {
                 try {
                     std::string mid = "0";
                     if (auto remote = pc->remoteDescription(); remote && remote->mediaCount() > 0)
@@ -660,7 +659,7 @@ namespace perlin {
                 } catch (const std::exception& e) {
                     Log("nethernet", "bad late remote candidate: {}", e.what());
                 }
-            } else if (signal.command == "CONNECTERROR") {
+            } else if (signal.command == nethernet::kConnectError) {
                 Log("nethernet", "host reported connection error {}", signal.payload);
             }
         });
@@ -702,13 +701,11 @@ namespace perlin {
         if (data.empty())
             return true;
         try {
-            return nethernet::SendFragments(data, [&](uint8_t remaining, const uint8_t* payload, size_t len) {
-                rtc::binary msg(len + 1);
-                msg[0] = static_cast<std::byte>(remaining);
-                std::memcpy(msg.data() + 1, payload, len);
-                // send(false) is successful buffering. Continue the whole message.
-                dc->send(std::move(msg));
-            });
+            return nethernet::SendFragments(data, nethernet::FragmentSizeFor(dc->maxMessageSize()),
+                                            [&](uint8_t remaining, std::span<const uint8_t> payload) {
+                                                // send(false) is successful buffering. Continue the whole message.
+                                                dc->send(nethernet::PeerMessage(remaining, payload));
+                                            });
         } catch (const std::exception& e) {
             Log("nethernet", "data channel send failed: {}", e.what());
             return false;

@@ -26,7 +26,7 @@ using SocketHandle = int;
 #define PERLITE_CLOSE_SOCKET ::close
 #endif
 
-namespace perlin::server::nethernet {
+namespace perlin::server {
     namespace {
         constexpr int kRequestTimeoutMs = 3000;
         constexpr int kDrainTimeoutMs = 200;

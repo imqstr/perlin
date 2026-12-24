@@ -1,8 +1,11 @@
-#include "util/Json.hpp"
+#include "util/JsonText.hpp"
 #include "util/Log.hpp"
 #include "util/ThreadName.hpp"
 #include "server/Server.hpp"
 #include "network/Connection.hpp"
+#include "network/NetherNetFraming.hpp"
+#include "network/NetherNetSignal.hpp"
+#include "network/PeerChannel.hpp"
 
 #include "network/nethernet/LanDiscovery.hpp"
 #include "network/nethernet/ServerIdentity.hpp"
@@ -24,19 +27,6 @@
 namespace perlin::server {
     namespace {
         constexpr auto kAnswerTimeout = std::chrono::seconds(4);
-
-        std::string StripIdentityLines(const std::string& sdp) {
-            std::istringstream in(sdp);
-            std::string line, out;
-            while (std::getline(in, line)) {
-                if (!line.empty() && line.back() == '\r')
-                    line.pop_back();
-                if (line.starts_with("a=identity"))
-                    continue;
-                out += line + "\r\n";
-            }
-            return out;
-        }
 
         std::vector<std::string> SdpValues(const std::string& sdp, const std::string& prefix) {
             std::vector<std::string> out;
@@ -63,28 +53,17 @@ namespace perlin::server {
                 if (!dc || !dc->isOpen())
                     return false;
                 try {
-                    // The remote max-message-size decides how big a fragment may be (header byte included).
-                    size_t part = kFragmentSize;
-                    if (const size_t remoteMax = dc->maxMessageSize(); remoteMax > 1)
-                        part = std::min(part, remoteMax - 1);
+                    const size_t part = nethernet::FragmentSizeFor(dc->maxMessageSize());
                     if (dc != reliable && size > part)
                         dc = reliable;
-                    const auto parts = SplitFragments(data, size, part);
-                    if (parts.empty())
-                        return size == 0;
-                    for (const auto& p : parts) {
-                        rtc::binary msg(reinterpret_cast<const std::byte*>(p.data()),
-                                        reinterpret_cast<const std::byte*>(p.data()) + p.size());
-                        // send() returns false when the message was queued behind SCTP congestion
-                        // control rather than written at once. It is still delivered in order, so
-                        // that is not a failure; only an exception (channel closed) is.
-                        dc->send(std::move(msg));
-                    }
+                    return nethernet::SendFragments({data, size}, part,
+                                                    [&](uint8_t remaining, std::span<const uint8_t> payload) {
+                                                        dc->send(nethernet::PeerMessage(remaining, payload));
+                                                    });
                 } catch (const std::exception& e) {
                     LogWarn("perlite", "NetherNet {}: send failed: {}", remote, e.what());
                     return false;
                 }
-                return true;
             }
 
             void Close() override {
@@ -141,7 +120,7 @@ namespace perlin::server {
                             return;
                         if (auto* b = std::get_if<rtc::binary>(&msg)) {
                             std::vector<uint8_t> whole;
-                            if (self->assembler.Push(reinterpret_cast<const uint8_t*>(b->data()), b->size(),
+                            if (self->assembler.Push({reinterpret_cast<const uint8_t*>(b->data()), b->size()},
                                                      whole)) {
                                 NetEvent e;
                                 e.type = NetEvent::Type::Message;
@@ -194,7 +173,7 @@ namespace perlin::server {
             bool lan = false;
             std::shared_ptr<rtc::PeerConnection> pc;
             std::shared_ptr<rtc::DataChannel> reliable, unreliable;
-            FragmentAssembler assembler;
+            nethernet::FragmentAssembler assembler;
             std::atomic<bool> closed{false};
             std::atomic<bool> opened{false};
             std::chrono::steady_clock::time_point created = std::chrono::steady_clock::now();
@@ -205,8 +184,8 @@ namespace perlin::server {
 
         class NetherNetListener final : public Listener {
         public:
-            NetherNetListener(ServerConfig config, std::function<std::string()> infoJson)
-                : config(std::move(config)), infoJson(std::move(infoJson)) {}
+            NetherNetListener(ServerConfig config, ServerStatus status)
+                : config(std::move(config)), status(std::move(status)) {}
             ~NetherNetListener() override {
                 Stop();
             }
@@ -217,6 +196,7 @@ namespace perlin::server {
 
             bool Start(EventQueue& q, std::string& error) override {
                 queue = &q;
+                nethernet::ApplyPeerTiming();
                 rtc::InitLogger(std::getenv("PS_RTC_LOG") ? rtc::LogLevel::Debug : rtc::LogLevel::Error);
 
                 std::string identityNote;
@@ -232,7 +212,7 @@ namespace perlin::server {
                 Log("perlite", "NetherNet identity: {} (sha-256 {})", identityNote, identity.Fingerprint());
                 if (!signaling.Start(
                         config.bindAddress, config.port,
-                        [this](const nethernet::HttpRequest& r) {
+                        [this](const HttpRequest& r) {
                             return Handle(r);
                         },
                         error))
@@ -350,8 +330,8 @@ namespace perlin::server {
                 return {};
             }
 
-            nethernet::HttpResponse HandleOffer(const nethernet::HttpRequest& req, const std::string& netId) {
-                nethernet::HttpResponse res;
+            HttpResponse HandleOffer(const HttpRequest& req, const std::string& netId) {
+                HttpResponse res;
                 if (req.body.size() < 16 || !req.body.starts_with("v=")) {
                     res.status = 400;
                     res.contentType = "text/plain";
@@ -372,8 +352,8 @@ namespace perlin::server {
                 peer->offerSdp = req.body;
                 try {
                     peer->pc = MakePeerConnection(peer);
-                    peer->pc->setRemoteDescription(
-                        rtc::Description(StripIdentityLines(req.body), rtc::Description::Type::Offer));
+                    peer->pc->setRemoteDescription(rtc::Description(nethernet::StripIdentityLines(req.body),
+                                                                    rtc::Description::Type::Offer));
                 } catch (const std::exception& e) {
                     LogWarn("perlite", "NetherNet: bad offer from {}: {}", remote, e.what());
                     res.status = 400;
@@ -395,10 +375,10 @@ namespace perlin::server {
                     std::lock_guard lock(mutex);
                     peers["http " + netId + " " + remote] = peer;
                 }
-                answer = nethernet::AddAnswerIdentity(answer, identity);
+                answer = AddAnswerIdentity(answer, identity);
                 // The client reaches us at the address it used for signalling; libjuice leaves
                 // loopback out of its host candidates, so add that address when we know the port.
-                answer = nethernet::AddHostCandidate(answer, req.localAddress, IcePort());
+                answer = AddHostCandidate(answer, req.localAddress, IcePort());
                 res.contentType = "application/sdp";
                 res.body = std::move(answer);
                 return res;
@@ -412,13 +392,13 @@ namespace perlin::server {
                 return 0;
             }
 
-            nethernet::HttpResponse Handle(const nethernet::HttpRequest& req) {
-                nethernet::HttpResponse res;
+            HttpResponse Handle(const HttpRequest& req) {
+                HttpResponse res;
                 if ((req.method == "GET" || req.method == "HEAD") && req.path == "/v1/join") {
                     // The capability probe also feeds the server list (name, players, version), so
                     // the body is always the status, query string or not.
                     res.contentType = "application/json";
-                    res.body = infoJson();
+                    res.body = StatusJson(status());
                     return res;
                 }
                 if (req.method != "POST" || !req.path.starts_with("/v1/join/")) {
@@ -451,7 +431,7 @@ namespace perlin::server {
                     for (int i = 0; i < 16; i++)
                         lanNonce += hex[rng() & 15];
                 }
-                nethernet::LanDiscovery::Callbacks cb;
+                LanDiscovery::Callbacks cb;
                 cb.serverData = [this] {
                     return LanServerData();
                 };
@@ -459,31 +439,36 @@ namespace perlin::server {
                     OnLanSignal(sender, address, text);
                 };
                 std::string error;
-                if (lanDiscovery.Start(nethernet::lan::kPort, networkId, std::move(cb), error))
+                if (lanDiscovery.Start(lan::wire::kPort, networkId, std::move(cb), error))
                     Log("perlite", "LAN discovery on UDP port {} (shows under Friends > LAN Games)",
-                        nethernet::lan::kPort);
+                        lan::wire::kPort);
                 else
                     LogWarn("perlite", "{}; the server will not show up under LAN Games", error);
             }
 
-            std::string LanServerData() {
-                const auto document = json::Document::Parse(infoJson());
-                const json::View v = json::Root(document);
-                if (!document)
-                    return {};
-                nethernet::lan::ServerData d;
-                d.serverName = v["name"].str();
-                d.protocol = static_cast<int32_t>(v["protocol"].int64());
-                d.version = v["version"].str();
-                d.levelName = v["level"].str();
-                d.playerCount = static_cast<int32_t>(v["players"].int64());
-                d.maxPlayerCount = static_cast<int32_t>(v["maxPlayers"].int64());
-                d.gameType = static_cast<int32_t>(v["gameType"].int64());
-                d.acceptsOnlineAuth = true;
-                d.acceptsSelfSignedAuth = !config.xboxAuth;
-                d.nonce = lanNonce;
-                d.connectionType = nethernet::lan::kConnectionTypeLan;
-                return nethernet::lan::EncodeServerData(d);
+            static std::string StatusJson(const NetherNetServerInfo& info) {
+                std::ostringstream o;
+                o << "{\"name\":\"" << perlin::json::Escape(info.name) << "\",\"protocol\":" << info.protocol
+                  << ",\"version\":\"" << info.version << "\",\"level\":\""
+                  << perlin::json::Escape(info.level) << "\",\"players\":" << info.players
+                  << ",\"maxPlayers\":" << info.maxPlayers << ",\"gameType\":" << info.gameType << "}";
+                return o.str();
+            }
+
+            lan::wire::ServerData LanServerData() const {
+                const NetherNetServerInfo info = status();
+                lan::wire::ServerData data;
+                data.name = info.name;
+                data.version = info.version;
+                data.level = info.level;
+                data.nonce = lanNonce;
+                data.protocol = info.protocol;
+                data.players = info.players;
+                data.maxPlayers = info.maxPlayers;
+                data.gameType = info.gameType;
+                data.onlineAuth = true;
+                data.selfSignedAuth = !config.xboxAuth;
+                return data;
             }
 
             static std::string LanKey(uint64_t sender, const std::string& connection) {
@@ -492,18 +477,17 @@ namespace perlin::server {
 
             void SignalLan(uint64_t sender, const std::string& type, const std::string& connection,
                            const std::string& data) {
-                lanDiscovery.Signal(sender, type + " " + connection + " " + data);
+                lanDiscovery.Signal(sender, nethernet::SignalText(type, connection, data));
             }
 
             void OnLanSignal(uint64_t sender, const std::string& address, const std::string& text) {
-                const size_t a = text.find(' ');
-                const size_t b = a == std::string::npos ? std::string::npos : text.find(' ', a + 1);
-                if (b == std::string::npos)
+                const auto signal = nethernet::ParseSignal(text);
+                if (!signal)
                     return;
-                const std::string type = text.substr(0, a);
-                std::string connection = text.substr(a + 1, b - a - 1);
-                connection = connection.substr(0, connection.find_first_not_of("0123456789"));
-                const std::string data = text.substr(b + 1);
+                const std::string& type = signal->command;
+                const std::string& data = signal->payload;
+                const std::string connection =
+                    signal->connection.substr(0, signal->connection.find_first_not_of("0123456789"));
                 if (connection.empty())
                     return;
                 const std::string key = LanKey(sender, connection);
@@ -513,10 +497,10 @@ namespace perlin::server {
                     if (const auto it = peers.find(key); it != peers.end())
                         existing = it->second;
                 }
-                if (type == "CONNECTREQUEST") {
+                if (type == nethernet::kConnectRequest) {
                     if (!existing)
                         AcceptLanOffer(sender, address, connection, key, data);
-                } else if (type == "CANDIDATEADD") {
+                } else if (type == nethernet::kCandidateAdd) {
                     if (!existing || !existing->pc)
                         return;
                     try {
@@ -524,7 +508,7 @@ namespace perlin::server {
                     } catch (const std::exception& e) {
                         LogWarn("perlite", "LAN {}: bad candidate: {}", address, e.what());
                     }
-                } else if (type == "CONNECTERROR") {
+                } else if (type == nethernet::kConnectError) {
                     if (existing)
                         existing->Close();
                 }
@@ -533,7 +517,7 @@ namespace perlin::server {
             void AcceptLanOffer(uint64_t sender, const std::string& address, const std::string& connection,
                                 const std::string& key, const std::string& offer) {
                 if (!RoomForPeer()) {
-                    SignalLan(sender, "CONNECTERROR", connection, "16");
+                    SignalLan(sender, nethernet::kConnectError, connection, "16");
                     return;
                 }
                 auto peer = std::make_shared<Peer>(address, *queue);
@@ -541,11 +525,11 @@ namespace perlin::server {
                 // LAN offers carry no a=identity; the login still goes through the normal checks.
                 try {
                     peer->pc = MakePeerConnection(peer);
-                    peer->pc->setRemoteDescription(
-                        rtc::Description(StripIdentityLines(offer), rtc::Description::Type::Offer));
+                    peer->pc->setRemoteDescription(rtc::Description(nethernet::StripIdentityLines(offer),
+                                                                    rtc::Description::Type::Offer));
                 } catch (const std::exception& e) {
                     LogWarn("perlite", "LAN: bad offer from {}: {}", address, e.what());
-                    SignalLan(sender, "CONNECTERROR", connection, "13");
+                    SignalLan(sender, nethernet::kConnectError, connection, "13");
                     return;
                 }
                 {
@@ -571,12 +555,12 @@ namespace perlin::server {
                 {
                     std::string answer = WaitForAnswer(peer);
                     if (answer.empty() || !running) {
-                        SignalLan(sender, "CONNECTERROR", connection, "11");
+                        SignalLan(sender, nethernet::kConnectError, connection, "11");
                         peer->Close();
                         return;
                     }
                     // LAN answers carry no identity line: LAN offers have none, and the game answers without one.
-                    SignalLan(sender, "CONNECTRESPONSE", connection, answer);
+                    SignalLan(sender, nethernet::kConnectResponse, connection, answer);
                     // Vanilla trickles candidates after the answer; send ours that way too.
                     const auto ufrag = SdpValues(answer, "a=ice-ufrag:");
                     int index = 0;
@@ -585,7 +569,7 @@ namespace perlin::server {
                         if (!ufrag.empty())
                             line += " ufrag " + ufrag.front();
                         line += " network-id " + std::to_string(index++) + " network-cost 0";
-                        SignalLan(sender, "CANDIDATEADD", connection, line);
+                        SignalLan(sender, nethernet::kCandidateAdd, connection, line);
                     }
                 }
             }
@@ -611,11 +595,11 @@ namespace perlin::server {
             }
 
             ServerConfig config;
-            std::function<std::string()> infoJson;
+            ServerStatus status;
             EventQueue* queue = nullptr;
-            nethernet::SignalingServer signaling;
-            nethernet::ServerIdentity identity;
-            nethernet::LanDiscovery lanDiscovery;
+            SignalingServer signaling;
+            ServerIdentity identity;
+            LanDiscovery lanDiscovery;
             std::string lanNonce;
             std::mutex workersMutex;
             std::condition_variable workersDone;
@@ -627,8 +611,7 @@ namespace perlin::server {
         };
     }
 
-    std::unique_ptr<Listener> CreateNetherNetListener(const ServerConfig& config,
-                                                      std::function<std::string()> infoJson) {
-        return std::make_unique<NetherNetListener>(config, std::move(infoJson));
+    std::unique_ptr<Listener> CreateNetherNetListener(const ServerConfig& config, ServerStatus status) {
+        return std::make_unique<NetherNetListener>(config, std::move(status));
     }
 }

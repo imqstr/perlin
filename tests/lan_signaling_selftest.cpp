@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -83,5 +84,38 @@ int main() {
     check(ParseServerData(body, host) && host.protocol == 2259 && host.level == "World" && host.onlineAuth &&
               !host.selfSignedAuth && host.nonce == "test",
           "read the advertised protocol and nonce for Bedrock login");
+
+    // Byte for byte what other hosts of this format send.
+    const ServerData world{.name = "server",
+                           .version = "1.26.50",
+                           .level = "world",
+                           .nonce = "nonce",
+                           .protocol = 2181,
+                           .players = 1,
+                           .maxPlayers = 8,
+                           .gameType = 2,
+                           .hardcore = true,
+                           .onlineAuth = true,
+                           .selfSignedAuth = true};
+    const std::string_view expected = "0706736572766572"
+                                      "8a22"
+                                      "07312e32362e3530"
+                                      "05776f726c64"
+                                      "021004"
+                                      "00010101"
+                                      "056e6f6e6365"
+                                      "08";
+    const auto encoded = EncodeServerData(world);
+    check(encoded.size() == 80 && encoded[0] == 76 &&
+              std::equal(expected.begin(), expected.end(), encoded.begin() + 4),
+          "write the advertisement of a world");
+    ServerData back;
+    check(ParseServerData(encoded, back) && back.name == "server" && back.protocol == 2181 && back.hardcore &&
+              !back.editor && back.maxPlayers == 8 && back.nonce == "nonce",
+          "read the advertisement of a world");
+    auto tampered = Encode({.kind = Response, .sender = 17, .advertisement = encoded});
+    check(Decode(tampered, decoded) && decoded.advertisement == encoded, "carry the advertisement");
+    tampered[40] ^= 1;
+    check(!Decode(tampered, decoded), "reject a changed datagram");
     return failures ? 1 : 0;
 }

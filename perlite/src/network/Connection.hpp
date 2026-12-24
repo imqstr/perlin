@@ -1,13 +1,17 @@
 #pragma once
+#include "network/Transport.hpp"
+
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 namespace perlin::server {
+    struct ServerConfig;
 
     class Connection {
     public:
@@ -63,26 +67,8 @@ namespace perlin::server {
         virtual void Stop() = 0;
     };
 
-    constexpr size_t kFragmentSize = 262143;
-
-    class FragmentAssembler {
-    public:
-        bool Push(const uint8_t* data, size_t size, std::vector<uint8_t>& out) {
-            if (size == 0)
-                return false;
-            buffer.insert(buffer.end(), data + 1, data + size);
-            if (data[0] != 0)
-                return false;
-            out = std::move(buffer);
-            buffer.clear();
-            return true;
-        }
-
-    private:
-        std::vector<uint8_t> buffer;
-    };
-
-    // partSize is the payload per message; the remote max-message-size minus the 1-byte header.
-    std::vector<std::vector<uint8_t>> SplitFragments(const uint8_t* data, size_t size,
-                                                     size_t partSize = kFragmentSize);
+    // What the server answers to a search on the network. Called from the listener's threads.
+    using ServerStatus = std::function<NetherNetServerInfo()>;
+    // Null in a build without NetherNet.
+    std::unique_ptr<Listener> CreateNetherNetListener(const ServerConfig& config, ServerStatus status);
 }

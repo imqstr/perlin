@@ -158,21 +158,13 @@ namespace perlin {
 
         struct ReceiveState {
             ReceiveQueue queue;
-            std::vector<uint8_t> reassembly;
-            std::mutex reassemblyMutex;
+            nethernet::FragmentAssembler assembler;
+            std::mutex assemblerMutex;
             void Reliable(const uint8_t* data, size_t size) {
-                if (!size)
-                    return;
-                std::lock_guard lock(reassemblyMutex);
-                if (data[0] == 0 && reassembly.empty()) {
-                    queue.Push(std::vector<uint8_t>(data + 1, data + size));
-                    return;
-                }
-                reassembly.insert(reassembly.end(), data + 1, data + size);
-                if (data[0] == 0) {
-                    queue.Push(std::move(reassembly));
-                    reassembly.clear();
-                }
+                std::vector<uint8_t> whole;
+                std::lock_guard lock(assemblerMutex);
+                if (assembler.Push({data, size}, whole))
+                    queue.Push(std::move(whole));
             }
             void Unreliable(const uint8_t* data, size_t size) {
                 if (size)

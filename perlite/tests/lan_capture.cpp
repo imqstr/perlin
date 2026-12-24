@@ -10,12 +10,13 @@
 #include "test_auth.hpp"
 #include "support/MiniHttp.hpp"
 #include "network/bedrock/BatchCodec.hpp"
-#include "network/Connection.hpp"
+#include "network/LanDiscoveryWire.hpp"
+#include "network/NetherNetFraming.hpp"
+#include "network/PeerChannel.hpp"
 #include "protocol/Packets.hpp"
 #include "util/Json.hpp"
 #include "protocol/Version.hpp"
 #include <rtc/rtc.hpp>
-#include "network/nethernet/LanDiscovery.hpp"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -83,7 +84,7 @@ int main(int argc, char** argv) {
     std::atomic<bool> gathered{false}, open{false};
     std::mutex mutex;
     std::vector<std::vector<uint8_t>> messages;
-    FragmentAssembler assembler;
+    perlin::nethernet::FragmentAssembler assembler;
     pc->onGatheringStateChange([&](rtc::PeerConnection::GatheringState st) {
         if (st == rtc::PeerConnection::GatheringState::Complete)
             gathered = true;
@@ -100,7 +101,7 @@ int main(int argc, char** argv) {
         if (auto* b = std::get_if<rtc::binary>(&m)) {
             std::vector<uint8_t> whole;
             std::lock_guard lock(mutex);
-            if (assembler.Push(reinterpret_cast<const uint8_t*>(b->data()), b->size(), whole))
+            if (assembler.Push({reinterpret_cast<const uint8_t*>(b->data()), b->size()}, whole))
                 messages.push_back(std::move(whole));
         }
     });
@@ -108,7 +109,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 100 && !gathered; i++)
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     // LAN join: discovery and signalling over UDP 7551, no identity on the offer.
-    namespace lan = perlin::server::nethernet::lan;
+    namespace lan = perlin::lan::wire;
     int sock = ::socket(AF_INET, SOCK_DGRAM, 0);
     {
         int yes = 1;
@@ -128,44 +129,44 @@ int main(int argc, char** argv) {
     const uint64_t myId =
         0x1122334455667788ull ^ (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count();
     uint64_t server = 0;
-    const auto sendLan = [&](uint16_t type, const std::string& body) {
-        const std::string d = lan::Encode(type, myId, body);
+    const auto sendLan = [&](lan::Packet packet) {
+        packet.sender = myId;
+        const auto d = lan::Encode(packet);
         sockaddr_in to{};
         to.sin_family = AF_INET;
         to.sin_port = htons(lan::kPort);
-        to.sin_addr.s_addr = htonl(type == lan::kRequest ? INADDR_BROADCAST : INADDR_LOOPBACK);
+        to.sin_addr.s_addr = htonl(packet.kind == lan::Request ? INADDR_BROADCAST : INADDR_LOOPBACK);
         ::sendto(sock, d.data(), d.size(), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
-        if (type == lan::kRequest) {
+        if (packet.kind == lan::Request) {
             to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
             ::sendto(sock, d.data(), d.size(), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
         }
     };
-    const auto recvLan = [&](uint16_t& type, std::string& body, int ms) {
+    const auto recvLan = [&](lan::Packet& packet, int ms) {
         pollfd p{sock, POLLIN, 0};
-        std::string buf(65536, '\0');
+        std::vector<uint8_t> buf(65536);
         const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
         while (std::chrono::steady_clock::now() < end) {
             if (::poll(&p, 1, 50) <= 0)
                 continue;
             const ssize_t n = ::recv(sock, buf.data(), buf.size(), 0);
-            uint64_t sender = 0;
-            if (n > 0 && lan::Decode(buf.substr(0, n), type, sender, body) && sender != myId) {
-                server = sender;
+            if (n > 0 && lan::Decode(std::span(buf).first(static_cast<size_t>(n)), packet) &&
+                packet.sender != myId) {
+                server = packet.sender;
                 return true;
             }
         }
         return false;
     };
     {
-        sendLan(lan::kRequest, {});
-        uint16_t type = 0;
-        std::string body;
+        sendLan({.kind = lan::Request});
+        lan::Packet packet;
         bool found = false;
-        while (recvLan(type, body, 3000))
-            if (type == lan::kResponse) {
-                std::string data;
-                lan::ParseResponseBody(body, data);
-                std::ofstream(outDir + "/lan_response.bin", std::ios::binary) << data;
+        while (recvLan(packet, 3000))
+            if (packet.kind == lan::Response) {
+                std::ofstream(outDir + "/lan_response.txt", std::ios::binary)
+                    .write(reinterpret_cast<const char*>(packet.advertisement.data()),
+                           static_cast<std::streamsize>(packet.advertisement.size()));
                 found = true;
                 break;
             }
@@ -193,21 +194,19 @@ int main(int argc, char** argv) {
                 bare += line + "\r\n";
         }
     }
-    sendLan(lan::kMessage, lan::MessageBody(server, "CONNECTREQUEST 4242 " + bare));
+    sendLan({.kind = lan::Message, .recipient = server, .text = "CONNECTREQUEST 4242 " + bare});
     for (auto& c : cands)
-        sendLan(lan::kMessage, lan::MessageBody(server, "CANDIDATEADD 4242 " + c + " generation 0 ufrag " +
-                                                            ufrag + " network-id 1 network-cost 10"));
+        sendLan({.kind = lan::Message,
+                 .recipient = server,
+                 .text = "CANDIDATEADD 4242 " + c + " generation 0 ufrag " + ufrag +
+                         " network-id 1 network-cost 10"});
     {
         bool answered = false;
-        uint16_t type = 0;
-        std::string body;
+        lan::Packet packet;
         for (int i = 0; i < 200 && !open; i++) {
-            if (!recvLan(type, body, 100) || type != lan::kMessage)
+            if (!recvLan(packet, 100) || packet.kind != lan::Message || packet.recipient != myId)
                 continue;
-            uint64_t to = 0;
-            std::string text;
-            if (!lan::ParseMessageBody(body, to, text) || to != myId)
-                continue;
+            const std::string& text = packet.text;
             if (std::getenv("CAP_DEBUG"))
                 std::printf("signal: %.60s\n", text.c_str());
             if (text.starts_with("CONNECTRESPONSE 4242 ")) {
@@ -242,9 +241,10 @@ int main(int argc, char** argv) {
     }
     BatchCodec codec;
     const auto send = [&](const std::vector<uint8_t>& wire) {
-        for (const auto& p : SplitFragments(wire.data(), wire.size()))
-            reliable->send(rtc::binary(reinterpret_cast<const std::byte*>(p.data()),
-                                       reinterpret_cast<const std::byte*>(p.data()) + p.size()));
+        perlin::nethernet::SendFragments(
+            wire, perlin::nethernet::kFragmentSize, [&](uint8_t remaining, std::span<const uint8_t> payload) {
+                reliable->send(perlin::nethernet::PeerMessage(remaining, payload));
+            });
     };
     proto::RequestNetworkSettingsPacket req;
     req.clientProtocol = perlin::kBedrockProtocol;

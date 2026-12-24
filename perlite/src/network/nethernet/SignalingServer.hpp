@@ -9,7 +9,7 @@
 #include <string>
 #include <thread>
 
-namespace perlin::server::nethernet {
+namespace perlin::server {
 
     struct HttpRequest {
         std::string method;

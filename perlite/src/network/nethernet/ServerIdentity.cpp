@@ -28,7 +28,7 @@
 #include <sstream>
 #include <vector>
 
-namespace perlin::server::nethernet {
+namespace perlin::server {
     namespace {
         constexpr int kTokenLifetimeSeconds = 60;
         constexpr int kCoordinateBytes = 48;

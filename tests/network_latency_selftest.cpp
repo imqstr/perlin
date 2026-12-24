@@ -177,14 +177,17 @@ int main() {
     }
     {
         std::vector<uint8_t> data(nethernet::kFragmentSize * 2 + 17, 0x4a), rebuilt;
+        nethernet::FragmentAssembler assembler;
         int expected = 2;
-        CHECK(nethernet::SendFragments(data, [&](uint8_t remaining, const uint8_t* p, size_t n) {
-            CHECK(remaining == expected--);
-            rebuilt.insert(rebuilt.end(), p, p + n);
-            // libdatachannel false means buffered; the next fragment is still sent.
-            return false;
-        }));
+        CHECK(nethernet::SendFragments(data, nethernet::kFragmentSize,
+                                       [&](uint8_t remaining, std::span<const uint8_t> payload) {
+                                           CHECK(remaining == expected--);
+                                           std::vector<uint8_t> message{remaining};
+                                           message.insert(message.end(), payload.begin(), payload.end());
+                                           CHECK(assembler.Push(message, rebuilt) == (remaining == 0));
+                                       }));
         CHECK(expected == -1 && rebuilt == data);
+        CHECK(nethernet::FragmentSizeFor(1000) == 999 && nethernet::FragmentSizeFor(0) > 1000);
     }
     {
         RttEstimator rtt;

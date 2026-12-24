@@ -1,11 +1,12 @@
 #include "network/LanDiscoveryWire.hpp"
-#include "network/LanDiscovery.hpp"
+#include "util/VarInt.hpp"
 
 #include <algorithm>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/sha.h>
+#include <utility>
 
 namespace perlin::lan::wire {
     namespace {
@@ -171,39 +172,17 @@ namespace perlin::lan::wire {
     }
 
     namespace {
-        bool ReadVaruint(const std::vector<uint8_t>& b, size_t& at, uint32_t& v) {
-            v = 0;
-            for (unsigned shift = 0; shift < 35; shift += 7) {
-                if (at >= b.size())
-                    return false;
-                const uint8_t c = b[at++];
-                v |= static_cast<uint32_t>(c & 0x7f) << shift;
-                if (shift == 28 && (c & 0xf0))
-                    return false;
-                if (!(c & 0x80))
-                    return true;
-            }
-            return false;
+        constexpr uint8_t kServerDataVersion = 7;
+        constexpr int kLanConnection = 4;
+
+        void PutString(std::vector<uint8_t>& b, const std::string& s) {
+            perlin::wire::WriteString(b, s);
         }
-        bool ReadVarint(const std::vector<uint8_t>& b, size_t& at, int32_t& v) {
-            uint32_t u = 0;
-            if (!ReadVaruint(b, at, u))
-                return false;
-            v = static_cast<int32_t>(u >> 1);
-            if (u & 1)
-                v = ~v;
-            return true;
-        }
-        bool ReadString(const std::vector<uint8_t>& b, size_t& at, std::string& s) {
-            uint32_t n = 0;
-            if (!ReadVaruint(b, at, n) || n > b.size() - at)
-                return false;
-            s.assign(b.begin() + at, b.begin() + at + n);
-            at += n;
-            return true;
+        void PutInt(std::vector<uint8_t>& b, int v) {
+            perlin::wire::WriteZigzag32(b, v);
         }
 
-        int HexValue(char c) {
+        int HexValue(uint8_t c) {
             if (c >= '0' && c <= '9')
                 return c - '0';
             if (c >= 'a' && c <= 'f')
@@ -212,45 +191,63 @@ namespace perlin::lan::wire {
                 return c - 'A' + 10;
             return -1;
         }
-
     }
 
-    bool ParseServerData(const std::vector<uint8_t>& body, Host& host) {
+    std::vector<uint8_t> EncodeServerData(const ServerData& data) {
+        std::vector<uint8_t> plain{kServerDataVersion};
+        PutString(plain, data.name);
+        PutInt(plain, data.protocol);
+        PutString(plain, data.version);
+        PutString(plain, data.level);
+        PutInt(plain, data.players);
+        PutInt(plain, data.maxPlayers);
+        PutInt(plain, data.gameType);
+        for (const bool flag : {data.editor, data.hardcore, data.onlineAuth, data.selfSignedAuth})
+            plain.push_back(flag);
+        PutString(plain, data.nonce);
+        PutInt(plain, kLanConnection);
+        std::vector<uint8_t> out;
+        PutU32(out, static_cast<uint32_t>(plain.size() * 2));
+        for (const uint8_t byte : plain)
+            for (const int digit : {byte >> 4, byte & 15})
+                out.push_back(static_cast<uint8_t>("0123456789abcdef"[digit]));
+        return out;
+    }
+
+    bool ParseServerData(std::span<const uint8_t> body, ServerData& out) {
         if (body.size() < 4)
             return false;
-        const uint32_t n = static_cast<uint32_t>(GetLe(body.data(), 4));
+        const auto n = static_cast<uint32_t>(GetLe(body.data(), 4));
         if (n > body.size() - 4 || n % 2 != 0)
             return false;
-        std::vector<uint8_t> data;
+        std::vector<uint8_t> plain;
         for (uint32_t i = 0; i < n; i += 2) {
-            const int hi = HexValue(static_cast<char>(body[4 + i])),
-                      lo = HexValue(static_cast<char>(body[5 + i]));
+            const int hi = HexValue(body[4 + i]), lo = HexValue(body[5 + i]);
             if (hi < 0 || lo < 0)
                 return false;
-            data.push_back(static_cast<uint8_t>(hi * 16 + lo));
+            plain.push_back(static_cast<uint8_t>(hi * 16 + lo));
         }
-        size_t at = 0;
-        if (data.empty() || data[at++] != 7)
-            return false;
+        perlin::wire::Reader in(plain.data(), plain.size());
+        ServerData data;
+        uint8_t version = 0;
         int32_t protocol = 0, players = 0, maxPlayers = 0, gameType = 0;
-        std::string name, version, level;
-        if (!ReadString(data, at, name) || !ReadVarint(data, at, protocol) ||
-            !ReadString(data, at, version) || !ReadString(data, at, level) ||
-            !ReadVarint(data, at, players) || !ReadVarint(data, at, maxPlayers) ||
-            !ReadVarint(data, at, gameType) || at + 4 > data.size())
+        if (!in.ReadByte(version) || version != kServerDataVersion || !in.ReadString(data.name) ||
+            !in.ReadZigzag32(protocol) || !in.ReadString(data.version) || !in.ReadString(data.level) ||
+            !in.ReadZigzag32(players) || !in.ReadZigzag32(maxPlayers) || !in.ReadZigzag32(gameType))
             return false;
-        host.name = name;
-        host.protocol = protocol;
-        host.version = version;
-        host.level = level;
-        host.players = players;
-        host.maxPlayers = maxPlayers;
-        host.gameType = gameType;
-        // The first two flags describe editor mode and hardcore mode.
-        host.onlineAuth = data[at + 2] != 0;
-        host.selfSignedAuth = data[at + 3] != 0;
-        at += 4;
-        host.nonce.clear();
-        return at == data.size() || ReadString(data, at, host.nonce);
+        data.protocol = protocol;
+        data.players = players;
+        data.maxPlayers = maxPlayers;
+        data.gameType = gameType;
+        for (bool* flag : {&data.editor, &data.hardcore, &data.onlineAuth, &data.selfSignedAuth}) {
+            uint8_t value = 0;
+            if (!in.ReadByte(value))
+                return false;
+            *flag = value != 0;
+        }
+        if (in.Remaining() != 0 && !in.ReadString(data.nonce))
+            return false;
+        out = std::move(data);
+        return true;
     }
 }

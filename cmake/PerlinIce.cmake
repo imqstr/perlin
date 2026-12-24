@@ -1,3 +1,5 @@
+include_guard(GLOBAL)
+
 # libdatachannel 0.23.2 bundles libjuice 1.6.1. A featured server can send both
 # a successful check and unsigned 401 replies for the same transaction. Require
 # integrity on peer binding challenges before they can invalidate a candidate.

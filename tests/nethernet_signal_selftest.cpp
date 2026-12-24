@@ -53,7 +53,7 @@ namespace {
         const size_t b = a == std::string::npos ? a : text.find(' ', a + 1);
         if (b == std::string::npos || text.substr(a + 1, b - a - 1) != idText)
             return;
-        out = Signal{text.substr(0, a), text.substr(b + 1)};
+        out = Signal{text.substr(0, a), text.substr(b + 1), idText};
     }
 }
 
@@ -117,9 +117,10 @@ int main() {
         }
     }
 
-    CHECK(ParseSignal("CONNECTERROR 9 12", "9")->payload == "12");
-    CHECK(!ParseSignal("CONNECTERROR 9", "9"));
-    CHECK(ParseSignal("X 9 ", "9")->payload.empty());
+    CHECK(ParseSignal("CONNECTERROR 9 12")->payload == "12");
+    CHECK(!ParseSignal("CONNECTERROR 9"));
+    CHECK(ParseSignal(SignalText(kCandidateAdd, "9", "a b"))->connection == "9");
+    CHECK(ParseSignal("X 9 ")->payload.empty());
 
     {
         SignalInbox inbox("h", "5");

@@ -1,5 +1,6 @@
 #pragma once
 #include "network/FriendWorld.hpp"
+#include "network/LanDiscoveryWire.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -9,19 +10,10 @@
 
 namespace perlin::lan {
 
-    struct Host {
+    struct Host : wire::ServerData {
         uint64_t networkId = 0;
         std::string ip;
         uint16_t port = 0;
-        std::string name;
-        std::string version;
-        std::string level;
-        std::string nonce;
-        int protocol = 0;
-        int players = 0, maxPlayers = 0;
-        int gameType = 0;
-        bool onlineAuth = false;
-        bool selfSignedAuth = false;
     };
 
     class Session : public friendworld::Signaling {

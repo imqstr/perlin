@@ -12,14 +12,21 @@
 
 namespace perlin::nethernet {
 
+    inline constexpr const char* kConnectRequest = "CONNECTREQUEST";
+    inline constexpr const char* kConnectResponse = "CONNECTRESPONSE";
+    inline constexpr const char* kCandidateAdd = "CANDIDATEADD";
+    inline constexpr const char* kConnectError = "CONNECTERROR";
+
     struct Signal {
         std::string command;
         std::string payload;
+        std::string connection;
     };
 
     std::string StripIdentityLines(const std::string& sdp);
     std::string CollapseDoubledCarriageReturns(std::string sdp);
-    std::optional<Signal> ParseSignal(std::string_view text, std::string_view connectionId);
+    std::optional<Signal> ParseSignal(std::string_view text);
+    std::string SignalText(std::string_view command, std::string_view connection, std::string_view payload);
 
     class CandidateLog {
     public:

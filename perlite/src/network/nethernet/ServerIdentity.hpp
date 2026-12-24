@@ -5,7 +5,7 @@
 #include <memory>
 #include <string>
 
-namespace perlin::server::nethernet {
+namespace perlin::server {
 
     class ServerIdentity {
     public:

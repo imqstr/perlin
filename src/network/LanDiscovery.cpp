@@ -92,8 +92,6 @@ namespace perlin::lan {
         void EnsureSockets() {}
 #endif
 
-        constexpr uint16_t kPort = 7551;
-
     }
 
     struct Session::Impl {
@@ -236,7 +234,7 @@ namespace perlin::lan {
 
         sockaddr_in t{};
         t.sin_family = AF_INET;
-        t.sin_port = htons(kPort);
+        t.sin_port = htons(wire::kPort);
         t.sin_addr.s_addr = htonl(INADDR_BROADCAST);
         im.targets.push_back(t);
         t.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -245,7 +243,7 @@ namespace perlin::lan {
             if (!i.address || i.address->sa_family != AF_INET || !i.canBroadcast || !i.up || !i.broadcast)
                 return;
             sockaddr_in b = *reinterpret_cast<const sockaddr_in*>(i.broadcast);
-            b.sin_port = htons(kPort);
+            b.sin_port = htons(wire::kPort);
             im.targets.push_back(b);
         });
         Impl* raw = &im;
