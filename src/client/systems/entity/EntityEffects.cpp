@@ -611,6 +611,7 @@ namespace perlin::entity {
                 }
                 if (in.nametagShadow)
                     FinishNametagGlyphs(glyphV, foreground);
+                layout.bgSphere = layout.glyphSphere = layout.badgeSphere = {};
                 layout.key = key;
                 layout.badge = badgeName;
                 if (dynamic)
@@ -622,11 +623,11 @@ namespace perlin::entity {
             model[0] = glm::vec4(right * kScale, 0.0f);
             model[1] = glm::vec4(up * kScale, 0.0f);
             model[2] = glm::vec4(-forward * kScale, 0.0f);
-            const auto upload = [&](const std::vector<UiVertex>& vertices) -> uint32_t {
+            const auto upload = [&](const std::vector<UiVertex>& vertices, MeshSphere& sphere) -> uint32_t {
                 if (vertices.empty())
                     return 0;
-                const uint32_t mesh =
-                    renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
+                const uint32_t mesh = renderer->UiCreateFrameQuadMesh(
+                    vertices.data(), static_cast<uint32_t>(vertices.size()), &sphere);
                 if (mesh)
                     pendingMeshes.push_back(mesh);
                 return mesh;
@@ -652,9 +653,9 @@ namespace perlin::entity {
                 renderer->UiSubmit(UiLayer::WorldLate, draw);
             };
             // Both visibility passes use the same mesh. Only instance data changes.
-            const uint32_t backgroundMesh = upload(bgV);
-            const uint32_t glyphMesh = upload(glyphV);
-            const uint32_t badgeMesh = upload(badgeV);
+            const uint32_t backgroundMesh = upload(bgV, layout.bgSphere);
+            const uint32_t glyphMesh = upload(glyphV, layout.glyphSphere);
+            const uint32_t badgeMesh = upload(badgeV, layout.badgeSphere);
             submit(backgroundMesh, 0, !tag.sneaking);
             if (!tag.sneaking) {
                 submit(glyphMesh, fontTexture, true);

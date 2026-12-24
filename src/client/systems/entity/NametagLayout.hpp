@@ -1,5 +1,5 @@
 #pragma once
-#include "render/UiPrimitives.hpp"
+#include "client/systems/gfx/RenderContext.hpp"
 #include <string>
 #include <vector>
 
@@ -13,6 +13,7 @@ namespace perlin::entity {
         Key key{};
         std::string text, badge;
         std::vector<UiVertex> bgV, glyphV, badgeV;
+        MeshSphere bgSphere, glyphSphere, badgeSphere;
 
         bool Matches(Key current, const std::string& label, const std::string& name) const {
             return !text.empty() && key == current && text == label && badge == name;
