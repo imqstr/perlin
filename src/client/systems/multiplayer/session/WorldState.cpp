@@ -38,7 +38,7 @@ namespace perlin::session {
         return adventure;
     }
 
-    WorldSettings WorldState::Settings() const {
+    const WorldSettings& WorldState::Settings() const {
         return settings;
     }
 

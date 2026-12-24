@@ -12,7 +12,7 @@ namespace perlin::session {
         void GetSpawn(int out[3]) const;
         bool IsEmbeddedPaused() const;
         AdventureSettings Adventure() const;
-        WorldSettings Settings() const;
+        const WorldSettings& Settings() const;
         int DimensionId() const;
         bool DimensionChanging() const;
         float RainTarget() const;

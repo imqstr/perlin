@@ -74,7 +74,7 @@ namespace perlin::session {
         return type >= 1 && type <= 3 ? furnaceUiOptions[static_cast<size_t>(type - 1)] : FurnaceUiOptions{};
     }
 
-    std::vector<LocatorWaypoint> ServerUiState::LocatorWaypoints() const {
+    const std::vector<LocatorWaypoint>& ServerUiState::LocatorWaypoints() const {
         return locatorWaypoints;
     }
 
@@ -123,11 +123,9 @@ namespace perlin::session {
         return titleText.Snapshot(TitleTextState::Clock::now());
     }
 
-    std::optional<MapView> ServerUiState::Map(int64_t id) const {
+    const MapView* ServerUiState::Map(int64_t id) const {
         const auto it = maps.find(id);
-        if (it == maps.end())
-            return std::nullopt;
-        return it->second;
+        return it == maps.end() ? nullptr : &it->second;
     }
 
     int ServerUiState::Permission(int64_t uniqueId) const {

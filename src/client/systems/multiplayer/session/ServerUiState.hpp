@@ -32,7 +32,7 @@ namespace perlin::session {
         GuiDataState::Flash PickItemFlash() const;
         InventoryUiOptions InventoryOptions() const;
         FurnaceUiOptions FurnaceOptions(int type) const;
-        std::vector<LocatorWaypoint> LocatorWaypoints() const;
+        const std::vector<LocatorWaypoint>& LocatorWaypoints() const;
         std::map<int64_t, std::optional<glm::vec3>> TrackedPlayerLocations() const;
         uint32_t CommandsVersion() const;
         size_t PlayerCount() const;
@@ -44,7 +44,8 @@ namespace perlin::session {
         uint32_t HiddenHud() const;
         CommandResult LastCommandResult() const;
         TitleTextState CurrentTitle() const;
-        std::optional<MapView> Map(int64_t id) const;
+        // Null while the server has not sent the map.
+        const MapView* Map(int64_t id) const;
         // Minus one while the player list does not have the player.
         int Permission(int64_t uniqueId) const;
         ScoreboardView RankScores(const std::string& objective, ScoreTieBreak order) const;
