@@ -24,6 +24,7 @@ perlin_test_program(perlin_world_tests SOURCES
     tests/world/scaffolding_mesh_selftest.cpp
     tests/world/bedrock_terrain_lighting_selftest.cpp
     tests/world/liquid_face_clip_selftest.cpp
+    tests/world/liquid_surface_selftest.cpp
     tests/world/grass_side_base_selftest.cpp
     tests/world/block_texture_read_cache_selftest.cpp
     tests/world/block_texture_resample_selftest.cpp

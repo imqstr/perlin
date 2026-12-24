@@ -96,11 +96,15 @@ namespace perlin::mesh_detail {
         {{0, 1, 1}, {1, 1, 1}, {1, 0, 1}, {0, 0, 1}}, {{1, 1, 0}, {0, 1, 0}, {0, 0, 0}, {1, 0, 0}}};
     enum CubeSide { kEast, kWest, kUp, kDown, kSouth, kNorth };
 
+    // Keeps a liquid from sharing a plane with the block beside it.
+    static constexpr float kLiquidInset = 0.001f;
+
     class BlockMesher::CubeEmitter {
     public:
         CubeEmitter(BlockMesher& mesher, BlockCtx& blk)
             : m(mesher), blk(blk), x(blk.x), y(blk.y), z(blk.z), liquidKind(KindOf(mesher, *blk.block)),
-              water(liquidKind != 0),
+              water(liquidKind != 0), native(water && UsesBedrockStyle(mesher.terrainLighting)),
+              nativeLight(native && !UsesJavaLighting(mesher.terrainLighting)),
               translucent(liquidKind == 1 || (liquidKind == 0 && IsTranslucent(mesher, *blk.block))) {}
 
         void Emit() {
@@ -167,12 +171,15 @@ namespace perlin::mesh_detail {
             float yTop = by + 1.0f;
             if (water) {
                 const float center = LiquidHeightAt(cache(), library(), liquidKind, x, y, z);
-                const float inset = center == 1.0f || cache().Occ(x, y + 1, z) ? 0.0f : 0.001f;
+                const bool covered = !native && cache().Occ(x, y + 1, z);
+                const float inset = center == 1.0f || covered ? 0.0f : kLiquidInset;
                 static constexpr int corners[4][2] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+                brimful = true;
                 for (int i = 0; i < 4; ++i) {
                     const auto& [dx, dz] = corners[i];
                     const float height =
                         LiquidCornerHeight(cache(), library(), liquidKind, x, y, z, dx, dz, center);
+                    brimful &= height == 1.0f;
                     tops[i] = by + (height - inset);
                 }
                 return;
@@ -187,11 +194,13 @@ namespace perlin::mesh_detail {
         }
 
         void Corners(const Face& f, float (&out)[4][3]) const {
+            const float inset = native ? kLiquidInset : 0.0f;
+            const float shiftX = static_cast<float>(f.nx) * inset, shiftZ = static_cast<float>(f.nz) * inset;
             for (int i = 0; i < 4; ++i) {
                 const auto& [cx, cy, cz] = f.corners[i];
-                out[i][0] = cx ? blk.bx + 1 : blk.bx;
+                out[i][0] = (cx ? blk.bx + 1 : blk.bx) - shiftX;
                 out[i][1] = cy ? tops[cz * 2 + cx] : bottom;
-                out[i][2] = cz ? blk.bz + 1 : blk.bz;
+                out[i][2] = (cz ? blk.bz + 1 : blk.bz) - shiftZ;
             }
         }
 
@@ -271,8 +280,48 @@ namespace perlin::mesh_detail {
 
         Face MakeFace(CubeSide side, int tile, const Style& style) const {
             const auto& [fx, fy, fz] = kCubeNormals[side];
-            const float shade = fy ? VerticalFaceShade(m.terrainLighting, fy > 0) : fx ? kShadeX : kShadeZ;
+            const float shade = nativeLight ? LiquidShade(fy)
+                                : fy        ? VerticalFaceShade(m.terrainLighting, fy > 0)
+                                : fx        ? kShadeX
+                                            : kShadeZ;
             return Face{fx, fy, fz, tile, style.r, style.g, style.b, style.tinted, shade, kCubeCorners[side]};
+        }
+
+        // All four sides are equally dark, and a liquid that glows is dimmed less.
+        float LiquidShade(int fy) const {
+            const bool glows = m.registry.Resolve(blk.id).emission > 0;
+            if (fy > 0)
+                return kShadeTop;
+            if (fy < 0)
+                return glows ? 0.875f : kShadeBottom;
+            return glows ? 0.9f : kShadeX;
+        }
+
+        // The corners of a surface blend the light above it. The other faces have the light in front of them.
+        void LiquidLight(const Face& f, float (&out)[4][2]) const {
+            const auto cellLight = [&](int cx, int cy, int cz) {
+                return cache().Occ(cx, cy, cz) ? ownLight : m.OwnLight(cx, cy, cz, cache().Get(cx, cy, cz));
+            };
+            if (f.ny <= 0) {
+                const CellLight light = cellLight(x + f.nx, y + f.ny, z + f.nz);
+                for (auto& corner : out) {
+                    corner[0] = light.block;
+                    corner[1] = light.sky;
+                }
+                return;
+            }
+            for (int i = 0; i < 4; ++i) {
+                const int cx = x + f.corners[i][0], cz = z + f.corners[i][2];
+                float block = 0.0f, sky = 0.0f;
+                for (const int dx : {-1, 0})
+                    for (const int dz : {-1, 0}) {
+                        const CellLight light = cellLight(cx + dx, y + 1, cz + dz);
+                        block += light.block;
+                        sky += light.sky;
+                    }
+                out[i][0] = std::round(block * 0.25f);
+                out[i][1] = std::round(sky * 0.25f);
+            }
         }
 
         void EmitWaterFaces() {
@@ -337,10 +386,44 @@ namespace perlin::mesh_detail {
             return shape.slab ? liquidclip::Slab(shape.slabTop) : 0;
         }
 
+        // Whether nothing can look under the block that covers a surface.
+        bool SurfaceBuried() const {
+            if (brimful)
+                return true;
+            for (const int dx : {-1, 0, 1})
+                for (const int dz : {-1, 0, 1}) {
+                    const int cx = x + dx, cz = z + dz;
+                    const int depth = LiquidDepthAt(cache(), library(), liquidKind, cx, y, cz);
+                    if (depth > 0 && depth < 8)
+                        return false;
+                    const bool closed =
+                        cache().Occ(cx, y + 1, cz) ||
+                        (depth < 0 ? cache().Occ(cx, y, cz) != 0
+                                   : LiquidDepthAt(cache(), library(), liquidKind, cx, y + 1, cz) >= 0);
+                    if (!closed)
+                        return false;
+                }
+            return true;
+        }
+
+        // A liquid shows its still texture behind glass and other blocks with the shape of a cube.
+        bool BesideCube(const Face& f) const {
+            const uint16_t id = cache().Get(x + f.nx, y + f.ny, z + f.nz);
+            if (id == 0 || !m.textured || SpecialKind(id) != 0 || IsLiquidId(library(), id))
+                return false;
+            const GeomInfo& shape = GeomFor(id);
+            if (shape.slab || shape.stair || shape.fence || shape.wall || shape.cakeBites >= 0)
+                return false;
+            if (const ModelEntry* model = ModelFor(library(), id))
+                return model->cube;
+            const BlockAppearance& look = *LookupApp(library(), id);
+            return look.shape == BlockAppearance::Shape::Cube && (look.top | look.side | look.bottom) != 0;
+        }
+
         bool FaceHidden(const Face& f) const {
             const uint16_t neighbour = cache().Get(x + f.nx, y + f.ny, z + f.nz);
             if (neighbour != 0 && cache().Occ(x + f.nx, y + f.ny, z + f.nz) &&
-                !(water && PartialMask(neighbour)))
+                !(water && PartialMask(neighbour)) && !(native && f.ny > 0 && !SurfaceBuried()))
                 return true;
             if (neighbour != 0 && gCullInnerLeaves.load(std::memory_order_relaxed) && IsLeafBlock(blk.id) &&
                 IsLeafBlock(neighbour))
@@ -425,6 +508,11 @@ namespace perlin::mesh_detail {
             const auto adjacent = PartialMask(cache().Get(x + f.nx, y + f.ny, z + f.nz));
             if (!(own | adjacent))
                 return false;
+            // The pieces have other corners than the face.
+            float even[4][2];
+            for (auto& corner : even)
+                for (int k = 0; k < 2; ++k)
+                    corner[k] = (lt[0][k] + lt[1][k] + lt[2][k] + lt[3][k]) * 0.25f;
             const float origin[3] = {blk.bx, blk.by, blk.bz};
             std::array<liquidclip::Vertex, 4> source;
             for (int i = 0; i < 4; ++i) {
@@ -447,7 +535,7 @@ namespace perlin::mesh_detail {
                         for (int j = 0; j < 2; ++j)
                             coords[i][j] = order[i]->uv[j];
                     }
-                    tess().AddQuad(pos, col, coords, false, lt, ao, f.shade, alpha);
+                    tess().AddQuad(pos, col, coords, false, even, ao, f.shade, alpha);
                 }
             };
             // Clip the two original triangles independently to preserve the
@@ -492,9 +580,14 @@ namespace perlin::mesh_detail {
             if (water && f.ny == 0) {
                 // Bedrock uses one quadrant of a flowing frame on the side of a full block.
                 // Crop within that quadrant to match each vertex's height.
+                float span = 0.5f;
+                if (native && tileBottom != 0 && BesideCube(f)) {
+                    span = 1.0f;
+                    tile = tileBottom;
+                }
                 for (int i = 0; i < 4; ++i) {
-                    fu[i] = 0.5f * (1.0f - fu[i]);
-                    fv[i] = 0.5f * (1.0f - (verts[i][1] - blk.by));
+                    fu[i] = span * (1.0f - fu[i]);
+                    fv[i] = span * (1.0f - (verts[i][1] - blk.by));
                 }
             } else if (water && f.ny > 0 && tileSide != 0) {
                 const auto [flowX, flowZ] = LiquidFlow(cache(), library(), liquidKind, x, y, z);
@@ -541,11 +634,15 @@ namespace perlin::mesh_detail {
             CornerShade shades[2][2];
             if (!water)
                 m.ShadeFace(center, normal, axis1, axis2, first, shadeCenter, lightCenter, shades);
+            else if (nativeLight)
+                LiquidLight(f, lt);
             for (int i = 0; i < 4; i++) {
                 if (water) {
                     ao[i] = 1.0f;
-                    lt[i][0] = ownLight.block;
-                    lt[i][1] = ownLight.sky;
+                    if (!nativeLight) {
+                        lt[i][0] = ownLight.block;
+                        lt[i][1] = ownLight.sky;
+                    }
                 } else {
                     const CornerShade& corner = shades[f.corners[i][axis1]][f.corners[i][axis2]];
                     ao[i] = MaterialOcclusion(corner.ao, blk.app, m.terrainLighting);
@@ -618,7 +715,10 @@ namespace perlin::mesh_detail {
         const int x, y, z;
         const int liquidKind;
         const bool water;
+        // Liquids follow the original in the Bedrock look, and their light unless Java's is chosen.
+        const bool native, nativeLight;
         const bool translucent;
+        bool brimful = false;
         bool known = false;
         unsigned shut = 0;
         CellLight ownLight;
