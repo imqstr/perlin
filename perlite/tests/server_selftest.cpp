@@ -405,6 +405,11 @@ static void TestBlockCatalog() {
     const CatalogItem* log = c.ItemByName("minecraft:oak_log");
     CHECK(log && c.RegistryId(log->blockHash) != 0);
     CHECK(c.RegistryId(12345) == 0);
+    // A property that is not named keeps its first value.
+    CHECK(c.StateText(c.Resolve("minecraft:end_portal_frame[minecraft:cardinal_direction=west]"))
+              .contains("end_portal_eye_bit=false"));
+    CHECK(c.StateText(c.Resolve("minecraft:stone_stairs[weirdo_direction=2]"))
+              .contains("upside_down_bit=false"));
     // Content mods' names stand for their base block or item.
     c.Alias("mymod:jade_block", "minecraft:emerald_block");
     CHECK(c.Knows("mymod:jade_block") &&

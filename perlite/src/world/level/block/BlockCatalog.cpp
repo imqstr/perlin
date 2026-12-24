@@ -333,9 +333,14 @@ namespace perlin::server {
         const std::string key(text);
         if (const auto it = resolved.find(key); it != resolved.end())
             return it->second;
-        if (hashesByName.empty())
+        if (hashesByName.empty()) {
             for (const auto& [hash, state] : states)
                 hashesByName[state.name].push_back(hash);
+            for (auto& [_, hashes] : hashesByName)
+                std::ranges::sort(hashes, {}, [&](int32_t hash) {
+                    return states.at(hash).order;
+                });
+        }
         const size_t open = key.find('[');
         std::string name = key.substr(0, open);
         if (!name.contains(':'))
@@ -519,6 +524,7 @@ namespace perlin::server {
             }
 
             defaultHash.emplace(name, hash);
+            s.order = states.size();
             states.emplace(hash, std::move(s));
         }
         std::vector<std::string> names;

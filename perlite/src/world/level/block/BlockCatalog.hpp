@@ -108,6 +108,7 @@ namespace perlin::server {
         struct State {
             std::string name;
             StateList list;
+            size_t order = 0;
         };
         void BuildItems(const std::vector<std::string>& names,
                         const std::unordered_map<std::string, int32_t>& defaultHash);
