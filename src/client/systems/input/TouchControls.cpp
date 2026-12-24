@@ -467,6 +467,27 @@ namespace perlin {
         ApplyStick(input);
     }
 
+    bool TouchControls::InStickArea(float x, float y) const {
+        if (state.floatingStick) {
+            const float middle = static_cast<float>(width) * 0.5f;
+            return (x < middle) == (stickCX < middle);
+        }
+        const float dx = x - stickCX, dy = y - stickCY;
+        return dx * dx + dy * dy <= stickR * stickR * 2.56f;
+    }
+
+    void TouchControls::MoveStick(Input& input, float x, float y) {
+        knobX = x - stickX;
+        knobY = y - stickY;
+        const float radius = std::max(1.0f, stickR);
+        const float length = std::sqrt(knobX * knobX + knobY * knobY);
+        if (length > radius) {
+            knobX *= radius / length;
+            knobY *= radius / length;
+        }
+        ApplyStick(input);
+    }
+
     void TouchControls::ApplyStick(Input& input) {
         bool want[StickKeyCount]{};
         input.SetTouchMove(0, 0);
@@ -651,20 +672,12 @@ namespace perlin {
             f.role = Role::Stick;
             stickActive = true;
             UpdateDpad(input, x, y);
-        } else if (!state.dpad && !stickActive &&
-                   (x - stickCX) * (x - stickCX) + (y - stickCY) * (y - stickCY) <= stickR * stickR * 2.56f) {
+        } else if (!state.dpad && !stickActive && InStickArea(x, y)) {
             f.role = Role::Stick;
             stickActive = true;
-            stickX = stickCX;
-            stickY = stickCY;
-            knobX = x - stickCX;
-            knobY = y - stickCY;
-            const float len = std::sqrt(knobX * knobX + knobY * knobY);
-            if (len > stickR) {
-                knobX *= stickR / len;
-                knobY *= stickR / len;
-            }
-            ApplyStick(input);
+            stickX = state.floatingStick ? x : stickCX;
+            stickY = state.floatingStick ? y : stickCY;
+            MoveStick(input, x, y);
         } else {
             f.role = Role::Look;
         }
@@ -735,16 +748,7 @@ namespace perlin {
                 UpdateDpad(input, x, y);
                 break;
             }
-            const float radius = std::max(1.0f, stickR);
-            float ox = x - stickCX, oy = y - stickCY;
-            const float len = std::sqrt(ox * ox + oy * oy);
-            if (len > radius) {
-                ox *= radius / len;
-                oy *= radius / len;
-            }
-            knobX = ox;
-            knobY = oy;
-            ApplyStick(input);
+            MoveStick(input, x, y);
             break;
         }
         case Role::Button:

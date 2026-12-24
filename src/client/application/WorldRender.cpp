@@ -213,6 +213,7 @@ namespace perlin {
         touchState.opacity = options.touchOpacity;
         touchState.dpad = options.touchDpad;
         touchState.autoSprint = options.touchAutoSprint;
+        touchState.floatingStick = options.touchFloatingStick;
         touchState.interaction = options.touchInteraction;
         touchState.circleSize = options.touchCircleSize;
         touchState.holdDelay = options.touchHoldDelay;
