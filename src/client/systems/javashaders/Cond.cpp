@@ -231,7 +231,8 @@ namespace perlin::jshader {
                     Parser inner(it->second, macros, depth + 1);
                     return inner.Ternary();
                 }
-                i++;
+                if (i < s.size())
+                    i++;
                 return 0;
             }
         };

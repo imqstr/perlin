@@ -133,3 +133,10 @@ TEST(JavaShaderCapability, PicksProgramsByFeatureAndOption) {
     EXPECT_EQ(instance.MissingFeatures(), std::vector<std::string>{"TESSELLATION_SHADERS"});
     EXPECT_FALSE(instance.FirstError().empty());
 }
+
+TEST(JavaShaderCapability, UnfinishedConditionsAreZero) {
+    EXPECT_EQ(EvalCondition("", {}), 0);
+    EXPECT_EQ(EvalCondition("1 ==", {}), 0);
+    MacroMap macros;
+    EXPECT_EQ(ResolveConditionals("#if // nothing\na\n#else\nb\n#endif\n", macros), "\n\n\nb\n\n");
+}
