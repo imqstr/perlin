@@ -516,7 +516,8 @@ namespace perlin::entity {
             if (gesture.weight > 0)
                 gesture.Blend(jp.rightArm.rotation, jp.leftArm.rotation, jp.head.rotation, jp.body.rotation,
                               jp.rightLeg.rotation, jp.leftLeg.rotation, glm::radians(1.f));
-            const attachable::BoneXform root = pose.contains("root") ? pose["root"] : attachable::BoneXform{};
+            // Only a seat moves the whole body. Packs also bend it to sneak, which the Java pose does itself.
+            const attachable::BoneXform root = e.Has(flag::Riding) ? pose["root"] : attachable::BoneXform{};
             attachable::Pose posed = pose;
             if (java::ApplyPlayerPose(jp, bindGeometry, posed)) {
                 pose = std::move(posed);

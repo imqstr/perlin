@@ -205,7 +205,7 @@ namespace {
         assets.Configure(root);
 
         const PackOptions pack = Read(kManifest);
-        const auto layersOf = [&](bool bedrock, bool inMenu) {
+        const auto layersOf = [&](bool bedrock, bool inMenu, uint64_t flags = 0) {
             ActivePackSettings active;
             active.Add(pack, choices);
             renderer.SetPackSettings(std::move(active));
@@ -213,6 +213,7 @@ namespace {
             player.type = "minecraft:player";
             player.runtimeId = 5;
             player.isPlayer = player.onGround = true;
+            player.flags = flags;
             EntityRenderer::FrameIn in;
             in.playerModel = PlayerModel::Bedrock;
             in.bedrockAnimations = bedrock;
@@ -226,14 +227,23 @@ namespace {
             EXPECT_TRUE((renderer.*reach(BuildLayers{}))(player, view, in, layers, scale, inMenu));
             return layers;
         };
+        const auto bodies = [&] {
+            std::vector<std::vector<glm::mat4>> out;
+            for (const bool bedrock : {true, false})
+                for (const uint64_t flags : {uint64_t{0}, uint64_t{entity::flag::Sneaking}})
+                    out.push_back(layersOf(bedrock, false, flags)[0].bones);
+            return out;
+        };
         packs.SetLocal({});
         assets.SyncOverlays();
-        const auto alone = layersOf(true, false);
-        ASSERT_EQ(alone.size(), 1u);
+        EXPECT_EQ(layersOf(true, false).size(), 1u);
+        const auto alone = bodies();
+        EXPECT_GT(distance(alone[2], alone[3]), 0) << "sneaking bends the body";
         packs.SetLocal(folders);
         assets.SyncOverlays();
-        EXPECT_EQ(distance(layersOf(true, false)[0].bones, alone[0].bones), 0)
-            << "the game's own body keeps its pose";
+        const auto dressed = bodies();
+        for (size_t i = 0; i < alone.size(); i++)
+            EXPECT_EQ(distance(dressed[i], alone[i]), 0) << "the game's own body keeps its pose " << i;
         for (const bool bedrock : {true, false}) {
             SCOPED_TRACE(bedrock ? "Bedrock" : "Java");
             choices.Set(pack, pack.settings[1], 2.0f);
