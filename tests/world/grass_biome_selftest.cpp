@@ -11,8 +11,10 @@
 #include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <miniz.h>
+#include <string>
 #include <vector>
 
 using namespace perlin;
@@ -635,4 +637,36 @@ TEST_F(GrassBiomeTest, BedrockStyleUsesTheClientBiome) {
     EXPECT_TRUE(closeEnough(fern.z, -0.25f));
     EXPECT_EQ(BedrockPlant("fixture:short_grass"), PlantPlacement::None) << "custom plant was overridden";
     EXPECT_EQ(javaTints.Grass(cherry), TintRgb(0xb6db61)) << "Bedrock meshing leaves the Java palette intact";
+}
+
+TEST(FogFiles, FollowTheFilesOfThePacks) {
+    const perlin::test::TempDirectory temporary;
+    const auto write = [&](const char* path, int end) {
+        Fixture::Write(temporary.Path() / path,
+                       R"({"minecraft:fog_settings":{"description":{"identifier":"a:)" +
+                           fs::path(path).stem().string() + R"("},"distance":{"air":{"fog_end":)" +
+                           std::to_string(end) + "}}}}");
+    };
+    const std::string base = (temporary.Path() / "base").string();
+    const std::string server = (temporary.Path() / "server").string();
+    write("base/fogs/plains.json", 10);
+    write("server/fogs/plains.json", 20);
+
+    FogDefs fogs;
+    fogs.Configure({base});
+    EXPECT_EQ(fogs.Resolve({"a:plains"}, FogType::Air).end, 10);
+    EXPECT_FALSE(fogs.Has("a:desert"));
+
+    fs::last_write_time(temporary.Path() / "base/fogs",
+                        fs::file_time_type::clock::now() - std::chrono::hours(1));
+    fogs.Configure({base, server});
+    EXPECT_EQ(fogs.Resolve({"a:plains"}, FogType::Air).end, 20);
+    fogs.Configure({base});
+    EXPECT_EQ(fogs.Resolve({"a:plains"}, FogType::Air).end, 10);
+
+    write("base/fogs/desert.json", 30);
+    fogs.Configure({base});
+    EXPECT_EQ(fogs.Resolve({"a:desert"}, FogType::Air).end, 30);
+    fogs.Configure({});
+    EXPECT_FALSE(fogs.Has("a:plains"));
 }

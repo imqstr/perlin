@@ -1,6 +1,7 @@
 #include "client/systems/renderer/FogDefs.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 
 #include "util/JsonValue.hpp"
@@ -47,52 +48,87 @@ namespace perlin {
                 m.relative = t->StringOr("fixed") == "render";
             return m;
         }
+
+        std::optional<std::pair<std::string, FogSettings>> ReadFog(const fs::path& path) {
+            const std::string contents = file::Read(path);
+            Json doc;
+            std::string error;
+            if (!Json::Parse(contents, doc, error))
+                return std::nullopt;
+            const Json* settings = doc.Find("minecraft:fog_settings");
+            if (!settings)
+                return std::nullopt;
+            const Json* desc = settings->Find("description");
+            const Json* id = desc ? desc->Find("identifier") : nullptr;
+            if (!id || !id->IsString())
+                return std::nullopt;
+            FogSettings f;
+            if (const Json* dist = settings->Find("distance")) {
+                f.air = ParseMedium(dist->Find("air"));
+                f.water = ParseMedium(dist->Find("water"));
+                f.lava = ParseMedium(dist->Find("lava"));
+                f.lavaResistance = ParseMedium(dist->Find("lava_resistance"));
+                f.weather = ParseMedium(dist->Find("weather"));
+                f.powderSnow = ParseMedium(dist->Find("powder_snow"));
+            }
+            return std::pair{id->StringOrEmpty(), f};
+        }
+    }
+
+    FogDefs::Folder FogDefs::Count(const std::string& pack) const {
+        const fs::path directory = fs::path(pack) / "fogs";
+        std::error_code ec;
+        Folder folder{pack, fs::last_write_time(directory, ec)};
+        if (ec)
+            return folder;
+        const auto known = std::ranges::find(folders, pack, &Folder::pack);
+        if (known != folders.end() && known->settled && known->written == folder.written)
+            return *known;
+        // A folder that was just written to may change again within the resolution of its time stamp.
+        folder.settled = fs::file_time_type::clock::now() - folder.written > std::chrono::seconds(10);
+        for (const auto& e : fs::directory_iterator(directory, ec))
+            if (e.is_regular_file())
+                folder.files++;
+        return folder;
     }
 
     void FogDefs::Configure(const std::vector<std::string>& dirs) {
-        std::string k;
-        for (const std::string& d : dirs) {
-            std::error_code ec;
-            size_t count = 0;
-            for (const auto& e : fs::directory_iterator(fs::path(d) / "fogs", ec))
-                if (e.is_regular_file())
-                    count++;
-            k += d + "|" + std::to_string(count) + ";";
-        }
-        if (k == key)
+        std::vector<Folder> now;
+        now.reserve(dirs.size());
+        for (const std::string& d : dirs)
+            now.push_back(Count(d));
+        const bool same = std::ranges::equal(now, folders, [](const Folder& a, const Folder& b) {
+            return a.files == b.files && a.pack == b.pack;
+        });
+        folders = std::move(now);
+        if (same)
             return;
-        key = k;
         defs.clear();
+        decltype(files) current;
         for (const std::string& d : dirs) {
             std::error_code ec;
             for (const auto& e : fs::recursive_directory_iterator(
                      fs::path(d) / "fogs", fs::directory_options::skip_permission_denied, ec)) {
                 if (!e.is_regular_file() || e.path().extension() != ".json")
                     continue;
-                const std::string contents = file::Read(e.path());
-                Json doc;
-                std::string error;
-                if (!Json::Parse(contents, doc, error))
-                    continue;
-                const Json* settings = doc.Find("minecraft:fog_settings");
-                if (!settings)
-                    continue;
-                const Json* desc = settings->Find("description");
-                const Json* id = desc ? desc->Find("identifier") : nullptr;
-                if (!id || !id->IsString())
-                    continue;
-                FogSettings f;
-                if (const Json* dist = settings->Find("distance")) {
-                    f.air = ParseMedium(dist->Find("air"));
-                    f.water = ParseMedium(dist->Find("water"));
-                    f.lava = ParseMedium(dist->Find("lava"));
-                    f.lavaResistance = ParseMedium(dist->Find("lava_resistance"));
-                    f.weather = ParseMedium(dist->Find("weather"));
-                    f.powderSnow = ParseMedium(dist->Find("powder_snow"));
+                const auto [at, added] = current.try_emplace(e.path().native());
+                File& file = at->second;
+                if (added) {
+                    std::error_code timeError, sizeError;
+                    file.written = e.last_write_time(timeError);
+                    file.size = e.file_size(sizeError);
+                    const auto old = files.find(at->first);
+                    if (!timeError && !sizeError && old != files.end() &&
+                        old->second.written == file.written && old->second.size == file.size)
+                        file.fog = std::move(old->second.fog);
+                    else
+                        file.fog = ReadFog(e.path());
                 }
-                defs[id->StringOrEmpty()] = f;
+                if (file.fog)
+                    defs[file.fog->first] = file.fog->second;
             }
         }
+        files = std::move(current);
     }
 
     FogMedium FogDefs::Resolve(const std::vector<std::string>& stack, FogType medium, FogMedium out) const {

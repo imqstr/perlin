@@ -1,7 +1,10 @@
 #pragma once
+#include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -28,7 +31,21 @@ namespace perlin {
         FogMedium Resolve(const std::vector<std::string>& stack, FogType medium, FogMedium base = {}) const;
 
     private:
-        std::string key;
+        struct Folder {
+            std::string pack;
+            std::filesystem::file_time_type written;
+            size_t files = 0;
+            bool settled = false;
+        };
+        struct File {
+            std::filesystem::file_time_type written;
+            std::uintmax_t size = 0;
+            std::optional<std::pair<std::string, FogSettings>> fog;
+        };
+        Folder Count(const std::string& pack) const;
+
+        std::vector<Folder> folders;
+        std::unordered_map<std::filesystem::path::string_type, File> files;
         std::unordered_map<std::string, FogSettings> defs;
     };
 }
