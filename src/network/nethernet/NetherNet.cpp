@@ -141,7 +141,7 @@ namespace perlin {
         receive->Unreliable(data, size);
     }
 
-    bool NetherNet::Connect(const std::string& host, SignalingRoute route,
+    bool NetherNet::Connect(const std::string& host, SignalingRoute& route,
                             const ResolveIdentity& resolveIdentity, int probeTimeout,
                             const nethernet::JoinPreference& preference, const std::atomic<bool>* cancelled) {
         Disconnect();

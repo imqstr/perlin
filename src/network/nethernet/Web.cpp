@@ -132,7 +132,7 @@ namespace perlin {
         return false;
     }
 
-    bool NetherNet::Connect(const std::string& host, SignalingRoute route,
+    bool NetherNet::Connect(const std::string& host, SignalingRoute& route,
                             const ResolveIdentity& resolveIdentity, int probeTimeout,
                             const nethernet::JoinPreference& preference, const std::atomic<bool>* cancelled) {
         const auto* resolved = resolveIdentity();

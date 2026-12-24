@@ -343,6 +343,7 @@ namespace perlin {
         const bool embedded = injectedTransport && injectedTransport->IsLocalLoopback();
         const bool direct = !injectedTransport && !game.Connection().friendLease;
         game.Connection().loginRejection = session::OutdatedSide::None;
+        signalingUrl.clear();
         const int previousProtocol = game.Connection().Protocol();
         const std::string previousVersion = game.Connection().gameVersion;
         game.Connection().lastHost = host;
@@ -496,17 +497,20 @@ namespace perlin {
                 route = https ? AnyScheme(port) : SignalingRoute{port, 0, false, false};
             }
             auto nether = std::make_unique<NetherNet>();
+            SignalingRoute answered = route;
             if (!(game.Connection().friendLease
                       ? nether->ConnectFriend(*game.Connection().friendLease, *game.identity)
-                      : nether->Connect(host, route, resolveIdentity, 10, preference,
+                      : nether->Connect(host, answered, resolveIdentity, 10, preference,
                                         &game.Connection().cancelled))) {
                 if (authFailed)
                     return false;
                 game.Connection().Lose("transport: NetherNet: " + nether->LastError());
                 return false;
             }
-            if (direct)
+            if (direct) {
                 game.signalingRoute = route;
+                signalingUrl = SignalingUrl(host, answered);
+            }
             net = std::move(nether);
         }
         if (game.Connection().Cancelled()) {
@@ -620,15 +624,22 @@ namespace perlin {
         return !game.Connection().Cancelled() && game.Connection().InGame();
     }
 
+    // A server found over HTTP is named by the URL that answered, followed by the port the player dialled.
+    std::string bedrock::Session::LoginServerAddress() const {
+        const auto& connection = game.Connection();
+        return signalingUrl.empty() ? connection.serverAddress
+                                    : signalingUrl + ":" + std::to_string(connection.lastPort);
+    }
+
     bool bedrock::Session::SendLogin() {
         auto& connection = game.Connection();
 
         std::string error;
         const bool useOnlineIdentity = !connection.onlineCreds.multiplayerToken.empty();
         const auto login = BuildOfflineLogin(
-            connection.Protocol(), game.Connection().playerName, connection.gameVersion,
-            connection.serverAddress, *game.identity, game.Loading().maxViewDistance, connection.inputDevice,
-            game.Connection().skin, useOnlineIdentity ? &connection.onlineCreds : nullptr,
+            connection.Protocol(), game.Connection().playerName, connection.gameVersion, LoginServerAddress(),
+            *game.identity, game.Loading().maxViewDistance, connection.inputDevice, game.Connection().skin,
+            useOnlineIdentity ? &connection.onlineCreds : nullptr,
             connection.friendLease ? connection.friendLease->nonce : std::string(), connection.playerUuid,
             error);
         if (!login) {

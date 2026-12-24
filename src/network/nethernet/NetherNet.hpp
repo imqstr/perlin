@@ -90,7 +90,8 @@ namespace perlin {
         }
 
         using ResolveIdentity = std::function<const ClientIdentity*()>;
-        bool Connect(const std::string& host, SignalingRoute route, const ResolveIdentity& resolveIdentity,
+        // The route that answers is left in `route`.
+        bool Connect(const std::string& host, SignalingRoute& route, const ResolveIdentity& resolveIdentity,
                      int probeTimeout, const nethernet::JoinPreference& preference = {},
                      const std::atomic<bool>* cancelled = nullptr);
         bool ConnectFriend(friendworld::Lease& lease, const ClientIdentity& identity);

@@ -78,6 +78,15 @@ namespace perlin {
         return {port, port == kHttpsPort ? uint16_t{0} : kHttpsPort, true, true};
     }
 
+    inline std::string SignalingUrl(std::string_view host, const SignalingRoute& route) {
+        std::string url = route.https ? "https://" : "http://";
+        if (host.contains(':'))
+            url.append("[").append(host).append("]");
+        else
+            url += host;
+        return url + ":" + std::to_string(route.port);
+    }
+
     struct ServerTarget {
         std::string host;
         uint16_t gamePort = 0;

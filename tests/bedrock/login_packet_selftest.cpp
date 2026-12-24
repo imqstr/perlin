@@ -8,6 +8,7 @@
 #include "network/bedrock/LoginClaims.hpp"
 #include "util/EnvVar.hpp"
 #include "util/Json.hpp"
+#include "util/ServerAddress.hpp"
 #include "util/SystemInfo.hpp"
 
 #include <gtest/gtest.h>
@@ -163,4 +164,11 @@ TEST(LoginPacket, NamesTheModelOfASlimSkinInTheResourcePatch) {
     const auto geometry = json::Document::Parse(B64UrlDecode(payload->root()["SkinGeometryData"].str()));
     ASSERT_TRUE(geometry);
     EXPECT_EQ(geometry->root()["minecraft:geometry"].size(), 3);
+}
+
+TEST(LoginPacket, NamesTheSignalingServerByItsUrl) {
+    EXPECT_EQ(SignalingUrl("play.example.com", {19132, 0, true, false}), "https://play.example.com:19132");
+    EXPECT_EQ(SignalingUrl("play.example.com", {443, 0, true, false}), "https://play.example.com:443");
+    EXPECT_EQ(SignalingUrl("127.0.0.1", {19133, 0, false, false}), "http://127.0.0.1:19133");
+    EXPECT_EQ(SignalingUrl("::1", {19132, 0, false, false}), "http://[::1]:19132");
 }

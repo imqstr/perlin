@@ -43,6 +43,7 @@ namespace perlin::bedrock {
         bool ConnectImpl(const std::string& host, uint16_t port, const nethernet::JoinPreference& preference);
         void TraceJoin(const char* stage) const;
         std::chrono::steady_clock::time_point joinStarted{};
+        std::string signalingUrl;
         bool firstTerrainReceived = false;
         bool FinishAuthentication();
         void BeginTransfer();
@@ -51,6 +52,7 @@ namespace perlin::bedrock {
         bool IsTransferWorker() const;
         void Update();
         void SetOutdated(int who);
+        std::string LoginServerAddress() const;
         bool SendLogin();
         void ResetNegotiation();
         void MountPacks();
