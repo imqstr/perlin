@@ -59,24 +59,27 @@ target_link_libraries(perlin_standalone PUBLIC EnTT::EnTT Threads::Threads)
 set(PERLIN_TEST_LIBRARY perlin_standalone)
 include(cmake/TestProgram.cmake)
 
-file(GLOB PERLIN_BEDROCK_MOVEMENT_TESTS CONFIGURE_DEPENDS tests/bedrock/movement/*_selftest.cpp)
-set(names
-    # movement
-    bamboo_shape bedsim_trace block_breaking crawling flight gliding item_use java_movement physics player_correction_offset
-    player_tick sneaking sprinting swimming vehicle_prediction version_rules
-    # entities
-    actor_lerp actor_lifecycle damage entity_visibility parallel_snapshot projectile_motion skin_lifetime
-    # rendering
-    atlas_grid cull_work_policy fps_v4 gpu_features mesh_job_lease occlusion_stability pack_frame_work pack_hand
-    pack_mip_validity pack_shadow_policy pack_stability pack_target_policy pack_terrain_color pack_visibility render_workers
-    renderer_round11 renderer_round8 renderer_round9 streaming_pacer
-    # application
-    device_tuner game_mode input mod_timing notification scene_test scoreboard_ranking screen_manager status_effect
-    subchunk_queue world_icon)
-list(TRANSFORM names PREPEND tests/)
-list(TRANSFORM names APPEND _selftest.cpp)
-perlin_test_executable(perlin_standalone_tests STRICT_MATH SOURCES ${names} ${PERLIN_BEDROCK_MOVEMENT_TESTS}
-    tests/physics/TestWorld.cpp tests/physics/FluidAndFlight.cpp tests/physics/WorldMovement.cpp)
+file(GLOB PERLIN_STANDALONE_TESTS CONFIGURE_DEPENDS tests/movement/bedrock/*_selftest.cpp)
+set(bedrock game_mode scoreboard_ranking status_effect subchunk_queue)
+set(core device_tuner input scene_test)
+set(entity actor_lerp actor_lifecycle damage entity_visibility parallel_snapshot projectile_motion
+    skin_lifetime)
+set(gpu gpu_features)
+set(interface notification screen_manager)
+set(mods mod_timing)
+set(movement bamboo_shape bedsim_trace block_breaking crawling flight gliding item_use java_movement physics
+    player_correction_offset player_tick sneaking sprinting swimming vehicle_prediction version_rules)
+set(renderer atlas_grid cull_work_policy fps_v4 mesh_job_lease occlusion_stability pack_frame_work pack_hand
+    pack_mip_validity pack_shadow_policy pack_stability pack_target_policy pack_terrain_color pack_visibility
+    render_workers renderer_round11 renderer_round8 renderer_round9 streaming_pacer)
+set(world world_icon)
+foreach(area IN ITEMS bedrock core entity gpu interface mods movement renderer world)
+    foreach(name IN LISTS ${area})
+        list(APPEND PERLIN_STANDALONE_TESTS tests/${area}/${name}_selftest.cpp)
+    endforeach()
+endforeach()
+perlin_test_executable(perlin_standalone_tests STRICT_MATH SOURCES ${PERLIN_STANDALONE_TESTS}
+    tests/movement/physics/TestWorld.cpp tests/movement/physics/FluidAndFlight.cpp tests/movement/physics/WorldMovement.cpp)
 perlin_discover_tests(perlin_standalone_tests)
 perlin_discover_tests(perlin_standalone_tests FILTER "Notification.*" PREFIX "experiments/"
     ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
@@ -85,5 +88,5 @@ find_package(OpenSSL QUIET)
 if(TARGET OpenSSL::Crypto)
     target_sources(perlin_standalone PRIVATE src/client/systems/multiplayer/DeviceProfile.cpp)
     target_link_libraries(perlin_standalone PUBLIC OpenSSL::Crypto)
-    target_sources(perlin_standalone_tests PRIVATE tests/device_profile_selftest.cpp)
+    target_sources(perlin_standalone_tests PRIVATE tests/core/device_profile_selftest.cpp)
 endif()

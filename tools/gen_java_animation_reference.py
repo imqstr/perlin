@@ -30,7 +30,7 @@ def main():
     parser.add_argument('--jar', type=Path, required=True)
     parser.add_argument('--java-home', type=Path, required=True)
     parser.add_argument('--cache', type=Path, default=ROOT / 'build/java-oracle')
-    parser.add_argument('--output', type=Path, default=ROOT / 'tests/data/java_animation_reference.txt')
+    parser.add_argument('--output', type=Path, default=ROOT / 'tests/entity/data/java_animation_reference.txt')
     args = parser.parse_args()
     if hashlib.sha1(args.jar.read_bytes()).hexdigest() != CLIENT_SHA1:
         raise RuntimeError('The reference must be the unmodified Minecraft Java 26.3 client JAR')

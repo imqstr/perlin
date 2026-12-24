@@ -1202,7 +1202,7 @@ jobs:
         with:
           ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Check embedded JavaScript before building
-        run: node tests/web_embedded_js_selftest.mjs
+        run: node tests/core/web_embedded_js_selftest.mjs
       - name: Restore pinned FFmpeg SDK
         id: ffmpeg-cache
         uses: actions/cache/restore@v4
@@ -1250,20 +1250,20 @@ jobs:
           make -j"$(nproc)" build_libs
           make install_dev
       - name: Check mixed Wasm exception modes
-        run: python3 tests/web_exception_mode_selftest.py
+        run: python3 tests/core/web_exception_mode_selftest.py
       - name: Check shader uniform ABI
-        run: python3 tests/java_to_slang_selftest.py
+        run: python3 tests/renderer/java_to_slang_selftest.py
       - name: Check browser presentation bridge
         run: |
-          node tests/web_gpu_startup_selftest.mjs
-          node tests/web_gpu_queue_selftest.mjs
-          node tests/web_display_density_selftest.mjs
-          node tests/web_viewport_recovery_selftest.mjs
-          node tests/web_contextmenu_selftest.mjs
-          node tests/web_nethernet_handshake_selftest.mjs
+          node tests/core/web_gpu_startup_selftest.mjs
+          node tests/core/web_gpu_queue_selftest.mjs
+          node tests/core/web_display_density_selftest.mjs
+          node tests/core/web_viewport_recovery_selftest.mjs
+          node tests/core/web_contextmenu_selftest.mjs
+          node tests/core/web_nethernet_handshake_selftest.mjs
       - name: Validate general feature tools and static mod catalog
         run: |
-          python3 tests/general_features_selftest.py
+          python3 tests/core/general_features_selftest.py
           python3 tools/mods/validate_mod_catalog.py tools/mods/mods-v1.json
       - name: Configure
         run: |
@@ -1296,14 +1296,14 @@ jobs:
         run: |
           test -s build-web/index.wasm && test -s build-web/index.js && test -s build-web/index.html
           test -s build-web/perlin_tint_selftest.js && test -s build-web/perlin_tint_selftest.wasm
-          node tests/web_java_shader_translator_selftest.mjs build-web/perlin_tint_selftest.js
+          node tests/core/web_java_shader_translator_selftest.mjs build-web/perlin_tint_selftest.js
           ! grep -q 'id="launcher"' build-web/index.html
           grep -q 'perlin-loader.js' build-web/index.html
           cmp platforms/web/static/perlin-loader.js build-web/perlin-loader.js
           cmp platforms/web/static/perlin.css build-web/perlin.css
           grep -aFq 'engine presentation bridge v3' build-web/index.wasm
-          python3 tests/webgpu_skin_selftest.py --pack build-web/shaders/perlin_shaders.pack
-          python3 tests/upscale_bicubic_selftest.py
+          python3 tests/renderer/webgpu_skin_selftest.py --pack build-web/shaders/perlin_shaders.pack
+          python3 tests/renderer/upscale_bicubic_selftest.py
           grep -aFq 'WebGPU low-tier CPU entity skinning' build-web/index.wasm
       - name: Cache bedrock-samples index
         uses: actions/cache@v4
@@ -1396,7 +1396,7 @@ jobs:
             platforms/android/**/*.gradle*
             platforms/android/gradle/wrapper/gradle-wrapper.properties
       - name: Verify Android signing configuration
-        run: python3 tests/android_signing_selftest.py
+        run: python3 tests/core/android_signing_selftest.py
       - name: Prepare persistent Android signing key
         if: env.PERLIN_ANDROID_PUBLISH == 'true'
         env:
@@ -1408,7 +1408,7 @@ jobs:
         run: python3 tools/package/android_signing.py prepare "$RUNNER_TEMP/perlin-release.jks"
       - name: Restore and verify Gradle wrapper
         run: |
-          python3 tests/gradle_wrapper_selftest.py
+          python3 tests/core/gradle_wrapper_selftest.py
           python3 tools/ci/ensure_gradle_wrapper.py
           (cd platforms/android && bash gradlew --version)
       - name: Identify the pinned compiler for ccache
@@ -1479,10 +1479,10 @@ jobs:
 
       - name: Check Android ABI configuration
         run: |
-          python3 tests/android_abi_selftest.py
-          bash tests/android_jni_selftest.sh
+          python3 tests/core/android_abi_selftest.py
+          bash tests/core/android_jni_selftest.sh
           "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.compiler }}" \
-            -std=c++23 -Isrc -fsyntax-only '-DPERLIN_EXPECT_ANDROID_ABI="${{ matrix.abi }}"' tests/android_abi_compile.cpp
+            -std=c++23 -Isrc -fsyntax-only '-DPERLIN_EXPECT_ANDROID_ABI="${{ matrix.abi }}"' tests/core/android_abi_compile.cpp
       - name: Build APK
         working-directory: platforms/android
         env:
@@ -1521,7 +1521,7 @@ jobs:
             if [ "${#caches[@]}" -ne 1 ]; then echo "::error::Expected one ARM32 CMake cache"; exit 1; fi
             wasm3_src=$(sed -n 's/^CPM_PACKAGE_wasm3_SOURCE_DIR:INTERNAL=//p' "${caches[0]}")
             test -f "$wasm3_src/source/m3_compile.c"
-            python ../../tests/wasm3_arm32_dispatch_selftest.py "$wasm3_src"
+            python ../../tests/core/wasm3_arm32_dispatch_selftest.py "$wasm3_src"
           fi
           ./gradlew --no-daemon assembleRelease "${args[@]}"
       - name: Check completed FFmpeg SDK
@@ -1759,7 +1759,7 @@ jobs:
         with:
           version: v0.21.0
       - name: Check native UWP dependency and packaging contract
-        run: python tests/uwp_packaging_selftest.py
+        run: python tests/core/uwp_packaging_selftest.py
       - name: Prepare FFmpeg build tools (MSYS2, not MinGW compiler)
         id: ffmpeg-msys
         uses: msys2/setup-msys2@v2

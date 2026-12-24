@@ -12,11 +12,11 @@ add_library(preflight_transform STATIC ${TRANSFORM_SOURCES})
 target_include_directories(preflight_transform PUBLIC "${PERLIN_ROOT}/src")
 include("${PERLIN_ROOT}/cmake/GoogleTest.cmake")
 include(GoogleTest)
-set(SHADER_TESTS "${PERLIN_ROOT}/tests/java_tessellation_selftest.cpp" "${PERLIN_ROOT}/tests/java_geometry_selftest.cpp")
+set(SHADER_TESTS "${PERLIN_ROOT}/tests/gpu/java_tessellation_selftest.cpp" "${PERLIN_ROOT}/tests/gpu/java_geometry_selftest.cpp")
 add_executable(preflight_tests ${SHADER_TESTS}
-    "${PERLIN_ROOT}/tests/java_program_cache_selftest.cpp"
-    "${PERLIN_ROOT}/tests/java_sampler_params_selftest.cpp"
-    "${PERLIN_ROOT}/tests/sampler_rename_selftest.cpp"
+    "${PERLIN_ROOT}/tests/renderer/java_program_cache_selftest.cpp"
+    "${PERLIN_ROOT}/tests/java/java_sampler_params_selftest.cpp"
+    "${PERLIN_ROOT}/tests/renderer/sampler_rename_selftest.cpp"
     "${PERLIN_ROOT}/src/client/systems/renderer/gpu/pack/JavaProgramCache.cpp")
 target_link_libraries(preflight_tests PRIVATE preflight_transform GTest::gmock_main)
 gtest_discover_tests(preflight_tests)

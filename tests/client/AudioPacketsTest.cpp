@@ -3,7 +3,7 @@
 #include "client/features/audio/AudioDirector.hpp"
 #include "SelfTestGlobals.hpp"
 
-#include "../TempDirectory.hpp"
+#include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
 #include <cmath>
 #include <filesystem>
