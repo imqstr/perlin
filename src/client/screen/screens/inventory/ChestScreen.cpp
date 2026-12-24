@@ -15,11 +15,11 @@
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/TenFont.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
+#include "util/Env.hpp"
 #include "util/Paths.hpp"
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <functional>
 #include <iterator>
@@ -593,14 +593,11 @@ namespace perlin::ui {
         }
 
         if (dumped.insert(screen).second) {
-            const std::filesystem::path out =
-                std::filesystem::path(paths::DataDir()) / "ui_generated" / (screen + ".txt");
-            std::error_code ec;
-            std::filesystem::create_directories(out.parent_path(), ec);
-            std::ofstream f(out, std::ios::binary | std::ios::trunc);
-            f << DumpScene(doc);
             for (const std::string& u : emitter.UnknownRenderers())
                 Log("chest", "custom renderer not implemented: {}", u);
+            if (PERLIN_ENV("PERLIN_UI_DUMP"))
+                file::Write(std::filesystem::path(paths::DataDir()) / "ui_generated" / (screen + ".txt"),
+                            DumpScene(doc));
         }
         return true;
     }
