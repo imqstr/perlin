@@ -41,7 +41,6 @@
 #include <algorithm>
 #include <map>
 #include <string>
-#include <unordered_set>
 #include <deque>
 #include <cmath>
 #include <ranges>
@@ -178,6 +177,18 @@ namespace perlin::entity {
                 return 72000.0f;
             }
         }
+    }
+
+    namespace {
+        // Lists that every pose fills again.
+        struct Scratch {
+            Pose pose;
+            std::string geometryName, textureName;
+            std::vector<std::string> materialNames;
+            std::vector<std::pair<std::string_view, std::string_view>> materialRules;
+            std::vector<std::pair<std::string_view, bool>> visibility;
+            std::vector<std::string_view> materials, controllers;
+        };
     }
 
     bool EntityRenderer::Build(const Entity& e, View& v, const FrameIn& in, std::vector<Layer>& layers,
@@ -414,6 +425,7 @@ namespace perlin::entity {
                 playerGeometry = nullptr;
         }
         const attachable::Geometry* bindGeometry = playerGeometry;
+        thread_local Scratch scratch;
         for (const auto& rcRef : def->renderControllers) {
             if (bindGeometry)
                 break;
@@ -423,14 +435,13 @@ namespace perlin::entity {
             if (!rc || !rc->geometry)
                 continue;
             scope.UseArrays(rc->arrays);
-            const Value g = rc->geometry->Eval(scope);
-            const auto id = def->geometries.find(AfterDot(g.isString ? g.s : "geometry.default"));
+            const auto id = def->geometries.find(rc->geometry.read(scope, scratch.geometryName));
             if (id != def->geometries.end())
                 bindGeometry = assets.Geometry(id->second, builtinPlayer);
             if (bindGeometry)
                 break;
         }
-        thread_local Pose pose;
+        Pose& pose = scratch.pose;
         pose.clear();
         host.bonePivot = [bindGeometry](const std::string& bone, int axis, double& out) {
             if (!bindGeometry || axis < 0 || axis > 2)
@@ -625,36 +636,25 @@ namespace perlin::entity {
                 return;
             }
             scope.UseArrays(rc->arrays);
-            std::string geometryRef = "geometry.default", textureRef = "texture.default";
-            if (rc->geometry) {
-                const Value g = rc->geometry->Eval(scope);
-                if (g.isString)
-                    geometryRef = g.s;
-            }
-            if (!rc->textures.empty()) {
-                const Value t = rc->textures.front()->Eval(scope);
-                if (t.isString)
-                    textureRef = t.s;
-            }
-            std::string geoKey = AfterDot(geometryRef), texKey = AfterDot(textureRef);
-            if (controllerId == "controller.render.perlin_implicit_default") {
-                if (!def->geometries.contains(geoKey) && def->geometries.size() == 1)
-                    geoKey = def->geometries.begin()->first;
-                if (!def->textures.contains(texKey) && def->textures.size() == 1)
-                    texKey = def->textures.begin()->first;
-            }
-            const auto geoId = def->geometries.find(geoKey);
+            const bool implicit = controllerId == "controller.render.perlin_implicit_default";
+            const auto choose = [&](const auto& choices, const std::string& name) {
+                const auto chosen = choices.find(name);
+                return implicit && chosen == choices.end() && choices.size() == 1 ? choices.begin() : chosen;
+            };
+            static const ResourceName unnamed;
+            const auto geoId = choose(def->geometries, rc->geometry.read(scope, scratch.geometryName));
+            const std::string& texture =
+                (rc->textures.empty() ? unnamed : rc->textures.front()).read(scope, scratch.textureName);
+            const auto textureId = choose(def->textures, texture);
+            const std::string& texKey = textureId == def->textures.end() ? texture : textureId->first;
             if (geoId == def->geometries.end())
                 return;
-            std::string geometryId = geoId->second;
-            const attachable::Geometry* geometry = e.isPlayer && geoKey == "default" && playerGeometry
+            const attachable::Geometry* geometry = e.isPlayer && geoId->first == "default" && playerGeometry
                                                        ? playerGeometry
-                                                       : assets.Geometry(geometryId, builtinPlayer);
-            if (geometry)
-                geometryId = geometry->id;
+                                                       : assets.Geometry(geoId->second, builtinPlayer);
             if (!geometry) {
-                if (assets.Current() && WarnOnce(geometryId))
-                    Log("entity", "geometry {} not found for {}", geometryId, e.type);
+                if (assets.Current() && WarnOnce(geoId->second))
+                    Log("entity", "geometry {} not found for {}", geoId->second, e.type);
                 return;
             }
             bool voxelizedSkin = false;
@@ -684,7 +684,6 @@ namespace perlin::entity {
                 if (const attachable::Geometry* physics = capeGeometries.Find(
                         in.capePhysics == 2 ? kCapeGeometryShoulderId : kCapeGeometryPlainId)) {
                     geometry = physics;
-                    geometryId = in.capePhysics == 2 ? kCapeGeometryShoulderId : kCapeGeometryPlainId;
                     physicsCape = true;
                 }
             }
@@ -759,13 +758,12 @@ namespace perlin::entity {
                     return;
                 layer.texture = texKey == "cape" ? (physicsCape ? "#cape" : "#capemodel") : "#skin";
             } else {
-                const auto tp = def->textures.find(texKey);
-                if (tp == def->textures.end())
+                if (textureId == def->textures.end())
                     return;
-                layer.texture = tp->second;
+                layer.texture = textureId->second;
             }
-            std::vector<std::pair<std::string_view, bool>> rules;
-            rules.reserve(rc->parts.size());
+            auto& rules = scratch.visibility;
+            rules.clear();
             for (const auto& part : rc->parts)
                 rules.emplace_back(part.pattern, part.visible ? part.visible->Eval(scope).Truthy() : true);
             const auto worn = [&](int slot) {
@@ -791,13 +789,12 @@ namespace perlin::entity {
                                   visible = on;
                           return visible;
                       });
-            std::vector<std::pair<std::string_view, std::string>> materialRules;
-            for (const auto& r : rc->materials) {
-                if (!r.value)
-                    continue;
-                const Value mv = r.value->Eval(scope);
-                materialRules.emplace_back(r.pattern, str::Lower(AfterDot(mv.isString ? mv.s : "default")));
-            }
+            auto& materialRules = scratch.materialRules;
+            materialRules.clear();
+            scratch.materialNames.resize(std::max(scratch.materialNames.size(), rc->materials.size()));
+            for (size_t i = 0; i < rc->materials.size(); ++i)
+                if (const auto& [pattern, value] = rc->materials[i]; value)
+                    materialRules.emplace_back(pattern, value.read(scope, scratch.materialNames[i]));
             const auto materialOf = [&](const std::string& bone) {
                 std::string_view key = "default";
                 for (const auto& [pattern, material] : materialRules)
@@ -805,7 +802,8 @@ namespace perlin::entity {
                         key = material;
                 return key;
             };
-            std::vector<std::string> groups;
+            auto& groups = scratch.materials;
+            groups.clear();
             if (materialRules.empty())
                 groups.push_back("default");
             // Last match wins. Evaluate every expression above even for a final wildcard.
@@ -815,7 +813,7 @@ namespace perlin::entity {
                 for (const auto& bone : geometry->bones) {
                     const auto key = materialOf(bone.name);
                     if (std::ranges::find(groups, key) == groups.end())
-                        groups.emplace_back(key);
+                        groups.push_back(key);
                 }
             if (rc->hasColor) {
                 for (int i = 0; i < 4; i++) {
@@ -853,7 +851,7 @@ namespace perlin::entity {
                 }
                 layer.uvAnim = true;
             }
-            for (const std::string& group : groups) {
+            for (const std::string_view group : groups) {
                 const bool single = groups.size() == 1;
                 const attachable::BoneFilter groupFilter =
                     single ? filter : attachable::BoneFilter([&](const std::string& bone) {
@@ -870,7 +868,8 @@ namespace perlin::entity {
                 Layer copy = single ? std::move(layer) : layer;
                 const auto named = def->materials.find(group);
                 copy.material =
-                    assets.Material(named != def->materials.end() ? named->second : group, builtinPlayer);
+                    assets.Material(named != def->materials.end() ? named->second : std::string(group),
+                                    builtinPlayer);
                 if (copy.material.colorMask)
                     copy.maskRgb = DyeColorRgb(e.color);
                 copy.skin = std::move(skin);
@@ -879,12 +878,15 @@ namespace perlin::entity {
             }
         };
 
-        std::unordered_set<std::string> activeControllers;
+        auto& activeControllers = scratch.controllers;
+        activeControllers.clear();
         for (const auto& rcRef : def->renderControllers) {
             if (rcRef.condition && !rcRef.condition->Eval(scope).Truthy())
                 continue;
-            if (activeControllers.insert(rcRef.id).second)
-                addLayer(rcRef.id, false);
+            if (std::ranges::contains(activeControllers, rcRef.id))
+                continue;
+            activeControllers.push_back(rcRef.id);
+            addLayer(rcRef.id, false);
         }
         // A Persona face has independent UVs and bones but follows the body's pose and visibility.
         if (library && e.skin->face && !v.fp && std::ranges::any_of(layers, [](const Layer& layer) {
@@ -913,7 +915,7 @@ namespace perlin::entity {
             }
         }
         if ((!e.javaSkinParts || (*e.javaSkinParts & 1)) &&
-            !activeControllers.contains("controller.render.player.cape") && e.isPlayer && !e.spectator &&
+            !std::ranges::contains(activeControllers, "controller.render.player.cape"sv) && e.isPlayer && !e.spectator &&
             e.skin && e.skin->capeWidth > 0 && !e.Has(flag::Invisible) && !v.fp &&
             e.armor[1] != "minecraft:elytra" && (!e.isSelf || in.ownParts.cape))
             addLayer("controller.render.player.cape", true);

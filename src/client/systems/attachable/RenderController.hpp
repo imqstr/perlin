@@ -3,12 +3,30 @@
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
 
+#include <optional>
+
 namespace perlin::entity {
     using ExprPtr = std::shared_ptr<molang::Expr>;
 
+    // Chooses one of the geometries, textures or materials of a definition, most often always the same.
+    class ResourceName {
+    public:
+        ResourceName() = default;
+        ResourceName(ExprPtr expression);
+        explicit operator bool() const {
+            return expression != nullptr;
+        }
+        // The name after the dot in lower case.
+        const std::string& read(molang::Scope& scope, std::string& buffer) const;
+
+    private:
+        ExprPtr expression;
+        std::optional<std::string> fixed;
+    };
+
     struct RenderControllerDef {
-        ExprPtr geometry;
-        std::vector<ExprPtr> textures;
+        ResourceName geometry;
+        std::vector<ResourceName> textures;
         std::shared_ptr<const molang::ArrayTable> arrays;
         struct Part {
             std::string pattern;
@@ -17,7 +35,7 @@ namespace perlin::entity {
         std::vector<Part> parts;
         struct MaterialRule {
             std::string pattern;
-            ExprPtr value;
+            ResourceName value;
         };
         std::vector<MaterialRule> materials;
         ExprPtr color[4];

@@ -54,8 +54,10 @@ namespace perlin::entity {
         static MaterialInfo Builtin(const std::string& name);
 
     private:
+        void ResolveKnown();
         material::Db db;
-        // Derived immutable material state is consumed on the render thread.
+        std::unordered_map<std::string, MaterialInfo> known;
+        // Names that no pack defines.
         mutable std::unordered_map<std::string, MaterialInfo> resolvedInfo;
         // Poses are built on frame workers, which share this cache.
         // Reloads swap whole libraries on the render thread, outside parallel pose work, so a

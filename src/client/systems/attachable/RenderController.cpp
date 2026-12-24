@@ -6,6 +6,32 @@ namespace perlin::entity {
     using molang::Expr;
     using molang::Value;
 
+    namespace {
+        const std::string& nameOf(const Value& reference, std::string& buffer) {
+            if (!reference.isString)
+                return buffer = "default";
+            buffer.assign(reference.s, reference.s.find('.') + 1);
+            for (char& c : buffer)
+                c = str::AsciiLower(c);
+            return buffer;
+        }
+    }
+
+    ResourceName::ResourceName(ExprPtr reference) : expression(std::move(reference)) {
+        if (!expression)
+            return;
+        const molang::Traits& t = expression->GetTraits();
+        if (t.readsVariables || t.writesVariables || t.readsQueries || t.readsContext || t.readsArrays ||
+            t.random || t.entityAccess || t.readsAnimationState)
+            return;
+        molang::Scope scope;
+        nameOf(expression->Eval(scope), fixed.emplace());
+    }
+
+    const std::string& ResourceName::read(molang::Scope& scope, std::string& buffer) const {
+        return fixed ? *fixed : nameOf(expression ? expression->Eval(scope) : Value{}, buffer);
+    }
+
     ExprPtr ParseExpression(const Json& v) {
         if (v.IsString())
             return Expr::Parse(v.StringOrEmpty());

@@ -85,18 +85,26 @@ namespace perlin::entity {
     void MaterialLibrary::LoadDetached(const std::string& root, material::Mode mode) {
         resolvedInfo.clear();
         db.Load(mode, root);
-        db.Resolve();
-        db.InstallBuiltins();
+        ResolveKnown();
     }
 
     void MaterialLibrary::AddDirectory(const std::string& dir) {
         resolvedInfo.clear();
         db.AddPackDirectory(dir);
+        ResolveKnown();
+    }
+
+    void MaterialLibrary::ResolveKnown() {
         db.Resolve();
         db.InstallBuiltins();
+        known.clear();
+        for (const std::string& name : db.Names())
+            known.emplace(name, InfoFromDef(*db.Find(name)));
     }
 
     MaterialInfo MaterialLibrary::Find(const std::string& name) const {
+        if (const auto it = known.find(name); it != known.end())
+            return it->second;
         {
             std::shared_lock lock(resolvedLock.mutex);
             if (const auto it = resolvedInfo.find(name); it != resolvedInfo.end())

@@ -21,7 +21,7 @@ namespace perlin::entity {
     struct ClientEntityDef {
         std::string identifier;
         std::map<std::string, std::string> textures, geometries, animations, controllers;
-        std::map<std::string, std::string> materials;
+        std::map<std::string, std::string, std::less<>> materials;
 
         std::map<std::string, std::string> particleEffects;
         std::vector<ExprPtr> initialize, preAnimation;
@@ -106,6 +106,4 @@ namespace perlin::entity {
         material::Mode stagedMode = material::Mode::Fancy, loadedMode = material::Mode::Fancy;
         uint64_t revision = 0;
     };
-
-    std::string AfterDot(const std::string& ref);
 }

@@ -21,11 +21,6 @@ namespace perlin::attachable {
             const size_t c = id.find(':');
             return c == std::string::npos ? id : id.substr(c + 1);
         }
-
-        std::string AfterDot(const std::string& ref) {
-            const size_t d = ref.find('.');
-            return d == std::string::npos ? ref : ref.substr(d + 1);
-        }
     }
 
     struct Host final : molang::Host {
@@ -460,18 +455,15 @@ namespace perlin::attachable {
                                   const GeometryLibrary& models,
                                   const entity::RenderControllerDef& controller) {
         scope.UseArrays(controller.arrays);
-        const auto resolve = [&](const entity::ExprPtr& expr) {
-            const Value ref = expr ? expr->Eval(scope) : Value{};
-            return ref.isString ? str::Lower(AfterDot(ref.s)) : std::string("default");
-        };
-        const auto geoId = entry.geometries.find(resolve(controller.geometry));
+        std::string buffer;
+        const auto geoId = entry.geometries.find(controller.geometry.read(scope, buffer));
         if (geoId == entry.geometries.end())
             return;
         const Geometry* geometry = models.Find(geoId->second);
         if (!geometry)
             return;
         const auto texture = entry.textures.find(
-            controller.textures.empty() ? "default" : resolve(controller.textures.front()));
+            controller.textures.empty() ? "default" : controller.textures.front().read(scope, buffer));
 
         std::unordered_map<std::string_view, bool> visibility;
         visibility.reserve(controller.parts.size());

@@ -22,11 +22,6 @@ namespace perlin::entity {
     using Json = json::Value;
     using molang::Expr;
 
-    std::string AfterDot(const std::string& ref) {
-        const size_t d = ref.find('.');
-        return str::Lower(d == std::string::npos ? ref : ref.substr(d + 1));
-    }
-
     namespace {
 
         std::vector<fs::path> JsonFiles(const fs::path& dir) {
@@ -54,7 +49,7 @@ namespace perlin::entity {
                 return;
             ClientEntityDef d;
             d.identifier = str::Lower(desc->Find("identifier")->StringOr(""));
-            const auto readMap = [&](const char* key, std::map<std::string, std::string>& dest) {
+            const auto readMap = [&](const char* key, auto& dest) {
                 if (const Json* m = desc->Find(key); m && m->IsObject())
                     for (const auto& [k, v] : m->ObjectOrEmpty())
                         if (v.IsString())
