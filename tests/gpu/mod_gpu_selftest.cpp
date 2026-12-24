@@ -1,0 +1,542 @@
+#include "client/systems/renderer/gpu/device/GpuCore.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpu.hpp"
+#include "client/systems/renderer/gpu/mods/ModGpuHub.hpp"
+
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+#include <perlin/gpu.hpp>
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace conduit {
+    std::vector<std::string> null_device_take_errors(device& device);
+}
+
+namespace {
+    void Put(std::vector<uint8_t>& out, const void* p, size_t n) {
+        const auto* b = static_cast<const uint8_t*>(p);
+        out.insert(out.end(), b, b + n);
+    }
+    template <class T> void Put(std::vector<uint8_t>& out, T v) {
+        Put(out, &v, sizeof(v));
+    }
+    void PutString(std::vector<uint8_t>& out, const std::string& s) {
+        Put<uint16_t>(out, static_cast<uint16_t>(s.size()));
+        Put(out, s.data(), s.size());
+    }
+
+    struct Member {
+        std::string name;
+        uint32_t offset, bytes;
+    };
+    struct ProgramSpec {
+        std::string name;
+        uint32_t uniformBytes;
+        std::vector<Member> members;
+        std::vector<uint8_t> stages;
+    };
+
+    std::vector<uint8_t> BuildPack() {
+        const std::vector<ProgramSpec> programs = {
+            {"quad", 32, {{"u_color", 0, 16}, {"u_scale", 16, 8}}, {0, 1}},
+            {"fill", 16, {{"u_value", 0, 4}}, {2}},
+            {"depthless", 0, {}, {0, 1}},
+        };
+        std::vector<uint8_t> index, data(64, 0xAB);
+        Put<uint16_t>(index, 2);
+        PutString(index, "s_tex");
+        Put<uint8_t>(index, 0);
+        Put<uint8_t>(index, 0);
+        PutString(index, "s_noise");
+        Put<uint8_t>(index, 1);
+        Put<uint8_t>(index, 0);
+        Put<uint32_t>(index, static_cast<uint32_t>(programs.size()));
+        for (const ProgramSpec& p : programs) {
+            PutString(index, p.name);
+            Put<uint32_t>(index, p.uniformBytes);
+            Put<uint16_t>(index, static_cast<uint16_t>(p.members.size()));
+            for (const Member& m : p.members) {
+                PutString(index, m.name);
+                Put<uint32_t>(index, m.offset);
+                Put<uint32_t>(index, m.bytes);
+                Put<uint16_t>(index, 1);
+            }
+            Put<uint8_t>(index, static_cast<uint8_t>(p.stages.size()));
+            for (uint8_t stage : p.stages) {
+                Put<uint8_t>(index, stage);
+                Put<uint8_t>(index, 5);
+                for (uint8_t target = 0; target < 5; target++) {
+                    Put<uint8_t>(index, target);
+                    Put<uint32_t>(index, 0);
+                    Put<uint32_t>(index, 16);
+                }
+            }
+        }
+        std::vector<uint8_t> pack;
+        Put<uint32_t>(pack, 0x48534443u);
+        Put<uint32_t>(pack, 1u);
+        Put<uint32_t>(pack, static_cast<uint32_t>(index.size()));
+        Put<uint32_t>(pack, 0u);
+        Put(pack, index.data(), index.size());
+        Put(pack, data.data(), data.size());
+        return pack;
+    }
+
+    using perlin::gpu::ModGpuHub;
+
+    void RunFrame(perlin::gpu::Gpu& gpu, perlin::gpu::ModGpu& mod) {
+        gpu.BeginFrame();
+        conduit::swapchain::image image;
+        EXPECT_TRUE(gpu.AcquireImage(image));
+        conduit::device& dev = gpu.Dev();
+        conduit::command_list* list = dev.acquire_command_list(conduit::queue_type::graphics);
+        ASSERT_NE(list, nullptr);
+        gpu.SetState(image.texture, conduit::state::undefined);
+        mod.BeginFrame(gpu.TargetWidth(), gpu.TargetHeight());
+        gpu.Flush(*list);
+        mod.Record(*list, perlin::gpu::ModStage::Pre, nullptr);
+        perlin::gpu::ModGpu::Screen screen;
+        screen.color = image.texture;
+        screen.width = gpu.TargetWidth();
+        screen.height = gpu.TargetHeight();
+        screen.format = gpu.TargetFormat();
+        mod.Record(*list, perlin::gpu::ModStage::UnderHud, &screen);
+        mod.Record(*list, perlin::gpu::ModStage::Overlay, &screen);
+        gpu.Transition(*list, image.texture, conduit::state::copy_src);
+        gpu.FlushRings();
+        dev.submit(conduit::queue_type::graphics, list);
+        gpu.PresentImage();
+        gpu.EndFrame();
+        mod.EndFrame();
+    }
+
+    void Drain(const char* what, const std::string& plugin, bool expectEmpty) {
+        const std::vector<std::string> errors = ModGpuHub::Instance().TakeErrors(plugin);
+        if (expectEmpty)
+            EXPECT_THAT(errors, testing::IsEmpty()) << what;
+    }
+
+    void CheckValidator(perlin::gpu::Gpu& gpu, const char* what) {
+        const std::vector<std::string> errors = conduit::null_device_take_errors(gpu.Dev());
+        EXPECT_THAT(errors, testing::IsEmpty()) << what;
+    }
+}
+
+TEST(ModGpu, RunsPluginStreams) {
+    using namespace perlin::gpu;
+    namespace S = perlin::gpu::stream;
+    const std::vector<uint8_t> pack = BuildPack();
+
+    Gpu gpu;
+    GpuSettings settings;
+    settings.api = conduit::api::none;
+    settings.offscreen = true;
+    settings.width = 640;
+    settings.height = 360;
+    settings.validation = true;
+    std::string error;
+    EXPECT_TRUE(gpu.Init(settings, pack, &error)) << "init failed: " << error;
+    ModGpu mod(gpu);
+    ModGpuHub& hub = ModGpuHub::Instance();
+    EXPECT_FALSE(hub.Info().available);
+    mod.Start("test");
+    EXPECT_TRUE(hub.Info().available);
+    EXPECT_EQ(hub.Info().width, 640);
+    const std::string plugin = "tester";
+
+    ModPackSummary summary;
+    std::vector<uint8_t> garbage(100, 1);
+    EXPECT_EQ(hub.LoadPack(plugin, garbage, summary), HubStatus::BadArguments);
+    Drain("garbage pack", plugin, false);
+    EXPECT_EQ(hub.LoadPack(plugin, pack, summary), HubStatus::Ok);
+    ASSERT_EQ(summary.programs.size(), 3);
+    EXPECT_EQ(summary.slots.size(), 2);
+    EXPECT_TRUE(summary.programs[0].vertex);
+    EXPECT_TRUE(summary.programs[0].fragment);
+    EXPECT_FALSE(summary.programs[0].compute);
+    EXPECT_TRUE(summary.programs[1].compute);
+    EXPECT_FALSE(summary.programs[1].vertex);
+    ASSERT_EQ(summary.programs[0].uniforms.size(), 2);
+    EXPECT_EQ(summary.programs[0].uniforms[1].offset, 16);
+
+    struct V {
+        float x, y, u, v;
+        uint32_t color;
+    };
+    const V verts[4] = {{0, 0, 0, 0, 0xFFFFFFFFu},
+                        {1, 0, 1, 0, 0xFFFFFFFFu},
+                        {1, 1, 1, 1, 0xFFFFFFFFu},
+                        {0, 1, 0, 1, 0xFFFFFFFFu}};
+    const uint32_t idx[6] = {0, 1, 2, 0, 2, 3};
+    uint32_t vb = 0, ib = 0, storage = 0, indirect = 0;
+    ModBufferDesc bd;
+    bd.usage = 1u << 0;
+    bd.data.assign(reinterpret_cast<const uint8_t*>(verts),
+                   reinterpret_cast<const uint8_t*>(verts) + sizeof(verts));
+    EXPECT_EQ(hub.CreateBuffer(plugin, bd, vb), HubStatus::Ok);
+    bd.usage = 1u << 1;
+    bd.data.assign(reinterpret_cast<const uint8_t*>(idx),
+                   reinterpret_cast<const uint8_t*>(idx) + sizeof(idx));
+    EXPECT_EQ(hub.CreateBuffer(plugin, bd, ib), HubStatus::Ok);
+    bd.usage = (1u << 2) | (1u << 4);
+    bd.size = 256;
+    bd.data.clear();
+    EXPECT_EQ(hub.CreateBuffer(plugin, bd, storage), HubStatus::Ok);
+    bd.usage = 1u << 3;
+    bd.size = 20;
+    EXPECT_EQ(hub.CreateBuffer(plugin, bd, indirect), HubStatus::Ok);
+    bd.usage = 0;
+    EXPECT_EQ(hub.CreateBuffer(plugin, bd, indirect), HubStatus::BadArguments);
+
+    ModTextureDesc td;
+    td.width = td.height = 4;
+    td.usage = 1u << 0;
+    td.data.assign(4 * 4 * 4, 0x80);
+    uint32_t tex = 0, target = 0, screenCopy = 0, depth = 0;
+    EXPECT_EQ(hub.CreateTexture(plugin, td, tex), HubStatus::Ok);
+    td = {};
+    td.width = td.height = 64;
+    td.usage = (1u << 0) | (1u << 2);
+    EXPECT_EQ(hub.CreateTexture(plugin, td, target), HubStatus::Ok);
+    td = {};
+    td.format = 1;
+    td.screenSized = true;
+    td.usage = (1u << 0) | (1u << 2);
+    EXPECT_EQ(hub.CreateTexture(plugin, td, screenCopy), HubStatus::Ok);
+    td = {};
+    td.width = td.height = 64;
+    td.format = 18;
+    td.usage = 1u << 3;
+    EXPECT_EQ(hub.CreateTexture(plugin, td, depth), HubStatus::Ok);
+    td = {};
+    td.width = 0;
+    td.usage = 1u;
+    uint32_t bad = 0;
+    EXPECT_EQ(hub.CreateTexture(plugin, td, bad), HubStatus::BadArguments);
+
+    uint32_t sampler = 0;
+    EXPECT_EQ(hub.CreateSampler(plugin, {}, sampler), HubStatus::Ok);
+
+    ModPipelineDesc pd;
+    pd.pack = summary.id;
+    pd.program = "quad";
+    pd.streams = {{20, false}};
+    pd.attributes = {{0, 0, 11, 0}, {1, 0, 11, 8}, {2, 0, 4, 16}};
+    pd.blend = {{true, 4, 5, 0, 1, 5, 0, 15}};
+    pd.colorFormats = {1};
+    uint32_t screenPipe = 0, targetPipe = 0, computePipe = 0, depthPipe = 0, missing = 0;
+    EXPECT_EQ(hub.CreatePipeline(plugin, pd, screenPipe), HubStatus::Ok);
+    pd.colorFormats = {4};
+    EXPECT_EQ(hub.CreatePipeline(plugin, pd, targetPipe), HubStatus::Ok);
+    pd.depthFormat = 18;
+    pd.depthTest = pd.depthWrite = true;
+    EXPECT_EQ(hub.CreatePipeline(plugin, pd, depthPipe), HubStatus::Ok);
+    pd.program = "nope";
+    EXPECT_EQ(hub.CreatePipeline(plugin, pd, missing), HubStatus::NotFound);
+    pd = {};
+    pd.pack = summary.id;
+    pd.program = "fill";
+    pd.compute = true;
+    pd.storage = {{0, 1}};
+    EXPECT_EQ(hub.CreatePipeline(plugin, pd, computePipe), HubStatus::Ok);
+    pd.program = "quad";
+    EXPECT_EQ(hub.CreatePipeline(plugin, pd, missing), HubStatus::BadArguments);
+    Drain("pipeline errors", plugin, false);
+
+    {
+        S::Writer w;
+        S::SetPipeline sp{computePipe};
+        w.add(S::Cmd::SetPipeline, sp);
+        w.add(S::Cmd::BindStorage, S::BindStorage{0, storage});
+        const uint32_t value = 7;
+        S::SetUniforms u{0, 4};
+        w.add(S::Cmd::SetUniforms, &u, sizeof(u), &value, 4);
+        w.add(S::Cmd::Dispatch, S::Dispatch{4, 1, 1});
+        S::FillBuffer fb;
+        fb.dst = storage;
+        fb.sizeLo = 64;
+        fb.value = 0;
+        w.add(S::Cmd::FillBuffer, fb);
+        S::CopyBuffer cb;
+        cb.dst = storage;
+        cb.src = vb;
+        cb.dstOffsetLo = 128;
+        cb.sizeLo = 20;
+        w.add(S::Cmd::CopyBuffer, cb);
+        const auto bytes = w.finish();
+        EXPECT_EQ(hub.Submit(plugin, "compute", ModStage::Pre, 0, true,
+                             std::vector<uint8_t>(bytes.begin(), bytes.end())),
+                  HubStatus::Ok);
+    }
+    {
+        S::Writer w;
+        S::BeginPass bp;
+        bp.colorCount = 1;
+        bp.colors[0].texture = target;
+        bp.colors[0].load = static_cast<uint32_t>(S::Load::Clear);
+        w.add(S::Cmd::BeginPass, bp);
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{targetPipe});
+        w.add(S::Cmd::BindTexture, S::BindTexture{0, tex, sampler, 0});
+        w.add(S::Cmd::SetVertexBuffer, S::SetVertexBuffer{0, vb, 0, 0});
+        w.add(S::Cmd::SetIndexBuffer, S::SetIndexBuffer{ib, 1, 0, 0});
+        w.add(S::Cmd::DrawIndexed, S::DrawIndexed{6, 1, 0, 0, 0});
+        for (int i = 0; i < 32; ++i)
+            w.add(S::Cmd::DrawIndexed, S::DrawIndexed{6, 1, 0, 0, 0});
+        const float color[4] = {0.5f, 0.75f, 1.0f, 1.0f};
+        S::SetUniforms uniform{0, sizeof(color)};
+        w.add(S::Cmd::SetUniforms, &uniform, sizeof(uniform), color, sizeof(color));
+        w.add(S::Cmd::DrawIndexed, S::DrawIndexed{6, 1, 0, 0, 0});
+        w.add(S::Cmd::BindTexture, S::BindTexture{0, 0, 0, 0});
+        w.add(S::Cmd::DrawIndexed, S::DrawIndexed{6, 1, 0, 0, 0});
+        w.add(S::Cmd::EndPass);
+        const auto bytes = w.finish();
+        EXPECT_EQ(hub.Submit(plugin, "offscreen", ModStage::Pre, 1, false,
+                             std::vector<uint8_t>(bytes.begin(), bytes.end())),
+                  HubStatus::Ok);
+    }
+    {
+        S::Writer w;
+        w.add(S::Cmd::CopyScreen, S::CopyScreen{screenCopy});
+        S::BeginPass bp;
+        bp.colorCount = 1;
+        bp.colors[0].texture = 0;
+        w.add(S::Cmd::BeginPass, bp);
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{screenPipe});
+        w.add(S::Cmd::BindTexture, S::BindTexture{0, target, sampler, 0});
+        w.add(S::Cmd::BindTexture, S::BindTexture{1, screenCopy, 0, 0});
+        w.add(S::Cmd::SetVertexBuffer, S::SetVertexBuffer{0, vb, 0, 0});
+        w.add(S::Cmd::SetIndexBuffer, S::SetIndexBuffer{ib, 1, 0, 0});
+        w.add(S::Cmd::SetViewport, S::SetViewport{0, 0, 320, 180, 0, 1});
+        w.add(S::Cmd::SetScissor, S::SetScissor{10, 10, 300, 100});
+        w.add(S::Cmd::DrawIndexed, S::DrawIndexed{6, 1, 0, 0, 0});
+        w.add(S::Cmd::EndPass);
+        const auto bytes = w.finish();
+        EXPECT_EQ(hub.Submit(plugin, "under", ModStage::UnderHud, 0, false,
+                             std::vector<uint8_t>(bytes.begin(), bytes.end())),
+                  HubStatus::Ok);
+    }
+    {
+        S::Writer w;
+        S::BeginPass bp;
+        bp.colorCount = 1;
+        bp.colors[0].texture = 0;
+        bp.colors[0].load = static_cast<uint32_t>(S::Load::Load);
+        w.add(S::Cmd::BeginPass, bp);
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{screenPipe});
+        w.add(S::Cmd::BindTexture, S::BindTexture{0, tex, 0, 0});
+        w.add(S::Cmd::SetVertexBuffer, S::SetVertexBuffer{0, vb, 0, 0});
+        w.add(S::Cmd::Draw, S::Draw{4, 1, 0, 0});
+        w.add(S::Cmd::EndPass);
+        const auto bytes = w.finish();
+        EXPECT_EQ(hub.Submit(plugin, "over", ModStage::Overlay, 0, false,
+                             std::vector<uint8_t>(bytes.begin(), bytes.end())),
+                  HubStatus::Ok);
+        std::vector<ModLayer> before, after;
+        hub.Layers(ModStage::Overlay, before);
+        EXPECT_EQ(hub.Submit(plugin, "over", ModStage::Overlay, 0, false,
+                             std::vector<uint8_t>(bytes.begin(), bytes.end())),
+                  HubStatus::Ok);
+        hub.Layers(ModStage::Overlay, after);
+        ASSERT_EQ(before.size(), 1);
+        EXPECT_EQ(after.size(), 1);
+        if (before.size() == 1 && after.size() == 1) {
+            EXPECT_EQ(before[0].stream, after[0].stream);
+            EXPECT_EQ(after[0].stream->commands.size(), 6);
+            EXPECT_EQ(after[0].stream->bytes, std::vector<uint8_t>(bytes.begin(), bytes.end()));
+        }
+    }
+    EXPECT_EQ(hub.ReadBuffer(plugin, storage, 128, 20, 77), HubStatus::Ok);
+
+    {
+        uint32_t msaa = 0, resolve = 0, depthTex = 0, indirectBuf = 0, storageTex = 0, msaaPipe = 0,
+                 texComputePipe = 0;
+        ModTextureDesc m;
+        m.width = m.height = 64;
+        m.samples = 4;
+        m.format = 4;
+        m.usage = 1u << 2;
+        EXPECT_EQ(hub.CreateTexture(plugin, m, msaa), HubStatus::Ok);
+        m.samples = 1;
+        m.usage = (1u << 0) | (1u << 2);
+        EXPECT_EQ(hub.CreateTexture(plugin, m, resolve), HubStatus::Ok);
+        m.format = 18;
+        m.usage = 1u << 3;
+        m.samples = 4;
+        EXPECT_EQ(hub.CreateTexture(plugin, m, depthTex), HubStatus::Ok);
+        m = {};
+        m.width = m.height = 16;
+        m.format = 4;
+        m.usage = (1u << 0) | (1u << 1);
+        EXPECT_EQ(hub.CreateTexture(plugin, m, storageTex), HubStatus::Ok);
+        const uint32_t args[5] = {6, 1, 0, 0, 0};
+        ModBufferDesc ab;
+        ab.usage = 1u << 3;
+        ab.data.assign(reinterpret_cast<const uint8_t*>(args),
+                       reinterpret_cast<const uint8_t*>(args) + sizeof(args));
+        EXPECT_EQ(hub.CreateBuffer(plugin, ab, indirectBuf), HubStatus::Ok);
+        ModPipelineDesc pm;
+        pm.pack = summary.id;
+        pm.program = "quad";
+        pm.streams = {{20, false}};
+        pm.attributes = {{0, 0, 11, 0}, {1, 0, 11, 8}, {2, 0, 4, 16}};
+        pm.colorFormats = {4};
+        pm.depthFormat = 18;
+        pm.depthTest = pm.depthWrite = true;
+        pm.samples = 4;
+        EXPECT_EQ(hub.CreatePipeline(plugin, pm, msaaPipe), HubStatus::Ok);
+        ModPipelineDesc pc;
+        pc.pack = summary.id;
+        pc.program = "fill";
+        pc.compute = true;
+        pc.storage = {{0, 2}};
+        EXPECT_EQ(hub.CreatePipeline(plugin, pc, texComputePipe), HubStatus::Ok);
+        S::Writer w;
+        S::BeginPass bp;
+        bp.colorCount = 1;
+        bp.hasDepth = 1;
+        bp.colors[0].texture = msaa;
+        bp.colors[0].resolve = resolve;
+        bp.colors[0].load = static_cast<uint32_t>(S::Load::Clear);
+        bp.depth.texture = depthTex;
+        w.add(S::Cmd::BeginPass, bp);
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{msaaPipe});
+        w.add(S::Cmd::SetVertexBuffer, S::SetVertexBuffer{0, vb, 0, 0});
+        w.add(S::Cmd::SetIndexBuffer, S::SetIndexBuffer{ib, 1, 0, 0});
+        w.add(S::Cmd::DrawIndexedIndirect, S::DrawIndexedIndirect{indirectBuf, 0, 0, 1, 20});
+        w.add(S::Cmd::EndPass);
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{texComputePipe});
+        w.add(S::Cmd::BindStorage, S::BindStorage{0, storageTex});
+        w.add(S::Cmd::Dispatch, S::Dispatch{2, 2, 1});
+        w.add(S::Cmd::BeginPass, [] {
+            S::BeginPass p;
+            p.colorCount = 1;
+            return p;
+        }());
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{screenPipe});
+        w.add(S::Cmd::BindTexture, S::BindTexture{0, resolve, 0, 0});
+        w.add(S::Cmd::BindTexture, S::BindTexture{1, storageTex, 0, 0});
+        w.add(S::Cmd::SetVertexBuffer, S::SetVertexBuffer{0, vb, 0, 0});
+        w.add(S::Cmd::Draw, S::Draw{4, 1, 0, 0});
+        w.add(S::Cmd::EndPass);
+        const auto bytes = w.finish();
+        EXPECT_EQ(hub.Submit(plugin, "advanced", ModStage::UnderHud, 5, false,
+                             std::vector<uint8_t>(bytes.begin(), bytes.end())),
+                  HubStatus::Ok);
+    }
+    for (int i = 0; i < 6; i++)
+        RunFrame(gpu, mod);
+    Drain("main", plugin, true);
+    CheckValidator(gpu, "main");
+    const conduit::device_stats stats = gpu.Dev().stats();
+    EXPECT_GE(stats.draws, 6 * 3);
+    EXPECT_GE(stats.dispatches, 1);
+
+    std::vector<ModReadback> reads;
+    hub.TakeReadbacks(reads);
+    ASSERT_EQ(reads.size(), 1);
+    EXPECT_EQ(reads[0].tag, 77);
+    EXPECT_TRUE(reads[0].ok);
+    ASSERT_EQ(reads[0].data.size(), 20);
+    EXPECT_EQ(std::memcmp(reads[0].data.data(), verts, 20), 0);
+
+    // The retained offscreen layer now has 35 draws, not the original two.
+    // Measure the clean frame on this backend (indirect draw accounting differs).
+    const uint64_t cleanBefore = gpu.Dev().stats().draws;
+    RunFrame(gpu, mod);
+    const uint64_t cleanDraws = gpu.Dev().stats().draws - cleanBefore;
+    EXPECT_GE(cleanDraws, 38);
+    Drain("clean reference", plugin, true);
+    {
+        S::Writer w;
+        w.add(S::Cmd::Draw, S::Draw{3, 1, 0, 0});
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{9999});
+        w.add(S::Cmd::BeginPass, S::BeginPass{});
+        w.add(S::Cmd::EndPass);
+        S::BeginPass bp;
+        bp.colorCount = 1;
+        bp.colors[0].texture = 4242;
+        w.add(S::Cmd::BeginPass, bp);
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{screenPipe});
+        w.add(S::Cmd::Draw, S::Draw{3, 1, 0, 0});
+        w.add(S::Cmd::EndPass);
+        bp.colors[0].texture = 0;
+        w.add(S::Cmd::BeginPass, bp);
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{targetPipe});
+        w.add(S::Cmd::SetVertexBuffer, S::SetVertexBuffer{0, 0, 0, 0});
+        w.add(S::Cmd::Draw, S::Draw{3, 1, 0, 0});
+        w.add(S::Cmd::EndPass);
+        w.add(S::Cmd::SetPipeline, S::SetPipeline{screenPipe});
+        w.add(S::Cmd::Dispatch, S::Dispatch{1, 1, 1});
+        w.add(S::Cmd::CopyBuffer, S::CopyBuffer{});
+        const auto bytes = w.finish();
+        EXPECT_EQ(hub.Submit(plugin, "broken", ModStage::Overlay, 5, false,
+                             std::vector<uint8_t>(bytes.begin(), bytes.end())),
+                  HubStatus::Ok);
+        std::vector<uint8_t> truncated(bytes.begin(), bytes.end() - 4);
+        EXPECT_EQ(hub.Submit(plugin, "truncated", ModStage::Overlay, 5, false, truncated),
+                  HubStatus::BadArguments);
+    }
+    const uint64_t drawsBefore = gpu.Dev().stats().draws;
+    RunFrame(gpu, mod);
+    EXPECT_EQ(gpu.Dev().stats().draws, drawsBefore + cleanDraws);
+    const std::vector<std::string> broken = hub.TakeErrors(plugin);
+    EXPECT_GE(broken.size(), 5);
+    CheckValidator(gpu, "broken stream");
+    EXPECT_EQ(hub.ClearLayer(plugin, "broken"), HubStatus::Ok);
+
+    // PrepareSurface is the production frame-boundary resize API. Offscreen
+    // resizing must commit the new extent and preserve the target on no-op calls.
+    hub.SetScreen(640, 360, 4);
+    EXPECT_TRUE(gpu.SurfaceReadyFor(640, 360));
+    const auto oldTarget = gpu.OffscreenTexture();
+    EXPECT_FALSE(gpu.PrepareSurface(0, 450, true, false));
+    EXPECT_EQ(gpu.OffscreenTexture(), oldTarget);
+    EXPECT_EQ(gpu.TargetWidth(), 640);
+    EXPECT_EQ(gpu.TargetHeight(), 360);
+    EXPECT_TRUE(gpu.PrepareSurface(800, 450, true, false));
+    const auto resizedTarget = gpu.OffscreenTexture();
+    EXPECT_TRUE(resizedTarget);
+    EXPECT_NE(resizedTarget, oldTarget);
+    EXPECT_TRUE(gpu.SurfaceReadyFor(800, 450));
+    EXPECT_FALSE(gpu.SurfaceReadyFor(640, 360));
+    const auto* resizedDesc = gpu.Dev().get_desc(resizedTarget);
+    ASSERT_TRUE(resizedDesc);
+    EXPECT_EQ(resizedDesc->width, 800);
+    EXPECT_EQ(resizedDesc->height, 450);
+    for (int i = 0; i < 2; i++) {
+        EXPECT_TRUE(gpu.PrepareSurface(800, 450, true, false));
+        EXPECT_EQ(gpu.OffscreenTexture(), resizedTarget);
+        RunFrame(gpu, mod);
+        EXPECT_EQ(hub.Info().width, 800);
+        EXPECT_EQ(hub.Info().height, 450);
+    }
+    Drain("resize", plugin, true);
+    CheckValidator(gpu, "resize");
+
+    EXPECT_EQ(hub.Destroy(plugin, ModResource::Texture, target), HubStatus::Ok);
+    EXPECT_EQ(hub.Destroy(plugin, ModResource::Texture, target), HubStatus::NotFound);
+    EXPECT_EQ(hub.Destroy(plugin, ModResource::Pipeline, targetPipe), HubStatus::Ok);
+    RunFrame(gpu, mod);
+    const std::vector<std::string> afterDestroy = hub.TakeErrors(plugin);
+    EXPECT_FALSE(afterDestroy.empty());
+    CheckValidator(gpu, "destroyed resource");
+    EXPECT_EQ(hub.ClearLayer(plugin, "under"), HubStatus::Ok);
+    RunFrame(gpu, mod);
+    CheckValidator(gpu, "after destroy");
+
+    hub.DropPlugin(plugin);
+    RunFrame(gpu, mod);
+    EXPECT_LE(gpu.Dev().stats().live_pipelines, 5);
+
+    EXPECT_EQ(hub.LoadPack("other", pack, summary), HubStatus::Ok);
+    mod.Shutdown();
+    std::vector<std::pair<std::string, uint32_t>> resets;
+    hub.TakeResets(resets);
+    ASSERT_EQ(resets.size(), 1);
+    EXPECT_EQ(resets[0].first, "other");
+    EXPECT_FALSE(hub.Info().available);
+    EXPECT_EQ(hub.LoadPack("other", pack, summary), HubStatus::Unavailable);
+}

@@ -2,7 +2,6 @@
 #include "client/platform/EmbeddedProvider.hpp"
 #include "client/platform/LaunchArgs.hpp"
 #include "client/platform/Startup.hpp"
-#include "client/selftest/SelfTests.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/renderer/chunk/MeshBench.hpp"
 #include "util/BrokenPipe.hpp"
@@ -57,10 +56,6 @@ int main(int argc, char** argv) {
         TraceBoot("embedded provider registered");
         perlin::ParseLaunchArgs(argc, argv);
         return 0;
-    }
-    if (argc >= 3 && command == "--selftest") {
-        perlin::RegisterEmbeddedResources();
-        return perlin::selftest::Run(argv[2]);
     }
 
     const auto dataDir = perlin::platform::PrepareProcess(argc, argv);

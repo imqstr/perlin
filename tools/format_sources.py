@@ -20,10 +20,7 @@ EXCLUDED = {
     ROOT / "perlite/src/server/vanilla/CreativeCatalogData.hpp",
     ROOT / "perlite/src/world/crafting/RecipeData.cpp",
     ROOT / "perlite/src/world/level/levelgen/bedrock/BlockTraitsData.cpp",
-    ROOT / "perlite/src/world/level/levelgen/vanilla/BiomeData.cpp",
-    ROOT / "perlite/src/world/level/levelgen/vanilla/FeatureData.cpp",
-    ROOT / "perlite/src/world/level/levelgen/vanilla/OverworldShapeData.cpp",
-    ROOT / "perlite/src/world/loot/LootData.cpp",
+    ROOT /    ROOT /    ROOT /    ROOT / "perlite/src/world/loot/LootData.cpp",
 }
 EXCLUDED_DIRS = {".git", "build", "generated", "third_party", "thirdparty", "vendor", "fixtures"}
 

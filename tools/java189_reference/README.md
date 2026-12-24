@@ -1,7 +1,7 @@
 # Java 1.8.9 reference recorder
 
 Records what the original 1.8.9 client does in randomized play sessions, so that
-`Perlin --selftest java_trace` can replay the same sessions and compare the results.
+the `JavaTrace` test can replay the same sessions and compare the results.
 
 The recorder loads the client's own classes and calls the real `Minecraft.runTick`. Only
 rendering, sound, the window and the socket are replaced (`src/Client.java` and the LWJGL
@@ -19,7 +19,7 @@ No Minecraft files are part of this directory. You need:
 ```sh
 tools/java189_reference/build.sh JDK8 client-mcp.jar libs out
 JDK8/bin/java -cp "out:client-mcp.jar:libs/*" Trace traces 4 600 ground shapes combat
-PERLIN_JAVA_TRACES=traces build/Perlin --selftest java_trace
+PERLIN_JAVA_TRACES=traces build/perlin_client_tests '--gtest_filter=JavaTrace.*'
 ```
 
 The arguments of `Trace` are the output directory, the number of seeds, the number of ticks and

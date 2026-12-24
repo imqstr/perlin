@@ -18,7 +18,7 @@ namespace perlin {
     // once when it arrives or changes: its own sources are flooded, the light already in its neighbours flows in,
     // light that leaves it flows out (at most 15 blocks, so into the eight neighbours only), and when it changes or
     // goes away the light that came from it is taken back out first. The values are the same fixed point the
-    // window gives (tests/light_store_selftest.cpp checks them against it), so meshes do not change.
+    // window gives (tests/world/light_store_selftest.cpp checks them against it), so meshes do not change.
     //
     // Except for ExtractMesh, callers hold level.mutex. The store lives in
     // Level::lightCache, which Clear and TakeFrom drop.

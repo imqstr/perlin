@@ -1,0 +1,156 @@
+#include "client/screen/screens/inventory/InventoryBindings.hpp"
+#include "client/systems/i18n/Lang.hpp"
+#include "client/systems/text/ChatFormat.hpp"
+#include "util/FileIo.hpp"
+#include "../support/TestData.hpp"
+
+#include <gtest/gtest.h>
+#include <cstdio>
+#include <algorithm>
+#include <string>
+#include <unordered_map>
+
+namespace {
+    using perlin::i18n::Lang;
+
+}
+
+TEST(Lang, ChatFormatting) {
+    using perlin::ui::FormatRawText;
+    using perlin::ui::FormatTextPacket;
+
+    Lang::Get().LoadFromText("chat.type.text=<%s> %s\n"
+                             "commands.message.display.incoming=%2$s from %1$s\n"
+                             "chat.type.announcement=[%s] %s\n"
+                             "perlin.chat.server=Server\n"
+                             "status=%2$s %% %s %d\n"
+                             "name=Player\n");
+
+    // Exercise the wire values independently of the generated enum.
+    EXPECT_EQ(FormatTextPacket(1, true, "", "%name", {}), "%name");
+    EXPECT_EQ(FormatTextPacket(1, false, "A", "B", {}), "<A> B");
+    EXPECT_EQ(FormatTextPacket(2, false, "", "status", {"%name", "B"}), "B % Player %d");
+    EXPECT_EQ(FormatTextPacket(7, false, "A", "B", {}), "B from A");
+    EXPECT_EQ(FormatTextPacket(8, false, "", "B", {}), "[Server] B");
+    const std::string raw = R"({"rawtext":["prefix ",{"translate":"status","with":{"rawtext":["A","B"]}}]})";
+    for (int type : {9, 10, 11})
+        EXPECT_EQ(FormatTextPacket(type, false, "", raw, {}), "prefix B % A %d");
+    EXPECT_EQ(FormatTextPacket(257, false, "A", "B", {}), "B");
+    EXPECT_EQ(FormatTextPacket(-1, true, "", "%name", {}), "Player");
+    EXPECT_EQ(FormatRawText("[invalid"), "[invalid");
+    EXPECT_EQ(FormatRawText(R"({"text":"A","score":{"name":"B"},"selector":"C"})"), "ABC");
+}
+
+TEST(Lang, InventoryLayout) {
+    using perlin::ui::InventoryLayout;
+    using perlin::ui::InventoryLayoutFlag;
+
+    EXPECT_EQ(InventoryLayoutFlag("#is_survival_layout", InventoryLayout::Survival), true);
+    EXPECT_EQ(InventoryLayoutFlag("#is_creative_layout", InventoryLayout::Survival), false);
+    EXPECT_EQ(InventoryLayoutFlag("#is_recipe_book_layout", InventoryLayout::Survival), false);
+    EXPECT_EQ(InventoryLayoutFlag("#is_recipe_book_layout", InventoryLayout::RecipeBook), true);
+    EXPECT_EQ(InventoryLayoutFlag("#is_creative_layout", InventoryLayout::RecipeBook), false);
+    EXPECT_FALSE(InventoryLayoutFlag("#unknown", InventoryLayout::Survival).has_value());
+}
+
+TEST(Lang, InventoryHoverText) {
+    Lang::Get().LoadFromText("name=Player\n");
+    using perlin::ui::HudItem;
+    using perlin::ui::InventoryHoverText;
+
+    HudItem item;
+    item.name = "minecraft:stick";
+    EXPECT_TRUE(InventoryHoverText(item, "Stick").empty());
+    item.count = 1;
+    EXPECT_EQ(InventoryHoverText(item, "Stick"), "Stick");
+    item.customName = "§6Wand";
+    item.lore = {"§rFirst", "", R"({"rawtext":[{"translate":"name"},{"text":"!"}]})"};
+    EXPECT_EQ(InventoryHoverText(item, "Stick"), "§6Wand\n§5§o§rFirst\n§5§o\n§5§oPlayer!");
+    item.lore = {"{not JSON", R"({"text":"literal"})"};
+    EXPECT_EQ(InventoryHoverText(item, "Stick"), "§6Wand\n§5§o{not JSON\n§5§o{\"text\":\"literal\"}");
+
+    HudItem other = item;
+    other.lore[0] = "{new data";
+    EXPECT_NE(item, other);
+    other = item;
+    other.customName = "§6Book";
+    EXPECT_NE(item, other);
+    item.lore = {"ab", "c"};
+    other = item;
+    other.lore = {"a", "bc"};
+    EXPECT_NE(item, other);
+}
+
+TEST(Lang, FormatsArguments) {
+    EXPECT_EQ(Lang::Format("%s joined the game", {"Steve"}), "Steve joined the game");
+    EXPECT_EQ(Lang::Format("%2$s then %1$s", {"a", "b"}), "b then a");
+    EXPECT_EQ(Lang::Format("Downloading packs %1", {"1/2"}), "Downloading packs 1/2");
+    EXPECT_EQ(Lang::Format("%1 of %3", {"a"}), "a of %3");
+    EXPECT_EQ(Lang::Format("100%% of %d", {"5"}), "100% of 5");
+    EXPECT_EQ(Lang::Format("%s and %s", {"x"}), "x and ");
+}
+
+TEST(Lang, ParsesLangFiles) {
+    std::unordered_map<std::string, std::string> map;
+    Lang::Parse("\xEF\xBB\xBF## comment\r\na.b=Hello\t# note\r\nc=d=e\r\n", map);
+    EXPECT_EQ(map["a.b"], "Hello");
+    EXPECT_EQ(map["c"], "d=e");
+}
+
+TEST(Lang, FallsBackToEnglish) {
+    Lang& lang = Lang::Get();
+    lang.LoadFromText("hello=Hallo\n", "hello=Hello\nonly.english=Only\n");
+    EXPECT_EQ(lang.Tr("hello"), "Hallo");
+    EXPECT_EQ(lang.Tr("only.english"), "Only");
+    EXPECT_EQ(lang.Tr("missing.key"), "missing.key");
+    EXPECT_TRUE(lang.Has("hello"));
+    EXPECT_FALSE(lang.Has("missing.key"));
+}
+
+TEST(Lang, ShippedEnglish) {
+    const std::string contents =
+        perlin::file::Read(perlin::test::sourcePath("resources/localization/en_US.json"));
+    ASSERT_FALSE(contents.empty());
+    std::unordered_map<std::string, std::string> shipped;
+    EXPECT_TRUE(Lang::ParseJson(contents, shipped));
+    EXPECT_GE(shipped.size(), 341);
+    EXPECT_FALSE(Lang::ParseJson(R"({"menu.game":"changed","bad":42})", shipped));
+    EXPECT_EQ(shipped.at("menu.game"), "Game Menu");
+    EXPECT_FALSE(Lang::ParseJson("[]", shipped));
+    EXPECT_FALSE(Lang::ParseJson("{", shipped));
+    for (const auto& [key, text] : shipped)
+        EXPECT_FALSE(text.empty()) << key;
+
+    Lang& lang = Lang::Get();
+    lang.Configure("", "", "en_US");
+    EXPECT_EQ(perlin::i18n::TrHeading("options.language", "Language"), "Language");
+    EXPECT_EQ(lang.Tr("options.language"), "Language...");
+    EXPECT_EQ(lang.Tr("perlin.shaders.applyChanges"), "Apply Changes");
+    EXPECT_EQ(lang.Tr("perlin.options.fieldOfView"), "Field of View");
+    EXPECT_EQ(lang.Tr("perlin.debug.block", {"1", "2", "3"}), "Block: 1 2 3");
+    EXPECT_EQ(lang.Tr("perlin.debug.memory", {"50", "10", "20"}), "RAM: 50% 10/20MB");
+    EXPECT_EQ(lang.Tr("perlin.debug.vram", {"300", "200", "100"}),
+              "VRAM: 300MB (200MB dedicated, 100MB shared)");
+    EXPECT_EQ(lang.Tr("perlin.title.fps", {"60"}), "60 FPS");
+    EXPECT_EQ(lang.Tr("perlin.disconnect.lost"), "Connection Lost");
+    EXPECT_EQ(lang.Tr("perlin.disconnect.lost_reason"), "The connection to the server was lost.");
+    EXPECT_EQ(lang.Tr("perlin.disconnect.rejoin"), "Rejoin");
+}
+
+TEST(Lang, UserFilesOverrideThePackAndTheClient) {
+    const std::string fixtures = perlin::test::sourcePath("tests/interface/data/localization");
+    Lang& lang = Lang::Get();
+    lang.Configure(fixtures, fixtures, "xx_TEST");
+    EXPECT_EQ(lang.Tr("menu.game"), "Native menu");
+    EXPECT_EQ(lang.Tr("perlin.chat.server"), "Local server");
+    EXPECT_EQ(lang.Tr("perlin.chat.preview_player"), "User player");
+    EXPECT_EQ(lang.Tr("perlin.disconnect.rejoin"), "Rejoin");
+    const auto available = lang.Languages();
+    EXPECT_EQ(std::ranges::count(available, "xx_TEST", &perlin::i18n::LanguageInfo::code), 1);
+    const auto version = lang.Version();
+    lang.Configure(fixtures, fixtures, "xx_TEST");
+    EXPECT_EQ(lang.Version(), version);
+    lang.Configure(fixtures, fixtures, "../invalid");
+    EXPECT_EQ(lang.Language(), "en_US");
+    EXPECT_EQ(lang.Tr("perlin.chat.server"), "Server");
+}

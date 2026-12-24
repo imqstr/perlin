@@ -5,34 +5,33 @@
 #include "network/java/1.12.2/Java1122Sounds.hpp"
 #include "network/java/JavaAttackCooldown.hpp"
 #include "network/java/JavaForgeStatus.hpp"
-#include <iostream>
+#include <gtest/gtest.h>
 #include <cstdlib>
 using namespace perlin::java;
 namespace v = perlin::java::v1122;
-unsigned checks = 0;
-void Check(bool value, const char* text) {
-    ++checks;
-    if (!value) {
-        std::cerr << "FAIL " << text << '\n';
-        std::exit(1);
-    }
-}
-int main() {
+
+TEST(JavaSession1122, DispatchesEveryPacket) {
     std::set<uint32_t> handlers;
     for (uint32_t i = 0; i < 80; ++i)
-        Check(handlers.insert(v::SessionHandler(i)).second, "distinct packet dispatch");
-    Check(v::SessionHandler(0x20) == 0x120 && v::SessionHandler(0x2f) == 8 &&
-              v::SessionHandler(0x43) == 0x143,
-          "modern routes");
+        EXPECT_TRUE(handlers.insert(v::SessionHandler(i)).second) << "distinct packet dispatch";
+    EXPECT_EQ(v::SessionHandler(0x20), 0x120) << "modern routes";
+    EXPECT_EQ(v::SessionHandler(0x2f), 8);
+    EXPECT_EQ(v::SessionHandler(0x43), 0x143);
+}
+
+TEST(JavaSession1122, RelativeCoordinates) {
     Writer p;
     p.U16(0x8000);
     p.U16(0x7fff);
     p.U16(1);
     Reader delta{p.bytes};
-    Check(v::RelativeCoordinate(delta) == -8 && v::RelativeCoordinate(delta) == 32767. / 4096 &&
-              v::RelativeCoordinate(delta) == 1. / 4096,
-          "relative scale");
-    p = {};
+    EXPECT_EQ(v::RelativeCoordinate(delta), -8) << "relative scale";
+    EXPECT_EQ(v::RelativeCoordinate(delta), 32767. / 4096);
+    EXPECT_EQ(v::RelativeCoordinate(delta), 1. / 4096);
+}
+
+TEST(JavaSession1122, ReadsMetadata) {
+    Writer p;
     p.U8(0);
     p.Var(0);
     p.U8(0x18);
@@ -45,41 +44,60 @@ int main() {
     p.U8(255);
     Reader metadata{p.bytes};
     std::vector<v::MetadataValue> values;
-    Check(v::ReadMetadata(metadata, values) && v::Complete(metadata) && values.size() == 3,
-          "modern metadata");
+    EXPECT_TRUE(v::ReadMetadata(metadata, values)) << "modern metadata";
+    EXPECT_TRUE(v::Complete(metadata));
+    EXPECT_EQ(values.size(), 3);
     using Kind = ActorFieldKind;
     const auto fields = [&](const MetadataTarget& target) {
         return ActorFields(values, kMetadata1122, target);
     };
     auto shared = fields({"minecraft:player", true, true});
-    Check(shared.size() == 3 && shared[0].integer == Sprinting && !(shared[0].sent & UsingItem) &&
-              shared[1].kind == Kind::Health && shared[1].real == 19.5f && shared[2].kind == Kind::SkinParts,
-          "semantic conversion");
+    ASSERT_EQ(shared.size(), 3) << "semantic conversion";
+    EXPECT_EQ(shared[0].integer, Sprinting);
+    EXPECT_FALSE(shared[0].sent & UsingItem);
+    EXPECT_EQ(shared[1].kind, Kind::Health);
+    EXPECT_EQ(shared[1].real, 19.5f);
+    EXPECT_EQ(shared[2].kind, Kind::SkinParts);
     for (size_t n = 0; n < p.bytes.size(); ++n) {
         Reader truncated{std::span(p.bytes).first(n)};
-        Check(!v::ReadMetadata(truncated, values), "truncated metadata");
+        EXPECT_FALSE(v::ReadMetadata(truncated, values));
     }
-    p = {};
+}
+
+TEST(JavaSession1122, EncodesInteractions) {
+    Writer p;
     p.Var(23);
     p.Var(0);
     auto use = v::EncodeShared(2, p.bytes);
-    Check(use && use->id == v::Serverbound::UseEntity && use->body.bytes == Bytes({23, 0, 0}),
-          "main hand interact");
+    ASSERT_TRUE(use) << "main hand interact";
+    EXPECT_EQ(use->id, v::Serverbound::UseEntity);
+    EXPECT_EQ(use->body.bytes, Bytes({23, 0, 0}));
     p = {};
     p.Var(23);
     p.Var(1);
     auto attack = v::EncodeShared(2, p.bytes);
-    Check(attack && attack->body.bytes == Bytes({23, 1}), "attack has no hand");
+    ASSERT_TRUE(attack) << "attack has no hand";
+    EXPECT_EQ(attack->body.bytes, Bytes({23, 1}));
     auto swing = v::EncodeShared(10, {});
-    Check(swing && swing->id == v::Serverbound::Animation && swing->body.bytes == Bytes({0}),
-          "main hand swing");
+    ASSERT_TRUE(swing) << "main hand swing";
+    EXPECT_EQ(swing->id, v::Serverbound::Animation);
+    EXPECT_EQ(swing->body.bytes, Bytes({0}));
+}
+
+TEST(JavaSession1122, ShieldIsInTheCreativeTabs) {
     const auto combat = BuildCreativeTab(8, 442);
     const auto search = BuildCreativeTab(5, 442);
-    Check(combat.size() == BuildCreativeTab(8, -1).size() + 1 && combat.back().id == 442 &&
-              search.size() == BuildCreativeTab(5, -1).size() + 1 && search.back().id == 442,
-          "shield is in combat and search only for versions with offhand support");
-    Check(StackLimit(combat.back().id) == 1 && BuildCreativeTab(11, 442).empty(),
-          "shield does not stack or populate the player tab");
+    ASSERT_EQ(combat.size(), BuildCreativeTab(8, -1).size() + 1)
+        << "shield is in combat and search only for versions with offhand support";
+    EXPECT_EQ(combat.back().id, 442);
+    ASSERT_EQ(search.size(), BuildCreativeTab(5, -1).size() + 1);
+    EXPECT_EQ(search.back().id, 442);
+    EXPECT_EQ(StackLimit(combat.back().id), 1) << "shield does not stack or populate the player tab";
+    EXPECT_TRUE(BuildCreativeTab(11, 442).empty());
+}
+
+TEST(JavaSession1122, ShieldsGoToTheOffhand) {
+    const auto combat = BuildCreativeTab(8, 442);
 
     const Bytes granted{0, 0, 36, 1, 186, 1, 0, 0, 0};
     Reader grant{granted};
@@ -88,86 +106,124 @@ int main() {
     Slot shield;
     Inventory equipped;
     equipped.hasOffhand = true;
-    Check(v::SessionHandler(0x16) == 0x2f && ReadSlot(grant, shield) && !grant.Remaining() &&
-              shield == combat.back() && equipped.Set(window, slot, shield) &&
-              v::ItemName(equipped.player[36].id, 0) == "minecraft:shield",
-          "Set Slot grants the same shield as creative selection");
+    EXPECT_EQ(v::SessionHandler(0x16), 0x2f) << "Set Slot grants the same shield as creative selection";
+    EXPECT_TRUE(ReadSlot(grant, shield));
+    EXPECT_FALSE(grant.Remaining());
+    EXPECT_EQ(shield, combat.back());
+    EXPECT_TRUE(equipped.Set(window, slot, shield));
+    EXPECT_EQ(v::ItemName(equipped.player[36].id, 0), "minecraft:shield");
     equipped.Transfer(36);
-    Check(equipped.player[45] == shield && Empty(equipped.player[36]), "granted shield equips in offhand");
+    EXPECT_EQ(equipped.player[45], shield) << "granted shield equips in offhand";
+    EXPECT_TRUE(Empty(equipped.player[36]));
     equipped.Open(2, {WindowKind::Chest, 27});
-    Check(equipped.Set(0, 10, shield) && equipped.player[10] == shield && Empty(equipped.container[10]),
-          "player inventory grant stays in the player inventory while a chest is open");
+    EXPECT_TRUE(equipped.Set(0, 10, shield))
+        << "player inventory grant stays in the player inventory while a chest is open";
+    EXPECT_EQ(equipped.player[10], shield);
+    EXPECT_TRUE(Empty(equipped.container[10]));
 
     Writer selected;
     selected.U16(45);
     WriteSlot(selected, shield);
     auto creative = v::EncodeShared(0x10, selected.bytes);
-    Check(creative && creative->id == v::Serverbound::CreativeSlot &&
-              creative->body.bytes == Bytes({0, 45, 1, 186, 1, 0, 0, 0}),
-          "creative offhand uses slot 45 and the original shield id");
+    ASSERT_TRUE(creative) << "creative offhand uses slot 45 and the original shield id";
+    EXPECT_EQ(creative->id, v::Serverbound::CreativeSlot);
+    EXPECT_EQ(creative->body.bytes, Bytes({0, 45, 1, 186, 1, 0, 0, 0}));
+}
 
+TEST(JavaSession1122, OffhandSlotDependsOnTheVersion) {
     Inventory old, modern;
     modern.hasOffhand = true;
-    Check(old.Size() == 45 && old.At(45) == nullptr && modern.Size() == 46 && modern.At(45) != nullptr,
-          "player size versioned");
-    Check(modern.Set(-2, 40, MakeStack(442, 1, 0)) && modern.player[45].id == 442, "direct offhand slot");
-    Check(!old.Set(-2, 40, MakeStack(442, 1, 0)), "legacy rejects offhand");
+    EXPECT_EQ(old.Size(), 45) << "player size versioned";
+    EXPECT_EQ(old.At(45), nullptr);
+    EXPECT_EQ(modern.Size(), 46);
+    EXPECT_NE(modern.At(45), nullptr);
+    EXPECT_TRUE(modern.Set(-2, 40, MakeStack(442, 1, 0))) << "direct offhand slot";
+    EXPECT_EQ(modern.player[45].id, 442);
+    EXPECT_FALSE(old.Set(-2, 40, MakeStack(442, 1, 0))) << "legacy rejects offhand";
     modern.player[45] = {};
     modern.player[9] = MakeStack(442, 1, 0);
     modern.Transfer(9);
-    Check(modern.player[45].id == 442 && Empty(modern.player[9]), "shift shield to offhand");
-    Check(DescribeWindow("minecraft:brewing_stand", 0)->slots == 4 &&
-              DescribeWindow("minecraft:brewing_stand", 0, true)->slots == 5,
-          "brewing slots versioned");
+    EXPECT_EQ(modern.player[45].id, 442) << "shift shield to offhand";
+    EXPECT_TRUE(Empty(modern.player[9]));
+    EXPECT_EQ(DescribeWindow("minecraft:brewing_stand", 0)->slots, 4) << "brewing slots versioned";
+    EXPECT_EQ(DescribeWindow("minecraft:brewing_stand", 0, true)->slots, 5);
+}
+
+TEST(JavaSession1122, BrewingStand) {
     Inventory brewing;
     brewing.hasOffhand = true;
     brewing.Open(1, *DescribeWindow("minecraft:brewing_stand", 5, true));
-    Check(brewing.Size() == 41 && brewing.PlayerWire(9) == 5 && brewing.PlayerWire(36) == 32 &&
-              brewing.PlayerWire(45) == -1,
-          "brewing boundaries exclude offhand");
-    Check(brewing.Valid(4, MakeStack(377, 1, 0)) && !brewing.Valid(4, MakeStack(331, 1, 0)) &&
-              brewing.Valid(3, MakeStack(437, 1, 0)) && !brewing.Valid(3, MakeStack(410, 1, 0)),
-          "brewing fuel and ingredients");
+    EXPECT_EQ(brewing.Size(), 41) << "brewing boundaries exclude offhand";
+    EXPECT_EQ(brewing.PlayerWire(9), 5);
+    EXPECT_EQ(brewing.PlayerWire(36), 32);
+    EXPECT_EQ(brewing.PlayerWire(45), -1);
+    EXPECT_TRUE(brewing.Valid(4, MakeStack(377, 1, 0))) << "brewing fuel and ingredients";
+    EXPECT_FALSE(brewing.Valid(4, MakeStack(331, 1, 0)));
+    EXPECT_TRUE(brewing.Valid(3, MakeStack(437, 1, 0)));
+    EXPECT_FALSE(brewing.Valid(3, MakeStack(410, 1, 0)));
     brewing.player[9] = MakeStack(377, 12, 0);
     brewing.Transfer(5);
-    Check(brewing.container[4].count == 12 && Empty(brewing.player[9]), "fuel shift click");
+    EXPECT_EQ(brewing.container[4].count, 12) << "fuel shift click";
+    EXPECT_TRUE(Empty(brewing.player[9]));
     brewing.player[9] = MakeStack(438, 1, 0);
     brewing.Transfer(5);
-    Check(brewing.container[0].id == 438 && Empty(brewing.player[9]), "splash potion shift click");
+    EXPECT_EQ(brewing.container[0].id, 438) << "splash potion shift click";
+    EXPECT_TRUE(Empty(brewing.player[9]));
     brewing.player[36] = MakeStack(441, 1, 0);
     brewing.Click(0, 0, 2);
-    Check(brewing.container[0].id == 441 && brewing.player[36].id == 438, "number swap potions");
+    EXPECT_EQ(brewing.container[0].id, 441) << "number swap potions";
+    EXPECT_EQ(brewing.player[36].id, 438);
     brewing.player[36] = MakeStack(374, 16, 0);
     brewing.Click(1, 0, 2);
-    Check(brewing.container[1].count == 1 && brewing.player[36].count == 15,
-          "number swap respects slot limit");
+    EXPECT_EQ(brewing.container[1].count, 1) << "number swap respects slot limit";
+    EXPECT_EQ(brewing.player[36].count, 15);
     brewing.player[36] = MakeStack(331, 4, 0);
     brewing.Click(4, 0, 2);
-    Check(brewing.container[4].id == 377 && brewing.player[36].id == 331, "reject invalid number swap");
+    EXPECT_EQ(brewing.container[4].id, 377) << "reject invalid number swap";
+    EXPECT_EQ(brewing.player[36].id, 331);
     for (int i = 219; i <= 234; ++i)
-        Check(StackLimit(i) == 1, "shulker boxes nonstackable");
+        EXPECT_EQ(StackLimit(i), 1) << "shulker boxes nonstackable";
+}
+
+TEST(JavaSession1122, RocketMetadata) {
+    Writer p;
+    std::vector<v::MetadataValue> values;
+    using Kind = ActorFieldKind;
+    const auto fields = [&](const MetadataTarget& target) {
+        return ActorFields(values, kMetadata1122, target);
+    };
+    auto shared = fields({"minecraft:player", true, true});
     p = {};
     p.U8(7);
     p.Var(1);
     p.Var(42);
     p.U8(255);
     Reader rocket{p.bytes};
-    Check(v::ReadMetadata(rocket, values), "rocket metadata decode");
+    EXPECT_TRUE(v::ReadMetadata(rocket, values)) << "rocket metadata decode";
     shared = fields({"minecraft:fireworks_rocket"});
-    Check(shared.size() == 1 && shared[0].kind == Kind::RocketTarget && shared[0].integer == 42,
-          "rocket target");
-    Check(fields({"minecraft:item"}).empty(), "rocket metadata isolated by entity type");
-    p = {};
+    ASSERT_EQ(shared.size(), 1);
+    EXPECT_EQ(shared[0].kind, Kind::RocketTarget);
+    EXPECT_EQ(shared[0].integer, 42);
+    EXPECT_TRUE(fields({"minecraft:item"}).empty()) << "rocket metadata isolated by entity type";
+}
+
+TEST(JavaSession1122, SwapsHandsAndMapsSounds) {
+    Writer p;
     p.U8(6);
     p.Position(0, 0, 0);
     p.U8(0);
     auto swap = v::EncodeShared(7, p.bytes);
-    Check(swap && swap->id == v::Serverbound::Dig && swap->body.bytes == p.bytes, "offhand swap action wire");
-    Check(v::BlockName(251 * 16 + 14) == "minecraft:red_concrete" &&
-              v::ItemName(442, 0) == "minecraft:shield",
-          "modern registry");
-    Check(v::Sounds.size() == 549 && v::Sounds.back() == "weather.rain.above", "sound registry");
-    p = {};
+    ASSERT_TRUE(swap) << "offhand swap action wire";
+    EXPECT_EQ(swap->id, v::Serverbound::Dig);
+    EXPECT_EQ(swap->body.bytes, p.bytes);
+    EXPECT_EQ(v::BlockName(251 * 16 + 14), "minecraft:red_concrete") << "modern registry";
+    EXPECT_EQ(v::ItemName(442, 0), "minecraft:shield");
+    ASSERT_EQ(v::Sounds.size(), 549) << "sound registry";
+    EXPECT_EQ(v::Sounds.back(), "weather.rain.above");
+}
+
+TEST(JavaSession1122, BossBars) {
+    Writer p;
     for (int i = 0; i < 16; ++i)
         p.U8(i);
     p.Var(0);
@@ -178,24 +234,33 @@ int main() {
     p.U8(3);
     Reader boss{p.bytes};
     v::BossUpdate b;
-    Check(v::ReadBossUpdate(boss, b) && b.health == .5f && b.overlay == 4 && b.uuid[15] == 15, "boss add");
+    EXPECT_TRUE(v::ReadBossUpdate(boss, b)) << "boss add";
+    EXPECT_EQ(b.health, .5f);
+    EXPECT_EQ(b.overlay, 4);
+    EXPECT_EQ(b.uuid[15], 15);
     for (size_t n = 0; n < p.bytes.size(); ++n) {
         Reader r{std::span(p.bytes).first(n)};
-        Check(!v::ReadBossUpdate(r, b), "truncated boss");
+        EXPECT_FALSE(v::ReadBossUpdate(r, b)) << "truncated boss";
     }
-    p = {};
+}
+
+TEST(JavaSession1122, Passengers) {
+    Writer p;
     p.Var(1);
     p.Var(2);
     p.Var(3);
     p.Var(4);
     Reader passengers{p.bytes};
     v::PassengerUpdate passenger;
-    Check(v::ReadPassengers(passengers, passenger) && passenger.riders == std::vector<uint32_t>({3, 4}),
-          "passengers");
+    EXPECT_TRUE(v::ReadPassengers(passengers, passenger));
+    EXPECT_EQ(passenger.riders, std::vector<uint32_t>({3, 4}));
     p.bytes.back() = 3;
     Reader duplicate{p.bytes};
-    Check(!v::ReadPassengers(duplicate, passenger), "duplicate rider");
-    p = {};
+    EXPECT_FALSE(v::ReadPassengers(duplicate, passenger)) << "duplicate rider";
+}
+
+TEST(JavaSession1122, Recipes) {
+    Writer p;
     p.Var(0);
     p.U8(1);
     p.U8(0);
@@ -206,10 +271,14 @@ int main() {
     p.Var(8);
     Reader recipes{p.bytes};
     v::RecipesUpdate recipe;
-    Check(v::ReadRecipes(recipes, recipe) && recipe.open && recipe.recipes.size() == 2 &&
-              recipe.highlighted[0] == 8,
-          "recipe init");
-    p = {};
+    EXPECT_TRUE(v::ReadRecipes(recipes, recipe)) << "recipe init";
+    EXPECT_TRUE(recipe.open);
+    EXPECT_EQ(recipe.recipes.size(), 2);
+    EXPECT_EQ(recipe.highlighted[0], 8);
+}
+
+TEST(JavaSession1122, Advancements) {
+    Writer p;
     p.U8(1);
     p.Var(1);
     p.String("minecraft:test");
@@ -229,15 +298,16 @@ int main() {
     p.U64(1);
     Reader advancements{p.bytes};
     v::AdvancementUpdate a;
-    Check(v::ReadAdvancements(advancements, a) && a.reset && a.added[0] == "minecraft:test",
-          "advancement update");
+    EXPECT_TRUE(v::ReadAdvancements(advancements, a)) << "advancement update";
+    EXPECT_TRUE(a.reset);
+    EXPECT_EQ(a.added[0], "minecraft:test");
     for (size_t n = 0; n < p.bytes.size(); ++n) {
         Reader r{std::span(p.bytes).first(n)};
-        Check(!v::ReadAdvancements(r, a), "truncated advancement");
+        EXPECT_FALSE(v::ReadAdvancements(r, a)) << "truncated advancement";
     }
     v::AdvancementState advancementsState;
     advancementsState.Apply(a);
-    Check(advancementsState.Completed("minecraft:test"), "earned advancement");
+    EXPECT_TRUE(advancementsState.Completed("minecraft:test")) << "earned advancement";
     v::AdvancementUpdate tree;
     v::AdvancementDefinition child;
     child.id = "minecraft:child";
@@ -246,26 +316,46 @@ int main() {
     tree.definitions.push_back(child);
     tree.progress[child.id] = {{"a", 1}, {"b", std::nullopt}, {"c", 2}};
     advancementsState.Apply(tree);
-    Check(advancementsState.Completed(child.id), "AND of OR advancement groups");
+    EXPECT_TRUE(advancementsState.Completed(child.id)) << "AND of OR advancement groups";
     tree.definitions.clear();
     tree.progress[child.id]["c"] = std::nullopt;
     advancementsState.Apply(tree);
-    Check(!advancementsState.Completed(child.id), "missing requirement");
+    EXPECT_FALSE(advancementsState.Completed(child.id)) << "missing requirement";
     tree = {};
     tree.removed.push_back("minecraft:test");
     advancementsState.Apply(tree);
-    Check(advancementsState.definitions.empty() && advancementsState.progress.empty(),
-          "recursive advancement removal");
+    EXPECT_TRUE(advancementsState.definitions.empty()) << "recursive advancement removal";
+    EXPECT_TRUE(advancementsState.progress.empty());
+}
+
+TEST(JavaSession1122, BabyMetadata) {
+    Writer p;
+    std::vector<v::MetadataValue> values;
+    using Kind = ActorFieldKind;
+    const auto fields = [&](const MetadataTarget& target) {
+        return ActorFields(values, kMetadata1122, target);
+    };
     p = {};
     p.U8(12);
     p.Var(6);
     p.U8(1);
     p.U8(255);
     Reader babyRead{p.bytes};
-    Check(v::ReadMetadata(babyRead, values), "read baby flag");
+    EXPECT_TRUE(v::ReadMetadata(babyRead, values)) << "read baby flag";
     auto baby = fields({"minecraft:llama", false, true});
-    Check(baby.size() == 1 && baby[0].kind == Kind::Baby && baby[0].integer == 1, "baby llama flag");
-    Check(fields({"minecraft:creeper", false, true}).empty(), "baby index type isolation");
+    ASSERT_EQ(baby.size(), 1) << "baby llama flag";
+    EXPECT_EQ(baby[0].kind, Kind::Baby);
+    EXPECT_EQ(baby[0].integer, 1);
+    EXPECT_TRUE(fields({"minecraft:creeper", false, true}).empty()) << "baby index type isolation";
+}
+
+TEST(JavaSession1122, BoatMetadata) {
+    Writer p;
+    std::vector<v::MetadataValue> values;
+    using Kind = ActorFieldKind;
+    const auto fields = [&](const MetadataTarget& target) {
+        return ActorFields(values, kMetadata1122, target);
+    };
     p = {};
     p.U8(9);
     p.Var(1);
@@ -278,47 +368,60 @@ int main() {
     p.U8(0);
     p.U8(255);
     Reader boatRead{p.bytes};
-    Check(v::ReadMetadata(boatRead, values), "boat metadata decode");
+    EXPECT_TRUE(v::ReadMetadata(boatRead, values)) << "boat metadata decode";
     auto boat = fields({"minecraft:boat"});
-    Check(boat.size() == 3 && boat[0].kind == Kind::BoatType && boat[0].integer == 5 &&
-              boat[1].kind == Kind::LeftPaddle && boat[1].integer == 1 && boat[2].kind == Kind::RightPaddle &&
-              boat[2].integer == 0,
-          "boat variant and paddles");
-    Check(fields({"minecraft:item"}).empty(), "boat metadata isolation");
+    ASSERT_EQ(boat.size(), 3) << "boat variant and paddles";
+    EXPECT_EQ(boat[0].kind, Kind::BoatType);
+    EXPECT_EQ(boat[0].integer, 5);
+    EXPECT_EQ(boat[1].kind, Kind::LeftPaddle);
+    EXPECT_EQ(boat[1].integer, 1);
+    EXPECT_EQ(boat[2].kind, Kind::RightPaddle);
+    EXPECT_EQ(boat[2].integer, 0);
+    EXPECT_TRUE(fields({"minecraft:item"}).empty()) << "boat metadata isolation";
+}
+
+TEST(JavaSession1122, ForgeStatus) {
     perlin::json::Value status;
     std::string error;
-    Check(
-        perlin::json::Value::Parse(
-            R"({"modinfo":{"type":"FML","modList":[{"modid":"forge","version":"14.23.5.2860"},{"modid":"example","version":"1.0"},{}]}})",
-            status, error),
-        "forge status fixture");
+    EXPECT_TRUE(perlin::json::Value::Parse(
+        R"({"modinfo":{"type":"FML","modList":[{"modid":"forge","version":"14.23.5.2860"},{"modid":"example","version":"1.0"},{}]}})",
+        status, error))
+        << "forge status fixture";
     auto forge = v::ReadForgeStatus(status);
-    Check(forge && forge->mods.size() == 2 && forge->mods[1].first == "example",
-          "forge server mod discovery");
-    Check(!v::ReadForgeStatus(perlin::json::Value::MakeObject()), "vanilla status not forge");
+    ASSERT_TRUE(forge) << "forge server mod discovery";
+    ASSERT_EQ(forge->mods.size(), 2);
+    EXPECT_EQ(forge->mods[1].first, "example");
+    EXPECT_FALSE(v::ReadForgeStatus(perlin::json::Value::MakeObject())) << "vanilla status not forge";
+}
+
+TEST(JavaSession1122, PlainSignText) {
     auto sign = SignEditPacket(1, 2, 3, "hello", true);
     Reader signRead{sign->bytes};
     signRead.U64();
-    Check(signRead.String() == "hello", "plain modern sign");
+    EXPECT_EQ(signRead.String(), "hello") << "plain modern sign";
+}
+
+TEST(JavaSession1122, AttackCooldown) {
     AttackCooldown cooldown;
     auto sword = MakeStack(276, 1, 0);
     cooldown.speed = 1.6;
     cooldown.Tick(sword);
-    Check(cooldown.ticks == 0 && cooldown.Strength(.5f) <= .9f, "new item resets attack timer");
+    EXPECT_EQ(cooldown.ticks, 0) << "new item resets attack timer";
+    EXPECT_LE(cooldown.Strength(.5f), .9f);
     for (int i = 0; i < 12; ++i)
         cooldown.Tick(sword);
-    Check(cooldown.Strength(.5f) == 1.f && cooldown.Strength(.5f) > .9f, "sword recharge");
+    EXPECT_EQ(cooldown.Strength(.5f), 1.f) << "sword recharge";
+    EXPECT_GT(cooldown.Strength(.5f), .9f);
     sword.damage = 1;
     cooldown.Tick(sword);
-    Check(cooldown.Strength(.5f) > .9f, "durability does not reset timer");
+    EXPECT_GT(cooldown.Strength(.5f), .9f) << "durability does not reset timer";
     auto tagged = sword;
     tagged.encoded.pop_back();
     tagged.encoded.insert(tagged.encoded.end(), {10, 0, 0, 0});
     cooldown.Tick(tagged);
-    Check(cooldown.Strength(.5f) > .9f, "NBT change does not reset attack timer");
+    EXPECT_GT(cooldown.Strength(.5f), .9f) << "NBT change does not reset attack timer";
     cooldown.Tick(MakeStack(267, 1, 0));
-    Check(cooldown.ticks == 0, "new weapon resets cooldown");
+    EXPECT_EQ(cooldown.ticks, 0) << "new weapon resets cooldown";
     cooldown.ticks = 0;
-    Check(cooldown.Strength(.5f) <= .9f, "attack reset");
-    std::cout << "java1122_session_selftest: " << checks << " checks passed\n";
+    EXPECT_LE(cooldown.Strength(.5f), .9f) << "attack reset";
 }

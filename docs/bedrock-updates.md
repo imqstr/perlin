@@ -36,8 +36,8 @@ Keep at least two entries in [the pinned BDS matrix](../tools/bedrock-smoke.json
 Build Perlin once with `PERLIN_BUILD_TESTS=ON`, or reuse the Linux CI build. Run the protocol tests against the updated checkout.
 
 ```sh
-ctest --test-dir build --output-on-failure \
-  -R '^(bedrock_update_selftest|protocol_audit_selftest|packet_selftest|wire_selftest|bridge2193_selftest|handler_dispatch_selftest)$'
+ctest --test-dir build --output-on-failure -L '^perlin_(bedrock|client)_tests$'
+ctest --test-dir build --output-on-failure -R '^(bedrock_update_selftest|protocol_audit_selftest)$'
 ```
 
 The Linux CI job runs the smoke matrix on protocol preparation PRs and supports a manual run with `bedrock_smoke` enabled. It reuses the client from the same job. To run locally with a built client and Xvfb on Linux x64, or a built client and native BDS on Windows x64, use the following command with the client executable's path.
