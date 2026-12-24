@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -96,14 +97,19 @@ namespace perlin {
         }
 
     private:
+        // Many states share their name and most their values with other blocks.
         struct Entry {
-            int32_t hash = 0;
-            bool current = false;
-            std::string name;
-            StateList states;
+            int32_t hash;
+            bool current;
+            const std::string* name;
+            const StateList* states;
+        };
+        struct StateListHash {
+            size_t operator()(const StateList& states) const;
         };
 
         BlockRegistry();
+        Entry Describe(int32_t hash, const std::string& name, StateList states);
         const Entry& At(uint16_t id) const {
             const Entry* entry = entries[id].load(std::memory_order_acquire);
             return entry ? *entry : unknown;
@@ -122,6 +128,10 @@ namespace perlin {
         std::unordered_map<std::string, uint16_t> defaults;
         std::vector<VanillaState> vanilla;
         std::atomic<bool> loaded{false};
-        const Entry unknown;
+        std::unordered_set<std::string> names;
+        std::unordered_set<StateList, StateListHash> stateLists;
+        const std::string noName;
+        const StateList noStates;
+        const Entry unknown{0, false, &noName, &noStates};
     };
 }

@@ -115,7 +115,31 @@ namespace perlin {
     }
 
     BlockRegistry::BlockRegistry() : entries(new std::atomic<const Entry*>[kCapacity] {}) {
-        Put({BlockNetworkHash("minecraft:air", {}), false, "minecraft:air", {}});
+        Put(Describe(BlockNetworkHash("minecraft:air", {}), "minecraft:air", {}));
+    }
+
+    size_t BlockRegistry::StateListHash::operator()(const StateList& states) const {
+        uint64_t hash = states.size();
+        const auto mix = [&](uint64_t part) {
+            hash = (hash ^ part) * 0x100000001b3u;
+        };
+        // The length and the ends of a text tell the ones of the game apart.
+        const auto mixText = [&](std::string_view text) {
+            mix(text.empty() ? 0 : text.size() << 16 | uint8_t(text.front()) << 8 | uint8_t(text.back()));
+        };
+        for (const auto& [key, value] : states) {
+            mixText(key);
+            if (const std::string* text = std::get_if<std::string>(&value)) {
+                mixText(*text);
+            } else {
+                mix(static_cast<uint64_t>(StateNumber(value).value_or(0)));
+            }
+        }
+        return static_cast<size_t>(hash ^ (hash >> 32));
+    }
+
+    BlockRegistry::Entry BlockRegistry::Describe(int32_t hash, const std::string& name, StateList states) {
+        return {hash, false, &*names.insert(name).first, &*stateLists.insert(std::move(states)).first};
     }
 
     BlockRegistry& BlockRegistry::Instance() {
@@ -136,7 +160,7 @@ namespace perlin {
 
     uint16_t BlockRegistry::Reserve(int32_t hash) {
         const auto it = byHash.find(hash);
-        return it == byHash.end() ? Append({hash, false, {}, {}}) : it->second;
+        return it == byHash.end() ? Append({hash, false, &noName, &noStates}) : it->second;
     }
 
     uint16_t BlockRegistry::Put(Entry entry) {
@@ -145,7 +169,7 @@ namespace perlin {
             return Append(std::move(entry));
         }
         const uint16_t id = it->second;
-        if (id == kAir && entry.name != "minecraft:air") {
+        if (id == kAir && *entry.name != "minecraft:air") {
             return kAir;
         }
         entries[id].store(&owned.emplace_back(std::move(entry)), std::memory_order_release);
@@ -165,25 +189,25 @@ namespace perlin {
         const json::View retired = versions->root()["retired"];
         byHash.reserve(records->size());
         vanilla.reserve(records->size());
-        std::string name;
+        const std::string* name = nullptr;
         bool current = false;
-        std::vector<uint16_t>* states = nullptr;
+        std::vector<uint16_t>* ids = nullptr;
+        StateList states;
         for (auto& [hash, block, values, dataDriven] : *records) {
-            if (!states || block != name) {
-                name = block;
-                current = !retired.contains(name);
-                states = &byName[name];
+            if (!name || block != *name) {
+                name = &*names.emplace(block).first;
+                current = !retired.contains(*name);
+                ids = &byName[*name];
             }
-            Entry entry{hash, current, name, {}};
-            entry.states.reserve(values.size());
+            states.clear();
             for (auto& [key, value] : values) {
-                entry.states.emplace_back(key, ReadValue(value));
+                states.emplace_back(key, ReadValue(value));
             }
-            SortByKey(entry.states);
-            const uint16_t id = Put(std::move(entry));
-            states->push_back(id);
+            SortByKey(states);
+            const uint16_t id = Put({hash, current, name, &*stateLists.insert(states).first});
+            ids->push_back(id);
             if (current) {
-                defaults.try_emplace(name, id);
+                defaults.try_emplace(*name, id);
             }
             vanilla.push_back({id, dataDriven});
         }
@@ -195,10 +219,10 @@ namespace perlin {
         SortByKey(states);
         const int32_t hash = BlockNetworkHash(name, states);
         std::lock_guard lock(mutex);
-        if (const auto it = byHash.find(hash); it != byHash.end() && !At(it->second).name.empty()) {
+        if (const auto it = byHash.find(hash); it != byHash.end() && !At(it->second).name->empty()) {
             return it->second;
         }
-        return Put({hash, false, name, std::move(states)});
+        return Put(Describe(hash, name, std::move(states)));
     }
 
     uint16_t BlockRegistry::Intern(int32_t hash) {
@@ -245,7 +269,7 @@ namespace perlin {
         std::vector<std::string> keys;
         std::lock_guard lock(mutex);
         if (const auto it = byName.find(name); it != byName.end()) {
-            for (const auto& [key, value] : At(it->second.front()).states) {
+            for (const auto& [key, value] : *At(it->second.front()).states) {
                 keys.push_back(key);
             }
         }
@@ -275,13 +299,14 @@ namespace perlin {
             const int32_t network = hash.End();
             const auto it = byHash.find(network);
             uint16_t id = it == byHash.end() ? kAir : it->second;
-            if (it == byHash.end() || At(id).name.empty()) {
-                Entry entry{network, false, name, {}};
+            if (it == byHash.end() || At(id).name->empty()) {
+                StateList states;
+                states.reserve(choices.size());
                 at = 0;
                 for (const auto& [key, values] : choices) {
-                    entry.states.emplace_back(key, (*values)[pick[at++]]);
+                    states.emplace_back(key, (*values)[pick[at++]]);
                 }
-                id = Put(std::move(entry));
+                id = Put(Describe(network, name, std::move(states)));
             }
             if (!listed[id]) {
                 listed.set(id);
@@ -347,10 +372,10 @@ namespace perlin {
 
     bool BlockRegistry::LearnName(int32_t hash, const std::string& name) {
         std::lock_guard lock(mutex);
-        if (name.empty() || !At(Reserve(hash)).name.empty()) {
+        if (name.empty() || !At(Reserve(hash)).name->empty()) {
             return false;
         }
-        Put({hash, false, name, {}});
+        Put(Describe(hash, name, {}));
         return true;
     }
 
@@ -360,10 +385,10 @@ namespace perlin {
         }
         std::lock_guard lock(mutex);
         const Entry& known = At(Reserve(hash));
-        if (known.current || (!known.name.empty() && known.states == states)) {
+        if (known.current || (!known.name->empty() && *known.states == states)) {
             return;
         }
-        Put({hash, false, known.name.empty() ? name : known.name, std::move(states)});
+        Put(Describe(hash, known.name->empty() ? name : *known.name, std::move(states)));
     }
 
     int32_t BlockRegistry::Hash(uint16_t id) const {
@@ -375,20 +400,20 @@ namespace perlin {
             {"minecraft:chain", "minecraft:iron_chain"},
         };
         const Entry& entry = At(id);
-        const auto it = renamed.find(entry.name);
-        return it == renamed.end() ? entry.hash : BlockNetworkHash(it->second, entry.states);
+        const auto it = renamed.find(*entry.name);
+        return it == renamed.end() ? entry.hash : BlockNetworkHash(it->second, *entry.states);
     }
 
     const std::string& BlockRegistry::Name(uint16_t id) const {
-        return At(id).name;
+        return *At(id).name;
     }
 
     const StateList& BlockRegistry::States(uint16_t id) const {
-        return At(id).states;
+        return *At(id).states;
     }
 
     const StateValue* BlockRegistry::State(uint16_t id, std::string_view key) const {
-        for (const auto& [name, value] : At(id).states) {
+        for (const auto& [name, value] : *At(id).states) {
             if (name == key) {
                 return &value;
             }
