@@ -1,4 +1,6 @@
 #pragma once
+#include "util/FileIo.hpp"
+
 #include <miniz.h>
 
 #include <cstdio>
@@ -7,12 +9,7 @@
 
 namespace perlin {
     inline bool OpenZipReader(mz_zip_archive& zip, const std::filesystem::path& path, FILE*& file) {
-        file = nullptr;
-#ifdef _WIN32
-        file = _wfopen(path.c_str(), L"rb");
-#else
-        file = std::fopen(path.c_str(), "rb");
-#endif
+        file = file::OpenToRead(path);
         if (file) {
             zip = {};
             if (mz_zip_reader_init_cfile(&zip, file, 0, 0))

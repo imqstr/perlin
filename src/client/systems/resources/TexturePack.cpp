@@ -692,11 +692,9 @@ namespace perlin {
                 const auto found = l->folderIndex.find(str::Lower(rel));
                 if (found == l->folderIndex.end())
                     continue;
-                std::ifstream in(paths::PackPath(l->folder) / paths::PackPath(found->second),
-                                 std::ios::binary);
-                if (!in)
-                    continue;
-                out.emplace_back(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                if (std::string text;
+                    file::Read(paths::PackPath(l->folder) / paths::PackPath(found->second), text))
+                    out.push_back(std::move(text));
             }
         }
         return out;

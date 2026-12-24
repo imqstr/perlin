@@ -1,14 +1,24 @@
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <istream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace perlin::file {
+    inline FILE* OpenToRead(const std::filesystem::path& path) {
+#ifdef _WIN32
+        return _wfopen(path.c_str(), L"rb");
+#else
+        return std::fopen(path.c_str(), "rb");
+#endif
+    }
+
     template <class Container> inline void ReadRest(std::istream& in, Container& out) {
         const std::istream::pos_type start = in.tellg();
         if (start != std::istream::pos_type(-1) && in.seekg(0, std::ios::end)) {
@@ -32,10 +42,21 @@ namespace perlin::file {
             std::error_code error;
             if (std::filesystem::is_directory(path, error))
                 return false;
-            std::ifstream input(path, std::ios::binary);
+            const std::unique_ptr<FILE, int (*)(FILE*)> input(OpenToRead(path), &std::fclose);
             if (!input)
                 return false;
-            ReadRest(input, out);
+            std::setvbuf(input.get(), nullptr, _IONBF, 0);
+            const long size = std::fseek(input.get(), 0, SEEK_END) == 0 ? std::ftell(input.get()) : -1;
+            std::rewind(input.get());
+            if (size >= 0) {
+                out.resize(static_cast<size_t>(size));
+                out.resize(std::fread(out.data(), 1, out.size(), input.get()));
+                return true;
+            }
+            out.clear();
+            char piece[4096];
+            while (const size_t read = std::fread(piece, 1, sizeof(piece), input.get()))
+                out.insert(out.end(), piece, piece + read);
             return true;
         }
     }
