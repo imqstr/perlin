@@ -1,16 +1,12 @@
-#ifdef NDEBUG
-#undef NDEBUG
-#endif
 #include "client/systems/camera/BuiltinCameraPresets.hpp"
-#include <cassert>
-#include <iostream>
 
-int main() {
+#include <gtest/gtest.h>
+
+TEST(BuiltinCameraPresets, HaveTheVanillaOrder) {
     const auto& p = perlin::camera::kBuiltinPresets;
-    assert(p.size() == 4);
-    assert(p[0] == "minecraft:first_person");
-    assert(p[1] == "minecraft:third_person");
-    assert(p[2] == "minecraft:third_person_front");
-    assert(p[3] == "minecraft:free");
-    std::cout << "built-in camera names passed\n";
+    ASSERT_EQ(p.size(), 4);
+    EXPECT_EQ(p[0], "minecraft:first_person");
+    EXPECT_EQ(p[1], "minecraft:third_person");
+    EXPECT_EQ(p[2], "minecraft:third_person_front");
+    EXPECT_EQ(p[3], "minecraft:free");
 }

@@ -1,6 +1,6 @@
 #include "network/nethernet/Signal.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <cstdlib>
 #include <random>
 #include <sstream>
@@ -9,14 +9,6 @@
 using namespace perlin::nethernet;
 
 namespace {
-    int failures = 0;
-    void Check(bool ok, const char* what, int line) {
-        if (!ok) {
-            std::fprintf(stderr, "FAIL line %d: %s\n", line, what);
-            failures++;
-        }
-    }
-#define CHECK(x) Check((x), #x, __LINE__)
 
     std::string RefStrip(const std::string& sdp) {
         std::istringstream in(sdp);
@@ -57,7 +49,7 @@ namespace {
     }
 }
 
-int main() {
+TEST(NetherNetSignal, StripsIdentityLines) {
     std::mt19937 rng(7);
     const char alphabet[] = "ab \r\n=:identity1";
     auto randStr = [&](int n) {
@@ -70,13 +62,24 @@ int main() {
         std::string s = randStr(int(rng() % 40));
         if (rng() % 3 == 0)
             s += "\r\na=identity:x\r\n" + randStr(5);
-        CHECK(StripIdentityLines(s) == RefStrip(s));
-        CHECK(CollapseDoubledCarriageReturns(s) == RefCollapse(s));
+        EXPECT_EQ(StripIdentityLines(s), RefStrip(s));
+        EXPECT_EQ(CollapseDoubledCarriageReturns(s), RefCollapse(s));
     }
 
-    CHECK(StripIdentityLines("v=0\r\na=identity:abc\r\nm=x\r\n") == "v=0\r\nm=x\r\n");
-    CHECK(CollapseDoubledCarriageReturns("a\r\r\nb") == "a\r\nb");
-    CHECK(CollapseDoubledCarriageReturns("a\r\r\rb") == "a\rb");
+    EXPECT_EQ(StripIdentityLines("v=0\r\na=identity:abc\r\nm=x\r\n"), "v=0\r\nm=x\r\n");
+    EXPECT_EQ(CollapseDoubledCarriageReturns("a\r\r\nb"), "a\r\nb");
+    EXPECT_EQ(CollapseDoubledCarriageReturns("a\r\r\rb"), "a\rb");
+}
+
+TEST(NetherNetSignal, ParsesLikeTheReference) {
+    std::mt19937 rng(7);
+    const char alphabet[] = "ab \r\n=:identity1";
+    auto randStr = [&](int n) {
+        std::string s;
+        for (int i = 0; i < n; i++)
+            s.push_back(alphabet[rng() % (sizeof(alphabet) - 1)]);
+        return s;
+    };
 
     for (int i = 0; i < 20000; i++) {
         const std::string id = "123";
@@ -110,56 +113,53 @@ int main() {
         std::optional<Signal> expect;
         if (fromHost)
             RefHandler("host", id, "host", text, expect);
-        CHECK(got.has_value() == expect.has_value());
+        EXPECT_EQ(got.has_value(), expect.has_value());
         if (got && expect) {
-            CHECK(got->command == expect->command);
-            CHECK(got->payload == expect->payload);
+            EXPECT_EQ(got->command, expect->command);
+            EXPECT_EQ(got->payload, expect->payload);
         }
     }
+}
 
-    CHECK(ParseSignal("CONNECTERROR 9 12")->payload == "12");
-    CHECK(!ParseSignal("CONNECTERROR 9"));
-    CHECK(ParseSignal(SignalText(kCandidateAdd, "9", "a b"))->connection == "9");
-    CHECK(ParseSignal("X 9 ")->payload.empty());
+TEST(NetherNetSignal, ParsesErrors) {
+    EXPECT_EQ(ParseSignal("CONNECTERROR 9 12")->payload, "12");
+    EXPECT_FALSE(ParseSignal("CONNECTERROR 9"));
+    EXPECT_EQ(ParseSignal(SignalText(kCandidateAdd, "9", "a b"))->connection, "9");
+    EXPECT_TRUE(ParseSignal("X 9 ")->payload.empty());
+}
 
-    {
-        SignalInbox inbox("h", "5");
-        std::thread t([&] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(30));
-            inbox.Receive("H", "CANDIDATEADD 5 c1");
-            inbox.Receive("h", "CANDIDATEADD 5 c2");
-        });
-        auto a = inbox.Next(std::chrono::milliseconds(2000));
-        CHECK(a && a->payload == "c1");
-        auto b = inbox.Next(std::chrono::milliseconds(2000));
-        CHECK(b && b->payload == "c2");
-        t.join();
-        CHECK(!inbox.Next(std::chrono::milliseconds(10)));
-    }
+TEST(NetherNetSignal, InboxWaitsForItsConnection) {
+    SignalInbox inbox("h", "5");
+    std::thread t([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        inbox.Receive("H", "CANDIDATEADD 5 c1");
+        inbox.Receive("h", "CANDIDATEADD 5 c2");
+    });
+    auto a = inbox.Next(std::chrono::milliseconds(2000));
+    ASSERT_TRUE(a);
+    EXPECT_EQ(a->payload, "c1");
+    auto b = inbox.Next(std::chrono::milliseconds(2000));
+    ASSERT_TRUE(b);
+    EXPECT_EQ(b->payload, "c2");
+    t.join();
+    EXPECT_FALSE(inbox.Next(std::chrono::milliseconds(10)));
+}
 
-    {
-        SignalInbox inbox("realm", "123");
-        inbox.Receive("realm", "CONNECTRESPONSE 123 answer");
-        CHECK(inbox.Next(std::chrono::milliseconds(0))->payload == "answer");
-        // Already queued when ReliableDataChannel opens, plus new trickle ICE.
-        inbox.Receive("realm", "CANDIDATEADD 123 queued");
-        std::vector<std::string> delivered;
-        inbox.Forward([&](Signal signal) {
-            delivered.push_back(signal.payload);
-            if (signal.payload == "queued")
-                inbox.Receive("realm", "CANDIDATEADD 123 reentrant");
-        });
-        inbox.Receive("realm", "CANDIDATEADD 999 stale");
-        inbox.Receive("other", "CANDIDATEADD 123 foreign");
-        inbox.Receive("realm", "CANDIDATEADD 123 live");
-        CHECK((delivered == std::vector<std::string>{"queued", "reentrant", "live"}));
-        CHECK(!inbox.Next(std::chrono::milliseconds(0)));
-    }
-
-    if (failures) {
-        std::fprintf(stderr, "nethernet_signal_selftest FAILED (%d)\n", failures);
-        return 1;
-    }
-    std::puts("nethernet_signal_selftest passed");
-    return 0;
+TEST(NetherNetSignal, InboxForwardsQueuedSignalsFirst) {
+    SignalInbox inbox("realm", "123");
+    inbox.Receive("realm", "CONNECTRESPONSE 123 answer");
+    EXPECT_EQ(inbox.Next(std::chrono::milliseconds(0))->payload, "answer");
+    // Already queued when ReliableDataChannel opens, plus new trickle ICE.
+    inbox.Receive("realm", "CANDIDATEADD 123 queued");
+    std::vector<std::string> delivered;
+    inbox.Forward([&](Signal signal) {
+        delivered.push_back(signal.payload);
+        if (signal.payload == "queued")
+            inbox.Receive("realm", "CANDIDATEADD 123 reentrant");
+    });
+    inbox.Receive("realm", "CANDIDATEADD 999 stale");
+    inbox.Receive("other", "CANDIDATEADD 123 foreign");
+    inbox.Receive("realm", "CANDIDATEADD 123 live");
+    EXPECT_EQ(delivered, (std::vector<std::string>{"queued", "reentrant", "live"}));
+    EXPECT_FALSE(inbox.Next(std::chrono::milliseconds(0)));
 }

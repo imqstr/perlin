@@ -1,49 +1,47 @@
 #include "network/bedrock/PacketHeader.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <random>
 #include <vector>
 #include <algorithm>
 
 using namespace perlin;
-using wire::PacketReadResult;
-static int checks = 0, failures = 0;
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        ++checks;                                                                                            \
-        if (!(x)) {                                                                                          \
-            ++failures;                                                                                      \
-            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x);                                        \
-        }                                                                                                    \
-    } while (false)
+namespace {
+    using wire::PacketReadResult;
 
-static void Append(std::vector<uint8_t>& out, uint32_t raw, std::span<const uint8_t> body) {
-    wire::WriteVarUint32(out, static_cast<uint32_t>(wire::VarUint32Size(raw) + body.size()));
-    wire::WriteVarUint32(out, raw);
-    out.insert(out.end(), body.begin(), body.end());
+    void Append(std::vector<uint8_t>& out, uint32_t raw, std::span<const uint8_t> body) {
+        wire::WriteVarUint32(out, static_cast<uint32_t>(wire::VarUint32Size(raw) + body.size()));
+        wire::WriteVarUint32(out, raw);
+        out.insert(out.end(), body.begin(), body.end());
+    }
 }
 
-int main() {
+TEST(PacketHeader, EveryHeaderRoundTrips) {
     // Exhaustive combinations including multi-byte VarInt headers.
     for (uint32_t raw = 0; raw <= 0x3fff; ++raw) {
         const auto header = wire::PacketHeader::Decode(raw);
-        CHECK(header.id == raw % 1024);
-        CHECK(header.senderSubClientId == (raw / 4096) % 4);
-        CHECK(header.targetSubClientId == (raw / 1024) % 4);
-        CHECK(header.ForPrimaryClient() == ((raw / 1024) % 4 == 0));
-        CHECK(header.Encode() == raw);
-        CHECK(header.reserved == 0);
+        EXPECT_EQ(header.id, raw % 1024);
+        EXPECT_EQ(header.senderSubClientId, (raw / 4096) % 4);
+        EXPECT_EQ(header.targetSubClientId, (raw / 1024) % 4);
+        EXPECT_EQ(header.ForPrimaryClient(), ((raw / 1024) % 4 == 0));
+        EXPECT_EQ(header.Encode(), raw);
+        EXPECT_EQ(header.reserved, 0);
         std::vector<uint8_t> bytes;
         const uint8_t payload[] = {0x80, 0, 0xff};
         Append(bytes, raw, payload);
         wire::Reader reader(bytes.data(), bytes.size());
         wire::FramedPacket p;
-        CHECK(wire::ReadFramedPacket(reader, p) == PacketReadResult::Packet);
-        CHECK(p.header.id == header.id && p.header.senderSubClientId == header.senderSubClientId &&
-              p.header.targetSubClientId == header.targetSubClientId);
-        CHECK(p.body.size() == 3 && std::equal(p.body.begin(), p.body.end(), payload));
-        CHECK(wire::ReadFramedPacket(reader, p) == PacketReadResult::End);
+        EXPECT_EQ(wire::ReadFramedPacket(reader, p), PacketReadResult::Packet);
+        EXPECT_EQ(p.header.id, header.id);
+        EXPECT_EQ(p.header.senderSubClientId, header.senderSubClientId);
+        EXPECT_EQ(p.header.targetSubClientId, header.targetSubClientId);
+        ASSERT_EQ(p.body.size(), 3);
+        EXPECT_TRUE(std::equal(p.body.begin(), p.body.end(), payload));
+        EXPECT_EQ(wire::ReadFramedPacket(reader, p), PacketReadResult::End);
     }
+}
+
+TEST(PacketHeader, RandomBatchesRoundTrip) {
     std::mt19937 rng(71283);
     for (int trial = 0; trial < 1000; ++trial) {
         std::vector<uint8_t> bytes;
@@ -71,29 +69,33 @@ int main() {
             auto result = wire::ReadFramedPacket(reader, p);
             if (result == PacketReadResult::End)
                 break;
-            CHECK(result == PacketReadResult::Packet);
+            EXPECT_EQ(result, PacketReadResult::Packet);
             if (result != PacketReadResult::Packet)
                 break;
             if (!p.header.ForPrimaryClient()) {
                 ++ignored;
                 continue;
             }
-            CHECK(accepted < expected.size());
+            EXPECT_LT(accepted, expected.size());
             if (accepted < expected.size()) {
-                CHECK(p.header.id == expected[accepted].id);
-                CHECK(std::equal(p.body.begin(), p.body.end(), expected[accepted].body.begin(),
-                                 expected[accepted].body.end()));
+                EXPECT_EQ(p.header.id, expected[accepted].id);
+                EXPECT_TRUE(std::equal(p.body.begin(), p.body.end(), expected[accepted].body.begin(),
+                                       expected[accepted].body.end()));
             }
             ++accepted;
         }
-        CHECK(accepted == expected.size() && ignored == skipped);
+        EXPECT_EQ(accepted, expected.size());
+        EXPECT_EQ(ignored, skipped);
     }
+}
+
+TEST(PacketHeader, RejectsTruncatedFrames) {
     // Malformed framing remains an error even for a packet that would otherwise
     // be ignored; do not accidentally consume the next packet as part of its header.
     const auto testBad = [](std::vector<uint8_t> bytes, PacketReadResult want) {
         wire::Reader reader(bytes.data(), bytes.size());
         wire::FramedPacket p;
-        CHECK(wire::ReadFramedPacket(reader, p) == want);
+        EXPECT_EQ(wire::ReadFramedPacket(reader, p), want);
     };
     testBad({0}, PacketReadResult::TruncatedHeader);
     testBad({1, 0x80, 1, 2}, PacketReadResult::TruncatedHeader);
@@ -101,24 +103,30 @@ int main() {
     testBad({0x80}, PacketReadResult::TruncatedBatch);
     testBad({5, 0xff, 0xff, 0xff, 0xff, 0xff}, PacketReadResult::TruncatedHeader);
     testBad({0xff, 0xff, 0xff, 0xff, 0xff}, PacketReadResult::TruncatedBatch);
+}
+
+TEST(PacketHeader, ReadsSeveralFrames) {
     // The slot-1 SubClientLogin goes to the server's slot 0. A PlayStatus
     // reply goes in the opposite direction and must skip the primary player.
     const uint8_t frames[] = {2, 0xde, 0x20, 2, 0x82, 0x08, 1, 0x02};
     wire::Reader reader(frames, sizeof(frames));
     wire::FramedPacket p;
-    CHECK(wire::ReadFramedPacket(reader, p) == PacketReadResult::Packet);
-    CHECK(p.header.id == 94 && p.header.senderSubClientId == 1 && p.header.targetSubClientId == 0);
-    CHECK(p.header.ForPrimaryClient());
-    CHECK(wire::ReadFramedPacket(reader, p) == PacketReadResult::Packet);
-    CHECK(p.header.id == 2 && p.header.senderSubClientId == 0 && p.header.targetSubClientId == 1);
-    CHECK(!p.header.ForPrimaryClient());
-    CHECK(wire::ReadFramedPacket(reader, p) == PacketReadResult::Packet);
-    CHECK(p.header.id == 2 && p.header.ForPrimaryClient());
-    CHECK(wire::ReadFramedPacket(reader, p) == PacketReadResult::End);
+    EXPECT_EQ(wire::ReadFramedPacket(reader, p), PacketReadResult::Packet);
+    EXPECT_EQ(p.header.id, 94);
+    EXPECT_EQ(p.header.senderSubClientId, 1);
+    EXPECT_EQ(p.header.targetSubClientId, 0);
+    EXPECT_TRUE(p.header.ForPrimaryClient());
+    EXPECT_EQ(wire::ReadFramedPacket(reader, p), PacketReadResult::Packet);
+    EXPECT_EQ(p.header.id, 2);
+    EXPECT_EQ(p.header.senderSubClientId, 0);
+    EXPECT_EQ(p.header.targetSubClientId, 1);
+    EXPECT_FALSE(p.header.ForPrimaryClient());
+    EXPECT_EQ(wire::ReadFramedPacket(reader, p), PacketReadResult::Packet);
+    EXPECT_EQ(p.header.id, 2);
+    EXPECT_TRUE(p.header.ForPrimaryClient());
+    EXPECT_EQ(wire::ReadFramedPacket(reader, p), PacketReadResult::End);
     // Reserved bits are retained for future interpretation, not confused with routing.
-    CHECK(wire::PacketHeader::Decode(0x80004000u).reserved == 0x80004000u);
-    CHECK(wire::PacketHeader::Decode(0x80004000u).ForPrimaryClient());
-    CHECK(wire::PacketHeader::Decode(0x80004000u).Encode() == 0x80004000u);
-    std::printf("packet_header_selftest: %d checks, %d failures\n", checks, failures);
-    return failures != 0;
+    EXPECT_EQ(wire::PacketHeader::Decode(0x80004000u).reserved, 0x80004000u);
+    EXPECT_TRUE(wire::PacketHeader::Decode(0x80004000u).ForPrimaryClient());
+    EXPECT_EQ(wire::PacketHeader::Decode(0x80004000u).Encode(), 0x80004000u);
 }

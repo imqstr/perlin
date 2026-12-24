@@ -1,7 +1,7 @@
 #include "world/movement/StatusEffect.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
-#include <cstdio>
 #include <limits>
 
 namespace {
@@ -82,25 +82,16 @@ namespace {
     };
 }
 
-int main() {
-    int failures = 0;
+TEST(StatusEffect, MergesLikeTheServer) {
     for (const auto& test : cases) {
-        if (MergeStatusEffect(test.current, test.incoming) != test.expected) {
-            std::fprintf(stderr, "FAIL: %s\n", test.description);
-            ++failures;
-        }
+        EXPECT_EQ(MergeStatusEffect(test.current, test.incoming), test.expected) << test.description;
     }
+}
+
+TEST(StatusEffect, ComparesTheRemainingDuration) {
     // Duration must be compared at the same simulation time, rather than using
     // the original duration from an effect that has already partially elapsed.
     const Value elapsed{2, StatusEffectTicksAt(40, 100, 130), false, true};
-    if (MergeStatusEffect(elapsed, {2, 15, false, true}).duration != 15) {
-        std::fprintf(stderr, "FAIL: equal amplifier extends the remaining duration\n");
-        ++failures;
-    }
-    if (failures) {
-        std::fprintf(stderr, "status_effect_selftest FAILED (%d)\n", failures);
-        return 1;
-    }
-    std::puts("status_effect_selftest passed (16 checks)");
-    return 0;
+    EXPECT_EQ(MergeStatusEffect(elapsed, {2, 15, false, true}).duration, 15)
+        << "equal amplifier extends the remaining duration";
 }

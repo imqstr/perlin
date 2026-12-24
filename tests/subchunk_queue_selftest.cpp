@@ -1,14 +1,14 @@
 #include "client/systems/multiplayer/bedrock/SubChunkQueue.hpp"
+#include <gtest/gtest.h>
 #include <tuple>
 #include <chrono>
-#include <cstdio>
 #include <random>
 #include <set>
 
 using Queue = perlin::bedrock::SubChunkQueue;
 using Key = Queue::Key;
 
-int main() {
+TEST(SubchunkQueue, VisitsTheNearestFirst) {
     Queue queue;
     std::set<Key> reference;
     std::mt19937 rng(42);
@@ -35,36 +35,24 @@ int main() {
             const auto [dim, x, y, z] = key;
             return std::tuple{(x - cx) * (x - cx) + (z - cz) * (z - cz), dim, x, z, y};
         };
-        if (queue.size() != reference.size())
-            return 1;
+        ASSERT_EQ(queue.size(), reference.size());
         for (int i = 0; i < 80 && !reference.empty(); ++i) {
             auto best = std::ranges::min_element(reference, {}, rank);
-            if (queue.empty() || queue.front() != *best)
-                return 2;
+            ASSERT_FALSE(queue.empty());
+            ASSERT_EQ(queue.front(), *best);
             reference.erase(best);
             queue.pop();
         }
     }
-    queue.clear();
-    if (!queue.empty() || queue.size())
-        return 3;
+}
+
+TEST(SubchunkQueue, HandlesTheFarthestCoordinates) {
+    Queue queue;
+    EXPECT_TRUE(queue.empty());
+    EXPECT_FALSE(queue.size());
     queue.setCenter(INT32_MIN, INT32_MIN);
     queue.push({0, INT32_MAX, 0, INT32_MAX});
     queue.push({0, INT32_MAX, 0, INT32_MIN});
-    if (queue.front().z != INT32_MIN)
-        return 4;
+    EXPECT_EQ(queue.front().z, INT32_MIN);
     queue.clear();
-    for (int x = -16; x <= 16; ++x)
-        for (int z = -16; z <= 16; ++z)
-            for (int y = -4; y < 20; ++y)
-                queue.push({0, x, y, z});
-    const auto start = std::chrono::steady_clock::now();
-    int checksum = 0;
-    for (int i = 0; i < 100; ++i) {
-        queue.setCenter(i % 17 - 8, i % 11 - 5);
-        checksum += queue.front().x;
-    }
-    std::printf("%zu slots, 100 center changes in %.3f ms (checksum %d)\n", queue.size(),
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
-                checksum);
 }

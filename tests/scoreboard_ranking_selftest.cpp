@@ -1,9 +1,10 @@
 #include "client/systems/multiplayer/session/ScoreboardRanking.hpp"
+#include <gtest/gtest.h>
 #include <random>
 #include <string>
 #include <vector>
 
-int main() {
+TEST(ScoreboardRanking, SortsLikeTheReference) {
     using namespace perlin::session;
     using Entry = ScoreboardRanking::Entry;
 
@@ -37,9 +38,7 @@ int main() {
                     return lower(a.name) < lower(b.name);
                 });
                 expected.resize(std::min<std::size_t>(15, expected.size()));
-                if (!std::ranges::equal(expected, ranking.visible(), {}, &Entry::id, &Entry::id)) {
-                    return 1;
-                }
+                ASSERT_TRUE(std::ranges::equal(expected, ranking.visible(), {}, &Entry::id, &Entry::id));
             }
         }
     }

@@ -2,25 +2,15 @@
 #include "network/Stream.hpp"
 #include "protocol/Packets.hpp"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
-#include <cstdio>
 #include <span>
 #include <string>
 #include <vector>
 
 namespace {
     using namespace perlin;
-
-    int checks = 0, failures = 0;
-
-    void Check(bool ok, const char* message) {
-        ++checks;
-        if (!ok) {
-            ++failures;
-            std::fprintf(stderr, "FAIL camera_wire: %s\n", message);
-        }
-    }
 
     template <class Packet> bool Decode(std::span<const uint8_t> bytes, Packet& packet) {
         net::ReadStream stream(bytes.data(), bytes.size());
@@ -48,20 +38,25 @@ namespace {
         for (const auto& test : fadeCases) {
             proto::CameraInstructionPacket decoded;
             const bool ok = Decode(test.bytes, decoded);
-            Check(ok && decoded.fade && decoded.fade->timeData.has_value() == test.time &&
-                      decoded.fade->colorRgb.has_value() == test.color,
-                  "literal fade retains independent time/color presence");
+            EXPECT_TRUE(ok) << "literal fade retains independent time/color presence";
+            ASSERT_TRUE(decoded.fade);
+            EXPECT_EQ(decoded.fade->timeData.has_value(), test.time);
+            EXPECT_EQ(decoded.fade->colorRgb.has_value(), test.color);
             if (test.time) {
-                Check(ok && decoded.fade && decoded.fade->timeData &&
-                          decoded.fade->timeData->fadeInDuration == 2.0f &&
-                          decoded.fade->timeData->waitDuration == 3.0f &&
-                          decoded.fade->timeData->fadeOutDuration == 4.0f,
-                      "literal fade retains all nondefault durations");
+                EXPECT_TRUE(ok) << "literal fade retains all nondefault durations";
+                ASSERT_TRUE(decoded.fade);
+                EXPECT_TRUE(decoded.fade->timeData);
+                EXPECT_EQ(decoded.fade->timeData->fadeInDuration, 2.0f);
+                EXPECT_EQ(decoded.fade->timeData->waitDuration, 3.0f);
+                EXPECT_EQ(decoded.fade->timeData->fadeOutDuration, 4.0f);
             }
             if (test.color) {
-                Check(ok && decoded.fade && decoded.fade->colorRgb && decoded.fade->colorRgb->x == 0.25f &&
-                          decoded.fade->colorRgb->y == 0.5f && decoded.fade->colorRgb->z == 0.75f,
-                      "literal fade retains all color components");
+                EXPECT_TRUE(ok) << "literal fade retains all color components";
+                ASSERT_TRUE(decoded.fade);
+                EXPECT_TRUE(decoded.fade->colorRgb);
+                EXPECT_EQ(decoded.fade->colorRgb->x, 0.25f);
+                EXPECT_EQ(decoded.fade->colorRgb->y, 0.5f);
+                EXPECT_EQ(decoded.fade->colorRgb->z, 0.75f);
             }
 
             // Construct a separate packet so the outgoing check is independent
@@ -76,23 +71,23 @@ namespace {
             }
             if (test.color)
                 outgoing.fade->colorRgb = proto::Vec3F{0.25f, 0.5f, 0.75f};
-            Check(net::Encode(outgoing) == test.bytes,
-                  "fade encoding matches the independent literal payload");
+            EXPECT_EQ(net::Encode(outgoing), test.bytes)
+                << "fade encoding matches the independent literal payload";
         }
 
         const std::array<uint8_t, 9> absent{};
         proto::CameraInstructionPacket decoded;
-        Check(Decode(absent, decoded) && !decoded.fade,
-              "an absent fade remains distinct from a present empty fade");
-        Check(net::Encode(proto::CameraInstructionPacket{}) ==
-                  std::vector<uint8_t>(absent.begin(), absent.end()),
-              "a default camera instruction emits nine absent options");
+        EXPECT_TRUE(Decode(absent, decoded)) << "an absent fade remains distinct from a present empty fade";
+        EXPECT_FALSE(decoded.fade);
+        EXPECT_EQ(net::Encode(proto::CameraInstructionPacket{}),
+                  std::vector<uint8_t>(absent.begin(), absent.end()))
+            << "a default camera instruction emits nine absent options";
 
         const auto& complete = fadeCases.front().bytes;
         for (size_t length : {size_t{4}, size_t{10}, size_t{16}, size_t{17}, size_t{23}, size_t{28}}) {
             proto::CameraInstructionPacket truncated;
-            Check(!Decode(std::span(complete.data(), length), truncated),
-                  "truncated optional fade payload is rejected");
+            EXPECT_FALSE(Decode(std::span(complete.data(), length), truncated))
+                << "truncated optional fade payload is rejected";
         }
     }
 
@@ -126,26 +121,29 @@ namespace {
         for (const auto& test : fovCases) {
             proto::CameraInstructionPacket decoded;
             const bool ok = Decode(test.bytes, decoded);
-            Check(ok && decoded.fov && decoded.fov->fieldOfView == 90.0f && decoded.fov->easeTime == 2.0f &&
-                      decoded.fov->easeType == test.ease && decoded.fov->clear == test.clear,
-                  "literal FOV retains its string, duration, value and clear flag");
+            EXPECT_TRUE(ok) << "literal FOV retains its string, duration, value and clear flag";
+            ASSERT_TRUE(decoded.fov);
+            EXPECT_EQ(decoded.fov->fieldOfView, 90.0f);
+            EXPECT_EQ(decoded.fov->easeTime, 2.0f);
+            EXPECT_EQ(decoded.fov->easeType, test.ease);
+            EXPECT_EQ(decoded.fov->clear, test.clear);
             proto::CameraInstructionPacket outgoing;
             auto& fov = outgoing.fov.emplace();
             fov.fieldOfView = 90.0f;
             fov.easeTime = 2.0f;
             fov.easeType = test.ease;
             fov.clear = test.clear;
-            Check(net::Encode(outgoing) == test.bytes,
-                  "FOV encoding matches the independent literal string payload");
+            EXPECT_EQ(net::Encode(outgoing), test.bytes)
+                << "FOV encoding matches the independent literal string payload";
         }
 
         auto truncated = fovCases[1].bytes;
         truncated[14] = 40;
         proto::CameraInstructionPacket decoded;
-        Check(!Decode(truncated, decoded), "truncated FOV string is rejected");
+        EXPECT_FALSE(Decode(truncated, decoded)) << "truncated FOV string is rejected";
         truncated = fovCases[1].bytes;
         truncated.resize(22);
-        Check(!Decode(truncated, decoded), "missing FOV clear flag is rejected");
+        EXPECT_FALSE(Decode(truncated, decoded)) << "missing FOV clear flag is rejected";
     }
 
     void LegacyCameraBridgeCases() {
@@ -155,33 +153,40 @@ namespace {
                                              0,    0, 0x80, 0x40, 0,    0, 0x80, 0x3e, 0, 0,    0,
                                              0x3f, 0, 0,    0x40, 0x3f, 0, 0,    0,    0, 0,    0};
         proto::CameraInstructionPacket decoded;
-        Check(Decode(fadeBytes, decoded) && decoded.fade && decoded.fade->timeData &&
-                  decoded.fade->timeData->fadeInDuration == 2.0f &&
-                  decoded.fade->timeData->waitDuration == 3.0f &&
-                  decoded.fade->timeData->fadeOutDuration == 4.0f && decoded.fade->colorRgb &&
-                  decoded.fade->colorRgb->x == 0.25f && decoded.fade->colorRgb->y == 0.5f &&
-                  decoded.fade->colorRgb->z == 0.75f,
-              "legacy flat fade retains timing and color through the current packet interface");
+        EXPECT_TRUE(Decode(fadeBytes, decoded))
+            << "legacy flat fade retains timing and color through the current packet interface";
+        ASSERT_TRUE(decoded.fade);
+        EXPECT_TRUE(decoded.fade->timeData);
+        EXPECT_EQ(decoded.fade->timeData->fadeInDuration, 2.0f);
+        EXPECT_EQ(decoded.fade->timeData->waitDuration, 3.0f);
+        EXPECT_EQ(decoded.fade->timeData->fadeOutDuration, 4.0f);
+        EXPECT_TRUE(decoded.fade->colorRgb);
+        EXPECT_EQ(decoded.fade->colorRgb->x, 0.25f);
+        EXPECT_EQ(decoded.fade->colorRgb->y, 0.5f);
+        EXPECT_EQ(decoded.fade->colorRgb->z, 0.75f);
         proto::CameraInstructionPacket outgoing;
         outgoing.fade.emplace().timeData = proto::CameraInstructionPacketFadeTimeData{2, 3, 4};
         outgoing.fade->colorRgb = proto::Vec3F{0.25f, 0.5f, 0.75f};
         std::vector<uint8_t> encoded;
-        Check(net::EncodeChecked(outgoing, encoded) && encoded == fadeBytes,
-              "legacy flat fade encoding preserves the independently constructed nondefault times");
+        EXPECT_TRUE(net::EncodeChecked(outgoing, encoded))
+            << "legacy flat fade encoding preserves the independently constructed nondefault times";
+        EXPECT_EQ(encoded, fadeBytes);
         const std::vector<uint8_t> defaultFadeBytes{0, 0, 1,    0,    0, 0x80, 0x3f, 0, 0, 0, 0x3f,
                                                     0, 0, 0x80, 0x3f, 0, 0,    0,    0, 0, 0, 0,
                                                     0, 0, 0,    0,    0, 0,    0,    0, 0, 0, 0};
         outgoing.fade->timeData.reset();
         outgoing.fade->colorRgb.reset();
-        Check(net::EncodeChecked(outgoing, encoded) && encoded == defaultFadeBytes,
-              "legacy encoding materializes default fade values when its wire cannot represent absence");
+        EXPECT_TRUE(net::EncodeChecked(outgoing, encoded))
+            << "legacy encoding materializes default fade values when its wire cannot represent absence";
+        EXPECT_EQ(encoded, defaultFadeBytes);
         outgoing.fade->timeData = proto::CameraInstructionPacketFadeTimeData{0, 0, 0};
         auto zeroFadeBytes = defaultFadeBytes;
         std::fill(zeroFadeBytes.begin() + 3, zeroFadeBytes.begin() + 15, uint8_t{0});
-        Check(net::EncodeChecked(outgoing, encoded) && encoded == zeroFadeBytes,
-              "explicit zero fade times remain zero and are not mistaken for absent defaults");
-        Check(!Decode(std::span(fadeBytes.data(), size_t{20}), decoded),
-              "truncated flat fade cannot become a successful current instruction");
+        EXPECT_TRUE(net::EncodeChecked(outgoing, encoded))
+            << "explicit zero fade times remain zero and are not mistaken for absent defaults";
+        EXPECT_EQ(encoded, zeroFadeBytes);
+        EXPECT_FALSE(Decode(std::span(fadeBytes.data(), size_t{20}), decoded))
+            << "truncated flat fade cannot become a successful current instruction";
 
         const std::array<std::string_view, 33> names{
             "linear",      "spring",         "in_quad",     "out_quad",  "in_out_quad",  "in_cubic",
@@ -211,26 +216,30 @@ namespace {
                                              0,
                                              0,
                                              0};
-            Check(Decode(bytes, decoded) && decoded.fov && decoded.fov->fieldOfView == 90 &&
-                      decoded.fov->easeTime == 2 && decoded.fov->easeType == names[i] &&
-                      decoded.fov->clear == clear,
-                  "every legacy FOV enum retains its corresponding current easing label");
+            EXPECT_TRUE(Decode(bytes, decoded))
+                << "every legacy FOV enum retains its corresponding current easing label";
+            ASSERT_TRUE(decoded.fov);
+            EXPECT_EQ(decoded.fov->fieldOfView, 90);
+            EXPECT_EQ(decoded.fov->easeTime, 2);
+            EXPECT_EQ(decoded.fov->easeType, names[i]);
+            EXPECT_EQ(decoded.fov->clear, clear);
             outgoing = {};
             auto& fov = outgoing.fov.emplace();
             fov.fieldOfView = 90;
             fov.easeTime = 2;
             fov.easeType = names[i];
             fov.clear = clear;
-            Check(net::EncodeChecked(outgoing, encoded) && encoded == bytes,
-                  "every current easing label emits its corresponding literal legacy FOV enum");
+            EXPECT_TRUE(net::EncodeChecked(outgoing, encoded))
+                << "every current easing label emits its corresponding literal legacy FOV enum";
+            EXPECT_EQ(encoded, bytes);
         }
         const std::vector<uint8_t> invalid{0, 0, 0, 0,    0,   1, 0, 0, 0xb4, 0x42,
                                            0, 0, 0, 0x40, 255, 0, 0, 0, 0};
-        Check(!Decode(invalid, decoded),
-              "an unrepresentable legacy FOV enum is not silently converted to linear");
+        EXPECT_FALSE(Decode(invalid, decoded))
+            << "an unrepresentable legacy FOV enum is not silently converted to linear";
         outgoing.fov->easeType = "unregistered";
-        Check(!net::EncodeChecked(outgoing, encoded),
-              "an unrepresentable easing label cannot silently emit the legacy linear enum");
+        EXPECT_FALSE(net::EncodeChecked(outgoing, encoded))
+            << "an unrepresentable easing label cannot silently emit the legacy linear enum";
     }
 
     void PresetWireCases(int protocol) {
@@ -246,20 +255,29 @@ namespace {
             bytes.insert(bytes.end(), {1, 1, 0, 0, 0x20, 0x41, 0, 0, 0xa0, 0x41});
         proto::CameraPresetsPacket decoded;
         const bool ok = Decode(bytes, decoded);
-        Check(ok && decoded.presets.size() == 1, "literal camera preset decodes fully");
+        EXPECT_TRUE(ok) << "literal camera preset decodes fully";
+        EXPECT_EQ(decoded.presets.size(), 1);
         if (ok && decoded.presets.size() == 1) {
             const auto& p = decoded.presets[0];
-            Check(p.name == "a" && p.parent == "minecraft:free" && p.position.x == 8.0f && !p.position.y &&
-                      p.position.z == -4.0f && !p.rotation.x && p.rotation.y == 45.0f,
-                  "preset wire preserves every position/rotation component's presence");
-            Check(p.yawLimitMin == -15.0f && p.yawLimitMax == 30.0f && p.audioListener == 1 &&
-                      p.playerEffects.has_value() && !*p.playerEffects &&
-                      p.controlScheme == proto::CameraPresetsControlScheme::CameraRelativeStrafe,
-                  "preset wire preserves yaw limits, listener, control scheme and explicit false effects");
-            Check(protocol == 944 ? !p.applyInheritedStartingRotation && !p.startingRotation
-                                  : p.applyInheritedStartingRotation && p.startingRotation &&
-                                        p.startingRotation->x == 10.0f && p.startingRotation->z == 20.0f,
-                  "starting rotation fields follow their actual profile availability");
+            EXPECT_EQ(p.name, "a") << "preset wire preserves every position/rotation component's presence";
+            EXPECT_EQ(p.parent, "minecraft:free");
+            EXPECT_EQ(p.position.x, 8.0f);
+            EXPECT_FALSE(p.position.y);
+            EXPECT_EQ(p.position.z, -4.0f);
+            EXPECT_FALSE(p.rotation.x);
+            EXPECT_EQ(p.rotation.y, 45.0f);
+            EXPECT_EQ(p.yawLimitMin, -15.0f)
+                << "preset wire preserves yaw limits, listener, control scheme and explicit false effects";
+            EXPECT_EQ(p.yawLimitMax, 30.0f);
+            EXPECT_EQ(p.audioListener, 1);
+            ASSERT_TRUE(p.playerEffects.has_value());
+            EXPECT_FALSE(*p.playerEffects);
+            EXPECT_EQ(p.controlScheme, proto::CameraPresetsControlScheme::CameraRelativeStrafe);
+            EXPECT_TRUE(protocol == 944
+                            ? !p.applyInheritedStartingRotation && !p.startingRotation
+                            : p.applyInheritedStartingRotation && p.startingRotation &&
+                                  p.startingRotation->x == 10.0f && p.startingRotation->z == 20.0f)
+                << "starting rotation fields follow their actual profile availability";
         }
         proto::CameraPresetsPacket outgoing;
         auto& p = outgoing.presets.emplace_back();
@@ -278,10 +296,11 @@ namespace {
             p.startingRotation = proto::Vec2F{10.0f, 20.0f};
         }
         std::vector<uint8_t> encoded;
-        Check(net::EncodeChecked(outgoing, encoded) && encoded == bytes,
-              "separately constructed preset matches its independent literal bytes");
+        EXPECT_TRUE(net::EncodeChecked(outgoing, encoded))
+            << "separately constructed preset matches its independent literal bytes";
+        EXPECT_EQ(encoded, bytes);
         bytes.pop_back();
-        Check(!Decode(bytes, decoded), "truncated final preset field is rejected");
+        EXPECT_FALSE(Decode(bytes, decoded)) << "truncated final preset field is rejected";
     }
 
     void SetWireCases() {
@@ -295,17 +314,28 @@ namespace {
         bytes.insert(bytes.end(), 8, 0);
         proto::CameraInstructionPacket decoded;
         const bool ok = Decode(bytes, decoded);
-        Check(ok && decoded.instructionSet, "literal set instruction decodes fully");
+        EXPECT_TRUE(ok) << "literal set instruction decodes fully";
+        EXPECT_TRUE(decoded.instructionSet);
         if (ok && decoded.instructionSet) {
             const auto& p = *decoded.instructionSet;
-            Check(p.runtimeId == 3 && p.easeData && p.easeData->type == proto::EaseType::InOutSine &&
-                      p.easeData->duration == 2.0f && p.position && p.position->z == 3.0f && p.rotation &&
-                      p.rotation->x == -10.0f && p.rotation->z == 20.0f && !p.facing,
-                  "set wire preserves preset, easing, position and pitch/yaw");
-            Check(p.offset && p.offset->x == 0.25f && p.offset->z == -0.5f && p.entityOffset &&
-                      p.entityOffset->y == 5.0f && p.default_.has_value() && !*p.default_ &&
-                      p.removeIgnoreStartingValues,
-                  "set wire preserves offsets, false default and starting-value reset");
+            EXPECT_EQ(p.runtimeId, 3) << "set wire preserves preset, easing, position and pitch/yaw";
+            ASSERT_TRUE(p.easeData);
+            EXPECT_EQ(p.easeData->type, proto::EaseType::InOutSine);
+            EXPECT_EQ(p.easeData->duration, 2.0f);
+            ASSERT_TRUE(p.position);
+            EXPECT_EQ(p.position->z, 3.0f);
+            ASSERT_TRUE(p.rotation);
+            EXPECT_EQ(p.rotation->x, -10.0f);
+            EXPECT_EQ(p.rotation->z, 20.0f);
+            EXPECT_FALSE(p.facing);
+            ASSERT_TRUE(p.offset) << "set wire preserves offsets, false default and starting-value reset";
+            EXPECT_EQ(p.offset->x, 0.25f);
+            EXPECT_EQ(p.offset->z, -0.5f);
+            ASSERT_TRUE(p.entityOffset);
+            EXPECT_EQ(p.entityOffset->y, 5.0f);
+            ASSERT_TRUE(p.default_.has_value());
+            EXPECT_FALSE(*p.default_);
+            EXPECT_TRUE(p.removeIgnoreStartingValues);
         }
         proto::CameraInstructionPacket outgoing;
         auto& p = outgoing.instructionSet.emplace();
@@ -318,13 +348,15 @@ namespace {
         p.default_ = false;
         p.removeIgnoreStartingValues = true;
         std::vector<uint8_t> encoded;
-        Check(net::EncodeChecked(outgoing, encoded) && encoded == bytes,
-              "separately constructed set instruction matches independent literal bytes");
+        EXPECT_TRUE(net::EncodeChecked(outgoing, encoded))
+            << "separately constructed set instruction matches independent literal bytes";
+        EXPECT_EQ(encoded, bytes);
         bytes.resize(18);
-        Check(!Decode(bytes, decoded), "truncated set position cannot produce a complete instruction");
+        EXPECT_FALSE(Decode(bytes, decoded))
+            << "truncated set position cannot produce a complete instruction";
     }
 
-    void EasingNames() {
+    TEST(CameraWire, EasingNamesKeepTheirIndex) {
         const std::array<std::string_view, 32> names{
             "linear",      "spring",        "in_quad",  "out_quad",  "in_out_quad",  "in_cubic",
             "out_cubic",   "in_out_cubic",  "in_quart", "out_quart", "in_out_quart", "in_quint",
@@ -333,27 +365,31 @@ namespace {
             "out_bounce",  "in_out_bounce", "in_back",  "out_back",  "in_out_back",  "in_elastic",
             "out_elastic", "in_out_elastic"};
         for (size_t i = 0; i < names.size(); ++i) {
-            Check(CameraEaseIndex(names[i], 2193) == static_cast<int>(i) &&
-                      CameraEaseIndex(names[i], 2225) == static_cast<int>(i),
-                  "all native registered labels retain their easing index");
+            EXPECT_EQ(CameraEaseIndex(names[i], 2193), static_cast<int>(i))
+                << "all native registered labels retain their easing index";
+            EXPECT_EQ(CameraEaseIndex(names[i], 2225), static_cast<int>(i));
             std::string upper(names[i]);
             for (char& value : upper)
                 if (value >= 'a' && value <= 'z')
                     value = static_cast<char>(value - ('a' - 'A'));
-            Check(CameraEaseIndex(upper, 2193) == static_cast<int>(i),
-                  "2193 accepts ASCII case-insensitive registered labels");
-            Check(CameraEaseIndex(upper, 2225) == 0 && CameraEaseIndex(upper, 2168) == 0,
-                  "case handling is not generalized to other protocol profiles");
+            EXPECT_EQ(CameraEaseIndex(upper, 2193), static_cast<int>(i))
+                << "2193 accepts ASCII case-insensitive registered labels";
+            EXPECT_EQ(CameraEaseIndex(upper, 2225), 0)
+                << "case handling is not generalized to other protocol profiles";
+            EXPECT_EQ(CameraEaseIndex(upper, 2168), 0);
         }
-        Check(CameraEaseIndex("iN_qUaD", 2193) == 2, "mixed ASCII case maps to the native nonlinear curve");
-        Check(CameraEaseIndex("unknown", 2193) == 0 && CameraEaseIndex("", 2193) == 0,
-              "existing unknown/empty consumer fallback remains explicit");
-        Check(CameraEaseIndex("inverse_lerp", 2193) == 32 && CameraEaseIndex("INVERSE_LERP", 2193) == 0,
-              "case folding does not extend the native label set to the extra Perlin curve");
+        EXPECT_EQ(CameraEaseIndex("iN_qUaD", 2193), 2)
+            << "mixed ASCII case maps to the native nonlinear curve";
+        EXPECT_EQ(CameraEaseIndex("unknown", 2193), 0)
+            << "existing unknown/empty consumer fallback remains explicit";
+        EXPECT_EQ(CameraEaseIndex("", 2193), 0);
+        EXPECT_EQ(CameraEaseIndex("inverse_lerp", 2193), 32)
+            << "case folding does not extend the native label set to the extra Perlin curve";
+        EXPECT_EQ(CameraEaseIndex("INVERSE_LERP", 2193), 0);
     }
 }
 
-int main() {
+TEST(CameraWire, FadesPresetsAndFieldsOfView) {
     using namespace perlin;
     const auto originalProtocol = net::context::Protocol();
     for (int protocol : {2193, 2225}) {
@@ -372,8 +408,5 @@ int main() {
         const net::context::ScopedSettings profile({protocol, -1});
         LegacyCameraBridgeCases();
     }
-    EasingNames();
-    Check(net::context::Protocol() == originalProtocol, "each profile scope restores the caller context");
-    std::printf("camera_wire_selftest: %d checks, %d failures\n", checks, failures);
-    return failures ? 1 : 0;
+    EXPECT_EQ(net::context::Protocol(), originalProtocol) << "each profile scope restores the caller context";
 }

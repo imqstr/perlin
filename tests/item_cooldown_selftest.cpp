@@ -1,109 +1,119 @@
 #include "client/systems/multiplayer/ItemCooldowns.hpp"
 
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <limits>
 
 using namespace perlin;
 
-static int failures = 0;
-#define CHECK(c)                                                                                             \
-    do {                                                                                                     \
-        if (!(c)) {                                                                                          \
-            std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c);                                          \
-            failures++;                                                                                      \
-        }                                                                                                    \
-    } while (0)
-
-int main() {
+TEST(ItemCooldown, CountsDownPerCategory) {
     using itemcooldown::State;
     using itemcooldown::Type;
     State state;
-    CHECK(!state.Active("ender_pearl"));
+    EXPECT_FALSE(state.Active("ender_pearl"));
     state.Start("ender_pearl", 3);
-    CHECK(state.Remaining("minecraft:ender_pearl") == 3);
-    CHECK(state.Progress("ender_pearl") == 1.0f);
-    CHECK(state.Active("ender_pearl"));
-    CHECK(!state.Active("example:ender_pearl"));
+    EXPECT_EQ(state.Remaining("minecraft:ender_pearl"), 3);
+    EXPECT_EQ(state.Progress("ender_pearl"), 1.0f);
+    EXPECT_TRUE(state.Active("ender_pearl"));
+    EXPECT_FALSE(state.Active("example:ender_pearl"));
     state.Tick();
-    CHECK(state.Remaining("minecraft:ender_pearl") == 2);
-    CHECK(state.Progress("ender_pearl") > 0.66f && state.Progress("ender_pearl") < 0.67f);
+    EXPECT_EQ(state.Remaining("minecraft:ender_pearl"), 2);
+    EXPECT_GT(state.Progress("ender_pearl"), 0.66f);
+    EXPECT_LT(state.Progress("ender_pearl"), 0.67f);
     state.Start("minecraft:ender_pearl", 1);
-    CHECK(state.Remaining("ender_pearl") == 1);
-    CHECK(state.Progress("ender_pearl") == 1.0f);
+    EXPECT_EQ(state.Remaining("ender_pearl"), 1);
+    EXPECT_EQ(state.Progress("ender_pearl"), 1.0f);
     state.Tick();
-    CHECK(state.Remaining("ender_pearl") == 0);
-    CHECK(!state.Active("ender_pearl"));
-    CHECK(state.Progress("ender_pearl") == 0.0f);
+    EXPECT_EQ(state.Remaining("ender_pearl"), 0);
+    EXPECT_FALSE(state.Active("ender_pearl"));
+    EXPECT_EQ(state.Progress("ender_pearl"), 0.0f);
     state.Tick();
-    CHECK(state.Remaining("ender_pearl") == 0);
+    EXPECT_EQ(state.Remaining("ender_pearl"), 0);
 
     state.Start("example:group", 20);
     state.Start("example:group", 2);
     state.Start("example:other", 7);
     state.Tick();
-    CHECK(state.Remaining("example:group") == 1);
-    CHECK(state.Remaining("example:other") == 6);
-    CHECK(state.Remaining("group") == 0);
+    EXPECT_EQ(state.Remaining("example:group"), 1);
+    EXPECT_EQ(state.Remaining("example:other"), 6);
+    EXPECT_EQ(state.Remaining("group"), 0);
     state.Start("example:group", 0);
-    CHECK(!state.Active("example:group"));
+    EXPECT_FALSE(state.Active("example:group"));
 
     for (int32_t duration : {-1, std::numeric_limits<int32_t>::min()}) {
         state.Start("negative", duration);
-        CHECK(!state.Active("negative"));
+        EXPECT_FALSE(state.Active("negative"));
         state.Tick();
-        CHECK(state.Remaining("negative") == duration);
+        EXPECT_EQ(state.Remaining("negative"), duration);
     }
     state.Start("maximum", std::numeric_limits<int32_t>::max());
     state.Tick();
-    CHECK(state.Remaining("maximum") == std::numeric_limits<int32_t>::max() - 1);
+    EXPECT_EQ(state.Remaining("maximum"), std::numeric_limits<int32_t>::max() - 1);
     state.Start("", 2);
-    CHECK(state.Remaining("minecraft:") == 2);
+    EXPECT_EQ(state.Remaining("minecraft:"), 2);
     state.Clear();
-    CHECK(state.Remaining("example:other") == 0);
-    CHECK(state.Remaining("maximum") == 0);
-    CHECK(state.Remaining("negative") == 0);
+    EXPECT_EQ(state.Remaining("example:other"), 0);
+    EXPECT_EQ(state.Remaining("maximum"), 0);
+    EXPECT_EQ(state.Remaining("negative"), 0);
+}
+
+TEST(ItemCooldown, BuiltinDefinitions) {
+    using itemcooldown::State;
+    using itemcooldown::Type;
 
     for (const char* name : {"ender_pearl", "goat_horn", "ice_bomb", "shield"}) {
         const auto definition = itemcooldown::BuiltinDefinition(std::string("minecraft:") + name);
-        CHECK(definition && definition->category == name && definition->type == Type::Use);
+        ASSERT_TRUE(definition);
+        EXPECT_EQ(definition->category, name);
+        EXPECT_EQ(definition->type, Type::Use);
     }
-    CHECK(!itemcooldown::BuiltinDefinition("example:ender_pearl"));
-    CHECK(!itemcooldown::BuiltinDefinition("minecraft:stone"));
+    EXPECT_FALSE(itemcooldown::BuiltinDefinition("example:ender_pearl"));
+    EXPECT_FALSE(itemcooldown::BuiltinDefinition("minecraft:stone"));
     const auto pearl = itemcooldown::BuiltinDefinition("minecraft:ender_pearl");
-    CHECK(pearl && pearl->durationTicks == 20);
+    ASSERT_TRUE(pearl);
+    EXPECT_EQ(pearl->durationTicks, 20);
+}
+
+TEST(ItemCooldown, ComponentDefinitions) {
+    using itemcooldown::State;
+    using itemcooldown::Type;
 
     json::Value component = json::Value::MakeObject();
-    CHECK(!itemcooldown::ComponentDefinition(nullptr));
-    CHECK(!itemcooldown::ComponentDefinition(&component));
+    EXPECT_FALSE(itemcooldown::ComponentDefinition(nullptr));
+    EXPECT_FALSE(itemcooldown::ComponentDefinition(&component));
     component.Set("category", json::Value("example:shared"));
     auto definition = itemcooldown::ComponentDefinition(&component);
-    CHECK(definition && definition->category == "example:shared" && definition->type == Type::Use);
+    ASSERT_TRUE(definition);
+    EXPECT_EQ(definition->category, "example:shared");
+    EXPECT_EQ(definition->type, Type::Use);
     component.Set("type", json::Value("attack"));
     definition = itemcooldown::ComponentDefinition(&component);
-    CHECK(definition && definition->type == Type::Attack);
+    ASSERT_TRUE(definition);
+    EXPECT_EQ(definition->type, Type::Attack);
     component.Set("type", json::Value("use"));
     definition = itemcooldown::ComponentDefinition(&component);
-    CHECK(definition && definition->type == Type::Use);
+    ASSERT_TRUE(definition);
+    EXPECT_EQ(definition->type, Type::Use);
     component.Set("duration", json::Value(0.5));
     definition = itemcooldown::ComponentDefinition(&component);
-    CHECK(definition && definition->durationTicks == 10);
+    ASSERT_TRUE(definition);
+    EXPECT_EQ(definition->durationTicks, 10);
     component.Set("duration", json::Value(0.129));
     definition = itemcooldown::ComponentDefinition(&component);
-    CHECK(definition && definition->durationTicks == 2);
+    ASSERT_TRUE(definition);
+    EXPECT_EQ(definition->durationTicks, 2);
     component.Set("duration", json::Value(-0.129));
     definition = itemcooldown::ComponentDefinition(&component);
-    CHECK(definition && definition->durationTicks == -2);
+    ASSERT_TRUE(definition);
+    EXPECT_EQ(definition->durationTicks, -2);
     component.Set("duration", json::Value(std::numeric_limits<double>::infinity()));
     definition = itemcooldown::ComponentDefinition(&component);
-    CHECK(definition && definition->durationTicks == 0);
+    ASSERT_TRUE(definition);
+    EXPECT_EQ(definition->durationTicks, 0);
     component.Set("type", json::Value("invalid"));
-    CHECK(!itemcooldown::ComponentDefinition(&component));
+    EXPECT_FALSE(itemcooldown::ComponentDefinition(&component));
     component.Set("type", json::Value(1));
-    CHECK(!itemcooldown::ComponentDefinition(&component));
+    EXPECT_FALSE(itemcooldown::ComponentDefinition(&component));
     component.Set("type", json::Value("use"));
     component.Set("category", json::Value(1));
-    CHECK(!itemcooldown::ComponentDefinition(&component));
-
-    std::printf(failures ? "%d item cooldown checks failed\n" : "item_cooldown_selftest: ok\n", failures);
-    return failures ? 1 : 0;
+    EXPECT_FALSE(itemcooldown::ComponentDefinition(&component));
 }

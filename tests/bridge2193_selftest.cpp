@@ -1,22 +1,13 @@
 #include "network/Stream.hpp"
 #include "protocol/Packets.hpp"
 
+#include <gtest/gtest.h>
 #include <array>
-#include <cstdio>
 #include <variant>
 #include <vector>
 
 namespace {
     using namespace perlin;
-
-    int checks = 0, failures = 0;
-    void Check(bool ok, const char* message) {
-        ++checks;
-        if (!ok) {
-            ++failures;
-            std::fprintf(stderr, "FAIL bridge2193: %s\n", message);
-        }
-    }
 
     template <class P> bool Decode(const std::vector<uint8_t>& bytes, P& packet) {
         net::ReadStream stream(bytes.data(), bytes.size());
@@ -24,7 +15,7 @@ namespace {
     }
 }
 
-int main() {
+TEST(Protocol2193, ExtendedFlagsKeepTheirBits) {
     using namespace perlin;
     net::context::SetProtocol(2193);
     struct FlagsCase {
@@ -44,12 +35,14 @@ int main() {
     for (const auto& test : cases) {
         proto::SetEntityDataPacket packet;
         const bool decoded = Decode(test.bytes, packet);
-        Check(decoded && packet.runtimeEntityId == 7 && packet.metadata.size() == 1,
-              "literal extended flags decode through the 2193 facade");
+        EXPECT_TRUE(decoded) << "literal extended flags decode through the 2193 facade";
+        EXPECT_EQ(packet.runtimeEntityId, 7);
+        ASSERT_EQ(packet.metadata.size(), 1);
         const int64_t* word =
             decoded && packet.metadata.size() == 1 ? std::get_if<2>(&packet.metadata.front().value) : nullptr;
-        Check(word && static_cast<uint64_t>(*word) == test.word,
-              "laying down, sneezing, sleeping, escape and friction bits are not shifted or lost");
+        ASSERT_TRUE(word)
+            << "laying down, sneezing, sleeping, escape and friction bits are not shifted or lost";
+        EXPECT_EQ(static_cast<uint64_t>(*word), test.word);
         proto::SetEntityDataPacket outgoing;
         outgoing.runtimeEntityId = 7;
         outgoing.tick = 1;
@@ -58,9 +51,14 @@ int main() {
         entry.type = proto::MetadataDictionaryEntryType::Long;
         entry.value.emplace<2>(static_cast<int64_t>(test.word));
         outgoing.metadata.push_back(entry);
-        Check(net::Encode(outgoing) == test.bytes,
-              "outgoing 2193 metadata preserves the literal extended bit word");
+        EXPECT_EQ(net::Encode(outgoing), test.bytes)
+            << "outgoing 2193 metadata preserves the literal extended bit word";
     }
+}
+
+TEST(Protocol2193, PredictionSyncHasASignedId) {
+    using namespace perlin;
+    net::context::SetProtocol(2193);
     for (int64_t actorId : {int64_t{70}, int64_t{-70}}) {
         proto::ClientMovementPredictionSyncPacket packet;
         packet.entityUniqueId = actorId;
@@ -69,13 +67,12 @@ int main() {
         expected.push_back(actorId > 0 ? 0x8c : 0x8b);
         expected.push_back(1);
         expected.push_back(0);
-        Check(net::Encode(packet) == expected,
-              "prediction sync serializes a signed unique ID in protocol 2193");
+        EXPECT_EQ(net::Encode(packet), expected)
+            << "prediction sync serializes a signed unique ID in protocol 2193";
         proto::ClientMovementPredictionSyncPacket received;
-        Check(Decode(expected, received) && received.entityUniqueId == actorId,
-              "literal positive and negative prediction-sync IDs survive 2193 decoding");
+        EXPECT_TRUE(Decode(expected, received))
+            << "literal positive and negative prediction-sync IDs survive 2193 decoding";
+        EXPECT_EQ(received.entityUniqueId, actorId);
     }
     net::context::SetProtocol(2225);
-    std::printf("bridge2193_selftest: %d checks, %d failures\n", checks, failures);
-    return failures ? 1 : 0;
 }

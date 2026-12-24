@@ -1,24 +1,17 @@
 #include "network/Stream.hpp"
 #include "protocol/Packets.hpp"
 
+#include <gtest/gtest.h>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
 #include <limits>
 #include <optional>
 #include <vector>
 
 namespace {
     using namespace perlin;
-    int checks = 0, failures = 0;
     int profile = 0;
-    void Check(bool ok, const char* message) {
-        ++checks;
-        if (!ok) {
-            ++failures;
-            std::fprintf(stderr, "FAIL chunk wire [%d]: %s\n", profile, message);
-        }
-    }
+
     template <class Packet> bool Decode(const std::vector<uint8_t>& bytes, Packet& packet) {
         net::ReadStream stream(bytes.data(), bytes.size());
         return proto::Read(stream, packet) && stream.remaining() == 0;
@@ -26,7 +19,8 @@ namespace {
     template <class Packet>
     void Encodes(const Packet& packet, const std::vector<uint8_t>& expected, const char* message) {
         std::vector<uint8_t> bytes;
-        Check(net::EncodeChecked(packet, bytes) && bytes == expected, message);
+        EXPECT_TRUE(net::EncodeChecked(packet, bytes)) << message;
+        EXPECT_EQ(bytes, expected) << message;
     }
     constexpr uint64_t kHash = UINT64_C(0x0123456789abcdef);
     constexpr uint8_t kHashBytes[] = {0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x01};
@@ -50,12 +44,15 @@ namespace {
         auto decoded = Column();
         decoded.highestSubchunkCount = 91;
         decoded.blobs = {kHash};
-        Check(Decode(ordinary, decoded), "literal ordinary column is fully decoded");
-        Check(decoded.x == -2 && decoded.z == 3 && decoded.dimension == 1 && decoded.subChunkCount == 2 &&
-                  decoded.payload == packet.payload,
-              "ordinary column coordinates, count and payload survive the bridge");
-        Check(!decoded.highestSubchunkCount && decoded.blobs.empty(),
-              "ordinary column does not invent request mode or retain old cache metadata");
+        EXPECT_TRUE(Decode(ordinary, decoded)) << "literal ordinary column is fully decoded";
+        EXPECT_EQ(decoded.x, -2) << "ordinary column coordinates, count and payload survive the bridge";
+        EXPECT_EQ(decoded.z, 3);
+        EXPECT_EQ(decoded.dimension, 1);
+        EXPECT_EQ(decoded.subChunkCount, 2);
+        EXPECT_EQ(decoded.payload, packet.payload);
+        EXPECT_FALSE(decoded.highestSubchunkCount)
+            << "ordinary column does not invent request mode or retain old cache metadata";
+        EXPECT_TRUE(decoded.blobs.empty());
 
         for (int32_t limit : {-1, 0, 291, 65535}) {
             // Mojang's legacy request-system guide specifies UINT32_MAX for
@@ -72,22 +69,23 @@ namespace {
             sent.highestSubchunkCount = limit; // no sentinel required in the current facade
             Encodes(sent, bytes, "present request limit selects the exact legacy sentinel and uint16 bytes");
             auto received = Column();
-            Check(Decode(bytes, received) && received.highestSubchunkCount == limit,
-                  "literal legacy request mode preserves bounded and unlimited limits");
+            EXPECT_TRUE(Decode(bytes, received))
+                << "literal legacy request mode preserves bounded and unlimited limits";
+            EXPECT_EQ(received.highestSubchunkCount, limit);
         }
         for (int32_t limit : {-2, 65536, std::numeric_limits<int32_t>::max()}) {
             auto sent = Column();
             sent.highestSubchunkCount = limit;
             std::vector<uint8_t> bytes;
-            Check(!net::EncodeChecked(sent, bytes),
-                  "unrepresentable current request limits are rejected instead of narrowed to uint16");
+            EXPECT_FALSE(net::EncodeChecked(sent, bytes))
+                << "unrepresentable current request limits are rejected instead of narrowed to uint16";
         }
         for (uint32_t count : {UINT32_C(0xfffffffe), UINT32_C(0xffffffff)}) {
             auto sent = Column();
             sent.subChunkCount = count;
             std::vector<uint8_t> bytes;
-            Check(!net::EncodeChecked(sent, bytes),
-                  "ordinary facade counts cannot silently turn into legacy request sentinels");
+            EXPECT_FALSE(net::EncodeChecked(sent, bytes))
+                << "ordinary facade counts cannot silently turn into legacy request sentinels";
         }
 
         std::vector<uint8_t> cached{3, 6, 2, 1, 1, 2};
@@ -100,16 +98,18 @@ namespace {
         sent.payload = {0x11, 0x22, 0x33};
         Encodes(sent, cached, "cached column emits both literal little-endian blob hashes");
         auto received = Column();
-        Check(Decode(cached, received) && received.cacheEnabled && received.blobs == sent.blobs &&
-                  received.payload == sent.payload && !received.highestSubchunkCount,
-              "cached column retains hash order and ordinary-column mode");
+        EXPECT_TRUE(Decode(cached, received)) << "cached column retains hash order and ordinary-column mode";
+        EXPECT_TRUE(received.cacheEnabled);
+        EXPECT_EQ(received.blobs, sent.blobs);
+        EXPECT_EQ(received.payload, sent.payload);
+        EXPECT_FALSE(received.highestSubchunkCount);
         sent.subChunkCount = 0;
         sent.blobs.clear();
         sent.payload.clear();
         Encodes(sent, {3, 6, 2, 0, 1, 0, 0}, "enabled cache with an empty hash list retains its count byte");
         auto truncated = cached;
         truncated.resize(10);
-        Check(!Decode(truncated, received), "truncated cache hashes fail decoding");
+        EXPECT_FALSE(Decode(truncated, received)) << "truncated cache hashes fail decoding";
     }
 
     proto::SubchunkPacket Reply(bool cache, bool air, bool heightmaps) {
@@ -213,36 +213,42 @@ namespace {
                     Encodes(sent, bytes,
                             "reply selects the caching variant and literal payload/heightmap layout");
                     auto received = Reply(true, false, true);
-                    Check(Decode(bytes, received) && received.entries.size() == 1,
-                          "literal cached or uncached reply is fully decoded");
+                    EXPECT_TRUE(Decode(bytes, received))
+                        << "literal cached or uncached reply is fully decoded";
+                    EXPECT_EQ(received.entries.size(), 1);
                     if (received.entries.size() != 1)
                         continue;
                     const auto& entry = received.entries[0];
-                    Check(received.cacheEnabled == cache && received.dimension == 1 &&
-                              received.origin.x == -2 && received.origin.y == -4 && received.origin.z == 3 &&
-                              entry.dx == -1 && entry.dy == 2 && entry.dz == -3 &&
-                              entry.result == sent.entries[0].result,
-                          "reply header, signed coordinates and result are retained");
-                    Check(entry.blobId == (cache ? std::optional<uint64_t>{kHash} : std::nullopt),
-                          "blob ID is present only on the cached legacy variant");
+                    EXPECT_EQ(received.cacheEnabled, cache)
+                        << "reply header, signed coordinates and result are retained";
+                    EXPECT_EQ(received.dimension, 1);
+                    EXPECT_EQ(received.origin.x, -2);
+                    EXPECT_EQ(received.origin.y, -4);
+                    EXPECT_EQ(received.origin.z, 3);
+                    EXPECT_EQ(entry.dx, -1);
+                    EXPECT_EQ(entry.dy, 2);
+                    EXPECT_EQ(entry.dz, -3);
+                    EXPECT_EQ(entry.result, sent.entries[0].result);
+                    EXPECT_EQ(entry.blobId, (cache ? std::optional<uint64_t>{kHash} : std::nullopt))
+                        << "blob ID is present only on the cached legacy variant";
                     const bool payloadPresent = profile == 2168 ? !air : !(cache && air);
-                    Check(entry.payload.has_value() == payloadPresent &&
-                              (air || entry.payload == sent.entries[0].payload),
-                          "legacy payload absence is preserved separately from an empty uncached payload");
-                    Check(entry.heightmap == sent.entries[0].heightmap &&
-                              entry.renderHeightmap == sent.entries[0].renderHeightmap,
-                          "both 256-byte maps preserve signed values, row order and optional absence");
+                    EXPECT_EQ(entry.payload.has_value(), payloadPresent)
+                        << "legacy payload absence is preserved separately from an empty uncached payload";
+                    EXPECT_TRUE(air || entry.payload == sent.entries[0].payload);
+                    EXPECT_EQ(entry.heightmap, sent.entries[0].heightmap)
+                        << "both 256-byte maps preserve signed values, row order and optional absence";
+                    EXPECT_EQ(entry.renderHeightmap, sent.entries[0].renderHeightmap);
                 }
             }
             auto invalid = Reply(cache, false, true);
             (*invalid.entries[0].heightmap)[7].pop_back();
             std::vector<uint8_t> bytes;
-            Check(!net::EncodeChecked(invalid, bytes),
-                  "a non-16-by-16 heightmap cannot be silently truncated or padded into the legacy layout");
+            EXPECT_FALSE(net::EncodeChecked(invalid, bytes))
+                << "a non-16-by-16 heightmap cannot be silently truncated or padded into the legacy layout";
             auto truncated = ReplyBytes(cache, false, true);
             truncated.resize(120);
             proto::SubchunkPacket received;
-            Check(!Decode(truncated, received), "truncated literal heightmap fails decoding");
+            EXPECT_FALSE(Decode(truncated, received)) << "truncated literal heightmap fails decoding";
             auto empty = Reply(cache, false, false);
             empty.entries[0].payload.reset();
             auto expected = ReplyBytes(cache, false, false);
@@ -275,13 +281,16 @@ namespace {
         packet.requests = {{-1, 2, -3}, {127, -128, 1}};
         Encodes(packet, bytes, "request offsets retain dx/dy/dz despite the current x/y/z member names");
         proto::SubchunkRequestPacket received;
-        Check(Decode(bytes, received) && received.requests.size() == 2,
-              "literal old request packet is fully decoded");
-        if (received.requests.size() == 2)
-            Check(received.requests[0].x == -1 && received.requests[0].y == 2 &&
-                      received.requests[0].z == -3 && received.requests[1].x == 127 &&
-                      received.requests[1].y == -128 && received.requests[1].z == 1,
-                  "both request offsets survive incoming conversion");
+        EXPECT_TRUE(Decode(bytes, received)) << "literal old request packet is fully decoded";
+        EXPECT_EQ(received.requests.size(), 2);
+        if (received.requests.size() == 2) {
+            EXPECT_EQ(received.requests[0].x, -1) << "both request offsets survive incoming conversion";
+            EXPECT_EQ(received.requests[0].y, 2);
+            EXPECT_EQ(received.requests[0].z, -3);
+            EXPECT_EQ(received.requests[1].x, 127);
+            EXPECT_EQ(received.requests[1].y, -128);
+            EXPECT_EQ(received.requests[1].z, 1);
+        }
     }
 
     void TransitionalMapPresence() {
@@ -293,14 +302,15 @@ namespace {
         bytes[281] = 3;
         Encodes(present, bytes, "2168 preserves present map bytes independently of the type enum");
         proto::SubchunkPacket received;
-        Check(Decode(bytes, received) && received.entries.size() == 1 &&
-                  received.entries[0].heightmap == present.entries[0].heightmap &&
-                  received.entries[0].renderHeightmap == present.entries[0].renderHeightmap,
-              "2168 receives map options even with NoData or TooLow type values");
+        EXPECT_TRUE(Decode(bytes, received))
+            << "2168 receives map options even with NoData or TooLow type values";
+        ASSERT_EQ(received.entries.size(), 1);
+        EXPECT_EQ(received.entries[0].heightmap, present.entries[0].heightmap);
+        EXPECT_EQ(received.entries[0].renderHeightmap, present.entries[0].renderHeightmap);
         (*present.entries[0].renderHeightmap)[3].clear();
         std::vector<uint8_t> invalid;
-        Check(!net::EncodeChecked(present, invalid),
-              "2168 rejects malformed present render-map data even when its type is not HasData");
+        EXPECT_FALSE(net::EncodeChecked(present, invalid))
+            << "2168 rejects malformed present render-map data even when its type is not HasData";
 
         auto absent = Reply(false, false, false);
         absent.entries[0].heightmapType = absent.entries[0].renderHeightmapType =
@@ -308,13 +318,15 @@ namespace {
         bytes = ReplyBytes(false, false, false);
         bytes[23] = bytes[25] = 1;
         Encodes(absent, bytes, "2168 retains absent map options independently of HasData type values");
-        Check(Decode(bytes, received) && received.entries.size() == 1 && !received.entries[0].heightmap &&
-                  !received.entries[0].renderHeightmap,
-              "2168 does not invent absent map contents from a HasData enum");
+        EXPECT_TRUE(Decode(bytes, received))
+            << "2168 does not invent absent map contents from a HasData enum";
+        ASSERT_EQ(received.entries.size(), 1);
+        EXPECT_FALSE(received.entries[0].heightmap);
+        EXPECT_FALSE(received.entries[0].renderHeightmap);
     }
 }
 
-int main() {
+TEST(ChunkWire, EveryProtocolKeepsColumnsAndReplies) {
     using namespace perlin;
     for (int version : {944, 975, 1001}) {
         profile = version;
@@ -323,6 +335,10 @@ int main() {
         Replies();
         Requests();
     }
+}
+
+TEST(ChunkWire, NewerColumnsKeepAnAbsentRequestMode) {
+    using namespace perlin;
     // The newer optional/count representation remains byte-for-byte unchanged.
     for (int version : {2168, 2193, 2225}) {
         profile = version;
@@ -335,15 +351,13 @@ int main() {
             bytes.push_back(0); // clientBiomeUpdate added in current protocol
         Encodes(packet, bytes, "newer ordinary-column layout is unchanged");
         proto::LevelChunkPacket received;
-        Check(Decode(bytes, received) && !received.highestSubchunkCount && received.subChunkCount == 2,
-              "newer ordinary columns retain absent request mode");
+        EXPECT_TRUE(Decode(bytes, received)) << "newer ordinary columns retain absent request mode";
+        EXPECT_FALSE(received.highestSubchunkCount);
+        EXPECT_EQ(received.subChunkCount, 2);
         if (version == 2168) {
             Replies();
             Requests();
             TransitionalMapPresence();
         }
     }
-    std::printf("chunk_wire_selftest: %s (%d checks, %d failures)\n", failures ? "FAIL" : "ok", checks,
-                failures);
-    return failures ? 1 : 0;
 }

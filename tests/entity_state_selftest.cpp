@@ -3,19 +3,12 @@
 #include "network/bedrock/EntityMetadata.hpp"
 #include "network/Stream.hpp"
 #include "protocol/Packets.hpp"
+#include <gtest/gtest.h>
 #include <bit>
-#include <iostream>
 using namespace perlin;
 using namespace perlin::proto;
-int failures = 0;
-#define CHECK(x)                                                                                             \
-    do {                                                                                                     \
-        if (!(x)) {                                                                                          \
-            std::cerr << __LINE__ << ": " #x "\n";                                                           \
-            ++failures;                                                                                      \
-        }                                                                                                    \
-    } while (0)
-int main() {
+
+TEST(EntityState, ReadsPoseFlagsFromMetadata) {
     namespace flag = entity::flag;
     static_assert(flag::Swimming == FlagsMetadataFlags1::Swimming);
     static_assert(flag::SpinAttack == FlagsMetadataFlags1::SpinAttack);
@@ -44,18 +37,17 @@ int main() {
     auto bytes = net::Encode(sent);
     net::ReadStream stream(bytes.data(), bytes.size());
     SetEntityDataPacket received;
-    CHECK(Read(stream, received));
-    CHECK(received.metadata.size() == 2);
-    if (failures)
-        return 1;
+    EXPECT_TRUE(Read(stream, received));
+    ASSERT_EQ(received.metadata.size(), 2);
+
     int64_t word = 0;
     entity::EntityTracker tracker;
     tracker.AddPlayer(17, 17, "test", "Test", {}, 0, 0, 0, 0, "minecraft:bow");
-    CHECK(net::MetadataInteger(received.metadata[0], word));
-    CHECK(static_cast<uint64_t>(word) == flags);
+    EXPECT_TRUE(net::MetadataInteger(received.metadata[0], word));
+    EXPECT_EQ(static_cast<uint64_t>(word), flags);
     tracker.SetFlags(17, static_cast<uint64_t>(word));
-    CHECK(net::MetadataInteger(received.metadata[1], word));
-    CHECK(static_cast<uint64_t>(word) == extended);
+    EXPECT_TRUE(net::MetadataInteger(received.metadata[1], word));
+    EXPECT_EQ(static_cast<uint64_t>(word), extended);
     // The packet handler applies pose state separately from the raw flags.
     const auto applyExtended = [&](uint64_t bits) {
         tracker.SetFlagsExtended(17, bits);
@@ -64,60 +56,140 @@ int main() {
     };
     applyExtended(static_cast<uint64_t>(word));
     entity::Entity entity;
-    CHECK(tracker.Find(17, entity));
-    CHECK(entity.Has(flag::Swimming) && entity.Has(flag::Sneaking) && entity.Has(flag::UsingItem));
-    CHECK(entity.Has(flag::Eating) && entity.Has(flag::LayingDown) && entity.sleeping && entity.crawling &&
-          entity.Has(flag::Blocking));
+    EXPECT_TRUE(tracker.Find(17, entity));
+    EXPECT_TRUE(entity.Has(flag::Swimming));
+    EXPECT_TRUE(entity.Has(flag::Sneaking));
+    EXPECT_TRUE(entity.Has(flag::UsingItem));
+    EXPECT_TRUE(entity.Has(flag::Eating));
+    EXPECT_TRUE(entity.Has(flag::LayingDown));
+    EXPECT_TRUE(entity.sleeping);
+    EXPECT_TRUE(entity.crawling);
+    EXPECT_TRUE(entity.Has(flag::Blocking));
+}
+
+TEST(EntityState, ClearsThePoseWithTheFlags) {
+    namespace flag = entity::flag;
+
+    int64_t word = 0;
+    entity::EntityTracker tracker;
+    tracker.AddPlayer(17, 17, "test", "Test", {}, 0, 0, 0, 0, "minecraft:bow");
+    tracker.SetFlags(17, static_cast<uint64_t>(word));
+    // The packet handler applies pose state separately from the raw flags.
+    const auto applyExtended = [&](uint64_t bits) {
+        tracker.SetFlagsExtended(17, bits);
+        tracker.SetCrawling(17, (bits & FlagsMetadataFlags2::Crawling) != 0);
+        tracker.SetSleeping(17, (bits & FlagsMetadataFlags2::Sleeping) != 0);
+    };
+    applyExtended(static_cast<uint64_t>(word));
+    entity::Entity entity;
     applyExtended(FlagsMetadataFlags2::BlockedUsingDamagedShield);
-    CHECK(tracker.Find(17, entity));
-    CHECK(!entity.sleeping && !entity.crawling && !entity.Has(flag::Blocking) &&
-          !entity.Has(flag::LayingDown));
+    EXPECT_TRUE(tracker.Find(17, entity));
+    EXPECT_FALSE(entity.sleeping);
+    EXPECT_FALSE(entity.crawling);
+    EXPECT_FALSE(entity.Has(flag::Blocking));
+    EXPECT_FALSE(entity.Has(flag::LayingDown));
+}
+
+TEST(EntityState, KeepsAServerSleepWithoutTheFlag) {
+    entity::EntityTracker tracker;
+    tracker.AddPlayer(17, 17, "test", "Test", {}, 0, 0, 0, 0, "minecraft:bow");
+    // The packet handler applies pose state separately from the raw flags.
+    const auto applyExtended = [&](uint64_t bits) {
+        tracker.SetFlagsExtended(17, bits);
+        tracker.SetCrawling(17, (bits & FlagsMetadataFlags2::Crawling) != 0);
+        tracker.SetSleeping(17, (bits & FlagsMetadataFlags2::Sleeping) != 0);
+    };
+    entity::Entity entity;
     tracker.SetSleeping(17, true, true);
     applyExtended(0);
-    CHECK(tracker.Find(17, entity));
-    CHECK(entity.sleeping);
+    EXPECT_TRUE(tracker.Find(17, entity));
+    EXPECT_TRUE(entity.sleeping);
+}
+
+TEST(EntityState, SwingNamesTheHand) {
+    entity::EntityTracker tracker;
+    tracker.AddPlayer(17, 17, "test", "Test", {}, 0, 0, 0, 0, "minecraft:bow");
+    entity::Entity entity;
     tracker.SetSleeping(17, false, true);
     tracker.SetOffHand(17, "minecraft:shield");
     tracker.Swing(17);
-    CHECK(tracker.Find(17, entity));
-    CHECK(entity.swingSerial == 1 && !entity.swingOffhand.has_value());
+    EXPECT_TRUE(tracker.Find(17, entity));
+    EXPECT_EQ(entity.swingSerial, 1);
+    EXPECT_FALSE(entity.swingOffhand.has_value());
+}
+
+TEST(EntityState, HeldItemsFollowTheDominantArm) {
+    entity::EntityTracker tracker;
+    tracker.AddPlayer(17, 17, "test", "Test", {}, 0, 0, 0, 0, "minecraft:bow");
+    entity::Entity entity;
+    tracker.SetOffHand(17, "minecraft:shield");
+    tracker.Swing(17);
+    EXPECT_TRUE(tracker.Find(17, entity));
     entity.mainHandAux = 7;
     entity.offHandAux = 11;
     entity.mainHandHeadTexture = "main";
     entity.offHandHeadTexture = "off";
     const entity::HeldItemView leftMain{entity, true};
     const entity::HeldItemView rightMain{entity, false};
-    CHECK(leftMain.LeftName() == "minecraft:bow" && leftMain.RightName() == "minecraft:shield");
-    CHECK(rightMain.RightName() == "minecraft:bow" && rightMain.LeftName() == "minecraft:shield");
-    CHECK(leftMain.LeftAux() == 7 && leftMain.LeftHeadTexture() == "main");
-    CHECK(leftMain.RightAux() == 11 && leftMain.RightHeadTexture() == "off");
-    CHECK(rightMain.RightAux() == 7 && rightMain.RightHeadTexture() == "main");
-    CHECK(rightMain.LeftAux() == 11 && rightMain.LeftHeadTexture() == "off");
+    EXPECT_EQ(leftMain.LeftName(), "minecraft:bow");
+    EXPECT_EQ(leftMain.RightName(), "minecraft:shield");
+    EXPECT_EQ(rightMain.RightName(), "minecraft:bow");
+    EXPECT_EQ(rightMain.LeftName(), "minecraft:shield");
+    EXPECT_EQ(leftMain.LeftAux(), 7);
+    EXPECT_EQ(leftMain.LeftHeadTexture(), "main");
+    EXPECT_EQ(leftMain.RightAux(), 11);
+    EXPECT_EQ(leftMain.RightHeadTexture(), "off");
+    EXPECT_EQ(rightMain.RightAux(), 7);
+    EXPECT_EQ(rightMain.RightHeadTexture(), "main");
+    EXPECT_EQ(rightMain.LeftAux(), 11);
+    EXPECT_EQ(rightMain.LeftHeadTexture(), "off");
+}
+
+TEST(EntityState, LaterSwingsReplaceTheHand) {
+    entity::EntityTracker tracker;
+    tracker.AddPlayer(17, 17, "test", "Test", {}, 0, 0, 0, 0, "minecraft:bow");
+    entity::Entity entity;
+    tracker.Swing(17);
     tracker.Swing(17, true);
-    CHECK(tracker.Find(17, entity));
-    CHECK(entity.swingSerial == 2 && entity.swingOffhand == true);
+    EXPECT_TRUE(tracker.Find(17, entity));
+    EXPECT_EQ(entity.swingSerial, 2);
+    EXPECT_EQ(entity.swingOffhand, true);
     tracker.Swing(17, false);
-    CHECK(tracker.Find(17, entity));
-    CHECK(entity.swingSerial == 3 && entity.swingOffhand == false);
+    EXPECT_TRUE(tracker.Find(17, entity));
+    EXPECT_EQ(entity.swingSerial, 3);
+    EXPECT_EQ(entity.swingOffhand, false);
+}
+
+TEST(EntityState, GroundedItemsKeepTheirCorrectedHeight) {
+    entity::EntityTracker tracker;
+    entity::Entity entity;
     // A grounded TNT sample can be slightly embedded in a slab/floor;
     // rotation-only and horizontal-only updates must retain the corrected Y.
     tracker.SetItemCollider([](double, double minY, double, double, double, double) {
         return minY < 1.0;
     });
     tracker.AddEntity(42, 42, "minecraft:tnt", {0, 0.8, 0}, 0, 0, 0, 0, 1, 0, 0, 0);
-    CHECK(tracker.Find(42, entity) && entity.pos.y >= 1.0 && entity.prevPos.y >= 1.0);
+    EXPECT_TRUE(tracker.Find(42, entity));
+    EXPECT_GE(entity.pos.y, 1.0);
+    EXPECT_GE(entity.prevPos.y, 1.0);
     tracker.Move(42, {0, 0.7, 0}, 0, 0, 0, true);
-    CHECK(tracker.Find(42, entity) && entity.pos.y >= 1.0);
+    EXPECT_TRUE(tracker.Find(42, entity));
+    EXPECT_GE(entity.pos.y, 1.0);
     const float turn = 45.0f;
     tracker.MoveDelta(42, nullptr, nullptr, nullptr, nullptr, &turn, nullptr, true);
-    CHECK(tracker.Find(42, entity) && entity.pos.y >= 1.0 && entity.prevPos.y >= 1.0);
+    EXPECT_TRUE(tracker.Find(42, entity));
+    EXPECT_GE(entity.pos.y, 1.0);
+    EXPECT_GE(entity.prevPos.y, 1.0);
     const double nextX = 0.2;
     tracker.MoveDelta(42, &nextX, nullptr, nullptr, nullptr, nullptr, nullptr, true);
-    CHECK(tracker.Find(42, entity) && entity.pos.y >= 1.0 && entity.prevPos.y >= 1.0);
+    EXPECT_TRUE(tracker.Find(42, entity));
+    EXPECT_GE(entity.pos.y, 1.0);
+    EXPECT_GE(entity.prevPos.y, 1.0);
+}
+
+TEST(EntityState, RejectsMetadataThatIsNotAnInteger) {
+    int64_t word = 0;
     MetadataDictionaryEntry invalid;
     invalid.value.emplace<3>(1.0f);
-    CHECK(!net::MetadataInteger(invalid, word));
-    std::cout << (failures ? "FAIL" : "PASS")
-              << " entity state: exact metadata words, pose flags, dominant arm and swing hand\n";
-    return failures ? 1 : 0;
+    EXPECT_FALSE(net::MetadataInteger(invalid, word));
 }

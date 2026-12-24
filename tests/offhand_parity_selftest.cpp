@@ -1,32 +1,29 @@
 #include "client/systems/multiplayer/OffhandParity.hpp"
 #include "client/systems/player/OffhandRules.hpp"
-#include <cstdio>
+
+#include <gtest/gtest.h>
 
 using namespace perlin;
-static int checks = 0, failures = 0;
-#define CHECK(...)                                                                                           \
-    do {                                                                                                     \
-        ++checks;                                                                                            \
-        if (!(__VA_ARGS__)) {                                                                                \
-            ++failures;                                                                                      \
-            std::printf("FAIL line %d\n", __LINE__);                                                         \
-        }                                                                                                    \
-    } while (0)
-int main() {
+namespace {}
+
+TEST(OffhandParity, KnowsTheServerPackNames) {
     for (auto name :
          {"offhand", "off_hand", "Off-hand Parity", "offhand_parity", "offhand_parity_experiment"})
-        CHECK(offhand::IsParityExperiment(name));
+        EXPECT_TRUE(offhand::IsParityExperiment(name));
     for (auto name : {"", "upcoming_creator_features", "nether_spawning_rebalancing", "offhand_disabled"})
-        CHECK(!offhand::IsParityExperiment(name));
+        EXPECT_FALSE(offhand::IsParityExperiment(name));
     for (auto name : {"minecraft:stone", "minecraft:diamond_sword", "minecraft:apple", "custom:thing"}) {
-        CHECK(offhand::Allowed(name, true));
-        CHECK(!offhand::Allowed(name, false));
+        EXPECT_TRUE(offhand::Allowed(name, true));
+        EXPECT_FALSE(offhand::Allowed(name, false));
     }
     for (auto name : {"minecraft:shield", "minecraft:arrow", "minecraft:totem_of_undying"}) {
-        CHECK(offhand::Allowed(name, true));
-        CHECK(offhand::Allowed(name, false));
+        EXPECT_TRUE(offhand::Allowed(name, true));
+        EXPECT_TRUE(offhand::Allowed(name, false));
     }
-    CHECK(!offhand::Allowed("", true));
+    EXPECT_FALSE(offhand::Allowed("", true));
+}
+
+TEST(OffhandParity, ShieldsUseTheOffhand) {
     ui::HudItem empty, shield, sword, axe, apple, block;
     shield.name = "minecraft:shield";
     shield.count = 1;
@@ -39,14 +36,12 @@ int main() {
     block.name = "minecraft:stone";
     block.count = 64;
     block.blockRuntimeId = 1;
-    CHECK(offhand::UseOffhand(empty, shield, true));
-    CHECK(!offhand::UseOffhand(empty, shield, false));
-    CHECK(offhand::UseOffhand(sword, shield, true));
-    CHECK(offhand::UseOffhand(axe, shield, true, "minecraft:stone"));
-    CHECK(!offhand::UseOffhand(axe, shield, true, "minecraft:oak_log"));
-    CHECK(!offhand::UseOffhand(apple, shield, true));
-    CHECK(!offhand::UseOffhand(block, shield, true));
-    CHECK(offhand::UseOffhand(sword, block, true));
-    std::printf("offhand parity: %d checks, %d failures\n", checks, failures);
-    return failures != 0;
+    EXPECT_TRUE(offhand::UseOffhand(empty, shield, true));
+    EXPECT_FALSE(offhand::UseOffhand(empty, shield, false));
+    EXPECT_TRUE(offhand::UseOffhand(sword, shield, true));
+    EXPECT_TRUE(offhand::UseOffhand(axe, shield, true, "minecraft:stone"));
+    EXPECT_FALSE(offhand::UseOffhand(axe, shield, true, "minecraft:oak_log"));
+    EXPECT_FALSE(offhand::UseOffhand(apple, shield, true));
+    EXPECT_FALSE(offhand::UseOffhand(block, shield, true));
+    EXPECT_TRUE(offhand::UseOffhand(sword, block, true));
 }
