@@ -491,8 +491,8 @@ namespace perlin::entity {
                 vertices = scratch;
             }
             if (!mesh && !vertices.empty())
-                mesh =
-                    renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
+                mesh = renderer->UiCreateFrameQuadMesh(
+                    vertices.data(), static_cast<uint32_t>(vertices.size()), layer.quadSphere);
             if (!mesh)
                 continue;
             pendingMeshes.push_back(mesh);

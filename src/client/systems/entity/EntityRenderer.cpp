@@ -324,7 +324,7 @@ namespace perlin::entity {
             cache.clear();
         skinOwners.clear();
         for (auto& geometry : orbGeometry)
-            geometry.clear();
+            geometry = {};
     }
 
     void EntityRenderer::ForgetSkinGeometry(const attachable::Geometry* geometry) {
@@ -631,14 +631,15 @@ namespace perlin::entity {
         layer.texture = "textures/entity/experience_orb";
         const int icon = std::clamp(e.variant, 0, 10);
         auto& geometry = orbGeometry[icon];
-        if (geometry.empty()) {
+        if (geometry.quads.empty()) {
             Texture atlas;
             if (uiAssets.Image(layer.texture, atlas))
-                geometry = attachable::ExtrudeSprite(atlas, (icon % 4) * atlas.width / 4,
-                                                     (icon / 4) * atlas.height / 4, atlas.width / 4,
-                                                     atlas.height / 4, 4.8f, 4.8f, 1.2f);
+                geometry.quads = attachable::ExtrudeSprite(atlas, (icon % 4) * atlas.width / 4,
+                                                           (icon / 4) * atlas.height / 4, atlas.width / 4,
+                                                           atlas.height / 4, 4.8f, 4.8f, 1.2f);
         }
-        layer.quads = geometry;
+        layer.quads.swap(geometry.quads);
+        layer.quadSphere = &geometry.sphere;
         facing.yaw = static_cast<float>(age * 2.0 + (e.runtimeId % 360) * 137.0);
         const float t = static_cast<float>(age) * 0.5f;
         layer.tint[0] = (std::sin(t) + 1.0f) * 0.5f;
@@ -650,6 +651,7 @@ namespace perlin::entity {
         layer.material.emissive = 2;
         layer.material.hurtTint = false;
         Draw(e, look, facing, std::span<const Layer>(&layer, 1), 1.0f, in);
+        layer.quads.swap(geometry.quads);
         drawn++;
     }
 

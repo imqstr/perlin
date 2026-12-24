@@ -274,6 +274,7 @@ namespace perlin::entity {
         bool skinUnsupported = false;
         struct Layer {
             std::vector<attachable::Quad> quads;
+            MeshSphere* quadSphere = nullptr;
             std::shared_ptr<SkinCache> skin;
             std::vector<glm::mat4> bones;
             // Model-space bounds depend only on the immutable skin and pose.
@@ -438,7 +439,11 @@ namespace perlin::entity {
         attachable::GeometryLibrary capeGeometries;
         bool capeGeometriesTried = false;
         std::vector<uint32_t> pendingMeshes;
-        std::array<std::vector<attachable::Quad>, 11> orbGeometry;
+        struct OrbGeometry {
+            std::vector<attachable::Quad> quads;
+            MeshSphere sphere;
+        };
+        std::array<OrbGeometry, 11> orbGeometry;
         size_t drawn = 0, considered = 0, unrenderable = 0, culled = 0;
         struct Line {
             glm::dvec3 a, b;
