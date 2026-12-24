@@ -119,7 +119,7 @@ namespace perlin::mesh_detail {
         std::vector<uint8_t> biome;
         std::vector<uint8_t> grassBiomes;
         std::vector<uint16_t> liquid;
-        bool anyLiquid = false;
+        bool bubbleColumns = false;
         bool legacyJava = false;
         int yBase = 0, yRows = 0;
         int grassBiomeBaseY = 0;
@@ -140,6 +140,20 @@ namespace perlin::mesh_detail {
             // One unsigned compare per axis: -1..16 across, yBase..yBase+yRows-1 up.
             return static_cast<unsigned>(x + 1) < 18u && static_cast<unsigned>(z + 1) < 18u &&
                    static_cast<unsigned>(y - yBase) < static_cast<unsigned>(yRows);
+        }
+        // Whether all 16 blocks of a row, and all blocks around them, are full cubes.
+        bool Buried(int y, int z) const {
+            if (y <= yBase || y >= yBase + yRows - 1)
+                return false;
+            constexpr uint64_t kSolid = 0x0101010101010101ull;
+            const uint8_t* row = &solid[Idx(0, y, z)];
+            uint64_t all = kSolid;
+            for (const int offset : {0, -1, 1, -18, 18, -18 * 18, 18 * 18}) {
+                uint64_t half[2];
+                std::memcpy(half, row + offset, sizeof(half));
+                all &= half[0] & half[1];
+            }
+            return all == kSolid;
         }
         using Snapshot = std::array<std::optional<Chunk>, 9>;
         void FillRaw(const Snapshot& snapshot, int yLo, int yHi, bool blendGrass);
@@ -223,12 +237,34 @@ namespace perlin::mesh_detail {
         void MeshCell(int x, int y, int z, int pass);
 
     private:
+        // What the tint lookup needs to know about a texture name, worked out once per name.
+        struct TexFacts {
+            bool known = false;
+            bool redstone = false, bamboo = false, grass = false;
+            size_t hash = 0;
+        };
+        struct TileFacts : TexFacts {
+            std::string path;
+        };
+        // What this mesh needs to know about a block, looked up once.
+        struct KnownBlock {
+            uint16_t id = 0;
+            bool ready = false;
+            bool door = false;
+            const GeomInfo* geometry = nullptr;
+            const BlockAppearance* app = nullptr;
+            const ModelEntry* model = nullptr;
+            int8_t liquid = -1;
+            int8_t translucent = -1;
+            std::array<const TexFacts*, 3> facts{}; // top, side, bottom
+        };
+        KnownBlock& Known(uint16_t id);
         struct BlockCtx {
             int x, y, z, pass;
             uint16_t id;
+            KnownBlock* block;
             const BlockAppearance* app;
             const ModelEntry* modelEntry;
-            CellLight cellLight;
             float bx, by, bz;
             const std::string* biomeName;
             const GeomInfo* gi;
@@ -240,8 +276,8 @@ namespace perlin::mesh_detail {
 
         std::array<int, 2> Sample(int lx, int ly, int lz) const;
         PackedLight LightAt(const int p[3]) const;
-        CornerShade ShadeCorner(const int center[3], const int normal[3], int axis1, int axis2, int d1,
-                                int d2, const int first[3], float shadeCenter, PackedLight lightCenter) const;
+        // Whether nothing around an open face shades it and one light falls on all of it.
+        bool EvenLight(const int center[3], const int normal[3], int axis1, int axis2) const;
         void ShadeFace(const int center[3], const int normal[3], int axis1, int axis2, const int first[3],
                        float shadeCenter, PackedLight lightCenter, CornerShade out[2][2]) const;
         void ShadeFaceInside(const int center[3], const int normal[3], int axis1, int axis2,
@@ -250,18 +286,21 @@ namespace perlin::mesh_detail {
         CellLight OwnLight(int lx, int ly, int lz, uint16_t cellId) const;
         std::array<float, 4> BiomeTintForRaw(const BlockCtx& blk, const std::string& biomeName,
                                              const std::string& tex, int tile, bool isTop);
-        // What the tint lookup needs to know about a texture name, worked out once per name.
-        struct TexFacts {
-            bool known = false;
-            bool redstone = false, bamboo = false;
-            size_t hash = 0;
-        };
         static void Learn(const std::string& tex, TexFacts& facts);
         const TexFacts& ModelTextureFacts(const std::vector<std::string>& textures, uint16_t index);
+        const TexFacts& NameFacts(const std::string& tex);
+        const TileFacts& FactsOfTile(int tile);
+        bool GrassTinted(const BlockCtx& blk, const TexFacts& facts, int tile);
+        bool OneBiomeInRow(int y);
+        // tex belongs to the block's appearance.
+        std::array<float, 4> BiomeTintFor(BlockCtx& blk, const std::string& tex, int tile, bool isTop);
         std::array<float, 4> BiomeTintFor(BlockCtx& blk, const std::string& tex, int tile, bool isTop,
-                                          const TexFacts* facts = nullptr);
+                                          const TexFacts& facts);
         std::array<float, 3> GrassAnchorTint(int x, int y, int z);
         std::array<float, 4> BlendGrassTint(int x, int y, int z);
+        std::array<float, 4> SumGrassTint(int gx, int gy, int gz, int dx, int dy, int dz);
+        // Whether the grass around this height depends on nothing but the height.
+        bool LevelGrass(int gy);
         void EmitStairLike(BlockCtx& blk);
         class ModelEmitter;
         class CubeEmitter;
@@ -292,6 +331,21 @@ namespace perlin::mesh_detail {
         std::unordered_map<TintKey, std::array<float, 4>, TintKeyHash> blendMemo;
         std::unordered_set<uint16_t> askedFor;
         std::vector<TexFacts> modelTexFacts;
+        // By the address of the name in the block's appearance.
+        std::unordered_map<const std::string*, TexFacts> nameFacts;
+        std::unordered_map<int, TileFacts> tileFacts;
+        std::vector<int8_t> oneBiomeRows;
+        std::array<KnownBlock, 64> knownBlocks;
+        // By height: every offset of a block from its snapped point, see GrassBlendSamples.
+        static constexpr int kGrassReach = kGrassBiomeStep - 1;
+        static constexpr int kGrassOffsets = 2 * kGrassReach + 1;
+        using GrassOffsets =
+            std::array<std::optional<std::array<float, 4>>, kGrassOffsets * kGrassOffsets * kGrassOffsets>;
+        struct GrassLevel {
+            int8_t even = -1;
+            std::unique_ptr<GrassOffsets> tints;
+        };
+        std::vector<GrassLevel> grassLevels;
     };
 
 #undef PERLIN_HOT

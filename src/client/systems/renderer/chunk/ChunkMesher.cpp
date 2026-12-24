@@ -30,6 +30,12 @@ namespace perlin {
     }
 
     namespace {
+        bool Empty(const uint16_t* row) {
+            uint64_t parts[4];
+            std::memcpy(parts, row, sizeof(parts));
+            return (parts[0] | parts[1] | parts[2] | parts[3]) == 0;
+        }
+
         std::atomic<uint64_t> gProf[5];
         std::atomic<uint64_t> gProfChunks{0};
         uint64_t NowUs() {
@@ -106,6 +112,7 @@ namespace perlin {
         static thread_local std::vector<uint8_t> shell;
         if (materials) {
             shell = cache.solid;
+            std::ranges::fill(cache.aoCell, uint8_t{0xFF});
             for (size_t i = 0; i < cache.cells.size(); ++i)
                 if (remap->Material(cache.cells[i]).opacity < 1.0f)
                     cache.solid[i] = 0;
@@ -222,6 +229,10 @@ namespace perlin {
             int lastKind = 0;
             for (int z = 0; z < 16; z++) {
                 const size_t rowIndex = cache.Idx(0, y, z);
+                if (Empty(&cache.liquid[rowIndex]) &&
+                    (Empty(&cache.cells[rowIndex]) ||
+                     (!materials && !cache.bubbleColumns && cache.Buried(y, z))))
+                    continue;
                 for (int x = 0; x < 16; x++) {
                     const uint16_t here = cache.cells[rowIndex + static_cast<size_t>(x)];
                     bool liquidPass = true;

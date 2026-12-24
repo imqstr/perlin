@@ -122,7 +122,7 @@ namespace perlin::mesh_detail {
 
     void BlockMesher::EmitStairLike(BlockCtx& blk) {
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
@@ -250,7 +250,7 @@ namespace perlin::mesh_detail {
         const int y = blk.y;
         const int z = blk.z;
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
@@ -344,13 +344,13 @@ namespace perlin::mesh_detail {
         const int y = blk.y;
         const int z = blk.z;
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
 
         int tile = app->side ? app->side : app->top;
-        std::string tex = app->texSide.empty() ? app->texTop : app->texSide;
+        const std::string& tex = app->texSide.empty() ? app->texTop : app->texSide;
         auto tc = BiomeTintFor(blk, tex, tile, false);
         float baseRGB[3] = {tc[0], tc[1], tc[2]};
         if (!tc[3]) {
@@ -457,7 +457,7 @@ namespace perlin::mesh_detail {
         const int y = blk.y;
         const int z = blk.z;
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
@@ -655,7 +655,7 @@ namespace perlin::mesh_detail {
         const int y = blk.y;
         const int z = blk.z;
         const BlockAppearance* app = blk.app;
-        const CellLight& cellLight = blk.cellLight;
+        const CellLight cellLight = OwnLight(blk.x, blk.y, blk.z, blk.id);
         const float bx = blk.bx;
         const float by = blk.by;
         const float bz = blk.bz;
@@ -664,23 +664,23 @@ namespace perlin::mesh_detail {
 
         const std::vector<int>& cvv = app->varSide.empty() ? app->varTop : app->varSide;
         int tile = PickTile(cvv, app->side ? app->side : app->top, bhash);
-        std::string tex = app->texSide.empty() ? app->texTop : app->texSide;
+        const std::string* tex = app->texSide.empty() ? &app->texTop : &app->texSide;
         if (gi.kelp && GeomFor(cache.Get(x, y + 1, z)).kelp) {
             tile = PickTile(app->varTop, app->top, static_cast<uint32_t>(y) & 3u);
-            tex = app->texTop;
+            tex = &app->texTop;
         }
         const bool nativePlant = gi.plant != PlantPlacement::None && UsesBedrockStyle(terrainLighting);
         if (gi.dblPlant) {
             if (nativePlant && !gi.upper && app->bottom) {
                 tile = PickTile(app->varBottom, app->bottom, bhash);
-                tex = app->texBottom;
+                tex = &app->texBottom;
             }
             if (gi.upper && app->top) {
                 tile = PickTile(app->varTop, app->top, bhash);
-                tex = app->texTop;
+                tex = &app->texTop;
             }
         }
-        auto tc = BiomeTintFor(blk, tex, tile, true);
+        auto tc = BiomeTintFor(blk, *tex, tile, true);
         float baseRGB[3] = {tc[0], tc[1], tc[2]};
         if (!tc[3]) {
             if (app->tintTop) {
@@ -712,7 +712,7 @@ namespace perlin::mesh_detail {
             oy = delta.y;
             oz = delta.z;
         } else {
-            PlantOffset(baseX + x, baseZ + z, tex, gi.dblPlant, ox, oy, oz);
+            PlantOffset(baseX + x, baseZ + z, *tex, gi.dblPlant, ox, oy, oz);
         }
         const float lo = 0.05f, hi = 0.95f;
         const float px = bx + ox, py = by + oy, pz = bz + oz;

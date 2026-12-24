@@ -299,15 +299,10 @@ namespace perlin::mesh_detail {
         }
 
         std::array<float, 3> BaseColor(const ModelQuad& q, int tile) {
-            std::string tilePath;
             const bool modelTexture = !q.tile && q.tex < models.Textures().size();
-            TexFacts tileFacts;
-            if (!modelTexture) {
-                tilePath = m.library->TilePathOf(tile);
-                Learn(tilePath, tileFacts);
-            }
-            const std::string& texture = modelTexture ? models.Textures()[q.tex] : tilePath;
-            const TexFacts& facts = modelTexture ? m.ModelTextureFacts(models.Textures(), q.tex) : tileFacts;
+            const std::string& texture = modelTexture ? models.Textures()[q.tex] : m.FactsOfTile(tile).path;
+            const TexFacts& facts =
+                modelTexture ? m.ModelTextureFacts(models.Textures(), q.tex) : m.FactsOfTile(tile);
             std::array<float, 3> base = {1, 1, 1};
             if (facts.bamboo)
                 base = {0.63f, 0.63f, 0.63f};
@@ -319,7 +314,7 @@ namespace perlin::mesh_detail {
                 lastTintTile = tile;
                 lastTintTexture = q.tex;
                 lastTintTop = q.dir == 1;
-                lastTint = m.BiomeTintFor(blk, texture, tile, lastTintTop, &facts);
+                lastTint = m.BiomeTintFor(blk, texture, tile, lastTintTop, facts);
             }
             const auto& tint = lastTint;
             if (tint[3])

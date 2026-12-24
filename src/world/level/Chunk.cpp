@@ -140,14 +140,6 @@ namespace perlin {
         OwnSection(sections[index]).SetLiquid(CellIndex(x, y, z), id);
     }
 
-    void Chunk::ReadLiquid(int x, int z, int yLo, int yHi, uint16_t* out, size_t stride) const {
-        for (int y = yLo; y <= yHi; y++) {
-            const auto& s = sections[(y - MIN_Y) >> 4];
-            if (s && !s->liquid.Empty())
-                out[static_cast<size_t>(y - yLo) * stride] = s->liquid.Get(CellIndex(x, y, z));
-        }
-    }
-
     uint8_t Chunk::GetBiome(int x, int y, int z) const {
         if (!InBounds(x, y, z))
             return kDefaultBiome;
@@ -186,43 +178,6 @@ namespace perlin {
         return true;
     }
 
-    void Chunk::ReadColumn(int x, int z, int yLo, int yHi, uint16_t* blocks, uint8_t* biomes,
-                           size_t stride) const {
-        for (int y = yLo; y <= yHi; y++) {
-            const auto& s = sections[(y - MIN_Y) >> 4];
-            if (!s)
-                continue;
-            const int local = CellIndex(x, y, z);
-            const size_t out = static_cast<size_t>(y - yLo) * stride;
-            blocks[out] = s->Block(local);
-            biomes[out] = s->Biome(local);
-        }
-    }
-
-    void Chunk::CopyRun(int y, int z, int x0, int n, uint16_t* blocks, uint8_t* biomes,
-                        uint16_t* liquid) const {
-        if (y < MIN_Y || y >= MIN_Y + HEIGHT)
-            return;
-        const auto& s = sections[(y - MIN_Y) >> 4];
-        if (!s)
-            return;
-        const int local = CellIndex(x0, y, z);
-        if (blocks) {
-            if (!s->blocks.Empty())
-                s->blocks.CopyOut(local, n, blocks);
-            else
-                std::fill_n(blocks, n, s->uniform);
-        }
-        if (biomes) {
-            if (s->biomes)
-                std::memcpy(biomes, s->biomes->data() + local, static_cast<size_t>(n));
-            else
-                std::memset(biomes, s->uniformBiome, static_cast<size_t>(n));
-        }
-        if (liquid && !s->liquid.Empty())
-            s->liquid.CopyOut(local, n, liquid);
-    }
-
     void Chunk::CopyRows(int y, int z0, int zn, int x0, int n, uint16_t* blocks, size_t zStride) const {
         const auto* s = y >= MIN_Y && y < MIN_Y + HEIGHT ? sections[(y - MIN_Y) >> 4].get() : nullptr;
         if (!s || s->blocks.Empty()) {
@@ -237,14 +192,6 @@ namespace perlin {
         }
         for (int i = 0; i < zn; i++)
             s->blocks.CopyOut(CellIndex(x0, y, z0 + i), n, blocks + static_cast<size_t>(i) * zStride);
-    }
-
-    void Chunk::ReadBlocks(int x, int z, int yLo, int yHi, uint16_t* blocks, size_t stride) const {
-        for (int y = yLo; y <= yHi; y++) {
-            const auto& s = sections[(y - MIN_Y) >> 4];
-            if (s)
-                blocks[static_cast<size_t>(y - yLo) * stride] = s->Block(CellIndex(x, y, z));
-        }
     }
 
     void Chunk::SetSection(int section, const uint16_t* cells, const uint16_t* liquidCells) {

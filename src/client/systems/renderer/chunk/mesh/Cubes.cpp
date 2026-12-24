@@ -87,15 +87,26 @@ namespace perlin::mesh_detail {
         return flow;
     }
 
+    // The corners of each face: +x, -x, +y, -y, +z, -z.
+    static constexpr int kCubeNormals[6][3] = {{1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
+                                               {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
+    static constexpr int kCubeCorners[6][4][3] = {
+        {{1, 1, 0}, {1, 0, 0}, {1, 0, 1}, {1, 1, 1}}, {{0, 1, 1}, {0, 0, 1}, {0, 0, 0}, {0, 1, 0}},
+        {{0, 1, 0}, {1, 1, 0}, {1, 1, 1}, {0, 1, 1}}, {{0, 0, 1}, {1, 0, 1}, {1, 0, 0}, {0, 0, 0}},
+        {{0, 1, 1}, {1, 1, 1}, {1, 0, 1}, {0, 0, 1}}, {{1, 1, 0}, {0, 1, 0}, {0, 0, 0}, {1, 0, 0}}};
+    enum CubeSide { kEast, kWest, kUp, kDown, kSouth, kNorth };
+
     class BlockMesher::CubeEmitter {
     public:
         CubeEmitter(BlockMesher& mesher, BlockCtx& blk)
-            : m(mesher), blk(blk), x(blk.x), y(blk.y), z(blk.z),
-              liquidKind(blk.app ? LiquidKind(mesher.library, blk.id) : 0), water(liquidKind != 0),
-              translucent(liquidKind == 1 ||
-                          (liquidKind == 0 && mesher.textured && IsTranslucentId(mesher.library, blk.id))) {}
+            : m(mesher), blk(blk), x(blk.x), y(blk.y), z(blk.z), liquidKind(KindOf(mesher, *blk.block)),
+              water(liquidKind != 0),
+              translucent(liquidKind == 1 || (liquidKind == 0 && IsTranslucent(mesher, *blk.block))) {}
 
         void Emit() {
+            shut = ShutSides();
+            if (water)
+                ownLight = m.OwnLight(x, y, z, blk.id);
             BuildShape();
             ChooseSurfaces();
             tess().SetLayer(translucent ? RenderLayer::TranslucentCull : RenderLayer::Solid);
@@ -112,9 +123,19 @@ namespace perlin::mesh_detail {
             float r, g, b;
             bool tinted;
             float shade;
-            const int (*cells)[3];
-            const float (*verts)[3];
+            const int (&corners)[4][3];
         };
+
+        static int KindOf(BlockMesher& mesher, KnownBlock& block) {
+            if (block.liquid < 0)
+                block.liquid = static_cast<int8_t>(block.app ? LiquidKind(mesher.library, block.id) : 0);
+            return block.liquid;
+        }
+        static bool IsTranslucent(BlockMesher& mesher, KnownBlock& block) {
+            if (block.translucent < 0)
+                block.translucent = mesher.textured && IsTranslucentId(mesher.library, block.id);
+            return block.translucent == 1;
+        }
 
         struct Style {
             bool tinted = false;
@@ -141,9 +162,9 @@ namespace perlin::mesh_detail {
         }
 
         void BuildShape() {
-            const float bx = blk.bx, by = blk.by, bz = blk.bz;
-            float yBot = by, yTop = by + 1.0f;
-            float h[4] = {-1, -1, -1, -1};
+            const float by = blk.by;
+            bottom = by;
+            float yTop = by + 1.0f;
             if (water) {
                 const float center = LiquidHeightAt(cache(), library(), liquidKind, x, y, z);
                 const float inset = center == 1.0f || cache().Occ(x, y + 1, z) ? 0.0f : 0.001f;
@@ -152,54 +173,46 @@ namespace perlin::mesh_detail {
                     const auto& [dx, dz] = corners[i];
                     const float height =
                         LiquidCornerHeight(cache(), library(), liquidKind, x, y, z, dx, dz, center);
-                    h[i] = by + (height - inset);
+                    tops[i] = by + (height - inset);
                 }
-                yTop = std::max(std::max(h[0], h[1]), std::max(h[2], h[3]));
-            } else if (blk.gi->slab) {
+                return;
+            }
+            if (blk.gi->slab) {
                 if (blk.gi->slabTop)
-                    yBot = by + 0.5f;
+                    bottom = by + 0.5f;
                 else
                     yTop = by + 0.5f;
             }
-            const float c00 = water ? h[0] : yTop;
-            const float c10 = water ? h[1] : yTop;
-            const float c01 = water ? h[2] : yTop;
-            const float c11 = water ? h[3] : yTop;
-            const float topV[4][3] = {
-                {bx, c00, bz}, {bx + 1, c10, bz}, {bx + 1, c11, bz + 1}, {bx, c01, bz + 1}};
-            const float bottomV[4][3] = {
-                {bx, yBot, bz + 1}, {bx + 1, yBot, bz + 1}, {bx + 1, yBot, bz}, {bx, yBot, bz}};
-            const float posX[4][3] = {
-                {bx + 1, c10, bz}, {bx + 1, yBot, bz}, {bx + 1, yBot, bz + 1}, {bx + 1, c11, bz + 1}};
-            const float negX[4][3] = {{bx, c01, bz + 1}, {bx, yBot, bz + 1}, {bx, yBot, bz}, {bx, c00, bz}};
-            const float posZ[4][3] = {
-                {bx, c01, bz + 1}, {bx + 1, c11, bz + 1}, {bx + 1, yBot, bz + 1}, {bx, yBot, bz + 1}};
-            const float negZ[4][3] = {{bx + 1, c10, bz}, {bx, c00, bz}, {bx, yBot, bz}, {bx + 1, yBot, bz}};
-            std::memcpy(top, topV, sizeof top);
-            std::memcpy(bottom, bottomV, sizeof bottom);
-            std::memcpy(px, posX, sizeof px);
-            std::memcpy(nx, negX, sizeof nx);
-            std::memcpy(pz, posZ, sizeof pz);
-            std::memcpy(nz, negZ, sizeof nz);
-            const int cellTop[4][3] = {
-                {x, y + 1, z}, {x + 1, y + 1, z}, {x + 1, y + 1, z + 1}, {x, y + 1, z + 1}};
-            const int cellBottom[4][3] = {{x, y, z + 1}, {x + 1, y, z + 1}, {x + 1, y, z}, {x, y, z}};
-            const int cellPx[4][3] = {
-                {x + 1, y + 1, z}, {x + 1, y, z}, {x + 1, y, z + 1}, {x + 1, y + 1, z + 1}};
-            const int cellNx[4][3] = {{x, y + 1, z + 1}, {x, y, z + 1}, {x, y, z}, {x, y + 1, z}};
-            const int cellPz[4][3] = {
-                {x, y + 1, z + 1}, {x + 1, y + 1, z + 1}, {x + 1, y, z + 1}, {x, y, z + 1}};
-            const int cellNz[4][3] = {{x + 1, y + 1, z}, {x, y + 1, z}, {x, y, z}, {x + 1, y, z}};
-            std::memcpy(cTop, cellTop, sizeof cTop);
-            std::memcpy(cBottom, cellBottom, sizeof cBottom);
-            std::memcpy(cPx, cellPx, sizeof cPx);
-            std::memcpy(cNx, cellNx, sizeof cNx);
-            std::memcpy(cPz, cellPz, sizeof cPz);
-            std::memcpy(cNz, cellNz, sizeof cNz);
+            std::ranges::fill(tops, yTop);
         }
 
-        bool Shut(int dx, int dy, int dz) const {
-            return cache().Get(x + dx, y + dy, z + dz) != 0 && cache().Occ(x + dx, y + dy, z + dz);
+        void Corners(const Face& f, float (&out)[4][3]) const {
+            for (int i = 0; i < 4; ++i) {
+                const auto& [cx, cy, cz] = f.corners[i];
+                out[i][0] = cx ? blk.bx + 1 : blk.bx;
+                out[i][1] = cy ? tops[cz * 2 + cx] : bottom;
+                out[i][2] = cz ? blk.bz + 1 : blk.bz;
+            }
+        }
+
+        // A bit for each side with a full cube on it.
+        unsigned ShutSides() const {
+            const uint8_t* own = &cache().solid[cache().Idx(x, y, z)];
+            unsigned sides = 0;
+            const auto check = [&](CubeSide side, bool inside, ptrdiff_t offset) {
+                if (inside && own[offset])
+                    sides |= 1u << side;
+            };
+            check(kEast, true, 1);
+            check(kWest, true, -1);
+            check(kUp, y + 1 < cache().yBase + cache().yRows, 18 * 18);
+            check(kDown, y > cache().yBase, -18 * 18);
+            check(kSouth, true, 18);
+            check(kNorth, true, -18);
+            return sides;
+        }
+        bool Open(CubeSide side) const {
+            return !(shut & (1u << side));
         }
 
         void ChooseSurfaces() {
@@ -224,20 +237,26 @@ namespace perlin::mesh_detail {
                 styleSide.tinted = app->tintSide;
                 styleBottom.tinted = app->tintBottom;
             }
-            const bool sideOpen = !Shut(1, 0, 0) || !Shut(-1, 0, 0) || !Shut(0, 0, 1) || !Shut(0, 0, -1);
-            const bool needTop = !Shut(0, 1, 0) || sideOpen;
-            const bool needBottom = !Shut(0, -1, 0);
+            const bool sideOpen = Open(kEast) || Open(kWest) || Open(kSouth) || Open(kNorth);
+            const bool needTop = Open(kUp) || sideOpen;
+            const bool needBottom = Open(kDown);
             if (known) {
                 static constexpr std::array<float, 4> kSkip{0, 0, 0, 0};
-                ApplyBiomeTint(styleTop, needTop ? m.BiomeTintFor(blk, *topTexture, tileTop, true) : kSkip);
+                const auto tint = [&](bool needed, size_t side, const std::string& texture, int tile) {
+                    if (!needed)
+                        return kSkip;
+                    auto& facts = blk.block->facts[side];
+                    if (!facts)
+                        facts = &m.NameFacts(texture);
+                    return m.BiomeTintFor(blk, texture, tile, side == 0, *facts);
+                };
+                ApplyBiomeTint(styleTop, tint(needTop, 0, *topTexture, tileTop));
                 // The side base is untinted; only the separate grass mask receives biome color.
                 if (app && app->overlayFrac > 0 && app->overlayTile)
                     styleSide.tinted = false;
                 else
-                    ApplyBiomeTint(styleSide,
-                                   sideOpen ? m.BiomeTintFor(blk, *sideTexture, tileSide, false) : kSkip);
-                ApplyBiomeTint(styleBottom,
-                               needBottom ? m.BiomeTintFor(blk, *bottomTexture, tileBottom, false) : kSkip);
+                    ApplyBiomeTint(styleSide, tint(sideOpen, 1, *sideTexture, tileSide));
+                ApplyBiomeTint(styleBottom, tint(needBottom, 2, *bottomTexture, tileBottom));
             }
         }
 
@@ -250,11 +269,10 @@ namespace perlin::mesh_detail {
             style.tinted = true;
         }
 
-        Face MakeFace(int fx, int fy, int fz, int tile, const Style& style, float shade,
-                      const int (*cells)[3], const float (*verts)[3]) const {
-            if (fy != 0)
-                shade = VerticalFaceShade(m.terrainLighting, fy > 0);
-            return Face{fx, fy, fz, tile, style.r, style.g, style.b, style.tinted, shade, cells, verts};
+        Face MakeFace(CubeSide side, int tile, const Style& style) const {
+            const auto& [fx, fy, fz] = kCubeNormals[side];
+            const float shade = fy ? VerticalFaceShade(m.terrainLighting, fy > 0) : fx ? kShadeX : kShadeZ;
+            return Face{fx, fy, fz, tile, style.r, style.g, style.b, style.tinted, shade, kCubeCorners[side]};
         }
 
         void EmitWaterFaces() {
@@ -272,38 +290,42 @@ namespace perlin::mesh_detail {
             if (liquidKind == 1)
                 alpha =
                     m.haveTints ? m.tints->WaterOpacity(*blk.biomeName) : BiomeTints::kDefaultWaterOpacity;
-            EmitFace(MakeFace(0, 1, 0, tileTop, water(styleTop), kShadeTop, cTop, top));
-            EmitFace(MakeFace(0, -1, 0, tileBottom ? tileBottom : tileTop, water(styleBottom), kShadeBottom,
-                              cBottom, bottom));
-            EmitFace(MakeFace(1, 0, 0, tileSide, water(styleSide), kShadeX, cPx, px));
-            EmitFace(MakeFace(-1, 0, 0, tileSide, water(styleSide), kShadeX, cNx, nx));
-            EmitFace(MakeFace(0, 0, 1, tileSide, water(styleSide), kShadeZ, cPz, pz));
-            EmitFace(MakeFace(0, 0, -1, tileSide, water(styleSide), kShadeZ, cNz, nz));
+            EmitFace(MakeFace(kUp, tileTop, water(styleTop)));
+            EmitFace(MakeFace(kDown, tileBottom ? tileBottom : tileTop, water(styleBottom)));
+            EmitFace(MakeFace(kEast, tileSide, water(styleSide)));
+            EmitFace(MakeFace(kWest, tileSide, water(styleSide)));
+            EmitFace(MakeFace(kSouth, tileSide, water(styleSide)));
+            EmitFace(MakeFace(kNorth, tileSide, water(styleSide)));
+        }
+
+        void EmitSolidFace(CubeSide side, int tile, const Style& style) {
+            if (Open(side))
+                EmitFace(MakeFace(side, tile, style));
         }
 
         void EmitSolidFaces() {
             const BlockAppearance* app = blk.app;
-            EmitFace(MakeFace(0, 1, 0, tileTop, styleTop, kShadeTop, cTop, top));
-            EmitFace(MakeFace(0, -1, 0, tileBottom, styleBottom, kShadeBottom, cBottom, bottom));
+            EmitSolidFace(kUp, tileTop, styleTop);
+            EmitSolidFace(kDown, tileBottom, styleBottom);
             if (app && app->overlayFrac > 0 && app->overlayTile && !blk.gi->slab && styleTop.tinted &&
                 tileSide)
                 overlay = {app->overlayTile, styleTop.r, styleTop.g, styleTop.b};
             if (library() && library()->BetterGrass() && tileTop && tileSide && styleTop.tinted &&
                 (overlay.tile || (blk.gi->grass && !blk.gi->grassPlant && !blk.gi->slab))) {
                 overlay.tile = 0;
-                EmitFace(MakeFace(1, 0, 0, tileTop, styleTop, kShadeX, cPx, px));
-                EmitFace(MakeFace(-1, 0, 0, tileTop, styleTop, kShadeX, cNx, nx));
-                EmitFace(MakeFace(0, 0, 1, tileTop, styleTop, kShadeZ, cPz, pz));
-                EmitFace(MakeFace(0, 0, -1, tileTop, styleTop, kShadeZ, cNz, nz));
+                EmitSolidFace(kEast, tileTop, styleTop);
+                EmitSolidFace(kWest, tileTop, styleTop);
+                EmitSolidFace(kSouth, tileTop, styleTop);
+                EmitSolidFace(kNorth, tileTop, styleTop);
                 return;
             }
             const auto sideTile = [&](int i) {
                 return app && app->sideTile[i] ? app->sideTile[i] : tileSide;
             };
-            EmitFace(MakeFace(1, 0, 0, sideTile(0), styleSide, kShadeX, cPx, px));
-            EmitFace(MakeFace(-1, 0, 0, sideTile(1), styleSide, kShadeX, cNx, nx));
-            EmitFace(MakeFace(0, 0, 1, sideTile(2), styleSide, kShadeZ, cPz, pz));
-            EmitFace(MakeFace(0, 0, -1, sideTile(3), styleSide, kShadeZ, cNz, nz));
+            EmitSolidFace(kEast, sideTile(0), styleSide);
+            EmitSolidFace(kWest, sideTile(1), styleSide);
+            EmitSolidFace(kSouth, sideTile(2), styleSide);
+            EmitSolidFace(kNorth, sideTile(3), styleSide);
         }
 
         static liquidclip::Mask PartialMask(uint16_t id) {
@@ -364,20 +386,20 @@ namespace perlin::mesh_detail {
 
         void FaceCoordinates(const Face& f, float (&fu)[4], float (&fv)[4]) const {
             for (int i = 0; i < 4; i++) {
-                const auto& c = f.cells[i];
+                const auto& c = f.corners[i];
                 if (f.nx != 0) {
-                    fu[i] = static_cast<float>(c[2] - z);
+                    fu[i] = static_cast<float>(c[2]);
                     if (f.nx > 0)
                         fu[i] = 1.0f - fu[i];
-                    fv[i] = 1.0f - static_cast<float>(c[1] - y);
+                    fv[i] = 1.0f - static_cast<float>(c[1]);
                 } else if (f.nz != 0) {
-                    fu[i] = static_cast<float>(c[0] - x);
+                    fu[i] = static_cast<float>(c[0]);
                     if (f.nz < 0)
                         fu[i] = 1.0f - fu[i];
-                    fv[i] = 1.0f - static_cast<float>(c[1] - y);
+                    fv[i] = 1.0f - static_cast<float>(c[1]);
                 } else {
-                    fu[i] = static_cast<float>(c[0] - x);
-                    fv[i] = f.ny > 0 ? static_cast<float>(c[2] - z) : 1.0f - static_cast<float>(c[2] - z);
+                    fu[i] = static_cast<float>(c[0]);
+                    fv[i] = f.ny > 0 ? static_cast<float>(c[2]) : 1.0f - static_cast<float>(c[2]);
                 }
             }
         }
@@ -394,8 +416,8 @@ namespace perlin::mesh_detail {
                 fv = 1.0f - k;
         }
 
-        bool EmitClippedLiquid(const Face& f, const float uv[4][2], const float col[4][3],
-                               const float lt[4][2], const float ao[4], bool flip) {
+        bool EmitClippedLiquid(const Face& f, const float verts[4][3], const float uv[4][2],
+                               const float col[4][3], const float lt[4][2], const float ao[4], bool flip) {
             using namespace liquidclip;
             // Leave ordinary open water on the original single-quad fast path.
             const auto ownId = cache().Get(x, y, z);
@@ -407,7 +429,7 @@ namespace perlin::mesh_detail {
             std::array<liquidclip::Vertex, 4> source;
             for (int i = 0; i < 4; ++i) {
                 for (int k = 0; k < 3; ++k)
-                    source[i].position[k] = f.verts[i][k] - origin[k];
+                    source[i].position[k] = verts[i][k] - origin[k];
                 source[i].uv = {uv[i][0], uv[i][1]};
             }
             const auto triangle = [&](const liquidclip::Vertex& a, const liquidclip::Vertex& b,
@@ -417,13 +439,13 @@ namespace perlin::mesh_detail {
                 // Tessellator's quad ABI accepts a triangle with a repeated final vertex.
                 // Keep the same opposite-winding water backface as the original path.
                 for (bool back : {false, true}) {
-                    const liquidclip::Vertex* verts[] = {&a, back ? &c : &b, back ? &b : &c, back ? &b : &c};
+                    const liquidclip::Vertex* order[] = {&a, back ? &c : &b, back ? &b : &c, back ? &b : &c};
                     float pos[4][3], coords[4][2];
                     for (int i = 0; i < 4; ++i) {
                         for (int j = 0; j < 3; ++j)
-                            pos[i][j] = origin[j] + verts[i]->position[j];
+                            pos[i][j] = origin[j] + order[i]->position[j];
                         for (int j = 0; j < 2; ++j)
-                            coords[i][j] = verts[i]->uv[j];
+                            coords[i][j] = order[i]->uv[j];
                     }
                     tess().AddQuad(pos, col, coords, false, lt, ao, f.shade, alpha);
                 }
@@ -464,14 +486,15 @@ namespace perlin::mesh_detail {
                 glassMask = GlassMask(f, tile);
                 tile = library()->GlassTile(tile, mode, glassMask);
             }
-            float fu[4], fv[4], uv[4][2];
+            float verts[4][3], fu[4], fv[4], uv[4][2];
+            Corners(f, verts);
             FaceCoordinates(f, fu, fv);
             if (water && f.ny == 0) {
                 // Bedrock uses one quadrant of a flowing frame on the side of a full block.
                 // Crop within that quadrant to match each vertex's height.
                 for (int i = 0; i < 4; ++i) {
                     fu[i] = 0.5f * (1.0f - fu[i]);
-                    fv[i] = 0.5f * (1.0f - (f.verts[i][1] - blk.by));
+                    fv[i] = 0.5f * (1.0f - (verts[i][1] - blk.by));
                 }
             } else if (water && f.ny > 0 && tileSide != 0) {
                 const auto [flowX, flowZ] = LiquidFlow(cache(), library(), liquidKind, x, y, z);
@@ -515,19 +538,16 @@ namespace perlin::mesh_detail {
             FirstCornerOffset(normal, first);
             const float shadeCenter = AoShade(cache(), library(), center[0], center[1], center[2]);
             const PackedLight lightCenter = m.LightAt(center);
-            const int origin[3] = {x, y, z};
             CornerShade shades[2][2];
             if (!water)
                 m.ShadeFace(center, normal, axis1, axis2, first, shadeCenter, lightCenter, shades);
             for (int i = 0; i < 4; i++) {
                 if (water) {
                     ao[i] = 1.0f;
-                    lt[i][0] = blk.cellLight.block;
-                    lt[i][1] = blk.cellLight.sky;
+                    lt[i][0] = ownLight.block;
+                    lt[i][1] = ownLight.sky;
                 } else {
-                    const int a = f.cells[i][axis1] - origin[axis1] > 0 ? 1 : 0;
-                    const int b = f.cells[i][axis2] - origin[axis2] > 0 ? 1 : 0;
-                    const CornerShade& corner = shades[a][b];
+                    const CornerShade& corner = shades[f.corners[i][axis1]][f.corners[i][axis2]];
                     ao[i] = MaterialOcclusion(corner.ao, blk.app, m.terrainLighting);
                     lt[i][0] = corner.block;
                     lt[i][1] = corner.sky;
@@ -543,16 +563,16 @@ namespace perlin::mesh_detail {
                                       : holes     ? RenderLayer::CutoutCull
                                                   : RenderLayer::Solid;
             tess().SetLayer(layer);
-            if (water && EmitClippedLiquid(f, uv, col, lt, ao, flip))
+            if (water && EmitClippedLiquid(f, verts, uv, col, lt, ao, flip))
                 return;
-            tess().AddQuad(f.verts, col, uv, flip, lt, ao, f.shade, alpha);
+            tess().AddQuad(verts, col, uv, flip, lt, ao, f.shade, alpha);
             if (water) {
                 static constexpr int kBack[4] = {0, 3, 2, 1};
                 float bv[4][3], bc[4][3], bu[4][2], bl[4][2], ba[4];
                 for (int i = 0; i < 4; i++) {
                     const int j = kBack[i];
                     for (int k = 0; k < 3; k++) {
-                        bv[i][k] = f.verts[j][k];
+                        bv[i][k] = verts[j][k];
                         bc[i][k] = col[j][k];
                     }
                     bu[i][0] = uv[j][0];
@@ -565,12 +585,13 @@ namespace perlin::mesh_detail {
             }
             if (overlay.tile && f.ny == 0) {
                 tess().PinLastQuad();
-                EmitOverlay(f, fu, fv, kv, lt, ao, flip, layer);
+                EmitOverlay(f, verts, fu, fv, kv, lt, ao, flip, layer);
             }
         }
 
-        void EmitOverlay(const Face& f, const float (&fu)[4], const float (&fv)[4], const float (&kv)[4],
-                         const float (&lt)[4][2], const float (&ao)[4], bool flip, RenderLayer restore) {
+        void EmitOverlay(const Face& f, const float (&verts)[4][3], const float (&fu)[4],
+                         const float (&fv)[4], const float (&kv)[4], const float (&lt)[4][2],
+                         const float (&ao)[4], bool flip, RenderLayer restore) {
             float u0, v0, u1, v1;
             BlockLibrary::TileUV(overlay.tile, u0, v0, u1, v1);
             const float inset = 0.02f / 16.0f;
@@ -587,7 +608,7 @@ namespace perlin::mesh_detail {
             tess().SetLayer(RenderLayer::Cutout);
             float overlayVerts[4][3];
             const int normal[3] = {f.nx, f.ny, f.nz};
-            OffsetOverlayFace(f.verts, normal, overlayVerts);
+            OffsetOverlayFace(verts, normal, overlayVerts);
             tess().AddQuad(overlayVerts, col, uv, flip, lt, ao, f.shade);
             tess().SetLayer(restore);
         }
@@ -599,12 +620,14 @@ namespace perlin::mesh_detail {
         const bool water;
         const bool translucent;
         bool known = false;
+        unsigned shut = 0;
+        CellLight ownLight;
         float alpha = 1.0f;
         int tileTop = 0, tileSide = 0, tileBottom = 0;
         Style styleTop, styleSide, styleBottom;
         Overlay overlay;
-        float top[4][3], bottom[4][3], px[4][3], nx[4][3], pz[4][3], nz[4][3];
-        int cTop[4][3], cBottom[4][3], cPx[4][3], cNx[4][3], cPz[4][3], cNz[4][3];
+        // The top is given at its corners: x first, then z.
+        float bottom = 0.0f, tops[4];
     };
 
     void BlockMesher::EmitCubeOrLiquid(BlockCtx& blk) {
