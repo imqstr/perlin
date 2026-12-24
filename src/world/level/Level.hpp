@@ -89,6 +89,10 @@ namespace perlin {
             }
             return false;
         }
+        // Null where nothing is stored.
+        const ChunkSection* Section(int section) const {
+            return sections[static_cast<size_t>(section)].get();
+        }
         // rows z0..z0+zn-1 of one y layer, n blocks from x0 each, written zStride apart; air where nothing is stored
         void CopyRows(int y, int z0, int zn, int x0, int n, uint16_t* blocks, size_t zStride) const;
         void CopyRun(int y, int z, int x0, int n, uint16_t* blocks, uint8_t* biomes, uint16_t* liquid) const;

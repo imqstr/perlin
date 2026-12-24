@@ -58,13 +58,6 @@ namespace perlin {
         // Every chunk of the level up to date (tests).
         void SyncAll(const Level& level);
 
-        struct Stats {
-            uint64_t relit = 0, removed = 0, extracts = 0;
-            uint64_t increaseSteps = 0, decreaseSteps = 0;
-        };
-        const Stats& Counters() const {
-            return stats;
-        }
         size_t Bytes() const;
         size_t Chunks() const {
             return columns.size();
@@ -80,20 +73,24 @@ namespace perlin {
         inline static std::mutex creation;
         static constexpr int kSections = Chunk::SECTION_COUNT;
 
+        // Allocated apart from its count, which would push it into a larger size class.
+        using Cells = std::array<uint8_t, kCells>;
+        // Chunks share equal sections; Set takes its own copy first.
+        using SharedSections = std::array<std::weak_ptr<Cells>, kSections>;
+
         struct Column {
             uint64_t version = 0;
             uint64_t borderVersion = 0;
             uint32_t dirtySections = 0;
             static_assert(kSections <= 32);
-            std::array<std::unique_ptr<uint8_t[]>, kSections> cells;
+            std::array<std::shared_ptr<Cells>, kSections> cells;
             std::array<uint8_t, kSections> uniform{};
             uint8_t Get(int section, int cell) const {
-                return cells[static_cast<size_t>(section)]
-                           ? cells[static_cast<size_t>(section)][static_cast<size_t>(cell)]
-                           : uniform[static_cast<size_t>(section)];
+                const auto& own = cells[static_cast<size_t>(section)];
+                return own ? (*own)[static_cast<size_t>(cell)] : uniform[static_cast<size_t>(section)];
             }
             void Set(int section, int cell, uint8_t value);
-            void Compact();
+            void Compact(SharedSections& latest);
             bool SameBorder(const Column& other) const;
         };
 
@@ -107,6 +104,7 @@ namespace perlin {
         void Prepare(const ChunkMap& chunks, const ChunkPos& pos, bool selfPresent, const Chunk* self);
 
         std::unordered_map<ChunkPos, Column, ChunkPosHash> columns;
+        SharedSections latestSections;
         std::vector<uint16_t> props;
         std::vector<uint16_t> seenIds;
         const LightRegistry& registry;
@@ -114,6 +112,5 @@ namespace perlin {
         // Edited chunks with new light on their border, kept until ExtractMesh reports them.
         std::vector<ChunkPos> borderChanges;
         std::unique_ptr<Work> work;
-        Stats stats;
     };
 }

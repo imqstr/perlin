@@ -274,6 +274,33 @@ TEST_F(LightStoreTest, MatchesAFreshSolveUnderEdits) {
     }
 }
 
+TEST_F(LightStoreTest, EqualChunksKeepTheirOwnLight) {
+    Level level;
+    std::vector<uint16_t> ground(4096);
+    for (size_t cell = 0; cell < ground.size(); cell++)
+        ground[cell] = (cell & 15) < 4 ? kDirt : 0;
+    std::vector<ChunkPos> present;
+    for (int cx = -1; cx <= 1; cx++)
+        for (int cz = -1; cz <= 1; cz++) {
+            level.EnsureChunk(cx, cz);
+            level.SetSubChunk(cx, cz, 0, ground.data());
+            level.MarkComplete(cx, cz);
+            present.push_back({cx, cz});
+        }
+    const auto compare = [&](const char* when) {
+        for (const ChunkPos& pos : present)
+            Compare(level, pos, when);
+    };
+    compare("equal chunks");
+    level.SetBlock(1, 4, 8, kTorch);
+    compare("a torch near the border");
+    level.SetBlock(-3, 3, 8, 0);
+    level.SetBlock(-3, 2, 8, 0);
+    compare("a hole next door");
+    level.SetBlock(1, 4, 8, 0);
+    compare("without the torch");
+}
+
 TEST_F(LightStoreTest, ForgetsUnloadedChunks) {
     // A player moving along leaves chunks behind with no meshed neighbour; the store must let them go.
     Level trail;
