@@ -216,7 +216,8 @@ namespace perlin {
                               uint32_t indexCount) override;
         uint32_t UiCreateFrameMesh(const UiVertex* vertices, uint32_t vertexCount, const uint32_t* indices,
                                    uint32_t indexCount) override;
-        uint32_t UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount) override;
+        uint32_t UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount,
+                                       MeshSphere* sphere = nullptr) override;
         bool UiUpdateMesh(uint32_t mesh, const UiVertex* vertices, uint32_t vertexCount,
                           const uint32_t* indices, uint32_t indexCount) override;
         void UiDestroyMesh(uint32_t mesh) override;

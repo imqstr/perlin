@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 namespace perlin {
     using namespace hand;
@@ -99,7 +100,30 @@ namespace perlin {
             if (entry.mesh)
                 worldMeshes.push_back(entry.mesh);
         meshCache.clear();
+        meshAge.clear();
         meshCandidates.clear();
+    }
+
+    bool HandRenderer::Model::GroupNormals() const {
+        if (!grouped) {
+            grouped = true;
+            quadGroup.reserve(quads.size());
+            for (const Quad& q : quads) {
+                size_t g = 0;
+                while (g < groupNormals.size() && !(glm::dot(groupNormals[g], q.n) > 0.9999f))
+                    g++;
+                if (g == groupNormals.size()) {
+                    if (g == kMaxGroups) {
+                        tooManyGroups = true;
+                        break;
+                    }
+                    groupNormals.push_back(q.n);
+                }
+                exactGroups &= std::memcmp(&groupNormals[g], &q.n, sizeof(q.n)) == 0;
+                quadGroup.push_back(static_cast<uint8_t>(g));
+            }
+        }
+        return !tooManyGroups;
     }
 
     void HandRenderer::DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
@@ -122,91 +146,73 @@ namespace perlin {
             return PackColor(packLit ? glm::vec3(tint) : light * lit * glm::vec3(tint), tint.a);
         };
         const auto buildMesh = [&](const uint32_t* groupColors) {
-            std::vector<UiVertex> vertices;
-            vertices.reserve(quads.size() * 4);
+            meshVertices.resize(quads.size() * 4);
+            UiVertex* out = meshVertices.data();
             for (size_t qi = 0; qi < quads.size(); qi++) {
                 const Quad& q = quads[qi];
                 const uint32_t color = groupColors ? groupColors[cacheable->quadGroup[qi]] : shade(q.n);
                 for (int i = 0; i < 4; i++)
-                    vertices.push_back({q.p[i].x, q.p[i].y, q.p[i].z, color, q.uv[i].x, q.uv[i].y});
+                    *out++ = {q.p[i].x, q.p[i].y, q.p[i].z, color, q.uv[i].x, q.uv[i].y};
             }
-            return vertices;
         };
 
         uint32_t mesh = 0;
         bool shared = false;
-        if (cacheable && worldPass && !dollClip && &cacheable->quads == &quads) {
-            if (!cacheable->grouped) {
-                cacheable->grouped = true;
-                cacheable->quadGroup.reserve(quads.size());
-                for (const Quad& q : quads) {
-                    size_t g = 0;
-                    for (; g < cacheable->groupNormals.size(); g++)
-                        if (glm::dot(cacheable->groupNormals[g], q.n) > 0.9999f)
-                            break;
-                    if (g == cacheable->groupNormals.size()) {
-                        if (g >= 16) {
-                            cacheable->tooManyGroups = true;
-                            break;
-                        }
-                        cacheable->groupNormals.push_back(q.n);
-                    }
-                    cacheable->quadGroup.push_back(static_cast<uint8_t>(g));
+        uint32_t shades[Model::kMaxGroups];
+        const bool grouped = cacheable && cacheable->GroupNormals();
+        if (grouped)
+            std::ranges::transform(cacheable->groupNormals, shades, shade);
+        if (grouped && worldPass && !dollClip) {
+            const auto quantise = [](uint32_t c) {
+                uint32_t out = 0;
+                for (int s = 0; s < 32; s += 8) {
+                    const uint32_t b = (c >> s) & 0xFFu;
+                    out |= (((b & 0xF8u) | (b >> 5)) & 0xFFu) << s;
                 }
+                return out;
+            };
+            uint32_t colors[Model::kMaxGroups];
+            uint64_t key = reinterpret_cast<uintptr_t>(quads.data()) * 0x9E3779B97F4A7C15ull ^ quads.size();
+            for (size_t g = 0; g < cacheable->groupNormals.size(); g++) {
+                colors[g] = quantise(shades[g]);
+                key = (key ^ colors[g]) * 0x100000001B3ull;
+                key ^= key >> 31;
             }
-            if (!cacheable->tooManyGroups && cacheable->quadGroup.size() == quads.size()) {
-                const auto quantise = [](uint32_t c) {
-                    uint32_t out = 0;
-                    for (int s = 0; s < 32; s += 8) {
-                        const uint32_t b = (c >> s) & 0xFFu;
-                        out |= (((b & 0xF8u) | (b >> 5)) & 0xFFu) << s;
-                    }
-                    return out;
-                };
-                uint32_t colors[16];
-                uint64_t key =
-                    reinterpret_cast<uintptr_t>(quads.data()) * 0x9E3779B97F4A7C15ull ^ quads.size();
-                for (size_t g = 0; g < cacheable->groupNormals.size(); g++) {
-                    colors[g] = quantise(shade(cacheable->groupNormals[g]));
-                    key = (key ^ colors[g]) * 0x100000001B3ull;
-                    key ^= key >> 31;
-                }
-                const auto it = meshCache.find(key);
-                if (it != meshCache.end()) {
-                    it->second.used = ++meshCacheTick;
-                    mesh = it->second.mesh;
+            const auto it = meshCache.find(key);
+            if (it != meshCache.end()) {
+                meshAge.splice(meshAge.end(), meshAge, it->second.age);
+                mesh = it->second.mesh;
+                shared = true;
+            } else if (!meshCandidates.erase(key)) {
+                // First sighting of this shading: a spinning dropped item changes its shading every
+                // frame, so it is drawn from the frame ring; a key that comes back is worth a buffer.
+                if (meshCandidates.size() > 1024)
+                    meshCandidates.clear();
+                meshCandidates.insert(key);
+            } else {
+                buildMesh(colors);
+                const auto indexCount = static_cast<uint32_t>(quads.size() * kIndicesPerQuad);
+                GrowQuadIndices(meshIndices, indexCount);
+                mesh = renderer->UiCreateMesh(meshVertices.data(), static_cast<uint32_t>(meshVertices.size()),
+                                              meshIndices.data(), indexCount);
+                if (mesh) {
                     shared = true;
-                } else if (!meshCandidates.erase(key)) {
-                    // First sighting of this shading: a spinning dropped item changes its shading every
-                    // frame, so it is drawn from the frame ring; a key that comes back is worth a buffer.
-                    if (meshCandidates.size() > 1024)
-                        meshCandidates.clear();
-                    meshCandidates.insert(key);
-                } else {
-                    auto vertices = buildMesh(colors);
-                    std::vector<uint32_t> indices(quads.size() * 6);
-                    WriteQuadIndices(indices.data(), 0, static_cast<uint32_t>(quads.size()));
-                    mesh = renderer->UiCreateMesh(vertices.data(), static_cast<uint32_t>(vertices.size()),
-                                                  indices.data(), static_cast<uint32_t>(indices.size()));
-                    if (mesh) {
-                        shared = true;
-                        meshCache[key] = {mesh, ++meshCacheTick};
-                        constexpr size_t kMaxCachedMeshes = 128;
-                        while (meshCache.size() > kMaxCachedMeshes) {
-                            auto oldest = meshCache.begin();
-                            for (auto e = meshCache.begin(); e != meshCache.end(); ++e)
-                                if (e->second.used < oldest->second.used)
-                                    oldest = e;
-                            worldMeshes.push_back(oldest->second.mesh);
-                            meshCache.erase(oldest);
-                        }
+                    meshCache[key] = {mesh, meshAge.insert(meshAge.end(), key)};
+                    constexpr size_t kMaxCachedMeshes = 128;
+                    if (meshCache.size() > kMaxCachedMeshes) {
+                        const auto oldest = meshCache.find(meshAge.front());
+                        worldMeshes.push_back(oldest->second.mesh);
+                        meshCache.erase(oldest);
+                        meshAge.pop_front();
                     }
                 }
             }
         }
         if (!mesh) {
-            auto vertices = buildMesh(nullptr);
-            mesh = renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
+            buildMesh(grouped && cacheable->exactGroups ? shades : nullptr);
+            mesh = renderer->UiCreateFrameQuadMesh(meshVertices.data(),
+                                                   static_cast<uint32_t>(meshVertices.size()),
+                                                   cacheable ? &cacheable->sphere : nullptr);
             if (!mesh)
                 return;
         }

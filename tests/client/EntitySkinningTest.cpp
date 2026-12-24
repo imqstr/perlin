@@ -119,7 +119,7 @@ namespace perlin {
             float lightError = 0;
             size_t lit = 0;
             bool pending = false;
-            uint32_t UiCreateFrameQuadMesh(const UiVertex* v, uint32_t count) override {
+            uint32_t UiCreateFrameQuadMesh(const UiVertex* v, uint32_t count, MeshSphere*) override {
                 if (std::exchange(pending, false)) {
                     if (count != shader.size()) {
                         ++mismatched;

@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <list>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -194,7 +195,11 @@ namespace perlin {
             std::vector<Model> parts;
             mutable std::vector<glm::vec3> groupNormals;
             mutable std::vector<uint8_t> quadGroup;
-            mutable bool grouped = false, tooManyGroups = false;
+            mutable MeshSphere sphere;
+            mutable bool grouped = false, tooManyGroups = false, exactGroups = true;
+            static constexpr size_t kMaxGroups = 16;
+            // Sorts the quads by direction. False when they face more ways than kMaxGroups.
+            bool GroupNormals() const;
         };
         struct ArmModel {
             std::vector<Quad> base, sleeve;
@@ -208,11 +213,13 @@ namespace perlin {
                        const float* armHurtColor = nullptr, glm::vec4 tint = glm::vec4(1.0f));
         struct CachedMesh {
             uint32_t mesh = 0;
-            uint64_t used = 0;
+            std::list<uint64_t>::iterator age;
         };
         std::unordered_map<uint64_t, CachedMesh> meshCache;
         std::unordered_set<uint64_t> meshCandidates;
-        uint64_t meshCacheTick = 0;
+        std::list<uint64_t> meshAge; // keys of meshCache, oldest use first
+        std::vector<UiVertex> meshVertices;
+        std::vector<uint32_t> meshIndices;
         void ClearMeshCache();
         void EnsureSleeves3d(const FrameIn& in);
         std::vector<Quad> sleeve3d[2];

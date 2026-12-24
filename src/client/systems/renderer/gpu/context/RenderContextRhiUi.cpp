@@ -390,7 +390,8 @@ namespace perlin {
         return id;
     }
 
-    uint32_t RenderContext_rhi::UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount) {
+    uint32_t RenderContext_rhi::UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount,
+                                                      MeshSphere* sphere) {
         if (!initialized || !frameOpen || !vertices || !vertexCount || vertexCount % kVerticesPerQuad ||
             vertexCount / kVerticesPerQuad > UINT32_MAX / kIndicesPerQuad)
             return 0;
@@ -404,7 +405,14 @@ namespace perlin {
         UiMeshGpu mesh;
         mesh.iCount = indexCount;
         mesh.transient = true;
-        gpu::UiSphere(vertices, vertexCount, mesh.bounds);
+        if (sphere && sphere->radius >= 0.0f) {
+            std::copy_n(sphere->centre, 3, mesh.bounds);
+            mesh.bounds[3] = sphere->radius;
+        } else {
+            gpu::UiSphere(vertices, vertexCount, mesh.bounds);
+            if (sphere)
+                *sphere = {{mesh.bounds[0], mesh.bounds[1], mesh.bounds[2]}, mesh.bounds[3]};
+        }
         mesh.tv = gpu.Ring(static_cast<uint64_t>(vertexCount) * sizeof(UiVertex), kUiVertexAlignment);
         if (!mesh.tv.data)
             return 0;

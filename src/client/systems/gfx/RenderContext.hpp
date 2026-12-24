@@ -70,6 +70,11 @@ namespace perlin {
         uint64_t window = 0, display = 0, device = 0;
     };
 
+    struct MeshSphere {
+        float centre[3] = {};
+        float radius = -1.0f;
+    };
+
     enum class DrawMaterial : uint8_t { Auto, Entity, Particle, Weather, Cracks, Nametag };
 
     struct UiDraw {
@@ -407,7 +412,10 @@ namespace perlin {
             return UiCreateMesh(vertices, vertexCount, indices, indexCount);
         }
         // Vertices are consecutive four-vertex quads with canonical single-sided winding.
-        virtual uint32_t UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount) {
+        // The sphere is measured once for a model whose positions stay the same.
+        virtual uint32_t UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount,
+                                               MeshSphere* sphere = nullptr) {
+            (void)sphere;
             if (!vertices || !vertexCount || vertexCount % kVerticesPerQuad ||
                 vertexCount / kVerticesPerQuad > UINT32_MAX / kIndicesPerQuad)
                 return 0;
