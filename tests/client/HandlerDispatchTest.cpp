@@ -275,6 +275,59 @@ namespace {
         EXPECT_FALSE(actor.jumpGait);
     }
 
+    TEST(HandlerDispatch, MobStatePackets) {
+        using namespace perlin;
+        using namespace proto;
+        using Key = MetadataDictionaryEntryKey;
+        bedrock::GameSession session;
+        session.BeginReplayMode("mobs", 7, kBedrockProtocol);
+        AddEntityPacket spawn;
+        spawn.runtimeId = 8;
+        spawn.uniqueId = 28;
+        spawn.entityType = "minecraft:warden";
+        Inject(session, spawn);
+
+        SetEntityDataPacket data;
+        data.runtimeEntityId = 8;
+        const auto add = [&](Key key, MetadataDictionaryEntryType type) -> auto& {
+            auto& field = data.metadata.emplace_back();
+            field.key = key;
+            field.type = type;
+            return field.value.emplace<4>();
+        };
+        add(Key::ChargeAmount, MetadataDictionaryEntryType::Byte).emplace<1>(64);
+        add(Key::ShulkerAttachFace, MetadataDictionaryEntryType::Byte).emplace<1>(4);
+        add(Key::WitherAerialAttack, MetadataDictionaryEntryType::Short).emplace<2>(0);
+        for (const auto& [key, value] :
+             {std::pair{Key::LimitedLife, 22}, std::pair{Key::ShulkerPeekId, 30},
+              std::pair{Key::WitherInvulnerableTicks, 200}, std::pair{Key::HeartbeatIntervalTicks, 40},
+              std::pair{Key::FuseLength, 70}})
+            add(key, MetadataDictionaryEntryType::Int).emplace<3>(value);
+        Inject(session, data);
+        entity::Entity mob;
+        ASSERT_TRUE(session.Entities().Find(8, mob));
+        EXPECT_EQ(mob.chargeAmount, 64);
+        EXPECT_EQ(mob.limitedLife, 22);
+        EXPECT_EQ(mob.peekTarget, 30);
+        EXPECT_EQ(mob.attachFace, 4);
+        EXPECT_EQ(mob.invulnerableTicks, 200);
+        EXPECT_FALSE(mob.aerialAttack);
+        EXPECT_EQ(mob.heartbeatInterval, 40);
+        EXPECT_EQ(mob.fuseTicks, 70);
+
+        EntityEventPacket event;
+        event.runtimeEntityId = 8;
+        for (const auto id : {EntityEventPacketEventId::VibrationDetected, EntityEventPacketEventId::ArmSwing,
+                              EntityEventPacketEventId::IronGolemOfferFlower}) {
+            event.eventId = id;
+            Inject(session, event);
+        }
+        ASSERT_TRUE(session.Entities().Find(8, mob));
+        EXPECT_EQ(mob.vibrationTicks, 0);
+        EXPECT_EQ(mob.attackTicks, 10);
+        EXPECT_EQ(mob.offerFlowerTicks, 400);
+    }
+
     TEST(HandlerDispatch, ProjectilePackets) {
         using namespace perlin;
         bedrock::GameSession session;
