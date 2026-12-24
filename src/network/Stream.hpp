@@ -420,12 +420,17 @@ namespace perlin::net {
             s.ok = false;
     }
     template <class F> void Frame(WriteStream& s, F&& body) {
-        std::vector<uint8_t> scratch;
-        WriteStream sub(scratch);
+        std::vector<uint8_t>& out = s.buffer();
+        const size_t start = out.size();
+        WriteStream sub(out);
         body(sub);
-        uint32_t length = static_cast<uint32_t>(scratch.size());
-        s.varint(length);
-        s.buffer().insert(s.buffer().end(), scratch.begin(), scratch.end());
+        std::array<uint8_t, 5> prefix;
+        size_t used = 0;
+        uint32_t length = static_cast<uint32_t>(out.size() - start);
+        for (; length >= 0x80; length >>= 7)
+            prefix[used++] = static_cast<uint8_t>(length | 0x80);
+        prefix[used++] = static_cast<uint8_t>(length);
+        out.insert(out.begin() + static_cast<std::ptrdiff_t>(start), prefix.begin(), prefix.begin() + used);
         if (!sub.ok)
             s.ok = false;
     }
@@ -465,8 +470,12 @@ namespace perlin::net {
         return present;
     }
 
+    // Holds most packets without growing.
+    inline constexpr size_t kPacketRoom = 256;
+
     template <class P> std::vector<uint8_t> Encode(const P& packet) {
         std::vector<uint8_t> out;
+        out.reserve(kPacketRoom);
         WriteStream stream(out);
         Write(stream, packet);
         return out;
@@ -474,6 +483,7 @@ namespace perlin::net {
 
     template <class P> bool EncodeChecked(const P& packet, std::vector<uint8_t>& out) {
         out.clear();
+        out.reserve(kPacketRoom);
         WriteStream stream(out);
         Write(stream, packet);
         return stream.ok;

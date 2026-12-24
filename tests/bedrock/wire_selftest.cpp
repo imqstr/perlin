@@ -221,3 +221,30 @@ TEST(Wire, ScopesRestoreTheCodec) {
     net::context::SetProtocol(0);
     net::context::SetShieldItemID(-1);
 }
+
+TEST(Wire, FramesStartWithTheirLength) {
+    for (const size_t size : {0, 1, 127, 128, 16383, 16384, 2097152}) {
+        const std::vector<uint8_t> body(size, 7);
+        std::vector<uint8_t> expected{9}, inner, written;
+        wire::WriteVarUint32(inner, static_cast<uint32_t>(size));
+        inner.insert(inner.end(), body.begin(), body.end());
+        wire::WriteVarUint32(expected, static_cast<uint32_t>(inner.size()));
+        expected.insert(expected.end(), inner.begin(), inner.end());
+        net::WriteStream stream(written);
+        uint8_t first = 9;
+        stream.u8(first);
+        net::Frame(stream, [&](net::WriteStream& outer) {
+            net::Frame(outer, [&](net::WriteStream& sub) {
+                sub.buffer().insert(sub.buffer().end(), body.begin(), body.end());
+            });
+        });
+        EXPECT_TRUE(stream.ok);
+        EXPECT_EQ(written, expected);
+    }
+    std::vector<uint8_t> written;
+    net::WriteStream stream(written);
+    net::Frame(stream, [](net::WriteStream& sub) {
+        sub.ok = false;
+    });
+    EXPECT_FALSE(stream.ok);
+}
