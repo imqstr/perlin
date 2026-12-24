@@ -81,6 +81,9 @@ namespace perlin {
                 return session.chunkPipeline.barrierWaiters != 0;
             });
         }
+        static void SettleBlocksBesidePlayer(bedrock::GameSession& session) {
+            session.chunkPipeline.SettleBlocksBesidePlayer(std::chrono::seconds(5));
+        }
         static proto::ContainerSlotType ChestSlotType(bedrock::GameSession& session) {
             return session.inventoryState.chestSlotType;
         }
@@ -274,6 +277,58 @@ namespace {
             return gate.released >= entry;
         });
         return 77331;
+    }
+
+    // Chunk work that stops the worker until the gate opens.
+    std::vector<uint8_t> GatedSubchunk() {
+        std::vector<uint8_t> bytes{9, 1, 0, 0, 10, 0, 8};
+        wire::WriteString(bytes, "name");
+        wire::WriteString(bytes, "minecraft:stone");
+        bytes.push_back(0);
+        return bytes;
+    }
+
+    TEST_F(ChunkPipelineTest, BlocksBesideThePlayerSettleBeforeTheTick) {
+        Rig rig(2193);
+        rig.session.Movement().SetPose(4, 66, 4, 0, 0);
+        rig.Send(Column(0, 0));
+        rig.Send(Column(12, 0));
+        DecodeGate gate;
+        decodeGate = &gate;
+        SetPersistentResolver(&BlockingResolver);
+        rig.Send(Reply(12, 0, 0, GatedSubchunk()), true);
+        rig.Send(BlockUpdate(200, 64, 4, 201), true);
+        ChunkPipelineTestAccess::StartWorker(rig.session, 2);
+        {
+            std::unique_lock lock(gate.mutex);
+            EXPECT_TRUE(gate.cv.wait_for(lock, std::chrono::seconds(5), [&] {
+                return gate.entered >= 1;
+            }));
+        }
+        ChunkPipelineTestAccess::SettleBlocksBesidePlayer(rig.session);
+        EXPECT_EQ(rig.session.NetLevel().GetBlock(200, 64, 4), 0) << "a far change does not hold the tick up";
+
+        rig.Send(BlockUpdate(5, 64, 4, 202), true);
+        proto::UpdateSubchunkBlocksPacket flood;
+        flood.y = 64;
+        flood.blocks.push_back({.position = {6, 64, 4}, .runtimeId = 203});
+        rig.Send(flood, true);
+        std::thread opener([&] {
+            EXPECT_TRUE(ChunkPipelineTestAccess::WaitForReaderBarrier(rig.session));
+            {
+                std::lock_guard lock(gate.mutex);
+                gate.released = ~0u;
+            }
+            gate.cv.notify_all();
+        });
+        ChunkPipelineTestAccess::SettleBlocksBesidePlayer(rig.session);
+        EXPECT_EQ(rig.session.NetLevel().GetBlock(5, 64, 4), Local(202));
+        EXPECT_EQ(rig.session.NetLevel().GetBlock(6, 64, 4), Local(203));
+        opener.join();
+        rig.session.WaitChunkWorkIdle();
+        ChunkPipelineTestAccess::StopWorker(rig.session);
+        InstallPersistentChunkResolver();
+        decodeGate = nullptr;
     }
 
     TEST_F(ChunkPipelineTest, ResetDuringDecode) {

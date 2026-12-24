@@ -10,6 +10,38 @@
 #include <utility>
 
 namespace perlin {
+    namespace {
+        // The blocks that a tick of movement and its replays can reach.
+        constexpr float kReach = 16.0f;
+
+        bool BesidePlayer(const session::PlayerPose& pose, int32_t x, int32_t z, int32_t size) {
+            const auto close = [&](float at, int32_t from) {
+                return at > static_cast<float>(from) - kReach &&
+                       at < static_cast<float>(from + size) + kReach;
+            };
+            return close(pose.x, x) && close(pose.z, z);
+        }
+
+        bool ChangesBlocksBeside(const session::PlayerPose& pose, uint32_t id,
+                                 const std::vector<uint8_t>& body) {
+            net::ReadStream stream(body.data(), body.size());
+            if (id == proto::UpdateSubchunkBlocksPacket::kId) {
+                proto::UpdateSubchunkBlocksPacket changes;
+                return proto::Read(stream, changes) && BesidePlayer(pose, changes.x, changes.z, 16);
+            }
+            if (id == proto::UpdateBlockPacket::kId) {
+                proto::UpdateBlockPacket change;
+                return proto::Read(stream, change) &&
+                       BesidePlayer(pose, change.position.x, change.position.z, 1);
+            }
+            if (id == proto::UpdateBlockSyncedPacket::kId) {
+                proto::UpdateBlockSyncedPacket change;
+                return proto::Read(stream, change) &&
+                       BesidePlayer(pose, change.position.x, change.position.z, 1);
+            }
+            return false;
+        }
+    }
 
     bool bedrock::Session::Transmit(uint32_t packetId, const std::vector<uint8_t>& body) {
         auto& observers = game.Observers();
@@ -195,7 +227,8 @@ namespace perlin {
             id == proto::ClientCacheMissResponsePacket::kId || id == proto::UpdateBlockPacket::kId ||
             id == proto::UpdateBlockSyncedPacket::kId || id == proto::UpdateSubchunkBlocksPacket::kId ||
             id == proto::BlockEntityDataPacket::kId) {
-            game.chunkPipeline.Enqueue(game.NetLevel(), id, std::move(body), codec);
+            const bool besidePlayer = ChangesBlocksBeside(game.Movement().Pose(), id, body);
+            game.chunkPipeline.Enqueue(game.NetLevel(), id, std::move(body), codec, besidePlayer);
             return;
         }
         bool worldRead = id == proto::ContainerOpenPacket::kId || id == proto::OpenSignPacket::kId;

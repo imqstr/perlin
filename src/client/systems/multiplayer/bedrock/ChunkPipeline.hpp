@@ -91,13 +91,19 @@ namespace perlin::bedrock {
 
         static uint64_t ReceivedGeneration(const Level& level);
         void Enqueue(const Level& level, uint32_t id, std::vector<uint8_t> body,
-                     const net::context::Settings& codec);
+                     const net::context::Settings& codec, bool besidePlayer = false);
         size_t Waiting();
         bool TakeBatch(std::deque<ChunkPacket>& batch);
         bool IsCurrent(const ChunkPacket& packet);
         void Finish(ChunkPacket& packet);
         bool Backpressured();
         BarrierResult WaitForEarlierWork(const Level& level, uint64_t generation);
+        // The next movement tick must see every block change beside the player that was received. Terrain
+        // ahead in the queue does not hold the frame up for longer than this.
+        void SettleBlocksBesidePlayer(std::chrono::milliseconds longest = std::chrono::milliseconds(4));
+        // False when the work was cancelled.
+        bool WaitFor(std::unique_lock<std::mutex>& lock, uint64_t sequence,
+                     std::optional<std::chrono::milliseconds> longest = {});
         void WaitUntilIdle();
         bool Idle();
         void CancelQueuedWorkLocked();
@@ -113,6 +119,7 @@ namespace perlin::bedrock {
         bool stop = false;
         bool busy = false;
         uint64_t submitted = 0, completed = 0, cancellation = 0;
+        uint64_t lastBesidePlayer = 0;
         uint32_t barrierWaiters = 0;
         std::thread::id workerId;
 

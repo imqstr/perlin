@@ -72,13 +72,15 @@ namespace perlin {
     }
 
     void bedrock::ChunkPipeline::Enqueue(const Level& level, uint32_t id, std::vector<uint8_t> body,
-                                         const net::context::Settings& codec) {
+                                         const net::context::Settings& codec, bool besidePlayer) {
         {
             std::lock_guard lock(mutex);
             if (stop)
                 return;
             queuedBytes += body.size();
             in.push_back({id, std::move(body), codec, ReceivedGeneration(level), ++submitted, cancellation});
+            if (besidePlayer)
+                lastBesidePlayer = submitted;
         }
         cv.notify_one();
     }

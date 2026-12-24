@@ -63,17 +63,31 @@ namespace perlin::bedrock {
         // dispatch that is calling it, or reorder an entire UI lifecycle safely.
         if (workerId == std::this_thread::get_id())
             return BarrierResult::Reentrant;
-        const uint64_t watermark = submitted;
-        const uint64_t initialCancellation = cancellation;
-        ++barrierWaiters;
-        completionCv.notify_all();
-        completionCv.wait(lock, [&] {
-            return completed >= watermark || cancellation != initialCancellation || stop;
-        });
-        --barrierWaiters;
-        if (cancellation != initialCancellation || stop || generation != level.IngestGeneration())
+        if (!WaitFor(lock, submitted) || generation != level.IngestGeneration())
             return BarrierResult::Cancelled;
         return BarrierResult::Ready;
+    }
+
+    bool ChunkPipeline::WaitFor(std::unique_lock<std::mutex>& lock, uint64_t sequence,
+                                std::optional<std::chrono::milliseconds> longest) {
+        const uint64_t initialCancellation = cancellation;
+        const auto done = [&] {
+            return completed >= sequence || cancellation != initialCancellation || stop;
+        };
+        ++barrierWaiters;
+        completionCv.notify_all();
+        if (longest)
+            completionCv.wait_for(lock, *longest, done);
+        else
+            completionCv.wait(lock, done);
+        --barrierWaiters;
+        return cancellation == initialCancellation && !stop;
+    }
+
+    void ChunkPipeline::SettleBlocksBesidePlayer(std::chrono::milliseconds longest) {
+        std::unique_lock lock(mutex);
+        if (completed < lastBesidePlayer && workerId != std::this_thread::get_id())
+            WaitFor(lock, lastBesidePlayer, longest);
     }
 
     size_t ChunkPipeline::Waiting() {

@@ -201,6 +201,7 @@ namespace perlin {
                 break;
             }
         }
+        game.chunkPipeline.SettleBlocksBesidePlayer();
         net->SetChunkBacklog(game.chunkPipeline.Waiting());
         // The packets just read may complete the arrival. The server waits for this answer.
         AcknowledgeDimensionIfReady();
