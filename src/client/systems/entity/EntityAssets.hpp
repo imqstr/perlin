@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace perlin {
@@ -59,9 +60,13 @@ namespace perlin::entity {
             return revision;
         }
         const ClientEntityDef* Entity(const std::string& identifier, bool nativePlayer = false) const;
-        // What the packs add to the player's animations and render controllers, null without any.
+        // The player of the packs with only the render controllers that they add, null without any.
         const ClientEntityDef* PlayerExtras() const {
             return playerExtras ? &*playerExtras : nullptr;
+        }
+        // A bone of the game's own player, its cape or its armor.
+        bool NativePlayerBone(const std::string& name) const {
+            return nativePlayerRig && nativePlayerRig->bones.contains(name);
         }
         const RenderControllerDef* RenderController(const std::string& id, bool nativePlayer = false) const;
         const attachable::Geometry* Geometry(const std::string& id, bool nativePlayer) const;
@@ -92,6 +97,7 @@ namespace perlin::entity {
             ClientEntityDef definition;
             std::unordered_map<std::string, RenderControllerDef> controllers;
             std::unordered_map<std::string, attachable::Geometry> geometries;
+            std::unordered_set<std::string> bones;
             std::unordered_map<std::string, MaterialInfo> materials;
         };
         void CaptureNativePlayerRig();

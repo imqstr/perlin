@@ -448,15 +448,23 @@ namespace perlin::entity {
                                            std::ref(fire),
                                            v.routes.serial};
         pose.skeleton = bindGeometry;
+        // The clips of a pack find the body already posed, so they only move the parts that it adds.
+        thread_local Pose parts;
+        parts.clear();
+        parts.skeleton = bindGeometry;
+        Pose& played = nativePlayer ? parts : pose;
         // A plugin can select the Bedrock base pose independently of the built-in mode.
         if (!nativePlayer || added) {
             v.playing.resize(def.animate.size());
             for (size_t i = 0; i < def.animate.size(); ++i) {
                 const auto& entry = def.animate[i];
                 const float weight = entry.weight ? static_cast<float>(entry.weight->Number(scope)) : 1.0f;
-                v.playing[i].Play(v.routes.animate[i], playback, weight, pose);
+                v.playing[i].Play(v.routes.animate[i], playback, weight, played);
             }
         }
+        for (const auto& [bone, transform] : parts)
+            if (!pose.contains(bone) && !assets.NativePlayerBone(bone))
+                pose[bone] = transform;
         if (e.serverAnimations.empty()) {
             v.serverAnimations = {};
             return false;

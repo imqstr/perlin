@@ -52,7 +52,8 @@ namespace {
         "bones": [{"name": "box", "pivot": [0, 0, 0],
                    "cubes": [{"origin": [-8, 0, -8], "size": [16, 32, 16], "uv": [0, 0]}]}]}]})";
     constexpr const char* kAnimation = R"({"format_version": "1.8.0", "animations": {
-        "animation.test.raise": {"loop": true, "bones": {"box": {"position": [0, 5, 0]}}}}})";
+        "animation.test.raise": {"loop": true, "bones": {
+            "box": {"position": [0, 5, 0]}, "rightArm": {"rotation": [-90, 0, 0]}, "root": {"position": [0, 9, 0]}}}}})";
 
     PackOptions Read(const std::string& manifest) {
         json::Value parsed;
@@ -194,7 +195,8 @@ namespace {
             GTEST_SKIP() << "no vanilla pack";
         writeBox("Box");
         ServerPacks packs;
-        packs.SetLocal(open({"Box"}));
+        const auto folders = open({"Box"});
+        packs.SetLocal(folders);
         ui::UiAssets ui;
         ui::McFont font;
         material::Registry materials;
@@ -224,6 +226,14 @@ namespace {
             EXPECT_TRUE((renderer.*reach(BuildLayers{}))(player, view, in, layers, scale, inMenu));
             return layers;
         };
+        packs.SetLocal({});
+        assets.SyncOverlays();
+        const auto alone = layersOf(true, false);
+        ASSERT_EQ(alone.size(), 1u);
+        packs.SetLocal(folders);
+        assets.SyncOverlays();
+        EXPECT_EQ(distance(layersOf(true, false)[0].bones, alone[0].bones), 0)
+            << "the game's own body keeps its pose";
         for (const bool bedrock : {true, false}) {
             SCOPED_TRACE(bedrock ? "Bedrock" : "Java");
             choices.Set(pack, pack.settings[1], 2.0f);

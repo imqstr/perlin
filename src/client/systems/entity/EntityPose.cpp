@@ -661,7 +661,10 @@ namespace perlin::entity {
                 (rc->textures.empty() ? unnamed : rc->textures.front()).read(from.scope, scratch.textureName);
             const auto textureId = choose(from.def.textures, texture);
             const std::string& texKey = textureId == from.def.textures.end() ? texture : textureId->first;
-            if (geoId == from.def.geometries.end() || (&from.def == extras && geoId->first == "default"))
+            if (geoId == from.def.geometries.end())
+                return;
+            // The body and the cape are drawn already.
+            if (&from.def == extras && (geoId->first == "default" || texKey == "default" || texKey == "cape"))
                 return;
             const attachable::Geometry* geometry = e.isPlayer && geoId->first == "default" && playerGeometry
                                                        ? playerGeometry
@@ -948,12 +951,12 @@ namespace perlin::entity {
                                   const glm::mat4& wrist, bool left) {
                 if (name.empty() || !headTexture.empty())
                     return;
-                // A pack can bring its own model for an item of the game.
-                const bool fromPack = [&] {
+                // A pack can bring its own model for an item of the game that needs no pose of its own.
+                const HeldUse use = HeldUseOf(name);
+                const bool fromPack = use == HeldUse::None && [&] {
                     std::lock_guard lock(itemMutex);
                     return itemRenderer->HasPackModel(name);
                 }();
-                const HeldUse use = HeldUseOf(name);
                 if ((javaLook && (use == HeldUse::Bow || use == HeldUse::Crossbow)) ||
                     (!fromPack && ((nativePlayerActor && bedrock::DrawnFromHand(name)) ||
                                    (classicRig && name.starts_with("minecraft:")))))

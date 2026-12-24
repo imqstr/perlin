@@ -601,6 +601,9 @@ namespace perlin::entity {
                                     geometry.id.starts_with("geometry.humanoid.armor.")))
                 rig.geometries.try_emplace(geometry.id, geometry);
         });
+        for (const auto& [id, geometry] : rig.geometries)
+            for (const auto& bone : geometry.bones)
+                rig.bones.insert(bone.name);
         for (const auto& [alias, name] : rig.definition.materials)
             rig.materials.try_emplace(name, materialLibrary.Find(name));
         rig.materials.try_emplace("entity_alphatest", materialLibrary.Find("entity_alphatest"));
@@ -613,14 +616,11 @@ namespace perlin::entity {
             return;
         const ClientEntityDef& own = nativePlayerRig->definition;
         ClientEntityDef extras = player->second;
-        std::erase_if(extras.animate, [&](const ClientEntityDef::Animate& entry) {
-            return std::ranges::contains(own.animate, entry.name, &ClientEntityDef::Animate::name);
-        });
         std::erase_if(extras.renderControllers, [&](const ClientEntityDef::Controller& entry) {
             return entry.id == "controller.render.perlin_implicit_default" ||
                    std::ranges::contains(own.renderControllers, entry.id, &ClientEntityDef::Controller::id);
         });
-        if (!extras.animate.empty() || !extras.renderControllers.empty())
+        if (!extras.renderControllers.empty())
             playerExtras = std::move(extras);
     }
 
