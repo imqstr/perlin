@@ -108,8 +108,7 @@ namespace perlin {
             std::string styles;
             for (const auto& [key, letter] :
                  {std::pair<const char*, char>{"bold", 'l'}, {"italic", 'o'}, {"obfuscated", 'k'}})
-                if (const json::Value* flag = node.Find(key);
-                    flag && flag->IsBool() && flag->BoolOr())
+                if (const json::Value* flag = node.Find(key); flag && flag->IsBool() && flag->BoolOr())
                     styles += std::string("\xC2\xA7") + letter;
             const bool formatted = !code.empty() || !styles.empty();
             if (formatted)
@@ -163,11 +162,10 @@ namespace perlin {
             src.open = true;
             const mz_uint count = mz_zip_reader_get_num_files(&src.archive);
             size_t bestDepth = std::string::npos;
+            std::string file;
             for (mz_uint i = 0; i < count; i++) {
-                mz_zip_archive_file_stat st;
-                if (!mz_zip_reader_file_stat(&src.archive, i, &st))
+                if (!ZipFileName(src.archive, i, file))
                     continue;
-                std::string file = st.m_filename;
                 std::replace(file.begin(), file.end(), '\\', '/');
                 const std::string lower = str::Lower(file);
                 for (const char* marker : {"manifest.json", "pack.mcmeta", "pack.json"}) {

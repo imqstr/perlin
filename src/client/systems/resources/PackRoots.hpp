@@ -13,24 +13,32 @@ namespace perlin::packroots {
         bool java = false;
     };
 
-    inline std::string Normalize(std::string path) {
+    // False for a path that no pack may use.
+    inline bool Normalize(std::string& path) {
         std::replace(path.begin(), path.end(), '\\', '/');
         while (path.starts_with("./"))
             path.erase(0, 2);
         if (path.empty() || path.front() == '/' || path.find(':') != std::string::npos ||
             path.find('\0') != std::string::npos)
-            return {};
+            return false;
         for (size_t at = 0; at < path.size();) {
             const size_t slash = path.find('/', at);
             const auto part =
                 std::string_view(path).substr(at, slash == std::string::npos ? slash : slash - at);
             if (part.empty() || part == "." || part == ".." || part == "__MACOSX")
-                return {};
+                return false;
             if (slash == std::string::npos)
                 break;
             at = slash + 1;
         }
-        return path;
+        return true;
+    }
+
+    // Writes into a string that a loop uses again.
+    inline void LowerInto(std::string& out, std::string_view text) {
+        out.assign(text);
+        for (char& c : out)
+            c = str::AsciiLower(c);
     }
 
     inline bool IsNative(std::string_view path) {
@@ -61,21 +69,23 @@ namespace perlin::packroots {
     // Use exactly the same root policy for archives and directories.
     inline std::vector<Root> Discover(const std::vector<std::string>& files) {
         struct Candidate {
-            std::string base;
+            std::string base, lower;
             bool native = false, java = false, uidx = false, marker = false;
         };
         std::vector<Candidate> candidates;
-        const auto candidate = [&](const std::string& base) -> Candidate& {
+        std::string path, lower;
+        const auto candidate = [&](size_t length) -> Candidate& {
+            const auto base = std::string_view(lower).substr(0, length);
             for (auto& c : candidates)
-                if (str::Lower(c.base) == str::Lower(base))
+                if (c.lower == base)
                     return c;
-            return candidates.emplace_back(Candidate{base});
+            return candidates.emplace_back(Candidate{path.substr(0, length), std::string(base)});
         };
         for (const auto& raw : files) {
-            const auto path = Normalize(raw);
-            if (path.empty())
+            path = raw;
+            if (!Normalize(path))
                 continue;
-            const std::string lower = str::Lower(path);
+            LowerInto(lower, path);
             size_t at = 0;
             for (int depth = 0; depth <= 2; ++depth) {
                 const auto rest = std::string_view(lower).substr(at);
@@ -84,21 +94,21 @@ namespace perlin::packroots {
                     rest.starts_with("assets/minecraft/mcpatcher/") ||
                     rest.starts_with("assets/minecraft/font/") ||
                     rest.starts_with("assets/minecraft/sounds/") || rest == "assets/minecraft/sounds.json") {
-                    candidate(path.substr(0, at)).java = true;
+                    candidate(at).java = true;
                     break;
                 }
                 if (rest.starts_with("assets/uidx/textures/")) {
-                    candidate(path.substr(0, at)).uidx = true;
+                    candidate(at).uidx = true;
                     break;
                 }
                 if (rest.starts_with("assets/"))
                     break; // not a Bedrock wrapper
                 if (IsNative(rest)) {
-                    candidate(path.substr(0, at)).native = true;
+                    candidate(at).native = true;
                     break;
                 }
                 if (rest == "manifest.json" || rest == "pack.mcmeta" || rest == "pack.json") {
-                    candidate(path.substr(0, at)).marker = true;
+                    candidate(at).marker = true;
                     break;
                 }
                 const size_t slash = lower.find('/', at);
@@ -125,10 +135,13 @@ namespace perlin::packroots {
             roots.push_back({best->base, false});
         // Preserve the namespace's original spelling on case-sensitive filesystems.
         const auto addJava = [&](const char* suffix) {
-            const std::string prefix = str::Lower(best->base + suffix);
+            const std::string prefix = best->lower + suffix;
             for (const auto& raw : files) {
-                const auto path = Normalize(raw);
-                if (str::Lower(path).starts_with(prefix)) {
+                path = raw;
+                if (!Normalize(path))
+                    continue;
+                LowerInto(lower, path);
+                if (lower.starts_with(prefix)) {
                     roots.push_back({path.substr(0, prefix.size()), true});
                     return;
                 }
