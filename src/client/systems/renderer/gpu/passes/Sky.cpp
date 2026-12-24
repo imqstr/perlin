@@ -74,6 +74,8 @@ namespace perlin {
     namespace {
         constexpr float kHalfPi = 1.57079632679489661923f;
         constexpr conduit::color_mask kRgbA = conduit::color_mask::all;
+        // Six quads, the first ones of the star indices.
+        constexpr uint32_t kBoxIndices = 36;
     }
     namespace {
         Texture HalfSize(const Texture& in) {
@@ -261,10 +263,8 @@ namespace perlin {
             s.dstColor = conduit::blend_factor::inv_src_alpha;
             s.srcAlpha = conduit::blend_factor::one;
             s.dstAlpha = conduit::blend_factor::zero;
-            const Source quad{quadIdx, 0};
-            for (int face = 0; face < 6; face++)
-                Submit(View::World, s, {endSkyBox, static_cast<uint64_t>(face) * 4 * sizeof(TextureVertex)},
-                       &quad, conduit::index_type::u16, 0, 6);
+            const Source quads{starIdx, 0};
+            Submit(View::World, s, {endSkyBox, 0}, &quads, conduit::index_type::u16, 0, kBoxIndices);
         }
         if (frame.sky.customCount > 0) {
 
