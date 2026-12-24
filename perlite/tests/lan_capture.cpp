@@ -34,7 +34,6 @@
 #include <type_traits>
 #include <variant>
 
-using namespace perlin::server;
 using perlin::BatchCodec;
 namespace proto = perlin::proto;
 namespace net = perlin::net;
