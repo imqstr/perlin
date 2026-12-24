@@ -158,6 +158,7 @@ namespace perlin::attachable {
                                     float width, float height, float depth);
 
     glm::mat4 EulerZYX(const glm::vec3& degrees);
+    glm::vec3 AnglesZYX(const glm::mat3& rotation);
 
     bool BoneWorld(const Geometry& geometry, const Pose& pose, const std::string& lowerName, glm::mat4& world,
                    glm::vec3& pivot);

@@ -8,12 +8,14 @@
 #include <cmath>
 #include <glm/vec3.hpp>
 #include <numbers>
+#include <optional>
 
 namespace perlin::emotes {
     struct Playback {
         using Time = SimClock::clock::time_point;
         Id id = Id::None;
         Time started{};
+        std::optional<Time> stopped;
 
         float Seconds(Time now) const {
             return std::chrono::duration<float>(now - started).count();
@@ -21,7 +23,13 @@ namespace perlin::emotes {
 
         bool Active(Time now) const {
             const auto* clip = Find(id);
-            return clip && now >= started && now - started < std::chrono::milliseconds(clip->ticks * 50);
+            return clip && now >= started && now - started < std::chrono::milliseconds(clip->ticks * 50) &&
+                   Remaining(now) > 0;
+        }
+
+        // A stopped emote fades for a tenth of a second.
+        float Remaining(Time now) const {
+            return stopped ? 1 - std::chrono::duration<float>(now - *stopped).count() / 0.1f : 1.0f;
         }
 
         bool Start(Id next, Time now) {
@@ -29,7 +37,14 @@ namespace perlin::emotes {
                 return false;
             id = next;
             started = now;
+            stopped.reset();
             return true;
+        }
+
+        // A tick that moves the player to a side ends the emote.
+        void Move(glm::dvec3 step, Time now) {
+            if (!stopped && Active(now) && std::max(std::abs(step.x), std::abs(step.z)) >= 0.02)
+                stopped = now;
         }
     };
 

@@ -108,6 +108,11 @@ namespace perlin {
     }
 
     void bedrock::GameSession::PlayEmote(emotes::Id id) {
+        const auto flags = Player().ActorFlags();
+        const bool swimming = (flags[0] & entity::flag::Swimming) != 0 ||
+                              (flags[1] & proto::FlagsMetadataFlags2::Crawling) != 0;
+        if (swimming || Movement().RidingUid() != 0)
+            return;
         if (CanPlayEmotes() && Entities().StartLocalEmote(id))
             bedrockPlayer.SendEmote(id);
     }

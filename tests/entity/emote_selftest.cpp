@@ -322,6 +322,48 @@ namespace {
     }
 }
 
+TEST(Emote, WalkingAndKnockbackEndIt) {
+    SimClock::EnterVirtual();
+    entity::EntityTracker tracker;
+    tracker.SetSelf(7, "self");
+    tracker.AddPlayer(8, 80, "remote", "Player", {}, 0, 0, 0, 0, "");
+    tracker.TickInterpolation();
+    entity::Entity local, remote;
+    const auto weights = [&] {
+        tracker.CopyLocalPresentation(local);
+        EXPECT_TRUE(tracker.Find(8, remote));
+        const auto now = SimClock::Now();
+        return std::pair{emotes::Sample(local.emote, now).weight, emotes::Sample(remote.emote, now).weight};
+    };
+    EXPECT_TRUE(tracker.StartLocalEmote(emotes::Id::Wave));
+    EXPECT_TRUE(tracker.StartRemoteEmote(8, emotes::Id::Wave));
+    SimClock::Advance(800);
+    tracker.Move(8, {0.015, 2.7, -0.015}, 0, 90, 90, false, entity::EntityTracker::MoveKind::Lerp);
+    tracker.TickInterpolation();
+    tracker.MoveLocalEmote({0.019, 0.4, -0.019});
+    SimClock::Advance(50);
+    EXPECT_EQ(weights(), std::pair(1.f, 1.f)) << "turning, jumping and small shifts keep the emote";
+    tracker.Move(8, {0.015, 2.7, 0.5}, 0, 90, 90, false, entity::EntityTracker::MoveKind::Lerp);
+    tracker.TickInterpolation();
+    tracker.MoveLocalEmote({-0.02, 0, 0});
+    float last = 1;
+    for (int step = 0; step < 24; ++step) {
+        const auto [own, other] = weights();
+        EXPECT_NEAR(own, std::max(0.f, 1 - step / 24.f), 0.001f);
+        EXPECT_NEAR(other, own, 0.001f);
+        EXPECT_LE(own, last);
+        last = own;
+        SimClock::Advance(100.0 / 24);
+    }
+    SimClock::Advance(1);
+    EXPECT_FALSE(local.emote.Active(SimClock::Now()));
+    EXPECT_TRUE(tracker.StartLocalEmote(emotes::Id::Wave)) << "a new emote starts from the beginning";
+    EXPECT_EQ(weights().first, 0);
+    SimClock::Advance(400);
+    EXPECT_EQ(weights().first, 1);
+    SimClock::ExitVirtual();
+}
+
 TEST(Emote, WheelLayout) {
     Layout(176, 136);
     Layout(436, 428);

@@ -645,7 +645,8 @@ namespace perlin::emotes {
         Pose pose;
         pose.wave = playback.id == Id::Wave;
         const float lift = pose.wave ? .32f : .22f;
-        pose.weight = Smooth(std::clamp(std::min(t, duration - t) / lift, 0.f, 1.f));
+        pose.weight = Smooth(std::clamp(std::min(t, duration - t) / lift, 0.f, 1.f)) *
+                      std::min(playback.Remaining(now), 1.f);
         const float phase = std::clamp((t - lift) / (duration - 2.f * lift), 0.f, 1.f);
         if (pose.wave) {
             const float sweep = std::cos(4.f * std::numbers::pi_v<float> * phase);

@@ -603,6 +603,26 @@ namespace perlin::entity::bedrock {
         return pose;
     }
 
+    void BlendEmote(attachable::Pose& pose, const emotes::Pose& emote) {
+        using attachable::EulerZYX;
+        auto& head = pose["head"];
+        if (head.entityRelativeRotation && !emote.wave) {
+            // The emote turns the head with the torso, starting from where the player looks.
+            const glm::mat3 torso(EulerZYX(pose["root"].rotation) * EulerZYX(pose["body"].rotation));
+            head.rotation = attachable::AnglesZYX(glm::transpose(torso) * glm::mat3(EulerZYX(head.rotation)));
+            head.entityRelativeRotation = false;
+        }
+        for (const char* arm : {"rightarm", "leftarm"}) {
+            // The swimming arms are authored with half-turns on Y and Z.
+            auto& angles = pose[arm].rotation;
+            if (std::abs(angles.y) > 90)
+                angles = {math::WrapDegrees(angles.x + 180), math::WrapDegrees(180 - angles.y),
+                          math::WrapDegrees(angles.z + 180)};
+        }
+        emote.Blend(pose["rightarm"].rotation, pose["leftarm"].rotation, head.rotation, pose["body"].rotation,
+                    pose["rightleg"].rotation, pose["leftleg"].rotation);
+    }
+
     float PlayerBodyYaw(float body, float facing, glm::vec2 movement, bool swinging) {
         float target = body;
         if (swinging)

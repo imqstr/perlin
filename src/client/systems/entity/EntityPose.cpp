@@ -104,10 +104,7 @@ namespace perlin::entity {
                 }
                 const glm::mat4 desired = lowered * local(name, c, rot, x.position);
                 const glm::mat4 fit = invNew * desired;
-                const float b = std::asin(std::clamp(-fit[0][2], -1.0f, 1.0f));
-                const float cc = std::atan2(fit[1][2], fit[2][2]);
-                const float a = std::atan2(fit[0][1], fit[0][0]);
-                const glm::vec3 euler(-glm::degrees(cc), glm::degrees(b), -glm::degrees(a));
+                const glm::vec3 euler = attachable::AnglesZYX(glm::mat3(fit));
                 x.rotation = euler - restOf(name);
                 const glm::mat3 r(attachable::EulerZYX(euler));
                 const glm::vec3 t(fit[3]);
@@ -555,7 +552,9 @@ namespace perlin::entity {
         // Emotes pose the head on the torso, so the look animation stops aiming it apart.
         if (!nativePlayer && gesture.weight > 0 && !gesture.wave)
             pose["head"].entityRelativeRotation = false;
-        if (!v.classicLimbs && gesture.weight > 0)
+        if (nativePlayer && gesture.weight > 0)
+            bedrock::BlendEmote(pose, gesture);
+        else if (!v.classicLimbs && gesture.weight > 0)
             gesture.Blend(pose["rightarm"].rotation, pose["leftarm"].rotation, pose["head"].rotation,
                           pose["body"].rotation, pose["rightleg"].rotation, pose["leftleg"].rotation);
         if (gesture.weight > 0 && gesture.rise != 0)

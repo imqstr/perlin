@@ -305,6 +305,95 @@ TEST_F(PlayerStates, WingsFollowTheirController) {
     }
 }
 
+namespace {
+    glm::mat3 headInWorld(const attachable::Pose& pose) {
+        const glm::mat3 own(attachable::EulerZYX(pose.at("head").rotation));
+        if (pose.at("head").entityRelativeRotation) {
+            return own;
+        }
+        return glm::mat3(local(pose, "root")) * glm::mat3(local(pose, "body")) * own;
+    }
+
+    float turn(const glm::mat3& a, const glm::mat3& b) {
+        float largest = 0;
+        for (int axis = 0; axis < 3; ++axis) {
+            largest = std::max(largest, glm::distance(a[axis], b[axis]));
+        }
+        return glm::degrees(2 * std::asin(std::min(largest / 2, 1.0f)));
+    }
+}
+
+TEST(PlayerEmotes, StartEndAndInterruptionAreSmooth) {
+    using namespace std::chrono;
+    // The largest turn of a bone between two samples, for a player who walks away at `walks` or never.
+    const auto fastest = [](const emotes::Clip& clip, uint64_t state, std::optional<int> walks) {
+        Player player;
+        player.e.flags = state;
+        player.advance(0.6);
+        emotes::Playback emote;
+        const emotes::Playback::Time start{seconds(100)};
+        EXPECT_TRUE(emote.Start(clip.id, start));
+        std::optional<attachable::Pose> before;
+        float largest = 0;
+        for (int frame = 0; frame < clip.ticks * 12 + 24; ++frame) {
+            player.advance(1.0 / 240);
+            const auto now = start + microseconds(frame * 1000000ll / 240);
+            if (frame == walks) {
+                emote.Move({0, 0, 0.1}, now);
+            }
+            auto pose = looks::PlayerPose(player.view, 0, false);
+            const auto gesture = emotes::Sample(emote, now);
+            if (gesture.weight > 0) {
+                looks::BlendEmote(pose, gesture);
+            }
+            if (before) {
+                largest = std::max(largest, turn(headInWorld(*before), headInWorld(pose)));
+                for (const char* bone : {"body", "leftarm", "rightarm", "leftleg", "rightleg"}) {
+                    largest = std::max(largest,
+                                       turn(glm::mat3(local(*before, bone)), glm::mat3(local(pose, bone))));
+                }
+            }
+            before = std::move(pose);
+        }
+        return largest;
+    };
+    for (const uint64_t state : {uint64_t{0}, uint64_t{flag::Sneaking}}) {
+        for (const auto& clip : emotes::kCatalog) {
+            const float own = fastest(clip, state, std::nullopt);
+            EXPECT_LT(own, 7) << clip.name;
+            // The fade crosses at most half a turn in a tenth of a second.
+            for (const int walks : {20, int(clip.ticks) * 5, int(clip.ticks) * 12 - 20}) {
+                EXPECT_LT(fastest(clip, state, walks), own + 7.5f) << clip.name << " left at " << walks;
+            }
+        }
+    }
+}
+
+TEST(PlayerEmotes, TheHeadFollowsTheTorso) {
+    Player player;
+    player.advance(0.1);
+    auto pose = looks::PlayerPose(player.view, 0, false);
+    emotes::Pose bow;
+    bow.weight = 1;
+    bow.body = {40, 0, 0};
+    looks::BlendEmote(pose, bow);
+    EXPECT_FALSE(pose.at("head").entityRelativeRotation);
+    EXPECT_LT(turn(headInWorld(pose), glm::mat3(attachable::EulerZYX({40, 0, 0}))), 0.01f);
+}
+
+TEST(PlayerEmotes, ASwimmerKeepsTheirPoseAsAnEmoteBegins) {
+    Player player;
+    player.e.SetFlag(flag::Swimming);
+    player.advance(0.6);
+    const auto pose = looks::PlayerPose(player.view, 0, false);
+    auto blended = pose;
+    emotes::Pose emote;
+    looks::BlendEmote(blended, emote);
+    for (const char* bone : bones) {
+        EXPECT_LT(turn(glm::mat3(local(pose, bone)), glm::mat3(local(blended, bone))), 0.05f) << bone;
+    }
+}
+
 TEST(PlayerSwimming, AlreadyLiesFlatWhenItComesIntoView) {
     Entity swimmer;
     looks::SwimBlend blend;

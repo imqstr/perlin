@@ -75,6 +75,8 @@ namespace perlin::entity::bedrock {
     attachable::Pose JavaPlayerPose(const QueryContext& context, float attack, bool leftHanded,
                                     bool offhandSwing = false);
 
+    void BlendEmote(attachable::Pose& pose, const emotes::Pose& emote);
+
     struct WalkSample {
         float distance = 0;
         float speed = 0;

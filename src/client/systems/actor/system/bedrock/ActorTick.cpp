@@ -1,5 +1,6 @@
 #include "client/systems/actor/system/bedrock/ActorTick.hpp"
 
+#include "client/systems/actor/system/bedrock/EmoteSystem.hpp"
 #include "client/systems/actor/system/bedrock/FallingSystem.hpp"
 #include "client/systems/actor/system/bedrock/ProjectileSystem.hpp"
 #include "client/systems/actor/system/shared/DroppedItemSystem.hpp"
@@ -10,11 +11,9 @@
 namespace perlin::entity {
     namespace {
         constexpr System systems[]{
-            system<startTick>,
-            system<squish>,
-            system<interpolate>,
-            system<moveDroppedItems>,
-            system<flyBedrockProjectiles>,
+            system<startTick>,        system<squish>,
+            system<interpolate>,      system<stopEmotesOnMovement>,
+            system<moveDroppedItems>, system<flyBedrockProjectiles>,
             system<fallBedrock>,
         };
     }

@@ -357,6 +357,7 @@ namespace perlin {
         rec.freezeRising = actors.get<movement::Freezing>(self).rising;
         if (actors.all_of<movement::JumpStarted>(self))
             ++jumpSerial;
+        session.Entities().MoveLocalEmote({state.x - previous.x, 0, state.z - previous.z});
         const double horizontalTravel = std::hypot(state.x - previous.x, state.z - previous.z);
         const double verticalTravel = state.y - previous.y;
         const double horizontalVelocity = attributes.speed > 0.0f ? std::hypot(state.vx, state.vz) : 0.0;

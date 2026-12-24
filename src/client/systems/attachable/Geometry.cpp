@@ -15,14 +15,16 @@ namespace perlin::attachable {
         glm::vec3 Vec3(const Json* v, glm::vec3 fallback = glm::vec3(0.0f)) {
             if (!v || !v->IsArray() || v->ArrayOrEmpty().size() < 3)
                 return fallback;
-            return {static_cast<float>(v->ArrayOrEmpty()[0].NumberOr(0)), static_cast<float>(v->ArrayOrEmpty()[1].NumberOr(0)),
+            return {static_cast<float>(v->ArrayOrEmpty()[0].NumberOr(0)),
+                    static_cast<float>(v->ArrayOrEmpty()[1].NumberOr(0)),
                     static_cast<float>(v->ArrayOrEmpty()[2].NumberOr(0))};
         }
 
         glm::vec2 Vec2(const Json* v) {
             if (!v || !v->IsArray() || v->ArrayOrEmpty().size() < 2)
                 return glm::vec2(0.0f);
-            return {static_cast<float>(v->ArrayOrEmpty()[0].NumberOr(0)), static_cast<float>(v->ArrayOrEmpty()[1].NumberOr(0))};
+            return {static_cast<float>(v->ArrayOrEmpty()[0].NumberOr(0)),
+                    static_cast<float>(v->ArrayOrEmpty()[1].NumberOr(0))};
         }
 
         void ParsePolyMesh(const Json& mesh, Bone& bone) {
@@ -97,7 +99,9 @@ namespace perlin::attachable {
                     emit(p, n, uv, count);
                 }
             } else if (polys->IsString()) {
-                const int group = polys->StringOrEmpty() == "quad_list" ? 4 : polys->StringOrEmpty() == "tri_list" ? 3 : 0;
+                const int group = polys->StringOrEmpty() == "quad_list"  ? 4
+                                  : polys->StringOrEmpty() == "tri_list" ? 3
+                                                                         : 0;
                 if (!group)
                     return;
                 for (size_t i = 0; i + group <= positions->size(); i += group) {
@@ -212,6 +216,13 @@ namespace perlin::attachable {
         if (d.x != 0.0f)
             m = glm::rotate(m, glm::radians(-d.x), glm::vec3(1, 0, 0));
         return m;
+    }
+
+    glm::vec3 AnglesZYX(const glm::mat3& m) {
+        const float y = std::asin(std::clamp(-m[0][2], -1.0f, 1.0f));
+        const float x = std::atan2(m[1][2], m[2][2]);
+        const float z = std::atan2(m[0][1], m[0][0]);
+        return {-glm::degrees(x), glm::degrees(y), -glm::degrees(z)};
     }
 
     void GeometryLibrary::Load(const std::string& text) {

@@ -70,13 +70,17 @@ namespace perlin::entity {
         return localEmote.Start(id, SimClock::Now());
     }
 
+    void EntityTracker::MoveLocalEmote(glm::dvec3 step) {
+        localEmote.Move(step, SimClock::Now());
+    }
+
     bool EntityTracker::StartRemoteEmote(uint64_t rid, emotes::Id id) {
         const auto actor = actors->find(rid);
         if (!rid || rid == selfRuntime || actor == entt::null ||
             actors->world.any_of<JavaMotion, Self, LocalOnly, Death>(actor))
             return false;
-        auto& e = actors->world.get<Actor>(actor);
-        return e.isPlayer && e.emote.Start(id, SimClock::Now());
+        return actors->world.get<Actor>(actor).isPlayer &&
+               actors->world.get_or_emplace<Emoting>(actor).emote.Start(id, SimClock::Now());
     }
 
     void EntityTracker::AttachSkin(Actor& e) {

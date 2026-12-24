@@ -2,6 +2,7 @@
 #include "client/systems/actor/SnapshotProperties.hpp"
 
 #include "client/systems/actor/BedrockRiderRotation.hpp"
+#include "client/systems/actor/component/bedrock/Emoting.hpp"
 #include "client/systems/actor/component/shared/CollisionBox.hpp"
 #include "client/systems/actor/component/shared/Fuse.hpp"
 #include "client/systems/actor/component/java/Motion.hpp"
@@ -196,7 +197,6 @@ namespace perlin::entity {
         SwingEffect swingHaste, swingConduit, swingFatigue;
         perlin::bedrock::SpearRecoil spearRecoil, offhandSpearRecoil;
         ServerAnimations serverAnimations;
-        emotes::Playback emote;
         bool isItem = false;
         bool sleeping = false, sleepExt = false, sleepPlayer = false;
         std::optional<glm::ivec3> bedPosition;
@@ -244,8 +244,8 @@ namespace perlin::entity {
     template <class... Components> struct ActorView : Components... {};
     // Every actor has the core.
     using ActorCore = ActorView<Transform, PreviousTransform, Velocity, MoveSerial, Actor>;
-    using ActorExtras =
-        ActorView<CollisionBox, JavaMotion, ProjectileView, Fuse, SquishView, Rowing, Properties, LocalOnly>;
+    using ActorExtras = ActorView<CollisionBox, JavaMotion, ProjectileView, Fuse, SquishView, Rowing,
+                                  Properties, LocalOnly, Emoting>;
 
     // One actor as rendering and gameplay read it.
     struct Entity : ActorCore, ActorExtras {
@@ -427,6 +427,7 @@ namespace perlin::entity {
         ServerAnimations LocalServerAnimations() const;
         void CopyLocalPresentation(Entity& self) const;
         bool StartLocalEmote(emotes::Id id);
+        void MoveLocalEmote(glm::dvec3 step);
         bool StartRemoteEmote(uint64_t rid, emotes::Id id);
         void SetProperty(uint64_t rid, const std::string& key, float value);
         void SetPropertyText(uint64_t rid, const std::string& key, const std::string& text);
