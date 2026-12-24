@@ -468,7 +468,7 @@ namespace perlin::http {
                 Log("http", "{} {}{} failed: {}", method, host, path.substr(0, path.find('?')), failed.error);
                 return failed;
             }
-            Response out{.status = res->status, .body = res->body};
+            Response out{.status = res->status, .body = std::move(res->body)};
             for (auto& [k, v] : res->headers) {
                 std::string key = k;
                 for (char& c : key)
