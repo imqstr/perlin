@@ -1,6 +1,7 @@
 #include "client/systems/audio/Pcm.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -102,7 +103,8 @@ namespace perlin::audio {
                             data + (f * static_cast<size_t>(channels) + static_cast<size_t>(c)) * kFrameBytes;
                         const uint32_t coefs = U32(frame), shifts = U32(frame + 4);
                         int32_t hist1 = S16(frame + 8), hist2 = S16(frame + 10);
-                        size_t written = f * kFrameSamples;
+                        std::array<int16_t, kFrameSamples> block;
+                        auto next = block.begin();
                         for (int i = 0; i < 8; i++) {
                             const int index = static_cast<int>((coefs >> (i * 4)) & 0xF) & 7;
                             const int shift = 22 - static_cast<int>((shifts >> (i * 4)) & 0xF);
@@ -116,13 +118,15 @@ namespace perlin::audio {
                                     s = std::clamp(s, -32768, 32767);
                                     hist2 = hist1;
                                     hist1 = s;
-                                    if (written < samples)
-                                        out.samples[written * static_cast<size_t>(channels) +
-                                                    static_cast<size_t>(c)] = static_cast<int16_t>(s);
-                                    written++;
+                                    *next++ = static_cast<int16_t>(s);
                                 }
                             }
                         }
+                        const size_t first = f * kFrameSamples;
+                        const size_t n = std::min<size_t>(kFrameSamples, samples - first);
+                        int16_t* target = &out.samples[first * static_cast<size_t>(channels)] + c;
+                        for (size_t i = 0; i < n; i++)
+                            target[i * static_cast<size_t>(channels)] = block[i];
                     }
                 return true;
             }
