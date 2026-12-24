@@ -248,13 +248,6 @@ namespace perlin::interaction {
                 }
                 return false;
             };
-            std::vector<entity::Entity> unridden;
-            const bool anyRider = selfUid != 0 && std::ranges::any_of(frameEntities, ridesSelf);
-            if (anyRider)
-                for (const entity::Entity& e : frameEntities)
-                    if (!ridesSelf(e))
-                        unridden.push_back(e);
-            const std::vector<entity::Entity>& aimEntities = anyRider ? unridden : frameEntities;
             const auto& aimedItem = player.Equipped().held();
             const bool bedrockSpear = !java && aimedItem.name.ends_with("_spear");
             double entityReach = EntityPickRange(creative);
@@ -269,7 +262,7 @@ namespace perlin::interaction {
             const auto& rules = live ? live->Rules() : session::bedrockRules;
             const glm::dvec3 look = AimDirection(f);
             aimHit = Raycast(
-                live ? live->NetLevel() : *previewLevel, blocks, aimEntities,
+                live ? live->NetLevel() : *previewLevel, blocks, frameEntities,
                 [&](const entity::Entity& e) {
                     const auto hb = entityRenderer.HitBox(e);
                     return glm::vec2(hb.first, hb.second);
@@ -278,7 +271,8 @@ namespace perlin::interaction {
                 java ? physics::java189::BlockReach(creative)
                      : PickRange(creative, static_cast<int>(input.ActiveDevice())),
                 entityReach, FluidAimFor(aimedItem.name), rules.pick,
-                live && !java ? player.PartialTick() : 1.0, tickAim ? tickAim->order : EntityOrder{});
+                live && !java ? player.PartialTick() : 1.0, tickAim ? tickAim->order : EntityOrder{},
+                selfUid != 0 ? EntityFilter(std::cref(ridesSelf)) : EntityFilter{});
 
             if (const auto face = heldbuild::BridgeFace(look);
                 face && !java && !spectator && aimHit.kind == AimHit::Kind::None && !aimedItem.Empty() &&

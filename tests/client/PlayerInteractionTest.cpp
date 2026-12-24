@@ -1275,6 +1275,35 @@ namespace perlin::test {
         palette.SetSequential(sequential);
     }
 
+    TEST(PlayerInteraction, TheRayGoesThroughIgnoredEntities) {
+        bedrock::GameSession session;
+        std::vector<entity::Entity> cows(2);
+        for (size_t i = 0; i < cows.size(); ++i) {
+            cows[i].runtimeId = i + 1;
+            cows[i].type = "minecraft:cow";
+            cows[i].pos = cows[i].prevPos = {1.5 + static_cast<double>(i), 64, 0.5};
+        }
+        const auto aim = [&](const EntityFilter& ignored) {
+            const auto hit = Raycast(
+                session.NetLevel(), nullptr, cows,
+                [](const entity::Entity&) {
+                    return glm::vec2(0.9f, 1.4f);
+                },
+                {0.5, 65, 0.5}, {1, 0, 0}, 5.7, 3.0, FluidAim::None, session::bedrockRules.pick, 1.0, {},
+                ignored);
+            return hit.kind == AimHit::Kind::Entity ? hit.entity : 0;
+        };
+        EXPECT_EQ(aim({}), 1u);
+        EXPECT_EQ(aim([](const entity::Entity& e) {
+                      return e.runtimeId == 1;
+                  }),
+                  2u);
+        EXPECT_EQ(aim([](const entity::Entity&) {
+                      return true;
+                  }),
+                  0u);
+    }
+
     TEST(PlayerInteraction, DroppingSwingsTheArm) {
         InteractionRig r;
         bedrock::GameSession session;

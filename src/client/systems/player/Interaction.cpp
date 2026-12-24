@@ -38,7 +38,8 @@ namespace perlin {
                       const std::vector<entity::Entity>& entities,
                       const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                       const glm::dvec3& look, double reach, double entityReach,
-                      const session::PickRules& rules, const EntityOrder& order) {
+                      const session::PickRules& rules, const EntityOrder& order,
+                      const EntityFilter& ignored) {
             using namespace physics::java189;
             static thread_local std::vector<physics::Box> boxes;
             const auto trace = TraceBlocks(
@@ -84,7 +85,7 @@ namespace perlin {
                 const glm::dvec3 d = e.pos - eye;
                 const double range = search + 8.0;
                 if (!e.isSelf && !e.isItem && !e.localOnly && !e.NoBox() && !e.spectator &&
-                    glm::dot(d, d) <= range * range && rules.entityMargin(e.type))
+                    glm::dot(d, d) <= range * range && rules.entityMargin(e.type) && !(ignored && ignored(e)))
                     candidates.push_back(&e);
             }
             if (order)
@@ -123,7 +124,8 @@ namespace perlin {
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                    const glm::dvec3& dirIn, double reach, double entityReach, FluidAim fluids,
-                   const session::PickRules& rules, double actorPartialTick, const EntityOrder& entityOrder) {
+                   const session::PickRules& rules, double actorPartialTick, const EntityOrder& entityOrder,
+                   const EntityFilter& ignored) {
         AimHit best;
         best.distance = rules.farEntityCoversBlock ? std::max(reach, entityReach) : reach;
         const double len = glm::length(dirIn);
@@ -134,7 +136,7 @@ namespace perlin {
         const LevelCollision world(level, blocks);
         if (rules.traces189)
             return aim189(world, level, entities, bounds, eye, dirIn, reach,
-                          entityReach >= 0.0 ? entityReach : reach, rules, entityOrder);
+                          entityReach >= 0.0 ? entityReach : reach, rules, entityOrder, ignored);
         glm::ivec3 cell(static_cast<int>(std::floor(eye.x)), static_cast<int>(std::floor(eye.y)),
                         static_cast<int>(std::floor(eye.z)));
         glm::ivec3 step(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1, dir.z > 0 ? 1 : -1);
@@ -231,7 +233,8 @@ namespace perlin {
             if (RayBox(eye, dir, lo, hi, limit, t, f) &&
                 (best.kind == AimHit::Kind::Entity
                      ? t < best.distance
-                     : (rules.entityNeedsLead ? targeting::EntityBeforeLimit(t, limit) : t < limit))) {
+                     : (rules.entityNeedsLead ? targeting::EntityBeforeLimit(t, limit) : t < limit)) &&
+                !(ignored && ignored(e))) {
                 best.kind = AimHit::Kind::Entity;
                 best.entity = e.runtimeId;
                 best.distance = t;

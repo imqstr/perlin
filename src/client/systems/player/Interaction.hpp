@@ -32,6 +32,8 @@ namespace perlin {
 
     // `entityOrder` tells whether the first entity comes before the second one. Only 1.8.9 needs it.
     using EntityOrder = std::function<bool(const entity::Entity&, const entity::Entity&)>;
+    // Whether the ray goes through an entity as if it were not there.
+    using EntityFilter = std::function<bool(const entity::Entity&)>;
 
     AimHit Raycast(const Level& level, const BlockLibrary* blocks,
                    const std::vector<entity::Entity>& entities,
@@ -39,5 +41,6 @@ namespace perlin {
                    const glm::dvec3& direction, double reach, double entityReach = -1.0,
                    FluidAim fluids = FluidAim::None,
                    const session::PickRules& rules = session::bedrockRules.pick,
-                   double actorPartialTick = 1.0, const EntityOrder& entityOrder = {});
+                   double actorPartialTick = 1.0, const EntityOrder& entityOrder = {},
+                   const EntityFilter& ignored = {});
 }
