@@ -105,7 +105,7 @@ namespace perlin::platform {
     void StartServices(const LaunchArgs& args, const std::string& dataDir) {
 #if defined(__ANDROID__)
         std::printf("[android] abi=%s pointer_bits=%zu wasm_runtime=%s\n", perlin::platform::kAndroidAbi,
-                    sizeof(void*) * 8, perlin::platform::kAndroidArm32 ? "wasm3" : "WasmEdge");
+                    sizeof(void*) * 8, perlin::platform::kAndroidArm32 ? "wasm3" : "Wasmtime");
         std::fflush(stdout);
 #endif
 #ifndef __EMSCRIPTEN__

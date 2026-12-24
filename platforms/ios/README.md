@@ -8,7 +8,7 @@ Perlin builds for iPhone and iPad (arm64, iOS 15+) from the same CMake project. 
 | Area        | iOS choice                                                                                   |
 |-------------|----------------------------------------------------------------------------------------------|
 | Graphics    | Metal (the same backend as macOS, drawing into SDL's `UIView` layer)                          |
-| Mods        | wasm3 interpreter (as on the web); WasmEdge cannot run where apps may not map executable pages |
+| Mods        | wasm3 interpreter (as on the web); a compiler cannot run where apps may not map executable pages |
 | Input       | Touch controls on by default (`PERLIN_MOBILE`), game controllers through SDL                   |
 | Data        | `Documents/` in the app sandbox, visible in the Files app (packs, worlds, mods, imports)       |
 | TLS         | `cacert.pem` shipped in the bundle (iOS has no trust store OpenSSL can read)                  |

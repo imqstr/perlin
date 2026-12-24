@@ -5,6 +5,7 @@
 #include "client/platform/web/WebLoop.hpp"
 #include "client/services/update/Updater.hpp"
 #include "client/systems/i18n/Lang.hpp"
+#include "client/systems/mods/NativeCode.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
 #include "client/systems/resources/AssetJobs.hpp"
 #include "client/systems/resources/BedrockSamples.hpp"
@@ -159,6 +160,7 @@ namespace perlin {
         auto& manager = mods::ModManager::Instance();
         manager.SetApproved(options.approvedMods);
         manager.SetDisabled(options.disabledMods);
+        mods::SetNativeCodeFolder(paths::DataDir() + "/mods/.compiled");
         manager.Start(paths::DataDir() + "/mods");
     }
 

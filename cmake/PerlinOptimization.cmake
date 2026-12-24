@@ -187,6 +187,8 @@ else()
     # OpenBSD and NetBSD need their native ELF identification notes at exec time.
     if(NOT APPLE AND NOT EMSCRIPTEN AND NOT PERLIN_NEW_BSD)
         target_link_options(Perlin PRIVATE "$<$<CONFIG:Release>:-Wl,--gc-sections;-Wl,--as-needed>")
+    elseif(APPLE AND NOT PERLIN_IOS)
+        target_link_options(Perlin PRIVATE "$<$<CONFIG:Release>:-Wl,-dead_strip>")
     endif()
 endif()
 

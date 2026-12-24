@@ -10,7 +10,7 @@ The release job waits for all three ABI jobs, as for other required platform bui
 | APK | Perlin.apk | Perlin-android-arm32.apk | Perlin-android-x64.apk |
 | Minimum SDK | 26 (Android 8.0) | 26 (Android 8.0) | 26 (Android 8.0) |
 | Renderer | Vulkan or OpenGL ES | OpenGL ES 3+ | Vulkan or OpenGL ES |
-| Plugin runtime | WasmEdge | wasm3 | WasmEdge |
+| Plugin runtime | Wasmtime | wasm3 | Wasmtime |
 | OpenSSL target | android-arm64 | android-arm | android-x86_64 |
 
 Install the APK matching the device's supported ABIs. All APKs have the same

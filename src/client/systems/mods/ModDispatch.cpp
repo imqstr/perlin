@@ -42,6 +42,10 @@ namespace perlin::mods {
             ctx.error = kRevoked;
             return false;
         }
+        if (!plugin.withGame && !ModManager::AwaitGame(plugin)) {
+            ctx.error = kRevoked;
+            return false;
+        }
         if (n != 5) {
             ctx.error = "perlin.call has the wrong signature";
             return false;
@@ -151,8 +155,20 @@ namespace perlin::mods {
         mod.exports = {};
     }
 
+    bool ModManager::AwaitGame(Plugin& mod) {
+        std::unique_lock lock(mod.job.mutex);
+        mod.job.prepared = true;
+        mod.job.finished.notify_all();
+        mod.job.wake.wait(lock, [&] {
+            return mod.job.attended || mod.job.kind == Plugin::Job::Kind::Quit;
+        });
+        mod.withGame = mod.job.attended;
+        return mod.withGame;
+    }
+
     void ModManager::WorkerLoad(Plugin& mod) {
         mod.job.error.clear();
+        mod.withGame = false;
         {
             std::lock_guard gateLock(mod.gate);
             mod.instance = std::make_unique<WasmInstance>();
@@ -162,6 +178,10 @@ namespace perlin::mods {
         std::string error;
         if (!mod.instance->Load(mod.wasm.data(), mod.wasm.size(), HostBridge::Imports(mod), error)) {
             mod.job.error = error;
+            return;
+        }
+        if (!mod.withGame && !AwaitGame(mod)) {
+            mod.job.error = kRevoked;
             return;
         }
         mod.exports = ProbeExports(*mod.instance);

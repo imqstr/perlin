@@ -13,6 +13,7 @@
 #include <iostream>
 #include <random>
 #include <set>
+#include <utility>
 #include "util/Log.hpp"
 #include "util/FileIo.hpp"
 #include "util/ZipFile.hpp"
@@ -27,6 +28,8 @@ namespace perlin::mods {
     using support::SafeRelative;
 
     namespace {
+        constexpr std::chrono::minutes kLongestCompile{2};
+
         struct FoundMod {
             std::string name, archive;
             fs::path wasm, root, manifest;
@@ -515,6 +518,11 @@ namespace perlin::mods {
         }
         SaveSettings(mod);
         mod.loaded = false;
+        if (std::exchange(mod.loadingSince, {})) {
+            std::lock_guard gateLock(mod.gate);
+            if (mod.instance)
+                mod.instance->Interrupt();
+        }
         if (mod.thread.joinable()) {
             if (mod.stuck) {
                 std::unique_lock lock(mod.job.mutex);
@@ -668,11 +676,30 @@ namespace perlin::mods {
         Spawn(mod);
         {
             std::lock_guard lock(mod.job.mutex);
-            mod.job.done = false;
+            mod.job.done = mod.job.prepared = mod.job.attended = false;
             mod.job.kind = Plugin::Job::Kind::Load;
         }
         mod.job.wake.notify_all();
+        mod.loadingSince = Clock::now();
+        FinishLoad(mod, std::chrono::milliseconds(200));
+    }
+
+    // Compiling a module can take seconds. The game goes on meanwhile and a later scan comes back.
+    void ModManager::FinishLoad(Plugin& mod, std::chrono::milliseconds patience) {
         std::unique_lock lock(mod.job.mutex);
+        if (!mod.job.finished.wait_for(lock, patience, [&] {
+                return mod.job.prepared || mod.job.done;
+            })) {
+            if (Clock::now() - *mod.loadingSince < kLongestCompile)
+                return;
+            lock.unlock();
+            mod.loadingSince.reset();
+            Revoke(mod, "unresponsive: the plugin did not start");
+            return;
+        }
+        mod.loadingSince.reset();
+        mod.job.attended = true;
+        mod.job.wake.notify_all();
         const bool finished = mod.job.finished.wait_for(lock, std::chrono::milliseconds(4000), [&] {
             return mod.job.done;
         });
@@ -845,6 +872,8 @@ namespace perlin::mods {
             const bool needLoad =
                 !mod->loaded && mod->error.empty() && !mod->stuck && !mod->thread.joinable();
             const bool reload = force || (changed && (autoReload || first || !mod->loaded));
+            if (!reload && mod->loadingSince)
+                FinishLoad(*mod, {});
             if (!reload && !needLoad)
                 return mod->loaded && !mod->stuck ? "" : "load failed";
             if (reload && !first)

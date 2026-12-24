@@ -6,10 +6,12 @@ How Perlin runs plugins. What a plugin can call, the manifest, the build steps a
 
 | Platforms | Engine |
 |-----------|--------|
-| Windows x64, Linux, macOS, Android | WasmEdge (wasm32 and wasm64 modules) |
-| Windows on ARM, FreeBSD, iOS, web | wasm3 (wasm32 modules only) |
+| Windows, Linux, macOS, 64-bit Android | Wasmtime, compiles to native code (wasm32 and wasm64 modules) |
+| 32-bit Android, BSD, Xbox, iOS, web | wasm3, an interpreter (wasm32 modules only) |
 
 Ship wasm32 modules if the plugin should run everywhere.
+
+Compiling a module takes from a fraction of a second to a few seconds. The game goes on meanwhile and the plugin stays in the `loading` state. The native code is then kept in `mods/.compiled`, named by the SHA-256 of the module, for the next start. Perlin keeps the 16 modules used last, checks each file before it runs it, and compiles again after an update of the engine or on another processor. Plugins cannot write to that folder.
 
 ## Lifecycle
 
@@ -21,7 +23,7 @@ A plugin is in exactly one of these states (`ModInfo::state`):
 |-------|---------|
 | `approval` | the manifest asks for a dangerous permission the user has not approved; nothing runs |
 | `disabled` | switched off by the user |
-| `loading` | module is being instantiated |
+| `loading` | module is being compiled or instantiated |
 | `running` | loaded and receiving events |
 | `unresponsive` | an event computed longer than its budget, an event or loading never finished; the instance was interrupted and its commands, key binds, layers and textures were dropped |
 | `error` | the module is invalid or `init` failed; `ModInfo::error` has the reason |

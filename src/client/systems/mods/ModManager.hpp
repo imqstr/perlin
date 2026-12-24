@@ -218,6 +218,8 @@ namespace perlin::mods {
         void RefreshWanted();
         void Scan();
         void Load(Plugin& mod);
+        void FinishLoad(Plugin& mod, std::chrono::milliseconds patience);
+        static bool AwaitGame(Plugin& mod);
         void Unload(Plugin& mod);
         void ReadMeta(Plugin& mod);
         std::string FindIcon(const Plugin& mod) const;

@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <miniz.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -202,26 +203,38 @@ namespace perlin::mods {
                         return entry;
                 return ModInfo{};
             };
+            const auto settle = [&] {
+                const auto loading = [&] {
+                    return std::ranges::any_of(independent.List(), [](const ModInfo& entry) {
+                        return entry.state == "loading";
+                    });
+                };
+                independent.Update();
+                for (int i = 0; i < 400 && loading(); i++) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    independent.Update();
+                }
+            };
             install("a_consumer", R"({"main":"mod.wasm","dependencies":{"z_library":">=1.2"}})");
             independent.SetDisabled({});
-            independent.Update();
+            settle();
             EXPECT_EQ(info("a_consumer").error, "dependency: missing z_library");
             EXPECT_EQ(info("a_consumer").loads, 0);
             install("z_library", R"({"main":"mod.wasm","version":"1.0"})");
             independent.ReloadAll();
-            independent.Update();
+            settle();
             EXPECT_EQ(info("a_consumer").error, "dependency: requires z_library >=1.2");
             install("z_library", R"({"main":"mod.wasm","version":"1.2.3"})");
             independent.ReloadAll();
-            independent.Update();
+            settle();
             EXPECT_EQ(info("z_library").state, "running");
             EXPECT_EQ(info("a_consumer").state, "running");
             EXPECT_EQ(info("a_consumer").loads, 1);
             independent.SetDisabled({"z_library"});
-            independent.Update();
+            settle();
             EXPECT_EQ(info("a_consumer").error, "dependency: missing z_library");
             independent.SetDisabled({});
-            independent.Update();
+            settle();
             EXPECT_EQ(info("a_consumer").state, "running");
             EXPECT_EQ(info("a_consumer").loads, 2);
 

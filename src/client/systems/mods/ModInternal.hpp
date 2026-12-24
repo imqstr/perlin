@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include "client/systems/mods/ModManager.hpp"
@@ -59,6 +60,7 @@ namespace perlin::mods {
         fs::file_time_type stamp = fs::file_time_type::min();
         uintmax_t size = 0;
         bool enabled = true;
+        std::optional<Clock::time_point> loadingSince;
         std::string error;
         int loads = 0;
         ModInfo meta;
@@ -125,6 +127,8 @@ namespace perlin::mods {
             abi::Event event = abi::Event::Tick;
             std::vector<uint8_t> payload;
             bool done = false;
+            bool prepared = false; // the module may call the game once the game waits for it
+            bool attended = false;
             std::deque<abi::AsyncWork> tasks;
             std::shared_ptr<const FrameSnapshot> snapshot;
             Clock::time_point deadline{};
@@ -134,6 +138,7 @@ namespace perlin::mods {
             std::string error;
         } job;
         std::vector<uint8_t> wasm;
+        bool withGame = false; // of the worker
         std::mutex gate;
 
         std::unique_ptr<WasmInstance> instance;

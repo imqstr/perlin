@@ -4,19 +4,19 @@ Every platform builds from the same CMake project and ships in the `nightly` rel
 
 | Platform | Package | Graphics | Mods | Singleplayer | Updates | CI job |
 |----------|---------|----------|------|--------------|---------|--------|
-| Windows x64 | `Perlin-windows-x64.zip` | D3D12, D3D11, Vulkan | WasmEdge | built in | self-installs | `windows-x64` |
-| Windows on ARM | `Perlin-windows-arm64.zip` | D3D12, D3D11, Vulkan | wasm3 | built in | self-installs | `windows-arm64` (cross-compiled) |
-| Linux x64 / arm64 | `Perlin-linux-*.zip`, `Perlin-linux-*.AppImage` | Vulkan | WasmEdge | built in | self-installs (AppImage replaces itself) | `linux-x64`, `linux-arm64` |
-| Flatpak (x64) | `Perlin.flatpak` | Vulkan | WasmEdge | built in | downloads, desktop software center | `flatpak-x64` |
-| SteamOS / Steam Deck | AppImage or Flatpak | Vulkan | WasmEdge | built in | as above | — |
+| Windows x64 | `Perlin-windows-x64.zip` | D3D12, D3D11, Vulkan | Wasmtime | built in | self-installs | `windows-x64` |
+| Windows on ARM | `Perlin-windows-arm64.zip` | D3D12, D3D11, Vulkan | Wasmtime | built in | self-installs | `windows-arm64` (cross-compiled) |
+| Linux x64 / arm64 | `Perlin-linux-*.zip`, `Perlin-linux-*.AppImage` | Vulkan | Wasmtime | built in | self-installs (AppImage replaces itself) | `linux-x64`, `linux-arm64` |
+| Flatpak (x64) | `Perlin.flatpak` | Vulkan | Wasmtime | built in | downloads, desktop software center | `flatpak-x64` |
+| SteamOS / Steam Deck | AppImage or Flatpak | Vulkan | Wasmtime | built in | as above | — |
 | OpenBSD 7.9 x64 (experimental) | `Perlin-openbsd-x64.zip` | Vulkan/GLES if supported by the driver | wasm3 | configured | manual | `openbsd-x64` |
 | NetBSD 10.2 x64 (experimental) | `Perlin-netbsd-x64.zip` | Vulkan/GLES if supported by the driver | wasm3 | configured | manual | `netbsd-x64` |
 | FreeBSD x64 | `Perlin-freebsd-x64.zip` | Vulkan | wasm3 | built in | self-installs | `freebsd-x64` |
-| macOS 12+ (Apple silicon, Intel) | `Perlin-macos-*.zip` | Metal | WasmEdge | built in | self-installs | `macos-arm64`, `macos-x64` |
+| macOS 12+ (Apple silicon, Intel) | `Perlin-macos-*.zip` | Metal | Wasmtime | built in | self-installs | `macos-arm64`, `macos-x64` |
 | iOS / iPadOS 15+ | `Perlin.ipa` | Metal | wasm3 | built in | AltStore / SideStore source | `ios` |
-| Android 8+ ARM64 phones and tablets | `Perlin.apk` | Vulkan, GLES | WasmEdge | built in | downloads, system installer | `android-arm64` |
+| Android 8+ ARM64 phones and tablets | `Perlin.apk` | Vulkan, GLES | Wasmtime | built in | downloads, system installer | `android-arm64` |
 | Android 8+ ARMv7 phones and tablets (initial support) | `Perlin-android-arm32.apk` | GLES 3+ | wasm3 | configured, device test pending | ABI-specific installer | `android-arm32` |
-| Android 8+ x86_64 (initial support) | `Perlin-android-x64.apk` | Vulkan, GLES | WasmEdge | configured, device test pending | ABI-specific installer | `android-x64` |
+| Android 8+ x86_64 (initial support) | `Perlin-android-x64.apk` | Vulkan, GLES | Wasmtime | configured, device test pending | ABI-specific installer | `android-x64` |
 | Android TV, Google TV, Fire TV | APK matching device ABI | Vulkan on 64-bit, GLES | ABI-specific | as Android | as Android | Android matrix |
 | Chromebooks (Android apps; native ABI) | APK matching device ABI | Vulkan on 64-bit, GLES | ABI-specific | as Android | as Android | Android matrix |
 | Web (any WebGPU browser) | `Perlin-web.zip`, GitHub Pages | WebGPU | wasm3 | built in | reload | `web` |
