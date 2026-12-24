@@ -454,7 +454,7 @@ namespace perlin {
                 want[KeyBack] = ny > 0.38f;
                 want[KeyLeft] = nx < -0.38f;
                 want[KeyRight] = nx > 0.38f;
-                if (len >= kSprintZone && ny < -0.5f)
+                if (state.autoSprint && len >= kSprintZone && ny < -0.5f)
                     stickSprint = true;
                 want[KeySprint] = stickSprint && want[KeyForward];
             }

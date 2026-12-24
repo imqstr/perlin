@@ -122,6 +122,13 @@ namespace perlin::screen {
                                           dpad = !dpad;
                                   }});
             }
+            {
+                bool& as = services.options.touchAutoSprint;
+                m.rows.push_back({"Auto Sprint", as ? "ON" : "OFF", -1.0f, [&as](float, bool click) {
+                                      if (click)
+                                          as = !as;
+                                  }});
+            }
             if (services.options.touchInteraction != 1) {
                 m.Toggle("Touch Circle", services.options.touchCircle);
                 m.Slider("Touch Circle Size", Percent(services.options.touchCircleSize),

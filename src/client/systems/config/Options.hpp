@@ -190,6 +190,7 @@ namespace perlin {
         float touchScale = 1.0f;
         float touchOpacity = 0.85f;
         bool touchDpad = true;
+        bool touchAutoSprint = true;
         int touchInteraction = 0;
         float touchCircleSize = 1.0f;
         float touchHoldDelay = 0.3f;
