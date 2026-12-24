@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -39,7 +40,7 @@ namespace perlin {
 
     public:
         bool Load(const std::string& path);
-        bool LoadFromMemory(const std::string& bytes);
+        bool LoadFromMemory(std::string_view bytes);
         bool Loaded() const {
             return loaded;
         }

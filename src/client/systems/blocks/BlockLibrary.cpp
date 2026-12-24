@@ -867,9 +867,11 @@ namespace perlin {
     void BlockLibrary::LoadBlockModels(const std::string& perlinPackDir, const std::string& vanillaRpRoot) {
         if (!modelsTried) {
             modelsTried = true;
-            std::string bundled;
-            if (!models.Load(perlinPackDir + "/block_models.bin") &&
-                !(resources::Read(resources::path::kBlockModels, bundled) && models.LoadFromMemory(bundled)))
+            if (!models.Load(perlinPackDir + "/block_models.bin"))
+                resources::Use(resources::path::kBlockModels, [this](std::string_view bundled) {
+                    models.LoadFromMemory(bundled);
+                });
+            if (!models.Loaded())
                 Log("models", "block_models.bin not found; using hand-built block shapes");
         }
         if (!models.Loaded())
