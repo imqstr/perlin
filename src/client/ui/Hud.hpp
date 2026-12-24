@@ -131,6 +131,7 @@ namespace perlin::ui {
         std::unique_ptr<Node> crosshairTree;
         SceneEmitter cursorEmitter;
         bool cursorStale = true;
+        void RecordCursorRect() const;
         // Packs move the crosshair from its own screen into the HUD, or leave it out to draw another.
         std::optional<glm::vec2> screenCursor, hudCursor;
         HudState state;

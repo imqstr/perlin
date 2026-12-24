@@ -85,3 +85,31 @@ TEST_F(HudOverlaysTest, SurviveAnOrderOfTheRoot) {
     EXPECT_EQ(drawn(), kOverlays);
     EXPECT_TRUE(restored);
 }
+
+TEST(HudElementRects, CoverWhatAnElementDraws) {
+    HudState state;
+    state.guiW = 427;
+    state.guiH = 240;
+    state.health = state.displayHealth = state.maxHealth = 20;
+    UiServices services;
+    SceneEmitter emitter;
+    RegisterHudRenderers(emitter, state, services);
+    // The game gives this control a size of one pixel.
+    LNode hearts;
+    hearts.type = "custom";
+    hearts.ax = hearts.x = 122;
+    hearts.ay = hearts.y = 200;
+    hearts.w = hearts.h = 1;
+    hearts.p.Set("renderer", perlin::json::Value(std::string("heart_renderer")));
+
+    ClearHudElementRects();
+    EXPECT_FALSE(HudElementRect("heart_renderer").valid) << "nothing is drawn yet";
+    emitter.Emit(hearts, state.guiW, state.guiH);
+    const auto rect = HudElementRect("heart_renderer");
+    EXPECT_TRUE(rect.valid);
+    EXPECT_EQ(rect.x, 122);
+    EXPECT_EQ(rect.w, 81) << "ten hearts of nine pixels, eight pixels apart";
+    EXPECT_GE(rect.h, 9);
+    ClearHudElementRects();
+    EXPECT_FALSE(HudElementRect("heart_renderer").valid) << "a hidden element does not keep its place";
+}

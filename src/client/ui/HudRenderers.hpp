@@ -36,8 +36,10 @@ namespace perlin::ui {
         bool valid = false;
     };
     HudControlRect& HudPlayerRect();
-    void RecordHudElementRect(std::string_view renderer, float x, float y, float w, float h, bool visible);
-    bool GetHudElementRect(std::string_view renderer, HudControlRect& out);
+    // Where the elements of the HUD were drawn last. An element that was not drawn has no valid rectangle.
+    void ClearHudElementRects();
+    void RecordHudElementRect(std::string_view renderer, const SceneBounds& drawn);
+    HudControlRect HudElementRect(std::string_view renderer);
 
     uint64_t HudFilterVersion();
     void BumpHudFilter();

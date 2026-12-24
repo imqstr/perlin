@@ -101,23 +101,19 @@ namespace perlin {
 
 #if PERLIN_API_REVISION >= 11
         scope.Handle<Op::HudLayoutGet>([this](CallContext&) {
+            // The HUD of the client has no safe area, so its corner stays at zero.
             abi::HudLayout out;
-            out.guiWidth = modGuiW;
-            out.guiHeight = modGuiH;
-            out.safeX = 0.0f;
-            out.safeY = 0.0f;
-            out.anchors.reserve(std::size(kHudRenderers));
+            out.guiWidth = static_cast<float>(modGuiW);
+            out.guiHeight = static_cast<float>(modGuiH);
+            out.safeX = out.safeY = 0;
             for (size_t i = 0; i < std::size(kHudRenderers); ++i) {
-                ui::HudControlRect rect;
-                ui::GetHudElementRect(kHudRenderers[i], rect);
-                abi::HudAnchor anchor;
-                anchor.element = static_cast<abi::HudElement>(i);
-                anchor.visible = rect.valid;
-                anchor.x = rect.x;
-                anchor.y = rect.y;
-                anchor.width = rect.w;
-                anchor.height = rect.h;
-                out.anchors.push_back(anchor);
+                const auto rect = ui::HudElementRect(kHudRenderers[i]);
+                out.anchors.push_back({.element = static_cast<abi::HudElement>(i),
+                                       .visible = rect.valid,
+                                       .x = rect.x,
+                                       .y = rect.y,
+                                       .width = rect.w,
+                                       .height = rect.h});
             }
             return out;
         });

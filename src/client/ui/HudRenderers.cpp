@@ -3,7 +3,6 @@
 #include "client/ui/HudRenderers.hpp"
 #include "client/systems/text/WrapFormattedText.hpp"
 #include "client/ui/UiExpr.hpp"
-#include <mutex>
 #include "client/systems/hud/EffectData.hpp"
 #include "client/systems/text/McFont.hpp"
 
@@ -11,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <map>
 
 namespace perlin::ui {
     int JavaRandom::Next(int bits) {
@@ -858,16 +858,9 @@ namespace perlin::ui {
         const auto Reg = [&emitter](const char* name, std::function<void(const LNode&, SceneWriter&)> draw) {
             emitter.Register(name, [name, draw = std::move(draw)](const LNode& n, SceneWriter& w) {
                 float dx = 0, dy = 0;
-                if (!FilterHudElement(name, dx, dy)) {
-                    RecordHudElementRect(name, n.ax, n.ay, n.w, n.h, false);
+                if (!FilterHudElement(name, dx, dy))
                     return;
-                }
-                RecordHudElementRect(name, n.ax + dx, n.ay + dy, n.w, n.h, true);
-                if (dx == 0 && dy == 0) {
-                    draw(n, w);
-                    return;
-                }
-
+                w.TakeDrawn();
                 LNode& moved = const_cast<LNode&>(n);
                 moved.x += dx;
                 moved.ax += dx;
@@ -878,6 +871,7 @@ namespace perlin::ui {
                 moved.ax -= dx;
                 moved.y -= dy;
                 moved.ay -= dy;
+                RecordHudElementRect(name, w.TakeDrawn());
             });
         };
         Reg("heart_renderer", [s](const LNode& n, SceneWriter& w) {
@@ -969,28 +963,27 @@ namespace perlin::ui {
     }
 
     namespace {
-        std::mutex& HudRectsMutex() {
-            static std::mutex m;
-            return m;
-        }
-        std::unordered_map<std::string, HudControlRect>& HudRectsMap() {
-            static std::unordered_map<std::string, HudControlRect> rects;
-            return rects;
+        using ElementRects = std::map<std::string, SceneBounds, std::less<>>;
+        ElementRects& DrawnElements() {
+            static ElementRects drawn;
+            return drawn;
         }
     }
 
-    void RecordHudElementRect(std::string_view renderer, float x, float y, float w, float h, bool visible) {
-        std::lock_guard lock(HudRectsMutex());
-        HudRectsMap()[std::string(renderer)] = {x, y, w, h, visible};
+    void ClearHudElementRects() {
+        DrawnElements().clear();
     }
 
-    bool GetHudElementRect(std::string_view renderer, HudControlRect& out) {
-        std::lock_guard lock(HudRectsMutex());
-        auto& rects = HudRectsMap();
-        auto it = rects.find(std::string(renderer));
-        if (it == rects.end())
-            return false;
-        out = it->second;
-        return true;
+    void RecordHudElementRect(std::string_view renderer, const SceneBounds& drawn) {
+        DrawnElements()[std::string(renderer)].Add(drawn);
+    }
+
+    HudControlRect HudElementRect(std::string_view renderer) {
+        const auto& elements = DrawnElements();
+        const auto found = elements.find(renderer);
+        if (found == elements.end() || found->second.Empty())
+            return {};
+        const SceneBounds& at = found->second;
+        return {at.left, at.top, at.right - at.left, at.bottom - at.top, true};
     }
 }
