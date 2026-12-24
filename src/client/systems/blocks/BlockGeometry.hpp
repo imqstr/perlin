@@ -99,10 +99,12 @@ namespace perlin {
         struct Block {
             Components base;
             std::vector<std::pair<std::string, Components>> perms;
+            bool cut = false; // every part of its sheets has a tile
         };
 
         void LoadGeometries(const std::string& dir);
-        void CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const;
+        // False when a geometry or a tile is still missing.
+        bool CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const;
         static void ReadPolyMesh(json::View mesh, Bone& bone);
         std::vector<ModelQuad> Bake(const Geometry& g, const Components& c) const;
         const Geometry* ResolveGeometry(const std::string& identifier) const;

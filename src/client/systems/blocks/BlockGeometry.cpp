@@ -459,7 +459,7 @@ namespace perlin {
             }
             if (!any)
                 continue;
-            CutSheets(block, packRoot, fetch);
+            block.cut = CutSheets(block, packRoot, fetch);
             blocks[id] = std::move(block);
             found++;
         }
@@ -483,7 +483,8 @@ namespace perlin {
         }
     }
 
-    void BlockGeometry::CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const {
+    bool BlockGeometry::CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const {
+        bool complete = true;
         std::vector<const Geometry*> used;
         const auto add = [&](const Components& c) {
             if (!c.hasGeometry)
@@ -491,14 +492,16 @@ namespace perlin {
             auto git = geometries.find(c.geometry);
             if (git == geometries.end() && c.geometry.starts_with("minecraft:"))
                 git = geometries.find(c.geometry.substr(10));
-            if (git != geometries.end() && (git->second.tw > 16 || git->second.th > 16))
+            if (git == geometries.end())
+                complete = false;
+            else if (git->second.tw > 16 || git->second.th > 16)
                 used.push_back(&git->second);
         };
         add(block.base);
         for (const auto& [cond, c] : block.perms)
             add(c);
         if (used.empty())
-            return;
+            return complete;
         const auto cut = [&](Components& c) {
             if (c.paths.empty())
                 return;
@@ -528,18 +531,22 @@ namespace perlin {
                                           (cy + 1) * 16.0f / g->th);
                             if (const int tile = fetch(path->second + crop, root))
                                 c.cells[key] = tile;
+                            else
+                                complete = false;
                         }
                     }
         };
         cut(block.base);
         for (auto& [cond, c] : block.perms)
             cut(c);
+        return complete;
     }
 
     void BlockGeometry::CutCustomSheets(const std::string& root, const FetchFn& fetch) {
         std::unique_lock lock(mutex);
         for (auto& [name, block] : blocks)
-            CutSheets(block, root, fetch);
+            if (!block.cut)
+                block.cut = CutSheets(block, root, fetch);
         byId.clear();
     }
 
@@ -782,6 +789,8 @@ namespace perlin {
             if (std::ranges::find(loadedPacks, root) == loadedPacks.end()) {
                 loadedPacks.push_back(root);
                 LoadGeometries(root + "/models");
+                for (auto& [other, block] : blocks)
+                    block.cut = false;
             }
         }
         if (key != terrainKey) {
