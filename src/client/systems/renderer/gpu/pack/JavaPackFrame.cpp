@@ -213,6 +213,8 @@ namespace perlin::gpu {
         if (!toBackbuffer && !shadowPass) {
             for (size_t slot = 0; slot < p->attachments.size(); ++slot) {
                 Buffer& b = bufs[static_cast<size_t>(p->attachments[slot])];
+                if (b.alternateUse == AlternateUse::None && targets[slot] == b.tex[1])
+                    b.alternateUse = overwrites ? AlternateUse::Overwritten : AlternateUse::Visible;
                 if (b.pendingClear && targets[slot] == b.tex[1]) {
                     b.pendingClear = false;
                     if (overwrites)
@@ -263,11 +265,20 @@ namespace perlin::gpu {
             } else {
                 const auto flips = PackFlipMask<jshader::kMaxColorTex>(p->attachments, overrides);
                 for (size_t i = 0; i < flips.size(); ++i)
-                    if (flips[i] && bufs[i].used && !bufs[i].asImage)
-                        bufs[i].cur = 1 - bufs[i].cur;
+                    if (flips[i])
+                        FlipBuffer(i);
             }
         }
         return true;
+    }
+
+    void JavaPack::FlipBuffer(size_t index) {
+        Buffer& b = bufs[index];
+        if (!b.used || b.asImage)
+            return;
+        b.cur = 1 - b.cur;
+        if (b.alternateUse == AlternateUse::None)
+            b.alternateUse = AlternateUse::Visible;
     }
 
     bool JavaPack::RunChain(conduit::command_list& list, const char* base) {
@@ -282,8 +293,8 @@ namespace perlin::gpu {
                         std::swap(shadowColor[index], shadowColorAlt[index]);
                         shadowColorFlipped[index] = !shadowColorFlipped[index];
                     }
-                } else if (index < jshader::kMaxColorTex && bufs[index].used && !bufs[index].asImage) {
-                    bufs[index].cur = 1 - bufs[index].cur;
+                } else if (index < jshader::kMaxColorTex) {
+                    FlipBuffer(static_cast<size_t>(index));
                 }
             }
         const uint32_t res = static_cast<uint32_t>(config.shadowMapResolution);
@@ -659,8 +670,10 @@ namespace perlin::gpu {
         BucketPackDraws(queued, externalByKind);
         GpuMark(list, "clears");
         ClearImages(list, false);
-        for (Buffer& buffer : bufs)
+        for (Buffer& buffer : bufs) {
             buffer.cur = 0;
+            buffer.alternateUse = AlternateUse::None;
+        }
         ClearBuffers(list, params);
         resetPackHistory = false;
         const bool drawn = RunSetupOnce(list) && RecordScene(list, out);
@@ -695,14 +708,20 @@ namespace perlin::gpu {
             GpuTimesEnd(list);
             return false;
         }
-        // Preserve the last successful image in the physical main buffer.
+        // The next frame starts with the last image in the main texture. The alternate needs the same
+        // image too, unless its first use overwrites it.
         std::array<AttachmentCopy, jshader::kMaxColorTex + 2> history{};
         size_t count = 0;
         for (size_t i = 0; i < bufs.size(); ++i) {
-            const Buffer& b = bufs[i];
+            Buffer& b = bufs[i];
             if (!b.used || b.cur == 0 || config.color[i].clear)
                 continue;
-            history[count++] = {b.tex[1], b.tex[0]};
+            if (b.alternateUse == AlternateUse::Overwritten && !config.color[i].mipmap) {
+                std::swap(b.tex[0], b.tex[1]);
+                b.cur = 0;
+            } else {
+                history[count++] = {b.tex[1], b.tex[0]};
+            }
         }
         for (int i = 0; i < 2; ++i)
             if (shadowColorFlipped[i] && !config.shadowColorClear[i])

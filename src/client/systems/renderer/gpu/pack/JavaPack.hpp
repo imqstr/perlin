@@ -250,6 +250,8 @@ namespace perlin::gpu {
         }
 
     private:
+        // How the first use of the alternate texture in a frame treats its old contents.
+        enum class AlternateUse : uint8_t { None, Visible, Overwritten };
         struct Buffer {
             conduit::texture_handle tex[2];
             int cur = 0;
@@ -258,6 +260,7 @@ namespace perlin::gpu {
             bool needsAlternate = false;
             bool explicitFlip = false;
             bool pendingClear = false;
+            AlternateUse alternateUse = AlternateUse::None;
             std::array<float, 4> clearColor{};
             uint32_t w = 0, h = 0;
         };
@@ -495,6 +498,7 @@ namespace perlin::gpu {
         bool RunPass(conduit::command_list& list, const std::string& name, bool toBackbuffer,
                      const Output& out);
         bool RunChain(conduit::command_list& list, const char* base);
+        void FlipBuffer(size_t index);
         bool GeneratePackMips(conduit::command_list& list, conduit::texture_handle tex);
         bool PreparePassMips(conduit::command_list& list, const jshader::ProgramSource* source);
         void ClearBuffers(conduit::command_list& list, const FrameParams& params);
