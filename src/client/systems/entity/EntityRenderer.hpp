@@ -86,6 +86,10 @@ namespace perlin::entity {
             std::optional<ItemPhysics> itemPhysics;
             struct HurtColor {
                 float rgba[4] = {1.0f, 0.0f, 0.0f, 0.3f};
+                bool skin = true;
+                bool armor = true;
+                bool hasArmorColor = false;
+                float armorRgba[4] = {1.0f, 0.0f, 0.0f, 0.3f};
             };
             std::optional<HurtColor> hurtColorOverride;
             ThreadPool* frameWorkers = nullptr;
@@ -311,6 +315,7 @@ namespace perlin::entity {
             uint32_t maskRgb = 0xFFFFFF;
 
             bool body = true;
+            bool armor = false;
             bool glint = false;
         };
         std::vector<Layer> previewLayers;

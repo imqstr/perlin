@@ -1133,6 +1133,7 @@ namespace perlin::entity {
                 layer.skin = std::move(skin);
                 layer.bones = std::move(bones);
                 layer.body = false;
+                layer.armor = true;
                 layers.push_back(std::move(layer));
             }
         }
