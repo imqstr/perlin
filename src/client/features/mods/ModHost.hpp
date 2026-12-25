@@ -185,6 +185,9 @@ namespace perlin {
 #if PERLIN_API_REVISION >= 12
         std::optional<abi::ItemPhysicsData> ActiveItemPhysics() const;
 #endif
+#if PERLIN_API_REVISION >= 13
+        std::optional<abi::HurtColorData> ActiveHurtColor() const;
+#endif
 
         bool ModClientTime(double& worldTicks);
         bool ModClientWeather(float& rain, float& thunder);
@@ -288,6 +291,9 @@ namespace perlin {
             std::pair<TimePoint, abi::ScreenTintData> tint;
 #if PERLIN_API_REVISION >= 12
             std::pair<TimePoint, abi::ItemPhysicsData> itemPhysics;
+#endif
+#if PERLIN_API_REVISION >= 13
+            std::pair<TimePoint, abi::HurtColorData> hurtColor;
 #endif
             std::pair<TimePoint, abi::ClientTimeData> time;
             std::pair<TimePoint, abi::ClientWeatherData> weather;

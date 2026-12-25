@@ -522,6 +522,18 @@ namespace perlin::entity {
 
             const float* hurt =
                 fpModel ? (fp ? fp->armHurtColor : nullptr) : in.HurtColor(v.hurtTimer, layer.hurtColor);
+            if (!fpModel && in.hurtColorOverride && v.hurtTimer > 0.0f && in.damageTint) {
+                const bool isArmor = layer.armor;
+                const bool isBody = layer.body && !layer.armor;
+                // held items: !layer.body && !layer.armor -> leave vanilla
+                if (isArmor && in.hurtColorOverride->armor) {
+                    const float* c = in.hurtColorOverride->hasArmorColor ? in.hurtColorOverride->armorRgba
+                                                                         : in.hurtColorOverride->rgba;
+                    hurt = c[3] > 0.0f ? c : nullptr;
+                } else if (isBody && in.hurtColorOverride->skin) {
+                    hurt = in.hurtColorOverride->rgba[3] > 0.0f ? in.hurtColorOverride->rgba : nullptr;
+                }
+            }
             const float* overlay = layer.material.hurtTint && hurt               ? hurt
                                    : layer.hasFireColor && e.Has(flag::Onfire)   ? layer.fireColor
                                    : layer.hasOverlay && layer.overlay[3] > 0.0f ? layer.overlay

@@ -77,6 +77,16 @@ namespace perlin {
     }
 #endif
 
+#if PERLIN_API_REVISION >= 13
+    std::optional<abi::HurtColorData> ModHost::ActiveHurtColor() const {
+        std::lock_guard lock(modHooks.mutex);
+        const auto& [until, d] = modHooks.hurtColor;
+        if (Clock::now() >= until || !d.enabled)
+            return std::nullopt;
+        return d;
+    }
+#endif
+
     void ModHost::ApplyModFog(FogState& fog) {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, f] = modHooks.fog;

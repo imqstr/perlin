@@ -108,6 +108,27 @@ namespace perlin::worldview {
                 ip->spinSpeed, ip->motionInfluence, ip->airDrag, ip->wobble, ip->yOffset};
         }
 #endif
+#if PERLIN_API_REVISION >= 13
+        if (const auto hc = modHost.ActiveHurtColor()) {
+            const uint32_t c = hc->color;
+            const uint32_t ac = hc->armorColor;
+            entity::EntityRenderer::FrameIn::HurtColorOverride out;
+            out.rgba[0] = ((c >> 16) & 0xFF) / 255.0f;
+            out.rgba[1] = ((c >> 8) & 0xFF) / 255.0f;
+            out.rgba[2] = (c & 0xFF) / 255.0f;
+            out.rgba[3] = ((c >> 24) & 0xFF) / 255.0f;
+            out.skin = hc->skin;
+            out.armor = hc->armor;
+            out.hasArmorColor = ac != 0;
+            if (out.hasArmorColor) {
+                out.armorRgba[0] = ((ac >> 16) & 0xFF) / 255.0f;
+                out.armorRgba[1] = ((ac >> 8) & 0xFF) / 255.0f;
+                out.armorRgba[2] = (ac & 0xFF) / 255.0f;
+                out.armorRgba[3] = ((ac >> 24) & 0xFF) / 255.0f;
+            }
+            ein.hurtColorOverride = out;
+        }
+#endif
         ein.frameWorkers = f.frameWorkers;
         ein.bedrockAnimations = options.bedrockAnimations;
         ein.bedrockStyle = options.BedrockRendering();
