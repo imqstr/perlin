@@ -901,6 +901,95 @@ namespace {
         out.U8(0);
     }
 
+    TEST(Java1201, RegistryKeepsWhatItUnderstands) {
+        Writer packet;
+        const auto text = [&](std::string_view name, std::string_view value) {
+            packet.U8(8);
+            WriteNbtString(packet, name);
+            WriteNbtString(packet, value);
+        };
+        const auto number = [&](std::string_view name, int value) {
+            packet.U8(3);
+            WriteNbtString(packet, name);
+            packet.U32(static_cast<uint32_t>(value));
+        };
+        const auto open = [&](std::string_view name) {
+            packet.U8(10);
+            WriteNbtString(packet, name);
+        };
+        const auto registry = [&](std::string_view name, uint32_t entries) {
+            open(name);
+            packet.U8(9);
+            WriteNbtString(packet, "value");
+            packet.U8(10);
+            packet.U32(entries);
+        };
+
+        packet.Raw(Bytes{10, 0, 0});
+        registry("minecraft:dimension_type", 3);
+        for (const int height : {256, 512}) {
+            text("name", "example:hub");
+            open("element");
+            number("min_y", 0);
+            number("height", height);
+            packet.Raw(Bytes{0, 0});
+        }
+        text("name", "minecraft:the_nether");
+        open("element");
+        packet.Raw(Bytes{0, 0, 0});
+
+        registry("minecraft:worldgen/biome", 2);
+        text("name", "example:without_id");
+        packet.U8(0);
+        text("name", "minecraft:plains");
+        number("id", 1);
+        packet.Raw(Bytes{0, 0});
+
+        registry("minecraft:chat_type", 2);
+        number("id", 0);
+        open("element");
+        open("chat");
+        packet.Raw(Bytes{0, 0, 0});
+        number("id", 1);
+        open("element");
+        open("chat");
+        text("translation_key", "chat.type.text");
+        packet.U8(9);
+        WriteNbtString(packet, "parameters");
+        packet.U8(8);
+        packet.U32(2);
+        WriteNbtString(packet, "sender");
+        WriteNbtString(packet, "content");
+        packet.Raw(Bytes{0, 0, 0, 0, 0});
+
+        Reader in{packet.bytes};
+        v763::Dimensions dimensions;
+        v763::Biomes biomes;
+        v763::ChatTypes types;
+        ASSERT_TRUE(v763::Registry(in, dimensions, biomes, types));
+        EXPECT_FALSE(in.Remaining());
+        EXPECT_EQ(dimensions.at("example:hub").sections, 16) << "the first of two equal names counts";
+        EXPECT_EQ(dimensions.at("minecraft:the_nether").sections, 16) << "the size of the original";
+        EXPECT_EQ(biomes, (v763::Biomes{{1, "minecraft:plains"}}));
+        EXPECT_EQ(types.size(), 1);
+
+        Writer message;
+        message.String(R"({"text":"hello"})");
+        message.Var(0);
+        message.String(R"({"text":"Alice"})");
+        message.U8(0);
+        Reader chat{message.bytes};
+        RichChat line;
+        bool visible = false;
+        EXPECT_TRUE(v763::ReadChatLine(chat, types, std::nullopt, line, visible))
+            << "a type that was left out";
+        EXPECT_EQ(line.text, "hello");
+
+        packet.bytes.resize(packet.bytes.size() / 2);
+        Reader damaged{packet.bytes};
+        EXPECT_FALSE(v763::Registry(damaged, dimensions, biomes, types));
+    }
+
     TEST(Java1201, Sections) {
         Writer data;
         data.U16(1);

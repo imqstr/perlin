@@ -138,6 +138,7 @@ namespace perlin::java::v763 {
         }
     };
     using Dimensions = std::unordered_map<std::string, Dimension>;
+    Dimension VanillaDimension(std::string_view name);
     using Biomes = std::unordered_map<uint16_t, std::string>;
 
     enum class ChatParameter { Sender, Target, Content };
@@ -155,6 +156,7 @@ namespace perlin::java::v763 {
         std::unordered_map<std::string, std::string> materials;
     };
 
+    // False only when the data itself is damaged. Entries that make no sense are left out.
     bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes, ChatTypes& chatTypes,
                   TrimRegistry* trims = nullptr);
     bool ReadChatLine(Reader& in, const ChatTypes& chatTypes, std::optional<std::string_view> signedText,

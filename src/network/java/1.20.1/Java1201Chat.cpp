@@ -258,9 +258,6 @@ namespace perlin::java::v763 {
         ChatStyle written;
         const auto entry = chatTypes.find(id);
         if (entry == chatTypes.end()) {
-            if (!chatTypes.empty())
-                return false;
-
             if (signedText) {
                 line.text = "<";
                 AppendChat(sender, {}, written, line.text, 0, &line.actions);

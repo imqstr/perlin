@@ -415,57 +415,39 @@ namespace perlin::java::v763 {
         return registry ? registry->Find("value") : nullptr;
     }
 
-    static bool ReadChatTypes(const json::Value& root, ChatTypes& types) {
-        const auto* entries = RegistryEntries(root, "minecraft:chat_type");
-        if (!entries)
-            return true;
+    static std::optional<ChatType> ReadChatType(const json::Value& entry) {
+        const auto* element = entry.Find("element");
+        const auto* chat = element ? element->Find("chat") : nullptr;
+        const auto* key = chat ? chat->Find("translation_key") : nullptr;
+        const auto* parameters = chat ? chat->Find("parameters") : nullptr;
+        if (!key || !key->IsString() || !parameters || !parameters->IsArray())
+            return std::nullopt;
 
-        if (!entries->IsArray())
-            return false;
-
-        for (const auto& entry : entries->ArrayOrEmpty()) {
-            const auto* id = entry.Find("id");
-            const auto* element = entry.Find("element");
-            const auto* chat = element ? element->Find("chat") : nullptr;
-            if (!id || !chat)
-                return false;
-
-            const auto number = id->NumberOr(-1);
-            const auto* key = chat->Find("translation_key");
-            const auto* parameters = chat->Find("parameters");
-            if (number < 0 || number > INT32_MAX || std::trunc(number) != number || !key ||
-                !key->IsString() || !parameters || !parameters->IsArray())
-                return false;
-
-            ChatType type;
-            type.translation = key->StringOrEmpty();
-            for (const auto& parameter : parameters->ArrayOrEmpty()) {
-                if (parameter.StringOrEmpty() == "sender")
-                    type.parameters.push_back(ChatParameter::Sender);
-                else if (parameter.StringOrEmpty() == "target")
-                    type.parameters.push_back(ChatParameter::Target);
-                else if (parameter.StringOrEmpty() == "content")
-                    type.parameters.push_back(ChatParameter::Content);
-                else
-                    return false;
-            }
-
-            type.style = json::Value::MakeObject();
-            if (const auto* style = chat->Find("style")) {
-                if (const auto* color = style->Find("color"); color && color->IsString())
-                    type.style.Set("color", *color);
-
-                for (const auto name : {"bold", "italic", "underlined", "strikethrough", "obfuscated"}) {
-                    if (const auto* flag = style->Find(name))
-                        type.style.Set(name, json::Value(flag->NumberOr(0) != 0));
-                }
-            }
-
-            if (!types.emplace(static_cast<uint32_t>(number), std::move(type)).second)
-                return false;
+        ChatType type;
+        type.translation = key->StringOrEmpty();
+        for (const auto& parameter : parameters->ArrayOrEmpty()) {
+            if (parameter.StringOrEmpty() == "sender")
+                type.parameters.push_back(ChatParameter::Sender);
+            else if (parameter.StringOrEmpty() == "target")
+                type.parameters.push_back(ChatParameter::Target);
+            else if (parameter.StringOrEmpty() == "content")
+                type.parameters.push_back(ChatParameter::Content);
+            else
+                return std::nullopt;
         }
 
-        return true;
+        type.style = json::Value::MakeObject();
+        if (const auto* style = chat->Find("style")) {
+            if (const auto* color = style->Find("color"); color && color->IsString())
+                type.style.Set("color", *color);
+
+            for (const auto name : {"bold", "italic", "underlined", "strikethrough", "obfuscated"}) {
+                if (const auto* flag = style->Find(name))
+                    type.style.Set(name, json::Value(flag->NumberOr(0) != 0));
+            }
+        }
+
+        return type;
     }
 
     static void ReadTrimEntries(const json::Value& root, const char* registry, const char* field,
@@ -483,6 +465,44 @@ namespace perlin::java::v763 {
         }
     }
 
+    static std::optional<uint32_t> EntryId(const json::Value& entry, uint32_t most) {
+        const auto* id = entry.Find("id");
+        const auto number = id ? id->NumberOr(-1) : -1;
+        if (number < 0 || number > most || std::trunc(number) != number)
+            return std::nullopt;
+
+        return static_cast<uint32_t>(number);
+    }
+
+    Dimension VanillaDimension(std::string_view name) {
+        static constexpr std::pair<std::string_view, Dimension> others[] = {
+            {"minecraft:the_nether", {0, 16, false, true}},
+            {"minecraft:the_end", {0, 16, false, false}},
+        };
+        const auto* found = std::ranges::find(others, name, &std::pair<std::string_view, Dimension>::first);
+        return found == std::end(others) ? Dimension{-4, 24, true, false} : found->second;
+    }
+
+    static Dimension ReadDimension(std::string_view name, const json::Value& element) {
+        auto dim = VanillaDimension(name);
+        const auto* minY = element.Find("min_y");
+        const auto* height = element.Find("height");
+        const auto bottom = minY ? minY->NumberOr(-1) : -1;
+        const auto size = height ? height->NumberOr(0) : 0;
+        if (std::abs(bottom) <= 2032 && std::fmod(bottom, 16) == 0 && size > 0 && size <= 4064 &&
+            std::fmod(size, 16) == 0) {
+            dim.bottom = int(bottom) / 16;
+            dim.sections = int(size) / 16;
+        }
+
+        if (const auto* sky = element.Find("has_skylight"))
+            dim.sky = sky->NumberOr(0) != 0;
+        if (const auto* warm = element.Find("ultrawarm"))
+            dim.ultraWarm = warm->NumberOr(0) != 0;
+
+        return dim;
+    }
+
     bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes, ChatTypes& chatTypes,
                   TrimRegistry* trims) {
         if (in.U8() != 10)
@@ -494,61 +514,35 @@ namespace perlin::java::v763 {
         if (!ReadNbtValue(in, 10, root, 0, budget))
             return false;
 
-        const auto* types = RegistryEntries(root, "minecraft:dimension_type");
-        if (!types || !types->IsArray())
-            return false;
+        const auto each = [&](std::string_view registry, auto&& read) {
+            const auto* entries = RegistryEntries(root, registry);
+            if (!entries || !entries->IsArray())
+                return;
 
-        for (const auto& entry : types->ArrayOrEmpty()) {
+            for (const auto& entry : entries->ArrayOrEmpty())
+                read(entry);
+        };
+
+        each("minecraft:dimension_type", [&](const json::Value& entry) {
             const auto* name = entry.Find("name");
             const auto* element = entry.Find("element");
-            if (!name || !name->IsString() || !element)
-                return false;
+            if (name && name->IsString() && element)
+                dimensions.try_emplace(name->StringOrEmpty(), ReadDimension(name->StringOrEmpty(), *element));
+        });
 
-            const auto* minY = element->Find("min_y");
-            const auto* height = element->Find("height");
-            const auto* sky = element->Find("has_skylight");
-            if (!minY || !height || !sky)
-                return false;
-
-            const auto bottom = minY->NumberOr(-1);
-            const auto size = height->NumberOr(0);
-
-            if (bottom < -2032 || bottom > 2032 || std::fmod(bottom, 16) != 0)
-                return false;
-
-            if (size <= 0 || size > 4064 || std::fmod(size, 16) != 0)
-                return false;
-
-            Dimension dim;
-            dim.bottom = int(bottom) / 16;
-            dim.sections = int(size) / 16;
-            dim.sky = sky->NumberOr(0) != 0;
-            if (const auto* warm = element->Find("ultrawarm"))
-                dim.ultraWarm = warm->NumberOr(0) != 0;
-
-            if (!dimensions.emplace(name->StringOrEmpty(), dim).second)
-                return false;
-        }
-
-        const auto* entries = RegistryEntries(root, "minecraft:worldgen/biome");
-        if (!entries || !entries->IsArray())
-            return false;
-
-        for (const auto& entry : entries->ArrayOrEmpty()) {
+        each("minecraft:worldgen/biome", [&](const json::Value& entry) {
             const auto* name = entry.Find("name");
-            const auto* id = entry.Find("id");
-            if (!name || !name->IsString() || !id)
-                return false;
+            const auto id = EntryId(entry, UINT16_MAX);
+            if (name && name->IsString() && id)
+                biomes.try_emplace(uint16_t(*id), name->StringOrEmpty());
+        });
 
-            auto value = id->NumberOr(-1);
-            if (value < 0 || value > UINT16_MAX || std::trunc(value) != value)
-                return false;
-
-            biomes.emplace(uint16_t(value), name->StringOrEmpty());
-        }
-
-        if (dimensions.empty() || biomes.empty() || !ReadChatTypes(root, chatTypes))
-            return false;
+        each("minecraft:chat_type", [&](const json::Value& entry) {
+            const auto id = EntryId(entry, INT32_MAX);
+            auto type = ReadChatType(entry);
+            if (id && type)
+                chatTypes.try_emplace(*id, std::move(*type));
+        });
 
         if (trims) {
             *trims = {};

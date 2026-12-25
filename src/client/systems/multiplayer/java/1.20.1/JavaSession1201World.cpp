@@ -2,6 +2,7 @@
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/java/JavaPlayState.hpp"
+#include "util/Log.hpp"
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -494,8 +495,14 @@ namespace perlin {
             game.javaPlay.chatTypes.clear();
             java::v763::Biomes biomes;
             java::v763::TrimRegistry trims;
-            if (!java::v763::Registry(in, game.javaPlay.dimensions, biomes, game.javaPlay.chatTypes, &trims))
+            if (!java::v763::Registry(in, game.javaPlay.dimensions, biomes, game.javaPlay.chatTypes,
+                                      &trims)) {
+                LogWarn("java", "the registries of the server are damaged");
                 return false;
+            }
+            if (game.javaPlay.dimensions.empty() || biomes.empty() || game.javaPlay.chatTypes.empty())
+                LogWarn("java", "incomplete registries: {} dimensions, {} biomes, {} chat types",
+                        game.javaPlay.dimensions.size(), biomes.size(), game.javaPlay.chatTypes.size());
 
             game.javaPlay.trims = std::move(trims);
 
@@ -512,11 +519,15 @@ namespace perlin {
         auto type = in.String();
         auto key = in.String();
         auto entry = game.javaPlay.dimensions.find(type);
-        if (entry == game.javaPlay.dimensions.end())
+        const bool known = entry != game.javaPlay.dimensions.end();
+        if (!known)
+            LogWarn("java", "the server did not describe the dimension {}", type);
+        auto dim = known ? entry->second : java::v763::VanillaDimension(type);
+        if (dim.bottom < -4 || dim.sections < 1 || dim.bottom + dim.sections > 20) {
+            LogWarn("java", "the dimension {} goes from {} to {}, which Perlin cannot show", type,
+                    dim.Bottom(), dim.Top());
             return false;
-        auto dim = entry->second;
-        if (dim.bottom < -4 || dim.sections < 1 || dim.bottom + dim.sections > 20)
-            return false;
+        }
         in.U64();
         if (respawn) {
             mode = in.U8();
@@ -537,8 +548,10 @@ namespace perlin {
             in.U64();
         }
         in.Var();
-        if (!in.ok || in.Remaining())
+        if (!in.ok || in.Remaining()) {
+            LogWarn("java", "the description of the world {} ({}) does not end where it should", key, type);
             return false;
+        }
 
         const int wire = type == "minecraft:the_nether" ? -1 : type == "minecraft:the_end" ? 1 : 0;
         if (respawn) {
