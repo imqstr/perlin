@@ -21,15 +21,8 @@ namespace perlin::jshader {
 
     using OptionValues = std::map<std::string, std::string>;
 
-    struct LineOrigin {
-        std::string file;
-        int line = 0;
-    };
-
     struct ExpandedSource {
         std::string text;
-        std::vector<LineOrigin> origins;
-        std::set<std::string> files;
         bool ok = true;
         std::string error;
     };

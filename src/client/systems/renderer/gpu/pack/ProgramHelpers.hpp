@@ -2,7 +2,6 @@
 
 #include "client/systems/renderer/gpu/pack/JavaPack.hpp"
 #include "client/systems/javashaders/Include.hpp"
-#include <algorithm>
 
 namespace perlin::gpu::pack_detail {
     inline conduit::blend_factor GlFactor(int gl) {
@@ -37,9 +36,6 @@ namespace perlin::gpu::pack_detail {
     inline jshader::ExpandedSource MakeSource(const char* text) {
         jshader::ExpandedSource s;
         s.text = text;
-        const size_t lines = static_cast<size_t>(std::ranges::count(s.text, '\n')) + 1;
-        s.origins.assign(lines, jshader::LineOrigin{"builtin", 0});
-        s.files.insert("builtin");
         return s;
     }
 
