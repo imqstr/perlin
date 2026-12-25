@@ -167,7 +167,7 @@ namespace perlin {
             d.scale = std::clamp(d.scale, 0.1f, 4.0f);
             d.alpha = std::clamp(d.alpha, 0.0f, 1.0f);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.hotbarSelection = {After(d.ticks), d};
+            modHooks.hotbarSelection = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
 #endif
