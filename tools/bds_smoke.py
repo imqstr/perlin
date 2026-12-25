@@ -17,7 +17,7 @@ from urllib.error import URLError
 import zipfile
 
 from bds_fixtures import matrix_cases
-from runtime_smoke import free_port, request, start_display, wait_token
+from runtime_smoke import free_ports, request, start_display, wait_token
 
 PACK_ID = "76a8f3e5-5f27-4ae3-96b6-59ac892e5c4a"
 MODULE_ID = "03135f54-89d1-4078-a20d-1d9c5aff9d22"
@@ -173,7 +173,7 @@ def run_case(case, args, folder, display, phases):
     server.mkdir()
     with zipfile.ZipFile(archive) as source:
         source.extractall(server)
-    port = free_port()
+    port = free_ports(1)[0]
     configure_server(server, port)
     server_log, client_log = folder / "bds.log", folder / "perlin.log"
     server_env = dict(os.environ)
@@ -206,7 +206,7 @@ def run_case(case, args, folder, display, phases):
         env = dict(os.environ, PERLIN_DATA_DIR=str(data), SDL_AUDIODRIVER="dummy")
         if display:
             env["DISPLAY"] = display
-        control = free_port()
+        control = free_ports(1)[0]
         client = launch([str(args.perlin), "--accept-eula", "--hidden", "--offline", "--name", PLAYER,
                          "--control-port", str(control), "--nethernet", "--join", f"http://127.0.0.1:{port}"],
                         args.perlin.parent, env, client_log)

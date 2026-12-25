@@ -12,6 +12,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 SKIP = 77
 SCENARIOS = ["TITLE", "PAUSE", "OPTIONS", "INVENTORY", "CREATIVE", "CHEST", "DEATH", "FORM", "CREDITS",
@@ -19,10 +20,16 @@ SCENARIOS = ["TITLE", "PAUSE", "OPTIONS", "INVENTORY", "CREATIVE", "CHEST", "DEA
              "TITLE:accounts", "TITLE:replays"]
 
 
-def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def free_ports(count):
+    # Held open together, so that no two scenarios get the same one.
+    sockets = [socket.socket() for _ in range(count)]
+    try:
+        for s in sockets:
+            s.bind(("127.0.0.1", 0))
+        return [s.getsockname()[1] for s in sockets]
+    finally:
+        for s in sockets:
+            s.close()
 
 
 def start_display():
@@ -87,8 +94,7 @@ def fetch_frame(port, token, deadline):
     return None
 
 
-def run_scenario(exe, display, name, workdir, startup):
-    port = free_port()
+def run_scenario(exe, display, name, workdir, startup, port):
     key, _, value = name.partition(":")
     home = os.path.join(workdir, name.replace(":", "_"))
     os.makedirs(home, exist_ok=True)
@@ -159,10 +165,12 @@ def main():
     workdir = tempfile.mkdtemp(prefix="perlin_smoke_")
     failures = []
     try:
-        for name in scenarios:
-            problems = run_scenario(exe, display, name, workdir, 60)
-            print(f"{'FAIL' if problems else 'ok  '} {name}")
-            failures += problems
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            results = pool.map(lambda job: run_scenario(exe, display, job[0], workdir, 60, job[1]),
+                               zip(scenarios, free_ports(len(scenarios))))
+            for name, problems in zip(scenarios, results):
+                print(f"{'FAIL' if problems else 'ok  '} {name}", flush=True)
+                failures += problems
     finally:
         if display_proc:
             display_proc.kill()

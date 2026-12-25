@@ -13,7 +13,7 @@ import runtime_smoke as smoke
 
 
 def capture(exe, display, name, out_dir, workdir):
-    port = smoke.free_port()
+    port = smoke.free_ports(1)[0]
     key, _, value = name.partition(":")
     home = os.path.join(workdir, name.replace(":", "_"))
     os.makedirs(home, exist_ok=True)
