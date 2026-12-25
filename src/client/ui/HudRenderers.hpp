@@ -43,9 +43,11 @@ namespace perlin::ui {
     void AppendScreenAnimation(const HudState& state, SceneDoc& doc);
     void RegisterHudRenderers(SceneEmitter& emitter, const HudState& state, const UiServices& services);
 
-    using HudElementFilter = std::function<bool(std::string_view renderer, float& dx, float& dy)>;
+    using HudElementFilter =
+        std::function<bool(std::string_view renderer, float& dx, float& dy, float& scale, float& alpha)>;
     void SetHudElementFilter(HudElementFilter filter);
     bool FilterHudElement(std::string_view renderer, float& dx, float& dy);
+    bool FilterHudElement(std::string_view renderer, float& dx, float& dy, float& scale, float& alpha);
 
     struct HudControlRect {
         float x = 0, y = 0, w = 0, h = 0;

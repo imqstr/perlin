@@ -86,6 +86,15 @@ namespace perlin {
         return d;
     }
 #endif
+#if PERLIN_API_REVISION >= 14
+    std::optional<abi::HotbarSelectionData> ModHost::ActiveHotbarSelection() const {
+        std::lock_guard lock(modHooks.mutex);
+        const auto& [until, d] = modHooks.hotbarSelection;
+        if (Clock::now() >= until || !d.enabled)
+            return std::nullopt;
+        return d;
+    }
+#endif
 
     void ModHost::ApplyModFog(FogState& fog) {
         std::lock_guard lock(modHooks.mutex);

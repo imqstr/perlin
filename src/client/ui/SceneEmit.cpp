@@ -1,6 +1,8 @@
 #include <cstdlib>
 #include "util/Resources.hpp"
 #include "client/ui/SceneEmit.hpp"
+#include "client/ui/HudRenderers.hpp"
+#include "client/systems/hud/HudState.hpp"
 #include "client/ui/BackdropPolicy.hpp"
 #include "util/Strings.hpp"
 #include "client/systems/text/FormatCodes.hpp"
@@ -403,6 +405,33 @@ namespace perlin::ui {
         st.grayscale = n.Bool("grayscale", false);
         if (st.alpha <= 0.0f)
             return;
+        if (emitLayout == EmitLayout::Hud &&
+            texture.find("selected_hotbar_slot") != std::string::npos) {
+            float hdx = 0.0f, hdy = 0.0f, hscale = 1.0f, halpha = 1.0f;
+            if (!FilterHudElement("hotbar_selection_renderer", hdx, hdy, hscale, halpha) || halpha <= 0.0f)
+                return;
+            if (hudState && hudState->hotbarSelection.enabled) {
+                const auto& hs = hudState->hotbarSelection;
+                const auto hotbarRect = HudElementRect("hotbar_slots_renderer");
+                const float slotW = hotbarRect.valid ? hotbarRect.w / 9.0f : n.w * (20.0f / 24.0f);
+                const float targetSlot = hs.slotPos < 0.0f ? static_cast<float>(hudState->selectedSlot)
+                                                           : std::clamp(hs.slotPos, 0.0f, 8.0f);
+                hdx += hs.dx + (targetSlot - static_cast<float>(hudState->selectedSlot)) * slotW;
+                hdy += hs.dy;
+                hscale *= hs.scale;
+                halpha *= hs.alpha;
+            }
+            st.alpha *= halpha;
+            if (st.alpha <= 0.0f)
+                return;
+            const float nw = n.w * hscale;
+            const float nh = n.h * hscale;
+            const float sx = n.ax + hdx + (n.w - nw) * 0.5f;
+            const float sy = n.ay + hdy + (n.h - nh) * 0.5f;
+            RecordHudElementRect("hotbar_selection_renderer", {sx, sy, sx + nw, sy + nh});
+            out.Image(sx, sy, nw, nh, n.layer, std::move(texture), st);
+            return;
+        }
         out.Image(n.ax, n.ay, n.w, n.h, n.layer, std::move(texture), st);
     }
 

@@ -18,6 +18,7 @@
 #include <vector>
 
 namespace perlin::ui {
+    struct HudState;
     struct ImageStyle {
         float u = 0, v = 0;
         float uw = -1, vh = -1;
@@ -250,8 +251,12 @@ namespace perlin::ui {
         const std::unordered_map<std::string, std::pair<float, float>>& SliderTracks() const {
             return sliderTracks;
         }
+        void SetHudState(const HudState* s) {
+            hudState = s;
+        }
 
     private:
+        const HudState* hudState = nullptr;
         EmitLayout emitLayout = EmitLayout::Hud;
         float pointerX = 0, pointerY = 0, shiftX = 0, shiftY = 0;
         bool followsPointer = false;
