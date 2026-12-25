@@ -1,4 +1,3 @@
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/TitleProtocolPicker.hpp"
 
 namespace perlin::ui {
@@ -60,15 +59,8 @@ namespace perlin::ui {
             return;
         const int w = l.width;
         // Closed control: separate arrow, left-aligned selection and a single field border.
-        if (UiExperiments()) {
-            const bool focus = m.protocolOpen || m.focus == 2;
-            kit::Begin(b, l.x, l.picker, w, 20, focus ? "btn bevel focus" : "btn bevel", kProtocolDropdown, "5");
-        } else {
-            kit::Begin(b, l.x, l.picker, w, 20, "btn", kProtocolDropdown, "5");
-            kit::Rect(b, 0, 0, w, 20, m.protocolOpen || m.focus == 2 ? "#e0e0e0" : "#808080", "0");
-            kit::Rect(b, 1, 1, w - 2, 18, "#151515", "0");
-            kit::Rect(b, 1, 1, w - 2, 18, "#303030", "1", "h");
-        }
+        const bool focus = m.protocolOpen || m.focus == 2;
+        kit::Begin(b, l.x, l.picker, w, 20, focus ? "btn bevel focus" : "btn bevel", kProtocolDropdown, "5");
         kit::Rect(b, w - 19, 2, 1, 16, "#606060", "2");
         kit::Label(b, 6, 6, w - 28, "txt blab clip",
                    kit::Plain(kServerProtocols[ProtocolIndex(m.serverProtocol)].name), "3")
@@ -87,15 +79,8 @@ namespace perlin::ui {
         for (int i = 0; i < static_cast<int>(kServerProtocols.size()); i++) {
             const bool chosen = m.serverProtocol == kServerProtocols[i].protocol;
             const bool highlighted = m.protocolHighlight == kServerProtocols[i].protocol;
-            if (UiExperiments()) {
-                kit::Begin(b, 1, 1 + i * 18, w - 2, 18, highlighted ? "btn bevel focus" : "btn bevel",
-                           kServerProtocols[i].button, "1");
-            } else {
-                kit::Begin(b, 1, 1 + i * 18, w - 2, 18, "btn", kServerProtocols[i].button, "1");
-                if (highlighted)
-                    kit::Rect(b, 0, 0, w - 2, 18, "#3e3e3e", "0");
-                kit::Rect(b, 0, 0, w - 2, 18, "#555555", "1", "h");
-            }
+            kit::Begin(b, 1, 1 + i * 18, w - 2, 18, highlighted ? "btn bevel focus" : "btn bevel",
+                       kServerProtocols[i].button, "1");
             kit::Label(b, 16, 5, w - 22, "txt blab clip", kit::Plain(kServerProtocols[i].name), "2").h = 10;
             if (chosen) {
                 kit::Rect(b, 4, 8, 2, 1, "#ffffff", "2");

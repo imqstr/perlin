@@ -2,7 +2,6 @@
 #include "client/platform/AppPlatform.hpp"
 #include "client/platform/web/WebLoop.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -453,9 +452,8 @@ namespace perlin {
                 payload.write(event);
                 return mouseMods.Dispatch(abi::Event::MouseButton, payload, 5.0);
             });
-        } else if (ui::UiExperiments() && notifications.dismiss.serial &&
-                   (!input.Captured() || input.TextMode() || input.FreeCursor() ||
-                    screens.AnyCoveringOpen())) {
+        } else if (notifications.dismiss.serial && (!input.Captured() || input.TextMode() ||
+                                                    input.FreeCursor() || screens.AnyCoveringOpen())) {
             inputManager.Poll({}, [&](float x, float y) {
                 return notifications.DismissAt(x, y);
             });

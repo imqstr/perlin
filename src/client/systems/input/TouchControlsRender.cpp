@@ -1,5 +1,4 @@
 #include "client/systems/input/TouchControls.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/hud/ButtonPalette.hpp"
 #include "client/systems/input/TouchLayout.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
@@ -508,7 +507,7 @@ namespace perlin {
         LoadSprites(renderer);
 
         const float u = static_cast<float>(std::min(width, height));
-        const bool themed = ui::UiExperiments() && discTexture;
+        const bool themed = discTexture;
         Mesh ring;
         if (!editing && state.interaction != kCrosshairInteraction && state.circle && aimFinger >= 0) {
             for (const Finger& f : fingers) {

@@ -2,7 +2,6 @@
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
 #include "client/systems/bindings/TouchState.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/screen/PauseNavigation.hpp"
@@ -60,7 +59,7 @@ namespace perlin {
             const bool pointerUi = !input.Captured() || input.TextMode() || input.FreeCursor() || !live ||
                                    screens.AnyCoveringOpen();
             hud->Overlay().SetPrimaryDown(pointerUi && input.MenuPrimaryDown());
-            if (ui::UiExperiments()) {
+            {
                 const auto& prefs = options.hudPreferences;
                 uiFont.PreferUnicode(options.forceUnicode);
                 hudState.fpsCounter =
@@ -154,7 +153,7 @@ namespace perlin {
                 uiClickWasDown = pressed;
             }
             hudScreen.Present(f, fbW, fbH);
-            if (ui::UiExperiments()) {
+            {
                 ui::NoticeScope scope{};
                 if (!notifications.Empty()) {
                     using screen::Id;

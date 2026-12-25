@@ -1,4 +1,3 @@
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/pause/options/SettingsPanel.hpp"
 #include "util/Resources.hpp"
 #include "client/screen/screens/title/WardrobeController.hpp"
@@ -39,8 +38,8 @@ namespace perlin::screen {
             std::vector<std::string> out;
             std::error_code e;
             for (const auto& entry : fsys::directory_iterator(dir, e))
-                if (entry.is_regular_file(e) && (entry.path().extension() == ".png" ||
-                                                 (ui::UiExperiments() && entry.path().extension() == ".PNG")))
+                if (entry.is_regular_file(e) &&
+                    (entry.path().extension() == ".png" || entry.path().extension() == ".PNG"))
                     out.push_back(entry.path().generic_string());
             std::ranges::sort(out);
             return out;
@@ -55,19 +54,17 @@ namespace perlin::screen {
         if (state.init)
             return;
         state.init = true;
-        if (ui::UiExperiments()) {
-            state.panel = {};
-            state.panel.favorites = deps.options.wardrobeFavorites;
-            state.panel.names = deps.options.wardrobeNames;
-            state.panel.baseCape = deps.options.cape;
-            state.collection.clear();
-            state.yaw = -27;
-            state.pitch = 7;
-            state.drag = false;
-            state.listedAt = {};
-            state.previewSource.clear();
-            RegisterPanelIcons();
-        }
+        state.panel = {};
+        state.panel.favorites = deps.options.wardrobeFavorites;
+        state.panel.names = deps.options.wardrobeNames;
+        state.panel.baseCape = deps.options.cape;
+        state.collection.clear();
+        state.yaw = -27;
+        state.pitch = 7;
+        state.drag = false;
+        state.listedAt = {};
+        state.previewSource.clear();
+        RegisterPanelIcons();
         state.skin = deps.options.skin;
         state.cape = deps.options.cape;
         state.slim = deps.options.skinSlim;
@@ -131,14 +128,14 @@ namespace perlin::screen {
     void WardrobeController::RenderCard(const std::string& key, const std::vector<unsigned char>* skin,
                                         int sw, int sh, bool slim, const std::vector<unsigned char>* cape,
                                         int cw, int ch, float yaw) {
-        if (ui::UiExperiments() && cape) {
+        if (cape) {
             auto icon = wardrobe_ui::CapeThumbnail(*cape, cw, ch);
             if (!icon.pixels.empty())
                 deps.uiAssets.SetHead(key, std::move(icon));
             return;
         }
         ui::SkinView v;
-        v.studioLighting = ui::UiExperiments();
+        v.studioLighting = true;
         v.skin = skin;
         v.skinW = sw;
         v.skinH = sh;
@@ -147,14 +144,11 @@ namespace perlin::screen {
         v.capeH = ch;
         v.slim = slim;
         v.yaw = yaw;
-        if (ui::UiExperiments()) {
-            v.pitch = 6;
-            auto portrait = ui::RenderSkin3D(v, 72, 162);
-            portrait.height = 72;
-            portrait.pixels.resize(72 * 72 * 4);
-            deps.uiAssets.SetHead(key, std::move(portrait));
-        } else
-            deps.uiAssets.SetHead(key, ui::RenderSkin3D(v, 108, 156));
+        v.pitch = 6;
+        auto portrait = ui::RenderSkin3D(v, 72, 162);
+        portrait.height = 72;
+        portrait.pixels.resize(72 * 72 * 4);
+        deps.uiAssets.SetHead(key, std::move(portrait));
     }
 
     void WardrobeController::EnsureSkin(const std::string& path) {
@@ -170,11 +164,9 @@ namespace perlin::screen {
         if (!LoadSkinConfig(cfg, loaded, err))
             return;
         state.slimGuess[path] = DetectSlimSkin(loaded.skinRgba, loaded.skinWidth, loaded.skinHeight);
-        if (ui::UiExperiments()) {
-            const auto& models = deps.options.wardrobeAuto;
-            if (auto it = models.find(stamp + "|" + Stem(path)); it != models.end())
-                state.slimGuess[path] = it->second;
-        }
+        const auto& models = deps.options.wardrobeAuto;
+        if (auto it = models.find(stamp + "|" + Stem(path)); it != models.end())
+            state.slimGuess[path] = it->second;
         RenderCard("skin:" + path, &loaded.skinRgba, loaded.skinWidth, loaded.skinHeight, SlimOf(path),
                    nullptr, 0, 0, -32.0f);
     }
@@ -182,7 +174,7 @@ namespace perlin::screen {
     void WardrobeController::EnsureCape(const std::string& path) {
         const std::string stamp = StampOf(path);
         auto& slot = state.stamp["cape:" + path];
-        if (slot == stamp || (!haveSteve && !ui::UiExperiments()))
+        if (slot == stamp)
             return;
         slot = stamp;
         Texture t;
@@ -196,15 +188,12 @@ namespace perlin::screen {
             return;
         state.stamp["default"] = "1";
         RenderCard("skin:default", &steve.pixels, steve.width, steve.height, false, nullptr, 0, 0, -32.0f);
-        if (ui::UiExperiments())
-            return;
-        RenderCard("cape:none", &steve.pixels, steve.width, steve.height, false, nullptr, 0, 0, 180.0f);
     }
 
     bool WardrobeController::Commit() {
         Options& options = deps.options;
         SkinConfig cfg = MakeSkinConfig(state.skin, state.cape, state.slim);
-        if (ui::UiExperiments() && state.slimGuess.contains(state.skin)) {
+        if (state.slimGuess.contains(state.skin)) {
             cfg.autoSlim = false;
             cfg.slimArms = SlimOf(state.skin);
         }
@@ -263,7 +252,7 @@ namespace perlin::screen {
             }
             std::string skinPath = options.skin;
             // A Java reset chooses the UUID's default, not necessarily the selected model.
-            if (uploadSkin && skinPath.empty() && ui::UiExperiments()) {
+            if (uploadSkin && skinPath.empty()) {
                 const auto root = deps.uiAssets.VanillaRoot();
                 if (!root.empty())
                     skinPath =
@@ -376,7 +365,7 @@ namespace perlin::screen {
         deps.uiAssets.EraseHead("ward:cur" + std::to_string(state.previewSerial));
         state.previewSerial++;
         ui::SkinView v;
-        v.studioLighting = ui::UiExperiments();
+        v.studioLighting = true;
         v.skin = state.skin.empty() ? &steve.pixels : &loaded.skinRgba;
         v.skinW = state.skin.empty() ? steve.width : loaded.skinWidth;
         v.skinH = state.skin.empty() ? steve.height : loaded.skinHeight;
@@ -1146,24 +1135,6 @@ namespace perlin::screen {
         capeDir = paths::DataDir() + "/capes";
         const auto previous = state.listedAt;
         RefreshListing();
-        if (ui::UiExperiments())
-            return UpdatePanel(previous != state.listedAt || state.collection.empty());
-        haveSteve = deps.uiAssets.Image("textures/entity/steve.png", steve);
-        EnsureDefaultCards();
-        const std::string defaultName = TrOr("perlin.wardrobe.default", "Default");
-        const Cards cards = BuildCards(defaultName);
-        ui::WardrobeLayout layout = LayoutFor(cards);
-        ScrollList(layout);
-        if (state.line != layout.firstLine)
-            layout = LayoutFor(cards);
-        const bool overPreview = Inside(layout.prevX, layout.prevY, layout.prevW, layout.prevH);
-        DragPreview(layout, overPreview);
-        const bool slimNow = SlimOf(state.skin);
-        const std::string previewKey = PreviewKey(slimNow);
-        RefreshPreview(previewKey, slimNow, layout);
-        ShowOverlay(cards, layout, previewKey, defaultName, slimNow);
-        if (in.click && !overPreview)
-            return HandleClick(cards, layout, slimNow);
-        return Outcome::Stay;
+        return UpdatePanel(previous != state.listedAt || state.collection.empty());
     }
 }

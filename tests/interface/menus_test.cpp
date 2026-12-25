@@ -1,6 +1,5 @@
 #include "client/screen/screens/pause/PauseScreen.hpp"
 #include "client/screen/screens/title/TitleScreen.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "util/FileIo.hpp"
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -11,8 +10,7 @@
 namespace {
     using namespace perlin;
 
-    TEST(ExperimentMenus, TitleAndPauseExposeTheRightActions) {
-        const bool enabled = ui::UiExperiments();
+    TEST(PauseMenus, TitleAndPauseExposeTheRightActions) {
         ui::TitleModel model;
         model.page = ui::TitlePage::Main;
         model.accountUser = "Alex";
@@ -21,15 +19,13 @@ namespace {
         t.showReplay = true;
         for (auto [width, height] : {std::pair{320, 240}, {427, 240}, {640, 360}, {854, 480}}) {
             const auto title = ui::BuildTitleScene(model, width, height);
-            EXPECT_EQ(ui::SceneHasId(title, ui::kTitleReport), enabled);
-            EXPECT_EQ(ui::SceneHasId(title, ui::kTitleScreenshots), enabled);
+            EXPECT_TRUE(ui::SceneHasId(title, ui::kTitleReport));
+            EXPECT_TRUE(ui::SceneHasId(title, ui::kTitleScreenshots));
             EXPECT_TRUE(ui::SceneHasId(title, ui::kTitleWardrobe));
             const auto menu = ui::BuildPauseScreen(t, width, height);
-            EXPECT_EQ(ui::SceneHasId(menu, ui::kPauseScreenshotId), enabled);
-            EXPECT_EQ(ui::SceneHasId(menu, ui::kPauseReportId), enabled);
-            EXPECT_EQ(ui::SceneHasId(menu, ui::kPauseWorldId), !enabled);
-            if (!enabled)
-                continue;
+            EXPECT_TRUE(ui::SceneHasId(menu, ui::kPauseScreenshotId));
+            EXPECT_TRUE(ui::SceneHasId(menu, ui::kPauseReportId));
+            EXPECT_FALSE(ui::SceneHasId(menu, ui::kPauseWorldId));
             const auto& nodes = menu.scene.nodes;
             const auto get = [&](const char* id) {
                 return std::ranges::find(nodes, id, &ui::SceneNode::id);
@@ -54,7 +50,7 @@ namespace {
         }
     }
 
-    TEST(ExperimentMenus, ReportUsesTheTwoEmbeddedIconsOnlyInPanelMode) {
+    TEST(PauseMenus, ReportUsesTheTwoEmbeddedIconsOnlyInPanelMode) {
         using namespace screen::report_form;
         const auto layout = Arrange(427, 240, {}, false);
         Form form;
@@ -71,7 +67,7 @@ namespace {
         }
     }
 
-    TEST(ExperimentMenus, CatalogPreservesOriginalsFavoritesAndFilters) {
+    TEST(PauseMenus, CatalogPreservesOriginalsFavoritesAndFilters) {
         namespace fs = std::filesystem;
         const auto root =
             fs::temp_directory_path() /

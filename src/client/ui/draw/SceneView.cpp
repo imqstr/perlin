@@ -1,6 +1,5 @@
 #include "client/systems/hud/ButtonPalette.hpp"
 #include "client/ui/draw/SceneView.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -204,7 +203,6 @@ namespace perlin::ui::draw {
                 bool hoveredSlot;
             };
 
-            const bool experiments = UiExperiments();
             const Scene& scene;
             const HoverSet& hover;
             TextureSource& tex;
@@ -276,21 +274,19 @@ namespace perlin::ui::draw {
                     Ctx c;
                     c.n = &n;
                     c.parent = parent;
-                    if (experiments) {
-                        // Title buttons and forms contain separate layers of legacy artwork.
-                        // Keep their text, icons, tooltips and original hit regions.
-                        if (parent >= 0 && arena[parent].bevel) {
-                            if (n.src.starts_with("mcres:ui_menu_btn") || HasClass(n, "rim") ||
-                                HasClass(n, "face") || HasClass(n, "shade") || HasClass(n, "edge"))
-                                continue;
-                        }
-                        if (n.kind == SceneNode::Box && !n.children.empty() && n.w >= 5 && n.h >= 7) {
-                            c.bevel = HasClass(n, "bevel") ||
-                                      n.children.front().src.starts_with("mcres:ui_menu_btn") ||
-                                      (scene.theme == Theme::Form && HasClass(n, "btn"));
-                            if (c.bevel)
-                                out.usesHover = true;
-                        }
+                    // Title buttons and forms contain separate layers of legacy artwork.
+                    // Keep their text, icons, tooltips and original hit regions.
+                    if (parent >= 0 && arena[parent].bevel) {
+                        if (n.src.starts_with("mcres:ui_menu_btn") || HasClass(n, "rim") ||
+                            HasClass(n, "face") || HasClass(n, "shade") || HasClass(n, "edge"))
+                            continue;
+                    }
+                    if (n.kind == SceneNode::Box && !n.children.empty() && n.w >= 5 && n.h >= 7) {
+                        c.bevel = HasClass(n, "bevel") ||
+                                  n.children.front().src.starts_with("mcres:ui_menu_btn") ||
+                                  (scene.theme == Theme::Form && HasClass(n, "btn"));
+                        if (c.bevel)
+                            out.usesHover = true;
                     }
                     // HUD ancestor selectors exist only for link/button states.
                     // Ordinary labels, images and rectangles inherit style directly.
@@ -307,8 +303,7 @@ namespace perlin::ui::draw {
                         continue;
                     c.ax = ox + n.x;
                     c.ay = oy + n.y;
-                    if (experiments && parent >= 0 &&
-                        (arena[parent].bevel || arena[parent].n->kind == SceneNode::Button) &&
+                    if (parent >= 0 && (arena[parent].bevel || arena[parent].n->kind == SceneNode::Button) &&
                         Pressed(*arena[parent].n) && !HasClass(n, "tip"))
                         c.ay += 1;
                     Measure(c);
@@ -623,7 +618,7 @@ namespace perlin::ui::draw {
 
             void PaintImage(const Ctx& c) {
                 const SceneNode& n = *c.n;
-                if (experiments && PaintStockButton(c))
+                if (PaintStockButton(c))
                     return;
                 ImageSpec spec;
                 spec.src = n.src;
@@ -828,7 +823,7 @@ namespace perlin::ui::draw {
                 label.align = 1;
                 label.nowrap = true;
                 label.color = off ? Rgb(0xa0a0a0) : Rgb(0xffffff);
-                const bool bevel = experiments && w >= 5 && h >= 7;
+                const bool bevel = w >= 5 && h >= 7;
                 const bool down = bevel && Pressed(n);
                 const bool useSprites = !bevel && (scene.sprites || tex.Get("mcres:ui_menu_btn.png").handle);
                 if (bevel) {

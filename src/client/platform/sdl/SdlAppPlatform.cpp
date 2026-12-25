@@ -1,4 +1,3 @@
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/StartupScreen.hpp"
 #include "util/AndroidPerformance.hpp"
 #include "util/BuildTitle.hpp"
@@ -216,14 +215,14 @@ namespace {
 
 void AppPlatform_SDL::ReleaseStartupSurface() {
 #if !defined(PERLIN_MOBILE) && !defined(PERLIN_UWP) && !defined(__EMSCRIPTEN__)
-    if (window && perlin::ui::UiExperiments() && SDL_WindowHasSurface(window))
+    if (window && SDL_WindowHasSurface(window))
         SDL_DestroyWindowSurface(window);
 #endif
 }
 
 void AppPlatform_SDL::StartupProgress(perlin::ui::StartupStage stage) {
 #if !defined(PERLIN_MOBILE) && !defined(PERLIN_UWP) && !defined(__EMSCRIPTEN__)
-    if (!window || args.hidden || args.headless || !perlin::ui::UiExperiments())
+    if (!window || args.hidden || args.headless)
         return;
     // Use native software framebuffers only. Creating an SDL renderer here
     // can replace the native surface expected by Conduit.
@@ -277,8 +276,6 @@ void AppPlatform_SDL::StartupProgress(perlin::ui::StartupStage stage) {
 }
 
 bool AppPlatform_SDL::Initialize() {
-    perlin::Log("ui", "PERLIN_UI_EXPERIMENTS={} (startup splash and experimental buttons)",
-                perlin::ui::UiExperiments() ? 1 : 0);
     if (args.headless) {
         // The offscreen target has no window to follow: its extent is fixed for the whole run.
         const perlin::WindowSize size = StartSize(args);

@@ -1,7 +1,6 @@
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/platform/web/WebLoop.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/diagnostics/Benchmark.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
@@ -128,8 +127,7 @@ namespace perlin {
     }
 
     bool ClientApplication::presentStartup(ui::StartupStage stage) {
-        if (!ui::UiExperiments() || args.headless || args.hidden || platform->WindowMinimized() ||
-            !renderer->FrameSlotReady())
+        if (args.headless || args.hidden || platform->WindowMinimized() || !renderer->FrameSlotReady())
             return false;
         FrameParams params{};
         for (int i = 0; i < 16; i += 5)
@@ -167,7 +165,7 @@ namespace perlin {
             renderer->SetForcedSize(1280, 720);
             renderer->SetExportTarget(true);
         }
-        const bool showSplash = ui::UiExperiments() && !args.hidden && !args.headless && titleScreen.active &&
+        const bool showSplash = !args.hidden && !args.headless && titleScreen.active &&
                                 !PERLIN_ENV("PERLIN_PREVIEW") && !args.controlPort;
         const auto startup = [&](ui::StartupStage stage) {
             if (showSplash)

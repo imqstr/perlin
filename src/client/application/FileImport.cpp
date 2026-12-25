@@ -2,7 +2,6 @@
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/screens/pause/PauseScreen.hpp"
 #include "client/services/discord/DiscordLaunch.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "util/FileIo.hpp"
 #include "util/Log.hpp"
@@ -24,8 +23,7 @@ namespace perlin {
                 continue;
             }
             std::error_code e;
-            const bool galleryOpen =
-                ui::UiExperiments() && pause.IsOpen() && pause.view == pause_view::kScreenshots;
+            const bool galleryOpen = pause.IsOpen() && pause.view == pause_view::kScreenshots;
             const auto src = galleryOpen ? paths::PackPath(dropped) : fsys::path(dropped);
             const std::string ext = str::Lower(src.extension().string());
             if (galleryOpen && screen::screenshots::Catalog::Supported(src)) {
@@ -45,7 +43,7 @@ namespace perlin {
                                      pause.panel.page == screen::settings::Page::Shaders));
             const bool onWardrobe = pause.IsOpen() && pause.view == pause_view::kWardrobe && ext == ".png";
             const bool onMods = pause.IsOpen() && pause.view == pause_view::kMods;
-            const bool wardrobePanel = onWardrobe && ui::UiExperiments();
+            const bool wardrobePanel = onWardrobe;
             const bool dropIsCape = wardrobePanel
                                         ? pause.wardrobe.panel.tab == screen::wardrobe_ui::Tab::Capes
                                         : str::Lower(src.filename().string()).contains("cape");

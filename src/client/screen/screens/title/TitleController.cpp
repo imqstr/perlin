@@ -11,7 +11,6 @@
 #include "client/ui/TextEdit.hpp"
 #include "util/Env.hpp"
 #include "util/BuildTitle.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "util/Log.hpp"
 #include "util/Version.hpp"
 
@@ -69,9 +68,8 @@ namespace perlin::screen {
                         title.page == ui::TitlePage::AccountSignIn));
 
         SyncTitleAccounts();
-        if (ui::UiExperiments() &&
-            (title.page == ui::TitlePage::Accounts || title.page == ui::TitlePage::AccountName ||
-             title.page == ui::TitlePage::AccountSignIn)) {
+        if (title.page == ui::TitlePage::Accounts || title.page == ui::TitlePage::AccountName ||
+            title.page == ui::TitlePage::AccountSignIn) {
             ui::account_panel::Refresh(title);
             const auto& p = title.accountPanel;
             if (title.page == ui::TitlePage::Accounts && p.dialog == ui::AccountDialog::None)
@@ -110,8 +108,7 @@ namespace perlin::screen {
                                       down && !titleScreen.leftDown &&
                                           now - titleScreen.openedAt > std::chrono::milliseconds(150),
                                       down, *scroll);
-        if (ui::UiExperiments())
-            hud.Overlay().SetPrimaryDown(down);
+        hud.Overlay().SetPrimaryDown(down);
         RefreshTitleOverlay(hud, guiW, guiH);
         hud.Overlay().MouseMove(pointer.x / static_cast<float>(scale), pointer.y / static_cast<float>(scale));
         hud.UpdateOverlay(fbW, fbH, options.guiScale);
@@ -145,9 +142,7 @@ namespace perlin::screen {
         title.selected = -1;
         title.scroll = 0;
         title::LoadServers(title.servers, options.server);
-        title.version = ui::UiExperiments()
-                            ? build::WindowTitle(kVersion, PERLIN_BUILD_CHANNEL, PERLIN_TITLE_COMMIT)
-                            : std::string("Perlin ") + kVersion + " (" + ports.BuildLabel() + ")";
+        title.version = build::WindowTitle(kVersion, PERLIN_BUILD_CHANNEL, PERLIN_TITLE_COMMIT);
         title.copyright = "Not affiliated with Mojang AB.";
         if (titleScreen.returnToServers) {
             titleScreen.returnToServers = false;
@@ -214,7 +209,7 @@ namespace perlin::screen {
             if (ports.AccountsEmpty())
                 ports.AddPreviewAccounts();
             title.page = ui::TitlePage::Accounts;
-        } else if (ui::UiExperiments() && (page == "screenshots" || page == "report")) {
+        } else if (page == "screenshots" || page == "report") {
             OpenTitleOptions(page == "screenshots" ? pause_view::kScreenshots : pause_view::kReport);
         } else if (page == "mods" || page == "wardrobe") {
             titleScreen.openView = page == "mods" ? pause_view::kMods : pause_view::kWardrobe;
@@ -282,7 +277,7 @@ namespace perlin::screen {
             title.protocolOpen = false;
             return;
         }
-        if (ui::UiExperiments() && title.page == ui::TitlePage::Accounts) {
+        if (title.page == ui::TitlePage::Accounts) {
             auto& p = title.accountPanel;
             if (p.dialog != ui::AccountDialog::None) {
                 p.Dismiss();
@@ -350,7 +345,7 @@ namespace perlin::screen {
             }
             if (special && t.key == Key::Escape) {
                 TitleBack();
-            } else if (ui::UiExperiments() && title.page == ui::TitlePage::Accounts) {
+            } else if (title.page == ui::TitlePage::Accounts) {
                 auto& p = title.accountPanel;
                 if (p.dialog == ui::AccountDialog::Editions) {
                     if (special && (t.key == Key::Up || t.key == Key::Down))
@@ -421,12 +416,6 @@ namespace perlin::screen {
         case ui::TitlePage::Worlds:
             title::ScrollList(title.worldScroll, -1, static_cast<int>(title.worlds.size()),
                               ui::TitleWorldRows(guiH), inputManager.Scroll());
-            break;
-        case ui::TitlePage::Accounts:
-            if (ui::UiExperiments())
-                break;
-            title::ScrollList(title.accountScroll, -1, static_cast<int>(title.accounts.size()),
-                              ui::TitleAccountRows(guiH), inputManager.Scroll());
             break;
         default:
             break;
@@ -568,7 +557,7 @@ namespace perlin::screen {
         signature += "|" + title.accountLabel + "|" + title.accountUser + "|" + title.accountHead;
         signature += "|" + std::to_string(title.accountScroll);
         if (title.page == ui::TitlePage::Accounts) {
-            if (ui::UiExperiments()) {
+            {
                 const auto& p = title.accountPanel;
                 signature += "|" + p.search + "|" + std::to_string(int(p.dialog)) + "|" + p.target + "|" +
                              p.partner + "|" + std::to_string(p.edition) + (p.focused ? caret : "-");
@@ -706,7 +695,7 @@ namespace perlin::screen {
     }
 
     void TitleController::HandleTitleClick(const std::string& element, TimePoint now) {
-        const bool panel = ui::UiExperiments() && title.page == ui::TitlePage::Accounts;
+        const bool panel = title.page == ui::TitlePage::Accounts;
         const std::string hover = panel ? ui::account_panel::Route(title, element) : element;
         if (panel && hover.empty())
             return;
@@ -736,10 +725,8 @@ namespace perlin::screen {
         if (worldLibrary.Click(hover)) {
         } else if (replayLibrary.Click(hover)) {
         } else if (hover == ui::kTitleAccounts) {
-            if (ui::UiExperiments()) {
-                title.accountPanel = {};
-                title.accountScroll = 0;
-            }
+            title.accountPanel = {};
+            title.accountScroll = 0;
             showPage(ui::TitlePage::Accounts);
         } else if (hover == ui::kAccountDone) {
             showPage(ui::TitlePage::Main);
@@ -781,9 +768,9 @@ namespace perlin::screen {
         } else if (hover == ui::kTitleMulti) {
             showPage(ui::TitlePage::Servers);
             OpenServerTab(ui::ServerTab::Lan);
-        } else if (ui::UiExperiments() && hover == ui::kTitleReport) {
+        } else if (hover == ui::kTitleReport) {
             OpenTitleOptions(pause_view::kReport);
-        } else if (ui::UiExperiments() && hover == ui::kTitleScreenshots) {
+        } else if (hover == ui::kTitleScreenshots) {
             OpenTitleOptions(pause_view::kScreenshots);
         } else if (hover == ui::kTitleOptions) {
             OpenTitleOptions(pause_view::kOptions);

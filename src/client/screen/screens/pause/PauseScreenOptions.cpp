@@ -1,5 +1,4 @@
 #include "client/screen/PauseNavigation.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/javashaders/ShaderScreens.hpp"
@@ -23,8 +22,7 @@ namespace perlin::screen {
             optionsUi.bindCapture = -1;
         };
         m.navigate = navigate;
-        const bool redesigned = ui::UiExperiments() && this->view == pause_view::kOptions &&
-                                optionsUi.page == options_page::kMain;
+        const bool redesigned = this->view == pause_view::kOptions && optionsUi.page == options_page::kMain;
         // Nothing on the page can change while the player does nothing, except a value once in a while.
         if ((!redesigned || panelSaved) && !down && !leftDown && optionsUi.bindCapture < 0 &&
             !panel.focused && !optionsUi.rightDown && !host.input.IsMouseDown(Mouse::Right) &&

@@ -82,8 +82,6 @@ endforeach()
 perlin_test_executable(perlin_standalone_tests STRICT_MATH SOURCES ${PERLIN_STANDALONE_TESTS}
     tests/movement/physics/TestWorld.cpp tests/movement/physics/FluidAndFlight.cpp tests/movement/physics/WorldMovement.cpp)
 perlin_discover_tests(perlin_standalone_tests)
-perlin_discover_tests(perlin_standalone_tests FILTER "Notification.*" PREFIX "experiments/"
-    ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 
 find_package(OpenSSL QUIET)
 if(TARGET OpenSSL::Crypto)

@@ -1,5 +1,4 @@
 #include "client/systems/input/InputManager.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "util/Utf8.hpp"
 
 #include <algorithm>
@@ -224,8 +223,7 @@ namespace perlin {
                 Dispatch(Binding::PadButton(event.key));
         }
 
-        if (ui::UiExperiments())
-            input.menuTap.store(menuPress, std::memory_order_relaxed);
+        input.menuTap.store(menuPress, std::memory_order_relaxed);
         for (int button = 0; button < Input::kMouseButtonCount; button++)
             if (!input.IsMouseDown(button))
                 polledButtons.reset(button);

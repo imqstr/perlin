@@ -1,4 +1,3 @@
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/input/InputManager.hpp"
@@ -280,7 +279,7 @@ namespace {
         input.OnMouseUp(Mouse::Right);
         manager.Poll();
         EXPECT_FALSE(input.IsMouseDown(Mouse::Left));
-        EXPECT_EQ(input.MenuPrimaryDown(), ui::UiExperiments());
+        EXPECT_TRUE(input.MenuPrimaryDown());
         auto events = manager.TakeGuiButtons();
         EXPECT_EQ(events.size(), 5);
         if (events.size() == 5) {

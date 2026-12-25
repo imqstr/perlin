@@ -4,14 +4,11 @@
 #include <gtest/gtest.h>
 #include <array>
 #include <chrono>
-#include <cstdlib>
 #include <string_view>
 
 TEST(Notification, CardsFitEveryScreen) {
     using namespace std::chrono_literals;
     using namespace perlin::ui;
-    const auto* flag = std::getenv("PERLIN_UI_EXPERIMENTS");
-    EXPECT_EQ(UiExperiments(), (flag && std::string_view(flag) == "1"));
     Notifications custom;
     const auto start = Notifications::Clock::time_point{};
     custom.Push("Title", "Body");

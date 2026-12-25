@@ -1,7 +1,6 @@
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
 
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 
@@ -12,18 +11,11 @@ namespace perlin::ui {
         enum class ButtonState { Ready, Disabled, Selected };
 
         void BeginButton(SceneBuilder& b, int x, int y, ControlRef control, ButtonState state) {
-            const char* cls = !UiExperiments()                 ? "bb"
-                              : state == ButtonState::Disabled ? "bb bevel off"
+            const char* cls = state == ButtonState::Disabled   ? "bb bevel off"
                               : state == ButtonState::Selected ? "bb bevel on"
                                                                : "bb bevel";
             kit::Begin(b, static_cast<float>(x), static_cast<float>(y), 22, 22, cls, {}, "3").target =
                 control;
-            if (!UiExperiments())
-                AddSprite(b, "ui_beacon_buttons.png",
-                          state == ButtonState::Disabled   ? 22
-                          : state == ButtonState::Selected ? 66
-                                                           : 0,
-                          0, 22, 22, 0, 0);
         }
 
         class BeaconWindow final : public InventoryWindow {

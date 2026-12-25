@@ -1,6 +1,5 @@
 #include "client/systems/resources/SkinDownload.hpp"
 #include "util/Paths.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/platform/sdl/SdlAppPlatform.hpp"
 #include "util/Log.hpp"
 
@@ -351,7 +350,7 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
         new Request{this, kind, image}, false);
     return true;
 #elif !defined(PERLIN_UWP)
-    if (perlin::ui::UiExperiments() && kind == "screenshot") {
+    if (kind == "screenshot") {
         SDL_RunOnMainThread(
             [](void* userdata) {
                 static const SDL_DialogFileFilter images[] = {{"Screenshots", "png;bmp;jpg;jpeg"}};
@@ -366,7 +365,7 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
             this, false);
         return true;
     }
-    if (perlin::ui::UiExperiments() && (kind == "skin" || kind == "cape")) {
+    if (kind == "skin" || kind == "cape") {
         SDL_RunOnMainThread(
             [](void* userdata) {
                 static const SDL_DialogFileFilter images[] = {{"PNG image", "png"}};

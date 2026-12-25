@@ -1,4 +1,3 @@
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/hud/ButtonPalette.hpp"
 #include "client/ui/draw/SceneView.hpp"
 #include "client/ui/Scrollbar.hpp"
@@ -229,11 +228,9 @@ TEST(UiCanvas, HitsStayInsideTheButton) {
     EXPECT_EQ(HitTest(out, 15, 5, 0), -1) << "Nothing is painted below the first hit";
 }
 
-TEST(UiCanvas, ExperimentalButtons) {
+TEST(UiCanvas, BeveledButtons) {
     Source source;
     Rendered out;
-    if (!UiExperiments())
-        GTEST_SKIP() << "set PERLIN_UI_EXPERIMENTS=1";
     for (auto theme : {Theme::Title, Theme::Options, Theme::Form, Theme::Inventory, Theme::Hud}) {
         Scene buttons;
         buttons.theme = theme;

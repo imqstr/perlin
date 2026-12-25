@@ -34,16 +34,13 @@ perlin_test_program(perlin_interface_tests SOURCES
     tests/interface/material_selftest.cpp
     tests/interface/input_press_selftest.cpp
     tests/interface/notification_selftest.cpp
-    tests/interface/experiment_menus_test.cpp
+    tests/interface/menus_test.cpp
     tests/interface/report_form_test.cpp
     tests/interface/my_reports_test.cpp)
-perlin_discover_tests(perlin_interface_tests FILTER "InputPress.*:Notification.*:ExperimentMenus.*:ReportFormEntry.*" PREFIX "experiments/"
-    ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 
 # These replace the fonts, or the network, with their own.
 perlin_test_program(perlin_ui_layout_tests SOURCES tests/interface/ui_layout_selftest.cpp)
 perlin_test_program(perlin_ui_canvas_tests SOURCES tests/interface/ui_canvas_selftest.cpp)
-perlin_discover_tests(perlin_ui_canvas_tests PREFIX "experiments/" ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 perlin_test_program(perlin_theme_font_tests SOURCES tests/interface/theme_font_cache_selftest.cpp)
 
 foreach(tool IN ITEMS hud_dump screen_dump ui_conformance)

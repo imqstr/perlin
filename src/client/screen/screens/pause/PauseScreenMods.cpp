@@ -1,4 +1,3 @@
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -155,12 +154,9 @@ namespace perlin::screen {
             std::string body = info.description.empty()
                                    ? i18n::TrOr("perlin.mods.noDescription", "A WebAssembly mod.")
                                    : info.description;
-            if (ui::UiExperiments()) {
-                AppendRequestedPermissions(detail.permissions, info);
-                AppendModList(detail.permissions, "perlin.mods.permissions", "Permissions", info.permissions);
-                detail.permissions.erase(0, detail.permissions.find_first_not_of("\n"));
-            } else
-                AppendRequestedPermissions(body, info);
+            AppendRequestedPermissions(detail.permissions, info);
+            AppendModList(detail.permissions, "perlin.mods.permissions", "Permissions", info.permissions);
+            detail.permissions.erase(0, detail.permissions.find_first_not_of("\n"));
             if (!info.error.empty())
                 body += "\n\n" + i18n::TrOr("perlin.mods.errorLabel", "Error") + ": " + info.error;
             AppendModFile(body, info);
@@ -178,13 +174,7 @@ namespace perlin::screen {
 
     void PauseScreen::UpdateModsPage(PauseFrame& f, const PackMenuInput& in) {
         auto& assets = services.uiAssets;
-        auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
-        const float gx = in.gx, gy = in.gy, wheel = in.wheel;
-        bool click = in.click;
-        const auto inside = [&](float x, float y, float w, float h) {
-            return gx >= x && gx < x + w && gy >= y && gy < y + h;
-        };
-        const std::string modDir = paths::DataDir() + "/mods";
+        const auto now = f.now;
         auto& manager = services.manager;
         const std::vector<mods::ModInfo> all = manager.List();
         if (packUi.modIconStamp.find("*default") == packUi.modIconStamp.end()) {
@@ -195,17 +185,14 @@ namespace perlin::screen {
             t.pixels.assign(pixels.begin(), pixels.end());
             assets.SetHead("mod:default", t);
         }
-        const bool experiment = ui::UiExperiments();
         auto& browser = packUi.browser;
         const std::string needle = str::Lower(packUi.modSearch);
         std::vector<const mods::ModInfo*> shown;
         for (const mods::ModInfo& info : all) {
-            if (experiment && browser.filter && info.enabled != (browser.filter == 1))
+            if (browser.filter && info.enabled != (browser.filter == 1))
                 continue;
             if (!needle.empty() && !str::Lower(info.displayName).contains(needle) &&
                 !str::Lower(info.name).contains(needle) && !str::Lower(info.description).contains(needle)) {
-                if (!experiment)
-                    continue;
                 bool match = str::Lower(info.author + " " + info.version + " " + info.state).contains(needle);
                 if (!match && info.hasSettings)
                     for (const auto& def : manager.Settings(info.name))
@@ -218,7 +205,7 @@ namespace perlin::screen {
             }
             shown.push_back(&info);
         }
-        if (experiment) {
+        {
             const auto& favorites = services.options.favoriteMods;
             auto pinned = [&](const auto* m) {
                 return std::ranges::find(favorites, m->name) != favorites.end();
@@ -232,7 +219,7 @@ namespace perlin::screen {
             });
         }
         // Check file changes periodically, never stat every icon on every rendered frame.
-        const bool checkIcons = !experiment || now - packUi.modIconCheck >= std::chrono::seconds(1);
+        const bool checkIcons = now - packUi.modIconCheck >= std::chrono::seconds(1);
         if (checkIcons)
             packUi.modIconCheck = now;
         const auto iconFor = [&](const mods::ModInfo& info) {
@@ -245,13 +232,13 @@ namespace perlin::screen {
             const std::string stamp = std::to_string(static_cast<long long>(
                 std::filesystem::last_write_time(info.iconPath, error).time_since_epoch().count()));
             std::string& seen = packUi.modIconStamp["mod:" + info.name];
-            if (seen != stamp || (experiment && !assets.HasHead("mod:" + info.name))) {
+            if (seen != stamp || !assets.HasHead("mod:" + info.name)) {
                 seen = stamp;
                 Texture t;
                 if (LoadTexture(info.iconPath, t))
                     assets.SetHead("mod:" + info.name, t);
             }
-            if (experiment && !assets.HasHead("mod:" + info.name))
+            if (!assets.HasHead("mod:" + info.name))
                 return std::string("mchead:mod:default");
             return "mchead:mod:" + info.name;
         };
@@ -260,10 +247,8 @@ namespace perlin::screen {
             if (shown[i]->name == packUi.modSelected)
                 selectedIndex = static_cast<int>(i);
         if (selectedIndex < 0 && !shown.empty()) {
-            if (experiment) {
-                browser.Dismiss();
-                packUi.modDetailScroll = 0;
-            }
+            browser.Dismiss();
+            packUi.modDetailScroll = 0;
             selectedIndex = 0;
             packUi.modSelected = shown[0]->name;
         }
@@ -283,95 +268,7 @@ namespace perlin::screen {
             const mods::ModInfo& info = *shown[static_cast<size_t>(selectedIndex)];
             FillModDetail(detail, info, entries[static_cast<size_t>(selectedIndex)], manager, packUi, now);
         }
-        if (experiment) {
-            UpdateModPanel(f, in, shown, entries, selectedIndex, detail);
-            return;
-        }
-        const ui::ModScreenLayout layout =
-            ui::ComputeModScreenLayout(static_cast<int>(entries.size()), detail, guiW, guiH);
-        if (inside(layout.rightX, layout.detailTextTop, layout.rightW,
-                   layout.detailTextBottom - layout.detailTextTop))
-            packUi.modDetailScroll -= wheel;
-        else if (inside(layout.leftX, layout.listTop, layout.leftW, layout.listBottom - layout.listTop))
-            packUi.modScroll -= wheel;
-        packUi.modScroll = std::clamp(packUi.modScroll, 0.0f, layout.maxScroll);
-        packUi.modDetailScroll = std::clamp(packUi.modDetailScroll, 0.0f, layout.maxDetailScroll);
-        const auto listBar = ui::MakeScrollbar(
-            layout.leftX + layout.leftW - 6, layout.listTop, layout.listBottom - layout.listTop,
-            entries.size() * layout.rowH + 4, packUi.modScroll, layout.maxScroll);
-        const auto detailBar =
-            ui::MakeScrollbar(layout.rightX + layout.rightW - 6, layout.detailTextTop,
-                              layout.detailTextBottom - layout.detailTextTop, layout.detailContentH + 8,
-                              packUi.modDetailScroll, layout.maxDetailScroll);
-        if (packUi.scrollA.Update(listBar, gx, gy, click, down, packUi.modScroll))
-            click = false;
-        if (packUi.scrollB.Update(detailBar, gx, gy, click, down, packUi.modDetailScroll))
-            click = false;
-        constexpr auto caretInterval = std::chrono::milliseconds(500);
-        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch());
-        const bool caret = (elapsed / caretInterval) % 2 == 0;
-        std::string signature = std::to_string(guiW) + "x" + std::to_string(guiH) + "m" +
-                                std::to_string(static_cast<int>(packUi.modScroll)) + "," +
-                                std::to_string(static_cast<int>(packUi.modDetailScroll)) + "|" +
-                                packUi.modSearch + (caret ? "_" : "") + "|" + packUi.modSelected + "|" +
-                                std::to_string(std::hash<std::string>()(detail.body));
-        for (const auto& entry : entries)
-            signature += "|" + entry.name + entry.badge + entry.desc;
-        signature += "#" + detail.body + detail.toggleLabel;
-        if (signature != optionsUi.signature || !hud.Overlay().HasOverlay()) {
-            optionsUi.signature = signature;
-            const std::string showing = i18n::TrOr("perlin.mods.showing", "Showing ") +
-                                        std::to_string(entries.size()) +
-                                        (entries.size() == 1 ? i18n::TrOr("perlin.mods.mod", " mod")
-                                                             : i18n::TrOr("perlin.mods.mods", " mods"));
-            SubmitPackOverlay(
-                hud,
-                ui::BuildModScreen(
-                    entries, selectedIndex, detail, i18n::TrOr("perlin.mods.title", "Mods"), packUi.modSearch,
-                    caret, showing, i18n::TrOr("perlin.mods.search", "Search..."),
-                    i18n::TrOr("perlin.mods.openFolder", "Open Mods Folder"), i18n::TrOr("gui.done", "Done"),
-                    packUi.modScroll, packUi.modDetailScroll, guiW, guiH),
-                "mods");
-        }
-        hud.Overlay().MouseMove(gx, gy);
-        hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
-        if (click) {
-            if (inside(layout.doneX, layout.btnY, layout.btnW, 20.0f)) {
-                LeavePackMenu(f);
-                this->leftDown = down;
-                return;
-            }
-            if (inside(layout.openX, layout.btnY, layout.btnW, 20.0f)) {
-                OpenPackFolder(modDir);
-            } else if (detail.valid &&
-                       inside(layout.toggleX, layout.detailBtnY - 1.0f, layout.toggleW, 20.0f)) {
-                services.toggleMod(packUi.modSelected);
-                optionsUi.signature.clear();
-            } else if (detail.valid && detail.toggleEnabled &&
-                       inside(layout.reloadX, layout.detailBtnY - 1.0f, layout.reloadW, 20.0f)) {
-                manager.ReloadMod(packUi.modSelected);
-                optionsUi.signature.clear();
-            } else if (detail.valid && detail.hasSettings &&
-                       inside(layout.settingsX, layout.detailBtnY - 1.0f, layout.settingsW, 20.0f)) {
-                services.modRequest.settingsFor = packUi.modSelected;
-                this->view = pause_view::kOptions;
-                optionsUi.page = options_page::kModSettings;
-                optionsUi.sub = 0;
-                optionsUi.signature.clear();
-                hud.Overlay().ClearOverlay();
-            } else if (gy >= layout.listTop && gy < layout.listBottom && gx >= layout.leftX &&
-                       gx < layout.leftX + layout.leftW) {
-                for (int i = 0; i < static_cast<int>(shown.size()); i++)
-                    if (inside(layout.leftX, layout.RowY(i, packUi.modScroll),
-                               layout.leftW - (layout.maxScroll > 0 ? 8.0f : 0.0f), layout.rowH - 2.0f)) {
-                        packUi.modSelected = shown[static_cast<size_t>(i)]->name;
-                        packUi.modDetailScroll = 0;
-                        optionsUi.signature.clear();
-                        break;
-                    }
-            }
-        }
-        this->leftDown = down;
+        UpdateModPanel(f, in, shown, entries, selectedIndex, detail);
     }
 
 }

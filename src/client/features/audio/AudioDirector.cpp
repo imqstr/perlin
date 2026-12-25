@@ -6,7 +6,6 @@
 #include <cmath>
 
 #include "util/Log.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 
 namespace perlin::audio {
     namespace {
@@ -40,7 +39,7 @@ namespace perlin::audio {
     void AudioDirector::UpdateListener(GameSession* live, bool background) {
         Volumes volumes;
         const SoundSettings& v = deps.options.sound;
-        volumes.v = {background && ui::UiExperiments() && v.muteUnfocused ? 0.f : v.master,
+        volumes.v = {background && v.muteUnfocused ? 0.f : v.master,
                      v.music,
                      v.record,
                      v.weather,
@@ -196,9 +195,8 @@ namespace perlin::audio {
         }
         const Camera& c = deps.camera;
         for (const Subtitles::Line& l : subtitles.Visible({c.x, c.y, c.z}, c.yaw - 90.0f, ClockSeconds()))
-            hud.subtitles.push_back({l.text,
-                                     ui::UiExperiments() && !deps.options.sound.directional ? 0 : l.direction,
-                                     l.brightness});
+            hud.subtitles.push_back(
+                {l.text, !deps.options.sound.directional ? 0 : l.direction, l.brightness});
     }
 
     void AudioDirector::Update(GameSession* live, double now, float dt, bool background) {

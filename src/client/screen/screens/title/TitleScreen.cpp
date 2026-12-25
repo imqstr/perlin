@@ -9,7 +9,6 @@
 
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/ui/SceneKit.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "client/screen/screens/title/WorldLibrary.hpp"
 
@@ -150,52 +149,37 @@ namespace perlin::ui {
             if (!m.nativePanorama)
                 Panorama(b, w, h);
             const int cx = w / 2;
-            const bool experiment = UiExperiments();
-            const int logoY = experiment ? std::max(28, h / 4 - 55) : 30;
+            const int logoY = std::max(28, h / 4 - 55);
             if (!m.logoSrc.empty()) {
                 const int lw = std::clamp(m.logoW, 1, 256), lh = std::clamp(m.logoH, 1, 64);
                 Sprite(b, cx - lw / 2, logoY + (64 - lh) / 2, lw, lh, m.logoSrc, {}, {}, "3");
             } else {
                 Sprite(b, cx - 128, logoY, 256, 64, "mcres:ui_menu_logo.png", {}, {}, "3");
             }
-            const int j = experiment ? std::max(94, h / 4 + 28) : h / 4 + 48;
+            const int j = std::max(94, h / 4 + 28);
             Btn(b, kTitleSingle, cx - 100, j, 200, "Singleplayer", false, kSingleplayerTip);
             Btn(b, kTitleMulti, cx - 100, j + 24, 200, "Multiplayer");
             Btn(b, kTitleMods, cx - 100, j + 48, 200, "Mods");
-            if (!experiment)
-                IconBtn(b, kTitleWardrobe, cx + 104, j + 48, "textures/ui/glyph_skin_pack.png");
             Btn(b, kTitleReplays, cx - 100, j + 72, 200, "Replays");
             Btn(b, kTitleOptions, cx - 100, j + 102, 98, "Options...");
             Btn(b, kTitleQuit, cx + 2, j + 102, 98, "Quit Game");
-            if (experiment) {
-                const auto label = m.accountUser.empty() ? std::string("Accounts") : m.accountUser;
-                const int room = std::max(40, w - 74);
-                const int bw = std::clamp(
-                    (m.accountHead.empty() ? 6 : 20) + text::DefaultTextWidth(label) + 7, 40, room);
-                HeadBtn(b, kTitleAccounts, 4, 4, bw, label, m.accountHead);
-                IconBtn(b, kTitleWardrobe, bw + 6, 4, "mcres:ui/wardrobe/skins.png");
-                IconBtn(b, kTitleReport, bw + 28, 4, "mcres:ui/menus/report.png");
-                IconBtn(b, kTitleScreenshots, bw + 50, 4, "mcres:ui/menus/camera.png");
-            } else if (!m.accountUser.empty()) {
-                const int textX = m.accountHead.empty() ? 6 : 20;
-                const int bw =
-                    std::clamp(textX + text::DefaultTextWidth(m.accountUser) + 7, 40, std::max(40, w - 8));
-                HeadBtn(b, kTitleAccounts, 4, 4, bw, m.accountUser, m.accountHead);
-            }
+            const auto label = m.accountUser.empty() ? std::string("Accounts") : m.accountUser;
+            const int room = std::max(40, w - 74);
+            const int bw =
+                std::clamp((m.accountHead.empty() ? 6 : 20) + text::DefaultTextWidth(label) + 7, 40, room);
+            HeadBtn(b, kTitleAccounts, 4, 4, bw, label, m.accountHead);
+            IconBtn(b, kTitleWardrobe, bw + 6, 4, "mcres:ui/wardrobe/skins.png");
+            IconBtn(b, kTitleReport, bw + 28, 4, "mcres:ui/menus/report.png");
+            IconBtn(b, kTitleScreenshots, bw + 50, 4, "mcres:ui/menus/camera.png");
             if (m.updateAction)
                 Btn(b, kTitleUpdate, 2, h - 34,
                     std::clamp(text::DefaultTextWidth(m.updateText) + 12, 120, w / 2), m.updateText);
             else if (!m.updateText.empty())
                 Text(b, 2, h - 20, w / 2, m.updateText);
-            if (UiExperiments()) {
-                const int rightWidth =
-                    std::clamp(text::DefaultTextWidth(m.copyright) + 2, 1, std::max(1, w * 3 / 5));
-                Text(b, 2, h - 10, std::max(1, w - rightWidth - 10), m.version, "footer ellipsis");
-                Plain(b, w - rightWidth - 2, h - 10, rightWidth, m.copyright, "right footer ellipsis");
-            } else {
-                Text(b, 2, h - 10, w / 2, m.version);
-                Plain(b, w / 2, h - 10, w / 2 - 1, m.copyright, "right");
-            }
+            const int rightWidth =
+                std::clamp(text::DefaultTextWidth(m.copyright) + 2, 1, std::max(1, w * 3 / 5));
+            Text(b, 2, h - 10, std::max(1, w - rightWidth - 10), m.version, "footer ellipsis");
+            Plain(b, w - rightWidth - 2, h - 10, rightWidth, m.copyright, "right footer ellipsis");
         }
 
         void SelectionFrame(SceneBuilder& b, int rowX, int y) {
@@ -541,23 +525,9 @@ namespace perlin::ui {
             for (int t = 0; t < 3; t++) {
                 const bool on = m.createTab == t;
                 const int tx = tabsX + t * tabW;
-                if (UiExperiments()) {
-                    kit::Begin(b, static_cast<float>(tx), on ? 0.0f : 2.0f, static_cast<float>(tabW),
-                               on ? 24.0f : 22.0f, "btn bevel",
-                               std::string(kCreateTabPrefix) + std::to_string(t), "5");
-                } else {
-                    kit::Begin(b, static_cast<float>(tx), on ? 0.0f : 2.0f, static_cast<float>(tabW),
-                               on ? 24.0f : 22.0f, "btn", std::string(kCreateTabPrefix) + std::to_string(t),
-                               "5");
-                    Fill(b, 0, 0, tabW, on ? 24 : 22, "#000000", 0);
-                    Fill(b, 1, 1, tabW - 2, on ? 23 : 21, on ? "#4a4a4a" : "#2c2c2c", 0);
-                    Fill(b, 1, 1, tabW - 2, 1, on ? "#8a8a8a" : "#4c4c4c", 0);
-                    // the game's tab art where it is available, over the drawn fallback
-                    Sprite(b, 0, on ? 0 : -2, tabW, 24,
-                           on ? "mcres:ui_menu_tab_sel.png" : "mcres:ui_menu_tab.png", "2 2 2 0");
-                    Sprite(b, 0, on ? 0 : -2, tabW, 24,
-                           on ? "mcres:ui_menu_tab_sel_hi.png" : "mcres:ui_menu_tab_hi.png", "2 2 2 0", "h");
-                }
+                kit::Begin(b, static_cast<float>(tx), on ? 0.0f : 2.0f, static_cast<float>(tabW),
+                           on ? 24.0f : 22.0f, "btn bevel", std::string(kCreateTabPrefix) + std::to_string(t),
+                           "5");
                 Txt(b, 0, on ? 8 : 7, tabW, kit::Plain(kTabs[t], on ? "#ffffff" : "#a0a0a0"), "ctr", 0);
                 if (on)
                     Fill(b, tabW / 2 - text::DefaultTextWidth(kTabs[t]) / 2 - 1, 18,
@@ -705,8 +675,8 @@ namespace perlin::ui {
         doc.scene.theme = Theme::Title;
         doc.scene.panoSpan = static_cast<float>(std::max(guiH * 5 / 4, 64) * 4);
         SceneBuilder b(doc.scene.nodes);
-        if (UiExperiments() && (m.page == TitlePage::Accounts || m.page == TitlePage::AccountName ||
-                                m.page == TitlePage::AccountSignIn)) {
+        if (m.page == TitlePage::Accounts || m.page == TitlePage::AccountName ||
+            m.page == TitlePage::AccountSignIn) {
             PanoramaFallback(b, m, guiW, guiH);
             Shade(b, guiW, guiH);
             account_panel::Draw(b, m, guiW, guiH);

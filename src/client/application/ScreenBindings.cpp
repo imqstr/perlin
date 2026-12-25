@@ -2,7 +2,6 @@
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/ui/ServerLayer.hpp"
@@ -80,12 +79,10 @@ namespace perlin {
     }
 
     void ClientApplication::updateServerLayer(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
-        if (ui::UiExperiments()) {
-            const auto generation = connectGeneration.load();
-            if (!live || generation != notificationGeneration)
-                notifications.ResetServer();
-            notificationGeneration = generation;
-        }
+        const auto generation = connectGeneration.load();
+        if (!live || generation != notificationGeneration)
+            notifications.ResetServer();
+        notificationGeneration = generation;
         const auto hide = [&] {
             if (!serverLayer.shown)
                 return;
@@ -99,21 +96,11 @@ namespace perlin {
         if (!toast.text.empty() && now - toast.at > std::chrono::seconds(4))
             toast.text.clear();
         ui::ServerLayerData data;
-        if (ui::UiExperiments()) {
-            session::ServerToast t;
-            if (!notifications.Full() && live->ServerUi().TakeToast(t) &&
-                !modHost.DispatchModToast(t.title, t.message))
-                notifications.Push(std::move(t.title), std::move(t.message),
-                                   t.warning ? ui::NoticeKind::Warning : ui::NoticeKind::Info);
-        } else if (toast.text.empty()) {
-            session::ServerToast t;
-            if (live->ServerUi().TakeToast(t) && !modHost.DispatchModToast(t.title, t.message)) {
-                toast.text = t.title + "\n" + t.message;
-                toast.at = now;
-                toast.title = t.title;
-                toast.message = t.message;
-            }
-        }
+        session::ServerToast t;
+        if (!notifications.Full() && live->ServerUi().TakeToast(t) &&
+            !modHost.DispatchModToast(t.title, t.message))
+            notifications.Push(std::move(t.title), std::move(t.message),
+                               t.warning ? ui::NoticeKind::Warning : ui::NoticeKind::Info);
         if (!toast.text.empty()) {
             data.toast = true;
             data.toastTitle = toast.title;

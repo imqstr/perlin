@@ -36,7 +36,7 @@ namespace perlin::ui {
     inline constexpr const char* kPauseModsId = "mods";
     inline constexpr const char* kPauseReplayStartId = "replaystart";
     inline constexpr const char* kPauseReplayStopId = "replaystop";
-    inline void AddExperimentMenu(SceneBuilder& b, const PauseScreenText& t, int width, int height) {
+    inline void AddPauseMenu(SceneBuilder& b, const PauseScreenText& t, int width, int height) {
         const int center = t.showPanel && width < 516 ? (width - 156) / 2 : width / 2;
         const int half = std::clamp(center - 4, 56, 100);
         const int x = center - half;

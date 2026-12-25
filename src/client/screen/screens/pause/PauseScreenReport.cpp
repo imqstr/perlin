@@ -1,6 +1,5 @@
 #include "client/screen/PauseNavigation.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "util/Platform.hpp"
 
 #include <chrono>
@@ -64,8 +63,7 @@ namespace perlin::screen {
         }
         const auto blink =
             std::chrono::duration_cast<std::chrono::milliseconds>(f.now - openedAt).count() / 500;
-        ui::SceneDoc doc =
-            reportForm.Draw(layout, status, f.guiW, f.guiH, ui::UiExperiments(), blink % 2 == 0);
+        ui::SceneDoc doc = reportForm.Draw(layout, status, f.guiW, f.guiH, true, blink % 2 == 0);
         if (doc.scene != reportScene || !f.hud.Overlay().HasOverlay()) {
             SubmitPackOverlay(f.hud, doc, "report");
             reportScene = std::move(doc.scene);
@@ -141,7 +139,7 @@ namespace perlin::screen {
             }
         }
         ui::SceneDoc doc = my_reports::Draw(layout, myReports.shown, services.reportSetup, myReports.news,
-                                            f.guiW, f.guiH, ui::UiExperiments());
+                                            f.guiW, f.guiH, true);
         if (doc.scene != reportScene || !f.hud.Overlay().HasOverlay()) {
             SubmitPackOverlay(f.hud, doc, "report");
             reportScene = std::move(doc.scene);

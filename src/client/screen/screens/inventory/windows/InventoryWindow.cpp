@@ -1,6 +1,5 @@
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
 
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/i18n/Lang.hpp"
 
 namespace perlin::ui {
@@ -96,20 +95,11 @@ namespace perlin::ui {
 
     void DrawMenuButton(SceneBuilder& b, int x, int y, int width, ControlRef control,
                         const std::string& label, bool selected) {
-        if (UiExperiments()) {
-            auto& button = kit::Button(b, {}, x, y, width, kit::Plain(label));
-            button.target = control;
-            button.h = 14;
-            if (selected)
-                button.cls += " on";
-            return;
-        }
-        kit::Begin(b, x, y, width, 14, "slot", {}, "5").target = control;
-        kit::Rect(b, 0, 0, width, 14, "#454545", "1");
-        kit::Rect(b, 1, 1, width - 2, 12, selected ? "#afdc92" : "#dedede", "2");
-        kit::Label(b, 3, 3, 0, "label", kit::Plain(label), "3");
-        kit::Box(b, 1, 1, width - 2, 12, "hl", {}, "4");
-        b.End();
+        auto& button = kit::Button(b, {}, x, y, width, kit::Plain(label));
+        button.target = control;
+        button.h = 14;
+        if (selected)
+            button.cls += " on";
     }
 
     void DrawPageArrow(SceneBuilder& b, int x, int y, ControlRef control, bool next) {

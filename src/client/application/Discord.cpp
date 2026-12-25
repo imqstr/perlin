@@ -1,5 +1,4 @@
 #include "client/application/ClientApplication.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "util/Version.hpp"
 
 #include <functional>
@@ -14,14 +13,7 @@ namespace perlin {
             serverBrowser.JoinServer(address);
         };
         hooks.notify = [this](const std::string& title, const std::string& message) {
-            if (ui::UiExperiments()) {
-                notifications.Push(title, message, ui::NoticeKind::Social);
-                return;
-            }
-            toast.title = title;
-            toast.message = message;
-            toast.text = title + "\n" + message;
-            toast.at = Clock::now();
+            notifications.Push(title, message, ui::NoticeKind::Social);
         };
         hooks.background = [this](std::function<void()> job) {
             tasks.Run(std::move(job));

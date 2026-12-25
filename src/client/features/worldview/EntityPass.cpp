@@ -1,6 +1,5 @@
 #include "client/systems/particle/BlockHitEvent.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
 #include "client/features/worldview/BlockOutline.hpp"
@@ -429,10 +428,9 @@ namespace perlin::worldview {
                                    const std::vector<entity::Entity>& entities) {
         auto& dt = f.dt;
         auto& live = f.live;
-        const bool customDensity = ui::UiExperiments();
-        const int amount = customDensity ? options.particleAmount : 100;
-        const unsigned hidden = customDensity ? particles.SetDensity(amount, options.particleRates) : 0u;
-        dataParticles.SetDensity(customDensity && !options.packParticles ? 0 : amount);
+        const int amount = options.particleAmount;
+        const unsigned hidden = particles.SetDensity(amount, options.particleRates);
+        dataParticles.SetDensity(!options.packParticles ? 0 : amount);
         particleLevel = &entityLevel;
         particle::WorldAccess pw;
         if (live) {
@@ -521,8 +519,7 @@ namespace perlin::worldview {
                         continue;
                     if (!dataParticles.Spawn(pe.name, at, pe.molang))
                         particles.SpawnNamed(pe.name, at);
-                } else if ((!ui::UiExperiments() || options.packParticles) &&
-                           dataParticles.SpawnBedrockEvent(pe.event, at, pe.data)) {
+                } else if (options.packParticles && dataParticles.SpawnBedrockEvent(pe.event, at, pe.data)) {
                     continue;
                 } else if (bedrockParticles && pe.event == 0x4014) {
                     particles.Spawn(particle::Kind::Heart, at);
@@ -587,7 +584,7 @@ namespace perlin::worldview {
         }
         ein.fire = &fireSprites;
         ein.particles = &particleQuads;
-        ein.dataParticles = (!customDensity || (amount && options.packParticles)) ? &dataParticles : nullptr;
+        ein.dataParticles = (amount && options.packParticles) ? &dataParticles : nullptr;
         // Only lighting is needed after simulation. The collision cache is local to this pass.
         dataWorld.solid = {};
         ein.dataWorld = std::move(dataWorld);

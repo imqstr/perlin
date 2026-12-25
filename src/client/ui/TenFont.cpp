@@ -1,4 +1,3 @@
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/TenFont.hpp"
 
 #include "client/systems/text/McFont.hpp"
@@ -306,7 +305,7 @@ namespace perlin::ui {
         auto page = std::make_unique<Page>();
         page->emPx = emPx;
         // Preserve partial coverage at the contour, but narrow the gray fringe on Five's small strokes.
-        const bool sharpen = kind == FontKind::Five && UiExperiments() && emPx <= 40;
+        const bool sharpen = kind == FontKind::Five && emPx <= 40;
         const float scale = stbtt_ScaleForMappingEmToPixels(&impl->info, static_cast<float>(emPx));
 
         std::vector<uint32_t> codepoints;

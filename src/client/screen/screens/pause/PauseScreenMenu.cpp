@@ -1,6 +1,6 @@
 #include "client/screen/PauseNavigation.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
-#include "client/systems/config/UiExperiments.hpp"
+#include "util/Env.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
@@ -14,7 +14,7 @@ namespace perlin::screen {
         int PreviewPauseView() {
             if (!PERLIN_ENV("PERLIN_PREVIEW_OPTIONS"))
                 return pause_view::kMenu;
-            if (ui::UiExperiments() && std::string_view(PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")) == "report")
+            if (std::string_view(PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")) == "report")
                 return pause_view::kReport;
             if (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 'w')
                 return pause_view::kWorld;
@@ -79,7 +79,7 @@ namespace perlin::screen {
                 host.input.SetTextMode(true);
                 screen::CenterCursorForGui(host);
             }
-            if (ui::UiExperiments() && view == pause_view::kMods)
+            if (view == pause_view::kMods)
                 CloseModEditor();
             this->view = services.modRequest.openView;
             optionsUi.page = services.modRequest.openPage;
@@ -88,13 +88,11 @@ namespace perlin::screen {
                 this->wardrobe.init = false;
             if (optionsUi.page == options_page::kModSettings && !services.modRequest.settingsFor.empty()) {
                 packUi.modSelected = services.modRequest.settingsFor;
-                if (ui::UiExperiments()) {
-                    view = pause_view::kMods;
-                    optionsUi.page = options_page::kMain;
-                    packUi.browser = {};
-                    packUi.modSearch.clear();
-                    packUi.modScroll = packUi.modDetailScroll = 0;
-                }
+                view = pause_view::kMods;
+                optionsUi.page = options_page::kMain;
+                packUi.browser = {};
+                packUi.modSearch.clear();
+                packUi.modScroll = packUi.modDetailScroll = 0;
             }
             services.modRequest.openView = pause_view::kNoRequest;
             services.modRequest.openPage = options_page::kMain;
@@ -131,8 +129,7 @@ namespace perlin::screen {
             this->previewOpened = true;
             host.screens.Open(*this);
             this->view = PreviewPauseView();
-            if (ui::UiExperiments())
-                this->players = false;
+            this->players = false;
             optionsUi.page = PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")
                                  ? std::atoi(PERLIN_ENV("PERLIN_PREVIEW_OPTIONS"))
                                  : options_page::kMain;
@@ -157,7 +154,7 @@ namespace perlin::screen {
             host.screens.IsOpen(Id::Death) || host.screens.IsOpen(Id::Inventory) || host.chat.IsOpen();
         if (optionsUi.bindCapture < 0)
             for (const auto& t : host.inputManager.TakeTyped()) {
-                if (view == pause_view::kScreenshots && ui::UiExperiments()) {
+                if (view == pause_view::kScreenshots) {
                     gallery.dirty = true;
                     if (!t.character && t.key == Key::Escape) {
                         if (!gallery.Back()) {
@@ -189,7 +186,7 @@ namespace perlin::screen {
                         CloseMyReports(hud);
                     continue;
                 }
-                if (ui::UiExperiments() && view == pause_view::kWardrobe) {
+                if (view == pause_view::kWardrobe) {
                     auto& browser = wardrobe.panel;
                     using wardrobe_ui::Menu;
                     if (!t.character && t.key == Key::Escape && browser.menu != Menu::Closed) {
@@ -261,8 +258,7 @@ namespace perlin::screen {
                     optionsUi.signature.clear();
                     continue;
                 }
-                if (ui::UiExperiments() && view == pause_view::kOptions &&
-                    optionsUi.page == options_page::kMain) {
+                if (view == pause_view::kOptions && optionsUi.page == options_page::kMain) {
                     panel.refresh = {};
                     if (panel.dropdown >= 0) {
                         panel.dropdown = -1;
@@ -298,7 +294,7 @@ namespace perlin::screen {
                         continue;
                     }
                 }
-                if (view == pause_view::kMods && ui::UiExperiments()) {
+                if (view == pause_view::kMods) {
                     auto& b = packUi.browser;
                     const bool escape = !t.character && t.key == Key::Escape;
                     if (b.popup != mod_panel::None || b.dropdown >= 0) {
@@ -388,7 +384,7 @@ namespace perlin::screen {
         if ((services.title.options || services.replay.Playing()) && this->IsOpen() &&
             this->view == pause_view::kMenu)
             resume = true;
-        if (ui::UiExperiments() && (resume || view != pause_view::kMods || !IsOpen())) {
+        if (resume || view != pause_view::kMods || !IsOpen()) {
             CloseModEditor();
             packUi.browser.Dismiss();
             packUi.browser.focused = false;
@@ -432,7 +428,7 @@ namespace perlin::screen {
             return UpdateLogsPage(f);
         if (logUi.initialized)
             logUi = {};
-        if (ui::UiExperiments() && view == pause_view::kScreenshots)
+        if (view == pause_view::kScreenshots)
             return UpdateGallery(f);
         if (OnReport())
             return UpdateReportPage(f);
@@ -567,8 +563,7 @@ namespace perlin::screen {
 
                 this->signature.clear();
                 hud.Overlay().ClearOverlay();
-            } else if (ui::UiExperiments() && hover == ui::kPauseScreenshotId && live &&
-                       services.captureScreenshot) {
+            } else if (hover == ui::kPauseScreenshotId && live && services.captureScreenshot) {
                 hud.Overlay().ClearOverlay();
                 this->signature.clear();
                 services.captureScreenshot();

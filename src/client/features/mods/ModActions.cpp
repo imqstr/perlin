@@ -2,7 +2,6 @@
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/text/FormatCodes.hpp"
@@ -168,7 +167,7 @@ namespace perlin {
             const int32_t ms = r.get<int32_t>();
             if (!r.Ok() || text.size() > 256)
                 return Status::BadArguments;
-            if (ui::UiExperiments() && deps.notifications) {
+            if (deps.notifications) {
                 deps.notifications->Push("Plugin", text, ui::NoticeKind::Plugin, ms);
                 return Status::Ok;
             }

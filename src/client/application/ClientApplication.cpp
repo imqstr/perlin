@@ -24,7 +24,6 @@
 #include "util/FileIo.hpp"
 #include "util/Log.hpp"
 #include "util/Paths.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include <filesystem>
 #include "util/Platform.hpp"
 #include "util/RenderWorkerBudget.hpp"
@@ -407,7 +406,7 @@ namespace perlin {
         char stamp[32];
         std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H.%M.%S", std::localtime(&now));
         std::string path = dir + "/" + stamp;
-        if (ui::UiExperiments()) {
+        {
             // GPU readback can finish after a second request for the same timestamp.
             static thread_local std::string last;
             static thread_local unsigned sequence = 0;

@@ -1,5 +1,4 @@
 #include "AccountPanel.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/title/TitleLayout.hpp"
 #include "client/screen/screens/title/TitleScreen.hpp"
 #include "network/java/JavaTarget.hpp"
@@ -67,17 +66,7 @@ namespace perlin::ui {
             height = TitleWorldListBottom(h) - top;
             break;
         case TitlePage::Accounts: {
-            if (UiExperiments())
-                return account_panel::Layout(m, w, h).bar;
-            count = static_cast<int>(m.accounts.size());
-            rows = std::max(1, std::min(count, TitleAccountRows(h)));
-            scroll = m.accountScroll;
-            const int ph = 46 + rows * 24 + 80;
-            const int pw = std::min(304, std::max(180, w - 16));
-            x = std::clamp(float(w / 2 + pw / 2 - 10), 0.0f, std::max(0.0f, float(w - 7)));
-            top = std::max(20, h / 2 - ph / 2 + 8) + 41;
-            height = rows * 24 - 2;
-            break;
+            return account_panel::Layout(m, w, h).bar;
         }
         default:
             return {};

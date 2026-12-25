@@ -1,5 +1,4 @@
 #include "client/systems/resources/PackPriority.hpp"
-#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/config/RenderResolution.hpp"
 #include "client/systems/config/AntiAliasing.hpp"
@@ -407,8 +406,7 @@ namespace perlin {
         o.texturePacks = stored.texturePacks;
         if (o.texturePacks.empty() && !stored.texturePack.empty())
             o.texturePacks.push_back(stored.texturePack);
-        if (ui::UiExperiments())
-            programmerart::PinLast(o.texturePacks);
+        programmerart::PinLast(o.texturePacks);
         o.disabledMods = stored.disabledMods;
         o.approvedMods = stored.approvedMods;
         o.favoriteMods = stored.favoriteMods;

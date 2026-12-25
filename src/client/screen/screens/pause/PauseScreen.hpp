@@ -1,6 +1,6 @@
 #pragma once
 #include "ModPanel.hpp"
-#include "client/ui/ExperimentMenu.hpp"
+#include "client/ui/PauseMenu.hpp"
 #include "ScreenshotGallery.hpp"
 #include "client/screen/PauseNavigation.hpp"
 #include "ReportForm.hpp"
