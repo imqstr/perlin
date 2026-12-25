@@ -144,7 +144,7 @@ namespace perlin::gpu {
                 cv.wait(lock, [this] {
                     return quit || !jobs.empty();
                 });
-                if (quit && jobs.empty())
+                if (quit)
                     return;
                 job = std::move(jobs.front());
                 jobs.pop_front();
@@ -170,8 +170,6 @@ namespace perlin::gpu {
     }
 
     JavaPack::~JavaPack() {
-        for (auto& kv : pending)
-            kv.second.wait();
         ReleaseAll();
     }
 
