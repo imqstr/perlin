@@ -24,6 +24,9 @@ import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.Display;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -58,8 +61,21 @@ public class PerlinActivity extends SDLActivity {
         try { new File(data, ".nomedia").createNewFile(); }
         catch (java.io.IOException e) { Log.w("Perlin", "could not create media exclusion marker", e); }
         super.onCreate(savedInstanceState);
-        if (mSurface != null)
+        if (mSurface != null) {
             mSurface.setOnCapturedPointerListener((view, event) -> capturedMouse.forward(event));
+            mSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
+                @Override
+                public void surfaceCreated(SurfaceHolder holder) {
+                    requestFastestFrameRate(holder.getSurface());
+                }
+
+                @Override
+                public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+
+                @Override
+                public void surfaceDestroyed(SurfaceHolder holder) {}
+            });
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -68,19 +84,32 @@ public class PerlinActivity extends SDLActivity {
         handleInstallStatus(getIntent());
     }
 
-    // many 90/120 Hz panels keep an app at 60 Hz unless it asks for a faster mode at the same resolution
-    private void preferFastestDisplayMode() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M)
-            return;
-        android.view.Display display = getWindowManager().getDefaultDisplay();
-        android.view.Display.Mode current = display.getMode();
-        android.view.Display.Mode best = current;
-        for (android.view.Display.Mode mode : display.getSupportedModes()) {
+    private static Display.Mode fastestDisplayMode(Display display) {
+        Display.Mode current = display.getMode();
+        Display.Mode best = current;
+        for (Display.Mode mode : display.getSupportedModes()) {
             if (mode.getPhysicalWidth() == current.getPhysicalWidth()
                     && mode.getPhysicalHeight() == current.getPhysicalHeight()
                     && mode.getRefreshRate() > best.getRefreshRate())
                 best = mode;
         }
+        return best;
+    }
+
+    // Since Android 15 a game gets 60 Hz, whatever the display mode, until its surface asks for more.
+    private void requestFastestFrameRate(Surface surface) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surface.isValid())
+            return;
+        float rate = fastestDisplayMode(getWindowManager().getDefaultDisplay()).getRefreshRate();
+        surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        Log.i("Perlin", "requested frame rate " + rate + " Hz");
+    }
+
+    // many 90/120 Hz panels keep an app at 60 Hz unless it asks for a faster mode at the same resolution
+    private void preferFastestDisplayMode() {
+        Display display = getWindowManager().getDefaultDisplay();
+        Display.Mode current = display.getMode();
+        Display.Mode best = fastestDisplayMode(display);
         if (best.getModeId() == current.getModeId()) {
             Log.i("Perlin", "display refresh: " + current.getRefreshRate() + " Hz (already preferred)");
             return;

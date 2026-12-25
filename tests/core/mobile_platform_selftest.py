@@ -21,6 +21,8 @@ assert "handleInstallStatus(getIntent())" in activity and "handleInstallStatus(i
 assert "installer.abandonSession(id)" in activity
 assert "OpenableColumns.DISPLAY_NAME" in activity
 assert "visible.bottom - location[1]" in activity
+created = activity.split("public void surfaceCreated(", 1)[1].split("}", 1)[0]
+assert "requestFastestFrameRate(" in created and "surface.setFrameRate(" in activity
 
 ios = plistlib.loads((root / "platforms/ios/Info.plist.in").read_bytes())
 assert ios["NSMicrophoneUsageDescription"].strip()
