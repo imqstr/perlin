@@ -25,7 +25,7 @@ namespace perlin::screen::screenshots {
         hit.clear();
         hitIndex = -1;
         visible.clear();
-        kit::Rect(b, 0, 0, w, h, "#24262b", "-100");
+        kit::Dim(b, static_cast<float>(w), static_cast<float>(h), 122);
         const auto panel = [&](int x, int width, const char* color) {
             kit::Rect(b, x, top, width, bottom - top, "#08090b", "0");
             kit::Rect(b, x + 1, top + 1, width - 2, bottom - top - 2, color, "1");

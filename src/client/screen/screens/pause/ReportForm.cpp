@@ -388,10 +388,7 @@ namespace perlin::screen::report_form {
         ui::SceneDoc doc;
         doc.scene.theme = ui::Theme::Options;
         ui::SceneBuilder scene(doc.scene.nodes);
-        if (panel)
-            kit::Rect(scene, 0, 0, guiW, guiH, "#24262b", "-10000");
-        else
-            kit::Dim(scene, static_cast<float>(guiW), static_cast<float>(guiH), 128);
+        kit::Dim(scene, static_cast<float>(guiW), static_cast<float>(guiH), panel ? 122 : 128);
         if (panel)
             Frame(scene, l.frame, "#08090b", "#191b20ee");
         kit::Heading(scene, static_cast<float>(guiW), l.headingTop,

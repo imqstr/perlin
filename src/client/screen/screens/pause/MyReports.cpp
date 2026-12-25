@@ -171,12 +171,9 @@ namespace perlin::screen::my_reports {
         const auto text = [&](float x, float y, float width, const std::string& line, const char* color) {
             Text(scene, static_cast<int>(x), static_cast<int>(y), static_cast<int>(width), line, color);
         };
-        if (panel) {
-            kit::Rect(scene, 0, 0, guiW, guiH, "#24262b", "-10000");
+        kit::Dim(scene, static_cast<float>(guiW), static_cast<float>(guiH), panel ? 122 : 128);
+        if (panel)
             frame(l.frame, "#08090b", "#191b20ee");
-        } else {
-            kit::Dim(scene, static_cast<float>(guiW), static_cast<float>(guiH), 128);
-        }
         kit::Heading(scene, static_cast<float>(guiW), l.headingTop, Heading(reports, news));
 
         kit::Begin(scene, l.list.x, l.list.y, l.list.w, l.list.h, "clip");
