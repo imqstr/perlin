@@ -611,6 +611,8 @@ namespace perlin::server {
             p.potionContainerRecipes.push_back(
                 {ItemId("splash_potion"), ItemId("dragon_breath"), ItemId("lingering_potion")});
         p.clearRecipes = true;
+        // A shield carries one more field, and the recipes load before any player binds its id.
+        const net::context::ScopedSettings codec({net::context::Protocol(), ItemId("shield")});
         net::EncodeChecked(p, body);
     }
 

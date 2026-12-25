@@ -239,8 +239,9 @@ int main(int argc, char** argv) {
     const auto& recipes = Recipes::Instance();
     p::CraftingDataPacket packet;
     CHECK(!recipes.CraftingDataBody().empty());
+    const net::context::ScopedSettings client({net::context::Protocol(), Id("shield")});
     net::ReadStream stream(recipes.CraftingDataBody().data(), recipes.CraftingDataBody().size());
-    CHECK(Read(stream, packet) && stream.ok);
+    CHECK(Read(stream, packet) && stream.ok && stream.remaining() == 0);
     CHECK(packet.smithingTransformRecipes.size() >= 9 && packet.smithingTrimRecipes.size() == 1);
     if (pack) {
         CHECK(n == 70);
