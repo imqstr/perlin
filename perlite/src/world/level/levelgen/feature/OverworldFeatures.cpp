@@ -152,8 +152,8 @@ namespace perlin::server::bedrock {
     };
 
     OverworldFeatures::OverworldFeatures(int64_t worldSeed)
-        : seed(static_cast<uint32_t>(worldSeed)), water(Blocks::Get().Id("water")),
-          multipliers(LargeFeatureMultipliers(seed)), rules(UndergroundRules()) {
+        : seed(static_cast<uint32_t>(worldSeed)), multipliers(LargeFeatureMultipliers(seed)),
+          rules(UndergroundRules()) {
         passEnds[0] = rules.size();
         std::ranges::move(SurfaceRules(), std::back_inserter(rules));
         passEnds[1] = rules.size();
@@ -190,13 +190,7 @@ namespace perlin::server::bedrock {
                 const auto written = sources.Get(source.x, source.z, [&] {
                     return BlocksOf(source, pos, region, surface);
                 });
-                for (const auto& [y, x, z, block] : written->chunks[SourceBlocks::Slot(-dx, -dz)]) {
-                    out.Set(x, y, z, Blocks::Runtime(block));
-                    const uint16_t liquid = (block & kFloodedBit) ? water : BlockRegistry::kAir;
-                    if (out.GetLiquid(x, y, z) != liquid) {
-                        out.SetLiquid(x, y, z, liquid);
-                    }
-                }
+                written->PlaceIn(out, -dx, -dz);
             }
         }
     }

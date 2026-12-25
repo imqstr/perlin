@@ -48,9 +48,10 @@ namespace {
         template <class Feature> void Place(const Feature& feature, const IVec3& p, uint32_t seed = 7) {
             out = Center().Clone();
             RawSurface surface({0, 0}, region.data());
-            RegionView view({0, 0}, {0, 0}, region.data(), *out, surface);
+            RegionView view({0, 0}, {0, 0}, region.data(), surface);
             MersenneTwister random(seed);
             feature.Place(view, p, random);
+            view.TakeBlocks().PlaceIn(*out, 0, 0);
         }
         int Count(std::string_view name) const {
             int count = 0;
@@ -151,9 +152,13 @@ namespace {
                 }
             }
         }
-        auto first = ground.Center().Clone(), second = ground.Center().Clone();
+        // The second chunk takes over what its neighbour already worked out.
+        const OverworldFeatures shared(42);
+        auto first = ground.Center().Clone(), second = ground.Center().Clone(),
+             neighbour = ground.Center().Clone();
         features.Decorate({0, 0}, ground.region.data(), first);
-        features.Decorate({0, 0}, ground.region.data(), second);
+        shared.Decorate({1, 0}, ground.region.data(), neighbour);
+        shared.Decorate({0, 0}, ground.region.data(), second);
         bool same = true;
         for (int section = 0; section < kSections; ++section) {
             for (int i = 0; i < kCells; ++i) {

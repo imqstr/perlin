@@ -36,6 +36,8 @@ namespace perlin::server::bedrock {
         static size_t Slot(int dx, int dz) {
             return static_cast<size_t>((dz + 1) * 3 + dx + 1);
         }
+        // Writes the blocks that fall in the chunk `dx`, `dz` away from the source.
+        void PlaceIn(ChunkColumn& chunk, int dx, int dz) const;
     };
 
     // The world as one source chunk decorates it: undecorated terrain under the source's own blocks.

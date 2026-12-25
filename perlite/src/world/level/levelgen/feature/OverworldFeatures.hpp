@@ -37,7 +37,6 @@ namespace perlin::server::bedrock {
                               RawSurface& surface) const;
 
         uint32_t seed;
-        BlockId water;
         std::pair<uint32_t, uint32_t> multipliers;
         std::vector<Rule> rules;
         std::array<size_t, 3> passEnds{}; // underground, surface, flowers

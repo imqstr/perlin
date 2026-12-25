@@ -19,6 +19,18 @@ namespace perlin::server::bedrock {
         }
     }
 
+    void SourceBlocks::PlaceIn(ChunkColumn& chunk, int dx, int dz) const {
+        const Blocks& catalog = Blocks::Get();
+        const uint16_t water = catalog.Id("water");
+        for (const auto& [y, x, z, block] : chunks[Slot(dx, dz)]) {
+            chunk.Set(x, y, z, Blocks::Runtime(block));
+            const uint16_t liquid = (block & kFloodedBit) ? water : BlockRegistry::kAir;
+            if (chunk.GetLiquid(x, y, z) != liquid) {
+                chunk.SetLiquid(x, y, z, liquid);
+            }
+        }
+    }
+
     RawSurface::RawSurface(ChunkPos chunk, const ChunkColumn* const* columns)
         : center(chunk), region(columns) {
         heights.fill(kUnknown);

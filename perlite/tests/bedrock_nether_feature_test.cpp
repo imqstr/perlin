@@ -1,4 +1,5 @@
 #include "world/level/levelgen/nether/NetherFeatures.hpp"
+#include "world/level/levelgen/nether/NetherView.hpp"
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -260,17 +261,20 @@ int main() {
                 for (int z = 0; z < 16; ++z)
                     chunk.Set(x, y, z, rock);
         }
-    auto generate = [&](int cx) {
+    auto generate = [&](int cx, ChunkCache<SourceBlocks>& sources) {
         const ChunkColumn* region[kDecorationArea]{};
         for (int dz = -2; dz <= 2; ++dz)
             for (int dx = -2; dx <= 2; ++dx)
                 region[DecorationSlot(dx, dz)] = &raw[(dz + 2) * 6 + dx + cx + 2];
         auto out = region[DecorationSlot(0, 0)]->Clone();
         out.Set(8, 25, 8, sentinel);
-        DecorateNether(1, cx, 0, region, out);
+        DecorateNether(1, cx, 0, region, sources, out);
         return out;
     };
-    const auto first = generate(0), east = generate(1), eastAgain = generate(1), firstAgain = generate(0);
+    // Neighbours share their sources and still come out like chunks that are made alone.
+    ChunkCache<SourceBlocks> shared(256), alone(256), eastAlone(256);
+    const auto first = generate(0, shared), east = generate(1, shared);
+    const auto firstAgain = generate(0, alone), eastAgain = generate(1, eastAlone);
     int ores = 0, debrisBlocks = 0;
     for (int x = 0; x < 16; ++x)
         for (int z = 0; z < 16; ++z)
