@@ -173,6 +173,17 @@ namespace perlin {
         });
 #endif
 
+#if PERLIN_API_REVISION >= 13
+        scope.Register(Op::HurtColorOverride, [this](CallContext&, abi::Reader& r, abi::Writer&) {
+            const abi::HurtColorData d = r.read<abi::HurtColorData>();
+            if (!r.Ok())
+                return Status::BadArguments;
+            std::lock_guard lock(modHooks.mutex);
+            modHooks.hurtColor = {After(d.ticks), d};
+            return Status::Ok;
+        });
+#endif
+
         scope.Register(Op::EntityRenderOverride, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::EntityOverride o = r.read<abi::EntityOverride>();
             if (!r.Ok() || (o.entity == 0 && o.type.empty()) || o.texture.size() > 256 ||

@@ -108,6 +108,17 @@ namespace perlin::worldview {
                 ip->spinSpeed, ip->motionInfluence, ip->airDrag, ip->wobble, ip->yOffset};
         }
 #endif
+#if PERLIN_API_REVISION >= 13
+        if (const auto hc = modHost.ActiveHurtColor()) {
+            const uint32_t c = hc->color;
+            ein.hurtColorOverride = entity::EntityRenderer::FrameIn::HurtColor{{
+                ((c >> 16) & 0xFF) / 255.0f,
+                ((c >> 8) & 0xFF) / 255.0f,
+                (c & 0xFF) / 255.0f,
+                ((c >> 24) & 0xFF) / 255.0f,
+            }};
+        }
+#endif
         ein.frameWorkers = f.frameWorkers;
         ein.bedrockAnimations = options.bedrockAnimations;
         ein.bedrockStyle = options.BedrockRendering();

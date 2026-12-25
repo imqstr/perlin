@@ -522,6 +522,8 @@ namespace perlin::entity {
 
             const float* hurt =
                 fpModel ? (fp ? fp->armHurtColor : nullptr) : in.HurtColor(v.hurtTimer, layer.hurtColor);
+            if (!fpModel && in.hurtColorOverride && v.hurtTimer > 0.0f && in.damageTint)
+                hurt = in.hurtColorOverride->rgba[3] > 0.0f ? in.hurtColorOverride->rgba : nullptr;
             const float* overlay = layer.material.hurtTint && hurt               ? hurt
                                    : layer.hasFireColor && e.Has(flag::Onfire)   ? layer.fireColor
                                    : layer.hasOverlay && layer.overlay[3] > 0.0f ? layer.overlay
