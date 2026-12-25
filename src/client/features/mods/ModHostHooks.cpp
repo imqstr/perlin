@@ -168,7 +168,7 @@ namespace perlin {
             d.wobble = std::clamp(d.wobble, 0.0f, 1.0f);
             d.yOffset = std::clamp(d.yOffset, -0.5f, 0.5f);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.itemPhysics = {After(d.ticks), d};
+            modHooks.itemPhysics = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
 #endif
