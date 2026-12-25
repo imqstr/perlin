@@ -150,7 +150,7 @@ namespace perlin {
             [this] {
                 return ModHost::ScreenFlags{death.IsOpen(), inventory.IsOpen(),  inventory.ShowsWorkbench(),
                                             pause.IsOpen(), disconnect.IsOpen(), replayStudio.MenuOpen(),
-                                            pause.view};
+                                            form.IsOpen(),  pause.view};
             },
             [this] {
                 return ModHost::FrameStats{debugOverlay.state.fps, debugOverlay.state.on};

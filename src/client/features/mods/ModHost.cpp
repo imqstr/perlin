@@ -57,7 +57,7 @@ namespace perlin {
         }
         if (deps.chat.IsOpen())
             return abi::Screen::Chat;
-        if (s.disconnect)
+        if (s.disconnect || s.form)
             return abi::Screen::Other;
         return abi::Screen::None;
     }
