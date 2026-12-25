@@ -6,8 +6,13 @@
 namespace perlin::gpu {
 
     PostEffects ChoosePostEffects(const PostEffectInputs& in) {
+        constexpr float softeningBlur = 8.0f; // pixels
         PostEffects fx;
-        const float scale = in.disableUpscale ? 1.0f : std::clamp(in.renderScale, 0.25f, 1.0f);
+        fx.blur = (in.motionBlur > 0.001f || in.menuBlur > 0.01f) && !in.disableBlur && in.hasPostProgram;
+        fx.softened = fx.blur && in.menuBlur >= softeningBlur && !in.disableUpscale && !in.postFailed &&
+                      !in.packRunning && !in.javaActive && !in.javaChainReady;
+        const float wanted = in.disableUpscale ? 1.0f : std::clamp(in.renderScale, 0.25f, 1.0f);
+        const float scale = fx.softened ? std::min(wanted, 0.5f) : wanted;
         fx.scaled = scale < 0.999f;
         const auto scaledExtent = [scale](int pixels) {
             constexpr int minimumPixels = 32;
@@ -15,9 +20,9 @@ namespace perlin::gpu {
         };
         fx.w = fx.scaled ? scaledExtent(in.width) : in.width;
         fx.h = fx.scaled ? scaledExtent(in.height) : in.height;
-        fx.temporal = !in.disableUpscale && in.upscaler == upscaler::kTemporal && in.hasTemporalProgram;
+        fx.temporal =
+            !fx.softened && !in.disableUpscale && in.upscaler == upscaler::kTemporal && in.hasTemporalProgram;
         fx.bloom = in.bloom > 0.001f && !in.disableBloom && in.hasBloomProgram;
-        fx.blur = (in.motionBlur > 0.001f || in.menuBlur > 0.01f) && !in.disableBlur && in.hasPostProgram;
         fx.sceneCopy = in.packSceneCopyWanted && !in.disableSsr && !in.packRunning;
         fx.active = !in.postFailed && in.hasPostProgram &&
                     (fx.blur || fx.sceneCopy || fx.bloom || fx.scaled || fx.temporal || in.modEffect ||

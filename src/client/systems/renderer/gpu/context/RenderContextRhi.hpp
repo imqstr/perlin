@@ -630,7 +630,7 @@ namespace perlin {
             bool scaled = false;
             bool temporal = false;
             bool bloom = false, bloomMasked = false;
-            bool blur = false;
+            bool blur = false, softened = false;
             bool sceneCopy = false;
             float jitter[2] = {0, 0};
             float jitterUv[2] = {0, 0};

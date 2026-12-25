@@ -203,21 +203,27 @@ namespace perlin {
     }
 
     void RenderContext_rhi::PlanBlurStage(const Target& world, conduit::format colorFormat) {
-        Stage& s = stages.emplace_back();
-        s.target.color = post.hist[1 - post.read];
-        s.target.w = world.w;
-        s.target.h = world.h;
-        s.target.colorFormat = colorFormat;
-        s.views = {View::Blur};
-        s.overwrite = true;
-        ViewData& vd = views[static_cast<size_t>(View::Blur)];
-        vd.colorFormat = colorFormat;
-        vd.depthFormat = conduit::format::unknown;
+        const auto addPass = [&](conduit::texture_handle target, View view) {
+            Stage& s = stages.emplace_back();
+            s.target.color = target;
+            s.target.w = world.w;
+            s.target.h = world.h;
+            s.target.colorFormat = colorFormat;
+            s.views = {view};
+            s.overwrite = true;
+            ViewData& vd = views[static_cast<size_t>(view)];
+            vd.colorFormat = colorFormat;
+            vd.depthFormat = conduit::format::unknown;
+        };
+        addPass(post.hist[1 - post.read], View::Blur);
+        if (plan.softened)
+            addPass(post.hist[post.read], View::BlurDown);
     }
 
     void RenderContext_rhi::PlanUpscaleStages(const FrameParams& params, bool noUpscale,
                                               conduit::format colorFormat) {
-        const bool spatial = !plan.temporal && plan.scaled && params.upscaler != upscaler::kOff &&
+        const bool spatial = !plan.temporal && plan.scaled && !plan.softened &&
+                             params.upscaler != upscaler::kOff &&
                              (params.upscaler != upscaler::kBilinear || params.upscaleSharpness > 0.001f) &&
                              !noUpscale && ProgramIndex(Program::Upscale) >= 0;
         const bool sharpen = params.upscaleSharpness > 0.001f && ProgramIndex(Program::Upscale) >= 0;
@@ -315,6 +321,7 @@ namespace perlin {
         plan.temporal = fx.temporal;
         plan.bloom = fx.bloom;
         plan.blur = fx.blur;
+        plan.softened = fx.softened;
         plan.sceneCopy = fx.sceneCopy;
         plan.w = fx.w;
         plan.h = fx.h;

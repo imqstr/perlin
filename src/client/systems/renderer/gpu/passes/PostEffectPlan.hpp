@@ -59,6 +59,7 @@ namespace perlin::gpu {
         bool temporal = false;
         bool bloom = false;
         bool blur = false;
+        bool softened = false; // the blur of a menu hides the detail of a full resolution
         bool sceneCopy = false;
         int w = 0;
         int h = 0;

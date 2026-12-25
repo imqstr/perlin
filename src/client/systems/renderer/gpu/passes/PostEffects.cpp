@@ -213,21 +213,21 @@ namespace perlin {
                                         : 0.0f;
         const int write = 1 - post.read;
 
-        const auto blurKernel = gpu::BuildMenuBlurKernel(menuPx);
         const auto fullscreen = [&](View view, conduit::texture_handle cur, conduit::texture_handle hist,
-                                    float historyMix, float blurAxis, uint32_t outW, uint32_t outH,
-                                    conduit::format fmt, bool aligned) {
-            uni.Vec4("u_post", historyMix, kOrigin, menuPx, blurAxis);
-            const bool underwater = view == View::BlurOut && packActive && params.cameraMedium == 1;
+                                    float historyMix, float radius, float blurAxis, uint32_t outW,
+                                    uint32_t outH, conduit::format fmt, bool aligned) {
+            const auto blurKernel = gpu::BuildMenuBlurKernel(radius);
+            uni.Vec4("u_post", historyMix, kOrigin, radius, blurAxis);
+            const bool sharp = view == View::BlurOut && !plan.softened;
+            const bool underwater = sharp && packActive && params.cameraMedium == 1;
             uni.Vec4("u_postFx", underwater ? 1.0f : 0.0f, std::fmod(params.timeSeconds, 3600.0f),
                      aligned ? static_cast<float>(blurKernel.pairs) : 0.0f,
-                     view == View::BlurOut ? static_cast<float>(params.antiAliasing) : 0.0f);
+                     sharp ? static_cast<float>(params.antiAliasing) : 0.0f);
             const auto* sourceDesc = gpu.Dev().get_desc(cur);
             // The world depth limits edge AA to geometry edges. Every built-in
             // world view renders into it, and the hand and HUD are drawn later.
-            const bool depthAA = view == View::BlurOut && params.antiAliasing > 0 && post.worldDepth &&
-                                 post.worldW > 0 && post.worldH > 0 &&
-                                 builtinPrograms[static_cast<size_t>(Program::Post)];
+            const bool depthAA = sharp && params.antiAliasing > 0 && post.worldDepth && post.worldW > 0 &&
+                                 post.worldH > 0 && builtinPrograms[static_cast<size_t>(Program::Post)];
             uni.Vec4("u_aaSize", static_cast<float>(sourceDesc ? sourceDesc->width : outW),
                      static_cast<float>(sourceDesc ? sourceDesc->height : outH),
                      depthAA ? static_cast<float>(post.worldW) : 0.0f,
@@ -254,10 +254,15 @@ namespace perlin {
         };
 
         conduit::texture_handle shown = post.worldColor;
+        const float worldPx = menuPx * static_cast<float>(worldW) / static_cast<float>(W);
         if (plan.blur) {
             fullscreen(View::Blur, post.worldColor, post.histValid ? post.hist[post.read] : post.worldColor,
-                       historyWeight, 0.0f, worldW, worldH, kPostColor, true);
+                       historyWeight, worldPx, 0.0f, worldW, worldH, kPostColor, true);
             shown = post.hist[write];
+        }
+        if (plan.blur && plan.softened) {
+            fullscreen(View::BlurDown, shown, shown, 0.0f, worldPx, 1.0f, worldW, worldH, kPostColor, true);
+            shown = post.hist[post.read];
         }
         const bool filtered = !stages.empty() && std::ranges::any_of(stages, [](const Stage& s) {
             return !s.views.empty() && s.views.front() == View::Up0;
@@ -266,9 +271,9 @@ namespace perlin {
             shown = RecordUpscale(shown, worldW, worldH);
 
         if (!plan.fusedSpatial)
-            fullscreen(View::BlurOut, shown, shown, 0.0f, 1.0f, W, H, gpu.TargetFormat(),
-                       filtered || (worldW == W && worldH == H));
-        if (plan.blur) {
+            fullscreen(View::BlurOut, shown, shown, 0.0f, plan.softened ? 0.0f : menuPx, 1.0f, W, H,
+                       gpu.TargetFormat(), filtered || (worldW == W && worldH == H));
+        if (plan.blur && !plan.softened) {
             post.read = write;
             post.histValid = true;
         } else {

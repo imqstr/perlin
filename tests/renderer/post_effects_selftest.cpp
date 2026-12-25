@@ -105,6 +105,31 @@ namespace {
         }
     }
 
+    TEST(PostEffects, TheBlurOfAMenuHidesHalfTheResolution) {
+        PostEffectInputs in;
+        in.width = 2940;
+        in.height = 1846;
+        in.hasPostProgram = in.hasTemporalProgram = true;
+        in.upscaler = temporalFilter;
+        in.menuBlur = 20;
+        const PostEffects menu = ChoosePostEffects(in);
+        EXPECT_TRUE(menu.softened);
+        EXPECT_EQ(menu.w, 1470);
+        EXPECT_EQ(menu.h, 923);
+        EXPECT_FALSE(menu.temporal) << "nobody sees what an upscaler adds behind the blur";
+        in.renderScale = 0.25f;
+        EXPECT_EQ(ChoosePostEffects(in).w, 735) << "a smaller resolution stays";
+        in.renderScale = 1;
+        in.menuBlur = 4;
+        EXPECT_EQ(ChoosePostEffects(in).w, 2940) << "a light blur does not hide it";
+        in.menuBlur = 20;
+        in.packRunning = true;
+        EXPECT_EQ(ChoosePostEffects(in).w, 2940) << "a shader pack has no menu blur";
+        in.packRunning = false;
+        in.disableBlur = true;
+        EXPECT_EQ(ChoosePostEffects(in).w, 2940);
+    }
+
     TEST(PostEffects, PluginActivation) {
         PostEffectInputs in;
         in.width = 1280;

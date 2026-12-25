@@ -63,6 +63,7 @@ namespace perlin {
         Top,
         ExportUi,
         Blur,
+        BlurDown,
         BlurOut,
         Bloom0,
         Bloom1,

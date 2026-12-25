@@ -455,6 +455,7 @@ namespace perlin {
                                                      "top",
                                                      "export_ui",
                                                      "blur",
+                                                     "blur_down",
                                                      "post_out",
                                                      "bloom0",
                                                      "bloom1",
