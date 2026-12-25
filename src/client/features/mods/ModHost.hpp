@@ -182,6 +182,9 @@ namespace perlin {
         std::vector<std::string> pluginStats;
         void ApplyModDebugLines(std::vector<std::string>& left, std::vector<std::string>& right);
         void ApplyModFog(FogState& fog);
+#if PERLIN_API_REVISION >= 12
+        std::optional<abi::ItemPhysicsData> ActiveItemPhysics() const;
+#endif
 
         bool ModClientTime(double& worldTicks);
         bool ModClientWeather(float& rain, float& thunder);
@@ -283,6 +286,9 @@ namespace perlin {
             std::map<std::string, abi::DebugLinesData> debug;
             std::pair<TimePoint, abi::FogOverride> fog;
             std::pair<TimePoint, abi::ScreenTintData> tint;
+#if PERLIN_API_REVISION >= 12
+            std::pair<TimePoint, abi::ItemPhysicsData> itemPhysics;
+#endif
             std::pair<TimePoint, abi::ClientTimeData> time;
             std::pair<TimePoint, abi::ClientWeatherData> weather;
             std::pair<TimePoint, abi::BlockOutlineData> outline;

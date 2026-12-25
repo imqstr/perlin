@@ -268,7 +268,8 @@ namespace perlin {
     }
 
     void HandRenderer::DrawWorldItem(const ui::HudItem& item, const glm::dvec3& feet, float age,
-                                     uint64_t seed, const glm::vec3& light, float size) {
+                                     uint64_t seed, const glm::vec3& light, float size,
+                                     const WorldItemPhysics* physics) {
         currentItem = item.name;
         if (!renderer || item.Empty())
             return;
@@ -303,9 +304,22 @@ namespace perlin {
                                    groundDisplay.hasLocal && tabled
                                ? size * scale
                                : 0.25f * scale;
-        glm::mat4 base =
-            T(static_cast<float>(feet.x), static_cast<float>(feet.y), static_cast<float>(feet.z)) *
-            T(0.0f, yOff + lift, 0.0f) * Ry(spin) * S(size);
+        glm::mat4 base;
+        if (physics) {
+            const float spinRate = physics->airborne
+                                       ? physics->spinSpeed * std::exp(-physics->airDrag * 0.05f)
+                                       : physics->horizSpeed * physics->motionInfluence * 4.0f;
+            const float physSpin = (bobOffs + age * 0.05f * spinRate) / kDeg;
+            const float tilt = (physics->airborne || physics->horizSpeed > 0.01f)
+                                   ? std::sin(age * 0.35f + bobOffs) * physics->wobble * 25.0f
+                                   : 0.0f;
+            base = T(static_cast<float>(feet.x), static_cast<float>(feet.y), static_cast<float>(feet.z)) *
+                   T(0.0f, physics->yOffset + 0.05f * scale, 0.0f) * Ry(physSpin) *
+                   Rx(90.0f + tilt) * S(size);
+        } else {
+            base = T(static_cast<float>(feet.x), static_cast<float>(feet.y), static_cast<float>(feet.z)) *
+                   T(0.0f, yOff + lift, 0.0f) * Ry(spin) * S(size);
+        }
         if (!solid)
             base = base * T(0.0f, 0.0f, -0.09375f * static_cast<float>(copies - 1) * 0.5f * kz);
         for (int i = 0; i < copies; i++) {

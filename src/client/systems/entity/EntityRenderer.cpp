@@ -622,7 +622,21 @@ namespace perlin::entity {
         SetPackLightAt(centre, in);
         itemRenderer->SetPackEntity("minecraft:item");
         const float age = static_cast<float>((in.time - v.born) * 20.0);
-        itemRenderer->DrawWorldItem(item, v.pos, age, e.runtimeId, light, e.scale > 0.0f ? e.scale : 1.0f);
+        if (in.itemPhysics) {
+            HandRenderer::WorldItemPhysics phys;
+            phys.spinSpeed = in.itemPhysics->spinSpeed;
+            phys.motionInfluence = in.itemPhysics->motionInfluence;
+            phys.airDrag = in.itemPhysics->airDrag;
+            phys.wobble = in.itemPhysics->wobble;
+            phys.yOffset = in.itemPhysics->yOffset;
+            phys.horizSpeed = static_cast<float>(std::hypot(e.vel.x, e.vel.z));
+            phys.airborne = !e.onGround;
+            itemRenderer->DrawWorldItem(item, v.pos, age, e.runtimeId, light,
+                                        e.scale > 0.0f ? e.scale : 1.0f, &phys);
+        } else {
+            itemRenderer->DrawWorldItem(item, v.pos, age, e.runtimeId, light,
+                                        e.scale > 0.0f ? e.scale : 1.0f);
+        }
         itemRenderer->SetPackEntity(nullptr);
         itemRenderer->SetPackLight(-1, -1);
         drawn++;

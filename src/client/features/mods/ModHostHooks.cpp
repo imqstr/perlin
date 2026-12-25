@@ -156,6 +156,23 @@ namespace perlin {
             return Status::Ok;
         });
 
+#if PERLIN_API_REVISION >= 12
+        scope.Register(Op::ItemPhysicsOverride, [this](CallContext&, abi::Reader& r, abi::Writer&) {
+            abi::ItemPhysicsData d = r.read<abi::ItemPhysicsData>();
+            if (!r.Ok() || !std::isfinite(d.spinSpeed) || !std::isfinite(d.motionInfluence) ||
+                !std::isfinite(d.airDrag) || !std::isfinite(d.wobble) || !std::isfinite(d.yOffset))
+                return Status::BadArguments;
+            d.spinSpeed = std::clamp(d.spinSpeed, 0.0f, 15.0f);
+            d.motionInfluence = std::clamp(d.motionInfluence, 0.0f, 3.0f);
+            d.airDrag = std::clamp(d.airDrag, 0.0f, 12.0f);
+            d.wobble = std::clamp(d.wobble, 0.0f, 1.0f);
+            d.yOffset = std::clamp(d.yOffset, -0.5f, 0.5f);
+            std::lock_guard lock(modHooks.mutex);
+            modHooks.itemPhysics = {mods::OverrideExpiry(d.ticks), d};
+            return Status::Ok;
+        });
+#endif
+
         scope.Register(Op::EntityRenderOverride, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::EntityOverride o = r.read<abi::EntityOverride>();
             if (!r.Ok() || (o.entity == 0 && o.type.empty()) || o.texture.size() > 256 ||
