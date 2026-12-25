@@ -187,6 +187,12 @@ namespace perlin {
         request.actions.push_back(act);
         std::swap(items.Info(a), items.Info(b));
         std::swap(items.Raw(a), items.Raw(b));
+        if (!items.legacyInventory)
+            for (ItemV4* raw : {&items.Raw(a), &items.Raw(b)})
+                if (raw->count != 0) {
+                    raw->stackId = request.requestId;
+                    raw->hasStackId = true;
+                }
         return true;
     }
 

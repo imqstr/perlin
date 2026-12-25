@@ -40,6 +40,18 @@ namespace perlin {
             return last;
         }
 
+        // Only the copies that leave omit the ID. The predicted stack keeps its own for later requests.
+        void OmitStackId(ItemV4& item) {
+            item.hasStackId = false;
+            item.stackId.reset();
+        }
+        void OmitStackIds(std::vector<TransactionActionsEntry>& actions) {
+            for (auto& action : actions) {
+                OmitStackId(action.oldItem);
+                OmitStackId(action.newItem);
+            }
+        }
+
         std::string_view bareKey(std::string_view key) {
             constexpr std::string_view prefix = "minecraft:";
             return key.starts_with(prefix) ? key.substr(prefix.size()) : key;
@@ -398,20 +410,10 @@ namespace perlin {
         u.clickPos = {0, 0, 0};
         u.blockRuntimeId = 0;
         if (game.Connection().Protocol() == 2193) {
-            // The matched client transaction serializer leaves descriptor
-            // includeNetIds false. The local predicted stack keeps its even
-            // legacy ID for subsequent ItemStackRequests; only these outgoing
-            // descriptor copies omit it. Other profiles are not inferred from
-            // this version's reflected serializer.
-            const auto omitNetId = [](ItemV4& item) {
-                item.hasStackId = false;
-                item.stackId.reset();
-            };
-            omitNetId(u.heldItem);
-            for (auto& action : p.transaction.actions) {
-                omitNetId(action.oldItem);
-                omitNetId(action.newItem);
-            }
+            // The matched client's serializer leaves includeNetIds false. Other profiles are not inferred
+            // from this version's reflected serializer.
+            OmitStackId(u.heldItem);
+            OmitStackIds(p.transaction.actions);
         }
         p.transaction.transactionData = u;
         if (!game.Send(p))
@@ -645,10 +647,55 @@ namespace perlin {
         return game.Send(p);
     }
 
+    // The game drops the held item with a transaction, also where its screens use requests. Players walk while
+    // they drop, and servers allow requests only from somebody who stands in an open inventory.
     bool bedrock::Interactions::DropSelected(int count) {
-        int slot;
-        slot = std::clamp(game.Carried().inventory.selected, 0, 8);
-        return game.inventoryState.SendDropRequest(slot, count);
+        auto& items = game.inventoryState;
+        const int slot = std::clamp(game.Carried().inventory.selected, 0, 8);
+        if (items.legacyInventory)
+            return items.SendDropRequest(slot, count);
+        const ItemV4 held = items.Raw(slot);
+        if (!items.CanDrop(slot) || held.networkId == 0 || held.count != items.Info(slot).count)
+            return false;
+
+        InventoryTransactionPacket packet;
+        packet.transaction.transactionType = TransactionTransactionType::Normal;
+        ItemV4 dropped = held, left = held;
+        if (count > 0)
+            dropped.count = static_cast<uint16_t>(std::min<int>(count, held.count));
+        left.count = static_cast<uint16_t>(held.count - dropped.count);
+        if (left.count == 0) {
+            left = {};
+        } else {
+            auto& legacy = packet.transaction.legacy;
+            legacy.legacyRequestId = NextLegacyItemUseId();
+            left.hasStackId = true;
+            left.stackId = legacy.legacyRequestId;
+            TransactionLegacyLegacyTransactionsEntry changed;
+            changed.containerId = static_cast<uint8_t>(ContainerSlotType::Inventory);
+            changed.changedSlots.push_back({static_cast<uint8_t>(slot)});
+            legacy.legacyTransactions.emplace().push_back(std::move(changed));
+        }
+
+        TransactionActionsEntry world;
+        world.sourceType = TransactionActionsEntrySourceType::WorldInteraction;
+        world.flags = 0u;
+        world.slot = 0;
+        world.newItem = std::move(dropped);
+        TransactionActionsEntry hand;
+        hand.sourceType = TransactionActionsEntrySourceType::Container;
+        hand.windowId = static_cast<int8_t>(WindowID::Inventory);
+        hand.slot = static_cast<uint32_t>(slot);
+        hand.oldItem = held;
+        hand.newItem = left;
+        packet.transaction.actions = {std::move(world), std::move(hand)};
+        OmitStackIds(packet.transaction.actions);
+        if (!game.Send(packet))
+            return false;
+        items.Info(slot) = items.ConvertItemStack(left);
+        items.Raw(slot) = std::move(left);
+        ++items.itemSlotRevisions[slot];
+        return true;
     }
 
     bool bedrock::Interactions::PredictPlace(int x, int y, int z, int32_t heldRuntimeId) {

@@ -176,10 +176,14 @@ namespace perlin {
         }
     }
 
+    bool bedrock::InventoryState::CanDrop(int slot) {
+        return DroppableSlot(game.Carried().inventory, slot, legacyInventory) && !Info(slot).Empty() &&
+               !LockedInSlot(Raw(slot));
+    }
+
     bool bedrock::InventoryState::SendDropRequest(int slot, int count) {
         uint64_t generation;
-        if (!DroppableSlot(game.Carried().inventory, slot, legacyInventory) || Info(slot).Empty() ||
-            LockedInSlot(Raw(slot)))
+        if (!CanDrop(slot))
             return false;
         generation = containerGeneration;
         Enqueue([this, slot, count, generation](ItemStackRequest& request) {

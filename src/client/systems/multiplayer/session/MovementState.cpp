@@ -106,6 +106,7 @@ namespace perlin::session {
         pendingTeleportAck = false;
         authTick = 0;
         haveLastAuthPos = false;
+        walking = false;
         movePacketsSent = 0;
         armSwing = {};
         predictionSyncCountdown = -1;

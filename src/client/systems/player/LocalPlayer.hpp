@@ -313,7 +313,7 @@ namespace perlin {
         void SteerVehicle(const entity::Entity* ridden, movement::RiderInput rider);
         void TickVehicle(GameSession& session, const movement::RiderInput& rider,
                          const physics::World& world);
-        void ReadInput(const GameSession& session, const InputManager& input, const Camera& camera);
+        void ReadInput(GameSession& session, const InputManager& input, const Camera& camera);
         void ReadSession(GameSession& session, const std::vector<session::EffectState>& effects);
         void ApplyMods(physics::Attributes& attributes);
         TickTrace Trace(uint64_t tick) const;

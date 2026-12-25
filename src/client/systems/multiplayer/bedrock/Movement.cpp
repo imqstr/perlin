@@ -142,6 +142,7 @@ namespace perlin {
         motion.lastAuthHead[1] = packet.position.y;
         motion.lastAuthHead[2] = packet.position.z;
         motion.haveLastAuthPos = true;
+        motion.walking = mx != 0.0f || mz != 0.0f;
         if (motion.movePacketsSent < 3 || motion.movePacketsSent % 200 == 0)
             Log("move", "input #{} tick={} eye=({},{},{}) move=({},{}) flags={}", motion.movePacketsSent,
                 packet.tick, packet.position.x, packet.position.y, packet.position.z, packet.moveVector.x,

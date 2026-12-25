@@ -185,11 +185,12 @@ namespace perlin {
     }
 
     // The player's keys, stick and camera become components.
-    void LocalPlayer::ReadInput(const GameSession& session, const InputManager& input, const Camera& camera) {
+    void LocalPlayer::ReadInput(GameSession& session, const InputManager& input, const Camera& camera) {
         const bool asleep = session.Player().Sleeping();
+        const bool still = asleep || session.Inventory().NeedsStandstill();
         actors.emplace_or_replace<movement::StickInput>(
-            self, asleep ? 0.0f : input.Axis(Action::Forward, Action::Back),
-            asleep ? 0.0f : input.Axis(Action::Right, Action::Left));
+            self, still ? 0.0f : input.Axis(Action::Forward, Action::Back),
+            still ? 0.0f : input.Axis(Action::Right, Action::Left));
         actors.get<movement::JumpInput>(self).update(!asleep && input.IsDown(Action::Jump));
         actors.get<movement::SneakInput>(self).update(sneakToggle ? sneakLatch : input.IsDown(Action::Sneak));
         actors.get<movement::SprintInput>(self).update(
@@ -386,9 +387,10 @@ namespace perlin {
         const auto& move = actors.get<physics::MoveVector>(self);
         packet.moveX = -move.strafe;
         packet.moveZ = move.forward;
-        packet.rawX = asleep ? 0.0f : -input.AxisBeforeServerLocks(Action::Right, Action::Left);
-        packet.rawZ = asleep ? 0.0f : input.AxisBeforeServerLocks(Action::Forward, Action::Back);
-        const MoveAxes analog = asleep ? MoveAxes{} : input.AnalogMovement();
+        const bool still = asleep || session.Inventory().NeedsStandstill();
+        packet.rawX = still ? 0.0f : -input.AxisBeforeServerLocks(Action::Right, Action::Left);
+        packet.rawZ = still ? 0.0f : input.AxisBeforeServerLocks(Action::Forward, Action::Back);
+        const MoveAxes analog = still ? MoveAxes{} : input.AnalogMovement();
         packet.analogX = -analog.strafe;
         packet.analogZ = analog.forward;
         packet.device = input.Device();

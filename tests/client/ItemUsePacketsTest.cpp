@@ -477,6 +477,87 @@ namespace perlin::test {
         }
     }
 
+    TEST(ItemUsePackets, TheHeldItemIsDroppedWithATransaction) {
+        using Source = proto::TransactionActionsEntrySourceType;
+        for (int protocol : {944, 2193, kBedrockProtocol}) {
+            Rig rig(protocol);
+            rig.Slot(0, 0, Item(10, 3, 27));
+            ASSERT_TRUE(rig.session.Actions().DropSelected(1));
+            EXPECT_TRUE(rig.requests.empty()) << "a server allows requests only from an open inventory";
+            ASSERT_EQ(rig.transactions.size(), 1);
+            const proto::Transaction& one = rig.transactions[0];
+            EXPECT_EQ(one.transactionType, proto::TransactionTransactionType::Normal);
+            ASSERT_EQ(one.actions.size(), 2);
+            EXPECT_EQ(one.actions[0].sourceType, Source::WorldInteraction);
+            EXPECT_EQ(one.actions[0].oldItem.networkId, 0);
+            EXPECT_EQ(one.actions[0].newItem.networkId, 10);
+            EXPECT_EQ(one.actions[0].newItem.count, 1);
+            EXPECT_EQ(one.actions[1].sourceType, Source::Container);
+            EXPECT_EQ(one.actions[1].slot, 0);
+            EXPECT_EQ(one.actions[1].oldItem.count, 3);
+            EXPECT_EQ(one.actions[1].newItem.count, 2);
+            EXPECT_FALSE(one.actions[1].oldItem.stackId);
+            EXPECT_LT(one.legacy.legacyRequestId, -1);
+            EXPECT_EQ(one.legacy.legacyRequestId % 2, 0);
+            ASSERT_TRUE(one.legacy.legacyTransactions);
+            EXPECT_EQ(one.legacy.legacyTransactions->size(), 1);
+            EXPECT_EQ(rig.session.Carried().inventory.hotbar[0].count, 2);
+
+            rig.session.Inventory().ClickSlot(0, false);
+            ASSERT_EQ(rig.requests.size(), 1);
+            EXPECT_EQ(rig.requests[0].actions[0].source.stackId, one.legacy.legacyRequestId)
+                << "until the server answers, the rest of the stack goes by the drop that changed it";
+            rig.AckLatest(proto::ItemStackResponsesEntryStatus::Error);
+
+            ASSERT_TRUE(rig.session.Actions().DropSelected(0));
+            ASSERT_EQ(rig.transactions.size(), 2);
+            EXPECT_EQ(rig.transactions[1].actions[0].newItem.count, 2) << "the whole stack";
+            EXPECT_EQ(rig.transactions[1].actions[1].newItem.networkId, 0);
+            EXPECT_EQ(rig.transactions[1].legacy.legacyRequestId, 0);
+            EXPECT_TRUE(rig.session.Carried().inventory.hotbar[0].Empty());
+            EXPECT_FALSE(rig.session.Actions().DropSelected(1)) << "nothing is left";
+            rig.Slot(0, 0, Item(10, 2, 28));
+            EXPECT_EQ(rig.session.Carried().inventory.hotbar[0].count, 2) << "the server has the last word";
+        }
+    }
+
+    TEST(ItemUsePackets, RequestsWaitUntilThePlayerStands) {
+        Rig rig(kBedrockProtocol);
+        rig.Slot(0, 0, Item(10, 3, 27));
+        rig.Slot(0, 1, Item(11, 1, 28));
+        auto& inventory = rig.session.Inventory();
+        rig.session.Movement().walking = true;
+        inventory.SwapSlots(0, 1);
+        EXPECT_TRUE(rig.requests.empty());
+        EXPECT_TRUE(inventory.NeedsStandstill());
+        rig.session.Movement().walking = false;
+        inventory.Pump();
+        EXPECT_EQ(rig.requests.size(), 1);
+        EXPECT_FALSE(inventory.NeedsStandstill()) << "the player walks on while the server answers";
+        EXPECT_EQ(rig.session.Carried().inventory.hotbar[1].count, 3);
+    }
+
+    TEST(ItemUsePackets, ClosingSendsEverythingAtOnce) {
+        Rig rig(kBedrockProtocol);
+        proto::ContainerOpenPacket open;
+        open.windowId = static_cast<proto::WindowID>(1);
+        open.windowType = proto::WindowType::Container;
+        rig.Inject(open);
+        rig.Slot(0, 0, Item(10, 3, 27));
+        rig.Slot(0, 1, Item(11, 1, 28));
+        auto& inventory = rig.session.Inventory();
+        inventory.SwapSlots(0, 1);
+        inventory.SwapSlots(1, 2);
+        ASSERT_EQ(rig.requests.size(), 1) << "an open inventory waits for the answer";
+        rig.packetIds.clear();
+        inventory.Close();
+        ASSERT_EQ(rig.requests.size(), 2);
+        EXPECT_EQ(rig.requests[1].actions[0].source.stackId, rig.requests[0].requestId)
+            << "a swapped stack goes by the request that moved it";
+        EXPECT_EQ(rig.packetIds, (std::vector<uint32_t>{proto::ItemStackRequestPacket::kId,
+                                                        proto::ContainerClosePacket::kId}));
+    }
+
     TEST(ItemUsePackets, RejectedDropIsNotRetried) {
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(protocol);
@@ -490,8 +571,8 @@ namespace perlin::test {
             EXPECT_EQ(rig.session.Carried().inventory.horse[0].count, 1)
                 << "horse equipment and held stack are present before drop prediction";
             EXPECT_EQ(rig.session.Carried().inventory.hotbar[0].count, 3);
-            EXPECT_TRUE(rig.session.Actions().DropSelected(1))
-                << "dropping a selected nonempty stack sends a request";
+            EXPECT_TRUE(rig.session.Inventory().SendDropRequest(0, 1))
+                << "dropping a nonempty stack in the inventory sends a request";
             rig.AckLatest(proto::ItemStackResponsesEntryStatus::Error);
             ASSERT_EQ(rig.requests.size(), 1)
                 << "a rejected drop is not automatically retried against an unknown stack ID";

@@ -151,6 +151,7 @@ namespace perlin::bedrock {
         bool Close() override;
         bool TakeServerClose() override;
         bool Busy() const override;
+        bool NeedsStandstill() const override;
         void Pump() override;
         void FillRecipe(int index) override;
         uint32_t CreativeEntryFor(const session::ItemStackInfo& info) const;
@@ -159,6 +160,7 @@ namespace perlin::bedrock {
         void CreativeTake(uint32_t entryId, int mode) override;
         void DestroyCursor() override;
         void DropCursor(bool whole) override;
+        bool CanDrop(int slot);
         bool SendDropRequest(int slot, int count) override;
         bool SwapSlots(int a, int b) override;
         void DropSlot(int addr, bool whole) override;

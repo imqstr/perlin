@@ -206,6 +206,11 @@ namespace perlin {
         return !inFlight.empty() || !queue.empty();
     }
 
+    // The game only sends requests from a screen, where the player stands still. Servers kick who walks.
+    bool bedrock::InventoryState::NeedsStandstill() const {
+        return !legacyInventory && !queue.empty() && inFlight.empty();
+    }
+
     void bedrock::InventoryState::Enqueue(Action action) {
         // Bound the backlog when a server stops acknowledging clicks.
         if (queue.size() >= kMaxQueuedActions)
@@ -247,15 +252,21 @@ namespace perlin {
             // Pausing stops dispatch, but pending requests age in real time.
             const auto now = std::chrono::steady_clock::now();
             if (!inFlight.empty()) {
-                if (now - inFlight.begin()->second < kRequestTimeout)
-                    return;
-                // The server may have applied an unacknowledged request.
-                // Revert only still-owned predictions and abandon dependent
-                // clicks instead of replaying them against unknown IDs.
-                Log("inventory", "request {} timed out; discarding dependent inventory actions",
-                    inFlight.begin()->first);
-                ForgetInventoryRequests(true);
+                if (now - inFlight.begin()->second < kRequestTimeout) {
+                    // The player walks on after closing, so everything leaves before.
+                    if (!closeWanted)
+                        return;
+                } else {
+                    // The server may have applied an unacknowledged request.
+                    // Revert only still-owned predictions and abandon dependent
+                    // clicks instead of replaying them against unknown IDs.
+                    Log("inventory", "request {} timed out; discarding dependent inventory actions",
+                        inFlight.begin()->first);
+                    ForgetInventoryRequests(true);
+                }
             }
+            if (!legacyInventory && !queue.empty() && game.Movement().walking)
+                return;
             if (queue.empty()) {
                 if (!closeWanted)
                     return;

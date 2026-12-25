@@ -46,6 +46,7 @@ namespace perlin::session {
         float lastAuthPos[3] = {0, 0, 0};
         float lastAuthHead[3] = {0, 0, 0};
         bool haveLastAuthPos = false;
+        bool walking = false; // in the last packet
 
         bool pendingTeleportAck = false;
         std::vector<uint32_t> pendingInputFlags;
