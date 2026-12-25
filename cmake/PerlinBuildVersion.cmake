@@ -1,3 +1,7 @@
+# Android sets the commit and the number of the build in a file (platforms/android/app/build.gradle).
+if(PERLIN_BUILD_NUMBERS)
+    include("${PERLIN_BUILD_NUMBERS}")
+endif()
 # CI supplies a monotonic build identifier separately from the public version.
 if(NOT PERLIN_BUNDLE_VERSION)
     set(PERLIN_BUNDLE_VERSION "${PROJECT_VERSION}")

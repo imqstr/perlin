@@ -15,6 +15,13 @@ set(perlin_precompiled_header "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrecompiledHead
 if(PERLIN_PRECOMPILED_HEADER STREQUAL "LIBRARIES")
     set(perlin_precompiled_header "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrecompiledLibraries.hpp")
 endif()
+# A precompiled header holds the path of its build folder and is broken in any other one. The compiler cache
+# leaves that path out, so the source names it.
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/PerlinPrecompiled.hpp" CONTENT
+[[static_assert(true, "@CMAKE_CURRENT_BINARY_DIR@");
+#include "@perlin_precompiled_header@"
+]] @ONLY)
+set(perlin_precompiled_header "${CMAKE_CURRENT_BINARY_DIR}/generated/PerlinPrecompiled.hpp")
 foreach(target IN ITEMS Perlin perlin_client_tests)
     if(TARGET ${target})
         target_precompile_headers(${target} PRIVATE

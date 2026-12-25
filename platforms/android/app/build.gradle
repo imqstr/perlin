@@ -32,6 +32,17 @@ def allowDebugReleaseSigning = (project.findProperty('allowDebugReleaseSigning')
 def buildCommit = (project.findProperty('buildCommit') ?: '').toString()
 def updateRepo = (project.findProperty('updateRepo') ?: '').toString()
 
+// The CMake arguments decide the name of the build folder, and what the compiler cache keeps of a precompiled
+// header only fits one folder. So the values that change with every build reach CMake in a file.
+def buildNumbers = file('.cxx/build_numbers.cmake')
+def buildNumbersText = """set(PERLIN_BUILD_COMMIT "${buildCommit}" CACHE STRING "" FORCE)
+set(PERLIN_UPDATE_RUN "${appVersionCode}" CACHE STRING "" FORCE)
+""".toString()
+buildNumbers.parentFile.mkdirs()
+if (!buildNumbers.exists() || buildNumbers.text != buildNumbersText) {
+    buildNumbers.text = buildNumbersText
+}
+
 android {
     namespace = 'io.perlin.client'
     compileSdk 35
@@ -56,10 +67,9 @@ android {
                         "-DPERLIN_ANDROID_OPENSSL_BASE=${opensslBase}",
                         "-DPERLIN_REQUIRE_FFMPEG=${System.getenv('GITHUB_ACTIONS') == 'true' ? 'ON' : 'OFF'}",
                         "-DCPM_SDL3_SOURCE=${sdlDir}",
-                        "-DPERLIN_BUILD_COMMIT=${buildCommit}",
+                        "-DPERLIN_BUILD_NUMBERS=${buildNumbers.absolutePath}",
                         "-DPERLIN_UPDATE_REPO=${updateRepo}",
-                        "-DPERLIN_UPDATE_CHANNEL=${project.findProperty('updateChannel') ?: 'nightly'}",
-                        "-DPERLIN_UPDATE_RUN=${appVersionCode}"
+                        "-DPERLIN_UPDATE_CHANNEL=${project.findProperty('updateChannel') ?: 'nightly'}"
                 if (useCcache) {
                     arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache',
                             '-DPERLIN_PRECOMPILED_HEADER=LIBRARIES'
