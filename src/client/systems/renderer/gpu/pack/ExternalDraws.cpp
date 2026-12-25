@@ -159,6 +159,23 @@ namespace perlin::gpu {
         return written;
     }
 
+    bool JavaPack::TakeKeptVertices(ExternalDraw& draw) {
+        const auto same = std::ranges::find_if(keptBlocks, [&](const ExternalDraw& kept) {
+            return !kept.vertices.empty() && kept.sourceBlockLight == draw.sourceBlockLight &&
+                   kept.sourceSkyLight == draw.sourceSkyLight && kept.vertexLight == draw.vertexLight &&
+                   std::memcmp(kept.sourceModel.data(), draw.sourceModel.data(), sizeof(kept.sourceModel)) ==
+                       0 &&
+                   *kept.meshIndices == *draw.meshIndices &&
+                   kept.meshVertices->size() == draw.meshVertices->size() &&
+                   std::memcmp(kept.meshVertices->data(), draw.meshVertices->data(),
+                               draw.meshVertices->size() * sizeof(UiVertex)) == 0;
+        });
+        if (same == keptBlocks.end())
+            return false;
+        draw.vertices = std::move(same->vertices);
+        return true;
+    }
+
     void JavaPack::BuildQueuedVertices(ThreadPool* workers) {
         constexpr size_t kJobIndices = 512 * 3;
         vertexJobs.clear();
@@ -166,6 +183,8 @@ namespace perlin::gpu {
         for (ExternalDraw& draw : queued) {
             // Nothing reads what only casts a shadow while the last shadow map is kept.
             if (!draw.meshVertices || (draw.shadowOnly && draw.castsShadow && shadowReuse))
+                continue;
+            if (draw.OfBlocks() && TakeKeptVertices(draw))
                 continue;
             draw.vertices = TakeVertexBuffer();
             indices += draw.count;

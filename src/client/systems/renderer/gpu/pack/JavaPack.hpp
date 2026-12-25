@@ -154,6 +154,9 @@ namespace perlin::gpu {
                 Glowing
             };
             Kind kind = Kind::Entity;
+            bool OfBlocks() const {
+                return kind == Kind::Block || kind == Kind::BlockTranslucent;
+            }
             std::vector<uint8_t> vertices;
             uint32_t count = 0;
             conduit::texture_handle texture;
@@ -221,11 +224,18 @@ namespace perlin::gpu {
             fluidTiles[3] = lavaFlow;
         }
         void DropQueued() {
-            for (ExternalDraw& d : queued)
-                if (d.vertices.capacity() && spareVertices.size() < 1024) {
-                    d.vertices.clear();
-                    spareVertices.push_back(std::move(d.vertices));
-                }
+            if (queued.empty())
+                return;
+            for (ExternalDraw& d : keptBlocks)
+                RecycleVertices(d.vertices);
+            keptBlocks.clear();
+            for (ExternalDraw& d : queued) {
+                if (d.OfBlocks() && d.meshVertices && !d.vertices.empty() &&
+                    keptBlocks.size() < kMaxKeptBlocks)
+                    keptBlocks.push_back(std::move(d));
+                else
+                    RecycleVertices(d.vertices);
+            }
             queued.clear();
         }
         std::vector<uint8_t> TakeVertexBuffer() {
@@ -515,6 +525,13 @@ namespace perlin::gpu {
                                      uint8_t* out, const int8_t* vertexLight, const float* faceToward,
                                      bool noSkyLight);
         void BuildQueuedVertices(ThreadPool* workers);
+        bool TakeKeptVertices(ExternalDraw& draw);
+        void RecycleVertices(std::vector<uint8_t>& vertices) {
+            if (!vertices.capacity() || spareVertices.size() >= 1024)
+                return;
+            vertices.clear();
+            spareVertices.push_back(std::move(vertices));
+        }
         void GatherShadowGeometry(float camX, float camZ);
         jshader::PackDrawState TerrainDraw() const;
         bool SceneAttachments(const Program& program, bool shadow,
@@ -684,6 +701,9 @@ namespace perlin::gpu {
         std::vector<VertexJob> vertexJobs;
         std::array<std::vector<size_t>, static_cast<size_t>(ExternalDraw::Kind::Glowing) + 1> externalByKind;
         std::vector<std::vector<uint8_t>> spareVertices;
+        // The batches of block entities of the last frame, one for each texture.
+        static constexpr size_t kMaxKeptBlocks = 64;
+        std::vector<ExternalDraw> keptBlocks;
 
         std::array<std::atomic<int>, 4> fluidTiles{-1, -1, -1, -1};
         void DrawExternal(conduit::command_list& list, std::initializer_list<ExternalDraw::Kind> kinds,
