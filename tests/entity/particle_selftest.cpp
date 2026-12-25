@@ -2,6 +2,7 @@
 #include "client/systems/particle/DataParticles.hpp"
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/particle/TerrainTile.hpp"
+#include "../support/TempDirectory.hpp"
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -77,7 +78,6 @@ namespace {
 class ParticleTest : public testing::Test {
 protected:
     ParticleTest() {
-        fs::remove_all(root);
         fs::create_directories(root / "particles");
         std::ofstream(root / "particles" / "burst.json") << R"({
   "format_version": "1.10.0",
@@ -164,7 +164,8 @@ protected:
     static constexpr const char* kServerColor =
         R"([{"name":"variable.color","value":{"type":"member_array","value":[
         {"name":".r","value":{"type":"float","value":1.0}},{"name":".g","value":{"type":"float","value":1.0}}]}}])";
-    const fs::path root = fs::temp_directory_path() / "perlin_particle_selftest";
+    const perlin::test::TempDirectory directory;
+    const fs::path root = directory.Path();
 };
 
 TEST_F(ParticleTest, EmittersStartAndStop) {
@@ -379,5 +380,4 @@ TEST_F(ParticleTest, ConstantsMatchExpressions) {
             EXPECT_EQ(a[j].skyLight, b[j].skyLight);
         }
     }
-    fs::remove_all(root);
 }

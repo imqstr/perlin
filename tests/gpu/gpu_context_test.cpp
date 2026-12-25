@@ -5,6 +5,7 @@
 #include "client/systems/renderer/SoftwareRayVolume.hpp"
 
 #include "../support/ShaderPack.hpp"
+#include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -89,9 +90,7 @@ namespace {
         std::ofstream(file, std::ios::binary) << text;
     }
 
-    std::filesystem::path WriteSyntheticPack() {
-        const std::filesystem::path root = std::filesystem::temp_directory_path() / "perlin_synthetic_pack";
-        std::filesystem::remove_all(root);
+    void WriteSyntheticPack(const std::filesystem::path& root) {
         const std::string vertexTerrain =
             "#version 120\nvarying vec2 texcoord;\nvarying vec4 glcolor;\nattribute vec4 mc_Entity;\n"
             "void main() { gl_Position = ftransform(); texcoord = (gl_TextureMatrix[0] * "
@@ -124,11 +123,10 @@ namespace {
                   "#version 120\n/* DRAWBUFFERS:0 */\nvoid main() { gl_FragData[0] = vec4(1,0,1,1); }\n");
         WriteText(root / "shaders/final.vsh", vertexScreen);
         WriteText(root / "shaders/final.fsh", fragmentFinal);
-        return root;
     }
 
-    std::filesystem::path WriteShadowPack() {
-        const std::filesystem::path root = WriteSyntheticPack();
+    void WriteShadowPack(const std::filesystem::path& root) {
+        WriteSyntheticPack(root);
         WriteText(root / "shaders/shadow.vsh",
                   "#version 120\nvarying vec2 texcoord;\nvoid main() { gl_Position = ftransform(); texcoord "
                   "= (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy; }\n");
@@ -149,7 +147,6 @@ namespace {
                   "    float lit = shadow2D(shadowtex0, vec3(sp.xy, sp.z - 0.003)).r;\n"
                   "    gl_FragData[0] = vec4(0.0, lit, 0.0, 1.0);\n"
                   "}\n");
-        return root;
     }
 }
 
@@ -677,12 +674,13 @@ TEST_F(GpuContextTest, BundledPackAndLevelUnload) {
 }
 
 TEST_F(GpuContextTest, JavaPack) {
-    const std::filesystem::path root = WriteSyntheticPack();
+    const test::TempDirectory pack;
+    WriteSyntheticPack(pack.Path());
     ctx.SetBlockNameLookup([](uint16_t) {
         return std::string("stone");
     });
     std::string why;
-    if (!ctx.SetJavaShaderPack(root.string(), {}, why))
+    if (!ctx.SetJavaShaderPack(pack.Path().string(), {}, why))
         GTEST_SKIP() << "java pack: " << why;
     {
         EXPECT_TRUE(ctx.JavaShaderPackActive()) << "java pack loaded";
@@ -730,12 +728,13 @@ TEST_F(GpuContextTest, JavaPack) {
 }
 
 TEST_F(GpuContextTest, JavaPackDrawsInEveryDimension) {
-    const std::filesystem::path root = WriteSyntheticPack();
+    const test::TempDirectory pack;
+    WriteSyntheticPack(pack.Path());
     ctx.SetBlockNameLookup([](uint16_t) {
         return std::string("stone");
     });
     std::string why;
-    if (!ctx.SetJavaShaderPack(root.string(), {}, why))
+    if (!ctx.SetJavaShaderPack(pack.Path().string(), {}, why))
         GTEST_SKIP() << "java pack: " << why;
     Tessellator ground;
     ground.Begin();
@@ -821,9 +820,10 @@ TEST_F(GpuContextTest, RealJavaPack) {
 }
 
 TEST_F(GpuContextTest, JavaPackShadows) {
-    const std::filesystem::path root = WriteShadowPack();
+    const test::TempDirectory pack;
+    WriteShadowPack(pack.Path());
     std::string why;
-    if (!ctx.SetJavaShaderPack(root.string(), {}, why))
+    if (!ctx.SetJavaShaderPack(pack.Path().string(), {}, why))
         GTEST_SKIP() << "java pack: " << why;
     {
         Tessellator scene;
