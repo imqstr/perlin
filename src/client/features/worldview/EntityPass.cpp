@@ -102,6 +102,12 @@ namespace perlin::worldview {
         auto& frustum = f.frustum;
         auto& previewLevel = stage.loop.previewLevel;
         entity::EntityRenderer::FrameIn ein;
+#if PERLIN_API_REVISION >= 12
+        if (const auto ip = modHost.ActiveItemPhysics()) {
+            ein.itemPhysics = entity::EntityRenderer::FrameIn::ItemPhysics{
+                ip->spinSpeed, ip->motionInfluence, ip->airDrag, ip->wobble, ip->yOffset};
+        }
+#endif
         ein.frameWorkers = f.frameWorkers;
         ein.bedrockAnimations = options.bedrockAnimations;
         ein.bedrockStyle = options.BedrockRendering();

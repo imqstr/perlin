@@ -76,6 +76,14 @@ namespace perlin::entity {
         }
 
         struct FrameIn {
+            struct ItemPhysics {
+                float spinSpeed = 8.0f;
+                float motionInfluence = 1.0f;
+                float airDrag = 3.0f;
+                float wobble = 0.35f;
+                float yOffset = 0.0f;
+            };
+            std::optional<ItemPhysics> itemPhysics;
             ThreadPool* frameWorkers = nullptr;
             bool bedrockAnimations = false;
             bool damageTint = true;

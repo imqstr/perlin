@@ -67,6 +67,16 @@ namespace perlin {
         }
     }
 
+#if PERLIN_API_REVISION >= 12
+    std::optional<abi::ItemPhysicsData> ModHost::ActiveItemPhysics() const {
+        std::lock_guard lock(modHooks.mutex);
+        const auto& [until, d] = modHooks.itemPhysics;
+        if (Clock::now() >= until || !d.enabled)
+            return std::nullopt;
+        return d;
+    }
+#endif
+
     void ModHost::ApplyModFog(FogState& fog) {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, f] = modHooks.fog;

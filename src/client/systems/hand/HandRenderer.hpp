@@ -130,9 +130,19 @@ namespace perlin {
         void PrepareAttachables() {
             attachables.PrepareServerIndex();
         }
+        struct WorldItemPhysics {
+            float spinSpeed = 8.0f;
+            float motionInfluence = 1.0f;
+            float airDrag = 3.0f;
+            float wobble = 0.35f;
+            float yOffset = 0.0f;
+            float horizSpeed = 0.0f;
+            bool airborne = false;
+        };
         void BeginWorldItems();
         void DrawWorldItem(const ui::HudItem& item, const glm::dvec3& feet, float age, uint64_t seed,
-                           const glm::vec3& light, float size = 1.0f);
+                           const glm::vec3& light, float size = 1.0f,
+                           const WorldItemPhysics* physics = nullptr);
         void DrawWorldBlock(const ui::HudItem& item, const glm::dvec3& feet, float scale,
                             const glm::vec3& light, float whiteFlash = 0.0f);
 
