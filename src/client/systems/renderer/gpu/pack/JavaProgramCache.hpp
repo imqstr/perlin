@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace perlin::gpu::program_cache {
-    inline constexpr int kCacheVersion = 20;
+    inline constexpr int kCacheVersion = 21;
 
     struct Program {
         std::vector<jshader::UniformDecl> uniforms;
@@ -20,6 +20,7 @@ namespace perlin::gpu::program_cache {
         std::vector<std::string> images;
         std::vector<jshader::SamplerDecl> imageDecls;
         int uniformRegs = 0;
+        uint32_t fullOutputs = 0;
         std::vector<uint8_t> vertex, fragment, tessControl, tessEvaluation, geometry;
         uint32_t patchControlPoints = 0;
     };

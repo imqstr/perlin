@@ -326,6 +326,8 @@ namespace perlin::gpu {
             std::vector<UniformSlot> drawSlots;
             std::vector<int> attachments;
             uint32_t silentMask = 0;
+            uint32_t fullOutputs = 0;
+            conduit::pipeline_handle drawnPipeline;
             std::shared_ptr<jshader::ProgramSource> source;
             std::vector<float> frameRegs, drawRegs;
             int frameStamp = -1;

@@ -14,6 +14,14 @@ namespace perlin::gpu {
         return !next.depth.texture || next.depth.load == conduit::load_op::load;
     }
 
+    // Nothing can see the old contents of a target when an opaque pass over all of it, without images,
+    // writes every output everywhere.
+    constexpr bool PackOverwritesTargets(size_t targets, uint32_t fullOutputs, uint32_t silentOutputs,
+                                         uint32_t images) {
+        const uint32_t all = targets < 32 ? (1u << targets) - 1 : ~0u;
+        return (fullOutputs & all) == all && !(silentOutputs & all) && !images;
+    }
+
     struct PackTargetChoice {
         bool valid = false;
         bool fallback = false;

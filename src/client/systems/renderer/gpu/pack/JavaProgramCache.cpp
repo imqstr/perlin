@@ -11,7 +11,7 @@
 
 namespace perlin::gpu::program_cache {
     namespace {
-        constexpr uint32_t kCacheMagic = 0x4a504b36u;
+        constexpr uint32_t kCacheMagic = 0x4a504b37u;
 
         uint64_t HashBytes(uint64_t h, const void* data, size_t n) {
             const unsigned char* p = static_cast<const unsigned char*>(data);
@@ -168,6 +168,7 @@ namespace perlin::gpu::program_cache {
         PutString(out, std::string(c.tessControl.begin(), c.tessControl.end()));
         PutString(out, std::string(c.tessEvaluation.begin(), c.tessEvaluation.end()));
         PutString(out, std::string(c.geometry.begin(), c.geometry.end()));
+        Put<uint32_t>(out, c.fullOutputs);
         const std::filesystem::path tmp =
             file.string() + "." + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) +
             ".tmp";
@@ -239,6 +240,7 @@ namespace perlin::gpu::program_cache {
         c.tessEvaluation.assign(te.begin(), te.end());
         const std::string gs = r.Str();
         c.geometry.assign(gs.begin(), gs.end());
+        c.fullOutputs = r.Get<uint32_t>();
         const bool tessValid = c.patchControlPoints == 3 && !tc.empty() && !te.empty();
         const bool plainValid = c.patchControlPoints == 0 && tc.empty() && te.empty();
         if (!r.ok || r.at != data.size() || c.vertex.empty() || c.fragment.empty() ||

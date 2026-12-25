@@ -184,6 +184,7 @@ namespace perlin::gpu {
                                PackMayUseBuffers(src.tessEvaluation.text);
         }
         const jshader::RhiProgram& rp = c.program;
+        p->fullOutputs = rp.fullOutputs;
         const conduit::shader_format format =
             rp.kind == jshader::RhiShaderKind::SpirV  ? conduit::shader_format::spirv
             : rp.kind == jshader::RhiShaderKind::Dxbc ? conduit::shader_format::dxbc
@@ -484,6 +485,7 @@ namespace perlin::gpu {
                     c->program.images = std::move(cached->images);
                     c->transform.fragment.samplers = std::move(cached->imageDecls);
                     c->program.uniformRegs = cached->uniformRegs;
+                    c->program.fullOutputs = cached->fullOutputs;
                     c->ok = true;
                     if (std::getenv("JSHADER_TRACE"))
                         std::fprintf(stderr, "[jshader] program loaded from the cache\n");
@@ -555,6 +557,7 @@ namespace perlin::gpu {
                             if (s.image)
                                 save.imageDecls.push_back(s);
                     save.uniformRegs = c->program.uniformRegs;
+                    save.fullOutputs = c->program.fullOutputs;
                     save.vertex = c->program.vertex;
                     save.fragment = c->program.fragment;
                     save.patchControlPoints = c->transform.patchControlPoints;

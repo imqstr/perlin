@@ -29,6 +29,7 @@ namespace perlin::jshader {
 
         std::vector<std::string> images;
         int uniformRegs = 0;
+        uint32_t fullOutputs = 0;
         std::string vertexSource, fragmentSource;
     };
 

@@ -11,6 +11,7 @@ namespace {
     Program Sample() {
         Program p;
         p.uniformRegs = 7;
+        p.fullOutputs = 0b101;
         perlin::jshader::UniformDecl u;
         u.name = "gbufferModelView";
         u.type = "mat4";
@@ -57,6 +58,7 @@ TEST(JavaProgramCache, RoundTripsEveryStage) {
     EXPECT_TRUE(loaded.has_value()) << "stored program loads back";
     if (loaded) {
         EXPECT_EQ(loaded->uniformRegs, original.uniformRegs) << "uniform registers survive";
+        EXPECT_EQ(loaded->fullOutputs, original.fullOutputs);
         ASSERT_EQ(loaded->uniforms.size(), 1) << "uniforms survive";
         EXPECT_EQ(loaded->uniforms[0].name, "gbufferModelView");
         EXPECT_EQ(loaded->drawBuffers, original.drawBuffers) << "draw buffers survive";

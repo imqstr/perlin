@@ -188,6 +188,10 @@ namespace perlin::gpu {
         const conduit::pipeline_handle pipe = PipelineFor(*p, st);
         if (!pipe || !PreparePassMips(list, p->source.get()))
             return false;
+        const bool wholeTarget = vx == 0 && vy == 0 && vw == rw && vh == rh;
+        const bool overwrites =
+            wholeTarget && !st.blend && (!pc || pc->blendPerBuffer.empty()) && p->drawnPipeline == pipe &&
+            PackOverwritesTargets(targets.size(), p->fullOutputs, p->silentMask, p->imageMask);
         const conduit::bind_group_handle textures = Textures(list, *p, targets);
         if (!textures) {
             if (lastError.empty())
@@ -196,9 +200,6 @@ namespace perlin::gpu {
         }
 
         static const std::vector<std::array<float, 4>> clears = {{0, 0, 0, 1}};
-        // Alternate targets may intentionally retain old contents (partial
-        // writes, discard, blend or explicit no-flip passes). Do not invalidate
-        // them just because a program happens to cover the full viewport.
         jshader::PackDrawState d;
         const float mv[16] = {2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1};
         std::memcpy(d.modelView, mv, sizeof(mv));
@@ -213,14 +214,17 @@ namespace perlin::gpu {
             for (size_t slot = 0; slot < p->attachments.size(); ++slot) {
                 Buffer& b = bufs[static_cast<size_t>(p->attachments[slot])];
                 if (b.pendingClear && targets[slot] == b.tex[1]) {
+                    b.pendingClear = false;
+                    if (overwrites)
+                        continue;
                     firstWrites.resize(slot + 1, std::array<float, 4>{-1e30f, 0, 0, 0});
                     firstWrites[slot] = b.clearColor;
-                    b.pendingClear = false;
                 }
             }
         }
-        BeginPass(list, targets, {}, rw, rh, false, toBackbuffer ? &clears : &firstWrites, "pack pass");
-        if (vx || vy || vw != rw || vh != rh) {
+        BeginPass(list, targets, {}, rw, rh, false, toBackbuffer && !overwrites ? &clears : &firstWrites,
+                  "pack pass", overwrites);
+        if (!wholeTarget) {
             list.set_viewport({static_cast<float>(vx), static_cast<float>(vy), static_cast<float>(vw),
                                static_cast<float>(vh), 0.0f, 1.0f});
             list.set_scissor({static_cast<int32_t>(vx), static_cast<int32_t>(vy), vw, vh});
@@ -231,7 +235,15 @@ namespace perlin::gpu {
         BindStorage(list, *p);
         list.set_pipeline(pipe);
         list.set_vertex_buffer(0, quad);
-        list.draw(6, 1, 0, 0);
+        if (p->drawnPipeline == pipe) {
+            list.draw(6, 1, 0, 0);
+        } else {
+            // Metal skips the draws of a pipeline that still compiles and counts them.
+            const uint64_t pending = gpu.Dev().stats().pipelines_pending;
+            list.draw(6, 1, 0, 0);
+            if (gpu.Dev().stats().pipelines_pending == pending)
+                p->drawnPipeline = pipe;
+        }
         FinishPass(list);
         if (p->imageMask || !config.bufferObjects.empty())
             StorageBarrier(list, *p);

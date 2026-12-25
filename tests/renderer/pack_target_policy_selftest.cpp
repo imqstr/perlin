@@ -55,6 +55,15 @@ TEST(PackTargetPolicy, FallsBackByFormatUse) {
     EXPECT_FALSE(ChoosePackTarget(linear, linear, true, false, true).valid);
 }
 
+TEST(PackTargetPolicy, OnlyWholeWritesOverwriteTargets) {
+    using perlin::gpu::PackOverwritesTargets;
+    static_assert(PackOverwritesTargets(2, 0b111, 0, 0));
+    static_assert(!PackOverwritesTargets(3, 0b101, 0, 0));
+    static_assert(!PackOverwritesTargets(2, 0b11, 0b10, 0));
+    static_assert(!PackOverwritesTargets(1, 0b1, 0, 0b1));
+    static_assert(!PackOverwritesTargets(1, 0, 0, 0));
+}
+
 TEST(PackTargetPolicy, OnlyLoadedEqualTargetsContinueAPass) {
     using conduit::load_op;
     conduit::rendering_desc open;

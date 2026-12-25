@@ -7,6 +7,7 @@
 #include <iterator>
 #include "client/systems/javashaders/RhiBackend.hpp"
 
+#include "client/systems/javashaders/FullOutputs.hpp"
 #include "client/systems/javashaders/GlslangBridge.hpp"
 #include "client/systems/javashaders/WebGpuTranslator.hpp"
 #include "util/FileIo.hpp"
@@ -192,6 +193,7 @@ namespace perlin::jshader {
             result.error = "program did not transform";
             return result;
         }
+        result.fullOutputs = FullOutputs(program);
         if (program.geometryEnabled && kind != RhiShaderKind::SpirV && kind != RhiShaderKind::Dxbc &&
             kind != RhiShaderKind::Hlsl) {
             result.error = "Java geometry requires native SPIR-V or HLSL geometry support";

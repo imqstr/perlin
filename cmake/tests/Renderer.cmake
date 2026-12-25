@@ -52,6 +52,7 @@ perlin_test_program(perlin_renderer_tests SOURCES
     tests/renderer/custom_uniforms_selftest.cpp
     tests/renderer/java_program_cache_selftest.cpp
     tests/renderer/java_shader_capability_selftest.cpp
+    tests/renderer/java_full_outputs_selftest.cpp
     tests/renderer/builtin_shader_settings_selftest.cpp
     tests/renderer/block_states_selftest.cpp
     tests/renderer/ray_materials_selftest.cpp
