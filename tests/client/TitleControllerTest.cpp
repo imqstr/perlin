@@ -1,4 +1,5 @@
 #include "client/screen/screens/title/TitleController.hpp"
+#include "client/screen/screens/title/AccountPanel.hpp"
 #include <gtest/gtest.h>
 #include <filesystem>
 #include <fstream>
@@ -446,10 +447,11 @@ namespace perlin::test {
     }
 
     TEST_F(TitleControllerTest, Accounts) {
+        namespace panel = ui::account_panel;
         Rig r;
         r.Click(ui::kTitleAccounts);
         EXPECT_EQ(r.title.page, ui::TitlePage::Accounts) << "accounts page opened";
-        r.Click(ui::kAccountAddMicrosoft);
+        r.Click(panel::kAdd);
         EXPECT_EQ(r.ports.Count("BeginSignIn"), 1) << "microsoft sign-in begins";
         EXPECT_EQ(r.title.page, ui::TitlePage::AccountSignIn) << "sign-in page shown";
         r.Click(ui::kAccountCancel);
@@ -457,7 +459,9 @@ namespace perlin::test {
         EXPECT_EQ(r.title.page, screen::title::ParentPage(ui::TitlePage::AccountSignIn))
             << "cancel returns to the parent page";
 
-        r.Click(ui::kAccountAddOffline);
+        r.Click(panel::kEditions);
+        r.Click(panel::kOptions[2]);
+        r.Click(panel::kAdd);
         EXPECT_EQ(r.title.page, ui::TitlePage::AccountName) << "offline account name page cleared";
         EXPECT_TRUE(r.title.accountName.empty());
         r.Click(ui::kAccountNameDone);
@@ -477,7 +481,9 @@ namespace perlin::test {
         EXPECT_EQ(r.ports.Count("ApplyActiveAccount"), applied)
             << "failed activation does not apply the account";
         r.Click(std::string(ui::kAccountRemovePrefix) + "0");
-        EXPECT_EQ(r.ports.Count("RemoveAccount:id0"), 1) << "remove button removes the account";
+        EXPECT_EQ(r.ports.Count("RemoveAccount:id0"), 0) << "removing asks first";
+        r.Click(panel::kConfirm);
+        EXPECT_EQ(r.ports.Count("RemoveAccount:id0"), 1) << "confirming removes the account";
         r.Click(std::string(ui::kAccountRemovePrefix) + "7");
         EXPECT_EQ(r.ports.Count("RemoveAccount:id0"), 1) << "out-of-range remove ignored";
         r.Click(ui::kAccountDone);
