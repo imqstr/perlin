@@ -435,11 +435,11 @@ TEST(TokenStore, PerKeyLocksAreIndependent) {
     EXPECT_LT(Ms(begin), 5000);
     EXPECT_EQ(produced, 0);
     EXPECT_FALSE(error.empty());
-    EXPECT_GE(store.LockTimeouts(), 1);
-    begin = Clock::now();
+    const auto timeouts = store.LockTimeouts();
+    EXPECT_GE(timeouts, 1);
     EXPECT_TRUE(Ensure(store, Scope::Key, "xsts:rpY", "y", produced, 0, error));
     EXPECT_TRUE(Ensure(store, Scope::Account, "acct", "a", produced, 0, error));
-    EXPECT_LT(Ms(begin), 250);
+    EXPECT_EQ(store.LockTimeouts(), timeouts);
     EXPECT_EQ(produced, 2);
     flock(fd, LOCK_UN);
     EXPECT_TRUE(Ensure(store, Scope::Key, "xsts:rpX", "x", produced, 0, error));
