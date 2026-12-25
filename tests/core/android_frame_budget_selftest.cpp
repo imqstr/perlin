@@ -37,6 +37,26 @@ TEST(AndroidFrameBudget, DisplayCadence) {
     EXPECT_TRUE(display.Accept(420833333, 0));
 }
 
+TEST(AndroidFrameBudget, CadenceIsEvenOnRealPanels) {
+    using namespace perlin::platform;
+    for (const double hz : {59.94, 60.3, 119.88, 120.05, 120.3}) {
+        const int expected = hz > 100 ? 2 : 1;
+        DisplayCadence cadence;
+        int pulses = 0;
+        for (int i = 0; i < 20000; ++i) {
+            const double jitter = i % 3 == 0 ? 60000.0 : i % 3 == 1 ? -60000.0 : 0.0;
+            const auto pulse = static_cast<uint32_t>(static_cast<uint64_t>(1e9 * (i + 1) / hz + jitter));
+            ++pulses;
+            if (!cadence.Accept(pulse, 60))
+                continue;
+            if (i > 0) {
+                ASSERT_EQ(pulses, expected) << hz << " Hz, pulse " << i;
+            }
+            pulses = 0;
+        }
+    }
+}
+
 TEST(AndroidFrameBudget, DynamicResolution) {
     using namespace perlin::platform;
     AndroidFrameBudget budget;

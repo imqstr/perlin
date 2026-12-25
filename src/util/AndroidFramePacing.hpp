@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 
 #ifdef __ANDROID__
 #include <android/choreographer.h>
@@ -44,16 +45,20 @@ namespace perlin::platform {
                 return true;
             }
             constexpr int64_t frame = 1000000000;
+            // Real panels are never exactly 60 or 120 Hz, and their pulses are not perfectly even.
+            constexpr int64_t slack = frame / 50;
             const int64_t advance = static_cast<int64_t>(elapsed) * cap;
-            // Do not skip a refresh on fractional modes such as 119.88 Hz.
-            if (advance >= frame - frame / 200) {
+            if (advance >= frame - slack) {
                 phase = 0;
                 return true;
             }
             phase += advance;
-            if (phase < frame - frame / 200)
+            if (phase < frame - slack)
                 return false;
             phase -= frame;
+            // Without this, a tiny error adds up until a frame stays for one pulse too many.
+            if (std::abs(phase) < slack / 2)
+                phase = 0;
             return true;
         }
 
