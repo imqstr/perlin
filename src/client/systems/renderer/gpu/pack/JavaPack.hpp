@@ -169,6 +169,10 @@ namespace perlin::gpu {
             std::array<float, 16> sourceModel{};
             int sourceBlockLight = -1, sourceSkyLight = -1;
             size_t geometrySource = size_t(-1);
+            // A mesh that gets its vertices when the frame is recorded. Until then the count is an estimate.
+            std::shared_ptr<const std::vector<UiVertex>> meshVertices;
+            std::shared_ptr<const std::vector<uint32_t>> meshIndices;
+            std::vector<int8_t> vertexLight;
             bool blend = false, additive = false;
             float entityColor[4] = {0, 0, 0, 0};
             bool castsShadow = false;
@@ -201,7 +205,7 @@ namespace perlin::gpu {
             if (!draw.sourceMesh || queued.empty())
                 return false;
             const ExternalDraw& last = queued.back();
-            if (last.glintBlend || last.vertices.empty() || last.sourceMesh != draw.sourceMesh ||
+            if (last.glintBlend || !last.meshVertices || last.sourceMesh != draw.sourceMesh ||
                 last.sourceModel != draw.sourceModel || last.sourceBlockLight != draw.sourceBlockLight ||
                 last.sourceSkyLight != draw.sourceSkyLight)
                 return false;
@@ -506,6 +510,11 @@ namespace perlin::gpu {
                                   const std::vector<jshader::UniformDecl>& uniforms, int regs);
 
         void BuildFrame(const FrameParams& params, const Output& out);
+        static size_t BuildTriangles(const UiVertex* vertices, size_t vertexCount, const uint32_t* indices,
+                                     size_t indexCount, const float model[16], int blockLight, int skyLight,
+                                     uint8_t* out, const int8_t* vertexLight, const float* faceToward,
+                                     bool noSkyLight);
+        void BuildQueuedVertices(ThreadPool* workers);
         void GatherShadowGeometry(float camX, float camZ);
         jshader::PackDrawState TerrainDraw() const;
         bool SceneAttachments(const Program& program, bool shadow,
@@ -667,6 +676,12 @@ namespace perlin::gpu {
         bool pipelinePending = false;
         bool resetPackHistory = false;
         std::vector<ExternalDraw> queued;
+        // A whole draw, or a part of its triangles that knows its place in the vertices.
+        struct VertexJob {
+            ExternalDraw* draw = nullptr;
+            size_t first = 0, count = 0;
+        };
+        std::vector<VertexJob> vertexJobs;
         std::array<std::vector<size_t>, static_cast<size_t>(ExternalDraw::Kind::Glowing) + 1> externalByKind;
         std::vector<std::vector<uint8_t>> spareVertices;
 

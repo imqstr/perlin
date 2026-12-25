@@ -87,6 +87,7 @@ namespace perlin::gpu {
             std::memcpy(frameState.shadowProjection, shadowProjection, sizeof(shadowProjection));
         }
         custom.Evaluate(frameState, table);
+        BuildQueuedVertices(params.frameWorkers);
     }
 
     jshader::PackDrawState JavaPack::TerrainDraw() const {

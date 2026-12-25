@@ -43,6 +43,17 @@ namespace perlin::gpu {
                                  size_t indexCount, const float model[16], int blockLight, int skyLight,
                                  std::vector<uint8_t>& out, const int8_t* vertexLight,
                                  const float* faceToward, bool noSkyLight) {
+        out.resize(indexCount / 3 * 3 * kPackVertexBytes);
+        out.resize(kPackVertexBytes * BuildTriangles(v, vertexCount, idx, indexCount, model, blockLight,
+                                                     skyLight, out.data(), vertexLight, faceToward,
+                                                     noSkyLight));
+    }
+
+    // Returns the number of vertices. Triangles with a wrong index are left out.
+    size_t JavaPack::BuildTriangles(const UiVertex* v, size_t vertexCount, const uint32_t* idx,
+                                    size_t indexCount, const float model[16], int blockLight, int skyLight,
+                                    uint8_t* out, const int8_t* vertexLight, const float* faceToward,
+                                    bool noSkyLight) {
         const glm::mat4 m = glm::make_mat4(model);
         const glm::mat3 nm = glm::mat3(m);
 
@@ -61,7 +72,13 @@ namespace perlin::gpu {
         static thread_local std::vector<glm::vec3> world;
         world.resize(vertexCount);
         glm::vec3 centre(0.0f);
-        for (size_t i = 0; i < vertexCount; i++) {
+        size_t firstVertex = 0, endVertex = vertexCount;
+        if (indexCount && !useCentre) {
+            const auto [lowest, highest] = std::minmax_element(idx, idx + indexCount);
+            firstVertex = *lowest;
+            endVertex = std::min(vertexCount, size_t{*highest} + 1);
+        }
+        for (size_t i = firstVertex; i < endVertex; i++) {
             world[i] = glm::vec3(m * glm::vec4(v[i].x, v[i].y, v[i].z, 1.0f));
             if (useCentre)
                 centre += world[i];
@@ -69,7 +86,6 @@ namespace perlin::gpu {
         if (useCentre && vertexCount)
             centre /= static_cast<float>(vertexCount);
         const size_t tris = indexCount / 3;
-        out.resize(tris * 3 * kPackVertexBytes);
         const float light[2] = {static_cast<float>(std::clamp(blockLight, 0, 15) * 16),
                                 static_cast<float>(std::clamp(skyLight, 0, 15) * 16)};
         const float entity[2] = {-1.0f, 0.0f};
@@ -115,7 +131,7 @@ namespace perlin::gpu {
             const uint16_t midBlock[4] = {0, 0, 0, 0};
             const uint32_t tri[3] = {i0, i1, i2};
             for (int k = 0; k < 3; k++) {
-                uint8_t* o = out.data() + written * kPackVertexBytes;
+                uint8_t* o = out + written * kPackVertexBytes;
                 const float pos[3] = {p[k].x, p[k].y, p[k].z};
                 const float uv[2] = {tv[k]->u, tv[k]->v};
                 std::memcpy(o + kPos, pos, 12);
@@ -140,7 +156,55 @@ namespace perlin::gpu {
                 written++;
             }
         }
-        out.resize(written * kPackVertexBytes);
+        return written;
+    }
+
+    void JavaPack::BuildQueuedVertices(ThreadPool* workers) {
+        constexpr size_t kJobIndices = 512 * 3;
+        vertexJobs.clear();
+        size_t indices = 0;
+        for (ExternalDraw& draw : queued) {
+            // Nothing reads what only casts a shadow while the last shadow map is kept.
+            if (!draw.meshVertices || (draw.shadowOnly && draw.castsShadow && shadowReuse))
+                continue;
+            draw.vertices = TakeVertexBuffer();
+            indices += draw.count;
+            if (draw.count <= kJobIndices ||
+                std::ranges::max(*draw.meshIndices) >= draw.meshVertices->size()) {
+                vertexJobs.push_back({&draw});
+                continue;
+            }
+            draw.vertices.resize(size_t{draw.count} * kPackVertexBytes);
+            for (size_t first = 0; first < draw.count; first += kJobIndices)
+                vertexJobs.push_back({&draw, first, std::min(kJobIndices, draw.count - first)});
+        }
+        const auto build = [&](size_t i) {
+            const VertexJob& job = vertexJobs[i];
+            ExternalDraw& draw = *job.draw;
+            const std::vector<UiVertex>& mesh = *draw.meshVertices;
+            const int8_t* light = draw.vertexLight.empty() ? nullptr : draw.vertexLight.data();
+            if (job.count)
+                BuildTriangles(mesh.data(), mesh.size(), draw.meshIndices->data() + job.first, job.count,
+                               draw.sourceModel.data(), draw.sourceBlockLight, draw.sourceSkyLight,
+                               draw.vertices.data() + job.first * kPackVertexBytes, light, nullptr,
+                               noSkyLight);
+            else
+                BuildVertices(mesh.data(), mesh.size(), draw.meshIndices->data(), draw.meshIndices->size(),
+                              draw.sourceModel.data(), draw.sourceBlockLight, draw.sourceSkyLight,
+                              draw.vertices, light, nullptr, noSkyLight);
+        };
+        if (workers) {
+            workers->ParallelFor(vertexJobs.size(), build, indices / kJobIndices);
+        } else {
+            for (size_t i = 0; i < vertexJobs.size(); ++i)
+                build(i);
+        }
+        for (ExternalDraw& draw : queued) {
+            if (draw.geometrySource < queued.size())
+                draw.count = queued[draw.geometrySource].count;
+            else if (draw.meshVertices)
+                draw.count = static_cast<uint32_t>(draw.vertices.size() / kPackVertexBytes);
+        }
     }
 
     void JavaPack::DrawExternal(conduit::command_list& list, std::initializer_list<ExternalDraw::Kind> kinds,

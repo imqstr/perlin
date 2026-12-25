@@ -27,6 +27,7 @@ namespace perlin {
         struct Changes;
     }
     class Tessellator;
+    class ThreadPool;
     struct Options;
 
     struct SkyFrame {
@@ -134,6 +135,7 @@ namespace perlin {
         float relativeViewProjection[16]{};
         bool hasRelativeViewProjection = false;
         bool measureFrameStages = false;
+        ThreadPool* frameWorkers = nullptr;
         float cameraPosition[3];
         float fogColor[4];
         float environmentalFogStart;

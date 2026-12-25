@@ -563,19 +563,17 @@ namespace perlin {
             frame.fullbright ? maxLightLevel : (draw.blockLight >= 0 ? draw.blockLight : frame.eyeBlockLight);
         const int skyLevel =
             frame.fullbright ? maxLightLevel : (draw.skyLight >= 0 ? draw.skyLight : frame.eyeSkyLight);
-        if (!draw.vertexLight) {
+        std::copy_n(draw.model, 16, submission.sourceModel.begin());
+        submission.sourceBlockLight = blockLevel;
+        submission.sourceSkyLight = skyLevel;
+        if (draw.vertexLight)
+            submission.vertexLight.assign(draw.vertexLight, draw.vertexLight + mesh.cpuVertices->size() * 2);
+        else
             submission.sourceMesh = draw.mesh;
-            std::copy_n(draw.model, 16, submission.sourceModel.begin());
-            submission.sourceBlockLight = blockLevel;
-            submission.sourceSkyLight = skyLevel;
-        }
         if (!glint || !jpack->ReusePreviousGeometry(submission)) {
-            submission.vertices = jpack->TakeVertexBuffer();
-            gpu::JavaPack::BuildVertices(mesh.cpuVertices->data(), mesh.cpuVertices->size(),
-                                         mesh.cpuIndices->data(), mesh.cpuIndices->size(), draw.model,
-                                         blockLevel, skyLevel, submission.vertices, draw.vertexLight, nullptr,
-                                         jpackDimension != "world0");
-            submission.count = static_cast<uint32_t>(submission.vertices.size() / gpu::kPackVertexBytes);
+            submission.meshVertices = mesh.cpuVertices;
+            submission.meshIndices = mesh.cpuIndices;
+            submission.count = static_cast<uint32_t>(mesh.cpuIndices->size() / 3 * 3);
         }
         if (submission.count == 0)
             return true;

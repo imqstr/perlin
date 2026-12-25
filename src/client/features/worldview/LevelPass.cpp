@@ -26,6 +26,7 @@ namespace perlin::worldview {
         frame::Profiler::Get().AddToAverage(
             frame::Profiler::Logic,
             std::chrono::duration<double, std::milli>(Clock::now() - frameStart).count());
+        params.frameWorkers = f.frameWorkers;
         stage.renderer.BeginFrame(params);
         const auto updateRayVolume = [&](const Level& level) {
             if (stage.renderer.WantsRayVolume() && stage.levelRenderer.Blocks().Complete()) {
