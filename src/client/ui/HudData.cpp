@@ -584,6 +584,14 @@ namespace perlin::ui {
         mix(static_cast<uint64_t>(s.xpLevel));
         mix(static_cast<uint64_t>(s.armor));
         mix(static_cast<uint64_t>(s.selectedSlot));
+        mix(s.hotbarSelection.enabled);
+        if (s.hotbarSelection.enabled) {
+            mixf(s.hotbarSelection.slotPos);
+            mixf(s.hotbarSelection.dx);
+            mixf(s.hotbarSelection.dy);
+            mixf(s.hotbarSelection.scale);
+            mixf(s.hotbarSelection.alpha);
+        }
         mix(static_cast<uint64_t>(s.javaHotbarAttack + 1));
         mix(s.offhandRight);
         const auto mixItem = [&](const HudItem& it) {

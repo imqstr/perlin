@@ -24,10 +24,14 @@ namespace perlin {
         constexpr size_t kMaxAttachedMeshes = 128;
 
         constexpr const char* kHudRenderers[] = {
-            "heart_renderer",       "armor_renderer",        "hunger_renderer", "bubbles_renderer",
-            "hotbar_renderer",      "progress_bar_renderer", "debug_renderer",  "chat_renderer",
-            "mob_effects_renderer", "locator_bar",           "fire_renderer",   "subtitle_renderer",
-            "cursor_renderer"};
+            "heart_renderer",       "armor_renderer",        "hunger_renderer",           "bubbles_renderer",
+            "hotbar_renderer",      "progress_bar_renderer", "debug_renderer",            "chat_renderer",
+            "mob_effects_renderer", "locator_bar",           "fire_renderer",             "subtitle_renderer",
+            "cursor_renderer",
+#if PERLIN_API_REVISION >= 14
+            "hotbar_selection_renderer",
+#endif
+        };
 
         std::string ItemKey(const ui::HudItem& i) {
             return i.name + "|" + std::to_string(i.aux) + "|" + std::to_string(i.count) + "|" + i.customName;
@@ -40,19 +44,33 @@ namespace perlin {
         using abi::Status;
         using mods::CallContext;
 
-        ui::SetHudElementFilter([this](std::string_view renderer, float& dx, float& dy) {
-            std::lock_guard lock(modHooks.mutex);
-            for (const auto& [plugin, elements] : modHooks.hud)
-                for (const auto& [element, state] : elements) {
-                    if (renderer != kHudRenderers[static_cast<int>(element)])
-                        continue;
-                    if (!state.visible)
-                        return false;
-                    dx += state.dx;
-                    dy += state.dy;
-                }
-            return true;
-        });
+        ui::SetHudElementFilter(
+            [this](std::string_view renderer, float& dx, float& dy, float& scale, float& alpha) {
+                std::lock_guard lock(modHooks.mutex);
+                for (const auto& [plugin, elements] : modHooks.hud)
+                    for (const auto& [element, state] : elements) {
+                        if (renderer != kHudRenderers[static_cast<int>(element)])
+                            continue;
+                        if (!state.visible)
+                            return false;
+                        dx += state.dx;
+                        dy += state.dy;
+                    }
+#if PERLIN_API_REVISION >= 14
+                for (const auto& [plugin, transforms] : modHooks.hudTransforms)
+                    for (const auto& [element, t] : transforms) {
+                        if (renderer != kHudRenderers[static_cast<int>(element)])
+                            continue;
+                        if (!t.visible)
+                            return false;
+                        dx += t.dx;
+                        dy += t.dy;
+                        scale *= t.scale;
+                        alpha *= t.alpha;
+                    }
+#endif
+                return true;
+            });
 
         ui::SetTooltipExtender([this](const ui::HudItem& item) {
             static std::string lastKey;
@@ -116,6 +134,41 @@ namespace perlin {
                                        .height = rect.h});
             }
             return out;
+        });
+#endif
+#if PERLIN_API_REVISION >= 14
+        scope.Register(Op::HudElementTransform, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
+            abi::HudTransform t = r.read<abi::HudTransform>();
+            const int index = static_cast<int>(t.element);
+            if (!r.Ok() || index < 0 || index >= static_cast<int>(std::size(kHudRenderers)) ||
+                !std::isfinite(t.dx) || !std::isfinite(t.dy) || !std::isfinite(t.scale) ||
+                !std::isfinite(t.alpha))
+                return Status::BadArguments;
+            t.scale = std::clamp(t.scale, 0.1f, 4.0f);
+            t.alpha = std::clamp(t.alpha, 0.0f, 1.0f);
+            {
+                std::lock_guard lock(modHooks.mutex);
+                auto& mine = modHooks.hudTransforms[ctx.plugin];
+                if (t.visible && t.dx == 0.0f && t.dy == 0.0f && t.scale == 1.0f && t.alpha == 1.0f)
+                    mine.erase(t.element);
+                else
+                    mine[t.element] = t;
+            }
+            ui::BumpHudFilter();
+            return Status::Ok;
+        });
+
+        scope.Register(Op::HotbarSelectionOverride, [this](CallContext&, abi::Reader& r, abi::Writer&) {
+            abi::HotbarSelectionData d = r.read<abi::HotbarSelectionData>();
+            if (!r.Ok() || !std::isfinite(d.slotPos) || !std::isfinite(d.dx) || !std::isfinite(d.dy) ||
+                !std::isfinite(d.scale) || !std::isfinite(d.alpha))
+                return Status::BadArguments;
+            d.slotPos = d.slotPos < 0.0f ? -1.0f : std::clamp(d.slotPos, 0.0f, 8.0f);
+            d.scale = std::clamp(d.scale, 0.1f, 4.0f);
+            d.alpha = std::clamp(d.alpha, 0.0f, 1.0f);
+            std::lock_guard lock(modHooks.mutex);
+            modHooks.hotbarSelection = {mods::OverrideExpiry(d.ticks), d};
+            return Status::Ok;
         });
 #endif
 
@@ -587,6 +640,9 @@ namespace perlin {
         {
             std::lock_guard lock(modHooks.mutex);
             hudChanged = modHooks.hud.erase(plugin) > 0;
+#if PERLIN_API_REVISION >= 14
+            hudChanged |= modHooks.hudTransforms.erase(plugin) > 0;
+#endif
             modHooks.debug.erase(plugin);
             modHooks.entities.erase(plugin);
             std::erase_if(modHooks.meshes, [&](const auto& m) {

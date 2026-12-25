@@ -134,6 +134,14 @@ namespace perlin::ui {
         bool hardcore = false;
 
         int selectedSlot = 0;
+        struct HotbarSelectionOverride {
+            bool enabled = false;
+            float slotPos = -1.0f;
+            float dx = 0.0f;
+            float dy = 0.0f;
+            float scale = 1.0f;
+            float alpha = 1.0f;
+        } hotbarSelection;
         HudItem hotbar[9];
         float hotbarCooldown[9]{};
         HudItem offhand;

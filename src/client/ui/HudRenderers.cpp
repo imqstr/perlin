@@ -884,14 +884,16 @@ namespace perlin::ui {
     }
 
     void RegisterHudRenderers(SceneEmitter& emitter, const HudState& state, const UiServices&) {
+        emitter.SetHudState(&state);
         const HudState* s = &state;
 
         const auto Reg = [&emitter](const char* name, std::function<void(const LNode&, SceneWriter&)> draw) {
             emitter.Register(name, [name, draw = std::move(draw)](const LNode& n, SceneWriter& w) {
-                float dx = 0, dy = 0;
-                if (!FilterHudElement(name, dx, dy))
+                float dx = 0, dy = 0, scale = 1.0f, alpha = 1.0f;
+                if (!FilterHudElement(name, dx, dy, scale, alpha) || alpha <= 0.0f)
                     return;
                 w.TakeDrawn();
+                const size_t startNode = w.Nodes().size();
                 LNode& moved = const_cast<LNode&>(n);
                 moved.x += dx;
                 moved.ax += dx;
@@ -902,7 +904,87 @@ namespace perlin::ui {
                 moved.ax -= dx;
                 moved.y -= dy;
                 moved.ay -= dy;
-                RecordHudElementRect(name, w.TakeDrawn());
+                SceneBounds drawn = w.TakeDrawn();
+                if (scale != 1.0f || alpha != 1.0f) {
+                    auto& nodes = w.Nodes();
+                    float minX = 0, minY = 0, maxX = 0, maxY = 0;
+                    bool haveBounds = false;
+                    const auto measure = [&](auto& self, const std::vector<SceneNode>& list) -> void {
+                        for (const SceneNode& sn : list) {
+                            if (sn.w > 0 || sn.h > 0) {
+                                if (!haveBounds) {
+                                    minX = sn.x;
+                                    minY = sn.y;
+                                    maxX = sn.x + sn.w;
+                                    maxY = sn.y + sn.h;
+                                    haveBounds = true;
+                                } else {
+                                    minX = std::min(minX, sn.x);
+                                    minY = std::min(minY, sn.y);
+                                    maxX = std::max(maxX, sn.x + sn.w);
+                                    maxY = std::max(maxY, sn.y + sn.h);
+                                }
+                            }
+                            self(self, sn.children);
+                        }
+                    };
+                    if (scale != 1.0f && startNode < nodes.size()) {
+                        for (size_t i = startNode; i < nodes.size(); ++i) {
+                            const SceneNode& sn = nodes[i];
+                            if (sn.w > 0 || sn.h > 0) {
+                                if (!haveBounds) {
+                                    minX = sn.x;
+                                    minY = sn.y;
+                                    maxX = sn.x + sn.w;
+                                    maxY = sn.y + sn.h;
+                                    haveBounds = true;
+                                } else {
+                                    minX = std::min(minX, sn.x);
+                                    minY = std::min(minY, sn.y);
+                                    maxX = std::max(maxX, sn.x + sn.w);
+                                    maxY = std::max(maxY, sn.y + sn.h);
+                                }
+                            }
+                            measure(measure, sn.children);
+                        }
+                    }
+                    const float cx = (minX + maxX) * 0.5f;
+                    const float cy = (minY + maxY) * 0.5f;
+                    const auto xform = [&](auto& self, SceneNode& sn) -> void {
+                        if (scale != 1.0f && haveBounds) {
+                            sn.x = cx + (sn.x - cx) * scale;
+                            sn.y = cy + (sn.y - cy) * scale;
+                            sn.w *= scale;
+                            sn.h *= scale;
+                        }
+                        if (alpha != 1.0f) {
+                            float a = 1.0f;
+                            if (!sn.alpha.empty()) {
+                                char* end = nullptr;
+                                const float parsed = std::strtof(sn.alpha.c_str(), &end);
+                                if (end != sn.alpha.c_str())
+                                    a = parsed;
+                            }
+                            a = std::clamp(a * alpha, 0.0f, 1.0f);
+                            char buf[32];
+                            std::snprintf(buf, sizeof(buf), "%.4g", a);
+                            sn.alpha = buf;
+                        }
+                        for (SceneNode& ch : sn.children)
+                            self(self, ch);
+                    };
+                    for (size_t i = startNode; i < nodes.size(); ++i)
+                        xform(xform, nodes[i]);
+                    if (scale != 1.0f && !drawn.Empty()) {
+                        const float dcx = (drawn.left + drawn.right) * 0.5f;
+                        const float dcy = (drawn.top + drawn.bottom) * 0.5f;
+                        drawn.left = dcx + (drawn.left - dcx) * scale;
+                        drawn.right = dcx + (drawn.right - dcx) * scale;
+                        drawn.top = dcy + (drawn.top - dcy) * scale;
+                        drawn.bottom = dcy + (drawn.bottom - dcy) * scale;
+                    }
+                }
+                RecordHudElementRect(name, drawn);
             });
         };
         Reg("heart_renderer", [s](const LNode& n, SceneWriter& w) {
@@ -989,8 +1071,13 @@ namespace perlin::ui {
     }
 
     bool FilterHudElement(std::string_view renderer, float& dx, float& dy) {
+        float scale = 1.0f, alpha = 1.0f;
+        return FilterHudElement(renderer, dx, dy, scale, alpha);
+    }
+
+    bool FilterHudElement(std::string_view renderer, float& dx, float& dy, float& scale, float& alpha) {
         const HudElementFilter& f = ElementFilter();
-        return !f || f(renderer, dx, dy);
+        return !f || f(renderer, dx, dy, scale, alpha);
     }
 
     namespace {
