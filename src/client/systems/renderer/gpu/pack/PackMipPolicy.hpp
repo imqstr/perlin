@@ -1,7 +1,9 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdint>
+#include <span>
 #include <vector>
 #include <conduit/device.hpp>
 namespace perlin::gpu {
@@ -34,7 +36,29 @@ namespace perlin::gpu {
     }
 
     constexpr bool NativePackBufferFill(conduit::api api, uint64_t bytes) {
-        return api == conduit::api::vulkan && bytes && bytes % sizeof(uint32_t) == 0;
+        return (api == conduit::api::vulkan || api == conduit::api::metal) && bytes &&
+               bytes % sizeof(uint32_t) == 0;
+    }
+
+    // Several copies of a small zero source clear a large storage resource.
+    inline constexpr uint32_t kPackZeroCopies = 16;
+    constexpr uint64_t PackZeroShare(uint64_t units) {
+        return units / kPackZeroCopies + (units % kPackZeroCopies != 0);
+    }
+
+    // The source holds at least PackZeroShare(depth) slices of the image.
+    inline std::span<const conduit::buffer_texture_copy>
+    PackZeroImageCopies(conduit::buffer_texture_copy image, uint64_t zeroBytes,
+                        std::array<conduit::buffer_texture_copy, kPackZeroCopies>& copies) {
+        const uint64_t sliceBytes = uint64_t{image.buffer_row_pitch} * image.height;
+        const uint32_t end = image.depth;
+        const auto slices = static_cast<uint32_t>(std::min<uint64_t>(end, zeroBytes / sliceBytes));
+        size_t count = 0;
+        for (; image.z < end; image.z += slices) {
+            image.depth = std::min(slices, end - image.z);
+            copies[count++] = image;
+        }
+        return std::span(copies).first(count);
     }
 
     // Earlier Conduit headers only expose the copy-destination contract.

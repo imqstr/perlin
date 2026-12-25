@@ -57,6 +57,32 @@ TEST(PackMipValidity, ResizeBudget) {
     static_assert(!NativePackBufferFill(api::vulkan, 1025));
     static_assert(!NativePackBufferFill(api::vulkan, 0));
     static_assert(!NativePackBufferFill(api::d3d12, 1024));
+    static_assert(NativePackBufferFill(api::metal, 1024));
+}
+
+TEST(PackMipValidity, ZeroCopiesCoverEverySliceOnce) {
+    using namespace perlin::gpu;
+    for (uint32_t depth : {1u, 2u, 15u, 16u, 17u, 96u, 192u, 511u, 512u}) {
+        conduit::buffer_texture_copy image;
+        image.buffer_row_pitch = 768;
+        image.width = 192;
+        image.height = 96;
+        image.depth = depth;
+        const uint64_t slice = uint64_t{image.buffer_row_pitch} * image.height;
+        for (uint64_t spare : {uint64_t{0}, slice - 1, slice * depth}) {
+            const uint64_t zeroBytes = slice * PackZeroShare(depth) + spare;
+            std::array<conduit::buffer_texture_copy, kPackZeroCopies> copies;
+            uint32_t next = 0;
+            for (const auto& copy : PackZeroImageCopies(image, zeroBytes, copies)) {
+                EXPECT_EQ(copy.z, next);
+                EXPECT_EQ(copy.width, image.width);
+                EXPECT_EQ(copy.height, image.height);
+                EXPECT_LE(copy.buffer_offset + slice * copy.depth, zeroBytes);
+                next += copy.depth;
+            }
+            EXPECT_EQ(next, depth);
+        }
+    }
 }
 
 TEST(PackMipValidity, SampledMips) {

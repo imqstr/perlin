@@ -428,7 +428,7 @@ namespace perlin::gpu {
             const uint64_t pitch =
                 (static_cast<uint64_t>(img.w) * conduit::get_format_info(img.format).bytes_per_block + 255) &
                 ~uint64_t(255);
-            zero = std::max(zero, pitch * img.h * img.d);
+            zero = std::max(zero, pitch * img.h * PackZeroShare(img.d));
         }
 
         conduit::texture_desc dd;
@@ -455,14 +455,13 @@ namespace perlin::gpu {
                 return false;
             }
             if (!NativePackBufferFill(gpu.Api(), bd.size))
-                zero = std::max(zero, bd.size);
+                zero = std::max(zero, PackZeroShare(bd.size));
         }
         bd.size = 256;
         bd.name = "pack dummy ssbo";
         dummySsbo = dev.create_buffer(bd);
         conduit::buffer_desc zd;
-        // Pad the zero source so even a non-word-sized pack buffer can
-        // copy its final bytes from initialized storage.
+        // Copies of a pack buffer start on a word, also when its size is no whole number of words.
         if (zero > std::numeric_limits<uint64_t>::max() - 3)
             return false;
         zd.size = (zero + 3) & ~uint64_t{3};
@@ -515,9 +514,11 @@ namespace perlin::gpu {
                     if (const auto* desc = gpu.Dev().get_desc(transition.buffer)) {
                         if (NativePackBufferFill(gpu.Api(), desc->size))
                             list.fill_buffer(transition.buffer, 0, desc->size, 0);
-                        else
-                            list.copy_buffer(transition.buffer, 0, zeroBuffer, 0,
-                                             std::min(desc->size, zeroBytes));
+                        else {
+                            for (uint64_t at = 0; at < desc->size; at += zeroBytes)
+                                list.copy_buffer(transition.buffer, at, zeroBuffer, 0,
+                                                 std::min(desc->size - at, zeroBytes));
+                        }
                     }
                     transition.before = conduit::state::copy_dst;
                     transition.after = conduit::state::shader_write;
@@ -552,8 +553,8 @@ namespace perlin::gpu {
             c.width = img.w;
             c.height = img.h;
             c.depth = img.d;
-            list.copy_buffer_to_texture(img.tex, zeroBuffer,
-                                        std::span<const conduit::buffer_texture_copy>(&c, 1));
+            std::array<conduit::buffer_texture_copy, kPackZeroCopies> copies;
+            list.copy_buffer_to_texture(img.tex, zeroBuffer, PackZeroImageCopies(c, zeroBytes, copies));
         }
         storageFresh = false;
     }
