@@ -16,7 +16,7 @@ Players report bugs and ideas from the game. "Report Issues" is in the pause men
 
 The game remembers the reports this installation has sent in `reports.json`, crash reports too: number, title, kind, time, the last answer and the key that deletes the report. When it starts and there are any, it downloads the file with all answers and looks for its own numbers in it. It does not send the numbers. Without a sent report it downloads nothing, and neither do runs with `--headless` or `--hidden`.
 
-The file is `answers.json` on the branch `report-answers` of this repository. CMake sets its address in `PERLIN_REPORT_ANSWERS_URL`. Only people who can push to the repository can change it, and no flood of requests to the report server can take it down.
+The file is `answers.json` on the site that takes the reports. CMake sets its address in `PERLIN_REPORT_ANSWERS_URL`. Cloudflare serves it without the Worker, so no flood of requests to the report server can take it down.
 
 The title screen then shows news once: a fix that is in the running build, a question, or that it is not a bug. A fix that is not in this build yet waits for the automatic update. Where Perlin does not update by itself, the player is told to update. "Being worked on" is only shown in "My Reports", which opens from the report form. "Still Broken" and "Answer" open the form with the number of the old report.
 

@@ -30,7 +30,7 @@ This page covers the Perlin client. Other people run the servers you join, and M
 | The number of the report, where it is on Discord and a hash of the key that deletes it, on Cloudflare | As long as the report |
 | Against spam: salted hashes of your IP address, of its network and of the text, on Cloudflare | One day |
 
-**Answers.** Perlin remembers your reports on your device. When it starts, it downloads a [public file](https://github.com/theperlinproject/perlin/blob/report-answers/answers.json) with the answers to all reports and looks for yours. It does not tell anybody which ones are yours. The file contains numbers, a state and a short note, and nothing about you.
+**Answers.** Perlin remembers your reports on your device. When it starts, it downloads a [public file](https://perlin-reports.pages.dev/answers.json) with the answers to all reports and looks for yours. It does not tell anybody which ones are yours. The file contains numbers, a state and a short note, and nothing about you.
 
 ## Your rights
 
@@ -56,6 +56,7 @@ Whoever you connect to sees your IP address.
 | You open the server list | The servers in it and your local network | A request for their name and player count. |
 | A server uses its own packs or pictures from the web | The address the server names | A download request. |
 | Perlin starts | GitHub and Mojang | Requests for the newest version of Perlin, unless "Auto Update" is off, and for textures, sounds and fonts of the game that are new or missing. |
+| Perlin starts and you have sent a report | Cloudflare | A request for the file with the answers. |
 | You look up a Java skin | Mojang | The player name you typed. |
 | You download the video encoder for replays on Windows | GitHub | A download request. |
 | You use the web version | GitHub Pages and jsDelivr | Downloads of the game and its files. |

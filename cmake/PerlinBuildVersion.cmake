@@ -47,7 +47,7 @@ set_property(SOURCE
     "PERLIN_BUILD_CHANNEL=\"${_perlin_channel}\"" "PERLIN_TITLE_COMMIT=\"${_perlin_commit}\"")
 
 set(PERLIN_BUG_REPORT_URL "https://perlin-reports.pages.dev/report" CACHE STRING "Address that takes the reports of players (tools/bug-report)")
-set(PERLIN_REPORT_ANSWERS_URL "https://raw.githubusercontent.com/theperlinproject/perlin/report-answers/answers.json"
+set(PERLIN_REPORT_ANSWERS_URL "https://perlin-reports.pages.dev/answers.json"
     CACHE STRING "File with the answers to the reports of players (tools/bug-report/answer.mjs)")
 set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/client/services/reports/Reports.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
     "PERLIN_BUG_REPORT_URL=\"${PERLIN_BUG_REPORT_URL}\"" "PERLIN_REPORT_ANSWERS_URL=\"${PERLIN_REPORT_ANSWERS_URL}\"" "PERLIN_REPORT_COMMIT=\"${_perlin_report_commit}\"")

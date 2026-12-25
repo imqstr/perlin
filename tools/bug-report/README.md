@@ -12,8 +12,10 @@ The address of the channel's webhook is a secret of the Worker. It is not in thi
 cd tools/bug-report
 npx wrangler secret put DISCORD_WEBHOOK   # paste the webhook's address, only the first time or to replace it
 npx wrangler deploy
-cd address && npx wrangler pages deploy --branch main   # only when address/ changes
+node answer.mjs publish                   # only when address/ changes
 ```
+
+Do not deploy `address/` with wrangler itself. A deployment replaces the whole site, and only `answer.mjs` puts the answers in it.
 
 The text of a report is only in Discord. The Worker keeps the number of a report, where its message is and a hash of the key that deletes it. It deletes the message after 90 days (`KEPT_DAYS`), or when the player does so in the game. [Privacy](../../PRIVACY.md) promises both, so change them together.
 
@@ -65,8 +67,8 @@ node tools/bug-report/answer.mjs show 7K3QF2AB
 
 Several numbers get the same answer, for one bug that many players reported. `fixed` takes a commit that is on `main` and has a build. The game tells the player when their build has it.
 
-The command needs `git` and `gh`, signed in as somebody who can push to this repository. It changes `answers.json` on the branch `report-answers`. The game downloads that file from GitHub, which can take five minutes to show a change. Answers older than a year are dropped.
+The command needs `npx wrangler login` with the Cloudflare account of the report server. `--commit` also needs `git` and `gh`. It deploys `answers.json` next to the report address, and the game downloads it from `https://perlin-reports.pages.dev/answers.json`. That file never reaches the Worker, so a flood of reports cannot take it down. When two people answer at the same moment, the last one wins: check with `show`. Answers older than a year are dropped.
 
-The file is public and git keeps every version of it. Do not write names, addresses or anything else about a player in a note.
+The file is public. Do not write names, addresses or anything else about a player in a note.
 
 Test it with `node --test tests/services/bug_report_server_selftest.mjs`.

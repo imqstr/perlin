@@ -273,7 +273,8 @@ test("the command finds the first build with a fix", () => {
 test("the command knows its words", () => {
     assert.deepEqual(readCommand(["fixed", "7k3qf2ab", "ABCDEF", "--commit", "797b670"]), { verb: "fixed", ids: ["7K3QF2AB", "ABCDEF"], commit: "797b670", note: undefined });
     assert.deepEqual(readCommand(["needs-info", "ABCDEF", "--note", " Which\u202e\n server? "]), { verb: "needs-info", ids: ["ABCDEF"], commit: undefined, note: "Which server?" });
-    for (const wrong of [[], ["fixed"], ["done", "ABCDEF"], ["fixed", "ABCDEF"], ["working", "ABCDEF", "--commit", "797b670"], ["fixed", "ABCDEF", "--commit", "--all"], ["toString", "ABCDEF"], ["working", "../../x"], ["working", "ABCDEF", "--note", "x".repeat(201)]]) {
+    assert.deepEqual(readCommand(["publish"]), { verb: "publish", ids: [], commit: undefined, note: undefined });
+    for (const wrong of [[], ["fixed"], ["show"], ["publish", "ABCDEF"], ["done", "ABCDEF"], ["fixed", "ABCDEF"], ["working", "ABCDEF", "--commit", "797b670"], ["fixed", "ABCDEF", "--commit", "--all"], ["toString", "ABCDEF"], ["working", "../../x"], ["working", "ABCDEF", "--note", "x".repeat(201)]]) {
         assert.throws(() => readCommand(wrong));
     }
 });
