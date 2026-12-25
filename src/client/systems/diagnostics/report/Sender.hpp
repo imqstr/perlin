@@ -32,6 +32,7 @@ namespace perlin::report {
     struct Outcome {
         std::string id;
         Failure failure = Failure::None;
+        std::string key = {}; // deletes the report from the server
 
         bool operator==(const Outcome&) const = default;
     };
@@ -62,7 +63,7 @@ namespace perlin::report {
         using Job = std::function<Outcome()>;
         using Prepare = std::function<Job(const Draft&)>;
         using Background = std::function<bool(std::function<void()>)>;
-        using Arrived = std::function<void(const Draft&, const std::string& id)>;
+        using Arrived = std::function<void(const Draft&, const Outcome&)>;
 
         Sender(Prepare prepare, Background background, Arrived arrived = {});
 

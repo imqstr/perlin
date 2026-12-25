@@ -239,10 +239,13 @@ namespace {
         bool Start(bool allowed = true, int64_t now = kNow) {
             const Decision decision = services::PickUpCrash(data.Path(), allowed, now);
             EXPECT_FALSE(std::filesystem::exists(data.Path() / kMarkerFile));
-            services::SendCrashes(decision.outgoing, data.Path(), [this](const report::Report& report) {
-                sent.push_back(report);
-                return answer;
-            });
+            const auto arrived =
+                services::SendCrashes(decision.outgoing, data.Path(), [this](const report::Report& report) {
+                    sent.push_back(report);
+                    return answer;
+                });
+            const bool accepted = answer.failure == report::Failure::None;
+            EXPECT_THAT(arrived, SizeIs(accepted ? decision.outgoing.size() : 0));
             return decision.crashed;
         }
     };

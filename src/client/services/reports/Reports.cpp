@@ -2,6 +2,7 @@
 #include "client/systems/diagnostics/report/LogText.hpp"
 #include "network/http/Http.hpp"
 #include "util/FileIo.hpp"
+#include "util/JsonValue.hpp"
 #include "util/Log.hpp"
 #include "util/SystemInfo.hpp"
 #include "util/Version.hpp"
@@ -111,6 +112,23 @@ namespace perlin::services {
         return outcome;
     }
 
+    bool DeleteReport(const report::Past& report) {
+        const auto server = Split(PERLIN_BUG_REPORT_URL);
+        if (!server)
+            return false;
+        json::Value question = json::Value::MakeObject();
+        question.Set("id", json::Value(report.id));
+        question.Set("key", json::Value(report.key));
+        const http::Response answer =
+            http::Request(server->host, 443, true, "DELETE", server->path, question.Dump(),
+                          "application/json", {{"User-Agent", "Perlin"}}, kTimeoutSeconds);
+        if (answer.status == 200)
+            Log("report", "deleted {}", report.id);
+        else
+            LogWarn("report", "could not delete {} (status {}) {}", report.id, answer.status, answer.error);
+        return answer.status == 200;
+    }
+
     // Everybody gets the same file, so nobody learns whose reports they are.
     std::optional<report::Answers> FetchAnswers() {
         const auto file = Split(PERLIN_REPORT_ANSWERS_URL);
@@ -149,12 +167,17 @@ namespace perlin::services {
         return decision;
     }
 
-    void SendCrashes(const std::vector<crash::Outgoing>& crashes, const fs::path& dataDir,
-                     const std::function<report::Outcome(const report::Report&)>& send) {
+    std::vector<std::pair<report::Draft, report::Outcome>>
+    SendCrashes(const std::vector<crash::Outgoing>& crashes, const fs::path& dataDir,
+                const std::function<report::Outcome(const report::Report&)>& send) {
+        std::vector<std::pair<report::Draft, report::Outcome>> arrived;
         for (const crash::Outgoing& crash : crashes) {
             const report::Outcome outcome = send(crash.report);
+            if (outcome.failure == report::Failure::None)
+                arrived.emplace_back(crash.report.text, outcome);
             if (outcome.failure == report::Failure::Offline && !crash.lastTry)
                 file::Write(dataDir / kStoredFile, crash::StoreForLater(crash));
         }
+        return arrived;
     }
 }

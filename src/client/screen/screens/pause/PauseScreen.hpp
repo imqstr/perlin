@@ -287,6 +287,7 @@ namespace perlin::screen {
         std::function<void(bool)> packSettingsChanged = {};
         report::History* reportHistory = nullptr;
         std::function<void()> saveReportHistory = {};
+        std::function<void(const std::string& id)> deleteReport = {};
     };
 
     struct PackMenuInput {
@@ -487,6 +488,7 @@ namespace perlin::screen {
         struct {
             std::vector<report::Past> shown;
             bool open = false, news = false;
+            std::string asked; // the report that may be deleted with the next press
             float scroll = 0;
             float grabbedY = 0, lastY = 0; // of a finger or the mouse
         } myReports;

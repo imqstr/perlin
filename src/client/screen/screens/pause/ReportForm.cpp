@@ -17,7 +17,7 @@ namespace perlin::screen::report_form {
         using ui::panel_text::Text;
 
         constexpr float kLine = 10, kRow = 20, kGap = 6, kPadding = 5;
-        constexpr float kWidest = 310, kMargin = 10, kHeading = 20, kMine = 76;
+        constexpr float kWidest = 310, kMargin = 10, kHeading = 20, kMine = 76, kPrivacy = 56;
         constexpr float kShortestDescription = 54, kTallestDescription = 114;
         constexpr float kUnlimited = 1e6f;
         constexpr std::array kFields{Field::Title, Field::Description, Field::Contact};
@@ -74,16 +74,15 @@ namespace perlin::screen::report_form {
 
         std::string Notice(const report::Setup& setup) {
             if (!setup.hasLog)
-                return i18n::TrOr("perlin.report.notice.noLog", "Your system and game version go along.");
+                return i18n::TrOr("perlin.report.notice.noLog",
+                                  "Your system and game version go along. Deleted after 90 days.");
             if (setup.lastRunCrashed)
-                return i18n::TrOr(
-                    "perlin.report.notice.crashed",
-                    "Your system, perlin.log and, because of the last crash, perlin.prev.log go along. "
-                    "They contain your player name, server addresses, chat and commands.");
-            return i18n::TrOr(
-                "perlin.report.notice",
-                "Your system and perlin.log go along. The log contains your player name, server addresses, "
-                "chat and commands.");
+                return i18n::TrOr("perlin.report.notice.crashed",
+                                  "Your system, perlin.log and perlin.prev.log go along, with your player "
+                                  "name, server addresses, chat and commands. Deleted after 90 days.");
+            return i18n::TrOr("perlin.report.notice",
+                              "Your system and perlin.log go along, with your player name, server addresses, "
+                              "chat and commands. Deleted after 90 days.");
         }
 
         std::vector<std::string> Lines(const std::string& text, float width) {
@@ -135,6 +134,7 @@ namespace perlin::screen::report_form {
             const float buttons = top + height - kRow;
             l.close = {left, buttons, half, kRow};
             l.send = {left + width - half, buttons, half, kRow};
+            l.privacy = {left, top - kGap, kPrivacy, kRow};
             if (setup.hasReports)
                 l.mine = {left + width - kMine, top - kGap, kMine, kRow};
         };
@@ -308,6 +308,8 @@ namespace perlin::screen::report_form {
             return Target::Send;
         if (on(layout.mine))
             return Target::Mine;
+        if (on(layout.privacy))
+            return Target::Privacy;
         if (locked)
             return Target::None;
         constexpr std::array fields{Target::Title, Target::Description, Target::Contact};
@@ -396,6 +398,7 @@ namespace perlin::screen::report_form {
                      i18n::TrOr("perlin.report.title", "Report Issues"));
         if (l.mine.w > 0)
             Button(scene, "reportmine", l.mine, i18n::TrOr("perlin.report.mine", "My Reports"), false);
+        Button(scene, "reportprivacy", l.privacy, i18n::TrOr("perlin.report.privacy", "Privacy"), false);
         const auto line = [&](float y, const std::string& text, const char* color, bool center = false) {
             const float width = l.frame.w - 2 * kMargin;
             const float space = center ? std::max(0.0f, std::floor((width - Width(text)) / 2)) : 0;

@@ -52,6 +52,8 @@ namespace perlin::screen {
             CloseReport(f.hud);
             ShowReport(f.hud, pause_view::kMyReports);
             return;
+        } else if (target == Target::Privacy) {
+            services.openUrl(report_form::kPrivacyPage);
         } else if (sent && target == Target::Close) {
             services.reports.Write();
         } else if (target == Target::Close || (sent && target == Target::Send)) {
@@ -95,6 +97,8 @@ namespace perlin::screen {
             myReports.open = true;
             myReports.shown = services.reportHistory->News(services.reportSetup);
             myReports.news = !myReports.shown.empty();
+            for (report::Past& past : myReports.shown)
+                past.key.clear(); // the full list has the buttons to delete
         }
         if (!myReports.news)
             myReports.shown = services.reportHistory->Reports();
@@ -109,12 +113,17 @@ namespace perlin::screen {
             myReports.scroll -= y - std::exchange(myReports.lastY, y);
         leftDown = f.down;
 
-        const auto layout =
-            my_reports::Arrange(f.guiW, f.guiH, myReports.shown, services.reportSetup, myReports.scroll);
+        const auto layout = my_reports::Arrange(f.guiW, f.guiH, myReports.shown, services.reportSetup,
+                                                myReports.scroll, myReports.asked);
         myReports.scroll = layout.scroll;
         constexpr float dragged = 4;
         if (released && std::abs(y - myReports.grabbedY) < dragged) {
             const auto [target, row] = my_reports::Find(layout, x, y);
+            const std::string asked = std::exchange(myReports.asked, {});
+            if (target == Target::Ask && asked != myReports.shown[row].id)
+                myReports.asked = myReports.shown[row].id;
+            if (target == Target::Delete)
+                services.deleteReport(myReports.shown[row].id);
             if (target == Target::Close)
                 return CloseMyReports(f.hud);
             if (target == Target::Other && myReports.news) {

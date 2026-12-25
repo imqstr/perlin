@@ -14,6 +14,7 @@ namespace perlin::report {
     std::string ReadLog(std::istream& in);
     std::string ReadLog(const std::filesystem::path& path);
 
-    // Hides sign-in tokens, passwords in commands, device ids and the name of the user's folder.
-    std::string MaskPrivate(std::string_view text);
+    // Leaves out the chat of others and hides sign-in tokens, passwords in commands, device ids and the name of
+    // the user's folder.
+    std::string MaskPrivate(std::string_view log);
 }

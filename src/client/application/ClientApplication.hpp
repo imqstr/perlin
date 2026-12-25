@@ -155,6 +155,8 @@ namespace perlin {
         report::System reportSystem() const;
         void logReportSystem();
         void updateReports();
+        void rememberReport(const report::Draft& draft, const report::Outcome& sent);
+        void deleteReports();
         bool takeReportNews();
         void startMods();
         void loadAccounts();
@@ -432,6 +434,10 @@ namespace perlin {
         std::string playedEdition;
         report::History reportHistory;
         std::future<std::optional<report::Answers>> reportAnswers;
+        std::future<std::vector<std::pair<report::Draft, report::Outcome>>> sentCrashes;
+        std::future<bool> reportDeletion;
+        std::string deletingReport;
+        bool deletionFailed = false; // the next start tries again
         bool toldReportNews = false;
         report::Sender CreateReportSender();
         report::Sender reportSender = CreateReportSender();

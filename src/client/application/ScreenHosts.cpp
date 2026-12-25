@@ -133,6 +133,11 @@ namespace perlin {
             &reportHistory,
             [this] {
                 services::SaveHistory(reportHistory, paths::DataDir());
+            },
+            [this](const std::string& id) {
+                reportHistory.Delete(id);
+                deletionFailed = false;
+                services::SaveHistory(reportHistory, paths::DataDir());
             }};
     }
 

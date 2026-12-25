@@ -15,8 +15,8 @@ namespace {
 
     History Sent() {
         History history;
-        history.Add("AAAAAAAA", {Kind::Bug, "Boat sinks", "On ice", {}}, 1000);
-        history.Add("BBBBBBBB", {Kind::Idea, "Longer nights", "Please", {}}, 2000);
+        history.Add({"AAAAAAAA", Failure::None, "keyA"}, {Kind::Bug, "Boat sinks", "On ice", {}}, 1000);
+        history.Add({"BBBBBBBB"}, {Kind::Idea, "Longer nights", "Please", {}}, 2000);
         return history;
     }
 
@@ -74,7 +74,7 @@ namespace {
     TEST(ReportHistory, KeepsTheNewest) {
         History history;
         for (int i = 0; i < 60; ++i)
-            history.Add(std::to_string(i), {Kind::Bug, "Title", "Text", {}}, i);
+            history.Add({std::to_string(i)}, {Kind::Bug, "Title", "Text", {}}, i);
         EXPECT_EQ(history.Reports().size(), 50u);
         EXPECT_EQ(history.Reports().front().id, "59");
     }
@@ -108,6 +108,24 @@ namespace {
         EXPECT_FALSE(history.Take({{"CCCCCCCC", kFixed}})) << "a report of somebody else";
         for (const char* file : {"", "{}", "[5,null,{}]", R"([{"id":5}])"})
             EXPECT_TRUE(History::FromJson(file).Reports().empty()) << file;
+    }
+
+    TEST(ReportHistory, ADeletedReportWaitsForTheServer) {
+        History history = Sent();
+        EXPECT_EQ(history.ToDelete(), nullptr);
+        history.Delete("BBBBBBBB");
+        EXPECT_EQ(history.ToDelete(), nullptr) << "without its key the server would refuse";
+        history.Take({{"AAAAAAAA", kFixed}});
+        history.Delete("AAAAAAAA");
+        EXPECT_TRUE(history.News(kNewBuild).empty());
+
+        history = History::FromJson(history.ToJson());
+        ASSERT_NE(history.ToDelete(), nullptr);
+        EXPECT_EQ(history.ToDelete()->id, "AAAAAAAA");
+        EXPECT_EQ(history.ToDelete()->key, "keyA");
+        history.Remove("AAAAAAAA");
+        EXPECT_EQ(history.ToDelete(), nullptr);
+        EXPECT_EQ(history.Reports().size(), 1u);
     }
 
     TEST(ReportHistory, AFollowUpNamesTheReport) {

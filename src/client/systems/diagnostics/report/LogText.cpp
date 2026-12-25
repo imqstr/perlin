@@ -114,6 +114,20 @@ namespace perlin::report {
             return Secret{space + 1, line.size() - space - 1};
         }
 
+        // What others wrote is not the player's to send. The player's own lines have another tag.
+        std::string WithoutReceivedChat(std::string_view log) {
+            std::string kept;
+            kept.reserve(log.size());
+            for (size_t at = 0; at < log.size();) {
+                const size_t end = std::min(log.find('\n', at), log.size() - 1) + 1;
+                const std::string_view line = log.substr(at, end - at);
+                if (!line.starts_with("[chat] "))
+                    kept += line;
+                at = end;
+            }
+            return kept;
+        }
+
         std::string ReadBytes(std::istream& in, uint64_t from, size_t count) {
             std::string bytes(count, '\0');
             in.clear();
@@ -138,7 +152,9 @@ namespace perlin::report {
         }
     }
 
-    std::string MaskPrivate(std::string_view text) {
+    std::string MaskPrivate(std::string_view log) {
+        const std::string shown = WithoutReceivedChat(log);
+        const std::string_view text = shown;
         std::string out;
         out.reserve(text.size());
         size_t copied = 0;

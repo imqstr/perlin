@@ -64,7 +64,7 @@ namespace perlin::report {
     }
 
     bool IsNews(const Past& past, const Setup& setup) {
-        if (past.read)
+        if (past.read || past.deleting)
             return false;
         switch (past.answer.progress) {
         case Progress::Fixed:
@@ -98,9 +98,11 @@ namespace perlin::report {
                       .title = TextOf(entry, "title"),
                       .kind = Named<Kind>(kKinds, entry.Find("kind")),
                       .sentAt = static_cast<int64_t>(NumberOf(entry, "sentAt")),
-                      .answer = ReadAnswer(entry)};
-            const json::Value* read = entry.Find("read");
+                      .answer = ReadAnswer(entry),
+                      .key = TextOf(entry, "key")};
+            const json::Value *read = entry.Find("read"), *deleting = entry.Find("deleting");
             past.read = !read || read->BoolOr(true);
+            past.deleting = deleting && deleting->BoolOr(false);
             if (!past.id.empty() && history.reports.size() < kKept)
                 history.reports.push_back(std::move(past));
         }
@@ -117,14 +119,19 @@ namespace perlin::report {
             entry.Set("sentAt", json::Value::Integer(past.sentAt));
             WriteAnswer(entry, past.answer);
             entry.Set("read", json::Value(past.read));
+            if (!past.key.empty())
+                entry.Set("key", json::Value(past.key));
+            if (past.deleting)
+                entry.Set("deleting", json::Value(true));
             root.Push(std::move(entry));
         }
         return root.Dump();
     }
 
-    void History::Add(const std::string& id, const Draft& draft, int64_t now) {
-        reports.insert(reports.begin(),
-                       Past{.id = id, .title = draft.title, .kind = draft.kind, .sentAt = now});
+    void History::Add(const Outcome& sent, const Draft& draft, int64_t now) {
+        reports.insert(
+            reports.begin(),
+            Past{.id = sent.id, .title = draft.title, .kind = draft.kind, .sentAt = now, .key = sent.key});
         if (reports.size() > kKept)
             reports.resize(kKept);
     }
@@ -149,6 +156,23 @@ namespace perlin::report {
             if (IsNews(past, setup))
                 past.read = changed = true;
         return changed;
+    }
+
+    void History::Delete(std::string_view id) {
+        for (Past& past : reports)
+            if (past.id == id && !past.key.empty())
+                past.deleting = true;
+    }
+
+    void History::Remove(std::string_view id) {
+        std::erase_if(reports, [&](const Past& past) {
+            return past.id == id;
+        });
+    }
+
+    const Past* History::ToDelete() const {
+        const auto at = std::ranges::find_if(reports, &Past::deleting);
+        return at == reports.end() ? nullptr : &*at;
     }
 
     std::vector<Past> History::News(const Setup& setup) const {

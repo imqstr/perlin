@@ -129,7 +129,7 @@ namespace perlin::ui {
              "perlin.options.crashReports.description",
              "When Perlin crashes, the next start sends us perlin.log of the crashed session with your system, "
              "graphics card and game version. The log contains your player name, server addresses, "
-             "chat and commands.",
+             "chat and commands. We delete reports after 90 days.",
              0},
             {"Return to stable", "", "",
              "Switch to the latest stable release. Your system may block older installers.", 0},

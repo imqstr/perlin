@@ -45,6 +45,8 @@ namespace perlin::screen::my_reports {
         };
 
         Look LookOf(const report::Past& past, const report::Setup& setup) {
+            if (past.deleting)
+                return {i18n::TrOr("perlin.report.deleting", "Being deleted"), "#c0c2c6"};
             const bool idea = past.kind == report::Kind::Idea;
             switch (past.answer.progress) {
             case Progress::Working:
@@ -66,6 +68,11 @@ namespace perlin::screen::my_reports {
                 break;
             }
             return {i18n::TrOr("perlin.report.state.sent", "Arrived"), "#c0c2c6"};
+        }
+
+        float RoomForText(const Row& row, float width) {
+            return width - 2 * kPadding - (row.canReply ? kReply + kPadding : 0) -
+                   (row.canRemove ? kButton + kPadding : 0);
         }
 
         std::string DateOf(int64_t seconds) {
@@ -93,20 +100,25 @@ namespace perlin::screen::my_reports {
     }
 
     Layout Arrange(int guiW, int guiH, const std::vector<report::Past>& reports, const report::Setup& setup,
-                   float scroll) {
+                   float scroll, std::string_view asked) {
         Layout l;
         const float width = std::floor(std::min(kWidest, static_cast<float>(guiW) - 4 * kMargin));
         const float left = std::floor((static_cast<float>(guiW) - width) / 2);
         float content = 0;
         for (const report::Past& past : reports) {
             Row& row = l.rows.emplace_back();
-            row.canReply = past.answer.progress == Progress::NeedsInfo || report::HasFix(past, setup);
-            const float text = width - 2 * kPadding - (row.canReply ? kReply + kPadding : 0);
+            row.canRemove = !past.key.empty() && !past.deleting;
+            row.asked = row.canRemove && past.id == asked;
+            row.canReply = row.asked || (!past.deleting && (past.answer.progress == Progress::NeedsInfo ||
+                                                            report::HasFix(past, setup)));
+            const float text = RoomForText(row, width);
             if (!past.answer.note.empty())
                 row.note = Lines(past.answer.note, text);
             const float height = 2 * kPadding + kLine * static_cast<float>(2 + row.note.size());
             row.frame = {left, content, width, height};
-            row.reply = {left + width - kPadding - kReply, content + kPadding, kReply, kButton};
+            row.remove = {left + width - kPadding - kButton, content + kPadding, kButton, kButton};
+            const float right = row.canRemove ? row.remove.x : left + width;
+            row.reply = {right - kPadding - kReply, content + kPadding, kReply, kButton};
             content += height + kGap;
         }
         content = std::max(content - kGap, 3 * kLine);
@@ -126,6 +138,7 @@ namespace perlin::screen::my_reports {
         for (Row& row : l.rows) {
             row.frame.y += l.list.y - l.scroll;
             row.reply.y += l.list.y - l.scroll;
+            row.remove.y = row.reply.y;
         }
         return l;
     }
@@ -136,9 +149,13 @@ namespace perlin::screen::my_reports {
         if (l.other.Contains(x, y))
             return {Target::Other};
         if (l.list.Contains(x, y))
-            for (size_t i = 0; i < l.rows.size(); ++i)
-                if (l.rows[i].canReply && l.rows[i].reply.Contains(x, y))
-                    return {Target::Reply, i};
+            for (size_t i = 0; i < l.rows.size(); ++i) {
+                const Row& row = l.rows[i];
+                if (row.canReply && row.reply.Contains(x, y))
+                    return {row.asked ? Target::Delete : Target::Reply, i};
+                if (row.canRemove && row.remove.Contains(x, y))
+                    return {Target::Ask, i};
+            }
         return {};
     }
 
@@ -179,9 +196,11 @@ namespace perlin::screen::my_reports {
                 continue;
             frame(box, panel ? "#47494f" : "#a0a0a0", panel ? "#0c0e11" : "#000000");
             const float x = box.x + kPadding;
-            const float width = box.w - 2 * kPadding - (row.canReply ? kReply + kPadding : 0);
+            const float width = RoomForText(row, box.w);
             text(x, box.y + kPadding, width, past.title, "#ffffff");
-            const Look look = LookOf(past, setup);
+            const Look look =
+                row.asked ? Look{i18n::TrOr("perlin.report.delete.ask", "Delete it for good?"), "#ff5555"}
+                          : LookOf(past, setup);
             const float state = std::min(width, std::ceil(Width(look.text)) + 1);
             text(x, box.y + kPadding + kLine, state, look.text, look.color);
             const std::string number = DateOf(past.sentAt) + "  " + past.id;
@@ -189,14 +208,19 @@ namespace perlin::screen::my_reports {
                 text(x + state + kGap, box.y + kPadding + kLine, width - state - kGap, number, "#8b8e96");
             for (size_t n = 0; n < row.note.size(); ++n)
                 text(x, box.y + kPadding + kLine * static_cast<float>(2 + n), width, row.note[n], "#c0c2c6");
+            const std::string index = std::to_string(i);
+            if (row.canRemove) {
+                const Box remove = inside(row.remove);
+                kit::Button(scene, "reportremove" + index, remove.x, remove.y, remove.w, kit::Plain("X"));
+            }
             if (!row.canReply)
                 continue;
             const Box reply = inside(row.reply);
-            const std::string label = past.answer.progress == Progress::NeedsInfo
+            const std::string label = row.asked ? i18n::TrOr("perlin.report.delete", "Delete")
+                                      : past.answer.progress == Progress::NeedsInfo
                                           ? i18n::TrOr("perlin.report.answer", "Answer")
                                           : i18n::TrOr("perlin.report.stillBroken", "Still Broken");
-            kit::Button(scene, "reportreply" + std::to_string(i), reply.x, reply.y, reply.w,
-                        kit::Plain(label));
+            kit::Button(scene, "reportreply" + index, reply.x, reply.y, reply.w, kit::Plain(label));
         }
         scene.End();
 

@@ -6,15 +6,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace perlin::screen::my_reports {
     using report_form::Box;
 
     struct Row {
-        Box frame, reply;
+        Box frame, reply, remove;
         std::vector<std::string> note;
-        bool canReply = false;
+        bool canReply = false, canRemove = false;
+        bool asked = false; // the reply button deletes
     };
 
     struct Layout {
@@ -23,9 +25,9 @@ namespace perlin::screen::my_reports {
         float headingTop = 0, scroll = 0, lastScroll = 0;
     };
     Layout Arrange(int guiW, int guiH, const std::vector<report::Past>& reports, const report::Setup& setup,
-                   float scroll);
+                   float scroll, std::string_view asked = {});
 
-    enum class Target : uint8_t { None, Reply, Other, Close };
+    enum class Target : uint8_t { None, Reply, Ask, Delete, Other, Close };
     struct Hit {
         Target target = Target::None;
         size_t row = 0;

@@ -6,11 +6,22 @@ import { networksOf } from "../../tools/bug-report/src/limits.js";
 
 const REPORT = { title: "Boat sinks", description: "It sinks on ice.", version: "1.0.1860", game: "Bedrock 1.26.70" };
 
-let env, sent, forum, discordStatus, flooding;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+let env, sent, deleted, stored, limits, forum, discordStatus, flooding;
 
 beforeEach(() => {
-    const stored = new Map();
-    const storage = { get: async (key) => stored.get(key), put: async (key, value) => void stored.set(key, value) };
+    stored = new Map();
+    let alarm = null;
+    const storage = {
+        get: async (key) => stored.get(key),
+        put: async (key, value) => void stored.set(key, value),
+        delete: async (key) => stored.delete(key),
+        list: async ({ prefix }) => new Map([...stored].filter(([key]) => key.startsWith(prefix))),
+        getAlarm: async () => alarm,
+        setAlarm: async (time) => void (alarm = time),
+    };
     env = {
         WEB_ORIGIN: "https://theperlinproject.github.io",
         PER_HOUR: 3,
@@ -19,24 +30,36 @@ beforeEach(() => {
         NEAR_PER_DAY: 30,
         TOTAL_PER_HOUR: 40,
         TOTAL_PER_DAY: 200,
+        KEPT_DAYS: 90,
         DISCORD_WEBHOOK: "https://discord.test/hook",
     };
     let last = Promise.resolve();
     const blockConcurrencyWhile = (work) => (last = last.then(work));
-    const limits = new Limits({ storage, blockConcurrencyWhile }, env);
+    limits = new Limits({ storage, blockConcurrencyWhile }, env);
+    limits.runAlarm = async () => {
+        if (alarm === null || Date.now() < alarm) return;
+        alarm = null;
+        await limits.alarm();
+    };
+    limits.alarmIsSet = () => alarm !== null;
     env.LIMITS = { idFromName: (name) => name, get: () => ({ fetch: (url, init) => limits.fetch(new Request(url, init)) }) };
     flooding = false;
     env.FLOOD = { limit: async () => ({ success: !flooding }) };
     sent = [];
+    deleted = [];
     forum = true;
     discordStatus = 200;
     globalThis.fetch = async (url, init) => {
+        if (init.method === "DELETE") {
+            if (discordStatus === 200) deleted.push(url);
+            return new Response(null, { status: discordStatus === 200 ? 204 : discordStatus });
+        }
         const message = JSON.parse(init.body.get("payload_json"));
         if (message.thread_name && !forum) return Response.json({ code: 220003 }, { status: 400 });
         const files = await Promise.all(["files[0]", "files[1]"].map((name) => init.body.get(name)).filter(Boolean)
             .map(async (file) => [file.name, await file.text()]));
         if (discordStatus === 200) sent.push({ url, message, files });
-        return Response.json({}, { status: discordStatus });
+        return Response.json({ id: `m${sent.length}`, channel_id: "c1" }, { status: discordStatus });
     };
 });
 
@@ -58,6 +81,21 @@ async function send(report = REPORT, { address = "203.0.113.7", logs = {}, ...in
     });
     const response = await worker.fetch(request, env);
     return { status: response.status, headers: response.headers, ...(await response.json()) };
+}
+async function forget(id, key) {
+    const body = JSON.stringify({ id, key });
+    const headers = { "content-length": String(body.length), "cf-connecting-ip": "203.0.113.7" };
+    const response = await worker.fetch(new Request("https://reports.test/report", { method: "DELETE", body, headers }), env);
+    return { status: response.status, ...(await response.json()) };
+}
+async function at(time, work) {
+    const now = Date.now;
+    Date.now = () => time;
+    try {
+        return await work();
+    } finally {
+        Date.now = now;
+    }
 }
 const numbered = (i) => ({ ...REPORT, title: `Bug ${i}` });
 
@@ -166,14 +204,8 @@ test("a flood leaves room for the rest of the day", async () => {
     env.TOTAL_PER_HOUR = 2;
     for (const address of ["192.0.2.1", "198.51.100.1"]) assert.equal((await send(numbered(address), { address })).status, 201);
     assert.equal((await send(numbered(3), { address: "203.0.113.1" })).error, "busy");
-    const later = Date.now() + 61 * 60 * 1000;
-    const now = Date.now;
-    Date.now = () => later;
-    try {
-        assert.equal((await send(numbered(4), { address: "203.0.113.1" })).status, 201);
-    } finally {
-        Date.now = now;
-    }
+    const later = await at(Date.now() + 61 * 60 * 1000, () => send(numbered(4), { address: "203.0.113.1" }));
+    assert.equal(later.status, 201);
 });
 
 test("a flood is stopped before it is read or counted", async () => {
@@ -181,6 +213,46 @@ test("a flood is stopped before it is read or counted", async () => {
     env.LIMITS = { idFromName: () => assert.fail("counted") };
     assert.deepEqual([429, "too_many"], [(await send("not json")).status, (await send("not json")).error]);
     assert.equal(sent.length, 0);
+});
+
+test("a player can delete a report, and nobody else can", async () => {
+    const { id, key } = await send();
+    assert.match(key, /^[0-9a-f]{32}$/);
+    assert.ok(!JSON.stringify([...stored]).includes(key));
+    assert.deepEqual([403, "wrong_key"], [(await forget(id, "0".repeat(32))).status, (await forget(id, "")).error]);
+    assert.deepEqual(deleted, []);
+    discordStatus = 500;
+    assert.deepEqual([502, "not_deleted"], [(await forget(id, key)).status, (await forget(id, key)).error]);
+    discordStatus = 200;
+    assert.equal((await forget(id, key)).status, 200);
+    assert.deepEqual(deleted, ["https://discord.test/hook/messages/m1?thread_id=c1"]);
+    assert.equal((await forget(id, key)).status, 200);
+    assert.equal(deleted.length, 1);
+    for (const wrong of [["../..", key], [5, key], [id, 5], [undefined, key]]) assert.equal((await forget(...wrong)).status, 400);
+});
+
+test("a message in a text channel is deleted without a thread", async () => {
+    forum = false;
+    const { id, key } = await send();
+    await forget(id, key);
+    assert.deepEqual(deleted, ["https://discord.test/hook/messages/m1"]);
+});
+
+test("nothing is kept for longer than the privacy page says", async () => {
+    const start = Date.now();
+    await send();
+    assert.ok(JSON.stringify(stored.get("reports")).includes("who"));
+    await at(start + DAY + HOUR, () => limits.runAlarm());
+    assert.deepEqual(stored.get("reports"), []);
+    await at(start + 89 * DAY, () => limits.runAlarm());
+    assert.deepEqual(deleted, []);
+    discordStatus = 500;
+    await at(start + 90 * DAY + HOUR, () => limits.runAlarm());
+    discordStatus = 200;
+    await at(start + 90 * DAY + 3 * HOUR, () => limits.runAlarm());
+    assert.equal(deleted.length, 1);
+    assert.ok(![...stored.keys()].some((name) => name.startsWith("message:")));
+    assert.ok(!limits.alarmIsSet());
 });
 
 test("networks of all kinds of addresses", () => {

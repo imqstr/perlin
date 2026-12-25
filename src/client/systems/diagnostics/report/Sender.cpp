@@ -77,7 +77,7 @@ namespace perlin::report {
             return value ? value->StringOr("") : std::string();
         };
         if (status == kCreated)
-            return {text("id")};
+            return {text("id"), Failure::None, text("key")};
         return {{}, FailureOf(status, text("error"))};
     }
 
@@ -110,9 +110,9 @@ namespace perlin::report {
                 LogError("report", "could not prepare the report: {}", error.what());
             }
             const State state = result.failure == Failure::None ? State::Sent : State::Failed;
-            status = {state, std::move(result.id), result.failure};
+            status = {state, result.id, result.failure};
             if (state == State::Sent && arrived)
-                arrived(sending, status.id);
+                arrived(sending, result);
         }
         return status;
     }

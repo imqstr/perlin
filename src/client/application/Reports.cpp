@@ -12,9 +12,33 @@
 #include <future>
 #include <memory>
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 namespace perlin {
+    namespace {
+        // Gives back an empty future when the game is closing.
+        template <typename Tasks, typename Job> auto InBackground(Tasks& tasks, Job job) {
+            auto task = std::make_shared<std::packaged_task<std::invoke_result_t<Job>()>>(std::move(job));
+            auto result = task->get_future();
+            const bool accepted = tasks.Run([task] {
+                (*task)();
+            });
+            return accepted ? std::move(result) : decltype(result)();
+        }
+
+        template <typename T> std::optional<T> Take(std::future<T>& result) {
+            if (!result.valid() || result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return std::nullopt;
+            try {
+                return result.get();
+            } catch (const std::exception& error) {
+                LogError("report", "a job failed: {}", error.what());
+                return T{};
+            }
+        }
+    }
+
     report::System ClientApplication::reportSystem() const {
         report::System system = services::ThisBuild();
         if (renderer) {
@@ -39,26 +63,46 @@ namespace perlin {
                               [this](std::function<void()> job) {
                                   return tasks.Run(std::move(job));
                               },
-                              [this](const report::Draft& draft, const std::string& id) {
-                                  if (id.empty())
-                                      return;
-                                  reportHistory.Add(id, draft, std::time(nullptr));
-                                  reportSetup.hasReports = true;
-                                  services::SaveHistory(reportHistory, paths::DataDir());
+                              [this](const report::Draft& draft, const report::Outcome& sent) {
+                                  rememberReport(draft, sent);
                               }};
+    }
+
+    void ClientApplication::rememberReport(const report::Draft& draft, const report::Outcome& sent) {
+        if (sent.id.empty())
+            return;
+        reportHistory.Add(sent, draft, std::time(nullptr));
+        reportSetup.hasReports = true;
+        services::SaveHistory(reportHistory, paths::DataDir());
     }
 
     void ClientApplication::updateReports() {
         reportSender.Update();
-        if (!reportAnswers.valid() ||
-            reportAnswers.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return;
-        try {
-            if (const auto answers = reportAnswers.get(); answers && reportHistory.Take(*answers))
+        if (const auto crashes = Take(sentCrashes))
+            for (const auto& [draft, sent] : *crashes)
+                rememberReport(draft, sent);
+        if (const auto answers = Take(reportAnswers); answers && *answers && reportHistory.Take(**answers))
+            services::SaveHistory(reportHistory, paths::DataDir());
+        deleteReports();
+    }
+
+    void ClientApplication::deleteReports() {
+        if (const auto deleted = Take(reportDeletion)) {
+            deletionFailed = !*deleted;
+            if (*deleted) {
+                reportHistory.Remove(deletingReport);
+                reportSetup.hasReports = !reportHistory.Reports().empty();
                 services::SaveHistory(reportHistory, paths::DataDir());
-        } catch (const std::exception& error) {
-            LogError("report", "could not get the answers to reports: {}", error.what());
+            }
         }
+        const report::Past* next = reportHistory.ToDelete();
+        if (!next || reportDeletion.valid() || deletionFailed || !IsPlayed(args))
+            return;
+        deletingReport = next->id;
+        reportDeletion = InBackground(tasks, [report = *next] {
+            return services::DeleteReport(report);
+        });
+        deletionFailed = !reportDeletion.valid();
     }
 
     bool ClientApplication::takeReportNews() {
@@ -78,15 +122,8 @@ namespace perlin {
         reportSetup.hasReports = !reportHistory.Reports().empty();
         if (!IsPlayed(args))
             return;
-        if (reportSetup.hasReports) {
-            auto fetch = std::make_shared<std::packaged_task<std::optional<report::Answers>()>>(
-                services::FetchAnswers);
-            reportAnswers = fetch->get_future();
-            if (!tasks.Run([fetch] {
-                    (*fetch)();
-                }))
-                reportAnswers = {};
-        }
+        if (reportSetup.hasReports)
+            reportAnswers = InBackground(tasks, services::FetchAnswers);
         if (!platform::kDetectsCrashes)
             return;
         crash::Decision last = services::PickUpCrash(dataDir, options.sendCrashReports, std::time(nullptr));
@@ -94,8 +131,8 @@ namespace perlin {
         if (last.crashed)
             Log("report", "the last run crashed, {} crash reports to send", last.outgoing.size());
         if (!last.outgoing.empty())
-            tasks.Run([crashes = std::move(last.outgoing), dataDir] {
-                services::SendCrashes(crashes, dataDir, services::SendReport);
+            sentCrashes = InBackground(tasks, [crashes = std::move(last.outgoing), dataDir] {
+                return services::SendCrashes(crashes, dataDir, services::SendReport);
             });
     }
 

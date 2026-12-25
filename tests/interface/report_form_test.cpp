@@ -133,6 +133,9 @@ namespace {
             EXPECT_EQ(Press(layout.mine), Target::Mine);
             EXPECT_LE(layout.mine.x + layout.mine.w, layout.frame.x + layout.frame.w);
             EXPECT_LE(layout.frame.y, layout.mine.y);
+            EXPECT_EQ(Press(layout.privacy), Target::Privacy);
+            EXPECT_GE(layout.privacy.x, layout.frame.x);
+            EXPECT_EQ(layout.privacy.y, layout.mine.y);
             if (!sent)
                 EXPECT_LE(layout.mine.y + layout.mine.h, layout.bug.y);
         }

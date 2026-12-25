@@ -53,19 +53,19 @@ namespace {
     }
 
     TEST(Sender, TellsOnceWhichReportArrived) {
-        std::vector<std::pair<Draft, std::string>> arrived;
+        std::vector<std::pair<Draft, Outcome>> arrived;
         int status = 500;
         Sender sender{[&](const Draft&) -> Sender::Job {
                           return [&] {
-                              return ReadAnswer(status, R"({"id":"7K3QF2AB"})");
+                              return ReadAnswer(status, R"({"id":"7K3QF2AB","key":"secret"})");
                           };
                       },
                       [](std::function<void()> job) {
                           job();
                           return true;
                       },
-                      [&](const Draft& draft, const std::string& id) {
-                          arrived.emplace_back(draft, id);
+                      [&](const Draft& draft, const Outcome& outcome) {
+                          arrived.emplace_back(draft, outcome);
                       }};
         const Draft draft{Kind::Bug, "Title", "Text", {}};
         EXPECT_TRUE(sender.Send(draft));
@@ -75,7 +75,8 @@ namespace {
         EXPECT_TRUE(sender.Send(draft));
         sender.Update();
         sender.Update();
-        EXPECT_THAT(arrived, testing::ElementsAre(std::pair(draft, std::string("7K3QF2AB"))));
+        EXPECT_THAT(arrived,
+                    testing::ElementsAre(std::pair(draft, Outcome{"7K3QF2AB", Failure::None, "secret"})));
     }
 
     TEST_F(SenderTest, TwoQuickPressesSendOneReport) {

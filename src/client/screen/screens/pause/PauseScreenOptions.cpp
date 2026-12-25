@@ -710,6 +710,12 @@ namespace perlin::screen {
                      services.options.sendCrashReports);
             m.rows.back().wide = true;
         }
+        m.rows.push_back(
+            {i18n::TrOr("perlin.report.privacy", "Privacy"), "", -1.0f, [this](float, bool click) {
+                 if (click)
+                     services.openUrl(report_form::kPrivacyPage);
+             }});
+        m.rows.back().wide = true;
     }
 
 }

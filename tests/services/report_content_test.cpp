@@ -173,13 +173,19 @@ namespace {
         EXPECT_EQ(Masked(jwt + "\n" + jwt), "[masked]\n[masked]");
     }
 
+    TEST(ReportLog, LeavesOutWhatOthersWrote) {
+        EXPECT_EQ(
+            Masked("[net] one\n[chat] <Alex> hi\n[bedrock] chat> hello\n[chat] <Steve> hello\n[net] two"),
+            "[net] one\n[bedrock] chat> hello\n[net] two");
+        EXPECT_EQ(Masked("[chat] <Alex> only this"), "");
+    }
+
     TEST(ReportLog, MasksPasswordsInCommands) {
         EXPECT_EQ(Masked("[bedrock] command> login hunter2\n[net] next"),
                   "[bedrock] command> login [masked]\n[net] next");
         EXPECT_EQ(Masked("[bedrock] command> /Register one one"), "[bedrock] command> /Register [masked]");
-        for (const std::string line :
-             {"[bedrock] command> gamemode creative", "[bedrock] command> login", "[bedrock] command> login ",
-              "[bedrock] chat> how do I login here", "[chat] <Alex> hi"})
+        for (const std::string line : {"[bedrock] command> gamemode creative", "[bedrock] command> login",
+                                       "[bedrock] command> login ", "[bedrock] chat> how do I login here"})
             EXPECT_EQ(Masked(line), line);
     }
 

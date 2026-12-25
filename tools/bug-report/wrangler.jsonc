@@ -19,6 +19,7 @@
         "NEAR_PER_HOUR": 10,
         "NEAR_PER_DAY": 30,
         "TOTAL_PER_HOUR": 40,
-        "TOTAL_PER_DAY": 200
+        "TOTAL_PER_DAY": 200,
+        "KEPT_DAYS": 90
     }
 }

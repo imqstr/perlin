@@ -2,6 +2,7 @@
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/OffhandParity.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
+#include "util/Strings.hpp"
 
 namespace perlin {
     using namespace proto;
@@ -283,7 +284,7 @@ namespace perlin {
                                                           t.sourceName, t.message, t.parameters);
             if (line.empty())
                 return;
-            Log("chat", "{}", line);
+            Log("chat", "{}", str::ReplaceAll(line, "\n", " "));
             game.Events().PushChat(line);
         });
         game.OnPartial<CommandOutputPacket>([this](const CommandOutputPacket& c) {
@@ -317,7 +318,7 @@ namespace perlin {
             }
             if (line.empty())
                 return;
-            Log("chat", "{}", line);
+            Log("chat", "{}", str::ReplaceAll(line, "\n", " "));
             game.Events().PushChat(line);
         });
 

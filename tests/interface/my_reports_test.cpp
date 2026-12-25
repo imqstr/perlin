@@ -47,6 +47,33 @@ namespace {
         EXPECT_TRUE(Shown({}, false).contains("You have not reported anything yet."));
     }
 
+    TEST(MyReports, AskBeforeTheyDelete) {
+        Past mine = Report("Boat sinks", {Progress::Fixed, 101});
+        EXPECT_FALSE(Arrange(427, 240, {mine}, kSetup, 0).rows[0].canRemove) << "no key, no button";
+        mine.key = "secret";
+        const auto press = [&](std::string_view asked, auto box) {
+            const Layout l = Arrange(427, 240, {mine}, kSetup, 0, asked);
+            const Box& at = l.rows[0].*box;
+            EXPECT_LE(l.rows[0].reply.x + l.rows[0].reply.w, l.rows[0].remove.x);
+            return Find(l, at.x + 2, at.y + 2).target;
+        };
+        EXPECT_EQ(press("", &Row::remove), Target::Ask);
+        EXPECT_EQ(press("", &Row::reply), Target::Reply);
+        EXPECT_EQ(press("7K3QF2AB", &Row::reply), Target::Delete);
+        EXPECT_EQ(press("7K3QF2AB", &Row::remove), Target::Ask);
+        const std::vector<Past> list{mine};
+        const std::string asked = ui::DumpScene(
+            Draw(Arrange(427, 240, list, kSetup, 0, mine.id), list, kSetup, false, 427, 240, false));
+        EXPECT_TRUE(asked.contains("Delete it for good?"));
+        EXPECT_FALSE(asked.contains("Still Broken"));
+        EXPECT_FALSE(asked.contains("secret"));
+
+        mine.deleting = true;
+        const Row row = Arrange(427, 240, {mine}, kSetup, 0, mine.id).rows[0];
+        EXPECT_FALSE(row.canRemove || row.canReply);
+        EXPECT_TRUE(Shown({mine}, false).contains("Being deleted"));
+    }
+
     TEST(MyReports, AnswersArePlainText) {
         const std::string scene = Shown({Report("\xC2\xA7"
                                                 "k<b>x</b>",

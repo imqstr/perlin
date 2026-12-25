@@ -30,6 +30,8 @@ namespace perlin::report {
         int64_t sentAt = 0;
         Answer answer;
         bool read = true;
+        std::string key = {};  // without one only the developers can delete it
+        bool deleting = false; // the player wants it gone, the server does not know yet
 
         bool operator==(const Past&) const = default;
     };
@@ -45,9 +47,12 @@ namespace perlin::report {
         static History FromJson(std::string_view text);
         std::string ToJson() const;
 
-        void Add(const std::string& id, const Draft& draft, int64_t now);
+        void Add(const Outcome& sent, const Draft& draft, int64_t now);
         bool Take(const Answers& answers);
         bool MarkRead(const Setup& setup);
+        void Delete(std::string_view id);
+        void Remove(std::string_view id);
+        const Past* ToDelete() const;
 
         std::vector<Past> News(const Setup& setup) const;
         const std::vector<Past>& Reports() const {
