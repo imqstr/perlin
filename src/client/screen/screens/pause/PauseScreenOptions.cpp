@@ -15,7 +15,6 @@ namespace perlin::screen {
 
     void PauseScreen::UpdateOptionsMenu(PauseFrame& f) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
-        packUi.modRowTips.clear();
         OptionsModel m;
         const auto navigate = [this](int page) {
             optionsUi.page = page;
@@ -26,22 +25,22 @@ namespace perlin::screen {
         m.navigate = navigate;
         const bool redesigned = ui::UiExperiments() && this->view == pause_view::kOptions &&
                                 optionsUi.page == options_page::kMain;
-        if (redesigned && panelSaved && !down && !leftDown && optionsUi.bindCapture < 0 && !panel.focused &&
-            !optionsUi.rightDown && !host.input.IsMouseDown(Mouse::Right) && optionsUi.typingRow < 0 &&
-            !host.inputManager.Scroll() && panel.lastX == mx && panel.lastY == my &&
-            guiW == panel.lastWidth && guiH == panel.lastHeight && now < panel.refresh &&
+        // Nothing on the page can change while the player does nothing, except a value once in a while.
+        if ((!redesigned || panelSaved) && !down && !leftDown && optionsUi.bindCapture < 0 &&
+            !panel.focused && !optionsUi.rightDown && !host.input.IsMouseDown(Mouse::Right) &&
+            optionsUi.typingRow < 0 && !host.inputManager.Scroll() && panel.lastX == mx &&
+            panel.lastY == my && guiW == panel.lastWidth && guiH == panel.lastHeight && now < panel.refresh &&
             !optionsUi.signature.empty() && hud.Overlay().HasOverlay()) {
             hud.Overlay().MouseMove(mx / scale, my / scale);
             hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
             return;
         }
-        if (redesigned) {
-            panel.refresh = now + std::chrono::milliseconds(250);
-            panel.lastX = mx;
-            panel.lastY = my;
-            panel.lastWidth = guiW;
-            panel.lastHeight = guiH;
-        }
+        panel.refresh = now + std::chrono::milliseconds(redesigned ? 250 : 100);
+        panel.lastX = mx;
+        panel.lastY = my;
+        panel.lastWidth = guiW;
+        panel.lastHeight = guiH;
+        packUi.modRowTips.clear();
         const auto buildModel = [&](OptionsModel& m) {
             if (redesigned)
                 BuildSettingsPanel(m, f);
