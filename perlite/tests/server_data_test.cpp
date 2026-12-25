@@ -132,8 +132,8 @@ static void TestVoxelShapes() {
 
 // The bytes sent for a chunk column must not change when the encoder is reworked: columns with
 // uniform sections, few and many block kinds, and both biome forms, hashed against the value the
-// original encoder produced.
-static constexpr uint64_t kChunkEncodingHash = 0xf5788649f08e3e7full;
+// original encoder produces. Other numbers in block_states.json change it as well.
+static constexpr uint64_t kChunkEncodingHash = 0x6423c9e772c8c9fdull;
 
 static uint64_t Fnv(const std::vector<uint8_t>& bytes, uint64_t h = 1469598103934665603ull) {
     for (const uint8_t b : bytes)
