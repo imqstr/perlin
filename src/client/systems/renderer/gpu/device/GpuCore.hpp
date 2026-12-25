@@ -8,6 +8,7 @@
 #include <unordered_set>
 #include "client/systems/renderer/RangeAllocator.hpp"
 #include "client/systems/renderer/gpu/device/SurfaceResizeState.hpp"
+#include "client/systems/renderer/gpu/device/GpuWork.hpp"
 #include "client/systems/renderer/gpu/device/IndexedAtlas.hpp"
 #include "client/systems/renderer/gpu/transfer/TextureScatter.hpp"
 
@@ -567,6 +568,7 @@ namespace perlin::gpu {
         void TrackPendingPeak() {
             pendingPeak = std::max<uint64_t>(pendingPeak, pendingBytes.size());
         }
+        GpuWork driverWork;
         bool frameOpen = false;
         bool liveUploadWindow = false;
         std::vector<BufferWrite> bufferWrites;

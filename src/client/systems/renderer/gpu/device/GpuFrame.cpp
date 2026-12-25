@@ -15,6 +15,7 @@
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/renderer/gpu/device/SafeMode.hpp"
 #include <algorithm>
+#include <chrono>
 #include <unordered_set>
 #include <cstdio>
 #include <cstdlib>
@@ -238,8 +239,13 @@ namespace perlin::gpu {
         ReclaimUploadMemory();
         {
             frame::ProfileScope slot(frame::Profiler::DeviceBegin);
+            const auto start = std::chrono::steady_clock::now();
             device->begin_frame();
+            constexpr auto longWait = std::chrono::milliseconds(20);
+            if (std::chrono::steady_clock::now() - start >= longWait)
+                frame::Profiler::Get().Explain("the driver had " + driverWork.Describe());
         }
+        driverWork.NextFrame();
         if (device->lost()) {
             const FrameNote& note = LastFrameNote();
             Log("gpu",

@@ -38,6 +38,13 @@ TEST(FrameSummary, ExplainsSlowFrames) {
     EXPECT_TRUE(summary.Take().starts_with("1 slow frame, the worst 20.0 ms, usually 2."));
 }
 
+TEST(FrameSummary, SlowFramesTellWhatTheyWaitedFor) {
+    auto summary = Warm();
+    const auto line = summary.Add(50.0, Own{40.0, 0.5, 4.0, 0.0}, {}, "the driver had 3 new pipelines");
+    ASSERT_TRUE(line);
+    EXPECT_TRUE(line->ends_with("other 6.0; the driver had 3 new pipelines")) << *line;
+}
+
 TEST(FrameSummary, StaysShortInABadHour) {
     auto summary = Warm();
     int lines = 0;

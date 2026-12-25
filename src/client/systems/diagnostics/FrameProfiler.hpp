@@ -97,6 +97,11 @@ namespace perlin::frame {
                 longest = {name, ms};
         }
 
+        // What a slow frame waited for.
+        void Explain(std::string text) {
+            detail = std::move(text);
+        }
+
         FrameSummary& Summary() {
             return summary;
         }
@@ -106,9 +111,10 @@ namespace perlin::frame {
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameStart)
                     .count();
             if (recording)
-                slowFrame = summary.Add(frameMs, own, longest);
+                slowFrame = summary.Add(frameMs, own, longest, detail);
             std::ranges::fill(own, 0.0);
             longest = {};
+            detail.clear();
 #ifndef __EMSCRIPTEN__
             recording = true;
 #else
@@ -251,6 +257,7 @@ namespace perlin::frame {
         double own[kStages] = {};
         FrameSummary summary{kNames};
         NamedWork longest;
+        std::string detail;
         std::optional<std::string> slowFrame;
         double typicalMs = 0.0; // Smoothed frame time in ms, carried across report windows.
         std::vector<double> frameTimes;

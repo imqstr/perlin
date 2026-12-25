@@ -18,8 +18,9 @@ namespace perlin::frame {
         explicit FrameSummary(std::span<const char* const> stages) : stages(stages), total(stages.size()) {}
 
         // `own` is the time of every stage without the stages inside it. Answers with a line for a frame that
-        // took far longer than the ones before, for two of them until the next Take.
-        std::optional<std::string> Add(double frameMs, std::span<const double> own, NamedWork longest = {});
+        // took far longer than the ones before, for two of them until the next Take. `detail` ends that line.
+        std::optional<std::string> Add(double frameMs, std::span<const double> own, NamedWork longest = {},
+                                       std::string_view detail = {});
         // The slow frames and the average frame since the last call.
         std::string Take();
 

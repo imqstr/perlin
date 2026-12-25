@@ -12,6 +12,7 @@
 #include <filesystem>
 
 #include "util/Log.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/renderer/gpu/device/SafeMode.hpp"
 #include <algorithm>
 #include <unordered_set>
@@ -698,7 +699,11 @@ namespace perlin::gpu {
 
             if (std::getenv("PERLIN_JAVA_DBG") && !std::strncmp(gd.name, "java_", 5))
                 std::fprintf(stderr, "[gpu] pipeline %s colors=%u\n", gd.name, gd.color_count);
-            handle = device->create_graphics_pipeline(gd);
+            {
+                const frame::NoteScope note("shader compile");
+                handle = device->create_graphics_pipeline(gd);
+            }
+            driverWork.AddPipeline(library.programs()[program].name);
             if (handle)
                 pipelineNames[handle.value] = gd.name;
         }

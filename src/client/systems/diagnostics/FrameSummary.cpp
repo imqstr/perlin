@@ -48,7 +48,7 @@ namespace perlin::frame {
     }
 
     std::optional<std::string> FrameSummary::Add(double frameMs, std::span<const double> own,
-                                                 NamedWork longest) {
+                                                 NamedWork longest, std::string_view detail) {
         frames++;
         totalMs += frameMs;
         std::ranges::transform(total, own, total.begin(), std::plus<>{});
@@ -64,6 +64,8 @@ namespace perlin::frame {
             Number(frameMs, 1) + " ms, usually " + Number(usual, 1) + ": " + Parts(frameMs, own, 1);
         if (longest.ms >= frameMs * kLongest)
             text.append("; longest ").append(longest.name).append(" ").append(Number(longest.ms, 1));
+        if (!detail.empty())
+            text.append("; ").append(detail);
         if (frameMs > worstMs) {
             worstMs = frameMs;
             worst = tell ? Number(frameMs, 1) + " ms" : text;

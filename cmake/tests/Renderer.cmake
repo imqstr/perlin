@@ -41,6 +41,7 @@ perlin_test_program(perlin_renderer_tests SOURCES
     tests/renderer/frame_tracker_selftest.cpp
     tests/renderer/post_effects_selftest.cpp
     tests/renderer/general_performance_selftest.cpp
+    tests/renderer/gpu_work_selftest.cpp
     tests/renderer/custom_sky_selftest.cpp
     tests/renderer/cloud_cull_selftest.cpp
     tests/renderer/texture_scatter_selftest.cpp

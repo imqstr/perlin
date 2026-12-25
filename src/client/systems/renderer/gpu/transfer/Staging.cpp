@@ -215,8 +215,10 @@ namespace perlin::gpu {
     texture_handle Gpu::CreateSampled(texture_desc desc) {
         desc.usage = desc.usage | texture_usage::sampled | texture_usage::copy_dst | texture_usage::copy_src;
         const texture_handle h = device->create_texture(desc);
-        if (h)
+        if (h) {
             textureStates[h.value] = state::undefined;
+            driverWork.AddTexture();
+        }
         return h;
     }
 
@@ -245,6 +247,7 @@ namespace perlin::gpu {
     void* Gpu::StageBuffer(buffer_handle buffer, state resting, uint64_t byteOffset, uint64_t bytes) {
         if (!bytes || !buffer)
             return nullptr;
+        driverWork.AddUpload(bytes);
         // Keep fresh copy-queue uploads in ordinary CPU memory. Reading mapped
         // write-combined graphics upload memory back on the CPU can be very slow.
         bool mayTransferLive = false;
@@ -309,6 +312,7 @@ namespace perlin::gpu {
             return;
         const uint32_t pitch = static_cast<uint32_t>(pitch64);
         const uint32_t blockRows = (height - 1) / fi.block_height + 1;
+        driverWork.AddUpload(uint64_t{pitch} * blockRows);
         const uint32_t stripRows = std::max<uint32_t>(1, static_cast<uint32_t>((16ull << 20) / pitch));
         const uint64_t alignment = std::lcm<uint64_t>(
             std::max<uint64_t>(16, Caps().limits.copy_offset_alignment), fi.bytes_per_block);
