@@ -59,8 +59,16 @@ namespace perlin::ui {
         }
     }
 
+    void SceneWriter::Place(float& ax, float& ay, float& w, float& h) const {
+        ax = transform.x + (ax - transform.x) * transform.scale;
+        ay = transform.y + (ay - transform.y) * transform.scale;
+        w *= transform.scale;
+        h *= transform.scale;
+    }
+
     void SceneWriter::Image(float ax, float ay, float w, float h, int z, std::string texture,
                             const ImageStyle& st) {
+        Place(ax, ay, w, h);
         drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
@@ -83,10 +91,11 @@ namespace perlin::ui {
             n.nine = Num(st.nine[0]) + " " + Num(st.nine[1]) + " " + Num(st.nine[2]) + " " + Num(st.nine[3]);
         if (st.tiled)
             n.tiled = std::to_string(st.tiled);
+        const float tileScale = st.tileScale * transform.scale;
         if (st.separateTileScale)
-            n.tileScale = Num(st.tileScale) + " " + Num(st.tileScaleY);
-        else if (st.tileScale != 1.0f)
-            n.tileScale = Num(st.tileScale);
+            n.tileScale = Num(tileScale) + " " + Num(st.tileScaleY * transform.scale);
+        else if (tileScale != 1.0f)
+            n.tileScale = Num(tileScale);
         if (!st.clipDirection.empty() && st.clipRatio < 1.0f)
             n.clipDirection =
                 st.clipDirection + " " + Num(st.clipRatio) + (st.clipPixelPerfect ? " pixelperfect" : "");
@@ -94,8 +103,8 @@ namespace perlin::ui {
             n.baseSize = Num(st.baseW) + " " + Num(st.baseH);
         if (st.r != 1.0f || st.g != 1.0f || st.b != 1.0f)
             n.tint = Num(st.r) + " " + Num(st.g) + " " + Num(st.b);
-        if (st.alpha != 1.0f)
-            n.alpha = Num(st.alpha);
+        if (const float alpha = st.alpha * transform.alpha; alpha != 1.0f)
+            n.alpha = Num(alpha);
         if (st.cover)
             n.keep = "cover";
         else if (st.keepRatio)
@@ -107,17 +116,19 @@ namespace perlin::ui {
 
     void SceneWriter::Gradient(float ax, float ay, float w, float h, int z, bool vertical, const float c1[4],
                                const float c2[4]) {
+        Place(ax, ay, w, h);
         drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
         if (w <= 0 || h <= 0)
             return;
-        const auto hex = [](const float c[4]) {
+        const auto hex = [this](const float c[4]) {
             char buf[16];
             const auto q = [](float v) {
                 return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
             };
-            std::snprintf(buf, sizeof(buf), "#%02x%02x%02x%02x", q(c[0]), q(c[1]), q(c[2]), q(c[3]));
+            std::snprintf(buf, sizeof(buf), "#%02x%02x%02x%02x", q(c[0]), q(c[1]), q(c[2]),
+                          q(c[3] * transform.alpha));
             return std::string(buf);
         };
         count++;
@@ -133,6 +144,7 @@ namespace perlin::ui {
     }
 
     void SceneWriter::Link(float ax, float ay, float w, float h, int z, const std::string& command) {
+        Place(ax, ay, w, h);
         ax -= ox;
         ay -= oy;
         count++;
@@ -150,6 +162,7 @@ namespace perlin::ui {
     SceneNode& SceneWriter::BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
                                      const std::string& id, bool clip, float scroll, const BoxSound& sound,
                                      bool inheritedClip, std::string_view animatedWidgetPath) {
+        Place(ax, ay, w, h);
         count++;
         SceneNode& n = Builder().Begin();
         n.kind = SceneNode::Box;
@@ -169,7 +182,7 @@ namespace perlin::ui {
         n.z = z == kAutoZ ? "auto" : std::to_string(z);
         origins.emplace_back(ox, oy);
         ox = ax;
-        oy = ay + scroll;
+        oy = ay + scroll * transform.scale;
         return n;
     }
 
@@ -228,6 +241,7 @@ namespace perlin::ui {
 
     void SceneWriter::Item(float ax, float ay, float w, float h, int z, std::string itemKey, float alpha,
                            bool glint) {
+        Place(ax, ay, w, h);
         drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
@@ -240,6 +254,7 @@ namespace perlin::ui {
         n.h = h;
         n.z = std::to_string(z);
         n.key = std::move(itemKey);
+        alpha *= transform.alpha;
         if (alpha != 1.0f)
             n.alpha = Num(alpha);
         if (glint)
@@ -247,9 +262,14 @@ namespace perlin::ui {
     }
 
     void SceneWriter::Text(float ax, float ay, float w, float h, int z, const std::vector<std::string>& lines,
-                           const TextStyle& st) {
-        if (lines.empty() || st.a <= 0.0f)
+                           const TextStyle& style) {
+        if (lines.empty() || style.a <= 0.0f)
             return;
+        TextStyle st = style;
+        st.scale *= transform.scale;
+        st.linePadding *= transform.scale;
+        st.a *= transform.alpha;
+        Place(ax, ay, w, h);
         drawn.Add({ax, ay, ax + w, ay + h});
         ax -= ox;
         ay -= oy;
@@ -405,8 +425,7 @@ namespace perlin::ui {
         st.grayscale = n.Bool("grayscale", false);
         if (st.alpha <= 0.0f)
             return;
-        if (emitLayout == EmitLayout::Hud &&
-            texture.find("selected_hotbar_slot") != std::string::npos) {
+        if (emitLayout == EmitLayout::Hud && texture.find("selected_hotbar_slot") != std::string::npos) {
             float hdx = 0.0f, hdy = 0.0f, hscale = 1.0f, halpha = 1.0f;
             if (!FilterHudElement("hotbar_selection_renderer", hdx, hdy, hscale, halpha) || halpha <= 0.0f)
                 return;

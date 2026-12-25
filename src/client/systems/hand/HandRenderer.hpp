@@ -12,6 +12,7 @@
 #include "client/systems/hud/MapMarker.hpp"
 #include "client/systems/sprites/ItemDisplay.hpp"
 
+#include <optional>
 #include <glm/glm.hpp>
 
 #include <cstdint>
@@ -130,19 +131,14 @@ namespace perlin {
         void PrepareAttachables() {
             attachables.PrepareServerIndex();
         }
-        struct WorldItemPhysics {
-            float spinSpeed = 8.0f;
-            float motionInfluence = 1.0f;
-            float airDrag = 3.0f;
-            float wobble = 0.35f;
-            float yOffset = 0.0f;
-            float horizSpeed = 0.0f;
-            bool airborne = false;
+        // An item that lies flat instead of floating: its turn in radians and its sway in degrees.
+        struct LyingItem {
+            float spin = 0, sway = 0, yOffset = 0;
         };
         void BeginWorldItems();
         void DrawWorldItem(const ui::HudItem& item, const glm::dvec3& feet, float age, uint64_t seed,
                            const glm::vec3& light, float size = 1.0f,
-                           const WorldItemPhysics* physics = nullptr);
+                           const std::optional<LyingItem>& lying = {});
         void DrawWorldBlock(const ui::HudItem& item, const glm::dvec3& feet, float scale,
                             const glm::vec3& light, float whiteFlash = 0.0f);
 

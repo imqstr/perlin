@@ -5,6 +5,7 @@
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
+#include "client/systems/entity/ItemTumble.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
 #include "client/systems/entity/ServerAnimationPlayer.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
@@ -92,6 +93,7 @@ namespace perlin::entity {
         java::PlayerBodyClock body;
         double bodyTickAt = -1.0;
         CapeChain cape;
+        ItemTumble tumble;
         std::optional<java::HeadTicks> headTicks;
         std::optional<java::PlayerPose> classicLimbs;
     };

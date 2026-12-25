@@ -102,33 +102,23 @@ namespace perlin::worldview {
         auto& frustum = f.frustum;
         auto& previewLevel = stage.loop.previewLevel;
         entity::EntityRenderer::FrameIn ein;
-#if PERLIN_API_REVISION >= 12
         if (const auto ip = modHost.ActiveItemPhysics()) {
-            ein.itemPhysics = entity::EntityRenderer::FrameIn::ItemPhysics{
-                ip->spinSpeed, ip->motionInfluence, ip->airDrag, ip->wobble, ip->yOffset};
+            ein.itemPhysics = {ip->spinSpeed, ip->motionInfluence, ip->airDrag, ip->wobble, ip->yOffset};
         }
-#endif
-#if PERLIN_API_REVISION >= 13
-        if (const auto hc = modHost.ActiveHurtColor()) {
-            const uint32_t c = hc->color;
-            const uint32_t ac = hc->armorColor;
-            entity::EntityRenderer::FrameIn::HurtColorOverride out;
-            out.rgba[0] = ((c >> 16) & 0xFF) / 255.0f;
-            out.rgba[1] = ((c >> 8) & 0xFF) / 255.0f;
-            out.rgba[2] = (c & 0xFF) / 255.0f;
-            out.rgba[3] = ((c >> 24) & 0xFF) / 255.0f;
-            out.skin = hc->skin;
-            out.armor = hc->armor;
-            out.hasArmorColor = ac != 0;
-            if (out.hasArmorColor) {
-                out.armorRgba[0] = ((ac >> 16) & 0xFF) / 255.0f;
-                out.armorRgba[1] = ((ac >> 8) & 0xFF) / 255.0f;
-                out.armorRgba[2] = (ac & 0xFF) / 255.0f;
-                out.armorRgba[3] = ((ac >> 24) & 0xFF) / 255.0f;
+        if (const auto hurt = modHost.ActiveHurtColor()) {
+            const auto channels = [](uint32_t argb) {
+                const auto channel = [argb](int shift) {
+                    return static_cast<float>((argb >> shift) & 0xFF) / 255.0f;
+                };
+                return std::array{channel(16), channel(8), channel(0), channel(24)};
+            };
+            if (hurt->skin) {
+                ein.hurtTint.body = channels(hurt->color);
             }
-            ein.hurtColorOverride = out;
+            if (hurt->armor) {
+                ein.hurtTint.armor = channels(hurt->armorColor ? hurt->armorColor : hurt->color);
+            }
         }
-#endif
         ein.frameWorkers = f.frameWorkers;
         ein.bedrockAnimations = options.bedrockAnimations;
         ein.bedrockStyle = options.BedrockRendering();

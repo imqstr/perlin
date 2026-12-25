@@ -67,7 +67,6 @@ namespace perlin {
         }
     }
 
-#if PERLIN_API_REVISION >= 12
     std::optional<abi::ItemPhysicsData> ModHost::ActiveItemPhysics() const {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, d] = modHooks.itemPhysics;
@@ -75,9 +74,7 @@ namespace perlin {
             return std::nullopt;
         return d;
     }
-#endif
 
-#if PERLIN_API_REVISION >= 13
     std::optional<abi::HurtColorData> ModHost::ActiveHurtColor() const {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, d] = modHooks.hurtColor;
@@ -85,8 +82,6 @@ namespace perlin {
             return std::nullopt;
         return d;
     }
-#endif
-#if PERLIN_API_REVISION >= 14
     std::optional<abi::HotbarSelectionData> ModHost::ActiveHotbarSelection() const {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, d] = modHooks.hotbarSelection;
@@ -94,7 +89,6 @@ namespace perlin {
             return std::nullopt;
         return d;
     }
-#endif
 
     void ModHost::ApplyModFog(FogState& fog) {
         std::lock_guard lock(modHooks.mutex);

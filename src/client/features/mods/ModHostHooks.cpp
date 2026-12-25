@@ -24,13 +24,13 @@ namespace perlin {
         constexpr size_t kMaxAttachedMeshes = 128;
 
         constexpr const char* kHudRenderers[] = {
-            "heart_renderer",       "armor_renderer",        "hunger_renderer",           "bubbles_renderer",
-            "hotbar_renderer",      "progress_bar_renderer", "debug_renderer",            "chat_renderer",
-            "mob_effects_renderer", "locator_bar",           "fire_renderer",             "subtitle_renderer",
-            "cursor_renderer",
-#if PERLIN_API_REVISION >= 14
-            "hotbar_selection_renderer",
-#endif
+            "heart_renderer",       "armor_renderer",
+            "hunger_renderer",      "bubbles_renderer",
+            "hotbar_renderer",      "progress_bar_renderer",
+            "debug_renderer",       "chat_renderer",
+            "mob_effects_renderer", "locator_bar",
+            "fire_renderer",        "subtitle_renderer",
+            "cursor_renderer",      "hotbar_selection_renderer",
         };
 
         std::string ItemKey(const ui::HudItem& i) {
@@ -56,7 +56,6 @@ namespace perlin {
                         dx += state.dx;
                         dy += state.dy;
                     }
-#if PERLIN_API_REVISION >= 14
                 for (const auto& [plugin, transforms] : modHooks.hudTransforms)
                     for (const auto& [element, t] : transforms) {
                         if (renderer != kHudRenderers[static_cast<int>(element)])
@@ -68,7 +67,6 @@ namespace perlin {
                         scale *= t.scale;
                         alpha *= t.alpha;
                     }
-#endif
                 return true;
             });
 
@@ -117,7 +115,6 @@ namespace perlin {
             return Status::Ok;
         });
 
-#if PERLIN_API_REVISION >= 11
         scope.Handle<Op::HudLayoutGet>([this](CallContext&) {
             // The HUD of the client has no safe area, so its corner stays at zero.
             abi::HudLayout out;
@@ -135,8 +132,6 @@ namespace perlin {
             }
             return out;
         });
-#endif
-#if PERLIN_API_REVISION >= 14
         scope.Register(Op::HudElementTransform, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::HudTransform t = r.read<abi::HudTransform>();
             const int index = static_cast<int>(t.element);
@@ -170,7 +165,6 @@ namespace perlin {
             modHooks.hotbarSelection = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
-#endif
 
         scope.Register(Op::DebugLines, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::DebugLinesData d = r.read<abi::DebugLinesData>();
@@ -209,7 +203,6 @@ namespace perlin {
             return Status::Ok;
         });
 
-#if PERLIN_API_REVISION >= 12
         scope.Register(Op::ItemPhysicsOverride, [this](CallContext&, abi::Reader& r, abi::Writer&) {
             abi::ItemPhysicsData d = r.read<abi::ItemPhysicsData>();
             if (!r.Ok() || !std::isfinite(d.spinSpeed) || !std::isfinite(d.motionInfluence) ||
@@ -224,9 +217,7 @@ namespace perlin {
             modHooks.itemPhysics = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
-#endif
 
-#if PERLIN_API_REVISION >= 13
         scope.Register(Op::HurtColorOverride, [this](CallContext&, abi::Reader& r, abi::Writer&) {
             const abi::HurtColorData d = r.read<abi::HurtColorData>();
             if (!r.Ok())
@@ -235,7 +226,6 @@ namespace perlin {
             modHooks.hurtColor = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
-#endif
 
         scope.Register(Op::EntityRenderOverride, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::EntityOverride o = r.read<abi::EntityOverride>();
@@ -640,9 +630,7 @@ namespace perlin {
         {
             std::lock_guard lock(modHooks.mutex);
             hudChanged = modHooks.hud.erase(plugin) > 0;
-#if PERLIN_API_REVISION >= 14
             hudChanged |= modHooks.hudTransforms.erase(plugin) > 0;
-#endif
             modHooks.debug.erase(plugin);
             modHooks.entities.erase(plugin);
             std::erase_if(modHooks.meshes, [&](const auto& m) {

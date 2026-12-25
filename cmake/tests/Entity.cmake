@@ -11,6 +11,7 @@ perlin_test_program(perlin_entity_tests SOURCES
     tests/entity/projectile_motion_selftest.cpp
     tests/entity/entity_visibility_selftest.cpp
     tests/entity/entity_render_selftest.cpp
+    tests/entity/item_tumble_selftest.cpp
     tests/entity/entity_animation_selftest.cpp
     tests/entity/animal_pose_selftest.cpp
     tests/entity/entity_decodes_selftest.cpp

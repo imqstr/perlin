@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/entity/AnimationSet.hpp"
 #include "client/systems/entity/HurtOverlay.hpp"
+#include "client/systems/entity/ItemTumble.hpp"
 #include "client/systems/entity/NametagLayout.hpp"
 #include <unordered_set>
 #include "client/systems/text/FontTexture.hpp"
@@ -76,22 +77,11 @@ namespace perlin::entity {
         }
 
         struct FrameIn {
-            struct ItemPhysics {
-                float spinSpeed = 8.0f;
-                float motionInfluence = 1.0f;
-                float airDrag = 3.0f;
-                float wobble = 0.35f;
-                float yOffset = 0.0f;
-            };
             std::optional<ItemPhysics> itemPhysics;
-            struct HurtColorOverride {
-                float rgba[4] = {1.0f, 0.0f, 0.0f, 0.3f};
-                bool skin = true;
-                bool armor = true;
-                bool hasArmorColor = false;
-                float armorRgba[4] = {1.0f, 0.0f, 0.0f, 0.3f};
-            };
-            std::optional<HurtColorOverride> hurtColorOverride;
+            // The colours that a mod gives to the hurt flash.
+            struct HurtTint {
+                std::optional<std::array<float, 4>> body, armor;
+            } hurtTint;
             ThreadPool* frameWorkers = nullptr;
             bool bedrockAnimations = false;
             bool damageTint = true;
@@ -360,7 +350,7 @@ namespace perlin::entity {
                           const FrameIn::ModStyle* style, const glm::dvec3& delta, const FrameIn& in);
         void SetPackLightAt(const glm::dvec3& at, const FrameIn& in);
         void DrawBlockEntity(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
-        void DrawDroppedItem(const Entity& e, const View& v, const FrameIn& in);
+        void DrawDroppedItem(const Entity& e, View& v, const FrameIn& in);
         void DrawExperienceOrb(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
         void DrawStyledLayers(const Entity& e, const ActorLook& look, const View& v,
                               const std::vector<Layer>& layers, float scale, const FrameIn::ModStyle* style,

@@ -182,15 +182,9 @@ namespace perlin {
         std::vector<std::string> pluginStats;
         void ApplyModDebugLines(std::vector<std::string>& left, std::vector<std::string>& right);
         void ApplyModFog(FogState& fog);
-#if PERLIN_API_REVISION >= 12
         std::optional<abi::ItemPhysicsData> ActiveItemPhysics() const;
-#endif
-#if PERLIN_API_REVISION >= 13
         std::optional<abi::HurtColorData> ActiveHurtColor() const;
-#endif
-#if PERLIN_API_REVISION >= 14
         std::optional<abi::HotbarSelectionData> ActiveHotbarSelection() const;
-#endif
 
         bool ModClientTime(double& worldTicks);
         bool ModClientWeather(float& rain, float& thunder);
@@ -292,16 +286,10 @@ namespace perlin {
             std::map<std::string, abi::DebugLinesData> debug;
             std::pair<TimePoint, abi::FogOverride> fog;
             std::pair<TimePoint, abi::ScreenTintData> tint;
-#if PERLIN_API_REVISION >= 12
             std::pair<TimePoint, abi::ItemPhysicsData> itemPhysics;
-#endif
-#if PERLIN_API_REVISION >= 13
             std::pair<TimePoint, abi::HurtColorData> hurtColor;
-#endif
-#if PERLIN_API_REVISION >= 14
             std::map<std::string, std::map<abi::HudElement, abi::HudTransform>> hudTransforms;
             std::pair<TimePoint, abi::HotbarSelectionData> hotbarSelection;
-#endif
             std::pair<TimePoint, abi::ClientTimeData> time;
             std::pair<TimePoint, abi::ClientWeatherData> weather;
             std::pair<TimePoint, abi::BlockOutlineData> outline;

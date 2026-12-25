@@ -606,7 +606,7 @@ namespace perlin::entity {
         drawn++;
     }
 
-    void EntityRenderer::DrawDroppedItem(const Entity& e, const View& v, const FrameIn& in) {
+    void EntityRenderer::DrawDroppedItem(const Entity& e, View& v, const FrameIn& in) {
         static thread_local ui::HudItem item;
         item.name = e.itemName;
         item.headTexture = e.itemHeadTexture;
@@ -622,21 +622,14 @@ namespace perlin::entity {
         SetPackLightAt(centre, in);
         itemRenderer->SetPackEntity("minecraft:item");
         const float age = static_cast<float>((in.time - v.born) * 20.0);
+        std::optional<HandRenderer::LyingItem> lying;
         if (in.itemPhysics) {
-            HandRenderer::WorldItemPhysics phys;
-            phys.spinSpeed = in.itemPhysics->spinSpeed;
-            phys.motionInfluence = in.itemPhysics->motionInfluence;
-            phys.airDrag = in.itemPhysics->airDrag;
-            phys.wobble = in.itemPhysics->wobble;
-            phys.yOffset = in.itemPhysics->yOffset;
-            phys.horizSpeed = static_cast<float>(std::hypot(e.vel.x, e.vel.z));
-            phys.airborne = !e.onGround;
-            itemRenderer->DrawWorldItem(item, v.pos, age, e.runtimeId, light,
-                                        e.scale > 0.0f ? e.scale : 1.0f, &phys);
-        } else {
-            itemRenderer->DrawWorldItem(item, v.pos, age, e.runtimeId, light,
-                                        e.scale > 0.0f ? e.scale : 1.0f);
+            v.tumble.advance(*in.itemPhysics, static_cast<float>(std::hypot(e.vel.x, e.vel.z)), !e.onGround,
+                             in.paused ? v.tumble.at : in.time);
+            lying = {v.tumble.spin, v.tumble.sway, in.itemPhysics->yOffset};
         }
+        itemRenderer->DrawWorldItem(item, v.pos, age, e.runtimeId, light, e.scale > 0.0f ? e.scale : 1.0f,
+                                    lying);
         itemRenderer->SetPackEntity(nullptr);
         itemRenderer->SetPackLight(-1, -1);
         drawn++;

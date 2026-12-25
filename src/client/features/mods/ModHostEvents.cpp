@@ -433,13 +433,11 @@ namespace perlin {
                 s.titleAlpha = std::clamp(alpha, 0.0f, 1.0f);
             }
         }
-#if PERLIN_API_REVISION >= 14
         if (const auto hs = ActiveHotbarSelection()) {
             s.hotbarSelection = {true, hs->slotPos, hs->dx, hs->dy, hs->scale, hs->alpha};
         } else {
             s.hotbarSelection = {};
         }
-#endif
     }
 
     void ModHost::UpdateModLayer(ui::Hud& hud, bool forceScreen) {

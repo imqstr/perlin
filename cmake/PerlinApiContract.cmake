@@ -11,8 +11,8 @@ function(perlin_check_api_contract sdk)
     file(READ "${spec_path}" spec)
     set(missing "")
     string(REGEX MATCH "kApiRevision[ \t]*=[ \t]*([0-9]+)" revision "${types}")
-    if(NOT revision OR CMAKE_MATCH_1 LESS 10)
-        list(APPEND missing "API revision >= 10")
+    if(NOT revision OR CMAKE_MATCH_1 LESS 14)
+        list(APPEND missing "API revision >= 14")
     endif()
     foreach(type IN ITEMS
         AsyncWork
@@ -43,7 +43,12 @@ function(perlin_check_api_contract sdk)
         VirtualChunkRemoveRequest
         LocalActorTransform
         LocalActorVariableSetRequest
-        LocalActorVariableRemoveRequest)
+        LocalActorVariableRemoveRequest
+        HudLayout
+        ItemPhysicsData
+        HurtColorData
+        HudTransform
+        HotbarSelectionData)
         string(REGEX MATCH "struct[ \t]+${type}[ \t]*[{]" declared "${types}")
         if(NOT declared)
             list(APPEND missing "${type}")
@@ -83,7 +88,12 @@ function(perlin_check_api_contract sdk)
         "LocalActorVariableSet=0x8251"
         "LocalActorVariableRemove=0x8252"
         "PostEffectGet=0x8260"
-        "PostEffectAvailable=0x8261")
+        "PostEffectAvailable=0x8261"
+        "HudLayoutGet=0x9203"
+        "ItemPhysicsOverride=0x10B6"
+        "HurtColorOverride=0x10B7"
+        "HudElementTransform=0x10B8"
+        "HotbarSelectionOverride=0x10B9")
         string(REPLACE "=" ";" fields "${entry}")
         list(GET fields 0 name)
         list(GET fields 1 id)
@@ -102,7 +112,7 @@ function(perlin_check_api_contract sdk)
         list(JOIN missing ", " details)
         message(FATAL_ERROR
             "Perlin API SDK is incomplete or incompatible: ${details}. "
-            "Update perlin-api to the complete revision-10 SDK, "
+            "Update perlin-api to the complete revision-14 SDK, "
             "or select a compatible checkout using PERLIN_API_SOURCE_DIR / PERLIN_API_TAG. "
             "The generated SDK at ${sdk} cannot compile this client.")
     endif()

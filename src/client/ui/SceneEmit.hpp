@@ -64,6 +64,11 @@ namespace perlin::ui {
         }
     };
 
+    // Drawn around a point at another size and opacity.
+    struct SceneTransform {
+        float x = 0, y = 0, scale = 1, alpha = 1;
+    };
+
     class SceneWriter {
     public:
         SceneWriter() : mainBuilder(main) {}
@@ -86,6 +91,10 @@ namespace perlin::ui {
                             bool inheritedClip = false, std::string_view animatedWidgetPath = {});
         void EndBox();
         void Append(const std::vector<SceneNode>& nodes);
+        // For everything drawn until the next call.
+        void SetTransform(const SceneTransform& next) {
+            transform = next;
+        }
         void Translate(float dx, float dy) {
             ox -= dx;
             oy -= dy;
@@ -114,6 +123,7 @@ namespace perlin::ui {
         }
 
     private:
+        void Place(float& ax, float& ay, float& w, float& h) const;
         SceneBuilder& Builder() {
             return sectionBuilder ? *sectionBuilder : mainBuilder;
         }
@@ -125,6 +135,7 @@ namespace perlin::ui {
         std::map<std::string, std::vector<SceneNode>> sections;
         size_t count = 0;
         SceneBounds drawn;
+        SceneTransform transform;
         float ox = 0, oy = 0;
         std::vector<std::pair<float, float>> origins;
     };
