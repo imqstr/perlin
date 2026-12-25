@@ -196,38 +196,40 @@ namespace perlin::gpu {
         sd.name = progName.c_str();
         if (format == conduit::shader_format::msl)
             sd.entry = "main0";
-        std::vector<uint8_t> vsCode = rp.vertex, fsCode = rp.fragment, gsCode = rp.geometry;
-        std::vector<uint8_t> tcCode = rp.tessControl, teCode = rp.tessEvaluation;
-
+        jshader::RhiProgram merged;
+        const jshader::RhiProgram* code = &rp;
         static const char* viaHlsl = std::getenv("JSHADER_VIA_HLSL");
         const bool d3d11Samplers =
             gpu.Api() == conduit::api::d3d11 || (viaHlsl && std::string(viaHlsl) == "11");
         if (format == conduit::shader_format::hlsl && d3d11Samplers) {
             const std::vector<SamplerBind> binds = ResolveAll(progName, rp.samplers);
-            for (std::vector<uint8_t>* code : {&vsCode, &fsCode, &gsCode, &tcCode, &teCode}) {
-                const std::string merged =
-                    MergeHlslSamplers(std::string(code->begin(), code->end()), binds, p->source.get());
-                code->assign(merged.begin(), merged.end());
+            merged = rp;
+            code = &merged;
+            for (std::vector<uint8_t>* stage : {&merged.vertex, &merged.fragment, &merged.geometry,
+                                                &merged.tessControl, &merged.tessEvaluation}) {
+                const std::string text =
+                    MergeHlslSamplers(std::string(stage->begin(), stage->end()), binds, p->source.get());
+                stage->assign(text.begin(), text.end());
             }
         }
         sd.stage = conduit::shader_stage::vertex;
-        sd.code = vsCode;
+        sd.code = code->vertex;
         p->vs = gpu.Dev().create_shader(sd);
         sd.stage = conduit::shader_stage::fragment;
-        sd.code = fsCode;
+        sd.code = code->fragment;
         p->fs = gpu.Dev().create_shader(sd);
         p->patchControlPoints = c.transform.patchControlPoints;
         if (p->patchControlPoints) {
             sd.stage = conduit::shader_stage::tessellation_control;
-            sd.code = tcCode;
+            sd.code = code->tessControl;
             p->tc = gpu.Dev().create_shader(sd);
             sd.stage = conduit::shader_stage::tessellation_evaluation;
-            sd.code = teCode;
+            sd.code = code->tessEvaluation;
             p->te = gpu.Dev().create_shader(sd);
         }
         if (c.transform.geometryEnabled) {
             sd.stage = conduit::shader_stage::geometry;
-            sd.code = gsCode;
+            sd.code = code->geometry;
             p->gs = gpu.Dev().create_shader(sd);
         }
         p->valid = p->vs && p->fs && (!p->patchControlPoints || (p->tc && p->te)) &&
@@ -352,29 +354,12 @@ namespace perlin::gpu {
         }
         auto it = pending.find(key);
         if (it == pending.end()) {
-            jshader::ExpandedSource vertex, fragment, control, evaluation, geometrySource;
+            std::shared_ptr<const jshader::ProgramSource> stages = source;
             if (vs) {
-                vertex = *vs;
-                fragment = *fs;
-            } else {
-                vertex = source->vertex;
-                fragment = source->fragment;
-                if (geometry)
-                    geometrySource = source->geometry;
-                if (tessellated) {
-                    control = source->tessControl;
-                    evaluation = source->tessEvaluation;
-                }
-            }
-            if (shadowResPatch > 0) {
-                PatchShadowResolution(vertex.text, shadowResPatch);
-                PatchShadowResolution(fragment.text, shadowResPatch);
-                if (geometry)
-                    PatchShadowResolution(geometrySource.text, shadowResPatch);
-                if (tessellated) {
-                    PatchShadowResolution(control.text, shadowResPatch);
-                    PatchShadowResolution(evaluation.text, shadowResPatch);
-                }
+                auto builtin = std::make_shared<jshader::ProgramSource>();
+                builtin->vertex = *vs;
+                builtin->fragment = *fs;
+                stages = std::move(builtin);
             }
             jshader::TransformOptions opts;
             opts.macros = instance->EngineMacros();
@@ -395,13 +380,13 @@ namespace perlin::gpu {
 
             opts.flipVertexY = !toBackbuffer;
             opts.flipFragCoordY = toBackbuffer;
-            PlaceholdersForUndeclaredImages(vertex.text);
-            PlaceholdersForUndeclaredImages(fragment.text);
+            PlaceholdersForUndeclaredImages(stages->vertex.text);
+            PlaceholdersForUndeclaredImages(stages->fragment.text);
             if (geometry)
-                PlaceholdersForUndeclaredImages(geometrySource.text);
+                PlaceholdersForUndeclaredImages(stages->geometry.text);
             if (tessellated) {
-                PlaceholdersForUndeclaredImages(control.text);
-                PlaceholdersForUndeclaredImages(evaluation.text);
+                PlaceholdersForUndeclaredImages(stages->tessControl.text);
+                PlaceholdersForUndeclaredImages(stages->tessEvaluation.text);
             }
             for (const auto& [imgName, slot] : imageSlotOf) {
                 opts.imageSlots[imgName] = slot;
@@ -424,10 +409,6 @@ namespace perlin::gpu {
             const jshader::DxbcCompiler dxbc = jshader::SystemDxbcCompiler();
             const jshader::DxbcCompiler dxil =
                 api == conduit::api::d3d12 ? jshader::SystemDxbcCompiler(true) : jshader::DxbcCompiler{};
-            const std::filesystem::path cacheFile = program_cache::PathFor(
-                vertex, fragment, opts, static_cast<int>(kindUsed), tessellated ? &control : nullptr,
-                tessellated ? &evaluation : nullptr, geometry ? &geometrySource : nullptr);
-
             std::map<std::string, std::string> viaKeys;
             static const char* viaHlslEnv = std::getenv("JSHADER_VIA_HLSL");
             const bool via = viaHlslEnv && gpu.Api() == conduit::api::vulkan;
@@ -458,14 +439,31 @@ namespace perlin::gpu {
                         b.kind == Kind::Atlas ? std::string("atlas")
                                               : std::to_string(ChooseSampler(b, source.get()));
             }
-            auto fut = pool.Submit([vertex = std::move(vertex), fragment = std::move(fragment),
-                                    control = std::move(control), evaluation = std::move(evaluation),
-                                    tessellated, geometrySource = std::move(geometrySource), geometry, opts,
-                                    kind = kindUsed, dxbc, dxil, cacheFile, via, viaKeys]() {
+            auto fut = pool.Submit([stages = std::move(stages), shadowResolution = shadowResPatch,
+                                    tessellated, geometry, opts = std::move(opts), kind = kindUsed, dxbc,
+                                    dxil, via, viaKeys]() {
                 auto c = std::make_shared<Converted>();
-                const bool canCache = vertex.ok && fragment.ok && (!geometry || geometrySource.ok) &&
-                                      (!tessellated || (control.ok && evaluation.ok));
-                if (auto cached = (via || !canCache) ? std::nullopt : program_cache::Load(cacheFile);
+                jshader::ProgramSource patched;
+                const jshader::ProgramSource* program = stages.get();
+                if (shadowResolution > 0) {
+                    patched = *stages;
+                    program = &patched;
+                    for (jshader::ExpandedSource* stage :
+                         {&patched.vertex, &patched.fragment, &patched.geometry, &patched.tessControl,
+                          &patched.tessEvaluation})
+                        PatchShadowResolution(stage->text, shadowResolution);
+                }
+                const jshader::ExpandedSource &vertex = program->vertex, &fragment = program->fragment;
+                const jshader::ExpandedSource* control = tessellated ? &program->tessControl : nullptr;
+                const jshader::ExpandedSource* evaluation = tessellated ? &program->tessEvaluation : nullptr;
+                const jshader::ExpandedSource* geometrySource = geometry ? &program->geometry : nullptr;
+                const bool canCache = !via && vertex.ok && fragment.ok && (!geometry || geometrySource->ok) &&
+                                      (!tessellated || (control->ok && evaluation->ok));
+                const std::filesystem::path cacheFile =
+                    canCache ? program_cache::PathFor(vertex, fragment, opts, static_cast<int>(kind), control,
+                                                      evaluation, geometrySource)
+                             : std::filesystem::path{};
+                if (auto cached = canCache ? program_cache::Load(cacheFile) : std::nullopt;
                     cached && (cached->patchControlPoints != 0) == tessellated &&
                     (!cached->geometry.empty()) == geometry) {
                     c->transform.uniforms = std::move(cached->uniforms);
@@ -491,9 +489,8 @@ namespace perlin::gpu {
                         std::fprintf(stderr, "[jshader] program loaded from the cache\n");
                     return c;
                 }
-                c->transform = jshader::TransformProgram(
-                    vertex, fragment, opts, tessellated ? &control : nullptr,
-                    tessellated ? &evaluation : nullptr, geometry ? &geometrySource : nullptr);
+                c->transform =
+                    jshader::TransformProgram(vertex, fragment, opts, control, evaluation, geometrySource);
                 if (!c->transform.ok()) {
                     c->error = c->transform.Error();
                     return c;
@@ -545,7 +542,7 @@ namespace perlin::gpu {
                 }
                 if (!c->ok) {
                     c->error = c->program.error;
-                } else if (!via && canCache) {
+                } else if (canCache) {
                     program_cache::Program save;
                     save.uniforms = c->transform.uniforms;
                     save.drawBuffers = c->transform.fragment.drawBuffers;

@@ -30,9 +30,9 @@ namespace perlin::gpu::program_cache {
         template <class T> void Put(std::string& out, const T& v) {
             out.append(reinterpret_cast<const char*>(&v), sizeof(T));
         }
-        void PutString(std::string& out, const std::string& s) {
+        template <class Bytes> void PutString(std::string& out, const Bytes& s) {
             Put<uint32_t>(out, static_cast<uint32_t>(s.size()));
-            out += s;
+            out.append(reinterpret_cast<const char*>(s.data()), s.size());
         }
         struct Reader {
             const std::string& data;
@@ -47,11 +47,12 @@ namespace perlin::gpu::program_cache {
                 std::memcpy(&value, data.data() + at - sizeof(T), sizeof(T));
                 return value;
             }
-            std::string Str() {
+            template <class Bytes = std::string> Bytes Str() {
                 const uint32_t size = Get<uint32_t>();
                 if (!Take(size))
                     return {};
-                return data.substr(at - size, size);
+                const auto end = data.begin() + static_cast<std::ptrdiff_t>(at);
+                return Bytes(end - size, end);
             }
             uint32_t Count(size_t minElementBytes) {
                 const uint32_t count = Get<uint32_t>();
@@ -162,12 +163,12 @@ namespace perlin::gpu::program_cache {
             PutString(out, d.type);
             PutString(out, d.imageFormat);
         }
-        PutString(out, std::string(c.vertex.begin(), c.vertex.end()));
-        PutString(out, std::string(c.fragment.begin(), c.fragment.end()));
+        PutString(out, c.vertex);
+        PutString(out, c.fragment);
         Put<uint32_t>(out, c.patchControlPoints);
-        PutString(out, std::string(c.tessControl.begin(), c.tessControl.end()));
-        PutString(out, std::string(c.tessEvaluation.begin(), c.tessEvaluation.end()));
-        PutString(out, std::string(c.geometry.begin(), c.geometry.end()));
+        PutString(out, c.tessControl);
+        PutString(out, c.tessEvaluation);
+        PutString(out, c.geometry);
         Put<uint32_t>(out, c.fullOutputs);
         const std::filesystem::path tmp =
             file.string() + "." + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) +
@@ -231,20 +232,20 @@ namespace perlin::gpu::program_cache {
             d.image = true;
             c.imageDecls.push_back(std::move(d));
         }
-        const std::string vs = r.Str(), fs = r.Str();
-        c.vertex.assign(vs.begin(), vs.end());
-        c.fragment.assign(fs.begin(), fs.end());
+        using Code = std::vector<uint8_t>;
+        c.vertex = r.Str<Code>();
+        c.fragment = r.Str<Code>();
         c.patchControlPoints = r.Get<uint32_t>();
-        const std::string tc = r.Str(), te = r.Str();
-        c.tessControl.assign(tc.begin(), tc.end());
-        c.tessEvaluation.assign(te.begin(), te.end());
-        const std::string gs = r.Str();
-        c.geometry.assign(gs.begin(), gs.end());
+        c.tessControl = r.Str<Code>();
+        c.tessEvaluation = r.Str<Code>();
+        c.geometry = r.Str<Code>();
         c.fullOutputs = r.Get<uint32_t>();
-        const bool tessValid = c.patchControlPoints == 3 && !tc.empty() && !te.empty();
-        const bool plainValid = c.patchControlPoints == 0 && tc.empty() && te.empty();
+        const bool tessValid =
+            c.patchControlPoints == 3 && !c.tessControl.empty() && !c.tessEvaluation.empty();
+        const bool plainValid =
+            c.patchControlPoints == 0 && c.tessControl.empty() && c.tessEvaluation.empty();
         if (!r.ok || r.at != data.size() || c.vertex.empty() || c.fragment.empty() ||
-            (!tessValid && !plainValid) || (tessValid && !gs.empty()))
+            (!tessValid && !plainValid) || (tessValid && !c.geometry.empty()))
             return std::nullopt;
         return c;
     }
