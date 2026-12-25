@@ -410,6 +410,10 @@ namespace perlin::gpu {
         void CreateStatic();
         bool CreateLayouts();
         bool CreateTargets(uint32_t w, uint32_t h);
+        uint32_t ColorMipCount(size_t index) const;
+        bool CreateColorTexture(size_t index, int slot);
+        conduit::texture_handle ColorTexture(size_t index);
+        std::array<bool, jshader::kMaxColorTex> ColorBuffersInUse() const;
         void DestroyTargets();
         void ReleaseAll();
         conduit::texture_handle MakeTexture(uint32_t w, uint32_t h, conduit::format format,

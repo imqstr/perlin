@@ -314,8 +314,7 @@ namespace perlin::gpu {
             [&](int index) -> conduit::texture_handle {
                 if (shadow)
                     return shadowColor[index];
-                const Buffer& buffer = bufs[static_cast<size_t>(index)];
-                return buffer.used ? buffer.tex[buffer.cur] : conduit::texture_handle{};
+                return ColorTexture(static_cast<size_t>(index));
             },
             colors);
         if (!ok) {

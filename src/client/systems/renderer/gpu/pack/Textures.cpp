@@ -479,6 +479,46 @@ namespace perlin::gpu {
             shadowUsed = true;
     }
 
+    uint32_t JavaPack::ColorMipCount(size_t index) const {
+        const jshader::BufferSetup& cfg = config.color[index];
+        return PackMipCount(bufs[index].w, bufs[index].h, cfg.mipmap,
+                            gpu.Caps().format_support(ToFormat(cfg.format)));
+    }
+
+    bool JavaPack::CreateColorTexture(size_t index, int slot) {
+        Buffer& b = bufs[index];
+        const auto usage = conduit::texture_usage::color_target | conduit::texture_usage::sampled |
+                           conduit::texture_usage::copy_src | conduit::texture_usage::copy_dst |
+                           (b.asImage ? conduit::texture_usage::storage : conduit::texture_usage{});
+        b.tex[slot] = MakeTexture(b.w, b.h, ToFormat(config.color[index].format), usage,
+                                  b.asImage ? "pack color (image)" : "pack color", ColorMipCount(index));
+        return static_cast<bool>(b.tex[slot]);
+    }
+
+    conduit::texture_handle JavaPack::ColorTexture(size_t index) {
+        Buffer& b = bufs[index];
+        if (b.used && !b.tex[b.cur] && CreateColorTexture(index, b.cur))
+            DeferClear({b.tex[b.cur], b.clearColor, b.w, b.h});
+        return b.used ? b.tex[b.cur] : conduit::texture_handle{};
+    }
+
+    // Packs name many buffers in shared code that none of their compiled programs uses.
+    std::array<bool, jshader::kMaxColorTex> JavaPack::ColorBuffersInUse() const {
+        std::array<bool, jshader::kMaxColorTex> inUse{};
+        inUse[0] = true;
+        for (const auto& [key, program] : programs) {
+            for (const SamplerBind& sampler : program->samplers)
+                if (sampler.kind == Kind::Color)
+                    inUse[static_cast<size_t>(sampler.index)] = true;
+            for (const int index : program->attachments)
+                if (index >= 0 && index < jshader::kMaxColorTex)
+                    inUse[static_cast<size_t>(index)] = true;
+        }
+        for (size_t i = 0; i < inUse.size(); ++i)
+            inUse[i] = bufs[i].used && (inUse[i] || bufs[i].needsAlternate || bufs[i].asImage);
+        return inUse;
+    }
+
     bool JavaPack::CreateTargets(uint32_t w, uint32_t h) {
         width = w;
         height = h;
@@ -553,8 +593,10 @@ namespace perlin::gpu {
         constexpr conduit::texture_usage kColor =
             conduit::texture_usage::color_target | conduit::texture_usage::sampled |
             conduit::texture_usage::copy_src | conduit::texture_usage::copy_dst;
+        const auto inUse = ColorBuffersInUse();
         for (int i = 0; i < jshader::kMaxColorTex; i++) {
-            Buffer& b = bufs[static_cast<size_t>(i)];
+            const auto index = static_cast<size_t>(i);
+            Buffer& b = bufs[index];
             if (!b.used)
                 continue;
             const jshader::BufferSetup& cfg = config.color[static_cast<size_t>(i)];
@@ -564,28 +606,18 @@ namespace perlin::gpu {
             b.h = cfg.fixedHeight > 0
                       ? static_cast<uint32_t>(cfg.fixedHeight)
                       : std::max(1u, static_cast<uint32_t>(static_cast<float>(h) * cfg.scaleY));
-            const auto format = ToFormat(cfg.format);
-            const uint32_t mips = PackMipCount(b.w, b.h, cfg.mipmap, gpu.Caps().format_support(format));
-            if (!mips) {
+            if (!ColorMipCount(index)) {
                 lastError = "colortex" + std::to_string(i) +
                             ": requested mipmap generation is unsupported for this format/backend";
                 return false;
             }
-            if (b.asImage) {
-                b.tex[0] = MakeTexture(b.w, b.h, format, kColor | conduit::texture_usage::storage,
-                                       "pack color (image)", mips);
-                if (!b.tex[0])
-                    return false;
-                b.tex[1] = b.tex[0];
-            } else {
-                const int copies = b.needsAlternate ? 2 : 1;
-                for (int slot = 0; slot < copies; ++slot) {
-                    b.tex[slot] = MakeTexture(b.w, b.h, format, kColor, "pack color", mips);
-                    if (!b.tex[slot])
-                        return false;
-                }
-            }
             b.cur = 0;
+            if (inUse[index] && !CreateColorTexture(index, 0))
+                return false;
+            if (b.asImage)
+                b.tex[1] = b.tex[0];
+            else if (b.needsAlternate && !CreateColorTexture(index, 1))
+                return false;
         }
         constexpr conduit::texture_usage kDepth =
             conduit::texture_usage::depth_target | conduit::texture_usage::sampled |

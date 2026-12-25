@@ -270,8 +270,12 @@ namespace perlin::gpu {
             int smp = ChooseSampler(s, p.source.get());
             switch (s.kind) {
             case Kind::Color: {
-                const Buffer& b = bufs[static_cast<size_t>(s.index)];
-                t = b.used ? b.tex[b.cur] : blackTex;
+                const auto index = static_cast<size_t>(s.index);
+                t = bufs[index].used ? ColorTexture(index) : blackTex;
+                if (!t) {
+                    lastError = "could not allocate colortex" + std::to_string(index);
+                    return {};
+                }
                 break;
             }
             case Kind::Depth:

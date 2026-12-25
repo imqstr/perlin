@@ -70,8 +70,7 @@ namespace perlin::gpu {
         for (size_t i = 0; i < source->colorMips.size(); ++i) {
             if (!source->colorMips[i])
                 continue;
-            const Buffer& b = bufs[i];
-            if (!b.used || !GeneratePackMips(list, b.tex[b.cur])) {
+            if (!GeneratePackMips(list, ColorTexture(i))) {
                 lastError = source->name + ": failed to generate colortex" + std::to_string(i) + " mipmaps";
                 return false;
             }
@@ -134,15 +133,9 @@ namespace perlin::gpu {
                 Buffer& b = bufs[static_cast<size_t>(idx)];
                 // Reflection can expose implicit MRT outputs beyond the pack's
                 // draw-buffer tag. Initialize an unexpected alternate on first use.
-                if (b.used && b.tex[0] && !b.tex[1] && !b.asImage) {
-                    const auto* desc = gpu.Dev().get_desc(b.tex[0]);
-                    if (!desc)
-                        return false;
-                    constexpr auto usage =
-                        conduit::texture_usage::color_target | conduit::texture_usage::sampled |
-                        conduit::texture_usage::copy_src | conduit::texture_usage::copy_dst;
-                    b.tex[1] = MakeTexture(b.w, b.h, desc->format, usage, "pack color alternate", desc->mips);
-                    if (!b.tex[1]) {
+                if (b.used && !b.tex[1] && !b.asImage) {
+                    if (!ColorTexture(static_cast<size_t>(idx)) ||
+                        !CreateColorTexture(static_cast<size_t>(idx), 1)) {
                         lastError = passName + ": failed to allocate alternate color target";
                         return false;
                     }
