@@ -179,7 +179,7 @@ namespace perlin {
             if (!r.Ok())
                 return Status::BadArguments;
             std::lock_guard lock(modHooks.mutex);
-            modHooks.hurtColor = {After(d.ticks), d};
+            modHooks.hurtColor = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
 #endif

@@ -112,7 +112,7 @@ namespace perlin::worldview {
         if (const auto hc = modHost.ActiveHurtColor()) {
             const uint32_t c = hc->color;
             const uint32_t ac = hc->armorColor;
-            entity::EntityRenderer::FrameIn::HurtColor out;
+            entity::EntityRenderer::FrameIn::HurtColorOverride out;
             out.rgba[0] = ((c >> 16) & 0xFF) / 255.0f;
             out.rgba[1] = ((c >> 8) & 0xFF) / 255.0f;
             out.rgba[2] = (c & 0xFF) / 255.0f;

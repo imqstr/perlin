@@ -84,14 +84,14 @@ namespace perlin::entity {
                 float yOffset = 0.0f;
             };
             std::optional<ItemPhysics> itemPhysics;
-            struct HurtColor {
+            struct HurtColorOverride {
                 float rgba[4] = {1.0f, 0.0f, 0.0f, 0.3f};
                 bool skin = true;
                 bool armor = true;
                 bool hasArmorColor = false;
                 float armorRgba[4] = {1.0f, 0.0f, 0.0f, 0.3f};
             };
-            std::optional<HurtColor> hurtColorOverride;
+            std::optional<HurtColorOverride> hurtColorOverride;
             ThreadPool* frameWorkers = nullptr;
             bool bedrockAnimations = false;
             bool damageTint = true;
