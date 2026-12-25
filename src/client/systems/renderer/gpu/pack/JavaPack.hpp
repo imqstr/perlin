@@ -476,6 +476,8 @@ namespace perlin::gpu {
         std::string MergeHlslSamplers(const std::string& src, const std::vector<SamplerBind>& binds,
                                       const jshader::ProgramSource* source) const;
         conduit::pipeline_handle PipelineFor(Program& p, const PipeState& state);
+        void RequestPassPipelines(const Output& out);
+        bool passPipelinesRequested = false;
         void AddFrameUniform(Program& p, const jshader::UniformDecl& decl);
         void EvaluateFrameUniforms();
         void FillDrawUniforms(Program& p, const jshader::PackDrawState& draw);

@@ -988,4 +988,57 @@ namespace perlin::gpu {
         return checked(h);
     }
 
+    // Every full screen pass runs in every frame. Asked for one by one, each would cost an abandoned frame.
+    void JavaPack::RequestPassPipelines(const Output& out) {
+        passPipelinesRequested = true;
+        const auto request = [&](const std::string& pass, bool toBackbuffer) {
+            const auto source = instance->Program(pass);
+            if (!instance->ProgramEnabled(pass) || !source || !source->fragment.ok ||
+                source->fragment.text.empty())
+                return;
+            Program* p = GetProgram(pass, toBackbuffer);
+            if (!p || p->attachments.size() > conduit::max_color_targets)
+                return;
+            PipeState st;
+            st.scene = false;
+            if (toBackbuffer) {
+                st.colors[0] = out.colorFormat;
+                st.colorCount = 1;
+            } else {
+                const bool shadowPass = jshader::ShadowComposite(pass);
+                for (const int index : p->attachments) {
+                    if (index < 0 || index >= (shadowPass ? 2 : jshader::kMaxColorTex))
+                        return;
+                    const auto* target = gpu.Dev().get_desc(
+                        shadowPass ? shadowColorAlt[index] : bufs[static_cast<size_t>(index)].tex[0]);
+                    if (!target)
+                        return;
+                    st.colors[st.colorCount++] = target->format;
+                }
+                if (!st.colorCount)
+                    return;
+            }
+            const jshader::ProgramConfig* pc = config.Find(pass);
+            if (pc && pc->blend.set && !pc->blend.off) {
+                st.blend = true;
+                st.src = GlFactor(pc->blend.src);
+                st.dst = GlFactor(pc->blend.dst);
+                st.srcA = GlFactor(pc->blend.srcA);
+                st.dstA = GlFactor(pc->blend.dstA);
+            }
+            PipelineFor(*p, st);
+        };
+        for (const char* chain : {"begin", "shadowcomp", "prepare", "deferred", "composite"}) {
+            if (jshader::ShadowComposite(chain) && !ShadowsEnabled())
+                continue;
+            for (const std::string& pass : instance->PassChain(chain))
+                request(pass, false);
+        }
+        if (instance->ProgramExists("final"))
+            request("final", true);
+        // The passes report what is still compiling themselves.
+        frameIncomplete = pipelinePending = false;
+        lastError.clear();
+    }
+
 }

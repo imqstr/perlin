@@ -53,7 +53,8 @@ namespace perlin::gpu {
 
     }
     void JavaPack::BuildFrame(const FrameParams& params, const Output& out) {
-        (void)out;
+        if (!passPipelinesRequested)
+            RequestPassPipelines(out);
         const std::string dimension = instance ? std::string(instance->DimensionToken()) : std::string();
         jshader::FrameTracker::Scene scene;
         scene.nether = dimension == "world-1";
