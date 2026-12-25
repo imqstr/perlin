@@ -4,6 +4,7 @@
 #include "client/services/account/JavaLogin.hpp"
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <chrono>
 #include <deque>
 
 using namespace perlin;
@@ -19,8 +20,14 @@ namespace perlin::auth {
     std::shared_ptr<TokenStore> TokenStore::Open(const std::string& p) {
         static std::map<std::string, std::shared_ptr<TokenStore>> stores;
         auto& store = stores[p];
-        if (!store)
-            store = std::make_shared<TokenStore>(p);
+        if (!store) {
+            struct Real : Clock {
+                int64_t NowNanos() const override {
+                    return std::chrono::system_clock::now().time_since_epoch() / std::chrono::nanoseconds(1);
+                }
+            };
+            store = std::make_shared<TokenStore>(p, Options{.clock = std::make_shared<Real>()});
+        }
         return store;
     }
     Snapshot TokenStore::Refresh() {
@@ -62,18 +69,25 @@ namespace perlin::http {
     }
 }
 namespace {
-    void Exchange(bool owned = true) {
+    constexpr const char* profileResponse =
+        R"({"id":"0123456789abcdef0123456789abcdef","name":"FixtureUser"})";
+    void ProfileRequest(int status = 200) {
+        requests.push_back({"api.minecraftservices.com", "/minecraft/profile", "GET", "",
+                            status == 200 ? profileResponse : "{}", status});
+    }
+    void Exchange(bool owned = true, bool lasting = false) {
         requests.push_back({"user.auth.xboxlive.com", "/user/authenticate", "POST", "t=fixture-msa",
                             R"({"Token":"fixture-xbl"})"});
         requests.push_back({"xsts.auth.xboxlive.com", "/xsts/authorize", "POST", "fixture-xbl",
                             R"({"Token":"fixture-xsts","DisplayClaims":{"xui":[{"uhs":"123"}]}})"});
         requests.push_back({"api.minecraftservices.com", "/authentication/login_with_xbox", "POST",
-                            "XBL3.0 x=123;fixture-xsts", R"({"access_token":"fixture-game-token"})"});
+                            "XBL3.0 x=123;fixture-xsts",
+                            lasting ? R"({"access_token":"fixture-game-token","expires_in":86400})"
+                                    : R"({"access_token":"fixture-game-token"})"});
         requests.push_back({"api.minecraftservices.com", "/entitlements/mcstore", "GET", "",
                             owned ? R"({"items":[{"name":"game_minecraft"}]})" : R"({"items":[]})"});
         if (owned)
-            requests.push_back({"api.minecraftservices.com", "/minecraft/profile", "GET", "",
-                                R"({"id":"0123456789abcdef0123456789abcdef","name":"FixtureUser"})"});
+            ProfileRequest();
     }
     static constexpr const char* tokenResponse =
         R"({"access_token":"fixture-msa","refresh_token":"fixture-refresh"})";
@@ -159,4 +173,47 @@ TEST(Java189Oauth, SignsInAndMigrates) {
     EXPECT_FALSE(unowned.Profile().Valid());
     EXPECT_THAT(error, testing::HasSubstr("entitlement"));
     EXPECT_TRUE(requests.empty());
+}
+
+TEST(Java189Oauth, KeepsTheSession) {
+    const auto store = auth::TokenStore::Open("java-session-fixture");
+    store->Publish([](auth::State& state) {
+        state.data.oauthClientId = java::kJavaAppId;
+        state.data.refreshToken = "fixture-refresh";
+    });
+    const auto signIn = [](std::string& error) {
+        services::JavaLogin login("java-session-fixture");
+        const bool ok = login.SignInSaved(error);
+        EXPECT_EQ(ok, login.Profile().Valid());
+        EXPECT_TRUE(requests.empty()) << "every expected request was made";
+        return ok;
+    };
+    const auto refresh = [] {
+        requests.push_back(
+            {"login.live.com", "/oauth20_token.srf", "POST", "refresh_token=fixture-refresh", tokenResponse});
+    };
+    std::string error;
+    refresh();
+    Exchange(true, true);
+    EXPECT_TRUE(signIn(error));
+
+    ProfileRequest();
+    EXPECT_TRUE(signIn(error)) << "the next join only asks for the profile";
+    ProfileRequest(429);
+    EXPECT_TRUE(signIn(error)) << "a refused profile does not stop the join";
+    EXPECT_TRUE(error.empty());
+
+    ProfileRequest(401);
+    refresh();
+    Exchange(true, true);
+    EXPECT_TRUE(signIn(error)) << "a session that ended early is replaced";
+
+    store->Publish([](auth::State& state) {
+        for (auto& [name, token] : state.data.xsts)
+            token.notAfter = 1;
+    });
+    refresh();
+    requests.push_back({"user.auth.xboxlive.com", "/user/authenticate", "POST", "", "{}", 429});
+    EXPECT_FALSE(signIn(error)) << "an old session is not used";
+    EXPECT_THAT(error, testing::HasSubstr("Wait a few minutes"));
 }

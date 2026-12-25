@@ -9,6 +9,8 @@
 #include <cctype>
 
 namespace {
+    // Mojang keeps a session for a day and refuses accounts that sign in for every join.
+    constexpr const char* kSession = "https://api.minecraftservices.com/";
     using perlin::json::Value;
     using perlin::http::Response;
     std::string Get(const Value& v, std::string_view k) {
@@ -44,6 +46,8 @@ namespace {
         if (r.status >= 200 && r.status < 300)
             return true;
         e = std::string(stage) + " failed (HTTP " + std::to_string(r.status) + ")";
+        if (r.status == 429)
+            e += ". There were too many sign-ins in a short time. Wait a few minutes, then try again.";
         if (r.status == 403 && std::string_view(stage) == "Minecraft login")
             e +=
                 ". Microsoft rejected this application for Minecraft services. Microsoft must authorize the Java sign-in application before login can succeed.";
@@ -89,10 +93,19 @@ namespace perlin::services {
         return DeviceLogin(prompt, error);
     }
     bool JavaLogin::SignInSaved(std::string& error) {
-        const auto saved = auth::TokenStore::Open(path)->Refresh();
+        const auto store = auth::TokenStore::Open(path);
+        const auto saved = store->Refresh();
         if (saved->data.refreshToken.empty() || saved->data.oauthClientId != java::kJavaAppId) {
             error = "Sign in again to update your saved Java login.";
             return false;
+        }
+        const auto session = saved->data.xsts.find(kSession);
+        if (session != saved->data.xsts.end() &&
+            session->second.notAfter - auth::policy::kMarginSec > store->ServerNow()) {
+            const auto resumed = LoadProfile(session->second, error);
+            if (resumed != ProfileResult::SignInAgain)
+                return resumed == ProfileResult::Loaded;
+            error.clear();
         }
         const auto& refresh = saved->data.refreshToken;
         auto r = OAuth(java::OAuthClient::Refresh(refresh));
@@ -240,9 +253,10 @@ namespace perlin::services {
             return false;
         if (!Parse(login, z) || Get(z, "access_token").empty())
             return fail("Minecraft login");
-        java::Profile p;
-        p.accessToken = Get(z, "access_token");
-        std::map<std::string, std::string> headers{{"Authorization", "Bearer " + p.accessToken}};
+        const auto store = auth::TokenStore::Open(path);
+        auth::Token session{.token = Get(z, "access_token")};
+        session.notAfter = store->ServerNow() + Number(z, "expires_in", 0);
+        const std::map<std::string, std::string> headers{{"Authorization", "Bearer " + session.token}};
         auto ent = http::Request("api.minecraftservices.com", 443, true, "GET", "/entitlements/mcstore", {},
                                  {}, headers);
         Value entitlements;
@@ -261,11 +275,36 @@ namespace perlin::services {
             error = "No Minecraft Java Edition entitlement was returned for this account.";
             return false;
         }
-        auto prof = http::Request("api.minecraftservices.com", 443, true, "GET", "/minecraft/profile", {}, {},
-                                  headers);
+        store->Publish([&](auth::State& state) {
+            state.data.xsts[kSession] = session;
+        });
+        return LoadProfile(session, error) == ProfileResult::Loaded;
+    }
+    JavaLogin::ProfileResult JavaLogin::LoadProfile(const auth::Token& session, std::string& error) {
+        const auto fail = [&](const char* stage) {
+            error = std::string(stage) + ": invalid or incomplete response";
+            return ProfileResult::Failed;
+        };
+        java::Profile p;
+        p.accessToken = session.token;
+        const auto prof = http::Request("api.minecraftservices.com", 443, true, "GET", "/minecraft/profile",
+                                        {}, {}, {{"Authorization", "Bearer " + session.token}});
         Value pr;
-        if (!Status(prof, "Minecraft Java profile", error))
-            return false;
+        if (!Status(prof, "Minecraft Java profile", error)) {
+            if (prof.status == 401)
+                return ProfileResult::SignInAgain;
+            // The session is still good. Only the skin and the capes are not known this time.
+            if (session.gtg.empty() || session.xid.empty())
+                return ProfileResult::Failed;
+            error.clear();
+            p.name = session.gtg;
+            p.uuid = session.xid;
+            p.textures.slim = java::DefaultSlim(p.uuid);
+            std::lock_guard lock(mutex);
+            capes.clear();
+            profile = std::move(p);
+            return ProfileResult::Loaded;
+        }
         if (!Parse(prof, pr))
             return fail("Minecraft Java profile");
         p.name = Get(pr, "name");
@@ -292,12 +331,17 @@ namespace perlin::services {
             }
         if (cancelled) {
             error = "Cancelled";
-            return false;
+            return ProfileResult::Failed;
         }
+        if (session.gtg != p.name || session.xid != p.uuid)
+            auth::TokenStore::Open(path)->Publish([&](auth::State& state) {
+                state.data.xsts[kSession].gtg = p.name;
+                state.data.xsts[kSession].xid = p.uuid;
+            });
         std::lock_guard lock(mutex);
         capes = std::move(ownedCapes);
         profile = std::move(p);
-        return true;
+        return ProfileResult::Loaded;
     }
 }
 

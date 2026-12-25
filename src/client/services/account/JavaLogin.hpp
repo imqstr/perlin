@@ -5,6 +5,9 @@
 #include <mutex>
 #include <vector>
 
+namespace perlin::auth {
+    struct Token;
+}
 namespace perlin::java {
     struct Profile {
         std::string name, uuid, accessToken;
@@ -70,6 +73,8 @@ namespace perlin::services {
 
     private:
         bool Exchange(const std::string& msa, std::string& error);
+        enum class ProfileResult { Loaded, SignInAgain, Failed };
+        ProfileResult LoadProfile(const auth::Token& session, std::string& error);
         bool DeviceLogin(const AccountService::Prompt& prompt, std::string& error);
         bool UseTokenResponse(const std::string& body, std::string& error);
         std::string path;
