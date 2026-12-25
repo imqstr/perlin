@@ -322,6 +322,15 @@ function(perlin_patch_ice_transport_source variable)
     set(${variable} "${code}" PARENT_SCOPE)
 endfunction()
 
+# A near server connects at once, and its certificate is compared with the description.
+function(perlin_patch_peer_connection_source variable)
+    set(code "${${variable}}")
+    perlin_replace_once(code "#include \"peerconnection.hpp\"" "#include \"rtc/peerconnection.hpp\"")
+    perlin_replace_once(code "	iceTransport->setRemoteDescription(description); // ICE transport might reject the description\n\n	impl()->processRemoteDescription(std::move(description));\n"
+        "	impl()->processRemoteDescription(description);\n	iceTransport->setRemoteDescription(description);\n")
+    set(${variable} "${code}" PARENT_SCOPE)
+endfunction()
+
 # `patch` is one of the functions above and gets the name of the variable that holds the source.
 function(perlin_write_peer_source source output patch)
     file(READ "${source}" code)
@@ -336,12 +345,13 @@ function(perlin_configure_peer)
     endif()
     get_target_property(root datachannel-static SOURCE_DIR)
     get_target_property(sources datachannel-static SOURCES)
-    foreach(change dtlstransport:perlin_patch_dtls_source certificate:perlin_patch_certificate_source
-                   icetransport:perlin_patch_ice_transport_source)
+    foreach(change impl/dtlstransport:perlin_patch_dtls_source impl/certificate:perlin_patch_certificate_source
+                   impl/icetransport:perlin_patch_ice_transport_source
+                   peerconnection:perlin_patch_peer_connection_source)
         string(REPLACE ":" ";" change "${change}")
         list(GET change 0 name)
         list(GET change 1 patch)
-        set(original "${root}/src/impl/${name}.cpp")
+        set(original "${root}/src/${name}.cpp")
         set(patched "${CMAKE_CURRENT_BINARY_DIR}/generated/peer/${name}.cpp")
         if(NOT original IN_LIST sources)
             message(FATAL_ERROR "Review the sources of this libdatachannel revision")
