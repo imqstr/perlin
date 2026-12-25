@@ -516,8 +516,8 @@ namespace perlin {
                     game.javaPlay.biomeIds[id] = local->second;
             }
         }
-        auto type = in.String();
-        auto key = in.String();
+        const auto type = java::v763::ReadName(in);
+        auto key = java::v763::ReadName(in);
         auto entry = game.javaPlay.dimensions.find(type);
         const bool known = entry != game.javaPlay.dimensions.end();
         if (!known)

@@ -193,7 +193,7 @@ namespace perlin {
         case 0x16: {
             const auto mode = in.Var();
             std::set<std::string> names;
-            if (mode > 2 || !modern::ReadNames(in, names))
+            if (mode > 2 || !modern::ReadStrings(in, names))
                 return false;
 
             if (mode == 2) {
@@ -209,7 +209,7 @@ namespace perlin {
         }
 
         case 0x17: {
-            const auto name = in.String();
+            const auto name = java::v763::ReadName(in);
             if (name == "minecraft:brand")
                 return game.javaPlay.plugins.Read("MC|Brand", in);
 
@@ -225,7 +225,7 @@ namespace perlin {
 
         case 0x33: {
             const auto window = in.U8();
-            auto recipe = in.String();
+            auto recipe = java::v763::ReadName(in);
             if (!in.ok)
                 return false;
 
@@ -262,7 +262,7 @@ namespace perlin {
         }
 
         case 0x44: {
-            auto tab = in.U8() ? in.String() : std::string{};
+            auto tab = in.U8() ? java::v763::ReadName(in) : std::string{};
             if (!in.ok || in.Remaining())
                 return false;
 

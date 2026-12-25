@@ -926,7 +926,7 @@ namespace {
         };
 
         packet.Raw(Bytes{10, 0, 0});
-        registry("minecraft:dimension_type", 3);
+        registry("dimension_type", 3);
         for (const int height : {256, 512}) {
             text("name", "example:hub");
             open("element");
@@ -934,14 +934,14 @@ namespace {
             number("height", height);
             packet.Raw(Bytes{0, 0});
         }
-        text("name", "minecraft:the_nether");
+        text("name", "the_nether");
         open("element");
         packet.Raw(Bytes{0, 0, 0});
 
         registry("minecraft:worldgen/biome", 2);
         text("name", "example:without_id");
         packet.U8(0);
-        text("name", "minecraft:plains");
+        text("name", "plains");
         number("id", 1);
         packet.Raw(Bytes{0, 0});
 

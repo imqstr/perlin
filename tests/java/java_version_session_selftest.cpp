@@ -140,6 +140,23 @@ TEST(JavaVersionSession, ProtocolRules) {
     EXPECT_FALSE(update.cursor);
 }
 
+TEST(JavaVersionSession, PlayerInventoryOfAnyLength1201) {
+    // A server of an older version has no slot for the second hand.
+    for (const uint32_t slots : {45, 46}) {
+        Writer packet;
+        packet.U8(0);
+        packet.Var(3);
+        packet.Var(slots);
+        for (uint32_t i = 0; i <= slots; ++i)
+            packet.U8(0);
+        auto in = In(packet);
+        WindowContents contents;
+        EXPECT_TRUE(protocol1201.readContents(in, contents));
+        EXPECT_EQ(contents.slots.size(), slots);
+        EXPECT_EQ(in.Remaining(), 0);
+    }
+}
+
 TEST(JavaVersionSession, CreatesA1201Session) {
     auto latest = sessions::Create(Version::Release1201);
     ASSERT_TRUE(latest) << "1.20.1 session";

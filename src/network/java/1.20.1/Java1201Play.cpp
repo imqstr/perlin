@@ -488,7 +488,7 @@ namespace perlin::java::v763 {
         } else if (type == "vibration") {
             burst.sprite = ParticleSprite::Vibration;
             VibrationTarget target;
-            const auto source = in.String();
+            const auto source = ReadName(in);
             if (source == "minecraft:block") {
                 const auto packed = in.U64();
                 target.position = {Signed(packed >> 38, 26) + 0.5, Signed(packed, 12) + 0.5,
@@ -534,8 +534,8 @@ namespace perlin::java::v763 {
         }
 
         bool ReadRecipe(Reader& in, Recipe& recipe) {
-            recipe.type = in.String();
-            recipe.id = in.String();
+            recipe.type = ReadName(in);
+            recipe.id = ReadName(in);
             if (recipe.type == "minecraft:crafting_shaped") {
                 recipe.width = in.Var();
                 recipe.height = in.Var();
@@ -877,7 +877,7 @@ namespace perlin::java::v763 {
         return true;
     }
 
-    bool ReadNames(Reader& in, std::set<std::string>& names) {
+    bool ReadStrings(Reader& in, std::set<std::string>& strings) {
         const auto count = in.Var();
         if (count > in.Remaining())
             return false;
@@ -889,7 +889,19 @@ namespace perlin::java::v763 {
         if (!in.ok)
             return false;
 
-        names = std::move(next);
+        strings = std::move(next);
+        return true;
+    }
+
+    bool ReadNames(Reader& in, std::set<std::string>& names) {
+        std::set<std::string> strings;
+        if (!ReadStrings(in, strings))
+            return false;
+
+        names.clear();
+        for (const auto& name : strings)
+            names.insert(FullName(name));
+
         return true;
     }
 
@@ -928,13 +940,13 @@ namespace perlin::java::v763 {
 
         Tags next;
         for (uint32_t i = 0; i < registries; ++i) {
-            auto& registry = next[in.String()];
+            auto& registry = next[ReadName(in)];
             const auto count = in.Var();
             if (count > in.Remaining() / 2)
                 return false;
 
             for (uint32_t j = 0; j < count; ++j) {
-                auto& values = registry[in.String()];
+                auto& values = registry[ReadName(in)];
                 const auto length = in.Var();
                 if (length > in.Remaining())
                     return false;
@@ -981,7 +993,7 @@ namespace perlin::java::v763 {
             }
 
             if (node.flags & 16)
-                node.suggestions = in.String();
+                node.suggestions = ReadName(in);
 
             return in.ok;
         }
@@ -1096,7 +1108,7 @@ namespace perlin::java::v763 {
     namespace {
         bool ReadAdvancement(Reader& in, Advancement& entry) {
             if (in.U8())
-                entry.parent = in.String();
+                entry.parent = ReadName(in);
 
             if (in.U8()) {
                 entry.title = ChatText(in.String());
@@ -1126,7 +1138,7 @@ namespace perlin::java::v763 {
             }
 
             std::set<std::string> criteria;
-            if (!ReadNames(in, criteria))
+            if (!ReadStrings(in, criteria))
                 return false;
 
             const auto groups = in.Var();
@@ -1243,7 +1255,7 @@ namespace perlin::java::v763 {
 
         std::map<std::string, Advancement> added;
         for (uint32_t i = 0; i < count; ++i) {
-            const auto id = in.String();
+            const auto id = ReadName(in);
             if (!ReadAdvancement(in, added[id]))
                 return false;
         }
@@ -1258,7 +1270,7 @@ namespace perlin::java::v763 {
 
         std::map<std::string, std::map<std::string, int64_t>> updates;
         for (uint32_t i = 0; i < changes; ++i) {
-            auto& progress = updates[in.String()];
+            auto& progress = updates[ReadName(in)];
             const auto criteria = in.Var();
             if (criteria > in.Remaining() / 2)
                 return false;

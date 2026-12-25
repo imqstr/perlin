@@ -15,7 +15,6 @@
 
 namespace perlin::java {
     namespace {
-        constexpr size_t kPlayerSlots1201 = 46;
         constexpr size_t kUnlimitedName = 32767 * 4;
 
         std::array<double, 3> FixedPosition(Reader& in) {
@@ -91,11 +90,8 @@ namespace perlin::java {
         bool ReadContents1201(Reader& in, WindowContents& out) {
             out.window = in.U8();
             out.revision = in.Var();
-            if (!ReadStacks(in, in.Var(), 1, v763::ReadItem, out.slots) ||
-                !v763::ReadItem(in, out.cursor.emplace()))
-                return false;
-
-            return out.window != 0 || out.slots.size() == kPlayerSlots1201;
+            return ReadStacks(in, in.Var(), 1, v763::ReadItem, out.slots) &&
+                   v763::ReadItem(in, out.cursor.emplace());
         }
 
         std::optional<WindowSpec> Window1201(std::string_view type, int slots) {

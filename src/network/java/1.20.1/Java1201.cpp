@@ -410,9 +410,24 @@ namespace perlin::java::v763 {
         return in.ok;
     }
 
+    std::string FullName(std::string name) {
+        if (name.empty() || name.contains(':'))
+            return name;
+
+        return "minecraft:" + name;
+    }
+
+    std::string ReadName(Reader& in) {
+        return FullName(in.String());
+    }
+
     static const json::Value* RegistryEntries(const json::Value& root, std::string_view key) {
-        const auto* registry = root.Find(key);
-        return registry ? registry->Find("value") : nullptr;
+        for (const auto& [name, registry] : root.ObjectOrEmpty()) {
+            if (FullName(name) == key)
+                return registry.Find("value");
+        }
+
+        return nullptr;
     }
 
     static std::optional<ChatType> ReadChatType(const json::Value& entry) {
@@ -461,7 +476,7 @@ namespace perlin::java::v763 {
             const auto* element = entry.Find("element");
             const auto* item = element ? element->Find(field) : nullptr;
             if (name && name->IsString() && item && item->IsString())
-                items.try_emplace(item->StringOrEmpty(), name->StringOrEmpty());
+                items.try_emplace(FullName(item->StringOrEmpty()), FullName(name->StringOrEmpty()));
         }
     }
 
@@ -526,15 +541,19 @@ namespace perlin::java::v763 {
         each("minecraft:dimension_type", [&](const json::Value& entry) {
             const auto* name = entry.Find("name");
             const auto* element = entry.Find("element");
-            if (name && name->IsString() && element)
-                dimensions.try_emplace(name->StringOrEmpty(), ReadDimension(name->StringOrEmpty(), *element));
+            if (!name || !name->IsString() || !element)
+                return;
+
+            auto full = FullName(name->StringOrEmpty());
+            const auto dimension = ReadDimension(full, *element);
+            dimensions.try_emplace(std::move(full), dimension);
         });
 
         each("minecraft:worldgen/biome", [&](const json::Value& entry) {
             const auto* name = entry.Find("name");
             const auto id = EntryId(entry, UINT16_MAX);
             if (name && name->IsString() && id)
-                biomes.try_emplace(uint16_t(*id), name->StringOrEmpty());
+                biomes.try_emplace(uint16_t(*id), FullName(name->StringOrEmpty()));
         });
 
         each("minecraft:chat_type", [&](const json::Value& entry) {

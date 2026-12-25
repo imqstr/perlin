@@ -192,6 +192,7 @@ namespace perlin::java::v763 {
     float MiningProgress(uint16_t state, const Tags& tags, const physics::java189::MiningConditions& input);
     bool ReadParticle(Reader& in, ParticleBurst& burst, uint32_t& blockState);
     bool ReadStatistics(Reader& in, std::map<std::string, int32_t>& stats);
+    bool ReadStrings(Reader& in, std::set<std::string>& strings);
     bool ReadNames(Reader& in, std::set<std::string>& names);
     std::string_view BlockType(uint32_t id);
     std::string_view ParticleName(uint32_t id);

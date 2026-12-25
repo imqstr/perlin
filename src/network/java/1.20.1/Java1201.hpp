@@ -124,6 +124,9 @@ namespace perlin::java::v763 {
     uint64_t Position(int x, int y, int z);
     int Signed(uint64_t n, int bits);
     uint64_t VarLong(Reader& in);
+    // Servers may leave "minecraft:" out of the names of the game.
+    std::string FullName(std::string name);
+    std::string ReadName(Reader& in);
 
     struct Dimension {
         int bottom = 0, sections = 0;
