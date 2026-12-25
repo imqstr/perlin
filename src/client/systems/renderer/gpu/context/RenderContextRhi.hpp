@@ -999,6 +999,7 @@ namespace perlin {
             return jpack && jpackReady;
         }
         bool AttachJavaPack();
+        gpu::JavaPack::Config JavaPackConfig() const;
         bool ResolvePrograms();
         std::array<int, static_cast<size_t>(Program::Count)> programIds{};
         std::array<bool, static_cast<size_t>(Program::Count)> builtinPrograms{};

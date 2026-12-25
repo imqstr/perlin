@@ -729,6 +729,46 @@ TEST_F(GpuContextTest, JavaPack) {
     }
 }
 
+TEST_F(GpuContextTest, JavaPackDrawsInEveryDimension) {
+    const std::filesystem::path root = WriteSyntheticPack();
+    ctx.SetBlockNameLookup([](uint16_t) {
+        return std::string("stone");
+    });
+    std::string why;
+    if (!ctx.SetJavaShaderPack(root.string(), {}, why))
+        GTEST_SKIP() << "java pack: " << why;
+    Tessellator ground;
+    ground.Begin();
+    ground.EnterSection(0);
+    const float corners[4][3] = {{-2, 0, -2}, {2, 0, -2}, {2, 0, 2}, {-2, 0, 2}};
+    const float white[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
+    const float uv[4][2] = {{0, 0}, {0.01f, 0}, {0.01f, 0.01f}, {0, 0.01f}};
+    ground.AddQuad(corners, white, uv, false, 15.0f, 15.0f);
+    ground.End();
+    const FrameParams frame = MakeFrame({0, 3, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96);
+    uint64_t version = 0;
+    for (const char* dimension : {"world0", "world-1", "world1", "world0"}) {
+        SCOPED_TRACE(dimension);
+        ctx.SetJavaShaderPackDimension(dimension);
+        ctx.ClearChunkMeshes();
+        ctx.UpdateChunkMesh(0, 0, ground, ++version);
+        ASSERT_TRUE(ctx.JavaShaderPackActive());
+        ASSERT_TRUE(ctx.JavaShaderPackInstance()) << "the options stay readable while the pack loads";
+        for (int i = 0; i < 400 && !ctx.JavaPackReady(); i++) {
+            Frame(ctx, frame, rgba, w, h);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        ASSERT_TRUE(ctx.JavaPackReady()) << ctx.JavaShaderPackError();
+        for (int i = 0; i < 3; i++)
+            ASSERT_TRUE(Frame(ctx, frame, rgba, w, h));
+        const Pixel middle = At(rgba, w, w / 2, h / 2);
+        EXPECT_GT(middle.g, 150) << "the passes and the block atlas are in use";
+        EXPECT_LT(middle.r, 90);
+        EXPECT_LT(middle.b, 90);
+    }
+    ctx.ClearJavaShaderPack();
+}
+
 TEST_F(GpuContextTest, RealJavaPack) {
     const char* packPath = std::getenv("PERLIN_TEST_PACK");
     if (!packPath)

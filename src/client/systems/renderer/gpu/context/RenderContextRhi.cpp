@@ -894,18 +894,8 @@ namespace perlin {
             UploadLightmap(lightmapSaved);
         if (hadPack && !jpackPath.empty()) {
             auto pack = std::make_unique<gpu::JavaPack>(gpu, meshes);
-            gpu::JavaPack::Config config;
-            config.path = jpackPath;
-            for (const auto& kv : jpackOptions)
-                config.options[kv.first] = kv.second;
-            config.dimension = jpackDimension;
-            config.blockName = blockNames;
-            config.blockEmission = blockEmission;
-            config.shadowResolutionLimit = PackShadowLimit();
-            config.shadowInterval = PackShadowInterval();
-            config.shadowCache = !PERLIN_ENV("PERLIN_PACK_NO_SHADOW_CACHE");
             std::string why;
-            if (pack->Load(config, why)) {
+            if (pack->Load(JavaPackConfig(), why)) {
                 pack->SetAtlas(atlasSource.data(), tileSize, atlasTiles);
                 {
                     std::unique_lock jpackLock(jpackMutex);

@@ -50,7 +50,7 @@ namespace perlin::gpu {
     class JavaPack {
     public:
         const std::shared_ptr<jshader::ShaderPackInstance>& Instance() const {
-            return instance;
+            return loading.valid() ? previousInstance : instance;
         }
         bool VanillaClouds() const {
             return config.clouds != "off";
@@ -98,7 +98,8 @@ namespace perlin::gpu {
             return pipelinePending;
         }
 
-        void SetDimension(const std::string& folder);
+        // Takes what does not depend on the dimension. The rest loads on the workers and WarmUp finishes it.
+        void LoadDimension(const Config& config, JavaPack& previous);
         void SetAtlas(const uint8_t* rgba, int tilePx, int tiles);
         bool AppendTiles(const uint8_t* rgba, int tilePx, int first, int tiles);
         void UpdateTile(int tile, const uint8_t* rgba, const uint64_t* animationKey = nullptr);
@@ -391,17 +392,31 @@ namespace perlin::gpu {
         class Pool {
         public:
             void Start(int n);
-            ~Pool();
+            void Stop() {
+                workers.reset();
+            }
+            void DropWaitingJobs();
             std::shared_future<std::shared_ptr<Converted>>
             Submit(std::function<std::shared_ptr<Converted>()> fn);
 
         private:
-            void Loop();
-            std::vector<std::thread> threads;
-            std::deque<std::function<void()>> jobs;
-            std::mutex m;
-            std::condition_variable cv;
-            bool quit = false;
+            struct Workers {
+                ~Workers();
+                void Loop();
+                std::vector<std::thread> threads;
+                std::deque<std::function<void()>> jobs;
+                std::mutex m;
+                std::condition_variable cv;
+                bool quit = false;
+            };
+            std::unique_ptr<Workers> workers;
+        };
+        // The files that CreateStatic reads.
+        struct StaticFiles {
+            int noiseResolution = 0;
+            std::string noise;
+            std::vector<jshader::CustomTexture> textures;
+            bool operator==(const StaticFiles&) const = default;
         };
 
         std::vector<std::string> ExtraFeatures() const;
@@ -415,6 +430,8 @@ namespace perlin::gpu {
         conduit::texture_handle ColorTexture(size_t index);
         std::array<bool, jshader::kMaxColorTex> ColorBuffersInUse() const;
         void DestroyTargets();
+        void DestroyPrograms();
+        void DestroyStatic();
         void ReleaseAll();
         conduit::texture_handle MakeTexture(uint32_t w, uint32_t h, conduit::format format,
                                             conduit::texture_usage usage, const char* name,
@@ -518,7 +535,11 @@ namespace perlin::gpu {
         conduit::texture_handle LoadRawTexture(const jshader::CustomTexture& ct, conduit::texture_dim& dim);
         int SamplerForPackTexture(const std::string& file);
         bool Fail(std::string& error, std::string message);
+        void UseWorld(const Config& cfg);
         bool OpenInstance(const Config& cfg, std::string& error);
+        // Reads the pack without touching the graphics card.
+        bool ReadPack(const Config& cfg, std::string& error);
+        bool FinishLoading();
         void ResetShadowState(const Config& cfg);
         void RegisterConfiguredImages();
         bool EnsurePlaceholderImage(const std::string& name, const std::string& type,
@@ -563,7 +584,7 @@ namespace perlin::gpu {
 
         Gpu& gpu;
         ChunkMeshStore& meshes;
-        std::shared_ptr<jshader::ShaderPackInstance> instance;
+        std::shared_ptr<jshader::ShaderPackInstance> instance, previousInstance;
         jshader::PipelineConfig config;
         int shadowResPatch = 0;
         int prepassState = -1;
@@ -606,6 +627,9 @@ namespace perlin::gpu {
 
         Pool pool;
         std::unordered_map<std::string, std::shared_future<std::shared_ptr<Converted>>> pending;
+        std::shared_future<std::shared_ptr<Converted>> loading;
+        StaticFiles staticFiles;
+        bool handedOver = false;
         std::unordered_map<std::string, std::unique_ptr<Program>> programs;
         std::set<std::string> loggedMissing;
         struct PipeKey {
@@ -655,7 +679,7 @@ namespace perlin::gpu {
         PackMesh skyDome;
         conduit::texture_handle textureOverride, skySunTex, skyMoonTex, skyEndTex;
 
-        bool noSkyLight = false;
+        bool noSkyLight = false, separateAo = false, oldLighting = false;
         bool overrideRepeat = false;
         bool resolvingFullscreen = false;
         PackMipValidity mipValidity;

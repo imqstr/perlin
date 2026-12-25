@@ -68,6 +68,7 @@ namespace perlin::jshader {
         int dims = 2;
         int width = 1, height = 1, depth = 1;
         std::string internalFormat, pixelFormat, pixelType;
+        bool operator==(const CustomTexture&) const = default;
     };
 
     struct CustomImage {

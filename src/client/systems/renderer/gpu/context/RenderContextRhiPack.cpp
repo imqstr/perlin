@@ -64,6 +64,19 @@ namespace perlin {
         return true;
     }
 
+    gpu::JavaPack::Config RenderContext_rhi::JavaPackConfig() const {
+        gpu::JavaPack::Config config;
+        config.path = jpackPath;
+        config.options = jpackOptions;
+        config.dimension = jpackDimension;
+        config.blockName = blockNames;
+        config.blockEmission = blockEmission;
+        config.shadowResolutionLimit = PackShadowLimit();
+        config.shadowInterval = PackShadowInterval();
+        config.shadowCache = !PERLIN_ENV("PERLIN_PACK_NO_SHADOW_CACHE");
+        return config;
+    }
+
     bool RenderContext_rhi::SetJavaShaderPack(const std::string& path,
                                               const std::map<std::string, std::string>& options,
                                               std::string& error) {
@@ -84,17 +97,7 @@ namespace perlin {
         jpackOptions = options;
         jpackError.clear();
         auto pack = std::make_unique<gpu::JavaPack>(gpu, meshes);
-        gpu::JavaPack::Config config;
-        config.path = path;
-        for (const auto& kv : options)
-            config.options[kv.first] = kv.second;
-        config.dimension = jpackDimension;
-        config.blockName = blockNames;
-        config.blockEmission = blockEmission;
-        config.shadowResolutionLimit = PackShadowLimit();
-        config.shadowInterval = PackShadowInterval();
-        config.shadowCache = !PERLIN_ENV("PERLIN_PACK_NO_SHADOW_CACHE");
-        if (!pack->Load(config, error)) {
+        if (!pack->Load(JavaPackConfig(), error)) {
             jpackError = error;
             jpackPath.clear();
             return false;
@@ -221,14 +224,16 @@ namespace perlin {
         if (folder == jpackDimension)
             return;
         jpackDimension = folder;
-        if (jpack && !jpackPath.empty()) {
-
-            std::string error;
-            const std::string path = jpackPath;
-            const auto options = jpackOptions;
-            if (!SetJavaShaderPack(path, options, error))
-                Log("javapack", "{}", error);
-        }
+        if (!jpack || jpackPath.empty())
+            return;
+        InvalidatePresentedHistory();
+        jpackError.clear();
+        jpackGathered = false;
+        auto pack = std::make_unique<gpu::JavaPack>(gpu, meshes);
+        std::unique_lock jpackLock(jpackMutex);
+        pack->LoadDimension(JavaPackConfig(), *jpack);
+        jpack = std::move(pack);
+        AttachJavaPack();
     }
 
     std::vector<JavaPackOption> RenderContext_rhi::JavaShaderPackOptions() const {

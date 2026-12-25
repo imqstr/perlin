@@ -635,6 +635,12 @@ namespace perlin::gpu {
     }
 
     int JavaPack::WarmUp() {
+        if (loading.valid()) {
+            if (loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return 1;
+            if (!FinishLoading())
+                return 0;
+        }
 
         struct Want {
             const char* name;

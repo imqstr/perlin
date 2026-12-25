@@ -105,13 +105,20 @@ namespace perlin::gpu {
 
     }
     void JavaPack::Pool::Start(int n) {
+        workers = std::make_unique<Workers>();
         for (int i = 0; i < std::max(1, n); i++)
-            threads.emplace_back([this] {
-                Loop();
+            workers->threads.emplace_back([started = workers.get()] {
+                started->Loop();
             });
     }
 
-    JavaPack::Pool::~Pool() {
+    void JavaPack::Pool::DropWaitingJobs() {
+        std::deque<std::function<void()>> dropped;
+        std::lock_guard<std::mutex> lock(workers->m);
+        dropped.swap(workers->jobs);
+    }
+
+    JavaPack::Pool::Workers::~Workers() {
         {
             std::lock_guard<std::mutex> lock(m);
             quit = true;
@@ -126,16 +133,16 @@ namespace perlin::gpu {
         auto task = std::make_shared<std::packaged_task<std::shared_ptr<Converted>()>>(std::move(fn));
         auto fut = task->get_future().share();
         {
-            std::lock_guard<std::mutex> lock(m);
-            jobs.emplace_back([task] {
+            std::lock_guard<std::mutex> lock(workers->m);
+            workers->jobs.emplace_back([task] {
                 (*task)();
             });
         }
-        cv.notify_one();
+        workers->cv.notify_one();
         return fut;
     }
 
-    void JavaPack::Pool::Loop() {
+    void JavaPack::Pool::Workers::Loop() {
         LowerThreadPriority();
         for (;;) {
             std::function<void()> job;
@@ -170,14 +177,13 @@ namespace perlin::gpu {
     }
 
     JavaPack::~JavaPack() {
-        ReleaseAll();
+        pool.Stop();
+        if (!handedOver)
+            ReleaseAll();
     }
 
-    void JavaPack::ReleaseAll() {
+    void JavaPack::DestroyPrograms() {
         conduit::device& dev = gpu.Dev();
-        if (gpu.Api() != conduit::api::webgpu)
-            dev.wait_idle();
-        DestroyTargets();
         if (timing.queries)
             dev.destroy(timing.queries);
         for (conduit::buffer_handle b : timing.readback)
@@ -206,10 +212,25 @@ namespace perlin::gpu {
                 dev.destroy(kv.second);
         pipelines.clear();
         recentPipelines.clear();
-        for (auto& kv : groups)
-            dev.destroy(kv.second);
-        groups.clear();
-        recentGroups.clear();
+    }
+
+    void JavaPack::DestroyStatic() {
+        for (conduit::texture_handle t : owned)
+            gpu.DestroyTexture(t);
+        owned.clear();
+        staticTextures.clear();
+        white = flatNormal = blackTex = noise = {};
+        customTextures.clear();
+        customTypedKeys.clear();
+        customAtlasKeys.clear();
+    }
+
+    void JavaPack::ReleaseAll() {
+        conduit::device& dev = gpu.Dev();
+        if (gpu.Api() != conduit::api::webgpu)
+            dev.wait_idle();
+        DestroyTargets();
+        DestroyPrograms();
         for (conduit::sampler_handle& s : samplers)
             if (s) {
                 dev.destroy(s);
@@ -235,17 +256,10 @@ namespace perlin::gpu {
             dev.destroy(quad);
             quad = {};
         }
-        for (conduit::texture_handle t : owned)
-            gpu.DestroyTexture(t);
-        owned.clear();
-        staticTextures.clear();
+        DestroyStatic();
         if (atlas)
             gpu.DestroyTexture(atlas);
         atlas = {};
-        white = flatNormal = blackTex = noise = {};
-        customTextures.clear();
-        customTypedKeys.clear();
-        customAtlasKeys.clear();
     }
 
     conduit::texture_handle JavaPack::MakeTexture(uint32_t w, uint32_t h, conduit::format format,
@@ -434,13 +448,17 @@ namespace perlin::gpu {
         return false;
     }
 
+    void JavaPack::UseWorld(const Config& cfg) {
+        path = cfg.path;
+        blockName = cfg.blockName;
+        blockEmission = cfg.blockEmission;
+        noSkyLight = cfg.dimension != "world0";
+    }
+
     bool JavaPack::OpenInstance(const Config& cfg, std::string& error) {
         auto source = jshader::OpenPack(cfg.path);
         if (!source)
             return Fail(error, "could not open shader pack '" + cfg.path + "'");
-        path = cfg.path;
-        blockName = cfg.blockName;
-        blockEmission = cfg.blockEmission;
         jshader::EngineEnvironment env;
         const conduit::adapter_info& adapter = gpu.Dev().caps().adapter;
         env.renderer = adapter.name;
@@ -580,7 +598,7 @@ namespace perlin::gpu {
         }
     }
 
-    bool JavaPack::Load(const Config& cfg, std::string& error) {
+    bool JavaPack::ReadPack(const Config& cfg, std::string& error) {
         alphaCache.clear();
         const conduit::api api = gpu.Api();
         if (!SupportedBackend(api))
@@ -595,7 +613,6 @@ namespace perlin::gpu {
             return false;
         timer.Lap("opened");
         instance->SetDimension(cfg.dimension);
-        noSkyLight = cfg.dimension != "world0";
         name = instance->Name().empty() ? cfg.path : instance->Name();
         config = jshader::ParsePipelineConfig(*instance);
         bool deferred = false;
@@ -687,18 +704,110 @@ namespace perlin::gpu {
                 if (instance->ProgramEnabled(program))
                     return Fail(error, "WebGPU Java shader setup stages are not supported yet");
         }
-        pool.Start(api == conduit::api::webgpu ? std::min(2, WorkerCount()) : WorkerCount());
-        if (!CreateLayouts())
-            return Fail(error, "could not create the shader pack's bind layouts");
-        timer.Lap("layouts");
         ScanUsage();
         if (api == conduit::api::webgpu && !images.empty())
             return Fail(error, "WebGPU Java shaders do not support storage images yet");
         timer.Lap("scanned");
+        return true;
+    }
+
+    bool JavaPack::Load(const Config& cfg, std::string& error) {
+        UseWorld(cfg);
+        if (!ReadPack(cfg, error))
+            return false;
+        const LoadTimer timer;
+        separateAo = config.separateAo;
+        oldLighting = config.oldLighting;
+        pool.Start(gpu.Api() == conduit::api::webgpu ? std::min(2, WorkerCount()) : WorkerCount());
+        if (!CreateLayouts())
+            return Fail(error, "could not create the shader pack's bind layouts");
+        timer.Lap("layouts");
         CreateStatic();
+        staticFiles = {config.noiseTextureResolution, config.noiseTexture, config.textures};
         timer.Lap("static");
         BuildBlockMap();
         timer.Lap("blocks");
+        return true;
+    }
+
+    void JavaPack::LoadDimension(const Config& cfg, JavaPack& previous) {
+        previous.pool.DropWaitingJobs();
+        if (previous.loading.valid())
+            previous.loading.wait();
+        if (gpu.Api() != conduit::api::webgpu) {
+            const uint64_t pixels = uint64_t{previous.width} * previous.height;
+            if (!PackDirectSampling(gpu.Api()) ||
+                !CanOverlapPackResize(gpu.Dev().query_memory_budget(), pixels, pixels))
+                gpu.Dev().wait_idle();
+        }
+        previous.DestroyTargets();
+        previous.DestroyPrograms();
+        previous.handedOver = true;
+
+        UseWorld(cfg);
+        previousInstance = previous.Instance();
+        separateAo = previous.separateAo;
+        oldLighting = previous.oldLighting;
+        pool = std::move(previous.pool);
+
+        textureLayout = previous.textureLayout;
+        imageLayout = previous.imageLayout;
+        bufferLayout = previous.bufferLayout;
+        pipelineLayout = previous.pipelineLayout;
+        samplers = previous.samplers;
+        quad = previous.quad;
+        skyStatic = previous.skyStatic;
+        starVertexCount = previous.starVertexCount;
+
+        // Without its targets a pack owns only its static textures.
+        owned = std::move(previous.owned);
+        staticFiles = std::move(previous.staticFiles);
+        staticTextures = std::move(previous.staticTextures);
+        white = previous.white;
+        flatNormal = previous.flatNormal;
+        blackTex = previous.blackTex;
+        noise = previous.noise;
+        noiseSampler = previous.noiseSampler;
+        customTextures = std::move(previous.customTextures);
+        customTypedKeys = std::move(previous.customTypedKeys);
+        customAtlasKeys = std::move(previous.customAtlasKeys);
+
+        atlas = previous.atlas;
+        atlasTilePx = previous.atlasTilePx;
+        atlasTiles = previous.atlasTiles;
+        atlasCapacity = previous.atlasCapacity;
+        atlasWidth = previous.atlasWidth;
+        atlasLevels = previous.atlasLevels;
+        gridCols = previous.gridCols;
+        gridRows = previous.gridRows;
+
+        blockMatcher = std::move(previous.blockMatcher);
+        entityIdMap = std::move(previous.entityIdMap);
+        itemIdMap = std::move(previous.itemIdMap);
+        std::ranges::copy(previous.fluidIds, fluidIds);
+        paletteMap.Reset();
+
+        loading = pool.Submit([this, cfg] {
+            auto result = std::make_shared<Converted>();
+            result->ok = ReadPack(cfg, result->error);
+            return result;
+        });
+    }
+
+    bool JavaPack::FinishLoading() {
+        const bool read = loading.get()->ok;
+        loading = {};
+        if (!instance)
+            instance = previousInstance;
+        previousInstance.reset();
+        if (!read)
+            return false;
+        const StaticFiles files{config.noiseTextureResolution, config.noiseTexture, config.textures};
+        if (files != staticFiles) {
+            DestroyStatic();
+            CreateStatic();
+            staticFiles = files;
+        }
         return true;
     }
 

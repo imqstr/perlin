@@ -80,12 +80,6 @@ namespace perlin::gpu {
         }
     }
 
-    void JavaPack::SetDimension(const std::string& folder) {
-        if (instance && instance->DimensionToken() != folder)
-            instance->SetDimension(folder);
-        noSkyLight = folder != "world0";
-    }
-
     void JavaPack::BuildBlockMap() {
         blockMatcher = {};
         blockIdCache.clear();
@@ -327,8 +321,8 @@ namespace perlin::gpu {
             context.gridCols = gridCols;
             context.gridRows = gridRows;
         }
-        context.separateAo = config.separateAo;
-        context.oldLighting = config.oldLighting;
+        context.separateAo = separateAo;
+        context.oldLighting = oldLighting;
         context.noSkyLight = noSkyLight;
         static const bool dropIds = std::getenv("JSHADER_NOIDS") != nullptr;
         context.dropBlockIds = dropIds;
