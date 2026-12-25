@@ -13,8 +13,6 @@
 namespace {
     using namespace perlin::gpu;
     TEST(PackFrameWork, DepthAndClearPolicy) {
-        for (unsigned mask = 0; mask < 16; ++mask)
-            EXPECT_EQ(PackDeferClear(mask & 1, mask & 2, mask & 4, mask & 8), (mask == 3));
         for (unsigned mask = 0; mask < 32; ++mask)
             EXPECT_EQ(PackShareShadowDepth(mask & 1, mask & 2, mask & 4, mask & 8, mask & 16),
                       (mask == 1 || mask == 25));

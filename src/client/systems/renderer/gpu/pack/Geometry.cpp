@@ -326,8 +326,7 @@ namespace perlin::gpu {
     }
 
     void JavaPack::BeginPass(conduit::command_list& list, const std::vector<conduit::texture_handle>& colors,
-                             conduit::texture_handle depthTex, uint32_t w, uint32_t h, bool clearDepth,
-                             const std::vector<std::array<float, 4>>* clears, const char* passName,
+                             conduit::texture_handle depthTex, uint32_t w, uint32_t h, const char* passName,
                              bool overwrite, DepthAccess access) {
         passSerial++;
         conduit::rendering_desc rd;
@@ -338,25 +337,28 @@ namespace perlin::gpu {
             mipValidity.written(colors[i]);
             transitions[transitionCount++] = {colors[i], conduit::state::color_target};
             rd.colors[i].texture = colors[i];
-            const bool clear = clears && i < clears->size() && (*clears)[i][0] > -1e20f;
-            rd.colors[i].load = clear       ? conduit::load_op::clear
-                                : overwrite ? conduit::load_op::dont_care
-                                            : conduit::load_op::load;
+            const auto clear = pendingClears.take(colors[i]);
+            rd.colors[i].load = overwrite ? conduit::load_op::dont_care
+                                : clear   ? conduit::load_op::clear
+                                          : conduit::load_op::load;
             rd.colors[i].store = conduit::store_op::store;
             if (clear)
-                rd.colors[i].clear = (*clears)[i];
+                rd.colors[i].clear = clear->color;
         }
         if (depthTex) {
-            rd.depth.read_only = !clearDepth && access == DepthAccess::ReadOnly;
-            if (!rd.depth.read_only)
+            rd.depth.read_only = access == DepthAccess::ReadOnly;
+            if (rd.depth.read_only)
+                SettleClear(list, depthTex);
+            else
                 mipValidity.written(depthTex);
             transitions[transitionCount++] = {depthTex, rd.depth.read_only
                                                             ? conduit::state::depth_read_sampled
                                                             : conduit::state::depth_write};
+            const auto clear = rd.depth.read_only ? std::optional<PackClear>() : pendingClears.take(depthTex);
             rd.depth.texture = depthTex;
-            rd.depth.load = clearDepth                         ? conduit::load_op::clear
-                            : access == DepthAccess::Overwrite ? conduit::load_op::dont_care
-                                                               : conduit::load_op::load;
+            rd.depth.load = access == DepthAccess::Overwrite ? conduit::load_op::dont_care
+                            : clear                          ? conduit::load_op::clear
+                                                             : conduit::load_op::load;
             rd.depth.store = conduit::store_op::store;
             rd.depth.clear_depth = 1.0f;
         }
@@ -372,6 +374,17 @@ namespace perlin::gpu {
         list.set_scissor({0, 0, w, h});
     }
 
+    void JavaPack::DeferClear(const PackClear& clear) {
+        pendingClears.add(clear);
+        if (pendingClears.contains(clear.texture))
+            mipValidity.written(clear.texture);
+    }
+
+    void JavaPack::SettleClear(conduit::command_list& list, conduit::texture_handle texture) {
+        if (const auto clear = pendingClears.settle(texture))
+            ClearNow(list, std::span(&*clear, 1));
+    }
+
     void JavaPack::FinishPass(conduit::command_list& list) {
         if (!openPass)
             return;
@@ -380,15 +393,9 @@ namespace perlin::gpu {
     }
 
     void JavaPack::ClearBuffers(conduit::command_list& list, const FrameParams& params) {
-
-        struct Target {
-            conduit::texture_handle tex;
-            std::array<float, 4> color;
-            uint32_t w, h;
-        };
-        static thread_local std::vector<Target> targets;
-        targets.clear();
-        targets.reserve(jshader::kMaxColorTex * 2);
+        // Storage bindings cannot clear on load, so their textures are cleared here.
+        static thread_local std::vector<PackClear> storageClears;
+        storageClears.clear();
         for (int i = 0; i < jshader::kMaxColorTex; i++) {
             Buffer& b = bufs[static_cast<size_t>(i)];
             if (!b.used)
@@ -403,63 +410,69 @@ namespace perlin::gpu {
                 instance->GetDirectives().Text("gdepthClearColor").empty())
                 c = {1.0f, 1.0f, 1.0f, 1.0f};
             b.clearColor = c;
-            b.pendingClear = false;
             for (int k = 0; k < 2; k++) {
                 const conduit::texture_handle t = b.tex[k];
                 // Image aliases have one physical texture, not two color attachments.
                 if (!t || (k == 1 && t == b.tex[0]))
                     continue;
-
-                if (PackDeferClear(cfg.clear, k == 1, b.asImage, b.explicitFlip)) {
-                    b.pendingClear = true;
+                // A clear that is still pending from an earlier frame keeps the color of that frame.
+                const bool undefined =
+                    gpu.StateOf(t) == conduit::state::undefined && !pendingClears.contains(t);
+                if (!cfg.clear && !PackNeedsClear(resetPackHistory, undefined))
                     continue;
-                }
-                const bool clear = cfg.clear || PackNeedsClear(resetPackHistory,
-                                                               gpu.StateOf(t) == conduit::state::undefined);
-                // A load/store-only render pass cannot change a persistent image.
-                // Keep both ping-pong images intact and avoid redundant attachment transitions.
-                if (clear)
-                    targets.push_back({t, c, b.w, b.h});
+                if (b.asImage)
+                    storageClears.push_back({t, c, b.w, b.h});
+                else
+                    DeferClear({t, c, b.w, b.h});
             }
         }
-
-        // Fold independent storage clears into matching color passes before setup runs.
         for (const Image& image : images)
             if (image.clearAsTarget && image.tex && image.colorBuffer < 0)
-                targets.push_back({image.tex, {}, image.w, image.h});
+                storageClears.push_back({image.tex, {}, image.w, image.h});
+        ClearNow(list, storageClears);
+        DeferClear({depth[0], {}, width, height, true});
+    }
 
-        bool depthCleared = false;
-        static thread_local std::vector<conduit::texture_handle> tex;
-        static thread_local std::vector<std::array<float, 4>> clears;
-        tex.reserve(conduit::max_color_targets);
-        clears.reserve(conduit::max_color_targets);
-        uint32_t batchLimit = std::clamp(gpu.Caps().limits.max_color_targets, 1u, conduit::max_color_targets);
+    void JavaPack::ClearNow(conduit::command_list& list, std::span<const PackClear> clears) {
+        uint32_t limit = std::clamp(gpu.Caps().limits.max_color_targets, 1u, conduit::max_color_targets);
         if (gpu.Api() == conduit::api::webgpu)
-            batchLimit = std::max(
-                1u, std::min(batchLimit, gpu.Caps().limits.max_color_attachment_bytes_per_sample / 16u));
-        // Mark consumed slots in place. Avoid shifting every remaining
-        // attachment for each clear while preserving the original order.
-        for (size_t first = 0; first < targets.size(); ++first) {
-            if (!targets[first].tex)
-                continue;
-            const uint32_t w = targets[first].w, h = targets[first].h;
-            tex.clear();
-            clears.clear();
-            for (size_t i = first; i < targets.size() && tex.size() < batchLimit; ++i) {
-                auto& target = targets[i];
-                if (target.tex && target.w == w && target.h == h) {
-                    tex.push_back(target.tex);
-                    clears.push_back(target.color);
-                    target.tex = {};
+            limit =
+                std::max(1u, std::min(limit, gpu.Caps().limits.max_color_attachment_bytes_per_sample / 16u));
+        static thread_local std::vector<PackClear> remaining;
+        remaining.assign(clears.begin(), clears.end());
+        while (!remaining.empty()) {
+            const PackClear first = remaining.front();
+            conduit::rendering_desc rd;
+            rd.name = "pack clear";
+            std::array<Gpu::TextureTransition, conduit::max_color_targets + 1> transitions{};
+            size_t count = 0;
+            std::erase_if(remaining, [&](const PackClear& clear) {
+                if (clear.width != first.width || clear.height != first.height ||
+                    (clear.depth ? static_cast<bool>(rd.depth.texture) : rd.color_count == limit))
+                    return false;
+                if (clear.depth) {
+                    rd.depth.texture = clear.texture;
+                    rd.depth.load = conduit::load_op::clear;
+                    rd.depth.store = conduit::store_op::store;
+                    rd.depth.clear_depth = 1.0f;
+                } else {
+                    auto& target = rd.colors[rd.color_count++];
+                    target.texture = clear.texture;
+                    target.load = conduit::load_op::clear;
+                    target.store = conduit::store_op::store;
+                    target.clear = clear.color;
                 }
-            }
-            const bool withDepth = !depthCleared && w == width && h == height;
-            depthCleared = depthCleared || withDepth;
-            BeginPass(list, tex, withDepth ? depth[0] : conduit::texture_handle{}, w, h, withDepth, &clears,
-                      "pack clear");
+                mipValidity.written(clear.texture);
+                transitions[count++] = {clear.texture, clear.depth ? conduit::state::depth_write
+                                                                   : conduit::state::color_target};
+                return true;
+            });
+            FinishPass(list);
+            statPasses++;
+            gpu.TransitionBatch(list, std::span(transitions.data(), count));
+            list.begin_rendering(rd);
+            list.end_rendering();
         }
-        if (!depthCleared)
-            BeginPass(list, {}, depth[0], width, height, true, nullptr, "pack depth clear");
     }
 
     bool JavaPack::DrawLayers(conduit::command_list& list, const char* programName,
@@ -541,7 +554,7 @@ namespace perlin::gpu {
         const bool prepassed = !shadow && !translucent && layers.size() == 1 &&
                                *layers.begin() == RenderLayer::Solid &&
                                DepthPrepass(list, *p, draw, textures, depthTarget, w, h);
-        BeginPass(list, colors, depthTarget, w, h, false, nullptr, shadow ? "pack shadow" : "pack scene");
+        BeginPass(list, colors, depthTarget, w, h, shadow ? "pack shadow" : "pack scene");
         if (!BindUniforms(list, *p, draw)) {
             frameIncomplete = true;
             return false;
@@ -756,7 +769,7 @@ namespace perlin::gpu {
         fragmentOverride = {};
         if (!pipe)
             return false;
-        BeginPass(list, {}, depthTarget, w, h, false, nullptr, "pack depth prepass");
+        BeginPass(list, {}, depthTarget, w, h, "pack depth prepass");
         if (!BindUniforms(list, p, draw))
             return false;
         list.set_bind_group(1, textures);
@@ -779,38 +792,17 @@ namespace perlin::gpu {
             CopyAttachments(list, copies);
             shadowCacheAge++;
         } else {
-            static thread_local std::vector<conduit::texture_handle> colors;
-            static thread_local std::vector<std::array<float, 4>> clears;
-            colors.clear();
-            clears.clear();
             const uint32_t res = static_cast<uint32_t>(config.shadowMapResolution);
-            uint32_t limit = std::clamp(gpu.Caps().limits.max_color_targets, 1u, conduit::max_color_targets);
-            if (gpu.Api() == conduit::api::webgpu)
-                limit = std::max(
-                    1u, std::min(limit, gpu.Caps().limits.max_color_attachment_bytes_per_sample / 16u));
-            bool clearDepth = true;
-            const auto flush = [&] {
-                BeginPass(list, colors, clearDepth ? shadowDepth : conduit::texture_handle{}, res, res,
-                          clearDepth, &clears, "pack shadow clear");
-                clearDepth = false;
-                colors.clear();
-                clears.clear();
-            };
-            // All shadow targets have the same dimensions. Clear alternates
-            // alongside their primary when the device has attachment slots.
             for (int i = 0; i < 2; ++i) {
                 for (auto tex : {shadowColor[i], shadowColorAlt[i]}) {
                     if (!tex || (!config.shadowColorClear[i] && shadowCleared &&
                                  gpu.StateOf(tex) != conduit::state::undefined))
                         continue;
-                    if (colors.size() == limit)
-                        flush();
-                    colors.push_back(tex);
                     const auto* c = config.shadowColorClearColor[i];
-                    clears.push_back({c[0], c[1], c[2], c[3]});
+                    DeferClear({tex, {c[0], c[1], c[2], c[3]}, res, res});
                 }
             }
-            flush();
+            DeferClear({shadowDepth, {}, res, res, true});
             shadowCleared = true;
         }
         using K = ExternalDraw::Kind;
@@ -924,7 +916,7 @@ namespace perlin::gpu {
         const conduit::pipeline_handle pipe = PipelineFor(*p, st);
         if (!pipe)
             return;
-        BeginPass(list, colors, skyDepth, width, height, false, nullptr, "pack sky");
+        BeginPass(list, colors, skyDepth, width, height, "pack sky");
         jshader::PackDrawState d = TerrainDraw();
         std::memcpy(d.modelView, modelView, sizeof(d.modelView));
         d.renderStage = stage;

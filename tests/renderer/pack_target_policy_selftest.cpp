@@ -55,6 +55,39 @@ TEST(PackTargetPolicy, FallsBackByFormatUse) {
     EXPECT_FALSE(ChoosePackTarget(linear, linear, true, false, true).valid);
 }
 
+TEST(PackTargetPolicy, PendingClearsHappenOnceWithTheirLastColor) {
+    const conduit::texture_handle first{1}, second{2};
+    perlin::gpu::PackPendingClears clears;
+    clears.add({first, {1, 0, 0, 1}, 4, 4});
+    clears.add({second, {}, 4, 4, true});
+    clears.add({first, {0, 1, 0, 1}, 4, 4});
+    EXPECT_TRUE(clears.contains(first));
+    const auto taken = clears.take(first);
+    ASSERT_TRUE(taken.has_value());
+    EXPECT_EQ(taken->color, (std::array<float, 4>{0, 1, 0, 1}));
+    EXPECT_FALSE(clears.take(first).has_value());
+    EXPECT_TRUE(clears.contains(second));
+    clears.clear();
+    EXPECT_FALSE(clears.contains(second));
+}
+
+TEST(PackTargetPolicy, UntouchedClearedTargetsStayCleared) {
+    const conduit::texture_handle texture{1};
+    const perlin::gpu::PackClear black{texture, {0, 0, 0, 1}, 4, 4}, white{texture, {1, 1, 1, 1}, 4, 4};
+    perlin::gpu::PackPendingClears clears;
+    clears.add(black);
+    EXPECT_TRUE(clears.settle(texture).has_value());
+    EXPECT_FALSE(clears.settle(texture).has_value());
+    clears.add(black);
+    EXPECT_FALSE(clears.contains(texture));
+    clears.add(white);
+    EXPECT_TRUE(clears.contains(texture));
+    EXPECT_TRUE(clears.settle(texture).has_value());
+    EXPECT_FALSE(clears.take(texture).has_value());
+    clears.add(white);
+    EXPECT_TRUE(clears.contains(texture));
+}
+
 TEST(PackTargetPolicy, OnlyWholeWritesOverwriteTargets) {
     using perlin::gpu::PackOverwritesTargets;
     static_assert(PackOverwritesTargets(2, 0b111, 0, 0));

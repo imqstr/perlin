@@ -54,6 +54,7 @@ namespace perlin::gpu {
             return false;
         if (desc->mips <= 1 || mipValidity.valid(tex))
             return true;
+        SettleClear(list, tex);
         FinishPass(list);
         if (!BuildSampledMips(gpu, list, tex)) {
             lastError = "shader pack mipmap generation failed";
@@ -146,7 +147,7 @@ namespace perlin::gpu {
                         return false;
                     }
                     b.needsAlternate = true;
-                    b.pendingClear = true;
+                    DeferClear({b.tex[1], b.clearColor, b.w, b.h});
                 }
                 const auto target = b.tex[1 - b.cur];
                 if (!b.used || !target || std::ranges::find(targets, target) != targets.end()) {
@@ -199,33 +200,22 @@ namespace perlin::gpu {
             return false;
         }
 
-        static const std::vector<std::array<float, 4>> clears = {{0, 0, 0, 1}};
         jshader::PackDrawState d;
         const float mv[16] = {2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1};
         std::memcpy(d.modelView, mv, sizeof(mv));
         d.viewHeight = static_cast<int>(rh);
         if (!BindUniforms(list, *p, d, false))
             return false;
-        // Keep the full attachment clear even for a scaled viewport, blend or discard.
-        // BeginPass treats a negative sentinel as LOAD for untouched MRT slots.
-        static thread_local std::vector<std::array<float, 4>> firstWrites;
-        firstWrites.clear();
         if (!toBackbuffer && !shadowPass) {
             for (size_t slot = 0; slot < p->attachments.size(); ++slot) {
                 Buffer& b = bufs[static_cast<size_t>(p->attachments[slot])];
                 if (b.alternateUse == AlternateUse::None && targets[slot] == b.tex[1])
                     b.alternateUse = overwrites ? AlternateUse::Overwritten : AlternateUse::Visible;
-                if (b.pendingClear && targets[slot] == b.tex[1]) {
-                    b.pendingClear = false;
-                    if (overwrites)
-                        continue;
-                    firstWrites.resize(slot + 1, std::array<float, 4>{-1e30f, 0, 0, 0});
-                    firstWrites[slot] = b.clearColor;
-                }
             }
         }
-        BeginPass(list, targets, {}, rw, rh, false, toBackbuffer && !overwrites ? &clears : &firstWrites,
-                  "pack pass", overwrites);
+        if (toBackbuffer)
+            DeferClear({out.color, {0, 0, 0, 1}, rw, rh});
+        BeginPass(list, targets, {}, rw, rh, "pack pass", overwrites);
         if (!wholeTarget) {
             list.set_viewport({static_cast<float>(vx), static_cast<float>(vy), static_cast<float>(vw),
                                static_cast<float>(vh), 0.0f, 1.0f});
@@ -335,6 +325,8 @@ namespace perlin::gpu {
         for (auto [src, dst] : copies) {
             if (!src || !dst || src == dst)
                 continue;
+            SettleClear(list, src);
+            pendingClears.take(dst);
             transitions.push_back({src, conduit::state::copy_src});
             transitions.push_back({dst, conduit::state::copy_dst});
         }
@@ -392,10 +384,10 @@ namespace perlin::gpu {
                                target->height == out.height && target->samples == 1 &&
                                target->format == conduit::format::d32_float;
         if (depthOnly)
-            BeginPass(list, {}, out.depth, out.width, out.height, false, nullptr, "pack depth", false,
+            BeginPass(list, {}, out.depth, out.width, out.height, "pack depth", false,
                       overwrite ? DepthAccess::Overwrite : DepthAccess::Writable);
         else
-            BeginPass(list, {out.color}, out.depth, out.width, out.height, false, nullptr, "pack depth");
+            BeginPass(list, {out.color}, out.depth, out.width, out.height, "pack depth");
         list.set_bind_group(0, gpu.UniformGroup(p->uniformChunk),
                             std::span<const uint32_t>(&p->uniformOffset, 1));
         list.set_bind_group(1, textures);
@@ -616,7 +608,7 @@ namespace perlin::gpu {
         if (!BindUniforms(list, *p, d, false))
             return false;
         // Builtin copy writes every pixel. Reuse the uniform slice prepared above.
-        BeginPass(list, {out.color}, {}, out.width, out.height, false, nullptr, "pack copy", true);
+        BeginPass(list, {out.color}, {}, out.width, out.height, "pack copy", true);
         list.set_bind_group(0, gpu.UniformGroup(p->uniformChunk),
                             std::span<const uint32_t>(&p->uniformOffset, 1));
         list.set_bind_group(1, textures);

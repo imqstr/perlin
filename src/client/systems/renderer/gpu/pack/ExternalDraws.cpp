@@ -482,9 +482,8 @@ namespace perlin::gpu {
                 continue;
             if (shadowPass && loggedMissing.insert(std::string("shadow-drawn:") + programName).second)
                 Log("jshader", "{}: {} draws into the {}x{} shadow map", programName, ready.size(), w, h);
-            BeginPass(list, colors, depthTarget, w, h, false, nullptr,
-                      shadowPass ? "pack entity shadows" : programName, false,
-                      readOnly ? DepthAccess::ReadOnly : DepthAccess::Writable);
+            BeginPass(list, colors, depthTarget, w, h, shadowPass ? "pack entity shadows" : programName,
+                      false, readOnly ? DepthAccess::ReadOnly : DepthAccess::Writable);
             bool anyStorage = false;
             conduit::pipeline_handle boundPipeline{};
             conduit::bind_group_handle boundTextures{};

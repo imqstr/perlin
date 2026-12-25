@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/renderer/gpu/pack/PackBlockCache.hpp"
 #include "client/systems/renderer/gpu/pack/PackMipPolicy.hpp"
+#include "client/systems/renderer/gpu/pack/PackTargetPolicy.hpp"
 #include "client/systems/renderer/gpu/transfer/AtlasMipCache.hpp"
 #include "client/systems/renderer/gpu/terrain/GpuChunkCull.hpp"
 #include "client/systems/renderer/gpu/pack/PackVisibilityPolicy.hpp"
@@ -258,8 +259,6 @@ namespace perlin::gpu {
             bool used = false;
             bool asImage = false;
             bool needsAlternate = false;
-            bool explicitFlip = false;
-            bool pendingClear = false;
             AlternateUse alternateUse = AlternateUse::None;
             std::array<float, 4> clearColor{};
             uint32_t w = 0, h = 0;
@@ -490,9 +489,11 @@ namespace perlin::gpu {
                               std::vector<conduit::texture_handle>& colors, const char* name);
         enum class DepthAccess { Writable, ReadOnly, Overwrite };
         void BeginPass(conduit::command_list& list, const std::vector<conduit::texture_handle>& colors,
-                       conduit::texture_handle depth, uint32_t w, uint32_t h, bool clearDepth,
-                       const std::vector<std::array<float, 4>>* clears, const char* name,
+                       conduit::texture_handle depth, uint32_t w, uint32_t h, const char* name,
                        bool overwrite = false, DepthAccess access = DepthAccess::Writable);
+        void ClearNow(conduit::command_list& list, std::span<const PackClear> clears);
+        void DeferClear(const PackClear& clear);
+        void SettleClear(conduit::command_list& list, conduit::texture_handle texture);
         // Scene draws leave their pass open. Every other command ends it first.
         void FinishPass(conduit::command_list& list);
         bool RunPass(conduit::command_list& list, const std::string& name, bool toBackbuffer,
@@ -654,6 +655,7 @@ namespace perlin::gpu {
         bool overrideRepeat = false;
         bool resolvingFullscreen = false;
         PackMipValidity mipValidity;
+        PackPendingClears pendingClears;
         pack_detail::PendingImageWrites<kImageSlots> pendingImageWrites;
         uint32_t statPasses = 0, statCopies = 0;
         static constexpr uint32_t kTimerMarks = 96;

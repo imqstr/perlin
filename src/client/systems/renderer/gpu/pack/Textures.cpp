@@ -471,9 +471,7 @@ namespace perlin::gpu {
         for (const auto& [name, program] : config.programs)
             for (const auto& [index, flip] : program.flip)
                 if (flip && index >= 0 && index < jshader::kMaxColorTex) {
-                    auto& buffer = bufs[static_cast<size_t>(index)];
-                    buffer.used = true;
-                    buffer.explicitFlip = true;
+                    bufs[static_cast<size_t>(index)].used = true;
                 }
         CreateImplicitImages();
         config.shadowEnabled = instance->ProgramExists("shadow") && instance->ProgramEnabled("shadow");
@@ -657,6 +655,7 @@ namespace perlin::gpu {
 
     void JavaPack::DestroyTargets() {
         mipValidity.clear();
+        pendingClears.clear();
         pendingImageWrites.clear();
         setupDone = false;
         resetPackHistory = true;

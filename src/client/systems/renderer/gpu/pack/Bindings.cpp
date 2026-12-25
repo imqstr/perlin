@@ -325,6 +325,7 @@ namespace perlin::gpu {
             case Kind::Dummy:
                 break;
             }
+            SettleClear(list, t);
             if (t && (isAttached(t) || stored(t))) {
                 const auto* desc = gpu.Dev().get_desc(t);
                 if (!desc || desc->dim != conduit::texture_dim::tex2d || desc->depth_or_layers != 1) {
