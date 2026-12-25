@@ -41,6 +41,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include "util/Log.hpp"
 #include "util/FileIo.hpp"
 
@@ -162,6 +163,30 @@ namespace perlin {
         void WriteFailures(const std::vector<conduit::known_failure>& failures) {
             std::ofstream out(FailureFile(), std::ios::trunc);
             out << conduit::serialize_failures(failures);
+        }
+
+        // A laptop that plays on the wrong one of its two cards is slow for no visible reason.
+        void LogUnusedCards(const conduit::probe& probe, const conduit::render_profile& profile) {
+            std::map<std::string, std::string> cards;
+            for (const conduit::candidate& c : probe.candidates) {
+                if (c.adapter.type == conduit::adapter_type::cpu || c.adapter.name == profile.adapter_name)
+                    continue;
+                std::string& apis = cards[c.adapter.name];
+                apis.append(apis.empty() ? "" : "; ").append(conduit::api_name(c.adapter.api));
+                const auto ranked = std::ranges::find_if(profile.fallbacks, [&](const conduit::candidate& f) {
+                    return f.adapter.api == c.adapter.api && f.adapter.index == c.adapter.index;
+                });
+                if (ranked == profile.fallbacks.end())
+                    apis.append(": ").append(c.adapter.unusable_reason.empty() ? "not usable"
+                                                                               : c.adapter.unusable_reason);
+                else
+                    for (const std::string& note : ranked->notes)
+                        apis.append(": ").append(note);
+            }
+            for (const auto& [name, apis] : cards)
+                Log("gpu", "not used: {} ({})", name, apis);
+            if (cards.empty())
+                Log("gpu", "no other graphics card found");
         }
     }
 
@@ -364,6 +389,7 @@ namespace perlin {
             Log("gpu", "renderer profile:\n{}", profile.explain());
         for (const std::string& reason : profile.reasons)
             Log("gpu", "{}", reason);
+        LogUnusedCards(probe, profile);
 
         std::vector<std::pair<conduit::api, uint32_t>> order;
         if (profile.api != conduit::api::none)
