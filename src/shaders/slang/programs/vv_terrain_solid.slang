@@ -61,9 +61,8 @@ void stageMain()
 {
     float layer = floor(a_texcoord1.z * 255.0 + 0.5) + floor(a_texcoord1.w * 255.0 + 0.5) * 256.0;
     float tileInfo = vvTileInfo(layer);
-    float foliage = mod(tileInfo, 16.0);
     vec3 relative;
-    gl_Position = vvTerrainClip(a_position, a_texcoord0, foliage, relative);
+    gl_Position = vvTerrainClip(a_position, relative);
     v_foliage = tileInfo;
 
     v_fog = vec2(length(relative), max(length(relative.xz), abs(relative.y)));

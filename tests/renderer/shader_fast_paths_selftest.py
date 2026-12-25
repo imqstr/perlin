@@ -97,3 +97,9 @@ assert src.index("if (contrast <= 0.006)") < src.index("float limit = min(lum")
 for contrast in (0.0, 0.005999, 0.006):
     t = max(0.0, min(1.0, (contrast - 0.006) / (0.045 - 0.006)))
     assert t * t * (3.0 - 2.0 * t) == 0.0
+
+# An opaque block hides the faces behind it, so moving one shows the sky through the gap.
+for name in ["solid", "depth"]:
+    assert "wav" not in (root / f"programs/vv_terrain_{name}.slang").read_text().lower()
+assert "vvWavingPosition(" in (root / "programs/vv_terrain_cutout.slang").read_text()
+print("opaque terrain does not wave")

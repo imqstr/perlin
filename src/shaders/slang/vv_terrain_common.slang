@@ -5,15 +5,18 @@
 
 // Shared by the vv terrain vertex shaders and vv_terrain_depth so the depth
 // prepass and the equal-depth colour pass produce identical positions.
-vec4 vvTerrainClip(vec3 aPosition, vec2 aTexcoord0, float foliage, out vec3 relative)
+vec4 vvTerrainClip(vec3 position, out vec3 relative)
 {
-    precise vec3 position = aPosition;
-    if (S_WAVING > 0.001 && foliage > 0.5)
-        position += vvWave(aPosition, foliage, aTexcoord0);
     precise vec3 rel = position - u_camera.xyz;
     precise vec4 clip = mul(u_terrainClipFromRelative, vec4(rel, 1.0));
     relative = rel;
     return clip;
+}
+
+// Only for blocks that hide no neighbour: a moving opaque block would uncover the missing face.
+vec3 vvWavingPosition(vec3 position, vec2 uv, float foliage)
+{
+    return S_WAVING > 0.001 && foliage > 0.5 ? position + vvWave(position, foliage, uv) : position;
 }
 
 vec3 faceNormal(vec3 rel)

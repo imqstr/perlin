@@ -1,5 +1,5 @@
 // Depth-only prepass for opaque vv terrain. Positions come from vvTerrainClip,
-// exactly as in vv_terrain_solid (including foliage waving).
+// exactly as in vv_terrain_solid.
 #include "compat.slang"
 #include "vv_resources.slang"
 #include "vv_common.slang"
@@ -16,9 +16,8 @@ struct VsIn
 [shader("vertex")]
 float4 vsMain(VsIn input) : SV_Position
 {
-    float layer = floor(input.a_texcoord1.z * 255.0 + 0.5) + floor(input.a_texcoord1.w * 255.0 + 0.5) * 256.0;
     vec3 relative;
-    return vvTerrainClip(input.a_position, input.a_texcoord0, vvFoliageKind(layer), relative);
+    return vvTerrainClip(input.a_position, relative);
 }
 
 [shader("fragment")]
