@@ -34,28 +34,28 @@ namespace perlin::screen::wardrobe_ui {
                 return error;
             const auto* properties = profile.Find("properties");
             if (!properties)
-                return "No skin found";
+                return result.cape ? "This player wears no cape" : "No skin found";
             for (const auto& prop : properties->ArrayOrEmpty()) {
                 auto* name = prop.Find("name");
                 auto* value = prop.Find("value");
                 if (!name || name->StringOr("") != "textures" || !value)
                     continue;
                 auto textures = java::ParseTextures(value->StringOrEmpty(), uuid);
-                if (textures.skin.empty())
+                const auto& texture = result.cape ? textures.cape : textures.skin;
+                if (texture.empty())
                     break;
-                auto response =
-                    http::GetUrlSystemFirst("https://textures.minecraft.net" + textures.skin, {}, 20);
+                auto response = http::GetUrlSystemFirst("https://textures.minecraft.net" + texture, {}, 20);
                 if (response.status != 200 || response.body.empty())
-                    return "Could not download skin";
+                    return result.cape ? "Could not download cape" : "Could not download skin";
                 result.png = std::move(response.body);
-                if (!java::ValidTexturePng(result.png, false) ||
+                if (!java::ValidTexturePng(result.png, result.cape) ||
                     !LoadTextureMemory(reinterpret_cast<const unsigned char*>(result.png.data()),
                                        result.png.size(), result.image))
-                    return "Invalid skin image";
+                    return result.cape ? "Invalid cape image" : "Invalid skin image";
                 result.slim = textures.slim;
                 return {};
             }
-            return "No custom skin found";
+            return result.cape ? "This player wears no cape" : "No custom skin found";
         }
     }
     void FetchSkin(const std::string& username, Lookup& result) {

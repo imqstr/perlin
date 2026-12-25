@@ -50,8 +50,8 @@ namespace perlin::screen::wardrobe_ui {
                                       TrOr("perlin.wardrobe.capes", "Capes"), "Favorites"};
         for (int i = 0; i < 3; ++i) {
             auto r = l.tabs[i];
-            auto& tab = button(r, "wardTab" + std::to_string(i), "", false,
-                               p.search.empty() && int(p.tab) == i);
+            auto& tab =
+                button(r, "wardTab" + std::to_string(i), "", false, p.search.empty() && int(p.tab) == i);
             SceneBuilder content(tab.children);
             auto text = Fit(labels[i], r.w - 6);
             int width = draw::StringWidth(draw::FaceFromFamily("minecraft", 8, false, false), text);
@@ -75,7 +75,8 @@ namespace perlin::screen::wardrobe_ui {
         for (int i = 0; i < int(l.tools.size()); ++i) {
             auto tool = l.tools[i];
             bool off = (i == 0 && !v.canRemove) || (i == 3 && !v.canDownload);
-            auto& control = button(tool, "tool" + std::to_string(i), "", off, p.menu == Menu::SortBy && i == 1);
+            auto& control =
+                button(tool, "tool" + std::to_string(i), "", off, p.menu == Menu::SortBy && i == 1);
             SceneBuilder content(control.children);
             kit::Image(content, 4, 3, 12, 12, "mchead:ward:tab" + std::to_string(i + 3), "6");
             if (off)
@@ -187,8 +188,8 @@ namespace perlin::screen::wardrobe_ui {
         button(l.footer[1], "apply", "Apply", !v.dirty);
         button(l.footer[2], "done", TrOr("gui.done", "Done"));
         if (v.toolHover >= 0 && p.menu == Menu::Closed) {
-            constexpr const char* tips[] = {"Delete selected", "Sort collection", "Import Java skin",
-                                            "Download skin"};
+            const char* tips[] = {"Delete selected", "Sort collection",
+                                  p.capeTarget ? "Import Java cape" : "Import Java skin", "Download skin"};
             kit::Begin(b, a.x + a.w - 104, ty + 21, 104, 18, "clip", "wardHint", "30");
             kit::Rect(b, 0, 0, 104, 18, "#09090cf8");
             Text(b, 5, 5, 94, tips[v.toolHover]);
@@ -218,7 +219,7 @@ namespace perlin::screen::wardrobe_ui {
             kit::Rect(b, d.x + 1, d.y + 1, d.w - 2, d.h - 2, "#4a4d55");
             kit::Rect(b, d.x + 2, d.y + 2, d.w - 4, d.h - 4, "#181a20");
             Text(b, d.x + 9, d.y + 10, d.w - 18,
-                 player                 ? "Import Java skin"
+                 player                 ? (p.capeTarget ? "Import Java cape" : "Import Java skin")
                  : p.menu == Menu::Edit ? (p.editModel ? "Edit skin" : "Edit cape")
                                         : "Delete from collection?",
                  "#ffffff", true);
@@ -247,11 +248,17 @@ namespace perlin::screen::wardrobe_ui {
                     kit::Rect(b, x, y, w, 50, "#08090b");
                     kit::Rect(b, x + 1, y + 1, w - 2, 48, "#373940");
                     kit::Rect(b, x + 2, y + 2, w - 4, 46, "#121419");
-                    kit::Image(b, x + 3, y + 3, 45, 45, "mchead:" + result.portrait);
+                    const int pw = result.cape ? 28 : 45;
+                    kit::Image(b, x + 3 + (45 - pw) / 2, y + 3, pw, 45, "mchead:" + result.portrait);
                     Text(b, x + 54, y + 11, w - 80, p.username);
                     kit::Rect(b, x + 54, y + 24, w - 62, 1, "#ffffff29");
-                    Text(b, x + 54, y + 30, w - 110, result.slim ? "Slim" : "Classic", "#b9bdc6");
-                    Text(b, x + w - 60, y + 30, 52, "64 x " + std::to_string(result.originalHeight),
+                    Text(b, x + 54, y + 30, w - 110,
+                         result.cape   ? "Cape"
+                         : result.slim ? "Slim"
+                                       : "Classic",
+                         "#b9bdc6");
+                    Text(b, x + w - 60, y + 30, 52,
+                         std::to_string(result.image.width) + " x " + std::to_string(result.originalHeight),
                          "#d7d9df", false, true);
                     kit::Image(b, l.star.x + 4, l.star.y + 2, 12, 12,
                                p.pin ? "mchead:ward:gold" : "mchead:ward:gray");
@@ -261,7 +268,7 @@ namespace perlin::screen::wardrobe_ui {
                     Text(b, d.x + 10, d.y + 52, d.w - 20, p.lookupMessage);
                 }
                 button(l.actions[1], "download", "Download PNG", !p.ready);
-                button(l.actions[2], "collect", "Add Skin", !p.ready);
+                button(l.actions[2], "collect", p.capeTarget ? "Add Cape" : "Add Skin", !p.ready);
             } else {
                 for (const auto& row : v.rows)
                     if (row.key == p.confirmation)

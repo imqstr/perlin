@@ -702,7 +702,8 @@ namespace perlin::screen {
                 p.lookupMessage = "Enter a valid Java player username.";
             else {
                 p.lookup = std::make_shared<Lookup>();
-                p.lookupMessage = "Finding skin...";
+                p.lookup->cape = p.capeTarget;
+                p.lookupMessage = p.capeTarget ? "Finding cape..." : "Finding skin...";
                 if (!deps.runWardrobeTask || !deps.runWardrobeTask([name = p.username, result = p.lookup] {
                         FetchSkin(name, *result);
                     })) {
@@ -721,35 +722,38 @@ namespace perlin::screen {
             Texture& tex = p.lookup->image;
             p.lookupMessage.clear();
             p.lookup->originalHeight = tex.height;
-            if (tex.height == 32)
+            if (tex.height == 32 && !p.lookup->cape)
                 UpgradeLegacySkinTexture(tex);
             // HUD sprites are cached by name. Changing the head pixels alone leaves the old sprite visible.
             if (state.lookupSerial)
                 deps.uiAssets.EraseHead("ward:lookup:" + std::to_string(state.lookupSerial));
             p.lookup->portrait = "ward:lookup:" + std::to_string(++state.lookupSerial);
-            RenderCard(p.lookup->portrait, &tex.pixels, tex.width, tex.height, p.lookup->slim, nullptr, 0, 0,
-                       -25);
+            const auto* cape = p.lookup->cape ? &tex.pixels : nullptr;
+            RenderCard(p.lookup->portrait, &tex.pixels, tex.width, tex.height, p.lookup->slim, cape,
+                       tex.width, tex.height, -25);
             p.ready = true;
             return;
         }
         if (p.ready && hit(l.star))
             p.pin = !p.pin;
         const bool add = hit(l.actions[2]);
+        const bool cape = p.capeTarget;
+        const std::string file = (cape ? "cape_" : "skin_") + p.username;
         if (!p.ready || (!add && !hit(l.actions[1])))
             return;
         if (!add) {
             if (!state.download) {
                 state.downloadLookup = p.lookup;
-                state.download = platform::DownloadSkin("skin_" + p.username + ".png", p.lookup->png);
+                state.download = platform::DownloadSkin(file + ".png", p.lookup->png);
                 p.lookupMessage.clear();
             }
             return;
         }
-        const auto& dir = skinDir;
+        const auto& dir = cape ? capeDir : skinDir;
         std::error_code ec;
         fsys::create_directories(dir, ec);
         // A username may also be a reserved device name on Windows.
-        const auto stem = dir + "/skin_" + p.username;
+        const auto stem = dir + "/" + file;
         std::string path = stem + ".png";
         for (int i = 2; fsys::exists(path, ec); ++i)
             path = stem + "_" + std::to_string(i) + ".png";
@@ -758,10 +762,12 @@ namespace perlin::screen {
             return;
         }
         if (p.pin)
-            p.favorites.push_back("skin:local/" + fsys::path(path).filename().string());
-        deps.options.wardrobeAuto[StampOf(path) + "|" + Stem(path)] = p.lookup->slim;
+            p.favorites.push_back((cape ? "cape:local/" : "skin:local/") +
+                                  fsys::path(path).filename().string());
+        if (!cape)
+            deps.options.wardrobeAuto[StampOf(path) + "|" + Stem(path)] = p.lookup->slim;
         p.ClearResult();
-        p.Open(Tab::Skins);
+        p.Open(cape ? Tab::Capes : Tab::Skins);
         state.imported = path;
         state.listedAt = {};
     }

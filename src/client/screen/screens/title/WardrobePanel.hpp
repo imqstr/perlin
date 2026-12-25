@@ -21,11 +21,12 @@ namespace perlin::screen::wardrobe_ui {
     struct Lookup {
         std::atomic<bool> finished = false;
         std::string error, png;
-        bool slim = false;
+        bool cape = false, slim = false;
         Texture image;
         std::string portrait;
         int originalHeight = 0;
     };
+    // Downloads the skin of a Java player, or the cape when the lookup asks for it.
     void FetchSkin(const std::string& username, Lookup& result);
     inline bool ValidName(std::string_view name) {
         return !name.empty() && name.size() <= 16 &&
