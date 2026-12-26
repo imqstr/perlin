@@ -398,7 +398,7 @@ bool AppPlatform_SDL::Initialize() {
         perlin::gpu::RecordReset(perlin::paths::DataDir());
         SDL_ShowSimpleMessageBox(
             SDL_MESSAGEBOX_ERROR, "Perlin",
-            "The graphics driver stopped responding and reset the GPU.\nPerlin will close. The next launch uses "
+            "Perlin lost access to the graphics device.\nPerlin will close. The next launch uses "
             "safer rendering settings automatically.",
             nullptr);
     };

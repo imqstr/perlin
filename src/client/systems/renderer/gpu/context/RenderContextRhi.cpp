@@ -8,7 +8,7 @@
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
 #include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/device/DeviceRecovery.hpp"
 #include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 #include "util/GraphicsDebugger.hpp"
 
@@ -158,6 +158,11 @@ namespace perlin {
                 return {};
             return conduit::parse_failures(
                 std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+        }
+
+        int RecentResets() {
+            const char* reset = PERLIN_ENV("PERLIN_GPU_RESET");
+            return reset && *reset && std::strcmp(reset, "0") != 0 ? 0 : gpu::CountedResets(paths::DataDir());
         }
 
         void WriteFailures(const std::vector<conduit::known_failure>& failures) {
@@ -339,12 +344,8 @@ namespace perlin {
         const char* debugger = gfxdebug::Attached();
         // Read the same persisted safety state before creating native queues;
         // GpuFeatures::Init runs after device creation.
-        if (const char* reset = PERLIN_ENV("PERLIN_GPU_RESET");
-            !reset || !*reset || std::strcmp(reset, "0") == 0) {
-            const int hangs = gpu::CountedResets(paths::DataDir());
-            if (hangs > 0)
-                gpu::SafeModeLevel().store(hangs);
-        }
+        const int resets = RecentResets();
+        gpu::SafeModeLevel().store(resets);
         const bool chosenByUser = user.api != conduit::api::none;
         if (debugger && kWindows && !chosenByUser && !strict) {
             user.api = conduit::api::d3d12;
@@ -384,7 +385,8 @@ namespace perlin {
                 std::filesystem::remove(early, ec);
             }
         }
-        const conduit::render_profile profile = conduit::choose_profile(probe, user, failures, system);
+        const auto selection = gpu::RecoveryFailures(failures, paths::DataDir(), debugger ? 0 : resets);
+        const conduit::render_profile profile = conduit::choose_profile(probe, user, selection, system);
         if (diagnostics::Profile().enabled)
             Log("gpu", "renderer profile:\n{}", profile.explain());
         for (const std::string& reason : profile.reasons)
@@ -426,7 +428,7 @@ namespace perlin {
                     candidateProbe.candidates.push_back(c);
             const auto selected = candidateProbe.candidates.empty()
                                       ? profile
-                                      : conduit::choose_profile(candidateProbe, user, failures, system);
+                                      : conduit::choose_profile(candidateProbe, user, selection, system);
             gpu::GpuSettings s;
             s.api = api;
             s.adapterIndex = adapter;
@@ -437,13 +439,14 @@ namespace perlin {
             s.windowLifetime = native.lifetime;
             s.width = static_cast<uint32_t>(std::max(1, width));
             s.height = static_cast<uint32_t>(std::max(1, height));
-            s.present = vsync ? conduit::present_mode::fifo
+            const bool recovering = gpu::ConservativeD3D12(api, resets);
+            s.present = vsync || recovering ? conduit::present_mode::fifo
                               : (selected.tearing ? conduit::present_mode::immediate
                                                   : conduit::present_mode::mailbox);
 #ifdef __EMSCRIPTEN__
             s.present = conduit::present_mode::fifo;
 #endif
-            s.framesInFlight = std::max(1u, selected.frames_in_flight);
+            s.framesInFlight = recovering ? 1u : std::max(1u, selected.frames_in_flight);
             s.hdr = selected.hdr;
 #ifdef PERLIN_UWP
             // The game's tone-mapping/UI output is SDR. Do not ask DXGI for an
@@ -551,8 +554,10 @@ namespace perlin {
             cloudJobRunning = false;
         }
         gpu.Dev().wait_idle();
-        SavePipelineCache();
-        FinishReadbacks();
+        if (!gpu.Dev().lost()) {
+            SavePipelineCache();
+            FinishReadbacks();
+        }
         ClearCapturePool();
         {
             std::unique_lock jpackLock(jpackMutex);
@@ -720,7 +725,7 @@ namespace perlin {
         user.output_width = static_cast<uint32_t>(std::max(1, width));
         user.output_height = static_cast<uint32_t>(std::max(1, height));
         return conduit::choose_profile(probe, user,
-                                       debugger ? std::vector<conduit::known_failure>{} : ReadFailures(),
+                                       debugger ? std::vector<conduit::known_failure>{} : gpu::RecoveryFailures(ReadFailures(), paths::DataDir(), RecentResets()),
                                        conduit::query_system())
             .api;
     }

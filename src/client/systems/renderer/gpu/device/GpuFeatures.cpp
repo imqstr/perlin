@@ -1,5 +1,5 @@
 #include "client/systems/renderer/gpu/device/GpuFeatures.hpp"
-#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/device/DeviceRecovery.hpp"
 
 #include "util/Log.hpp"
 #include "util/Strings.hpp"
@@ -80,7 +80,8 @@ namespace perlin::gpu {
             return Level::Basic;
         }
         const bool driven = p.gpuDriven && p.compute && p.multiDraw && p.safeMode == 0;
-        out[GpuUi] = p.multiDraw && p.firstInstance && p.safeMode < 2;
+        out[GpuUi] =
+            p.multiDraw && p.firstInstance && p.safeMode < 2 && !ConservativeD3D12(p.api, p.safeMode);
         if (!driven)
             return out[GpuUi] ? Level::MultiDraw : Level::Basic;
         out[GpuCull] = true;

@@ -11,7 +11,7 @@
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
 #include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/device/DeviceRecovery.hpp"
 #include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 #include "util/GraphicsDebugger.hpp"
 
@@ -246,7 +246,8 @@ namespace perlin {
 
     bool RenderContext_rhi::UseMultiDraw() const {
         static const bool off = PERLIN_ENV("PERLIN_NO_MDI") != nullptr;
-        return !off && gpu.Caps().features.multi_draw_indirect;
+        return !off && gpu.Caps().features.multi_draw_indirect &&
+               !gpu::ConservativeD3D12(gpu.Api(), gpu::SafeModeLevel().load());
     }
 
     conduit::buffer_handle RenderContext_rhi::CpuTerrainLocalIndices() {

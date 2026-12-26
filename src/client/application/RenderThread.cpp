@@ -1,6 +1,7 @@
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/platform/web/WebLoop.hpp"
+#include "client/systems/renderer/gpu/device/SafeMode.hpp"
 #include "client/systems/diagnostics/Benchmark.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
@@ -81,49 +82,57 @@ namespace perlin {
         if (!renderRunning || !platform->isRunning)
             return;
 #endif
-        if (!renderer->Initialize(*platform, options)) {
-            Log("render", "renderer initialisation failed");
+        try {
+            if (!renderer->Initialize(*platform, options)) {
+                Log("render", "renderer initialisation failed");
 #ifdef __EMSCRIPTEN__
-            // clang-format off
+                // clang-format off
             EM_ASM({
                 if (Module['perlinWebGpuFailure'])
                     Module['perlinWebGpuFailure']('Renderer initialization failed');
             });
-            // clang-format on
+                // clang-format on
 #endif
-            platform->exitCode = 1;
-            platform->isRunning = false;
-            return;
-        }
-        initRenderThread();
-        platform->OnRendererReady();
-        update::StartupComplete();
-        Log("render", "render services initialized; entering frame loop");
+                platform->exitCode = 1;
+                platform->isRunning = false;
+                return;
+            }
+            initRenderThread();
+            platform->OnRendererReady();
+            update::StartupComplete();
+            Log("render", "render services initialized; entering frame loop");
 #ifdef __EMSCRIPTEN__
-        RunWebMainLoop(
-            [this] {
-                return renderRunning && platform->isRunning ? (frameStep(), true) : false;
-            },
-            [this] {
-                tearDownRenderThread();
-            },
-            [this] {
-                const bool exporting = replayStudio.Exporting();
-                const bool minimized = !exporting && platform->WindowMinimized();
-                const bool background = !exporting && !platform->WindowFocused();
-                const int cap = web_detail::FrameCap(modHost.ModFrameLimit(options.EffectiveFpsCap()),
-                                                     options.backgroundFps, background, minimized, exporting);
-                return web_detail::ChooseSchedule(options.vsync && !exporting, cap, loop->webWaitingForGpu,
-                                                  background || minimized);
-            });
+            RunWebMainLoop(
+                [this] {
+                    return renderRunning && platform->isRunning ? (frameStep(), true) : false;
+                },
+                [this] {
+                    tearDownRenderThread();
+                },
+                [this] {
+                    const bool exporting = replayStudio.Exporting();
+                    const bool minimized = !exporting && platform->WindowMinimized();
+                    const bool background = !exporting && !platform->WindowFocused();
+                    const int cap =
+                        web_detail::FrameCap(modHost.ModFrameLimit(options.EffectiveFpsCap()),
+                                             options.backgroundFps, background, minimized, exporting);
+                    return web_detail::ChooseSchedule(options.vsync && !exporting, cap,
+                                                      loop->webWaitingForGpu, background || minimized);
+                });
 #else
-        while (renderRunning && platform->isRunning)
-            frameStep();
-        Log("render", "frame loop stopped (render running={}, app running={}, exit code={})",
-            renderRunning.load(), platform->isRunning.load(), platform->exitCode.load());
-        replayStudio.Finalize();
-        tearDownRenderThread();
+            while (renderRunning && platform->isRunning)
+                frameStep();
+            Log("render", "frame loop stopped (render running={}, app running={}, exit code={})",
+                renderRunning.load(), platform->isRunning.load(), platform->exitCode.load());
+            replayStudio.Finalize();
+            tearDownRenderThread();
 #endif
+        } catch (const gpu::DeviceLost&) {
+            platform->exitCode = 3;
+            platform->isRunning = false;
+            if (renderReady)
+                tearDownRenderThread();
+        }
     }
 
     bool ClientApplication::presentStartup(ui::StartupStage stage) {

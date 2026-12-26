@@ -1,6 +1,6 @@
 #include "../support/TempDirectory.hpp"
 #include "client/systems/renderer/gpu/device/GpuFeatures.hpp"
-#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/device/DeviceRecovery.hpp"
 
 #include <gtest/gtest.h>
 
@@ -125,4 +125,57 @@ TEST(SafeMode, ForgetsAResetAfterThreeDays) {
     EXPECT_EQ(after(1h), 2);
     EXPECT_EQ(after(80h), 1) << "several resets count longer";
     EXPECT_EQ(after(1000h), 0);
+}
+
+TEST(SafeMode, RemembersTheLostDriverOnlyDuringRecovery) {
+    using namespace perlin::gpu;
+    perlin::test::TempDirectory directory;
+    const auto& data = directory.Path();
+    std::ofstream(data / kResetMarker) << 1;
+    EXPECT_TRUE(RecoveryFailures({}, data, CountedResets(data)).empty());
+    std::ofstream(data / "gpu-session.txt") << "d3d12 32902 123 9876543210\n";
+    RecordReset(data);
+    std::ofstream(data / "gpu-session.txt") << "d3d11 32902 123 9876543210\n";
+    const auto failures = RecoveryFailures({}, data, CountedResets(data));
+    ASSERT_EQ(failures.size(), 1u);
+    EXPECT_EQ(failures.front().api, conduit::api::d3d12);
+    EXPECT_EQ(failures.front().vendor_id, 0x8086u);
+    EXPECT_EQ(failures.front().device_id, 123u);
+    EXPECT_EQ(failures.front().driver_version, 9876543210ull);
+    conduit::candidate dx12;
+    dx12.adapter.api = conduit::api::d3d12;
+    dx12.adapter.type = conduit::adapter_type::integrated;
+    dx12.adapter.vendor_id = 0x8086;
+    dx12.adapter.device_id = 123;
+    dx12.adapter.driver_version = 9876543210ull;
+    auto dx11 = dx12;
+    dx11.adapter.api = conduit::api::d3d11;
+    conduit::probe probe{{dx12, dx11}};
+    conduit::system_info system;
+    system.os = conduit::os_kind::windows;
+    conduit::user_choice user;
+    user.bias.push_back({conduit::api::d3d12, 1000});
+    EXPECT_EQ(conduit::choose_profile(probe, user, {}, system).api, conduit::api::d3d12);
+    EXPECT_EQ(conduit::choose_profile(probe, user, failures, system).api, conduit::api::d3d11);
+    user.api = conduit::api::d3d12;
+    EXPECT_EQ(conduit::choose_profile(probe, user, failures, system).api, conduit::api::d3d12);
+    user.api = conduit::api::none;
+    ++probe.candidates.front().adapter.driver_version;
+    EXPECT_EQ(conduit::choose_profile(probe, user, failures, system).api, conduit::api::d3d12);
+    EXPECT_TRUE(RecoveryFailures({}, data, 0).empty());
+}
+
+TEST(SafeMode, D3D12RecoveryUsesDirectDrawsFromFirstReset) {
+    auto p = Desktop();
+    p.vendor = 0x8086;
+    p.type = conduit::adapter_type::integrated;
+    p.api = conduit::api::d3d12;
+    std::array<bool, GpuFeatures::kFeatureCount> on{};
+    EXPECT_FALSE(perlin::gpu::ConservativeD3D12(p.api, 0));
+    EXPECT_NE(GpuFeatures::Choose(p, on), GpuFeatures::Level::Basic);
+    p.safeMode = 1;
+    EXPECT_TRUE(perlin::gpu::ConservativeD3D12(p.api, p.safeMode));
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::Basic);
+    EXPECT_FALSE(on[GpuFeatures::GpuUi]);
+    EXPECT_FALSE(on[GpuFeatures::GpuCull]);
 }

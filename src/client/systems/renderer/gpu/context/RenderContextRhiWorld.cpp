@@ -632,8 +632,8 @@ namespace perlin {
                 std::fprintf(stderr, "[javadbg] census chunks=%zu solid=%zu\n", total, solidChunks);
             }
         }
-        gpu::LastFrameNote().width = static_cast<int>(post.worldW);
-        gpu::LastFrameNote().height = static_cast<int>(post.worldH);
+        gpu::LastFrameNote().chunks.store(meshes.Chunks(), std::memory_order_relaxed);
+        gpu::LastFrameNote().pages.store(meshes.Pages(), std::memory_order_relaxed);
         const bool forceGpu = gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_CULL")) ||
                               gpu::ForceGpuCull(PERLIN_ENV("PERLIN_OCCLUSION")) ||
                               gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_SHADOW_CULL"));

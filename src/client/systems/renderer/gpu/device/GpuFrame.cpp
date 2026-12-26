@@ -236,6 +236,22 @@ namespace perlin::gpu {
     }
 
     void Gpu::BeginFrame() {
+        const auto reportLoss = [this] {
+            const FrameNote& note = LastFrameNote();
+            Log("gpu", "graphics device lost; target {}x{}, resident chunks {}, mesh pages {}, safe level {}",
+                TargetWidth(), TargetHeight(), note.chunks.load(), note.pages.load(), SafeModeLevel().load());
+            if (GpuLostHandler())
+                GpuLostHandler()();
+#ifdef __EMSCRIPTEN__
+            std::exit(3);
+#else
+            // Unwind to the render loop. Calling exit here destroys shared registries
+            // while the embedded server can still be ticking.
+            throw DeviceLost{};
+#endif
+        };
+        if (device->lost())
+            reportLoss();
         ReclaimUploadMemory();
         {
             frame::ProfileScope slot(frame::Profiler::DeviceBegin);
@@ -246,15 +262,8 @@ namespace perlin::gpu {
                 frame::Profiler::Get().Explain("the driver had " + driverWork.Describe());
         }
         driverWork.NextFrame();
-        if (device->lost()) {
-            const FrameNote& note = LastFrameNote();
-            Log("gpu",
-                "the graphics device was lost (driver timeout); last frame {}x{}, safe level {}; next launch uses safer settings",
-                note.width.load(), note.height.load(), SafeModeLevel().load());
-            if (GpuLostHandler())
-                GpuLostHandler()();
-            std::exit(3);
-        }
+        if (device->lost())
+            reportLoss();
         RetireForgottenGroups();
         for (const bind_group_handle& g : retiredGroups)
             device->destroy(g);

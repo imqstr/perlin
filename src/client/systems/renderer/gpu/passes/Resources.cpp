@@ -8,7 +8,7 @@
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/device/QueueOverlapPolicy.hpp"
 #include "client/systems/renderer/gpu/terrain/CullWorkPolicy.hpp"
-#include "client/systems/renderer/gpu/device/SafeMode.hpp"
+#include "client/systems/renderer/gpu/device/DeviceRecovery.hpp"
 #include "client/systems/renderer/gpu/passes/PostEffectPlan.hpp"
 #include "util/GraphicsDebugger.hpp"
 
@@ -353,9 +353,11 @@ namespace perlin {
 #endif
         if (!initialized || offscreen)
             return;
-        const conduit::present_mode want = vsync                          ? conduit::present_mode::fifo
-                                           : !gpu.Caps().features.tearing ? conduit::present_mode::mailbox
-                                                                          : conduit::present_mode::immediate;
+        const conduit::present_mode want =
+            vsync || gpu::ConservativeD3D12(gpu.Api(), gpu::SafeModeLevel().load())
+                ? conduit::present_mode::fifo
+            : !gpu.Caps().features.tearing ? conduit::present_mode::mailbox
+                                           : conduit::present_mode::immediate;
         if (presentApplied == static_cast<int>(want))
             return;
         presentApplied = static_cast<int>(want);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <system_error>
+#include <string>
 
 namespace perlin::gpu {
     int CountedResets(const std::filesystem::path& dataDir, std::filesystem::file_time_type now) {
@@ -19,6 +20,11 @@ namespace perlin::gpu {
 
     void RecordReset(const std::filesystem::path& dataDir) {
         const int resets = CountedResets(dataDir) + 1;
-        std::ofstream(dataDir / kResetMarker, std::ios::trunc) << resets;
+        std::ofstream marker(dataDir / kResetMarker, std::ios::trunc);
+        marker << resets << '\n';
+        // The next successful startup replaces gpu-session.txt.
+        std::string session;
+        if (std::getline(std::ifstream(dataDir / "gpu-session.txt"), session))
+            marker << session << '\n';
     }
 }

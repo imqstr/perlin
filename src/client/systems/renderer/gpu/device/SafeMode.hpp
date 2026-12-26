@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 
 namespace perlin::gpu {
@@ -11,8 +12,10 @@ namespace perlin::gpu {
                       std::filesystem::file_time_type now = std::filesystem::file_time_type::clock::now());
     void RecordReset(const std::filesystem::path& dataDir);
 
+    struct DeviceLost {};
+
     struct FrameNote {
-        std::atomic<int> width{0}, height{0}, drawnChunks{0}, pendingUploads{0};
+        std::atomic<std::size_t> chunks{0}, pages{0};
     };
     inline FrameNote& LastFrameNote() {
         static FrameNote note;
