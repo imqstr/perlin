@@ -6,7 +6,9 @@
 #include <mutex>
 #include <unordered_map>
 namespace perlin::java {
-    std::shared_ptr<const entity::SkinData> DownloadTextures(const Textures& textures) {
+    std::shared_ptr<const entity::SkinData>
+    DownloadTextures(const Textures& textures,
+                     std::promise<std::shared_ptr<const entity::SkinData>> skinReady) {
         auto data = std::make_shared<entity::SkinData>();
         data->skinId = "java:" + textures.skin;
         data->slim = textures.slim;
@@ -51,8 +53,10 @@ namespace perlin::java {
         Texture skin, cape;
         if (load(textures.skin, false, skin)) {
             if (skin.height == 32) {
-                if (!UpgradeLegacySkinTexture(skin))
-                    return data;
+                if (!UpgradeLegacySkinTexture(skin)) {
+                    skinReady.set_value({});
+                    return {};
+                }
                 data->legacyUpgraded = true;
                 data->slim = false;
                 bool opaqueHat = true;
@@ -78,7 +82,15 @@ namespace perlin::java {
             data->skinHeight = skin.height;
             data->skinRgba = std::move(skin.pixels);
         }
+        // A published skin is immutable. Adding a cape gets a new appearance
+        // serial so the renderer rebuilds the layers for it.
+        const bool hasPreview = !textures.cape.empty() && !data->skinRgba.empty();
+        skinReady.set_value(hasPreview ? data : nullptr);
         if (load(textures.cape, true, cape)) {
+            if (hasPreview) {
+                data = std::make_shared<entity::SkinData>(*data);
+                data->serial = entity::NextSkinSerial();
+            }
             data->capeWidth = cape.width;
             data->capeHeight = cape.height;
             data->capeRgba = std::move(cape.pixels);

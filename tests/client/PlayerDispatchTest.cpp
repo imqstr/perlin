@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cstdlib>
+#include <future>
 #include <limits>
 #include <utility>
 
@@ -88,6 +89,52 @@ namespace perlin::test::handler {
                 << "embedded solo sends an offline login when Microsoft's cached identity is missing";
             EXPECT_FALSE(session.RequestReconnect()) << "embedded solo never requests a remote reconnect";
             session.Observers().SetSentTap({});
+        }
+
+        TEST(PlayerDispatch, JavaSkinArrivesBeforeCapeAndOnlyUpdatesCurrentProfiles) {
+            java::GameSession session(java::Version::Release189);
+            auto& play = MovementProtocolTestAccess::JavaPlay(session);
+            const java::Textures textures{.skin = "/texture/early_skin", .cape = "/texture/late_cape"};
+            std::promise<std::shared_ptr<const entity::SkinData>> skin, cape;
+            play.skinJobs.push_back({textures, skin.get_future(), {}, cape.get_future()});
+            session.Entities().AddPlayer(1, 1, "first", "First", {}, 0, 0, 0, 0, {}, true);
+            session.Entities().AddPlayer(2, 2, "second", "Second", {}, 0, 0, 0, 0, {}, true);
+
+            session.javaWorld.QueueSkin("first", textures);
+            EXPECT_TRUE(play.skinQueue.empty());
+            auto preview = std::make_shared<entity::SkinData>();
+            preview->skinId = "downloaded skin";
+            preview->skinWidth = preview->skinHeight = 64;
+            preview->skinRgba.assign(64 * 64 * 4, 255);
+            skin.set_value(preview);
+            session.javaWorld.PumpSkins();
+
+            entity::Entity actor;
+            ASSERT_TRUE(session.Entities().Find(1, actor));
+            EXPECT_EQ(actor.skin, preview);
+
+            play.ClearSkinRequests();
+            session.javaWorld.QueueSkin("first", {});
+            session.javaWorld.QueueSkin("second", textures);
+            EXPECT_TRUE(play.skinQueue.empty());
+            ASSERT_TRUE(session.Entities().Find(2, actor));
+            EXPECT_EQ(actor.skin, preview);
+
+            auto complete = std::make_shared<entity::SkinData>(*preview);
+            complete->serial = entity::NextSkinSerial();
+            complete->capeWidth = 64;
+            complete->capeHeight = 32;
+            complete->capeRgba.assign(64 * 32 * 4, 255);
+            cape.set_value(complete);
+            session.javaWorld.PumpSkins();
+
+            ASSERT_TRUE(session.Entities().Find(2, actor));
+            EXPECT_EQ(actor.skin, complete);
+            EXPECT_TRUE(preview->capeRgba.empty());
+            EXPECT_TRUE(play.skinJobs.empty());
+            ASSERT_TRUE(session.Entities().Find(1, actor));
+            ASSERT_TRUE(actor.skin);
+            EXPECT_TRUE(actor.skin->skinRgba.empty());
         }
 
         TEST(PlayerDispatch, CustomSkinKeepsItsGeometry) {

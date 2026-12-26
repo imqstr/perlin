@@ -125,7 +125,9 @@ namespace perlin::java {
             java::Textures textures;
         };
         struct SkinJob {
-            SkinRequest request;
+            Textures textures;
+            std::future<std::shared_ptr<const entity::SkinData>> skinReady;
+            std::shared_ptr<const entity::SkinData> preview;
             std::future<std::shared_ptr<const entity::SkinData>> result;
         };
         std::deque<SkinRequest> skinQueue;

@@ -9,6 +9,7 @@
 #include "network/java/JavaLegacyText.hpp"
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSkins.hpp"
+#include "util/Log.hpp"
 #include "util/ThreadPool.hpp"
 
 #include <algorithm>
@@ -25,6 +26,7 @@
 #include <string_view>
 #include <chrono>
 #include <deque>
+#include <exception>
 #include <future>
 
 namespace perlin {
@@ -691,6 +693,11 @@ namespace perlin {
             PublishSkin(uuid, cached->second);
             return;
         }
+        const auto active = std::ranges::find(play.skinJobs, textures, &PlayState::SkinJob::textures);
+        if (active != play.skinJobs.end() && active->preview) {
+            PublishSkin(uuid, active->preview);
+            return;
+        }
         auto fallback = std::make_shared<entity::SkinData>();
         fallback->slim = java::DefaultSlim(uuid);
         fallback->skinId = fallback->slim ? "java:alex" : "java:steve";
@@ -703,7 +710,7 @@ namespace perlin {
         std::erase_if(play.skinQueue, [&](const auto& req) {
             return req.uuid == uuid;
         });
-        if (play.skinQueue.size() < 512) {
+        if (active == play.skinJobs.end() && play.skinQueue.size() < 512) {
             if (uuid == game.Connection().playerUuid)
                 play.skinQueue.push_front({uuid, textures});
             else
@@ -714,28 +721,51 @@ namespace perlin {
     void java::WorldActions::PumpSkins() {
         auto& play = game.javaPlay;
 
+        const auto publish = [&](const Textures& textures,
+                                 const std::shared_ptr<const entity::SkinData>& data) {
+            bool used = false;
+            for (const auto& [uuid, requested] : play.skinRequests) {
+                // Pending jobs can outlive a reconnect or a changed profile.
+                if (requested == textures) {
+                    PublishSkin(uuid, data);
+                    used = true;
+                }
+            }
+            if (used) {
+                const auto key = SkinCacheKey(textures);
+                if (play.skinCache.size() >= 256 && !play.skinCache.contains(key))
+                    play.skinCache.erase(play.skinCache.begin());
+                play.skinCache[key] = data;
+            }
+        };
+
+        using namespace std::chrono_literals;
         for (auto it = play.skinJobs.begin(); it != play.skinJobs.end();) {
-            if (it->result.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            if (it->result.wait_for(0s) != std::future_status::ready) {
+                if (it->skinReady.valid() && it->skinReady.wait_for(0s) == std::future_status::ready) {
+                    // A worker that throws before publishing breaks its preview promise.
+                    // The result future owns and reports the original error.
+                    try {
+                        it->preview = it->skinReady.get();
+                    } catch (const std::future_error&) {}
+                    if (it->preview)
+                        publish(it->textures, it->preview);
+                }
                 ++it;
                 continue;
             }
-            auto result = it->result.get();
-            auto request = std::move(it->request);
+            try {
+                if (auto result = it->result.get(); result && result != it->preview)
+                    publish(it->textures, result);
+            } catch (const std::exception& e) {
+                Log("java", "could not load a player appearance: {}", e.what());
+            }
             it = play.skinJobs.erase(it);
-            if (!result)
-                continue;
-            auto current = play.skinRequests.find(request.uuid);
-            if (current == play.skinRequests.end() || current->second != request.textures)
-                continue;
-            if (play.skinCache.size() >= 256)
-                play.skinCache.erase(play.skinCache.begin());
-            play.skinCache[SkinCacheKey(request.textures)] = result;
-            PublishSkin(request.uuid, result);
         }
         while (play.skinJobs.size() < 8 && !play.skinQueue.empty()) {
             auto request = std::move(play.skinQueue.front());
             play.skinQueue.pop_front();
-            auto current = play.skinRequests.find(request.uuid);
+            const auto current = play.skinRequests.find(request.uuid);
             if (current == play.skinRequests.end() || current->second != request.textures)
                 continue;
             if (auto cached = play.skinCache.find(SkinCacheKey(request.textures));
@@ -743,9 +773,19 @@ namespace perlin {
                 PublishSkin(request.uuid, cached->second);
                 continue;
             }
-            play.skinJobs.push_back({request, std::async(std::launch::async, [textures = request.textures] {
-                                         return java::DownloadTextures(textures);
-                                     })});
+            auto job = std::ranges::find(play.skinJobs, request.textures, &PlayState::SkinJob::textures);
+            if (job != play.skinJobs.end()) {
+                if (job->preview)
+                    PublishSkin(request.uuid, job->preview);
+                continue;
+            }
+            std::promise<std::shared_ptr<const entity::SkinData>> skinReady;
+            auto preview = skinReady.get_future();
+            auto result = std::async(std::launch::async,
+                                     [textures = request.textures, ready = std::move(skinReady)]() mutable {
+                                         return java::DownloadTextures(textures, std::move(ready));
+                                     });
+            play.skinJobs.push_back({std::move(request.textures), std::move(preview), {}, std::move(result)});
         }
     }
 
