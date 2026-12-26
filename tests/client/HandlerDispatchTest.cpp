@@ -1607,6 +1607,109 @@ namespace perlin::test {
             << "next chest uses its default title";
     }
 
+    TEST(HandlerDispatch, LecternOpensTheBookStoredInTheChunk) {
+        InventoryRig rig;
+        json::Value nbt;
+        std::string error;
+        ASSERT_TRUE(json::Value::Parse(
+            R"({"id":"Lectern","hasBook":1,"page":1,"totalPages":3,"book":{
+                "Name":"minecraft:written_book","Count":1,"tag":{
+                    "title":"Field notes","author":"Builder","pages":[
+                        {"text":"First"},{"text":"Second"},{"text":"Third","photoName":"photo"}]}}})",
+            nbt, error))
+            << error;
+        rig.session.BlockEntities().Set(3, 70, -5, nbt);
+
+        proto::ContainerOpenPacket open;
+        open.windowId = static_cast<proto::WindowID>(1);
+        open.windowType = proto::WindowType::Lectern;
+        open.coordinates = {3, 70, -5};
+        open.runtimeEntityId = -1;
+        Inject(rig.session, open);
+
+        book::Document document;
+        ASSERT_TRUE(rig.session.ServerUi().TakeBook(document, rig.session.World().Serial()));
+        EXPECT_FALSE(document.editable);
+        EXPECT_FALSE(rig.session.Carried().window.open);
+        EXPECT_EQ(document.title, "Field notes");
+        EXPECT_EQ(document.author, "Builder");
+        ASSERT_EQ(document.pages.size(), 3);
+        EXPECT_EQ(document.pages[2].text, "Third");
+        EXPECT_EQ(document.pages[2].photo, "photo");
+        EXPECT_EQ(rig.session.InitialBookPage(document.token), 2);
+
+        std::vector<proto::LecternUpdatePacket> updates;
+        rig.session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+            if (id != proto::LecternUpdatePacket::kId)
+                return;
+            net::ReadStream stream(bytes.data(), bytes.size());
+            EXPECT_TRUE(proto::Read(stream, updates.emplace_back()));
+            EXPECT_EQ(stream.remaining(), 0);
+        });
+        rig.session.TurnBookPage(document.token, 1);
+        rig.session.TurnBookPage(document.token, 0); // Same spread on a one-page screen.
+        rig.session.CloseBook(document.token);
+        rig.session.CloseBook(document.token);
+        EXPECT_FALSE(rig.session.ServerUi().BookOpen(document.token, rig.session.World().Serial()));
+        ASSERT_EQ(updates.size(), 2);
+        for (const auto& update : updates) {
+            EXPECT_EQ(update.page, 0);
+            EXPECT_EQ(update.pageCount, 3);
+            EXPECT_EQ(update.position.x, 3);
+            EXPECT_EQ(update.position.y, 70);
+            EXPECT_EQ(update.position.z, -5);
+        }
+    }
+
+    TEST(HandlerDispatch, LecternWaitsForItsBlockEntityAndClosesWhenEmptied) {
+        InventoryRig rig;
+        proto::ContainerOpenPacket open;
+        open.windowId = static_cast<proto::WindowID>(1);
+        open.windowType = proto::WindowType::Lectern;
+        open.coordinates = {3, 70, -5};
+        open.runtimeEntityId = -1;
+        Inject(rig.session, open);
+
+        book::Document document;
+        const auto world = rig.session.World().Serial();
+        EXPECT_FALSE(rig.session.ServerUi().TakeBook(document, world));
+        proto::BlockEntityDataPacket data;
+        data.position = {3, 70, -4};
+        // Network NBT: a writable book is still read-only when it is on a lectern.
+        data.nbt.bytes = {10,  0,   8,   2,   'i', 'd', 7,   'L', 'e', 'c', 't', 'e',
+                          'r', 'n', 1,   7,   'h', 'a', 's', 'B', 'o', 'o', 'k', 1,
+                          10,  4,   'b', 'o', 'o', 'k', 8,   4,   'N', 'a', 'm', 'e'};
+        constexpr std::string_view name = "minecraft:writable_book";
+        data.nbt.bytes.push_back(static_cast<uint8_t>(name.size()));
+        data.nbt.bytes.insert(data.nbt.bytes.end(), name.begin(), name.end());
+        data.nbt.bytes.insert(data.nbt.bytes.end(), {0, 0});
+        Inject(rig.session, data);
+        rig.session.WaitChunkWorkIdle();
+        rig.session.Update();
+        EXPECT_FALSE(rig.session.ServerUi().TakeBook(document, world));
+
+        data.position.z = open.coordinates.z;
+        Inject(rig.session, data);
+        rig.session.WaitChunkWorkIdle();
+        rig.session.Update();
+        ASSERT_TRUE(rig.session.ServerUi().TakeBook(document, world));
+        EXPECT_FALSE(document.editable);
+        ASSERT_EQ(document.pages.size(), 1);
+        EXPECT_TRUE(document.pages[0].text.empty());
+
+        proto::ContainerClosePacket close{static_cast<proto::WindowID>(2), proto::WindowType::Lectern, true};
+        Inject(rig.session, close);
+        EXPECT_TRUE(rig.session.ServerUi().BookOpen(document.token, world));
+        data.nbt.bytes = {10,  0, 8, 2,   'i', 'd', 7,   'L', 'e', 'c', 't', 'e', 'r',
+                          'n', 1, 7, 'h', 'a', 's', 'B', 'o', 'o', 'k', 0,   0};
+        Inject(rig.session, data);
+        rig.session.WaitChunkWorkIdle();
+        rig.session.Update();
+        EXPECT_FALSE(rig.session.ServerUi().BookOpen(document.token, world));
+        Inject(rig.session, open);
+        EXPECT_FALSE(rig.session.ServerUi().TakeBook(document, world));
+    }
+
     TEST(HandlerDispatch, MenuDropUsesTheChestStack) {
         using C = proto::ContainerSlotType;
         InventoryRig rig;

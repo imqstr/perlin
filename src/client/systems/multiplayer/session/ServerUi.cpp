@@ -68,6 +68,10 @@ namespace perlin {
         return true;
     }
 
+    void GameSession::CloseBook(uint64_t token) {
+        ServerUi().CancelBook(token);
+    }
+
     bool GameSession::FinishBook(const book::Document& document, bool sign) {
         if (!ServerUi().BookOpen(document.token, World().Serial()) ||
             !book::ValidEdit(ServerUi().openBook->original, document, sign))

@@ -101,6 +101,16 @@ namespace perlin {
         return it == chunk->second.end() ? nullptr : &it->second;
     }
 
+    bool BlockEntityStore::ReadChangedNbt(int x, int y, int z, std::string& snapshot) const {
+        std::lock_guard lock(mutex);
+        const BlockEntity* entity = Find(Key(x, y, z));
+        const std::string_view nbt = entity ? std::string_view(entity->nbt) : std::string_view{};
+        if (nbt == snapshot)
+            return false;
+        snapshot = nbt;
+        return true;
+    }
+
     bool BlockEntityStore::Get(int x, int y, int z, BlockEntity& out) const {
         std::lock_guard lock(mutex);
         const BlockEntity* entity = Find(Key(x, y, z));

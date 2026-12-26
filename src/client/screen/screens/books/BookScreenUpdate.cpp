@@ -15,7 +15,7 @@ namespace perlin::screen {
     bool FormScreen::UpdateBook(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
         const auto close = [&] {
             if (book && live)
-                live->ServerUi().CancelBook(book->document.token);
+                live->CloseBook(book->document.token);
             book.reset();
             if (IsOpen())
                 CloseOverlay(host, hud, *this);
@@ -36,6 +36,7 @@ namespace perlin::screen {
                 return false;
             book.emplace();
             book->document = std::move(incoming);
+            book->page = live->InitialBookPage(book->document.token);
             if (book->document.editable)
                 book->document.author = live->Connection().playerName;
             if (book->document.editable && book->document.edition == perlin::book::Edition::Java)
@@ -74,6 +75,7 @@ namespace perlin::screen {
             close();
         };
         for (const auto& t : host.inputManager.TakeTyped()) {
+            const size_t priorPage = book->page;
             if (IsEscape(t)) {
                 if (book->signing || !book->pendingUrl.empty())
                     book->Click("book:back", 0, 0);
@@ -91,6 +93,8 @@ namespace perlin::screen {
                 if (t.key == Key::Right && book->focus == -1)
                     book->Step(1);
             }
+            if (book->page != priorPage)
+                live->TurnBookPage(book->document.token, book->page);
             signature.clear();
         }
         const float wheel = host.inputManager.Scroll();
@@ -144,6 +148,7 @@ namespace perlin::screen {
                 finish(id == "book:finalize");
                 return true;
             }
+            const size_t priorPage = book->page;
             if (id == "book:open-url" && !book->pendingUrl.empty()) {
                 if (host.openUrl)
                     host.openUrl(book->pendingUrl);
@@ -170,6 +175,8 @@ namespace perlin::screen {
                 }
             } else if (book->pendingUrl.empty() || id == "book:back")
                 book->Click(id, x, y);
+            if (book->page != priorPage)
+                live->TurnBookPage(book->document.token, book->page);
             signature.clear();
         }
         leftDown = down;

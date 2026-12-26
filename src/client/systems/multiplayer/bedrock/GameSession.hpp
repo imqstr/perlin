@@ -83,6 +83,9 @@ namespace perlin::bedrock {
         bool CloseDduiScreen(uint32_t id, const std::string& reason) override;
         bool SendSignText(int x, int y, int z, bool front, const std::string& text) override;
         void RequestMapIfMissing(int64_t id) override;
+        void CloseBook(uint64_t token) override;
+        size_t InitialBookPage(uint64_t token) const override;
+        void TurnBookPage(uint64_t token, size_t page) override;
 
         void BeginReplayMode(const std::string& name, uint64_t localRuntimeId, int protocol);
         // Stores the terrain blobs received from now on, and copies the earlier ones in the background.
@@ -128,11 +131,27 @@ namespace perlin::bedrock {
         void ResetSessionItems();
         void ResetCreativeCatalog();
 
+        void OpenLectern(const proto::ContainerOpenPacket& packet);
+        void RefreshLectern();
+        void ReadLectern(const json::Value& nbt);
+        void ClearLectern();
+        bool SendLecternPage(size_t spread);
+
         InventoryState inventoryState{*this};
         net::PacketDispatcher dispatcher;
         SignalingRoute signalingRoute;
         std::unique_ptr<ClientIdentity> identity;
         Session bedrockSession{*this};
+        struct LecternWindow {
+            proto::WindowID windowId;
+            glm::ivec3 position;
+            uint64_t world;
+            uint64_t token = 0;
+            size_t spread = 0;
+            size_t pageCount = 0;
+            std::string nbt{};
+        };
+        std::optional<LecternWindow> lectern;
     };
 
     // For code that only runs in a Bedrock session.

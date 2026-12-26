@@ -24,6 +24,7 @@ namespace perlin {
 
     void bedrock::GameSession::BeginReplayMode(const std::string& name, uint64_t localRuntimeId,
                                                int protocol) {
+        ClearLectern();
         Camera().Reset();
         Player().Reset();
         Movement().ResetSeat();

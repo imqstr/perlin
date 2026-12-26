@@ -322,6 +322,13 @@ namespace perlin {
         virtual session::ScoreboardView ReadScoreboard() const = 0;
         virtual void HandleInjected(uint32_t id, const std::vector<uint8_t>& body) = 0;
 
+    public:
+        virtual void CloseBook(uint64_t token);
+        virtual size_t InitialBookPage(uint64_t) const {
+            return 0;
+        }
+        virtual void TurnBookPage(uint64_t, size_t) {}
+
     private:
         BlockPalette& blockPalette;
         const session::VersionRules& rules;

@@ -47,6 +47,7 @@ namespace perlin {
     public:
         void Set(int x, int y, int z, const json::Value& nbt);
         bool Get(int x, int y, int z, BlockEntity& out) const;
+        bool ReadChangedNbt(int x, int y, int z, std::string& snapshot) const;
         void Remove(int x, int y, int z);
         void RemoveChunk(int cx, int cz);
         void Clear();

@@ -45,6 +45,7 @@ namespace perlin {
             Connection().transferThread.join();
         Connection().stage = perlin::session::ConnectionStage::Disconnected;
         bedrockSession.StopBatchPipeline();
+        ClearLectern();
         bedrockSession.Disconnect();
     }
 
@@ -59,8 +60,10 @@ namespace perlin {
     }
 
     void bedrock::GameSession::Update() {
-        if (CanUpdate() && (!Connection().transferRequested || bedrockSession.IsTransferWorker()))
+        if (CanUpdate() && (!Connection().transferRequested || bedrockSession.IsTransferWorker())) {
             bedrockSession.Update();
+            RefreshLectern();
+        }
     }
 
     void bedrock::GameSession::FlushPackets() {
@@ -128,6 +131,7 @@ namespace perlin {
     }
 
     void bedrock::GameSession::ResetPlayerState() {
+        ClearLectern();
         Player().Reset();
         Movement().ResetSeat();
         Connection().SetShieldItem(-1);
@@ -198,6 +202,7 @@ namespace perlin {
     }
 
     void bedrock::GameSession::ResetWorldForDimension() {
+        ClearLectern();
         LocalActors().Clear();
         Loading().viewRadiusChunks = 0;
         std::lock_guard commitLock(chunkPipeline.commitMutex);

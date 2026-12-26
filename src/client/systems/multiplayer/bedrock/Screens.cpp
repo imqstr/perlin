@@ -164,6 +164,132 @@ namespace perlin {
         Send(proto::MapInfoRequestPacket{id, {}});
     }
 
+    void bedrock::GameSession::OpenLectern(const ContainerOpenPacket& packet) {
+        ClearLectern();
+        lectern = LecternWindow{packet.windowId,
+                                {packet.coordinates.x, packet.coordinates.y, packet.coordinates.z},
+                                World().Serial()};
+        RefreshLectern();
+    }
+
+    void bedrock::GameSession::RefreshLectern() {
+        if (!lectern)
+            return;
+        if (lectern->world != World().Serial()) {
+            ClearLectern();
+            return;
+        }
+        // Chunk workers publish block entities. Read the snapshot on the session
+        // thread so book input and server updates share the same owner.
+        const auto& position = lectern->position;
+        if (!BlockEntities().ReadChangedNbt(position.x, position.y, position.z, lectern->nbt))
+            return;
+        if (lectern->nbt.empty()) {
+            ClearLectern();
+            return;
+        }
+        json::Value nbt;
+        std::string error;
+        if (json::Value::Parse(lectern->nbt, nbt, error))
+            ReadLectern(nbt);
+    }
+
+    void bedrock::GameSession::ReadLectern(const json::Value& nbt) {
+        if (!lectern || lectern->world != World().Serial())
+            return;
+        const auto* id = nbt.Find("id");
+        if (id && id->StringOrEmpty() != "Lectern" && id->StringOrEmpty() != "minecraft:lectern")
+            return;
+        if (const auto* hasBook = nbt.Find("hasBook");
+            hasBook && hasBook->NumberOr(0) == 0 && !hasBook->BoolOr(false)) {
+            if (lectern->token != 0)
+                ClearLectern();
+            return;
+        }
+        if (lectern->token != 0)
+            return;
+
+        const auto* item = nbt.Find("book");
+        const auto* name = item ? item->Find("Name") : nullptr;
+        if (!name || (name->StringOrEmpty() != "minecraft:written_book" &&
+                      name->StringOrEmpty() != "minecraft:writable_book"))
+            return;
+
+        OpenBookState state;
+        state.world = lectern->world;
+        state.original.edition = book::Edition::Bedrock;
+        if (const auto* tag = item->Find("tag")) {
+            if (const auto* title = tag->Find("title"))
+                state.original.title = title->StringOrEmpty();
+            if (const auto* author = tag->Find("author"))
+                state.original.author = author->StringOrEmpty();
+            if (const auto* pages = tag->Find("pages")) {
+                for (const auto& entry : pages->ArrayOrEmpty()) {
+                    auto& page = state.original.pages.emplace_back();
+                    page.text = entry.StringOrEmpty();
+                    if (const auto* text = entry.Find("text"))
+                        page.text = text->StringOrEmpty();
+                    if (const auto* photo = entry.Find("photoName"))
+                        page.photo = photo->StringOrEmpty();
+                }
+            }
+        }
+        if (state.original.pages.empty())
+            state.original.pages.emplace_back();
+        lectern->pageCount = state.original.pages.size();
+        if (const auto* page = nbt.Find("page")) {
+            // The lectern numbers two-page spreads, even on a narrow client.
+            const size_t lastSpread = (lectern->pageCount - 1) / 2;
+            lectern->spread =
+                static_cast<size_t>(std::clamp(page->NumberOr(0), 0.0, static_cast<double>(lastSpread)));
+        }
+        auto& ui = ServerUi();
+        lectern->token = state.original.token = ++ui.bookSerial;
+        ui.openBook = std::move(state);
+    }
+
+    void bedrock::GameSession::ClearLectern() {
+        if (lectern) {
+            ServerUi().CancelBook(lectern->token);
+            lectern.reset();
+        }
+    }
+
+    void bedrock::GameSession::CloseBook(uint64_t token) {
+        if (!lectern || lectern->token != token) {
+            perlin::GameSession::CloseBook(token);
+            return;
+        }
+        // Bedrock signals dismissal by sending the current spread again.
+        if (ServerUi().BookOpen(token, World().Serial()))
+            SendLecternPage(lectern->spread);
+        ClearLectern();
+    }
+
+    size_t bedrock::GameSession::InitialBookPage(uint64_t token) const {
+        return lectern && lectern->token == token && ServerUi().BookOpen(token, World().Serial())
+                   ? lectern->spread * 2
+                   : 0;
+    }
+
+    void bedrock::GameSession::TurnBookPage(uint64_t token, size_t page) {
+        if (!lectern || lectern->token != token || !ServerUi().BookOpen(token, World().Serial()) ||
+            page >= lectern->pageCount)
+            return;
+        const size_t spread = page / 2;
+        if (spread != lectern->spread && SendLecternPage(spread))
+            lectern->spread = spread;
+    }
+
+    bool bedrock::GameSession::SendLecternPage(size_t spread) {
+        if (spread > UINT8_MAX)
+            return false;
+        const auto& position = lectern->position;
+        return Send(LecternUpdatePacket{static_cast<uint8_t>(spread),
+                                        static_cast<uint8_t>(std::min<size_t>(lectern->pageCount, UINT8_MAX)),
+                                        {position.x, position.y, position.z}});
+    }
+
     GameSession::HeldBook bedrock::GameSession::ReadHeldBook(OpenBookState& book) const {
         book.original.edition = perlin::book::Edition::Bedrock;
         if (Carried().useOffhand)

@@ -472,6 +472,12 @@ namespace perlin {
                 return;
             Log("bedrock", "container open window {} type {}", static_cast<int>(p.windowId),
                 static_cast<int>(p.windowType));
+            if (p.windowType == WindowType::Lectern) {
+                items.ResetContainerState();
+                game.OpenLectern(p);
+                return;
+            }
+            game.ClearLectern();
             // Window-scoped UI actions cannot be replayed in another container.
             ++items.containerGeneration;
             items.queue.clear();
@@ -595,6 +601,7 @@ namespace perlin {
 
             if (game.Movement().runtimeId == 0)
                 return;
+            game.ClearLectern();
             Log("bedrock", "virtual container open window {} session {} slots {}",
                 static_cast<int>(p.windowId), p.sessionId, p.content.size());
             ++items.containerGeneration;
@@ -652,6 +659,13 @@ namespace perlin {
                 return;
             Log("bedrock", "container close window {}{}", static_cast<int>(p.windowId),
                 (p.server ? " (server)" : ""));
+            if (game.lectern && game.lectern->windowId == p.windowId) {
+                if (p.server) {
+                    game.ClearLectern();
+                    game.Send(ContainerClosePacket{p.windowId, WindowType::None, false});
+                }
+                return;
+            }
             if (!game.Carried().window.open)
                 return;
             if (p.server) {
