@@ -71,4 +71,22 @@ namespace perlin::test {
         ASSERT_TRUE(tracker.Find(7, potion));
         EXPECT_EQ(potion.variant, 5);
     }
+
+    TEST(UiAssets, WhiteIsAPlainFill) {
+        TempDataDir data;
+        const auto root = data.Path() / "vanilla/textures/ui";
+        WritePixel(root / "white.tga", 1);
+        WritePixel(root / "white_background.tga", '\xff');
+        std::ofstream(root / "Black.json") << R"({"nineslice_size":1,"base_size":[2,2]})";
+
+        BlockLibrary blocks;
+        ui::UiAssets assets;
+        assets.Configure((data.Path() / "vanilla").string(), &blocks);
+        Texture fill;
+        ASSERT_TRUE(assets.Image("textures/ui/White", fill));
+        EXPECT_EQ(fill.pixels[0], 255);
+        EXPECT_TRUE(assets.Sidecar("textures/ui/White").nine) << "a bar is stretched, not a centred square";
+        ASSERT_TRUE(assets.Image("textures/ui/white", fill));
+        EXPECT_EQ(fill.pixels[0], 1) << "the bordered icon keeps its own name";
+    }
 }

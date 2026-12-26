@@ -210,6 +210,15 @@ namespace perlin::ui {
         return "built-in face";
     }
 
+    namespace {
+        constexpr std::string_view kWhite = "textures/ui/White";
+
+        // The samples only have white.png, which is a bordered icon.
+        std::string VanillaImage(const std::string& rel) {
+            return rel == kWhite ? "textures/ui/white_background" : rel;
+        }
+    }
+
     bool UiAssets::FindImage(const std::string& rel, Texture& out, bool includeVanilla) const {
         const auto candidates = UiImageCandidates(rel);
         const auto& dirs = ImageRoots();
@@ -221,7 +230,7 @@ namespace perlin::ui {
         if (pack.Active() && pack.LoadCandidates(candidates, out))
             return true;
         if (includeVanilla && !root.empty())
-            for (const auto& name : candidates)
+            for (const auto& name : UiImageCandidates(VanillaImage(rel)))
                 if (LoadTexture(root + "/" + name, out))
                     return true;
         // The game keeps its crosshair in the corner of the icon sheet.
@@ -250,7 +259,7 @@ namespace perlin::ui {
             }
         }
         if (!root.empty())
-            for (const auto& name : candidates)
+            for (const auto& name : UiImageCandidates(VanillaImage(rel)))
                 if (ProbeTextureSize(root + "/" + name, w, h))
                     return true;
         if (Texture cursor; rel.starts_with("textures/ui/cross_hair") && FindImage(rel, cursor)) {
@@ -351,7 +360,7 @@ namespace perlin::ui {
             h = it->second.second;
             return w > 0 && h > 0;
         }
-        std::string base = rel;
+        std::string base = VanillaImage(rel);
         if (fs::path(base).extension().empty())
             base += ".png";
         const bool layered = texturePack.Active() || !ImageRoots().empty();
@@ -408,7 +417,9 @@ namespace perlin::ui {
                 found = true;
             }
         }
-        if (found || Slurp(root + "/" + base + ".json", text)) {
+        // The samples ship no metadata for White; it stretches like its black twin.
+        const std::string vanilla = base == kWhite ? "textures/ui/Black" : base;
+        if (found || Slurp(root + "/" + vanilla + ".json", text)) {
             json::Value json;
             std::string error;
             if (json::Value::Parse(text, json, error) && json.IsObject()) {
