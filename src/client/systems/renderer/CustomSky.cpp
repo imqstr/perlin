@@ -202,7 +202,7 @@ namespace perlin::sky {
             ParseInt(loop, l.daysLoop);
         if (l.daysLoop <= 0)
             l.daysLoop = 8;
-        const auto weather = Tokens(str::Lower(get("weather", "clear")), " \t");
+        const auto weather = Tokens(str::Lower(get("weather", "clear rain thunder")), " \t");
         l.clear = std::ranges::find(weather, "clear") != weather.end();
         l.rain = std::ranges::find(weather, "rain") != weather.end();
         l.thunder = std::ranges::find(weather, "thunder") != weather.end();

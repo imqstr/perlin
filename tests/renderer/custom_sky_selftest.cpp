@@ -73,6 +73,24 @@ TEST(CustomSky, CloudVisibility) {
     EXPECT_TRUE(CloudMeshVisible(cloudFrustum(1.0f), 145.0f, 10.0f, 0.0f, 10));
 }
 
+TEST(CustomSky, UnrestrictedSkySurvivesRainAndThunder) {
+    std::string error;
+    std::vector<sky::Layer> layers(2);
+    ASSERT_TRUE(sky::ParseLayer("blend=alpha", "optifine/sky/world0", 1, layers[0], error));
+    ASSERT_TRUE(sky::ParseLayer("weather=clear", "optifine/sky/world0", 2, layers[1], error));
+    layers[1].texture = 1;
+    sky::Inputs in;
+    EXPECT_EQ(sky::Evaluate(layers, in).size(), 2u);
+    in.rain = 1.0f;
+    for (float thunder : {0.0f, 0.5f, 1.0f}) {
+        in.thunder = thunder;
+        const auto draws = sky::Evaluate(layers, in);
+        ASSERT_EQ(draws.size(), 1u);
+        EXPECT_EQ(draws.front().texture, 0);
+        EXPECT_FLOAT_EQ(draws.front().brightness, 1.0f);
+    }
+}
+
 TEST(CustomSky, WeatherHidesLayers) {
     std::string error;
 
