@@ -142,6 +142,14 @@ namespace perlin::ui {
         uint32_t roots = 0;
         std::chrono::steady_clock::time_point retryAt{};
 
+        void QueueFailedUpload(const std::string& source, const std::string& key, bool bilinear,
+                               bool grayscale, const draw::TexInfo& info) {
+            // A decoded texture with no handle can recover on a later frame.
+            if (!info.handle && info.w > 0 && info.h > 0 &&
+                !std::ranges::contains(missing, key, &MissingImage::key))
+                missing.push_back({source, key, bilinear, grayscale});
+        }
+
         int Device() const override {
             return scale;
         }
@@ -181,6 +189,7 @@ namespace perlin::ui {
             if (!head.empty() && !playerheads::Available(head))
                 pendingHeadIcons.insert(key);
             draw::TexInfo info = Load(key, false, false, &key);
+            QueueFailedUpload(key, key, false, false, info);
             if (key.starts_with("mcfont:")) {
                 // A new version of the font lays every text out again before it is drawn.
                 if (const auto old = textures.find(fontKey); old != textures.end()) {
@@ -203,6 +212,7 @@ namespace perlin::ui {
             if (const auto it = textures.find(cacheKey); it != textures.end())
                 return it->second;
             const auto info = Load(key, bilinear, grayscale, &cacheKey);
+            QueueFailedUpload(key, cacheKey, bilinear, grayscale, info);
             textures.emplace(cacheKey, info);
             return info;
         }
@@ -821,23 +831,28 @@ namespace perlin::ui {
                 retryCount = missing.size();
             MissingImage item = std::move(missing.front());
             missing.pop_front();
-            auto& previous = textures.at(item.key);
-            auto replacement = Load(item.source, item.bilinear, item.grayscale, nullptr);
-            if (!replacement.handle) {
-                missing.push_back(std::move(item));
-            } else {
-                for (auto& slot : slots) {
-                    if (auto& d = slot.current;
-                        d &&
-                        (!previous.handle || std::ranges::any_of(d->rendered.batches, [&](const auto& b) {
-                            return b.texture == previous.handle;
-                        })))
-                        d->dirty = true;
+            // A font version or a gallery tile may have been retired while queued.
+            if (const auto found = textures.find(item.key); found != textures.end()) {
+                auto& previous = found->second;
+                auto replacement = Load(item.source, item.bilinear, item.grayscale, nullptr);
+                if (!replacement.handle) {
+                    missing.push_back(std::move(item));
+                } else {
+                    for (auto& slot : slots) {
+                        if (auto& d = slot.current;
+                            d &&
+                            (!previous.handle || std::ranges::any_of(d->rendered.batches, [&](const auto& b) {
+                                return b.texture == previous.handle;
+                            })))
+                            d->dirty = true;
+                    }
+                    ClearNotification();
+                    ClearPackTooltip();
+                    if (previous.handle)
+                        renderer->UiDestroyTexture(previous.handle);
+                    previous = replacement;
+                    settled = false;
                 }
-                if (previous.handle)
-                    renderer->UiDestroyTexture(previous.handle);
-                previous = replacement;
-                settled = false;
             }
             if (!--retryCount) {
                 retryAt = now + std::chrono::seconds(++retries <= 2 ? 1 : 8);

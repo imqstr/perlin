@@ -1,5 +1,8 @@
 #include "TestEnvironment.hpp"
+#include "ScreenFixture.hpp"
 #include "client/ui/HudData.hpp"
+#include "client/ui/SceneKit.hpp"
+#include "client/ui/UiBackend.hpp"
 #include "util/FileIo.hpp"
 
 #include <gtest/gtest.h>
@@ -103,4 +106,44 @@ TEST_F(PackHud, ListsMessagesFromOldToNew) {
     ASSERT_GE(texts.size(), 2);
     EXPECT_EQ(texts[texts.size() - 2], "second");
     EXPECT_EQ(texts.back(), "third") << "a full list drops its oldest message";
+}
+
+TEST(HudTextures, RecoversTextAndImagesAfterAFailedUpload) {
+    struct Renderer : test::UiRenderer {
+        bool ready = false;
+        uint32_t font = 0, image = 0;
+        std::vector<uint32_t> drawn;
+
+        uint32_t UiCreateTexture(int width, int, const uint8_t*, bool, bool) override {
+            if (!ready)
+                return 0;
+            return (width == 1 ? image : font) = next++;
+        }
+
+        void UiSubmit(UiLayer, const UiDraw& draw) override {
+            drawn.push_back(draw.texture);
+        }
+    } renderer;
+    ui::UiBackend backend;
+    ASSERT_TRUE(backend.Initialize(renderer));
+    backend.Resize(320, 180, 1);
+    ui::Scene scene;
+    scene.theme = ui::Theme::Hud;
+    ui::SceneBuilder nodes(scene.nodes);
+    ui::kit::Label(nodes, 15, 20, 200, "", ui::kit::Plain("The visible label"));
+    ui::kit::Image(nodes, 20, 50, 16, 16, "mc:white");
+    std::string error;
+    ASSERT_TRUE(backend.SetDocument(scene, error)) << error;
+    backend.Render();
+    EXPECT_TRUE(renderer.drawn.empty());
+    renderer.ready = true;
+    for (int frame = 0; frame < 4; ++frame) {
+        renderer.drawn.clear();
+        backend.Render();
+    }
+    EXPECT_NE(renderer.font, 0u);
+    EXPECT_NE(renderer.image, 0u);
+    EXPECT_TRUE(std::ranges::contains(renderer.drawn, renderer.font));
+    EXPECT_TRUE(std::ranges::contains(renderer.drawn, renderer.image));
+    backend.Shutdown();
 }
