@@ -392,8 +392,9 @@ namespace perlin {
         return first;
     }
 
-    int TextureResolver::FetchFlipbook(json::View def, std::string* resolvedPath) {
-        BlockLibrary::Flipbook flipbook;
+    BlockLibrary::Flipbook BlockLibrary::ParseFlipbook(const json::View& def) {
+        Flipbook flipbook;
+        flipbook.path = def["flipbook_texture"].str();
         flipbook.atlasTile = def["atlas_tile"].str();
         constexpr int maxInt = std::numeric_limits<int>::max();
         const double ticks = def["ticks_per_frame"].number(1);
@@ -405,10 +406,14 @@ namespace perlin {
             if (index >= 0 && index <= maxInt && std::floor(index) == index)
                 flipbook.order.push_back(static_cast<int>(index));
         }
-        const auto path = def["flipbook_texture"].str();
-        const int tile = lib.FetchTile(path, root, &flipbook);
+        return flipbook;
+    }
+
+    int TextureResolver::FetchFlipbook(json::View def, std::string* resolvedPath) {
+        const auto flipbook = BlockLibrary::ParseFlipbook(def);
+        const int tile = lib.FetchTile(flipbook.path, root, &flipbook);
         if (tile && resolvedPath)
-            *resolvedPath = path;
+            *resolvedPath = flipbook.path;
         return tile;
     }
 
@@ -897,9 +902,10 @@ namespace perlin {
         if (geometryTried)
             return;
         geometryTried = true;
-        const BlockGeometry::FetchFn fetch = [this](const std::string& p, const std::string& root) {
+        const BlockGeometry::FetchFn fetch = [this](const BlockGeometry::MaterialTexture& texture,
+                                                    const std::string& root) {
             fetchingGeometry = true;
-            const int tile = FetchTile(p, root);
+            const int tile = FetchTile(texture.path, root);
             fetchingGeometry = false;
             return tile;
         };

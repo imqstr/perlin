@@ -331,7 +331,8 @@ namespace perlin {
             return 0;
         }
         if (cropped) {
-            tex = CropBlockTexture(*source, crop);
+            const bool squareSheet = fetchingGeometry && crop[2] - crop[0] == crop[3] - crop[1];
+            tex = CropBlockTexture(*source, crop, flipbook != nullptr, squareSheet);
             source = &tex;
         }
         return StoreTile(pngRelPath, *source, flipbook, maps.Empty() ? nullptr : &maps);

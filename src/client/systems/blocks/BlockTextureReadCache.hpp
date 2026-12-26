@@ -150,19 +150,28 @@ namespace perlin {
         size_t entries = 0;
     };
 
-    inline Texture CropBlockTexture(const Texture& source, const float (&crop)[4]) {
+    inline Texture CropBlockTexture(const Texture& source, const float (&crop)[4], bool animated = false,
+                                    bool squareSheet = false) {
         const int w = source.width, h = source.height;
         if (w <= 0 || h <= 0 || source.pixels.size() < static_cast<size_t>(w) * h * 4)
             return {};
+        // UVs in a square sheet refer to a single frame, even when a static material
+        // uses the first frame of a taller animation strip.
+        const int frameHeight = (animated || squareSheet) && h % w == 0 ? w : h;
+        const int frames = animated ? h / frameHeight : 1;
         const int x0 = std::clamp(static_cast<int>(std::lround(crop[0] * w)), 0, w - 1);
-        const int y0 = std::clamp(static_cast<int>(std::lround(crop[1] * h)), 0, h - 1);
+        const int y0 = std::clamp(static_cast<int>(std::lround(crop[1] * frameHeight)), 0, frameHeight - 1);
         const int x1 = std::clamp(static_cast<int>(std::lround(crop[2] * w)), x0 + 1, w);
-        const int y1 = std::clamp(static_cast<int>(std::lround(crop[3] * h)), y0 + 1, h);
-        Texture cell{x1 - x0, y1 - y0,
-                     std::vector<unsigned char>(static_cast<size_t>(x1 - x0) * (y1 - y0) * 4)};
-        for (int y = y0; y < y1; ++y)
-            std::copy_n(source.pixels.data() + (static_cast<size_t>(y) * w + x0) * 4, (x1 - x0) * 4,
-                        cell.pixels.data() + static_cast<size_t>(y - y0) * (x1 - x0) * 4);
+        const int y1 = std::clamp(static_cast<int>(std::lround(crop[3] * frameHeight)), y0 + 1, frameHeight);
+        Texture cell{x1 - x0, (y1 - y0) * frames,
+                     std::vector<unsigned char>(static_cast<size_t>(x1 - x0) * (y1 - y0) * frames * 4)};
+        for (int frame = 0; frame < frames; ++frame)
+            for (int y = y0; y < y1; ++y) {
+                const int srcY = frame * frameHeight + y;
+                const int dstY = frame * (y1 - y0) + y - y0;
+                std::copy_n(source.pixels.data() + (static_cast<size_t>(srcY) * w + x0) * 4, (x1 - x0) * 4,
+                            cell.pixels.data() + static_cast<size_t>(dstY) * (x1 - x0) * 4);
+            }
         return cell;
     }
 }

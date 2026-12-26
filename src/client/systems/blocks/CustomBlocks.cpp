@@ -159,9 +159,35 @@ namespace perlin {
         serverTextureIndex.Clear();
         texturePackDirsValid = false;
         ReadServerTexturePaths(serverDirs, customCtx.pathByKey);
+        for (const auto& dir : serverDirs) {
+            const auto doc =
+                json::Document::Parse(file::Read(dir + "/textures/flipbook_textures.json"), true);
+            if (!doc)
+                continue;
+            for (const auto def : doc->root().items()) {
+                auto animation = ParseFlipbook(def);
+                if (!animation.atlasTile.empty() && !animation.path.empty())
+                    customCtx.flipbooks.insert_or_assign(animation.atlasTile, std::move(animation));
+            }
+        }
         ReadVanillaTexturePaths(vanillaRpRoot, customCtx.vanillaPathByKey);
         ReadLegacyFaces(serverDirs, customCtx.legacyFaces);
         ScanTextureStems(serverDirs, customCtx.stems);
+    }
+
+    int BlockLibrary::FetchCustomAnimation(const std::string& atlasTile, const std::string& path,
+                                           const std::string& root) {
+        const auto found = customCtx.flipbooks.find(atlasTile);
+        if (found == customCtx.flipbooks.end())
+            return 0;
+        auto animation = found->second;
+        // A geometry sheet can supply several independently cropped tiles of this animation.
+        animation.atlasTile = "server:" + atlasTile;
+        if (const auto hash = path.find('#'); hash != std::string::npos) {
+            animation.path += path.substr(hash);
+            animation.atlasTile += path.substr(hash);
+        }
+        return FetchTile(animation.path, root, &animation);
     }
 
     int BlockLibrary::ResolveCustomFace(const CustomBlockDef& def,
@@ -178,6 +204,8 @@ namespace perlin {
                                      : v != customCtx.vanillaPathByKey.end() ? v->second
                                                                              : "textures/blocks/" + f->second;
             pathOut = path;
+            if (const int tile = FetchCustomAnimation(f->second, path, vanillaRpRoot))
+                return tile;
             return FetchOrSynth(path, vanillaRpRoot, def.name + "/" + f->second, customCtx.stems);
         }
         return -1;
@@ -291,22 +319,25 @@ namespace perlin {
             BuildCustomContext(vanillaRpRoot, serverDirs, ctxKey);
         const auto& stems = customCtx.stems;
         bool any = false;
-        const BlockGeometry::FetchFn fetchGeometry = [this, &stems](const std::string& p,
-                                                                    const std::string& root) {
-            fetchingGeometry = true;
-            int tile = FetchTile(p, root);
-            if (tile == 0) {
-                const size_t hash = p.find('#');
-                const std::string base = p.substr(0, hash),
-                                  cell = hash == std::string::npos ? "" : p.substr(hash);
-                const size_t slash = base.find_last_of('/');
-                const auto found = stems.find(slash == std::string::npos ? base : base.substr(slash + 1));
-                if (found != stems.end())
-                    tile = FetchTile(found->second + cell, root);
-            }
-            fetchingGeometry = false;
-            return tile;
-        };
+        const BlockGeometry::FetchFn fetchGeometry =
+            [this, &stems](const BlockGeometry::MaterialTexture& texture, const std::string& root) {
+                const auto& p = texture.path;
+                if (const int tile = FetchCustomAnimation(texture.atlasTile, p, root))
+                    return tile;
+                fetchingGeometry = true;
+                int tile = FetchTile(p, root);
+                if (tile == 0) {
+                    const size_t hash = p.find('#');
+                    const std::string base = p.substr(0, hash),
+                                      cell = hash == std::string::npos ? "" : p.substr(hash);
+                    const size_t slash = base.find_last_of('/');
+                    const auto found = stems.find(slash == std::string::npos ? base : base.substr(slash + 1));
+                    if (found != stems.end())
+                        tile = FetchTile(found->second + cell, root);
+                }
+                fetchingGeometry = false;
+                return tile;
+            };
 
         const auto isSlabSheet = [](const CustomBlockDef& d) {
             const std::string shortName = AfterColon(d.name);

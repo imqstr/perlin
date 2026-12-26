@@ -213,11 +213,14 @@ namespace perlin {
         std::unordered_set<int> overlayMaskTiles;
         std::unordered_map<int, std::string> pathByTile;
         struct Flipbook {
-            std::string atlasTile;
+            std::string atlasTile, path;
             std::vector<int> order;
             int ticksPerFrame = 1;
             bool blendFrames = true;
         };
+        static Flipbook ParseFlipbook(const json::View& definition);
+        int FetchCustomAnimation(const std::string& atlasTile, const std::string& path,
+                                 const std::string& root);
         int FetchTile(const std::string& pngRelPath, const std::string& vanillaRpRoot,
                       const Flipbook* flipbook);
         raymaterials::Atlas rayMaterials;
@@ -275,6 +278,7 @@ namespace perlin {
             std::string key;
             std::unordered_map<std::string, std::string> pathByKey, vanillaPathByKey, stems;
             std::unordered_map<std::string, std::map<std::string, std::string>> legacyFaces;
+            std::unordered_map<std::string, Flipbook> flipbooks;
         } customCtx;
         mutable std::shared_mutex alphaMutex;
     };

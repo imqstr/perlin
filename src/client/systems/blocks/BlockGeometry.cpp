@@ -310,8 +310,8 @@ namespace perlin {
                                   std::string& geometryOut, bool& hasGeometry, bool& hasMaterials,
                                   std::unordered_map<std::string, int>& tiles,
                                   std::unordered_map<std::string, BlockGeometry::MaterialLighting>& lighting,
-                                  std::unordered_map<std::string, std::string>& paths, bool& hasTransform,
-                                  float* rot, float* trans, float* scale) {
+                                  std::unordered_map<std::string, BlockGeometry::MaterialTexture>& paths,
+                                  bool& hasTransform, float* rot, float* trans, float* scale) {
         const json::View g = comps["minecraft:geometry"];
         if (g.isString()) {
             geometryOut = g.str();
@@ -334,17 +334,17 @@ namespace perlin {
                 const std::string tex = m.value["texture"].str();
                 int tile = 0;
                 auto it = terrain.find(tex);
-                if (it != terrain.end() && (tile = fetch(it->second, packRoot)) != 0)
-                    paths[key] = it->second;
+                if (it != terrain.end() && (tile = fetch({it->second, tex}, packRoot)) != 0)
+                    paths[key] = {it->second, tex};
                 if (!tile) {
 
                     std::string bare = tex;
                     const size_t colon = bare.find(':');
                     if (colon != std::string::npos)
                         bare.erase(0, colon + 1);
-                    tile = fetch("textures/blocks/" + bare, packRoot);
+                    tile = fetch({"textures/blocks/" + bare, tex}, packRoot);
                     if (tile)
-                        paths[key] = "textures/blocks/" + bare;
+                        paths[key] = {"textures/blocks/" + bare, tex};
                 }
                 tiles[key] = tile;
                 auto& light = lighting[key];
@@ -534,7 +534,8 @@ namespace perlin {
                             std::snprintf(crop, sizeof crop, "#%g,%g,%g,%g", cx * 16.0f / g->tw,
                                           cy * 16.0f / g->th, (cx + 1) * 16.0f / g->tw,
                                           (cy + 1) * 16.0f / g->th);
-                            if (const int tile = fetch(path->second + crop, root))
+                            if (const int tile =
+                                    fetch({path->second.path + crop, path->second.atlasTile}, root))
                                 c.cells[key] = tile;
                             else
                                 complete = false;

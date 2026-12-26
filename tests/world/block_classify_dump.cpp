@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
     }
     BlockGeometry geometry;
     const auto pack = std::filesystem::path(argv[4]).parent_path() / "data/held_block";
-    const auto fetch = [](const std::string&, const std::string&) {
+    const auto fetch = [](const BlockGeometry::MaterialTexture&, const std::string&) {
         return 7;
     };
     geometry.AddCustom("test:chest", R"({

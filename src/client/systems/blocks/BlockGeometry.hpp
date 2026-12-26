@@ -28,7 +28,11 @@ namespace perlin {
             float aoExponent = -1.0f;
         };
 
-        using FetchFn = std::function<int(const std::string& relPath, const std::string& root)>;
+        // The same image can have different animation sequences under different atlas names.
+        struct MaterialTexture {
+            std::string path, atlasTile;
+        };
+        using FetchFn = std::function<int(const MaterialTexture& texture, const std::string& root)>;
 
         void ScanPack(const std::string& packRoot, const std::string& blocksDir, const FetchFn& fetch);
         void AddCustom(const std::string& name, const std::string& definitionJson,
@@ -92,7 +96,7 @@ namespace perlin {
             std::unordered_map<std::string, int> tiles;
             std::unordered_map<std::string, MaterialLighting> lighting;
 
-            std::unordered_map<std::string, std::string> paths;
+            std::unordered_map<std::string, MaterialTexture> paths;
             std::unordered_map<std::string, int> cells;
             bool hasTransform = false;
             float rot[3] = {0, 0, 0}, trans[3] = {0, 0, 0}, scale[3] = {1, 1, 1};

@@ -191,8 +191,73 @@ namespace perlin::test {
         EXPECT_EQ(icon.width, 16) << "an item's own icon wins";
     }
 
+    TEST(ServerBlockItems, AnimatedGeometryCropsEachFrameBeforeSampling) {
+        TempDataDir data;
+        const auto pack = data.Path() / "pack";
+        std::filesystem::create_directories(pack / "textures/block");
+        std::filesystem::create_directories(pack / "models/blocks");
+        std::ofstream(pack / "textures/terrain_texture.json") << R"({"texture_data":{
+            "panel":{"textures":"textures/block/strip"},"rim":{"textures":"textures/block/strip"},
+            "fixed":{"textures":"textures/block/strip"}}})";
+        std::ofstream(pack / "textures/flipbook_textures.json") << R"([
+            {"atlas_tile":"panel","flipbook_texture":"textures/block/strip","ticks_per_frame":10,"blend_frames":false},
+            {"atlas_tile":"rim","flipbook_texture":"textures/block/strip","ticks_per_frame":10,"frames":[1,0],"blend_frames":false}])";
+        std::ofstream(pack / "models/blocks/rim.geo.json") << R"({"minecraft:geometry":[{
+            "description":{"identifier":"geometry.test.rim","texture_width":32,"texture_height":32},
+            "bones":[{"name":"rim","cubes":[{"origin":[-8,0,-1],"size":[16,16,2],"uv":{
+                "north":{"uv":[0,0],"uv_size":[16,16]},
+                "south":{"uv":[16,16],"uv_size":[16,16]}}}]}]}]})";
+        {
+            std::ofstream out(pack / "textures/block/strip.tga", std::ios::binary);
+            const char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 0, 64, 0, 32, 40};
+            out.write(header, sizeof(header));
+            for (int y = 0; y < 64; ++y)
+                for (int x = 0; x < 32; ++x) {
+                    const char shade = static_cast<char>(10 + (y / 16) * 20 + (x / 16) * 10);
+                    out.put(shade).put(shade).put(shade).put('\xff');
+                }
+        }
+        G().serverPacks.AddDirectory(pack.string());
+        G().serverBlocks.Replace(
+            {{.name = "test:panel",
+              .json =
+                  R"({"components":{"minecraft:geometry":"minecraft:geometry.full_block","minecraft:material_instances":{"*":{"texture":"panel"}}}})"},
+             {.name = "test:rim",
+              .json =
+                  R"({"components":{"minecraft:geometry":"geometry.test.rim","minecraft:material_instances":{"*":{"texture":"rim"}}}})"},
+             {.name = "test:fixed",
+              .json =
+                  R"({"components":{"minecraft:geometry":"geometry.test.rim","minecraft:material_instances":{"*":{"texture":"fixed"}}}})"}},
+            {});
+        BlockLibrary blocks;
+        MesherTestAccess::MakeReady(blocks);
+        ASSERT_TRUE(blocks.ApplyCustom(data.Path().string(), 0));
+        const auto panel = blocks.Geometry().ItemQuads("test:panel", 0);
+        const auto rim = blocks.Geometry().ItemQuads("test:rim", 0);
+        const auto fixed = blocks.Geometry().ItemQuads("test:fixed", 0);
+        ASSERT_EQ(panel.size(), 6u);
+        ASSERT_EQ(rim.size(), 2u);
+        ASSERT_EQ(fixed.size(), 2u);
+        const auto sample = [&](const ModelQuad& face) {
+            const size_t size = blocks.OwnTilePx();
+            return blocks.AtlasPixels().at(static_cast<size_t>(face.tile) * size * size * 4);
+        };
+        const auto check = [&](uint64_t tick, int centre, int first, int second) {
+            blocks.PollAnimation(tick, [](int, const uint8_t*) {});
+            EXPECT_EQ(sample(panel[0]), centre);
+            EXPECT_EQ(sample(rim[0]), first);
+            EXPECT_EQ(sample(rim[1]), second);
+            EXPECT_EQ(sample(fixed[0]), 10);
+            EXPECT_EQ(sample(fixed[1]), 40);
+        };
+        check(0, 10, 50, 80);
+        check(9, 10, 50, 80);
+        check(10, 50, 10, 40);
+        check(20, 10, 50, 80);
+    }
+
     TEST(BlockGeometry, ServersPackTheLightOfAMaterial) {
-        const auto fetch = [](const std::string&, const std::string&) {
+        const auto fetch = [](const BlockGeometry::MaterialTexture&, const std::string&) {
             return 1;
         };
         BlockGeometry geometry;
@@ -226,7 +291,7 @@ namespace perlin::test {
         const std::string cube = R"({"components":{"minecraft:geometry":"minecraft:geometry.full_block",
             "minecraft:material_instances":{"*":{"texture":"test"}}}})";
         int tile = 1;
-        const auto fetch = [&](const std::string&, const std::string&) {
+        const auto fetch = [&](const BlockGeometry::MaterialTexture&, const std::string&) {
             return tile;
         };
         const auto stays = G().blockRegistry.Intern("test:stays", {});
