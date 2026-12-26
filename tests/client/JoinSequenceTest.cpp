@@ -135,9 +135,9 @@ namespace {
         BlockLibrary blocks;
         LocalPlayer player;
 
-        Join() {
+        explicit Join(int radius = 16) {
             session.SetInjectedTransport(std::make_unique<ServerTransport>(wire));
-            session.Loading().SetChunkRadius(16);
+            session.Loading().SetChunkRadius(radius);
             EXPECT_TRUE(session.Connect("server.test", 19132));
         }
 
@@ -189,11 +189,32 @@ namespace perlin::test {
         EXPECT_EQ(sent[4].As<proto::ResourcePackClientResponsePacket>().responseStatus, Status::Completed);
 
         const auto radius = sent[5].As<proto::RequestChunkRadiusPacket>();
-        EXPECT_EQ(radius.chunkRadius, 16);
+        EXPECT_EQ(radius.chunkRadius, 2);
         EXPECT_EQ(radius.maxRadius, 28) << "no device announces more than 28 chunks";
         const auto screen = sent[6].As<proto::ServerboundLoadingScreenPacket>();
         EXPECT_EQ(screen.type, 1);
         EXPECT_FALSE(screen.loadingScreenId) << "the first loading screen has no id";
+    }
+
+    TEST(JoinSequence, RemoteSpawnStartsSmallAndAcknowledgesBeforeTerrain) {
+        Join join(128);
+        const auto initialRadius = join.wire.sent[5].As<proto::RequestChunkRadiusPacket>();
+        EXPECT_EQ(initialRadius.chunkRadius, 2);
+        EXPECT_EQ(initialRadius.maxRadius, 28);
+        join.wire.sent.clear();
+
+        join.wire.PlayerSpawn();
+        join.Tick();
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kInitialized, kLoadingScreen, kInput));
+        EXPECT_TRUE(join.session.Loading().initializedSent);
+        EXPECT_FALSE(join.session.Loading().Initialized());
+
+        join.LoadTerrain();
+        join.Tick();
+        ASSERT_TRUE(join.session.Loading().Initialized());
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(2));
+        EXPECT_EQ(join.wire.sent[0].As<proto::RequestChunkRadiusPacket>().chunkRadius, 96);
+        EXPECT_EQ(join.wire.sent[1].id, kInput);
     }
 
     TEST(JoinSequence, SpawnWithAnEmptyHand) {
@@ -204,9 +225,11 @@ namespace perlin::test {
 
         join.wire.PlayerSpawn();
         join.Tick(2);
-        ASSERT_THAT(join.wire.sent, testing::SizeIs(2)) << "the player moves behind the loading screen";
-        const auto first = join.wire.sent[0].As<proto::PlayerAuthInputPacket>();
-        const auto second = join.wire.sent[1].As<proto::PlayerAuthInputPacket>();
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(4)) << "the player moves behind the loading screen";
+        EXPECT_EQ(join.wire.sent[0].As<proto::SetLocalPlayerAsInitializedPacket>().runtimeEntityId, 7u);
+        EXPECT_EQ(join.wire.sent[1].As<proto::ServerboundLoadingScreenPacket>().type, 2);
+        const auto first = join.wire.sent[2].As<proto::PlayerAuthInputPacket>();
+        const auto second = join.wire.sent[3].As<proto::PlayerAuthInputPacket>();
         EXPECT_EQ(first.tick, 3u) << "the player counts the ticks since StartGame, not those of the server";
         EXPECT_EQ(second.tick, 4u);
         EXPECT_FLOAT_EQ(first.position.y, 65.62001f + 1.62001f) << "the player stands on the start position";
@@ -216,10 +239,9 @@ namespace perlin::test {
         join.wire.sent.clear();
         join.LoadTerrain();
         join.Tick();
-        ASSERT_THAT(join.wire.sent, testing::SizeIs(3));
-        EXPECT_EQ(join.wire.sent[0].As<proto::SetLocalPlayerAsInitializedPacket>().runtimeEntityId, 7u);
-        EXPECT_EQ(join.wire.sent[1].As<proto::ServerboundLoadingScreenPacket>().type, 2);
-        EXPECT_EQ(join.wire.sent[2].As<proto::PlayerAuthInputPacket>().playMode,
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(2));
+        EXPECT_EQ(join.wire.sent[0].As<proto::RequestChunkRadiusPacket>().chunkRadius, 16);
+        EXPECT_EQ(join.wire.sent[1].As<proto::PlayerAuthInputPacket>().playMode,
                   proto::PlayerAuthInputPacketPlayMode::Screen);
     }
 
@@ -229,19 +251,21 @@ namespace perlin::test {
         MovementProtocolTestAccess::Stock(join.session, 0, Stick(3));
         join.wire.PlayerSpawn();
         join.Tick(2);
-        ASSERT_THAT(join.wire.sent, testing::SizeIs(4));
-        const auto pointed = join.wire.sent[0].As<proto::InteractPacket>();
+        ASSERT_THAT(join.wire.sent, testing::SizeIs(6));
+        EXPECT_EQ(join.wire.sent[0].id, kInitialized);
+        EXPECT_EQ(join.wire.sent[1].id, kLoadingScreen);
+        const auto pointed = join.wire.sent[2].As<proto::InteractPacket>();
         EXPECT_EQ(pointed.actionId, proto::InteractPacketActionId::MouseOverEntity);
         EXPECT_EQ(pointed.targetEntityId, 0u);
         EXPECT_FALSE(pointed.position);
-        const auto held = join.wire.sent[1].As<proto::MobEquipmentPacket>();
+        const auto held = join.wire.sent[3].As<proto::MobEquipmentPacket>();
         EXPECT_EQ(held.runtimeEntityId, 7u);
         EXPECT_EQ(held.item.networkId, 320);
         EXPECT_EQ(held.item.count, 3);
         EXPECT_FALSE(held.item.hasStackId);
         EXPECT_EQ(held.windowId, proto::WindowID::Inventory);
-        EXPECT_EQ(join.wire.sent[2].id, kInput);
-        EXPECT_EQ(join.wire.sent[3].id, kInput) << "an item is told once";
+        EXPECT_EQ(join.wire.sent[4].id, kInput);
+        EXPECT_EQ(join.wire.sent[5].id, kInput) << "an item is told once";
 
         join.wire.sent.clear();
         MovementProtocolTestAccess::Stock(join.session, 0, Stick(2));
@@ -278,6 +302,20 @@ namespace perlin::test {
         EXPECT_EQ(join.wire.sent[0].As<proto::InteractPacket>().targetEntityId, 0u);
     }
 
+    TEST(JoinSequence, RespawnKeepsTheNegotiatedRadiusWhileTerrainStreams) {
+        Join join;
+        join.LoadTerrain();
+        join.wire.PlayerSpawn();
+        join.Tick(2);
+        ASSERT_TRUE(join.session.Loading().Initialized());
+        join.wire.sent.clear();
+
+        join.session.NetLevel().Clear();
+        join.wire.PlayerSpawn();
+        join.Tick(2);
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kInput, kInput));
+    }
+
     TEST(JoinSequence, AnotherSpawnAndAnotherWorld) {
         Join join;
         join.wire.PlayerSpawn();
@@ -297,6 +335,6 @@ namespace perlin::test {
         join.LoadTerrain();
         join.wire.PlayerSpawn();
         join.Tick(2);
-        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kInput, kInitialized, kLoadingScreen, kInput));
+        EXPECT_THAT(join.wire.TakeIds(), ElementsAre(kInitialized, kLoadingScreen, kInput, kRadius, kInput));
     }
 }

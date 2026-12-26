@@ -72,9 +72,7 @@ namespace perlin {
             terrainProgressAt = {};
         }
         if (!game.Observers().replayMode && game.Connection().InGame() && loading.startGameSeen &&
-            loading.lastRequestedChunkRadius !=
-                session::RequestedStreamingRadius(loading.chunkRadius, net && net->IsLocalLoopback(),
-                                                  loading.initializedSent))
+            loading.lastRequestedChunkRadius != PlannedChunkRadius())
             RequestChunkRadius();
         AcknowledgeDimensionIfReady();
         if (!game.Observers().replayMode && game.Connection().InGame() && !game.Connection().transferring &&

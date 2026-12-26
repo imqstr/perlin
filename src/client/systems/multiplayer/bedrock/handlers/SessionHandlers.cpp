@@ -180,10 +180,11 @@ namespace perlin {
                     loading.spawnSeen = true;
                     TraceJoin("spawn permission received");
                     loading.spawnAt = std::chrono::steady_clock::now();
-                    Log("bedrock", "PlayerSpawn -> waiting for local terrain before initialising (repeat={})",
-                        loading.repeatSpawn);
+                    Log("bedrock", "PlayerSpawn (repeat={})", loading.repeatSpawn);
                 }
                 game.Connection().stage = session::ConnectionStage::InGame;
+                if (loading.startGameSeen && !loading.initializedSent)
+                    FinishLoadingIfReady();
                 break;
             case Action::Ignore:
                 break;

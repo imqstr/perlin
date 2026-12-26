@@ -12,12 +12,12 @@ namespace perlin {
         const auto now = std::chrono::steady_clock::now();
         const auto current = game.Movement().Pose();
         const bool initialRemoteSpawn = game.Loading().spawnSeen && !game.Loading().repeatSpawn &&
-                                        !game.World().dimAckPending && net && !net->IsLocalLoopback() &&
-                                        now - game.Loading().spawnAt >= std::chrono::seconds(1);
+                                        !game.World().dimAckPending && net && !net->IsLocalLoopback();
+        const bool allowPublisher = initialRemoteSpawn && !game.Loading().spawnPoseConfirmed &&
+                                    now - game.Loading().spawnAt >= std::chrono::seconds(1);
         const auto ready = session::SelectSpawnTerrain(
-            current.x, current.z, current.known, initialRemoteSpawn && !game.Loading().spawnPoseConfirmed,
-            game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1],
-            game.Loading().viewRadiusChunks, [&](int cx, int cz) {
+            current.x, current.z, current.known, allowPublisher, game.Loading().viewCenterChunk[0],
+            game.Loading().viewCenterChunk[1], game.Loading().viewRadiusChunks, [&](int cx, int cz) {
                 return game.ColumnSettled(cx, cz) && game.NetLevel().ColumnReady(cx, cz);
             });
         const bool waitingForTerrain = ready == session::SpawnTerrain::Wait;
@@ -49,13 +49,18 @@ namespace perlin {
         }
     }
 
+    int bedrock::Session::PlannedChunkRadius() const {
+        const auto& loading = game.Loading();
+        const bool spawnAreaReady = loading.Initialized() || loading.repeatSpawn;
+        return session::RequestedStreamingRadius(loading.chunkRadius, net && net->IsLocalLoopback(),
+                                                 spawnAreaReady);
+    }
+
     bool bedrock::Session::RequestChunkRadius() {
         auto& loading = game.Loading();
 
         proto::RequestChunkRadiusPacket p;
-        const int requested = loading.chunkRadius;
-        p.chunkRadius = session::RequestedStreamingRadius(requested, net && net->IsLocalLoopback(),
-                                                          loading.initializedSent);
+        p.chunkRadius = PlannedChunkRadius();
         p.maxRadius = session::AnnouncedMaxRadius(loading.maxViewDistance);
         Log("bedrock", "RequestChunkRadius {}", p.chunkRadius);
         if (!game.Send(p))

@@ -95,8 +95,8 @@ TEST(SessionPolicy, StreamingRadiusStaysInBounds) {
     for (int radius : {2, 4, 8, 16, 32, 64, 96, 128}) {
         EXPECT_EQ(RequestedStreamingRadius(radius, true, false), 2);
         EXPECT_EQ(RequestedStreamingRadius(radius, true, true), radius);
-        EXPECT_EQ(RequestedStreamingRadius(radius, false, false), radius);
-        EXPECT_EQ(RequestedStreamingRadius(radius, false, true), radius);
+        EXPECT_EQ(RequestedStreamingRadius(radius, false, false), 2);
+        EXPECT_EQ(RequestedStreamingRadius(radius, false, true), std::min(radius, 96));
     }
 }
 

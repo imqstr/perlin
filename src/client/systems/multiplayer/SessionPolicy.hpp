@@ -56,7 +56,10 @@ namespace perlin::session {
     }
 
     constexpr int RequestedStreamingRadius(int requested, bool localLoopback, bool initialized) {
-        return localLoopback && !initialized ? std::min(requested, 2) : requested;
+        // Ask for the spawn area first. Some remote servers reject a request
+        // above 96 outright, before they can announce their own view distance.
+        const int limit = !initialized ? 2 : localLoopback ? 128 : 96;
+        return std::clamp(requested, 1, limit);
     }
 
     // What the device can show at most. The game keeps it between 5 and 28, whatever the player asks for.

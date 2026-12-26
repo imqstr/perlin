@@ -58,6 +58,7 @@ namespace perlin::bedrock {
         void MountPacks();
         void HandlePackDownload(const PackDownloader::Result& result);
         void CompletePackNegotiation();
+        int PlannedChunkRadius() const;
         bool RequestChunkRadius();
         void AdvertiseCache();
         bool AcknowledgeSpawn();
