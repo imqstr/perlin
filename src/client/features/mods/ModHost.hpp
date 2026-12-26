@@ -26,6 +26,9 @@
 #include "client/systems/renderer/Fog.hpp"
 #include "client/ui/Hud.hpp"
 #include "util/ModSocket.hpp"
+#if PERLIN_API_REVISION >= 15
+#include "client/services/discord/DiscordRpc.hpp"
+#endif
 
 #include <array>
 #include <atomic>
@@ -290,6 +293,12 @@ namespace perlin {
             std::pair<TimePoint, abi::HurtColorData> hurtColor;
             std::map<std::string, std::map<abi::HudElement, abi::HudTransform>> hudTransforms;
             std::pair<TimePoint, abi::HotbarSelectionData> hotbarSelection;
+#if PERLIN_API_REVISION >= 15
+            std::pair<TimePoint, abi::DiscordPresenceData> discordPresence;
+            std::string discordAppId;
+            std::unique_ptr<discord::Client> discordClient;
+            std::optional<discord::Presence> discordLast;
+#endif
             std::pair<TimePoint, abi::ClientTimeData> time;
             std::pair<TimePoint, abi::ClientWeatherData> weather;
             std::pair<TimePoint, abi::BlockOutlineData> outline;

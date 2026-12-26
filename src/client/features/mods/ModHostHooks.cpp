@@ -166,6 +166,18 @@ namespace perlin {
             return Status::Ok;
         });
 
+#if PERLIN_API_REVISION >= 15
+        scope.Register(Op::DiscordPresenceSet, [this](CallContext&, abi::Reader& r, abi::Writer&) {
+            const abi::DiscordPresenceData d = r.read<abi::DiscordPresenceData>();
+            if (!r.Ok() || d.appId.size() > 64 || d.details.size() > 128 || d.state.size() > 128 ||
+                d.largeImage.size() > 128 || d.largeText.size() > 128)
+                return Status::BadArguments;
+            std::lock_guard lock(modHooks.mutex);
+            modHooks.discordPresence = {d.enabled ? mods::OverrideExpiry(d.ticks) : Clock::time_point{}, d};
+            return Status::Ok;
+        });
+#endif
+
         scope.Register(Op::DebugLines, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::DebugLinesData d = r.read<abi::DebugLinesData>();
             if (!r.Ok() || d.left.size() + d.right.size() > 64)
