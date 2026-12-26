@@ -359,6 +359,7 @@ namespace perlin {
                 // Explicit registry names win regardless of packet order.
                 game.inventoryState.itemNames.merge(blockItems);
             }
+            game.inventoryState.SeedVanillaItemNames();
             if (!p.blockProperties.empty())
                 Log("blocks", "server defines {} custom blocks ({} states)", p.blockProperties.size(), n);
             const float x = p.playerPosition.x, y = p.playerPosition.y, z = p.playerPosition.z;

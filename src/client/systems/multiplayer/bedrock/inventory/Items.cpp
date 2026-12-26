@@ -10,12 +10,18 @@
 #include <cstring>
 #include <set>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace perlin {
     using namespace proto;
     namespace {
         constexpr size_t kMaxFallbackStringLength = 256;
+        constexpr int kItemNamesProtocol = 2259;
+        constexpr std::pair<int16_t, std::string_view> kVanillaItemNames[] = {
+#include "VanillaItemNames2259.inc"
+        };
 
         // Unlike the structured parser, the fallback scan accepts a partial
         // value if the input ends before the fifth byte or a terminator.
@@ -86,6 +92,59 @@ namespace perlin {
             return std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()).contains(text);
         }
 
+    }
+
+    void bedrock::InventoryState::SeedVanillaItemNames() {
+        if (game.Connection().Protocol() != kItemNamesProtocol)
+            return;
+        // A server can list only the entries it changes. Preserve registrations
+        // received before StartGame, including its custom block item IDs.
+        std::unordered_set<std::string_view> named;
+        named.reserve(itemNames.size());
+        for (const auto& [id, name] : itemNames)
+            named.insert(name);
+        for (const auto& [id, name] : kVanillaItemNames)
+            if (!named.contains(name))
+                itemNames.try_emplace(id, name);
+        SyncShieldItem();
+    }
+
+    void bedrock::InventoryState::RegisterItemNames(std::span<const ItemstatesEntry> entries) {
+        const bool usesVanillaTable = game.Connection().Protocol() == kItemNamesProtocol;
+        const bool hasVanilla = std::ranges::any_of(entries, [](const ItemstatesEntry& entry) {
+            return entry.name.starts_with("minecraft:");
+        });
+        if (usesVanillaTable) {
+            // An explicit ID overrides the default even when the name moves to
+            // another slot. A registry update leaves unrelated entries intact.
+            std::unordered_map<std::string_view, int16_t> assigned;
+            assigned.reserve(entries.size());
+            for (const auto& entry : entries)
+                assigned.try_emplace(entry.name, entry.runtimeId);
+            std::erase_if(itemNames, [&](const auto& current) {
+                const auto at = assigned.find(current.second);
+                return at != assigned.end() && at->second != current.first;
+            });
+        } else if (hasVanilla) {
+            // Legacy servers supply the shield ID in their vanilla registry.
+            std::erase_if(itemNames, [](const auto& entry) {
+                return entry.second == "minecraft:shield";
+            });
+        }
+        for (const auto& entry : entries)
+            itemNames.insert_or_assign(entry.runtimeId, entry.name);
+        if (usesVanillaTable || hasVanilla)
+            SyncShieldItem();
+    }
+
+    void bedrock::InventoryState::SyncShieldItem() {
+        const auto shield = std::ranges::find_if(itemNames, [](const auto& entry) {
+            return entry.second == "minecraft:shield";
+        });
+        const int id = shield == itemNames.end() ? -1 : shield->first;
+        game.Connection().SetShieldItem(id);
+        net::context::UpdateBoundShieldItemID(id);
+        net::context::SetShieldItemID(id);
     }
 
     session::ItemStackInfo bedrock::InventoryState::ConvertItemStack(const ItemV4& raw) {

@@ -72,24 +72,17 @@ namespace perlin {
             std::map<std::string, itemcooldown::Definition, std::less<>> cooldowns;
             Log("items", "server defines {} custom items ({} items listed)",
                 RegisterCustomItems(p.itemstates, cooldowns), p.itemstates.size());
-            // Vanilla registries replace the shield codec ID; custom-only extensions do not.
-            const bool hasVanilla = std::ranges::any_of(p.itemstates, [](const ItemstatesEntry& item) {
-                return item.name.starts_with("minecraft:");
-            });
-            if (hasVanilla)
-                std::erase_if(game.inventoryState.itemNames, [](const auto& entry) {
-                    return entry.second == "minecraft:shield";
-                });
             for (auto& [name, cooldown] : cooldowns)
                 game.Cooldowns().definitions.insert_or_assign(name, std::move(cooldown));
-            for (const ItemstatesEntry& item : p.itemstates)
-                game.inventoryState.itemNames[item.runtimeId] = item.name;
+            game.inventoryState.RegisterItemNames(p.itemstates);
             const auto rename = [&game](session::ItemStackInfo& info) {
-                if (info.name != "minecraft:unknown")
+                if (!info.networkId)
                     return;
                 if (const auto it = game.inventoryState.itemNames.find(info.networkId);
                     it != game.inventoryState.itemNames.end())
                     info.name = it->second;
+                else
+                    info.name = "minecraft:unknown";
             };
             session::InventoryView& v = game.Carried().inventory;
             for (std::span<session::ItemStackInfo> group :
@@ -102,17 +95,6 @@ namespace perlin {
             rename(v.offhand);
             rename(v.output);
             rename(v.cursor);
-            if (hasVanilla) {
-                int32_t shield = -1;
-                for (const ItemstatesEntry& item : p.itemstates)
-                    if (item.name == "minecraft:shield") {
-                        shield = item.runtimeId;
-                        break;
-                    }
-                game.Connection().SetShieldItem(shield);
-                net::context::UpdateBoundShieldItemID(shield);
-                net::context::SetShieldItemID(shield);
-            }
         });
 
         game.On<SetTimePacket>([&game](const SetTimePacket& p) {

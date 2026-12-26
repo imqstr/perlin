@@ -1986,4 +1986,62 @@ namespace perlin::test {
         EXPECT_EQ(session.Carried().inventory.hotbar[0].name, "minecraft:stone_sword")
             << "a registry listing only custom items keeps the vanilla items from the first one";
     }
+
+    TEST(HandlerDispatch, SparseRegistryResolvesVanillaItemsForTheMatchingProtocol) {
+        for (const int protocol : {2259, 2225}) {
+            SCOPED_TRACE(protocol);
+            bedrock::GameSession session;
+            session.BeginReplayMode("sparse-registry", 7, protocol);
+            proto::StartGamePacket start;
+            start.runtimeEntityId = 7;
+            start.entityId = 71;
+            Inject(session, start);
+            proto::ItemRegistryPacket sparse;
+            proto::ItemstatesEntry edited;
+            edited.name = "minecraft:apple";
+            edited.runtimeId = 12001;
+            sparse.itemstates.push_back(edited);
+            proto::ItemstatesEntry custom;
+            custom.name = "test:custom_item";
+            custom.runtimeId = 1;
+            sparse.itemstates.push_back(custom);
+            Inject(session, sparse);
+
+            const auto use = [&](int16_t id) {
+                proto::InventorySlotPacket slot;
+                slot.windowId = proto::WindowIDVarint::Inventory;
+                slot.item.networkId = id;
+                slot.item.count = 1;
+                Inject(session, slot);
+                return session.Carried().inventory.hotbar[0].name;
+            };
+            const bool hasDefaults = protocol == 2259;
+            EXPECT_EQ(use(5), hasDefaults ? "minecraft:oak_planks" : "minecraft:unknown");
+            EXPECT_EQ(use(-1047), hasDefaults ? "minecraft:oak_shelf" : "minecraft:unknown");
+            EXPECT_EQ(use(12001), "minecraft:apple");
+            EXPECT_EQ(use(1), "test:custom_item");
+            EXPECT_EQ(use(887), "minecraft:unknown") << "the explicitly remapped apple has no default alias";
+            EXPECT_EQ(session.Connection().codec.load().shieldItemId, hasDefaults ? 358 : -1);
+
+            proto::CreativeContentPacket creative;
+            auto& entry = creative.items.emplace_back();
+            entry.entryId = 7;
+            entry.item.networkId = 139;
+            entry.item.count = 1;
+            Inject(session, creative);
+            ASSERT_EQ(session.Carried().creative.items.size(), 1u);
+            EXPECT_EQ(session.Carried().creative.items.front().info.name,
+                      hasDefaults ? "minecraft:cobblestone_wall" : "minecraft:unknown");
+
+            if (hasDefaults) {
+                proto::ItemRegistryPacket remap;
+                auto& shield = remap.itemstates.emplace_back();
+                shield.name = "minecraft:shield";
+                shield.runtimeId = 12002;
+                Inject(session, remap);
+                EXPECT_EQ(session.Connection().codec.load().shieldItemId, 12002);
+                EXPECT_EQ(use(5), "minecraft:oak_planks") << "a later update keeps unaffected vanilla names";
+            }
+        }
+    }
 }

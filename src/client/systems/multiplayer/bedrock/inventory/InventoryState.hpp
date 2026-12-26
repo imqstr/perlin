@@ -111,6 +111,8 @@ namespace perlin::bedrock {
         int32_t nextStackRequestId = kFirstStackRequestId;
 
         std::map<int, std::string> itemNames;
+        void SeedVanillaItemNames();
+        void RegisterItemNames(std::span<const proto::ItemstatesEntry> entries);
 
         std::map<uint32_t, proto::ItemV4> creativeRaw;
         std::map<uint64_t, proto::ItemV4> droppedRaw;
@@ -176,6 +178,7 @@ namespace perlin::bedrock {
         void Spread(const std::vector<int>& slots, int mode) override;
 
     private:
+        void SyncShieldItem();
         GameSession& game;
     };
 }

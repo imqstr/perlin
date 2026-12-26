@@ -29,6 +29,11 @@ python3 -B tools/bedrock_update.py --release "$bedrock_release_tag" \
 
 The scheduled workflow also catches wire-only releases with identical block files. Each run publishes the comparison as an artifact. Its draft branch contains the report when a port is needed and the prepared source changes when generation succeeds. Existing branches stay available for the maintainer's edits. A draft created by the workflow token may need a maintainer push to start the normal PR workflows.
 
+If a protocol can send a partial item registry, generate its client fallback with
+`tools/gen_bedrock_item_names.py <pinned items.json> <protocol> <output.inc>`.
+Use the matching item data pinned in `perlite/cmake/PerliteBedrockData.cmake`.
+Keep each fallback tied to its protocol because network item IDs can change.
+
 ## Verify the update
 
 Keep at least two entries in [the pinned BDS matrix](../tools/bedrock-smoke.json). Include the new protocol and a configured legacy protocol with a dedicated server that supports NetherNet. Pin the four-part BDS version and SHA-256 of each platform's official archive. The smoke script checks those values before running the server. [Minecraft Bedrock Dedicated Server downloads](https://www.minecraft.net/en-us/download/server/bedrock)
