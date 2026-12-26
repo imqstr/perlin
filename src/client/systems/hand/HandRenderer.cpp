@@ -618,6 +618,10 @@ namespace perlin {
         return rules->twoHands ? InUse(held) : held.main || mainHand.look.kind != ItemKind::Shield;
     }
 
+    bool HandRenderer::SwordRaised(const Held& held) const {
+        return use.swordRaised && held.look.sword && ShownInUse(held);
+    }
+
     void HandRenderer::DrawJava189Item(const Pass& pass, const Held& held) {
         const auto& [item, look, main, motion] = held;
         const float partial = pass.in.partial, scale = pass.settings.scale;
@@ -625,10 +629,12 @@ namespace perlin {
         glm::mat4 m = pass.ItemSpace(motion.right);
         if (!motion.right)
             m = m * kMirrorX;
-        Java189Use pose;
+        Java189Use pose{
+            .swordRaised = SwordRaised(held),
+            .swingWhileBlocking = !anim::ClassicFirstPerson(pass.in.bedrockAnimations),
+        };
         std::optional<ui::HudItem> drawnItem;
         if (InUse(held)) {
-            pose.swordRaised = use.swordRaised;
             if (use.drawing && look.kind == ItemKind::Bow) {
                 const float drawn = static_cast<float>(usedTicks) - 1.0f;
                 pose.bowTicks = std::max(0.0f, drawn + partial);
@@ -672,7 +678,7 @@ namespace perlin {
         state.partial = in.partial;
         state.using_ = use.drawing && InUse(held) && usedItemName == item.name;
         state.usedTicks = state.using_ ? RangedUseTicks(in.partial) : 0;
-        state.blocking = use.shieldRaised;
+        state.blocking = use.shieldRaised || SwordRaised(held);
         const float drawnTicks = state.using_ ? state.usedTicks : -1.0f;
         if (look.kind == ItemKind::Bow)
             state.animationFrame = entity::bedrock::BowFrame(drawnTicks);
@@ -1052,12 +1058,18 @@ namespace perlin {
 
     void HandRenderer::DrawHand(const Pass& pass, const Held& held) {
         const FrameIn& in = pass.in;
-        if (!held.item.Empty())
-            (this->*pass.steps.item)(pass, held);
-        else if (held.main)
+        if (!held.item.Empty()) {
+            if (SwordRaised(held) && pass.steps.item != &HandRenderer::DrawJava189Item) {
+                if (!DrawPackModel(pass, held))
+                    DrawJava189Item(pass, held);
+            } else {
+                (this->*pass.steps.item)(pass, held);
+            }
+        } else if (held.main) {
             DrawArm(in, held.motion.right,
                     pass.steps.arm(pass.ArmSpace(held.motion.right), held.motion, in.Slim(),
                                    pass.settings.scale));
+        }
     }
 
     void HandRenderer::DrawJavaHands(const Pass& pass, Swings swings, glm::vec2 equip) {

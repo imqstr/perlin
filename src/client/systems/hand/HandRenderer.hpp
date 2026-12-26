@@ -318,6 +318,7 @@ namespace perlin {
         bool ShownInUse(const Held& held) const;
         float ShownUseTicks(const Held& held, float partial) const;
         bool ShieldRaised(const Held& held) const;
+        bool SwordRaised(const Held& held) const;
         // The Bedrock arm carries the item, instead of the camera.
         bool HangsOnArm(const Hand& hand, const HandSettings& settings);
         bool MainDrawsBow() const;

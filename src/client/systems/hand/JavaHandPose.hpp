@@ -25,6 +25,7 @@ namespace perlin::hand {
     struct Java189Use {
         std::optional<float> bowTicks, eatRemaining;
         bool swordRaised = false;
+        bool swingWhileBlocking = false;
     };
     // A left hand mirrors `m` before.
     glm::mat4 java189Item(glm::mat4 m, const Motion& motion, const Java189Use& use);

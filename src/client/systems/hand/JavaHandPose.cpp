@@ -147,9 +147,9 @@ namespace perlin::hand {
     }
 
     glm::mat4 java189Item(glm::mat4 m, const Motion& motion, const Java189Use& use) {
-        // An item in use is drawn without the swing.
-        const bool inUse = use.bowTicks || use.eatRemaining || use.swordRaised;
-        const float swing = inUse ? 0.0f : std::clamp(motion.swing, 0.0f, 1.0f);
+        const bool suppressSwing =
+            use.bowTicks || use.eatRemaining || (use.swordRaised && !use.swingWhileBlocking);
+        const float swing = suppressSwing ? 0.0f : std::clamp(motion.swing, 0.0f, 1.0f);
         if (use.eatRemaining) {
             const auto pose = entity::classic::Eating(*use.eatRemaining);
             m = m * T(0.0f, pose.bob, 0.0f) * T(pose.ease * 0.6f, -pose.ease * 0.5f, 0.0f) *

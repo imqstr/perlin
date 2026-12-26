@@ -115,6 +115,28 @@ namespace {
         EXPECT_FALSE(use(crossbow, 25).drawing) << "the loaded crossbow ends the draw";
     }
 
+    TEST(HandStyle, BedrockAnimationsCanSwingDuringLegacyJavaSwordBlock) {
+        for (const Rules* rules : {&bedrockRules, &bedrockTwoHandsRules, &javaTwoHandsRules}) {
+            TickIn modern = holding(*rules, "minecraft:diamond_sword");
+            modern.usePressed = modern.hasAmmo = true;
+            EXPECT_FALSE(use(modern).swordRaised);
+        }
+        TickIn in = holding(java189Rules, "minecraft:diamond_sword");
+        in.usePressed = in.hasAmmo = true;
+        EXPECT_EQ(chooseStyle(*in.rules, true), Style::JavaOnBedrockArm);
+        const auto raised = use(in);
+        EXPECT_TRUE(raised.swordRaised);
+        EXPECT_FALSE(raised.drawing);
+        EXPECT_FALSE(raised.shieldRaised);
+        const glm::mat4 base(1);
+        const Java189Use blocking{.swordRaised = raised.swordRaised, .swingWhileBlocking = true};
+        EXPECT_FALSE(close(java189Item(base, {.swing = 0.4f}, blocking), java189Item(base, {}, blocking)));
+        EXPECT_FALSE(
+            close(java189Item(base, {.swing = 0.4f}, blocking), java189Item(base, {.swing = 0.4f}, {})));
+        in.usePressed = false;
+        EXPECT_FALSE(use(in).swordRaised);
+    }
+
     TEST(HandStyle, TwoHandsUse) {
         TickIn in = holding(bedrockTwoHandsRules, "minecraft:stone", "minecraft:shield");
         in.sneaking = true;
