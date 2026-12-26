@@ -263,7 +263,7 @@ namespace perlin::attachable {
     }
 
     bool Attachables::ArmorInfo(const std::string& identifier, std::string& geometry, std::string& texture,
-                                bool vanillaOnly) {
+                                entity::ExprPtr& parentSetup, bool vanillaOnly) {
         Entry* e = Load(identifier, vanillaOnly);
         if (!e)
             return false;
@@ -273,6 +273,7 @@ namespace perlin::attachable {
             return false;
         geometry = g->second;
         texture = t->second;
+        parentSetup = e->parentSetup;
         return true;
     }
 
@@ -385,7 +386,10 @@ namespace perlin::attachable {
         readMap("geometry", e.geometries);
         // Worn pieces hide the player's own layer below them.
         const Json* scripts = desc->Find("scripts");
-        e.worn = scripts && scripts->Find("parent_setup") && !text.contains("main_hand");
+        if (const Json* setup = scripts ? scripts->Find("parent_setup") : nullptr) {
+            e.worn = !text.contains("main_hand");
+            e.parentSetup = entity::ParseExpression(*setup);
+        }
         if (vanilla) {
             e.ok = true;
             return &e;

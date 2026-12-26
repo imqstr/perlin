@@ -367,6 +367,69 @@ namespace perlin {
         EXPECT_FLOAT_EQ(height(entity::flag::Swimming), standing - 0.8f * 30);
         EXPECT_FLOAT_EQ(height(entity::flag::Sneaking), standing);
     }
+    TEST_F(EntitySkinning, EquipmentReplacesTheMatchingArmorBuiltIntoASkin) {
+        HandRenderer hands;
+        hands.Initialize(recorder);
+        renderer.SetItemRenderer(&hands);
+        renderer.PrepareAssets();
+
+        auto e = player();
+        auto skin = std::make_shared<entity::SkinData>();
+        skin->skinWidth = skin->skinHeight = 64;
+        skin->skinRgba.assign(64 * 64 * 4, 255);
+        skin->geometryName = "geometry.test.legacy_armor";
+        skin->geometryJson = R"({
+            "format_version": "1.12.0",
+            "minecraft:geometry": [{
+                "description": {
+                    "identifier": "geometry.test.legacy_armor",
+                    "texture_width": 64,
+                    "texture_height": 64
+                },
+                "bones": [
+                    {"name":"body","pivot":[0,24,0],"cubes":[{"origin":[-4,12,-2],"size":[8,12,4],"uv":[16,16]}]},
+                    {"name":"bodyArmor","cubes":[{"origin":[-6,10,-4],"size":[12,14,8],"uv":[0,32]}]},
+                    {"name":"leftLegging","cubes":[{"origin":[0,4,-3],"size":[4,8,6],"uv":[0,0]}]},
+                    {"name":"leftBoot","cubes":[{"origin":[0,0,-3],"size":[4,4,6],"uv":[0,0]}]}
+                ]
+            }]
+        })";
+
+        for (bool bedrock : {false, true}) {
+            SCOPED_TRACE(bedrock);
+            in.bedrockAnimations = bedrock;
+            renderer.ResetReplayViews();
+            std::ranges::fill(e.armor, std::string{});
+            e.skin = player().skin;
+            draw({e});
+            e.skin = skin;
+            draw({e});
+            ASSERT_FALSE(recorder.layers.empty());
+            const auto bodyAndCosmetics = [&] {
+                std::vector<bool> visible;
+                for (const auto& bone : recorder.layers.front().bones)
+                    visible.push_back(bone[3][3] != 0.0f);
+                return visible;
+            };
+            const std::vector<bool> all{true, true, true, true};
+            EXPECT_EQ(bodyAndCosmetics(), all);
+
+            e.armor[1] = "minecraft:diamond_chestplate";
+            e.armor[2] = "minecraft:iron_leggings";
+            e.armor[3] = "minecraft:golden_boots";
+            draw({e});
+            ASSERT_FALSE(recorder.layers.empty());
+            const std::vector<bool> bodyOnly{true, false, false, false};
+            EXPECT_EQ(bodyAndCosmetics(), bodyOnly);
+
+            std::ranges::fill(e.armor, std::string{});
+            draw({e});
+            ASSERT_FALSE(recorder.layers.empty());
+            EXPECT_EQ(bodyAndCosmetics(), all);
+        }
+        renderer.SetItemRenderer(nullptr);
+    }
+
     TEST_F(EntitySkinning, ArmorFollowsTheMob) {
         HandRenderer hands;
         hands.Initialize(recorder);

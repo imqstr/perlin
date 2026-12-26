@@ -405,6 +405,46 @@ namespace perlin::entity {
             }
         }
 
+        if (itemRenderer && !v.fp && !e.spectator) {
+            for (int slot = 0; slot < 4; ++slot) {
+                const auto& item = e.armor[slot];
+                if (EmptyHand(item))
+                    continue;
+                // Armour resolution depends only on the item, the rig and the loaded
+                // packs; remember it per view instead of asking the attachables each frame.
+                auto& memo = v.armorMemo[slot];
+                const uint64_t generation = assets.Revision() ^ (uint64_t(uiAssets.Generation()) << 32);
+                if (memo.item != item || memo.builtinPlayer != builtinPlayer || memo.isPlayer != e.isPlayer ||
+                    memo.generation != generation || !memo.valid) {
+                    memo.item = item;
+                    memo.builtinPlayer = builtinPlayer;
+                    memo.isPlayer = e.isPlayer;
+                    memo.generation = generation;
+                    memo.geometryId.clear();
+                    memo.texture.clear();
+                    memo.parentSetup.reset();
+                    std::lock_guard lock(itemMutex);
+                    const auto lookupArmor = [&](bool vanillaOnly) {
+                        return (e.isPlayer &&
+                                itemRenderer->ArmorAttachable(item + ".player", memo.geometryId, memo.texture,
+                                                              memo.parentSetup, vanillaOnly)) ||
+                               itemRenderer->ArmorAttachable(item, memo.geometryId, memo.texture,
+                                                             memo.parentSetup, vanillaOnly);
+                    };
+                    memo.native = builtinPlayer && item.starts_with("minecraft:") && lookupArmor(true);
+                    memo.found = memo.native || lookupArmor(false);
+                    memo.valid = true;
+                }
+                // Run the worn item's setup on the player before the skin's
+                // render controllers choose which of its bones to draw.
+                if (e.isPlayer && memo.parentSetup) {
+                    memo.parentSetup->Eval(scope);
+                    if (builtinPlayer && extras)
+                        memo.parentSetup->Eval(v.scope);
+                }
+            }
+        }
+
         // Resolve the actual network skin before any bone queries, animations or
         // attachment transforms. Stock skeletons are not a valid bind pose for
         // arbitrary player geometry.
@@ -1021,35 +1061,12 @@ namespace perlin::entity {
             static const int kOrder[4] = {0, 1, 2, 3};
             for (int slot : kOrder) {
                 const std::string& item = e.armor[slot];
-                if (item.empty())
+                if (EmptyHand(item))
                     continue;
-                // Armour resolution depends only on the item, the rig and the loaded
-                // packs; remember it per view instead of asking the attachables each frame.
-                auto& memo = v.armorMemo[slot];
-                const uint64_t generation = assets.Revision() ^ (uint64_t(uiAssets.Generation()) << 32);
-                if (memo.item != item || memo.builtinPlayer != builtinPlayer || memo.isPlayer != e.isPlayer ||
-                    memo.generation != generation || !memo.valid) {
-                    memo.item = item;
-                    memo.builtinPlayer = builtinPlayer;
-                    memo.isPlayer = e.isPlayer;
-                    memo.generation = generation;
-                    memo.geometryId.clear();
-                    memo.texture.clear();
-                    std::lock_guard lock(itemMutex);
-                    const auto lookupArmor = [&](bool vanillaOnly) {
-                        return (e.isPlayer && itemRenderer->ArmorAttachable(item + ".player", memo.geometryId,
-                                                                            memo.texture, vanillaOnly)) ||
-                               itemRenderer->ArmorAttachable(item, memo.geometryId, memo.texture,
-                                                             vanillaOnly);
-                    };
-                    memo.native = builtinPlayer && item.starts_with("minecraft:") && lookupArmor(true);
-                    memo.found = memo.native || lookupArmor(false);
-                    memo.valid = true;
-                }
+                const auto& memo = v.armorMemo[slot];
+                if (!memo.found)
+                    continue;
                 const bool nativeArmor = memo.native;
-                const bool found = memo.found;
-                if (!found)
-                    continue;
                 std::optional<policy::BabyArmor> baby;
                 if (jointArmor && !e.isPlayer && e.Has(flag::Baby) &&
                     memo.geometryId.starts_with("geometry.humanoid.armor.") &&

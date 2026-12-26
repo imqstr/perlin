@@ -81,6 +81,7 @@ namespace perlin::entity {
         // Layers built on a frame worker for this frame; the draw pass consumes them.
         struct ArmorMemo {
             std::string item, geometryId, texture;
+            ExprPtr parentSetup;
             uint64_t generation = 0;
             bool builtinPlayer = false, isPlayer = false, native = false, found = false, valid = false;
         };

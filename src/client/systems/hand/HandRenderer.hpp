@@ -188,7 +188,7 @@ namespace perlin {
         bool WantsRig(bool bedrockAnimations, const HandSettings& settings) const;
 
         bool ArmorAttachable(const std::string& identifier, std::string& geometry, std::string& texture,
-                             bool vanillaOnly = false);
+                             entity::ExprPtr& parentSetup, bool vanillaOnly = false);
 
         static glm::mat4 Projection(float fovDegrees, float aspect, float farPlane);
 

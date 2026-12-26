@@ -68,7 +68,7 @@ namespace perlin::attachable {
         Frame Evaluate(const ItemState& state, int slot);
         Frame Evaluate(const ItemState& state, std::shared_ptr<Instance>& instance);
         bool ArmorInfo(const std::string& identifier, std::string& geometry, std::string& texture,
-                       bool vanillaOnly = false);
+                       entity::ExprPtr& parentSetup, bool vanillaOnly = false);
         void Clear();
 
     private:
@@ -76,6 +76,7 @@ namespace perlin::attachable {
             bool mounted = false, ok = false, worn = false;
             std::string identifier, name;
             std::map<std::string, std::string> textures, geometries, animations;
+            entity::ExprPtr parentSetup;
             std::vector<std::shared_ptr<molang::Expr>> initialize, preAnimation;
             std::vector<std::pair<std::string, std::shared_ptr<molang::Expr>>> animate;
             std::vector<std::pair<std::string, entity::ExprPtr>> renderControllers;
