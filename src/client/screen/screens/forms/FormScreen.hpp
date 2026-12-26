@@ -3,7 +3,9 @@
 #include "client/screen/ScreenHost.hpp"
 #include "client/screen/Frame.hpp"
 #include <chrono>
+#include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <atomic>
 #include <chrono>
@@ -15,6 +17,7 @@
 
 #include "client/systems/input/InputManager.hpp"
 #include "client/ui/JsonUi.hpp"
+#include "client/ui/PackWidgets.hpp"
 #include "client/ui/FormInteraction.hpp"
 #include "client/systems/multiplayer/DduiState.hpp"
 #include "client/ui/Scene.hpp"
@@ -58,12 +61,23 @@ namespace perlin::ui {
         std::string title, content, button1, button2, submit;
         std::vector<FormButton> buttons;
         std::vector<FormElement> elements;
+        // Of the items that buttons show in place of an image, by their number on this server.
+        std::unordered_map<int, std::string> itemNames;
         bool ddui = false, showClose = true;
         int focus = -1;
         int openDropdown = -1;
     };
 
     inline constexpr const char* kFormCloseId = "close";
+
+    // Packs show an item by its number and data value, packed into one integer.
+    struct PackedItem {
+        int id = 0, aux = 0;
+        static PackedItem From(int packed) {
+            constexpr int auxBits = 16, auxMask = (1 << auxBits) - 1;
+            return {packed >> auxBits, packed & auxMask};
+        }
+    };
 
     class FormUi {
     public:
@@ -139,6 +153,16 @@ namespace perlin::ui {
         bool SelectTab(std::string_view command) {
             return SelectRadio(command, radioSelection);
         }
+        // Flips a toggle of the pack or starts typing in one of its text boxes.
+        bool PressWidget(std::string_view command);
+        // Types into the pack's text box. False when none has the keyboard.
+        bool Type(const InputManager::Typed& typed);
+        bool Editing() const {
+            return widgets.editing();
+        }
+        bool StopEditing() {
+            return widgets.stopEditing();
+        }
         // Turns the image and text cyclers that listen to a pack button's event.
         bool TurnPages(std::string_view command) {
             return evalCache.Tree() &&
@@ -157,6 +181,7 @@ namespace perlin::ui {
             lastBuildDigest = 0;
             emitter.ClearScrollIndex();
             SetWidgetInput({}, false);
+            ClearWidgets();
             // Plain forms can validate and reuse the previous tree. Never
             // reuse memo pointers into binding or animation state across opens.
             if (!anim.bindingRecs.empty() || !anim.recs.empty() || anim.animating || anim.replayNeeded ||
@@ -176,6 +201,9 @@ namespace perlin::ui {
         }
 
     private:
+        void ShowWidgets();
+        void ClearWidgets();
+
         UiLibrary library;
         std::unique_ptr<Node> tree, modalTree;
         EvaluationCache evalCache;
@@ -186,6 +214,8 @@ namespace perlin::ui {
         UiServices services;
         std::unordered_map<std::string, int> radioSelection;
         CyclerPages cyclerPages;
+        PackWidgets widgets;
+        const FormModel* shown = nullptr; // during Build and ScrollOnly
         std::string hoveredWidget;
         Vars widgetInput;
         bool widgetPressed = false, skipEntrance = false;
@@ -208,6 +238,7 @@ namespace perlin::ui {
     SceneDoc BuildFormScene(const FormModel& form, int guiW, int guiH, float scroll, float& contentHeight,
                             float& viewHeight);
     bool FormClick(FormModel& form, const std::string& id, std::string& response);
+    void NameFormItems(FormModel& form, const std::function<std::string(int id)>& nameOf);
 
     bool FormDismissDropdown(FormModel& form, const std::string& hoverId);
     std::string FormCustomResponse(const FormModel& form);
@@ -222,8 +253,8 @@ namespace perlin::screen {
 
         ui::FormModel model;
         std::optional<ui::BookScreenModel> book;
-        bool WantsBookKeyboard() const {
-            return book && book->WantsKeyboard();
+        bool WantsKeyboard() const {
+            return (book && book->WantsKeyboard()) || ui.Editing();
         }
         ui::FormUi ui;
         bool engine = false, engineFailed = false;

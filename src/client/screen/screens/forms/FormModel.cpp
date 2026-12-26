@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <chrono>
@@ -388,12 +389,12 @@ namespace perlin::ui {
                     addButton(*row, key);
         } else {
             const auto* layout = root.Find("layout");
-            int count = static_cast<int>(
-                std::clamp(Number(root.Find("length"),
-                                  layout ? static_cast<double>(layout->IsArray() ? layout->ArrayOrEmpty().size()
-                                                                                 : layout->ObjectOrEmpty().size())
-                                         : 0),
-                           0.0, 2048.0));
+            int count = static_cast<int>(std::clamp(
+                Number(root.Find("length"),
+                       layout ? static_cast<double>(layout->IsArray() ? layout->ArrayOrEmpty().size()
+                                                                      : layout->ObjectOrEmpty().size())
+                              : 0),
+                0.0, 2048.0));
             for (int i = 0; i < count; ++i) {
                 const std::string base = "layout[" + std::to_string(i) + "]";
                 const auto* row = DduiState::At(root, base);
@@ -795,6 +796,19 @@ namespace perlin::ui {
                 e.index = std::clamp(e.index + (plus ? 1 : -1), 0, static_cast<int>(e.options.size()) - 1);
         }
         return false;
+    }
+
+    void NameFormItems(FormModel& form, const std::function<std::string(int id)>& nameOf) {
+        for (const FormButton& button : form.buttons) {
+            const std::string_view number = button.imageData;
+            int packed = 0;
+            const auto parsed = std::from_chars(number.data(), number.data() + number.size(), packed);
+            if (number.empty() || parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size())
+                continue;
+            const int id = PackedItem::From(packed).id;
+            if (!form.itemNames.contains(id))
+                form.itemNames.emplace(id, nameOf(id));
+        }
     }
 
     bool FormEdit(FormModel& form, const InputManager::Typed& t) {

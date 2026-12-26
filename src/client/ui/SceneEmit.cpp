@@ -729,6 +729,26 @@ namespace perlin::ui {
         return displayed;
     }
 
+    bool FormIsPackPage(const LNode& root, const SceneDoc& scene,
+                        std::initializer_list<std::string_view> sent) {
+        if (!SceneHasId(scene, "close", false))
+            return false;
+        std::string known;
+        for (const auto text : sent)
+            known += StripFormatCodes(std::string(text)) + '\n';
+        const auto ownText = [&](const auto& self, const LNode& n) -> bool {
+            if (!n.visible || !n.paint || n.type == "button" || n.type == "edit_box")
+                return false;
+            const std::string text = str::Trim(StripFormatCodes(n.text));
+            if (n.IsLabel() && !text.empty() && !known.contains(text))
+                return true;
+            return std::ranges::any_of(n.kids, [&](const auto& kid) {
+                return self(self, *kid);
+            });
+        };
+        return ownText(ownText, root);
+    }
+
     FormContentState CheckFormText(const LNode& root, const SceneDoc& scene, const AnimHost& anim,
                                    const std::string& needle) {
         if (needle.empty() || SceneHasText(scene, needle))

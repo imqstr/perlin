@@ -65,6 +65,7 @@ namespace perlin::bedrock {
         void NoteBrokenSupport(glm::ivec3 cell, std::vector<std::pair<glm::ivec3, uint16_t>> gone) override;
 
         std::vector<std::string> ItemNameList() const override;
+        std::string ItemName(int id) const override;
         std::vector<perlin::session::RecipeEntry> GetRecipes(int side) const override;
         bool TakeHorseOpened() override;
         bool HeldItemUseOnCooldown() const override;

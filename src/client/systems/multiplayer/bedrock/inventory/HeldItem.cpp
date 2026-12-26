@@ -102,6 +102,11 @@ namespace perlin {
         return out;
     }
 
+    std::string bedrock::GameSession::ItemName(int id) const {
+        const auto found = inventoryState.itemNames.find(id);
+        return found == inventoryState.itemNames.end() ? std::string() : found->second;
+    }
+
     void bedrock::GameSession::ResetSessionItems() {
         Carried().offhandParity = false;
         inventoryState.ResetRevisions();

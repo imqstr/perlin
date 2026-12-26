@@ -154,17 +154,8 @@ namespace perlin::ui {
             });
         }
 
-        template <class Match> const LNode* FindNodeIf(const LNode& n, const Match& match) {
-            if (match(n))
-                return &n;
-            for (const auto& kid : n.kids)
-                if (const LNode* found = FindNodeIf(*kid, match))
-                    return found;
-            return nullptr;
-        }
-
         const LNode* FindNode(const LNode& n, const std::string& id) {
-            return FindNodeIf(n, [&](const LNode& node) {
+            return findNodeIf(n, [&](const LNode& node) {
                 return node.id == id;
             });
         }
@@ -176,25 +167,6 @@ namespace perlin::ui {
                 fn(n);
             for (const auto& kid : n.kids)
                 VisitScrollViews(*kid, fn);
-        }
-
-        constexpr std::string_view kWidgetPrefix = "widget:";
-
-        bool WidgetState(const LNode& toggle) {
-            const auto* state = toggle.bag.Find("#toggle_state");
-            return state && state->IsBool() ? state->BoolOr() : toggle.Bool("toggle_default_state", false);
-        }
-
-        // Whether the game, and not the pack's screen, decides the state of this toggle.
-        bool HostToggle(const LNode& toggle, const UiData& data) {
-            return toggle.src && std::ranges::any_of(toggle.src->bindings, [&](const json::Value& binding) {
-                       const auto* name = binding.Find("binding_name");
-                       const auto* target = binding.Find("binding_name_override");
-                       if (!name || (target ? target : name)->StringOrEmpty() != "#toggle_state")
-                           return false;
-                       json::Value value;
-                       return data.Global(std::string(name->StringOrEmpty()), value);
-                   });
         }
     }
 
@@ -236,15 +208,13 @@ namespace perlin::ui {
                                                       : std::nullopt;
         });
         emitter.SetWidgetNamer([this](const LNode& n) {
-            const bool toggle = n.type == "toggle" && !n.Bool("radio_toggle_group", false) && current &&
-                                !HostToggle(n, ChestData(*current, this->assets));
-            return n.enabled && (toggle || n.type == "edit_box") ? std::string(kWidgetPrefix) + n.instanceKey
-                                                                 : std::string();
+            const bool gameToggle =
+                n.type == "toggle" && !n.Bool("radio_toggle_group", false) &&
+                (!current || PackWidgets::ownedByGame(n, ChestData(*current, this->assets)));
+            return gameToggle ? std::string() : PackWidgets::command(n);
         });
         emitter.SetEditText([this](const LNode& n, std::string& text, std::string&, bool& focused) {
-            if (const auto it = typed.find(n.instanceKey); it != typed.end())
-                text = it->second;
-            focused = n.instanceKey == editBox;
+            widgets.readText(n, text, focused);
             return true;
         });
     }
@@ -259,10 +229,9 @@ namespace perlin::ui {
         radioSelection.clear();
         scrollOffsets.clear();
         scrollDrag = {};
-        typed.clear();
-        editBox.clear();
-        if (!widgets.empty()) {
-            widgets.clear();
+        const bool changed = widgets.changed();
+        widgets.clear();
+        if (changed) {
             services.controlOverrides = nullptr;
             evalCache.Reset();
             layout = nullptr;
@@ -281,55 +250,25 @@ namespace perlin::ui {
     }
 
     bool ChestUi::PressWidget(std::string_view command) {
-        if (Editing()) {
-            editBox.clear();
+        if (widgets.stopEditing())
             ++interactionRevision;
-        }
         if (SelectRadio(command, radioSelection)) {
             scrollOffsets.clear();
             scrollDrag = {};
             ++interactionRevision;
             return true;
         }
-        if (!layout || !command.starts_with(kWidgetPrefix))
+        if (!layout || !widgets.press(*layout, command))
             return false;
-        command.remove_prefix(kWidgetPrefix.size());
-        const LNode* widget = FindNodeIf(*layout, [&](const LNode& n) {
-            return n.instanceKey == command;
-        });
-        if (!widget)
-            return false;
-        if (widget->type != "edit_box") {
-            SetWidget(widget->instanceKey, "#toggle_state", json::Value(!WidgetState(*widget)));
-            return true;
-        }
-        const std::string text = widget->Str("text_control", "display_text");
-        const LNode* label = FindNodeIf(*widget, [&](const LNode& n) {
-            return n.type == "label" && n.id == text;
-        });
-        if (!label)
-            return false;
-        const auto* property = label->bag.Find("#property_field");
-        editBox = widget->instanceKey;
-        editLabel = label->instanceKey;
-        editProperty = property ? property->StringOr("#item_name") : "#item_name";
-        editLimit = static_cast<size_t>(std::clamp(widget->Num("max_length", 256), 0.0, 4096.0));
-        ++interactionRevision;
+        ShowWidgets();
         return true;
     }
 
-    void ChestUi::SetWidget(std::string path, const std::string& property, json::Value value) {
-        if (!services.controlOverrides) {
-            // The engine evaluates faster without this hook, and what it evaluated before does not
-            // know that the hook can change it.
-            services.controlOverrides = [this](std::string_view control) -> const Vars* {
-                const auto it = widgets.find(control);
-                return it == widgets.end() ? nullptr : &it->second;
-            };
+    void ChestUi::ShowWidgets() {
+        if (widgets.changed() && widgets.bind(services)) {
             evalCache.Reset();
             layout = nullptr;
         }
-        widgets[std::move(path)].insert_or_assign(property, std::move(value));
         ++interactionRevision;
     }
 
@@ -346,7 +285,7 @@ namespace perlin::ui {
         const LNode* view = nullptr;
         SceneEmitter::ScrollThumb thumb;
         VisitScrollViews(*layout, [&](const LNode& candidate) {
-            const LNode* box = FindNodeIf(candidate, SceneEmitter::IsScrollBar);
+            const LNode* box = findNodeIf(candidate, SceneEmitter::IsScrollBar);
             if (!box)
                 return;
             const auto bar = SceneEmitter::ThumbOf(*box);

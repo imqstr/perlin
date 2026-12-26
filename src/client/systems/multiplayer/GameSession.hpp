@@ -238,6 +238,10 @@ namespace perlin {
         virtual std::vector<std::string> ItemNameList() const {
             return {};
         }
+        // The name behind a number of the server's item list, empty when it is unknown.
+        virtual std::string ItemName(int) const {
+            return {};
+        }
         virtual std::vector<session::RecipeEntry> GetRecipes(int side) const = 0;
 
         virtual bool TakeHorseOpened() {

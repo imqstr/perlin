@@ -452,6 +452,19 @@ namespace perlin::ui {
             return props;
         };
         RegisterPlayerPreviews(emitter);
+        emitter.Register("inventory_item_renderer", [this](const LNode& n, SceneWriter& w) {
+            const auto* packed = n.bag.Find("#item_id_aux");
+            if (!packed || !packed->IsNumber() || !shown)
+                return;
+            const auto [id, aux] = PackedItem::From(static_cast<int>(packed->NumberOr()));
+            const auto name = shown->itemNames.find(id);
+            if (name == shown->itemNames.end() || name->second.empty())
+                return;
+            HudItem item;
+            item.name = name->second;
+            item.aux = aux;
+            w.Item(n.ax, n.ay, n.w, n.h, n.layer, item.Key(), n.alpha, false);
+        });
     }
 
     FormUi::~FormUi() {
@@ -463,6 +476,7 @@ namespace perlin::ui {
         radioSelection.clear();
         cyclerPages.clear();
         SetWidgetInput({}, false);
+        ClearWidgets();
         if (worker.joinable())
             worker.join();
         state = 0;
@@ -486,6 +500,36 @@ namespace perlin::ui {
         gPreparedImages.Clear();
         gImagePending.clear();
         gImageVersion++;
+    }
+
+    bool FormUi::PressWidget(std::string_view command) {
+        if (!evalCache.Tree() || !widgets.press(*evalCache.Tree(), command))
+            return false;
+        ShowWidgets();
+        return true;
+    }
+
+    bool FormUi::Type(const InputManager::Typed& typed) {
+        if (!widgets.editing())
+            return false;
+        if (TextEdit::Focused().Apply(typed, widgets.editedText(),
+                                      TextLimits{.maxChars = widgets.editLimit()})) {
+            widgets.applyEdit();
+            ShowWidgets();
+        }
+        return true;
+    }
+
+    void FormUi::ShowWidgets() {
+        lastBuildDigest = 0;
+        if (widgets.changed() && widgets.bind(services))
+            evalCache.Reset();
+    }
+
+    void FormUi::ClearWidgets() {
+        widgets.clear();
+        if (std::exchange(services.controlOverrides, nullptr))
+            evalCache.Reset();
     }
 
     void FormUi::Warm(const std::vector<std::string>& packDirs, int scale) {
@@ -582,6 +626,7 @@ namespace perlin::ui {
             (!ServerStyled() && !textValidation.validated) || anim.animating || anim.replayNeeded ||
             !evalCache.Tree() || !emitter.ProjectScroll(scroll))
             return false;
+        shown = &form;
         // The source tree stays in its original coordinates. Only paint and hit geometry move.
         frame::ProfileScope profile(frame::Profiler::FormScroll);
         emitter.SetCullScrolledText(true);
@@ -597,6 +642,7 @@ namespace perlin::ui {
         if (state.load() != 2 || !tree)
             return false;
         problem.clear();
+        shown = &form;
         FormData data(form);
         const auto started = std::chrono::steady_clock::now();
         anim.now = std::chrono::duration<double>(started - animStart).count();
@@ -660,15 +706,21 @@ namespace perlin::ui {
             lastBuildDigest = 0;
             pendingDigest = digest;
         }
-        emitter.SetEditText(
-            [&form](const LNode& n, std::string& text, std::string& placeholder, bool& focused) {
-                if (n.index < 0 || static_cast<size_t>(n.index) >= form.elements.size())
-                    return false;
-                text = form.elements[static_cast<size_t>(n.index)].value;
-                placeholder = form.elements[static_cast<size_t>(n.index)].placeholder;
-                focused = form.focus == n.index;
+        const bool packWidgets = form.type == FormModel::Type::Simple;
+        emitter.SetWidgetNamer(packWidgets ? &PackWidgets::command : nullptr);
+        emitter.SetEditText([this, &form, packWidgets](const LNode& n, std::string& text,
+                                                       std::string& placeholder, bool& focused) {
+            if (packWidgets) {
+                widgets.readText(n, text, focused);
                 return true;
-            });
+            }
+            if (n.index < 0 || static_cast<size_t>(n.index) >= form.elements.size())
+                return false;
+            text = form.elements[static_cast<size_t>(n.index)].value;
+            placeholder = form.elements[static_cast<size_t>(n.index)].placeholder;
+            focused = form.focus == n.index;
+            return true;
+        });
         // Usually the first viewport already contains the required actions and text.
         // Only expand the entire form for validation if a required row is below the fold.
         const bool styled = ServerStyled();
@@ -746,9 +798,11 @@ namespace perlin::ui {
                 paint(false);
                 buttonState = CheckFormButtons(*root, doc, anim);
             }
-            // Some pack-authored simple forms present the button rows as read-only cards.
+            // Some pack-authored simple forms present the button rows as read-only cards, or replace
+            // them with a page of their own.
             if (buttonState == FormContentState::Missing && styled && form.type == FormModel::Type::Simple &&
-                FormRowsAreInformational(doc, form.buttons))
+                (FormRowsAreInformational(doc, form.buttons) ||
+                 FormIsPackPage(*root, doc, {form.title, form.content})))
                 buttonState = FormContentState::Present;
             if (buttonValidation.Accept(buttonState)) {
                 lastBuildDigest = pendingDigest;

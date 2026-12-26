@@ -160,6 +160,9 @@ namespace perlin::ui {
     };
     FormContentState CheckFormButtons(const LNode& root, const SceneDoc& scene, const AnimHost& anim);
     bool FormRowsAreInformational(const SceneDoc& scene, const std::vector<FormButton>& rows);
+    // Whether the pack shows text of its own next to a close button, besides what the server `sent`.
+    bool FormIsPackPage(const LNode& root, const SceneDoc& scene,
+                        std::initializer_list<std::string_view> sent);
     FormContentState CheckFormText(const LNode& root, const SceneDoc& scene, const AnimHost& anim,
                                    const std::string& needle);
 

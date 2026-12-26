@@ -265,6 +265,10 @@ namespace perlin::screen {
                 return;
             }
 
+            if (live)
+                ui::NameFormItems(model, [&](int id) {
+                    return live->ItemName(id);
+                });
             opening = true;
             answeredUntil.reset();
             parsedAt = std::chrono::steady_clock::now();
@@ -353,14 +357,14 @@ namespace perlin::screen {
         for (const auto& t : typed) {
             if (IsEscape(t))
                 cancel = true;
-            else if (ui::FormEdit(model, t))
+            else if ((engine && ui.Type(t)) || ui::FormEdit(model, t))
                 this->signature.clear();
         }
         scroll = std::max(0.0f, scroll - host.inputManager.Scroll() * (engine ? ui.ScrollSpeed() : 20.f));
         if (cancel && model.showClose)
             return respondAndClose(nullptr);
         const bool acceptsInput = now - openedAt > std::chrono::milliseconds(200);
-        if (engine && acceptsInput && model.focus < 0) {
+        if (engine && acceptsInput && model.focus < 0 && !ui.Editing()) {
             const std::string shortcut = TypedShortcut(typed);
             std::string response;
             if (shortcut == ui::kFormCloseId)
@@ -497,11 +501,15 @@ namespace perlin::screen {
             }
             if (!hover.empty()) {
                 this->signature.clear();
-                const bool localSelection = engine && (ui.SelectTab(hover) || ui.TurnPages(hover));
+                ui.StopEditing();
+                const bool localSelection =
+                    engine && (ui.SelectTab(hover) || ui.TurnPages(hover) || ui.PressWidget(hover));
                 if (!localSelection && ui::FormClick(model, hover, response))
                     return respondAndClose(&response);
             }
 
+            if (hover.empty() && ui.StopEditing())
+                this->signature.clear();
             if (!hover.empty() && !hover.starts_with("i:"))
                 model.focus = -1;
         }

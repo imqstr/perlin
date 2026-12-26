@@ -102,7 +102,7 @@ namespace perlin {
             {
                 {
                     bool keyboard = chat.IsOpen() || emoteScreen.WantsKeyboard() ||
-                                    (form.IsOpen() && form.WantsBookKeyboard());
+                                    (form.IsOpen() && form.WantsKeyboard());
                     if (titleUp) {
                         using Page = ui::TitlePage;
                         const bool server = title.page == Page::Edit || title.page == Page::Direct;
