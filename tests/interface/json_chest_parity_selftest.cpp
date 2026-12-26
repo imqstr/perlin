@@ -454,3 +454,38 @@ TEST(JsonChestParity, LiveActorPreviewKeepsThePackEntityId) {
     EXPECT_EQ(doc.scene.nodes.front().key, "-5000000000");
     EXPECT_FLOAT_EQ(doc.scene.nodes.front().h, 42.f);
 }
+
+TEST(JsonChestParity, VisibleSlotSuppliesItsButtonCaption) {
+    struct SlotLabels : ChestItems {
+        bool CollectionValue(const std::string& collection, int index, const std::string& binding,
+                             json::Value& out) const override {
+            if (collection != "container_items" || index != 1 || binding != "#hover_text")
+                return false;
+            out = json::Value(std::string("action:Play again"));
+            return true;
+        }
+    };
+    auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+        "namespace":"test",
+        "screen":{"type":"panel","collection_name":"container_items","size":[120,80],"controls":[
+            {"row":{"type":"panel","collection_index":1,"controls":[
+                {"caption":{"type":"label","text":"#caption","bindings":[
+                    {"binding_type":"collection","binding_collection_name":"container_items",
+                     "binding_condition":"always_when_visible","binding_name":"#hover_text"},
+                    {"binding_type":"view","source_property_name":"(#hover_text - 'action:')",
+                     "target_property_name":"#caption"}
+                ]}}
+            ]}}
+        ]}
+    })json"));
+    BuildReport report;
+    const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+    ASSERT_TRUE(tree);
+    const auto layout = EvaluateTree(*tree, SlotLabels{}, UiServices{}, 120, 80);
+    ASSERT_TRUE(layout);
+    ASSERT_EQ(layout->kids.size(), 1u);
+    ASSERT_EQ(layout->kids[0]->kids.size(), 1u);
+    const auto* label = layout->kids[0]->kids[0]->bag.Find("#caption");
+    ASSERT_NE(label, nullptr);
+    EXPECT_EQ(label->StringOrEmpty(), "Play again");
+}
