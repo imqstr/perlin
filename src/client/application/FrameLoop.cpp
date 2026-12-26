@@ -68,12 +68,13 @@ namespace perlin {
         performance::SyncCriticalThread();
 #endif
         if (startupUntil != TimePoint{}) {
-            // Keep servicing the platform. Never wait for a fence or lock the event thread.
             if (Clock::now() < startupUntil && !platform->WindowMinimized() && !input.IsMouseDown(0)) {
                 if (presentStartup(ui::StartupStage::Ready))
                     startupUntil = Clock::now();
+#ifdef __EMSCRIPTEN__
                 platform->PumpFrame();
-#ifndef __EMSCRIPTEN__
+#else
+                // Native platforms already pump window events on the main thread.
                 std::this_thread::sleep_for(std::chrono::milliseconds(8));
 #endif
                 loop->previous = Clock::now();
