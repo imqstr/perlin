@@ -33,8 +33,16 @@ namespace perlin::mesh_detail {
                 const std::string nm = pal.Name(id);
                 g.stoneStairs = nm == "minecraft:stone_stairs";
                 g.fire = nm == "minecraft:fire" || nm == "minecraft:soul_fire";
-                g.endPortal = nm == "minecraft:end_portal";
-                g.endGateway = nm.ends_with(":end_gateway");
+                if (nm == "minecraft:end_portal")
+                    g.portal = Portal::End;
+                else if (nm.ends_with(":end_gateway"))
+                    g.portal = Portal::Gateway;
+                else if (nm == "minecraft:portal" || nm == "minecraft:nether_portal") {
+                    const auto axis = pal.StateString(id, "portal_axis", "unknown");
+                    g.portal = axis == "x"   ? Portal::NetherX
+                               : axis == "z" ? Portal::NetherZ
+                                             : Portal::NetherUnknown;
+                }
                 g.scaffolding = pal.HasState(id, "stability_check");
                 g.hangingScaffolding = pal.StateInt(id, "stability_check", 0) != 0;
                 if (g.fire && pal.HasState(id, "minecraft:connection_north")) {
@@ -544,8 +552,8 @@ namespace perlin::mesh_detail {
         return look.shape == BlockAppearance::Shape::Cube && (look.top | look.side | look.bottom) != 0 &&
                SpecialKind(id) == 0 && !IsDoorId(id) && !ModelFor(library, id) &&
                shape.plant == PlantPlacement::None && !shape.chorusArms && shape.cakeBites < 0 &&
-               !(shape.stair || shape.fence || shape.wall || shape.fire || shape.endPortal ||
-                 shape.endGateway || shape.scaffolding);
+               !(shape.stair || shape.fence || shape.wall || shape.fire || shape.portal != Portal::None ||
+                 shape.scaffolding);
     }
 
     void BlockCache::Classify(BlockLibrary* library) {
@@ -619,7 +627,8 @@ namespace perlin::mesh_detail {
         if (a.shape != BlockAppearance::Shape::Cube)
             return false;
         const GeomInfo& g = GeomFor(id);
-        if (g.stair || g.fence || g.chorusArms || g.wall || g.cakeBites >= 0)
+        if (g.stair || g.fence || g.chorusArms || g.wall || g.cakeBites >= 0 ||
+            (g.portal != Portal::None && g.portal != Portal::Gateway))
             return false;
         BlockLibrary::TileAlpha at = library->AlphaOf(a.top);
         BlockLibrary::TileAlpha as = library->AlphaOf(a.side);

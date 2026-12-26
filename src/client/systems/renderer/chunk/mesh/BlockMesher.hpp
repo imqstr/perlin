@@ -58,6 +58,7 @@ namespace perlin::mesh_detail {
     static constexpr int kGrassBiomeWidth = (kGrassBiomeMax - kGrassBiomeMin) / kGrassBiomeStep + 1;
     static constexpr int kGrassBiomeRow = kGrassBiomeWidth * kGrassBiomeWidth;
     static constexpr int kGrassBiomeSection = kGrassBiomeRow * kGrassBiomeWidth;
+    enum class Portal : uint8_t { None, End, Gateway, NetherX, NetherZ, NetherUnknown };
     struct GeomInfo {
         bool slab = false;
         bool slabTop = false;
@@ -81,8 +82,7 @@ namespace perlin::mesh_detail {
         int cakeBites = -1;
         int vineBits = -1; // vine_direction_bits: 1 south, 2 west, 4 north, 8 east
         bool fire = false;
-        bool endPortal = false;
-        bool endGateway = false;
+        Portal portal = Portal::None;
         bool scaffolding = false;
         bool hangingScaffolding = false;
         bool fireConnKnown = false;
@@ -359,7 +359,7 @@ namespace perlin::mesh_detail {
         void EmitFire(BlockCtx& blk);
         void EmitCross(BlockCtx& blk);
         void EmitScaffolding(BlockCtx& blk);
-        void EmitEndGateway(BlockCtx& blk);
+        void EmitPortal(BlockCtx& blk);
         void EmitCubeOrLiquid(BlockCtx& blk);
 
         Tessellator& tess;

@@ -227,6 +227,11 @@ TEST(JavaEvents, SignEditsEscapeLikeTheClient) {
     EXPECT_EQ(er2.String(), "\"a\\\"\\u003cb\\u003ec\"") << "vanilla Gson sign line encoding";
 }
 
+TEST(JavaEvents, PortalAxis) {
+    EXPECT_EQ(LegacyProperties(90 * 16 + 1), (Properties{{"portal_axis", "x"}}));
+    EXPECT_EQ(LegacyProperties(90 * 16 + 2), (Properties{{"portal_axis", "z"}}));
+}
+
 TEST(JavaEvents, SignAndBannerRotation) {
     EXPECT_EQ(LegacyProperties(63 * 16 + 13), (Properties{{"ground_sign_direction", "13"}}))
         << "standing sign rotation";

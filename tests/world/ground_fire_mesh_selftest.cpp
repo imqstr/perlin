@@ -40,14 +40,15 @@ namespace {
                     {"name":"minecraft:test_wall","properties":[{"name":"wall_connection_type_east"},
                     {"name":"wall_connection_type_north"},{"name":"wall_connection_type_south"},
                     {"name":"wall_connection_type_west"},{"name":"wall_post_bit"}]},
-                    {"name":"minecraft:end_gateway"},{"name":"minecraft:end_portal"},
+                    {"name":"minecraft:end_gateway"},{"name":"minecraft:end_portal"},{"name":"minecraft:portal"},
                     {"name":"minecraft:netherrack"},{"name":"minecraft:soul_sand"},{"name":"minecraft:soul_soil"},
                     {"name":"minecraft:fire","properties":[{"name":"age"},{"name":"minecraft:connection_north"}]},
                     {"name":"minecraft:soul_fire","properties":[{"name":"age"}]}]})");
         Write(pack / "blocks.json", R"({
                     "test_wall":{"textures":"ground"},
                     "end_gateway":{"textures":"soul_fire_0"},
-                    "end_portal":{"textures":"soul_fire_1"},
+                    "end_portal":{"textures":"end_portal"},
+                    "portal":{"textures":"fire_1"},
                     "netherrack":{"textures":"ground"},
                     "soul_sand":{"textures":"ground"},
                     "soul_soil":{"textures":"ground"},
@@ -55,6 +56,7 @@ namespace {
                     "soul_fire":{"textures":{"up":"soul_fire_0","side":"soul_fire_0","down":"soul_fire_1"}}})");
         Write(pack / "textures/terrain_texture.json", R"({"texture_data":{
                     "ground":{"textures":"textures/blocks/ground"},
+                    "end_portal":{"textures":"textures/blocks/end_portal"},
                     "fire_0":{"textures":"textures/blocks/fire_0"},
                     "fire_1":{"textures":"textures/blocks/fire_1"},
                     "soul_fire_0":{"textures":"textures/blocks/soul_fire_0"},
@@ -62,7 +64,9 @@ namespace {
         std::array<unsigned char, 16 * 16 * 4> pixels;
         pixels.fill(255);
         unsigned char red = 0;
-        for (const char* name : {"ground", "fire_0", "fire_1", "soul_fire_0", "soul_fire_1"}) {
+        for (const char* name : {"ground", "fire_0", "fire_1", "soul_fire_0", "soul_fire_1", "end_portal"}) {
+            if (std::string_view(name) == "end_portal")
+                pixels[3] = 0;
             pixels[0] = red++;
             size_t size = 0;
             void* png = tdefl_write_image_to_png_file_in_memory(pixels.data(), 16, 16, 4, &size);
@@ -246,4 +250,54 @@ TEST(EndGatewayMesh, IsACubeWithTheLookOfThePortal) {
         EXPECT_EQ(mesh.Vertices()[i * 4].light >> 16, static_cast<uint32_t>(portal->top));
     }
     EXPECT_EQ(faces, 5) << "the block below hides one side";
+}
+
+TEST(PortalMesh, EndIsSeamlessAndNetherFollowsAxis) {
+    const perlin::test::TempDirectory temporary;
+    const auto& root = temporary.Path();
+    WritePack(root);
+    BlockLibrary blocks;
+    ASSERT_TRUE(blocks.EnsureLoaded((root / "perlin").string(), (root / "resource_pack").string()));
+    const uint16_t end = BlockId("minecraft:end_portal");
+    auto& palette = BlockRegistry::Instance();
+    const auto portalX = palette.Intern("minecraft:portal", {{"portal_axis", std::string("x")}});
+    const auto portalZ = palette.Intern("minecraft:portal", {{"portal_axis", std::string("z")}});
+    Level level;
+    level.EnsureChunk(0, 0);
+    level.SetBlock(1, 1, 1, end);
+    level.SetBlock(4, 1, 4, portalX);
+    level.SetBlock(5, 1, 4, portalX);
+    level.SetBlock(9, 1, 9, portalZ);
+    Tessellator::SetCaptureQuadInfo(true);
+    Tessellator mesh;
+    mesh.Begin();
+    BuildChunkMesh(level, {0, 0}, mesh, &blocks, nullptr);
+    mesh.End();
+    int surfaces = 0, vertical = 0;
+    for (size_t i = 0; i < mesh.Quads().size(); ++i) {
+        const auto& quad = mesh.Quads()[i];
+        const Vertex* face = &mesh.Vertices()[i * 4];
+        if (quad.block == end) {
+            ++surfaces;
+            EXPECT_EQ(quad.layer, static_cast<uint8_t>(RenderLayer::Solid));
+            for (int j = 0; j < 4; ++j) {
+                EXPECT_FLOAT_EQ(face[j].y, 1.75f);
+                EXPECT_GT(face[j].u, 0.0f);
+                EXPECT_LT(face[j].u, 1.0f);
+                EXPECT_GT(face[j].v, 0.0f);
+                EXPECT_LT(face[j].v, 1.0f);
+            }
+            continue;
+        }
+        ++vertical;
+        EXPECT_EQ(quad.layer, static_cast<uint8_t>(RenderLayer::TranslucentCull));
+        for (int j = 0; j < 4; ++j) {
+            const auto& v = face[j];
+            const float across = quad.block == portalX ? v.z - quad.bz : v.x - quad.bx;
+            EXPECT_FLOAT_EQ(std::abs(across - 0.5f), 0.125f);
+            EXPECT_NEAR(v.v, 2.0f - v.y, 0.001f);
+        }
+    }
+    EXPECT_EQ(surfaces, 1);
+    EXPECT_EQ(vertical, 6);
 }

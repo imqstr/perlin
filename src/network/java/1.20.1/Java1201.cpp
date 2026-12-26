@@ -303,6 +303,11 @@ namespace perlin::java::v763 {
         const auto variant = shape == std::end(variants) ? 0 : shape->variant;
         const auto name = BlockName(state);
 
+        // Modern x/z portal states correspond to legacy metadata 1/2. Neither has a
+        // collision box, so the shape table alone loses the axis needed by the renderer.
+        if (name == "minecraft:nether_portal")
+            return static_cast<uint16_t>((90 << 4) | (StateOffset(state).offset + 1));
+
         if (name == "minecraft:snow")
             return (78 << 4) | variant;
 

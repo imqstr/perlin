@@ -1433,6 +1433,11 @@ namespace {
         EXPECT_EQ(v763::MiningProgress(1, {}, input), 1.f / 1.5f / 100.f) << "removed mining tag";
     }
 
+    TEST(Java1201, PortalAxes) {
+        EXPECT_EQ(v763::CollisionState(5865, 16), (90 << 4) + 1);
+        EXPECT_EQ(v763::CollisionState(5866, 16), (90 << 4) + 2);
+    }
+
     TEST(Java1201, BlockStates) {
         EXPECT_EQ(v763::CollisionState(95, 9 << 4), (9 << 4) + 15) << "flowing water depth";
         EXPECT_TRUE(v763::CollisionState(96, 11 << 4) == 11 << 4) << "lava source";

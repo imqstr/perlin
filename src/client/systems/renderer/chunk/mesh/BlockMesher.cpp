@@ -537,7 +537,8 @@ namespace perlin::mesh_detail {
                                 (!modelEntry || !modelEntry->direct);
         const bool scaffolding = gi.scaffolding && UsesBedrockStyle(terrainLighting) && app &&
                                  (!modelEntry || !modelEntry->direct);
-        if (modelEntry && !plantCross && !scaffolding && !(gi.fire && app) && !gi.endPortal) {
+        if (modelEntry && !plantCross && !scaffolding && !(gi.fire && app) &&
+            (gi.portal == Portal::None || modelEntry->direct)) {
             BlockCtx model{x, y, z, pass, id, &block, app, modelEntry, bx, by, bz, &kPlainsName, &gi, 0};
             EmitModel(model);
             return;
@@ -562,25 +563,8 @@ namespace perlin::mesh_detail {
             EmitFire(blk);
             return;
         }
-        if (gi.endPortal) {
-            // TileEntityEndPortalRenderer: only the top surface, 0.75 above the block's base,
-            // seen from above and fully lit; no sides, no bottom.
-            if (!app || !(app->top | app->side))
-                return;
-            const int tile = app->top ? app->top : app->side;
-            float u0, v0, u1, v1;
-            BlockLibrary::TileUV(tile, u0, v0, u1, v1);
-            const float h = by + 0.75f;
-            float quad[4][3] = {{bx, h, bz}, {bx + 1, h, bz}, {bx + 1, h, bz + 1}, {bx, h, bz + 1}};
-            float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
-            float col[4][3];
-            for (auto& c : col)
-                c[0] = c[1] = c[2] = 1.0f;
-            tess.AddQuad(quad, col, uv, false, 15, 15);
-            return;
-        }
-        if (gi.endGateway && app) {
-            EmitEndGateway(blk);
+        if (gi.portal != Portal::None && app) {
+            EmitPortal(blk);
             return;
         }
         if (app && gi.chorusArms) {

@@ -727,28 +727,51 @@ namespace perlin::mesh_detail {
         float bottom = 0.0f, tops[4];
     };
 
-    // The block's own texture is a flat picture. The gateway is a full cube with the look of the portal.
-    void BlockMesher::EmitEndGateway(BlockCtx& blk) {
-        const BlockAppearance* portal = library->LookByName("minecraft:end_portal");
-        const int tile = portal && portal->top ? portal->top : blk.app->top;
+    void BlockMesher::EmitPortal(BlockCtx& blk) {
+        const Portal kind = blk.gi->portal;
+        const bool nether = kind != Portal::End && kind != Portal::Gateway;
+        const auto* appearance =
+            kind == Portal::Gateway ? library->LookByName("minecraft:end_portal") : blk.app;
+        const int tile = appearance && appearance->top ? appearance->top : blk.app->side;
         if (!tile)
             return;
         float u0, v0, u1, v1;
         BlockLibrary::TileUV(tile, u0, v0, u1, v1);
-        const float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+        // Bedrock's End portal item icon has three transparent rows of rounded corners at
+        // either end. Sample its solid centre so neighbouring surfaces meet without holes.
+        if (!nether && library->AlphaOf(tile).holes) {
+            const float du = (u1 - u0) * (3.0f / 16.0f);
+            const float dv = (v1 - v0) * (3.0f / 17.0f);
+            u0 += du;
+            u1 -= du;
+            v0 += dv;
+            v1 -= dv;
+        }
         float color[4][3];
         for (auto& channel : color)
             std::ranges::fill(channel, 1.0f);
+        tess.SetLayer(nether ? RenderLayer::TranslucentCull : RenderLayer::Solid);
+        // Older servers can omit the axis. In that case the neighbouring portal blocks
+        // determine the span, including across chunk boundaries.
+        const bool spansZ = kind == Portal::NetherZ ||
+                            (kind == Portal::NetherUnknown && (cache.Get(blk.x, blk.y, blk.z - 1) == blk.id ||
+                                                               cache.Get(blk.x, blk.y, blk.z + 1) == blk.id));
         for (int side = 0; side < 6; ++side) {
             const auto& [nx, ny, nz] = kCubeNormals[side];
-            if (cache.Occ(blk.x + nx, blk.y + ny, blk.z + nz))
+            if (nether && !(spansZ ? nx : nz))
                 continue;
-            float pos[4][3];
+            if (kind == Portal::End && side != kUp)
+                continue;
+            if (kind == Portal::Gateway && cache.Occ(blk.x + nx, blk.y + ny, blk.z + nz))
+                continue;
+            float pos[4][3], uv[4][2];
             for (int i = 0; i < 4; ++i) {
                 const auto& corner = kCubeCorners[side][i];
-                pos[i][0] = blk.bx + static_cast<float>(corner[0]);
-                pos[i][1] = blk.by + static_cast<float>(corner[1]);
-                pos[i][2] = blk.bz + static_cast<float>(corner[2]);
+                pos[i][0] = blk.bx + (nether && nx ? 0.5f + nx * 0.125f : static_cast<float>(corner[0]));
+                pos[i][1] = blk.by + (kind == Portal::End ? 0.75f : static_cast<float>(corner[1]));
+                pos[i][2] = blk.bz + (nether && nz ? 0.5f + nz * 0.125f : static_cast<float>(corner[2]));
+                uv[i][0] = (nx ? i >= 2 : i == 1 || i == 2) ? u1 : u0;
+                uv[i][1] = (ny ? i >= 2 : !corner[1]) ? v1 : v0;
             }
             tess.AddQuad(pos, color, uv, false, 15, 15);
         }

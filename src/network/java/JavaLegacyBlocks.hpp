@@ -453,6 +453,10 @@ namespace perlin::java {
                 number("output_lit_bit", id == 150);
             break;
         }
+        case 90:
+            if (m == 1 || m == 2)
+                text("portal_axis", m == 1 ? "x" : "z");
+            break;
         case 92:
             number("bite_counter", std::min(m, 6));
             break;
