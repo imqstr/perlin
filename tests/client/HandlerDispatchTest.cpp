@@ -366,6 +366,72 @@ namespace {
         EXPECT_EQ(mob.offerFlowerTicks, 400);
     }
 
+    TEST(HandlerDispatch, LightningExpiresWithoutAServerRemoval) {
+        using namespace perlin;
+        bedrock::GameSession session;
+        session.BeginReplayMode("lightning", 7, kBedrockProtocol);
+
+        proto::AddEntityPacket strike;
+        strike.entityType = "minecraft:lightning_bolt";
+        strike.position = {0, 64, 0};
+        for (int id = 100; id < 164; ++id) {
+            strike.runtimeId = id;
+            strike.uniqueId = -id;
+            Inject(session, strike);
+        }
+        auto& tracker = session.Entities();
+        std::vector<entity::Entity> visible;
+        tracker.Snapshot(visible);
+        ASSERT_EQ(visible.size(), 64u);
+        for (int tick = 0; tick < 14; ++tick)
+            tracker.TickInterpolation();
+
+        // A resync of an existing strike must not start a new lifetime.
+        Inject(session, strike);
+        strike.runtimeId = 164;
+        strike.uniqueId = -164;
+        Inject(session, strike);
+        tracker.Snapshot(visible);
+        ASSERT_EQ(visible.size(), 65u);
+
+        tracker.TickInterpolation();
+        tracker.Snapshot(visible);
+        ASSERT_EQ(visible.size(), 1u);
+        EXPECT_EQ(visible.front().runtimeId, strike.runtimeId);
+        entity::Entity retired;
+        EXPECT_FALSE(tracker.FindUnique(-163, retired));
+        for (int tick = 0; tick < 14; ++tick)
+            tracker.TickInterpolation();
+        tracker.Snapshot(visible);
+        EXPECT_TRUE(visible.empty());
+    }
+
+    TEST(HandlerDispatch, LightningRemovalLeavesAReplacementActorAlone) {
+        using namespace perlin;
+        bedrock::GameSession session;
+        session.BeginReplayMode("lightning", 7, kBedrockProtocol);
+        proto::AddEntityPacket spawn;
+        spawn.entityType = "minecraft:lightning_bolt";
+        spawn.runtimeId = 8;
+        spawn.uniqueId = 28;
+        Inject(session, spawn);
+
+        proto::RemoveEntityPacket remove;
+        remove.entityIdSelf = spawn.uniqueId;
+        Inject(session, remove);
+        auto& tracker = session.Entities();
+        entity::Entity current;
+        EXPECT_FALSE(tracker.Find(spawn.runtimeId, current));
+
+        spawn.entityType = "minecraft:armor_stand";
+        spawn.uniqueId = 29;
+        Inject(session, spawn);
+        for (int tick = 0; tick < 15; ++tick)
+            tracker.TickInterpolation();
+        ASSERT_TRUE(tracker.Find(spawn.runtimeId, current));
+        EXPECT_EQ(current.type, "minecraft:armor_stand");
+    }
+
     TEST(HandlerDispatch, ProjectilePackets) {
         using namespace perlin;
         bedrock::GameSession session;

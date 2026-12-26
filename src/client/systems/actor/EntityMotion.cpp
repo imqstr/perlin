@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include "client/systems/actor/ActorRegistry.hpp"
+#include "client/systems/actor/component/bedrock/LightningLifetime.hpp"
 #include "client/systems/actor/component/java/ServerVehicle.hpp"
 #include "client/systems/actor/component/shared/DroppedItem.hpp"
 #include "client/systems/actor/component/shared/Falling.hpp"
@@ -371,8 +372,16 @@ namespace perlin::entity {
     }
 
     void EntityTracker::TickInterpolation() {
-        ++actors->world.ctx().get<WorldClock>().ticks;
-        ecs::run(actors->systems, actors->world);
+        auto& world = actors->world;
+        const uint64_t tick = ++world.ctx().get<WorldClock>().ticks;
+        // A server removal can end the effect sooner. Retire a stale strike before taking
+        // the actor snapshot used for both the bolt geometry and the sky flash.
+        const auto lightning = world.view<const LightningLifetime>();
+        for (const auto actor : lightning) {
+            if (tick >= lightning.get<const LightningLifetime>(actor).expiresAtTick)
+                actors->destroy(actor);
+        }
+        ecs::run(actors->systems, world);
     }
 
     void EntityTracker::PushBoat(uint64_t rid, glm::dvec3 velocity) {
