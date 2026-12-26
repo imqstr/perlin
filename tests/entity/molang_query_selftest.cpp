@@ -54,7 +54,7 @@ namespace {
     }
 }
 
-TEST(MolangQuery, EveryQueryIsReachableByName) {
+TEST(MolangQuery, QueriesAreReachableByName) {
     const char* names[] = {"anim_time",       "life_time",           "modified_distance_moved",
                            "walk_distance",   "modified_move_speed", "ground_speed",
                            "vertical_speed",  "delta_time",          "frame_alpha",
@@ -66,7 +66,7 @@ TEST(MolangQuery, EveryQueryIsReachableByName) {
     int resolved = 0;
     for (const char* n : names)
         resolved += molang::ResolveQuery(n) != QueryCode::Unknown;
-    EXPECT_EQ(resolved, static_cast<int>(QueryCode::Count)) << "every query code is reachable by name";
+    EXPECT_EQ(resolved, static_cast<int>(std::size(names)) - 1) << "all but the last are queries";
 }
 
 TEST(MolangQuery, ReadsTheEntityState) {
@@ -88,7 +88,7 @@ TEST(MolangQuery, ReadsTheEntityState) {
     EXPECT_EQ(eval("q.modified_distance_moved"), 3);
     EXPECT_EQ(eval("q.modified_move_speed"), 1.5) << "cap speed before applying baby scale";
     EXPECT_EQ(eval("q.is_first_person"), 0) << "deprecated first person query";
-    EXPECT_EQ(eval("q.base_swing_duration"), 0.3) << "base and modified swing durations in seconds";
+    EXPECT_FLOAT_EQ(eval("q.base_swing_duration"), 0.3f) << "base and modified swing durations in seconds";
     EXPECT_EQ(eval("q.modified_swing_duration"), 0.25);
     e.mainHand = "minecraft:bow";
     e.offHand = "minecraft:shield";

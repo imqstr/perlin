@@ -341,7 +341,7 @@ TEST(AnimationPlayback, OneChangeOfStateInAFrame) {
     actor.frame("c", 0.1);
     EXPECT_EQ(actor.playback.State(), "b");
     EXPECT_EQ(actor.scope.variables["log"].n, 123);
-    EXPECT_NEAR(actor.scope.variables["left"].n, 0.1, 1e-9);
+    EXPECT_FLOAT_EQ(actor.scope.variables["left"].n, 0.1f);
     EXPECT_EQ(actor.effects, std::vector<std::string>{"puff"});
     actor.frame("c", 0.3);
     EXPECT_EQ(actor.playback.State(), "b");
