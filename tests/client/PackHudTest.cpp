@@ -1,0 +1,106 @@
+#include "TestEnvironment.hpp"
+#include "client/ui/HudData.hpp"
+#include "util/FileIo.hpp"
+
+#include <gtest/gtest.h>
+#include <filesystem>
+
+namespace {
+    using namespace perlin;
+
+    constexpr const char* definitions = R"UI({
+        "namespace": "hud",
+        "hud_screen": {"type": "screen", "controls": [
+            {"objective@hud.channel": {"$id": "goal"}}, {"note@hud.channel": {"$id": "note"}},
+            {"mode": {"type": "panel", "size": [0, 0], "bindings": [{"binding_name": "#hud_title_text_string"},
+                {"binding_name": "#hud_title_text_string", "binding_name_override": "#kept",
+                 "binding_condition": "visibility_changed"},
+                {"binding_type": "view", "target_property_name": "#visible", "source_property_name":
+                 "((not (#hud_title_text_string = #kept)) and ('%.5s' * #hud_title_text_string = 'mode;'))"}]}},
+            {"mode_text@hud.kept": {"$source": "mode"}},
+            {"feed": {"type": "stack_panel", "size": [100, "100%c"], "factory": {"name": "chat_item_factory",
+                "max_children_size": 2, "control_ids": {"chat_item": "@hud.line"}}}}]},
+        "line": {"type": "label", "text": "#text", "localize": false, "bindings": [{"binding_type": "collection",
+            "binding_collection_name": "chat_text_grid", "binding_name": "#chat_text",
+            "binding_name_override": "#text"}]},
+        "kept": {"type": "label", "text": "#text", "localize": false, "bindings": [{"binding_type": "view",
+            "source_control_name": "$source", "source_property_name": "#kept", "target_property_name": "#text"}]},
+        "channel": {"type": "panel", "$id|default": "", "$marker": "('%' + $id + '%')", "$zone": "('box_' + $id)",
+            "controls": [{"$zone": {"type": "panel", "size": [0, 0], "bindings": [
+                {"binding_name": "#hud_title_text_string"},
+                {"binding_name": "#hud_title_text_string", "binding_name_override": "#kept",
+                 "binding_condition": "visibility_changed"},
+                {"binding_type": "view", "target_property_name": "#visible", "source_property_name":
+"(not (#hud_title_text_string = #kept) and not ((#hud_title_text_string - $marker) = #hud_title_text_string))"}]}},
+                {"text@hud.kept": {"$source": "$zone"}}]}
+    })UI";
+
+    class PackHud : public testing::Test {
+    protected:
+        void SetUp() override {
+            const auto pack = data.Path() / "pack";
+            std::filesystem::create_directories(pack / "ui");
+            ASSERT_TRUE(file::Write(pack / "ui" / "hud_screen.json", definitions));
+            library.SetRoots({(pack / "ui").string()});
+            ASSERT_TRUE(library.Scan());
+            ui::BuildReport report;
+            tree = ui::BuildTree(library, "hud.hud_screen", ui::EngineRootVariables(), report, true);
+            ASSERT_TRUE(tree);
+            ui::PrepareHudBindings(*tree);
+            services.anim = &animations;
+            services.factoryTemplate = [this](ui::DeferredFactory& factory) {
+                ui::BuildReport rows;
+                return ui::CompileFactory(library, factory, rows);
+            };
+        }
+
+        void Show(std::vector<std::string> titles) {
+            state.title = titles.back();
+            state.recentTitles = std::make_shared<const std::vector<std::string>>(std::move(titles));
+        }
+        std::vector<std::string> Texts() {
+            const ui::HudData source(state);
+            texts.clear();
+            Collect(*EvaluateTree(*tree, source, services, cache, 320, 180));
+            return texts;
+        }
+
+        ui::HudState state;
+
+    private:
+        void Collect(const ui::LNode& node) {
+            if (node.type == "label" && node.visible)
+                texts.push_back(node.text);
+            for (const auto& kid : node.kids)
+                Collect(*kid);
+        }
+
+        test::TempDataDir data;
+        ui::UiLibrary library;
+        std::unique_ptr<ui::Node> tree;
+        ui::AnimHost animations;
+        ui::UiServices services;
+        ui::EvaluationCache cache;
+        std::vector<std::string> texts;
+    };
+}
+
+TEST_F(PackHud, KeepsEveryTitleOfABurst) {
+    Show({"%goal%Reach the hill", "mode;duel", "%note%Good luck", "Fight!"});
+    const std::vector<std::string> kept{"%goal%Reach the hill", "%note%Good luck", "mode;duel"};
+    EXPECT_EQ(Texts(), kept);
+    Show({"Fight!"});
+    EXPECT_EQ(Texts(), kept) << "a title for nobody changes nothing";
+}
+
+TEST_F(PackHud, ListsMessagesFromOldToNew) {
+    for (const auto* text : {"third", "second", "first"}) {
+        auto& message = state.rawChat.emplace_back();
+        message.text = text;
+        message.id = 4 - state.rawChat.size();
+    }
+    const auto texts = Texts();
+    ASSERT_GE(texts.size(), 2);
+    EXPECT_EQ(texts[texts.size() - 2], "second");
+    EXPECT_EQ(texts.back(), "third") << "a full list drops its oldest message";
+}

@@ -2,6 +2,7 @@
 #include "client/ui/BackdropPolicy.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/systems/i18n/Lang.hpp"
+#include "client/ui/UiExpr.hpp"
 #include "network/Transport.hpp"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <initializer_list>
 #include <cmath>
 #include <cstring>
+#include <ranges>
 #include <string_view>
 
 namespace perlin::ui {
@@ -22,18 +24,47 @@ namespace perlin::ui {
         }
 
         constexpr auto kTitleChannel = "#perlin_title_channel:"sv;
+        constexpr auto kTitlePrefix = "#perlin_title_prefix:"sv;
 
-        // Only specialize the literal substring filter. Other predicates continue
-        // to use the current packet and the regular JSON UI expression evaluator.
+        // The text between `before` and `after`, which is a constant.
+        std::string ConstantBetween(std::string_view expr, std::string_view before, std::string_view after) {
+            if (!expr.starts_with(before) || !expr.ends_with(after) ||
+                expr.size() <= before.size() + after.size())
+                return {};
+            const std::string constant(
+                expr.substr(before.size(), expr.size() - before.size() - after.size()));
+            json::Value value;
+            if (constant.find_first_of("#$\\") != std::string::npos || !EvalExpression(constant, {}, value) ||
+                !value.IsString())
+                return {};
+            return value.StringOrEmpty();
+        }
+
+        // The binding that reads the title of one channel, from the two filters packs use: the title
+        // contains a marker or starts with it.
+        std::string TitleChannel(const std::string& expr, const std::string& saved) {
+            const std::string isNew = "(not (#hud_title_text_string = " + saved + ")";
+            if (const auto marker = ConstantBetween(expr, isNew + " and not ((#hud_title_text_string - ",
+                                                    ") = #hud_title_text_string))");
+                !marker.empty())
+                return std::string(kTitleChannel) + marker;
+            const auto rest = std::string_view(expr);
+            const std::string sized = "(" + isNew + ") and ('%.";
+            const auto times = rest.find("s' * #hud_title_text_string = ");
+            if (!rest.starts_with(sized) || times == std::string_view::npos)
+                return {};
+            const auto length = std::string(rest.substr(sized.size(), times - sized.size()));
+            const auto marker =
+                ConstantBetween(expr, sized + length + "s' * #hud_title_text_string = ", "))");
+            return !marker.empty() && length == std::to_string(marker.size())
+                       ? std::string(kTitlePrefix) + marker
+                       : std::string();
+        }
+
+        // Other predicates keep the current packet and the regular expression evaluator.
         void RouteTitleChannel(Node& node, const std::string& expr, const std::string& saved) {
-            const std::string prefix =
-                "(not (#hud_title_text_string = " + saved + ") and not ((#hud_title_text_string - '";
-            constexpr auto suffix = "') = #hud_title_text_string))"sv;
-            if (!expr.starts_with(prefix) || !expr.ends_with(suffix) ||
-                expr.size() <= prefix.size() + suffix.size())
-                return;
-            const auto marker = expr.substr(prefix.size(), expr.size() - prefix.size() - suffix.size());
-            if (marker.find_first_of("'\\") != std::string::npos)
+            const auto channel = TitleChannel(expr, saved);
+            if (channel.empty())
                 return;
             for (size_t i = 0; i < node.bindings.size(); ++i) {
                 auto& binding = node.bindings[i];
@@ -45,7 +76,7 @@ namespace perlin::ui {
                     continue;
                 if (!dest)
                     binding.Set("binding_name_override", json::Value(std::string("#hud_title_text_string")));
-                binding.Set("binding_name", json::Value(std::string(kTitleChannel) + marker));
+                binding.Set("binding_name", json::Value(channel));
                 if (i < node.bindingSignatures.size())
                     node.bindingSignatures[i] = binding.Dump();
             }
@@ -272,7 +303,8 @@ namespace perlin::ui {
             return set(json::Value(std::to_string(s.xpLevel)));
         if (name == "#level_number_visible"sv)
             return set(B(survival && s.xpLevel > 0));
-        if (name == "#boss_hud_padding"sv || name == "#boss_hud_touch_padding"sv)
+        if (name == "#boss_hud_padding"sv || name == "#boss_hud_touch_padding"sv ||
+            name == "#on_new_death_screen"sv)
             return set(B(false));
         if (name == "#boss_grid_dimension"sv) {
             json::Value a = json::Value::MakeArray();
@@ -284,6 +316,12 @@ namespace perlin::ui {
             json::Value a = json::Value::MakeArray();
             a.Push(N(9));
             a.Push(N(1));
+            return set(std::move(a));
+        }
+        if (name == "#item_name_text_offset"sv) {
+            json::Value a = json::Value::MakeArray();
+            a.Push(N(0));
+            a.Push(N(0));
             return set(std::move(a));
         }
         if (name == "#perlin_java_item_name_offset"sv) {
@@ -307,12 +345,16 @@ namespace perlin::ui {
             return set(json::Value(s.actionBar));
         if (name == "#tip_text"sv)
             return set(json::Value(s.tipText));
-        if (name.starts_with(kTitleChannel)) {
-            const auto marker = std::string_view(name).substr(kTitleChannel.size());
-            if (s.recentTitles && !s.title.empty() && !s.title.contains(marker)) {
-                for (auto it = s.recentTitles->rbegin(); it != s.recentTitles->rend(); ++it)
-                    if (it->contains(marker))
-                        return set(json::Value(*it));
+        if (const bool prefix = name.starts_with(kTitlePrefix); prefix || name.starts_with(kTitleChannel)) {
+            const auto marker =
+                std::string_view(name).substr(prefix ? kTitlePrefix.size() : kTitleChannel.size());
+            const auto matches = [&](const std::string& title) {
+                return prefix ? title.starts_with(marker) : title.contains(marker);
+            };
+            if (s.recentTitles && !s.title.empty() && !matches(s.title)) {
+                for (const auto& title : std::views::reverse(*s.recentTitles))
+                    if (matches(title))
+                        return set(json::Value(title));
             }
             return set(json::Value(s.title));
         }
@@ -448,8 +490,7 @@ namespace perlin::ui {
         std::vector<FactoryItem> items;
         if (name == "chat_item_factory") {
             if (s.visible)
-                for (size_t i = 0; i < s.rawChat.size(); ++i) {
-                    const auto& message = s.rawChat[i];
+                for (const auto& message : std::views::reverse(s.rawChat)) {
                     FactoryItem item{"chat_item", {}, "chat_text_grid", ChatIdIndex(message.id), {}, 0};
                     item.identity = "message:" + std::to_string(message.id);
                     item.age = message.age;
