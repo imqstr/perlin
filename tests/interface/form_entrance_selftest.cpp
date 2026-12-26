@@ -314,6 +314,39 @@ TEST_F(FormEntranceTest, ClippedTextStaysInsideItsLine) {
     }
 }
 
+TEST_F(FormEntranceTest, WindowsShowWholeLines) {
+    const auto emit = [&](float height, const char* label) {
+        auto window = Make("window", "panel", R"({"clips_children":true})");
+        window->children.push_back(Make("caption", "label", label));
+        auto layout = EvaluateTree(*window, data, svc, 100, height);
+        return emitter.Emit(*layout, 100, height, EmitLayout::Screen).scene.nodes.front();
+    };
+    const auto description = emit(
+        19,
+        R"({"text":"Duels\nRanked","size":["100%",30],"anchor_from":"center","anchor_to":"center","offset":[0,4]})");
+    ASSERT_EQ(description.children.size(), 1);
+    EXPECT_EQ(description.children.front().y, 0) << "the first line is not cut";
+    const auto name = emit(
+        22,
+        R"({"text":"Duels\nRanked","font_scale_factor":2,"anchor_from":"top_left","anchor_to":"top_left"})");
+    ASSERT_EQ(name.children.size(), 1);
+    EXPECT_TRUE(std::ranges::none_of(name.children.front().runs, [](const SceneRun& run) {
+        return run.text == "\n";
+    })) << "no sliver of the next line shows";
+}
+
+TEST_F(FormEntranceTest, HoverArtworkKeepsTheLayerOfItsList) {
+    auto offer =
+        Make("offer", "button", R"({"size":[40,40],"default_control":"plain","hover_control":"glow"})");
+    offer->children.push_back(Make("plain", "image", R"({"layer":4,"texture":"textures/a"})"));
+    offer->children.push_back(Make("glow", "image", R"({"layer":300,"texture":"textures/b"})"));
+    auto list = Make("list", "scroll_view", R"({"size":[100,100],"scroll_content":"rows"})");
+    list->children.push_back(Make("rows", "stack_panel", R"({"size":[100,400]})"));
+    list->children.front()->children.push_back(std::move(offer));
+    auto layout = EvaluateTree(*list, data, svc, 100, 100);
+    EXPECT_EQ(emitter.Emit(*layout, 100, 100, EmitLayout::Screen).scene.nodes.front().z, "4");
+}
+
 TEST_F(FormEntranceTest, ScrollingProjectsTheIndexedRows) {
     auto view = Make("view", "scroll_view", R"({"size":[120,100],"scroll_content":"paper"})");
     auto stack = Make(

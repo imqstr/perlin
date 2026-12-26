@@ -502,7 +502,23 @@ namespace perlin::ui {
                 }
             }
         }
-        out.Text(n.ax, y, n.w, n.h, n.layer, n.lines, st);
+        // Bedrock starts its glyphs a little below the top of their line. Packs rely on that room when
+        // a window cuts the top of a text, or ends where the next line starts.
+        size_t lines = n.lines.size();
+        if (labelClip && st.font == FontKind::Bitmap && n.Bool("allow_clipping", true)) {
+            const float step = 10.f * scale + st.linePadding;
+            const float textHeight = 8.f * scale + static_cast<float>(lines - 1) * step;
+            const float cut = labelClip->ay - y, bottom = labelClip->ay + labelClip->h;
+            const bool window = labelClip->h < textHeight + 2.f * step;
+            if (window && cut > 0 && cut < 2.f * scale && labelClip->ay + textHeight <= bottom)
+                y = labelClip->ay;
+            while (window && lines > 1 && y + static_cast<float>(lines - 1) * step + scale >= bottom)
+                --lines;
+        }
+        if (lines == n.lines.size())
+            out.Text(n.ax, y, n.w, n.h, n.layer, n.lines, st);
+        else
+            out.Text(n.ax, y, n.w, n.h, n.layer, {n.lines.begin(), n.lines.begin() + lines}, st);
     }
 
     namespace {
@@ -763,9 +779,15 @@ namespace perlin::ui {
 
     namespace {
         int TopLayer(const LNode& n) {
+            // What a button shows while it is pointed at does not lift the whole group.
+            const bool button = n.type == "button" && !n.kids.empty();
+            const auto resting = button ? n.Str("default_control") : std::string();
+            const auto hover = button ? n.Str("hover_control") : std::string();
+            const auto pressed = button ? n.Str("pressed_control") : std::string();
             int z = n.layer;
             for (const auto& kid : n.kids)
-                if (kid->visible)
+                if (kid->visible &&
+                    (!button || kid->id == resting || (kid->id != hover && kid->id != pressed)))
                     z = std::max(z, TopLayer(*kid));
             return z;
         }
