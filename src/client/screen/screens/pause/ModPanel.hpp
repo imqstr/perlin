@@ -1,6 +1,9 @@
 #pragma once
+#include "options/Spacing.hpp"
+#include "options/RowHint.hpp"
 #include <algorithm>
 #include <string>
+#include <unordered_map>
 
 namespace perlin::screen::mod_panel {
     enum Tab { Settings, Details, Permissions };
@@ -28,11 +31,15 @@ namespace perlin::screen::mod_panel {
             }
             if (down || !held.w)
                 return false;
-            const bool match = heldMod == id && held.x == button.x && held.y == button.y && held.w == button.w;
+            const bool match =
+                heldMod == id && held.x == button.x && held.y == button.y && held.w == button.w;
             held = {};
             return match;
         }
         std::string editing, target, control;
+        settings::RowHint hint;
+        // Values when the editor opened, of settings that need a reload.
+        std::unordered_map<std::string, std::string> opened;
         unsigned requested = 0;
         void Dismiss() {
             held = {};
@@ -49,36 +56,44 @@ namespace perlin::screen::mod_panel {
     };
     struct Layout {
         int margin, top, bottom, left, right, width, end, list, body, footer, button;
-        static constexpr int row = 39;
+        int gap, search, pad, row;
         Layout(int w, int h) {
-            margin = w >= 550 ? 12 : 5;
-            top = margin + 25;
+            const settings::Spacing mix(w, h);
+            margin = mix(5, 14);
+            gap = mix(4, 8);
+            search = mix(20, 24);
+            pad = mix(4, 8);
+            row = mix(39, 46);
+            top = margin + search + gap;
             footer = h - margin - 20;
-            bottom = footer - 5;
+            bottom = footer - gap;
             end = w - margin;
-            left = std::max(125, (w - 2 * margin - 5) * 36 / 100);
-            right = margin + left + 5;
+            left = std::max(125, (w - 2 * margin - gap) * 36 / 100);
+            right = margin + left + gap;
             width = end - right;
-            list = top + 47;
-            body = top + (h < 235 ? 57 : 68);
+            list = top + mix(47, 58);
+            body = top + (h < 235 ? 57 : mix(68, 80));
             button = std::min(110, (w - 2 * margin - 12) / 4);
         }
         Rect Filter(int i) const {
-            int n = (left - 6) / 3;
-            return {margin + 4 + i * n, top + 4, n - 2};
+            int n = (left - 2 * pad + 2) / 3;
+            return {margin + pad + i * n, top + pad, n - 2};
         }
         Rect Category(int i) const {
-            int n = (width - 8) / 3;
-            return {right + 5 + i * n, body - 23, n - 2};
+            int n = (width - 2 * pad + 2) / 3;
+            return {right + pad + i * n, body - 23, n - 2};
         }
         Rect Action(int i) const {
             return {i == 0 ? margin : end - button - (3 - i) * (button + 4), footer, button};
         }
         Rect SortBox() const {
-            return {margin + left - std::min(89, left / 2) - 5, list - 21, std::min(89, left / 2)};
+            return {margin + left - std::min(89, left / 2) - pad, list - 21, std::min(89, left / 2)};
+        }
+        Rect Orders(int step) const {
+            return {margin + 4, std::min(list - 1, bottom - 4 * step), left - 8, 4 * step};
         }
         Rect SwitchBox() const {
-            return {end - 44, top + (body - top - 22) / 2 - 10, 38};
+            return {end - pad - 38, top + (body - top - 22) / 2 - 10, 38};
         }
     };
     inline bool Before(int sort, bool aFav, bool bFav, bool aEnabled, bool bEnabled, const std::string& a,

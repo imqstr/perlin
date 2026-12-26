@@ -44,40 +44,12 @@ namespace perlin::screen {
         void PrepareRows(OptionsModel& model, settings::View& v, const Layout& box) {
             v.mod = true;
             auto& l = v.layout;
-            l.split = box.right - 5;
+            l.start = box.right;
+            l.right = box.end;
             l.top = box.body;
-            l.control = std::min(210, box.width * 42 / 100);
-            l.slider = l.control < 126 ? l.control : l.control - 63;
-            const auto face = ui::draw::FaceFromFamily("minecraft", 8, false, false);
-            for (auto& row : model.rows) {
-                l.Add(row.header, !row.description.empty());
-                row.stackCaption =
-                    row.fraction >= 0 && ui::draw::StringWidth(face, row.value) > l.control - l.slider - 10;
-                if (row.stackCaption)
-                    l.height += 12;
-                if (!row.icon.empty())
-                    l.height += 9;
-                int w = box.width - (row.toggle ? 34 : l.control) - (row.icon.empty() ? 29 : 60);
-                auto& text = row.description;
-                size_t start = 0;
-                std::replace(text.begin(), text.end(), '\n', ' ');
-                for (int n = 0; n < 3 && start < text.size(); ++n) {
-                    const auto tail = std::string_view(text).substr(start);
-                    if (ui::draw::ExactStringWidth(face, tail) <= w)
-                        break;
-                    size_t cut = 0;
-                    for (auto i = tail.find(' '); i != tail.npos; i = tail.find(' ', i + 1)) {
-                        if (ui::draw::ExactStringWidth(face, tail.substr(0, i)) > w)
-                            break;
-                        cut = i;
-                    }
-                    if (!cut)
-                        break;
-                    start += cut;
-                    text[start++] = '\n';
-                    l.height += 11;
-                }
-            }
+            l.bottom = box.bottom;
+            l.Columns();
+            v.Arrange(model.rows);
         }
     }
 
@@ -86,7 +58,9 @@ namespace perlin::screen {
         if (!b.editing.empty()) {
             services.manager.SettingsClosed(b.editing);
             b.editing.clear();
+            b.opened.clear();
         }
+        b.hint = {};
         b.Dismiss();
     }
 
@@ -126,13 +100,16 @@ namespace perlin::screen {
             packUi.modRowTips.clear();
             model.panel = true;
             BuildModSettingsOptions(model, f);
+            for (auto& row : model.rows)
+                if (row.restart && s.opened.try_emplace(row.keywords, row.value).first->second != row.value)
+                    row.note = "Reloads when settings close.";
         }
         PrepareRows(model, v, l);
         auto& rows = model.rows;
         auto& layout = v.layout;
         const bool permissions = s.tab == Permissions;
         const bool access = permissions && info && info->requested;
-        const Rect permissionButton{l.right + 7, l.bottom - 26, l.width - 14};
+        const Rect permissionButton{l.right + l.pad, l.bottom - 26, l.width - 2 * l.pad};
         std::string text;
         if (info && !editor) {
             if (permissions) {
@@ -153,14 +130,14 @@ namespace perlin::screen {
             s.measured = text;
             s.measuredWidth = l.width;
             s.measuredHeight = int(std::ceil(ui::draw::MeasureWrappedTextHeight(
-                                   ui::ParseFormatLines(text, ""), l.width - 24))) +
+                                   ui::ParseFormatLines(text, ""), l.width - 2 * l.pad - 17))) +
                                16;
         }
-        const int textWidth = l.width - 24;
+        const int textWidth = l.width - 2 * l.pad - 17;
         const int content = editor ? layout.height : s.measuredHeight;
         const Rect list{l.margin, l.list, l.left, l.bottom - l.list - 2};
         const Rect body{l.right, l.body + 2, l.width, layout.viewport() - (access ? 27 : 0)};
-        const Rect searchBox{l.margin, l.margin, l.end - l.margin};
+        const Rect searchBox{l.margin, l.margin, l.end - l.margin, l.search};
         const int count = int(entries.size());
         if (count == 0)
             offset = 0;
@@ -202,9 +179,19 @@ namespace perlin::screen {
             for (int i = 0; i < int(rows.size()); ++i)
                 if (y >= v.RowY(i) && y < v.RowY(i) + v.Height(i) && !rows[i].header)
                     v.hover = i;
+        const bool touch = host.input.ActiveDevice() == InputDevice::Touch;
+        const bool run = v.Explain(s.hint, rows, f.now,
+                                   {.x = x,
+                                    .y = y,
+                                    .touch = touch,
+                                    .press = in.click,
+                                    .down = f.down,
+                                    .blocked = !free || grabbed || s.drag >= 0});
+        if (run && editor && !rows[v.hover].locked && rows[v.hover].apply)
+            rows[v.hover].apply(0, true);
         const Rect sortBox = l.SortBox();
-        const Rect choices{l.margin + 4, sortBox.y + 20, l.left - 8, 72};
-        const int sortHot = choices.Has(x, y) ? int(y - choices.y) / 18 : -1;
+        const Rect choices = l.Orders(settings::Popup::step);
+        const int sortHot = choices.Has(x, y) ? int(y - choices.y) / settings::Popup::step : -1;
         const int dw = std::min(w - 14, 270);
         const Rect modal{(w - dw) / 2, (h - 84) / 2, dw, 84};
         const Rect cancel{modal.x + 7, modal.y + 57, (dw - 18) / 2},
@@ -292,11 +279,12 @@ namespace perlin::screen {
             v.dropY = pop.y;
             v.visible = pop.visible;
             s.first = pop.first;
-            Rect menu{v.dropX, v.dropY, v.dropW, 18 * v.visible};
+            constexpr int step = settings::Popup::step;
+            Rect menu{v.dropX, v.dropY, v.dropW, step * v.visible};
             auto bar =
-                ui::MakeScrollbar(menu.x + menu.w - 6, menu.y, menu.h, 18 * n, s.first, n - v.visible, 4);
+                ui::MakeScrollbar(menu.x + menu.w - 6, menu.y, menu.h, step * n, s.first, n - v.visible, 4);
             if (menu.Has(x, y))
-                v.hot = s.first + int(y - menu.y) / 18;
+                v.hot = s.first + int(y - menu.y) / step;
             if (!packUi.scrollB.Update(bar, x, y, click, f.down, s.first) && click) {
                 if (v.hot >= 0 && row.select)
                     row.select(v.hot);
@@ -335,7 +323,7 @@ namespace perlin::screen {
             }
             if (hot >= 0 && hot < count) {
                 const auto& key = shown[hot]->name;
-                if (x >= l.margin + l.left - 29 && y - (l.list + hot * l.row - int(scroll)) < 20) {
+                if (x >= l.margin + l.left - 29 && y - (l.list + hot * l.row - int(scroll)) < l.row / 2 + 4) {
                     if (favorite(key))
                         std::erase(opts.favoriteMods, key);
                     else
@@ -372,7 +360,7 @@ namespace perlin::screen {
                 if (access && permissionButton.Has(x, y))
                     ask(info->needsApproval ? Approve : Revoke);
             }
-            if (v.hover >= 0 && editor) {
+            if (v.hover >= 0 && editor && !(touch && v.Asks(rows, x, y))) {
                 auto& r = rows[v.hover];
                 if (!r.locked) {
                     s.control = r.keywords;
@@ -418,6 +406,7 @@ namespace perlin::screen {
                       int(offset),
                       hot,
                       v.hover,
+                      v.hint,
                       v.hot,
                       s.filter,
                       s.sort,
@@ -441,7 +430,7 @@ namespace perlin::screen {
             add(favorite(shown[i]->name));
         }
         for (auto& r : rows) {
-            sig += "|" + r.label + "|" + r.value + "|" + r.description + "|" + r.icon;
+            sig += "|" + r.label + "|" + r.value + "|" + r.description + "|" + r.note + "|" + r.icon;
             add(r.fraction);
             add(r.toggle);
             add(r.locked);
@@ -457,17 +446,18 @@ namespace perlin::screen {
             doc.scene.theme = ui::Theme::Options;
             ui::SceneBuilder b(doc.scene.nodes);
             kit::Dim(b, w, h, 122);
-            kit::Rect(b, l.margin, l.margin, searchBox.w, 20, s.focused ? "#ffffff" : "#47494f");
-            kit::Rect(b, l.margin + 1, l.margin + 1, searchBox.w - 2, 18, "#0c0e11f2");
+            kit::Rect(b, l.margin, l.margin, searchBox.w, l.search, s.focused ? "#ffffff" : "#47494f");
+            kit::Rect(b, l.margin + 1, l.margin + 1, searchBox.w - 2, l.search - 2, "#0c0e11f2");
             const bool prompt = search.empty() && !s.focused;
-            Text(b, l.margin + 7, l.margin + 6, searchBox.w - 65,
+            const int sy = l.margin + l.search / 2 - 4, sx = l.pad + 2;
+            Text(b, l.margin + sx, sy, searchBox.w - 58 - 2 * sx,
                  prompt ? "Search all mods..." : ui::TextFieldPlain(search, caret),
                  prompt ? "#c0c2c6" : "#ffffff");
-            Text(b, l.end - 53, l.margin + 6, 46, search.empty() ? "Ctrl + F" : "Clear", "#b5b9c1", false,
-                 true);
+            Text(b, l.end - 46 - sx, sy, 46, search.empty() ? "Ctrl + F" : "Clear", "#b5b9c1", false, true);
             FrameBox(b, {l.margin, l.top, l.left, l.bottom - l.top}, "#121418ee");
             FrameBox(b, {l.right, l.top, l.width, l.bottom - l.top}, "#191b20ee");
-            const char* filters[] = {"All", "Enabled", "Disabled"};
+            const bool narrow = l.Filter(0).w < 50;
+            const char* filters[] = {"All", narrow ? "On" : "Enabled", narrow ? "Off" : "Disabled"};
             const char* tabs[] = {"Settings", "Details", "Permissions"};
             for (int i = 0; i < 3; i++) {
                 Button(b, l.Filter(i), "modFilter" + std::to_string(i), filters[i], false, s.filter == i);
@@ -475,14 +465,14 @@ namespace perlin::screen {
                     Button(b, l.Category(i), "modTab" + std::to_string(i),
                            i == 2 && l.width < 200 ? "Access" : tabs[i], false, s.tab == i);
             }
-            Text(b, l.margin + 6, l.list - 15, sortBox.x - l.margin - 9,
+            Text(b, l.margin + l.pad + 2, l.list - 15, sortBox.x - l.margin - l.pad - 5,
                  (l.left < 175     ? "Mods"
                   : search.empty() ? "Installed"
                                    : "Results") +
                      std::string(" (") + std::to_string(count) + ")",
                  "#c7cbd2", true);
             Text(b, sortBox.x, sortBox.y + 6, sortBox.w - 11,
-                 s.sort == 0 && sortBox.w < 78 ? "Pinned" : orders[s.sort], "#c6c9ce", false, true);
+                 s.sort == 0 && sortBox.w < 89 ? "Pinned" : orders[s.sort], "#c6c9ce", false, true);
             for (int j = 0; j < 4; ++j)
                 kit::Rect(b, sortBox.x + sortBox.w - 8 + j, sortBox.y + 8 + j, 7 - j * 2, 1, "#c6c9ce");
             kit::Begin(b, list.x + 4, list.y, list.w - 12, list.h, "clip");
@@ -494,28 +484,27 @@ namespace perlin::screen {
                 if (cy >= list.h)
                     break;
                 const auto& entry = entries[i];
-                kit::Rect(b, 0, cy, cw, 36, i == selected ? "#ffffff" : "#34363c");
-                kit::Rect(b, 1, cy + 1, cw - 2, 34,
-                          i == selected ? "#33363b"
-                          : hot == i    ? "#272930"
-                                        : "#101115");
-                kit::Image(b, 4, cy + 4, 28, 28, entry.icon);
+                const int mid = cy + (l.row - 2) / 2;
+                if (i == selected || hot == i)
+                    kit::Rect(b, 0, cy, cw, l.row - 2, i == selected ? "#34373e" : "#24262c");
+                if (i == selected)
+                    kit::Rect(b, 0, cy, 2, l.row - 2, "#ffffff");
+                kit::Image(b, 6, mid - 14, 28, 28, entry.icon);
                 auto& name =
-                    kit::Label(b, 37, cy + 5, cw - 56, "clip nowrap ellipsis", kit::Formatted(entry.name));
+                    kit::Label(b, 40, mid - 11, cw - 60, "clip nowrap ellipsis", kit::Formatted(entry.name));
                 name.kind = ui::SceneNode::Text;
                 name.h = 11;
                 name.family = "minecraft-shadow";
-                kit::Image(b, cw - 16, cy + 3, 12, 12,
+                kit::Image(b, cw - 17, mid - 13, 12, 12,
                            favorite(shown[i]->name) ? "mchead:ward:gold" : "mchead:ward:gray");
-                kit::Rect(b, 37, cy + 17, cw - 42, 1, "#ffffff24");
-                kit::Rect(b, 37, cy + 25, 4, 4,
+                kit::Rect(b, 40, mid + 5, 4, 4,
                           entry.badgeColor == ui::mod_badge::kRunning     ? "#99dc94"
                           : entry.badgeColor == ui::mod_badge::kAttention ? "#ffc56e"
                                                                           : "#91969e");
                 const bool version = cw > 148 && entry.badge.size() < 14;
-                Text(b, 45, cy + 23, cw - 50 - (version ? 40 : 0), entry.badge, "#ccd0d6");
+                Text(b, 48, mid + 3, cw - 53 - (version ? 40 : 0), entry.badge, "#ccd0d6");
                 if (version)
-                    Text(b, cw - 45, cy + 23, 40, shown[i]->version, "#b4b7bf", false, true);
+                    Text(b, cw - 45, mid + 3, 40, shown[i]->version, "#b4b7bf", false, true);
             }
             b.End();
             auto bar = [&](const ui::Scrollbar& a) {
@@ -527,8 +516,8 @@ namespace perlin::screen {
                 const auto sw = l.SwitchBox();
                 const int mid = sw.y + 10;
                 const int icon = h < 235 ? 23 : 34;
-                kit::Image(b, l.right + 7, mid - icon / 2, icon, icon, detail.icon);
-                int tx = l.right + icon + 13;
+                kit::Image(b, l.right + l.pad, mid - icon / 2, icon, icon, detail.icon);
+                int tx = l.right + l.pad + icon + 8;
                 const bool full = l.width >= 300;
                 int tw = sw.x - tx - (full ? 55 : 4);
                 auto& title =
@@ -551,7 +540,7 @@ namespace perlin::screen {
                     settings::DrawRows(b, model, drop, v);
                 } else {
                     kit::Begin(b, body.x, body.y, body.w - 7, body.h, "clip");
-                    auto& label = kit::Label(b, 9, 6 - int(offset), textWidth, "wrap open clip",
+                    auto& label = kit::Label(b, l.pad + 5, 6 - int(offset), textWidth, "wrap open clip",
                                              ui::ParseFormatLines(text, ""));
                     label.h = content;
                     b.End();
@@ -571,14 +560,15 @@ namespace perlin::screen {
             Button(b, l.Action(3), "mddone", i18n::TrOr("gui.done", "Done"));
             if (s.popup == Sort) {
                 kit::Begin(b, choices.x, choices.y, choices.w, choices.h, "clip", "modOrder", "30");
+                constexpr int step = settings::Popup::step;
                 for (int i = 0; i < 4; i++) {
-                    kit::Rect(b, 0, i * 18, choices.w, 18,
+                    kit::Rect(b, 0, i * step, choices.w, step,
                               i == sortHot  ? "#41454e"
                               : i == s.sort ? "#30343b"
                                             : "#191b21");
-                    Text(b, 6, i * 18 + 5, choices.w - 12, orders[i]);
+                    Text(b, 6, i * step + 6, choices.w - 12, orders[i]);
                     if (i == s.sort)
-                        kit::Rect(b, 0, i * 18, 2, 18, "#ffffff");
+                        kit::Rect(b, 0, i * step, 2, step, "#ffffff");
                 }
                 b.End();
             } else if (s.popup != None) {
@@ -603,6 +593,8 @@ namespace perlin::screen {
                                             : "Revoke");
                 b.End();
             }
+            if (editor)
+                settings::DrawHint(b, model, v, w, h);
             SubmitPackOverlay(hud, doc, "mods");
         }
         hud.Overlay().MouseMove(x, y);

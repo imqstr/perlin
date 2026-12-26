@@ -1,4 +1,6 @@
 #pragma once
+#include "Spacing.hpp"
+#include "RowHint.hpp"
 #include "client/systems/resources/PackPriority.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
 #include <memory>
@@ -102,6 +104,7 @@ namespace perlin::screen::settings {
         Page previous = Page::Video;
         float previousScroll = 0, scalePreview = -1;
         bool back = false, shaderEditor = false;
+        RowHint hint;
         int packDrag = -1;
         float packStart = 0;
         std::string editingShader, shaderError;
@@ -112,6 +115,9 @@ namespace perlin::screen::settings {
         std::map<std::string, std::string> javaBaseline;
         std::vector<ShaderSetting> shaderOptions;
         std::vector<ShaderPreset> shaderPresets;
+        bool ShowsStorage() const {
+            return page == Page::Storage && search.empty();
+        }
         int MovableCount() const {
             return int(pendingResources.size()) -
                    int(!pendingResources.empty() && pendingResources.back() == programmerart::kFileName);
@@ -166,49 +172,82 @@ namespace perlin::screen::settings {
         std::bitset<count> changed;
     };
     struct Popup {
+        static constexpr int step = 20;
         int y, visible, first;
         static Popup Place(int top, int bottom, int row, int height, int total, int first) {
             if (total <= 0)
                 return {top, 0, 0};
             const int below = bottom - row - height;
             const int above = row - top;
-            const int n = std::clamp(std::min(total, std::max(above, below) / 18), 1, 8);
-            const int y = below >= n * 18 ? row + height : row - n * 18;
-            return {std::clamp(y, top, std::max(top, bottom - n * 18)), n, std::clamp(first, 0, total - n)};
+            const int n = std::clamp(std::min(total, std::max(above, below) / step), 1, 8);
+            const int y = below >= n * step ? row + height : row - n * step;
+            return {std::clamp(y, top, std::max(top, bottom - n * step)), n, std::clamp(first, 0, total - n)};
         }
     };
     struct Layout {
-        int margin, left, split, right, top, bottom, footer, control, slider, button;
+        Spacing mix;
+        bool icons;
+        int margin, gap, search, inset, pad;
+        int line, step, head, firstHead;
+        int left, split, start, right, top, bottom, footer, button;
+        int control = 0, slider = 0;
         std::array<int, count> nav{};
         int sideHeight = 0;
         std::vector<int> row;
-        int height = 0;
-        Layout(int w, int h) {
-            margin = w >= 550 ? 12 : 5;
+        // The whole list, with the space under the last row.
+        int height = 0, tail = 0;
+        Layout(int w, int h) : mix(w, h) {
+            icons = w >= 400;
+            margin = mix(5, 14);
+            gap = mix(4, 8);
+            search = mix(20, 24);
+            inset = mix(3, 5);
+            pad = mix(5, 10);
+            line = mix(26, 32);
+            step = mix(19, 23);
+            head = mix(25, 34);
+            firstHead = mix(19, 26);
             left = margin;
             right = w - margin;
-            split = left + std::clamp(w / 4, std::min(112, w / 3), 160);
-            top = margin + 25;
+            split = left + (icons ? std::clamp(w * 27 / 100, 126, 170) : 108);
+            start = split + gap;
+            top = margin + search + gap;
             footer = h - margin - 20;
-            bottom = footer - 5;
-            const int space = right - split - 22;
-            control = std::max(50, std::min(space / 2, std::max(92, space * 39 / 100)));
-            // Keep the thumb range stable as digits change during a drag.
-            slider = control < 132 ? control - 2 : control - 76;
+            bottom = footer - gap;
             button = std::clamp(w / 6, 53, 112);
             for (int i = 0; i < count; ++i) {
                 if (*categories[i].group)
-                    sideHeight += 19;
+                    sideHeight += i ? mix(23, 29) : firstHead;
                 nav[i] = sideHeight;
-                sideHeight += 19;
+                sideHeight += step;
             }
+            sideHeight += inset;
+            Columns();
+        }
+        // Again after a change of `start`.
+        void Columns() {
+            const int space = End() - TextX();
+            control = std::max(50, std::min(space / 2, std::max(92, space * 39 / 100)));
+            // Keep the thumb range stable as digits change during a drag.
+            slider = control < 130 ? control - 2 : control - 68;
+        }
+        int TextX() const {
+            return start + inset + pad;
+        }
+        // The controls end here. The scrollbar is to the right of it.
+        int End() const {
+            return right - 6 - inset - pad;
+        }
+        int NavText() const {
+            return icons ? pad + 18 : pad;
         }
         int viewport() const {
             return bottom - top - 4;
         }
-        void Add(bool header, bool description) {
+        void Add(bool header, int needed = 0) {
+            const bool first = row.empty();
             row.push_back(height);
-            height += header ? 20 : description ? 34 : 26;
+            height += header ? (first ? firstHead : head) : std::max(line, needed);
         }
     };
 }

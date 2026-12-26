@@ -442,7 +442,10 @@ namespace perlin::screen {
             return UpdateAdvancements(f);
         if (this->view == pause_view::kJavaStatistics)
             return UpdateJavaStatistics(f);
-        if (this->view != pause_view::kOptions || optionsUi.page != options_page::kStorage) {
+        const bool storage =
+            view == pause_view::kOptions && (optionsUi.page == options_page::kStorage ||
+                                             (optionsUi.page == options_page::kMain && panel.ShowsStorage()));
+        if (!storage) {
             storageUi.initialized = false;
             storageUi.drag.Reset();
             for (const auto& key : storageUi.iconKeys)

@@ -47,7 +47,10 @@ namespace perlin::screen {
         bool formatted;
         bool numericInput = true;
         settings::Page category = settings::Page::Video;
-        std::string section, description, keywords;
+        // The description appears only on request. The note is always on the page: a state or an error.
+        std::string section, description, note, keywords;
+        bool alert = false, restart = false;
+        std::vector<std::string> titleLines, noteLines;
         bool action = false, reset = false;
         bool toggle = false, choice = false;
         int stops = 0;
@@ -57,6 +60,22 @@ namespace perlin::screen {
         bool stackCaption = false;
         int packIndex = -1;
         bool selection = false, selected = false;
+
+        // The query is folded. Descriptions count, although the list does not show them.
+        bool Matches(const std::string& query) const {
+            if (query.empty())
+                return true;
+            const auto& page = settings::categories[static_cast<size_t>(category)];
+            const auto* group = &page;
+            while (!*group->group)
+                --group;
+            return settings::Matches(query, std::string(group->group) + " " + page.name + " " + section +
+                                                " " + label + " " + keywords + " " + description + " " +
+                                                note);
+        }
+        std::string Key() const {
+            return std::to_string(int(category)) + "|" + section + "|" + label + "|" + keywords;
+        }
     };
 
     struct OptionsModel {

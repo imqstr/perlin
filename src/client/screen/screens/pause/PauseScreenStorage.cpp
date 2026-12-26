@@ -85,7 +85,12 @@ namespace perlin::screen {
             }
         }
 
-        const auto selectAll = [&m] {
+        const auto unconfirm = [&m] {
+            if (m.confirming)
+                m.status.clear();
+            m.confirming = false;
+        };
+        const auto selectAll = [&m, unconfirm] {
             const auto& entries = m.inventory.entries;
             const auto selectedCount = std::count_if(entries.begin(), entries.end(), [&](const auto& e) {
                 return m.selected.contains(e.key);
@@ -95,7 +100,7 @@ namespace perlin::screen {
             else
                 for (const auto& e : entries)
                     m.selected.insert(e.key);
-            m.confirming = false;
+            unconfirm();
         };
         const auto clean = [&m, root, selectedCount] {
             const auto& entries = m.inventory.entries;
@@ -147,15 +152,19 @@ namespace perlin::screen {
                     m.initialized = false;
                 },
                 busy);
-            model.rows.back().description = m.status;
+            if (!m.confirming)
+                model.rows.back().note = m.status;
             if (!entries.empty()) {
                 command("Selected (" + storage::Size(selectedBytes) + ")",
                         selectedCount == entries.size() ? "Deselect All" : "Select All", selectAll, busy);
                 command("Remove on next launch", m.confirming ? "Confirm" : "Clean Up...", clean,
                         busy || !selectedCount);
-                model.rows.back().description =
-                    m.confirming ? "Confirm removal of " + storage::Size(selectedBytes) + " on next launch."
-                                 : "Only selected cache files will be removed.";
+                model.rows.back().description = "Only selected cache files will be removed.";
+                if (m.confirming) {
+                    model.rows.back().note =
+                        "Confirm removal of " + storage::Size(selectedBytes) + " on next launch.";
+                    model.rows.back().alert = true;
+                }
             }
             if (!m.queued.empty())
                 command("Scheduled cleanup", "Cancel", cancel, busy);
@@ -163,16 +172,17 @@ namespace perlin::screen {
                 command(
                     EnsureUtf8(e.name) + " (" + storage::Size(e.bytes) + ")",
                     options_detail::OnOff(m.selected.contains(e.key)),
-                    [&m, key = e.key] {
+                    [&m, unconfirm, key = e.key] {
                         if (!m.selected.erase(key))
                             m.selected.insert(key);
-                        m.confirming = false;
+                        unconfirm();
                     },
                     busy);
                 auto& r = model.rows.back();
                 r.toggle = true;
-                r.description =
-                    (m.queued.contains(e.key) ? "Scheduled | " : "") + e.category + " | " + EnsureUtf8(e.key);
+                r.description = e.category + " | " + EnsureUtf8(e.key);
+                if (m.queued.contains(e.key))
+                    r.note = "Scheduled";
             }
             return;
         }

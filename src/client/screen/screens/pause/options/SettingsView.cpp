@@ -31,6 +31,11 @@ namespace perlin::screen::settings {
             }
             Cap(b, x + (on ? 18 : 0), y, 16, hover, hover && down);
         }
+        // Eleven per line, without the gap under the last one.
+        int TextHeight(const OptRow& r) {
+            const int notes = int(r.noteLines.size());
+            return int(r.titleLines.size()) * 11 - 3 + (notes ? 2 + notes * 11 : 0);
+        }
         void Bar(SceneBuilder& b, const Scrollbar& bar) {
             if (bar.maxScroll <= 0)
                 return;
@@ -42,71 +47,121 @@ namespace perlin::screen::settings {
     void DrawSwitch(ui::SceneBuilder& b, int x, int y, bool on, bool hover, bool down) {
         Switch(b, x, y, on, hover, down);
     }
+    int View::ControlLeft(const OptRow& r) const {
+        const int end = layout.End();
+        if (Tools(r))
+            return Stacked(r)         ? end
+                   : r.clearKey       ? end - ToolsWidth()
+                   : Gear(r)          ? end - GearOffset(r)
+                   : r.packIndex >= 0 ? end - packTools
+                                      : end - packButton;
+        if (r.selection)
+            return end - (r.configure ? 78 : 16);
+        if (Switch(r))
+            return end - 34;
+        return Whole(r) ? end : ControlX();
+    }
+
+    void View::Arrange(std::vector<OptRow>& rows) {
+        const auto face = ui::draw::FaceFromFamily("minecraft", 8, false, false);
+        const auto measure = [&](std::string_view text) {
+            return ui::draw::ExactStringWidth(face, text);
+        };
+        for (auto& r : rows) {
+            if (r.header) {
+                layout.Add(true);
+                continue;
+            }
+            const int width = ControlLeft(r) - TitleX(r) - (Whole(r) ? 0 : 8);
+            r.titleLines =
+                WrapLines(r.packIndex < 0 ? r.label : std::to_string(r.packIndex + 1) + ". " + r.label, width,
+                          4, measure);
+            r.noteLines = WrapLines(r.note, width, 4, measure);
+            int needed = TextHeight(r) + layout.line - 15;
+            if (!r.icon.empty())
+                needed = std::max(needed, layout.mix(34, 40));
+            if (Stacked(r))
+                needed = std::max(needed, layout.line) + 22;
+            r.stackCaption = r.fraction >= 0 && measure(r.value) > float(layout.control - layout.slider - 10);
+            if (r.stackCaption)
+                needed = std::max(needed, layout.line + 12);
+            layout.Add(false, needed);
+        }
+        layout.tail = layout.inset;
+        layout.height += layout.tail;
+    }
+
+    bool View::Explain(RowHint& state, const std::vector<OptRow>& rows, RowHint::Clock::time_point now,
+                       RowHint::Pointer pointer) {
+        if (hover >= 0 && !rows[hover].description.empty()) {
+            const auto& r = rows[hover];
+            pointer.row = r.Key();
+            pointer.label = OnLabel(hover, r, pointer.x, pointer.y);
+            pointer.whole = Whole(r) || r.selection;
+        }
+        pointer.scroll = scroll;
+        const bool run = state.Update(now, pointer) && hover >= 0;
+        hint = -1;
+        const auto& shown = state.Shown();
+        if (shown.empty())
+            return run;
+        if (pointer.row == shown) {
+            hint = hover;
+            return run;
+        }
+        for (int i = 0; i < int(rows.size()) && hint < 0; ++i)
+            if (!rows[i].header && !rows[i].description.empty() && rows[i].Key() == shown)
+                hint = i;
+        return run;
+    }
+
     void DrawRows(ui::SceneBuilder& b, const OptionsModel& m, const State& state, const View& v) {
         using namespace ui;
         const auto& l = v.layout;
-        const int start = l.split + 5, panelW = l.right - start;
-        kit::Rect(b, start, l.top, panelW, l.bottom - l.top, "#08090b");
-        kit::Rect(b, start + 1, l.top + 1, panelW - 2, l.bottom - l.top - 2, "#191b20ee");
-        kit::Begin(b, start + 1, l.top + 2, panelW - 7, l.viewport(), "clip");
-        const int rx = v.ControlX() - start - 1, end = panelW - 13;
+        const int panelW = l.right - l.start;
+        if (!v.mod) {
+            kit::Rect(b, l.start, l.top, panelW, l.bottom - l.top, "#08090b");
+            kit::Rect(b, l.start + 1, l.top + 1, panelW - 2, l.bottom - l.top - 2, "#191b20ee");
+        }
+        kit::Begin(b, l.start + 1, l.top + 2, panelW - 7, l.viewport(), "clip");
+        const int ox = l.start + 1;
+        const int left = l.TextX() - ox, end = l.End() - ox, rx = v.ControlX() - ox;
+        const int fillW = end + l.pad - l.inset;
         if (m.rows.empty())
-            Text(b, 9, 12, end - 12, "No settings found", "#b5b9c1");
-        const auto yes = options_detail::OnOff(true);
-        const auto no = options_detail::OnOff(false);
+            Text(b, left, l.firstHead - 14, end - left, "No settings found", "#b5b9c1");
         for (int i = 0; i < static_cast<int>(m.rows.size()); ++i) {
             const auto& r = m.rows[i];
             const int y = l.row[i] - v.scroll;
-            const int height = (i + 1 < static_cast<int>(m.rows.size()) ? l.row[i + 1] : l.height) - l.row[i];
+            const int height = v.Height(i);
             if (y + height <= 0 || y >= l.viewport())
                 continue;
             if (r.header) {
-                Text(b, 7, y + 6, end - 8, r.label, "#ffffff", true);
-                const int line =
-                    14 + draw::StringWidth(draw::FaceFromFamily("minecraft-five", 8, false, false), r.label);
-                if (end > line)
-                    kit::Rect(b, line, y + 10, end - line, 1, "#ffffff20");
+                Text(b, left, y + height - l.mix(12, 15), end - left, r.label, "#b5b9c1", true);
                 continue;
             }
             const bool hover = i == v.hover && !r.locked;
-            kit::Rect(b, 4, y, panelW - 14, height - 1,
-                      r.selected ? "#34373e"
-                      : hover    ? "#303339"
-                                 : "#0b0c0f99");
+            if (r.selected || hover)
+                kit::Rect(b, l.inset, y, fillW, height, r.selected ? "#34373e" : "#2a2d33");
             const int mid = y + height / 2;
-            const bool toggle = r.toggle || (!v.mod && r.fraction < 0 && !r.action && !r.choice &&
-                                             (r.value == yes || r.value == no));
-            const bool tools = r.clearKey || (!v.mod && !r.icon.empty());
-            const bool stack = tools && v.StackTools(bool(r.clearKey));
+            const bool toggle = v.Switch(r);
+            const bool tools = v.Tools(r);
+            const bool stack = v.Stacked(r);
             const int ty = v.ToolY(y, height, bool(r.clearKey));
-            const int textX = r.icon.empty() ? 9 : 40;
-            const int textEnd = tools         ? (stack ? end
-                                                       : end - (r.icon.empty()     ? v.ToolsWidth()
-                                                                : r.packIndex >= 0 ? View::packTools
-                                                                                   : View::packButton))
-                                : r.selection ? end - (r.configure ? 78 : 16)
-                                : toggle      ? end - 34
-                                : r.value.empty() && r.fraction < 0 && !(v.mod && r.action) ? end
-                                                                                            : rx;
-            const int textWidth = textEnd - textX - 5;
             const int center = mid - (stack ? 11 : 0);
             if (r.icon.starts_with("item:") && v.mod)
-                kit::Item(b, 9, center - 13, 26, 26, r.icon.substr(5));
+                kit::Item(b, left, center - 13, 26, 26, r.icon.substr(5));
             else if (!r.icon.empty())
-                kit::Image(b, 9, center - 13, 26, 26, r.icon);
-            std::string title = r.packIndex < 0 ? r.label : std::to_string(r.packIndex + 1) + ". " + r.label;
-            Text(b, textX, r.description.empty() ? center - 4 : y + 6, textWidth, title,
-                 r.locked ? "#92959d" : "#ffffff");
-            if (!r.description.empty()) {
-                size_t start = 0;
-                for (int line = 0; line < 4; ++line) {
-                    auto next = r.description.find('\n', start);
-                    Text(b, textX, y + 19 + 11 * line, textWidth, r.description.substr(start, next - start),
-                         "#b2b6bd");
-                    if (next == std::string::npos)
-                        break;
-                    start = next + 1;
-                }
+                kit::Image(b, left, center - 13, 26, 26, r.icon);
+            const int textX = v.TitleX(r) - ox, textWidth = v.ControlLeft(r) - ox - textX;
+            int ly = center - TextHeight(r) / 2;
+            for (const auto& line : r.titleLines) {
+                Text(b, textX, ly, textWidth, line, r.locked ? "#92959d" : "#ffffff");
+                ly += 11;
+            }
+            ly += 2;
+            for (const auto& line : r.noteLines) {
+                Text(b, textX, ly, textWidth, line, r.alert ? "#ffc56e" : "#b2b6bd");
+                ly += 11;
             }
             if (r.selection) {
                 if (r.configure)
@@ -116,7 +171,7 @@ namespace perlin::screen::settings {
                 kit::Rect(b, end - 11, mid - 5, 10, 10, "#111318");
                 if (r.selected) {
                     kit::Rect(b, end - 9, mid - 3, 6, 6, "#ffffff");
-                    kit::Rect(b, 4, y, 2, height - 1, "#ffffff");
+                    kit::Rect(b, l.inset, y, 2, height, "#ffffff");
                 }
                 continue;
             }
@@ -126,9 +181,13 @@ namespace perlin::screen::settings {
                                 ty, size, kit::Plain(Fit(label, size - 4)), disabled);
                 };
                 if (r.clearKey) {
-                    button(v.ToolsWidth(), v.BindingWidth(), r.value, false);
-                    button(v.ActionStep() + v.ActionWidth(), v.ActionWidth(), "Clear", r.value == "Unbound");
-                    button(v.ActionWidth(), v.ActionWidth(), "Reset", !r.resetKey);
+                    // Only what can be done: a list of bindings is long enough without idle buttons. The
+                    // binding lines up with the controls of the other rows.
+                    button(v.BindingWidth(), v.BindingWidth(), r.value, false);
+                    if (r.value != "Unbound")
+                        button(v.BindingWidth() + v.ActionStep(), v.ActionWidth(), "Clear", false);
+                    if (r.resetKey)
+                        button(v.ToolsWidth(), v.ActionWidth(), "Reset", false);
                 } else {
                     if (r.packIndex >= 0 && r.packIndex < state.MovableCount()) {
                         for (int d = 0; d < 2; d++) {
@@ -142,7 +201,13 @@ namespace perlin::screen::settings {
                                       disabled ? "#92969e" : "#ffffff", "6");
                         }
                         if (state.packDrag == r.packIndex || (state.packDrag >= 0 && hover))
-                            kit::Rect(b, 4, y, 2, height - 1, "#ffffff");
+                            kit::Rect(b, l.inset, y, 2, height, "#ffffff");
+                    }
+                    if (View::Gear(r)) {
+                        const int offset = View::GearOffset(r);
+                        button(offset, View::gear, "", false);
+                        kit::Image(b, end - offset + 2, ty + 2, 16, 16, "textures/ui/settings_glyph_color_2x",
+                                   "6");
                     }
                     button(View::packButton, View::packButton, r.value, r.locked);
                 }
@@ -152,10 +217,10 @@ namespace perlin::screen::settings {
                 kit::Button(b, "modAction" + std::to_string(i), rx, mid - 10, l.control, kit::Plain("Run"),
                             r.locked);
             } else if (r.fraction >= 0) {
-                const int track = mid + (r.stackCaption ? 6 : 0);
+                const int track = mid + (r.stackCaption ? 7 : 0);
                 const int fill = int(std::lround(std::clamp(r.fraction, 0.f, 1.f) * (l.slider - 12)));
                 const int offset = r.stackCaption ? 0 : l.slider + 10;
-                Text(b, rx + offset, mid - (r.stackCaption ? 14 : 4), l.control - offset, r.value, "#ffffff",
+                Text(b, rx + offset, mid - (r.stackCaption ? 13 : 4), l.control - offset, r.value, "#ffffff",
                      false, true);
                 kit::Rect(b, rx, track - 3, l.slider, 6, "#08090b");
                 kit::Rect(b, rx + 1, track - 2, l.slider - 2, 4, "#51555e");
@@ -166,13 +231,13 @@ namespace perlin::screen::settings {
                     kit::Rect(b, rx + 5 + (l.slider - 12) * tick / (r.stops - 1), track - 2, 2, 4, "#101114");
                 Cap(b, rx + fill, track - 6, 12, hover, hover && v.down);
             } else if (toggle) {
-                Switch(b, end - 34, mid - 8, r.value == yes, hover, v.down);
+                Switch(b, end - 34, mid - 8, r.value == options_detail::OnOff(true), hover, v.down);
             } else if (!r.items.empty()) {
                 const bool open = i == state.dropdown;
                 kit::Rect(b, rx, mid - 10, l.control, 20, hover || open ? "#ffffff" : "#08090b");
                 kit::Rect(b, rx + 1, mid - 9, l.control - 2, 18, "#464952");
                 kit::Rect(b, rx + 2, mid - 8, l.control - 4, 16, "#22252b");
-                Text(b, rx + 5, mid - 4, l.control - 22, r.value);
+                Text(b, rx + 6, mid - 4, l.control - 23, r.value);
                 for (int k = 0; k < 4; ++k)
                     kit::Rect(b, end - 13 + k, mid + (open ? 1 - k : k - 2), 7 - 2 * k, 1, "#ffffff");
             } else if (!r.value.empty()) {
@@ -183,29 +248,53 @@ namespace perlin::screen::settings {
         b.End();
         Bar(b, v.bar);
         if (state.dropdown >= 0 && v.visible) {
+            constexpr int step = Popup::step;
             const auto& row = m.rows.at(state.dropdown);
-            kit::Begin(b, v.dropX, v.dropY, v.dropW, v.visible * 18, "clip", "dropdown", "30");
-            kit::Rect(b, 0, 0, v.dropW, v.visible * 18, "#08090b");
+            kit::Begin(b, v.dropX, v.dropY, v.dropW, v.visible * step, "clip", "dropdown", "30");
+            kit::Rect(b, 0, 0, v.dropW, v.visible * step, "#08090b");
             for (int j = 0; j < v.visible; ++j) {
                 const int index = state.first + j;
                 const bool selected = row.items[index] == row.value;
-                kit::Rect(b, 1, j * 18 + 1, v.dropW - 2, 17,
+                kit::Rect(b, 1, j * step + (j ? 0 : 1), v.dropW - 2, step - (j ? 0 : 1),
                           index == v.hot ? "#41454e"
                           : selected     ? "#30343b"
                                          : "#191b21");
                 if (selected)
-                    kit::Rect(b, 1, j * 18 + 1, 2, 17, "#ffffff");
-                Text(b, 6, j * 18 + 5, v.dropW - 12, row.items[index]);
+                    kit::Rect(b, 1, j * step + 1, 2, step - 1, "#ffffff");
+                Text(b, 8, j * step + 6, v.dropW - 14, row.items[index]);
             }
             const int total = static_cast<int>(row.items.size());
             if (v.visible < total) {
-                const int span = v.visible * 18;
+                const int span = v.visible * step;
                 const int thumb = std::max(4, span * v.visible / total);
                 kit::Rect(b, v.dropW - 4, (span - thumb) * state.first / (total - v.visible), 3, thumb,
                           "#a0a5ae");
             }
             b.End();
         }
+    }
+
+    void DrawHint(ui::SceneBuilder& b, const OptionsModel& m, const View& v, int w, int h) {
+        using namespace ui;
+        if (v.hint < 0)
+            return;
+        const auto& l = v.layout;
+        const auto& r = m.rows[v.hint];
+        const int top = std::clamp(v.RowY(v.hint), l.top, l.bottom);
+        const int bottom = std::clamp(v.RowY(v.hint) + v.Height(v.hint), top, l.bottom);
+        const auto face = draw::FaceFromFamily("minecraft", 8, false, false);
+        const auto box = HintBox::Place(r.description, top, bottom, l.TextX() - HintBox::padX,
+                                        v.ControlX() - 8, w, h, l.margin, [&](std::string_view text) {
+                                            return draw::ExactStringWidth(face, text);
+                                        });
+        kit::Begin(b, box.x, box.y, box.w, box.h, "clip", "hint", "35");
+        kit::Rect(b, 0, 0, box.w, box.h, "#08090b");
+        kit::Rect(b, 1, 1, box.w - 2, box.h - 2, "#646871");
+        kit::Rect(b, 2, 2, box.w - 4, box.h - 4, "#121418");
+        for (size_t i = 0; i < box.lines.size(); ++i)
+            Text(b, HintBox::padX, HintBox::padY + int(i) * HintBox::line, box.w - HintBox::padX,
+                 box.lines[i], "#dfe1e6");
+        b.End();
     }
 
     ui::SceneDoc Draw(const OptionsModel& m, const State& state, const View& v, int w, int h,
@@ -217,12 +306,13 @@ namespace perlin::screen::settings {
         SceneBuilder b(doc.scene.nodes);
         kit::Dim(b, w, h, 122);
         const int width = l.right - l.left;
-        kit::Rect(b, l.left, l.margin, width, 20, state.focused ? "#ffffff" : "#47494f");
-        kit::Rect(b, l.left + 1, l.margin + 1, width - 2, 18, "#0c0e11f2");
+        kit::Rect(b, l.left, l.margin, width, l.search, state.focused ? "#ffffff" : "#08090b");
+        kit::Rect(b, l.left + 1, l.margin + 1, width - 2, l.search - 2, "#121418ee");
         const bool prompt = state.search.empty() && !state.focused;
-        Text(b, l.left + 7, l.margin + 6, width - 65, prompt ? "Search all settings..." : searchText,
+        const int sy = l.margin + l.search / 2 - 4;
+        Text(b, l.left + l.pad, sy, width - 59 - 2 * l.pad, prompt ? "Search all settings..." : searchText,
              prompt ? "#c0c2c6" : "#ffffff");
-        Text(b, l.right - 53, l.margin + 6, 46, state.search.empty() ? "Ctrl + F" : "Clear", "#b5b9c1", false,
+        Text(b, l.right - 46 - l.pad, sy, 46, state.search.empty() ? "Ctrl + F" : "Clear", "#b5b9c1", false,
              true);
 
         const int sideW = l.split - l.left;
@@ -231,17 +321,18 @@ namespace perlin::screen::settings {
         kit::Begin(b, l.left + 1, l.top + 2, sideW - 7, l.viewport(), "clip");
         for (int i = 0; i < count; ++i) {
             const int y = l.nav[i] - v.side;
-            if (y + 19 <= 0 || y - 19 >= l.viewport())
+            if (y + l.step <= 0 || y - l.step >= l.viewport())
                 continue;
             if (*categories[i].group)
-                Text(b, 6, y - 13, sideW - 15, categories[i].group, "#b5b9c1", true);
+                Text(b, l.pad, y - l.mix(12, 14), sideW - l.pad - 8, categories[i].group, "#92959d", true);
             const bool selected = state.search.empty() && static_cast<int>(state.page) == i;
             if (selected || v.navHover == i)
-                kit::Rect(b, 0, y, sideW - 7, 19, selected ? "#ffffff19" : "#ffffff0e");
+                kit::Rect(b, 0, y, sideW - 7, l.step, selected ? "#ffffff19" : "#ffffff0e");
             if (selected)
-                kit::Rect(b, 0, y, 2, 19, "#ffffff");
-            kit::Image(b, 5, y + 3, 12, 12, "mchead:settings:" + std::to_string(i));
-            Text(b, 21, y + 5, sideW - 29, categories[i].name);
+                kit::Rect(b, 0, y, 2, l.step, "#ffffff");
+            if (l.icons)
+                kit::Image(b, l.pad, y + l.step / 2 - 6, 12, 12, "mchead:settings:" + std::to_string(i));
+            Text(b, l.NavText(), y + l.step / 2 - 4, sideW - 8 - l.NavText(), categories[i].name);
         }
         b.End();
         Bar(b, v.sideBar);
@@ -254,6 +345,7 @@ namespace perlin::screen::settings {
         kit::Button(b, "apply", l.right - 2 * l.button - 4, l.footer, l.button, kit::Plain("Apply"),
                     !state.changed.any());
         kit::Button(b, "done", l.right - l.button, l.footer, l.button, kit::Plain("Done"));
+        DrawHint(b, m, v, w, h);
         return doc;
     }
 }

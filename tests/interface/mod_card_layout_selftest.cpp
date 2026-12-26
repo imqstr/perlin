@@ -53,7 +53,11 @@ TEST(ModCardLayout, CardsFitEveryWidth) {
         EXPECT_LT(layout.body + 27 + 18, layout.bottom);
         EXPECT_LT(layout.Filter(2).x + layout.Filter(2).w, layout.right);
         EXPECT_LE(layout.Category(2).x + layout.Category(2).w, layout.end);
-        EXPECT_LE(layout.SortBox().y + 20 + 72, layout.bottom);
+        const auto orders = layout.Orders(20);
+        EXPECT_LE(orders.y + orders.h, layout.bottom);
+        EXPECT_GE(orders.y, layout.SortBox().y + 8);
+        EXPECT_LE(layout.Category(0).y + 20, layout.body);
+        EXPECT_LE(layout.SwitchBox().y + 20, layout.Category(0).y);
         for (int i = 1; i < 4; i++)
             EXPECT_LT(layout.Action(i - 1).x + layout.Action(i - 1).w, layout.Action(i).x);
     }

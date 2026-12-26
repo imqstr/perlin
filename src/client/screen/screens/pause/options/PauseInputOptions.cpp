@@ -309,6 +309,7 @@ namespace perlin::screen {
                     if (def.restart)
                         row.description += (row.description.empty() ? "" : " ") +
                                            std::string("Reloads when settings close.");
+                    row.restart = def.restart;
                     row.toggle = def.kind == abi::SettingKind::Toggle;
                     row.action = def.kind == abi::SettingKind::Button;
                     row.keywords = def.id;

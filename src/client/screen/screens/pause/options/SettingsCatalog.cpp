@@ -251,6 +251,8 @@ namespace perlin::screen {
             m.rows.back().items = {"Classic", "Slim"};
             m.rows.back().choice = true;
             m.rows.back().description = "Applies to the current skin on the next join.";
+            if (frame.live && opts.slimArms != panelSaved->slimArms)
+                m.rows.back().note = "Applies on the next join.";
             m.rows.back().select = [&opts](int i) {
                 opts.slimArms = i == 1;
                 opts.skinSlim[opts.skin] = opts.slimArms;
@@ -400,7 +402,8 @@ namespace perlin::screen {
             editor.panel = true;
             if (!panel.shaderError.empty()) {
                 editor.rows.emplace_back("Unable to load settings", "", -1.f, nullptr, false, true);
-                editor.rows.back().description = panel.shaderError;
+                editor.rows.back().description = editor.rows.back().note = panel.shaderError;
+                editor.rows.back().alert = true;
             } else if (panel.javaEditor)
                 JavaRows(editor, panel, optionsUi.scroll);
             else
@@ -410,6 +413,7 @@ namespace perlin::screen {
                 row.label = ui::StripFormatCodes(row.label);
                 row.value = ui::StripFormatCodes(row.value);
                 row.description = CleanPackText(row.description);
+                row.note = CleanPackText(row.note);
                 for (auto& item : row.items)
                     item = ui::StripFormatCodes(item);
                 if (row.header && i + 1 == editor.rows.size()) {
@@ -433,6 +437,8 @@ namespace perlin::screen {
                 else if (!services.renderer->JavaShaderPackError().empty() && !opts.shaderPack.empty()) {
                     m.rows.emplace_back("Shader error", "", -1.f, nullptr, false, true);
                     m.rows.back().description = services.renderer->JavaShaderPackError();
+                    m.rows.back().note = CleanPackText(m.rows.back().description);
+                    m.rows.back().alert = true;
                 }
             }
             auto shader = [&](std::string name) {
@@ -497,6 +503,12 @@ namespace perlin::screen {
                 row.description = cache.at(id + "/description");
                 row.icon = cache.at(id + "/icon");
                 row.keywords = name + " texture pack";
+                if (services.packChoices && PackMetaFor(dir, name).options.Adjustable()) {
+                    row.keywords += " settings configure subpack";
+                    row.configure = [this, name] {
+                        OpenPackSettings(name);
+                    };
+                }
                 if (enabled) {
                     row.packIndex = int(index);
                     row.value = "Disable";
@@ -514,23 +526,11 @@ namespace perlin::screen {
             for (const auto& name : panel.resources)
                 if (std::find(active.begin(), active.end(), name) == active.end())
                     packRow(name, false, 0);
-            m.Group(Page::Resources, "Pack Settings");
-            for (const auto& name : active) {
-                if (!services.packChoices || !PackMetaFor(dir, name).options.Adjustable())
-                    continue;
-                m.rows.emplace_back(panel.descriptions.at(dir + "/" + name), "Settings", -1.f,
-                                    [this, name](float, bool click) {
-                                        if (click)
-                                            OpenPackSettings(name);
-                                    });
-                m.rows.back().action = true;
-                m.rows.back().keywords = "texture pack configure subpack";
-            }
             m.Group(Page::Resources, "Reloading");
             m.Toggle("Hot Reload On Save", opts.hotReload);
         }
         if (wants(Page::Storage)) {
-            if (panel.page == Page::Storage && query.empty())
+            if (panel.ShowsStorage())
                 UpdateStoragePage(frame, {}, &m);
             else {
                 m.Group(Page::Storage, "Local Data");
@@ -604,12 +604,17 @@ namespace perlin::screen {
                 row.keywords += " renderer graphics api backend gpu";
 
                 row.description = "Changes take effect on restart.";
+                if (opts.renderer != services.runningRenderer)
+                    row.note = "Restart to apply.";
                 row.numericInput = false;
             }
             if (page == Page::Video && row.keywords == "field of view camera") {
                 row.label = i18n::TrOr("perlin.options.fieldOfView", "Field of View");
                 row.keywords += " fov";
             }
+            if (page == Page::Hud && frame.live && opts.showPerlinBadge != panelSaved->showPerlinBadge &&
+                row.label == i18n::TrOr("perlin.options.showPerlinBadge", "Show Me as a Perlin Player"))
+                row.note = "Applies on the next join.";
             if (row.label == "VSync")
                 row.keywords = "vertical sync tearing";
             if (row.label == "Anti-aliasing")
@@ -621,14 +626,7 @@ namespace perlin::screen {
             if (row.label == "Internal Render Scale")
                 row.keywords = "resolution";
             const auto index = static_cast<size_t>(page);
-            const std::string title = settings::categories[index].name;
-            size_t group = index;
-            while (group && !*settings::categories[group].group)
-                --group;
-            if (!query.empty() &&
-                !settings::Matches(query, settings::categories[group].group + std::string(" ") + title + " " +
-                                              section + " " + row.label + " " + row.keywords + " " +
-                                              row.description))
+            if (!row.Matches(query))
                 continue;
             pages[index].push_back(std::move(row));
         }
