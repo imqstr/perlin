@@ -26,6 +26,16 @@ namespace perlin::report {
         bool operator==(const System&) const = default;
     };
 
+    struct Sharing {
+        bool systemInfo = true;
+        bool log = true;
+        bool playerName = true;
+        bool serverAddresses = true;
+        bool chatAndCommands = true;
+
+        bool operator==(const Sharing&) const = default;
+    };
+
     struct Report {
         Draft text;
         System system;

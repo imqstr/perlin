@@ -173,6 +173,7 @@ namespace perlin {
             bool autoUpdate = true;
             bool versionMismatchNoAsk = false;
             bool sendCrashReports = false;
+            report::Sharing reportSharing{};
             bool discordPresence = true;
             bool discordShowServer = true;
             bool discordJoin = true;
@@ -597,6 +598,7 @@ namespace perlin {
         o.autoUpdate = stored.autoUpdate;
         o.versionMismatchNoAsk = stored.versionMismatchNoAsk;
         o.sendCrashReports = stored.sendCrashReports;
+        o.reportSharing = stored.reportSharing;
         o.discordPresence = stored.discordPresence;
         o.discordShowServer = stored.discordShowServer;
         o.discordJoin = stored.discordJoin;
@@ -722,6 +724,7 @@ namespace perlin {
         stored.autoUpdate = autoUpdate;
         stored.versionMismatchNoAsk = versionMismatchNoAsk;
         stored.sendCrashReports = sendCrashReports;
+        stored.reportSharing = reportSharing;
         stored.discordPresence = discordPresence;
         stored.discordShowServer = discordShowServer;
         stored.discordJoin = discordJoin;

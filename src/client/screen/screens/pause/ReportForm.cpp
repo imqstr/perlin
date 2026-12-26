@@ -18,9 +18,27 @@ namespace perlin::screen::report_form {
 
         constexpr float kLine = 10, kRow = 20, kGap = 6, kPadding = 5;
         constexpr float kWidest = 310, kMargin = 10, kHeading = 20, kMine = 76, kPrivacy = 56;
+        constexpr float kSharingWidth = 110, kSharingPitch = 24;
         constexpr float kShortestDescription = 54, kTallestDescription = 114;
         constexpr float kUnlimited = 1e6f;
         constexpr std::array kFields{Field::Title, Field::Description, Field::Contact};
+        struct SharingOption {
+            const char* key;
+            const char* english;
+            bool report::Sharing::* field;
+        };
+        constexpr std::array kSharingOptions{
+            SharingOption{"perlin.report.share.system", "System info", &report::Sharing::systemInfo},
+            SharingOption{"perlin.report.share.log", "Attach perlin.log", &report::Sharing::log},
+            SharingOption{"perlin.report.share.player", "Player name", &report::Sharing::playerName},
+            SharingOption{"perlin.report.share.servers", "Server addresses",
+                          &report::Sharing::serverAddresses},
+            SharingOption{"perlin.report.share.chat", "Chat and commands", &report::Sharing::chatAndCommands},
+        };
+
+        bool SharingAvailable(size_t index, const report::Sharing& sharing, bool hasLog) {
+            return index == 0 || (hasLog && (index == 1 || sharing.log));
+        }
 
         float Width(std::string_view text) {
             static const auto face = ui::draw::FaceFromFamily("minecraft", 8, false, false);
@@ -72,19 +90,6 @@ namespace perlin::screen::report_form {
                                                  : report::kContactLimit;
         }
 
-        std::string Notice(const report::Setup& setup) {
-            if (!setup.hasLog)
-                return i18n::TrOr("perlin.report.notice.noLog",
-                                  "Your system and game version go along. Deleted after 90 days.");
-            if (setup.lastRunCrashed)
-                return i18n::TrOr("perlin.report.notice.crashed",
-                                  "Your system, perlin.log and perlin.prev.log go along, with your player "
-                                  "name, server addresses, chat and commands. Deleted after 90 days.");
-            return i18n::TrOr("perlin.report.notice",
-                              "Your system and perlin.log go along, with your player name, server addresses, "
-                              "chat and commands. Deleted after 90 days.");
-        }
-
         std::vector<std::string> Lines(const std::string& text, float width) {
             std::vector<std::string> lines;
             for (const auto& line : Wrap(text, width).lines)
@@ -122,8 +127,10 @@ namespace perlin::screen::report_form {
         }
     }
 
-    Layout Arrange(int guiW, int guiH, const report::Setup& setup, bool sent, Field raised) {
+    Layout Arrange(int guiW, int guiH, const report::Setup& setup, bool sent, Field raised,
+                   bool sharingOpen) {
         Layout l;
+        l.hasLog = setup.hasLog;
         const float screen = static_cast<float>(guiH);
         const float width = std::floor(std::min(kWidest, static_cast<float>(guiW) - 4 * kMargin));
         const float left = std::floor((static_cast<float>(guiW) - width) / 2);
@@ -145,7 +152,26 @@ namespace perlin::screen::report_form {
             return l;
         }
 
-        l.notice = Lines(Notice(setup), width);
+        if (sharingOpen) {
+            const auto notice =
+                setup.lastRunCrashed
+                    ? i18n::TrOr("perlin.report.share.previous", "Log choices also apply to perlin.prev.log.")
+                    : i18n::TrOr("perlin.report.share.version", "Perlin's version goes with every report.");
+            l.notice = Lines(notice, width);
+            const float height = kHeading + kSharingOptions.size() * kSharingPitch +
+                                 kLine * static_cast<float>(l.notice.size()) + 2 * kGap + kRow;
+            place(std::floor((screen - height) / 2), height);
+            l.mine = l.privacy = {};
+            for (size_t i = 0; i < l.choices.size(); ++i)
+                l.choices[i] = {left, l.headingTop + kHeading + static_cast<float>(i) * kSharingPitch, width,
+                                kRow};
+            l.noticeTop = l.headingTop + kHeading + kSharingOptions.size() * kSharingPitch;
+            l.close = {left, l.send.y, width, kRow};
+            return l;
+        }
+
+        l.notice = Lines(i18n::TrOr("perlin.report.retention", "Deleted after 90 days."),
+                         width - kSharingWidth - kGap);
         const float notice = kLine * static_cast<float>(std::max<size_t>(2, l.notice.size()));
         const float others = kHeading + 4 * kRow + 5 * kGap + notice;
         const float description =
@@ -159,6 +185,7 @@ namespace perlin::screen::report_form {
             l.description = {left, l.title.y + kRow + kGap, width, description};
             l.contact = {left, l.description.y + description + kGap, width, kRow};
             l.noticeTop = l.contact.y + kRow + kGap + 1;
+            l.sharing = {left + width - kSharingWidth, l.noticeTop - 1, kSharingWidth, kRow};
         };
         const float top = std::floor((screen - height) / 2);
         arrange(top);
@@ -214,6 +241,21 @@ namespace perlin::screen::report_form {
     }
 
     bool Form::Type(const InputManager::Typed& typed) {
+        if (sharingOpen) {
+            if (!typed.character && typed.mouse < 0) {
+                constexpr int count = static_cast<int>(kSharingOptions.size());
+                if (typed.key == Key::Escape) {
+                    sharingOpen = false;
+                } else if (typed.key == Key::Tab || typed.key == Key::Up || typed.key == Key::Down) {
+                    const int step = typed.shift || typed.key == Key::Up ? -1 : 1;
+                    const int from = sharingFocus < 0 ? (step > 0 ? -1 : 0) : sharingFocus;
+                    sharingFocus = (from + step + count) % count;
+                } else if (typed.key == Key::Enter || typed.key == Key::Space) {
+                    sharingChoice = sharingFocus;
+                }
+            }
+            return true;
+        }
         if (!typed.character && typed.mouse < 0 && typed.key == Key::Escape)
             return false;
         if (locked || typed.mouse >= 0)
@@ -292,6 +334,17 @@ namespace perlin::screen::report_form {
         const auto on = [&](const Box& box) {
             return box.Contains(pointer.x, pointer.y);
         };
+        if (sharingOpen) {
+            if (pointer.pressed) {
+                if (on(layout.close))
+                    sharingOpen = false;
+                else
+                    for (size_t i = 0; i < layout.choices.size(); ++i)
+                        if (on(layout.choices[i]))
+                            sharingChoice = static_cast<int>(i);
+            }
+            return Target::None;
+        }
         textWidth = layout.description.w - 2 * kPadding - 2;
         shownLines = static_cast<size_t>(std::max(kLine, layout.description.h - 2 * kPadding) / kLine);
         if (pointer.wheel != 0 && on(layout.description)) {
@@ -312,6 +365,12 @@ namespace perlin::screen::report_form {
             return Target::Privacy;
         if (locked)
             return Target::None;
+        if (on(layout.sharing)) {
+            Focus(Field::None);
+            sharingOpen = true;
+            sharingFocus = -1;
+            return Target::None;
+        }
         constexpr std::array fields{Target::Title, Target::Description, Target::Contact};
         for (size_t i = 0; i < fields.size(); ++i)
             if (const Box& box = BoxOf(layout, kFields[i]); on(box)) {
@@ -340,6 +399,15 @@ namespace perlin::screen::report_form {
 
     bool Form::TakeSubmit() {
         return std::exchange(submit, false);
+    }
+
+    bool Form::ApplySharingChoice(report::Sharing& saved, bool hasLog) {
+        const int chosen = std::exchange(sharingChoice, -1);
+        if (chosen < 0 || !SharingAvailable(static_cast<size_t>(chosen), saved, hasLog))
+            return false;
+        auto& enabled = saved.*kSharingOptions[static_cast<size_t>(chosen)].field;
+        enabled = !enabled;
+        return true;
     }
 
     void Form::DrawField(ui::SceneBuilder& scene, Field field, const Box& box, bool panel,
@@ -384,24 +452,45 @@ namespace perlin::screen::report_form {
     }
 
     ui::SceneDoc Form::Draw(const Layout& l, const report::Status& status, int guiW, int guiH, bool panel,
-                            bool caretVisible) const {
+                            bool caretVisible, const report::Sharing& sharing) const {
         ui::SceneDoc doc;
         doc.scene.theme = ui::Theme::Options;
         ui::SceneBuilder scene(doc.scene.nodes);
         kit::Dim(scene, static_cast<float>(guiW), static_cast<float>(guiH), panel ? 122 : 128);
         if (panel)
             Frame(scene, l.frame, "#08090b", "#191b20ee");
+        const bool showingSharing = l.choices.front().w > 0;
         kit::Heading(scene, static_cast<float>(guiW), l.headingTop,
-                     i18n::TrOr("perlin.report.title", "Report Issues"));
-        if (l.mine.w > 0)
-            Button(scene, "reportmine", l.mine, i18n::TrOr("perlin.report.mine", "My Reports"), false);
-        Button(scene, "reportprivacy", l.privacy, i18n::TrOr("perlin.report.privacy", "Privacy"), false);
+                     showingSharing ? i18n::TrOr("perlin.report.share.title", "Report Data Sharing")
+                                    : i18n::TrOr("perlin.report.title", "Report Issues"));
         const auto line = [&](float y, const std::string& text, const char* color, bool center = false) {
             const float width = l.frame.w - 2 * kMargin;
             const float space = center ? std::max(0.0f, std::floor((width - Width(text)) / 2)) : 0;
             Text(scene, static_cast<int>(l.frame.x + kMargin + space), static_cast<int>(y),
                  static_cast<int>(width - space), text, color);
         };
+
+        if (showingSharing) {
+            for (size_t i = 0; i < kSharingOptions.size(); ++i) {
+                const auto& option = kSharingOptions[i];
+                const bool on = sharing.*option.field;
+                const std::string label =
+                    i18n::TrOr(option.key, option.english) + "  " +
+                    (on ? i18n::TrOr("options.on", "ON") : i18n::TrOr("options.off", "OFF"));
+                const std::string id = "reportshare" + std::to_string(i);
+                auto& node = Button(scene, id.c_str(), l.choices[i], label,
+                                    !SharingAvailable(i, sharing, l.hasLog), on ? "#baff94" : "");
+                if (sharingFocus == static_cast<int>(i))
+                    node.cls += " latched";
+            }
+            for (size_t i = 0; i < l.notice.size(); ++i)
+                line(l.noticeTop + static_cast<float>(i) * kLine, l.notice[i], "#a0a0a0");
+            Button(scene, "reportsharingdone", l.close, i18n::TrOr("gui.done", "Done"), false);
+            return doc;
+        }
+        if (l.mine.w > 0)
+            Button(scene, "reportmine", l.mine, i18n::TrOr("perlin.report.mine", "My Reports"), false);
+        Button(scene, "reportprivacy", l.privacy, i18n::TrOr("perlin.report.privacy", "Privacy"), false);
 
         if (status.state == report::State::Sent) {
             line(l.noticeTop, i18n::TrOr("perlin.report.sent", "Thank you. Your report has arrived."),
@@ -442,8 +531,10 @@ namespace perlin::screen::report_form {
         std::vector<std::string> lines = l.notice;
         if (failed) {
             const report::FailureText why = report::TextOf(status.failure);
-            lines = Lines(i18n::TrOr(why.key, why.english), l.title.w);
+            lines = Lines(i18n::TrOr(why.key, why.english), l.title.w - kSharingWidth - kGap);
         }
+        Button(scene, "reportsharing", l.sharing, i18n::TrOr("perlin.report.share.button", "Data Sharing"),
+               locked);
         for (size_t i = 0; i < lines.size(); ++i)
             line(l.noticeTop + static_cast<float>(i) * kLine, lines[i], failed ? "#ff5555" : "#a0a0a0");
         Button(scene, "reportcancel", l.close, i18n::TrOr("gui.cancel", "Cancel"), false);

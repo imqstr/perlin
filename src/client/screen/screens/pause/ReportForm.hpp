@@ -5,6 +5,7 @@
 #include "client/ui/Scene.hpp"
 #include "client/ui/TextEdit.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -26,12 +27,15 @@ namespace perlin::screen::report_form {
     };
 
     struct Layout {
-        Box frame, mine, privacy, bug, idea, title, description, contact, send, close;
+        Box frame, mine, privacy, bug, idea, title, description, contact, send, close, sharing;
+        std::array<Box, 5> choices;
         std::vector<std::string> notice;
         float headingTop = 0, noticeTop = 0;
+        bool hasLog = false;
     };
     // A screen keyboard covers the lower half, so the whole form moves up until the raised field is free.
-    Layout Arrange(int guiW, int guiH, const report::Setup& setup, bool sent, Field raised = Field::None);
+    Layout Arrange(int guiW, int guiH, const report::Setup& setup, bool sent, Field raised = Field::None,
+                   bool sharingOpen = false);
 
     struct Pointer {
         float x = 0, y = 0, wheel = 0;
@@ -51,8 +55,12 @@ namespace perlin::screen::report_form {
             return focus;
         }
         bool TakeSubmit();
+        bool ApplySharingChoice(report::Sharing& saved, bool hasLog);
+        bool SharingOpen() const {
+            return sharingOpen;
+        }
         ui::SceneDoc Draw(const Layout& layout, const report::Status& status, int guiW, int guiH, bool panel,
-                          bool caretVisible) const;
+                          bool caretVisible, const report::Sharing& sharing = {}) const;
 
     private:
         std::string* TextOf(Field field);
@@ -71,5 +79,7 @@ namespace perlin::screen::report_form {
         float textWidth = 0;
         size_t firstLine = 0, shownLines = 1;
         bool locked = false, submit = false;
+        bool sharingOpen = false;
+        int sharingFocus = -1, sharingChoice = -1;
     };
 }

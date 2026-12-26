@@ -39,13 +39,22 @@ namespace perlin::screen {
         reportForm.Follow(status);
 
         const auto raised = platform::kMobile ? reportForm.Focused() : report_form::Field::None;
-        const auto layout = report_form::Arrange(f.guiW, f.guiH, services.reportSetup,
-                                                 status.state == report::State::Sent, raised);
+        const auto arrange = [&] {
+            return report_form::Arrange(f.guiW, f.guiH, services.reportSetup,
+                                        status.state == report::State::Sent, raised,
+                                        reportForm.SharingOpen());
+        };
+        auto layout = arrange();
+        const bool wasSharing = reportForm.SharingOpen();
         const float x = f.mx / static_cast<float>(f.scale), y = f.my / static_cast<float>(f.scale);
         const bool pressed = f.down && !leftDown && f.clickReady;
         leftDown = f.down;
         const Target target = reportForm.Point(
             layout, {.x = x, .y = y, .wheel = host.inputManager.Scroll(), .pressed = pressed});
+        if (reportForm.ApplySharingChoice(services.options.reportSharing, services.reportSetup.hasLog))
+            services.options.Save();
+        if (wasSharing != reportForm.SharingOpen())
+            layout = arrange();
         const bool sent = status.state == report::State::Sent;
         if (target == Target::Mine) {
             CloseReport(f.hud);
@@ -63,7 +72,8 @@ namespace perlin::screen {
         }
         const auto blink =
             std::chrono::duration_cast<std::chrono::milliseconds>(f.now - openedAt).count() / 500;
-        ui::SceneDoc doc = reportForm.Draw(layout, status, f.guiW, f.guiH, true, blink % 2 == 0);
+        ui::SceneDoc doc = reportForm.Draw(layout, status, f.guiW, f.guiH, true, blink % 2 == 0,
+                                           services.options.reportSharing);
         if (doc.scene != reportScene || !f.hud.Overlay().HasOverlay()) {
             SubmitPackOverlay(f.hud, doc, "report");
             reportScene = std::move(doc.scene);

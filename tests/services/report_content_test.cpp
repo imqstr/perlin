@@ -102,6 +102,53 @@ namespace {
         EXPECT_THAT(Encode(report).body, Not(HasSubstr("perlin.prev.log")));
     }
 
+    TEST(ReportContent, SharingChoicesControlBothLogsAndTheWireFields) {
+        const auto make = [] {
+            Report report = FullReport();
+            report.system.os = "TestSystem";
+            report.log = "[report] " + SystemLine(report.system) +
+                         "\n"
+                         "[auth] signed in as ExamplePlayer\n"
+                         "[perlin] connecting to private.example:19132 transport=nethernet\n"
+                         "[http] GET extra-private.example/v1/join failed\n"
+                         "[bedrock] chat> This is my message\n"
+                         "[bedrock] settings command> exampleCommand\n"
+                         "[bedrock] chat> ExamplePlayer plays on private.example:19132\n"
+                         "[net] first play_status (id 2, 4 bytes) after 7 ms\n";
+            report.previousLog = report.log;
+            return report;
+        };
+        const Report original = make();
+        Report defaults = original;
+        ApplySharing(defaults, {});
+        EXPECT_EQ(defaults, original);
+
+        for (auto hidden : {&Sharing::systemInfo, &Sharing::log, &Sharing::playerName,
+                            &Sharing::serverAddresses, &Sharing::chatAndCommands}) {
+            Sharing sharing;
+            sharing.*hidden = false;
+            Report draft = make();
+            ApplySharing(draft, sharing);
+            const std::string wire = Encode(draft).body;
+            EXPECT_EQ(draft.text, original.text);
+            EXPECT_EQ(draft.system.version, original.system.version);
+            EXPECT_EQ(draft.system.commit, original.system.commit);
+            EXPECT_EQ(wire.contains("TestSystem"), sharing.systemInfo);
+            EXPECT_EQ(wire.contains("filename=\"perlin.log\""), sharing.log);
+            EXPECT_EQ(wire.contains("filename=\"perlin.prev.log\""), sharing.log);
+            EXPECT_EQ(wire.contains("ExamplePlayer"), sharing.log && sharing.playerName);
+            EXPECT_EQ(wire.contains("private.example"), sharing.log && sharing.serverAddresses);
+            EXPECT_EQ(wire.contains("This is my message"), sharing.log && sharing.chatAndCommands);
+            EXPECT_EQ(wire.contains("exampleCommand"), sharing.log && sharing.chatAndCommands);
+            EXPECT_EQ(wire.contains("first play_status"), sharing.log);
+            EXPECT_FALSE(wire.contains("extra-private.example"));
+            EXPECT_EQ(draft.log, draft.previousLog);
+            if (!sharing.systemInfo)
+                EXPECT_EQ(draft.system,
+                          (System{.version = original.system.version, .commit = original.system.commit}));
+        }
+    }
+
     TEST(ReportContent, NoLogCanEndTheForm) {
         Report report = FullReport();
         report.log = "--perlin-report--\r\n--perlin-report-13";

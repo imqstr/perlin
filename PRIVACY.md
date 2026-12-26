@@ -16,6 +16,8 @@ This page covers the Perlin client. Other people run the servers you join, and M
 
 **Crash reports** are off until you turn on "Send Crash Reports Automatically" in the Perlin settings. A crash report contains the same things, without a text from you. You can turn the setting off again at any time.
 
+**Data Sharing** in the report form lets you choose whether to include system info, log files, player names, server addresses, and your chat and commands. All five choices start enabled. Perlin saves your choices on this device and uses them for future reports, including automatic crash reports. The text you enter, optional contact, and Perlin version still go with the report. When you limit what a log can share, Perlin sends selected diagnostic lines and the categories you allowed.
+
 **The log** contains your player name and Xbox user ID, the servers you joined, the chat messages and commands you sent, private messages included, and names of other players. It can also contain your Discord name and whatever your mods write to it. Before it is sent, Perlin leaves out what others wrote in the chat and masks sign-in tokens, passwords in commands such as `/login`, your device ID and the name of your user folder. You can read the log first: it is a text file in Perlin's data folder.
 
 **Why we may use it.** We use reports only to find and fix problems, and to answer you. The reason is your consent: you press Send, or you turn on crash reports. You never have to, and Perlin works the same without. Against spam we rely on our legitimate interest in a channel that stays usable.

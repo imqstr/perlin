@@ -17,7 +17,7 @@ namespace perlin::services {
 
     // These block. Run them in the background.
     void AttachLogs(report::Report& report, const std::filesystem::path& dataDir, const report::Setup& setup);
-    report::Outcome SendReport(const report::Report& report);
+    report::Outcome SendReport(const report::Report& report, const report::Sharing& sharing = {});
     bool DeleteReport(const report::Past& report);
     std::optional<report::Answers> FetchAnswers();
 

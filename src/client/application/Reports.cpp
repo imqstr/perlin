@@ -54,10 +54,11 @@ namespace perlin {
 
     report::Sender ClientApplication::CreateReportSender() {
         return report::Sender{[this](const report::Draft& draft) -> report::Sender::Job {
-                                  return [report = report::Report{draft, reportSystem()},
-                                          setup = reportSetup]() mutable {
+                                  return [report = report::Report{draft, reportSystem()}, setup = reportSetup,
+                                          sharing = options.reportSharing]() mutable {
+                                      setup.hasLog &= sharing.log;
                                       services::AttachLogs(report, paths::DataDir(), setup);
-                                      return services::SendReport(report);
+                                      return services::SendReport(report, sharing);
                                   };
                               },
                               [this](std::function<void()> job) {
@@ -131,9 +132,12 @@ namespace perlin {
         if (last.crashed)
             Log("report", "the last run crashed, {} crash reports to send", last.outgoing.size());
         if (!last.outgoing.empty())
-            sentCrashes = InBackground(tasks, [crashes = std::move(last.outgoing), dataDir] {
-                return services::SendCrashes(crashes, dataDir, services::SendReport);
-            });
+            sentCrashes = InBackground(
+                tasks, [crashes = std::move(last.outgoing), dataDir, sharing = options.reportSharing] {
+                    return services::SendCrashes(crashes, dataDir, [&](const report::Report& report) {
+                        return services::SendReport(report, sharing);
+                    });
+                });
     }
 
     // The report of a crash reads these lines from the log.

@@ -12,6 +12,8 @@ Players report bugs and ideas from the game. "Report Issues" is in the pause men
 
 `src/client/systems/diagnostics/report/` decides what a report contains and when a crash is reported. It needs no screen, network or clock. `src/client/services/reports/` reads the files and sends.
 
+The report form's **Data Sharing** page lets players choose which of the five categories to include. All start enabled and are saved with the client's settings. The choices apply to both logs and to automatic crash reports, including retries. With a category disabled, the client exports selected diagnostics and permitted fields from the attached logs. The report text and Perlin build still go along.
+
 ## Answers
 
 The game remembers the reports this installation has sent in `reports.json`, crash reports too: number, title, kind, time, the last answer and the key that deletes the report. When it starts and there are any, it downloads the file with all answers and looks for its own numbers in it. It does not send the numbers. Without a sent report it downloads nothing, and neither do runs with `--headless` or `--hidden`.

@@ -1,4 +1,5 @@
 #include "client/systems/diagnostics/report/LogText.hpp"
+#include "client/systems/diagnostics/report/Report.hpp"
 #include "util/Strings.hpp"
 
 #include <algorithm>
@@ -6,6 +7,8 @@
 #include <cstdint>
 #include <fstream>
 #include <optional>
+#include <regex>
+#include <vector>
 
 namespace perlin::report {
     namespace {
@@ -150,6 +153,143 @@ namespace perlin::report {
                 start = text.find(' ');
             text.erase(0, start == std::string::npos ? text.size() : start + 1);
         }
+
+        template <class Visit> void EachLine(std::string_view text, Visit visit) {
+            while (!text.empty()) {
+                const size_t end = text.find('\n');
+                visit(str::TrimView(text.substr(0, end)));
+                if (end == text.npos)
+                    break;
+                text.remove_prefix(end + 1);
+            }
+        }
+
+        struct LogFields {
+            std::string_view player, server, message;
+        };
+
+        LogFields FieldsOf(std::string_view line) {
+            if (line.starts_with("[auth] signed in as ")) {
+                line.remove_prefix(std::string_view("[auth] signed in as ").size());
+                return {.player = line};
+            }
+            if (line.starts_with("[net] joined ")) {
+                line.remove_prefix(std::string_view("[net] joined ").size());
+                if (const size_t as = line.find(" as "); as != line.npos)
+                    return {.player = line.substr(as + 4), .server = line.substr(0, as)};
+                return {.server = line};
+            }
+            for (const auto& [start, end] : std::array<std::pair<std::string_view, std::string_view>, 6>{{
+                     {"[java] connecting to ", " (protocol "},
+                     {"[perlin] connecting to ", " transport="},
+                     {"[perlin] joining ", " again as "},
+                     {"[bedrock] transferring to ", ""},
+                     {"[bedrock] Transfer -> ", ""},
+                     {"[discord] joining ", " from Discord"},
+                 }}) {
+                if (line.starts_with(start)) {
+                    line.remove_prefix(start.size());
+                    return {.server = line.substr(0, end.empty() ? line.size() : line.find(end))};
+                }
+            }
+            const std::string_view content = line.starts_with("[bedrock] ") || line.starts_with("[java] ")
+                                                 ? line.substr(line.find(' ') + 1)
+                                                 : std::string_view{};
+            if (content.starts_with("chat> ") || content.starts_with("command> ") ||
+                content.starts_with("settings command> "))
+                return {.message = line};
+            return {};
+        }
+
+        void MaskValue(std::string& text, std::string_view value) {
+            if (value.empty())
+                return;
+            const std::string needle = str::Lower(std::string(value));
+            std::string lower = str::Lower(text);
+            for (size_t at = lower.find(needle); at != lower.npos; at = lower.find(needle, at)) {
+                const size_t end = at + needle.size();
+                if ((at == 0 || !Alphanumeric(lower[at - 1])) &&
+                    (end == lower.size() || !Alphanumeric(lower[end]))) {
+                    text.replace(at, needle.size(), kMask);
+                    lower.replace(at, needle.size(), kMask);
+                    at += kMask.size();
+                } else {
+                    at = end;
+                }
+            }
+        }
+
+        bool Diagnostic(std::string_view line) {
+            if (line.size() > 1024)
+                return false;
+            // These log shapes contain protocol counters and timing numbers only.
+            static const std::regex safe(
+                R"(\[net\] first [a-z0-9_]+ \(id [0-9]+, [0-9]+ bytes\) after [0-9]+ ms|\[net\] totals by packet:( [a-z0-9_]+=[0-9]+)+|\[chunk\] server granted chunk radius [0-9]+ \(asked [0-9]+\))");
+            return std::regex_match(line.begin(), line.end(), safe);
+        }
+
+        std::string SharedLog(std::string_view raw, const Sharing& sharing) {
+            if (raw.empty())
+                return {};
+            std::vector<std::string_view> names, addresses;
+            EachLine(raw, [&](std::string_view line) {
+                const auto fields = FieldsOf(line);
+                if (!fields.player.empty() && fields.player.size() <= 128 &&
+                    !std::ranges::contains(names, fields.player))
+                    names.push_back(fields.player);
+                if (!fields.server.empty() && fields.server.size() <= 256 &&
+                    !std::ranges::contains(addresses, fields.server))
+                    addresses.push_back(fields.server);
+            });
+            std::string out;
+            if (sharing.systemInfo) {
+                const System system = ReadSystem(raw);
+                if (system != System{})
+                    out += "[report] " + SystemLine(system) + '\n';
+            }
+            const auto append = [&](std::string text) {
+                if (!sharing.playerName)
+                    for (const auto name : names)
+                        MaskValue(text, name);
+                if (!sharing.serverAddresses) {
+                    for (const auto address : addresses) {
+                        MaskValue(text, address);
+                        const size_t port = address.rfind(':');
+                        if (port != address.npos && address.find(':') == port)
+                            MaskValue(text, address.substr(0, port));
+                    }
+                    // Chat may mention a host that never appears in a connection log.
+                    static const std::regex endpoint(
+                        R"(([[:alnum:]_-]+\.)+[[:alnum:]_-]+(:[0-9]+)?|\[?[A-Fa-f0-9:]*:[A-Fa-f0-9:]*:[A-Fa-f0-9:]+\]?)");
+                    text = std::regex_replace(text, endpoint, std::string(kMask));
+                }
+                out += text;
+                out += '\n';
+            };
+            const bool shareNames = sharing.playerName;
+            const bool shareServers = sharing.serverAddresses;
+            if (shareNames)
+                for (const auto name : names)
+                    append("[report] player: " + std::string(name));
+            if (shareServers)
+                for (const auto address : addresses)
+                    append("[report] server: " + std::string(address));
+            // Unstructured messages can contain any category, such as a server
+            // address in an HTTP error, a packet dump, or a mod's diagnostic.
+            EachLine(raw, [&](std::string_view line) {
+                if (line.size() <= 4096 && sharing.chatAndCommands && !FieldsOf(line).message.empty())
+                    append(std::string(line));
+                else if (Diagnostic(line)) {
+                    out += line;
+                    out += '\n';
+                }
+            });
+            if (out.size() > kLogLimit) {
+                out.resize(kLogLimit);
+                DropPartialEnd(out);
+            }
+            return out;
+        }
     }
 
     std::string MaskPrivate(std::string_view log) {
@@ -205,5 +345,18 @@ namespace perlin::report {
     std::string ReadLog(const std::filesystem::path& path) {
         std::ifstream in(path, std::ios::binary);
         return in ? ReadLog(in) : std::string();
+    }
+
+    void ApplySharing(Report& report, const Sharing& sharing) {
+        if (!sharing.systemInfo)
+            report.system = {.version = std::move(report.system.version),
+                             .commit = std::move(report.system.commit)};
+        if (!sharing.log) {
+            report.log.clear();
+            report.previousLog.clear();
+        } else if (sharing != Sharing{}) {
+            report.log = SharedLog(report.log, sharing);
+            report.previousLog = SharedLog(report.previousLog, sharing);
+        }
     }
 }

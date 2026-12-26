@@ -95,11 +95,17 @@ namespace perlin::services {
             report.previousLog = report::ReadLog(dataDir / kPreviousLogFile);
     }
 
-    report::Outcome SendReport(const report::Report& report) {
+    report::Outcome SendReport(const report::Report& report, const report::Sharing& sharing) {
         const auto server = Split(PERLIN_BUG_REPORT_URL);
         if (!server)
             return {{}, report::Failure::Gone};
-        const report::Form form = report::Encode(report);
+        const report::Form form = [&] {
+            if (sharing == report::Sharing{})
+                return report::Encode(report);
+            report::Report shared = report;
+            report::ApplySharing(shared, sharing);
+            return report::Encode(shared);
+        }();
         const http::Response answer =
             http::Request(server->host, 443, true, "POST", server->path, form.body, form.contentType,
                           {{"User-Agent", "Perlin"}}, kTimeoutSeconds);

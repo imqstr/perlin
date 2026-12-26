@@ -112,17 +112,34 @@ namespace {
         EXPECT_NE(Shown(sent).find("7K3QF2"), std::string::npos);
     }
 
-    TEST_F(ReportFormTest, SaysWhatGoesAlong) {
-        const auto notice = [](const report::Setup& setup) {
-            const Layout shown = Arrange(kWidth, kHeight, setup, false);
-            return ui::DumpScene(Form().Draw(shown, {}, kWidth, kHeight, false, true));
-        };
-        const std::string plain = notice({.hasLog = true});
+    TEST_F(ReportFormTest, SharingIsIndependentAndKeepsTheDraft) {
+        form.draft.title = "My report";
+        EXPECT_TRUE(Shown({}).contains("Data Sharing"));
+        Press(layout.sharing);
+        ASSERT_TRUE(form.SharingOpen());
+        layout = Arrange(kWidth, kHeight, {.hasLog = true, .lastRunCrashed = true}, false, Field::None, true);
+        report::Sharing saved;
+        const std::string plain = ui::DumpScene(form.Draw(layout, {}, kWidth, kHeight, false, true, saved));
         EXPECT_TRUE(plain.contains("perlin.log"));
-        EXPECT_FALSE(plain.contains("perlin.prev.log"));
-        EXPECT_TRUE(plain.contains("server addresses"));
-        EXPECT_TRUE(notice({.hasLog = true, .lastRunCrashed = true}).contains("perlin.prev.log"));
-        EXPECT_FALSE(notice({}).contains("perlin.log"));
+        EXPECT_TRUE(plain.contains("perlin.prev.log"));
+        EXPECT_TRUE(plain.contains("Server addresses"));
+        Press(layout.choices[3]);
+        EXPECT_TRUE(form.ApplySharingChoice(saved, true));
+        EXPECT_EQ(saved, (report::Sharing{.serverAddresses = false}));
+        Press(layout.choices[1]);
+        EXPECT_TRUE(form.ApplySharingChoice(saved, true));
+        Press(layout.choices[3]);
+        EXPECT_FALSE(form.ApplySharingChoice(saved, true));
+        Press(layout.choices[1]);
+        EXPECT_TRUE(form.ApplySharingChoice(saved, true));
+        EXPECT_EQ(saved, (report::Sharing{.serverAddresses = false}));
+        form.Type({.key = Key::Tab});
+        form.Type({.key = Key::Space});
+        EXPECT_TRUE(form.ApplySharingChoice(saved, true));
+        EXPECT_EQ(saved, (report::Sharing{.systemInfo = false, .serverAddresses = false}));
+        Press(layout.close);
+        EXPECT_FALSE(form.SharingOpen());
+        EXPECT_EQ(form.draft.title, "My report");
     }
 
     TEST_F(ReportFormTest, LeadsToTheOlderReportsWhenThereAreSome) {

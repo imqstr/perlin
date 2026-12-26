@@ -4,6 +4,7 @@
 #include "client/systems/actor/EmoteCatalog.hpp"
 #include "client/systems/config/FullscreenResolution.hpp"
 #include "client/systems/bindings/TouchState.hpp"
+#include "client/systems/diagnostics/report/Report.hpp"
 #include "util/Platform.hpp"
 
 #include <algorithm>
@@ -101,6 +102,7 @@ namespace perlin {
         bool autoUpdate = true;
         bool versionMismatchNoAsk = false;
         bool sendCrashReports = false;
+        report::Sharing reportSharing;
         bool discordPresence = true;
         bool discordShowServer = true;
         bool discordJoin = true;
