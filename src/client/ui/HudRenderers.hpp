@@ -40,7 +40,6 @@ namespace perlin::ui {
     LocatorDot LocatorDotOf(const LocatorMarker& marker);
 
     uint32_t LocatorColorFor(const std::array<uint8_t, 16>& id);
-    void AppendScreenAnimation(const HudState& state, SceneDoc& doc);
     void RegisterHudRenderers(SceneEmitter& emitter, const HudState& state, const UiServices& services);
 
     using HudElementFilter =

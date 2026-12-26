@@ -1,5 +1,4 @@
 #include "client/ui/Scrollbar.hpp"
-#include "client/ui/ScreenAnimation.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/systems/text/WrapFormattedText.hpp"
 #include "client/ui/UiExpr.hpp"
@@ -858,29 +857,6 @@ namespace perlin::ui {
         const uint64_t hilo = msb ^ lsb;
         const uint32_t hash = static_cast<uint32_t>(hilo >> 32) ^ static_cast<uint32_t>(hilo);
         return BrightnessNinety(hash & 0xFFFFFFu);
-    }
-
-    void AppendScreenAnimation(const HudState& s, SceneDoc& doc) {
-        if (s.screenAnimation < 0)
-            return;
-        const auto pose = SampleScreenAnimation(s.screenAnimationT, s.guiW, s.guiH);
-        if (pose.alpha <= 0.0f)
-            return;
-        SceneWriter w;
-        constexpr int layer = 100;
-        if (s.screenAnimation == 1000) {
-            w.Item(pose.x, pose.y, pose.w, pose.h, layer, "minecraft:totem_of_undying;0", pose.alpha);
-        } else {
-            EffectInfo info;
-            if (!GetEffectInfo(s.screenAnimation, info))
-                return;
-            ImageStyle style;
-            style.alpha = pose.alpha;
-            w.Image(pose.x, pose.y, pose.w, pose.h, layer,
-                    std::string("mcres:effect_") + info.texture + ".png", style);
-        }
-        for (auto& node : w.Nodes())
-            doc.scene.nodes.push_back(std::move(node));
     }
 
     void RegisterHudRenderers(SceneEmitter& emitter, const HudState& state, const UiServices&) {

@@ -131,8 +131,18 @@ namespace perlin::ui {
             auto compiled = CompileFactory(library, factory, report);
             for (const auto& missing : report.missingControls)
                 Log("ui", "missing control {}", missing);
+            if (compiled)
+                KeepModelSizes(library, animCache, *compiled);
             return compiled;
         };
+        factoryTemplates.Bind(
+            services,
+            [this]() -> UiLibrary& {
+                return library;
+            },
+            [this](Node& node) {
+                KeepModelSizes(library, animCache, node);
+            });
         services.anim = &anim;
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
             return ResolveAnimation(library, animCache, ref, ns);
@@ -190,6 +200,7 @@ namespace perlin::ui {
         library = UiLibrary{};
         anim = AnimHost{};
         animCache.clear();
+        factoryTemplates.Clear();
         items.clear();
         paperDoll.clear();
         dollX = dollY = dollW = dollH = 0;
@@ -257,6 +268,7 @@ namespace perlin::ui {
             trees.clear();
             failed.clear();
             animCache.clear();
+            factoryTemplates.Clear();
             anim.recs.clear();
             if (!library.Scan()) {
                 Log("screens", "no ui folder yet (waiting for the Bedrock samples)");
@@ -309,6 +321,7 @@ namespace perlin::ui {
             failed.insert(key);
             return nullptr;
         }
+        KeepModelSizes(library, animCache, *built);
         std::cout << "[screens] built " << reference << ": " << report.nodes << " controls";
         if (!report.missingControls.empty())
             std::cout << ", " << report.missingControls.size() << " missing references";

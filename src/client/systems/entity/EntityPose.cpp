@@ -202,7 +202,11 @@ namespace perlin::entity {
         const AnimationRules& rules = animations.For(e);
         const PlayerLook look = v.fp ? animations.firstPerson : animations.thirdPerson;
         const bool javaLook = animations.thirdPerson == PlayerLook::Java;
-        const bool builtinPlayer = e.isPlayer && look == PlayerLook::Bedrock;
+        const bool bedrockPlayer = e.isPlayer && look == PlayerLook::Bedrock;
+        // Its scripts then pose the player from the start, like those of a mob.
+        const bool packPlayer = bedrockPlayer && assets.PackMovesPlayer();
+        const bool builtinPlayer = bedrockPlayer && !packPlayer;
+        const bool bedrockActor = bedrockPlayer && !rules.java;
         const bool nativePlayerActor = builtinPlayer && !rules.java;
         const ClientEntityDef* def = assets.Entity(e.type, builtinPlayer);
         if (!def)
@@ -226,7 +230,7 @@ namespace perlin::entity {
             host.swingDuration = in.ownSwingDuration;
         host.limbSwing = v.limbSwing;
         host.limbAmount = v.limbAmount;
-        if (nativePlayerActor) {
+        if (bedrockActor) {
             const auto walk = v.gait.Walk(static_cast<float>(v.limbAcc / 0.05));
             host.limbSwing = walk.distance;
             host.limbAmount = walk.speed;
@@ -254,7 +258,7 @@ namespace perlin::entity {
         host.standAmount = v.standAmount;
         host.sitAmount = v.sitAmount;
         const bool bedrockMob = !e.isPlayer && !javaLook;
-        host.swimAmount = nativePlayerActor || bedrockMob
+        host.swimAmount = bedrockActor || bedrockMob
                               ? v.swimBlend.Sample(static_cast<float>(v.limbAcc / 0.05))
                               : v.swimAmount;
         host.swimTime = static_cast<float>(v.swimTime);
@@ -316,7 +320,7 @@ namespace perlin::entity {
         } hostGuard{scope, host};
         // The clips a server plays on a player use the names and variables of the packs.
         const ClientEntityDef* extras =
-            e.isPlayer && look != PlayerLook::Java && !v.fp ? assets.PlayerExtras() : nullptr;
+            e.isPlayer && look != PlayerLook::Java && !v.fp && !packPlayer ? assets.PlayerExtras() : nullptr;
         const bool scripted = !builtinPlayer || extras || (!e.serverAnimations.empty() && !v.fp);
         const ClientEntityDef& scripts = builtinPlayer && scripted ? *assets.Entity(e.type) : *def;
         std::optional<HostGuard> scriptGuard;
@@ -324,6 +328,7 @@ namespace perlin::entity {
             scriptGuard.emplace(v.scope, host);
         v.hasArmR = v.hasArmL = false;
         v.hasItemR = v.hasItemL = v.hasHeadItem = false;
+        const bool firstPose = packPlayer && !v.initialised;
         if (scripted) {
             molang::Scope& script = v.scope;
             // Interned once: per-frame variable updates use symbols, not strings.
@@ -346,7 +351,12 @@ namespace perlin::entity {
                                         kHoldingLeft = molang::Intern("is_holding_left"),
                                         kSpyglass = molang::Intern("is_holding_spyglass"),
                                         kGoatHorn = molang::Intern("is_tooting_goat_horn"),
-                                        kBrush = molang::Intern("is_using_brush");
+                                        kBrush = molang::Intern("is_using_brush"),
+                                        kSneaking = molang::Intern("is_sneaking"),
+                                        kCharge = molang::Intern("charge_amount"),
+                                        kNearbyMobs = molang::Intern("damage_nearby_mobs"),
+                                        kUseStartup = molang::Intern("use_item_startup_progress"),
+                                        kUseInterval = molang::Intern("use_item_interval_progress");
             auto& vars = script.variables;
             for (const auto& name : v.localVariableNames)
                 if (!e.molangVariables.contains(name))
@@ -365,7 +375,7 @@ namespace perlin::entity {
                     vars.SetNumber(id, value);
             };
             vars.SetNumber(kAttackTime, v.attackTime);
-            vars.SetNumber(kGlidingSpeed, 1.0);
+            vars.SetNumber(kGlidingSpeed, packPlayer ? host.glidingSpeed : 1.0);
             vars.SetNumber(kFirstPerson, v.fp ? 1 : 0);
             if (v.fp && fp) {
                 vars.SetNumber(kAttackTime, fp->attackTime);
@@ -402,6 +412,22 @@ namespace perlin::entity {
                 vars.SetNumber(kSpyglass, tool == HeldUse::Spyglass);
                 vars.SetNumber(kGoatHorn, tool == HeldUse::Horn);
                 vars.SetNumber(kBrush, tool == HeldUse::Brush);
+            }
+            if (packPlayer) {
+                const HeldUse tool =
+                    host.using_ ? HeldUseOf(host.useOffhand ? e.offHand : e.mainHand) : HeldUse::None;
+                const int tick = static_cast<int>(host.usedTicks);
+                const int grace = std::max(static_cast<int>(host.maxUseTicks) - 24, 1);
+                const bool swinging = host.using_ && !host.useOffhand;
+                vars.SetNumber(kSneaking, e.Has(flag::Sneaking));
+                vars.SetNumber(kSpear, tool == HeldUse::Trident);
+                vars.SetNumber(kCharge, tool == HeldUse::Trident ? std::min(tick / 10.0, 1.0) : 0.0);
+                vars.SetNumber(kSpyglass, tool == HeldUse::Spyglass);
+                vars.SetNumber(kGoatHorn, tool == HeldUse::Horn);
+                vars.SetNumber(kBrush, tool == HeldUse::Brush);
+                vars.SetNumber(kNearbyMobs, e.Has(flag::SpinAttack) && !e.Has(flag::Gliding));
+                vars.SetNumber(kUseStartup, swinging ? std::min(double(tick) / grace, 1.0) : 0.0);
+                vars.SetNumber(kUseInterval, swinging && tick > grace ? 0.25 * ((tick - grace) & 3) : 0.0);
             }
         }
 
@@ -505,7 +531,7 @@ namespace perlin::entity {
         const bool classicRig = ClassicRig(e, bindGeometry);
         const bool nativePlayer =
             builtinPlayer || (e.isPlayer && classicRig && look == PlayerLook::BedrockPosesOnly);
-        const bool nativeElytra = nativePlayerActor && e.armor[1] == "minecraft:elytra";
+        const bool nativeElytra = bedrockActor && e.armor[1] == "minecraft:elytra";
         if (!nativeElytra)
             v.elytra = {};
         v.spearAttachment = {};
@@ -529,6 +555,16 @@ namespace perlin::entity {
                 }
             }
         }
+        if (packPlayer && !v.fp && bedrockActor &&
+            (perlin::bedrock::FindSpear(e.mainHand) || perlin::bedrock::FindSpear(e.offHand)))
+            // The game itself draws a spear without a model of the pack.
+            rules.bedrockPose(host, v.attackTime, e.isSelf && in.ownLeftHanded, false, &v.spearAttachment,
+                              {});
+        if (firstPose) {
+            // The controllers of a player start in first person and leave it in the next frame.
+            RunAnimations(e, v, scripts, pose, bindGeometry, nativePlayer);
+            pose.clear();
+        }
         const bool serverPosed =
             RunAnimations(e, v, nativePlayer && extras ? *extras : scripts, pose, bindGeometry, nativePlayer);
         if (!serverPosed && v.traits.paddles && (rules.java || !javaLook)) {
@@ -542,7 +578,7 @@ namespace perlin::entity {
             }
         }
 
-        if (v.fp && !serverPosed)
+        if (v.fp && !serverPosed && !packPlayer)
             return false;
         emotes::Pose gesture;
         if (!v.fp && e.isPlayer && e.emote.id != emotes::Id::None && !e.dying && !e.sleeping)
@@ -604,7 +640,9 @@ namespace perlin::entity {
             hide(64, "hat");
             hide(1, "cape");
         }
-        if (nativePlayerActor && in.capePhysics == 0) {
+        if (packPlayer && in.capePhysics == 0) {
+            // The clip of the pack moves it.
+        } else if (nativePlayerActor && in.capePhysics == 0) {
             pose["cape"].rotation.x -= 6.0f + 126.0f * host.capeFlap;
         } else if (e.isPlayer && in.capePhysics == 0) {
             auto& r = pose["cape"].rotation;
@@ -630,9 +668,9 @@ namespace perlin::entity {
                 0.0f, std::clamp(v.limbAmount, 0.0f, 1.0f) * turned * turned * turned * 60.0f, 0.0f);
         }
         // Emotes pose the head on the torso, so the look animation stops aiming it apart.
-        if (!nativePlayer && gesture.weight > 0 && !gesture.wave)
+        if (!nativePlayer && !packPlayer && gesture.weight > 0 && !gesture.wave)
             pose["head"].entityRelativeRotation = false;
-        if (nativePlayer && gesture.weight > 0)
+        if ((nativePlayer || packPlayer) && gesture.weight > 0)
             bedrock::BlendEmote(pose, gesture);
         else if (!v.classicLimbs && gesture.weight > 0)
             gesture.Blend(pose["rightarm"].rotation, pose["leftarm"].rotation, pose["head"].rotation,
@@ -804,7 +842,7 @@ namespace perlin::entity {
                                          toParent * v.armL;
                         }
                     }
-                    if (nativePlayerActor && !v.fp) {
+                    if (bedrockActor && !v.fp) {
                         v.hasHeadItem =
                             attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "head", v.headItem, pv);
                         if (v.hasHeadItem)
@@ -833,7 +871,8 @@ namespace perlin::entity {
             const bool maskSkin = voxelizedSkin && !v.fp && !e.spectator;
             const bool everyBone = rules.empty() && !maskSkin && !v.fp;
             const auto shown = [&](const std::string& bone) {
-                if (v.fp && bone != "rightarm" && bone != "rightsleeve" && bone != "rightarmclothing" &&
+                if (v.fp && !packPlayer && bone != "rightarm" && bone != "rightsleeve" &&
+                    bone != "rightarmclothing" &&
                     (e.mainHand.empty() ||
                      (bone != "leftarm" && bone != "leftsleeve" && bone != "leftarmclothing")))
                     return false;
@@ -993,12 +1032,13 @@ namespace perlin::entity {
                     return;
                 // A pack can bring its own model for an item of the game that needs no pose of its own.
                 const HeldUse use = HeldUseOf(name);
-                const bool fromPack = use == HeldUse::None && [&] {
+                const bool poseless = use == HeldUse::None || (use == HeldUse::Sword && !javaLook);
+                const bool fromPack = (poseless || packPlayer) && [&] {
                     std::lock_guard lock(itemMutex);
                     return itemRenderer->HasPackModel(name);
                 }();
                 if ((javaLook && (use == HeldUse::Bow || use == HeldUse::Crossbow)) ||
-                    (!fromPack && ((nativePlayerActor && bedrock::DrawnFromHand(name)) ||
+                    (!fromPack && ((bedrockActor && bedrock::DrawnFromHand(name)) ||
                                    (classicRig && name.starts_with("minecraft:")))))
                     return;
                 attachable::Frame frame;
@@ -1006,6 +1046,8 @@ namespace perlin::entity {
                 const auto resources = assets.Resources();
                 item.owner = &e;
                 item.resources = &resources;
+                item.ownerHost = &host;
+                item.ownerVariables = &(scripted ? v.scope : scope).variables;
                 item.identifier = name;
                 item.mainHand = left == swapHands;
                 item.firstPerson = false;
@@ -1020,13 +1062,12 @@ namespace perlin::entity {
                 item.offHandItem = e.offHand;
                 {
                     std::lock_guard lock(itemMutex);
-                    if (!itemRenderer->PlayerAttachable(item, v.heldAnimation[left], frame))
+                    if (!itemRenderer->PlayerAttachable(item, v.heldAnimation[left], frame, packPlayer))
                         return;
                 }
-                const glm::mat4 boneWorld =
-                    nativePlayerActor && item.mainHand && name == "minecraft:heavy_core"
-                        ? wrist * bedrock::HeavyCoreAttachmentTransform(left)
-                        : wrist;
+                const glm::mat4 boneWorld = bedrockActor && item.mainHand && name == "minecraft:heavy_core"
+                                                ? wrist * bedrock::HeavyCoreAttachmentTransform(left)
+                                                : wrist;
                 for (attachable::Part& part : frame.parts) {
                     Layer layer;
                     for (int channel = 0; channel < 4; ++channel)
@@ -1154,13 +1195,17 @@ namespace perlin::entity {
                 layers.push_back(std::move(layer));
             }
         }
-        if (nativePlayerActor && !v.fp && !e.spectator && !shadowOnlyPass && e.Has(flag::SpinAttack)) {
+        if (bedrockActor && !v.fp && !e.spectator && !shadowOnlyPass && e.Has(flag::SpinAttack)) {
             Layer layer;
             layer.texture = "textures/entity/trident_riptide";
             static const auto material = MaterialLibrary::Builtin("entity_alphatest");
             layer.material = material;
             layer.quads = bedrock::RiptideEffect((v.now - v.born) * 20.0);
             layers.push_back(std::move(layer));
+        }
+        if (packPlayer && v.fp) {
+            v.scriptHost = host;
+            return true;
         }
         return !layers.empty();
     }

@@ -3,6 +3,7 @@
 #include "client/systems/actor/EntityMotion.hpp"
 #include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
+#include "client/systems/entity/MinecartCargo.hpp"
 #include <string_view>
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
@@ -119,7 +120,10 @@ namespace perlin::entity {
             e.vehicleType = v.type;
             const ActorLook& look = LookOf(e);
             const ActorLook& vehicle = LookOf(v);
-            const bool nativeRider = nativePlayers && e.isPlayer && look.nativeActions;
+            // The server, not the chosen animations, decides where a Bedrock rider sits.
+            const bool serverSeated = look.nativeActions;
+            const bool playerSeated = serverSeated && e.isPlayer;
+            const bool nativeRider = nativePlayers && playerSeated;
             const float mountYaw = nativePlayers ? v.BodyYaw() : v.yaw;
             const float prevMountYaw = nativePlayers ? v.PrevBodyYaw() : v.prevYaw;
 
@@ -147,25 +151,29 @@ namespace perlin::entity {
                     rider.shulker && vehicle.mount == Mount::Minecart ? 0.1875 : rider.offset;
                 e.pos = v.pos + glm::dvec3(0, height, 0);
                 e.prevPos = v.prevPos + glm::dvec3(0, height, 0);
-            } else if (look.centredOnCarrier && v.isPlayer && !e.riderSeatOffset) {
+            } else if (look.centredOnCarrier && v.isPlayer) {
                 // A player acting as a projectile carrier tracks the centre of
                 // primed TNT at eye level. DrawWorldBlock expects its feet.
                 constexpr double halfHeight = 0.98 / 2.0;
                 const glm::dvec3 offset(0, kPlayerEye - halfHeight, 0);
                 e.pos = v.pos + offset;
                 e.prevPos = v.prevPos + offset;
-            } else if (nativeRider) {
-                e.riderRootYOffset = bedrock::RiderRootYOffset(v.type);
-                e.yaw = e.riderRotation.BodyYaw(mountYaw, e.headYaw, v.hasMobMotion);
-                e.prevYaw = e.riderRotation.BodyYaw(prevMountYaw, e.prevHeadYaw, v.hasMobMotion);
-                if (e.riderSeatOffset) {
-                    e.pos = motion::BedrockPlayerSeat(v.pos, mountYaw, *e.riderSeatOffset);
-                    e.prevPos = motion::BedrockPlayerSeat(v.prevPos, prevMountYaw, *e.riderSeatOffset);
-                }
             } else {
-                e.pos = SeatPosition(v, e.isPlayer, v.pos, mountYaw);
-                e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, prevMountYaw);
-                if (e.hasMobMotion && v.hasMobMotion) {
+                if (nativeRider)
+                    e.riderRootYOffset = bedrock::RiderRootYOffset(v.type);
+                if (serverSeated && e.riderSeatOffset) {
+                    e.pos =
+                        motion::BedrockRiderSeat(v.pos, v.isPlayer, mountYaw, *e.riderSeatOffset, e.isPlayer);
+                    e.prevPos = motion::BedrockRiderSeat(v.prevPos, v.isPlayer, prevMountYaw,
+                                                         *e.riderSeatOffset, e.isPlayer);
+                } else if (!playerSeated) {
+                    e.pos = SeatPosition(v, e.isPlayer, v.pos, mountYaw);
+                    e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, prevMountYaw);
+                }
+                if (playerSeated) {
+                    e.yaw = e.riderRotation.BodyYaw(mountYaw, e.headYaw, v.hasMobMotion);
+                    e.prevYaw = e.riderRotation.BodyYaw(prevMountYaw, e.prevHeadYaw, v.hasMobMotion);
+                } else if (e.hasMobMotion && v.hasMobMotion) {
                     e.bodyYaw = BodyWithinReach(v.bodyYaw, e.headYaw, 85.0f);
                     e.prevBodyYaw = BodyWithinReach(v.prevBodyYaw, e.prevHeadYaw, 85.0f);
                 }
@@ -173,7 +181,7 @@ namespace perlin::entity {
 
             e.flags |= flag::Riding;
             e.onGround = true;
-            if (vehicle.Vehicle() && !nativeRider) {
+            if (vehicle.Vehicle() && !playerSeated) {
                 e.yaw = v.yaw + turn;
                 e.prevYaw = v.prevYaw + turn;
             }
@@ -273,6 +281,8 @@ namespace perlin::entity {
     void EntityRenderer::ResetReplayViews() {
         views.clear();
         dollViews.clear();
+        handView.reset();
+        packHands.reset();
         lastViewFrame = nextViewExpiry = 0;
     }
 
@@ -324,6 +334,8 @@ namespace perlin::entity {
         pendingMeshes.clear();
         views.clear();
         dollViews.clear();
+        handView.reset();
+        packHands.reset();
         looks = {};
         lastViewFrame = nextViewExpiry = 0;
         blockEntityPieces.entries.clear();
@@ -606,6 +618,27 @@ namespace perlin::entity {
         itemRenderer->SetPackEntity(nullptr);
         itemRenderer->SetPackLight(-1, -1);
         drawn++;
+    }
+
+    void EntityRenderer::DrawCargo(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in) {
+        if (look.cargo.empty() || !itemRenderer || v.cachedLayers.empty() ||
+            v.cachedLayers.front().bones.empty())
+            return;
+        ui::HudItem item;
+        item.name = look.cargo;
+        item.count = 1;
+        // The block shakes and tilts with the first bone, the floor of the cart.
+        glm::mat4 cart = glm::translate(glm::mat4(1.0f), glm::vec3(v.pos));
+        cart = glm::rotate(cart, glm::radians(-v.yaw), glm::vec3(0, 1, 0));
+        cart = glm::scale(cart, glm::vec3(1, 1, -1) * v.cachedScale / 16.0f) *
+               v.cachedLayers.front().bones.front();
+        const glm::dvec3 centre = v.pos + glm::dvec3(0.0, 1.0, 0.0);
+        SetPackLightAt(centre, in);
+        itemRenderer->SetPackEntity(e.type.c_str());
+        itemRenderer->DrawWorldBlock(item, cart * CargoCell(look.cargoHeight),
+                                     in.light ? in.light(centre) : glm::vec3(1.0f));
+        itemRenderer->SetPackEntity(nullptr);
+        itemRenderer->SetPackLight(-1, -1);
     }
 
     void EntityRenderer::DrawDroppedItem(const Entity& e, View& v, const FrameIn& in) {
@@ -913,8 +946,10 @@ namespace perlin::entity {
                 DrawDroppedItem(e, v, in);
         } else if (look.model == ActorModel::ExperienceOrb)
             DrawExperienceOrb(e, look, v, in);
-        else
+        else {
             DrawModelEntity(e, look, v, style, delta, in);
+            DrawCargo(e, look, v, in);
+        }
     }
 
     void EntityRenderer::ReportProfile() {

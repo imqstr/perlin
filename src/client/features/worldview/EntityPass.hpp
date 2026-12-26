@@ -114,7 +114,7 @@ namespace perlin::worldview {
         std::vector<SpecialBlock> specialBlocks;
         std::vector<entity::BlockEntityDraw> blockEntityDraws;
         std::vector<int8_t> solidById;
-        bool bedrockParticles = false;
+        bool bedrockParticles = false, bedrockTotem = false;
         std::chrono::steady_clock::time_point dataParticleCheck{};
         double nextRainSound = 0.0;
     };

@@ -186,8 +186,19 @@ namespace perlin::ui {
         services.scrollOffsets = &scrollOffsets;
         services.factoryTemplate = [this](DeferredFactory& factory) {
             BuildReport report;
-            return CompileFactory(library, factory, report);
+            auto compiled = CompileFactory(library, factory, report);
+            if (compiled)
+                KeepModelSizes(library, animations.definitions, *compiled);
+            return compiled;
         };
+        factoryTemplates.Bind(
+            services,
+            [this]() -> UiLibrary& {
+                return library;
+            },
+            [this](Node& node) {
+                KeepModelSizes(library, animations.definitions, node);
+            });
         BindAssetServices(services);
         RegisterHudRenderers(emitter, hudState, services);
         RegisterPlayerPreviews(emitter);
@@ -349,6 +360,7 @@ namespace perlin::ui {
         trees.clear();
         overriddenNamespaces.clear();
         library = UiLibrary{};
+        factoryTemplates.Clear();
         hudState = HudState{};
         current = nullptr;
         dumped.clear();
@@ -390,6 +402,8 @@ namespace perlin::ui {
             BuildReport report;
             const std::string reference = screen.contains('.') ? screen : "chest." + screen;
             contextualTree = BuildTree(library, reference, ChestTitleVariables(title), report, true);
+            if (contextualTree)
+                KeepModelSizes(library, animations.definitions, *contextualTree);
         }
         ResetInteraction();
     }
@@ -434,6 +448,7 @@ namespace perlin::ui {
             roots.push_back(data + "/ui_defaults");
             roots.push_back(vanilla + "/ui");
             library.SetRoots(roots);
+            factoryTemplates.Clear();
             trees.clear();
             problem.clear();
             overriddenNamespaces.clear();

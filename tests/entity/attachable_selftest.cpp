@@ -16,6 +16,7 @@
 #include <limits>
 #include <random>
 #include <bit>
+#include <span>
 
 using namespace perlin;
 
@@ -231,6 +232,104 @@ TEST(Attachable, MountedLayers) {
     items.Clear();
     EXPECT_TRUE(items.HasMounted("test:late"));
     EXPECT_FALSE(items.Has("test:late"));
+}
+
+TEST(Attachable, ItemsOfPacksFollowTheirOwner) {
+    test::TempDirectory pack;
+    ASSERT_TRUE(file::Write(pack.Path() / "attachables/blade.json", R"json({
+        "minecraft:attachable": {"description": {
+            "identifier": "test:swung_blade",
+            "textures": {"default": "blade"},
+            "geometry": {"default": "geometry.blade"},
+            "animations": {"swing": "animation.test.swing"},
+            "scripts": {
+                "initialize": ["v.first = 3;"],
+                "pre_animation": ["c.owning_entity->v.swing > 0 ? {", "v.turn = c.owning_entity->v.swing;", "};",
+                                  "t.seen = q.armor_value_of_test;", "v.seen = t.seen;"],
+                "animate": ["swing"]
+            },
+            "render_controllers": ["controller.render.blade"]
+        }}
+    })json"));
+    attachable::GeometryLibrary geometry;
+    // A thin plate and one of the strips that make its edge, both one pixel of the texture wide.
+    geometry.Load(R"json({"format_version":"1.16.0","minecraft:geometry":[{
+        "description":{"identifier":"geometry.blade","texture_width":16,"texture_height":16},
+        "bones":[{"name":"item","binding":"c.owning_entity->v.swing > 0 ? 'rightitem' : 'leftitem'","cubes":[
+            {"origin":[-8,0,-0.5],"size":[16,16,1],"uv":{"north":{"uv":[0,0],"uv_size":[16,16]},
+                                                         "south":{"uv":[16,0],"uv_size":[-16,16]}}},
+            {"origin":[-8,0,-0.5],"size":[16,1,1],"uv":{"up":{"uv":[0,15.5],"uv_size":[16,0.25]}}},
+            {"origin":[-1,4,-0.5],"size":[2,0.5,1],"uv":[0,0]}
+        ]}]}]})json");
+    attachable::AnimationLibrary animations;
+    animations.LoadAnimations(R"json({"animations":{"animation.test.swing":{"loop":true,
+        "bones":{"item":{"position":["v.first", "v.turn", "v.seen"]}}}}})json");
+    entity::RenderControllers controllers;
+    json::Value doc;
+    std::string error;
+    ASSERT_TRUE(json::Value::Parse(
+        R"json({"render_controllers":{"controller.render.blade":{"textures":["Texture.default"]}}})json", doc,
+        error));
+    entity::ParseRenderControllers(doc, controllers);
+    const entity::RenderResources resources{geometry, animations, controllers};
+    attachable::Attachables items([](const std::string&, Texture&) {
+        return false;
+    });
+    struct Owner : molang::Host {
+        bool Query(const std::string& name, const molang::Args&, molang::Value& out) override {
+            out = molang::Value::Num(7);
+            return name == "armor_value_of_test";
+        }
+    } host;
+    molang::VariableTable variables;
+    variables.SetNumber(molang::Intern("swing"), 5);
+    entity::Entity owner;
+    attachable::ItemState item;
+    item.identifier = "test:swung_blade";
+    item.owner = &owner;
+    item.resources = &resources;
+    item.pose = attachable::ItemPose::Pack;
+    item.ownerHost = &host;
+    item.ownerVariables = &variables;
+    ServerPacks::Instance().AddDirectory(pack.Path().string());
+    const auto frame = items.Evaluate(item, 0);
+    ASSERT_TRUE(frame.valid);
+    ASSERT_EQ(frame.parts.size(), 1);
+    ASSERT_EQ(frame.parts[0].quads.size(), 5) << "a box below one pixel has a top and a bottom";
+    glm::vec3 low(INFINITY);
+    for (const auto& quad : frame.parts[0].quads)
+        for (const auto& point : quad.p)
+            low = glm::min(low, point);
+    EXPECT_NEAR(low.y, 5, 1e-3) << "a block over several lines reads the variables of the owner";
+    EXPECT_NEAR(low.z, 6.5, 1e-3) << "the owner answers what the item does not know";
+    // Else the plate and its edges look like two blades.
+    for (const auto& quad : std::span(frame.parts[0].quads).first(3))
+        for (int i = 0; i < 4; ++i)
+            EXPECT_NEAR(quad.uv[i].x, (quad.p[i].x - low.x) / 16.0f, 1e-3);
+}
+
+TEST(PackScripts, AreAsLongAsTheirAuthorsWantThem) {
+    const auto script = [](const std::vector<std::string>& lines) {
+        std::string text = "[";
+        for (const auto& line : lines)
+            text += (text.size() > 1 ? ",\"" : "\"") + line + "\"";
+        json::Value doc;
+        std::string error;
+        EXPECT_TRUE(json::Value::Parse(text + "]", doc, error)) << error;
+        molang::Scope scope;
+        for (const auto& expression : entity::ParseScript(&doc, "test"))
+            expression->Eval(scope);
+        return scope.variables.Number(molang::Intern("sum"));
+    };
+    EXPECT_EQ(script({"v.sum = 1;", "v.sum == 1 ? {", "v.sum = 4;", "};"}), 4);
+    EXPECT_EQ(script({"v.sum = 1;", "v.sum == 2 ? {", "v.sum = 4;", "};"}), 1);
+    EXPECT_EQ(script({"v.sum = 1;", "v.sum = v.sum +;", "v.sum = v.sum + 1;"}), 2)
+        << "one bad line does not take the others with it";
+    std::vector<std::string> many{"v.sum = 0;"};
+    for (int i = 0; i < 5000; ++i)
+        many.push_back("v.sum = v.sum + 1.0;");
+    EXPECT_EQ(script(many), 5000) << "longer than 64 KiB";
+    EXPECT_TRUE(entity::ParseScript(nullptr, "test").empty());
 }
 
 TEST(Attachable, KnowsAPackThatOnlyCopiesTheGame) {

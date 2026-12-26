@@ -180,6 +180,8 @@ namespace perlin {
                 const int slot = ArmorSlotOf(slotItem.name);
                 if (slot >= 0 && Info(inventory::kArmor0 + slot).Empty())
                     ok = mover.QuickMove(addr, {{inventory::kArmor0 + slot, inventory::kArmor0 + slot}});
+                if (slotItem.name == "minecraft:shield" || slotItem.name == "minecraft:totem_of_undying")
+                    ok = mover.QuickMove(addr, {{inventory::kOffhand, inventory::kOffhand}});
                 if (!ok)
                     ok = mover.QuickMove(addr, addr < inventory::kHotbarCount
                                                    ? std::vector<std::pair<int, int>>{kMainRange}

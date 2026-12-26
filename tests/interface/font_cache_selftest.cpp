@@ -2,6 +2,7 @@
 
 #include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -28,7 +29,7 @@ namespace {
         EXPECT_TRUE(font.DirtySince(initialRevision, x, y, width, height));
         EXPECT_EQ(x, 0);
         EXPECT_EQ(y, font.AtlasHeight() - 8);
-        EXPECT_EQ(width, 16);
+        EXPECT_EQ(width, 17);
         EXPECT_EQ(height, 8);
 
         for (uint32_t codePoint = 0xe002; codePoint <= 0xe0ff; ++codePoint)
@@ -122,21 +123,22 @@ TEST_F(FontCacheTest, IconsKeepTheirPixels) {
     EXPECT_EQ(font.Width(label), font.Width("Player: ") + 62)
         << "stale width after resource pack glyph change";
     const auto icon = font.Get(0xe000);
-    EXPECT_EQ(icon.width, 64) << "private-use icon metrics differ from native scan and build rules";
-    EXPECT_EQ(icon.height, 64);
+    // Drawn like the whole 64-pixel cell at left 0 and top -29, without its blank border.
+    EXPECT_EQ(icon.width, 61) << "private-use icon metrics differ from native scan and build rules";
+    EXPECT_EQ(icon.height, 61);
     EXPECT_EQ(icon.top, -28);
-    EXPECT_EQ(icon.left, 0);
+    EXPECT_EQ(icon.left, 1);
     EXPECT_EQ(icon.advance, 62);
     EXPECT_TRUE(icon.colored);
     const int ax = std::lround(icon.u0 * font.AtlasWidth());
     const int ay = std::lround(icon.v0 * font.AtlasHeight());
-    EXPECT_EQ(std::lround((icon.u1 - icon.u0) * font.AtlasWidth()), 64);
-    EXPECT_EQ(std::lround((icon.v1 - icon.v0) * font.AtlasHeight()), 64);
-    for (int y = 0; y < 64; y++)
-        for (int x = 0; x < 64; x++)
+    EXPECT_EQ(std::lround((icon.u1 - icon.u0) * font.AtlasWidth()), 61);
+    EXPECT_EQ(std::lround((icon.v1 - icon.v0) * font.AtlasHeight()), 61);
+    for (int y = 0; y < 61; y++)
+        for (int x = 0; x < 61; x++)
             for (int c = 0; c < 4; c++)
                 ASSERT_EQ(font.Atlas()[((static_cast<size_t>(ay + y) * font.AtlasWidth()) + ax + x) * 4 + c],
-                          detailed[(static_cast<size_t>(y) * 1024 + x) * 4 + c])
+                          detailed[(static_cast<size_t>(y + 1) * 1024 + x + 1) * 4 + c])
                     << "icon pixel " << x << "," << y;
     EXPECT_EQ(font.Width("§m§0§0"), 0) << "color-code metadata was decoded as an icon";
     font.AddGlyphPage(0xf9, detailed, 1024, 1024);
@@ -182,4 +184,22 @@ TEST_F(FontCacheTest, UnihexFilesAndUnload) {
     EXPECT_EQ(font.Get(0xe000).width, fallbackWidth);
     EXPECT_TRUE(font.LoadUnihexFile(file.string()));
     EXPECT_TRUE(font.HasUnihex());
+}
+
+TEST_F(FontCacheTest, SmallIconsInLargePagesDoNotFillTheAtlas) {
+    // 40 x 20 pixels in cells of 128, as on the pages that servers send.
+    constexpr int side = 2048, cell = side / 16;
+    std::vector<uint8_t> page(static_cast<size_t>(side) * side * 4, 0);
+    for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++)
+            if (x % cell < 40 && y % cell >= 50 && y % cell < 70)
+                std::fill_n(&page[(static_cast<size_t>(y) * side + x) * 4], 4, uint8_t{255});
+    for (uint32_t number = 0xe0; number < 0xe4; number++)
+        font.AddGlyphPage(number, page, side, side);
+    for (uint32_t cp = 0xe000; cp < 0xe400; cp++) {
+        const auto& icon = font.Get(cp);
+        ASSERT_TRUE(icon.colored) << "icon " << cp - 0xe000 << " is drawn as a question mark";
+        ASSERT_EQ(icon.top, -11);
+        ASSERT_EQ(icon.height, 20);
+    }
 }

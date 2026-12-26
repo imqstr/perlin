@@ -141,8 +141,8 @@ namespace perlin::ui {
                         static_cast<size_t>(sheet) * 4);
         dynY0 = ((sheet + (kFixedCellSize - 1)) / kFixedCellSize) * kFixedCellSize;
         dynNext = 0;
-        glyphShelfX = glyphShelfHeight = 0;
-        glyphShelfY = dynLimitY = atlasHeight;
+        shelves.clear();
+        dynLimitY = atlasHeight;
         dyn.clear();
         glyphs.assign(256, Glyph{});
         const int stride = atlasWidth;
@@ -178,8 +178,8 @@ namespace perlin::ui {
     void McFont::ResetDynamicAtlas() {
         dyn.clear();
         dynNext = 0;
-        glyphShelfX = glyphShelfHeight = 0;
-        glyphShelfY = dynLimitY = atlasHeight;
+        shelves.clear();
+        dynLimitY = atlasHeight;
         for (int y = dynY0; y < atlasHeight; y++)
             std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
                         static_cast<size_t>(atlasWidth) * 4);
@@ -332,8 +332,8 @@ namespace perlin::ui {
             // Reusing the same source resets allocation without clearing existing pixels.
             dyn.clear();
             dynNext = 0;
-            glyphShelfX = glyphShelfHeight = 0;
-            glyphShelfY = dynLimitY = atlasHeight;
+            shelves.clear();
+            dynLimitY = atlasHeight;
             version++;
             return true;
         }
@@ -483,19 +483,23 @@ namespace perlin::ui {
     bool McFont::ReserveGlyphCell(int w, int h, int& x, int& y) const {
         if (w > atlasWidth || w <= 0 || h <= 0)
             return false;
-        if (glyphShelfX + w > atlasWidth || h > glyphShelfHeight) {
-            const int perRow = atlasWidth / kFixedCellSize;
-            const int usedBottom = dynY0 + ((dynNext + perRow - 1) / perRow) * kFixedCellSize;
-            if (dynLimitY - h < usedBottom)
+        Shelf* best = nullptr;
+        for (Shelf& shelf : shelves)
+            if (shelf.x + w <= atlasWidth && shelf.height >= h && (!best || shelf.height < best->height))
+                best = &shelf;
+        const int perRow = atlasWidth / kFixedCellSize;
+        const int usedBottom = dynY0 + ((dynNext + perRow - 1) / perRow) * kFixedCellSize;
+        const bool room = dynLimitY - h >= usedBottom;
+        // A much taller shelf is kept for taller glyphs as long as a new one fits.
+        if (!best || (room && best->height > h + h / 4 + 2)) {
+            if (!room)
                 return false;
-            glyphShelfY = dynLimitY - h;
-            dynLimitY = glyphShelfY;
-            glyphShelfX = 0;
-            glyphShelfHeight = h;
+            dynLimitY -= h;
+            best = &shelves.emplace_back(Shelf{0, dynLimitY, h});
         }
-        x = glyphShelfX;
-        y = glyphShelfY;
-        glyphShelfX += w;
+        x = best->x;
+        y = best->y;
+        best->x += w;
         return true;
     }
 
@@ -506,39 +510,52 @@ namespace perlin::ui {
         const GlyphPage& gp = page->second;
         const int cellW = gp.width / 16, cellH = gp.height / 16;
         const int sx0 = static_cast<int>(cp & 15) * cellW, sy0 = static_cast<int>((cp >> 4) & 15) * cellH;
-        int first = cellW, last = -1;
+        int first = cellW, last = -1, top = cellH, bottom = -1;
         for (int y = 0; y < cellH; y++)
             for (int x = 0; x < cellW; x++)
                 if (gp.rgba[(static_cast<size_t>(sy0 + y) * gp.width + sx0 + x) * 4 + 3] != 0) {
                     first = std::min(first, x);
                     last = std::max(last, x);
+                    top = std::min(top, y);
+                    bottom = y;
                 }
         if (last < first)
             return nullptr;
-        int cx = 0, cy = 0;
-        if (!ReserveGlyphCell(cellW, cellH, cx, cy))
-            return nullptr;
-
-        for (int y = 0; y < cellH; y++)
-            std::memcpy(&atlas[(static_cast<size_t>(cy + y) * atlasWidth + cx) * 4],
-                        &gp.rgba[(static_cast<size_t>(sy0 + y) * gp.width + sx0) * 4],
-                        static_cast<size_t>(cellW) * 4);
-        Glyph g;
 
         const bool nativeSize = cp >= 0xe000 && cp <= 0xf8ff;
+        // Icons are small in cells of up to 256 pixels. Whole cells would fill the atlas after a few.
+        const int inkX = nativeSize ? first : 0, inkY = nativeSize ? top : 0;
+        const int inkW = nativeSize ? last - first + 1 : cellW, inkH = nativeSize ? bottom - top + 1 : cellH;
+        int cx = 0, cy = 0;
+        // A blank column and row keep the neighbours out of multisampled edges.
+        const int gap = nativeSize ? 1 : 0;
+        if (!ReserveGlyphCell(inkW + gap, inkH + gap, cx, cy))
+            return nullptr;
+        cy += gap;
+
+        for (int y = 0; y < inkH; y++)
+            std::memcpy(&atlas[(static_cast<size_t>(cy + y) * atlasWidth + cx) * 4],
+                        &gp.rgba[(static_cast<size_t>(sy0 + inkY + y) * gp.width + sx0 + inkX) * 4],
+                        static_cast<size_t>(inkW) * 4);
+        Glyph g;
+
         const float unit = nativeSize ? 1.0f : 8.0f / static_cast<float>(cellW);
-        g.width = nativeSize ? static_cast<float>(cellW) : 8.0f;
-        g.height = g.width;
+        // A cell is drawn as a square whatever its shape on the page.
+        const float unitY = nativeSize ? static_cast<float>(cellW) / static_cast<float>(cellH) : 1.0f;
+        g.width = nativeSize ? static_cast<float>(inkW) : 8.0f;
+        g.height = nativeSize ? static_cast<float>(inkH) * unitY : 8.0f;
         g.advance = static_cast<float>(last - first + 1) * unit + 1.0f;
-        g.left = static_cast<float>(1 - first) * unit;
-        g.top = nativeSize ? (8.0f - g.height) * 0.5f : 0.0f;
+        g.left = static_cast<float>(1 + inkX - first) * unit;
+        // The middle of an icon is one pixel above the middle of the letters.
+        g.top =
+            nativeSize ? (6.0f - static_cast<float>(cellW)) * 0.5f + static_cast<float>(inkY) * unitY : 0.0f;
         g.colored = nativeSize;
         g.cell = kCell;
         g.u0 = static_cast<float>(cx) / static_cast<float>(atlasWidth);
         g.v0 = static_cast<float>(cy) / static_cast<float>(atlasHeight);
-        g.u1 = static_cast<float>(cx + cellW) / static_cast<float>(atlasWidth);
-        g.v1 = static_cast<float>(cy + cellH) / static_cast<float>(atlasHeight);
-        Touch(cx, cy, cellW, cellH);
+        g.u1 = static_cast<float>(cx + inkW) / static_cast<float>(atlasWidth);
+        g.v1 = static_cast<float>(cy + inkH) / static_cast<float>(atlasHeight);
+        Touch(cx, cy, inkW, inkH);
         return &dyn.emplace(cp, g).first->second;
     }
 

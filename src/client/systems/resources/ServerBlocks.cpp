@@ -149,6 +149,12 @@ namespace perlin {
         return true;
     }
 
+    bool ServerBlocks::ItemHasTag(const std::string& name, const std::string& tag) const {
+        std::lock_guard lock(mutex);
+        const auto it = items.find(name);
+        return it != items.end() && std::ranges::contains(it->second.tags, tag);
+    }
+
     items::ItemDefinition ServerBlocks::ItemRules(const std::string& name) const {
         if (str::StripNamespace(name).contains(':')) {
             std::lock_guard lock(mutex);

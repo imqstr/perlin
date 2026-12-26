@@ -49,6 +49,8 @@ namespace perlin {
         std::string icon;
         std::string blockIcon;
         std::string displayName;
+        std::vector<std::string> tags;
+        bool throwSwingsArm = false;
     };
 
     class ServerBlocks {
@@ -83,6 +85,7 @@ namespace perlin {
         void SetItem(CustomItemDef item);
         bool Item(const std::string& name, CustomItemDef& out) const;
         items::ItemDefinition ItemRules(const std::string& name) const;
+        bool ItemHasTag(const std::string& name, const std::string& tag) const;
         void ClearItems();
 
     private:

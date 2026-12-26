@@ -838,6 +838,33 @@ namespace perlin::attachable {
             }
     }
 
+    void GeometryLibrary::Attach(const std::string& id, const std::string& bone, const std::string& parent) {
+        const auto it = geometries.find(id);
+        if (it == geometries.end())
+            return;
+        const auto child = std::ranges::find(it->second.bones, bone, &Bone::name);
+        if (child == it->second.bones.end() || !child->parentName.empty())
+            return;
+        child->parentName = parent;
+        LinkBones(it->second);
+    }
+
+    void GeometryLibrary::TurnBoxes(const std::string& id, const std::string& bone,
+                                    const glm::vec3& degrees) {
+        const auto it = geometries.find(id);
+        if (it == geometries.end())
+            return;
+        const auto found = std::ranges::find(it->second.bones, bone, &Bone::name);
+        if (found == it->second.bones.end())
+            return;
+        for (Cube& cube : found->cubes)
+            if (!cube.hasRotation) {
+                cube.pivot = found->pivot;
+                cube.rotation = degrees;
+                cube.hasRotation = true;
+            }
+    }
+
     namespace {
         glm::mat4 LocalBoneMatrix(const Bone& bone, const BoneXform& pose) {
             const glm::vec3 angles = bone.rotation + pose.rotation;

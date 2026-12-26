@@ -13,6 +13,11 @@
 #include "client/ui/HudRenderers.hpp"
 #include "client/systems/resources/AssetJobs.hpp"
 #include "client/ui/GuiViewport.hpp"
+#include "client/systems/resources/TextureLoader.hpp"
+#include "util/Resources.hpp"
+#include <random>
+#include "client/systems/hand/ScreenAnimation.hpp"
+#include "client/systems/hud/EffectData.hpp"
 #include "util/Clock.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/sprites/ClientBadge.hpp"
@@ -78,22 +83,6 @@ namespace perlin::screen {
             return style == ui::HudStyle::Java ? javaParts : bedrockParts;
         }
 
-        void PreviewScreenAnimation(ui::HudState& s) {
-            const char* anim = PERLIN_ENV("PERLIN_PREVIEW_SCREENANIM");
-            if (!anim)
-                return;
-            const double t =
-                std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
-                              .count(),
-                          2.5) /
-                2.0;
-            if (t >= 1.0)
-                return;
-            s.screenAnimation =
-                std::string(anim) == "totem" ? session::ScreenAnimation::kTotem : std::atoi(anim);
-            s.screenAnimationT = static_cast<float>(t);
-        }
-
         void PreviewTabList(ui::UiAssets& assets, ui::HudState& s) {
             const char* tab = PERLIN_ENV("PERLIN_PREVIEW_TAB");
             if (!tab)
@@ -151,7 +140,8 @@ namespace perlin::screen {
           replayHidesHud(std::move(d.replayHidesHud)), renderer(d.renderer), levelRenderer(d.levelRenderer),
           entityRenderer(d.entityRenderer), dollSelf(d.dollSelf), screens(d.screens), replayCtl(d.replayCtl),
           drawModTint(std::move(d.drawModTint)), drawModGfx(std::move(d.drawModGfx)),
-          describeOwnPlayer(std::move(d.describeOwnPlayer)), aimHit(d.aimHit) {}
+          describeOwnPlayer(std::move(d.describeOwnPlayer)), aimHit(d.aimHit),
+          drawActivatedItem(std::move(d.drawActivatedItem)) {}
 
     void HudScreen::FillHudChat(ui::HudState& s) {
         ui::ChatLog::Layout layout = ui::ChatLayoutFor(options.chat);
@@ -179,7 +169,6 @@ namespace perlin::screen {
         s.xpLevel = 7;
         FillHudInventory(s, nullptr);
         s.burning = PERLIN_ENV("PERLIN_PREVIEW_FIRE") != nullptr;
-        PreviewScreenAnimation(s);
         PreviewTabList(uiAssets, s);
         if (const char* n = PERLIN_ENV("PERLIN_PREVIEW_ITEMNAME")) {
             s.itemName = n;
@@ -213,22 +202,6 @@ namespace perlin::screen {
         s.effects.clear();
         for (const auto& e : live.Player().EffectsAt(live.Movement().LastAuthTick()))
             s.effects.push_back({e.id, e.amplifier, e.ticks, e.ambient});
-    }
-
-    void HudScreen::FillHudScreenAnimation(ui::HudState& s, GameSession& live) {
-        if (auto next = live.World().TakeScreenAnimation(); next.effect >= 0)
-            screenAnimation = next;
-        if (screenAnimation.effect < 0)
-            return;
-        const float t =
-            std::chrono::duration<float>(std::chrono::steady_clock::now() - screenAnimation.started).count() /
-            2.0f;
-        if (t >= 1.0f) {
-            screenAnimation = {};
-            return;
-        }
-        s.screenAnimation = screenAnimation.effect;
-        s.screenAnimationT = t;
     }
 
     void HudScreen::FillHudInventory(ui::HudState& s, GameSession* live) {
@@ -410,12 +383,8 @@ namespace perlin::screen {
 
     void HudScreen::FillHudState(ui::HudState& s, GameSession* live, bool preview) {
         s.style = live ? live->Rules().hud : ui::HudStyle::Bedrock;
-        s.screenAnimation = -1;
-        s.screenAnimationT = 0;
         s.javaAttackIndicator = -1;
         s.javaHotbarAttack = -1;
-        if (!live)
-            screenAnimation = {};
         applyModSlotOverlays(s);
         s.visible = options.showHud && (live || preview) && !(replayHidesHud()) && !form.IsOpen() &&
                     !inventory.IsOpen() && !worldCovered(); // the emote wheel shows the HUD, as chat does
@@ -463,9 +432,6 @@ namespace perlin::screen {
             }
             s.javaAttackIndicator = ui::AttackIndicator(strength, slowAttack, living);
         }
-        FillHudScreenAnimation(s, *live);
-        if (worldCovered())
-            s.screenAnimation = -1;
         FillHudInventory(s, live);
         FillHudLocator(s, *live);
         FillHudTabList(s, *live);
@@ -825,6 +791,100 @@ namespace perlin::screen {
         }
     }
 
+    void HudScreen::TakeScreenAnimation(GameSession* live) {
+        session::ScreenAnimation next;
+        if (live)
+            next = live->World().TakeScreenAnimation();
+        else if (const char* preview = PERLIN_ENV("PERLIN_PREVIEW_SCREENANIM"); !preview)
+            screenAnimation = {};
+        else if (screenAnimation.effect < 0)
+            next = {std::string_view(preview) == "totem" ? session::ScreenAnimation::kTotem
+                                                         : std::atoi(preview),
+                    Clock::now()};
+        if (next.effect < 0)
+            return;
+        screenAnimation = next;
+        static constexpr const char* kTotemName = "minecraft:totem_of_undying";
+        const Equipment& equipment = player.Equipped();
+        const ui::HudItem& held = equipment.hotbar[static_cast<size_t>(equipment.selected)];
+        activation.item = held.name == kTotemName ? held
+                          : equipment.offhand.name == kTotemName
+                              ? equipment.offhand
+                              : ui::HudItem{.name = kTotemName, .count = 1};
+        static thread_local std::mt19937 rng{std::random_device{}()};
+        std::uniform_real_distribution<float> random(-1.0f, 1.0f);
+        activation.drift.x = random(rng);
+        activation.drift.y = random(rng);
+    }
+
+    uint32_t HudScreen::ActivationIcon(int effect) {
+        if (activationIcon.effect == effect && activationIcon.assets == uiAssets.Generation())
+            return activationIcon.texture;
+        if (activationIcon.texture)
+            renderer->UiDestroyTexture(activationIcon.texture);
+        activationIcon = {effect, uiAssets.Generation(), 0};
+        Texture icon;
+        ui::EffectInfo info;
+        const auto effectIcon = [&] {
+            if (!ui::GetEffectInfo(effect, info))
+                return false;
+            const std::string name = info.texture, extracted = "effect_" + name + ".png";
+            std::string bytes;
+            return uiAssets.PackImage("textures/ui/" + name + "_effect", icon) ||
+                   (resources::Read(extracted, bytes) &&
+                    LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(),
+                                      icon));
+        };
+        const bool found = effect == session::ScreenAnimation::kTotem
+                               ? uiAssets.ItemIcon("minecraft:totem_of_undying;0", icon)
+                               : effectIcon();
+        if (found && icon.width > 0 && icon.height > 0)
+            activationIcon.texture =
+                renderer->UiCreateTexture(icon.width, icon.height, icon.pixels.data(), false);
+        return activationIcon.texture;
+    }
+
+    void HudScreen::DrawScreenAnimation(GameSession* live, int fbW, int fbH) {
+        TakeScreenAnimation(live);
+        if (screenAnimation.effect < 0)
+            return;
+        const float t = std::chrono::duration<float>(Clock::now() - screenAnimation.started).count() /
+                        ui::kScreenAnimationSeconds;
+        if (t >= 1.0f) {
+            screenAnimation = {};
+            return;
+        }
+        if (!renderer || !options.showHud || worldCovered() || replayHidesHud())
+            return;
+        if (!ui::FlatScreenAnimation(screenAnimation.effect == session::ScreenAnimation::kTotem,
+                                     options.bedrockAnimations)) {
+            const auto gui = ui::OverlayViewport(*hud, fbW, fbH);
+            drawActivatedItem(activation.item,
+                              glm::scale(glm::mat4(1.0f), glm::vec3(static_cast<float>(gui.scale))) *
+                                  ui::JavaActivationPose(t, gui.w, gui.h, activation.drift));
+            return;
+        }
+        const auto pose = ui::BedrockActivation(t, static_cast<float>(fbW), static_cast<float>(fbH));
+        const uint32_t texture = pose.light > 0.0f ? ActivationIcon(screenAnimation.effect) : 0;
+        if (!texture)
+            return;
+        const uint32_t color = PackColor(pose.light, pose.light, pose.light);
+        constexpr glm::vec2 uv[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+        UiVertex corners[4];
+        for (size_t i = 0; i < 4; i++)
+            corners[i] = {pose.corners[i].x, pose.corners[i].y, 0, color, uv[i].x, uv[i].y};
+        UiDraw draw;
+        draw.mesh = renderer->UiCreateFrameQuadMesh(corners, 4, nullptr);
+        if (!draw.mesh)
+            return;
+        draw.texture = texture;
+        draw.premultiplied = false;
+        draw.blend = 1;
+        draw.alphaCutoff = 0.1f;
+        renderer->UiSubmit(UiLayer::Gui, draw);
+        renderer->UiDestroyMesh(draw.mesh);
+    }
+
     void HudScreen::Present(FrameContext& f, int fbW, int fbH) {
         auto& live = f.live;
         lastGuiW = ui::OverlayViewport(*hud, fbW, fbH).w;
@@ -836,6 +896,7 @@ namespace perlin::screen {
         drawModGfx(fbW, fbH, true);
         if (live)
             DrawJavaMap(*live, fbW, fbH);
+        DrawScreenAnimation(live, fbW, fbH);
         hud->Render();
         drawModGfx(fbW, fbH, false);
         DrawPackPlayer(f, fbW, fbH);

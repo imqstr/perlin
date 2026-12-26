@@ -443,6 +443,48 @@ namespace perlin::entity {
             return d.model == BlockEntityModel::ShulkerBox ? FaceTurn(d.face, base + 0.5f) * place : place;
         }
 
+        // A box with the texture layout of the game, in a space where y points down.
+        void EmitBox(BlockEntityPiece& piece, const glm::mat4& m, const SkullBox& b, float extraGrow,
+                     const glm::vec3& tint, const glm::vec2& sheet, bool packLit, bool bedrock) {
+            const float g = b.grow + extraGrow;
+            float x0 = b.x - g, x1 = b.x + b.w + g;
+            const float y0 = b.y - g, y1 = b.y + b.h + g, z0 = b.z - g, z1 = b.z + b.d + g;
+            if (b.mirror)
+                std::swap(x0, x1);
+            const auto P = [&](float x, float y, float z) {
+                return glm::vec3(m * glm::vec4(x, y, z, 1.0f));
+            };
+            const glm::vec3 centre = P((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
+            const float u = b.u, v = b.v, w = b.w, h = b.h, dd = b.d;
+            const auto face = [&](glm::vec3 tl, glm::vec3 tr, glm::vec3 br, glm::vec3 bl, float fu, float fv,
+                                  float fw, float fh, float shade) {
+                shade = ModelFaceLight(bedrock, shade, tl, tr, bl, centre);
+                if (bedrock) {
+                    const float du = std::copysign(attachable::kBoxInset, fw),
+                                dv = std::copysign(attachable::kBoxInset, fh);
+                    fu += du;
+                    fw -= 2 * du;
+                    fv += dv;
+                    fh -= 2 * dv;
+                }
+                const float uu0 = fu / sheet.x, vv0 = fv / sheet.y, uu1 = (fu + fw) / sheet.x,
+                            vv1 = (fv + fh) / sheet.y;
+                AddQuad(piece, tl, tr, br, bl, uu0, vv0, uu1, vv1,
+                        {.tint = tint, .face = packLit ? 1.0f : shade});
+            };
+            face(P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0), u + dd, v + dd, w, h, 0.8f);
+            // Both sides of a flat box show the same picture.
+            if (dd == 0.0f)
+                return;
+            face(P(x0, y0, z1), P(x0, y0, z0), P(x0, y1, z0), P(x0, y1, z1), u, v + dd, dd, h, 0.6f);
+            face(P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), u + dd + w, v + dd, dd, h, 0.6f);
+            face(P(x1, y0, z1), P(x0, y0, z1), P(x0, y1, z1), P(x1, y1, z1), u + 2 * dd + w, v + dd, w, h,
+                 0.8f);
+            face(P(x0, y0, z1), P(x1, y0, z1), P(x1, y0, z0), P(x0, y0, z0), u + dd, v, w, dd, 1.0f);
+            face(P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1), u + dd + w, bedrock ? v + dd : v,
+                 w, bedrock ? -dd : dd, 0.5f);
+        }
+
         void EmitModel(std::vector<BlockEntityPiece>& pieces, const BlockEntityDraw& d, const Placement& at,
                        bool packLit, bool bedrock, double worldTicks) {
             const glm::vec3& base = at.base;
@@ -460,42 +502,8 @@ namespace perlin::entity {
                 motion = LidMotion(def, d);
             const auto emitBox = [&](BlockEntityPiece& piece, const SkullBox& b, float extraGrow,
                                      const glm::vec3& tint) {
-                const glm::mat4 m = place * SkullPartMatrix(def, b.part, motion);
-                const float g = b.grow + extraGrow;
-                float x0 = b.x - g, x1 = b.x + b.w + g;
-                const float y0 = b.y - g, y1 = b.y + b.h + g, z0 = b.z - g, z1 = b.z + b.d + g;
-                if (b.mirror)
-                    std::swap(x0, x1);
-                const auto P = [&](float x, float y, float z) {
-                    return glm::vec3(m * glm::vec4(x, y, z, 1.0f));
-                };
-                const glm::vec3 centre = P((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
-                const float u = b.u, v = b.v, w = b.w, h = b.h, dd = b.d;
-                const auto face = [&](glm::vec3 tl, glm::vec3 tr, glm::vec3 br, glm::vec3 bl, float fu,
-                                      float fv, float fw, float fh, float shade) {
-                    shade = ModelFaceLight(bedrock, shade, tl, tr, bl, centre);
-                    if (bedrock) {
-                        const float du = std::copysign(attachable::kBoxInset, fw),
-                                    dv = std::copysign(attachable::kBoxInset, fh);
-                        fu += du;
-                        fw -= 2 * du;
-                        fv += dv;
-                        fh -= 2 * dv;
-                    }
-                    const float uu0 = fu / def.texW, vv0 = fv / def.texH, uu1 = (fu + fw) / def.texW,
-                                vv1 = (fv + fh) / def.texH;
-                    AddQuad(piece, tl, tr, br, bl, uu0, vv0, uu1, vv1,
-                            {.tint = tint, .face = packLit ? 1.0f : shade});
-                };
-                face(P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0), u + dd, v + dd, w, h, 0.8f);
-                face(P(x0, y0, z1), P(x0, y0, z0), P(x0, y1, z0), P(x0, y1, z1), u, v + dd, dd, h, 0.6f);
-                face(P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), u + dd + w, v + dd, dd, h,
-                     0.6f);
-                face(P(x1, y0, z1), P(x0, y0, z1), P(x0, y1, z1), P(x1, y1, z1), u + 2 * dd + w, v + dd, w, h,
-                     0.8f);
-                face(P(x0, y0, z1), P(x1, y0, z1), P(x1, y0, z0), P(x0, y0, z0), u + dd, v, w, dd, 1.0f);
-                face(P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1), u + dd + w,
-                     bedrock ? v + dd : v, w, bedrock ? -dd : dd, 0.5f);
+                EmitBox(piece, place * SkullPartMatrix(def, b.part, motion), b, extraGrow, tint,
+                        {def.texW, def.texH}, packLit, bedrock);
             };
             const auto dyeTint = [](int dye) {
                 const uint32_t rgb = DyeColorRgb(dye);
@@ -546,6 +554,43 @@ namespace perlin::entity {
             }
         }
 
+        void EmitSignBoard(BlockEntityPiece& piece, const BlockEntityDraw& d, const Placement& at,
+                           bool packLit, bool bedrock) {
+            piece.texture = d.signTexture;
+            piece.block = d.hanging ? "minecraft:oak_hanging_sign" : "minecraft:oak_sign";
+            glm::mat4 turn(1.0f);
+            turn[0] = {at.cs, 0, at.sn, 0};
+            turn[2] = {-at.sn, 0, at.cs, 0};
+            const glm::vec3 joint = d.hanging ? glm::vec3(0, 10, 0)
+                                    : d.wall  ? glm::vec3(0, 3, -7)
+                                              : glm::vec3(0, 8, 0);
+            const float size = d.hanging ? 1.0f : 2.0f / 3.0f;
+            glm::mat4 place = glm::translate(glm::mat4(1.0f), at.base + glm::vec3(0.5f, 0, 0.5f)) * turn;
+            place = glm::scale(place, glm::vec3(1.0f / 16.0f));
+            place = glm::scale(glm::translate(place, joint), glm::vec3(size, -size, -size));
+            const auto box = [&](const SkullBox& b, const glm::mat4& m) {
+                EmitBox(piece, m, b, 0.0f, glm::vec3(1.0f), {64, 32}, packLit, bedrock);
+            };
+            if (!d.hanging) {
+                box({0, -12, -14, -1, 24, 12, 2, 0, 0, 0, false}, place);
+                if (!d.wall)
+                    box({0, -1, -2, -1, 2, 14, 2, 0, 14, 0, false}, place);
+                return;
+            }
+            box({0, -7, 0, -1, 14, 10, 2, 0, 12, 0, false}, place);
+            if (d.wall)
+                box({0, -8, -6, -2, 16, 2, 4, 0, 0, 0, false}, place);
+            if (d.chainsMeet) {
+                box({0, -6, -6, 0, 12, 6, 0, 14, 6, 0, false}, place);
+                return;
+            }
+            for (const float x : {-5.0f, 5.0f})
+                for (const bool other : {false, true})
+                    box({0, -1.5f, 0, 0, 3, 6, 0, other ? 6.0f : 0.0f, 6, 0, false},
+                        glm::rotate(glm::translate(place, glm::vec3(x, -6, 0)),
+                                    (other ? 45.0f : -45.0f) * kDeg, glm::vec3(0, 1, 0)));
+        }
+
         // False when the letters change by themselves.
         bool EmitSignText(BlockEntityPiece& piece, const BlockEntityDraw& d, const Placement& at,
                           ui::McFont& font) {
@@ -557,21 +602,21 @@ namespace perlin::entity {
             float centerY, frontZ, backZ;
             float scale, maxWidth, lineHeight;
             if (d.hanging) {
-                centerY = 7.0f / 16.0f;
+                centerY = 4.88f / 16.0f;
                 frontZ = 9.0f / 16.0f + 0.002f;
                 backZ = 7.0f / 16.0f - 0.002f;
                 scale = 0.0140625f;
                 maxWidth = 60.0f;
                 lineHeight = 9.0f;
             } else if (d.wall) {
-                centerY = 8.5f / 16.0f;
-                frontZ = 1.5f / 16.0f + 0.002f;
+                centerY = 8.3333f / 16.0f;
+                frontZ = 1.6667f / 16.0f + 0.002f;
                 backZ = -1.0f;
                 scale = 0.0104167f;
                 maxWidth = 90.0f;
                 lineHeight = 10.0f;
             } else {
-                centerY = 13.0f / 16.0f;
+                centerY = 13.3333f / 16.0f;
                 frontZ = 8.6667f / 16.0f + 0.002f;
                 backZ = 7.3333f / 16.0f - 0.002f;
                 scale = 0.0104167f;
@@ -665,7 +710,10 @@ namespace perlin::entity {
                 EmitDecoratedPot(pieces, d, at.base, scene.packLit, scene.bedrockStyle);
                 return true;
             case BlockEntityDraw::Kind::Sign:
-                return EmitSignText(pieces.emplace_back(), d, at, *scene.font);
+                if (!d.signTexture.empty())
+                    EmitSignBoard(pieces.emplace_back(), d, at, scene.packLit, scene.bedrockStyle);
+                return !scene.font || (d.front.empty() && d.back.empty()) ||
+                       EmitSignText(pieces.emplace_back(), d, at, *scene.font);
             }
             return true;
         }
@@ -788,12 +836,15 @@ namespace perlin::entity {
         for (const BlockEntityDraw& d : draws) {
             const bool sign = d.kind == BlockEntityDraw::Kind::Sign;
             const glm::dvec3 centre = d.origin + glm::dvec3(0.5, 0.5, 0.5);
-            if (!BlockEntityInRange(d.kind, d.origin, scene.camera))
+            const bool board = sign && !d.signTexture.empty();
+            const bool text = sign && !(d.front.empty() && d.back.empty()) && scene.signTextAvailable &&
+                              scene.font && BlockEntityInRange(d.kind, d.origin, scene.camera);
+            if (!BlockEntityInRange(board ? BlockEntityDraw::Kind::Model : d.kind, d.origin, scene.camera))
                 continue;
             BlockEntityPieces::Entry& entry = pieces.entries[d.origin];
             kept += entry.frame != pieces.frame;
             entry.frame = pieces.frame;
-            if (sign && ((d.front.empty() && d.back.empty()) || !scene.signTextAvailable || !scene.font))
+            if (sign && !text && !board)
                 continue;
             if (scene.frustum &&
                 !scene.frustum->Visible(
@@ -820,7 +871,9 @@ namespace perlin::entity {
                 }
             }
             for (const BlockEntityPiece& piece : entry.pieces) {
-                if (sign || d.kind == BlockEntityDraw::Kind::Bed) {
+                if (piece.texture.empty()) {
+                    if (sign && !text)
+                        continue;
                     MeshBatch& batch = sign ? out.text : out.beds[std::clamp(d.color, 0, 15)];
                     Append(batch, piece, light);
                     sync(batch);

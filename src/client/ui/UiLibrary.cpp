@@ -4,12 +4,52 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 namespace perlin::ui {
     namespace {
+        namespace fs = std::filesystem;
+
+        bool AnyUiFile(const std::vector<std::string>& roots, const auto& matches) {
+            for (const auto& root : roots) {
+                std::error_code ec;
+                if (!fs::is_directory(root, ec))
+                    continue;
+                for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+                    if (!it->is_regular_file(ec) || it->path().extension() != ".json")
+                        continue;
+                    std::ifstream in(it->path(), std::ios::binary);
+                    if (matches(std::string{std::istreambuf_iterator<char>(in),
+                                            std::istreambuf_iterator<char>()}))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        bool HasMember(std::string_view text, std::string_view key, std::string_view value) {
+            constexpr std::string_view kSpace = " \t\r\n";
+            for (size_t at = text.find(key); at != std::string_view::npos; at = text.find(key, at + 1)) {
+                at = text.find_first_not_of(kSpace, at + key.size());
+                if (at == std::string_view::npos)
+                    break;
+                if (text[at] != ':')
+                    continue;
+                at = text.find_first_not_of(kSpace, at + 1);
+                if (at == std::string_view::npos)
+                    break;
+                if (text.substr(at).starts_with(value))
+                    return true;
+            }
+            return false;
+        }
+
         bool ReadFormatColor(const json::Value& value, uint32_t& rgb) {
             if (!value.IsArray() || value.ArrayOrEmpty().size() < 3)
                 return false;
@@ -56,10 +96,40 @@ namespace perlin::ui {
         SetGlobalsObserver(ApplyFormatColors);
     }
 
-    void UiLibrary::PreservePackHud(bool preserve) {
-        SetDefinitionFilter([preserve](std::string_view ns, std::string_view file, std::string_view name) {
-            return !preserve || ns != "hud" || file != "_perlin_java.json" || name != "hud_title_text";
+    bool DefinesTitleText(const std::vector<std::string>& roots) {
+        return AnyUiFile(roots, [](const std::string& text) {
+            static constexpr std::string_view kKey = "\"hud_title_text";
+            for (size_t at = text.find(kKey); at != std::string::npos; at = text.find(kKey, at + 1)) {
+                const size_t next = at + kKey.size();
+                if (next >= text.size() || (text[next] != '"' && text[next] != '@'))
+                    continue;
+                size_t colon = text.find('"', next);
+                if (colon == std::string::npos)
+                    break;
+                colon = text.find_first_not_of(" \t\r\n", colon + 1);
+                if (colon != std::string::npos && text[colon] == ':')
+                    return true;
+            }
+            return false;
         });
+    }
+
+    bool DrawsBesideTheHotbar(const std::vector<std::string>& roots) {
+        return AnyUiFile(roots, [](const std::string& text) {
+            return text.find("\"textures/ui/hotbar_") != std::string::npos ||
+                   (HasMember(text, "\"namespace\"", "\"hud\"") &&
+                    HasMember(text, "\"anchor_from\"", "\"bottom_middle\""));
+        });
+    }
+
+    void UiLibrary::PreservePackHud(bool title, bool hotbar) {
+        SetDefinitionFilter(
+            [title, hotbar](std::string_view ns, std::string_view file, std::string_view name) {
+                if (ns != "hud" || file != "_perlin_java.json")
+                    return true;
+                return !(title && name == "hud_title_text") &&
+                       !(hotbar && name == "centered_gui_elements_at_bottom_middle");
+            });
     }
 
     void UiLibrary::DeferFormatColors() {

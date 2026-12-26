@@ -158,6 +158,8 @@ namespace perlin::session {
         std::string molang;
         std::optional<java::ParticleBurst> javaBurst;
         std::optional<uint32_t> javaCriticalTarget;
+        // The entity that was saved by a totem.
+        std::optional<uint64_t> totemTarget;
         std::optional<particle::BlockExplosion> explosion;
     };
 

@@ -697,6 +697,14 @@ namespace perlin::ui {
                     const draw::Shift& sh = d.rendered.shifts[static_cast<size_t>(b.shift)];
                     if (sh.id == "pano") {
                         draw.model[12] = std::round(draw::PanoOffset(d.rendered.panoSpan, seconds) * s);
+                    } else if (sh.id == "pointer") {
+                        float dx = mx - sh.x, dy = my - sh.y;
+                        if (const auto& limits = sh.limits) {
+                            dx = std::clamp(dx, (*limits)[0], (*limits)[2]);
+                            dy = std::clamp(dy, (*limits)[1], (*limits)[3]);
+                        }
+                        draw.model[12] = std::round(dx * s);
+                        draw.model[13] = std::round(dy * s);
                     } else if (const auto it = moves.find(sh.id); it != moves.end()) {
                         draw.model[12] = std::round((it->second.first - sh.x) * s);
                         draw.model[13] = std::round((it->second.second - sh.y) * s);

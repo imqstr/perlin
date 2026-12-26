@@ -25,6 +25,7 @@
 #include "client/ui/SceneKit.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/ui/TextEdit.hpp"
+#include "client/ui/UiAnimation.hpp"
 #include "client/ui/AssetServices.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "util/Paths.hpp"
@@ -434,8 +435,18 @@ namespace perlin::ui {
             auto node = CompileFactory(library, factory, report);
             for (const auto& missing : report.missingControls)
                 Log("form", "missing control {}", missing);
+            if (node)
+                KeepModelSizes(library, animCache, *node);
             return node;
         };
+        factoryTemplates.Bind(
+            services,
+            [this]() -> UiLibrary& {
+                return library;
+            },
+            [this](Node& node) {
+                KeepModelSizes(library, animCache, node);
+            });
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
             std::string full = ref;
             if (!full.empty() && full[0] == '@')
@@ -492,6 +503,7 @@ namespace perlin::ui {
         buttonValidation = {};
         textValidation = {};
         animCache.clear();
+        factoryTemplates.Clear();
         problem.clear();
         animStart = std::chrono::steady_clock::now();
         std::lock_guard lock(gImageMutex);
@@ -552,6 +564,7 @@ namespace perlin::ui {
         buttonValidation = {};
         textValidation = {};
         animCache.clear();
+        factoryTemplates.Clear();
         std::vector<std::string> roots;
         for (size_t i = packDirs.size(); i-- > 0;)
             roots.push_back(packDirs[i] + "/ui");
@@ -593,6 +606,7 @@ namespace perlin::ui {
             }
 
             WarmFormFactories(library, *tree, report);
+            KeepModelSizes(library, animCache, *tree);
             Vars modalVars = EngineRootVariables();
             for (const char* flag :
                  {"$no_buttons_visible", "$single_button_visible", "$single_button_checkbox_visible",

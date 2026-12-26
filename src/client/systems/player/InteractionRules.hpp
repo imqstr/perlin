@@ -2,7 +2,7 @@
 #include "util/Strings.hpp"
 #include "world/item/Items.hpp"
 
-#include <optional>
+#include <algorithm>
 #include <span>
 #include <string>
 #include <string_view>
@@ -10,6 +10,11 @@
 namespace perlin::interaction {
     constexpr bool RepeatsAirUse(std::string_view item) {
         return items::find(item).repeatsAirUse;
+    }
+
+    // A trident leaves the hand at the end of its own animation.
+    constexpr bool ThrowSwingsArm(std::string_view item) {
+        return item == "minecraft:fishing_rod" || (item != "minecraft:trident" && RepeatsAirUse(item));
     }
 
     inline bool ListsDestroyableBlock(std::span<const std::string> canDestroy, std::string_view blockName) {
@@ -22,24 +27,20 @@ namespace perlin::interaction {
 }
 
 namespace perlin::frame {
-    // A non-rideable vehicle must not fall through to the generic entity rules.
-    inline std::optional<bool> RideInteraction(std::string_view type) {
-        if (type == "minecraft:cushion")
-            return true;
+    // Boats and minecarts are ridden or opened. The server decides which.
+    inline bool VehicleTakesUse(std::string_view type) {
+        static constexpr std::string_view kVehicles[] = {
+            "minecraft:cushion", "minecraft:minecart", "minecraft:chest_minecart",
+            "minecraft:hopper_minecart", "minecraft:command_block_minecart"};
         const auto name = str::StripAnyNamespace(type);
-        if (name.contains("boat") || name.contains("raft"))
-            return !name.contains("chest");
-        if (type.contains("minecart"))
-            return type == "minecraft:minecart";
-        return std::nullopt;
+        return name.contains("boat") || name.contains("raft") || std::ranges::contains(kVehicles, type);
     }
 
     inline bool TakesItemUse(std::string_view type) {
-        if (const auto allowed = RideInteraction(type))
-            return *allowed;
-        return type == "minecraft:horse" || type == "minecraft:donkey" || type == "minecraft:mule" ||
-               type == "minecraft:camel" || type == "minecraft:strider" || type == "minecraft:pig" ||
-               type == "minecraft:skeleton_horse" || type == "minecraft:zombie_horse";
+        static constexpr std::string_view kMounts[] = {
+            "minecraft:horse",          "minecraft:donkey",       "minecraft:mule", "minecraft:camel",
+            "minecraft:skeleton_horse", "minecraft:zombie_horse", "minecraft:pig",  "minecraft:strider"};
+        return VehicleTakesUse(type) || std::ranges::contains(kMounts, type);
     }
 
     inline bool InteractionTakesUse(std::string_view type, bool food) {
@@ -55,8 +56,6 @@ namespace perlin::frame {
     }
 
     inline bool IsInteractable(std::string_view type) {
-        if (const auto allowed = RideInteraction(type))
-            return *allowed;
         static constexpr std::string_view kInert[] = {"minecraft:item",
                                                       "minecraft:xp_orb",
                                                       "minecraft:arrow",

@@ -135,7 +135,11 @@ namespace perlin::ui {
         bool NextFixedCell(int& x, int& y) const;
         const Glyph* CacheDoubleResolutionGlyph(uint32_t codepoint, int x, int y, Glyph& glyph) const;
         bool ReserveGlyphCell(int w, int h, int& x, int& y) const;
-        mutable int glyphShelfX = 0, glyphShelfY = 0, glyphShelfHeight = 0, dynLimitY = 0;
+        struct Shelf {
+            int x = 0, y = 0, height = 0;
+        };
+        mutable std::vector<Shelf> shelves;
+        mutable int dynLimitY = 0;
         mutable int dynNext = 0;
         int dynY0 = 0;
         mutable std::vector<uint8_t> atlas;

@@ -154,6 +154,8 @@ namespace perlin::packs {
         audioEngine.StopAll();
         if (!keptHud) {
             mcFont.UnloadLevelResources();
+            // The menus are drawn before the interface is rebuilt in the background.
+            assets.LoadFont(paths::DataDir());
             sounds.DropSamples();
         }
         hudState = {};

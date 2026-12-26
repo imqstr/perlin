@@ -355,7 +355,13 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetRiderSeatOffset(uint64_t rid, const std::array<float, 3>& offset) {
-        if (auto* e = FindActor(rid); e && e->isPlayer)
+        auto* e = FindActor(rid);
+        if (!e)
+            return;
+        // A player that has not sat yet arrives with an empty seat. A mob can have its seat at the origin.
+        if (e->isPlayer && offset == std::array<float, 3>{})
+            e->riderSeatOffset.reset();
+        else
             e->riderSeatOffset = offset;
     }
 

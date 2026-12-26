@@ -67,5 +67,7 @@ namespace perlin::entity {
     };
 
     ExprPtr ParseExpression(const json::Value& value);
+    // The lines of "initialize" or "pre_animation". A block may go on over several lines.
+    std::vector<ExprPtr> ParseScript(const json::Value* lines, std::string_view owner);
     void ParseRenderControllers(const json::Value& doc, RenderControllers& out);
 }

@@ -1,7 +1,10 @@
 #include "client/systems/text/FormatCodes.hpp"
+#include "client/systems/text/JavaFont189.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -216,23 +219,26 @@ namespace perlin::ui {
 
     namespace {
         std::string Scramble(const std::string& in) {
-            static const char* const kClasses[] = {
-                "il!|'.,:;", "tI[] ", "fk<>(){}*\"",
-                "abcdeghjmnopqrsuvwxyz0123456789ABCDEFGHJKLMNOPQRSTUVWXYZ"};
+            // Java swaps every glyph but the space for a random one of the same width.
+            constexpr char firstGlyph = '!', lastGlyph = '~';
+            static const auto kClasses = [] {
+                std::array<std::string, 16> classes;
+                for (char c = firstGlyph; c <= lastGlyph; ++c)
+                    classes[static_cast<size_t>(font189::CharWidth(static_cast<uint8_t>(c)))] += c;
+                return classes;
+            }();
             // Preserve the process-wide xorshift32 sequence. Only replaceable glyphs advance it.
             static uint32_t state = 0x9E3779B9u;
             std::string out = in;
             for (char& c : out) {
-                for (const char* cls : kClasses) {
-                    const std::string_view set(cls);
-                    if (!set.contains(c))
-                        continue;
-                    state ^= state << 13;
-                    state ^= state >> 17;
-                    state ^= state << 5;
-                    c = set[state % set.size()];
-                    break;
-                }
+                if (c < firstGlyph || c > lastGlyph)
+                    continue;
+                const std::string& set =
+                    kClasses[static_cast<size_t>(font189::CharWidth(static_cast<uint8_t>(c)))];
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                c = set[state % set.size()];
             }
             return out;
         }

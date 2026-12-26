@@ -54,6 +54,8 @@ namespace perlin::screen {
             std::function<void(int, int, bool)> drawModGfx;
             std::function<void(const FrameContext&, entity::EntityRenderer::FrameIn&)> describeOwnPlayer;
             const AimHit* aimHit = nullptr;
+            // Draws an item over the screen in the pose of JavaActivationPose, in screen pixels.
+            std::function<void(const ui::HudItem&, const glm::mat4&)> drawActivatedItem;
         };
 
         explicit HudScreen(Deps deps);
@@ -69,7 +71,6 @@ namespace perlin::screen {
         void FillHudChat(ui::HudState& s);
         void FillPreviewHud(ui::HudState& s);
         void FillHudVitals(ui::HudState& s, GameSession& live);
-        void FillHudScreenAnimation(ui::HudState& s, GameSession& live);
         // Refill in place so item names, enchants and lore retain their storage between frames.
         void FillHudInventory(ui::HudState& s, GameSession* live);
         void FillHudLocator(ui::HudState& s, GameSession& live);
@@ -109,10 +110,23 @@ namespace perlin::screen {
         std::function<void(int, int, bool)> drawModGfx;
         std::function<void(const FrameContext&, entity::EntityRenderer::FrameIn&)> describeOwnPlayer;
         const AimHit* aimHit;
+        std::function<void(const ui::HudItem&, const glm::mat4&)> drawActivatedItem;
         double hudRetry = 0;
         bool hudBootstrap = false;
 
         session::ScreenAnimation screenAnimation;
+        // What Java Edition fixes when the animation starts.
+        struct {
+            ui::HudItem item;
+            glm::vec2 drift{0.0f};
+        } activation;
+        struct {
+            int effect = -1;
+            uint32_t assets = 0, texture = 0;
+        } activationIcon;
+        void TakeScreenAnimation(GameSession* live);
+        void DrawScreenAnimation(GameSession* live, int fbW, int fbH);
+        uint32_t ActivationIcon(int effect);
         GuiDataState::Notice pickNotice;
         int pickNoticeTicks = 0;
         entity::EntityRenderer::FrameIn dollFrame(const FrameContext& f, const glm::dvec3& camera) const;

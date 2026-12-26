@@ -483,25 +483,9 @@ namespace perlin::ui {
         st.align = n.Str("text_alignment", "left");
         st.linePadding = jsonui::detail::label_number(n.p, "line_padding", 0.f) * scale;
         st.font = TenFont::Resolve(ParseFontKind(n.Str("font_type")));
-        float y = n.ay;
-        // A pack can show one line of a padded multiline label per clipping panel.
-        // Smooth uses bitmap glyphs here, whose ascent differs from the original font.
-        // Keep the intended line inside its window without moving the hit box or scroll port.
-        if (labelClip && st.font == FontKind::Bitmap && n.Str("font_type") == "smooth" &&
-            st.linePadding > 0 && n.Bool("allow_clipping", true)) {
-            const float glyph = 8.f * scale;
-            const float step = 10.f * scale + st.linePadding;
-            const float height = labelClip->h;
-            if (height >= glyph && height < step) {
-                const float center = labelClip->ay + height * 0.5f;
-                const float row = std::round((center - y - (glyph + st.linePadding) * 0.5f) / step);
-                if (row >= 0 && row < static_cast<float>(n.lines.size())) {
-                    const float top = y + row * step;
-                    if (top < labelClip->ay || top + glyph > labelClip->ay + height)
-                        y = center - glyph * 0.5f - row * step;
-                }
-            }
-        }
+        // The padding belongs to both sides of a line. Packs with icons of whole hearts, slots and crosshairs
+        // in their font, or with one line of a padded label per window, are laid out for that.
+        float y = n.ay + st.linePadding * 0.5f;
         // Bedrock starts its glyphs a little below the top of their line. Packs rely on that room when
         // a window cuts the top of a text, or ends where the next line starts.
         size_t lines = n.lines.size();
@@ -1278,9 +1262,8 @@ namespace perlin::ui {
             return VisitProjected(n, out);
         const auto* outer = parent;
         parent = &n;
-        if (outer && emitLayout == EmitLayout::Chest && (n.alpha > 0 || !n.kids.empty()) &&
-            (n.Bool("follows_cursor", false) || n.Bool("follows_cursor_inside_parent", false))) {
-            followsPointer = true;
+        const bool insideParent = n.Bool("follows_cursor_inside_parent", false);
+        if (outer && (n.alpha > 0 || !n.kids.empty()) && (insideParent || n.Bool("follows_cursor", false))) {
             // Substitute the pointer for the parent anchor. The evaluated position already
             // includes anchor_to, authored offsets and the current animation sample.
             const auto anchor = n.Str("anchor_from");
@@ -1288,11 +1271,27 @@ namespace perlin::ui {
                              : anchor.ends_with("right") || anchor == "right_middle" ? 1.f
                                                                                      : .5f;
             const float fy = anchor.starts_with("top") ? 0.f : anchor.starts_with("bottom") ? 1.f : .5f;
+            const float left = outer->ax - n.ax, top = outer->ay - n.ay;
+            if (emitLayout != EmitLayout::Chest) {
+                // The backend moves this box, so the pointer needs no new scene.
+                SceneNode& box = out.BeginBox(outer->ax + outer->w * fx, outer->ay + outer->h * fy, 0, 0,
+                                              TopLayer(n), "follows-pointer", "", false);
+                if (!n.Bool("allow_clipping", true))
+                    box.layer = "top";
+                if (insideParent)
+                    box.key = SceneNumber(left) + " " + SceneNumber(top) + " " +
+                              SceneNumber(left + std::max(0.f, outer->w - n.w)) + " " +
+                              SceneNumber(top + std::max(0.f, outer->h - n.h));
+                VisitProjected(n, out);
+                out.EndBox();
+                parent = outer;
+                return;
+            }
+            followsPointer = true;
             const float px = outer->ax + shiftX, py = outer->ay + shiftY;
             float dx = pointerX - (px + outer->w * fx);
             float dy = pointerY - (py + outer->h * fy);
-            if (n.Bool("follows_cursor_inside_parent", false)) {
-                const float left = outer->ax - n.ax, top = outer->ay - n.ay;
+            if (insideParent) {
                 dx = std::clamp(dx, left, left + std::max(0.f, outer->w - n.w));
                 dy = std::clamp(dy, top, top + std::max(0.f, outer->h - n.h));
             }

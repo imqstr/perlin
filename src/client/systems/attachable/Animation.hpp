@@ -71,6 +71,8 @@ namespace perlin::attachable {
         std::map<std::string, BoneAnimation> bones;
 
         std::vector<std::pair<float, ParticleCue>> particles;
+        // A hash of its definition.
+        uint64_t source = 0;
     };
 
     struct ClipPlayback {
@@ -105,9 +107,13 @@ namespace perlin::attachable {
             std::map<std::string, State> states;
             // Changes with the states.
             uint32_t revision = 0;
+            // A hash of its definition.
+            uint64_t source = 0;
         };
         void LoadControllers(const std::string& text);
         const Controller* FindController(const std::string& id) const;
+        // The same number for the same definition of a clip or a controller, zero for an unknown one.
+        uint64_t Source(const std::string& id) const;
 
     private:
         std::unordered_map<std::string, Animation> animations;

@@ -38,36 +38,6 @@ namespace fs = std::filesystem;
 
 namespace perlin::ui {
     namespace {
-        // Whether any JSON UI file under these roots defines the hud_title_text control (as a key
-        // "hud_title_text" or "hud_title_text@base").
-        bool DefinesTitleText(const std::vector<std::string>& roots) {
-            static constexpr std::string_view kKey = "\"hud_title_text";
-            for (const auto& root : roots) {
-                std::error_code ec;
-                if (!fs::is_directory(root, ec))
-                    continue;
-                for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
-                    if (!it->is_regular_file(ec) || it->path().extension() != ".json")
-                        continue;
-                    std::ifstream in(it->path(), std::ios::binary);
-                    const std::string text{std::istreambuf_iterator<char>(in),
-                                           std::istreambuf_iterator<char>()};
-                    for (size_t at = text.find(kKey); at != std::string::npos; at = text.find(kKey, at + 1)) {
-                        const size_t next = at + kKey.size();
-                        if (next >= text.size() || (text[next] != '"' && text[next] != '@'))
-                            continue;
-                        size_t colon = text.find('"', next);
-                        if (colon == std::string::npos)
-                            break;
-                        colon = text.find_first_not_of(" \t\r\n", colon + 1);
-                        if (colon != std::string::npos && text[colon] == ':')
-                            return true;
-                    }
-                }
-            }
-            return false;
-        }
-
         double Now() {
             using Clock = std::chrono::steady_clock;
             static const auto start = Clock::now();
@@ -172,6 +142,9 @@ namespace perlin::ui {
                 Log("ui", "missing control {}", missing);
             return compiled;
         };
+        factoryTemplates.Bind(services, [this]() -> UiLibrary& {
+            return *library;
+        });
         services.anim = &animHost;
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
             return ResolveAnimation(*library, animCache, ref, ns);
@@ -190,6 +163,7 @@ namespace perlin::ui {
         evalCache.Reset();
         animHost = AnimHost{};
         animCache.clear();
+        factoryTemplates.Clear();
         state = HudState{};
         lastSignature = lastIncomingSignature = 0;
         lastEmitDigest = 0;
@@ -300,7 +274,10 @@ namespace perlin::ui {
         // Keep a pack's own title layout only when a pack actually defines hud_title_text; otherwise
         // the Java title placement applies even with server packs loaded (falling back to vanilla's
         // Bedrock placement put Java-style titles far from where Java draws them).
-        library.PreservePackHud(DefinesTitleText(packRoots));
+        // A server that draws beside the hotbar has measured it from Bedrock's hotbar.
+        const std::vector<std::string> serverRoots(
+            packRoots.begin(), packRoots.begin() + static_cast<long>(ready->server.size()));
+        library.PreservePackHud(DefinesTitleText(packRoots), DrawsBesideTheHotbar(serverRoots));
         const double scanMs = stage();
         const auto collectRules = [&](const auto& self, const Node& node) -> void {
             auto rules = ChatVisibilityRules(node.bindings);
@@ -393,6 +370,7 @@ namespace perlin::ui {
         chatVisibilityExpressions = std::move(ready->rules);
         hudChatRows = std::move(ready->hudChatRows);
         openChatRows = std::move(ready->openChatRows);
+        const bool samePacks = builtPackDirsKnown && builtPackDirs == ready->server;
         builtPackDirs = std::move(ready->server);
         builtPackDirsKnown = true;
         packUiSlot = ready->slot;
@@ -412,9 +390,13 @@ namespace perlin::ui {
         lastSignature = 0;
         lastEmitDigest = 0;
         animCache.clear();
-        animHost.recs.clear();
-        animHost.bindingRecs.clear();
-        animHost.destroyed.clear();
+        factoryTemplates.Clear();
+        // Reloading the interface during play must not replay its entrance, which starts invisible.
+        if (!samePacks) {
+            animHost.recs.clear();
+            animHost.bindingRecs.clear();
+            animHost.destroyed.clear();
+        }
         rebuilds++;
         Log("ui", "hud built: {} controls from {} files", ready->nodes, library->FileCount());
         return true;
@@ -606,7 +588,6 @@ namespace perlin::ui {
             ClearHudElementRects();
             document = emitter.Emit(*evaluated, guiW, guiH);
             RecordCursorRect();
-            AppendScreenAnimation(state, document);
             document.scene.opacityPercent = state.hudOpacity;
             document.scene.textBackdrop = state.hudTextBackground;
             document.scene.contrast = state.hudContrast;

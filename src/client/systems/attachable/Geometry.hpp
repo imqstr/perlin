@@ -84,6 +84,9 @@ namespace perlin::attachable {
                 fn(geometry);
         }
         void Detach(const std::string& id, const std::vector<std::string>& bones);
+        void Attach(const std::string& id, const std::string& bone, const std::string& parent);
+        // Turns the boxes of a bone about its joint, but not the bones below it.
+        void TurnBoxes(const std::string& id, const std::string& bone, const glm::vec3& degrees);
 
     private:
         void Link();

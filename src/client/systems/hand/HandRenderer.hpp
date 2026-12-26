@@ -98,6 +98,8 @@ namespace perlin {
         struct FrameIn {
             const entity::Entity* owner = nullptr;
             const entity::RenderResources* resources = nullptr;
+            // Set when a pack of the server moves the hands.
+            const attachable::RigHands* packHands = nullptr;
             bool bedrockAnimations = false;
             const float* armHurtColor = nullptr;
             bool spinAttack = false;
@@ -141,6 +143,13 @@ namespace perlin {
                            const std::optional<LyingItem>& lying = {});
         void DrawWorldBlock(const ui::HudItem& item, const glm::dvec3& feet, float scale,
                             const glm::vec3& light, float whiteFlash = 0.0f);
+        // `cell` leads from a block cell of size 1 to the world.
+        void DrawWorldBlock(const ui::HudItem& item, const glm::mat4& cell, const glm::vec3& light,
+                            float whiteFlash = 0.0f);
+
+        // The totem that whirls over the screen in Java Edition. `pose` leads from the space of a "fixed" item
+        // to screen pixels.
+        void DrawActivatedItem(const ui::HudItem& item, const glm::mat4& pose);
 
         // Third person, at the arm's hand (after ModelPart.translateAndRotate); `raised` selects the in-use
         // model, i.e. shield_blocking.
@@ -174,7 +183,7 @@ namespace perlin {
         }
         bool PlayerAttachable(attachable::ItemState& state,
                               std::shared_ptr<attachable::Attachables::Instance>& instance,
-                              attachable::Frame& out);
+                              attachable::Frame& out, bool packPose = false);
 
         struct RigState {
             float attackTime = 0, armHeight = 1, offArmHeight = 1;
@@ -185,7 +194,8 @@ namespace perlin {
         RigState Rig(float partial) const;
         float RangedUseTicks(float partial) const;
         float ConsumeTicks(float partial) const;
-        bool WantsRig(bool bedrockAnimations, const HandSettings& settings) const;
+        // `pack`: a pack of the server moves the player.
+        bool WantsRig(bool bedrockAnimations, const HandSettings& settings, bool pack = false) const;
 
         bool ArmorAttachable(const std::string& identifier, std::string& geometry, std::string& texture,
                              entity::ExprPtr& parentSetup, bool vanillaOnly = false);
@@ -360,6 +370,8 @@ namespace perlin {
         ui::UiAssets& uiAssets;
         attachable::Attachables attachables;
         std::unordered_map<std::string, uint32_t> attachableTextures;
+        // What an item asks of its owner when no pack moves the hands.
+        molang::VariableTable ownerVariables;
         hand::ItemUse use;
         int eatTicks = 0;
         int consumeTicks = -1;

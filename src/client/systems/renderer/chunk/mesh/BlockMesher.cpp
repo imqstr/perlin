@@ -488,8 +488,7 @@ namespace perlin::mesh_detail {
                 return;
             if (special) {
                 tess.AddSpecial(baseX + x, y, baseZ + z, id);
-                if (special == 1 || special == 3 || special == 5)
-                    return;
+                return;
             }
         }
         KnownBlock* known = &Known(id);

@@ -569,9 +569,11 @@ namespace perlin::gpu {
             if (runList.empty() && !gpuRuns)
                 continue;
             PipeState ls = st;
-            ls.cull = !shadow && ((layer == RenderLayer::Solid && config.backFaceSolid) ||
-                                  (layer == RenderLayer::CutoutCull && config.backFaceCutout) ||
-                                  (layer == RenderLayer::TranslucentCull && config.backFaceTranslucent));
+            const bool cullsBack =
+                !shadow && ((layer == RenderLayer::Solid && config.backFaceSolid) ||
+                            (layer == RenderLayer::CutoutCull && config.backFaceCutout) ||
+                            (layer == RenderLayer::TranslucentCull && config.backFaceTranslucent));
+            ls.cull = cullsBack ? conduit::cull_mode::back : conduit::cull_mode::none;
             const bool blendLayer = !shadow && translucent;
             ls.blend = blendLayer;
             ls.depthWrite = !prepassed;
@@ -763,7 +765,7 @@ namespace perlin::gpu {
         ps.depthTest = true;
         ps.depthWrite = true;
         ps.depthOp = conduit::compare_op::less_equal;
-        ps.cull = true;
+        ps.cull = conduit::cull_mode::back;
         ps.mask = conduit::color_mask::none;
         fragmentOverride = empty->fs;
         const conduit::pipeline_handle pipe = PipelineFor(p, ps);

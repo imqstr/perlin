@@ -15,6 +15,7 @@
 
 #include "client/systems/sprites/Glint.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
+#include "client/systems/hand/ScreenAnimation.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -335,18 +336,71 @@ namespace perlin {
 
     void HandRenderer::DrawWorldBlock(const ui::HudItem& item, const glm::dvec3& feet, float scale,
                                       const glm::vec3& light, float whiteFlash) {
+        DrawWorldBlock(item,
+                       T(static_cast<float>(feet.x), static_cast<float>(feet.y), static_cast<float>(feet.z)) *
+                           T(0.0f, entity::motion::BlockCentreAboveFeet(scale), 0.0f) * S(scale) *
+                           T(-0.5f, -0.5f, -0.5f),
+                       light, whiteFlash);
+    }
+
+    void HandRenderer::DrawWorldBlock(const ui::HudItem& item, const glm::mat4& cell, const glm::vec3& light,
+                                      float whiteFlash) {
         currentItem = item.name;
         if (!renderer || item.Empty())
             return;
         const Model& model = ItemModel(item);
         if (!model.valid)
             return;
-        const glm::mat4 m =
-            T(static_cast<float>(feet.x), static_cast<float>(feet.y), static_cast<float>(feet.z)) *
-            T(0.0f, entity::motion::BlockCentreAboveFeet(scale), 0.0f) * S(scale) * T(-0.5f, -0.5f, -0.5f);
         worldPass = true;
-        DrawItemModel(model, m, light, false, whiteFlash);
+        DrawItemModel(model, cell, light, false, whiteFlash);
         worldPass = false;
+    }
+
+    void HandRenderer::DrawActivatedItem(const ui::HudItem& item, const glm::mat4& pose) {
+        if (!renderer)
+            return;
+        const Model& model = ItemModel(item);
+        if (!model.valid)
+            return;
+        const glm::mat4 m = pose * DisplayPose(model, *model.display, model.display->fixed, false);
+        const glm::mat3 turn(m);
+        // The hand left its depth behind and the screen has little of its own, so the item is kept thin.
+        constexpr float depth = 0.01f;
+        const auto draw = [&](const Model& part) {
+            if (part.quads.empty())
+                return;
+            meshVertices.clear();
+            for (const Quad& q : part.quads) {
+                const float lit = ui::JavaActivationLight(glm::normalize(turn * q.n));
+                const uint32_t color = PackColor(lit * part.tint);
+                for (int i = 0; i < 4; i++) {
+                    const glm::vec3 p(m * glm::vec4(q.p[i], 1.0f));
+                    meshVertices.push_back({p.x, p.y, p.z * depth, color, q.uv[i].x, q.uv[i].y});
+                }
+            }
+            UiDraw out;
+            out.mesh = renderer->UiCreateFrameQuadMesh(meshVertices.data(),
+                                                       static_cast<uint32_t>(meshVertices.size()), nullptr);
+            if (!out.mesh)
+                return;
+            out.texture = part.texture;
+            out.premultiplied = false;
+            out.alphaCutoff = 0.1f;
+            out.blend = 1;
+            out.depth = true;
+            renderer->UiSubmit(UiLayer::Gui, out);
+            if (item.enchanted) {
+                if (glintTexture == 0)
+                    glintTexture = ui::CreateGlintTexture(*renderer, &glintWidth);
+                out.glintTexture = glintTexture;
+                if (glintTexture != 0)
+                    renderer->UiSubmit(UiLayer::Gui, out);
+            }
+            renderer->UiDestroyMesh(out.mesh);
+        };
+        draw(model);
+        for (const Model& part : model.parts)
+            draw(part);
     }
 
     void HandRenderer::DrawHeld189(const ui::HudItem& item, const ItemLook& look, const Model& model,
@@ -679,6 +733,25 @@ namespace perlin {
         state.using_ = use.drawing && InUse(held) && usedItemName == item.name;
         state.usedTicks = state.using_ ? RangedUseTicks(in.partial) : 0;
         state.blocking = use.shieldRaised || SwordRaised(held);
+        const bool eats = look.kind == ItemKind::Food && eatTicks > 0 && InUse(held);
+        if (eats) {
+            state.using_ = true;
+            state.usedTicks = ConsumeTicks(in.partial);
+            state.maxUseTicks = static_cast<float>(items::find(item.name).useTicks);
+        }
+        const bool rigged = in.packHands && (motion.right ? in.packHands->hasRight : in.packHands->hasLeft);
+        if (in.packHands) {
+            state.ownerHost = in.packHands->ownerHost;
+            state.ownerVariables = in.packHands->ownerVariables;
+        } else {
+            static const molang::Symbol kAttackTime = molang::Intern("attack_time"),
+                                        kFirstPerson = molang::Intern("is_first_person"),
+                                        kArmHeight = molang::Intern("player_arm_height");
+            ownerVariables.SetNumber(kAttackTime, motion.swing);
+            ownerVariables.SetNumber(kFirstPerson, 1);
+            ownerVariables.SetNumber(kArmHeight, 1 - motion.equip);
+            state.ownerVariables = &ownerVariables;
+        }
         const float drawnTicks = state.using_ ? state.usedTicks : -1.0f;
         if (look.kind == ItemKind::Bow)
             state.animationFrame = entity::bedrock::BowFrame(drawnTicks);
@@ -691,7 +764,10 @@ namespace perlin {
         currentItem = item.name;
         const auto wrist = entity::bedrock::FirstPersonWrist(motion.swing, motion.equip, !motion.right,
                                                              in.Slim(), main ? in.breathingBob : 0.0f);
-        const auto model = pass.AttachmentSpace(motion.right) * wrist * S(pass.settings.scale);
+        const auto model =
+            (rigged ? pass.ItemSpace(motion.right) * (motion.right ? in.packHands->right : in.packHands->left)
+                    : pass.AttachmentSpace(motion.right) * wrist) *
+            S(pass.settings.scale);
         for (const auto& part : frame.parts) {
             const uint32_t texture = AttachableTexture(part.texture);
             if (texture)
@@ -977,6 +1053,10 @@ namespace perlin {
         r.blocking = use.shieldRaised;
         r.swordBlocking = use.swordRaised;
         r.usedTicks = static_cast<float>(usedTicks) + (use.drawing ? partial : 0.0f);
+        if (eatTicks > 0) {
+            r.using_ = true;
+            r.usedTicks = ConsumeTicks(partial);
+        }
         return r;
     }
 
@@ -988,18 +1068,24 @@ namespace perlin {
         return eatTicks > 0 ? static_cast<float>(eatTicks - 1) + partial : -1.0f;
     }
 
-    bool HandRenderer::WantsRig(bool bedrockAnimations, const HandSettings& settings) const {
-        return renderer && settings.show && !firstTick && !use.scoping && settings.bedrockRig &&
-               !settings.leftHanded && chooseStyle(*rules, bedrockAnimations) == Style::BedrockModdedArm &&
-               mainHand.item.Empty();
+    bool HandRenderer::WantsRig(bool bedrockAnimations, const HandSettings& settings, bool pack) const {
+        if (!renderer || !settings.show || firstTick || use.scoping || !settings.bedrockRig ||
+            settings.leftHanded)
+            return false;
+        const Style style = chooseStyle(*rules, bedrockAnimations);
+        // The game holds a map with its own arms.
+        if (pack && style == Style::Bedrock)
+            return mainHand.look.kind != ItemKind::Map && offHand.look.kind != ItemKind::Map;
+        return style == Style::BedrockModdedArm && mainHand.item.Empty();
     }
 
     bool HandRenderer::PlayerAttachable(attachable::ItemState& state,
                                         std::shared_ptr<attachable::Attachables::Instance>& instance,
-                                        attachable::Frame& out) {
+                                        attachable::Frame& out, bool packPose) {
         const ItemKind kind = itemLook(state.identifier, 0).kind;
         attachables.Configure(uiAssets.VanillaRoot());
-        if (kind == ItemKind::Shield || attachables.IsWorn(state.identifier))
+        const bool ownPose = packPose && attachables.HasMounted(state.identifier);
+        if ((kind == ItemKind::Shield && !ownPose) || attachables.IsWorn(state.identifier))
             return false;
         if (state.using_ && kind == ItemKind::Bow) {
             const float pull = state.usedTicks / 20.0f;
@@ -1065,7 +1151,7 @@ namespace perlin {
             } else {
                 (this->*pass.steps.item)(pass, held);
             }
-        } else if (held.main) {
+        } else if (held.main && !(pass.in.packHands && pass.in.mainRigRendered)) {
             DrawArm(in, held.motion.right,
                     pass.steps.arm(pass.ArmSpace(held.motion.right), held.motion, in.Slim(),
                                    pass.settings.scale));

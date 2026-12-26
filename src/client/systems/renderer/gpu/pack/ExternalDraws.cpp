@@ -67,7 +67,9 @@ namespace perlin::gpu {
             return NormalMode::Reversed;
         }();
         const bool useCentre = !faceToward && normalMode == NormalMode::Centre;
-        const bool reverseWinding = ReversePackWinding(glm::determinant(nm));
+        const float determinant = glm::determinant(nm);
+        const bool reverseWinding = ReversePackWinding(determinant);
+        const int corners[3] = {0, PackCorner(1, determinant), PackCorner(2, determinant)};
 
         static thread_local std::vector<glm::vec3> world;
         world.resize(vertexCount);
@@ -130,7 +132,7 @@ namespace perlin::gpu {
                                       ToHalf(handedness)};
             const uint16_t midBlock[4] = {0, 0, 0, 0};
             const uint32_t tri[3] = {i0, i1, i2};
-            for (int k = 0; k < 3; k++) {
+            for (const int k : corners) {
                 uint8_t* o = out + written * kPackVertexBytes;
                 const float pos[3] = {p[k].x, p[k].y, p[k].z};
                 const float uv[2] = {tv[k]->u, tv[k]->v};
@@ -476,6 +478,7 @@ namespace perlin::gpu {
                 }
                 PipeState st = commonPipe;
                 st.depthTest = shadowPass || d->depthTest;
+                st.cull = d->cull;
                 st.depthWrite =
                     shadowPass || PackExternalDepthWrite(d->depthTest, d->depthWrite, d->glintBlend);
                 st.depthOp = shadowPass ? conduit::compare_op::less_equal : d->depthOp;

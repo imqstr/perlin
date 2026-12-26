@@ -1,10 +1,12 @@
 #include "client/systems/particle/BlockHitEvent.hpp"
+#include "client/features/mods/ModTiming.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
 #include "client/features/worldview/BlockOutline.hpp"
 #include "client/features/worldview/ParticleBlockCache.hpp"
 #include "client/features/worldview/SleepingBed.hpp"
+#include "client/systems/actor/EntityMotion.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/entity/BlockEntityView.hpp"
@@ -72,6 +74,8 @@ namespace perlin::worldview {
                            entities.end());
         }
         entityRenderer.ResolveSeats(entities, options.bedrockAnimations);
+        for (entity::Entity& e : entities)
+            entity::motion::PlaceVehicleModel(e);
         entityRenderer.ResolveTargets(entities, f.partial);
         if (live)
             for (entity::Entity& e : entities)
@@ -163,7 +167,7 @@ namespace perlin::worldview {
         ein.skins3d = options.skins3d;
         {
             std::lock_guard lock(modHost.modAdv.mutex);
-            if (std::chrono::steady_clock::now() < modHost.modAdv.poseUntil)
+            if (mods::OverrideNow() < modHost.modAdv.poseUntil)
                 ein.ownPose =
                     glm::vec3(modHost.modAdv.pose.pitch, modHost.modAdv.pose.yaw, modHost.modAdv.pose.roll);
             if (!modHost.modAdv.frameLines.empty() && !(replayStudio.HidesHud()))
@@ -433,20 +437,27 @@ namespace perlin::worldview {
         dataParticles.SetDensity(!options.packParticles ? 0 : amount);
         particleLevel = &entityLevel;
         particle::WorldAccess pw;
-        if (live) {
-            pw.entityPosition = [live](uint32_t id) -> std::optional<glm::dvec3> {
-                if (id == live->Movement().RuntimeId()) {
-                    const auto pose = live->Movement().Pose();
-                    return glm::dvec3(pose.x, pose.y, pose.z);
-                }
-
-                entity::Entity target;
-                if (live->Entities().Find(id, target))
-                    return target.pos;
-
+        struct Body {
+            glm::dvec3 feet;
+            float width, height;
+        };
+        const auto bodyOf = [&](uint64_t id) -> std::optional<Body> {
+            if (id == live->Movement().RuntimeId()) {
+                const auto& state = player.State();
+                return Body{{state.x, state.y, state.z}, 0.6f, static_cast<float>(state.collisionHeight)};
+            }
+            entity::Entity target;
+            if (live->Entities().Find(id, target))
+                return Body{target.pos, target.boxWidth > 0.0f ? target.boxWidth : 0.6f * target.scale,
+                            target.boxHeight > 0.0f ? target.boxHeight : 1.8f * target.scale};
+            return std::nullopt;
+        };
+        if (live)
+            pw.entityPosition = [&](uint64_t id) -> std::optional<glm::dvec3> {
+                if (const auto body = bodyOf(id))
+                    return body->feet;
                 return std::nullopt;
             };
-        }
 
         pw.level = &entityLevel;
         ParticleBlockCache collisionBlocks(entityLevel);
@@ -474,13 +485,16 @@ namespace perlin::worldview {
         dataWorld.solid = pw.solid;
         dataWorld.light = pw.light;
         dataWorld.lightLevels = pw.lightLevels;
-        if (bedrockParticles != options.BedrockRendering() ||
+        if (bedrockParticles != options.BedrockRendering() || bedrockTotem != options.bedrockAnimations ||
             std::chrono::steady_clock::now() - dataParticleCheck > std::chrono::seconds(2)) {
             bedrockParticles = options.BedrockRendering();
+            bedrockTotem = options.bedrockAnimations;
             dataParticleCheck = std::chrono::steady_clock::now();
             auto dirs = serverPacks.Overlays();
             if (bedrockParticles && !uiAssets.VanillaRoot().empty())
                 dirs.insert(dirs.begin(), uiAssets.VanillaRoot());
+            else if (bedrockTotem && !uiAssets.VanillaRoot().empty())
+                dirs.insert(dirs.begin(), uiAssets.VanillaRoot() + "/particles/totem.json");
             dataParticles.Configure(dirs);
         }
         dataParticles.PollConfiguration();
@@ -489,16 +503,21 @@ namespace perlin::worldview {
             for (const session::ParticleEvent& pe : live->Events().TakeParticles()) {
                 if (pe.javaCriticalTarget) {
                     const auto id = *pe.javaCriticalTarget;
-                    entity::Entity target;
-                    if (id == live->Movement().RuntimeId()) {
-                        const auto& state = player.State();
-                        particles.AddJavaCrit(id, {state.x, state.y, state.z}, 0.6f, state.collisionHeight,
-                                              pe.data == 5);
-                    } else if (live->Entities().Find(id, target)) {
-                        particles.AddJavaCrit(id, target.pos, target.boxWidth, target.boxHeight,
-                                              pe.data == 5);
-                    }
+                    if (const auto body = bodyOf(id))
+                        particles.AddJavaCrit(id, body->feet, body->width, body->height, pe.data == 5);
 
+                    continue;
+                }
+
+                if (pe.totemTarget) {
+                    const auto body = bodyOf(*pe.totemTarget);
+                    if (!body || (hidden & (1u << static_cast<unsigned>(particle::Kind::Totem))))
+                        continue;
+                    // The effect's own offsets of -0.9 to -0.5 fit an origin at the eyes.
+                    const glm::dvec3 eyes = body->feet + glm::dvec3(0, body->height * 0.9, 0);
+                    if (!options.bedrockAnimations || !options.packParticles ||
+                        !dataParticles.Spawn("minecraft:totem_particle", eyes))
+                        particles.AddTotem(pe.totemTarget, body->feet, body->width, body->height);
                     continue;
                 }
 

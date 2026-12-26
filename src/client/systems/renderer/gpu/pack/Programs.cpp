@@ -815,8 +815,10 @@ namespace perlin::gpu {
         *b++ = static_cast<uint8_t>(st.colorCount);
         *b++ = static_cast<uint8_t>(st.depth);
         *b++ = static_cast<uint8_t>((st.depthTest ? 1 : 0) | (st.depthWrite ? 2 : 0) | (st.blend ? 4 : 0) |
-                                    (st.cull ? 8 : 0) | (st.firstTargetOnly ? 16 : 0) |
-                                    (st.glintFallback ? 32 : 0) | (st.compactLight ? 64 : 0));
+                                    (st.cull != conduit::cull_mode::none ? 8 : 0) |
+                                    (st.firstTargetOnly ? 16 : 0) | (st.glintFallback ? 32 : 0) |
+                                    (st.compactLight ? 64 : 0) |
+                                    (st.cull == conduit::cull_mode::front ? 128 : 0));
         *b++ = static_cast<uint8_t>(st.depthOp);
         *b++ = static_cast<uint8_t>(st.src);
         *b++ = static_cast<uint8_t>(st.dst);
@@ -902,7 +904,7 @@ namespace perlin::gpu {
             gd.attribute_count = 2;
         }
 
-        gd.raster.cull = st.cull ? conduit::cull_mode::back : conduit::cull_mode::none;
+        gd.raster.cull = st.cull;
         // Vulkan uses an upper-left tessellation domain. Its triangle winding
         // is reversed from the OpenGL domain used by the pack.
         gd.raster.front_face = gpu.Api() == conduit::api::vulkan && p.patchControlPoints

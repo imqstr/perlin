@@ -42,6 +42,14 @@ TEST(PostEffects, PluginsAndJavaChains) {
     EXPECT_EQ(build::WindowTitle("1.0.0", ""), "Perlin 1.0.0 (dev)");
     EXPECT_FALSE(gpu::ReversePackWinding(-1));
     EXPECT_TRUE(gpu::ReversePackWinding(1));
+    // A mirrored model must still show its outside as the front face.
+    EXPECT_EQ(gpu::PackCorner(0, -1), 0);
+    EXPECT_EQ(gpu::PackCorner(1, -1), 2);
+    EXPECT_EQ(gpu::PackCorner(2, -1), 1);
+    EXPECT_EQ(gpu::PackCorner(1, 1), 1);
+    EXPECT_EQ(gpu::PackCull(conduit::cull_mode::front, -1), conduit::cull_mode::back);
+    EXPECT_EQ(gpu::PackCull(conduit::cull_mode::back, 1), conduit::cull_mode::back);
+    EXPECT_EQ(gpu::PackCull(conduit::cull_mode::none, -1), conduit::cull_mode::none);
     EXPECT_EQ(gpu::PackTangentSign(-1), -1);
     EXPECT_EQ(gpu::PackTangentSign(1), 1);
     EXPECT_TRUE(gpu::PackGlintWritesAttachment(false, 0));

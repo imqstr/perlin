@@ -26,6 +26,10 @@ namespace perlin::entity {
         bool centredOnCarrier = false;
         bool predictedFlight = false;
 
+        // The block that a minecart carries, and its height in sixteenths of a block.
+        std::string_view cargo;
+        int cargoHeight = 6;
+
         bool Vehicle() const {
             return mount != Mount::Seat;
         }

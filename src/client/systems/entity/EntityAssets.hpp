@@ -64,6 +64,10 @@ namespace perlin::entity {
         const ClientEntityDef* PlayerExtras() const {
             return playerExtras ? &*playerExtras : nullptr;
         }
+        // A pack of the server moves the player in its own way.
+        bool PackMovesPlayer() const {
+            return packMovesPlayer;
+        }
         // A bone of the game's own player, its cape or its armor.
         bool NativePlayerBone(const std::string& name) const {
             return nativePlayerRig && nativePlayerRig->bones.contains(name);
@@ -102,8 +106,10 @@ namespace perlin::entity {
         };
         void CaptureNativePlayerRig();
         void CapturePlayerExtras();
+        // Differs when the scripts of the player or the clips that they play do.
+        std::vector<uint64_t> PlayerMotion() const;
         void LoadAll();
-        void LoadDirectory(const std::string& dir, bool overlay);
+        void LoadDirectory(const std::string& dir, bool overlay, bool fromServer);
         uint32_t overlayGeneration = 0;
         std::vector<std::string> overlayDirs;
         std::string root;
@@ -112,6 +118,9 @@ namespace perlin::entity {
         std::unordered_map<std::string, RenderControllerDef> controllers;
         std::optional<NativePlayerRig> nativePlayerRig;
         std::optional<ClientEntityDef> playerExtras;
+        // Before the first pack of the server.
+        std::optional<std::vector<uint64_t>> ownPlayerMotion;
+        bool packMovesPlayer = false;
         std::unordered_map<std::string, std::pair<float, float>> collisionBoxes;
         std::unordered_map<std::string, std::array<float, 3>> seats;
         std::shared_ptr<EntityAssets> staged;

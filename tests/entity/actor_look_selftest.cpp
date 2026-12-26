@@ -1,4 +1,5 @@
 #include "client/systems/entity/ActorLook.hpp"
+#include "client/systems/entity/MinecartCargo.hpp"
 
 #include <gtest/gtest.h>
 
@@ -32,4 +33,23 @@ TEST(ActorLook, FollowsTheTypeAndEdition) {
         EXPECT_EQ(look("minecraft:tnt").centredOnCarrier, !java) << "only Bedrock centres carried TNT";
     }
     EXPECT_TRUE(ResolveActorLook("minecraft:shulker_bullet", false).predictedFlight) << "Bedrock bullets fly";
+}
+
+TEST(ActorLook, MinecartsCarryTheirBlock) {
+    using perlin::entity::CargoCell;
+    using perlin::entity::ResolveActorLook;
+    EXPECT_TRUE(ResolveActorLook("minecraft:minecart", false).cargo.empty());
+    const auto chest = ResolveActorLook("minecraft:chest_minecart", false);
+    EXPECT_EQ(chest.cargo, "minecraft:chest");
+    EXPECT_EQ(ResolveActorLook("minecraft:hopper_minecart", false).cargo, "minecraft:hopper");
+    EXPECT_EQ(ResolveActorLook("minecraft:tnt_minecart", true).cargo, "minecraft:tnt");
+    EXPECT_EQ(ResolveActorLook("minecraft:command_block_minecart", false).cargo, "minecraft:command_block");
+
+    const glm::mat4 cell = CargoCell(chest.cargoHeight);
+    const glm::vec3 bottom(cell * glm::vec4(0.5f, 0.0f, 0.5f, 1.0f)),
+        top(cell * glm::vec4(0.5f, 1.0f, 0.5f, 1.0f));
+    EXPECT_LT(glm::distance(bottom, glm::vec3(0, 6, 0)), 1e-4f)
+        << "the chest stands in the middle of the cart";
+    EXPECT_LT(glm::distance(top, glm::vec3(0, 18, 0)), 1e-4f) << "three quarters of a block high";
+    EXPECT_LT(glm::determinant(glm::mat3(cell)), 0.0f) << "the mirrored model must not mirror the block";
 }

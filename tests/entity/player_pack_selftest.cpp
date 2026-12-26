@@ -260,6 +260,98 @@ namespace {
             EXPECT_EQ(layersOf(bedrock, true).size(), 1u) << "no box in a menu";
         }
     }
+
+    // One animation of the pack in place of all those of the player.
+    constexpr const char* kMovedPlayer =
+        R"json({"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+        "identifier": "minecraft:player",
+        "materials": {"default": "entity_alphatest"},
+        "textures": {"default": "textures/entity/steve"},
+        "geometry": {"default": "geometry.humanoid.custom"},
+        "scripts": {"scale": "0.9375", "animate": ["root"], "initialize": ["v.lift = 0;"],
+                    "pre_animation": ["v.lift = v.lift + 1;", "v.swung = variable.attack_time;"]},
+        "animations": {"root": "controller.animation.test.root", "hold": "animation.test.hold",
+                       "stand": "animation.test.stand"},
+        "render_controllers": [{"controller.render.player.third_person": "!variable.is_first_person"}]}}})json";
+    constexpr const char* kMovedRoot = R"json({"format_version": "1.10.0", "animation_controllers": {
+        "controller.animation.test.root": {"initial_state": "first", "states": {
+            "first": {"animations": ["hold"], "transitions": [{"third": "!variable.is_first_person"}]},
+            "third": {"animations": ["stand"]}}}}})json";
+    constexpr const char* kMovedClips = R"json({"format_version": "1.8.0", "animations": {
+        "animation.test.hold": {"loop": true, "bones": {"root": {"position": [0, 99, 0]}}},
+        "animation.test.stand": {"loop": true, "bones": {"root": {"position": [0, 3, 0]},
+            "rightarm": {"rotation": ["v.swung * -90", 0, 0]}}}}})json";
+
+    TEST_F(PlayerPack, OfAServerMovesThePlayerItself) {
+        const std::string root = vanillaPack();
+        if (root.empty())
+            GTEST_SKIP() << "no vanilla pack";
+        write("Moved/entity/player.entity.json", kMovedPlayer);
+        write("Moved/animation_controllers/root.json", kMovedRoot);
+        write("Moved/animations/moved.json", kMovedClips);
+        write("Same/entity/player.entity.json", file::Read(root + "/entity/player.entity.json"));
+        const auto folder = [&](const char* name) {
+            return (directory.Path() / "packs" / name).string();
+        };
+        const auto poses = [&](ServerPacks& packs, PlayerModel model, float attack) {
+            ui::UiAssets ui;
+            ui::McFont font;
+            material::Registry materials;
+            EntityRenderer renderer{ui, font, BlockRegistry::Instance(), packs, materials};
+            EntityAssets& assets = renderer.*reach(Assets{});
+            assets.Configure(root);
+            Entity player;
+            player.type = "minecraft:player";
+            player.runtimeId = 5;
+            player.isPlayer = player.isSelf = player.onGround = true;
+            EntityRenderer::FrameIn in;
+            in.playerModel = model;
+            in.bedrockAnimations = model == PlayerModel::Bedrock;
+            in.time = 100;
+            in.dt = 0.01f;
+            in.ownAttackTime = attack;
+            (renderer.*reach(Choose{}))(in);
+            View view;
+            float scale = 0;
+            std::vector<Layer> layers;
+            (renderer.*reach(Advance{}))(player, view, in);
+            EXPECT_TRUE((renderer.*reach(BuildLayers{}))(player, view, in, layers, scale, false));
+            return std::pair(assets.PackMovesPlayer(), layers.at(0).bones);
+        };
+        ServerPacks none, local, same, moved;
+        local.SetLocal({folder("Moved")});
+        same.AddDirectory(folder("Same"));
+        moved.AddDirectory(folder("Moved"));
+        const auto game = poses(none, PlayerModel::Bedrock, 0.5f);
+        EXPECT_FALSE(game.first);
+        const auto copied = poses(same, PlayerModel::Bedrock, 0.5f);
+        EXPECT_FALSE(copied.first) << "a copy of the player of the game changes nothing";
+        EXPECT_EQ(distance(copied.second, game.second), 0);
+        EXPECT_FALSE(poses(local, PlayerModel::Bedrock, 0).first) << "only a server takes the player over";
+
+        const auto still = poses(moved, PlayerModel::Bedrock, 0);
+        EXPECT_TRUE(still.first);
+        const auto swung = poses(moved, PlayerModel::Bedrock, 0.5f);
+        ASSERT_FALSE(still.second.empty());
+        ASSERT_EQ(still.second.size(), swung.second.size());
+        float highest = -INFINITY;
+        for (const auto& bone : still.second)
+            highest = std::max(highest, bone[3].y);
+        EXPECT_NEAR(highest, 3, 1e-3) << "the first picture already shows the third person";
+        EXPECT_GT(distance(still.second, swung.second), 5) << "the scripts of the pack swing the arm";
+    }
+}
+
+TEST(ActorView, KeepsItsAgeWhileNobodyLooks) {
+    if (vanillaPack().empty())
+        GTEST_SKIP() << "no vanilla pack";
+    Stage stage("player");
+    stage.frame(0.05);
+    const double born = stage.view.born;
+    stage.frame(3);
+    EXPECT_EQ(stage.view.born, born);
+    stage.frame(-1);
+    EXPECT_GT(stage.view.born, born) << "a replay that goes back starts again";
 }
 
 TEST_F(PlayerPack, ListsNestedUiFilesForExtraction) {

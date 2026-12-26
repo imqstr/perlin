@@ -89,7 +89,8 @@ namespace perlin {
                 }
                 ModExtra::Overlay o;
                 o.forever = d.ticks == 0;
-                o.until = Clock::now() + mods::kHostTick * std::clamp(d.ticks, 0, mods::kMaxOverlayTicks);
+                o.until =
+                    mods::OverrideNow() + mods::kHostTick * std::clamp(d.ticks, 0, mods::kMaxOverlayTicks);
                 o.data = std::move(d);
                 modExtra.overlays[key] = std::move(o);
             }
@@ -342,7 +343,7 @@ namespace perlin {
         bool expired = false;
         {
             std::lock_guard lock(modExtra.mutex);
-            const auto now = Clock::now();
+            const auto now = mods::OverrideNow();
             for (auto it = modExtra.overlays.begin(); it != modExtra.overlays.end();) {
                 if (!it->second.forever && now >= it->second.until) {
                     it = modExtra.overlays.erase(it);

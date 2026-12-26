@@ -103,6 +103,10 @@ namespace perlin {
             def.name = item.name;
             def.repeatsAirUse =
                 FindKey(nbt, "minecraft:throwable") || FindKey(nbt, "minecraft:legacy_trigger_on_use");
+            if (const json::Value* throwable = FindKey(nbt, "minecraft:throwable");
+                throwable && throwable->IsObject())
+                if (const json::Value* swings = throwable->Find("do_swing_animation"))
+                    def.throwSwingsArm = swings->BoolOr() || swings->NumberOr(0) != 0;
             if (const int limit =
                     itemvisual::PositiveLimit(FindKey(nbt, "item_properties"), "max_stack_size", 255))
                 def.maxStack = limit;
@@ -123,6 +127,15 @@ namespace perlin {
                     def.displayName = dn->StringOrEmpty();
                 else if (const json::Value* v = dn->Find("value"); v && v->IsString())
                     def.displayName = v->StringOrEmpty();
+            }
+            for (const json::Value* tags : {FindKey(nbt, "item_tags"), FindKey(nbt, "minecraft:tags")}) {
+                if (tags && tags->IsObject())
+                    tags = tags->Find("tags");
+                if (!tags || !tags->IsArray())
+                    continue;
+                for (const json::Value& tag : tags->ArrayOrEmpty())
+                    if (tag.IsString())
+                        def.tags.push_back(tag.StringOrEmpty());
             }
             if (const json::Value* wearable = FindKey(nbt, "minecraft:wearable")) {
                 const json::Value* slot = wearable->IsObject() ? wearable->Find("slot") : nullptr;

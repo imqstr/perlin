@@ -23,6 +23,31 @@ namespace perlin::ui {
 
     struct UiServices : jsonui::engine::UiServices {};
 
+    // The host gives variables to the items of a factory, as $actionbar_text. Packs use them to choose
+    // controls, so each distinct set of them compiles the template again.
+    class FactoryTemplates {
+    public:
+        void Bind(UiServices& services, std::function<UiLibrary&()> library,
+                  std::function<void(Node&)> prepare = {});
+        // The library changed.
+        void Clear();
+
+    private:
+        struct Entry {
+            std::string key;
+            Vars vars;
+            std::shared_ptr<Node> node;
+        };
+        using Entries = std::unordered_multimap<size_t, Entry>;
+
+        std::shared_ptr<Node> Find(const DeferredFactory& factory, const Vars& vars);
+
+        std::function<UiLibrary&()> library;
+        std::function<void(Node&)> prepare;
+        Entries recent, older;
+        std::unordered_set<std::string> missing;
+    };
+
     std::unique_ptr<LNode> EvaluateTree(const Node& root, const UiData& data, const UiServices& services,
                                         float guiW, float guiH);
 

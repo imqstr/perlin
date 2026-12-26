@@ -204,6 +204,10 @@ namespace perlin::particle {
 
     void DataParticles::LoadDirectory(const std::string& dir, DefMap& out) {
         std::error_code ec;
+        if (fs::is_regular_file(dir, ec)) {
+            LoadFile(dir, out);
+            return;
+        }
         const fs::path root = fs::path(dir) / "particles";
         if (!fs::exists(root, ec))
             return;

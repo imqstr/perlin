@@ -220,17 +220,17 @@ namespace perlin {
 
     bool ModHost::DetachTakesLook() {
         std::lock_guard lock(modRev2.mutex);
-        return modRev2.detachActive && modRev2.detach.mouseLook && Clock::now() < modRev2.detachUntil;
+        return modRev2.detachActive && modRev2.detach.mouseLook && mods::OverrideNow() < modRev2.detachUntil;
     }
 
     bool ModHost::CameraDetachActive() {
         std::lock_guard lock(modRev2.mutex);
-        return modRev2.detachActive && Clock::now() < modRev2.detachUntil;
+        return modRev2.detachActive && mods::OverrideNow() < modRev2.detachUntil;
     }
 
     bool ModHost::DetachedPlayerView(glm::vec3& eye, float& yaw, float& pitch) {
         std::lock_guard lock(modRev2.mutex);
-        if (!modRev2.detachActive || Clock::now() >= modRev2.detachUntil)
+        if (!modRev2.detachActive || mods::OverrideNow() >= modRev2.detachUntil)
             return false;
         eye = modRev2.playerEye;
         yaw = modRev2.playerYaw;
@@ -248,7 +248,7 @@ namespace perlin {
     bool ModHost::DetachCamera(float dt, glm::vec3 eye, PerspectiveMode& mode, bool& showSelf) {
         std::lock_guard lock(modRev2.mutex);
         const abi::CameraDetachState& d = modRev2.detach;
-        if (Clock::now() >= modRev2.detachUntil || d.mode == abi::CameraMode::Attached) {
+        if (mods::OverrideNow() >= modRev2.detachUntil || d.mode == abi::CameraMode::Attached) {
             if (modRev2.detachActive) {
                 modRev2.detachActive = false;
                 deps.inputManager.SetModFreeze(false);
@@ -313,7 +313,7 @@ namespace perlin {
     }
 
     void ModHost::PrepareModBones(entity::EntityRenderer::FrameIn& in) {
-        const auto now = Clock::now();
+        const auto now = mods::OverrideNow();
         std::lock_guard lock(modRev2.mutex);
         modRev2.frameBones.clear();
         std::erase_if(modRev2.bones, [&](const auto& p) {
@@ -336,7 +336,7 @@ namespace perlin {
     }
 
     void ModHost::PumpModRev2() {
-        const auto now = Clock::now();
+        const auto now = mods::OverrideNow();
         std::lock_guard lock(modRev2.mutex);
         int first = 0, third = 0;
         std::erase_if(modRev2.styles, [&](const auto& p) {
@@ -412,7 +412,7 @@ namespace perlin {
         scope.Register(Op::CameraDetachGet, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             std::lock_guard lock(modRev2.mutex);
             abi::CameraDetachState out;
-            if (modRev2.detachActive && Clock::now() < modRev2.detachUntil) {
+            if (modRev2.detachActive && mods::OverrideNow() < modRev2.detachUntil) {
                 out = modRev2.detach;
                 out.x = modRev2.detachPos.x;
                 out.y = modRev2.detachPos.y;

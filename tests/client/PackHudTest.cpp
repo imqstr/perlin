@@ -22,7 +22,15 @@ namespace {
                  "((not (#hud_title_text_string = #kept)) and ('%.5s' * #hud_title_text_string = 'mode;'))"}]}},
             {"mode_text@hud.kept": {"$source": "mode"}},
             {"feed": {"type": "stack_panel", "size": [100, "100%c"], "factory": {"name": "chat_item_factory",
-                "max_children_size": 2, "control_ids": {"chat_item": "@hud.line"}}}}]},
+                "max_children_size": 2, "control_ids": {"chat_item": "@hud.line"}}}},
+            {"bar": {"type": "panel", "size": [0, 0], "factory": {"name": "hud_actionbar_text_factory",
+                "control_ids": {"hud_actionbar_text": "hud_actionbar_text@hud.bar"}}}}]},
+        "bar": {"type": "panel", "$actionbar_text": "$actionbar_text", "$alert|default": false,
+            "variables": [{"requires": "(('%.6s' * $actionbar_text) = 'alert:')", "$alert": true}], "controls": [
+                {"plain@hud.bar_text": {"ignored": "$alert"}},
+                {"alert@hud.bar_text": {"ignored": "(not $alert)",
+                    "$text": "($actionbar_text - ('%.6s' * $actionbar_text))"}}]},
+        "bar_text": {"type": "label", "$text|default": "$actionbar_text", "text": "$text", "localize": false},
         "line": {"type": "label", "text": "#text", "localize": false, "bindings": [{"binding_type": "collection",
             "binding_collection_name": "chat_text_grid", "binding_name": "#chat_text",
             "binding_name_override": "#text"}]},
@@ -55,6 +63,9 @@ namespace {
                 ui::BuildReport rows;
                 return ui::CompileFactory(library, factory, rows);
             };
+            templates.Bind(services, [this]() -> ui::UiLibrary& {
+                return library;
+            });
         }
 
         void Show(std::vector<std::string> titles) {
@@ -83,6 +94,7 @@ namespace {
         std::unique_ptr<ui::Node> tree;
         ui::AnimHost animations;
         ui::UiServices services;
+        ui::FactoryTemplates templates;
         ui::EvaluationCache cache;
         std::vector<std::string> texts;
     };
@@ -94,6 +106,21 @@ TEST_F(PackHud, KeepsEveryTitleOfABurst) {
     EXPECT_EQ(Texts(), kept);
     Show({"Fight!"});
     EXPECT_EQ(Texts(), kept) << "a title for nobody changes nothing";
+}
+
+TEST_F(PackHud, ChoosesControlsByTheActionBar) {
+    state.actionBarAlpha = 1;
+    const auto shown = [&](const char* text) {
+        state.actionBar = text;
+        ++state.actionBarSerial;
+        auto texts = Texts();
+        std::erase(texts, "");
+        return texts;
+    };
+    EXPECT_EQ(shown("alert:Duel request"), std::vector<std::string>{"Duel request"});
+    EXPECT_EQ(shown("Hello"), std::vector<std::string>{"Hello"});
+    EXPECT_EQ(shown("(1 + 1)"), std::vector<std::string>{"(1 + 1)"}) << "a text is not an expression";
+    EXPECT_EQ(shown("alert:Duel request"), std::vector<std::string>{"Duel request"});
 }
 
 TEST_F(PackHud, ListsMessagesFromOldToNew) {

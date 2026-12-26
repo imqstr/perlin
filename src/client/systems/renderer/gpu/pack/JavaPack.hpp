@@ -163,6 +163,7 @@ namespace perlin::gpu {
             bool depthTest = true, depthWrite = true;
             conduit::compare_op depthOp = conduit::compare_op::less_equal;
             conduit::color_mask colorMask = conduit::color_mask::all;
+            conduit::cull_mode cull = conduit::cull_mode::none;
             bool customBlend = false, premultiplied = false;
             conduit::blend_factor blendSrc = conduit::blend_factor::src_alpha;
             conduit::blend_factor blendDst = conduit::blend_factor::inv_src_alpha;
@@ -390,7 +391,7 @@ namespace perlin::gpu {
             uint32_t colorCount = 0;
             conduit::format depth = conduit::format::unknown;
             bool depthTest = false, depthWrite = false;
-            bool cull = false;
+            conduit::cull_mode cull = conduit::cull_mode::none;
             conduit::compare_op depthOp = conduit::compare_op::less_equal;
             bool blend = false;
             conduit::blend_factor src = conduit::blend_factor::one, dst = conduit::blend_factor::zero,

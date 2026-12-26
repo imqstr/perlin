@@ -66,7 +66,8 @@ namespace perlin::particle {
         std::function<std::string(uint16_t)> blockName;
 
         std::function<glm::ivec2(const glm::dvec3&)> lightLevels;
-        std::function<std::optional<glm::dvec3>(uint32_t)> entityPosition;
+        // The feet of an entity.
+        std::function<std::optional<glm::dvec3>(uint64_t)> entityPosition;
         const Frustum* frustum = nullptr;
     };
 
@@ -102,7 +103,8 @@ namespace perlin::particle {
         void SpawnBlockExplosion(const BlockExplosion& explosion);
 
         void AddJavaCrit(uint32_t entity, const glm::dvec3& feet, float width, float height, bool enchanted);
-        void AddTotemEmitter(const glm::dvec3& at);
+        // Particles leave the body of the entity for 30 ticks and follow it. Without an entity they stay.
+        void AddTotem(std::optional<uint64_t> entity, const glm::dvec3& feet, float width, float height);
         void UpdateDebris(float dt, const WorldAccess& world);
         void Tick(const WorldAccess& world, const glm::dvec3& around);
         void Collect(float partial, const WorldAccess& world, std::vector<Quad>& out,
@@ -149,11 +151,14 @@ namespace perlin::particle {
         std::array<Density, Rates{}.size()> density{};
         void Enqueue(const Particle& particle);
         std::vector<Particle> particles;
-        struct Emitter {
-            glm::dvec3 at;
-            int age = 0, lifetime = 30;
+        struct TotemEmitter {
+            std::optional<uint64_t> entity;
+            glm::dvec3 feet;
+            double width, height;
+            int emitted = 0;
         };
-        std::vector<Emitter> emitters;
+        std::vector<TotemEmitter> totems;
+        void EmitTotem(TotemEmitter& emitter);
 
         struct CriticalEmitter {
             uint32_t entity;

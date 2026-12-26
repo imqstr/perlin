@@ -1,7 +1,7 @@
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/entity/EntityTraits.hpp"
+#include "client/systems/actor/EntityTraits.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
 #include "util/FileIo.hpp"
 

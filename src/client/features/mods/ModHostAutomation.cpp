@@ -348,7 +348,7 @@ namespace perlin {
         if (!deps.renderer || !deps.renderer->SupportsModPostEffect())
             return;
         std::lock_guard lock(extension.mutex);
-        const auto now = Clock::now();
+        const auto now = mods::OverrideNow();
         std::erase_if(extension.effects, [&](const auto& e) {
             return e.second.first <= now;
         });
@@ -663,14 +663,15 @@ namespace perlin {
             if (!deps.renderer || !deps.renderer->SupportsModPostEffect())
                 return Status::Unavailable;
             extension.effects[ctx.plugin] = {
-                q.ticks ? Clock::now() + mods::kHostTick * q.ticks : TimePoint::max(), q};
+                q.ticks ? mods::OverrideNow() + mods::kHostTick * q.ticks : TimePoint::max(), q};
             return Status::Ok;
         });
         scope.Handle<Op::PostEffectGet>([this](CallContext& ctx) {
             std::lock_guard lock(extension.mutex);
             auto it = extension.effects.find(ctx.plugin);
-            return it != extension.effects.end() && it->second.first > Clock::now() ? it->second.second
-                                                                                    : abi::PostEffectData{};
+            return it != extension.effects.end() && it->second.first > mods::OverrideNow()
+                       ? it->second.second
+                       : abi::PostEffectData{};
         });
         scope.Handle<Op::PostEffectAvailable>([this](CallContext&) {
             return deps.renderer && deps.renderer->SupportsModPostEffect();

@@ -329,6 +329,24 @@ namespace perlin {
                 if (rules.finishesUseOnStatus)
                     game.javaInventory.FinishItemUse();
                 game.Player().serverStoppedUsingItem = true;
+            } else if (action == 35) {
+                const bool self = eid == motion.runtimeId;
+                entity::Entity e;
+                if (!self && !entities.Find(eid, e))
+                    return true;
+                perlin::session::ParticleEvent particles;
+                particles.totemTarget = eid;
+                game.Events().PushParticle(std::move(particles));
+                perlin::session::SoundRequest sound;
+                sound.name = "random.totem";
+                sound.x = float(self ? play.position[0] : e.pos.x);
+                sound.y = float(self ? play.position[1] : e.pos.y);
+                sound.z = float(self ? play.position[2] : e.pos.z);
+                sound.serverInitiated = true;
+                game.Events().PushSound(std::move(sound));
+                if (self)
+                    game.World().screenAnimation = {perlin::session::ScreenAnimation::kTotem,
+                                                    std::chrono::steady_clock::now()};
             }
             return true;
         }

@@ -313,8 +313,7 @@ namespace perlin {
                 direct = "random.fuse";
                 break;
             case EntityEventPacketEventId::ConsumeTotem:
-                direct = "random.totem";
-                break;
+                break; // The server sends the sound as a level event.
             default:
                 break;
             }
@@ -366,7 +365,6 @@ namespace perlin {
 
             if (p.eventId != EntityEventPacketEventId::ConsumeTotem)
                 return;
-            glm::dvec3 at{motion.pose.x, motion.pose.y - 0.72, motion.pose.z}; // local pose is eye position
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
                 game.World().screenAnimation = {session::ScreenAnimation::kTotem,
                                                 std::chrono::steady_clock::now()};
@@ -374,13 +372,9 @@ namespace perlin {
                 entity::Entity e;
                 if (!game.Entities().Find(p.runtimeEntityId, e))
                     return;
-                at = {e.pos.x, e.pos.y + 0.9, e.pos.z};
             }
             session::ParticleEvent pe;
-            pe.event = 20065;
-            pe.x = at.x;
-            pe.y = at.y;
-            pe.z = at.z;
+            pe.totemTarget = p.runtimeEntityId;
             game.Events().PushParticle(std::move(pe));
         });
 

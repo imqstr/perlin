@@ -411,6 +411,8 @@ namespace perlin::entity {
         scene.font = &font;
         scene.signTextAvailable = fontTexture != 0;
         const BlockEntityBatches& batches = BuildBlockEntityBatches(draws, scene, blockEntityPieces);
+        // Signs may have drawn glyphs for the first time.
+        ui::SyncFontTexture(*renderer, font, fontSync);
 
         const auto submit = [&](const MeshBatch& batch, uint32_t texture, float cutoff,
                                 const char* blockEntity, bool textBe = false) {

@@ -221,6 +221,7 @@ namespace perlin::ui {
         bool widgetPressed = false, skipEntrance = false;
         AnimHost anim;
         std::unordered_map<std::string, json::Value> animCache;
+        FactoryTemplates factoryTemplates;
         std::chrono::steady_clock::time_point animStart = std::chrono::steady_clock::now();
         std::string problem;
         std::thread worker;

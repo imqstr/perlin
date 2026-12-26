@@ -25,6 +25,40 @@ namespace perlin::ui {
         return props;
     }
 
+    // The size animation of a screen's entrance ends at the whole parent. A model of a pack with a size
+    // of its own keeps that size, as in Bedrock.
+    inline void KeepModelSizes(jsonui::engine::UiLibrary& library, AnimationCache& cache, Node& node) {
+        if (node.type == "custom" && node.props.Find("size")) {
+            const auto resizes = [&](const json::Value& track) {
+                if (!track.IsString() || !track.StringOrEmpty().starts_with('@'))
+                    return false;
+                const auto definition = ResolveAnimation(library, cache, track.StringOrEmpty(), node.ns);
+                const auto text = [&](const char* key) {
+                    const auto* value = definition.Find(key);
+                    return value ? value->StringOrEmpty() : std::string();
+                };
+                return text("anim_type") == "size" && text("play_event").starts_with("screen.");
+            };
+            if (const auto* tracks = node.props.Find("anims"); tracks && tracks->IsArray()) {
+                auto kept = json::Value::MakeArray();
+                for (const auto& track : tracks->ArrayOrEmpty())
+                    if (!resizes(track))
+                        kept.Push(track);
+                node.props.Set("anims", std::move(kept));
+            }
+        }
+        for (auto& child : node.children)
+            KeepModelSizes(library, cache, *child);
+        if (node.gridTemplate)
+            KeepModelSizes(library, cache, *node.gridTemplate);
+        for (auto& factory : node.factoryControls) {
+            if (factory.second)
+                KeepModelSizes(library, cache, *factory.second);
+            if (factory.deferred && factory.deferred->compiled)
+                KeepModelSizes(library, cache, *factory.deferred->compiled);
+        }
+    }
+
     struct ContainerAnimations {
         using Clock = std::chrono::steady_clock;
         AnimHost host;

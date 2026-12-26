@@ -314,6 +314,21 @@ TEST_F(FormEntranceTest, ClippedTextStaysInsideItsLine) {
     }
 }
 
+TEST_F(FormEntranceTest, LinePaddingIsOnBothSidesOfALine) {
+    const auto top = [&](const char* props) {
+        auto screen = Make("screen", "panel", R"({"size":[100,100]})");
+        screen->children.push_back(Make("text", "label", props));
+        auto layout = EvaluateTree(*screen, data, svc, 100, 100);
+        const auto nodes = emitter.Emit(*layout, 100, 100, EmitLayout::Screen).scene.nodes;
+        return nodes.empty() ? -1.f : nodes.front().y;
+    };
+    const auto plain = top(R"({"text":"Icon","anchor_from":"center","anchor_to":"center"})");
+    const auto squeezed =
+        top(R"({"text":"Icon","line_padding":-7,"anchor_from":"center","anchor_to":"center"})");
+    EXPECT_GT(plain, 0);
+    EXPECT_FLOAT_EQ(squeezed, plain) << "the text stays centered in a box of one pixel";
+}
+
 TEST_F(FormEntranceTest, WindowsShowWholeLines) {
     const auto emit = [&](float height, const char* label) {
         auto window = Make("window", "panel", R"({"clips_children":true})");

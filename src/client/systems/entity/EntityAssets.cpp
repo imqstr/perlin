@@ -64,20 +64,8 @@ namespace perlin::entity {
             readMap("materials", d.materials);
             readMap("particle_effects", d.particleEffects);
             if (const Json* scripts = desc->Find("scripts")) {
-                const auto readScripts = [&](const char* key, std::vector<ExprPtr>& dest) {
-                    if (const Json* l = scripts->Find(key); l && l->IsArray())
-                        for (const Json& s : l->ArrayOrEmpty())
-                            if (s.IsString())
-                                dest.push_back(Expr::Parse(s.StringOrEmpty()));
-                };
-                readScripts("initialize", d.initialize);
-                if (const Json* l = scripts->Find("pre_animation"); l && l->IsArray()) {
-                    std::string joined;
-                    for (const Json& s : l->ArrayOrEmpty())
-                        if (s.IsString())
-                            joined += s.StringOrEmpty() + "\n";
-                    d.preAnimation.push_back(Expr::Parse(joined));
-                }
+                d.initialize = ParseScript(scripts->Find("initialize"), d.identifier);
+                d.preAnimation = ParseScript(scripts->Find("pre_animation"), d.identifier);
                 if (const Json* l = scripts->Find("animate"); l && l->IsArray())
                     for (const Json& a : l->ArrayOrEmpty()) {
                         if (a.IsString())
@@ -132,6 +120,8 @@ namespace perlin::entity {
         controllers.clear();
         nativePlayerRig.reset();
         playerExtras.reset();
+        ownPlayerMotion.reset();
+        packMovesPlayer = false;
         collisionBoxes.clear();
         seats.clear();
         animations = attachable::AnimationLibrary();
@@ -207,6 +197,8 @@ namespace perlin::entity {
                 controllers.swap(staged->controllers);
                 nativePlayerRig.swap(staged->nativePlayerRig);
                 playerExtras.swap(staged->playerExtras);
+                ownPlayerMotion.swap(staged->ownPlayerMotion);
+                std::swap(packMovesPlayer, staged->packMovesPlayer);
                 collisionBoxes.swap(staged->collisionBoxes);
                 seats.swap(staged->seats);
                 std::swap(animations, staged->animations);
@@ -222,6 +214,7 @@ namespace perlin::entity {
             }
         }
         const auto dirs = packs.Overlays();
+        const auto fromServer = packs.Directories();
         if (packs.OverlayGeneration() != generation || packs.Mounting())
             return loaded && root == newRoot;
         auto retired = std::move(staged);
@@ -230,18 +223,18 @@ namespace perlin::entity {
         stagedGeneration = generation;
         stagedMode = mode;
         auto job = staged;
-        stagedJob = std::async(std::launch::async,
-                               [job, retired = std::move(retired), newRoot, dirs, mode]() mutable {
-                                   retired.reset();
-                                   job->root = newRoot;
-                                   job->materialLibrary.LoadDetached(newRoot, mode);
-                                   job->LoadAll();
-                                   for (const auto& dir : dirs) {
-                                       job->materialLibrary.AddDirectory(dir);
-                                       job->LoadDirectory(dir, true);
-                                   }
-                                   job->overlayDirs = dirs;
-                               });
+        stagedJob = std::async(std::launch::async, [job, retired = std::move(retired), newRoot, dirs,
+                                                    fromServer, mode]() mutable {
+            retired.reset();
+            job->root = newRoot;
+            job->materialLibrary.LoadDetached(newRoot, mode);
+            job->LoadAll();
+            for (const auto& dir : dirs) {
+                job->materialLibrary.AddDirectory(dir);
+                job->LoadDirectory(dir, true, std::ranges::contains(fromServer, dir));
+            }
+            job->overlayDirs = dirs;
+        });
         return loaded && root == newRoot;
     }
 
@@ -258,9 +251,10 @@ namespace perlin::entity {
             return;
         }
         overlayGeneration = gen;
+        const auto fromServer = packs.Directories();
         for (size_t i = overlayDirs.size(); i < dirs.size(); i++) {
             materialLibrary.AddDirectory(dirs[i]);
-            LoadDirectory(dirs[i], true);
+            LoadDirectory(dirs[i], true, std::ranges::contains(fromServer, dirs[i]));
         }
         overlayDirs = dirs;
         ++revision;
@@ -275,8 +269,8 @@ namespace perlin::entity {
     "bones": [
       {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
       {"name": "bottom", "parent": "root", "pivot": [0, 3, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -4, -2], "size": [28, 16, 3], "uv": [0, 0]}]},
-      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 270, 0], "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
-      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 90, 0], "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
+      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 90, 0], "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
+      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 270, 0], "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
       {"name": "right", "parent": "root", "pivot": [0, 2, -9], "rotation": [0, 180, 0], "cubes": [{"origin": [-14, 3, -10], "size": [28, 6, 2], "uv": [0, 35]}]},
       {"name": "left", "parent": "root", "pivot": [0, 2, 9], "cubes": [{"origin": [-14, 3, 8], "size": [28, 6, 2], "uv": [0, 43]}]},
       {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [62, 0]}]},
@@ -288,13 +282,13 @@ namespace perlin::entity {
     "bones": [
       {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
       {"name": "bottom", "parent": "root", "pivot": [0, 3, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -4, -2], "size": [28, 16, 3], "uv": [0, 0]}]},
-      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 270, 0], "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
-      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 90, 0], "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
+      {"name": "back", "parent": "root", "pivot": [15, 2, 4], "rotation": [0, 90, 0], "cubes": [{"origin": [10, 3, 3], "size": [18, 6, 2], "uv": [0, 19]}]},
+      {"name": "front", "parent": "root", "pivot": [-15, 2, 0], "rotation": [0, 270, 0], "cubes": [{"origin": [-23, 3, -1], "size": [16, 6, 2], "uv": [0, 27]}]},
       {"name": "right", "parent": "root", "pivot": [0, 2, -9], "rotation": [0, 180, 0], "cubes": [{"origin": [-14, 3, -10], "size": [28, 6, 2], "uv": [0, 35]}]},
       {"name": "left", "parent": "root", "pivot": [0, 2, 9], "cubes": [{"origin": [-14, 3, 8], "size": [28, 6, 2], "uv": [0, 43]}]},
-      {"name": "chest_bottom", "parent": "root", "pivot": [2, 11, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [-10, 3, -6], "size": [12, 8, 12], "uv": [0, 76]}]},
-      {"name": "chest_lid", "parent": "root", "pivot": [14, 10, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [2, 10, -18], "size": [12, 5, 12], "uv": [0, 59], "inflate": 0.01}]},
-      {"name": "chest_lock", "parent": "root", "pivot": [16, 10, 0], "rotation": [0, 270, 0], "cubes": [{"origin": [15, 8, -15], "size": [2, 4, 1], "uv": [0, 59]}]},
+      {"name": "chest_bottom", "parent": "root", "pivot": [2, 11, -6], "rotation": [0, 90, 0], "cubes": [{"origin": [-10, 3, -6], "size": [12, 8, 12], "uv": [0, 76]}]},
+      {"name": "chest_lid", "parent": "root", "pivot": [14, 10, -6], "rotation": [0, 90, 0], "cubes": [{"origin": [2, 10, -18], "size": [12, 5, 12], "uv": [0, 59], "inflate": 0.01}]},
+      {"name": "chest_lock", "parent": "root", "pivot": [16, 10, 0], "rotation": [0, 90, 0], "cubes": [{"origin": [15, 8, -15], "size": [2, 4, 1], "uv": [0, 59]}]},
       {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [62, 0]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [62, 0]}]},
       {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [62, 20]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [62, 20]}]}
     ]
@@ -315,9 +309,9 @@ namespace perlin::entity {
       {"name": "root", "pivot": [0, 0, 0], "rotation": [0, -90, 0]},
       {"name": "bottom_above", "parent": "root", "pivot": [0, 8, 1], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -3], "size": [28, 20, 4], "uv": [0, 0]}]},
       {"name": "bottom_below", "parent": "root", "pivot": [0, 4, 3], "rotation": [90, 0, 0], "cubes": [{"origin": [-14, -1, -1], "size": [28, 16, 4], "uv": [0, 0]}]},
-      {"name": "chest_bottom", "parent": "root", "pivot": [2, 16, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [-10, 8, -6], "size": [12, 8, 12], "uv": [0, 76]}]},
-      {"name": "chest_lid", "parent": "root", "pivot": [14, 15, -6], "rotation": [0, 270, 0], "cubes": [{"origin": [2, 15, -18], "size": [12, 5, 12], "uv": [0, 59], "inflate": 0.01}]},
-      {"name": "chest_lock", "parent": "root", "pivot": [16, 15, 0], "rotation": [0, 270, 0], "cubes": [{"origin": [15, 13, -15], "size": [2, 4, 1], "uv": [0, 59]}]},
+      {"name": "chest_bottom", "parent": "root", "pivot": [2, 16, -6], "rotation": [0, 90, 0], "cubes": [{"origin": [-10, 8, -6], "size": [12, 8, 12], "uv": [0, 76]}]},
+      {"name": "chest_lid", "parent": "root", "pivot": [14, 15, -6], "rotation": [0, 90, 0], "cubes": [{"origin": [2, 15, -18], "size": [12, 5, 12], "uv": [0, 59], "inflate": 0.01}]},
+      {"name": "chest_lock", "parent": "root", "pivot": [16, 15, 0], "rotation": [0, 90, 0], "cubes": [{"origin": [15, 13, -15], "size": [2, 4, 1], "uv": [0, 59]}]},
       {"name": "paddle_left", "parent": "root", "pivot": [-3, 11, 9], "rotation": [-11.25, 0, -22.5], "cubes": [{"origin": [-4, 9, 4], "size": [2, 2, 18], "uv": [0, 24]}, {"origin": [-3.001, 8, 17], "size": [1, 6, 7], "uv": [0, 24]}]},
       {"name": "paddle_right", "parent": "root", "pivot": [-3, 11, -9], "rotation": [-11.25, 180, -22.5], "cubes": [{"origin": [-4, 9, -14], "size": [2, 2, 18], "uv": [40, 24]}, {"origin": [-4.001, 8, -1], "size": [1, 6, 7], "uv": [40, 24]}]}
     ]
@@ -427,6 +421,43 @@ namespace perlin::entity {
     }
 
     namespace {
+        // The public samples lost "bind_pose_rotation" when their models moved to format 1.21, so the body
+        // of a llama stood upright. Older samples still have the turns and keep them.
+        void RestoreBindPoses(attachable::GeometryLibrary& geometries) {
+            struct Turn {
+                const char *geometry, *bone;
+                glm::vec3 degrees;
+            };
+            static const Turn kTurns[] = {
+                {"geometry.cat", "body", {90, 0, 0}},
+                {"geometry.cat", "tail1", {90, 0, 0}},
+                {"geometry.cat", "tail2", {90, 0, 0}},
+                {"geometry.ocelot.v1.8", "body", {90, 0, 0}},
+                {"geometry.ocelot.v1.8", "tail1", {90, 0, 0}},
+                {"geometry.ocelot.v1.8", "tail2", {90, 0, 0}},
+                {"geometry.fox", "body", {90, 0, 0}},
+                {"geometry.fox", "tail", {80, 0, 0}},
+                {"geometry.llama.v1.8", "body", {90, 0, 0}},
+                {"geometry.parrot", "body", {28.287f, 0, 0}},
+                {"geometry.parrot", "feather", {-12.685f, 0, 0}},
+                {"geometry.polarbear", "body", {90, 0, 0}},
+                {"geometry.rabbit.v1.8", "body", {-20, 0, 0}},
+                {"geometry.rabbit.v1.8", "tail", {-20, 0, 0}},
+                {"geometry.rabbit.v1.8", "haunchleft", {-20, 0, 0}},
+                {"geometry.rabbit.v1.8", "haunchright", {-20, 0, 0}},
+                {"geometry.rabbit.v1.8", "frontlegleft", {-10, 0, 0}},
+                {"geometry.rabbit.v1.8", "frontlegright", {-10, 0, 0}},
+                {"geometry.rabbit.v1.8", "earleft", {0, 15, 0}},
+                {"geometry.rabbit.v1.8", "earright", {0, -15, 0}},
+                {"geometry.snowgolem.v1.8", "arm1", {0, 0, 57.3f}},
+                {"geometry.snowgolem.v1.8", "arm2", {0, 180, -57.3f}},
+                {"geometry.villager_v2", "brim", {-90, 0, 0}},
+            };
+            for (const Turn& turn : kTurns)
+                geometries.TurnBoxes(turn.geometry, turn.bone, turn.degrees);
+            geometries.Attach("geometry.zombie.villager.v1.8", "hat", "head");
+        }
+
         void AddDefaultController(const std::string& id, ClientEntityDef& def) {
             if (!def.renderControllers.empty() || def.geometries.empty())
                 return;
@@ -466,6 +497,7 @@ namespace perlin::entity {
             if (file::Read(p, text))
                 animations.LoadAnimations(text);
         geometries.Detach("geometry.polarbear", {"head", "leg0", "leg1", "leg2", "leg3"});
+        RestoreBindPoses(geometries);
         LoadJavaOverrides(javaAnimationOverrides);
         for (const fs::path& p : JsonFiles(fs::path(root) / "animation_controllers"))
             if (file::Read(p, text))
@@ -624,7 +656,33 @@ namespace perlin::entity {
             playerExtras = std::move(extras);
     }
 
-    void EntityAssets::LoadDirectory(const std::string& dir, bool overlay) {
+    std::vector<uint64_t> EntityAssets::PlayerMotion() const {
+        std::vector<uint64_t> out;
+        const auto player = entities.find("minecraft:player");
+        if (player == entities.end())
+            return out;
+        const ClientEntityDef& def = player->second;
+        const auto add = [&](const ExprPtr& expression) {
+            out.push_back(expression ? expression->Hash() : 0);
+        };
+        std::ranges::for_each(def.initialize, add);
+        std::ranges::for_each(def.preAnimation, add);
+        add(def.scale);
+        const std::hash<std::string> hash;
+        for (const auto& entry : def.animate) {
+            out.push_back(hash(entry.name));
+            add(entry.weight);
+        }
+        for (const auto& [name, id] : def.animations) {
+            out.push_back(hash(name));
+            out.push_back(animations.Source(id));
+        }
+        return out;
+    }
+
+    void EntityAssets::LoadDirectory(const std::string& dir, bool overlay, bool fromServer) {
+        if (fromServer && !ownPlayerMotion)
+            ownPlayerMotion = PlayerMotion();
         std::string text;
         size_t before = entities.size();
         for (const fs::path& p : JsonFiles(fs::path(dir) / "models" / "entity"))
@@ -669,6 +727,7 @@ namespace perlin::entity {
                     controllers[ref.id] = std::move(rc);
                 }
         CapturePlayerExtras();
+        packMovesPlayer = ownPlayerMotion && *ownPlayerMotion != PlayerMotion();
         Log("entity", "pack {}: {} new entity definitions, {} geometries total", dir,
             (entities.size() - before), geometries.Size());
     }

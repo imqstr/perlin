@@ -32,6 +32,11 @@ TEST(InteractionRules, ThrowablesRepeatInTheAir) {
     static_assert(!RepeatsAirUse("minecraft:crossbow"));
     static_assert(!RepeatsAirUse("custom:wind_charge"));
     static_assert(!RepeatsAirUse(""));
+    using perlin::interaction::ThrowSwingsArm;
+    static_assert(ThrowSwingsArm("minecraft:ender_pearl"));
+    static_assert(ThrowSwingsArm("minecraft:fishing_rod"));
+    static_assert(!ThrowSwingsArm("minecraft:trident"));
+    static_assert(!ThrowSwingsArm("minecraft:bow"));
 }
 
 TEST(InteractionRules, EntitiesTakeUse) {
@@ -46,11 +51,13 @@ TEST(InteractionRules, EntitiesTakeUse) {
     constexpr EntityCase cases[] = {
         {"minecraft:cushion", true, true, true},
         {"custom:oak_boat", true, true, true},
-        {"custom:chest_raft", false, false, false},
-        {"minecraft:chest_boat", false, false, true},
+        {"custom:chest_raft", true, true, true},
+        {"minecraft:chest_boat", true, true, true},
         {"minecraft:minecart", true, true, true},
-        {"minecraft:chest_minecart", false, false, true},
-        {"custom:minecart", false, false, false},
+        {"minecraft:chest_minecart", true, true, true},
+        {"minecraft:hopper_minecart", true, true, true},
+        {"minecraft:tnt_minecart", true, false, true},
+        {"custom:minecart", true, false, false},
         {"minecraft:villager", true, true, true},
         {"minecraft:horse", true, true, true},
         {"minecraft:cow", true, false, true},

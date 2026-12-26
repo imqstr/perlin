@@ -134,6 +134,7 @@ namespace perlin::ui {
         UiServices services;
         AnimHost anim;
         std::unordered_map<std::string, json::Value> animCache;
+        FactoryTemplates factoryTemplates;
         std::thread worker;
         std::future<bool> changeProbe;
         std::chrono::steady_clock::time_point lastProbe{};

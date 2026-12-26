@@ -7,9 +7,16 @@
 #include "SelfTestGlobals.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
 #include "client/ui/ChatLog.hpp"
+#include "client/ui/Hud.hpp"
+#include "util/FileIo.hpp"
+#include "../support/TempDirectory.hpp"
 
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <thread>
 
 namespace {
     using namespace perlin;
@@ -132,6 +139,48 @@ namespace perlin::test {
         r.hudScreen.Present(f, 640, 480);
         EXPECT_EQ(r.ownPlayerCalls, 1);
         r.hud.reset();
+    }
+
+    TEST(HudScreen, ReloadingTheHudKeepsItOnScreen) {
+        const test::TempDirectory sandbox;
+        const auto vanilla = sandbox.Path() / "vanilla";
+        std::filesystem::create_directories(vanilla / "ui");
+        ASSERT_TRUE(file::Write(vanilla / "ui" / "hud_screen.json", R"UI({
+            "namespace": "hud",
+            "fade": {"anim_type": "alpha", "from": 0, "to": 1, "duration": 0.05},
+            "hud_screen": {"type": "screen", "controls": [{"note": {"type": "label", "text": "Still here",
+                "localize": false, "alpha": "@hud.fade"}}]}
+        })UI"));
+        test::UiRenderer renderer;
+        ui::Hud hud;
+        ASSERT_TRUE(hud.Initialize(renderer, vanilla.string(), (sandbox.Path() / "data").string()));
+        ui::HudState state;
+        state.visible = true;
+        const auto shown = [&] {
+            const auto& nodes = hud.LastDocument().scene.nodes;
+            return std::ranges::any_of(nodes, [](const auto& node) {
+                return node.alpha.empty() && std::ranges::any_of(node.runs, [](const auto& run) {
+                           return run.text == "Still here";
+                       });
+            });
+        };
+        const auto update = [&](const auto& done) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            do {
+                hud.Update(state, 640, 480, 2);
+                if (done())
+                    return true;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            } while (std::chrono::steady_clock::now() < end);
+            return false;
+        };
+        ASSERT_TRUE(update(shown));
+        const auto built = hud.Rebuilds();
+        hud.Reload();
+        ASSERT_TRUE(update([&] {
+            return hud.Rebuilds() != built;
+        }));
+        EXPECT_TRUE(shown()) << "the entrance of the interface plays again";
     }
 
     TEST(HudScreen, ScreensHideTheHud) {

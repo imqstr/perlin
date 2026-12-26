@@ -168,6 +168,7 @@ namespace perlin::entity {
             std::optional<Model> doubled{};
             bool wall = false, hanging = false;
             int color = -1;
+            std::string texture{};
         };
         using Kind = BlockEntityLook::Kind;
 
@@ -206,6 +207,21 @@ namespace perlin::entity {
             return at == kDyes.end() ? -1 : static_cast<int>(at - kDyes.begin());
         }
 
+        std::string SignTexture(std::string_view name) {
+            if (name.ends_with("_hanging_sign"))
+                return "textures/entity/" + std::string(name);
+            for (const std::string_view kind : {"standing_sign", "wall_sign"})
+                if (name.ends_with(kind))
+                    name.remove_suffix(kind.size());
+            if (name.empty())
+                return "textures/entity/sign";
+            const std::string wood(name.substr(0, name.size() - 1));
+            static constexpr std::array<std::string_view, 7> kFirstWoods{
+                "spruce", "birch", "jungle", "acacia", "darkoak", "crimson", "warped"};
+            return std::ranges::contains(kFirstWoods, wood) ? "textures/entity/sign_" + wood
+                                                            : "textures/entity/" + wood + "_sign";
+        }
+
         BlockEntityLook LookOf(std::string_view name) {
             if (name.starts_with("minecraft:"))
                 name.remove_prefix(10);
@@ -221,7 +237,9 @@ namespace perlin::entity {
                         .color = DyeOf(name.substr(0, name.size() - kShulkerBoxSuffix.size()))};
             if (name.contains("copper_golem_statue"))
                 return {.kind = Kind::Statue, .model = Oxidized(Model::CopperGolem, name)};
-            return {.wall = name.contains("wall_sign"), .hanging = name.contains("hanging_sign")};
+            return {.wall = name.contains("wall_sign"),
+                    .hanging = name.contains("hanging_sign"),
+                    .texture = SignTexture(name)};
         }
 
         struct BlockEntityPlacer {
@@ -328,20 +346,23 @@ namespace perlin::entity {
             }
 
             bool Sign(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) {
-                if (!store.Get(s.x, s.y, s.z, be) || (be.front.text.empty() && be.back.text.empty()))
-                    return false;
                 d.kind = BlockEntityDraw::Kind::Sign;
-                d.front = be.front.text;
-                d.back = be.back.text;
-                d.frontColor = be.front.color;
-                d.backColor = be.back.color;
-                d.frontGlow = be.front.glow;
-                d.backGlow = be.back.glow;
+                d.signTexture = look.texture;
+                if (store.Get(s.x, s.y, s.z, be)) {
+                    d.front = be.front.text;
+                    d.back = be.back.text;
+                    d.frontColor = be.front.color;
+                    d.backColor = be.back.color;
+                    d.frontGlow = be.front.glow;
+                    d.backGlow = be.back.glow;
+                }
                 d.wall = look.wall;
                 d.hanging = !look.wall && look.hanging;
                 const int facing = blocks.StateInt(s.id, "facing_direction", 2);
                 const bool hangs = d.hanging && blocks.StateInt(s.id, "hanging", 0) != 0;
+                d.chainsMeet = hangs && blocks.StateInt(s.id, "attached_bit", 0) != 0;
                 if (d.wall || (d.hanging && !hangs)) {
+                    d.wall = true;
                     d.yaw = FacingYaw(facing);
                 } else if (hangs && blocks.StateInt(s.id, "attached_bit", 0) == 0) {
                     d.yaw = SignModelYaw(FacingToGround(facing));
@@ -397,9 +418,8 @@ namespace perlin::entity {
                 known = s.id;
                 look = LookOf(palette.Registry().Name(s.id));
             }
-            const auto kind =
-                look.kind == Kind::Sign ? BlockEntityDraw::Kind::Sign : BlockEntityDraw::Kind::Model;
-            if (look.kind != Kind::Bed && !BlockEntityInRange(kind, glm::dvec3(s.x, s.y, s.z), camera))
+            if (look.kind != Kind::Bed &&
+                !BlockEntityInRange(BlockEntityDraw::Kind::Model, glm::dvec3(s.x, s.y, s.z), camera))
                 continue;
             BlockEntityDraw d;
             if (placer.Place(s, look, d))

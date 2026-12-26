@@ -494,7 +494,7 @@ namespace perlin::ui {
                     FactoryItem item{"chat_item", {}, "chat_text_grid", ChatIdIndex(message.id), {}, 0};
                     item.identity = "message:" + std::to_string(message.id);
                     item.age = message.age;
-                    item.vars["$chat_text"] = json::Value(message.text);
+                    item.vars["$chat_text"] = json::Value::MakeLiteralString(message.text);
                     items.push_back(std::move(item));
                 }
         } else if (name == "player_list_factory" || name == "player_score_factory") {
@@ -512,7 +512,8 @@ namespace perlin::ui {
         } else if (name == "hud_actionbar_text_factory") {
             if (s.visible && !s.actionBar.empty() && s.actionBarAlpha > 0.0f) {
                 FactoryItem f{"hud_actionbar_text", {}, {}, -1, {}, 0};
-                f.vars["$actionbar_text"] = json::Value(s.actionBar);
+                // What a server writes is text, never an expression of the pack.
+                f.vars["$actionbar_text"] = json::Value::MakeLiteralString(s.actionBar);
                 f.vars["$actionbar_text_background_alpha"] = json::Value(0.0);
                 f.collection = "hud_actionbar_instance";
                 f.identity = "actionbar:" + std::to_string(s.actionBarSerial);
@@ -535,8 +536,8 @@ namespace perlin::ui {
                               {},
                               0};
                 // Native HUD factory variables are runtime data, not pack globals.
-                f.vars["$title_text"] = json::Value(s.title);
-                f.vars["$subtitle_text"] = json::Value(s.subtitle);
+                f.vars["$title_text"] = json::Value::MakeLiteralString(s.title);
+                f.vars["$subtitle_text"] = json::Value::MakeLiteralString(s.subtitle);
                 f.vars["$title_fade_in_time"] = N(s.titleFadeIn / 20.0);
                 f.vars["$title_stay_time"] = N(s.titleStay / 20.0);
                 f.vars["$title_fade_out_time"] = N(s.titleFadeOut / 20.0);
@@ -585,9 +586,6 @@ namespace perlin::ui {
         mix(i18n::Lang::Get().Version());
         mix(s.paperDoll);
         mix(s.hardcore);
-        mix(static_cast<uint64_t>(s.screenAnimation + 1));
-        if (s.screenAnimation >= 0)
-            mixf(s.screenAnimationT);
         mix(s.bossBars.size());
         for (const auto& bar : s.bossBars) {
             mixs(bar.title);

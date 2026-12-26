@@ -2,6 +2,7 @@
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <functional>
+#include <glm/gtc/matrix_transform.hpp>
 #include <regex>
 
 using namespace perlin;
@@ -697,6 +698,93 @@ TEST_F(VanillaMobs, PaddlesReachIntoTheWater) {
             ASSERT_EQ(bone.cubes.size(), 2u);
             const auto &handle = bone.cubes[0], &blade = bone.cubes[1];
             EXPECT_EQ(blade.origin.z, handle.origin.z + 13.0f) << id << " " << bone.name;
+        }
+    }
+}
+
+// The boxes of a mob in model pixels, with the pose that it has on screen.
+static void boxesOf(const Stage& stage, const std::string& geometry,
+                    const std::function<void(const std::string&, glm::vec3 lo, glm::vec3 hi)>& each) {
+    const auto* model = Pack::instance().assets().geometries.Find(geometry);
+    ASSERT_TRUE(model) << geometry;
+    ASSERT_FALSE(stage.layers.empty());
+    const auto& bones = stage.layers[0].bones;
+    ASSERT_EQ(bones.size(), model->bones.size()) << geometry;
+    for (size_t i = 0; i < bones.size(); ++i)
+        for (const auto& cube : model->bones[i].cubes) {
+            glm::mat4 turn(1.0f);
+            if (cube.hasRotation)
+                turn = glm::translate(glm::mat4(1.0f), cube.pivot) * attachable::EulerZYX(cube.rotation) *
+                       glm::translate(glm::mat4(1.0f), -cube.pivot);
+            glm::vec3 lo(INFINITY), hi(-INFINITY);
+            for (int corner = 0; corner < 8; ++corner) {
+                const glm::vec3 side(corner & 1, corner >> 1 & 1, corner >> 2);
+                const glm::vec3 at(bones[i] * turn * glm::vec4(cube.origin + cube.size * side, 1.0f));
+                lo = glm::min(lo, at);
+                hi = glm::max(hi, at);
+            }
+            each(model->bones[i].name, lo, hi);
+        }
+}
+
+TEST_F(VanillaMobs, FourLeggedBodiesLieDown) {
+    for (const auto& [type, geometry] :
+         std::map<std::string, std::string>{{"llama", "geometry.llama.v1.8"},
+                                            {"trader_llama", "geometry.llama.v1.8"},
+                                            {"cat", "geometry.cat"},
+                                            {"ocelot", "geometry.ocelot.v1.8"},
+                                            {"fox", "geometry.fox"},
+                                            {"polar_bear", "geometry.polarbear"}}) {
+        SCOPED_TRACE(type);
+        Stage stage(type);
+        stage.run(0.5);
+        glm::vec3 lo(INFINITY), hi(-INFINITY);
+        boxesOf(stage, geometry, [&](const std::string& bone, glm::vec3 from, glm::vec3 to) {
+            if (bone == "body") {
+                lo = glm::min(lo, from);
+                hi = glm::max(hi, to);
+            }
+        });
+        EXPECT_GT(hi.z - lo.z, (hi.y - lo.y) * 1.3f);
+    }
+}
+
+TEST_F(VanillaMobs, TheHeadOfAnEndermanIsOnItsBody) {
+    Stage stage("enderman");
+    stage.run(0.5);
+    std::map<std::string, std::pair<glm::vec3, glm::vec3>> parts;
+    boxesOf(stage, "geometry.enderman.v1.8", [&](const std::string& bone, glm::vec3 lo, glm::vec3 hi) {
+        parts[bone] = {lo, hi};
+    });
+    EXPECT_NEAR(parts.at("head").first.y, parts.at("body").second.y, 0.1f);
+    EXPECT_LT(parts.at("body").first.y, parts.at("leftleg").second.y);
+    EXPECT_NEAR(parts.at("leftleg").first.y, 0.0f, 0.1f);
+    EXPECT_NEAR(parts.at("hat").first.y, parts.at("head").first.y, 1.0f);
+}
+
+TEST_F(VanillaMobs, TheChestOfABoatIsInItsHull) {
+    for (const std::string id : {"geometry.boat", "geometry.chest_boat", "geometry.chest_raft"}) {
+        SCOPED_TRACE(id);
+        const auto* model = Pack::instance().assets().geometries.Find(id);
+        ASSERT_TRUE(model);
+        for (const auto& bone : model->bones) {
+            if (bone.name.starts_with("paddle"))
+                continue;
+            glm::vec3 lo(INFINITY), hi(-INFINITY);
+            const auto turn = attachable::EulerZYX(bone.rotation);
+            for (const auto& cube : bone.cubes)
+                for (int corner = 0; corner < 8; ++corner) {
+                    const glm::vec3 side(corner & 1, corner >> 1 & 1, corner >> 2);
+                    const glm::vec3 at =
+                        glm::vec3(turn * glm::vec4(cube.origin + cube.size * side - bone.pivot, 0.0f)) +
+                        bone.pivot;
+                    lo = glm::min(lo, at);
+                    hi = glm::max(hi, at);
+                }
+            EXPECT_GE(lo.x, -16.1f) << bone.name;
+            EXPECT_LE(hi.x, 16.1f) << bone.name;
+            EXPECT_GE(lo.z, -16.1f) << bone.name;
+            EXPECT_LE(hi.z, 16.1f) << bone.name;
         }
     }
 }

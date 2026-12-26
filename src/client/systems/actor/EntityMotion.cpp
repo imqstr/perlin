@@ -22,6 +22,7 @@
 #include <optional>
 
 #include "client/systems/actor/EntityMotion.hpp"
+#include "client/systems/actor/EntityTraits.hpp"
 namespace perlin::entity {
     namespace motion {
         float SignedPitch(float degrees) {
@@ -30,13 +31,38 @@ namespace perlin::entity {
             return std::clamp(math::WrapDegrees(degrees), -90.0f, 90.0f);
         }
 
-        glm::dvec3 BedrockPlayerSeat(glm::dvec3 vehiclePos, float vehicleYaw,
-                                     const std::array<float, 3>& offset) {
+        glm::dvec3 BedrockRiderSeat(glm::dvec3 vehicleFeet, bool playerVehicle, float vehicleYaw,
+                                    const std::array<float, 3>& offset, bool playerRider) {
             const auto [x, y, z] = offset;
             const double yaw = glm::radians(static_cast<double>(vehicleYaw));
             const double cosine = std::cos(yaw), sine = std::sin(yaw);
-            // The wire seat locates the player's eye. Perlin's model origin is at the feet.
-            return vehiclePos + glm::dvec3(x * cosine - z * sine, y - kPlayerEye, x * sine + z * cosine);
+            // The wire measures between positions, and the position of a player is its eye.
+            const double eyes = (playerVehicle ? kPlayerEye : 0.0) - (playerRider ? kPlayerEye : 0.0);
+            return vehicleFeet + glm::dvec3(x * cosine - z * sine, y + eyes, x * sine + z * cosine);
+        }
+
+        glm::dvec3 BedrockPlayerSeat(glm::dvec3 vehiclePos, float vehicleYaw,
+                                     const std::array<float, 3>& offset) {
+            return BedrockRiderSeat(vehiclePos, false, vehicleYaw, offset, true);
+        }
+
+        double VehicleHeight(const Entity& vehicle) {
+            if (vehicle.javaEdition)
+                return 0.0;
+            if (TraitsOf(vehicle.type).paddles)
+                return 0.375;
+            return vehicle.type.starts_with("minecraft:") && vehicle.type.ends_with("minecart") ? 0.35 : 0.0;
+        }
+
+        void PlaceVehicleModel(Entity& vehicle) {
+            const double height = VehicleHeight(vehicle);
+            vehicle.pos.y -= height;
+            vehicle.prevPos.y -= height;
+            if (vehicle.javaEdition || !TraitsOf(vehicle.type).paddles)
+                return;
+            // A Bedrock boat at yaw 0 heads along X.
+            for (float* yaw : {&vehicle.yaw, &vehicle.prevYaw, &vehicle.bodyYaw, &vehicle.prevBodyYaw})
+                *yaw -= 90.0f;
         }
 
         static void receive(entt::registry& world, entt::entity actor, const ActorPose& next,

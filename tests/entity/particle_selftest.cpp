@@ -14,6 +14,35 @@ namespace fs = std::filesystem;
 
 namespace {
 
+    TEST(Particle, BedrockTotemComesFromItsOwnFile) {
+        const char* pack = std::getenv("PERLIN_VANILLA_PACK");
+        if (!pack)
+            GTEST_SKIP() << "set PERLIN_VANILLA_PACK to the extracted vanilla resource pack";
+        using namespace perlin::particle;
+        DataParticles particles;
+        particles.ConfigureNow({std::string(pack) + "/particles/totem.json"});
+        ASSERT_TRUE(particles.Has("minecraft:totem_particle"));
+        EXPECT_FALSE(particles.Has("minecraft:heart_particle")) << "the other effects of the pack stay out";
+
+        const glm::dvec3 eyes(4, 70, -2);
+        ASSERT_TRUE(particles.Spawn("minecraft:totem_particle", eyes));
+        for (int i = 0; i < 12; ++i)
+            particles.Update(0.02f, {});
+        EXPECT_EQ(particles.Count(), 48);
+        std::vector<CustomQuad> quads;
+        particles.Collect({.position = eyes}, {}, quads);
+        ASSERT_EQ(quads.size(), 48);
+        for (const CustomQuad& q : quads) {
+            // A speed of 10 to 35 blocks a second ends after 1 to 3.5 blocks of drag.
+            EXPECT_LT(glm::distance(q.centre, eyes - glm::dvec3(0, 0.7, 0)), 3.8);
+            EXPECT_NEAR(std::min(q.v0, q.v1), 88.0f / 128.0f, 0.001f);
+            EXPECT_EQ(q.texture, "textures/particle/particles");
+        }
+        for (int i = 0; i < 80; ++i)
+            particles.Update(0.05f, {});
+        EXPECT_EQ(particles.Count(), 0) << "they live for 3 to 3.6 seconds";
+    }
+
     TEST(Particle, TerrainTiles) {
         using perlin::particle::TerrainTileFor;
         using perlin::particle::DecodeBlockHit;

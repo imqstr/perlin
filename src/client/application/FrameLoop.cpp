@@ -1,4 +1,5 @@
 #include "client/application/ClientApplication.hpp"
+#include "client/features/mods/ModTiming.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/platform/web/WebLoop.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
@@ -57,6 +58,7 @@ namespace perlin {
         const bool applied = singleplayerServer.SetPaused(paused) && paused;
         if (live)
             live->World().SetEmbeddedPaused(applied);
+        mods::SharedOverrideClock().SetPaused(applied, Clock::now());
         return applied;
 #else
         return false;

@@ -105,9 +105,10 @@ namespace {
         EXPECT_LT(glm::distance(actors[1].prevPos, glm::dvec3(11.25, 64.87999, 21.75)), 1e-5);
         actors = {boat, actor};
         renderer.ResolveSeats(actors, false);
-        EXPECT_EQ(actors[1].riderRootYOffset, 0)
-            << "the classic rendering setting retains the previous seat calculation";
-        EXPECT_EQ(actors[1].pos, renderer.SeatPosition(boat));
+        EXPECT_EQ(actors[1].riderRootYOffset, 0) << "the classic pose takes its height from the pack";
+        EXPECT_LT(glm::distance(actors[1].pos, glm::dvec3(9.25, 63.87999, 20.25)), 1e-5)
+            << "the server's seat does not depend on the chosen animations";
+        EXPECT_LT(glm::distance(actors[1].prevPos, glm::dvec3(11.25, 64.87999, 21.75)), 1e-5);
         data.runtimeEntityId = 7;
         Inject(session, data);
         EXPECT_EQ(session.Movement().ownSeatOffset, (std::array{0.25f, 1.5f, 0.75f}))
@@ -145,7 +146,7 @@ namespace {
         EXPECT_EQ(actors[1].headYaw, actor.headYaw);
         actors = {boat, actor};
         renderer.ResolveSeats(actors, false);
-        EXPECT_EQ(actors[1].yaw, boat.yaw) << "the classic boat pose uses the existing heading";
+        EXPECT_EQ(actors[1].yaw, 0) << "the classic rider looks along the boat, not across it";
 
         entity::EntityTracker stable;
         stable.AddEntity(3, 3, "minecraft:horse", {4, 64, 4}, 0, 30, 30, 0, 1, 0, 0, 0);
@@ -169,7 +170,10 @@ namespace {
             << "the seat turns with the drawn horse";
         actors = {horse, jockey};
         renderer.ResolveSeats(actors, false);
-        EXPECT_EQ(actors[1].pos, renderer.SeatPosition(horse)) << "the classic look keeps its seat";
+        EXPECT_LT(glm::distance(actors[1].pos, entity::motion::BedrockPlayerSeat(horse.pos, horse.yaw,
+                                                                                 *jockey.riderSeatOffset)),
+                  1e-6)
+            << "the seat turns with the horse as the classic look draws it";
 
         SetEntityLinkPacket dismount;
         dismount.link = link;
@@ -178,6 +182,87 @@ namespace {
         EXPECT_TRUE(session.Entities().Find(9, actor))
             << "the dismount packet detaches the player even if seat metadata remains";
         EXPECT_EQ(actor.vehicleUid, 0);
+    }
+
+    // The seats and positions a Bedrock Dedicated Server 1.26.60 sent for these riders.
+    TEST(HandlerDispatch, ServerSeats) {
+        using namespace perlin;
+        entity::EntityRenderer renderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
+                                        test::G().serverPacks, test::G().materials};
+        entity::EntityTracker tracker;
+        const glm::dvec3 mountAt{0.5, 151, 8.5};
+        const auto seated = [&](const char* mount, float yaw, const char* type, std::array<float, 3> seat,
+                                bool classic) {
+            const bool player = std::string_view(type) == "minecraft:player";
+            const bool carrier = std::string_view(mount) == "minecraft:player";
+            tracker.Clear();
+            if (carrier)
+                tracker.AddPlayer(1, 1, "carrier", "Carrier", mountAt, 0, yaw, yaw, 0, "");
+            else
+                tracker.AddEntity(1, 1, mount, mountAt, 0, yaw, yaw, 0, 1, 0, 0, 0);
+            if (player)
+                tracker.AddPlayer(2, 2, "rider", "Rider", {3, 151, 3}, 0, 0, 0, 0, "");
+            else
+                tracker.AddEntity(2, 2, type, {3, 151, 3}, 0, 0, 0, 0, 1, 0, 0, 0);
+            tracker.SetBedrockVehicle(2, 1);
+            tracker.SetRiderSeatOffset(2, seat);
+            std::vector<entity::Entity> actors(2);
+            EXPECT_TRUE(tracker.Find(1, actors[0]));
+            EXPECT_TRUE(tracker.Find(2, actors[1]));
+            renderer.ResolveSeats(actors, !classic);
+            return actors[1].pos;
+        };
+        struct Case {
+            const char* mount;
+            float yaw;
+            const char* rider;
+            std::array<float, 3> seat;
+            glm::dvec3 feet;
+        };
+        const Case cases[] = {
+            {"hivemounts:starship", 0, "minecraft:player", {0, 2.35001f, 0.2f}, {0, 0.73, 0.2}},
+            {"hivemounts:starship", 90, "minecraft:player", {0, 2.35001f, 0.2f}, {-0.2, 0.73, 0}},
+            {"parity:off", 90, "minecraft:player", {0.75f, 2.72001f, 0.5f}, {-0.5, 1.1, 0.75}},
+            {"parity:big", 90, "minecraft:player", {0, 2.22001f, 1}, {-1, 0.6, 0}},
+            {"minecraft:minecart", 0, "minecraft:player", {0, 1.02001f, 0}, {0, -0.6, 0}},
+            {"minecraft:pig", 0, "minecraft:player", {0, 1.85001f, 0}, {0, 0.23, 0}},
+            {"minecraft:boat", 0, "minecraft:zombie", {0, -0.7f, 0}, {0, -0.7, 0}},
+            {"minecraft:boat", 0, "minecraft:cow", {0, -0.2f, 0}, {0, -0.2, 0}},
+            {"parity:mid", 0, "minecraft:zombie", {0, 0, 0}, {0, 0, 0}},
+            {"parity:big", 0, "minecraft:zombie", {0, 0.5f, 1}, {0, 0.5, 1}},
+            {"minecraft:player", 180, "minecraft:parrot", {0.4f, -0.2f, -0.1f}, {-0.4, 1.42, 0.1}},
+        };
+        for (const Case& c : cases)
+            for (const bool classic : {false, true})
+                EXPECT_LT(glm::distance(seated(c.mount, c.yaw, c.rider, c.seat, classic) - mountAt, c.feet),
+                          1e-4)
+                    << c.rider << " on " << c.mount << " at yaw " << c.yaw << " classic " << classic;
+
+        for (const bool classic : {false, true}) {
+            EXPECT_EQ(seated("hivemounts:starship", 0, "minecraft:player", {}, classic),
+                      glm::dvec3(3, 151, 3))
+                << "an empty seat leaves a player where the server put it";
+            const glm::dvec3 tnt = seated("minecraft:player", 0, "minecraft:tnt", {}, classic);
+            EXPECT_NEAR(tnt.y - mountAt.y, entity::kPlayerEye - 0.49, 1e-6)
+                << "TNT with an empty seat still follows the centre of its carrier";
+        }
+    }
+
+    TEST(HandlerDispatch, JavaRiderKeepsJavaSeat) {
+        using namespace perlin;
+        entity::EntityRenderer renderer{test::G().uiAssets, test::G().mcFont, test::G().blockRegistry,
+                                        test::G().serverPacks, test::G().materials};
+        entity::EntityTracker tracker;
+        tracker.AddEntity(1, 1, "minecraft:horse", {4, 64, 4}, 0, 30, 30, 0, 1, 0, 0, 0);
+        tracker.AddPlayer(2, 2, "rider", "Rider", {3, 64, 3}, 0, 0, 0, 0, "", true);
+        tracker.SetVehicle(2, 1);
+        std::vector<entity::Entity> actors(2);
+        EXPECT_TRUE(tracker.Find(1, actors[0]));
+        EXPECT_TRUE(tracker.Find(2, actors[1]));
+        actors[1].javaEdition = true;
+        const auto horse = actors[0];
+        renderer.ResolveSeats(actors, false);
+        EXPECT_EQ(actors[1].pos, renderer.SeatPosition(horse));
     }
 
     TEST(HandlerDispatch, CommandAliases) {
@@ -239,6 +324,64 @@ namespace {
         packet.eventId = 2025;
         Inject(session, packet);
         EXPECT_TRUE(session.Events().TakeParticles().empty()) << "malformed or other events add nothing";
+    }
+
+    TEST(HandlerDispatch, JavaTotemPlaysParticlesSoundAndAnimation) {
+        using namespace perlin;
+        for (const auto [version, id] :
+             {std::pair{java::Version::Release189, 0x1au}, std::pair{java::Version::Release1122, 0x1bu},
+              std::pair{java::Version::Release1201, 0x1cu}}) {
+            SCOPED_TRACE(id);
+            java::GameSession session{version};
+            session.BeginReplay("java", "00000000-0000-0000-0000-000000000001", 7);
+            const auto pop = [&](uint32_t entity) {
+                java::Writer packet;
+                packet.U32(entity);
+                packet.U8(35);
+                session.InjectIncoming(id, packet.bytes);
+            };
+            pop(7);
+            auto particles = session.Events().TakeParticles();
+            ASSERT_EQ(particles.size(), 1);
+            EXPECT_EQ(particles[0].totemTarget, 7);
+            EXPECT_EQ(session.Events().TakeSounds().size(), 1);
+            EXPECT_EQ(session.World().TakeScreenAnimation().effect, session::ScreenAnimation::kTotem);
+            pop(99);
+            EXPECT_TRUE(session.Events().TakeParticles().empty()) << "an entity nobody knows";
+            EXPECT_LT(session.World().TakeScreenAnimation().effect, 0);
+        }
+    }
+
+    TEST(HandlerDispatch, BedrockTotemPlaysParticlesAndAnimation) {
+        using namespace perlin;
+        bedrock::GameSession session;
+        session.BeginReplayMode("totem", 7, kBedrockProtocol);
+        proto::AddPlayerPacket other;
+        other.runtimeId = 9;
+        other.uniqueId = 29;
+        other.username = "Other";
+        Inject(session, other);
+        proto::EntityEventPacket pop;
+        pop.eventId = proto::EntityEventPacketEventId::ConsumeTotem;
+        pop.runtimeEntityId = 9;
+        Inject(session, pop);
+        auto particles = session.Events().TakeParticles();
+        ASSERT_EQ(particles.size(), 1);
+        EXPECT_EQ(particles[0].totemTarget, 9);
+        EXPECT_TRUE(session.Events().TakeSounds().empty());
+        proto::LevelEventPacket sound;
+        sound.event = proto::LevelEventPacketEvent::SoundTotem;
+        Inject(session, sound);
+        const auto sounds = session.Events().TakeSounds();
+        ASSERT_EQ(sounds.size(), 1) << "the server sends both packets, and the sound is heard once";
+        EXPECT_EQ(sounds[0].name, "random.totem");
+        EXPECT_LT(session.World().TakeScreenAnimation().effect, 0) << "only the player's own totem is shown";
+        pop.runtimeEntityId = 7;
+        Inject(session, pop);
+        particles = session.Events().TakeParticles();
+        ASSERT_EQ(particles.size(), 1);
+        EXPECT_EQ(particles[0].totemTarget, 7);
+        EXPECT_EQ(session.World().TakeScreenAnimation().effect, session::ScreenAnimation::kTotem);
     }
 
     TEST(HandlerDispatch, HeldMapPackets) {
@@ -615,6 +758,7 @@ namespace {
     struct InventoryRig {
         perlin::bedrock::GameSession session;
         std::vector<perlin::proto::ItemStackRequest> requests;
+        bool shields = false;
 
         explicit InventoryRig(int protocol = perlin::kBedrockProtocol) {
             using namespace perlin;
@@ -662,7 +806,10 @@ namespace {
             packet.item.count = static_cast<uint16_t>(count);
             packet.item.hasStackId = true;
             packet.item.stackId = stackId;
-            packet.item.extra = ItemExtraDataWithoutBlockingTick{};
+            if (shields)
+                packet.item.extra = ItemExtraDataWithBlockingTick{};
+            else
+                packet.item.extra = ItemExtraDataWithoutBlockingTick{};
             Inject(session, packet);
         }
 
@@ -844,6 +991,32 @@ namespace {
             << "quick move: a stack that fills two slots names itself by the request after the first";
         EXPECT_EQ(rig.requests[0].actions.size(), 2);
         EXPECT_TRUE(server.Apply(rig.requests[0]));
+    }
+
+    TEST(HandlerDispatch, QuickMoveHoldsTotemsAndShieldsInTheOffhand) {
+        using namespace perlin;
+        using C = proto::ContainerSlotType;
+        const auto shiftClick = [](const std::string& name, bool offhandTaken) {
+            InventoryRig rig;
+            rig.shields = name == "minecraft:shield";
+            proto::ItemRegistryPacket registry;
+            proto::ItemstatesEntry item;
+            item.name = name;
+            item.runtimeId = 5;
+            registry.itemstates.push_back(item);
+            Inject(rig.session, registry);
+            if (offhandTaken)
+                rig.Store(119, C::Offhand, 0, 1, 31);
+            rig.Store(0, C::HotbarAndInventory, 0, 1, 32);
+            rig.session.Inventory().ShiftClick(0);
+            const auto& slots = rig.session.Carried().inventory;
+            EXPECT_TRUE(slots.hotbar[0].Empty());
+            return std::pair{slots.offhand.count, slots.main[0].count};
+        };
+        EXPECT_EQ(shiftClick("minecraft:totem_of_undying", false), std::pair(1, 0));
+        EXPECT_EQ(shiftClick("minecraft:totem_of_undying", true), std::pair(1, 1)) << "a full offhand";
+        EXPECT_EQ(shiftClick("minecraft:shield", false), std::pair(1, 0));
+        EXPECT_EQ(shiftClick("minecraft:arrow", false), std::pair(0, 1));
     }
 }
 

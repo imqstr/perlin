@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/entity/AnimationSet.hpp"
 #include "client/systems/entity/HurtOverlay.hpp"
 #include "client/systems/entity/ItemTumble.hpp"
@@ -234,6 +235,13 @@ namespace perlin::entity {
             glm::vec3 light{1.0f};
         };
         bool RenderFirstPerson(const Entity& self, const FrameIn& in, const FpState& fp);
+        // The hands of the last first person when a pack of the server moves them, else nothing.
+        const attachable::RigHands* PackHands() const {
+            return packHands ? &*packHands : nullptr;
+        }
+        bool PackMovesPlayer() const {
+            return assetsReady && assets.PackMovesPlayer();
+        }
         // hudLayer: the HUD paper doll, drawn with the rest of the HUD and under the debug screen,
         // instead of on top of the GUI like the inventory doll.
         void RenderDoll(const Entity& doll, const FrameIn& in, float cx, float feetY, float pxPerBlock,
@@ -316,6 +324,9 @@ namespace perlin::entity {
         void Draw(const Entity& e, const ActorLook& look, const View& v, std::span<const Layer> layers,
                   float scale, const FrameIn& in, const FrameIn::ModStyle* style = nullptr);
         const FpState* fp = nullptr;
+        std::optional<attachable::RigHands> packHands;
+        // Apart from the body in the world, which the same pack moves in another way.
+        std::unique_ptr<View> handView;
         bool shadowOnlyPass = false;
         void DrawModMeshes(const FrameIn& in);
         void DrawAttachedMeshes(const std::vector<Entity>& entities, const FrameIn& in);
@@ -350,6 +361,7 @@ namespace perlin::entity {
                           const FrameIn::ModStyle* style, const glm::dvec3& delta, const FrameIn& in);
         void SetPackLightAt(const glm::dvec3& at, const FrameIn& in);
         void DrawBlockEntity(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
+        void DrawCargo(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
         void DrawDroppedItem(const Entity& e, View& v, const FrameIn& in);
         void DrawExperienceOrb(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
         void DrawStyledLayers(const Entity& e, const ActorLook& look, const View& v,

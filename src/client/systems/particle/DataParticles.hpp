@@ -48,6 +48,7 @@ namespace perlin::particle {
 
     class DataParticles {
     public:
+        // Each entry is the folder of a pack or a single particle file; later ones win.
         void Configure(const std::vector<std::string>& packDirs);
         void PollConfiguration();
         // Loads synchronously; for tools and tests that need the definitions now.

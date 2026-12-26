@@ -194,6 +194,14 @@ TEST(AnimationPlayback, TheNextKeySeesTheShareOfTheKeyBefore) {
     }
 }
 
+TEST(AnimationPlayback, EqualScriptsStillReadTheirOwnAxis) {
+    Actor actor(R"("t":{"loop":true,"bones":{"arm":{"position":["-this","-this","-this"]}}})");
+    Pose pose;
+    pose["arm"].position = {1, 2, 3};
+    Apply(*actor.library.Find("t"), actor.scope, 0, 1, pose);
+    EXPECT_EQ(pose["arm"].position, glm::vec3(0.0f));
+}
+
 TEST(AnimationPlayback, NumbersMoveLikeExpressions) {
     // The second clip reads the same numbers from expressions.
     const auto clip = [](const char* id, const char* open, const char* close) {

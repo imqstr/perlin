@@ -347,10 +347,12 @@ namespace perlin::particle {
             Base(p, at, glm::dvec3(0.0));
             p.vel = velocity;
             p.friction = 0.6f;
-            p.gravity = 0.6f;
+            p.gravity = 1.25f;
             p.quadSize *= 0.75f;
             p.lifetime = 60 + RandInt(12);
             p.byAge = true;
+            p.cellY = 11;
+            p.fullbright = true;
             p.colour = RandInt(4) == 0 ? glm::vec3(0.6f + Rand() * 0.2f, 0.6f + Rand() * 0.3f, Rand() * 0.2f)
                                        : glm::vec3(0.1f + Rand() * 0.2f, 0.4f + Rand() * 0.3f, Rand() * 0.2f);
             break;
@@ -619,7 +621,8 @@ namespace perlin::particle {
             return true;
         }
         if (has("totem")) {
-            AddTotemEmitter(at);
+            // The Bedrock effect is played at the eyes of a player.
+            AddTotem(std::nullopt, at - glm::dvec3(0, 1.62, 0), 0.6f, 1.8f);
             return true;
         }
         return false;
@@ -648,9 +651,6 @@ namespace perlin::particle {
         case 2016:
         case 2020:
             burst(Kind::Smoke, 6, 0.6);
-            return true;
-        case 20065:
-            AddTotemEmitter(at);
             return true;
         case 16400: // HugeExplode
             burst(Kind::Poof, 1, 0.0, 1.5f);
@@ -761,6 +761,8 @@ namespace perlin::particle {
             if (Rand() > static_cast<float>(p.age) / static_cast<float>(p.lifetime))
                 pendingSmoke.emplace_back(p.pos, p.vel);
         }
+        if (p.kind == Kind::Totem && p.age > p.lifetime / 2)
+            p.alpha = 1.0f - static_cast<float>(p.age - p.lifetime / 2) / static_cast<float>(p.lifetime);
         p.vel.y -= 0.04 * p.gravity;
         const auto blocked = [&](double x, double y, double z) {
             return world.solid &&
@@ -819,7 +821,7 @@ namespace perlin::particle {
     void ParticleSystem::Clear() {
         particles.clear();
         debris.clear();
-        emitters.clear();
+        totems.clear();
         criticalEmitters.clear();
     }
 
@@ -865,8 +867,22 @@ namespace perlin::particle {
         EmitCritical(criticalEmitters.back());
     }
 
-    void ParticleSystem::AddTotemEmitter(const glm::dvec3& at) {
-        emitters.push_back({at, 0, 30});
+    void ParticleSystem::AddTotem(std::optional<uint64_t> entity, const glm::dvec3& feet, float width,
+                                  float height) {
+        if (totems.size() < 256 && width > 0 && height > 0)
+            totems.push_back({entity, feet, width, height});
+    }
+
+    void ParticleSystem::EmitTotem(TotemEmitter& emitter) {
+        for (int i = 0; i < 16; i++) {
+            const double x = Rand() * 2.0 - 1.0, y = Rand() * 2.0 - 1.0, z = Rand() * 2.0 - 1.0;
+            if (x * x + y * y + z * z > 1.0)
+                continue;
+            const glm::dvec3 offset(x / 4.0 * emitter.width, (0.5 + y / 4.0) * emitter.height,
+                                    z / 4.0 * emitter.width);
+            Spawn(Kind::Totem, emitter.feet + offset, glm::dvec3(x, y + 0.2, z));
+        }
+        emitter.emitted++;
     }
 
     void ParticleSystem::Tick(const WorldAccess& world, const glm::dvec3& around) {
@@ -885,23 +901,17 @@ namespace perlin::particle {
                 ++it;
         }
 
-        for (Emitter& e : emitters) {
-            for (int i = 0; i < 16; i++) {
-                const double dx = Rand() * 2.0 - 1.0, dy = Rand() * 2.0 - 1.0, dz = Rand() * 2.0 - 1.0;
-                if (dx * dx + dy * dy + dz * dz > 1.0)
-                    continue;
-                Spawn(Kind::Totem, e.at + glm::dvec3(dx / 4.0, dy / 4.0, dz / 4.0) * 1.8,
-                      glm::dvec3(dx, dy + 0.2, dz));
-            }
-            e.age++;
-        }
-        emitters.erase(std::remove_if(emitters.begin(), emitters.end(),
-                                      [](const Emitter& e) {
-                                          return e.age >= e.lifetime;
-                                      }),
-                       emitters.end());
         for (Particle& p : particles)
             Step(p, world);
+        // Java adds new particles after the others have moved, so they are first seen where they started.
+        std::erase_if(totems, [&](TotemEmitter& totem) {
+            if (totem.entity && world.entityPosition)
+                totem.feet = world.entityPosition(*totem.entity).value_or(totem.feet);
+            if (totem.emitted == 0)
+                EmitTotem(totem);
+            EmitTotem(totem);
+            return totem.emitted >= 30;
+        });
         for (const auto& [at, vel] : pendingSmoke)
             Spawn(Kind::Smoke, at, vel);
         pendingSmoke.clear();
@@ -1085,7 +1095,6 @@ namespace perlin::particle {
                 int cx = p.cellX, cy = p.cellY;
                 if (p.byAge) {
                     cx = GenericColumn(p.age, p.lifetime);
-                    cy = 0;
                 }
                 const float step = 1.0f / 16.0f, inset = 0.0004f;
                 q.u0 = cx * step + inset;

@@ -122,11 +122,9 @@ namespace perlin::ui {
         bool burning = false;
 
         bool paperDoll = false;
-        int screenAnimation = -1;
         int javaAttackIndicator = -1; // Hidden, 0..16 filled pixels, or a ready marker.
         // Hotbar attack indicator: hidden (-1) or 0..18 filled pixel rows ((int)(strength * 19)).
         int javaHotbarAttack = -1;
-        float screenAnimationT = 0;
         int air = 300;
         int maxAir = 300;
         bool inWater = false;

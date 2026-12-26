@@ -1,3 +1,4 @@
+#include "client/systems/actor/EntityMotion.hpp"
 #include "client/features/worldview/ViewClock.hpp"
 #include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/actor/MobTypes.hpp"
@@ -458,4 +459,35 @@ TEST(ActorMotionQueue, ANewOrderedMoveDropsTheWaitingOne) {
     for (int tick = 0; tick < 12; ++tick)
         tracker.TickInterpolation();
     EXPECT_NEAR(get(tracker).pos.x, 6, 1e-9);
+}
+
+TEST(ActorMotion, VehicleModelsStandOnTheGround) {
+    using namespace perlin::entity;
+    const auto placed = [](const char* type, bool java) {
+        Entity e;
+        e.type = type;
+        e.javaEdition = java;
+        e.pos = {4, 64.375, 4};
+        e.prevPos = {3, 65.375, 4};
+        e.yaw = e.bodyYaw = 90;
+        motion::PlaceVehicleModel(e);
+        return e;
+    };
+    for (const char* boat : {"minecraft:boat", "minecraft:chest_boat"}) {
+        const Entity e = placed(boat, false);
+        EXPECT_DOUBLE_EQ(e.pos.y, 64) << boat;
+        EXPECT_DOUBLE_EQ(e.prevPos.y, 65) << boat;
+        EXPECT_FLOAT_EQ(e.yaw, 0) << "a Bedrock boat at yaw 90 heads along Z";
+        EXPECT_FLOAT_EQ(e.BodyYaw(), 0);
+    }
+    for (const char* cart : {"minecraft:minecart", "minecraft:chest_minecart"}) {
+        const Entity e = placed(cart, false);
+        EXPECT_DOUBLE_EQ(e.pos.y, 64.375 - 0.35) << cart;
+        EXPECT_FLOAT_EQ(e.yaw, 90) << cart;
+    }
+    for (const auto& [type, java] : {std::pair{"minecraft:boat", true}, std::pair{"minecraft:pig", false}}) {
+        const Entity e = placed(type, java);
+        EXPECT_DOUBLE_EQ(e.pos.y, 64.375) << type;
+        EXPECT_FLOAT_EQ(e.yaw, 90) << type;
+    }
 }

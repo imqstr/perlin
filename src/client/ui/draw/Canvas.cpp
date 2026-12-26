@@ -195,6 +195,10 @@ namespace perlin::ui::draw {
         scissors.push_back({true, {x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)}});
     }
 
+    void Canvas::PushUnclipped() {
+        scissors.push_back({false, {0, 0, 0, 0}});
+    }
+
     void Canvas::PopClip() {
         if (scissors.size() > 1)
             scissors.pop_back();

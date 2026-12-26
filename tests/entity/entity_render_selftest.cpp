@@ -93,6 +93,96 @@ TEST(EntityRender, BlockDebris) {
     EXPECT_EQ(particles.Count(), 64) << "Java style retains its existing grid";
 }
 
+TEST(EntityRender, JavaTotemParticles) {
+    using namespace particle;
+    ParticleSystem particles;
+    glm::dvec3 feet(10, 64, -3);
+    bool present = true;
+    WorldAccess world;
+    world.entityPosition = [&](uint64_t id) -> std::optional<glm::dvec3> {
+        EXPECT_EQ(id, 9);
+        return present ? std::optional(feet) : std::nullopt;
+    };
+    world.lightLevels = [](const glm::dvec3&) {
+        return glm::ivec2(0, 0);
+    };
+    std::vector<Quad> quads;
+    particles.AddTotem(9, feet, 0.6f, 1.8f);
+    particles.Tick(world, {});
+    particles.Collect(0, world, quads);
+    // Two rounds of 16 tries, of which the part inside a sphere remains.
+    ASSERT_GT(quads.size(), 5);
+    ASSERT_LE(quads.size(), 32);
+    for (const Quad& q : quads) {
+        EXPECT_LE(std::abs(q.centre.x - feet.x), 0.15);
+        EXPECT_LE(std::abs(q.centre.y - (feet.y + 0.9)), 0.45);
+        EXPECT_LE(std::abs(q.centre.z - feet.z), 0.15);
+        EXPECT_NEAR(q.v0, 11.0f / 16.0f, 0.001f) << "the glitter row of the sheet";
+        EXPECT_NEAR(q.u0, 7.0f / 16.0f, 0.001f);
+        EXPECT_EQ(q.blockLight, 15);
+        EXPECT_EQ(q.skyLight, 15);
+        EXPECT_EQ(q.abgr >> 24, 255u);
+        EXPECT_GE(q.half, 0.075f);
+        EXPECT_LE(q.half, 0.15f);
+        const uint32_t red = q.abgr & 255, green = q.abgr >> 8 & 255, blue = q.abgr >> 16 & 255;
+        EXPECT_GE(green, 101);
+        EXPECT_LE(blue, 52);
+        EXPECT_TRUE(red <= 78 || (red >= 152 && red <= 205 && green >= 152))
+            << "green, or one in four yellow";
+    }
+
+    // The emitter follows the entity, and stays where the entity was last seen.
+    const auto newest = [&](glm::dvec3 at) {
+        quads.clear();
+        particles.Tick(world, {});
+        particles.Collect(0, world, quads);
+        ASSERT_FALSE(quads.empty());
+        EXPECT_LE(std::abs(quads.back().centre.x - at.x), 0.15);
+    };
+    feet.x = 40;
+    newest(feet);
+    present = false;
+    newest(feet);
+    const size_t before = particles.Count();
+    for (int i = 0; i < 26; ++i)
+        particles.Tick(world, {});
+    const size_t all = particles.Count();
+    EXPECT_GT(all, before);
+    particles.Tick(world, {});
+    EXPECT_EQ(particles.Count(), all) << "30 rounds, two of them in the first tick";
+    for (int i = 0; i < 80; ++i)
+        particles.Tick(world, {});
+    EXPECT_EQ(particles.Count(), 0) << "no particle outlives 72 ticks";
+}
+
+TEST(EntityRender, JavaTotemParticlesFallAndFade) {
+    using namespace particle;
+    ParticleSystem particles;
+    WorldAccess world;
+    particles.Spawn(Kind::Totem, {0, 100, 0}, {0.5, 0.2, 0});
+    std::vector<Quad> quads;
+    glm::dvec3 at(0, 100, 0), velocity(0.5, 0.2, 0);
+    float lowest = 1.0f;
+    for (int tick = 1; tick <= 59; ++tick) {
+        particles.Tick(world, {});
+        quads.clear();
+        particles.Collect(1, world, quads);
+        ASSERT_EQ(quads.size(), 1);
+        velocity.y -= 0.04 * 1.25;
+        at += velocity;
+        velocity *= 0.6;
+        EXPECT_NEAR(glm::distance(quads[0].centre, at), 0.0, 1e-4);
+        const float alpha = static_cast<float>(quads[0].abgr >> 24) / 255.0f;
+        if (tick <= 30)
+            EXPECT_EQ(alpha, 1.0f);
+        EXPECT_LE(alpha, lowest);
+        lowest = alpha;
+    }
+    // Half of the light is left when the particle vanishes.
+    EXPECT_GE(lowest, 0.5f);
+    EXPECT_LE(lowest, 0.62f);
+}
+
 TEST(EntityRender, JavaParticles) {
     using namespace particle;
     using java::ParticleSprite;
@@ -366,7 +456,15 @@ TEST(EntityRender, BlockEntityDraws) {
     const auto skull = block("minecraft:skeleton_skull"), sign = block("minecraft:oak_hanging_sign"),
                banner = block("minecraft:standing_banner"),
                statue = block("minecraft:waxed_oxidized_copper_golem_statue", south);
-    EXPECT_TRUE(draw(store, {{0, 60, 0, sign}}).empty()) << "a sign without text needs no mesh";
+    const auto blank = draw(store, {{0, 60, 0, sign},
+                                    {1, 60, 0, block("minecraft:standing_sign")},
+                                    {2, 60, 0, block("minecraft:darkoak_wall_sign")},
+                                    {3, 60, 0, block("minecraft:cherry_standing_sign")}});
+    ASSERT_EQ(blank.size(), 4) << "a sign without text still has a board";
+    EXPECT_EQ(blank[0].signTexture, "textures/entity/oak_hanging_sign");
+    EXPECT_EQ(blank[1].signTexture, "textures/entity/sign");
+    EXPECT_EQ(blank[2].signTexture, "textures/entity/sign_darkoak");
+    EXPECT_EQ(blank[3].signTexture, "textures/entity/cherry_sign");
     put(store, 0, R"({"id":"Sign","FrontText":{"Text":"front"}})");
     put(store, 1, R"({"id":"Skull","SkullType":5})");
     put(store, 2,
@@ -386,9 +484,10 @@ TEST(EntityRender, BlockEntityDraws) {
     EXPECT_EQ(draws[3].model, BlockEntityModel::OxidizedCopperGolem) << "waxed statues keep their oxidation";
 
     camera.z = 32.5;
-    EXPECT_EQ(draw(store, {{0, 60, 0, sign}}).size(), 1) << "sign text is drawn up to 32 blocks away";
-    camera.z = 64.5;
+    EXPECT_EQ(draw(store, {{0, 60, 0, sign}}).size(), 1) << "the board of a sign is drawn as far as a model";
+    camera.z = 65.5;
     EXPECT_TRUE(draw(store, {{0, 60, 0, sign}, {1, 60, 0, skull}}).empty());
+    camera.z = 64.5;
     EXPECT_EQ(draw(store, {{0, 60, 0, statue}}).size(), 1) << "models are drawn up to 64 blocks away";
     camera.z = 0.5;
 

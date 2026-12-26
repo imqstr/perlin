@@ -86,6 +86,7 @@ namespace perlin::ui {
         std::string contextualKey;
         SceneEmitter emitter;
         ContainerAnimations animations;
+        FactoryTemplates factoryTemplates;
         UiServices services;
         EvaluationCache evalCache;
         std::vector<Layout> recentLayouts;

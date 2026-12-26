@@ -678,6 +678,15 @@ namespace perlin::javapack {
                 Add(out, std::string("textures/entity/equipment/") +
                              (n4.back() == '1' ? "humanoid/" : "humanoid_leggings/") + material + ".png");
             }
+        } else if (const std::string n5 = after("textures/entity/"); n5 == "sign") {
+            Add(out, "textures/entity/signs/oak.png");
+            Add(out, "textures/entity/sign.png");
+        } else if (n5.starts_with("sign_")) {
+            Add(out, "textures/entity/signs/" + (n5 == "sign_darkoak" ? "dark_oak" : n5.substr(5)) + ".png");
+        } else if (n5.ends_with("_hanging_sign")) {
+            Add(out, "textures/entity/signs/hanging/" + n5.substr(0, n5.size() - 13) + ".png");
+        } else if (n5.ends_with("_sign")) {
+            Add(out, "textures/entity/signs/" + n5.substr(0, n5.size() - 5) + ".png");
         } else if (path == "textures/entity/shield") {
             Add(out, "textures/entity/shield_base_nopattern.png");
             Add(out, "textures/entity/shield_base.png");

@@ -1,5 +1,6 @@
 #include "client/systems/renderer/gpu/passes/UiBounds.hpp"
 #include "client/systems/renderer/gpu/pack/PackHandPolicy.hpp"
+#include "client/systems/renderer/gpu/pack/PackEntityPolicy.hpp"
 #include "client/ui/Crosshair.hpp"
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/passes/CameraSpace.hpp"
@@ -68,6 +69,18 @@ namespace perlin {
                 return conduit::blend_factor::src_alpha_saturate;
             }
             return conduit::blend_factor::one;
+        }
+
+        conduit::cull_mode ToRhi(CullMode mode) {
+            switch (mode) {
+            case CullMode::Back:
+                return conduit::cull_mode::back;
+            case CullMode::Front:
+                return conduit::cull_mode::front;
+            case CullMode::None:
+                break;
+            }
+            return conduit::cull_mode::none;
         }
 
         conduit::compare_op ToRhi(DepthFunc f) {
@@ -581,6 +594,9 @@ namespace perlin {
         submission.depthTest = draw.depth || layer == UiLayer::Hand;
         submission.depthWrite = draw.depthWrite;
         submission.depthOp = ToRhi(draw.depthFunc);
+        if (layer != UiLayer::Hand)
+            submission.cull =
+                gpu::PackCull(ToRhi(draw.cull), glm::determinant(glm::mat3(glm::make_mat4(draw.model))));
         submission.colorMask = conduit::color_mask::none;
         if (draw.colorWrite)
             submission.colorMask = submission.colorMask | conduit::color_mask::rgb;
@@ -891,9 +907,7 @@ namespace perlin {
         DrawState state = Base(program, draw.depth && !glint, draw.depthWrite, ToRhi(draw.depthFunc));
         state.layout = gpu::VertexLayout::Ui;
         ApplyUiBlend(state, draw, glint);
-        state.cull = draw.cull == CullMode::Back    ? conduit::cull_mode::back
-                     : draw.cull == CullMode::Front ? conduit::cull_mode::front
-                                                    : conduit::cull_mode::none;
+        state.cull = ToRhi(draw.cull);
         state.alphaToCoverage = draw.alphaToCoverage;
 
         conduit::rect rect;

@@ -1,5 +1,6 @@
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/attachable/BonePattern.hpp"
+#include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/actor/PropertyQuery.hpp"
 #include "client/systems/actor/PackSettingQuery.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
@@ -29,6 +30,8 @@ namespace perlin::attachable {
 
     struct Host final : molang::Host {
         const ItemState* state = nullptr;
+        // Answers what the item does not know, only for the items of packs.
+        molang::Host* owner = nullptr;
         double animTime = 0, delta = 0;
         bool allFinished = false, anyFinished = false;
 
@@ -58,9 +61,11 @@ namespace perlin::attachable {
                 out = Value::Str(state->mainHand ? "main_hand" : "off_hand");
                 return true;
             }
-            if (name == "owning_entity")
-                return false;
-            return false;
+            if (name == "owning_entity" && state->ownerVariables) {
+                out = Value::Entity({owner ? owner : this, state->ownerVariables, 1});
+                return true;
+            }
+            return owner && owner->Context(name, out);
         }
     };
 
@@ -194,6 +199,10 @@ namespace perlin::attachable {
                  return Value::Str(h.state->mainHand ? "rightitem" : "leftitem");
              }},
             {"is_item_name_any", itemNameAny},
+            {"owner_identifier", nullptr,
+             [](const Host& h, const molang::Args&) {
+                 return Value::Str(h.state->owner ? h.state->owner->type : "");
+             }},
         };
 
         constexpr uint8_t kNoQuery = std::size(kQueries);
@@ -213,7 +222,7 @@ namespace perlin::attachable {
         }
     }
 
-    bool Host::QueryById(molang::Symbol id, molang::QueryCode, const molang::Args& args, Value& out) {
+    bool Host::QueryById(molang::Symbol id, molang::QueryCode code, const molang::Args& args, Value& out) {
         if (!state)
             return false;
         if (const ItemQuery* query = queryOf(id)) {
@@ -222,7 +231,7 @@ namespace perlin::attachable {
         }
         const std::string& name = molang::SymbolName(id);
         if (!name.contains("_pack_setting"))
-            return false;
+            return owner && owner->QueryById(id, code, args, out);
         out = packSetting(name, *state, args);
         return true;
     }
@@ -230,6 +239,8 @@ namespace perlin::attachable {
     molang::Host::Status Host::QueryNumber(molang::Symbol id, molang::QueryCode code,
                                            std::span<const double> args, double& out) {
         const ItemQuery* query = state && args.empty() ? queryOf(id) : nullptr;
+        if (state && owner && !queryOf(id))
+            return owner->QueryNumber(id, code, args, out);
         if (!query || !query->number)
             return molang::Host::QueryNumber(id, code, args, out);
         out = query->number(*this, {});
@@ -396,14 +407,8 @@ namespace perlin::attachable {
         }
         readMap("animations", e.animations);
         if (scripts) {
-            const auto readScripts = [&](const char* key, std::vector<std::shared_ptr<Expr>>& dest) {
-                if (const Json* l = scripts->Find(key); l && l->IsArray())
-                    for (const Json& s : l->ArrayOrEmpty())
-                        if (s.IsString())
-                            dest.push_back(Expr::Parse(s.StringOrEmpty()));
-            };
-            readScripts("initialize", e.initialize);
-            readScripts("pre_animation", e.preAnimation);
+            e.initialize = entity::ParseScript(scripts->Find("initialize"), identifier);
+            e.preAnimation = entity::ParseScript(scripts->Find("pre_animation"), identifier);
             if (const Json* l = scripts->Find("animate"); l && l->IsArray())
                 for (const Json& a : l->ArrayOrEmpty()) {
                     if (a.IsString())
@@ -539,6 +544,7 @@ namespace perlin::attachable {
         }
         Instance& in = *inst;
         in.host.SetItem(state, in.scope);
+        in.host.owner = e->mounted ? state.ownerHost : nullptr;
         in.host.delta = in.initialised ? std::clamp(state.lifeSeconds - in.now, 0.0, 0.25) : 0;
         in.now = state.lifeSeconds;
         if (!in.initialised) {
@@ -581,6 +587,7 @@ namespace perlin::attachable {
 
         Frame frame = BuildFrame(*e, in.scope, pose, state.enchanted, resources);
         in.host.state = nullptr;
+        in.host.owner = nullptr;
         return frame;
     }
 
@@ -660,7 +667,9 @@ namespace perlin::attachable {
             visibility.empty() ? BoneFilter() : [&](const std::string& bone) {
                 const auto it = visibility.find(bone);
                 return it == visibility.end() || it->second;
-            });
+            },
+            // Packs are drawn for the Bedrock client, where a texture starts at the low X side of a box.
+            nullptr, entry.mounted, nullptr, entry.mounted ? BoxLayout::Bedrock : BoxLayout::Java);
         if (texture != entry.textures.end() && !texture->second.empty()) {
             frame.valid = true;
             if (!mesh.body.empty())

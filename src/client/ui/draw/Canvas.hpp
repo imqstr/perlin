@@ -89,6 +89,8 @@ namespace perlin::ui::draw {
         float Text(const Face& face, std::string_view text, float x, float baseline, Color color);
 
         void PushClip(float x0, float y0, float x1, float y1);
+        // Draws outside of every clip until the next PopClip.
+        void PushUnclipped();
         void PopClip();
         bool ClipEmpty() const;
         void SetLayer(UiLayer l) {

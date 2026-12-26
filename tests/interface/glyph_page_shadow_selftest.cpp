@@ -87,3 +87,22 @@ TEST_F(GlyphPageShadowTest, OutlineIsBlack) {
         ASSERT_TRUE(Gray(outlined.quads[i].color, 0)) << "an outline pass of the icon is not black";
     EXPECT_TRUE(Gray(outlined.quads[4].color, 255)) << "a red text colour tinted the icon";
 }
+
+TEST_F(GlyphPageShadowTest, EveryGlyphIsInTheTextureBeforeItIsDrawn) {
+    struct Upload : Capture {
+        const McFont& font = McFont::Instance();
+        uint32_t uploaded = 0;
+        uint32_t Texture(const std::string&) override {
+            uploaded = font.Revision();
+            return 1;
+        }
+    };
+    font.AddGlyphPage(0, std::vector<uint8_t>(256 * 256 * 4, 255), 256, 256);
+    font.PreferUnicode(true);
+    Upload sink;
+    draw::EmitText({}, "Options", 0, 7, draw::Color{255, 255, 255, 255}, sink);
+    EXPECT_EQ(sink.quads.size(), 7);
+    EXPECT_EQ(sink.uploaded, font.Revision()) << "letters rasterized after the upload are blank";
+    font.PreferUnicode(false);
+    font.ClearGlyphPages();
+}

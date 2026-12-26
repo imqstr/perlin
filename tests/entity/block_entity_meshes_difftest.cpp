@@ -483,21 +483,21 @@ namespace perlin::entity::orig {
             float centerY, frontZ, backZ;
             float scale, maxWidth, lineHeight;
             if (d.hanging) {
-                centerY = 7.0f / 16.0f;
+                centerY = 4.88f / 16.0f;
                 frontZ = 9.0f / 16.0f + 0.002f;
                 backZ = 7.0f / 16.0f - 0.002f;
                 scale = 0.0140625f;
                 maxWidth = 60.0f;
                 lineHeight = 9.0f;
             } else if (d.wall) {
-                centerY = 8.5f / 16.0f;
-                frontZ = 1.5f / 16.0f + 0.002f;
+                centerY = 8.3333f / 16.0f;
+                frontZ = 1.6667f / 16.0f + 0.002f;
                 backZ = -1.0f;
                 scale = 0.0104167f;
                 maxWidth = 90.0f;
                 lineHeight = 10.0f;
             } else {
-                centerY = 13.0f / 16.0f;
+                centerY = 13.3333f / 16.0f;
                 frontZ = 8.6667f / 16.0f + 0.002f;
                 backZ = 7.3333f / 16.0f - 0.002f;
                 scale = 0.0104167f;
@@ -852,6 +852,49 @@ TEST(BlockEntityMeshes, SignTextNeedsAFont) {
     sc.signTextAvailable = true;
     const auto none = Build(one, sc);
     EXPECT_TRUE(none.text.vertices.empty());
+}
+
+TEST(BlockEntityMeshes, SignsUseThePixelsOfTheirOwnTexture) {
+    struct Case {
+        bool wall, hanging, chainsMeet;
+        glm::vec3 lo, hi;
+        size_t quads;
+    };
+    for (const Case& c : {Case{false, false, false, {0, 0, 7.333f}, {16, 17.333f, 8.667f}, 12},
+                          Case{true, false, false, {0, 4.333f, 0.333f}, {16, 12.333f, 1.667f}, 6},
+                          Case{false, true, false, {1, 0, 6.94f}, {15, 16, 9.06f}, 10},
+                          Case{false, true, true, {1, 0, 7}, {15, 16, 9}, 7},
+                          Case{true, true, false, {0, 0, 6}, {16, 16, 10}, 16}}) {
+        SCOPED_TRACE(testing::Message() << c.wall << c.hanging << c.chainsMeet);
+        std::vector<pe::BlockEntityDraw> sign(1);
+        sign[0].kind = pe::BlockEntityDraw::Kind::Sign;
+        sign[0].signTexture = "textures/entity/sign";
+        sign[0].wall = c.wall;
+        sign[0].hanging = c.hanging;
+        sign[0].chainsMeet = c.chainsMeet;
+        const auto batches = Build(sign, {});
+        const auto mesh = batches.models.find("textures/entity/sign");
+        ASSERT_NE(mesh, batches.models.end());
+        const auto& v = mesh->second.vertices;
+        ASSERT_EQ(v.size(), c.quads * 4);
+        glm::vec3 lo(99), hi(-99);
+        const float size = c.hanging ? 1.0f : 2.0f / 3.0f;
+        for (size_t i = 0; i < v.size(); i += 4) {
+            const auto at = [&](size_t k) {
+                return glm::vec3(v[i + k].x, v[i + k].y, v[i + k].z) * 16.0f;
+            };
+            for (size_t k = 0; k < 4; ++k) {
+                lo = glm::min(lo, at(k));
+                hi = glm::max(hi, at(k));
+            }
+            EXPECT_NEAR(glm::length(at(1) - at(0)), std::abs(v[i + 1].u - v[i].u) * 64 * size, 1e-3f);
+            EXPECT_NEAR(glm::length(at(3) - at(0)), std::abs(v[i + 3].v - v[i].v) * 32 * size, 1e-3f);
+        }
+        for (int axis = 0; axis < 3; ++axis) {
+            EXPECT_NEAR(lo[axis], c.lo[axis], 0.01f) << axis;
+            EXPECT_NEAR(hi[axis], c.hi[axis], 0.01f) << axis;
+        }
+    }
 }
 
 TEST(BlockEntityMeshes, OpenShulkerBoxesReachTowardsTheirFace) {

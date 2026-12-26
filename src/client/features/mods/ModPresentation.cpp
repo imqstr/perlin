@@ -1,4 +1,5 @@
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/mods/ModManager.hpp"
@@ -70,7 +71,7 @@ namespace perlin {
     std::optional<abi::ItemPhysicsData> ModHost::ActiveItemPhysics() const {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, d] = modHooks.itemPhysics;
-        if (Clock::now() >= until || !d.enabled)
+        if (mods::OverrideNow() >= until || !d.enabled)
             return std::nullopt;
         return d;
     }
@@ -78,14 +79,14 @@ namespace perlin {
     std::optional<abi::HurtColorData> ModHost::ActiveHurtColor() const {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, d] = modHooks.hurtColor;
-        if (Clock::now() >= until || !d.enabled)
+        if (mods::OverrideNow() >= until || !d.enabled)
             return std::nullopt;
         return d;
     }
     std::optional<abi::HotbarSelectionData> ModHost::ActiveHotbarSelection() const {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, d] = modHooks.hotbarSelection;
-        if (Clock::now() >= until || !d.enabled)
+        if (mods::OverrideNow() >= until || !d.enabled)
             return std::nullopt;
         return d;
     }
@@ -93,7 +94,7 @@ namespace perlin {
     void ModHost::ApplyModFog(FogState& fog) {
         std::lock_guard lock(modHooks.mutex);
         const auto& [until, f] = modHooks.fog;
-        if (Clock::now() >= until)
+        if (mods::OverrideNow() >= until)
             return;
         if (!f.enabled) {
             fog.environmentalStart = fog.renderDistanceStart = 1e6f;
@@ -211,7 +212,7 @@ namespace perlin {
     }
 
     void ModHost::PrepareModRender(entity::EntityRenderer::FrameIn& in) {
-        const auto now = Clock::now();
+        const auto now = mods::OverrideNow();
         modFrameMeshes.clear();
         modFrameAttached.clear();
         modFrameStyles.clear();
@@ -304,7 +305,7 @@ namespace perlin {
 
     bool ModHost::ModClientTime(double& worldTicks) {
         std::lock_guard lock(modHooks.mutex);
-        if (Clock::now() >= modHooks.time.first)
+        if (mods::OverrideNow() >= modHooks.time.first)
             return false;
 
         worldTicks = std::floor(worldTicks / kTicksPerDay) * kTicksPerDay + modHooks.time.second.timeOfDay;
@@ -313,7 +314,7 @@ namespace perlin {
 
     bool ModHost::ModClientWeather(float& rain, float& thunder) {
         std::lock_guard lock(modHooks.mutex);
-        if (Clock::now() >= modHooks.weather.first)
+        if (mods::OverrideNow() >= modHooks.weather.first)
             return false;
         const abi::ClientWeatherData& w = modHooks.weather.second;
         rain = w.rain;
@@ -324,7 +325,7 @@ namespace perlin {
     HandSettings ModHost::ModHand() {
         HandSettings hand = deps.options.hand;
         std::lock_guard lock(modHooks.mutex);
-        if (Clock::now() >= modHooks.viewModel.first)
+        if (mods::OverrideNow() >= modHooks.viewModel.first)
             return hand;
         const abi::ViewModelData& v = modHooks.viewModel.second;
         using F = abi::ViewModelField;
@@ -365,7 +366,7 @@ namespace perlin {
 
     std::optional<uint32_t> ModHost::ModOutline() {
         std::lock_guard lock(modHooks.mutex);
-        if (Clock::now() >= modHooks.outline.first)
+        if (mods::OverrideNow() >= modHooks.outline.first)
             return std::nullopt;
         const abi::BlockOutlineData& o = modHooks.outline.second;
         return o.hidden ? 0u : ArgbToAbgr(o.color);
@@ -375,7 +376,7 @@ namespace perlin {
         abi::ScreenTintData t;
         {
             std::lock_guard lock(modHooks.mutex);
-            if (Clock::now() >= modHooks.tint.first)
+            if (mods::OverrideNow() >= modHooks.tint.first)
                 return;
             t = modHooks.tint.second;
         }
@@ -463,7 +464,7 @@ namespace perlin {
             {
                 std::lock_guard lock(modHooks.mutex);
                 const auto& [until, d] = modHooks.discordPresence;
-                const bool active = d.enabled && !d.appId.empty() && now < until;
+                const bool active = d.enabled && !d.appId.empty() && mods::OverrideNow() < until;
                 if (!active) {
                     if (modHooks.discordLast.has_value()) {
                         modHooks.discordLast.reset();

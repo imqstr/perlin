@@ -3,7 +3,9 @@
 #include "client/ui/draw/Canvas.hpp"
 #include "client/ui/draw/Style.hpp"
 
+#include <array>
 #include <climits>
+#include <optional>
 #include <vector>
 
 namespace perlin::ui::draw {
@@ -18,6 +20,8 @@ namespace perlin::ui::draw {
     struct Shift {
         std::string id;
         float x = 0, y = 0;
+        // How far the pointer can move the box, when it stays inside its parent.
+        std::optional<std::array<float, 4>> limits = {};
     };
 
     struct Rendered {

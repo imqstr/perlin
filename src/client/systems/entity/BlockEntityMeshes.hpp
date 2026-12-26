@@ -64,6 +64,9 @@ namespace perlin::entity {
         int color = 14;
         bool hanging = false;
         bool wall = false;
+        // A hanging sign with one wide chain instead of two.
+        bool chainsMeet = false;
+        std::string signTexture;
         std::string front, back;
         uint32_t frontColor = 0xFF000000u, backColor = 0xFF000000u;
         bool frontGlow = false, backGlow = false;
@@ -72,7 +75,7 @@ namespace perlin::entity {
         bool operator==(const BlockEntityDraw&) const = default;
     };
 
-    // The text of signs is drawn up to 32 blocks from the camera, everything else up to 64.
+    // The text of signs is drawn up to 32 blocks from the camera, everything else, boards too, up to 64.
     inline bool BlockEntityInRange(BlockEntityDraw::Kind kind, const glm::dvec3& origin,
                                    const glm::dvec3& camera) {
         const glm::dvec3 delta = origin + glm::dvec3(0.5, 0.5, 0.5) - camera;

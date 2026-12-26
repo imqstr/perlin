@@ -181,8 +181,9 @@ namespace perlin::worldview {
                 handFrame.walkSpeed = player.Bob().bedrockSpeed;
             }
             handRenderer.Move(handFrame, settings);
-            if (fpSelf && !fpSelf->serverAnimations.empty() &&
-                handRenderer.WantsRig(handFrame.bedrockAnimations, settings)) {
+            const bool packPlayer = entityRenderer.PackMovesPlayer();
+            if (fpSelf && (packPlayer || !fpSelf->serverAnimations.empty()) &&
+                handRenderer.WantsRig(handFrame.bedrockAnimations, settings, packPlayer)) {
                 const HandRenderer::RigState rs = handRenderer.Rig(partial);
                 fpSelf->mainHand = rs.main;
                 fpSelf->offHand = settings.showOffhand ? rs.off : std::string();
@@ -219,6 +220,7 @@ namespace perlin::worldview {
                 fps.viewEffect = handFrame.viewEffect;
                 fps.light = handFrame.light;
                 handFrame.mainRigRendered = entityRenderer.RenderFirstPerson(*fpSelf, fin, fps);
+                handFrame.packHands = entityRenderer.PackHands();
             }
             {
                 frame::ProfileScope p(frame::Profiler::Hand);

@@ -32,6 +32,17 @@ namespace perlin::attachable {
         std::string mainHandItem, offHandItem;
         const entity::Entity* owner = nullptr;
         const entity::RenderResources* resources = nullptr;
+        // What the scripts of the item see of the actor that holds it.
+        molang::Host* ownerHost = nullptr;
+        const molang::VariableTable* ownerVariables = nullptr;
+    };
+
+    // The items in front of the camera when a pack moves the hands itself.
+    struct RigHands {
+        glm::mat4 right{1.0f}, left{1.0f};
+        bool hasRight = false, hasLeft = false;
+        molang::Host* ownerHost = nullptr;
+        const molang::VariableTable* ownerVariables = nullptr;
     };
 
     struct Part {

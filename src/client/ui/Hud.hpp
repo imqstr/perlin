@@ -139,6 +139,7 @@ namespace perlin::ui {
         UiServices services;
         AnimHost animHost;
         std::unordered_map<std::string, json::Value> animCache;
+        FactoryTemplates factoryTemplates;
         double lastAnimEval = 0;
         std::string dataDir, vanillaRoot;
         uint64_t lastSignature = 0;

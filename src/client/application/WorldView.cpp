@@ -69,7 +69,10 @@ namespace perlin {
                                     [this](const FrameContext& f, entity::EntityRenderer::FrameIn& in) {
                                         entityPass.describeOwnPlayer(f, in);
                                     },
-                                    &interaction.aimHit}};
+                                    &interaction.aimHit,
+                                    [this](const ui::HudItem& item, const glm::mat4& pose) {
+                                        handRenderer.DrawActivatedItem(item, pose);
+                                    }}};
     }
 
     worldview::PreviewScene ClientApplication::CreatePreviewScene() {

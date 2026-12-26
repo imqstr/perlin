@@ -108,6 +108,38 @@ TEST_F(UiLibraryTest, PackHudReplacesTheJavaDefaults) {
     EXPECT_EQ(java->json->Find("marker")->StringOr(""), "java");
 }
 
+TEST_F(UiLibraryTest, SlotsOfAPackStayBesideTheHotbar) {
+    const std::string name = "centered_gui_elements_at_bottom_middle";
+    const auto offset = [&](const std::string& pack) {
+        const std::vector<std::string> server{(dir / pack).string()};
+        UiLibrary library;
+        library.SetRoots({server[0], (dir / "defaults").string(), (dir / "base").string()});
+        EXPECT_TRUE(library.Scan());
+        library.PreservePackHud(false, DrawsBesideTheHotbar(server));
+        BuildReport report;
+        const auto tree = BuildTree(library, "hud." + name, {}, report);
+        const auto* moved = tree ? tree->props.Find("offset") : nullptr;
+        return moved ? moved->ArrayOrEmpty()[1].NumberOr() : 0.0;
+    };
+    for (const char* folder : {"defaults", "slots/parts", "icons", "plain"})
+        fs::create_directories(dir / folder);
+    std::ofstream(dir / "base/centered.json")
+        << R"({"namespace":"hud",")" << name << R"(":{"type":"panel","size":[180,50]}})";
+    std::ofstream(dir / "defaults/_perlin_java.json")
+        << R"({"namespace":"hud",")" << name << R"(":{"modifications":[],"offset":[0,2]}})";
+    std::ofstream(dir / "slots/parts/strip.json")
+        << R"({"namespace":"strip","slot":{"type":"image","texture":"textures/ui/hotbar_8"}})";
+    std::ofstream(dir / "plain/strip.json")
+        << R"({"namespace":"strip","slot":{"type":"image","texture":"textures/ui/slot"}})";
+    std::ofstream(dir / "icons/hud_screen.json")
+        << R"({"namespace" : "hud","icons":{"type":"label","anchor_from" : "bottom_middle","offset":[108,-11]}})";
+    std::ofstream(dir / "plain/form.json")
+        << R"({"namespace":"server_form","button":{"type":"panel","anchor_from":"bottom_middle"}})";
+    EXPECT_EQ(offset("slots"), 0.0);
+    EXPECT_EQ(offset("icons"), 0.0);
+    EXPECT_EQ(offset("plain"), 2.0) << "the hotbar left its Java place without a reason";
+}
+
 TEST_F(UiLibraryTest, FactoriesCompileOnFirstUse) {
     // Factory controls see request variables and the owner's factory_variables, not its other variables.
     std::ofstream(dir / "pack/factory.json")

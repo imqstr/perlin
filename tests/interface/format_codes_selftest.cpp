@@ -1,4 +1,5 @@
 #include "client/systems/text/FormatCodes.hpp"
+#include "client/systems/text/JavaFont189.hpp"
 #include "network/java/JavaLegacyText.hpp"
 #include "client/ui/Scene.hpp"
 
@@ -122,4 +123,20 @@ TEST(FormatCodes, StateKeepsDecorations) {
                           "{\xc2\xa7"
                           "}")
         << "decorations survive wrap";
+}
+
+TEST(FormatCodes, ObfuscatedReplacesSymbols) {
+    const std::string text = "\xc2\xa7k###\xc2\xa7r Epic Victory! \xc2\xa7k# #";
+    bool changed = false;
+    for (int frame = 0; frame < 20; ++frame) {
+        const auto runs = ParseFormatCodes(text, false);
+        ASSERT_EQ(runs.size(), 3);
+        EXPECT_EQ(runs[1].text, " Epic Victory! ");
+        EXPECT_EQ(runs[2].text[1], ' ') << "spaces stay";
+        changed |= runs[0].text != "###";
+        for (const char c : runs[0].text)
+            EXPECT_EQ(perlin::ui::font189::CharWidth(static_cast<uint8_t>(c)),
+                      perlin::ui::font189::CharWidth('#'));
+    }
+    EXPECT_TRUE(changed);
 }

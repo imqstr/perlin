@@ -1,4 +1,5 @@
 #include "client/systems/player/Interaction.hpp"
+#include "client/systems/actor/EntityMotion.hpp"
 #include "world/movement/java/1.8.9/Aim.hpp"
 
 #include <algorithm>
@@ -212,7 +213,8 @@ namespace perlin {
 
             if (e.isSelf || e.isItem || e.localOnly || e.NoBox() || e.spectator)
                 continue;
-            const glm::dvec3 feet = e.InterpolatedPosition(actorPartialTick);
+            const glm::dvec3 feet = e.InterpolatedPosition(actorPartialTick) -
+                                    glm::dvec3(0.0, entity::motion::VehicleHeight(e), 0.0);
             {
                 const double maxSearchDistance = (entityReach >= 0.0 ? entityReach : reach) + 6.0;
                 const glm::dvec3 d = feet - eye;

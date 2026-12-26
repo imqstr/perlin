@@ -1,4 +1,5 @@
 #include "client/systems/attachable/RenderController.hpp"
+#include "util/Log.hpp"
 #include "util/Strings.hpp"
 
 namespace perlin::entity {
@@ -40,6 +41,25 @@ namespace perlin::entity {
         if (v.IsBool())
             return Expr::Constant(v.BoolOr() ? 1.0 : 0.0);
         return nullptr;
+    }
+
+    std::vector<ExprPtr> ParseScript(const Json* lines, std::string_view owner) {
+        // The library stops at 64 KiB, which the scripts of a player can pass.
+        static constexpr molang::CompileOptions kOptions{.maxSourceLength = 4 << 20};
+        std::string joined;
+        if (lines && lines->IsArray())
+            for (const Json& line : lines->ArrayOrEmpty())
+                joined += line.StringOrEmpty() + "\n";
+        if (joined.empty())
+            return {};
+        std::vector<ExprPtr> script{Expr::Parse(joined, kOptions)};
+        if (script[0]->Ok())
+            return script;
+        Log("entity", "script of {}: {}", owner, script[0]->Error());
+        script.clear();
+        for (const Json& line : lines->ArrayOrEmpty())
+            script.push_back(Expr::Parse(line.StringOrEmpty(), kOptions));
+        return script;
     }
 
     void ParseRenderControllers(const Json& doc, RenderControllers& out) {

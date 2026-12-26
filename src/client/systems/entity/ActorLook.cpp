@@ -17,6 +17,13 @@ namespace perlin::entity {
             {"minecraft:boat", {.mount = Mount::Boat}},
             {"minecraft:chest_boat", {.mount = Mount::ChestBoat}},
             {"minecraft:minecart", {.mount = Mount::Minecart}},
+            {"minecraft:chest_minecart",
+             {.mount = Mount::CargoMinecart, .cargo = "minecraft:chest", .cargoHeight = 8}},
+            {"minecraft:hopper_minecart",
+             {.mount = Mount::CargoMinecart, .cargo = "minecraft:hopper", .cargoHeight = 1}},
+            {"minecraft:tnt_minecart", {.mount = Mount::CargoMinecart, .cargo = "minecraft:tnt"}},
+            {"minecraft:command_block_minecart",
+             {.mount = Mount::CargoMinecart, .cargo = "minecraft:command_block"}},
 
             {"minecraft:cushion", {.playerSeatDrop = 0.35, .blobShadow = false}},
             {"minecraft:armor_stand", {.labelAtSentHeight = true, .labelWhileHidden = true}},

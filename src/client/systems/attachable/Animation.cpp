@@ -33,11 +33,11 @@ namespace perlin::attachable {
                     e[i] = ParseValue(v.ArrayOrEmpty()[i]);
             } else if (v.IsNumber() || v.IsString() || (v.IsArray() && v.ArrayOrEmpty().size() == 1)) {
                 e.fill(ParseValue(v.IsArray() ? v.ArrayOrEmpty()[0] : v));
+                out.uniform = true;
             } else {
                 return false;
             }
             out.present = true;
-            out.uniform = e[0] == e[1] && e[0] == e[2];
             if (std::ranges::all_of(e, [](const auto& value) {
                     return value->Ok() && value->IsConstant();
                 }))
@@ -317,6 +317,7 @@ namespace perlin::attachable {
             if (const Json* timeline = def.Find("timeline"); measured && timeline)
                 for (const auto& [key, events] : timeline->ObjectOrEmpty())
                     a.length = std::max(a.length, static_cast<float>(std::atof(key.c_str())));
+            a.source = std::hash<std::string>()(def.Dump());
             animations[id] = std::move(a);
             if (superseded)
                 superseded->animations.erase(id);
@@ -401,6 +402,7 @@ namespace perlin::attachable {
                 std::erase_if(state.transitions, [&](const auto& transition) {
                     return !transition.second || !c.states.contains(transition.first);
                 });
+            c.source = std::hash<std::string>()(def.Dump());
             Controller& loaded = controllers[id];
             c.revision = loaded.revision + 1;
             loaded = std::move(c);
@@ -410,6 +412,13 @@ namespace perlin::attachable {
     const AnimationLibrary::Controller* AnimationLibrary::FindController(const std::string& id) const {
         const auto it = controllers.find(id);
         return it == controllers.end() ? nullptr : &it->second;
+    }
+
+    uint64_t AnimationLibrary::Source(const std::string& id) const {
+        if (const Animation* animation = Find(id))
+            return animation->source;
+        const Controller* controller = FindController(id);
+        return controller ? controller->source : 0;
     }
 
     std::optional<double> ClipPlayback::Advance(const Animation& animation, molang::Scope& scope,

@@ -690,7 +690,10 @@ namespace perlin::entity {
             return false;
         if (!assetsReady)
             return false;
-        auto& slot = views[e.runtimeId];
+        ChooseAnimations(in);
+        const bool packPlayer = animations.firstPerson == PlayerLook::Bedrock && assets.PackMovesPlayer();
+        packHands.reset();
+        auto& slot = packPlayer ? handView : views[e.runtimeId];
         if (!slot || slot->spawnSerial != e.spawnSerial) {
             slot = std::make_unique<View>();
             slot->spawnSerial = e.spawnSerial;
@@ -699,7 +702,6 @@ namespace perlin::entity {
         v.lastSeen = in.time;
         v.fp = true;
         fp = &state;
-        ChooseAnimations(in);
         // The world pass normally tracked the hidden local body already.
         if (!v.init || v.now != in.time)
             Track(e, v, in);
@@ -710,8 +712,12 @@ namespace perlin::entity {
         if (built) {
             const float eyePx = static_cast<float>(kPlayerEye) * 16.0f / scale;
             const glm::mat4 flip = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, -1.0f));
-            glm::mat4 m = state.viewEffect * flip * glm::scale(glm::mat4(1.0f), glm::vec3(scale / 16.0f)) *
-                          glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -eyePx, 0.0f));
+            const glm::mat4 rig = flip * glm::scale(glm::mat4(1.0f), glm::vec3(scale / 16.0f)) *
+                                  glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -eyePx, 0.0f));
+            glm::mat4 m = state.viewEffect * rig;
+            if (packPlayer)
+                packHands = {rig * v.itemR, rig * v.itemL,  v.hasItemR,
+                             v.hasItemL,    &*v.scriptHost, &v.scope.variables};
             fpModel = &m;
             Draw(e, LookOf(e), v, layers, scale, in);
             fpModel = nullptr;

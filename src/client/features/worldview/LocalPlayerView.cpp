@@ -163,12 +163,13 @@ namespace perlin::worldview {
         self.vehicleUid = live.Movement().RidingUid();
         self.SetFlag(entity::flag::Riding);
         entity::Entity vehicle;
-        if (self.javaEdition ||
-            !entity::bedrock::UsePlayerPose(false, false, deps.options.bedrockAnimations) ||
-            !live.Entities().FindUnique(self.vehicleUid, vehicle)) {
+        if (self.javaEdition || !live.Entities().FindUnique(self.vehicleUid, vehicle)) {
             return;
         }
-        self.riderRootYOffset = entity::bedrock::RiderRootYOffset(vehicle.type);
+        self.vehicleType = vehicle.type;
+        if (entity::bedrock::UsePlayerPose(false, false, deps.options.bedrockAnimations)) {
+            self.riderRootYOffset = entity::bedrock::RiderRootYOffset(vehicle.type);
+        }
         const float mountYaw =
             vehicle.PrevBodyYaw() +
             math::WrapDegrees(vehicle.BodyYaw() - vehicle.PrevBodyYaw()) * deps.player.PartialTick();

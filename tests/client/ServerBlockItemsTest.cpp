@@ -77,6 +77,33 @@ namespace perlin::test {
         ServerBlocks::Instance().ClearItems();
     }
 
+    TEST(ServerBlockItems, ItemsKeepTheTagsOfTheServer) {
+        const auto text = [](std::string_view value) {
+            return std::string{static_cast<char>(value.size())}.append(value);
+        };
+        const auto name = [&](char type, std::string_view key) {
+            return std::string{type}.append(text(key));
+        };
+        constexpr char kEnd = 0, kString = 8, kList = 9, kCompound = 10;
+        const auto list = [&](std::string_view key, std::string_view tag) {
+            return name(kList, key) + std::string{kString, 2} + text(tag);
+        };
+        proto::ItemstatesEntry entry;
+        entry.name = "test:blade";
+        const std::string nbt = std::string{kCompound, 0} + name(kCompound, "components") +
+                                list("item_tags", "minecraft:is_sword") + name(kCompound, "minecraft:tags") +
+                                list("tags", "test:swings") + kEnd + kEnd + kEnd;
+        entry.nbt.bytes.assign(nbt.begin(), nbt.end());
+        std::map<std::string, itemcooldown::Definition, std::less<>> cooldowns;
+        ASSERT_EQ(RegisterCustomItems({entry}, cooldowns), size_t{1});
+        const auto& items = ServerBlocks::Instance();
+        EXPECT_TRUE(items.ItemHasTag("test:blade", "minecraft:is_sword"));
+        EXPECT_TRUE(items.ItemHasTag("test:blade", "test:swings"));
+        EXPECT_FALSE(items.ItemHasTag("test:blade", "minecraft:is_axe"));
+        EXPECT_FALSE(items.ItemHasTag("test:other", "minecraft:is_sword"));
+        ServerBlocks::Instance().ClearItems();
+    }
+
     TEST(ServerBlockItems, BlocksWithoutGeometryAreCubes) {
         TempDataDir data;
         const auto pack = data.Path() / "pack";

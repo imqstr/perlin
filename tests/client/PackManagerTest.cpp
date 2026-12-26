@@ -189,10 +189,11 @@ namespace {
         });
         attachables.Configure(base);
         std::string geometry, texture;
-        EXPECT_TRUE(attachables.ArmorInfo("minecraft:elytra", geometry, texture))
+        entity::ExprPtr parentSetup;
+        EXPECT_TRUE(attachables.ArmorInfo("minecraft:elytra", geometry, texture, parentSetup))
             << "the classic armor lookup includes the mounted pack";
         EXPECT_EQ(texture, "pack_elytra");
-        EXPECT_TRUE(attachables.ArmorInfo("minecraft:elytra", geometry, texture, true))
+        EXPECT_TRUE(attachables.ArmorInfo("minecraft:elytra", geometry, texture, parentSetup, true))
             << "the stock wing binding does not reuse the pack's cached armor entry";
         EXPECT_EQ(geometry, "geometry.elytra");
         EXPECT_EQ(texture, "stock_elytra");
@@ -391,6 +392,28 @@ namespace perlin::test {
         EXPECT_FALSE(test::G().serverPacks.HasServerPacks()) << "leaving clears mounted server packs";
         EXPECT_NE(r.hudState.health, 5) << "leaving resets the hud state";
         EXPECT_FALSE(r.levelRenderer) << "leaving without a renderer does not recreate a level renderer";
+    }
+
+    TEST_F(PackManagerTest, LeavingAWorldKeepsTheGameFont) {
+        Rig r;
+        constexpr int side = 128;
+        const std::vector<uint8_t> white(side * side * 4, 255);
+        size_t bytes = 0;
+        const std::unique_ptr<void, decltype(&mz_free)> png(
+            tdefl_write_image_to_png_file_in_memory(white.data(), side, side, 4, &bytes), &mz_free);
+        ASSERT_TRUE(png);
+        Write(paths::DataDir() + "/font/ascii.png", {static_cast<const char*>(png.get()), bytes});
+        auto& font = test::G().mcFont;
+        test::G().uiAssets.LoadFont(paths::DataDir());
+        ASSERT_FALSE(font.Builtin());
+        font.AddGlyphPage(0xe0, std::vector<uint8_t>(256 * 256 * 4, 255), 256, 256);
+        ASSERT_EQ(font.Get(0xe000).width, 16);
+
+        r.manager.UnloadServerPacks(true);
+        EXPECT_FALSE(font.Builtin()) << "the server list is drawn right after leaving";
+        EXPECT_EQ(font.Get('A').width, 8);
+        EXPECT_EQ(font.Get(0xe000).width, font.Get('?').width) << "the glyphs of the server are gone";
+        font.UseBuiltin();
     }
 
     TEST_F(PackManagerTest, HotReload) {

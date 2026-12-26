@@ -3,6 +3,7 @@
 #include "client/ui/HudData.hpp"
 #include "client/ui/SceneEmit.hpp"
 #include "client/ui/UiAnimation.hpp"
+#include "client/ui/draw/SceneView.hpp"
 #include "client/ui/draw/Style.hpp"
 
 #include <gtest/gtest.h>
@@ -226,6 +227,103 @@ TEST(JsonChestParity, FollowersStayInsideTheScreen) {
     EXPECT_EQ(nodes.back().src, "textures/static");
     EXPECT_EQ(nodes.back().x, 48);
     EXPECT_EQ(nodes.back().y, 38);
+}
+
+TEST(JsonChestParity, FormNotesMoveWithThePointer) {
+    auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+        "namespace":"test",
+        "screen":{"type":"panel","size":[200,100],"controls":[
+            {"list":{"type":"panel","size":[60,40],"anchor_from":"top_left","anchor_to":"top_left",
+                "clips_children":true,"controls":[
+                {"button":{"type":"button","size":[40,20],"anchor_from":"top_left","anchor_to":"top_left",
+                    "button_mappings":[{"from_button_id":"button.menu_select",
+                        "to_button_id":"button.menu_exit","mapping_type":"pressed"}],
+                    "controls":[{"note":{"type":"input_panel","size":[0,0],"layer":100,"follows_cursor":true,
+                        "allow_clipping":false,"controls":[
+                        {"paper":{"type":"image","texture":"textures/note","size":[12,12],"offset":[10,-10],
+                                  "anchor_from":"top_left","anchor_to":"top_left"}}]}}]}}]}},
+            {"room":{"type":"panel","size":[50,50],"anchor_from":"top_left","anchor_to":"top_left",
+                "controls":[{"ring":{"type":"image","texture":"textures/ring","size":[10,10],
+                    "follows_cursor_inside_parent":true}}]}}
+        ]}
+    })json"));
+    BuildReport report;
+    const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+    ASSERT_TRUE(tree);
+    ChestItems data;
+    UiServices services;
+    EvaluationCache cache;
+    auto* layout = EvaluateTree(*tree, data, services, cache, 200, 100);
+    ASSERT_TRUE(layout);
+    struct Textures : draw::TextureSource {
+        draw::TexInfo Get(const std::string& key) override {
+            return {key == "textures/note" ? 7u : key == "textures/ring" ? 8u : 9u, 16, 16};
+        }
+        int Device() const override {
+            return 1;
+        }
+    } textures;
+    for (const auto kind : {EmitLayout::Screen, EmitLayout::Hud}) {
+        SceneEmitter emitter;
+        const auto doc = emitter.Emit(*layout, 200, 100, kind);
+        draw::Rendered painted;
+        draw::RenderScene(doc.scene, {}, textures, 200, 100, painted);
+        const auto batch = [&](uint32_t texture) {
+            return std::ranges::find(painted.batches, texture, &draw::Batch::texture);
+        };
+        const auto note = batch(7), ring = batch(8);
+        ASSERT_NE(note, painted.batches.end());
+        ASSERT_GE(note->shift, 0);
+        const auto& anchor = painted.shifts[static_cast<size_t>(note->shift)];
+        EXPECT_EQ(anchor.id, "pointer");
+        EXPECT_FLOAT_EQ(anchor.x, 20) << "the pointer takes the place of the anchor in the button";
+        EXPECT_FLOAT_EQ(anchor.y, 10);
+        EXPECT_FLOAT_EQ(note->vertices.front().x, 30);
+        EXPECT_FLOAT_EQ(note->vertices.front().y, 0);
+        EXPECT_FALSE(note->scissor) << "the list does not cut the note";
+        EXPECT_FALSE(anchor.limits);
+        ASSERT_NE(ring, painted.batches.end());
+        const auto& limits = painted.shifts[static_cast<size_t>(ring->shift)].limits;
+        ASSERT_TRUE(limits);
+        EXPECT_EQ(*limits, (std::array<float, 4>{-20, -20, 20, 20}));
+        for (const auto& hit : painted.hits)
+            EXPECT_NE(hit.node->src, "textures/note") << "a note under the pointer takes no input";
+    }
+}
+
+TEST(JsonChestParity, ThePackSizesItsPlayerModel) {
+    auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+        "namespace":"test",
+        "enter":{"anim_type":"size","duration":0.1,"from":[0,0],"to":["100%","100%"],
+                 "play_event":"screen.entrance_push"},
+        "grow":{"anim_type":"size","duration":0.1,"from":[0,0],"to":["50%","50%"]},
+        "screen":{"type":"panel","size":[100,200],"controls":[
+            {"profile":{"type":"custom","renderer":"live_horse_renderer","size":["40%y","100%"],
+                        "anims":["@test.enter"]}},
+            {"growing":{"type":"custom","renderer":"live_horse_renderer","size":[8,8],"anims":["@test.grow"]}},
+            {"vanilla":{"type":"custom","renderer":"live_horse_renderer","anims":["@test.enter"]}}
+        ]}
+    })json"));
+    BuildReport report;
+    const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+    ASSERT_TRUE(tree);
+    ContainerAnimations animations;
+    KeepModelSizes(*library, animations.definitions, *tree);
+    ChestItems data;
+    UiServices services;
+    animations.Bind(services, *library);
+    EvaluationCache cache;
+    const LNode* layout = nullptr;
+    for (const double now : {0.0, 0.05, 1.0}) {
+        animations.host.now = now;
+        layout = EvaluateTree(*tree, data, services, cache, 100, 200);
+    }
+    ASSERT_TRUE(layout);
+    ASSERT_EQ(layout->kids.size(), 3u);
+    EXPECT_FLOAT_EQ(layout->kids[0]->w, 80);
+    EXPECT_FLOAT_EQ(layout->kids[0]->h, 200);
+    EXPECT_FLOAT_EQ(layout->kids[1]->w, 50);
+    EXPECT_FLOAT_EQ(layout->kids[2]->w, 100);
 }
 
 TEST(JsonChestParity, BackdropComesFromTheScreen) {

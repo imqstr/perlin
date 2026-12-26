@@ -25,3 +25,23 @@ TEST(ModTiming, OverridesExpire) {
             << "Unexpected host deadline for " << ticks;
     }
 }
+
+TEST(ModTiming, OverridesOutliveAPause) {
+    using namespace std::chrono_literals;
+    using perlin::mods::OverrideExpiry;
+    const auto start = std::chrono::steady_clock::time_point{} + 1h;
+    perlin::mods::OverrideClock clock;
+
+    const auto expiry = OverrideExpiry(clock.Now(start), 10);
+    clock.SetPaused(true, start + 100ms);
+    clock.SetPaused(true, start + 20s);
+    EXPECT_LT(clock.Now(start + 60s), expiry);
+
+    clock.SetPaused(false, start + 60s);
+    EXPECT_LT(clock.Now(start + 60s + 399ms), expiry);
+    EXPECT_GE(clock.Now(start + 60s + 400ms), expiry);
+
+    clock.SetPaused(true, start + 61s);
+    clock.SetPaused(false, start + 71s);
+    EXPECT_EQ(clock.Now(start + 80s), start + 80s - 59900ms - 10s);
+}

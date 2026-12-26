@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/entity/CrowdPose.hpp"
-#include "client/systems/entity/EntityTraits.hpp"
+#include "client/systems/entity/EntityHost.hpp"
+#include "client/systems/actor/EntityTraits.hpp"
 #include "client/systems/entity/PersonaAnimation.hpp"
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
@@ -53,6 +54,8 @@ namespace perlin::entity {
         glm::vec3 glideVelocity{0};
         bedrock::ElytraAnimation elytra;
         molang::Scope scope;
+        // Answers the items in front of the camera after the body was posed.
+        std::optional<EntityHost> scriptHost;
         // Reuse local bone transforms only when every float input matches.
         // Parent/world transforms and animation expressions still run every frame.
         attachable::BoneMatrixMemo boneMemo;

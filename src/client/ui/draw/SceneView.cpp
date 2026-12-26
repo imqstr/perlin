@@ -369,6 +369,9 @@ namespace perlin::ui::draw {
             }
 
             void RecordHit(int idx) {
+                // The pointer carries this box, so it cannot be over it.
+                if (followsPointer)
+                    return;
                 const Ctx& c = arena[static_cast<size_t>(idx)];
                 Hit h;
                 h.node = c.n;
@@ -393,6 +396,7 @@ namespace perlin::ui::draw {
                 out.hits.push_back(h);
             }
 
+            bool followsPointer = false;
             std::vector<int> hitIndex, hitParents;
             int clipDepth = 0;
             float clipRect[4] = {0, 0, 0, 0};
@@ -418,7 +422,11 @@ namespace perlin::ui::draw {
             void PaintEntry(int idx) {
                 Ctx& c = arena[static_cast<size_t>(idx)];
                 const SceneNode& n = *c.n;
-                const bool inherited = c.hasInheritedClip;
+                const bool follows = HasClass(n, "follows-pointer");
+                const bool unclipped = follows && n.layer == "top";
+                if (unclipped)
+                    canvas.PushUnclipped();
+                const bool inherited = c.hasInheritedClip && !followsPointer && !unclipped;
                 if (inherited) {
                     const auto& r = c.inheritedClip;
                     PushPaintClip(r[0], r[1], r[2], r[3]);
@@ -429,8 +437,8 @@ namespace perlin::ui::draw {
                 }
                 // "debug" applies to its node's subtree only (the F3 screen over the HUD and its paper doll).
                 const UiLayer layerBefore = canvas.Layer();
-                const bool scopedLayer = n.layer == "debug";
-                if (scopedLayer)
+                const bool scopedLayer = n.layer == "debug" || follows;
+                if (n.layer == "debug")
                     canvas.SetLayer(UiLayer::Debug);
                 else if (!n.layer.empty())
                     canvas.SetLayer(n.layer == "top"      ? UiLayer::Top
@@ -442,11 +450,22 @@ namespace perlin::ui::draw {
                     out.shifts.push_back({n.id, c.ax, c.ay});
                     canvas.SetShift(static_cast<int>(out.shifts.size()) - 1);
                 }
+                const bool followed = followsPointer;
+                if (follows) {
+                    Shift shift{"pointer", c.ax, c.ay};
+                    std::array<float, 4> limits;
+                    std::istringstream in(n.key);
+                    if (in >> limits[0] >> limits[1] >> limits[2] >> limits[3])
+                        shift.limits = limits;
+                    out.shifts.push_back(std::move(shift));
+                    canvas.SetShift(static_cast<int>(out.shifts.size()) - 1);
+                    followsPointer = true;
+                }
                 RecordHit(idx);
                 PaintBox(c);
                 PaintContent(c);
                 if (!n.children.empty() && CreatesContext(c)) {
-                    const bool clip = c.style.clip;
+                    const bool clip = c.style.clip && !followsPointer;
                     const float ax = c.ax, ay = c.ay, cw = c.w, ch = c.h;
                     bool visible = true;
                     if (clip) {
@@ -464,10 +483,13 @@ namespace perlin::ui::draw {
                     }
                 }
                 canvas.SetShift(previousShift);
+                followsPointer = followed;
                 if (scopedLayer)
                     canvas.SetLayer(layerBefore);
                 if (inherited)
                     PopPaintClip();
+                if (unclipped)
+                    canvas.PopClip();
             }
 
             // The four solid regions reproduce the supplied 16x16 button slices at

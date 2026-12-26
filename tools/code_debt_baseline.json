@@ -4,7 +4,7 @@
     "hud_reads_in_gameplay": 5,
     "item_name_checks": 518,
     "environment_reads": 370,
-    "locks_and_atomics": 496,
+    "locks_and_atomics": 497,
     "singleton_calls": 277
   },
   "perlite/src": {
