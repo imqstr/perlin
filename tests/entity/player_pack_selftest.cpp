@@ -261,3 +261,16 @@ namespace {
         }
     }
 }
+
+TEST_F(PlayerPack, ListsNestedUiFilesForExtraction) {
+    write("Nested/manifest.json", kManifest);
+    write("Nested/ui/_ui_defs.json", R"({"ui_defs":["ui/toolkit/Widgets.json"]})");
+    write("Nested/ui/toolkit/Widgets.json", R"({"namespace":"toolkit"})");
+    write("Nested/ui/toolkit/icon.png", "ignored");
+    open({"Nested"});
+    EXPECT_THAT(images().ListFiles("ui", ".json"), ElementsAre("ui/_ui_defs.json"));
+    EXPECT_THAT(images().ListFiles("ui", ".json", true),
+                testing::UnorderedElementsAre("ui/_ui_defs.json", "ui/toolkit/Widgets.json"));
+    EXPECT_THAT(images().ReadTextLayers("ui/toolkit/Widgets.json"),
+                ElementsAre(R"({"namespace":"toolkit"})"));
+}

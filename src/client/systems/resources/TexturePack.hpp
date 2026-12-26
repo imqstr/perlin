@@ -46,6 +46,8 @@ namespace perlin {
         bool Has(const std::string& rel) const;
         std::vector<std::string> ReadTextLayers(const std::string& rel) const;
         std::vector<std::string> ListFiles(const std::string& dirRel, const std::string& suffix) const;
+        std::vector<std::string> ListFiles(const std::string& dirRel, const std::string& suffix,
+                                           bool recursive) const;
         std::string Description() const;
 
         struct AssetLayer {

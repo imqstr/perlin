@@ -117,7 +117,7 @@ namespace perlin::ui {
         std::vector<std::string> roots;
         if (!pack.Active())
             return roots;
-        for (const std::string& rel : pack.ListFiles("ui", ".json")) {
+        for (const std::string& rel : pack.ListFiles("ui", ".json", true)) {
             const std::vector<std::string> layers = pack.ReadTextLayers(rel);
             for (size_t i = 0; i < layers.size(); ++i) {
                 const fs::path layer = root / std::to_string(i);

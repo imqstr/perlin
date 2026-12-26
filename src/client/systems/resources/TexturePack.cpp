@@ -710,6 +710,11 @@ namespace perlin {
 
     std::vector<std::string> TexturePack::ListFiles(const std::string& dirRel,
                                                     const std::string& suffix) const {
+        return ListFiles(dirRel, suffix, false);
+    }
+
+    std::vector<std::string> TexturePack::ListFiles(const std::string& dirRel, const std::string& suffix,
+                                                    bool recursive) const {
         std::lock_guard lock(impl->mutex);
         std::vector<std::string> out;
         std::string prefix = str::Lower(dirRel);
@@ -717,7 +722,8 @@ namespace perlin {
             prefix += '/';
         const std::string lowerSuffix = str::Lower(suffix);
         const auto matches = [&](const std::string& lowerPath) {
-            return lowerPath.starts_with(prefix) && lowerPath.find('/', prefix.size()) == std::string::npos &&
+            return lowerPath.starts_with(prefix) &&
+                   (recursive || lowerPath.find('/', prefix.size()) == std::string::npos) &&
                    lowerPath.size() >= lowerSuffix.size() &&
                    lowerPath.compare(lowerPath.size() - lowerSuffix.size(), lowerSuffix.size(),
                                      lowerSuffix) == 0;
@@ -732,8 +738,18 @@ namespace perlin {
             }
             if (l->archive) {
                 for (const auto& [path, idx] : l->index)
+                    if (matches(path)) {
+                        std::string original;
+                        if (recursive && ZipFileName(l->archive->zip, idx, original) &&
+                            packroots::Normalize(original) && original.size() >= path.size())
+                            out.push_back(original.substr(original.size() - path.size()));
+                        else
+                            out.push_back(path);
+                    }
+            } else if (recursive) {
+                for (const auto& [path, original] : l->folderIndex)
                     if (matches(path))
-                        out.push_back(path);
+                        out.push_back(original);
             } else if (!l->folder.empty()) {
                 std::error_code ec;
                 for (const auto& entry :
