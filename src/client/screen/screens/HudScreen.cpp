@@ -664,27 +664,57 @@ namespace perlin::screen {
 
     void HudScreen::DrawPackPlayer(FrameContext& f, int fbW, int fbH) {
         const bool container = inventory.IsOpen() && inventory.jsonPanel;
-        if ((!form.IsOpen() && !container) || !dollSelf)
+        if (!form.IsOpen() && !container)
             return;
         const float mouseX = container ? inventory.mouseX : form.mouseX,
                     mouseY = container ? inventory.mouseY : form.mouseY;
         const bool held = container ? inventory.leftDown : form.leftDown;
-        const auto preview = hud->Overlay().OverlayPlayer();
-        if (!preview || !preview->turnsWithDrag)
+        const auto previews = hud->Overlay().OverlayModels();
+        const auto local = std::ranges::find_if(previews, [](const auto& model) {
+            return !model.actorId;
+        });
+        if (local == previews.end() || !local->turnsWithDrag)
             previewTurn = {};
-        if (!preview)
+        if (previews.empty())
             return;
+        const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
+        const auto pixels = [scale](float units) {
+            return static_cast<int>(std::lround(units * static_cast<float>(scale)));
+        };
+        const auto clipRect = [&](const ui::UiBackend::ModelPreview& model) {
+            return std::array{pixels(model.clipLeft), pixels(model.clipTop),
+                              pixels(model.clipRight - model.clipLeft),
+                              pixels(model.clipBottom - model.clipTop)};
+        };
+        const auto din = dollFrame(f, {0, 0, 0});
+        for (const auto& model : previews) {
+            if (!model.actorId || !f.live)
+                continue;
+            entity::Entity actor;
+            if (!f.live->Entities().FindUnique(*model.actorId, actor))
+                continue;
+            const auto clip = clipRect(model);
+            if (model.w <= 0 || model.h <= 0 || clip[2] <= 0 || clip[3] <= 0)
+                continue;
+            // The server provides the model's facing and pose. Use screen-space placement
+            // independently of its position in the world.
+            const float unitsPerBlock = std::min(model.w, model.h);
+            entityRenderer.RenderDoll(actor, din, (model.x + model.w * 0.5f) * scale,
+                                      (model.y + model.h) * scale, unitsPerBlock * scale, clip.data());
+        }
+        if (local == previews.end() || !dollSelf)
+            return;
+        const auto& preview = *local;
         // The live model is as many units per block as its control is wide, looks 20 or 40 degrees
         // per unit of angle towards the pointer, and stands with its eyes near the centre. A paper
         // doll fills its control's height and turns slowly instead.
         constexpr float eyesToFeet = 1.42f, dollBlocksPerHeight = 2.6f, degreesPerSecond = 45.0f;
         constexpr float lookDistance = 40.0f, bodyDegrees = 20.0f, headDegrees = 40.0f, degreesPerUnit = 2.0f;
-        const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
-        const float centerX = preview->x + preview->w * 0.5f, centerY = preview->y + preview->h * 0.5f;
+        const float centerX = preview.x + preview.w * 0.5f, centerY = preview.y + preview.h * 0.5f;
         const float unitsPerBlock =
-            preview->followsCursor ? std::min(preview->w, preview->h) : preview->h / dollBlocksPerHeight;
-        if (unitsPerBlock <= 0 || preview->clipRight <= preview->clipLeft ||
-            preview->clipBottom <= preview->clipTop)
+            preview.followsCursor ? std::min(preview.w, preview.h) : preview.h / dollBlocksPerHeight;
+        const auto clip = clipRect(preview);
+        if (unitsPerBlock <= 0 || clip[2] <= 0 || clip[3] <= 0)
             return;
         const double time = std::chrono::duration<double>(f.frameStart - loop->startedAt).count();
         entity::Entity doll = *dollSelf;
@@ -694,15 +724,15 @@ namespace perlin::screen {
         doll.moveSerial = 1;
         doll.isSelf = true;
         doll.flags &= ~(entity::flag::Riding | entity::flag::Sneaking);
-        if (preview->followsCursor) {
+        if (preview.followsCursor) {
             const float turn = std::atan((centerX - mouseX) / lookDistance);
             doll.yaw = turn * bodyDegrees;
             doll.headYaw = turn * headDegrees;
             doll.pitch = -std::atan((centerY - mouseY) / lookDistance) * bodyDegrees;
-        } else if (preview->turnsWithDrag) {
+        } else if (preview.turnsWithDrag) {
             auto& turn = previewTurn;
-            const bool inside = std::abs(mouseX - centerX) <= preview->w * 0.5f &&
-                                std::abs(mouseY - centerY) <= preview->h * 0.5f;
+            const bool inside = std::abs(mouseX - centerX) <= preview.w * 0.5f &&
+                                std::abs(mouseY - centerY) <= preview.h * 0.5f;
             turn.turning = held && (turn.turning || (inside && !turn.held));
             if (turn.turning && turn.held)
                 turn.yaw = std::fmod(turn.yaw - (mouseX - turn.lastX) * degreesPerUnit, 360.0f);
@@ -714,16 +744,9 @@ namespace perlin::screen {
             doll.yaw = doll.headYaw = static_cast<float>(std::fmod(time * degreesPerSecond, 360.0));
             doll.pitch = 0.0f;
         }
-        const auto din = dollFrame(f, {0, 0, 0});
-        const auto pixels = [scale](float units) {
-            return static_cast<int>(std::lround(units * static_cast<float>(scale)));
-        };
-        const int clip[4] = {pixels(preview->clipLeft), pixels(preview->clipTop),
-                             pixels(preview->clipRight - preview->clipLeft),
-                             pixels(preview->clipBottom - preview->clipTop)};
         entityRenderer.RenderDoll(doll, din, centerX * scale,
                                   (centerY + eyesToFeet * unitsPerBlock - dollLift(doll)) * scale,
-                                  unitsPerBlock * scale, clip);
+                                  unitsPerBlock * scale, clip.data());
     }
 
     bool HudScreen::HeldMap::Shows(const session::MapView& map, float x, float y, float scale) const {

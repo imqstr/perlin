@@ -22,6 +22,7 @@
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "util/Resources.hpp"
 
+#include <charconv>
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -254,6 +255,7 @@ namespace perlin::ui {
                 info.w = info.h = 256;
                 return info;
             }
+            const bool retryPackIcon = cacheKey && source.starts_with("mchead:pack:");
             Texture t;
             if (source == "mc:white") {
                 t.width = t.height = 1;
@@ -343,8 +345,11 @@ namespace perlin::ui {
                     t.width = t.height = side;
                 }
             } else if (source.starts_with("mchead:")) {
-                if (!uiAssets.Head(source.substr(7), t))
+                if (!uiAssets.Head(source.substr(7), t)) {
+                    if (retryPackIcon)
+                        missing.push_back({source, *cacheKey, bilinear, grayscale});
                     return none;
+                }
             } else if (source.starts_with("mcicon:")) {
                 if (!uiAssets.BlocksReady(std::string_view(source).substr(7))) {
                     if (!cacheKey)
@@ -376,7 +381,10 @@ namespace perlin::ui {
                     t.pixels[i] = t.pixels[i + 1] = t.pixels[i + 2] = v;
                 }
             Premultiply(t);
-            return Upload(t, bilinear);
+            const auto uploaded = Upload(t, bilinear);
+            if (!uploaded.handle && retryPackIcon)
+                missing.push_back({source, *cacheKey, bilinear, grayscale});
+            return uploaded;
         }
 
         void DestroyMeshes(Doc& d) {
@@ -960,26 +968,36 @@ namespace perlin::ui {
         return {};
     }
 
-    std::optional<UiBackend::PlayerPreview> UiBackend::OverlayPlayer() {
+    std::vector<UiBackend::ModelPreview> UiBackend::OverlayModels() {
+        std::vector<ModelPreview> previews;
         if (!impl || !impl->slots[kSlotOverlay].current)
-            return std::nullopt;
+            return previews;
         impl->UpdateAll();
-        // Only painted nodes are listed, so the artwork of a button state that is not shown is absent.
+        // Only painted nodes are listed, so hidden button artwork cannot create a preview.
+        bool haveLocalPlayer = false;
         for (const draw::Hit& hit : impl->slots[kSlotOverlay].current->rendered.hits) {
-            if (!hit.node || !draw::HasClass(*hit.node, "player"))
+            if (!hit.node)
                 continue;
-            return PlayerPreview{hit.x0,
-                                 hit.y0,
-                                 hit.node->w,
-                                 hit.node->h,
-                                 std::max(hit.cx0, 0.0f),
-                                 std::max(hit.cy0, 0.0f),
-                                 std::min(hit.cx1, static_cast<float>(impl->guiW)),
-                                 std::min(hit.cy1, static_cast<float>(impl->guiH)),
-                                 draw::HasClass(*hit.node, "look"),
-                                 draw::HasClass(*hit.node, "drag")};
+            std::optional<int64_t> actorId;
+            if (draw::HasClass(*hit.node, "actor-preview")) {
+                const auto& text = hit.node->key;
+                int64_t id;
+                const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), id);
+                if (ec != std::errc{} || end != text.data() + text.size())
+                    continue;
+                actorId = id;
+            } else if (haveLocalPlayer || !draw::HasClass(*hit.node, "player")) {
+                continue;
+            } else {
+                haveLocalPlayer = true;
+            }
+            previews.push_back({hit.x0, hit.y0, hit.node->w, hit.node->h, std::max(hit.cx0, 0.0f),
+                                std::max(hit.cy0, 0.0f), std::min(hit.cx1, static_cast<float>(impl->guiW)),
+                                std::min(hit.cy1, static_cast<float>(impl->guiH)),
+                                draw::HasClass(*hit.node, "look"), draw::HasClass(*hit.node, "drag"),
+                                actorId});
         }
-        return std::nullopt;
+        return previews;
     }
 
     std::string UiBackend::OverlayHoveredAnimatedWidget() {

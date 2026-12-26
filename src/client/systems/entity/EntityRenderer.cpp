@@ -272,6 +272,7 @@ namespace perlin::entity {
 
     void EntityRenderer::ResetReplayViews() {
         views.clear();
+        dollViews.clear();
         lastViewFrame = nextViewExpiry = 0;
     }
 
@@ -322,6 +323,7 @@ namespace perlin::entity {
         capeModelTextures.clear();
         pendingMeshes.clear();
         views.clear();
+        dollViews.clear();
         looks = {};
         lastViewFrame = nextViewExpiry = 0;
         blockEntityPieces.entries.clear();
@@ -1041,15 +1043,19 @@ namespace perlin::entity {
             // expiry is a lower bound even when a view is refreshed between sweeps.
             if (in.time < lastViewFrame || in.time > nextViewExpiry) {
                 nextViewExpiry = in.time + 5.0;
-                for (auto it = views.begin(); it != views.end();) {
-                    const double seen = it->second->lastSeen;
-                    if (in.time - seen > 5.0)
-                        it = views.erase(it);
-                    else {
-                        nextViewExpiry = std::min(nextViewExpiry, seen + 5.0);
-                        ++it;
+                const auto expire = [&](auto& entries) {
+                    for (auto it = entries.begin(); it != entries.end();) {
+                        const double seen = it->second->lastSeen;
+                        if (in.time - seen > 5.0)
+                            it = entries.erase(it);
+                        else {
+                            nextViewExpiry = std::min(nextViewExpiry, seen + 5.0);
+                            ++it;
+                        }
                     }
-                }
+                };
+                expire(views);
+                expire(dollViews);
             }
             lastViewFrame = in.time;
             if (in.hitboxes)

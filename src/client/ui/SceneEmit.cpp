@@ -1472,6 +1472,13 @@ namespace perlin::ui {
         emitter.Register("live_player_renderer", [mark](const LNode& n, SceneWriter& out) {
             mark(n, out, "player look");
         });
+        emitter.Register("live_horse_renderer", [](const LNode& n, SceneWriter& out) {
+            const auto* id = n.bag.Find("#entity_id");
+            if (!id || id->StringOrEmpty().empty())
+                return;
+            out.BeginBox(n.ax, n.ay, n.w, n.h, n.layer, "actor-preview", "", false).key = id->StringOrEmpty();
+            out.EndBox();
+        });
     }
 
     SceneDoc SceneEmitter::Emit(const LNode& root, float guiW, float guiH, EmitLayout layout) {

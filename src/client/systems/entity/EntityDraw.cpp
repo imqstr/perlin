@@ -732,13 +732,14 @@ namespace perlin::entity {
             return;
         if (!assetsReady)
             return;
-        auto& slot = views[e.runtimeId];
+        // Preview transforms and animation samples must not update the actor's world view.
+        auto& slot = dollViews[e.runtimeId];
         if (!slot)
             slot = std::make_unique<View>();
         View& v = *slot;
         v.lastSeen = in.time;
         ChooseAnimations(in);
-        Track(e, v, in);
+        AdvanceView(e, v, in);
         const bool bedrockPlayer = e.isPlayer && animations.thirdPerson == PlayerLook::Bedrock;
         // A menu turns the body itself: it must not trail behind the head.
         if (bedrockPlayer && !hudLayer) {

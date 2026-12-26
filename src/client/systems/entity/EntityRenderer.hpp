@@ -430,7 +430,7 @@ namespace perlin::entity {
         material::Registry& materials;
         EntityAssets assets;
         bool assetsReady = false;
-        std::unordered_map<uint64_t, std::unique_ptr<View>> views;
+        std::unordered_map<uint64_t, std::unique_ptr<View>> views, dollViews;
         double lastViewFrame = 0, nextViewExpiry = 0;
         std::unordered_map<std::string, uint32_t> textures;
         // Entity textures decoded (and colour-masked / emissive-split) off the render thread; a

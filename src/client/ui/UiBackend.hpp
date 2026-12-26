@@ -3,6 +3,7 @@
 #include "client/ui/Scene.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -68,13 +69,14 @@ namespace perlin::ui {
         std::string OverlayHover();
         SceneHit OverlayHit();
         std::string OverlayHoveredAnimatedWidget();
-        // Where the overlay leaves room for the player's 3D model, in GUI units.
-        struct PlayerPreview {
+        // Where the overlay leaves room for a 3D model, in GUI units.
+        struct ModelPreview {
             float x = 0, y = 0, w = 0, h = 0;
             float clipLeft = 0, clipTop = 0, clipRight = 0, clipBottom = 0;
             bool followsCursor = false, turnsWithDrag = false;
+            std::optional<int64_t> actorId;
         };
-        std::optional<PlayerPreview> OverlayPlayer();
+        std::vector<ModelPreview> OverlayModels();
         bool OverlayHoverClickSound(std::string& name, float& volume, float& pitch);
         std::string HoverLink();
         void Update();

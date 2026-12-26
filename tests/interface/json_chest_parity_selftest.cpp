@@ -428,3 +428,29 @@ TEST(JsonChestParity, HoverClassesPickOneState) {
         EXPECT_TRUE(draw::ResolveStyle(Theme::Hud, pressed, parent, ancestors, away, held).hidden);
     }
 }
+
+TEST(JsonChestParity, LiveActorPreviewKeepsThePackEntityId) {
+    auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+        "namespace":"test",
+        "screen":{"type":"panel","controls":[
+            {"portrait":{"type":"custom","renderer":"live_horse_renderer","size":[34,42],
+                         "property_bag":{"#entity_id":"-5000000000"}}},
+            {"empty":{"type":"custom","renderer":"live_horse_renderer","size":[34,42]}}
+        ]}
+    })json"));
+    BuildReport report;
+    const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+    ASSERT_TRUE(tree);
+    ChestItems data;
+    UiServices services;
+    EvaluationCache cache;
+    auto* layout = EvaluateTree(*tree, data, services, cache, 100, 100);
+    ASSERT_TRUE(layout);
+    SceneEmitter emitter;
+    RegisterPlayerPreviews(emitter);
+    const auto doc = emitter.Emit(*layout, 100, 100, EmitLayout::Chest);
+    ASSERT_EQ(doc.scene.nodes.size(), 1u);
+    EXPECT_TRUE(draw::HasClass(doc.scene.nodes.front(), "actor-preview"));
+    EXPECT_EQ(doc.scene.nodes.front().key, "-5000000000");
+    EXPECT_FLOAT_EQ(doc.scene.nodes.front().h, 42.f);
+}
