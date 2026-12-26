@@ -30,6 +30,7 @@
 #include "client/ui/HudFeed.hpp"
 #include "util/Ecs.hpp"
 #include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/PlacementState.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -178,12 +179,17 @@ namespace perlin::interaction {
         struct Click {
             AimHit aim;
             UseTarget target;
-            int32_t placeRuntime = 0;
+            // The block that the held item places, 0 when it places none.
+            uint16_t block = 0;
+            PlacementPlan plan;
         };
         void UpdateBlockUse(FrameContext& f, bool creative);
         AimHit AimToBuild(FrameContext& f, bool creative, bool& due);
         Click ChooseClick(FrameContext& f, const ui::HudItem& held, bool creative);
-        bool BuildsIntoPlayer(GameSession* live, const Click& click) const;
+        uint16_t BlockInHand(const ui::HudItem& held) const;
+        bool MayPlaceOn(const GameSession& live, const ui::HudItem& held, const std::string& clicked) const;
+        bool BuildsInto(const Click& click, const physics::Box& body) const;
+        bool BuildsIntoEntity(const Click& click, uint64_t self) const;
         void AnswerUse(GameSession* live, const ui::HudItem& held, const Click& click, UseRequest request);
         bool InteractWithEntity(GameSession& live, const ui::HudItem& held, const AimHit& aim);
         void UseOnBlock(GameSession* live, const ui::HudItem& held, const Click& click);

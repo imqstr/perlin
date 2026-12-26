@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 namespace perlin::heldbuild {
     namespace {
@@ -35,9 +36,14 @@ namespace perlin::heldbuild {
         return direction.z < 0 ? North : South;
     }
 
-    glm::dvec3 FaceCenter(const Target& target) {
-        const auto normal = kFaceNormal[std::clamp(target.face, 0, 5)];
-        return glm::dvec3(target.support) + glm::dvec3(0.5) + glm::dvec3(normal) * 0.5;
+    bool TurnsWithClick(std::string_view stateName) {
+        static constexpr std::string_view kStates[] = {"minecraft:cardinal_direction",
+                                                       "minecraft:facing_direction",
+                                                       "minecraft:vertical_half",
+                                                       "direction",
+                                                       "facing_direction",
+                                                       "weirdo_direction"};
+        return std::ranges::contains(kStates, stateName);
     }
 
     int FacingFromVec(glm::vec3 v) {
@@ -92,7 +98,7 @@ namespace perlin::heldbuild {
 
     void HeldBuild::Start(uint64_t simulationTick, bool reachedBlock) {
         lastAttemptTick = simulationTick;
-        pendingLine = false;
+        attempt.reset();
         purpose = Purpose::None;
         if (!reachedBlock)
             return;
@@ -102,7 +108,30 @@ namespace perlin::heldbuild {
 
     void HeldBuild::Stop() {
         hasDirection = hasLastBuilt = false;
-        pendingLine = false;
+        attempt.reset();
+    }
+
+    // Bedrock fixes the direction of a line at the first attempt beside the last block, also when that
+    // attempt is refused. Only a success moves the line on.
+    void HeldBuild::Settle(bool succeeded) {
+        const auto tried = std::exchange(attempt, std::nullopt);
+        if (!tried || !tried->continuesLine)
+            return;
+        if (!tried->hadBuilt) {
+            hasDirection = false;
+            return;
+        }
+        if (!hasDirection) {
+            const glm::ivec3 step = tried->cell - lastBuilt;
+            if (std::abs(step.x) + std::abs(step.y) + std::abs(step.z) != 1)
+                return;
+            hasDirection = true;
+            nextBuild = tried->cell;
+            lineStep = step;
+            continueFacing = FacingFromVec(glm::vec3(step));
+        }
+        if (succeeded && tried->cell == nextBuild)
+            nextBuild += lineStep;
     }
 
     int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking, bool creative) const {
@@ -127,16 +156,16 @@ namespace perlin::heldbuild {
                                           bool sneaking, int64_t nowNs, uint64_t simulationTick,
                                           const std::function<bool(glm::ivec3)>& canBuildOver,
                                           bool creative) {
-        pendingLine = false;
         if (lastAttemptTick == simulationTick)
             return std::nullopt;
+        Settle(false);
 
         Target click;
         // A locked line follows the ray, even when the hit underneath is assisted.
         if (hasDirection && lastSnappable) {
             if (!SegmentHitsCell(eye, hit.point, nextBuild))
                 return std::nullopt;
-            click = {lastBuilt, continueFacing};
+            click = {nextBuild - lineStep, continueFacing};
         } else if (hit.block && !hit.assist) {
             click = hit.target;
             constexpr float kDirectionSpeedSquared = 0.0099999998f;
@@ -150,7 +179,8 @@ namespace perlin::heldbuild {
             return std::nullopt;
         }
 
-        if (canBuildOver(click.support))
+        const bool replaces = canBuildOver(click.support);
+        if (replaces)
             click.face = Up;
         const int64_t deadlineNs = lastBuildNs + DelayNs(moved, sneaking, creative);
         if (deadlineNs >= nowNs)
@@ -158,38 +188,37 @@ namespace perlin::heldbuild {
 
         lastAttemptTick = simulationTick;
         nextBuildNs = SpeedSquared(moved) > 0.0f ? std::max(deadlineNs, nowNs - kMaxCatchUpNs) : nowNs;
-        pendingLine = !sneaking && lastSnappable && hasLastBuilt;
+        attempt = Attempt{replaces ? click.support : click.support + kFaceNormal[click.face],
+                          !sneaking && lastSnappable, hasLastBuilt};
         return click;
     }
 
-    void HeldBuild::Built(glm::ivec3 cell, bool snappable, int64_t nowNs, bool fromRepeat) {
-        // Only a sent placement establishes a line. Next() can still be rejected by
-        // collision or interaction checks, and replacing a plant places into its own cell.
-        hasDirection = false;
-        if (fromRepeat && pendingLine && snappable) {
-            const glm::ivec3 d = cell - lastBuilt;
-            if (std::abs(d.x) + std::abs(d.y) + std::abs(d.z) == 1) {
-                hasDirection = true;
-                nextBuild = cell + d;
-                continueFacing = FacingFromVec(glm::vec3(d));
-            }
-        }
+    void HeldBuild::Remember(int64_t nowNs, bool fromRepeat, glm::dvec3 clicked) {
+        if (!std::exchange(hasLastBuilt, true))
+            firstClick = clicked;
+        lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
+    }
+
+    void HeldBuild::Built(glm::ivec3 cell, bool snappable, int64_t nowNs, bool fromRepeat,
+                          glm::dvec3 clicked) {
+        Settle(true);
         lastInteractive = false;
         lastSnappable = snappable;
         if (purpose == Purpose::None)
             purpose = Purpose::Build;
-
         lastBuilt = cell;
-        hasLastBuilt = true;
-        lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
-        pendingLine = false;
+        Remember(nowNs, fromRepeat, clicked);
     }
 
-    void HeldBuild::Used(int64_t nowNs, bool fromRepeat) {
+    void HeldBuild::Used(int64_t nowNs, bool fromRepeat, glm::dvec3 clicked) {
+        const auto used = attempt;
+        Settle(true);
         lastInteractive = true;
-        lastSnappable = hasDirection = pendingLine = false;
+        lastSnappable = false;
         if (purpose == Purpose::None)
             purpose = Purpose::Use;
-        lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
+        if (used)
+            lastBuilt = used->cell;
+        Remember(nowNs, fromRepeat, clicked);
     }
 }

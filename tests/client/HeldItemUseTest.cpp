@@ -744,10 +744,12 @@ namespace perlin::test {
             EXPECT_EQ(r.starts, 0);
             EXPECT_EQ(r.session.Carried().inventory.hotbar[0].count, 2);
             EXPECT_EQ(r.session.Cooldowns().Ticks(name), duration);
+            EXPECT_EQ(r.swings, 1) << "a throw swings the arm";
             for (int tick = 1; tick < duration; ++tick) {
                 interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
                 r.Frame();
             }
+            EXPECT_EQ(r.swings, 1) << "a throw that the cooldown stops does not";
             EXPECT_EQ(r.session.Carried().inventory.hotbar[0].count, 2)
                 << "retained held-throw attempts cannot consume another item while cooldown remains active";
             EXPECT_EQ(r.session.Cooldowns().Ticks(name), 1);

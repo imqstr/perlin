@@ -1,0 +1,4753 @@
+# Clicks recorded on a Bedrock server (BDS 1.26.60), and what they left there.
+# R item face x y z height yaw feet-x feet-y feet-z sneaking: a click on the block at x y z.
+# B x y z block states: what was there. C x y z block states: what changed; no C: the click was refused.
+# States that are not listed have their default.
+R oak_stairs 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 oak_stairs weirdo_direction=2
+R smooth_stone_slab 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 smooth_stone_slab
+R oak_slab 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 oak_slab
+R cut_copper_slab 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 cut_copper_slab
+R oak_log 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 oak_log
+R quartz_pillar 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 quartz_pillar
+R bone_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 bone_block
+R hay_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 hay_block
+R iron_chain 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 iron_chain
+R oak_wood 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 oak_wood
+R quartz_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 quartz_block
+R purpur_pillar 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 purpur_pillar
+R trapdoor 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 trapdoor direction=3
+R wooden_door 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 wooden_door minecraft:cardinal_direction=west
+C 0 2 0 wooden_door minecraft:cardinal_direction=west upper_block_bit=1
+R iron_door 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 iron_door minecraft:cardinal_direction=west
+C 0 2 0 iron_door minecraft:cardinal_direction=west upper_block_bit=1
+R poplar_door 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 poplar_door minecraft:cardinal_direction=west
+C 0 2 0 poplar_door minecraft:cardinal_direction=west upper_block_bit=1
+R poplar_fence_gate 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 poplar_fence_gate minecraft:cardinal_direction=north
+R oak_fence 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 oak_fence
+R nether_brick_fence 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 nether_brick_fence
+R cobblestone_wall 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 cobblestone_wall wall_post_bit=1
+R blackstone_wall 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 blackstone_wall wall_post_bit=1
+R glass_pane 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 glass_pane
+R wooden_button 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 wooden_button facing_direction=1
+R stone_button 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 stone_button facing_direction=1
+R lever 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 lever lever_direction=up_north_south
+R torch 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 torch torch_facing_direction=top
+R soul_torch 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 soul_torch torch_facing_direction=top
+R redstone_torch 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 redstone_torch torch_facing_direction=top
+R copper_torch 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 copper_torch torch_facing_direction=top
+R oak_sign 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 standing_sign ground_sign_direction=8
+R poplar_sign 2 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 0 -1 poplar_wall_sign facing_direction=2
+R oak_hanging_sign 2 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 0 -1 oak_hanging_sign facing_direction=5
+R bamboo_hanging_sign 2 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 0 -1 bamboo_hanging_sign facing_direction=5
+R banner 2 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 0 -1 wall_banner facing_direction=2
+R skeleton_skull 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 skeleton_skull facing_direction=1
+R player_head 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 player_head facing_direction=1
+R rail 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 rail
+R golden_rail 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 golden_rail
+R chest 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 chest minecraft:cardinal_direction=north
+R trapped_chest 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 trapped_chest minecraft:cardinal_direction=north
+R ender_chest 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 ender_chest minecraft:cardinal_direction=north
+R copper_chest 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 copper_chest minecraft:cardinal_direction=north
+R furnace 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 furnace minecraft:cardinal_direction=north
+R blast_furnace 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 blast_furnace minecraft:cardinal_direction=north
+R barrel 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 barrel facing_direction=1
+R piston 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 piston facing_direction=1
+R sticky_piston 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 sticky_piston facing_direction=1
+R observer 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 observer
+R dispenser 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 dispenser facing_direction=1
+R dropper 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 dropper facing_direction=1
+R repeater 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 unpowered_repeater minecraft:cardinal_direction=north
+R comparator 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 unpowered_comparator minecraft:cardinal_direction=north
+R hopper 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 hopper
+R crafter 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 crafter orientation=up_north
+R white_glazed_terracotta 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 white_glazed_terracotta facing_direction=2
+R silver_glazed_terracotta 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 silver_glazed_terracotta facing_direction=2
+R anvil 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 anvil minecraft:cardinal_direction=east
+R bed 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R straw_bed 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R ladder 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R vine 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R glow_lichen 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 glow_lichen multi_face_direction_bits=1
+R sculk_vein 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 sculk_vein multi_face_direction_bits=1
+R resin_clump 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 resin_clump multi_face_direction_bits=1
+R lantern 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 lantern
+R soul_lantern 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 soul_lantern
+R copper_lantern 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 copper_lantern
+R candle 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 candle
+R white_candle 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 white_candle
+R white_carpet 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 white_carpet
+R moss_carpet 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 moss_carpet
+R pale_moss_carpet 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 pale_moss_carpet
+R snow_layer 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 snow_layer
+R amethyst_cluster 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 amethyst_cluster minecraft:block_face=up
+R large_amethyst_bud 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 large_amethyst_bud minecraft:block_face=up
+R brain_coral 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 brain_coral
+R brain_coral_fan 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 dead_brain_coral_fan
+R bell 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 bell direction=2
+R grindstone 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 grindstone direction=2
+R stonecutter_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 stonecutter_block minecraft:cardinal_direction=north
+R loom 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 loom direction=2
+R lectern 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 lectern minecraft:cardinal_direction=north
+R cherry_leaves 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 cherry_leaves persistent_bit=1
+R end_rod 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 end_rod facing_direction=1
+R lightning_rod 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 lightning_rod facing_direction=1
+R carved_pumpkin 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 carved_pumpkin minecraft:cardinal_direction=north
+R lit_pumpkin 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 lit_pumpkin minecraft:cardinal_direction=north
+R pumpkin 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 pumpkin minecraft:cardinal_direction=north
+R beehive 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 beehive direction=2
+R bee_nest 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 bee_nest direction=2
+R campfire 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 campfire
+R cauldron 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 cauldron
+R flower_pot 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 flower_pot
+R frame 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 frame facing_direction=1
+R glow_frame 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 glow_frame facing_direction=1
+R tripwire_hook 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R string 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 trip_wire suspended_bit=1
+R redstone 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 redstone_wire redstone_east=side redstone_north=side redstone_south=side redstone_west=side
+R cake 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 cake
+R brewing_stand 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 brewing_stand
+R decorated_pot 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 decorated_pot direction=2
+R chiseled_bookshelf 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 chiseled_bookshelf direction=2
+R oak_shelf 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 oak_shelf minecraft:cardinal_direction=north
+R calibrated_sculk_sensor 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 calibrated_sculk_sensor
+R sculk_sensor 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 sculk_sensor
+R end_portal_frame 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 end_portal_frame minecraft:cardinal_direction=north
+R jigsaw 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 jigsaw facing_direction=1
+R command_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 command_block facing_direction=1
+R structure_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 structure_block structure_block_type=save
+R white_shulker_box 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 white_shulker_box
+R undyed_shulker_box 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 undyed_shulker_box
+R pointed_dripstone 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 pointed_dripstone
+R sulfur_spike 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 sulfur_spike
+R scaffolding 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 scaffolding
+R turtle_egg 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 turtle_egg
+R sniffer_egg 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 sniffer_egg
+R stone_pressure_plate 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 stone_pressure_plate
+R heavy_weighted_pressure_plate 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 heavy_weighted_pressure_plate
+R daylight_detector 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 daylight_detector
+R dried_ghast 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 dried_ghast minecraft:cardinal_direction=north
+R vault 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 vault minecraft:cardinal_direction=north
+R trial_spawner 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 trial_spawner
+R creaking_heart 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 creaking_heart
+R respawn_anchor 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 respawn_anchor
+R composter 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 composter
+R mushroom_stem 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 mushroom_stem huge_mushroom_bits=15
+R red_mushroom_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 red_mushroom_block
+R mangrove_roots 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 mangrove_roots
+R muddy_mangrove_roots 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 muddy_mangrove_roots
+R waxed_copper_golem_statue 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 waxed_copper_golem_statue minecraft:cardinal_direction=north
+R copper_golem_statue 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 copper_golem_statue minecraft:cardinal_direction=north
+R shelf_mushroom 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R kelp 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R cactus 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R chorus_plant 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R chorus_flower 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R weeping_vines 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R spore_blossom 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R hanging_roots 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R pale_hanging_moss 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R leaf_litter 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 leaf_litter minecraft:cardinal_direction=north
+R big_dripleaf 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R cocoa_beans 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+R smoker 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 smoker minecraft:cardinal_direction=north
+R suspicious_sand 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 suspicious_sand hanging=1
+R sand 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 sand
+R gravel 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 gravel
+R dirt_with_roots 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 dirt_with_roots
+R sculk_shrieker 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 sculk_shrieker
+R sculk_catalyst 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 sculk_catalyst
+R conduit 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 conduit
+R beacon 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 beacon
+R enchanting_table 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 enchanting_table
+R cartography_table 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 cartography_table
+R smithing_table 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 smithing_table
+R wet_sponge 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 wet_sponge
+R web 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 web
+R slime 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 slime
+R honey_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 honey_block
+R ice 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 ice
+R tnt 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 tnt
+R dragon_egg 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 dragon_egg
+R light_block_15 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 light_block_15
+R structure_void 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 structure_void
+R barrier 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 barrier
+R oak_stairs 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 oak_stairs weirdo_direction=1
+R trapdoor 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 trapdoor
+R iron_trapdoor 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 iron_trapdoor
+R wooden_door 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 wooden_door minecraft:cardinal_direction=north
+C 0 2 0 wooden_door minecraft:cardinal_direction=north upper_block_bit=1
+R iron_door 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 iron_door minecraft:cardinal_direction=north
+C 0 2 0 iron_door minecraft:cardinal_direction=north upper_block_bit=1
+R poplar_door 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 poplar_door minecraft:cardinal_direction=north
+C 0 2 0 poplar_door minecraft:cardinal_direction=north upper_block_bit=1
+R fence_gate 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 fence_gate minecraft:cardinal_direction=east
+R poplar_fence_gate 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 poplar_fence_gate minecraft:cardinal_direction=east
+R white_stained_glass_pane 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 white_stained_glass_pane
+R oak_sign 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 standing_sign ground_sign_direction=12
+R poplar_sign 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 poplar_standing_sign ground_sign_direction=12
+R banner 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 standing_banner ground_sign_direction=12
+R chest 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 chest minecraft:cardinal_direction=east
+R trapped_chest 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 trapped_chest minecraft:cardinal_direction=east
+R copper_chest 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 copper_chest minecraft:cardinal_direction=east
+R furnace 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 furnace minecraft:cardinal_direction=east
+R blast_furnace 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 blast_furnace minecraft:cardinal_direction=east
+R barrel 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 barrel facing_direction=5
+R piston 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 piston facing_direction=4
+R sticky_piston 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 sticky_piston facing_direction=4
+R observer 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 observer minecraft:facing_direction=west
+R dispenser 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 dispenser facing_direction=5
+R dropper 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 dropper facing_direction=5
+R repeater 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 unpowered_repeater minecraft:cardinal_direction=east
+R comparator 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 unpowered_comparator minecraft:cardinal_direction=east
+R crafter 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 crafter orientation=east_up
+R white_glazed_terracotta 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 white_glazed_terracotta facing_direction=5
+R silver_glazed_terracotta 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 silver_glazed_terracotta facing_direction=5
+R anvil 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 anvil
+R sea_pickle 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 sea_pickle dead_bit=1
+R brain_coral_block 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 dead_brain_coral_block
+R brain_coral_fan 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 dead_brain_coral_fan coral_fan_direction=1
+R bell 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 bell direction=3
+R grindstone 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 grindstone direction=3
+R stonecutter_block 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 stonecutter_block minecraft:cardinal_direction=east
+R loom 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 loom direction=3
+R lectern 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 lectern minecraft:cardinal_direction=east
+R azalea_leaves 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 azalea_leaves persistent_bit=1
+R carved_pumpkin 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 carved_pumpkin minecraft:cardinal_direction=east
+R lit_pumpkin 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 lit_pumpkin minecraft:cardinal_direction=east
+R pumpkin 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 pumpkin minecraft:cardinal_direction=east
+R beehive 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 beehive direction=3
+R bee_nest 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 bee_nest direction=3
+R campfire 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 campfire minecraft:cardinal_direction=west
+R decorated_pot 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 decorated_pot direction=3
+R chiseled_bookshelf 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 chiseled_bookshelf direction=3
+R oak_shelf 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 oak_shelf minecraft:cardinal_direction=east
+R calibrated_sculk_sensor 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 calibrated_sculk_sensor minecraft:cardinal_direction=west
+R end_portal_frame 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 end_portal_frame minecraft:cardinal_direction=east
+R jigsaw 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 jigsaw facing_direction=5
+R command_block 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 command_block facing_direction=5
+R dried_ghast 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 dried_ghast minecraft:cardinal_direction=east
+R vault 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 vault minecraft:cardinal_direction=east
+R waxed_copper_golem_statue 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 waxed_copper_golem_statue minecraft:cardinal_direction=east
+R copper_golem_statue 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 copper_golem_statue minecraft:cardinal_direction=east
+R bamboo 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+R leaf_litter 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+C 0 1 0 leaf_litter minecraft:cardinal_direction=east
+R mangrove_propagule 1 0 0 0 1 100 2.206 0.380 0.801 0
+B 0 0 0 stone
+R oak_stairs 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 oak_stairs weirdo_direction=3
+R trapdoor 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 trapdoor direction=2
+R iron_trapdoor 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 iron_trapdoor direction=2
+R wooden_door 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 wooden_door minecraft:cardinal_direction=east
+C 0 2 0 wooden_door minecraft:cardinal_direction=east upper_block_bit=1
+R iron_door 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 iron_door minecraft:cardinal_direction=east
+C 0 2 0 iron_door minecraft:cardinal_direction=east upper_block_bit=1
+R poplar_door 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 poplar_door minecraft:cardinal_direction=east
+C 0 2 0 poplar_door minecraft:cardinal_direction=east upper_block_bit=1
+R fence_gate 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 fence_gate
+R poplar_fence_gate 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 poplar_fence_gate
+R iron_bars 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 iron_bars
+R oak_sign 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 standing_sign
+R poplar_sign 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 poplar_standing_sign
+R bamboo_hanging_sign 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+R banner 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 standing_banner
+R chest 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 chest
+R trapped_chest 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 trapped_chest
+R ender_chest 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 ender_chest
+R copper_chest 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 copper_chest
+R repeater 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 unpowered_repeater
+R comparator 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 unpowered_comparator
+R crafter 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 crafter orientation=up_south
+R white_glazed_terracotta 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 white_glazed_terracotta facing_direction=3
+R silver_glazed_terracotta 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 silver_glazed_terracotta facing_direction=3
+R anvil 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 anvil minecraft:cardinal_direction=west
+R bell 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 bell
+R grindstone 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 grindstone
+R stonecutter_block 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 stonecutter_block
+R loom 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 loom
+R lectern 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 lectern
+R oak_leaves 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 oak_leaves persistent_bit=1
+R carved_pumpkin 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 carved_pumpkin
+R lit_pumpkin 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 lit_pumpkin
+R pumpkin 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 pumpkin
+R beehive 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 beehive
+R bee_nest 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 bee_nest
+R campfire 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 campfire minecraft:cardinal_direction=north
+R decorated_pot 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 decorated_pot
+R chiseled_bookshelf 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 chiseled_bookshelf
+R end_portal_frame 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 end_portal_frame
+R dried_ghast 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 dried_ghast
+R vault 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 vault
+R waxed_copper_golem_statue 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 waxed_copper_golem_statue
+R copper_golem_statue 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 copper_golem_statue
+R leaf_litter 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 leaf_litter
+R azalea 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+R smoker 1 0 0 0 1 190 0.326 1.112 1.485 0
+B 0 0 0 stone
+C 0 1 0 smoker
+R oak_stairs 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 oak_stairs
+R trapdoor 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 trapdoor direction=1
+R iron_trapdoor 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 iron_trapdoor direction=1
+R wooden_door 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 wooden_door
+C 0 2 0 wooden_door upper_block_bit=1
+R iron_door 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 iron_door
+C 0 2 0 iron_door upper_block_bit=1
+R poplar_door 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 poplar_door
+C 0 2 0 poplar_door upper_block_bit=1
+R fence_gate 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 fence_gate minecraft:cardinal_direction=west
+R poplar_fence_gate 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 poplar_fence_gate minecraft:cardinal_direction=west
+R lever 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 lever lever_direction=up_east_west
+R oak_sign 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 standing_sign ground_sign_direction=4
+R poplar_sign 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 poplar_standing_sign ground_sign_direction=4
+R oak_hanging_sign 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+R banner 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 standing_banner ground_sign_direction=4
+R chest 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 chest minecraft:cardinal_direction=west
+R trapped_chest 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 trapped_chest minecraft:cardinal_direction=west
+R ender_chest 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 ender_chest minecraft:cardinal_direction=west
+R copper_chest 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 copper_chest minecraft:cardinal_direction=west
+R furnace 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 furnace minecraft:cardinal_direction=west
+R blast_furnace 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 blast_furnace minecraft:cardinal_direction=west
+R barrel 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 barrel facing_direction=4
+R piston 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 piston facing_direction=5
+R sticky_piston 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 sticky_piston facing_direction=5
+R observer 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 observer minecraft:facing_direction=east
+R dispenser 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 dispenser facing_direction=4
+R dropper 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 dropper facing_direction=4
+R repeater 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 unpowered_repeater minecraft:cardinal_direction=west
+R comparator 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 unpowered_comparator minecraft:cardinal_direction=west
+R crafter 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 crafter orientation=west_up
+R white_glazed_terracotta 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 white_glazed_terracotta facing_direction=4
+R silver_glazed_terracotta 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 silver_glazed_terracotta facing_direction=4
+R anvil 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 anvil minecraft:cardinal_direction=north
+R bell 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 bell direction=1
+R grindstone 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 grindstone direction=1
+R stonecutter_block 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 stonecutter_block minecraft:cardinal_direction=west
+R loom 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 loom direction=1
+R lectern 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 lectern minecraft:cardinal_direction=west
+R carved_pumpkin 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 carved_pumpkin minecraft:cardinal_direction=west
+R lit_pumpkin 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 lit_pumpkin minecraft:cardinal_direction=west
+R pumpkin 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 pumpkin minecraft:cardinal_direction=west
+R beehive 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 beehive direction=1
+R bee_nest 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 bee_nest direction=1
+R campfire 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 campfire minecraft:cardinal_direction=east
+R decorated_pot 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 decorated_pot direction=1
+R chiseled_bookshelf 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 chiseled_bookshelf direction=1
+R oak_shelf 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 oak_shelf minecraft:cardinal_direction=west
+R calibrated_sculk_sensor 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 calibrated_sculk_sensor minecraft:cardinal_direction=east
+R end_portal_frame 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 end_portal_frame minecraft:cardinal_direction=west
+R jigsaw 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 jigsaw facing_direction=4
+R command_block 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 command_block facing_direction=4
+R dried_ghast 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 dried_ghast minecraft:cardinal_direction=west
+R vault 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 vault minecraft:cardinal_direction=west
+R waxed_copper_golem_statue 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 waxed_copper_golem_statue minecraft:cardinal_direction=west
+R copper_golem_statue 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 copper_golem_statue minecraft:cardinal_direction=west
+R leaf_litter 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 leaf_litter minecraft:cardinal_direction=west
+R smoker 1 0 0 0 1 280 -1.009 0.666 0.234 0
+B 0 0 0 stone
+C 0 1 0 smoker minecraft:cardinal_direction=west
+R oak_stairs 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 oak_stairs upside_down_bit=1 weirdo_direction=2
+R smooth_stone_slab 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 smooth_stone_slab minecraft:vertical_half=top
+R oak_slab 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 oak_slab minecraft:vertical_half=top
+R cut_copper_slab 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 cut_copper_slab minecraft:vertical_half=top
+R oak_log 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 oak_log
+R quartz_pillar 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 quartz_pillar
+R bone_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 bone_block
+R hay_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 hay_block
+R iron_chain 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 iron_chain
+R oak_wood 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 oak_wood
+R quartz_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 quartz_block
+R purpur_pillar 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 purpur_pillar
+R trapdoor 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 trapdoor direction=3 upside_down_bit=1
+R iron_trapdoor 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 iron_trapdoor direction=3 upside_down_bit=1
+R wooden_door 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R iron_door 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R poplar_door 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R fence_gate 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 fence_gate minecraft:cardinal_direction=north
+R poplar_fence_gate 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 poplar_fence_gate minecraft:cardinal_direction=north
+R oak_fence 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 oak_fence
+R nether_brick_fence 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 nether_brick_fence
+R cobblestone_wall 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 cobblestone_wall wall_post_bit=1
+R blackstone_wall 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 blackstone_wall wall_post_bit=1
+R glass_pane 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 glass_pane
+R iron_bars 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 iron_bars
+R white_stained_glass_pane 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 white_stained_glass_pane
+R wooden_button 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 wooden_button
+R stone_button 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 stone_button
+R lever 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 lever lever_direction=down_north_south
+R torch 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R soul_torch 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R redstone_torch 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R copper_torch 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R oak_sign 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R poplar_sign 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R oak_hanging_sign 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 oak_hanging_sign facing_direction=2 hanging=1
+R bamboo_hanging_sign 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 bamboo_hanging_sign facing_direction=2 hanging=1
+R banner 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R skeleton_skull 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R player_head 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R rail 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R golden_rail 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R chest 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 chest minecraft:cardinal_direction=north
+R trapped_chest 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 trapped_chest minecraft:cardinal_direction=north
+R ender_chest 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 ender_chest minecraft:cardinal_direction=north
+R copper_chest 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 copper_chest minecraft:cardinal_direction=north
+R furnace 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 furnace minecraft:cardinal_direction=north
+R blast_furnace 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 blast_furnace minecraft:cardinal_direction=north
+R barrel 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 barrel
+R piston 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 piston
+R sticky_piston 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 sticky_piston
+R observer 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 observer minecraft:facing_direction=up
+R dispenser 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 dispenser
+R dropper 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 dropper
+R repeater 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R comparator 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R hopper 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 hopper
+R crafter 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 crafter orientation=down_north
+R white_glazed_terracotta 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 white_glazed_terracotta facing_direction=2
+R silver_glazed_terracotta 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 silver_glazed_terracotta facing_direction=2
+R bed 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R straw_bed 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R ladder 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R vine 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R glow_lichen 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 glow_lichen multi_face_direction_bits=2
+R sculk_vein 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 sculk_vein multi_face_direction_bits=2
+R resin_clump 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 resin_clump multi_face_direction_bits=2
+R lantern 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 lantern hanging=1
+R soul_lantern 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 soul_lantern hanging=1
+R copper_lantern 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 copper_lantern hanging=1
+R candle 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R white_candle 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R white_carpet 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R moss_carpet 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R pale_moss_carpet 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R snow_layer 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R sea_pickle 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R amethyst_cluster 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 amethyst_cluster
+R large_amethyst_bud 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 large_amethyst_bud
+R brain_coral 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R brain_coral_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R brain_coral_fan 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R bell 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 bell attachment=hanging direction=2
+R grindstone 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 grindstone attachment=hanging direction=2
+R stonecutter_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 stonecutter_block minecraft:cardinal_direction=north
+R loom 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 loom direction=2
+R lectern 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 lectern minecraft:cardinal_direction=north
+R oak_leaves 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 oak_leaves persistent_bit=1
+R azalea_leaves 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 azalea_leaves persistent_bit=1
+R cherry_leaves 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 cherry_leaves persistent_bit=1
+R end_rod 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 end_rod
+R lightning_rod 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 lightning_rod
+R carved_pumpkin 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 carved_pumpkin minecraft:cardinal_direction=north
+R lit_pumpkin 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 lit_pumpkin minecraft:cardinal_direction=north
+R pumpkin 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 pumpkin minecraft:cardinal_direction=north
+R beehive 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 beehive direction=2
+R bee_nest 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 bee_nest direction=2
+R campfire 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 campfire
+R cauldron 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 cauldron
+R flower_pot 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R frame 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 frame
+R glow_frame 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 glow_frame
+R tripwire_hook 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R string 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 trip_wire suspended_bit=1
+R redstone 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R cake 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R brewing_stand 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 brewing_stand
+R decorated_pot 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 decorated_pot direction=2
+R chiseled_bookshelf 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 chiseled_bookshelf direction=2
+R oak_shelf 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 oak_shelf minecraft:cardinal_direction=north
+R calibrated_sculk_sensor 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 calibrated_sculk_sensor
+R sculk_sensor 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 sculk_sensor
+R end_portal_frame 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 end_portal_frame minecraft:cardinal_direction=north
+R jigsaw 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 jigsaw
+R command_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 command_block
+R structure_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 structure_block structure_block_type=save
+R white_shulker_box 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 white_shulker_box
+R undyed_shulker_box 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 undyed_shulker_box
+R pointed_dripstone 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 pointed_dripstone hanging=1
+R sulfur_spike 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 sulfur_spike hanging=1
+R scaffolding 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R turtle_egg 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R sniffer_egg 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 sniffer_egg
+R stone_pressure_plate 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R heavy_weighted_pressure_plate 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R daylight_detector 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 daylight_detector
+R dried_ghast 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 dried_ghast minecraft:cardinal_direction=north
+R vault 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 vault minecraft:cardinal_direction=north
+R trial_spawner 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 trial_spawner
+R creaking_heart 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 creaking_heart
+R respawn_anchor 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 respawn_anchor
+R composter 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 composter
+R mushroom_stem 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 mushroom_stem huge_mushroom_bits=15
+R red_mushroom_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 red_mushroom_block
+R mangrove_roots 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 mangrove_roots
+R muddy_mangrove_roots 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 muddy_mangrove_roots
+R waxed_copper_golem_statue 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 waxed_copper_golem_statue minecraft:cardinal_direction=north
+R copper_golem_statue 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 copper_golem_statue minecraft:cardinal_direction=north
+R shelf_mushroom 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R kelp 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R bamboo 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R cactus 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R chorus_plant 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R chorus_flower 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R twisting_vines 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R spore_blossom 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 spore_blossom
+R hanging_roots 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 hanging_roots
+R pale_hanging_moss 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 pale_hanging_moss tip=1
+R leaf_litter 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R azalea 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R mangrove_propagule 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R big_dripleaf 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R cocoa_beans 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R smoker 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 smoker minecraft:cardinal_direction=north
+R dirt_with_roots 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 dirt_with_roots
+R sculk_shrieker 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 sculk_shrieker
+R sculk_catalyst 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 sculk_catalyst
+R conduit 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R beacon 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 beacon
+R enchanting_table 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 enchanting_table
+R cartography_table 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 cartography_table
+R smithing_table 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 smithing_table
+R wet_sponge 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 wet_sponge
+R flint_and_steel 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R web 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 web
+R slime 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 slime
+R honey_block 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 honey_block
+R ice 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 ice
+R tnt 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 tnt
+R fire_charge 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+R light_block_15 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 light_block_15
+R structure_void 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 structure_void
+R barrier 0 0 0 0 0 20 0.842 -3.352 -0.440 0
+B 0 0 0 stone
+C 0 -1 0 barrier
+R iron_trapdoor 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 iron_trapdoor upside_down_bit=1
+R fence_gate 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 fence_gate minecraft:cardinal_direction=east
+R lever 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 lever
+R oak_hanging_sign 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 oak_hanging_sign facing_direction=5 hanging=1
+R bamboo_hanging_sign 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 bamboo_hanging_sign facing_direction=5 hanging=1
+R ender_chest 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 ender_chest minecraft:cardinal_direction=east
+R furnace 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 furnace minecraft:cardinal_direction=east
+R blast_furnace 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 blast_furnace minecraft:cardinal_direction=east
+R barrel 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 barrel facing_direction=5
+R piston 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 piston facing_direction=4
+R sticky_piston 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 sticky_piston facing_direction=4
+R observer 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 observer minecraft:facing_direction=west
+R dispenser 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 dispenser facing_direction=5
+R dropper 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 dropper facing_direction=5
+R oak_shelf 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 oak_shelf minecraft:cardinal_direction=east
+R calibrated_sculk_sensor 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 calibrated_sculk_sensor minecraft:cardinal_direction=west
+R jigsaw 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 jigsaw facing_direction=5
+R command_block 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 command_block facing_direction=5
+R smoker 0 0 0 0 0 110 2.128 -2.620 1.092 0
+B 0 0 0 stone
+C 0 -1 0 smoker minecraft:cardinal_direction=east
+R smooth_stone_slab 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 smooth_stone_slab
+R oak_slab 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 oak_slab
+R cut_copper_slab 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 cut_copper_slab
+R oak_log 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 oak_log pillar_axis=z
+R quartz_pillar 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 quartz_pillar pillar_axis=z
+R bone_block 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 bone_block pillar_axis=z
+R hay_block 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 hay_block pillar_axis=z
+R iron_chain 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 iron_chain pillar_axis=z
+R oak_wood 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 oak_wood pillar_axis=z
+R quartz_block 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 quartz_block
+R purpur_pillar 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 purpur_pillar pillar_axis=z
+R wooden_door 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R iron_door 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R poplar_door 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R oak_fence 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 oak_fence minecraft:connection_south=1
+R nether_brick_fence 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 nether_brick_fence minecraft:connection_south=1
+R cobblestone_wall 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 cobblestone_wall wall_connection_type_south=short wall_post_bit=1
+R blackstone_wall 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 blackstone_wall wall_connection_type_south=short wall_post_bit=1
+R glass_pane 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 glass_pane minecraft:connection_south=1
+R iron_bars 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 iron_bars minecraft:connection_south=1
+R white_stained_glass_pane 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 white_stained_glass_pane minecraft:connection_south=1
+R wooden_button 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 wooden_button facing_direction=2
+R stone_button 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 stone_button facing_direction=2
+R lever 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 lever lever_direction=north
+R torch 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 torch torch_facing_direction=south
+R soul_torch 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 soul_torch torch_facing_direction=south
+R redstone_torch 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 redstone_torch torch_facing_direction=south
+R copper_torch 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 copper_torch torch_facing_direction=south
+R oak_sign 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 wall_sign facing_direction=2
+R skeleton_skull 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 skeleton_skull facing_direction=2
+R player_head 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 player_head facing_direction=2
+R rail 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R golden_rail 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R repeater 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R comparator 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R hopper 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 hopper facing_direction=3
+R bed 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R straw_bed 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R ladder 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 ladder facing_direction=2
+R vine 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 vine vine_direction_bits=1
+R glow_lichen 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 glow_lichen multi_face_direction_bits=4
+R sculk_vein 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 sculk_vein multi_face_direction_bits=4
+R resin_clump 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 resin_clump multi_face_direction_bits=4
+R lantern 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R soul_lantern 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R copper_lantern 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R candle 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R white_candle 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R moss_carpet 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R pale_moss_carpet 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R snow_layer 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R sea_pickle 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R amethyst_cluster 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 amethyst_cluster minecraft:block_face=north
+R large_amethyst_bud 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 large_amethyst_bud minecraft:block_face=north
+R brain_coral 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R brain_coral_block 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R brain_coral_fan 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 dead_brain_coral_wall_fan coral_direction=2
+R oak_leaves 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 oak_leaves persistent_bit=1
+R azalea_leaves 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 azalea_leaves persistent_bit=1
+R cherry_leaves 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 cherry_leaves persistent_bit=1
+R end_rod 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 end_rod facing_direction=3
+R lightning_rod 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 lightning_rod facing_direction=2
+R cauldron 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 cauldron
+R flower_pot 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R frame 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 frame facing_direction=2
+R glow_frame 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 glow_frame facing_direction=2
+R tripwire_hook 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 tripwire_hook direction=2
+R string 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 trip_wire suspended_bit=1
+R redstone 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R cake 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R brewing_stand 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 brewing_stand
+R sculk_sensor 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 sculk_sensor
+R structure_block 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 structure_block structure_block_type=save
+R white_shulker_box 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 white_shulker_box
+R undyed_shulker_box 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 undyed_shulker_box
+R pointed_dripstone 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R sulfur_spike 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R scaffolding 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R turtle_egg 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R sniffer_egg 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 sniffer_egg
+R stone_pressure_plate 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R heavy_weighted_pressure_plate 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R daylight_detector 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 daylight_detector
+R trial_spawner 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 trial_spawner
+R creaking_heart 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 creaking_heart pillar_axis=z
+R respawn_anchor 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 respawn_anchor
+R composter 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 composter
+R mushroom_stem 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 mushroom_stem huge_mushroom_bits=15
+R red_mushroom_block 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 red_mushroom_block
+R mangrove_roots 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 mangrove_roots
+R muddy_mangrove_roots 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 muddy_mangrove_roots pillar_axis=z
+R shelf_mushroom 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 shelf_mushroom minecraft:cardinal_direction=north
+R kelp 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R bamboo 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R cactus 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R chorus_plant 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R chorus_flower 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R twisting_vines 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R weeping_vines 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R spore_blossom 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R hanging_roots 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R pale_hanging_moss 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R leaf_litter 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R azalea 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R mangrove_propagule 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R big_dripleaf 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R cocoa_beans 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R dirt_with_roots 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 dirt_with_roots
+R sculk_shrieker 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 sculk_shrieker
+R sculk_catalyst 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 sculk_catalyst
+R conduit 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R beacon 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 beacon
+R enchanting_table 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 enchanting_table
+R cartography_table 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 cartography_table
+R smithing_table 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 smithing_table
+R wet_sponge 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 wet_sponge
+R flint_and_steel 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R web 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 web
+R slime 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 slime
+R honey_block 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 honey_block
+R ice 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 ice
+R tnt 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 tnt
+R fire_charge 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+R light_block_15 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 light_block_15
+R structure_void 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 structure_void
+R barrier 2 0 0 0 0.25 10 0.826 -0.686 -1.851 0
+B 0 0 0 stone
+C 0 0 -1 barrier
+R smooth_stone_slab 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 smooth_stone_slab minecraft:vertical_half=top
+R oak_slab 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 oak_slab minecraft:vertical_half=top
+R cut_copper_slab 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 cut_copper_slab minecraft:vertical_half=top
+R oak_log 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 oak_log pillar_axis=z
+R quartz_pillar 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 quartz_pillar pillar_axis=z
+R bone_block 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 bone_block pillar_axis=z
+R hay_block 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 hay_block pillar_axis=z
+R iron_chain 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 iron_chain pillar_axis=z
+R oak_wood 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 oak_wood pillar_axis=z
+R quartz_block 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 quartz_block
+R purpur_pillar 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 purpur_pillar pillar_axis=z
+R wooden_door 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R iron_door 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R poplar_door 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R oak_fence 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 oak_fence minecraft:connection_north=1
+R nether_brick_fence 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 nether_brick_fence minecraft:connection_north=1
+R cobblestone_wall 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 cobblestone_wall wall_connection_type_north=short wall_post_bit=1
+R blackstone_wall 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 blackstone_wall wall_connection_type_north=short wall_post_bit=1
+R glass_pane 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 glass_pane minecraft:connection_north=1
+R iron_bars 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 iron_bars minecraft:connection_north=1
+R white_stained_glass_pane 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 white_stained_glass_pane minecraft:connection_north=1
+R wooden_button 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 wooden_button facing_direction=3
+R stone_button 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 stone_button facing_direction=3
+R torch 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 torch torch_facing_direction=north
+R soul_torch 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 soul_torch torch_facing_direction=north
+R redstone_torch 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 redstone_torch torch_facing_direction=north
+R copper_torch 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 copper_torch torch_facing_direction=north
+R poplar_sign 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 poplar_wall_sign facing_direction=3
+R oak_hanging_sign 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 oak_hanging_sign facing_direction=5
+R bamboo_hanging_sign 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 bamboo_hanging_sign facing_direction=5
+R banner 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 wall_banner facing_direction=3
+R skeleton_skull 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 skeleton_skull facing_direction=3
+R player_head 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 player_head facing_direction=3
+R rail 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R golden_rail 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R repeater 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R comparator 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R hopper 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 hopper facing_direction=2
+R ladder 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 ladder facing_direction=3
+R vine 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 vine vine_direction_bits=4
+R glow_lichen 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 glow_lichen multi_face_direction_bits=16
+R sculk_vein 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 sculk_vein multi_face_direction_bits=16
+R resin_clump 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 resin_clump multi_face_direction_bits=16
+R lantern 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R soul_lantern 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R copper_lantern 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R candle 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R white_candle 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R white_carpet 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R moss_carpet 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R pale_moss_carpet 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R snow_layer 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R sea_pickle 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R amethyst_cluster 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 amethyst_cluster minecraft:block_face=south
+R large_amethyst_bud 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 large_amethyst_bud minecraft:block_face=south
+R brain_coral 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R brain_coral_block 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R brain_coral_fan 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 dead_brain_coral_wall_fan coral_direction=3
+R oak_leaves 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 oak_leaves persistent_bit=1
+R azalea_leaves 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 azalea_leaves persistent_bit=1
+R cherry_leaves 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 cherry_leaves persistent_bit=1
+R end_rod 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 end_rod facing_direction=2
+R lightning_rod 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 lightning_rod facing_direction=3
+R cauldron 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 cauldron
+R flower_pot 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R frame 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 frame facing_direction=3
+R glow_frame 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 glow_frame facing_direction=3
+R tripwire_hook 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 tripwire_hook
+R string 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 trip_wire suspended_bit=1
+R redstone 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R cake 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R brewing_stand 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 brewing_stand
+R sculk_sensor 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 sculk_sensor
+R structure_block 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 structure_block structure_block_type=save
+R white_shulker_box 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 white_shulker_box
+R undyed_shulker_box 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 undyed_shulker_box
+R pointed_dripstone 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R sulfur_spike 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R scaffolding 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R turtle_egg 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R sniffer_egg 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 sniffer_egg
+R stone_pressure_plate 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R heavy_weighted_pressure_plate 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R daylight_detector 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 daylight_detector
+R trial_spawner 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 trial_spawner
+R creaking_heart 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 creaking_heart pillar_axis=z
+R respawn_anchor 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 respawn_anchor
+R composter 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 composter
+R mushroom_stem 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 mushroom_stem huge_mushroom_bits=15
+R red_mushroom_block 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 red_mushroom_block
+R mangrove_roots 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 mangrove_roots
+R muddy_mangrove_roots 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 muddy_mangrove_roots pillar_axis=z
+R shelf_mushroom 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 shelf_mushroom
+R twisting_vines 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R weeping_vines 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R spore_blossom 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R hanging_roots 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R pale_hanging_moss 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R leaf_litter 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R dirt_with_roots 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 dirt_with_roots
+R sculk_shrieker 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 sculk_shrieker
+R sculk_catalyst 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 sculk_catalyst
+R conduit 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R beacon 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 beacon
+R enchanting_table 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 enchanting_table
+R cartography_table 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 cartography_table
+R smithing_table 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 smithing_table
+R wet_sponge 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 wet_sponge
+R flint_and_steel 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R slime 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 slime
+R honey_block 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 honey_block
+R ice 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 ice
+R tnt 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 tnt
+R fire_charge 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+R light_block_15 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 light_block_15
+R structure_void 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 structure_void
+R barrier 3 0 0 0 0.75 170 0.826 -1.554 2.851 0
+B 0 0 0 stone
+C 0 0 1 barrier
+R iron_chain 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 iron_chain pillar_axis=x
+R oak_fence 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 oak_fence minecraft:connection_east=1
+R nether_brick_fence 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 nether_brick_fence minecraft:connection_east=1
+R cobblestone_wall 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 cobblestone_wall wall_connection_type_east=short wall_post_bit=1
+R blackstone_wall 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 blackstone_wall wall_connection_type_east=short wall_post_bit=1
+R glass_pane 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 glass_pane minecraft:connection_east=1
+R iron_bars 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 iron_bars minecraft:connection_east=1
+R white_stained_glass_pane 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 white_stained_glass_pane minecraft:connection_east=1
+R wooden_button 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 wooden_button facing_direction=4
+R stone_button 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 stone_button facing_direction=4
+R torch 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 torch torch_facing_direction=east
+R soul_torch 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 soul_torch torch_facing_direction=east
+R redstone_torch 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 redstone_torch torch_facing_direction=east
+R copper_torch 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 copper_torch torch_facing_direction=east
+R oak_hanging_sign 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 oak_hanging_sign facing_direction=2
+R bamboo_hanging_sign 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 bamboo_hanging_sign facing_direction=2
+R skeleton_skull 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 skeleton_skull facing_direction=4
+R player_head 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 player_head facing_direction=4
+R ladder 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 ladder facing_direction=4
+R vine 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 vine vine_direction_bits=8
+R glow_lichen 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 glow_lichen multi_face_direction_bits=32
+R sculk_vein 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 sculk_vein multi_face_direction_bits=32
+R resin_clump 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 resin_clump multi_face_direction_bits=32
+R lantern 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+R soul_lantern 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+R copper_lantern 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+R white_carpet 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+R amethyst_cluster 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 amethyst_cluster minecraft:block_face=west
+R large_amethyst_bud 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 large_amethyst_bud minecraft:block_face=west
+R brain_coral_fan 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 dead_brain_coral_wall_fan
+R end_rod 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 end_rod facing_direction=5
+R lightning_rod 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 lightning_rod facing_direction=4
+R frame 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 frame facing_direction=4
+R glow_frame 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 glow_frame facing_direction=4
+R tripwire_hook 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 tripwire_hook direction=1
+R string 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 trip_wire suspended_bit=1
+R brewing_stand 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 brewing_stand
+R sculk_sensor 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 sculk_sensor
+R pointed_dripstone 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+R sulfur_spike 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+R sniffer_egg 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 sniffer_egg
+R daylight_detector 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 daylight_detector
+R shelf_mushroom 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 shelf_mushroom minecraft:cardinal_direction=west
+R sculk_shrieker 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 sculk_shrieker
+R web 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 web
+R honey_block 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 honey_block
+R light_block_15 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 light_block_15
+R structure_void 4 0 0 0 0.75 -80 -1.266 0.662 0.277 0
+B 0 0 0 stone
+C -1 0 0 structure_void
+R smooth_stone_slab 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 smooth_stone_slab
+R oak_slab 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 oak_slab
+R cut_copper_slab 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 cut_copper_slab
+R oak_log 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 oak_log pillar_axis=x
+R quartz_pillar 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 quartz_pillar pillar_axis=x
+R bone_block 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 bone_block pillar_axis=x
+R hay_block 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 hay_block pillar_axis=x
+R oak_wood 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 oak_wood pillar_axis=x
+R quartz_block 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 quartz_block
+R purpur_pillar 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 purpur_pillar pillar_axis=x
+R torch 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 torch torch_facing_direction=west
+R soul_torch 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 soul_torch torch_facing_direction=west
+R redstone_torch 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 redstone_torch torch_facing_direction=west
+R copper_torch 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 copper_torch torch_facing_direction=west
+R skeleton_skull 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 skeleton_skull facing_direction=5
+R player_head 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 player_head facing_direction=5
+R hopper 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 hopper facing_direction=4
+R ladder 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 ladder facing_direction=5
+R vine 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 vine vine_direction_bits=2
+R oak_leaves 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 oak_leaves persistent_bit=1
+R azalea_leaves 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 azalea_leaves persistent_bit=1
+R cherry_leaves 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 cherry_leaves persistent_bit=1
+R cauldron 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 cauldron
+R tripwire_hook 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 tripwire_hook direction=3
+R structure_block 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 structure_block structure_block_type=save
+R white_shulker_box 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 white_shulker_box
+R undyed_shulker_box 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 undyed_shulker_box
+R trial_spawner 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 trial_spawner
+R creaking_heart 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 creaking_heart pillar_axis=x
+R respawn_anchor 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 respawn_anchor
+R composter 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 composter
+R mushroom_stem 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 mushroom_stem huge_mushroom_bits=15
+R red_mushroom_block 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 red_mushroom_block
+R mangrove_roots 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 mangrove_roots
+R muddy_mangrove_roots 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 muddy_mangrove_roots pillar_axis=x
+R shelf_mushroom 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 shelf_mushroom minecraft:cardinal_direction=east
+R dirt_with_roots 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 dirt_with_roots
+R sculk_catalyst 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 sculk_catalyst
+R beacon 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 beacon
+R enchanting_table 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 enchanting_table
+R cartography_table 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 cartography_table
+R smithing_table 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 smithing_table
+R wet_sponge 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 wet_sponge
+R slime 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 slime
+R ice 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 ice
+R tnt 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 tnt
+R barrier 5 0 0 0 0.25 100 2.962 -1.196 0.846 0
+B 0 0 0 stone
+C 1 0 0 barrier
+R dispenser 1 0 0 0 1 10 0.689 -0.113 -0.571 0
+B 0 0 0 stone
+C 0 1 0 dispenser facing_direction=2
+R dispenser 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 dispenser facing_direction=1
+R observer 1 0 0 0 1 10 0.689 -0.113 -0.571 0
+B 0 0 0 stone
+C 0 1 0 observer minecraft:facing_direction=south
+R observer 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 observer
+R piston 1 0 0 0 1 10 0.689 -0.113 -0.571 0
+B 0 0 0 stone
+C 0 1 0 piston facing_direction=3
+R piston 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 piston facing_direction=1
+R crafter 1 0 0 0 1 10 0.689 -0.113 -0.571 0
+B 0 0 0 stone
+C 0 1 0 crafter orientation=north_up
+R crafter 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 stone
+C 0 1 0 crafter orientation=up_north
+R dispenser 0 0 0 0 0 10 0.745 -2.133 -0.888 0
+B 0 0 0 stone
+C 0 -1 0 dispenser facing_direction=2
+R dispenser 0 0 0 0 0 10 0.630 -2.919 -0.239 0
+B 0 0 0 stone
+C 0 -1 0 dispenser
+R dispenser 2 0 0 0 0.5 10 0.934 -1.120 -2.462 0
+B 0 0 0 stone
+C 0 0 -1 dispenser facing_direction=2
+R furnace 1 0 0 0 1 44 1.564 0.666 -0.602 0
+B 0 0 0 stone
+C 0 1 0 furnace minecraft:cardinal_direction=north
+R furnace 1 0 0 0 1 46 1.602 0.666 -0.564 0
+B 0 0 0 stone
+C 0 1 0 furnace minecraft:cardinal_direction=east
+R furnace 1 0 0 0 1 136 1.564 0.666 1.602 0
+B 0 0 0 stone
+C 0 1 0 furnace
+R furnace 1 0 0 0 1 -46 -0.602 0.666 -0.564 0
+B 0 0 0 stone
+C 0 1 0 furnace minecraft:cardinal_direction=west
+R oak_stairs 1 0 0 0 1 44 1.564 0.666 -0.602 0
+B 0 0 0 stone
+C 0 1 0 oak_stairs weirdo_direction=2
+R oak_stairs 1 0 0 0 1 46 1.602 0.666 -0.564 0
+B 0 0 0 stone
+C 0 1 0 oak_stairs weirdo_direction=1
+R oak_stairs 1 0 0 0 1 136 1.564 0.666 1.602 0
+B 0 0 0 stone
+C 0 1 0 oak_stairs weirdo_direction=3
+R oak_stairs 1 0 0 0 1 -46 -0.602 0.666 -0.564 0
+B 0 0 0 stone
+C 0 1 0 oak_stairs
+R anvil 1 0 0 0 1 44 1.564 0.666 -0.602 0
+B 0 0 0 stone
+C 0 1 0 anvil minecraft:cardinal_direction=east
+R anvil 1 0 0 0 1 46 1.602 0.666 -0.564 0
+B 0 0 0 stone
+C 0 1 0 anvil
+R anvil 1 0 0 0 1 136 1.564 0.666 1.602 0
+B 0 0 0 stone
+C 0 1 0 anvil minecraft:cardinal_direction=west
+R anvil 1 0 0 0 1 -46 -0.602 0.666 -0.564 0
+B 0 0 0 stone
+C 0 1 0 anvil minecraft:cardinal_direction=north
+R fence_gate 1 0 0 0 1 44 1.564 0.666 -0.602 0
+B 0 0 0 stone
+C 0 1 0 fence_gate minecraft:cardinal_direction=north
+R fence_gate 1 0 0 0 1 46 1.602 0.666 -0.564 0
+B 0 0 0 stone
+C 0 1 0 fence_gate minecraft:cardinal_direction=east
+R fence_gate 1 0 0 0 1 136 1.564 0.666 1.602 0
+B 0 0 0 stone
+C 0 1 0 fence_gate
+R fence_gate 1 0 0 0 1 -46 -0.602 0.666 -0.564 0
+B 0 0 0 stone
+C 0 1 0 fence_gate minecraft:cardinal_direction=west
+R oak_sign 1 0 0 0 1 4 0.607 0.666 -1.028 0
+B 0 0 0 stone
+C 0 1 0 standing_sign ground_sign_direction=8
+R oak_sign 1 0 0 0 1 24 1.123 0.666 -0.900 0
+B 0 0 0 stone
+C 0 1 0 standing_sign ground_sign_direction=9
+R oak_sign 1 0 0 0 1 44 1.564 0.666 -0.602 0
+B 0 0 0 stone
+C 0 1 0 standing_sign ground_sign_direction=10
+R oak_sign 1 0 0 0 1 64 1.877 0.666 -0.172 0
+B 0 0 0 stone
+C 0 1 0 standing_sign ground_sign_direction=11
+R oak_sign 1 0 0 0 1 84 2.024 0.666 0.340 0
+B 0 0 0 stone
+C 0 1 0 standing_sign ground_sign_direction=12
+R banner 1 0 0 0 1 4 0.607 0.666 -1.028 0
+B 0 0 0 stone
+C 0 1 0 standing_banner ground_sign_direction=8
+R banner 1 0 0 0 1 24 1.123 0.666 -0.900 0
+B 0 0 0 stone
+C 0 1 0 standing_banner ground_sign_direction=9
+R banner 1 0 0 0 1 44 1.564 0.666 -0.602 0
+B 0 0 0 stone
+C 0 1 0 standing_banner ground_sign_direction=10
+R banner 1 0 0 0 1 64 1.877 0.666 -0.172 0
+B 0 0 0 stone
+C 0 1 0 standing_banner ground_sign_direction=11
+R banner 1 0 0 0 1 84 2.024 0.666 0.340 0
+B 0 0 0 stone
+C 0 1 0 standing_banner ground_sign_direction=12
+R oak_hanging_sign 0 0 0 0 0 4 0.607 -2.906 -1.028 0
+B 0 0 0 stone
+C 0 -1 0 oak_hanging_sign facing_direction=2 hanging=1
+R oak_hanging_sign 0 0 0 0 0 84 2.024 -2.906 0.340 0
+B 0 0 0 stone
+C 0 -1 0 oak_hanging_sign facing_direction=5 hanging=1
+R oak_hanging_sign 0 0 0 0 0 164 0.922 -2.906 1.973 0
+B 0 0 0 stone
+C 0 -1 0 oak_hanging_sign facing_direction=3 hanging=1
+R oak_hanging_sign 0 0 0 0 0 244 -0.877 -2.906 1.172 0
+B 0 0 0 stone
+C 0 -1 0 oak_hanging_sign facing_direction=4 hanging=1
+R oak_slab 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 oak_slab minecraft:vertical_half=bottom
+C 0 1 0 oak_double_slab
+R oak_slab 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 oak_slab minecraft:vertical_half=bottom
+C 0 1 -1 oak_slab
+R birch_slab 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 oak_slab minecraft:vertical_half=bottom
+C 0 2 0 birch_slab
+R birch_slab 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 oak_slab minecraft:vertical_half=bottom
+C 0 1 -1 birch_slab
+R cut_copper_slab 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 cut_copper_slab minecraft:vertical_half=bottom
+C 0 1 0 double_cut_copper_slab
+R cut_copper_slab 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 cut_copper_slab minecraft:vertical_half=bottom
+C 0 1 -1 cut_copper_slab
+R smooth_stone_slab 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 smooth_stone_slab minecraft:vertical_half=bottom
+C 0 1 0 smooth_stone_double_slab
+R smooth_stone_slab 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 smooth_stone_slab minecraft:vertical_half=bottom
+C 0 1 -1 smooth_stone_slab
+R oak_slab 0 0 1 0 0.5 10 0.674 -1.852 -0.485 0
+B 0 2 0 stone
+B 0 1 0 oak_slab minecraft:vertical_half=top
+C 0 1 0 oak_double_slab
+R oak_slab 2 0 0 0 0.8 10 0.847 -0.820 -1.970 0
+B 0 0 0 stone
+B 0 0 -1 oak_slab minecraft:vertical_half=bottom
+C 0 0 -1 oak_double_slab
+R snow_layer 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 snow_layer height=0
+C 0 1 0 snow_layer height=1
+R snow_layer 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 snow_layer height=1
+C 0 1 0 snow_layer height=2
+R snow_layer 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 snow_layer height=2
+C 0 1 0 snow_layer height=3
+R snow_layer 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 snow_layer height=3
+C 0 1 0 snow_layer height=4
+R snow_layer 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 snow_layer height=3
+C 0 1 0 snow_layer height=4
+R snow_layer 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 snow_layer height=7
+R candle 1 0 0 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 candle candles=0
+C 0 1 0 candle candles=1
+R candle 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 candle candles=0
+C 0 1 0 candle candles=1
+R sea_pickle 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 sea_pickle cluster_count=0 dead_bit=1
+C 0 1 0 sea_pickle cluster_count=1 dead_bit=1
+R sea_pickle 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 sea_pickle cluster_count=0 dead_bit=1
+C 0 1 0 sea_pickle cluster_count=1 dead_bit=1
+R turtle_egg 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 turtle_egg turtle_egg_count=one_egg
+C 0 1 0 turtle_egg turtle_egg_count=two_egg
+R turtle_egg 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 turtle_egg turtle_egg_count=one_egg
+C 0 1 0 turtle_egg turtle_egg_count=two_egg
+R candle 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 candle candles=1
+C 0 1 0 candle candles=2
+R candle 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 candle candles=1
+C 0 1 0 candle candles=2
+R sea_pickle 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 sea_pickle cluster_count=1 dead_bit=1
+C 0 1 0 sea_pickle cluster_count=2 dead_bit=1
+R sea_pickle 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 sea_pickle cluster_count=1 dead_bit=1
+C 0 1 0 sea_pickle cluster_count=2 dead_bit=1
+R turtle_egg 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 turtle_egg turtle_egg_count=two_egg
+C 0 1 0 turtle_egg turtle_egg_count=three_egg
+R turtle_egg 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 turtle_egg turtle_egg_count=two_egg
+C 0 1 0 turtle_egg turtle_egg_count=three_egg
+R candle 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 candle candles=2
+C 0 1 0 candle candles=3
+R sea_pickle 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 sea_pickle cluster_count=2 dead_bit=1
+C 0 1 0 sea_pickle cluster_count=3 dead_bit=1
+R turtle_egg 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 turtle_egg turtle_egg_count=three_egg
+C 0 1 0 turtle_egg turtle_egg_count=four_egg
+R candle 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 candle candles=3
+R candle 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 candle candles=3
+R sea_pickle 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 sea_pickle cluster_count=3 dead_bit=1
+R sea_pickle 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 sea_pickle cluster_count=3 dead_bit=1
+R turtle_egg 1 0 1 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 turtle_egg turtle_egg_count=four_egg
+R turtle_egg 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 turtle_egg turtle_egg_count=four_egg
+R white_candle 1 0 0 0 0.5 10 0.674 1.612 -0.485 0
+B 0 0 0 stone
+B 0 1 0 candle candles=0
+R white_candle 2 0 1 0 0.2 10 0.826 0.264 -1.351 0
+B 0 0 0 stone
+B 0 1 0 candle candles=0
+R pink_petals 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 pink_petals growth=0
+C 0 1 0 pink_petals growth=1
+R pink_petals 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 pink_petals growth=1
+C 0 1 0 pink_petals growth=2
+R pink_petals 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 pink_petals growth=2
+C 0 1 0 pink_petals growth=3
+R pink_petals 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 pink_petals growth=3
+R wildflowers 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 wildflowers growth=0
+C 0 1 0 wildflowers growth=1
+R wildflowers 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 wildflowers growth=1
+C 0 1 0 wildflowers growth=2
+R wildflowers 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 wildflowers growth=2
+C 0 1 0 wildflowers growth=3
+R wildflowers 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 wildflowers growth=3
+R leaf_litter 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 leaf_litter growth=0
+C 0 1 0 leaf_litter growth=1
+R leaf_litter 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 leaf_litter growth=1
+C 0 1 0 leaf_litter growth=2
+R leaf_litter 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 leaf_litter growth=2
+C 0 1 0 leaf_litter growth=3
+R leaf_litter 1 0 1 0 0.02 10 0.674 1.132 -0.485 0
+B 0 0 0 grass_block
+B 0 1 0 leaf_litter growth=3
+R glow_lichen 1 0 1 0 0 10 0.801 0.380 -1.206 0
+B 0 0 0 stone
+B 0 1 1 stone
+B 0 1 0 glow_lichen multi_face_direction_bits=1
+C 0 1 0 glow_lichen multi_face_direction_bits=5
+R glow_lichen 2 0 1 1 0.5 10 0.801 0.880 -0.706 0
+B 0 0 0 stone
+B 0 1 1 stone
+B 0 1 0 glow_lichen multi_face_direction_bits=1
+C 0 1 0 glow_lichen multi_face_direction_bits=5
+R glow_lichen 1 0 0 0 0 10 0.801 0.380 -1.206 0
+B 0 0 0 stone
+B 0 1 1 stone
+B 0 1 0 glow_lichen multi_face_direction_bits=2
+C 0 1 0 glow_lichen multi_face_direction_bits=3
+R glow_lichen 2 0 1 0 0.2931 10 0.801 0.380 -1.206 0
+B 0 0 0 stone
+B 0 1 1 stone
+B 0 1 0 glow_lichen multi_face_direction_bits=63
+R glow_lichen 1 0 1 0 0.5 10 0.801 0.880 -0.706 0
+B 0 0 0 stone
+B 0 1 1 stone
+B 0 1 0 glow_lichen multi_face_direction_bits=63
+R vine 2 0 0 0 0.5 -30 -0.485 -0.773 -0.806 0
+B 0 0 1 stone
+B 1 0 0 stone
+B 0 0 0 vine vine_direction_bits=1
+R vine 4 1 0 0 0.4898 -60 -0.756 -0.773 -0.485 0
+B 0 0 1 stone
+B 1 0 0 stone
+B 0 0 0 vine vine_direction_bits=1
+R wooden_door 1 0 0 0 1 10 0.607 1.071 -0.106 0
+B 0 0 0 stone
+B 1 0 0 stone
+B 1 1 0 stone
+C 0 1 0 wooden_door minecraft:cardinal_direction=west
+C 0 2 0 wooden_door minecraft:cardinal_direction=west upper_block_bit=1
+R cobblestone_wall 1 0 0 0 1 10 0.607 1.071 -0.106 0
+B 0 0 0 stone
+B 1 0 0 stone
+B 1 1 0 stone
+C 0 1 0 cobblestone_wall wall_connection_type_east=short wall_post_bit=1
+R fence_gate 1 0 0 0 1 10 0.607 1.071 -0.106 0
+B 0 0 0 stone
+B 1 0 0 stone
+B 1 1 0 stone
+C 0 1 0 fence_gate minecraft:cardinal_direction=north
+R cobblestone_wall 1 0 0 0 1 10 0.607 1.071 -0.106 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 stone
+C 0 1 0 cobblestone_wall wall_connection_type_west=short wall_post_bit=1
+R cobblestone_wall 1 0 0 0 1 10 0.607 1.071 -0.106 0
+B 0 0 0 stone
+B 0 0 1 stone
+B 0 1 1 stone
+C 0 1 0 cobblestone_wall wall_connection_type_south=short wall_post_bit=1
+R wooden_door 1 0 0 0 1 100 1.106 1.071 0.607 0
+B 0 0 0 stone
+B 1 0 0 stone
+B 1 1 0 stone
+C 0 1 0 wooden_door minecraft:cardinal_direction=north
+C 0 2 0 wooden_door minecraft:cardinal_direction=north upper_block_bit=1
+R cobblestone_wall 1 0 0 0 1 100 1.106 1.071 0.607 0
+B 0 0 0 stone
+B 0 0 -1 stone
+B 0 1 -1 stone
+C 0 1 0 cobblestone_wall wall_connection_type_north=short wall_post_bit=1
+R bed 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B -1 0 -1 stone
+B -1 0 0 stone
+B -1 0 1 stone
+B 0 0 -1 stone
+B 0 0 0 stone
+B 0 0 1 stone
+B 1 0 -1 stone
+B 1 0 0 stone
+B 1 0 1 stone
+C 0 1 0 bed
+C 0 1 1 bed head_piece_bit=1
+R straw_bed 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B -1 0 -1 stone
+B -1 0 0 stone
+B -1 0 1 stone
+B 0 0 -1 stone
+B 0 0 0 stone
+B 0 0 1 stone
+B 1 0 -1 stone
+B 1 0 0 stone
+B 1 0 1 stone
+C 0 1 0 straw_bed
+C 0 1 1 straw_bed head_piece_bit=1
+R bed 1 0 0 0 1 100 1.485 1.112 0.674 0
+B -1 0 -1 stone
+B -1 0 0 stone
+B -1 0 1 stone
+B 0 0 -1 stone
+B 0 0 0 stone
+B 0 0 1 stone
+B 1 0 -1 stone
+B 1 0 0 stone
+B 1 0 1 stone
+C 0 1 0 bed direction=1
+C -1 1 0 bed direction=1 head_piece_bit=1
+R straw_bed 1 0 0 0 1 100 1.485 1.112 0.674 0
+B -1 0 -1 stone
+B -1 0 0 stone
+B -1 0 1 stone
+B 0 0 -1 stone
+B 0 0 0 stone
+B 0 0 1 stone
+B 1 0 -1 stone
+B 1 0 0 stone
+B 1 0 1 stone
+C 0 1 0 straw_bed minecraft:cardinal_direction=west
+C -1 1 0 straw_bed head_piece_bit=1 minecraft:cardinal_direction=west
+R bed 1 0 0 0 1 190 0.326 1.112 1.485 0
+B -1 0 -1 stone
+B -1 0 0 stone
+B -1 0 1 stone
+B 0 0 -1 stone
+B 0 0 0 stone
+B 0 0 1 stone
+B 1 0 -1 stone
+B 1 0 0 stone
+B 1 0 1 stone
+C 0 1 0 bed direction=2
+C 0 1 -1 bed direction=2 head_piece_bit=1
+R straw_bed 1 0 0 0 1 190 0.326 1.112 1.485 0
+B -1 0 -1 stone
+B -1 0 0 stone
+B -1 0 1 stone
+B 0 0 -1 stone
+B 0 0 0 stone
+B 0 0 1 stone
+B 1 0 -1 stone
+B 1 0 0 stone
+B 1 0 1 stone
+C 0 1 0 straw_bed minecraft:cardinal_direction=north
+C 0 1 -1 straw_bed head_piece_bit=1 minecraft:cardinal_direction=north
+R bed 1 0 0 0 1 280 -0.485 1.112 0.326 0
+B -1 0 -1 stone
+B -1 0 0 stone
+B -1 0 1 stone
+B 0 0 -1 stone
+B 0 0 0 stone
+B 0 0 1 stone
+B 1 0 -1 stone
+B 1 0 0 stone
+B 1 0 1 stone
+C 0 1 0 bed direction=3
+C 1 1 0 bed direction=3 head_piece_bit=1
+R straw_bed 1 0 0 0 1 280 -0.485 1.112 0.326 0
+B -1 0 -1 stone
+B -1 0 0 stone
+B -1 0 1 stone
+B 0 0 -1 stone
+B 0 0 0 stone
+B 0 0 1 stone
+B 1 0 -1 stone
+B 1 0 0 stone
+B 1 0 1 stone
+C 0 1 0 straw_bed minecraft:cardinal_direction=east
+C 1 1 0 straw_bed head_piece_bit=1 minecraft:cardinal_direction=east
+R oak_sapling 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 oak_sapling
+R bamboo 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 bamboo_sapling
+R sugar_cane 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R cactus 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R dandelion 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 dandelion
+R wither_rose 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 wither_rose
+R short_grass 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 short_grass
+R fern 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 fern
+R tall_grass 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 tall_grass
+C 0 2 0 tall_grass upper_block_bit=1
+R sunflower 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 sunflower
+C 0 2 0 sunflower upper_block_bit=1
+R deadbush 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 deadbush
+R brown_mushroom 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 brown_mushroom
+R crimson_fungus 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 crimson_fungus
+R crimson_roots 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 crimson_roots
+R nether_sprouts 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 nether_sprouts
+R azalea 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 azalea
+R wheat_seeds 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R nether_wart 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R torchflower_seeds 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R pitcher_pod 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R pitcher_plant 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 pitcher_plant
+C 0 2 0 pitcher_plant upper_block_bit=1
+R pink_petals 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 pink_petals minecraft:cardinal_direction=north
+R wildflowers 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 wildflowers minecraft:cardinal_direction=north
+R leaf_litter 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 leaf_litter minecraft:cardinal_direction=north
+R bush 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 bush
+R firefly_bush 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 firefly_bush
+R short_dry_grass 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 short_dry_grass
+R tall_dry_grass 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 tall_dry_grass
+R closed_eyeblossom 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 closed_eyeblossom
+R mangrove_propagule 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 mangrove_propagule
+R big_dripleaf 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 big_dripleaf big_dripleaf_head=1 minecraft:cardinal_direction=north
+R small_dripleaf_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R chorus_flower 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R chorus_plant 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R frog_spawn 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R waterlily 2 0 1 0 0.8794 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R red_shrub 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 red_shrub
+R golden_dandelion 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 golden_dandelion
+R torchflower 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 torchflower
+R cactus_flower 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+C 0 1 0 cactus_flower
+R shelf_mushroom 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R melon_seeds 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 grass_block
+B 1 0 0 stone
+R waterlily 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 dirt
+B 1 0 0 stone
+R bamboo 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 farmland
+B 1 0 0 stone
+R brown_mushroom 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 farmland
+B 1 0 0 stone
+R wheat_seeds 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 farmland
+B 1 0 0 stone
+C 0 1 0 wheat
+R torchflower_seeds 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 farmland
+B 1 0 0 stone
+C 0 1 0 torchflower_crop
+R pitcher_pod 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 farmland
+B 1 0 0 stone
+C 0 1 0 pitcher_crop
+R leaf_litter 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 farmland
+B 1 0 0 stone
+R twisting_vines 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 farmland
+B 1 0 0 stone
+C 0 1 0 twisting_vines
+R melon_seeds 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 farmland
+B 1 0 0 stone
+C 0 1 0 melon_stem
+R oak_sapling 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R dandelion 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R wither_rose 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R short_grass 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R fern 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R tall_grass 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R sunflower 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R deadbush 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R crimson_fungus 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R crimson_roots 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R nether_sprouts 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R pitcher_plant 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R pink_petals 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R wildflowers 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R bush 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R firefly_bush 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R short_dry_grass 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R tall_dry_grass 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R closed_eyeblossom 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R small_dripleaf_block 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+C 0 1 0 small_dripleaf_block minecraft:cardinal_direction=north
+C 0 2 0 small_dripleaf_block minecraft:cardinal_direction=north upper_block_bit=1
+R red_shrub 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R golden_dandelion 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R torchflower 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 clay
+B 1 0 0 stone
+R frog_spawn 2 0 1 0 0.7794 10 0.674 1.012 -0.485 0
+B 0 0 0 mud
+B 1 0 0 stone
+R azalea 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 soul_sand
+B 1 0 0 stone
+R nether_wart 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 soul_sand
+B 1 0 0 stone
+C 0 1 0 nether_wart
+R mangrove_propagule 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 soul_sand
+B 1 0 0 stone
+R big_dripleaf 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 soul_sand
+B 1 0 0 stone
+R chorus_flower 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 end_stone
+B 1 0 0 stone
+C 0 1 0 chorus_flower
+R chorus_plant 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 end_stone
+B 1 0 0 stone
+C 0 1 0 chorus_plant minecraft:connection_down=1
+R cactus 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 sand
+B 0 -1 0 stone
+C 0 1 0 cactus
+R cactus_flower 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 oak_leaves
+B 0 -1 0 stone
+R sugar_cane 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 sand
+B 0 -1 0 stone
+B 1 -1 0 stone
+B 2 0 0 glass
+B 1 0 1 glass
+B 1 0 -1 glass
+B 1 0 0 water
+C 0 1 0 reeds
+R sugar_cane 1 0 0 0 0.9 10 0.674 1.012 -0.485 0
+B 0 0 0 gravel
+B 0 -1 0 stone
+B 1 -1 0 stone
+B 2 0 0 glass
+B 1 0 1 glass
+B 1 0 -1 glass
+B 1 0 0 water
+R bamboo 2 0 1 0 0.4 10 0.957 0.738 -2.091 1
+B 0 0 0 grass_block
+B 0 1 0 bamboo
+R cactus 1 0 1 0 0.9 10 0.790 2.272 -1.146 0
+B 0 0 0 sand
+B 0 -1 0 stone
+B 0 1 0 cactus
+C 0 2 0 cactus
+R cactus 2 0 1 0 0.4 10 0.957 0.738 -2.091 0
+B 0 0 0 sand
+B 0 -1 0 stone
+B 0 1 0 cactus
+R kelp 2 0 0 0 1 10 0.957 0.738 -2.091 1
+B 0 0 0 stone
+R cactus_flower 1 0 1 0 0.9 10 0.790 2.272 -1.146 0
+B 0 0 0 sand
+B 0 -1 0 stone
+B 0 1 0 cactus
+C 0 2 0 cactus_flower
+R cactus_flower 2 0 1 0 0.4 10 0.957 0.738 -2.091 0
+B 0 0 0 sand
+B 0 -1 0 stone
+B 0 1 0 cactus
+R big_dripleaf 2 0 1 0 0.4 10 0.957 0.738 -2.091 0
+B 0 0 0 clay
+B 0 1 0 big_dripleaf big_dripleaf_head=1
+R pointed_dripstone 2 0 1 0 0.4 10 0.957 0.738 -2.091 0
+B 0 0 0 stone
+B 0 1 0 pointed_dripstone hanging=0
+R waterlily 1 0 1 0 1.8 10 0.643 2.435 -0.308 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 2 0 waterlily
+R frog_spawn 1 0 1 0 1.8 10 0.643 2.435 -0.308 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 2 0 frog_spawn
+R frog_spawn 1 0 1 0 1.8 10 0.643 2.435 -0.308 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 ice
+R cocoa_beans 2 0 0 0 0.5 0 0.500 -0.773 -1.970 0
+B 0 0 0 jungle_log
+C 0 0 -1 cocoa
+R cocoa_beans 3 0 0 0 0.5 180 0.500 -0.773 2.970 0
+B 0 0 0 jungle_log
+C 0 0 1 cocoa direction=2
+R cocoa_beans 4 0 0 0 0.5 -90 -1.970 -0.773 0.500 0
+B 0 0 0 jungle_log
+C -1 0 0 cocoa direction=3
+R cocoa_beans 5 0 0 0 0.5 90 2.970 -0.773 0.500 0
+B 0 0 0 jungle_log
+C 1 0 0 cocoa direction=1
+R cactus 1 0 0 0 1 10 0.674 1.112 -0.485 0
+B 0 0 0 sand
+B 0 -1 0 stone
+B 1 1 0 stone
+R torch 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 torch torch_facing_direction=top
+R lever 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 lever lever_direction=up_north_south
+R wooden_button 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 wooden_button facing_direction=1
+R rail 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 rail
+R white_carpet 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 white_carpet
+R moss_carpet 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 moss_carpet
+R stone_pressure_plate 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 stone_pressure_plate
+R redstone 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 redstone_wire redstone_east=side redstone_north=side redstone_south=side redstone_west=side
+R repeater 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 unpowered_repeater minecraft:cardinal_direction=north
+R wooden_door 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 wooden_door minecraft:cardinal_direction=west
+C 0 2 0 wooden_door minecraft:cardinal_direction=west upper_block_bit=1
+R flower_pot 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 flower_pot
+R bell 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 bell direction=2
+R lantern 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 lantern
+R tripwire_hook 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+R glow_lichen 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 glow_lichen multi_face_direction_bits=1
+R brain_coral 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 brain_coral
+R brain_coral_fan 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 dead_brain_coral_fan
+R amethyst_cluster 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 amethyst_cluster minecraft:block_face=up
+R cake 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 cake
+R skeleton_skull 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 skeleton_skull facing_direction=1
+R frame 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 frame facing_direction=1
+R redstone_torch 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 redstone_torch torch_facing_direction=top
+R pointed_dripstone 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 pointed_dripstone
+R scaffolding 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 scaffolding
+R leaf_litter 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 glass
+C 0 1 0 leaf_litter minecraft:cardinal_direction=north
+R torch 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R lever 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R wooden_button 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R rail 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R stone_pressure_plate 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R redstone 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R repeater 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R wooden_door 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R candle 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R snow_layer 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R turtle_egg 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R sea_pickle 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R flower_pot 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R bell 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R lantern 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R glow_lichen 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R brain_coral 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R brain_coral_fan 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R amethyst_cluster 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R redstone_torch 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R pointed_dripstone 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R scaffolding 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R leaf_litter 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R torch 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 torch torch_facing_direction=top
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R white_carpet 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 white_carpet
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R moss_carpet 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 moss_carpet
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R stone_pressure_plate 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 stone_pressure_plate
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R repeater 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 unpowered_repeater minecraft:cardinal_direction=north
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R flower_pot 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 flower_pot
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R lantern 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 lantern
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R cake 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 cake
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R skeleton_skull 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 skeleton_skull facing_direction=1
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R frame 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 frame facing_direction=1
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R redstone_torch 1 0 0 0 0.95 10 0.674 1.062 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 redstone_torch torch_facing_direction=top
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R torch 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+C 0 0 -1 torch torch_facing_direction=south
+R wooden_button 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+C 0 0 -1 wooden_button facing_direction=2
+R rail 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R moss_carpet 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R redstone 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R repeater 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R snow_layer 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R flower_pot 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R lantern 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R tripwire_hook 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+C 0 0 -1 tripwire_hook direction=2
+R glow_lichen 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+C 0 0 -1 glow_lichen multi_face_direction_bits=4
+R brain_coral 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R brain_coral_fan 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+C 0 0 -1 dead_brain_coral_wall_fan coral_direction=2
+R amethyst_cluster 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+C 0 0 -1 amethyst_cluster minecraft:block_face=north
+R cake 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R skeleton_skull 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+C 0 0 -1 skeleton_skull facing_direction=2
+R redstone_torch 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+C 0 0 -1 redstone_torch torch_facing_direction=south
+R scaffolding 2 0 0 0 1 10 0.674 1.062 -0.485 1
+B 0 0 0 composter
+R ladder 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 glass
+R tripwire_hook 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 glass
+C 0 0 -1 tripwire_hook direction=2
+R vine 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 glass
+C 0 0 -1 vine vine_direction_bits=1
+R torch 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R lever 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R wooden_button 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R tripwire_hook 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R glow_lichen 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R brain_coral_fan 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R amethyst_cluster 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R bell 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R vine 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 oak_slab minecraft:vertical_half=bottom
+R ladder 2 0 0 0 0.3 10 0.842 -0.973 -1.440 0
+B 0 0 0 farmland
+C 0 0 -1 ladder facing_direction=2
+R lantern 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 lantern hanging=1
+R wooden_button 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 wooden_button
+R lever 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 lever lever_direction=down_north_south
+R oak_hanging_sign 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 oak_hanging_sign facing_direction=2 hanging=1
+R bell 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 bell attachment=hanging direction=2
+R grindstone 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 grindstone attachment=hanging direction=2
+R iron_chain 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 iron_chain
+R hanging_roots 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 hanging_roots
+R spore_blossom 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 spore_blossom
+R pointed_dripstone 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 pointed_dripstone hanging=1
+R brain_coral_fan 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+R amethyst_cluster 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 amethyst_cluster
+R torch 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+R frame 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 frame
+R pale_hanging_moss 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 stone
+C 0 -1 0 pale_hanging_moss tip=1
+R lantern 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R wooden_button 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R lever 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R oak_hanging_sign 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R bell 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R hanging_roots 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R spore_blossom 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R weeping_vines 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R pointed_dripstone 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R amethyst_cluster 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R pale_hanging_moss 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 oak_stairs upside_down_bit=1
+R lantern 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 -1 0 lantern hanging=1
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R bell 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 -1 0 bell attachment=hanging direction=2
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R grindstone 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 -1 0 grindstone attachment=hanging direction=2
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R iron_chain 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 -1 0 iron_chain
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R hanging_roots 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 -1 0 hanging_roots
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R spore_blossom 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 -1 0 spore_blossom
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R frame 0 0 0 0 0.1 10 0.674 -3.252 -0.485 0
+B 0 0 0 cobblestone_wall
+C 0 -1 0 frame
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R oak_slab 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 oak_slab
+R oak_stairs 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 oak_stairs weirdo_direction=2
+R trapdoor 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 trapdoor direction=3
+R wooden_door 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 wooden_door minecraft:cardinal_direction=west
+C 0 2 0 wooden_door minecraft:cardinal_direction=west upper_block_bit=1
+R glass_pane 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 glass_pane minecraft:connection_east=1 minecraft:connection_north=1 minecraft:connection_south=1 minecraft:connection_west=1
+R iron_bars 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 iron_bars minecraft:connection_east=1 minecraft:connection_north=1 minecraft:connection_south=1 minecraft:connection_west=1
+R stone 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 stone
+R oak_log 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 oak_log
+R chest 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 chest minecraft:cardinal_direction=north
+R ladder 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+R torch 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+R wooden_button 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 wooden_button facing_direction=1
+R lever 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 lever lever_direction=up_north_south
+R rail 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 rail
+R stone_pressure_plate 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 stone_pressure_plate
+R lantern 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 lantern
+R iron_chain 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 iron_chain
+R brain_coral 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 brain_coral
+R campfire 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 campfire extinguished=1
+R cauldron 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 cauldron
+R flower_pot 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 flower_pot
+R hopper 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 hopper
+R bell 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 bell direction=2
+R grindstone 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 grindstone direction=2
+R lightning_rod 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 lightning_rod facing_direction=1
+R end_rod 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 end_rod facing_direction=1
+R skeleton_skull 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 skeleton_skull facing_direction=1
+R web 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 web
+R oak_leaves 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 oak_leaves persistent_bit=1
+R white_carpet 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 white_carpet
+R scaffolding 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 scaffolding
+R mangrove_roots 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 mangrove_roots
+R conduit 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 conduit
+R pointed_dripstone 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 pointed_dripstone
+R cake 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 cake
+R redstone 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+R repeater 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 unpowered_repeater minecraft:cardinal_direction=north
+R daylight_detector 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 daylight_detector
+R enchanting_table 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 enchanting_table
+R lectern 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 lectern minecraft:cardinal_direction=north
+R big_dripleaf 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+R small_dripleaf_block 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+R kelp 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 kelp
+R seagrass 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 seagrass
+R bed 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+R amethyst_cluster 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 amethyst_cluster minecraft:block_face=up
+R dried_ghast 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 dried_ghast minecraft:cardinal_direction=north
+R iron_trapdoor 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 iron_trapdoor direction=3
+R anvil 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 anvil minecraft:cardinal_direction=east
+R copper_grate 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 copper_grate
+R decorated_pot 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 decorated_pot direction=2
+R ender_chest 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 ender_chest minecraft:cardinal_direction=north
+R glass 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 glass
+R ice 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 ice
+R white_shulker_box 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 white_shulker_box
+R structure_void 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 structure_void
+R light_block_15 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 light_block_15
+R vine 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+R tripwire_hook 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+R string 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 stone
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 trip_wire suspended_bit=1
+R big_dripleaf 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 clay
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 big_dripleaf big_dripleaf_head=1 minecraft:cardinal_direction=north
+R small_dripleaf_block 1 0 0 0 1 10 0.587 2.236 0.004 0
+B 0 0 0 clay
+B 1 1 0 glass
+B -1 1 0 glass
+B 0 1 1 glass
+B 0 1 -1 glass
+B 0 1 0 water
+C 0 1 0 small_dripleaf_block minecraft:cardinal_direction=north
+C 0 2 0 small_dripleaf_block minecraft:cardinal_direction=north upper_block_bit=1
+R oak_fence 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 1 0 stone
+C 0 1 0 oak_fence minecraft:connection_west=1
+R oak_fence 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 1 0 oak_leaves
+C 0 1 0 oak_fence
+R oak_fence 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 1 0 oak_fence
+C 0 1 0 oak_fence minecraft:connection_west=1
+C -1 1 0 oak_fence minecraft:connection_east=1
+R glass_pane 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 1 0 oak_leaves
+C 0 1 0 glass_pane
+R glass_pane 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 1 0 cobblestone_wall
+C 0 1 0 glass_pane minecraft:connection_west=1
+C -1 1 0 cobblestone_wall wall_connection_type_east=short wall_post_bit=1
+R glass_pane 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 1 0 glowstone
+C 0 1 0 glass_pane minecraft:connection_west=1
+R cobblestone_wall 1 0 0 0 1 93 2.259 0.858 0.592 0
+B 0 0 0 stone
+B 0 1 -1 cobblestone_wall
+B 0 1 1 cobblestone_wall
+B 0 2 0 stone
+C 0 1 0 cobblestone_wall wall_connection_type_north=tall wall_connection_type_south=tall
+C 0 1 -1 cobblestone_wall wall_connection_type_south=short wall_post_bit=1
+C 0 1 1 cobblestone_wall wall_connection_type_north=short wall_post_bit=1
+R chest 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B 0 1 -1 chest minecraft:cardinal_direction=north
+C 0 1 0 chest minecraft:cardinal_direction=north
+R trapped_chest 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B 0 1 -1 chest minecraft:cardinal_direction=north
+C 0 1 0 trapped_chest minecraft:cardinal_direction=north
+R wooden_door 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B -1 1 0 stone
+C 0 1 0 wooden_door minecraft:cardinal_direction=west
+C 0 2 0 wooden_door door_hinge_bit=1 minecraft:cardinal_direction=west upper_block_bit=1
+R wooden_door 1 0 0 0 1 3 0.592 0.858 -1.259 0
+B 0 0 0 stone
+B 0 2 0 stone
+R redstone 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 redstone_wire
+C 0 1 0 redstone_wire redstone_east=side redstone_west=side
+C -1 1 0 redstone_wire redstone_east=side redstone_west=side
+R redstone 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B -1 0 0 stone
+B 1 0 0 stone
+B -1 1 0 redstone_wire
+B 1 1 0 redstone_wire
+C 0 1 0 redstone_wire redstone_east=side redstone_west=side
+C -1 1 0 redstone_wire redstone_east=side redstone_west=side
+C 1 1 0 redstone_wire redstone_east=side redstone_west=side
+R redstone 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B 0 0 -1 stone
+B 0 1 -1 redstone_wire
+C 0 1 0 redstone_wire redstone_north=side redstone_south=side
+C 0 1 -1 redstone_wire redstone_north=side redstone_south=side
+R rail 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 rail rail_direction=1
+C 0 1 0 rail rail_direction=1
+R rail 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B -1 0 0 stone
+B 1 0 0 stone
+B -1 1 0 rail rail_direction=1
+B 1 1 0 rail rail_direction=1
+C 0 1 0 rail rail_direction=1
+R rail 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B 0 0 -1 stone
+B 0 0 1 stone
+B 0 1 -1 rail rail_direction=0
+B 0 1 1 rail rail_direction=0
+C 0 1 0 rail
+R torch 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 torch torch_facing_direction=south
+R torch 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+C 0 0 -1 torch torch_facing_direction=top
+R lever 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 lever lever_direction=north
+R lever 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R lever 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 lever lever_direction=north
+R wooden_button 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 wooden_button facing_direction=2
+R wooden_button 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R oak_sign 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+R banner 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+R skeleton_skull 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 skeleton_skull facing_direction=2
+R skeleton_skull 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+R bell 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 bell attachment=side direction=2
+R bell 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R grindstone 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 grindstone attachment=side direction=2
+R grindstone 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+C 0 0 -1 grindstone attachment=side direction=2
+R amethyst_cluster 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 amethyst_cluster minecraft:block_face=north
+R amethyst_cluster 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R frame 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 frame facing_direction=2
+R pointed_dripstone 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 pointed_dripstone
+R pointed_dripstone 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+C 0 0 -1 pointed_dripstone
+R oak_hanging_sign 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R oak_hanging_sign 2 0 0 0 1 10 0.892 0.201 -1.721 1
+B 0 0 0 oak_fence
+B 0 2 0 stone
+R tripwire_hook 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 tripwire_hook direction=2
+R tripwire_hook 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R tripwire_hook 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 tripwire_hook direction=2
+R brain_coral_fan 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 dead_brain_coral_wall_fan coral_direction=2
+R brain_coral_fan 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R brain_coral_fan 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 dead_brain_coral_wall_fan coral_direction=2
+R ladder 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 ladder facing_direction=2
+R ladder 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R ladder 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 ladder facing_direction=2
+R ladder 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+R vine 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 vine vine_direction_bits=1
+R vine 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 vine vine_direction_bits=1
+R weeping_vines 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+R weeping_vines 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R hanging_roots 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+R hanging_roots 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R hanging_roots 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 hanging_roots
+R hanging_roots 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+C 0 -1 0 hanging_roots
+R spore_blossom 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+R spore_blossom 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R spore_blossom 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 spore_blossom
+R spore_blossom 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+C 0 -1 0 spore_blossom
+R rail 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+R wooden_door 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+R bed 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+R bed 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R oak_sapling 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 oak_sapling
+R oak_sapling 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R oak_sapling 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+R dandelion 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 dandelion
+R dandelion 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R dandelion 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+R cocoa_beans 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+R cocoa_beans 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R cocoa_beans 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+R shelf_mushroom 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 shelf_mushroom minecraft:cardinal_direction=north
+R shelf_mushroom 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+R shelf_mushroom 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 shelf_mushroom minecraft:cardinal_direction=north
+R shelf_mushroom 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+R end_rod 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 end_rod facing_direction=3
+R end_rod 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+C 0 0 -1 end_rod facing_direction=3
+R end_rod 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+C 0 0 -1 end_rod facing_direction=3
+R end_rod 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+C 0 -1 0 end_rod
+R white_carpet 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 white_carpet
+R white_carpet 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+C 0 0 -1 white_carpet
+R white_carpet 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+R white_carpet 2 0 0 0 1 10 0.892 0.201 -1.721 1
+B 0 0 0 oak_fence
+B 0 2 0 stone
+R scaffolding 2 0 0 0 0.5 10 0.892 -0.299 -2.221 0
+B 0 0 0 stone
+B 0 -1 -1 grass_block
+C 0 0 -1 scaffolding
+R scaffolding 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 -1 -1 stone
+C 0 0 -1 scaffolding
+R scaffolding 2 0 0 0 0.3 10 0.917 -1.320 -2.364 0
+B 0 0 0 stone
+B 0 1 -1 stone
+R scaffolding 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B 0 -2 0 stone
+C 0 -1 0 scaffolding
+R short_grass 4 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 short_grass
+R snow_layer 4 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 short_grass
+C 0 1 0 snow_layer covered_bit=1
+R short_grass 4 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 fern
+C 0 1 0 short_grass
+R short_grass 1 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 snow_layer
+C 0 1 0 short_grass
+R snow_layer 1 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 snow_layer
+C 0 1 0 snow_layer height=1
+R snow_layer 1 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 snow_layer height=1
+C 0 1 0 snow_layer height=2
+R snow_layer 4 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 snow_layer height=3
+C 0 1 0 snow_layer height=4
+R short_grass 4 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 tall_grass
+B 0 2 0 tall_grass upper_block_bit=1
+C 0 1 0 short_grass
+C 0 2 0 air
+R torch 1 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 pink_petals
+R wooden_button 1 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 pink_petals
+R short_grass 1 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 0 1 1 stone
+B 0 1 0 pink_petals
+R lever 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+R wooden_button 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+R white_carpet 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 white_carpet
+R moss_carpet 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 moss_carpet
+R stone_pressure_plate 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 stone_pressure_plate
+R repeater 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 unpowered_repeater minecraft:cardinal_direction=north
+R candle 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 candle
+R sea_pickle 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 sea_pickle dead_bit=1
+R flower_pot 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 flower_pot
+R bell 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+R lantern 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 lantern
+R glow_lichen 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+R brain_coral_fan 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+R amethyst_cluster 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+R cake 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 oak_fence
+C 0 1 0 cake
+R white_carpet 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 white_carpet
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R moss_carpet 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 moss_carpet
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R stone_pressure_plate 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 stone_pressure_plate
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R turtle_egg 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 turtle_egg
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R sea_pickle 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 sea_pickle dead_bit=1
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R flower_pot 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 flower_pot
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R lantern 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 lantern
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R cake 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 cobblestone_wall
+C 0 1 0 cake
+C 0 0 0 cobblestone_wall wall_post_bit=1
+R turtle_egg 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 glass_pane
+C 0 1 0 turtle_egg
+R oak_sign 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 end_rod facing_direction=1
+R banner 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 end_rod facing_direction=1
+R frame 1 0 0 0 1 10 0.608 1.698 -0.112 0
+B 0 0 0 end_rod facing_direction=1
+R redstone_torch 1 0 0 0 1 10 0.608 1.698 -0.112 1
+B 0 0 0 fence_gate
+R redstone 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 redstone_torch torch_facing_direction=top
+C 0 1 0 redstone_wire redstone_east=side redstone_west=side
+R golden_rail 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B 0 0 -1 stone
+B 0 1 -1 golden_rail rail_direction=0
+C 0 1 0 golden_rail
+R golden_rail 1 0 0 0 1 3 0.527 2.285 -0.012 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 golden_rail rail_direction=0
+C 0 1 0 golden_rail rail_direction=1
+C -1 1 0 golden_rail rail_direction=1
+R string 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 stone
+C 0 1 0 trip_wire suspended_bit=1
+R stone 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 1 0 cobblestone_wall wall_connection_type_north=short wall_connection_type_south=short
+B -1 1 -1 cobblestone_wall wall_connection_type_south=short wall_post_bit=1
+B -1 1 1 cobblestone_wall wall_connection_type_north=short wall_post_bit=1
+C 0 1 0 stone
+C -1 1 0 cobblestone_wall wall_connection_type_east=short wall_connection_type_north=short wall_connection_type_south=short wall_post_bit=1
+R oak_leaves 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 oak_fence
+C 0 1 0 oak_leaves persistent_bit=1
+R redstone_block 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 oak_fence
+C 0 1 0 redstone_block
+C -1 1 0 oak_fence minecraft:connection_east=1
+R stone 1 0 0 0 1 95 1.010 2.285 0.545 0
+B 0 0 0 stone
+B -1 0 0 stone
+B -1 1 0 redstone_wire redstone_north=side redstone_south=side redstone_east=side redstone_west=side
+C 0 1 0 stone
+R redstone_torch 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B -1 0 -1 jungle_log
+C 0 0 -1 redstone_torch torch_facing_direction=west
+R redstone_torch 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B -1 0 -1 jungle_log
+B 0 -1 -1 jungle_log
+C 0 0 -1 redstone_torch torch_facing_direction=west
+R sculk_vein 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B -1 0 -1 jungle_log
+C 0 0 -1 sculk_vein multi_face_direction_bits=8
+R sculk_vein 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B -1 0 -1 jungle_log
+B 0 -1 -1 jungle_log
+C 0 0 -1 sculk_vein multi_face_direction_bits=1
+R sculk_vein 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B 0 1 -1 jungle_log
+B 0 -1 -1 jungle_log
+C 0 0 -1 sculk_vein multi_face_direction_bits=2
+R sculk_vein 1 0 0 0 0.87 10 0.708 1.328 -0.682 1
+B 0 0 0 chest
+B -1 1 0 jungle_log
+C 0 1 0 sculk_vein multi_face_direction_bits=8
+R sculk_vein 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B -1 -1 0 jungle_log
+C 0 -1 0 sculk_vein multi_face_direction_bits=2
+R ladder 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B -1 0 -1 jungle_log
+C 0 0 -1 ladder facing_direction=5
+R ladder 2 0 0 0 0.5 10 0.924 -0.231 -2.006 1
+B 0 0 0 oak_fence
+B -1 0 -1 jungle_log
+B 0 -1 -1 jungle_log
+C 0 0 -1 ladder facing_direction=5
+R oak_sign 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B -1 -1 0 jungle_log
+R skeleton_skull 0 0 0 0 0 10 0.861 -2.820 -1.547 0
+B 0 0 0 stone
+B -1 -1 0 jungle_log
+R bed 4 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 0 1 0 short_grass
+C 0 1 0 bed direction=3
+C 1 1 0 bed direction=3 head_piece_bit=1
+R rose_bush 1 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 0 1 0 short_grass
+C 0 1 0 rose_bush
+C 0 2 0 rose_bush upper_block_bit=1
+R rose_bush 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 0 2 0 stone
+R rose_bush 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 1 1 0 stone
+C 0 1 0 rose_bush
+C 0 2 0 rose_bush upper_block_bit=1
+R rose_bush 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 1 1 0 short_grass
+B 0 2 0 short_grass
+R tall_grass 4 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 0 1 0 short_grass
+C 0 1 0 tall_grass
+C 0 2 0 tall_grass upper_block_bit=1
+R tall_grass 1 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 0 1 0 snow_layer
+C 0 1 0 tall_grass
+C 0 2 0 tall_grass upper_block_bit=1
+R tall_grass 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 0 2 0 stone
+R tall_grass 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 1 1 0 stone
+C 0 1 0 tall_grass
+C 0 2 0 tall_grass upper_block_bit=1
+R tall_grass 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 1 1 0 short_grass
+B 0 2 0 short_grass
+R small_dripleaf_block 4 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 0 1 0 short_grass
+R iron_door 4 0 1 0 0.3 -80 -2.445 1.075 -0.019 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 0 1 0 short_grass
+C 0 1 0 iron_door
+C 0 2 0 iron_door upper_block_bit=1
+R iron_door 1 0 1 0 0.05 -80 -2.445 0.825 -0.019 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 0 1 0 snow_layer
+C 0 1 0 iron_door
+C 0 2 0 iron_door upper_block_bit=1
+R iron_door 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 0 2 0 stone
+R iron_door 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 1 1 0 stone
+C 0 1 0 iron_door
+C 0 2 0 iron_door upper_block_bit=1
+R iron_door 1 0 0 0 1 -80 -1.235 0.858 0.194 0
+B 0 0 0 grass_block
+B 1 0 0 grass_block
+B 1 1 0 short_grass
+B 0 2 0 short_grass
+C 0 1 0 iron_door
+C 0 2 0 iron_door upper_block_bit=1
+R oak_log 4 0 1 0 0.12 -80 -2.445 0.895 -0.019 0
+B 0 0 0 grass_block
+B 0 1 0 cracked_deepslate_bricks
+C -1 1 0 oak_log pillar_axis=x
+R oak_log 4 0 1 0 0.12 -80 -2.445 0.895 -0.019 0
+B 0 0 0 grass_block
+B 0 1 0 iron_bars
+C -1 1 0 oak_log pillar_axis=x
+C 0 1 0 iron_bars minecraft:connection_west=1

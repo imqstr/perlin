@@ -3,17 +3,25 @@
 #include "InteractionFixture.hpp"
 #include "ItemFixtures.hpp"
 #include "MovementProtocolFixtures.hpp"
+#include "client/systems/blocks/BlockUse.hpp"
 #include "client/systems/multiplayer/CustomBlocks.hpp"
 #include "client/systems/player/AmmoRules.hpp"
+#include "client/systems/player/Targeting.hpp"
 #include "client/systems/player/component/bedrock/interaction/PressAnswered.hpp"
 #include "client/systems/player/component/bedrock/interaction/UseClock.hpp"
 #include "network/Stream.hpp"
 #include "network/Transport.hpp"
+#include "world/level/block/BlockData.hpp"
+#include "world/level/block/PlacementState.hpp"
 
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <fstream>
+#include <map>
 #include <optional>
+#include <sstream>
 #include <tuple>
 #include <variant>
 
@@ -280,6 +288,7 @@ namespace perlin::test {
     }
 
     TEST(PlayerInteraction, WaterStaysAroundAPlacedWeb) {
+        LoadBlockData();
         bedrock::GameSession session;
         session.BeginReplayMode("wet-web", 7, kBedrockProtocol);
         MovementProtocolTestAccess::Initialize(session);
@@ -293,53 +302,355 @@ namespace perlin::test {
         const auto place = [&](int y, uint16_t block, uint16_t over) {
             level.SetBlock(2, y, 3, over);
             EXPECT_TRUE(
-                session.bedrockPlayer.PredictPlaceState(2, y, 3, session.Palette().RuntimeId(block), true));
+                session.bedrockPlayer.PredictPlacement({.cell = {2, y, 3}, .blocks = {{{2, y, 3}, block}}}));
             return level.GetLiquid(2, y, 3);
         };
         EXPECT_EQ(place(64, web, water(0)), water(0));
         EXPECT_EQ(place(66, web, water(3)), 0) << "running water makes room";
         EXPECT_EQ(place(68, registry.Intern("minecraft:stone"), water(0)), 0) << "a full block leaves none";
+        const auto alone = [&](const char* name) {
+            return registry.Default(name).value_or(0);
+        };
+        EXPECT_EQ(place(70, alone("minecraft:oak_leaves"), water(0)), water(0)) << "leaves let water in";
+        EXPECT_EQ(place(72, alone("minecraft:cauldron"), water(0)), 0) << "a cauldron does not";
         EXPECT_TRUE(session.bedrockPlayer.ConfirmPlace(2, 64, 3, session.Palette().RuntimeId(0)));
         EXPECT_EQ(level.GetLiquid(2, 64, 3), 0) << "a refused web takes its water along";
     }
 
-    TEST(PlayerInteraction, TurnedBlocksAppearAtTheClick) {
+    // A player who holds an item and clicks blocks in an empty level.
+    struct Builder {
+        InteractionRig rig;
         bedrock::GameSession session;
-        session.BeginReplayMode("turned-blocks", 7, kBedrockProtocol);
-        MovementProtocolTestAccess::Initialize(session);
-        auto& level = session.NetLevel();
-        auto& registry = G().blockRegistry;
-        level.EnsureChunk(0, 0);
-        const auto place = [&](uint16_t block, int y, int face, float height) {
-            const float click[3] = {0.5f, height, 0.5f};
-            return session.bedrockPlayer.PredictBridgePlace(2, y, 3, session.Palette().RuntimeId(block), face,
-                                                            click);
+        Level& level = session.NetLevel();
+        BlockRegistry& registry = G().blockRegistry;
+
+        explicit Builder(const char* name) {
+            LoadBlockData();
+            session.BeginReplayMode(name, 7, kBedrockProtocol);
+            MovementProtocolTestAccess::Initialize(session);
+            level.EnsureChunk(0, 0);
+            level.EnsureChunk(-1, 0);
+            level.EnsureChunk(0, -1);
+            level.EnsureChunk(-1, -1);
+            session.Movement().SetPose(2.5f, 66, 0.5f, 0, 0);
+            rig.input.SetCaptured(true);
+        }
+
+        uint16_t Block(const std::string& name, const StateList& states = {}) const {
+            const auto base = registry.Default(name);
+            EXPECT_TRUE(base) << name;
+            StateList all = registry.States(base.value_or(0));
+            for (auto& [key, value] : all)
+                for (const auto& [wanted, to] : states)
+                    if (key == wanted)
+                        value = std::holds_alternative<std::string>(to)
+                                    ? to
+                                    : NumberLike(value, StateNumber(to).value_or(0));
+            return registry.Intern(name, all);
+        }
+
+        void Hold(const std::string& name, int count) {
+            proto::ItemRegistryPacket items;
+            proto::ItemstatesEntry item;
+            item.name = name;
+            item.runtimeId = 55;
+            items.itemstates.push_back(item);
+            session.InjectIncoming(items.kId, net::Encode(items));
+            proto::InventorySlotPacket slot;
+            slot.windowId = proto::WindowIDVarint::Inventory;
+            slot.item.networkId = 55;
+            slot.item.count = static_cast<uint16_t>(count);
+            session.InjectIncoming(slot.kId, net::Encode(slot));
+            auto& held = rig.player.Equipped().hotbar[0];
+            held = {};
+            held.name = name;
+            held.count = count;
+        }
+
+        int Count() const {
+            return session.Carried().inventory.hotbar[0].count;
+        }
+
+        // The last click on a block as it went to the server.
+        proto::InventoryTransactionPacket sentPacket;
+
+        // Returns whether the client told the server that it placed something.
+        bool Click(glm::ivec3 cell, int face, glm::dvec3 point) {
+            std::optional<proto::TransactionUseItem> sent;
+            session.Observers().SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+                net::ReadStream stream(body.data(), body.size());
+                proto::InventoryTransactionPacket packet;
+                if (id == proto::InventoryTransactionPacket::kId && proto::Read(stream, packet))
+                    if (const auto* use =
+                            std::get_if<proto::TransactionUseItem>(&packet.transaction.transactionData);
+                        use && use->actionType == proto::TransactionUseItemActionType::ClickBlock)
+                        sentPacket = packet, sent = *use;
+            });
+            FrameContext context;
+            context.live = &session;
+            const auto frame = [&] {
+                rig.inputManager.Poll();
+                interaction::InteractionTestAccess::BlockUse(rig.interactionPlayer, context, rig.View(false));
+            };
+            rig.interactionPlayer.aimHit = {};
+            rig.interactionPlayer.aimHit.kind = AimHit::Kind::Block;
+            rig.interactionPlayer.aimHit.bx = cell.x;
+            rig.interactionPlayer.aimHit.by = cell.y;
+            rig.interactionPlayer.aimHit.bz = cell.z;
+            rig.interactionPlayer.aimHit.face = face;
+            rig.interactionPlayer.aimHit.point = glm::dvec3(cell) + point;
+            rig.input.OnMouseDown(Mouse::Right);
+            frame();
+            rig.input.OnMouseUp(Mouse::Right);
+            frame();
+            session.Observers().SetSentTap({});
+            return sent && sent->clientPrediction == proto::TransactionUseItemClientPrediction::Success;
+        }
+
+        std::string At(glm::ivec3 cell) const {
+            return Describe(level.GetBlock(cell.x, cell.y, cell.z));
+        }
+
+        std::string Describe(uint16_t block) const {
+            std::string text = registry.Name(block);
+            for (const auto& [key, value] : registry.States(block))
+                text += " " + key + "=" + PlainStateText(value);
+            return text;
+        }
+    };
+
+    TEST(PlayerInteraction, PlacementsMatchTheServer) {
+        std::ifstream clicks(PERLIN_SOURCE_DIR "/tests/bedrock/data/placements.txt");
+        ASSERT_TRUE(clicks);
+        constexpr glm::ivec3 kOrigin{0, 64, 0};
+        Builder b("recorded-placements");
+        PlacementClick click;
+        std::string item, line;
+        std::map<BlockCell, uint16_t> before, changed;
+        int count = 0;
+        const auto check = [&] {
+            if (item.empty())
+                return;
+            ++count;
+            for (const auto& [cell, block] : before)
+                b.level.SetBlock(cell[0], cell[1], cell[2], block);
+            const auto plan = PlanPlacement(b.registry, BlockOfItem(b.registry, "minecraft:" + item), click,
+                                            bedrock::LevelForPlacing(b.level, 0));
+            std::map<BlockCell, uint16_t> planned;
+            for (const auto& [cell, block] : plan.blocks)
+                if (block != b.level.GetBlock(cell[0], cell[1], cell[2]))
+                    planned[cell] = block;
+            const auto text = [&](const auto& blocks) {
+                std::ostringstream all;
+                for (const auto& [cell, block] : blocks)
+                    all << "  " << cell[0] << ' ' << cell[1] - kOrigin.y << ' ' << cell[2] << ' '
+                        << b.Describe(block) << '\n';
+                return all.str();
+            };
+            EXPECT_EQ(text(planned), text(changed)) << item << " on face " << click.face << " of\n"
+                                                    << text(before);
+            for (const auto& [cell, block] : before)
+                b.level.SetBlock(cell[0], cell[1], cell[2], 0);
         };
-        const uint16_t trapdoor = registry.Intern(
-            "minecraft:trapdoor", {{"direction", 0}, {"open_bit", false}, {"upside_down_bit", false}});
-        const uint16_t torch = registry.Intern("minecraft:torch", {{"torch_facing_direction", "unknown"}});
-        const uint16_t door =
-            registry.Intern("minecraft:wooden_door", {{"door_hinge_bit", false},
-                                                      {"minecraft:cardinal_direction", "south"},
-                                                      {"open_bit", false},
-                                                      {"upper_block_bit", false}});
+        while (std::getline(clicks, line)) {
+            std::istringstream in(line);
+            std::string kind;
+            in >> kind;
+            if (kind == "R") {
+                check();
+                before.clear();
+                changed.clear();
+                in >> item >> click.face >> click.cell[0] >> click.cell[1] >> click.cell[2] >> click.height >>
+                    click.yaw >> click.feet[0] >> click.feet[1] >> click.feet[2] >> click.sneaking;
+                click.cell[1] += kOrigin.y;
+                click.feet[1] += kOrigin.y;
+            } else if (kind == "B" || kind == "C") {
+                BlockCell cell;
+                std::string name, state;
+                in >> cell[0] >> cell[1] >> cell[2] >> name;
+                cell[1] += kOrigin.y;
+                StateList states;
+                while (in >> state) {
+                    const auto [key, value] =
+                        std::pair(state.substr(0, state.find('=')), state.substr(state.find('=') + 1));
+                    int32_t number = 0;
+                    const auto end = value.data() + value.size();
+                    if (std::from_chars(value.data(), end, number).ptr == end)
+                        states.emplace_back(key, number);
+                    else
+                        states.emplace_back(key, value);
+                }
+                (kind == "B" ? before : changed)[cell] = b.Block("minecraft:" + name, states);
+            }
+        }
+        check();
+        EXPECT_GT(count, 1000);
+    }
+
+    TEST(PlayerInteraction, TurnedBlocksAppearAtTheClick) {
+        Builder b("turned-blocks");
         const auto number = [&](int y, const char* key) {
-            return registry.StateInt(level.GetBlock(2, y, 3), key, -1);
+            return b.registry.StateInt(b.level.GetBlock(2, y, 3), key, -1);
         };
-        session.Movement().SetPose(2.5f, 64, 1.5f, 0, 0);
-        level.SetBlock(2, 63, 3, registry.Intern("minecraft:stone"));
+        b.level.SetBlock(2, 63, 3, b.Block("minecraft:stone"));
 
-        EXPECT_TRUE(place(trapdoor, 64, 2, 0.9f));
-        EXPECT_EQ(number(64, "direction"), 3) << "a trapdoor hangs on the side it was placed from";
-        EXPECT_EQ(number(64, "upside_down_bit"), 1) << "and in the half that was clicked";
-        EXPECT_FALSE(place(torch, 66, 1, 1)) << "a torch waits for what holds it";
+        b.Hold("minecraft:trapdoor", 2);
+        EXPECT_TRUE(b.Click({2, 63, 3}, 2, {0.5, 0.9, 0}));
+        const uint16_t trapdoor = b.level.GetBlock(2, 63, 2);
+        EXPECT_EQ(b.registry.StateInt(trapdoor, "direction", -1), 3)
+            << "a trapdoor hangs on the side it was placed from";
+        EXPECT_EQ(b.registry.StateInt(trapdoor, "upside_down_bit", -1), 1)
+            << "and in the half that was clicked";
+        EXPECT_EQ(b.Count(), 1);
 
-        level.SetBlock(2, 64, 3, 0);
-        EXPECT_TRUE(place(door, 64, 1, 1));
+        b.Hold("minecraft:wooden_door", 2);
+        EXPECT_TRUE(b.Click({2, 63, 3}, 1, {0.5, 1, 0.5}));
         EXPECT_EQ(number(64, "upper_block_bit"), 0);
         EXPECT_EQ(number(65, "upper_block_bit"), 1) << "a door brings its upper half";
-        EXPECT_FALSE(place(door, 70, 1, 1)) << "a door needs a floor";
-        EXPECT_EQ(level.GetBlock(2, 70, 3), 0);
+    }
+
+    TEST(PlayerInteraction, RefusedPlacementsLeaveNothingBehind) {
+        Builder b("refused");
+        b.level.SetBlock(2, 64, 3, b.Block("minecraft:stone"));
+        b.level.SetBlock(5, 64, 3, b.Block("minecraft:glass"));
+        const auto refuses = [&](const char* item, glm::ivec3 cell, int face, glm::dvec3 point) {
+            constexpr glm::ivec3 kBeside[6] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
+                                               {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
+            const glm::ivec3 beside = cell + kBeside[face];
+            const uint16_t before = b.level.GetBlock(beside.x, beside.y, beside.z);
+            b.Hold(item, 1);
+            EXPECT_FALSE(b.Click(cell, face, point)) << item;
+            EXPECT_EQ(b.level.GetBlock(beside.x, beside.y, beside.z), before) << item;
+            EXPECT_EQ(b.Count(), 1) << "the last " << item << " stays in the hand";
+        };
+        refuses("minecraft:ladder", {5, 64, 3}, 2, {0.5, 0.5, 0});
+        refuses("minecraft:rail", {2, 64, 3}, 2, {0.5, 0.5, 0});
+        refuses("minecraft:poppy", {2, 64, 3}, 1, {0.5, 1, 0.5});
+        refuses("minecraft:wooden_door", {2, 64, 3}, 2, {0.5, 0.5, 0});
+        b.level.SetBlock(2, 319, 3, b.Block("minecraft:stone"));
+        refuses("minecraft:stone", {2, 319, 3}, 1, {0.5, 1, 0.5});
+
+        b.Hold("minecraft:ladder", 3);
+        EXPECT_TRUE(b.Click({2, 64, 3}, 3, {0.5, 0.5, 1}));
+        const auto& change = b.sentPacket.transaction;
+        ASSERT_EQ(change.actions.size(), 1) << "the server hears of the new count to correct it";
+        EXPECT_EQ(change.actions[0].oldItem.count, 3);
+        EXPECT_EQ(change.actions[0].newItem.count, 2);
+        EXPECT_NE(change.legacy.legacyRequestId, 0);
+
+        b.Hold("minecraft:ladder", 1);
+        EXPECT_TRUE(b.Click({2, 64, 3}, 2, {0.5, 0.5, 0}));
+        EXPECT_EQ(b.Count(), 0) << "the last one that fits is gone";
+        EXPECT_TRUE(b.session.Carried().inventory.hotbar[0].Empty());
+    }
+
+    TEST(PlayerInteraction, NoBlockGoesIntoABody) {
+        Builder b("bodies");
+        b.level.SetBlock(2, 64, 3, b.Block("minecraft:stone"));
+        const auto places = [&](const char* item, const char* type) {
+            auto& body = b.rig.entities.emplace_back();
+            body.runtimeId = 99;
+            body.type = type;
+            body.isItem = body.type == "minecraft:item";
+            body.pos = {2.5, 65, 3.9};
+            body.boxWidth = body.boxHeight = 0.5f;
+            b.Hold(item, 4);
+            const bool placed = b.Click({2, 64, 3}, 1, {0.5, 1, 0.1});
+            b.rig.entities.clear();
+            b.level.SetBlock(2, 65, 3, 0);
+            EXPECT_EQ(b.Count(), placed ? 3 : 4);
+            return placed;
+        };
+        EXPECT_FALSE(places("minecraft:stone", "minecraft:armor_stand"));
+        EXPECT_FALSE(places("minecraft:stone", "minecraft:boat"));
+        EXPECT_TRUE(places("minecraft:torch", "minecraft:armor_stand")) << "a torch has no body of its own";
+        EXPECT_TRUE(places("minecraft:stone", "minecraft:item"));
+        EXPECT_TRUE(places("minecraft:stone", "minecraft:arrow"));
+
+        const auto placesOnTheSide = [&](const char* item) {
+            auto& body = b.rig.entities.emplace_back();
+            body.runtimeId = 99;
+            body.type = "minecraft:armor_stand";
+            body.pos = {2.5, 64, 2.5};
+            body.boxWidth = 0.5f;
+            body.boxHeight = 1.9f;
+            b.Hold(item, 4);
+            const bool placed = b.Click({2, 64, 3}, 2, {0.5, 0.5, 0});
+            b.rig.entities.clear();
+            b.level.SetBlock(2, 64, 2, 0);
+            return placed;
+        };
+        EXPECT_FALSE(placesOnTheSide("minecraft:stone"));
+        EXPECT_TRUE(placesOnTheSide("minecraft:oak_hanging_sign"));
+    }
+
+    TEST(PlayerInteraction, NeighboursChangeWithAPlacementAndBack) {
+        Builder b("neighbours");
+        const uint16_t alone = b.Block("minecraft:oak_fence");
+        b.level.SetBlock(2, 64, 3, alone);
+        b.Hold("minecraft:oak_fence", 2);
+        EXPECT_TRUE(b.Click({2, 64, 3}, 2, {0.5, 0.5, 0}));
+        EXPECT_EQ(b.registry.StateInt(b.level.GetBlock(2, 64, 3), "minecraft:connection_north", -1), 1);
+        EXPECT_EQ(b.registry.StateInt(b.level.GetBlock(2, 64, 2), "minecraft:connection_south", -1), 1);
+
+        b.level.SetBlock(5, 64, 3, b.Block("minecraft:oak_slab"));
+        b.Hold("minecraft:oak_slab", 2);
+        EXPECT_TRUE(b.Click({5, 64, 3}, 1, {0.5, 0.5, 0.5}));
+        EXPECT_EQ(b.registry.Name(b.level.GetBlock(5, 64, 3)), "minecraft:oak_double_slab")
+            << "a second slab fills the cell of the first";
+        EXPECT_EQ(b.level.GetBlock(5, 65, 3), 0);
+    }
+
+    TEST(PlayerInteraction, AdventureNeedsLeaveToPlace) {
+        Builder b("adventure");
+        ReceiveGameMode(b.session, ui::GameMode::Adventure);
+        b.level.SetBlock(2, 64, 3, b.Block("minecraft:stone"));
+        b.Hold("minecraft:oak_planks", 5);
+        EXPECT_FALSE(b.Click({2, 64, 3}, 1, {0.5, 1, 0.5}));
+        EXPECT_EQ(b.level.GetBlock(2, 65, 3), 0);
+        EXPECT_EQ(b.Count(), 5);
+        b.rig.player.Equipped().hotbar[0].canPlaceOn = {"stone"};
+        EXPECT_TRUE(b.Click({2, 64, 3}, 1, {0.5, 1, 0.5}));
+        EXPECT_EQ(b.registry.Name(b.level.GetBlock(2, 65, 3)), "minecraft:oak_planks");
+    }
+
+    TEST(PlayerInteraction, BlocksThatAnswerTheClick) {
+        Builder b("answers");
+        const auto takes = [&](const char* block, const StateList& states, const char* item, float yaw = 90) {
+            const uint16_t id = b.Block(block, states);
+            return blockuse::TakesUse(b.registry, id, item,
+                                      BlockOfItem(b.registry, item) != BlockRegistry::kAir, yaw);
+        };
+        for (const char* block : {"minecraft:standing_sign", "minecraft:command_block",
+                                  "minecraft:candle_cake", "minecraft:decorated_pot", "minecraft:flower_pot",
+                                  "minecraft:cauldron", "minecraft:crafting_table"})
+            EXPECT_TRUE(takes(block, {}, "minecraft:oak_log")) << block;
+        for (const char* block :
+             {"minecraft:bell", "minecraft:composter", "minecraft:jukebox", "minecraft:lectern",
+              "minecraft:iron_trapdoor", "minecraft:campfire", "minecraft:bookshelf"})
+            EXPECT_FALSE(takes(block, {}, "minecraft:oak_log")) << block;
+        for (const char* item : {"minecraft:oak_leaves", "minecraft:poppy", "minecraft:pumpkin",
+                                 "minecraft:sea_pickle", "minecraft:grass_block"})
+            EXPECT_TRUE(takes("minecraft:composter", {}, item)) << item;
+        for (const char* item : {"minecraft:chorus_flower", "minecraft:dirt_with_roots",
+                                 "minecraft:muddy_mangrove_roots", "minecraft:grass_path"})
+            EXPECT_FALSE(takes("minecraft:composter", {}, item)) << item;
+        for (const auto& [attachment, direction, yaw, rings] : {std::tuple{"standing", 0, 10.0f, true},
+                                                                {"standing", 0, 60.0f, false},
+                                                                {"standing", 1, -60.0f, true},
+                                                                {"standing", 3, 170.0f, false},
+                                                                {"side", 0, -20.0f, false},
+                                                                {"side", 1, -160.0f, true},
+                                                                {"multiple", 2, 100.0f, true},
+                                                                {"hanging", 1, 10.0f, true},
+                                                                {"hanging", 1, 100.0f, true}})
+            EXPECT_EQ(takes("minecraft:bell",
+                            {{"attachment", std::string(attachment)}, {"direction", direction}},
+                            "minecraft:oak_log", yaw),
+                      rings)
+                << attachment << direction << " " << yaw;
+        EXPECT_FALSE(takes("minecraft:sweet_berry_bush", {}, "minecraft:oak_log"));
+        EXPECT_TRUE(takes("minecraft:sweet_berry_bush", {{"growth", 3}}, "minecraft:oak_log"));
     }
 
     TEST(PlayerInteraction, BothHalvesOfADoorBreakTogether) {
@@ -1302,6 +1613,14 @@ namespace perlin::test {
                       return true;
                   }),
                   0u);
+    }
+
+    TEST(PlayerInteraction, ReachIsMeasuredToTheMiddleOfTheBlock) {
+        const glm::dvec3 eye{0.5, 65.62, 0.5};
+        const double survival = PickRange(false, 0);
+        EXPECT_TRUE(BlockInReach(eye, {0, 65, 6}, survival));
+        EXPECT_FALSE(BlockInReach(eye, {0, 65, 7}, survival)) << "only its side is in reach";
+        EXPECT_TRUE(BlockInReach(eye, {0, 65, 7}, PickRange(true, 0)));
     }
 
     TEST(PlayerInteraction, DroppingSwingsTheArm) {

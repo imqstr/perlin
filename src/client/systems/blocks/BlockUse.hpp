@@ -3,6 +3,10 @@
 #include <string>
 #include <string_view>
 
+namespace perlin {
+    class BlockRegistry;
+}
+
 namespace perlin::blockuse {
     enum class Use { Nothing, Interact, Place, Brush };
 
@@ -20,6 +24,10 @@ namespace perlin::blockuse {
     // Whether the block answers the click itself, before the held item is placed or used. A respawn
     // anchor only does so to take glowstone or to spend a charge.
     bool TakesUse(const std::string& blockName, int anchorCharge, const std::string& heldName);
+    // The same, from the block itself, with whether the item is one that places a block and where the
+    // player looks.
+    bool TakesUse(const BlockRegistry& registry, uint16_t block, const std::string& heldName, bool holdsBlock,
+                  float yaw);
 
     struct Result {
         Use use = Use::Nothing;

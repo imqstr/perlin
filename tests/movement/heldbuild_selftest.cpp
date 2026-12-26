@@ -102,8 +102,6 @@ TEST(HeldBuild, BridgesOverTheEdge) {
     EXPECT_FALSE(heldbuild::BridgeFace({0.5, -0.7f, 0}));
     EXPECT_EQ(heldbuild::BridgeFace({0.5, std::nextafter(-0.7f, -1.0f), 0}), 5);
     EXPECT_FALSE(heldbuild::BridgeFace({0.9, -0.3, 0}));
-    EXPECT_EQ(heldbuild::FaceCenter({{-5, 14, 8}, 5}), glm::dvec3(-4, 14.5, 8.5));
-    EXPECT_EQ(heldbuild::FaceCenter({{-5, 14, 8}, 2}), glm::dvec3(-4.5, 14.5, 8));
 
     heldbuild::HeldBuild bridge;
     heldbuild::Hit edge{true, {{0, 0, 0}, 5}, {2, -1, 0.5f}, true};
@@ -172,14 +170,56 @@ TEST(HeldBuild, ReplacedPlantBecomesTheSupport) {
     EXPECT_EQ(next->support, glm::ivec3(1, 0, 0));
     EXPECT_EQ(next->face, 5);
 
-    // If placement is rejected (e.g. body collision), the proposed line must not
-    // lock later attempts onto a block that was never placed.
+    // Bedrock 1.26.70 fixes the line at the first attempt, also when the player stood in the way.
     hit.target.face = 3;
     hit.point = {1.5f, 0.5f, 1};
-    const auto retry = build.Next(hit, eye, {}, {}, false, 1000 * ms, 20, solid);
-    ASSERT_TRUE(retry);
-    EXPECT_EQ(retry->support, hit.target.support);
-    EXPECT_EQ(retry->face, hit.target.face);
+    EXPECT_FALSE(build.Next(hit, eye, {}, {}, false, 1000 * ms, 20, solid));
+    hit.point = {2.5f, 0.5f, 0.5f};
+    const auto retry = build.Next(hit, eye, {}, {}, false, 1000 * ms, 21, solid);
+    ASSERT_TRUE(retry) << "the wait does not start again after a refused attempt";
+    EXPECT_EQ(retry->support, glm::ivec3(1, 0, 0));
+    EXPECT_EQ(retry->face, 5);
+}
+
+TEST(HeldBuild, SneakingKeepsTheLineButDoesNotMoveItOn) {
+    constexpr int64_t ms = 1000000;
+    heldbuild::HeldBuild build;
+    const auto solid = [](glm::ivec3) {
+        return false;
+    };
+    const glm::vec3 eye{0.5f, 2, 0.5f}, step{0.2f, 0, 0};
+    heldbuild::Hit hit{true, {{0, 0, 0}, 5}, {1, 0.5f, 0.5f}};
+    build.Start(1, true);
+    build.Built({1, 0, 0}, true, 1000 * ms, false);
+    ASSERT_TRUE(build.Next(hit, eye, step, step, false, 1400 * ms, 10, solid));
+    build.Built({2, 0, 0}, true, 1400 * ms, true);
+
+    hit.point = {3.5f, 0.5f, 0.5f};
+    const auto sneaking = build.Next(hit, eye, step, step, true, 1800 * ms, 20, solid);
+    ASSERT_TRUE(sneaking);
+    EXPECT_EQ(sneaking->support, glm::ivec3(2, 0, 0));
+    build.Built({3, 0, 0}, true, 1800 * ms, true);
+
+    hit.point = {4.5f, 0.5f, 0.5f};
+    const auto after = build.Next(hit, eye, step, step, false, 2200 * ms, 30, solid);
+    ASSERT_TRUE(after) << "the ray to the next cell passes the cell of the line";
+    EXPECT_EQ(after->support, glm::ivec3(2, 0, 0));
+}
+
+TEST(HeldBuild, TurningBlocksKeepTheFirstClick) {
+    heldbuild::HeldBuild build;
+    const glm::dvec3 first{1, 0.8, 0.5}, later{2, 0.1, 0.5};
+    build.Start(1, true);
+    EXPECT_EQ(build.ClickPoint(first, true), first);
+    build.Built({1, 0, 0}, true, 1000, false, first);
+    build.Built({2, 0, 0}, true, 2000, true, later);
+    EXPECT_EQ(build.ClickPoint(later, true), first);
+    EXPECT_EQ(build.ClickPoint(later, false), later);
+    build.Stop();
+    EXPECT_EQ(build.ClickPoint(later, true), later);
+    EXPECT_TRUE(heldbuild::TurnsWithClick("minecraft:vertical_half"));
+    EXPECT_TRUE(heldbuild::TurnsWithClick("weirdo_direction"));
+    EXPECT_FALSE(heldbuild::TurnsWithClick("pillar_axis"));
 }
 
 TEST(HeldBuild, TheFirstClickDecidesWhatTheHeldButtonDoes) {

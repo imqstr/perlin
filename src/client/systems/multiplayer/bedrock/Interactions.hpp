@@ -3,27 +3,32 @@
 #include "client/systems/multiplayer/session/PlayerActions.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "protocol/Packets.hpp"
+#include "world/level/block/PlacementState.hpp"
 
 #include <array>
 #include <cstdint>
 #include <utility>
 
+namespace perlin {
+    class Level;
+}
+
 namespace perlin::bedrock {
     class GameSession;
+
+    // The level as the rules of placing read it.
+    PlacementLevel LevelForPlacing(const Level& level, int dimension);
 
     class Interactions final : public perlin::session::PlayerActions {
     public:
         explicit Interactions(GameSession& game);
-        bool PredictPlace(int x, int y, int z, int32_t heldRuntimeId);
-        bool PredictBridgePlace(int x, int y, int z, int32_t heldRuntimeId, int face, const float click[3]);
-        // How the held block turns when it is placed there, 0 when that is up to the server.
-        uint16_t PlacedState(int32_t heldRuntimeId, int face, const float click[3]) const;
+        // Shows what a placement does until the server answers.
+        bool PredictPlacement(const PlacementPlan& plan);
         // The game waits for the server to show the charge; showing it at once keeps the next click correct.
         bool PredictAnchorCharge(int x, int y, int z);
         // A door, a trapdoor or a fence gate moves at the click, before the server answers.
         bool PredictSwing(int x, int y, int z);
         void EndItemUseOn() override;
-        bool PredictPlaceState(int x, int y, int z, int32_t runtimeId, bool resolved);
         // False when the server sent this block before it could have seen the newest prediction there.
         bool ConfirmPlace(int x, int y, int z, int32_t runtimeId);
         // The water that the server puts around a block.

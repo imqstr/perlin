@@ -263,16 +263,15 @@ namespace perlin::interaction {
                                            : glm::dvec3(camera.x, camera.y, camera.z);
             const auto& rules = live ? live->Rules() : session::bedrockRules;
             const glm::dvec3 look = AimDirection(f);
+            const double blockReach = java ? physics::java189::BlockReach(creative)
+                                           : PickRange(creative, static_cast<int>(input.ActiveDevice()));
             aimHit = Raycast(
                 live ? live->NetLevel() : *previewLevel, blocks, frameEntities,
                 [&](const entity::Entity& e) {
                     const auto hb = entityRenderer.HitBox(e);
                     return glm::vec2(hb.first, hb.second);
                 },
-                eye, look,
-                java ? physics::java189::BlockReach(creative)
-                     : PickRange(creative, static_cast<int>(input.ActiveDevice())),
-                entityReach, FluidAimFor(aimedItem.name), rules.pick,
+                eye, look, blockReach, entityReach, FluidAimFor(aimedItem.name), rules.pick,
                 live && !java ? player.PartialTick() : 1.0, tickAim ? tickAim->order : EntityOrder{},
                 selfUid != 0 ? EntityFilter(std::cref(ridesSelf)) : EntityFilter{});
 
@@ -292,6 +291,14 @@ namespace perlin::interaction {
                     below.buildAssist = true;
                     aimHit = below;
                 }
+            }
+            // The eye of the reach does not follow the player down when sneaking.
+            if (!java && live && aimHit.kind == AimHit::Kind::Block) {
+                const auto& body = player.State();
+                const glm::dvec3 from =
+                    tickAim ? eye : glm::dvec3(body.x, body.y + physics::kStandEye, body.z);
+                if (!BlockInReach(from, {aimHit.bx, aimHit.by, aimHit.bz}, blockReach))
+                    aimHit = AimHit{};
             }
         }
         if (PERLIN_ENV("PERLIN_AIM_DEBUG"))

@@ -19,6 +19,7 @@
 #include "client/systems/blocks/BlockUse.hpp"
 #include "world/level/block/BlockDefinition.hpp"
 #include "world/level/block/PlacementState.hpp"
+#include "world/level/chunk/ChunkCodec.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
 
@@ -52,6 +53,30 @@ namespace perlin {
             }
         }
 
+        // What the client made of a slot. The server compares it with its own and corrects a wrong guess.
+        void addSlotChange(InventoryTransactionPacket& packet, int32_t legacyId, WindowID window,
+                           ContainerSlotType container, int slot, const ItemV4& before, ItemV4& after,
+                           bool tagLegacy) {
+            if (after.count != 0 && tagLegacy) {
+                after.hasStackId = true;
+                after.stackId = legacyId;
+                packet.transaction.legacy.legacyRequestId = legacyId;
+                if (!packet.transaction.legacy.legacyTransactions)
+                    packet.transaction.legacy.legacyTransactions.emplace();
+                TransactionLegacyLegacyTransactionsEntry changed;
+                changed.containerId = static_cast<uint8_t>(container);
+                changed.changedSlots.push_back({static_cast<uint8_t>(slot)});
+                packet.transaction.legacy.legacyTransactions->push_back(std::move(changed));
+            }
+            TransactionActionsEntry action;
+            action.sourceType = TransactionActionsEntrySourceType::Container;
+            action.windowId = static_cast<int8_t>(window);
+            action.slot = static_cast<uint32_t>(slot);
+            action.oldItem = before;
+            action.newItem = after;
+            packet.transaction.actions.push_back(std::move(action));
+        }
+
         std::string_view bareKey(std::string_view key) {
             constexpr std::string_view prefix = "minecraft:";
             return key.starts_with(prefix) ? key.substr(prefix.size()) : key;
@@ -69,32 +94,27 @@ namespace perlin {
             });
         }
 
-        // The quarter turn that a player faces: south, west, north, east.
-        bool holdsAPlate(uint16_t block) {
-            return std::ranges::any_of(LevelCollision::ShapeOf(block).boxes, [](const physics::Box& box) {
-                return box.x0 <= 0 && box.z0 <= 0 && box.x1 >= 1 && box.y1 == 1 && box.z1 >= 1;
-            });
+        bool isWater(uint16_t block) {
+            return LevelCollision::ShapeOf(block).fluid == 1;
         }
 
-        // Blocks that hang on their neighbours, or join them, wait for the server.
-        bool turnsWhenPlaced(std::string_view name, const StateList& states) {
-            static constexpr std::string_view kWait[] = {
-                "sign",        "banner",       "skull",      "_head",       "button",     "tripwire",
-                "melon_stem",  "pumpkin_stem", "amethyst",   "cocoa",       "comparator", "repeater",
-                "leaf_litter", "petals",       "mushroom",   "wildflowers", "dripleaf",   "straw_bed",
-                "bell",        "grindstone",   "item_frame", "glow_frame",  "double_slab"};
-            if (name.ends_with(":frame") || std::ranges::any_of(kWait, [&](std::string_view part) {
-                    return name.contains(part);
-                }))
+        // Whether water stays around a block. A whole block keeps it out, except for those with holes.
+        bool soaks(const BlockRegistry& registry, uint16_t block) {
+            const std::string_view name = bareKey(registry.Name(block));
+            if (name == "cauldron" || name == "structure_void")
                 return false;
-            static constexpr std::string_view kTurned[] = {
-                "pillar_axis",   "cardinal_direction", "direction",  "weirdo_direction", "upside_down_bit",
-                "vertical_half", "facing_direction",   "block_face", "orientation"};
-            return std::ranges::any_of(states, [](const auto& state) {
-                return std::ranges::contains(kTurned, bareKey(state.first));
-            });
+            return !fillsItsCell(block) || name.ends_with("leaves") || name.contains("leaves_flowered") ||
+                   name.ends_with("copper_grate") || name == "mangrove_roots" || name == "scaffolding";
         }
 
+        std::string describe(const BlockRegistry& registry, uint16_t block) {
+            std::string text = registry.Name(block) + "[";
+            for (const auto& [key, value] : registry.States(block))
+                text += (text.ends_with('[') ? "" : ",") + key + "=" + PlainStateText(value);
+            return text + "]";
+        }
+
+        // The quarter turn that a player faces: south, west, north, east.
         int quarterTurn(float yaw) {
             return static_cast<int>(std::floor(yaw / 90.0f + 0.5f)) & 3;
         }
@@ -175,19 +195,20 @@ namespace perlin {
         onCooldown = items.ItemOnCooldown(u.heldItem);
         if (brushing && (u.heldItem.count == 0 || onCooldown))
             return false;
-        if (use == 2 && (u.heldItem.count == 0 || u.heldItem.blockRuntimeId == 0))
+        if (use == 2 && u.heldItem.count == 0)
             return false;
         if (use == 2) {
             static constexpr int offsets[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                                   {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
-            const bool same = dest[0] == bx && dest[1] == by && dest[2] == bz;
-            if (!same && (int64_t(dest[0]) != int64_t(bx) + offsets[face][0] ||
-                          int64_t(dest[1]) != int64_t(by) + offsets[face][1] ||
-                          int64_t(dest[2]) != int64_t(bz) + offsets[face][2]))
-                return false;
+            // The clicked cell or the one beside it; a lily pad goes on top of the water there.
+            const auto reaches = [&](int step) {
+                const int* off = offsets[face];
+                return dest[0] == bx + step * off[0] && dest[2] == bz + step * off[2] &&
+                       (dest[1] == by + step * off[1] || dest[1] == by + step * off[1] + 1);
+            };
             bool loaded = false;
-            const auto id = level.GetBlock(dest[0], dest[1], dest[2], loaded);
-            if (!blockuse::IsReplaceableCell(loaded, id, game.Palette().Registry().Name(id)))
+            level.GetBlock(dest[0], dest[1], dest[2], loaded);
+            if (!loaded || (!reaches(0) && !reaches(1)))
                 return false;
         }
         u.actionType = TransactionUseItemActionType::ClickBlock;
@@ -240,6 +261,22 @@ namespace perlin {
         }
         u.clientPrediction = predictSuccess ? TransactionUseItemClientPrediction::Success
                                             : TransactionUseItemClientPrediction::Failure;
+        const int mode = game.GameType() == 5 ? game.World().Settings().worldGameMode : game.GameType();
+        const bool creative = mode == 1 || mode == 6;
+        const bool consumes = use == 2 && !onCooldown && !creative;
+        ItemV4 left = u.heldItem;
+        if (consumes) {
+            left.count = static_cast<uint16_t>(left.count - 1);
+            if (left.count == 0)
+                left = {};
+            addSlotChange(p, NextLegacyItemUseId(), offhand ? WindowID::Offhand : WindowID::Inventory,
+                          offhand ? ContainerSlotType::Offhand : ContainerSlotType::Inventory,
+                          offhand ? 0 : selected, u.heldItem, left, !items.legacyInventory);
+        }
+        if (game.Connection().Protocol() == 2193) {
+            OmitStackId(u.heldItem);
+            OmitStackIds(p.transaction.actions);
+        }
         p.transaction.transactionData = u;
         if (use == 2 && !onCooldown) {
             std::lock_guard commitLock(game.chunkPipeline.commitMutex);
@@ -267,24 +304,11 @@ namespace perlin {
             changes.itemUseDest[1] = dest[1];
             changes.itemUseDest[2] = dest[2];
         }
-        if (use == 2) {
-            const int mode = game.GameType() == 5 ? game.World().Settings().worldGameMode : game.GameType();
-            const bool creative = mode == 1 || mode == 6;
-            if (!creative) {
-                const int held = heldAddress;
-                if (stateRevision == items.itemStateRevision &&
-                    heldRevision == items.itemSlotRevisions[held] && generation == level.IngestGeneration() &&
-                    items.Info(held).count > 0) {
-                    ++items.itemSlotRevisions[held];
-                    items.Info(held).count--;
-                    if (items.Raw(held).count > 0)
-                        items.Raw(held).count = static_cast<uint16_t>(items.Raw(held).count - 1);
-                    if (items.Info(held).count <= 0) {
-                        items.Info(held) = session::ItemStackInfo{};
-                        items.Raw(held) = ItemV4{};
-                    }
-                }
-            }
+        if (consumes && stateRevision == items.itemStateRevision &&
+            heldRevision == items.itemSlotRevisions[heldAddress] && generation == level.IngestGeneration()) {
+            ++items.itemSlotRevisions[heldAddress];
+            items.Info(heldAddress) = items.ConvertItemStack(left);
+            items.Raw(heldAddress) = std::move(left);
         }
         return true;
     }
@@ -331,24 +355,7 @@ namespace perlin {
             std::vector<uint8_t> beforeBytes;
             if (!net::EncodeChecked(before, beforeBytes))
                 return false;
-            if (after.count != 0 && tagLegacy) {
-                after.hasStackId = true;
-                after.stackId = legacyId;
-                p.transaction.legacy.legacyRequestId = legacyId;
-                if (!p.transaction.legacy.legacyTransactions)
-                    p.transaction.legacy.legacyTransactions.emplace();
-                TransactionLegacyLegacyTransactionsEntry changed;
-                changed.containerId = static_cast<uint8_t>(container);
-                changed.changedSlots.push_back({static_cast<uint8_t>(slot)});
-                p.transaction.legacy.legacyTransactions->push_back(std::move(changed));
-            }
-            TransactionActionsEntry action;
-            action.sourceType = TransactionActionsEntrySourceType::Container;
-            action.windowId = static_cast<int8_t>(window);
-            action.slot = static_cast<uint32_t>(slot);
-            action.oldItem = before;
-            action.newItem = after;
-            p.transaction.actions.push_back(std::move(action));
+            addSlotChange(p, legacyId, window, container, slot, before, after, tagLegacy);
             changes.push_back({addr, game.inventoryState.itemSlotRevisions[addr], std::move(after),
                                std::move(beforeBytes)});
             return true;
@@ -698,154 +705,50 @@ namespace perlin {
         return true;
     }
 
-    bool bedrock::Interactions::PredictPlace(int x, int y, int z, int32_t heldRuntimeId) {
-        return PredictPlaceState(x, y, z, heldRuntimeId, false);
+    PlacementLevel bedrock::LevelForPlacing(const Level& level, int dimension) {
+        const DimensionRange range = ChunkCodec::Dimension(dimension);
+        return {.block = [&level, range](BlockCell cell) -> std::optional<uint16_t> {
+                    const auto [x, y, z] = cell;
+                    bool loaded = false;
+                    const uint16_t block = level.GetBlock(x, y, z, loaded);
+                    if (!loaded || y < range.minY || y > range.MaxY())
+                        return std::nullopt;
+                    return block;
+                },
+                .shape = [](uint16_t block) -> std::span<const physics::Box> {
+                    return LevelCollision::ShapeOf(block).boxes;
+                },
+                .water =
+                    [&level](BlockCell cell) {
+                        const auto [x, y, z] = cell;
+                        return isWater(level.GetBlock(x, y, z)) || isWater(level.GetLiquid(x, y, z));
+                    }};
     }
 
-    bool bedrock::Interactions::PredictBridgePlace(int x, int y, int z, int32_t heldRuntimeId, int face,
-                                                   const float click[3]) {
+    bool bedrock::Interactions::PredictPlacement(const PlacementPlan& plan) {
         auto& palette = game.Palette();
-        const uint16_t held = palette.InternRuntime(heldRuntimeId);
-        const uint16_t placed = PlacedState(heldRuntimeId, face, click);
-        if (placed == 0)
-            return PredictPlace(x, y, z, heldRuntimeId);
-        const int32_t runtime = palette.RuntimeId(placed);
-        if (palette.Registry().Name(placed) != palette.Registry().Name(held) ||
-            palette.InternRuntime(runtime) != placed)
+        // A server with other blocks may not know the state.
+        if (plan.refused || plan.blocks.empty() ||
+            std::ranges::any_of(plan.blocks, [&](const PlacedBlock& placed) {
+                return palette.InternRuntime(palette.RuntimeId(placed.block)) != placed.block;
+            }))
             return false;
-        const auto other = OtherHalfOf(palette.Registry(), placed);
-        if (!other)
-            return PredictPlaceState(x, y, z, runtime, true);
-        const auto [dx, dy, dz] = other->offset;
-        bool loaded = false;
-        const uint16_t beside = game.NetLevel().GetBlock(x + dx, y + dy, z + dz, loaded);
-        return blockuse::IsReplaceableCell(loaded, beside, palette.Registry().Name(beside)) &&
-               holdsAPlate(game.NetLevel().GetBlock(x, y - 1, z)) &&
-               PredictPlaceState(x, y, z, runtime, true) &&
-               PredictPlaceState(x + dx, y + dy, z + dz, palette.RuntimeId(other->block), true);
-    }
-
-    uint16_t bedrock::Interactions::PlacedState(int32_t heldRuntimeId, int face, const float click[3]) const {
-        auto& palette = game.Palette();
-        auto& registry = palette.Registry();
-        const uint16_t held = palette.InternRuntime(heldRuntimeId);
-        const std::string name = registry.Name(held);
-        if (!name.starts_with("minecraft:") || face < 0 || face > 5 || !std::isfinite(click[1]))
-            return 0;
-        if (name == "minecraft:ladder")
-            return palette.LadderFacing(face);
-        if (!turnsWhenPlaced(name, registry.States(held)))
-            return 0;
-        const auto& pose = game.Movement().pose;
-        return OrientedState(registry, held, {face, click[1], pose.yaw, pose.pitch});
-    }
-
-    bool bedrock::Interactions::PredictPlaceState(int x, int y, int z, int32_t heldRuntimeId, bool resolved) {
         auto& level = game.NetLevel();
-        auto& changes = game.BlockChanges();
-
-        if (heldRuntimeId == 0)
-            return false;
-        BlockPalette& pal = game.Palette();
-        const uint16_t local = pal.InternRuntime(heldRuntimeId);
-        const std::string name = game.Palette().Registry().Name(local);
-        if (local == 0 || name.empty() || name == "minecraft:air")
-            return false;
-        static const char* const kSkipNames[] = {"slab",
-                                                 "door",
-                                                 "bed",
-                                                 "chest",
-                                                 "sign",
-                                                 "banner",
-                                                 "skull",
-                                                 "head",
-                                                 "piston",
-                                                 "observer",
-                                                 "hopper",
-                                                 "dropper",
-                                                 "dispenser",
-                                                 "water",
-                                                 "lava",
-                                                 "fire",
-                                                 "portal",
-                                                 "frame",
-                                                 "lectern",
-                                                 "cauldron",
-                                                 "campfire",
-                                                 "candle",
-                                                 "lantern",
-                                                 "stairs",
-                                                 "trapdoor",
-                                                 "button",
-                                                 "lever",
-                                                 "rail",
-                                                 "torch",
-                                                 "ladder",
-                                                 "vine",
-                                                 "anvil",
-                                                 "grindstone",
-                                                 "barrel",
-                                                 "furnace",
-                                                 "smoker",
-                                                 "blast_furnace",
-                                                 "shulker",
-                                                 "command_block",
-                                                 "structure",
-                                                 "jigsaw",
-                                                 "end_rod",
-                                                 "lightning_rod",
-                                                 "bell",
-                                                 "glazed_terracotta",
-                                                 "log",
-                                                 "wood",
-                                                 "stem",
-                                                 "hyphae",
-                                                 "pillar",
-                                                 "sapling",
-                                                 "flower",
-                                                 "tallgrass",
-                                                 "double_plant",
-                                                 "leaves",
-                                                 "cake",
-                                                 "comparator",
-                                                 "repeater",
-                                                 "tripwire",
-                                                 "pressure_plate",
-                                                 "sea_pickle",
-                                                 "turtle_egg",
-                                                 "snow_layer",
-                                                 "pointed_dripstone",
-                                                 "amethyst_cluster",
-                                                 "bud",
-                                                 "coral",
-                                                 "kelp",
-                                                 "seagrass"};
-        static const char* const kSkipStates[] = {"facing_direction", "direction",       "cardinal_direction",
-                                                  "vertical_half",    "upside_down_bit", "top_slot_bit",
-                                                  "pillar_axis",      "attached_bit",    "hanging",
-                                                  "open_bit",         "powered_bit"};
-        if (!resolved) {
-            for (const char* skip : kSkipNames)
-                if (name.contains(skip))
-                    return false;
-            for (const auto& [key, value] : game.Palette().Registry().States(local)) {
-                (void)value;
-                for (const char* skip : kSkipStates)
-                    if (key.contains(skip))
-                        return false;
-            }
-        }
+        const auto& pending = game.BlockChanges().pendingPlace;
         std::lock_guard commitLock(game.chunkPipeline.commitMutex);
         const auto generation = level.IngestGeneration();
-        if (changes.pendingPlace.at.time_since_epoch().count() != 0 && changes.pendingPlace.x == x &&
-            changes.pendingPlace.y == y && changes.pendingPlace.z == z &&
-            (changes.pendingPlace.generation != generation || changes.pendingPlace.answered))
+        if (pending.at.time_since_epoch().count() != 0 &&
+            BlockCell{pending.x, pending.y, pending.z} == plan.cell &&
+            (pending.generation != generation || pending.answered))
             return false;
-        bool loaded = false;
-        const uint16_t previous = level.GetBlock(x, y, z, loaded);
-        if (!blockuse::IsReplaceableCell(loaded, previous, game.Palette().Registry().Name(previous)))
-            return false;
-        return ShowPrediction(x, y, z, local, previous, generation);
+        bool shown = false;
+        for (const auto& [cell, block] : plan.blocks) {
+            bool loaded = false;
+            const uint16_t previous = level.GetBlock(cell[0], cell[1], cell[2], loaded);
+            if (loaded && previous != block)
+                shown |= ShowPrediction(cell[0], cell[1], cell[2], block, previous, generation);
+        }
+        return shown;
     }
 
     bool bedrock::Interactions::PredictAnchorCharge(int x, int y, int z) {
@@ -905,12 +808,15 @@ namespace perlin {
         auto& level = game.NetLevel();
         const uint16_t liquid = level.GetLiquid(x, y, z);
         level.SetBlock(x, y, z, id);
-        // Bedrock keeps a source of water around a block that does not fill its cell.
-        if (liquid == 0 && isWaterSource(previous) && !fillsItsCell(id))
+        if (!soaks(game.Palette().Registry(), id))
+            level.SetLiquid(x, y, z, 0);
+        else if (liquid == 0 && isWaterSource(previous))
             level.SetLiquid(x, y, z, previous);
         Log("place", "showing {} at ({},{},{}) in place of {}, afterAuthTick={}",
             game.Palette().Registry().Name(id), x, y, z, game.Palette().Registry().Name(previous),
             game.Movement().LastAuthTick());
+        if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
+            Log("place", "predicted ({},{},{}) {}", x, y, z, describe(game.Palette().Registry(), id));
         changes.predictedPlaces.push_back(
             {x, y, z, id, previous, liquid, std::chrono::steady_clock::now(), generation});
         predicting = true;
@@ -974,6 +880,9 @@ namespace perlin {
             };
             auto& places = changes.predictedPlaces;
             const auto newest = std::ranges::find_if(places.rbegin(), places.rend(), here);
+            if (newest != places.rend() && PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
+                Log("place", "answered ({},{},{}) {} {}", x, y, z, describe(game.Palette().Registry(), id),
+                    id == newest->id ? "as predicted" : "instead of the prediction");
             // An answer needs a round trip; the margin allows for a ping that just dropped. Until then,
             // a state that a prediction replaced is old news: placing an anchor and charging it at once
             // must not show it empty again in between.

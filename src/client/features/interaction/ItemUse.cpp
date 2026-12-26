@@ -23,6 +23,7 @@
 #include "client/systems/sprites/ItemData.hpp"
 #include "util/Clock.hpp"
 #include "util/Log.hpp"
+#include "util/Strings.hpp"
 
 #include <algorithm>
 #include <array>
@@ -56,6 +57,17 @@ namespace perlin::interaction {
                     box = box.Offset(offset.x, offset.y, offset.z);
             }
             return shape;
+        }
+
+        // Items, orbs and what flies through the air make room for a block; the rest does not.
+        bool KeepsBlocksOut(const entity::Entity& e) {
+            static constexpr std::string_view kThings[] = {"armor_stand",   "boat", "chest_boat",
+                                                           "cushion",       "tnt",  "ender_crystal",
+                                                           "falling_block", "npc"};
+            const std::string_view type = str::StripNamespace(e.type);
+            return !e.spectator && !e.isItem &&
+                   (e.isPlayer || e.attributes.contains("minecraft:health") || type.ends_with("minecart") ||
+                    std::ranges::contains(kThings, type));
         }
 
         template <class Component> std::optional<Component> Take(entt::handle actor) {
@@ -237,7 +249,7 @@ namespace perlin::interaction {
                     return false;
                 bool loaded = false;
                 const uint16_t id = live->NetLevel().GetBlock(p.x, p.y, p.z, loaded);
-                return blockuse::IsReplaceableCell(loaded, id, blockPalette.Registry().Name(id));
+                return loaded && MakesRoom(blockPalette.Registry(), id);
             },
             creative);
         AimHit aim = aimHit;
@@ -250,7 +262,9 @@ namespace perlin::interaction {
             aim.by = chosen->support.y;
             aim.bz = chosen->support.z;
             aim.face = chosen->face;
-            aim.point = heldbuild::FaceCenter(*chosen);
+            // Bedrock sends the point of the ray, wherever it is, and a corner when it hit nothing.
+            if (aimHit.kind == AimHit::Kind::None)
+                aim.point = glm::dvec3(chosen->support);
         }
         return aim;
     }
@@ -258,18 +272,23 @@ namespace perlin::interaction {
     Player::Click Player::ChooseClick(FrameContext& f, const ui::HudItem& held, bool creative) {
         auto& live = f.live;
         const bool holdsItem = !held.Empty();
-        const bool holdsBlock = holdsItem && held.blockRuntimeId != 0;
+        const uint16_t block = BlockInHand(held);
+        const bool holdsBlock = block != BlockRegistry::kAir;
         const auto button = player.Actor().get<UseInput>();
         if (!button.held && !button.pressed) {
             heldBuild.Stop();
             return {};
         }
         bool buildDue = false;
+        auto& registry = blockPalette.Registry();
         Click click;
+        click.block = block;
         click.aim = holdsBlock ? AimToBuild(f, creative, buildDue) : aimHit;
         if (holdsBlock)
-            click.placeRuntime =
-                blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId));
+            click.aim.point = heldBuild.ClickPoint(
+                click.aim.point, std::ranges::any_of(registry.States(block), [](const auto& state) {
+                    return heldbuild::TurnsWithClick(state.first);
+                }));
         if (!button.held)
             heldBuild.Stop();
         if (click.aim.kind != AimHit::Kind::Block || !(live || *view.previewLevel))
@@ -279,7 +298,7 @@ namespace perlin::interaction {
         const auto nameAt = [&](glm::ivec3 cell) {
             bool loaded = false;
             const uint16_t id = level.GetBlock(cell.x, cell.y, cell.z, loaded);
-            return loaded ? blockPalette.Registry().Name(id) : std::string();
+            return loaded ? registry.Name(id) : std::string();
         };
         static constexpr glm::ivec3 kBeside[6] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                                   {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
@@ -287,50 +306,87 @@ namespace perlin::interaction {
         const glm::ivec3 cell{clicked[0], clicked[1], clicked[2]};
         const std::string clickedName = nameAt(cell);
         const bool again = !button.pressed;
+        const float yaw = live ? live->Movement().pose.yaw : 0;
         // A block or entity answers before the held item's own use. Missing ammunition must not
         // prevent opening a chest.
-        const bool usable =
-            blockuse::TakesUse(clickedName,
-                               blockPalette.Registry().StateInt(level.GetBlock(cell.x, cell.y, cell.z),
-                                                                "respawn_anchor_charge", 0),
-                               held.name) &&
-            !(again && holdsBlock && heldBuild.BuildsOnUsableBlocks());
+        const bool usable = blockuse::TakesUse(registry, level.GetBlock(cell.x, cell.y, cell.z), held.name,
+                                               holdsBlock, yaw) &&
+                            !(again && holdsBlock && heldBuild.BuildsOnUsableBlocks());
         const blockuse::Result result =
             blockuse::Classify(clickedName, usable, nameAt(cell + kBeside[std::clamp(click.aim.face, 0, 5)]),
-                               clicked, click.aim.face, holdsItem, holdsBlock, player.SneakHeld(),
+                               clicked, click.aim.face, holdsItem, false, player.SneakHeld(),
                                live && held.name == "minecraft:brush" && !live->HeldItemUseOnCooldown());
         click.target.use = result.use;
         click.target.cell = {result.dest[0], result.dest[1], result.dest[2]};
         if (holdsBlock && result.use == blockuse::Use::Interact)
             click.target.buildDue = buildDue;
-        if (result.use != blockuse::Use::Place)
+        if (!holdsBlock || result.use != blockuse::Use::Nothing || (again && !heldBuild.MayBuild()) ||
+            (live && !MayPlaceOn(*live, held, clickedName)))
             return click;
-        if (again && holdsBlock && !heldBuild.MayBuild()) {
+        // The server turns a block to where the last movement packet had the player.
+        const auto& body = player.State();
+        std::array<double, 3> feet{body.x, body.y, body.z};
+        if (live && live->Movement().haveLastAuthPos)
+            std::ranges::copy(live->Movement().lastAuthPos, feet.begin());
+        click.plan = PlanPlacement(registry, block,
+                                   {.cell = {cell.x, cell.y, cell.z},
+                                    .face = click.aim.face,
+                                    .height = click.aim.point.y - cell.y,
+                                    .yaw = yaw,
+                                    .feet = feet,
+                                    .sneaking = player.SneakHeld()},
+                                   bedrock::LevelForPlacing(level, live ? live->World().DimensionId() : 0));
+        if (click.plan.refused)
+            return click;
+        click.target.use = blockuse::Use::Place;
+        click.target.cell = {click.plan.cell[0], click.plan.cell[1], click.plan.cell[2]};
+        click.target.buildDue = buildDue;
+        if (BuildsInto(click, physics::BoundingBox(body, player.Sneaking()))) {
             click.target.use = blockuse::Use::Nothing;
-            return click;
-        }
-        if (live && live->World().Adventure().immutableWorld) {
+            click.target.insidePlayer = true;
+        } else if (live && BuildsIntoEntity(click, live->Movement().RuntimeId())) {
             click.target.use = blockuse::Use::Nothing;
-            return click;
-        }
-        if (holdsBlock) {
-            click.target.buildDue = buildDue;
-            if (BuildsIntoPlayer(live, click)) {
-                click.target.use = blockuse::Use::Nothing;
-                click.target.insidePlayer = true;
-            }
         }
         return click;
     }
 
-    bool Player::BuildsIntoPlayer(GameSession* live, const Click& click) const {
-        uint16_t block = click.placeRuntime != 0 ? blockPalette.InternRuntime(click.placeRuntime) : 0;
-        if (live && block != 0)
-            if (const uint16_t turned = bedrock::Of(*live).bedrockPlayer.PlacedState(
-                    click.placeRuntime, click.aim.face, PointInBlock(click.aim).data()))
-                block = turned;
-        return heldbuild::OverlapsBody(click.target.cell, ShapeInCell(block, click.target.cell),
-                                       physics::BoundingBox(player.State(), player.Sneaking()));
+    uint16_t Player::BlockInHand(const ui::HudItem& held) const {
+        if (held.Empty())
+            return BlockRegistry::kAir;
+        const int32_t runtime =
+            held.blockRuntimeId != 0
+                ? blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId))
+                : 0;
+        return runtime != 0 ? blockPalette.InternRuntime(runtime)
+                            : BlockOfItem(blockPalette.Registry(), held.name);
+    }
+
+    // In adventure mode an item says itself what it can be placed on.
+    bool Player::MayPlaceOn(const GameSession& live, const ui::HudItem& held,
+                            const std::string& clicked) const {
+        if (SessionGameMode(live) == ui::GameMode::Adventure)
+            return ListsDestroyableBlock(held.canPlaceOn, clicked);
+        return !live.World().Adventure().immutableWorld;
+    }
+
+    bool Player::BuildsInto(const Click& click, const physics::Box& body) const {
+        const auto& blocks = click.plan.blocks;
+        const uint16_t block = blocks.empty() ? click.block : blocks.front().block;
+        // The server hangs a sign even where its beam meets a body.
+        if (blockPalette.Registry().Name(block).ends_with("hanging_sign"))
+            return false;
+        return heldbuild::OverlapsBody(click.target.cell, ShapeInCell(block, click.target.cell), body);
+    }
+
+    bool Player::BuildsIntoEntity(const Click& click, uint64_t self) const {
+        return view.entities && std::ranges::any_of(*view.entities, [&](const entity::Entity& e) {
+                   if (e.runtimeId == self || !KeepsBlocksOut(e))
+                       return false;
+                   const auto [width, height] = entityRenderer.HitBox(e);
+                   const double half = width / 2;
+                   return BuildsInto(click, {e.pos.x - half, e.pos.y, e.pos.z - half, e.pos.x + half,
+                                             e.pos.y + height, e.pos.z + half});
+               });
     }
 
     void Player::AnswerUse(GameSession* live, const ui::HudItem& held, const Click& click,
@@ -360,12 +416,11 @@ namespace perlin::interaction {
     }
 
     void Player::UseOnBlock(GameSession* live, const ui::HudItem& held, const Click& click) {
-        const auto& [aim, target, placeRuntime] = click;
+        const auto& [aim, target, block, plan] = click;
         const auto use = target.use;
         const bool pressed = player.Actor().get<UseInput>().pressed;
-        const bool holdsBlock = !held.Empty() && held.blockRuntimeId != 0;
-        const bool eatsInstead =
-            !holdsBlock && use == blockuse::Use::Nothing && !held.Empty() && ui::IsFood(held.name);
+        const bool holdsBlock = block != BlockRegistry::kAir;
+        const bool eatsInstead = use == blockuse::Use::Nothing && !held.Empty() && ui::IsFood(held.name);
         if (aim.kind != AimHit::Kind::Block || target.insidePlayer || eatsInstead ||
             dispatchModInteract(abi::InteractKind::UseOnBlock, aim.bx, aim.by, aim.bz, aim.face, 0))
             return;
@@ -383,15 +438,14 @@ namespace perlin::interaction {
         if (live && use == blockuse::Use::Interact)
             bedrock::Of(*live).bedrockPlayer.PredictSwing(aim.bx, aim.by, aim.bz);
         if (holdsBlock && use == blockuse::Use::Interact)
-            heldBuild.Used(BuildTime(), !pressed);
+            heldBuild.Used(BuildTime(), !pressed, aim.point);
         const bool places = use == blockuse::Use::Place;
         if (places && holdsBlock) {
-            const auto& shape =
-                LevelCollision::ShapeOf(placeRuntime != 0 ? blockPalette.InternRuntime(placeRuntime) : 0);
+            const auto& shape = LevelCollision::ShapeOf(block);
             heldBuild.Built(target.cell,
                             heldbuild::IsSnappable(
                                 held.name, std::vector<physics::Box>(shape.boxes.begin(), shape.boxes.end())),
-                            BuildTime(), !pressed);
+                            BuildTime(), !pressed, aim.point);
         }
         if (places || use == blockuse::Use::Interact) {
             if (player.Actor().get<HeldItem>().hand == Hand::Off)
@@ -404,12 +458,11 @@ namespace perlin::interaction {
         }
         if (!places || !holdsBlock)
             return;
-        // Without a block state there is nothing to predict; the server's update places it.
-        if (live && placeRuntime != 0)
-            bedrock::Of(*live).bedrockPlayer.PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime,
-                                                                aim.face, point.data());
+        if (live)
+            bedrock::Of(*live).bedrockPlayer.PredictPlacement(plan);
         // The sound of the server is only an echo when this one was heard.
-        if (sounds.PlayBlockEvent(held.name, "place", glm::dvec3(target.cell) + 0.5))
+        if (sounds.PlayBlockEvent(blockPalette.Registry().Name(block), "place",
+                                  glm::dvec3(target.cell) + 0.5))
             audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
     }
 
@@ -431,8 +484,16 @@ namespace perlin::interaction {
         if (ItemInUse())
             return;
         CustomItemDef custom;
-        const bool throwable =
-            RepeatsAirUse(held.name) || (serverBlocks.Item(held.name, custom) && custom.repeatsAirUse);
+        const bool known = serverBlocks.Item(held.name, custom);
+        if (!onCooldown && (ThrowSwingsArm(held.name) || (known && custom.throwSwingsArm))) {
+            if (player.Actor().get<HeldItem>().hand == Hand::Off)
+                handRenderer.SwingOffhand();
+            else
+                handRenderer.Swing(options.hand);
+            selfSwing++;
+            live.Actions().SendSwingArm(held.name == "minecraft:fishing_rod" ? "useitem" : "throwitem");
+        }
+        const bool throwable = RepeatsAirUse(held.name) || (known && custom.repeatsAirUse);
         const auto& inventory = live.Carried().inventory;
         const auto& remaining = player.Actor().get<HeldItem>().hand == Hand::Off
                                     ? inventory.offhand
@@ -507,10 +568,8 @@ namespace perlin::interaction {
         if (aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
             const uint16_t id = live.NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
-            return !loaded || (!player.Sneaking() &&
-                               blockuse::TakesUse(
-                                   blockPalette.Registry().Name(id),
-                                   blockPalette.Registry().StateInt(id, "respawn_anchor_charge", 0), name));
+            return !loaded ||
+                   (!player.Sneaking() && blockuse::TakesUse(blockPalette.Registry(), id, name, false, 0));
         }
         if (aimHit.kind == AimHit::Kind::Entity) {
             entity::Entity target;

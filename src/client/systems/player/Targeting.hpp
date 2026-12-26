@@ -18,6 +18,11 @@ namespace perlin {
     inline double EntityPickRange(bool creative) {
         return creative ? 7.0f : 3.0f;
     }
+
+    // Bedrock also measures to the middle of the block, so one whose side is just in reach is too far.
+    inline bool BlockInReach(glm::dvec3 eye, glm::ivec3 block, double reach) {
+        return glm::distance(eye, glm::dvec3(block) + 0.5) <= reach;
+    }
 }
 
 namespace perlin::targeting {
