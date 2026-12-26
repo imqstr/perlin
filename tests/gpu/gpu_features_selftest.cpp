@@ -179,3 +179,25 @@ TEST(SafeMode, D3D12RecoveryUsesDirectDrawsFromFirstReset) {
     EXPECT_FALSE(on[GpuFeatures::GpuUi]);
     EXPECT_FALSE(on[GpuFeatures::GpuCull]);
 }
+
+TEST(SafeMode, D3D12RecoveryHonorsVsync) {
+    using conduit::present_mode;
+    using perlin::gpu::InitialWindowPresentation;
+    conduit::render_profile profile;
+    profile.api = conduit::api::d3d12;
+    profile.frames_in_flight = 3;
+    profile.tearing = true;
+    const bool recovering = perlin::gpu::ConservativeD3D12(profile.api, 1);
+
+    const auto normal = InitialWindowPresentation(false, profile, false);
+    EXPECT_EQ(normal.mode, present_mode::immediate);
+    EXPECT_EQ(normal.framesInFlight, 3u);
+    const auto safe = InitialWindowPresentation(false, profile, recovering);
+    EXPECT_EQ(safe.mode, present_mode::immediate);
+    EXPECT_EQ(safe.framesInFlight, 1u);
+    EXPECT_EQ(InitialWindowPresentation(true, profile, recovering).mode, present_mode::fifo);
+
+    profile.tearing = false;
+    EXPECT_EQ(InitialWindowPresentation(false, profile, recovering).mode, present_mode::mailbox);
+    EXPECT_EQ(InitialWindowPresentation(true, profile, recovering).mode, present_mode::fifo);
+}

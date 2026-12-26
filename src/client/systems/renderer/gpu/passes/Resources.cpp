@@ -353,11 +353,7 @@ namespace perlin {
 #endif
         if (!initialized || offscreen)
             return;
-        const conduit::present_mode want =
-            vsync || gpu::ConservativeD3D12(gpu.Api(), gpu::SafeModeLevel().load())
-                ? conduit::present_mode::fifo
-            : !gpu.Caps().features.tearing ? conduit::present_mode::mailbox
-                                           : conduit::present_mode::immediate;
+        const auto want = gpu::WindowPresentMode(vsync, gpu.Caps().features.tearing);
         if (presentApplied == static_cast<int>(want))
             return;
         presentApplied = static_cast<int>(want);

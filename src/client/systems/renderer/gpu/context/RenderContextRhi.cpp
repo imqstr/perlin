@@ -440,13 +440,12 @@ namespace perlin {
             s.width = static_cast<uint32_t>(std::max(1, width));
             s.height = static_cast<uint32_t>(std::max(1, height));
             const bool recovering = gpu::ConservativeD3D12(api, resets);
-            s.present = vsync || recovering ? conduit::present_mode::fifo
-                              : (selected.tearing ? conduit::present_mode::immediate
-                                                  : conduit::present_mode::mailbox);
+            const auto presentation = gpu::InitialWindowPresentation(vsync, selected, recovering);
+            s.present = presentation.mode;
 #ifdef __EMSCRIPTEN__
             s.present = conduit::present_mode::fifo;
 #endif
-            s.framesInFlight = recovering ? 1u : std::max(1u, selected.frames_in_flight);
+            s.framesInFlight = presentation.framesInFlight;
             s.hdr = selected.hdr;
 #ifdef PERLIN_UWP
             // The game's tone-mapping/UI output is SDR. Do not ask DXGI for an
