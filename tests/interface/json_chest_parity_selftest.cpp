@@ -489,3 +489,61 @@ TEST(JsonChestParity, VisibleSlotSuppliesItsButtonCaption) {
     ASSERT_NE(label, nullptr);
     EXPECT_EQ(label->StringOrEmpty(), "Play again");
 }
+
+TEST(JsonChestParity, FormHoverTextKeepsTheAuthoredFormattedCaption) {
+    auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+        "namespace":"test",
+        "screen":{"type":"panel","controls":[
+            {"button":{"type":"button","size":[40,20],"hover_control":"hover",
+                "button_mappings":[{"from_button_id":"button.menu_select",
+                    "to_button_id":"button.menu_exit","mapping_type":"pressed"}],
+                "controls":[{"hover":{"type":"panel","controls":[
+                    {"caption":{"type":"custom","renderer":"hover_text_renderer",
+                                "property_bag":{"#hover_text":"\u00a7eAbout this page"}}}
+                ]}}]}}
+        ]}
+    })json"));
+    BuildReport report;
+    const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+    ASSERT_TRUE(tree);
+    ChestItems data;
+    UiServices services;
+    EvaluationCache cache;
+    auto* layout = EvaluateTree(*tree, data, services, cache, 100, 100);
+    ASSERT_TRUE(layout);
+    SceneEmitter emitter;
+    const auto form = emitter.Emit(*layout, 100, 100, EmitLayout::Screen);
+    EXPECT_TRUE(HasClassAnywhere(form.scene.nodes, "pack-tooltip"));
+    EXPECT_NE(DumpScene(form).find("key=\u00a7eAbout this page"), std::string::npos);
+    const auto chest = emitter.Emit(*layout, 100, 100, EmitLayout::Chest);
+    EXPECT_FALSE(HasClassAnywhere(chest.scene.nodes, "pack-tooltip"));
+}
+
+TEST(JsonChestParity, FormActionsKeepTheRowOfTheirOuterCollection) {
+    auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+        "namespace":"test",
+        "button":{"type":"button","size":[30,12],"button_mappings":[
+            {"from_button_id":"button.menu_select","to_button_id":"button.form_button_click",
+                "mapping_type":"pressed"}]},
+        "row":{"type":"collection_panel","collection_name":"button_artwork","size":[30,12],
+            "property_bag":{"#collection_length":["article"]},
+            "factory":{"name":"artwork","control_ids":{"article":"article@test.button"}}},
+        "screen":{"type":"stack_panel","size":[100,100],"collection_name":"form_buttons",
+            "property_bag":{"#collection_length":2},
+            "factory":{"name":"rows","control_name":"test.row"}}
+    })json"));
+    BuildReport report;
+    const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+    ASSERT_TRUE(tree);
+    ChestItems data;
+    UiServices services;
+    EvaluationCache cache;
+    const auto* layout = EvaluateTree(*tree, data, services, cache, 100, 100);
+    ASSERT_TRUE(layout);
+    SceneEmitter emitter;
+    const auto scene = DumpScene(emitter.Emit(*layout, 100, 100, EmitLayout::Screen));
+    const auto first = scene.find("id=fb:0 ");
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(scene.find("id=fb:0 ", first + 1), std::string::npos);
+    EXPECT_NE(scene.find("id=fb:1 "), std::string::npos);
+}

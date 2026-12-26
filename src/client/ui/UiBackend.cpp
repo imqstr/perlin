@@ -11,6 +11,7 @@
 #include "client/systems/sprites/ClientBadge.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/text/McFont.hpp"
+#include "client/ui/ItemTooltip.hpp"
 #include "client/ui/TenFont.hpp"
 #include "client/ui/UiSprite.hpp"
 #include "client/ui/draw/SceneView.hpp"
@@ -84,6 +85,18 @@ namespace perlin::ui {
             if (notification) {
                 DestroyMeshes(notification->doc);
                 notification.reset();
+            }
+        }
+        struct PackTooltip {
+            Doc doc;
+            std::string text;
+            int x = 0, y = 0;
+        };
+        std::unique_ptr<PackTooltip> packTooltip;
+        void ClearPackTooltip() {
+            if (packTooltip) {
+                DestroyMeshes(packTooltip->doc);
+                packTooltip.reset();
             }
         }
         ExitVisualLifetime exitLifetime;
@@ -694,6 +707,63 @@ namespace perlin::ui {
             }
         }
 
+        void RenderPackTooltip() {
+            const auto& overlay = slots[kSlotOverlay].current;
+            std::string_view text;
+            if (overlay && overlay->document.scene.theme == Theme::Hud && !overlay->hover.empty()) {
+                const auto& hits = overlay->rendered.hits;
+                for (auto it = hits.rbegin(); it != hits.rend(); ++it) {
+                    if (!it->node || !draw::HasClass(*it->node, "pack-tooltip"))
+                        continue;
+                    for (int parent = it->parent; parent >= 0;
+                         parent = hits[static_cast<size_t>(parent)].parent) {
+                        auto* ancestor = hits[static_cast<size_t>(parent)].node;
+                        if (!ancestor || !draw::HasClass(*ancestor, "bt"))
+                            continue;
+                        if (overlay->hover.contains(ancestor))
+                            text = it->node->key;
+                        break;
+                    }
+                    if (!text.empty())
+                        break;
+                }
+            }
+            if (text.empty()) {
+                ClearPackTooltip();
+                return;
+            }
+            if (!packTooltip)
+                packTooltip = std::make_unique<PackTooltip>();
+            auto& tip = *packTooltip;
+            auto& doc = tip.doc;
+            const int x = static_cast<int>(mx), y = static_cast<int>(my);
+            const uint32_t fontStamp = draw::FontStamp();
+            if (tip.text != text || tip.x != x || tip.y != y || doc.renderW != guiW || doc.renderH != guiH ||
+                doc.renderScale != scale || doc.rendered.fontStamp != fontStamp || doc.rendered.starved) {
+                auto previous = std::move(doc.rendered.batches);
+                doc.document.scene = Scene{};
+                // Use the same text and background styles as inventory tooltips.
+                doc.document.scene.theme = Theme::Inventory;
+                SceneBuilder builder(doc.document.scene.nodes);
+                tip.text = text;
+                tip.x = x;
+                tip.y = y;
+                AddTooltip(builder, {{tip.text}}, x, y, guiW, guiH);
+                for (auto& node : doc.document.scene.nodes) {
+                    node.id.clear(); // The tooltip is already positioned in the current viewport.
+                    node.layer = "top";
+                }
+                Rebuild(doc);
+                Reconcile(previous, doc);
+                doc.renderW = guiW;
+                doc.renderH = guiH;
+                doc.renderScale = scale;
+                doc.rendered.fontStamp = fontStamp;
+            }
+            UploadDoc(doc);
+            Submit(doc);
+        }
+
         void RefreshPlayerHeads() {
             const auto revision = playerheads::Revision();
             if (headRevision == revision)
@@ -780,6 +850,7 @@ namespace perlin::ui {
 
         void DropTextures() {
             ClearNotification();
+            ClearPackTooltip();
             missing.clear();
             retries = 0;
             retryCount = 0;
@@ -1082,6 +1153,7 @@ namespace perlin::ui {
         for (const int s : kUiDrawSlots)
             if (impl->slots[s].current && impl->Visible(s))
                 impl->Submit(*impl->slots[s].current);
+        impl->RenderPackTooltip();
     }
 
     Notifications::Target UiBackend::RenderNotification(Notifications::Frame frame, bool menuCard,

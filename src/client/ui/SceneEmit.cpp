@@ -520,8 +520,11 @@ namespace perlin::ui {
 
         // The form command for a button event, or nothing when the event is not a form one.
         std::optional<std::string> FormCommand(const LNode& n, const std::string& event) {
-            if (event == "button.form_button_click")
-                return n.index >= 0 ? "fb:" + std::to_string(n.index) : std::string{};
+            if (event == "button.form_button_click") {
+                const int formRow = n.CollectionIndex("form_buttons");
+                const int index = formRow >= 0 ? formRow : n.index;
+                return index >= 0 ? "fb:" + std::to_string(index) : std::string{};
+            }
             if (event == "button.submit_custom_form")
                 return "submit";
             if (event == "popup_dialog.left_button")
@@ -1439,6 +1442,17 @@ namespace perlin::ui {
                          n.Str("gradient_direction", "vertical") != "horizontal", c1, c2);
         } else if (n.type == "custom") {
             const std::string name = n.Str("renderer");
+            if (name == "hover_text_renderer" && emitLayout == EmitLayout::Screen) {
+                if (const auto* label = n.bag.Find("#hover_text");
+                    n.alpha > 0 && label && !label->StringOrEmpty().empty()) {
+                    // Backend hit testing selects the painted state of the button.
+                    out.BeginBox(n.ax, n.ay, 0, 0, n.layer, "pack-tooltip", "", false).key =
+                        label->StringOrEmpty();
+                    out.EndBox();
+                }
+                VisitChildren(n, out);
+                return;
+            }
             auto it = renderers.find(name);
             if (it != renderers.end()) {
                 it->second(n, out);
