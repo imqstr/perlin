@@ -1,5 +1,6 @@
 #include "client/systems/storage/CacheStorage.hpp"
 #include "../support/TestData.hpp"
+#include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
 #include <chrono>
 #include <fstream>
@@ -57,4 +58,18 @@ TEST(StoragePackMetadata, ReadsPackNamesAndIcons) {
     EXPECT_TRUE(fs::exists(folder));
     EXPECT_TRUE(fs::exists(root / "texturepacks/protected"));
     fs::remove_all(root);
+}
+
+TEST(StoragePackMetadata, ReadsWrappedJavaPackThumbnail) {
+    const auto fixture = perlin::test::sourcePath("tests/core/data/storage/pack_icon.png");
+    perlin::test::TempDirectory directory;
+    const auto root = directory.Path() / "Example Pack";
+    const auto wrapper = root / "export";
+    Put(wrapper / "pack.mcmeta", R"({"pack":{"pack_format":1,"description":"Java pack"}})");
+    fs::copy_file(fixture, wrapper / "pack.png");
+    const auto meta = ReadPackMeta(root, "en_US");
+    EXPECT_EQ(meta.description, "Java pack");
+    ASSERT_TRUE(meta.hasIcon);
+    EXPECT_EQ(meta.icon.width, 64);
+    EXPECT_EQ(meta.icon.height, 64);
 }

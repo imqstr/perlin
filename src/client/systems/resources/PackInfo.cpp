@@ -23,6 +23,15 @@ namespace perlin {
 
     namespace {
 
+        constexpr const char* kPackMarkers[] = {"manifest.json", "pack.mcmeta", "pack.json"};
+
+        bool HasPackMarker(const fs::path& path) {
+            return std::ranges::any_of(kPackMarkers, [&](const char* marker) {
+                std::error_code ec;
+                return fs::is_regular_file(fs::symlink_status(path / marker, ec)) && !ec;
+            });
+        }
+
         void StripBom(std::string& text) {
             if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
                 static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF)
@@ -121,6 +130,26 @@ namespace perlin {
                 out += "\xC2\xA7r";
         }
 
+        void ShrinkIcon(Texture& icon) {
+            if (icon.width <= 64 && icon.height <= 64)
+                return;
+            const auto& src = icon;
+            Texture dst;
+            const float scale = 64.0f / std::max(src.width, src.height);
+            dst.width = std::max(1, static_cast<int>(src.width * scale));
+            dst.height = std::max(1, static_cast<int>(src.height * scale));
+            dst.pixels.resize(static_cast<size_t>(dst.width) * dst.height * 4);
+            for (int y = 0; y < dst.height; ++y)
+                for (int x = 0; x < dst.width; ++x) {
+                    const size_t from = (static_cast<size_t>(y * src.height / dst.height) * src.width +
+                                         x * src.width / dst.width) *
+                                        4;
+                    std::copy_n(src.pixels.data() + from, 4,
+                                dst.pixels.data() + (static_cast<size_t>(y) * dst.width + x) * 4);
+                }
+            icon = std::move(dst);
+        }
+
         std::string TrimExt(std::string name) {
             const size_t dot = name.rfind('.');
             return dot == std::string::npos || dot == 0 ? name : name.substr(0, dot);
@@ -138,13 +167,12 @@ namespace perlin {
             src.folder = p;
             // Packs can have a single wrapper folder. Never follow a marker
             // containing an absolute path from another machine or a stale mount.
-            if (!fs::is_regular_file(p / "manifest.json", ec)) {
-                ec.clear();
+            if (!HasPackMarker(p)) {
                 fs::path found;
                 for (fs::directory_iterator i(p, ec), end; !ec && i != end; i.increment(ec)) {
                     std::error_code childEc;
                     if (fs::is_directory(i->symlink_status(childEc)) && !childEc &&
-                        fs::is_regular_file(i->path() / "manifest.json", childEc) && !childEc) {
+                        HasPackMarker(i->path())) {
                         if (!found.empty()) {
                             found.clear();
                             break;
@@ -168,7 +196,7 @@ namespace perlin {
                     continue;
                 std::replace(file.begin(), file.end(), '\\', '/');
                 const std::string lower = str::Lower(file);
-                for (const char* marker : {"manifest.json", "pack.mcmeta", "pack.json"}) {
+                for (const char* marker : kPackMarkers) {
                     const std::string m = marker;
                     if (lower.size() < m.size() || lower.compare(lower.size() - m.size(), m.size(), m) != 0)
                         continue;
@@ -275,7 +303,7 @@ namespace perlin {
             meta.name = programmerart::kName;
             meta.description = programmerart::kDescription;
         }
-        for (const char* icon : {"pack_icon.png", "pack.png", "icon.png"}) {
+        for (const char* icon : {"pack_icon.png", "pack.png", "icon.png", "pack_icon.jpg", "pack.jpg"}) {
             std::string bytes;
             int w = 0, h = 0, channels = 0;
             if (src.Read(icon, bytes, 8 * 1024 * 1024, false) &&
@@ -284,6 +312,7 @@ namespace perlin {
                 w > 0 && h > 0 && w <= 2048 && h <= 2048 &&
                 LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(),
                                   meta.icon)) {
+                ShrinkIcon(meta.icon);
                 meta.hasIcon = true;
                 break;
             }
