@@ -1,5 +1,6 @@
 #include "client/systems/actor/EntityTracker.hpp"
 
+#include "network/java/JavaVersions.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include <gtest/gtest.h>
 #include <chrono>
@@ -200,6 +201,26 @@ TEST(ActorLerp, ArrowsFollowTheirPath) {
     EXPECT_NEAR(Get(t, 2).pos.y, 9.9, 1e-9);
     t.TickInterpolation();
     EXPECT_NEAR(Get(t, 2).pos.x, 2.1, 1e-9);
+}
+
+TEST(ActorLerp, JavaArrowSlowsInWaterAndKeepsAirDragInLava) {
+    for (const char* type : {"minecraft:arrow", "minecraft:spectral_arrow"}) {
+        for (const uint8_t fluid : {1, 2}) {
+            EntityTracker t;
+            t.UseJavaSystems(perlin::java::Version::Release1201);
+            t.SetPredictionTerrain({{}, [fluid](int, int, int) {
+                                        perlin::physics::BlockShape shape;
+                                        shape.fluid = fluid;
+                                        return shape;
+                                    }});
+            t.AddEntity(2, 2, type, {0, 10, 0}, 0, 0, 0, 0, 1, 0, 0, 0, true);
+            t.SetMotion(2, {1, 0, 0});
+            t.TickInterpolation();
+            t.TickInterpolation();
+            EXPECT_NEAR(Get(t, 2).pos.x, fluid == 1 ? 1.6 : 1.99, 1e-7);
+            EXPECT_NEAR(Get(t, 2).pos.y, 9.95, 1e-7);
+        }
+    }
 }
 
 TEST(ActorLerp, ItemsFollowTheirPath) {

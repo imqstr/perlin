@@ -14,7 +14,7 @@ namespace perlin::entity::motion {
         if (javaEdition) {
             // Java 1.8 uses EntityArrow and EntityThrowable's distinct drag.
             // Fireballs need their own acceleration vector; use existing server corrections for those.
-            if (type == "minecraft:arrow")
+            if (IsArrow(type))
                 return P{0.05f, 0.99f, 0.6f};
             if (type == "minecraft:snowball" || type == "minecraft:egg" || type == "minecraft:ender_pearl")
                 return P{0.03f, 0.99f, 0.8f};
@@ -87,8 +87,6 @@ namespace perlin::entity::motion {
         // The entity pass has already mirrored Z. The Bedrock arrow points
         // down local -Z and pitches through its pack animation. The trident
         // points up local +Y and has no flight animation.
-        if (type == "minecraft:arrow" && javaEdition)
-            return glm::rotate(model, glm::radians(180.0f), glm::vec3(0, 1, 0));
         if (type == "minecraft:thrown_trident") {
             const float angle = javaEdition ? 90.0f + pitch : -90.0f - pitch;
             model = glm::rotate(model, glm::radians(angle), glm::vec3(1, 0, 0));

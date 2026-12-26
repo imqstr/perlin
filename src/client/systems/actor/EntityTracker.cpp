@@ -191,7 +191,7 @@ namespace perlin::entity {
                 world.remove<Projectile, ProjectileView, OnGround>(actor);
                 world.get<Velocity>(actor) = {};
             }
-            const bool arrow = type == "minecraft:arrow";
+            const bool arrow = motion::IsArrow(type);
             world.get_or_emplace<Projectile>(
                 actor, Projectile{.profile = *profile,
                                   .arrow = arrow,

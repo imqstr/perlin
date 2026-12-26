@@ -10,7 +10,7 @@ namespace perlin::entity {
                 return false;
             }
             const auto cell = glm::ivec3(glm::floor(pos));
-            return terrain.query(cell.x, cell.y, cell.z).fluid != 0;
+            return terrain.query(cell.x, cell.y, cell.z).fluid == 1;
         }
     }
 

@@ -2,6 +2,7 @@
 #include "client/systems/entity/AnimalVariables.hpp"
 #include "client/systems/actor/PackSettingQuery.hpp"
 #include "client/systems/actor/PropertyQuery.hpp"
+#include "client/systems/actor/ProjectileMotion.hpp"
 #include "client/systems/actor/SpearTiming.hpp"
 #include "client/systems/entity/HeldUse.hpp"
 
@@ -486,7 +487,8 @@ namespace perlin::entity {
                          return c.classic || c.java ? 0 : c.e->arrowShakeTicks;
                      }}},
                     {"target_x_rotation"sv, {[](const QueryContext& c, const Args&) -> double {
-                         return !c.java && c.e->type == "minecraft:arrow" ? -c.pitch : c.pitch;
+                         // Java entities also use the pack's arrow model and pitch animation.
+                         return motion::IsArrow(c.e->type) ? -c.pitch : c.pitch;
                      }}},
                     {"target_y_rotation"sv, {targetYaw}},
                     {"head_x_rotation"sv, {[](const QueryContext& c, const Args&) -> double {

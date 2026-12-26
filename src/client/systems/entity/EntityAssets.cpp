@@ -680,6 +680,8 @@ namespace perlin::entity {
         auto it = entities.find(identifier);
         if (it == entities.end())
             it = entities.find(str::Lower(identifier));
+        if (it == entities.end() && identifier == "minecraft:spectral_arrow")
+            it = entities.find("minecraft:arrow");
         return it == entities.end() ? nullptr : &it->second;
     }
 
