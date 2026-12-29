@@ -489,8 +489,7 @@ namespace perlin::screen {
                 ports.RefreshFeatured(false);
         }
         // The icons of pinned servers come with the featured list.
-        if (title.page == ui::TitlePage::Main && !pinsRefreshed && !options.pinnedServers.empty() &&
-            !PERLIN_ENV("PERLIN_PREVIEW")) {
+        if (title.page == ui::TitlePage::Main && !pinsRefreshed && !options.pinnedServers.empty()) {
             pinsRefreshed = true;
             ports.RefreshFeatured(false);
         }
