@@ -488,6 +488,12 @@ namespace perlin::screen {
             if (!PERLIN_ENV("PERLIN_PREVIEW"))
                 ports.RefreshFeatured(false);
         }
+        // The icons of pinned servers come with the featured list.
+        if (title.page == ui::TitlePage::Main && !pinsRefreshed && !options.pinnedServers.empty() &&
+            !PERLIN_ENV("PERLIN_PREVIEW")) {
+            pinsRefreshed = true;
+            ports.RefreshFeatured(false);
+        }
         titleScreen.lastPage = title.page;
         ports.PollServers(title);
         if (ports.TakeFeaturedPing()) {
@@ -508,10 +514,32 @@ namespace perlin::screen {
 
     void TitleController::RebuildSavedView() {
         title.savedView.clear();
-        if (!title.featured.empty()) {
-            title.savedView.push_back(title::SectionHeader("Featured Servers", title.featured.size(), 3));
-            if (title.friendsOpen[3])
-                title.savedView.insert(title.savedView.end(), title.featured.begin(), title.featured.end());
+        const auto pinnedAt = [&](const std::string& address) {
+            return std::ranges::find(options.pinnedServers, address, &PinnedServer::address);
+        };
+        for (auto* list : {&title.featured, &title.servers})
+            for (ui::ServerEntry& e : *list)
+                e.pinned = pinnedAt(e.address) != options.pinnedServers.end();
+        title.pinned.clear();
+        for (const PinnedServer& pin : options.pinnedServers) {
+            ui::ServerEntry e{.name = pin.name, .address = pin.address};
+            if (const auto known = std::ranges::find(title.featured, pin.address, &ui::ServerEntry::address);
+                known != title.featured.end())
+                e.icon = known->icon;
+            title.pinned.push_back(std::move(e));
+        }
+        for (const bool creator : {false, true}) {
+            const auto count = std::ranges::count(title.featured, creator, &ui::ServerEntry::creator);
+            if (!count)
+                continue;
+            const int section = creator ? 4 : 3;
+            title.savedView.push_back(title::SectionHeader(creator ? "Creator Servers" : "Featured Servers",
+                                                           static_cast<size_t>(count), section));
+            if (title.friendsOpen[static_cast<size_t>(section)])
+                std::ranges::copy_if(title.featured, std::back_inserter(title.savedView),
+                                     [&](const ui::ServerEntry& e) {
+                                         return e.creator == creator;
+                                     });
         }
         const int offset = static_cast<int>(title.savedView.size());
         if (offset != title.savedOffset) {
@@ -558,6 +586,9 @@ namespace perlin::screen {
                                 std::to_string(title.focus) + (title.nativePanorama ? "|np" : "|sp") + "|" +
                                 title.logoSrc;
         signature += "|" + title.updateText + (title.updateAction ? "!" : "");
+        if (title.page == ui::TitlePage::Main)
+            for (const ui::ServerEntry& pin : title.pinned)
+                signature += "|p" + pin.name + pin.address + pin.icon;
         signature += "|" + title.accountLabel + "|" + title.accountUser + "|" + title.accountHead;
         signature += "|" + std::to_string(title.accountScroll);
         if (title.page == ui::TitlePage::Accounts) {
@@ -599,12 +630,13 @@ namespace perlin::screen {
                          title.joinMessage;
             signature += "|" + std::to_string(title.Shown().size()) + (title.friendsOpen[0] ? "H" : "h") +
                          (title.friendsOpen[1] ? "O" : "o") + (title.friendsOpen[2] ? "F" : "f") +
-                         (title.friendsOpen[3] ? "S" : "s");
+                         (title.friendsOpen[3] ? "S" : "s") + (title.friendsOpen[4] ? "C" : "c");
             for (const ui::ServerEntry& s : title.Shown())
                 signature += "|" + s.name + "|" + s.address + "|" +
                              std::to_string(static_cast<int>(s.status)) + s.motd + "|" +
                              std::to_string(s.players) + "/" + std::to_string(s.maxPlayers) + "|" +
                              std::to_string(s.pingMs) + s.right + s.note + (s.offline ? "o" : "") +
+                             (s.pinned ? "p" : "") +
                              (s.status == ui::ServerEntry::Status::Pinging ? std::to_string(title.spinner & 3)
                                                                            : std::string());
             if (title.Shown().empty())
@@ -670,6 +702,25 @@ namespace perlin::screen {
         ports.Ping(addresses);
     }
 
+    void TitleController::TogglePin(int row) {
+        const std::vector<ui::ServerEntry>& shown = title.Shown();
+        if (title.tab != ui::ServerTab::Saved || row < 0 || row >= static_cast<int>(shown.size()))
+            return;
+        const ui::ServerEntry& entry = shown[static_cast<size_t>(row)];
+        if (entry.kind == ui::ServerEntry::Kind::Header)
+            return;
+        if (!std::erase_if(options.pinnedServers, [&](const PinnedServer& pin) {
+                return pin.address == entry.address;
+            })) {
+            // The newest pin takes the place of the oldest one.
+            if (options.pinnedServers.size() >= ui::kMaxPinnedServers)
+                options.pinnedServers.erase(options.pinnedServers.begin());
+            options.pinnedServers.push_back({entry.name, entry.address});
+        }
+        options.Save();
+        RebuildSavedView();
+    }
+
     void TitleController::ClickServerRow(int row, TimePoint now) {
         const std::vector<ui::ServerEntry>& shown = title.Shown();
         if (row < 0 || row >= static_cast<int>(shown.size())) {
@@ -678,7 +729,7 @@ namespace perlin::screen {
         }
         const ui::ServerEntry& entry = shown[static_cast<size_t>(row)];
         if (entry.kind == ui::ServerEntry::Kind::Header) {
-            title.friendsOpen[std::clamp<long long>(entry.realmId, 0, 3)] ^= true;
+            title.friendsOpen[static_cast<size_t>(std::clamp<long long>(entry.realmId, 0, 4))] ^= true;
             title.selected = -1;
             titleScreen.clickRow = -1;
             return;
@@ -827,6 +878,15 @@ namespace perlin::screen {
             title.editBetaMechanics = !title.editBetaMechanics;
         } else if (hover == ui::kEditDone) {
             TitleCommit();
+        } else if (const int pin = rowOf(ui::kServerPinPrefix); pin >= 0) {
+            TogglePin(pin);
+        } else if (const int pinned = rowOf(ui::kTitlePinnedPrefix);
+                   pinned >= 0 && pinned < static_cast<int>(title.pinned.size())) {
+            // The page of the servers shows the progress and what went wrong.
+            showPage(ui::TitlePage::Servers);
+            title.tab = ui::ServerTab::Saved;
+            title.selected = -1;
+            ports.JoinServer(title.pinned[static_cast<size_t>(pinned)].address);
         } else if (const int go = rowOf(ui::kServerJoinPrefix); go >= 0) {
             TitleJoinRow(go);
         } else if (const int row = rowOf(ui::kServerRowPrefix); row >= 0) {

@@ -351,6 +351,51 @@ namespace perlin::test {
         EXPECT_EQ(r.ports.Count("RefreshTab:2"), 2) << "refresh on a non-saved tab refreshes that tab";
     }
 
+    TEST_F(TitleControllerTest, PinnedServersJoinFromTheMenu) {
+        Rig r;
+        r.Click(ui::kTitleMulti);
+        r.Click(std::string(ui::kServerTabPrefix) + "0");
+        r.title.featured = {
+            {.name = "Event", .address = "experience:1", .kind = ui::ServerEntry::Kind::Lan, .icon = "event"},
+            {.name = "Made by a creator",
+             .address = "experience:2",
+             .kind = ui::ServerEntry::Kind::Lan,
+             .creator = true}};
+        r.title.servers = {{.name = "A", .address = "a.example:1"}};
+        // A star rebuilds the list. The first row is a header by then, which cannot be pinned.
+        r.title.savedView = r.title.featured;
+        r.Click(std::string(ui::kServerPinPrefix) + "0");
+        ASSERT_EQ(r.options.pinnedServers, (std::vector<PinnedServer>{{"Event", "experience:1"}}));
+        ASSERT_EQ(r.title.savedView.size(), 3);
+        EXPECT_EQ(r.title.savedView[0].name, "Featured Servers [1]");
+        EXPECT_EQ(r.title.savedView[1].name, "Creator Servers [1]");
+        EXPECT_EQ(r.title.savedView[2].name, "A");
+        r.Click(std::string(ui::kServerPinPrefix) + "0");
+        EXPECT_EQ(r.options.pinnedServers.size(), 1) << "a header is no server";
+        r.Click(std::string(ui::kServerRowPrefix) + "1");
+        EXPECT_TRUE(r.title.friendsOpen[4]) << "each section opens on its own";
+        EXPECT_FALSE(r.title.friendsOpen[3]);
+
+        r.title.page = ui::TitlePage::Main;
+        ASSERT_EQ(r.title.pinned.size(), 1);
+        EXPECT_EQ(r.title.pinned[0].icon, "event");
+        r.Click(std::string(ui::kTitlePinnedPrefix) + "0");
+        EXPECT_EQ(r.ports.joinedAddress, "experience:1");
+        EXPECT_EQ(r.title.page, ui::TitlePage::Servers) << "the page shows why a join fails";
+        r.Click(std::string(ui::kTitlePinnedPrefix) + "7");
+        EXPECT_EQ(r.ports.joinedAddress, "experience:1") << "out-of-range pin ignored";
+
+        r.title.savedView = {{.name = "Event", .address = "experience:1"}};
+        r.Click(std::string(ui::kServerPinPrefix) + "0");
+        EXPECT_TRUE(r.options.pinnedServers.empty()) << "the star of a pinned server unpins it";
+        for (int i = 0; i < 6; ++i) {
+            r.title.savedView = {{.name = "S", .address = "s" + std::to_string(i)}};
+            r.Click(std::string(ui::kServerPinPrefix) + "0");
+        }
+        ASSERT_EQ(r.options.pinnedServers.size(), ui::kMaxPinnedServers);
+        EXPECT_EQ(r.options.pinnedServers.back().address, "s5") << "the oldest pins make room";
+    }
+
     TEST_F(TitleControllerTest, SavedTabRefresh) {
         Rig r;
         r.options.server = "play.example.net:19132";

@@ -173,6 +173,7 @@ namespace perlin::servers {
                 } else {
                     e.right = f.ranked ? "Featured" : "Creator";
                 }
+                e.creator = !f.ranked;
                 e.motd = f.description;
                 if (uiAssets.HasHead(FeaturedIconKey(f)))
                     e.icon = FeaturedIconKey(f);
@@ -1071,7 +1072,7 @@ namespace perlin::servers {
 
     void ServerBrowser::RebuildFriendSections(ui::TitleModel& title) {
         static constexpr const char* kNames[3] = {"Hosting", "Online", "Offline"};
-        std::copy_n(title.friendsOpen, openSections.size(), openSections.begin());
+        std::copy_n(title.friendsOpen.begin(), openSections.size(), openSections.begin());
         std::vector<ui::ServerEntry> sections[3];
         for (const ui::ServerEntry& f : tabFriends)
             sections[f.hosting ? 0 : (f.offline ? 2 : 1)].push_back(f);

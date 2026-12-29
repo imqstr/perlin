@@ -141,6 +141,7 @@ namespace perlin {
             std::vector<std::string> disabledMods;
             std::vector<std::string> approvedMods;
             std::vector<std::string> favoriteMods;
+            std::vector<PinnedServer> pinnedServers;
             bool hotReload = true;
             bool betterGrass = false;
             bool cullInnerLeaves = false;
@@ -328,6 +329,7 @@ namespace perlin {
                       o.disabledMods,
                       o.approvedMods,
                       o.favoriteMods,
+                      o.pinnedServers,
                       o.hotReload,
                       o.betterGrass,
                       o.cullInnerLeaves,
@@ -422,6 +424,7 @@ namespace perlin {
         o.disabledMods = stored.disabledMods;
         o.approvedMods = stored.approvedMods;
         o.favoriteMods = stored.favoriteMods;
+        o.pinnedServers = stored.pinnedServers;
         o.hotReload = stored.hotReload;
         o.betterGrass = stored.betterGrass;
         o.cullInnerLeaves = stored.cullInnerLeaves;
@@ -710,6 +713,7 @@ namespace perlin {
                       disabledMods,
                       approvedMods,
                       favoriteMods,
+                      pinnedServers,
                       hotReload,
                       betterGrass,
                       cullInnerLeaves,

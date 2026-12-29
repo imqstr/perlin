@@ -2,6 +2,7 @@
 #include "world/level/GeneratorProfile.hpp"
 #include "client/systems/storage/WorldLaunch.hpp"
 #include "network/java/JavaTarget.hpp"
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -26,6 +27,8 @@ namespace perlin::ui {
         std::string xuid{};
         bool pingable = false;
         bool betaMechanics = false;
+        bool creator = false;
+        bool pinned = false;
     };
 
     enum class ServerTab : uint8_t { Saved, Lan, Realms, Friends };
@@ -117,8 +120,10 @@ namespace perlin::ui {
         std::vector<ServerEntry> servers;
         ServerTab tab = ServerTab::Lan;
         std::vector<ServerEntry> lan, realms, friends;
-        bool friendsOpen[4] = {true, true, false, false};
+        // Three groups of friends, the featured servers and the servers of creators.
+        std::array<bool, 5> friendsOpen{true, true, false, false, false};
         std::vector<ServerEntry> featured, savedView;
+        std::vector<ServerEntry> pinned;
         std::string tabMessage;
         std::string joinMessage;
         std::vector<ServerEntry>& Shown() {
@@ -223,6 +228,10 @@ namespace perlin::ui {
     inline constexpr const char* kTitleScreenshots = "title_screenshots";
     inline constexpr const char* kTitleWardrobe = "title_wardrobe";
     inline constexpr const char* kTitleReplays = "title_replays";
+    inline constexpr const char* kTitlePinnedPrefix = "title_pin:";
+    inline constexpr const char* kServerPinPrefix = "srv_pin:";
+    // More would not fit beside the menu.
+    inline constexpr size_t kMaxPinnedServers = 4;
     inline constexpr const char* kReplayPlay = "rp_play";
     inline constexpr const char* kReplayRename = "rp_rename";
     inline constexpr const char* kReplayDelete = "rp_delete";

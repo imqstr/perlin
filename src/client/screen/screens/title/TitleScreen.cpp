@@ -163,6 +163,11 @@ namespace perlin::ui {
             Btn(b, kTitleReplays, cx - 100, j + 72, 200, "Replays");
             Btn(b, kTitleOptions, cx - 100, j + 102, 98, "Options...");
             Btn(b, kTitleQuit, cx + 2, j + 102, 98, "Quit Game");
+            const int pinX = cx + 108, pinW = std::min(130, w - pinX - 4);
+            if (pinW >= 60)
+                for (size_t i = 0; i < std::min(m.pinned.size(), kMaxPinnedServers); ++i)
+                    HeadBtn(b, std::string(kTitlePinnedPrefix) + std::to_string(i), pinX,
+                            j + static_cast<int>(i) * 24, pinW, m.pinned[i].name, m.pinned[i].icon);
             const auto label = m.accountUser.empty() ? std::string("Accounts") : m.accountUser;
             const int room = std::max(40, w - 74);
             const int bw =
@@ -213,8 +218,8 @@ namespace perlin::ui {
             for (int i = m.scroll; i < static_cast<int>(list.size()) && i < m.scroll + rows;
                  i++, y += kRowH) {
                 const ServerEntry& s = list[static_cast<size_t>(i)];
-                if (m.tab == ServerTab::Saved && m.friendsOpen[3] && m.savedOffset > 1 &&
-                    i == m.savedOffset && i > m.scroll) {
+                if (m.tab == ServerTab::Saved && (m.friendsOpen[3] || m.friendsOpen[4]) &&
+                    m.savedOffset > 1 && i == m.savedOffset && i > m.scroll) {
                     constexpr int kGroupGap = 12;
                     if (y + kGroupGap + kRowH - 4 > listBottom)
                         break;
@@ -228,11 +233,12 @@ namespace perlin::ui {
                 kit::Begin(b, static_cast<float>(rowX), static_cast<float>(y), kRowW, kRowH - 4, "row", rowId,
                            rowZ);
                 if (s.kind == ServerEntry::Kind::Header) {
-                    const bool open = m.friendsOpen[std::clamp<long long>(s.realmId, 0, 3)];
+                    const bool open =
+                        m.friendsOpen[static_cast<size_t>(std::clamp<long long>(s.realmId, 0, 4))];
                     Sprite(b, 4, 11, 8, 8,
                            open ? "textures/ui/chevron_white_down.png" : "textures/ui/chevron_white_up.png");
                     Text(b, 18, 11, kRowW - 20, s.name,
-                         s.realmId == 2 ? "gray" : (s.realmId == 3 ? "yellow" : "green"));
+                         s.realmId == 2 ? "gray" : (s.realmId >= 3 ? "yellow" : "green"));
                     b.End();
                     continue;
                 }
@@ -248,6 +254,13 @@ namespace perlin::ui {
                     b.End();
                 }
                 RowText(b, 35, 1, kRowW - 140, s.name.empty() ? "Minecraft Server" : s.name);
+                if (m.tab == ServerTab::Saved) {
+                    kit::Begin(b, kRowW - 16, 18, 14, 14, "btn",
+                               std::string(kServerPinPrefix) + std::to_string(i), "9");
+                    Sprite(b, 2, 2, 10, 10,
+                           s.pinned ? "textures/ui/filledStar.png" : "textures/ui/emptyStar.png");
+                    b.End();
+                }
                 using St = ServerEntry::Status;
                 if (s.kind != ServerEntry::Kind::Server) {
                     const int labelRight = s.pingable ? 22 : 5;
@@ -588,7 +601,7 @@ namespace perlin::ui {
                     Btn(b, kCreateCustomize, cx - 155, y + 69, 310, "Customize Superflat Layers");
                 else
                     toggle(0, kCreateStructures, "Generate Structures", m.createStructures,
-                       "Villages, Shipwrecks, etc.");
+                           "Villages, Shipwrecks, etc.");
                 toggle(1, kCreateBonus, "Bonus Chest", m.createBonus, "");
             } else {
                 const int y = top + 2 + (area - 48) / 6;

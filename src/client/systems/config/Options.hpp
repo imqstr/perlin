@@ -28,6 +28,12 @@ namespace perlin {
         bool scaleSensitivity = true;
     };
 
+    // A server that the title screen joins with one click.
+    struct PinnedServer {
+        std::string name, address;
+        bool operator==(const PinnedServer&) const = default;
+    };
+
     struct HandSettings {
         bool show = true;
         bool viewBobbing = true;
@@ -220,6 +226,7 @@ namespace perlin {
         std::vector<std::string> disabledMods;
         std::vector<std::string> approvedMods;
         std::vector<std::string> favoriteMods;
+        std::vector<PinnedServer> pinnedServers;
         bool hotReload = true;
         bool betterGrass = false;
         bool cullInnerLeaves = false;

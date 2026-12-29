@@ -68,6 +68,7 @@ namespace perlin::screen {
         void OpenServerTab(ui::ServerTab tab);
         void RefreshSavedServers();
         void ClickServerRow(int row, TimePoint now);
+        void TogglePin(int row);
         void HandleTitleClick(const std::string& hover, TimePoint now);
 
         TitleScreen& titleScreen;
@@ -85,6 +86,7 @@ namespace perlin::screen {
         TitlePorts& ports;
         TimePoint logoRetryAt;
         bool logoBedrock = false;
+        bool pinsRefreshed = false;
         std::string dollKeyLast;
     };
 }
